@@ -4,7 +4,7 @@ function App() {
 
   return (
     <div>
-      <p>Vouncher Web Develop</p>
+      <p>Vouncher Web</p>
     </div>
   )
 }

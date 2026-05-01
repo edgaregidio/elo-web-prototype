@@ -4,7 +4,8 @@ import { Dashboard } from './pages/Dashboard';
 import { DefaultLayout } from './components/@core/DefaultLayout';
 
 function ProtectedRoute() {
-  const isAuth = localStorage.getItem('is_auth') === 'true';
+  const isAuth = localStorage.getItem('is_auth') === 'true' || 
+                 sessionStorage.getItem('is_auth') === 'true';
   
   if (!isAuth) {
     return <Navigate to="/login" replace />;

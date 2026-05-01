@@ -12,10 +12,18 @@ export function LoginVoucher() {
     const formData = new FormData(e.currentTarget);
     const email = formData.get('email');
     const password = formData.get('password');
+    
+    const keepConnected = formData.get('keepConnected'); 
 
     if (email === "paganaapp@gmail.com" && password === "123456") {
       toast.success('Acesso autorizado!');
-      localStorage.setItem('is_auth', 'true');
+
+      if (keepConnected) {
+        localStorage.setItem('is_auth', 'true');
+      } else {
+        sessionStorage.setItem('is_auth', 'true');
+      }
+
       setTimeout(() => navigate('/dashboard'), 800);
     } else {
       toast.error('Credenciais inválidas!');
@@ -81,7 +89,12 @@ export function LoginVoucher() {
 
             <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-text-muted">
               <label className="flex items-center gap-2 cursor-pointer hover:text-primary transition-colors">
-                <input type="checkbox" className="accent-primary w-4 h-4" /> Manter conectado
+                <input 
+                  type="checkbox" 
+                  name="keepConnected" 
+                  className="accent-primary w-4 h-4 cursor-pointer" 
+                /> 
+                Manter conectado
               </label>
               <button type="button" className="hover:text-primary transition-colors">Esqueceu a senha?</button>
             </div>

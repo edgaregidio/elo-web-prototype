@@ -26,8 +26,20 @@ export function SidebarLeft({ isOpen, toggleMobile }: SidebarLeftProps) {
         ${isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
       `}>
         <div className="flex items-center gap-3 mb-12">
-          <div className="w-10 h-10 bg-primary rounded-xl flex items-center justify-center text-white font-bold text-xl">P</div>
-          <span className="font-bold text-xl tracking-tight">PAGANA</span>
+          
+          <div className="w-10 h-10 flex items-center justify-center overflow-hidden">
+            <img 
+              src="/logo-vouncher.svg" 
+              className="w-full h-full object-contain dark:hidden" 
+              alt="Logo Voucher Light" 
+            />
+            <img 
+              src="/icon-voucher-white.svg" 
+              className="w-full h-full object-contain hidden dark:block" 
+              alt="Logo Voucher Dark" 
+            />
+          </div>
+          <span className="font-bold text-xl tracking-tight text-text-base">Voucher</span>
         </div>
 
         <nav className="flex-1 flex flex-col gap-2">

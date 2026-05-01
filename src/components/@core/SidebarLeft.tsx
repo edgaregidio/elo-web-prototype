@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   LayoutDashboard, 
   Users, 
@@ -6,18 +8,21 @@ import {
   LogOut, 
   ChevronLeft, 
   ChevronRight, 
-  X 
+  X,
+  AlertCircle
 } from 'lucide-react';
 
-// Tipagem para garantir o funcionamento entre os dispositivos
 interface SidebarLeftProps {
-  isOpen: boolean;        // Controle para Mobile/Tablet (Hambúrguer)
-  isRetracted: boolean;   // Controle exclusivo para Web (Desktop)
+  isOpen: boolean;        
+  isRetracted: boolean;   
   toggleMobile: () => void;
   toggleRetract: () => void;
 }
 
 export function SidebarLeft({ isOpen, isRetracted, toggleMobile, toggleRetract }: SidebarLeftProps) {
+  const navigate = useNavigate();
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
+
   const menuItems = [
     { icon: <LayoutDashboard size={20} />, label: 'Overview', active: true },
     { icon: <Users size={20} />, label: 'Parceiros', active: false },
@@ -25,8 +30,47 @@ export function SidebarLeft({ isOpen, isRetracted, toggleMobile, toggleRetract }
     { icon: <Settings size={20} />, label: 'Configurações', active: false },
   ];
 
+  const handleConfirmLogout = () => {
+    setShowLogoutModal(false);
+    navigate('/login');
+  };
+
   return (
     <>
+      {showLogoutModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowLogoutModal(false)} />
+          
+          <div className="relative bg-page w-full max-w-sm rounded-3xl p-8 shadow-2xl border border-border animate-in zoom-in duration-200">
+            <div className="flex flex-col items-center text-center gap-6">
+              <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center">
+                <AlertCircle size={32} />
+              </div>
+              
+              <div>
+                <h3 className="text-xl font-bold text-text-base">Deseja realmente sair?</h3>
+                <p className="text-text-muted mt-2">Você precisará fazer login novamente para acessar o portal.</p>
+              </div>
+
+              <div className="flex flex-col w-full gap-3">
+                <button 
+                  onClick={handleConfirmLogout}
+                  className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-4 rounded-2xl transition-colors"
+                >
+                  Sim, encerrar sessão
+                </button>
+                <button 
+                  onClick={() => setShowLogoutModal(false)}
+                  className="w-full bg-card hover:bg-border text-text-base font-bold py-4 rounded-2xl transition-colors border border-border"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {isOpen && (
         <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={toggleMobile} />
       )}
@@ -42,7 +86,7 @@ export function SidebarLeft({ isOpen, isRetracted, toggleMobile, toggleRetract }
           onClick={toggleRetract}
           className={`
             hidden lg:flex absolute -right-3 top-10 w-6 h-6 bg-primary text-white rounded-full items-center justify-center border-2 border-page z-50 
-            hover:scale-110 transition-transform shadow-md
+            hover:scale-110 transition-transform shadow-md cursor-pointer
           `}
         >
           {isRetracted ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
@@ -66,8 +110,6 @@ export function SidebarLeft({ isOpen, isRetracted, toggleMobile, toggleRetract }
               Voucher
             </span>
           </div>
-
-          {/* Botão de fechar visível APENAS no Mobile */}
           <button onClick={toggleMobile} className="lg:hidden p-1 text-text-muted hover:text-primary">
             <X size={24} />
           </button>
@@ -78,7 +120,7 @@ export function SidebarLeft({ isOpen, isRetracted, toggleMobile, toggleRetract }
             <button
               key={index}
               title={isRetracted ? item.label : ''}
-              className={`flex items-center rounded-xl font-medium transition-all px-4 py-3
+              className={`flex cursor-pointer items-center rounded-xl font-medium transition-all px-4 py-3
                 ${isRetracted ? 'lg:justify-center' : 'gap-4'}
                 ${item.active 
                   ? 'bg-primary text-white shadow-lg shadow-primary/20' 
@@ -93,7 +135,9 @@ export function SidebarLeft({ isOpen, isRetracted, toggleMobile, toggleRetract }
           ))}
         </nav>
 
-        <button className={`flex items-center text-text-muted hover:text-red-500 transition-colors mt-auto font-medium px-4 py-3
+        <button 
+          onClick={() => setShowLogoutModal(true)}
+          className={`flex cursor-pointer items-center text-text-muted hover:text-red-500 transition-colors mt-auto font-medium px-4 py-3
           ${isRetracted ? 'lg:justify-center' : 'gap-4'}
         `}>
           <div className="flex-shrink-0"><LogOut size={20} /></div>

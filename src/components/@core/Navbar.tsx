@@ -1,6 +1,13 @@
 import { Search, Bell, Moon, Sun, Menu as MenuIcon } from 'lucide-react';
 
-export function Navbar({ toggleMobile, theme, toggleTheme }) {
+// Definindo o que o componente espera receber
+interface NavbarProps {
+  toggleMobile: () => void;
+  theme: string;
+  toggleTheme: () => void;
+}
+
+export function Navbar({ toggleMobile, theme, toggleTheme }: NavbarProps) {
   return (
     <nav className="h-20 bg-page/80 backdrop-blur-md border-b border-border px-6 md:px-10 flex items-center justify-between sticky top-0 z-30">
       <div className="flex items-center gap-4">

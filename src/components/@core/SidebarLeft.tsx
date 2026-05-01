@@ -1,6 +1,12 @@
-import { LayoutDashboard, Users, Ticket, Settings, LogOut, Menu } from 'lucide-react';
+import { LayoutDashboard, Users, Ticket, Settings, LogOut } from 'lucide-react';
 
-export function SidebarLeft({ isOpen, toggleMobile }) {
+// Definindo os tipos das propriedades
+interface SidebarLeftProps {
+  isOpen: boolean;
+  toggleMobile: () => void;
+}
+
+export function SidebarLeft({ isOpen, toggleMobile }: SidebarLeftProps) {
   const menuItems = [
     { icon: <LayoutDashboard size={20} />, label: 'Overview', active: true },
     { icon: <Users size={20} />, label: 'Parceiros', active: false },

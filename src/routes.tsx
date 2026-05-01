@@ -1,15 +1,22 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { LoginVoucher } from './pages/LoginVoucher';
 import { Dashboard } from './pages/Dashboard';
+import { DefaultLayout } from './components/@core/DefaultLayout';
 
 export function MainRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<LoginVoucher />} />
-      <Route path="/dashboard" element={<Dashboard />} />
+      <Route path="/login" element={<LoginVoucher />} />
       
-      {/* Redireciona qualquer rota inexistente para o Login */}
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="/" element={<DefaultLayout />}>
+        <Route index element={<Navigate to="/dashboard" replace />} />
+        
+        <Route path="dashboard" element={<Dashboard />} />
+        
+        {/* <Route path="vouchers" element={<VouchersPage />} /> */}
+      </Route>
+
+      <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
   );
 }

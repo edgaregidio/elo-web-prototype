@@ -32,6 +32,9 @@ export function SidebarLeft({ isOpen, isRetracted, toggleMobile, toggleRetract }
 
   const handleConfirmLogout = () => {
     setShowLogoutModal(false);
+    
+    localStorage.clear();
+    
     navigate('/login');
   };
 
@@ -55,13 +58,13 @@ export function SidebarLeft({ isOpen, isRetracted, toggleMobile, toggleRetract }
               <div className="flex flex-col w-full gap-3">
                 <button 
                   onClick={handleConfirmLogout}
-                  className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-4 rounded-2xl transition-colors"
+                  className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-4 rounded-2xl transition-colors cursor-pointer"
                 >
                   Sim, encerrar sessão
                 </button>
                 <button 
                   onClick={() => setShowLogoutModal(false)}
-                  className="w-full bg-card hover:bg-border text-text-base font-bold py-4 rounded-2xl transition-colors border border-border"
+                  className="w-full bg-card hover:bg-border text-text-base font-bold py-4 rounded-2xl transition-colors border border-border cursor-pointer"
                 >
                   Cancelar
                 </button>
@@ -110,7 +113,7 @@ export function SidebarLeft({ isOpen, isRetracted, toggleMobile, toggleRetract }
               Voucher
             </span>
           </div>
-          <button onClick={toggleMobile} className="lg:hidden p-1 text-text-muted hover:text-primary">
+          <button onClick={toggleMobile} className="lg:hidden p-1 text-text-muted hover:text-primary cursor-pointer">
             <X size={24} />
           </button>
         </div>

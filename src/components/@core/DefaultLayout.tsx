@@ -1,35 +1,36 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { SidebarLeft } from './SidebarLeft';
 import { Navbar } from './Navbar';
 import { Outlet } from 'react-router-dom';
 
 export function DefaultLayout() {
-  // Estado para controlar a abertura do menu no Mobile (Hambúrguer)
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  
-  // NOVO: Estado para controlar a retração da Sidebar no Desktop (Web)
   const [isRetracted, setIsRetracted] = useState(false);
   
-  const [theme, setTheme] = useState('light');
+  const [theme, setTheme] = useState(() => {
+    return localStorage.getItem('theme') || 'light';
+  });
+
+  useEffect(() => {
+    const root = window.document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    localStorage.setItem('theme', theme);
+  }, [theme]);
 
   const toggleTheme = () => {
-    const newTheme = theme === 'light' ? 'dark' : 'light';
-    setTheme(newTheme);
-    document.documentElement.classList.toggle('dark');
+    setTheme((prevTheme) => (prevTheme === 'light' ? 'dark' : 'light'));
   };
 
-  // Função para alternar o estado de retração
   const handleToggleRetract = () => {
     setIsRetracted(!isRetracted);
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-page">
-      {/* 
-        Agora passamos todas as propriedades que a SidebarLeft exige:
-        1. isOpen e toggleMobile para o funcionamento no Celular.
-        2. isRetracted e toggleRetract para o funcionamento na Web.
-      */}
+    <div className="flex h-screen overflow-hidden bg-page transition-colors duration-300">
       <SidebarLeft 
         isOpen={isSidebarOpen} 
         isRetracted={isRetracted}
@@ -44,11 +45,7 @@ export function DefaultLayout() {
           toggleTheme={toggleTheme}
         />
         
-        {/* 
-          O conteúdo principal agora se ajusta automaticamente 
-          conforme a Sidebar expande ou retrai 
-        */}
-        <main className="flex-1 overflow-y-auto p-6 md:p-10 transition-all duration-300">
+        <main className="flex-1 overflow-y-auto p-6 md:p-10">
           <div className="max-w-7xl mx-auto">
             <Outlet />
           </div>

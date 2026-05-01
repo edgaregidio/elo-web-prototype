@@ -1,7 +1,7 @@
 import React from 'react';
 import { ArrowRight, Mail, Lock } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { toast } from 'sonner';
+import { notify } from '../components/@core/CustomToast';
 
 export function LoginVoucher() {
   const navigate = useNavigate();
@@ -12,11 +12,11 @@ export function LoginVoucher() {
     const formData = new FormData(e.currentTarget);
     const email = formData.get('email');
     const password = formData.get('password');
-    
     const keepConnected = formData.get('keepConnected'); 
 
     if (email === "paganaapp@gmail.com" && password === "123456") {
-      toast.success('Acesso autorizado!');
+
+      notify.success('Acesso autorizado!', 'Bem-vindo ao portal Voucher.');
 
       if (keepConnected) {
         localStorage.setItem('is_auth', 'true');
@@ -26,14 +26,13 @@ export function LoginVoucher() {
 
       setTimeout(() => navigate('/dashboard'), 800);
     } else {
-      toast.error('Credenciais inválidas!');
+      notify.error('Credenciais inválidas!', 'Verifique seu e-mail e senha.');
     }
   };
 
   return (
     <div className="h-screen w-full flex overflow-hidden font-sans bg-page transition-colors">
       
-      {/* LADO ESQUERDO: Painel Visual */}
       <div className="hidden lg:flex w-1/2 bg-gradient-to-br from-[#820AD1] to-[#4c067a] p-24 flex-col justify-between text-white relative">
         <div className="absolute top-10 left-10 opacity-20 text-4xl font-light">+</div>
         <div className="absolute bottom-20 right-20 w-32 h-32 border border-white/10 rounded-full animate-pulse"></div>
@@ -64,9 +63,10 @@ export function LoginVoucher() {
               <div className="flex items-center border-b-2 border-border group-focus-within:border-primary transition-all pb-4">
                 <Mail size={20} className="text-text-muted mr-4 group-focus-within:text-primary transition-colors" />
                 <input 
-                  required 
+                  required
+                  value="paganaapp@gmail.com"
                   name="email"
-                  type="email" 
+                  type="email"
                   placeholder="adm@gavresorts.com.br" 
                   className="w-full text-lg outline-none bg-transparent text-text-base font-semibold placeholder:text-text-muted/20" 
                 />
@@ -78,7 +78,7 @@ export function LoginVoucher() {
               <div className="flex items-center border-b-2 border-border group-focus-within:border-primary transition-all pb-4">
                 <Lock size={20} className="text-text-muted mr-4 group-focus-within:text-primary transition-colors" />
                 <input 
-                  required 
+                  required
                   name="password"
                   type="password" 
                   placeholder="••••••••" 

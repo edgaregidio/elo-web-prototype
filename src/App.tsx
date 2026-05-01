@@ -5,7 +5,7 @@ import { MainRoutes } from './routes';
 function App() {
   return (
     <BrowserRouter>
-      <Toaster position="top-right" richColors />
+      <Toaster position="top-right" expand={false} visibleToasts={5} />
       <MainRoutes />
     </BrowserRouter>
   );

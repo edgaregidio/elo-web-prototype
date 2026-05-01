@@ -1,15 +1,34 @@
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { LoginVoucher } from './pages/LoginVoucher';
 import { Dashboard } from './pages/Dashboard';
+import { DefaultLayout } from './components/@core/DefaultLayout';
+
+function ProtectedRoute() {
+  const isAuth = localStorage.getItem('is_auth') === 'true' || 
+                 sessionStorage.getItem('is_auth') === 'true';
+  
+  if (!isAuth) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return <Outlet />;
+}
 
 export function MainRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<LoginVoucher />} />
-      <Route path="/dashboard" element={<Dashboard />} />
+      {/* Rota pública */}
+      <Route path="/login" element={<LoginVoucher />} />
       
-      {/* Redireciona qualquer rota inexistente para o Login */}
-      <Route path="*" element={<Navigate to="/" replace />} />
+      {/* Rotas protegidas */}
+      <Route element={<ProtectedRoute />}>
+        <Route path="/" element={<DefaultLayout />}>
+          <Route index element={<Navigate to="/dashboard" replace />} />
+          <Route path="dashboard" element={<Dashboard />} />
+        </Route>
+      </Route>
+
+      <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
   );
 }

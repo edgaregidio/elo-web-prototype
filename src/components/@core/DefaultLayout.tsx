@@ -1,0 +1,56 @@
+import { useState, useEffect } from 'react';
+import { SidebarLeft } from './SidebarLeft';
+import { Navbar } from './Navbar';
+import { Outlet } from 'react-router-dom';
+
+export function DefaultLayout() {
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isRetracted, setIsRetracted] = useState(false);
+  
+  const [theme, setTheme] = useState(() => {
+    return localStorage.getItem('theme') || 'light';
+  });
+
+  useEffect(() => {
+    const root = window.document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    localStorage.setItem('theme', theme);
+  }, [theme]);
+
+  const toggleTheme = () => {
+    setTheme((prevTheme) => (prevTheme === 'light' ? 'dark' : 'light'));
+  };
+
+  const handleToggleRetract = () => {
+    setIsRetracted(!isRetracted);
+  };
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-page transition-colors duration-300">
+      <SidebarLeft 
+        isOpen={isSidebarOpen} 
+        isRetracted={isRetracted}
+        toggleMobile={() => setIsSidebarOpen(!isSidebarOpen)} 
+        toggleRetract={handleToggleRetract}
+      />
+      
+      <div className="flex-1 flex flex-col min-w-0">
+        <Navbar 
+          toggleMobile={() => setIsSidebarOpen(!isSidebarOpen)} 
+          theme={theme}
+          toggleTheme={toggleTheme}
+        />
+        
+        <main className="flex-1 overflow-y-auto p-6 md:p-10">
+          <div className="max-w-7xl mx-auto">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}

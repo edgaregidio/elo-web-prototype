@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { 
-  Search, XCircle, ShieldCheck, Scissors, Loader2, X 
+  Search, XCircle, ShieldCheck, Scissors, X, Printer, Cpu // Adicionado Cpu para o visual
 } from 'lucide-react';
 import { MOCK_VOUCHERS, type Voucher } from '../mocks/vouchersMock';
 
@@ -27,7 +27,6 @@ export function Vouchers() {
     setShowTicket(false);
     setIsZoomed(false);
 
-    // Timeout do "imprimindo" no LCD (3 segundos)
     setTimeout(() => {
       const found = MOCK_VOUCHERS.find(v => v.code === searchCode);
       if (found) {
@@ -41,7 +40,6 @@ export function Vouchers() {
       setIsPrinting(false);
       setShowTicket(true); 
 
-      // ZOOM dispara exatamente em 1.5s (sincronizado com a animação CSS)
       setTimeout(() => {
         setIsZoomed(true);
       }, 1500); 
@@ -60,8 +58,8 @@ export function Vouchers() {
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in duration-500 pb-20 relative">
       
       <header className={`${isZoomed ? 'opacity-10' : 'opacity-100'} transition-opacity duration-500 text-left px-4 md:px-0`}>
-        <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">Vouchers</h1>
-        <p className="text-text-muted font-medium mt-1 text-left">Valide os benefícios da GAV Resorts.</p>
+        <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base text-left">Vouchers</h1>
+        <p className="text-text-muted font-medium mt-1 text-left uppercase text-[10px] tracking-widest font-black">Valide os benefícios da GAV Resorts.</p>
       </header>
 
       {isZoomed && (
@@ -71,14 +69,30 @@ export function Vouchers() {
       <div className="relative max-w-2xl mx-auto w-full md:px-0">
         <div className={`relative bg-slate-800 border-b-[12px] border-slate-900 rounded-t-[40px] p-6 md:p-12 flex flex-col items-center text-center w-full shadow-2xl z-[50] transition-all duration-500 ${isZoomed ? 'opacity-20 scale-90' : 'opacity-100'}`}>
           
-          <div className="w-full bg-slate-950 rounded-lg p-4 mb-8 border-2 border-slate-700 font-mono text-primary text-sm flex items-center justify-center min-h-[100px] shadow-[inset_0_2px_10px_rgba(0,0,0,1)]">
+          <div className="w-full bg-slate-950 rounded-lg mb-8 border-2 border-slate-700 font-mono text-primary flex items-center justify-center min-h-[110px] shadow-[inset_0_2px_15px_rgba(0,0,0,1)] relative overflow-hidden group">
+            
+            <div className="absolute w-full h-[2px] bg-primary/20 top-0 left-0 animate-scanner z-20 shadow-[0_0_15px_var(--primary)]" />
+            
+            <div className="absolute inset-0 pointer-events-none bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.25)_50%),linear-gradient(90deg,rgba(255,0,0,0.03),rgba(0,255,0,0.01),rgba(0,0,255,0.03))] bg-[length:100%_4px,3px_100%] z-10" />
+            
             {isPrinting ? (
-              <div className="flex flex-col items-center gap-2 text-primary font-bold">
-                <Loader2 className="animate-spin" size={24} />
-                <span className="animate-pulse tracking-widest uppercase text-[10px]">Imprimindo...</span>
+              <div className="flex flex-col items-center gap-2 text-primary font-bold z-30">
+                <Printer className="animate-bounce" size={28} />
+                <div className="overflow-hidden whitespace-nowrap border-r-4 border-primary animate-typing tracking-tighter uppercase text-[13px]">
+                  Imprimindo Voucher...
+                </div>
               </div>
             ) : (
-              <span className="tracking-[0.2em] opacity-70 uppercase font-bold text-[10px] text-primary">Aguardando Voucher GAV</span>
+              <div className="flex flex-col items-center gap-1 z-30 relative">
+                <Cpu size={16} className="text-primary/40 animate-pulse mb-1" />
+                <span className="tracking-[0.5em] uppercase font-black text-[9px] text-primary/40">SISTEMA GAV ONLINE</span>
+                <div className="flex items-center gap-2">
+                   <div className="w-1.5 h-1.5 bg-primary rounded-full animate-ping" />
+                   <span className="tracking-[0.15em] uppercase font-black text-[12px] text-primary drop-shadow-[0_0_8px_rgba(var(--primary-rgb),0.8)]">
+                     Pronto para Validar
+                   </span>
+                </div>
+              </div>
             )}
           </div>
           
@@ -92,7 +106,7 @@ export function Vouchers() {
                 value={searchCode}
                 onChange={(e) => setSearchCode(e.target.value.replace(/\D/g, ''))}
                 placeholder="CÓDIGO BRINDE" 
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl py-4 pl-12 pr-12 outline-none focus:border-primary transition-all font-mono font-bold tracking-[0.3em] text-sm text-white"
+                className="w-full bg-slate-900 border border-slate-700 rounded-xl py-4 pl-12 outline-none focus:border-primary transition-all font-mono font-bold tracking-[0.3em] text-base text-white"
               />
               {searchCode && !isPrinting && (
                 <button type="button" onClick={() => setSearchCode('')} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white transition-colors">
@@ -116,8 +130,7 @@ export function Vouchers() {
           ${isZoomed 
             ? 'fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 scale-100 sm:scale-125 z-[70] p-2' 
             : `absolute left-1/2 -translate-x-1/2 top-[calc(100%-8px)] z-[40] p-0`}
-          /* LARGURA FIXA: 340px (Desktop/iOS) ou 310px (Android) */
-          ${isAndroid && !isZoomed ? 'w-[310px]' : 'w-[340px]'}
+          ${isAndroid && !isZoomed ? 'w-[300px]' : 'w-[340px]'}
           transition-all duration-1000 ease-in-out bg-transparent
           ${!showTicket ? 'hidden' : 'block'}
         `}>
@@ -211,19 +224,30 @@ export function Vouchers() {
       </div>
 
       <style>{`
-        @keyframes thermal-print {
-          0% { transform: translateY(-100%); }
-          100% { transform: translateY(0); }
+        @keyframes thermal-print { 0% { transform: translateY(-100%); } 100% { transform: translateY(0); } }
+        .animate-thermal-print { animation: thermal-print 1.5s cubic-bezier(0.2, 0, 0.4, 1) forwards; }
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* ANIMAÇÃO DE SCANNER LCD */
+        @keyframes scanner {
+          0% { top: 0; opacity: 0; }
+          10% { opacity: 1; }
+          90% { opacity: 1; }
+          100% { top: 100%; opacity: 0; }
         }
-        .animate-thermal-print {
-          animation: thermal-print 1.5s cubic-bezier(0.2, 0, 0.4, 1) forwards;
+        .animate-scanner {
+          animation: scanner 3s linear infinite;
         }
-        .scrollbar-hide::-webkit-scrollbar {
-          display: none;
-        }
-        .scrollbar-hide {
-          -ms-overflow-style: none;
-          scrollbar-width: none;
+
+        /* DIGITAÇÃO LCD */
+        @keyframes typing { from { width: 0 } to { width: 100% } }
+        .animate-typing {
+          display: inline-block;
+          overflow: hidden;
+          border-right: .15em solid orange;
+          white-space: nowrap;
+          animation: typing 1.5s steps(20, end) infinite;
         }
       `}</style>
     </div>

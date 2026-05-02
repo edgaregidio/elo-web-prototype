@@ -1,0 +1,255 @@
+import { useState, useEffect } from 'react';
+import { 
+  Search, XCircle, ShieldCheck, Scissors, X, Printer, Cpu // Adicionado Cpu para o visual
+} from 'lucide-react';
+import { MOCK_VOUCHERS, type Voucher } from '../mocks/vouchersMock';
+
+export function Vouchers() {
+  const [searchCode, setSearchCode] = useState('');
+  const [validationResult, setValidationResult] = useState<Voucher | null>(null);
+  const [isPrinting, setIsPrinting] = useState(false);
+  const [showTicket, setShowTicket] = useState(false);
+  const [isZoomed, setIsZoomed] = useState(false);
+  const [error, setError] = useState(false);
+
+  const isAndroid = typeof navigator !== 'undefined' && navigator.userAgent.toLowerCase().indexOf("android") > -1;
+
+  const handleReset = () => {
+    setIsZoomed(false);
+    setShowTicket(false);
+    setSearchCode('');
+    setValidationResult(null);
+  };
+
+  const handleValidate = (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsPrinting(true);
+    setShowTicket(false);
+    setIsZoomed(false);
+
+    setTimeout(() => {
+      const found = MOCK_VOUCHERS.find(v => v.code === searchCode);
+      if (found) {
+        setValidationResult(found);
+        setError(false);
+      } else {
+        setValidationResult(null);
+        setError(true);
+      }
+      
+      setIsPrinting(false);
+      setShowTicket(true); 
+
+      setTimeout(() => {
+        setIsZoomed(true);
+      }, 1500); 
+    }, 2000);
+  };
+
+  useEffect(() => {
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') handleReset();
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, []);
+
+  return (
+    <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in duration-500 pb-20 relative">
+      
+      <header className={`${isZoomed ? 'opacity-10' : 'opacity-100'} transition-opacity duration-500 text-left px-4 md:px-0`}>
+        <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base text-left">Vouchers</h1>
+        <p className="text-text-muted font-medium mt-1 text-left uppercase text-[10px] tracking-widest font-black">Valide os benefícios da GAV Resorts.</p>
+      </header>
+
+      {isZoomed && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-[60]" onClick={handleReset} />
+      )}
+
+      <div className="relative max-w-2xl mx-auto w-full md:px-0">
+        <div className={`relative bg-slate-800 border-b-[12px] border-slate-900 rounded-t-[40px] p-6 md:p-12 flex flex-col items-center text-center w-full shadow-2xl z-[50] transition-all duration-500 ${isZoomed ? 'opacity-20 scale-90' : 'opacity-100'}`}>
+          
+          <div className="w-full bg-slate-950 rounded-lg mb-8 border-2 border-slate-700 font-mono text-primary flex items-center justify-center min-h-[110px] shadow-[inset_0_2px_15px_rgba(0,0,0,1)] relative overflow-hidden group">
+            
+            <div className="absolute w-full h-[2px] bg-primary/20 top-0 left-0 animate-scanner z-20 shadow-[0_0_15px_var(--primary)]" />
+            
+            <div className="absolute inset-0 pointer-events-none bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.25)_50%),linear-gradient(90deg,rgba(255,0,0,0.03),rgba(0,255,0,0.01),rgba(0,0,255,0.03))] bg-[length:100%_4px,3px_100%] z-10" />
+            
+            {isPrinting ? (
+              <div className="flex flex-col items-center gap-2 text-primary font-bold z-30">
+                <Printer className="animate-bounce" size={28} />
+                <div className="overflow-hidden whitespace-nowrap border-r-4 border-primary animate-typing tracking-tighter uppercase text-[13px]">
+                  Imprimindo Voucher...
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-1 z-30 relative">
+                <Cpu size={16} className="text-primary/40 animate-pulse mb-1" />
+                <span className="tracking-[0.5em] uppercase font-black text-[9px] text-primary/40">SISTEMA GAV ONLINE</span>
+                <div className="flex items-center gap-2">
+                   <div className="w-1.5 h-1.5 bg-primary rounded-full animate-ping" />
+                   <span className="tracking-[0.15em] uppercase font-black text-[12px] text-primary drop-shadow-[0_0_8px_rgba(var(--primary-rgb),0.8)]">
+                     Pronto para Validar
+                   </span>
+                </div>
+              </div>
+            )}
+          </div>
+          
+          <form onSubmit={handleValidate} className="w-full flex flex-col sm:flex-row gap-3 relative z-10 text-left">
+            <div className="relative flex-1">
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" size={18} />
+              <input 
+                type="text" 
+                inputMode="numeric"
+                disabled={isPrinting || isZoomed}
+                value={searchCode}
+                onChange={(e) => setSearchCode(e.target.value.replace(/\D/g, ''))}
+                placeholder="CÓDIGO BRINDE" 
+                className="w-full bg-slate-900 border border-slate-700 rounded-xl py-4 pl-12 outline-none focus:border-primary transition-all font-mono font-bold tracking-[0.3em] text-base text-white"
+              />
+              {searchCode && !isPrinting && (
+                <button type="button" onClick={() => setSearchCode('')} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white transition-colors">
+                  <X size={18} />
+                </button>
+              )}
+            </div>
+            <button 
+              type="submit" 
+              disabled={isPrinting || !searchCode || isZoomed}
+              className="bg-primary hover:bg-primary-hover disabled:bg-slate-700 text-white px-10 py-4 rounded-xl font-bold transition-all shadow-lg active:scale-95"
+            >
+              ESCANEAR
+            </button>
+          </form>
+
+          <div className="absolute -bottom-2 w-[92%] h-4 bg-slate-950 rounded-b-xl shadow-[inset_0_4px_10px_rgba(0,0,0,0.8)] border-t-2 border-slate-700 z-[55]" />
+        </div>
+
+        <div className={`
+          ${isZoomed 
+            ? 'fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 scale-100 sm:scale-125 z-[70] p-2' 
+            : `absolute left-1/2 -translate-x-1/2 top-[calc(100%-8px)] z-[40] p-0`}
+          ${isAndroid && !isZoomed ? 'w-[300px]' : 'w-[340px]'}
+          transition-all duration-1000 ease-in-out bg-transparent
+          ${!showTicket ? 'hidden' : 'block'}
+        `}>
+          <div className={`relative overflow-hidden bg-transparent rounded-b-sm transition-all duration-500 ${isZoomed ? 'max-h-[90vh] overflow-y-auto scrollbar-hide' : 'max-h-none'}`}> 
+            <div className="animate-thermal-print shadow-2xl bg-[#fffef0] border-x border-b border-slate-300 p-6 flex flex-col gap-5 relative">
+              
+              {isZoomed && (
+                <button onClick={handleReset} className="absolute top-2 right-2 p-2 bg-slate-200 rounded-full text-slate-800 md:hidden z-[80]">
+                  <X size={20} />
+                </button>
+              )}
+
+              <div className="absolute -top-2 left-0 right-0 h-4 bg-[#fffef0] [mask-image:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAiIGhlaWdodD0iMTAiIHZpZXdCb3g9IjAgMCAyMCAxMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNMCAxMEwxMCAwTDIwIDEwSDBaIiBmaWxsPSJibGFjayIvPjwvc3ZnPg==')] bg-repeat-x" />
+
+              {error ? (
+                <div className="py-8 text-center flex flex-col items-center gap-4 font-bold">
+                  <XCircle size={56} className="text-red-600" />
+                  <h3 className="font-black text-2xl text-slate-900 uppercase tracking-tighter leading-none">Inexistente</h3>
+                  <p className="text-[10px] font-bold text-slate-500 uppercase border-t border-dashed border-slate-300 pt-4 text-center leading-relaxed">
+                    Código não encontrado no sistema GAV.
+                  </p>
+                </div>
+              ) : validationResult && (
+                <div className="flex flex-col gap-5 font-bold text-left">
+                  <div className="text-center border-b border-dashed border-slate-300 pb-4">
+                    <p className="text-[10px] font-black text-slate-400 tracking-[0.3em] uppercase">GAV Resorts • Recibo</p>
+                    <h3 className={`text-2xl font-black mt-2 uppercase ${validationResult.status === 'valid' ? 'text-green-600' : 'text-amber-600'}`}>
+                      {validationResult.status === 'valid' ? 'Disponível' : validationResult.status === 'used' ? 'Já Usado' : 'Expirado'}
+                    </h3>
+                  </div>
+
+                  <div className="bg-white border-2 border-dashed border-slate-200 p-4 rounded-lg text-center relative">
+                    <Scissors size={14} className="absolute -top-2 left-1/2 -translate-x-1/2 text-slate-300 rotate-90" />
+                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none">Brinde Autorizado</p>
+                    <p className="text-2xl font-black text-slate-900 mt-2 leading-tight">{validationResult.benefit}</p>
+                  </div>
+
+                  <div className="space-y-4 text-left font-bold">
+                    <div>
+                      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none">Portador Original</p>
+                      <p className="text-sm font-bold text-slate-900 uppercase mt-1">{validationResult.customerName}</p>
+                    </div>
+
+                    {validationResult.status === 'used' && validationResult.usedBy && (
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck size={14} className="text-amber-600" />
+                        <div>
+                          <p className="text-[9px] font-black uppercase text-amber-600/60 leading-none tracking-widest">Utilizado por</p>
+                          <p className="text-xs font-black text-amber-600 mt-1 uppercase">{validationResult.usedBy}</p>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-4 font-bold">
+                      <div>
+                        <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Gerente</p>
+                        <p className="text-[11px] font-bold text-slate-800 uppercase mt-1">{validationResult.managerName}</p>
+                      </div>
+                      <div>
+                        <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Sala</p>
+                        <p className="text-[11px] font-bold text-slate-800 uppercase mt-1">{validationResult.issuingRoom}</p>
+                      </div>
+                    </div>
+
+                    <div className="pt-3 border-t border-dashed border-slate-300 text-left font-bold">
+                      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest text-left">Localização</p>
+                      <p className="text-xs font-bold text-slate-800 uppercase mt-1">{validationResult.location}</p>
+                    </div>
+                  </div>
+
+                  <div className="pt-4 border-t border-dashed border-slate-300 text-center font-bold">
+                    <div className="flex justify-between text-[9px] font-bold text-slate-400 uppercase mb-4 px-1">
+                      <span>Emi: {validationResult.issueDateTime.split(' ')[0]}</span>
+                      <span className="text-red-500">Exp: {validationResult.expirationDate.split(' ')[0]}</span>
+                    </div>
+                    <div className="h-10 w-full bg-[repeating-linear-gradient(90deg,#000,#000_1px,transparent_1px,transparent_4px)] opacity-10 mb-2" />
+                    <p className="font-mono text-[10px] font-bold tracking-[0.4em] text-slate-600 uppercase">{validationResult.code}</p>
+                  </div>
+                  
+                  <button 
+                    onClick={handleReset} 
+                    className="w-full bg-slate-900 text-white py-4 rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all"
+                  >
+                    RASGAR E FECHAR
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <style>{`
+        @keyframes thermal-print { 0% { transform: translateY(-100%); } 100% { transform: translateY(0); } }
+        .animate-thermal-print { animation: thermal-print 1.5s cubic-bezier(0.2, 0, 0.4, 1) forwards; }
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* ANIMAÇÃO DE SCANNER LCD */
+        @keyframes scanner {
+          0% { top: 0; opacity: 0; }
+          10% { opacity: 1; }
+          90% { opacity: 1; }
+          100% { top: 100%; opacity: 0; }
+        }
+        .animate-scanner {
+          animation: scanner 3s linear infinite;
+        }
+
+        /* DIGITAÇÃO LCD */
+        @keyframes typing { from { width: 0 } to { width: 100% } }
+        .animate-typing {
+          display: inline-block;
+          overflow: hidden;
+          border-right: .15em solid orange;
+          white-space: nowrap;
+          animation: typing 1.5s steps(20, end) infinite;
+        }
+      `}</style>
+    </div>
+  );
+}

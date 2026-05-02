@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { 
   LayoutDashboard, 
   Users, 
@@ -21,21 +21,26 @@ interface SidebarLeftProps {
 
 export function SidebarLeft({ isOpen, isRetracted, toggleMobile, toggleRetract }: SidebarLeftProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [showLogoutModal, setShowLogoutModal] = useState(false);
 
   const menuItems = [
-    { icon: <LayoutDashboard size={20} />, label: 'Overview', active: true },
-    { icon: <Users size={20} />, label: 'Parceiros', active: false },
-    { icon: <Ticket size={20} />, label: 'Vouchers', active: false },
-    { icon: <Settings size={20} />, label: 'Configurações', active: false },
+    { icon: <LayoutDashboard size={20} />, label: 'Overview', path: '/dashboard' },
+    { icon: <Users size={20} />, label: 'Parceiros', path: '/partners' },
+    { icon: <Ticket size={20} />, label: 'Vouchers', path: '/vouchers' },
+    { icon: <Settings size={20} />, label: 'Configurações', path: '/settings' },
   ];
 
   const handleConfirmLogout = () => {
     setShowLogoutModal(false);
-    
     localStorage.clear();
-    
+    sessionStorage.clear();
     navigate('/login');
+  };
+
+  const handleNavigation = (path: string) => {
+    navigate(path);
+    if (isOpen) toggleMobile();
   };
 
   return (
@@ -119,23 +124,28 @@ export function SidebarLeft({ isOpen, isRetracted, toggleMobile, toggleRetract }
         </div>
 
         <nav className="flex-1 flex flex-col gap-2">
-          {menuItems.map((item, index) => (
-            <button
-              key={index}
-              title={isRetracted ? item.label : ''}
-              className={`flex cursor-pointer items-center rounded-xl font-medium transition-all px-4 py-3
-                ${isRetracted ? 'lg:justify-center' : 'gap-4'}
-                ${item.active 
-                  ? 'bg-primary text-white shadow-lg shadow-primary/20' 
-                  : 'text-text-muted hover:bg-primary/10 hover:text-primary'}
-              `}
-            >
-              <div className="flex-shrink-0">{item.icon}</div>
-              <span className={`whitespace-nowrap font-sans ${isRetracted ? 'lg:hidden' : 'block'}`}>
-                {item.label}
-              </span>
-            </button>
-          ))}
+          {menuItems.map((item, index) => {
+            const isActive = location.pathname === item.path;
+
+            return (
+              <button
+                key={index}
+                onClick={() => handleNavigation(item.path)}
+                title={isRetracted ? item.label : ''}
+                className={`flex cursor-pointer items-center rounded-xl font-medium transition-all px-4 py-3
+                  ${isRetracted ? 'lg:justify-center' : 'gap-4'}
+                  ${isActive 
+                    ? 'bg-primary text-white shadow-lg shadow-primary/20' 
+                    : 'text-text-muted hover:bg-primary/10 hover:text-primary'}
+                `}
+              >
+                <div className="flex-shrink-0">{item.icon}</div>
+                <span className={`whitespace-nowrap font-sans ${isRetracted ? 'lg:hidden' : 'block'}`}>
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
         </nav>
 
         <button 

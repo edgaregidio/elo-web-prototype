@@ -3,6 +3,7 @@ import { LoginVoucher } from './pages/LoginVoucher';
 import { Dashboard } from './pages/Dashboard';
 import { DefaultLayout } from './components/@core/DefaultLayout';
 import { Partners } from './pages/Partners';
+import { Vouchers } from './pages/Vouchers';
 
 function ProtectedRoute() {
   const isAuth = localStorage.getItem('is_auth') === 'true' || 
@@ -27,6 +28,7 @@ export function MainRoutes() {
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="partners" element={<Partners />} />
+          <Route path="vouchers" element={<Vouchers />} />
         </Route>
       </Route>
 

@@ -23,6 +23,8 @@ export interface Partner {
   website: string;
   giftsCount: number;
   color: string;
+  managerName: string;
+  issuingRoom: string;
   monthlyGifts: MonthlyGift[];
 }
 
@@ -38,6 +40,8 @@ export const MOCK_PARTNERS: Partner[] = [
     website: 'www.salinas.com.br',
     giftsCount: 124,
     color: 'bg-blue-500',
+    managerName: 'Ricardo Santos',
+    issuingRoom: 'Sala de Vendas A1',
     monthlyGifts: [
       { 
         month: 'Janeiro', 
@@ -57,6 +61,8 @@ export const MOCK_PARTNERS: Partner[] = [
     website: 'www.portoalto.com',
     giftsCount: 89,
     color: 'bg-primary',
+    managerName: 'Amanda Costa',
+    issuingRoom: 'Sala VIP Porto',
     monthlyGifts: []
   },
   {
@@ -70,6 +76,8 @@ export const MOCK_PARTNERS: Partner[] = [
     website: 'www.ecopark.com',
     giftsCount: 12,
     color: 'bg-orange-500',
+    managerName: 'Marcos Vinícius',
+    issuingRoom: 'Sala Regional GO',
     monthlyGifts: []
   },
   {
@@ -83,6 +91,8 @@ export const MOCK_PARTNERS: Partner[] = [
     website: 'www.gavresorts.com.br',
     giftsCount: 450,
     color: 'bg-green-500',
+    managerName: 'Sede Administrativa',
+    issuingRoom: 'Central Gav',
     monthlyGifts: []
   }
 ];

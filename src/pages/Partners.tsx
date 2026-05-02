@@ -1,6 +1,9 @@
 import { useState, useMemo } from 'react';
-import { Plus, Search, MoreVertical, Mail, Globe, Building2, MapPin } from 'lucide-react';
-import { MOCK_PARTNERS } from '../mocks/partnersMock'; // Importando o mock
+import { 
+  Plus, Search, MoreVertical, Mail, Globe, 
+  Building2, MapPin 
+} from 'lucide-react';
+import { MOCK_PARTNERS } from '../mocks/partnersMock';
 
 type PartnerStatus = 'Todos' | 'Ativo' | 'Inativo';
 

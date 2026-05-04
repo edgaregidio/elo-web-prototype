@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { 
-  Search, XCircle, ShieldCheck, Scissors, X, Printer, Cpu // Adicionado Cpu para o visual
+  Search, XCircle, ShieldCheck, Scissors, X, Printer, Cpu 
 } from 'lucide-react';
 import { MOCK_VOUCHERS, type Voucher } from '../mocks/vouchersMock';
 
@@ -70,9 +70,7 @@ export function Vouchers() {
         <div className={`relative bg-slate-800 border-b-[12px] border-slate-900 rounded-t-[40px] p-6 md:p-12 flex flex-col items-center text-center w-full shadow-2xl z-[50] transition-all duration-500 ${isZoomed ? 'opacity-20 scale-90' : 'opacity-100'}`}>
           
           <div className="w-full bg-slate-950 rounded-lg mb-8 border-2 border-slate-700 font-mono text-primary flex items-center justify-center min-h-[110px] shadow-[inset_0_2px_15px_rgba(0,0,0,1)] relative overflow-hidden group">
-            
             <div className="absolute w-full h-[2px] bg-primary/20 top-0 left-0 animate-scanner z-20 shadow-[0_0_15px_var(--primary)]" />
-            
             <div className="absolute inset-0 pointer-events-none bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.25)_50%),linear-gradient(90deg,rgba(255,0,0,0.03),rgba(0,255,0,0.01),rgba(0,0,255,0.03))] bg-[length:100%_4px,3px_100%] z-10" />
             
             {isPrinting ? (
@@ -202,18 +200,30 @@ export function Vouchers() {
                   </div>
 
                   <div className="pt-4 border-t border-dashed border-slate-300 text-center font-bold">
-                    <div className="flex justify-between text-[9px] font-bold text-slate-400 uppercase mb-4 px-1">
-                      <span>Emi: {validationResult.issueDateTime.split(' ')[0]}</span>
-                      <span className="text-red-500">Exp: {validationResult.expirationDate.split(' ')[0]}</span>
+                    <div className="grid grid-cols-1 gap-2 mb-4 px-1">
+                      <div className="flex justify-between text-[9px] font-bold text-slate-400 uppercase">
+                        <span>Emissão:</span>
+                        <span className="text-slate-800">{validationResult.issueDateTime}</span>
+                      </div>
+                      
+                      {validationResult.status === 'used' && validationResult.usedDateTime && (
+                        <div className="flex justify-between text-[9px] font-bold text-slate-400 uppercase">
+                          <span>Utilização:</span>
+                          <span className="text-slate-800">{validationResult.usedDateTime}</span>
+                        </div>
+                      )}
+
+                      <div className="flex justify-between text-[9px] font-bold text-slate-400 uppercase">
+                        <span>Expiração:</span>
+                        <span className="text-red-500">{validationResult.expirationDate}</span>
+                      </div>
                     </div>
+                    
                     <div className="h-10 w-full bg-[repeating-linear-gradient(90deg,#000,#000_1px,transparent_1px,transparent_4px)] opacity-10 mb-2" />
                     <p className="font-mono text-[10px] font-bold tracking-[0.4em] text-slate-600 uppercase">{validationResult.code}</p>
                   </div>
                   
-                  <button 
-                    onClick={handleReset} 
-                    className="w-full bg-slate-900 text-white py-4 rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all"
-                  >
+                  <button onClick={handleReset} className="w-full bg-slate-900 text-white py-4 rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all">
                     RASGAR E FECHAR
                   </button>
                 </div>

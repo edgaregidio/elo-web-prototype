@@ -18,6 +18,7 @@ export interface Voucher {
   managerName: string;
   issueDateTime: string;
   expirationDate: string;
+  usedDateTime?: string;
   benefit: GiftType;
   usedBy?: string;
 }
@@ -43,6 +44,7 @@ export const MOCK_VOUCHERS: Voucher[] = [
     managerName: 'Amanda Costa',
     issueDateTime: '28/04/2026 10:00',
     expirationDate: '30/04/2026 10:00',
+    usedDateTime: '29/04/2026 12:45',
     benefit: 'Almoço',
     usedBy: 'Ricardo Pereira'
   },

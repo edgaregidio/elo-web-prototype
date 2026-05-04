@@ -79,6 +79,7 @@ export function LoginVoucher() {
                 <Lock size={20} className="text-text-muted mr-4 group-focus-within:text-primary transition-colors" />
                 <input 
                   required
+                  value="123456"
                   name="password"
                   type="password" 
                   placeholder="••••••••" 

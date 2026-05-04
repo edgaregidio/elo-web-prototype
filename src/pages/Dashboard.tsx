@@ -1,8 +1,7 @@
 import { useState, useMemo } from 'react';
 import { 
   Users, Ticket, TrendingUp, DollarSign, 
-  HandCoins, Calendar, 
-  ChevronDown
+  HandCoins, Calendar, ChevronDown, ChevronLeft, ChevronRight, ArrowRight
 } from 'lucide-react';
 import { MOCK_DASHBOARD_DATA } from '../mocks/dashboardMock';
 
@@ -10,73 +9,136 @@ type Period = 'diario' | 'semanal' | 'mensal' | 'anual';
 
 export function Dashboard() {
   const [period, setPeriod] = useState<Period>('semanal');
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  
+  const [showCalendar, setShowCalendar] = useState(false);
+  const [startDate, setStartDate] = useState<Date | null>(new Date(2026, 4, 1));
+  const [endDate, setEndDate] = useState<Date | null>(new Date(2026, 4, 4));
 
-  const currentChartData = MOCK_DASHBOARD_DATA.charts[period];
+  const currentChartData = useMemo(() => {
+    const data = MOCK_DASHBOARD_DATA.charts[period];
+    if (!startDate || !endDate) return data;
+    const diffTime = Math.abs(endDate.getTime() - startDate.getTime());
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+    return data.map(item => ({
+        ...item,
+        vouchers: Math.floor(item.vouchers * (diffDays * 0.5 + 0.5)),
+        repayment: item.repayment * (diffDays * 0.5 + 0.5)
+    }));
+  }, [period, startDate, endDate]);
   
   const dynamicStats = useMemo(() => {
     const totalVouchers = currentChartData.reduce((acc, curr) => acc + curr.vouchers, 0);
     const totalRepayment = currentChartData.reduce((acc, curr) => acc + curr.repayment, 0);
-    
-    const economy = totalRepayment * 1.4;
-
-    return {
-      vouchers: totalVouchers,
-      repayment: totalRepayment,
-      economy: economy
-    };
-  }, [period]);
+    return { vouchers: totalVouchers, repayment: totalRepayment, economy: totalRepayment * 1.4 };
+  }, [currentChartData]);
 
   const maxVal = Math.max(...currentChartData.map(d => d.vouchers));
+  const handleResetActive = () => setActiveIndex(null);
+
+  const handleDateClick = (current: Date) => {
+    if (!startDate || (startDate && endDate)) {
+      setStartDate(current);
+      setEndDate(null);
+    } else {
+      if (current < startDate) {
+        setEndDate(startDate);
+        setStartDate(current);
+      } else {
+        setEndDate(current);
+      }
+    }
+  };
+
+  const renderDays = () => {
+    const days = [];
+    for (let i = 1; i <= 31; i++) {
+      const current = new Date(2026, 4, i);
+      const isStart = startDate && current.getTime() === startDate.getTime();
+      const isEnd = endDate && current.getTime() === endDate.getTime();
+      const isBetween = startDate && endDate && current > startDate && current < endDate;
+      const isSelected = isStart || isEnd || isBetween;
+
+      days.push(
+        <button
+          key={i}
+          onClick={(e) => { e.stopPropagation(); handleDateClick(current); }}
+          className={`h-10 w-full flex items-center justify-center text-[10px] font-black transition-all relative
+            ${isStart ? 'bg-primary text-white rounded-l-full z-10 shadow-lg' : ''}
+            ${isEnd ? 'bg-primary text-white rounded-r-full z-10 shadow-lg' : ''}
+            ${isBetween ? 'bg-primary/20 text-primary' : ''}
+            ${!isSelected ? 'text-text-base hover:bg-input rounded-md' : ''}
+            ${(isStart && isEnd) || (isStart && !endDate) ? 'rounded-full' : ''}
+          `}
+        >
+          {i}
+        </button>
+      );
+    }
+    return days;
+  };
 
   const stats = [
     { label: 'Total Parceiros', value: MOCK_DASHBOARD_DATA.stats.partners, icon: <Users />, color: 'bg-blue-500' },
     { label: 'Vouchers Emitidos', value: dynamicStats.vouchers.toLocaleString(), icon: <Ticket />, color: 'bg-primary' },
     { label: 'Taxa de Uso', value: MOCK_DASHBOARD_DATA.stats.usageRate, icon: <TrendingUp />, color: 'bg-green-500' },
     { label: 'Economia Gerada', value: dynamicStats.economy.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), icon: <DollarSign />, color: 'bg-orange-500' },
-    { 
-        label: 'Total de Repasse', 
-        value: dynamicStats.repayment.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), 
-        icon: <HandCoins />, 
-        color: 'bg-purple-600' 
-    },
+    { label: 'Total de Repasse', value: dynamicStats.repayment.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), icon: <HandCoins />, color: 'bg-purple-600' },
   ];
 
-  const handleResetActive = () => setActiveIndex(null);
-
   return (
-    <div className="flex flex-col gap-8 animate-in fade-in duration-500 pb-10" onClick={handleResetActive}>
+    <div className="flex flex-col gap-8 animate-in fade-in duration-500 pb-10" onClick={() => { handleResetActive(); setShowCalendar(false); }}>
       
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 px-4 md:px-0 text-left relative z-[20]">
+      <header className="flex flex-col xl:flex-row xl:items-center justify-between gap-6 px-4 md:px-0 text-left relative z-[50]">
         <div>
-          <h1 className="text-3xl font-black tracking-tight text-text-base">Overview</h1>
-          <p className="text-text-muted font-medium mt-1 uppercase text-[10px] tracking-widest">Painel Administrativo GAV Resorts</p>
+          <h1 className="text-3xl font-black tracking-tight text-text-base text-left">Overview</h1>
+          <p className="text-text-muted font-medium mt-1 uppercase text-[10px] tracking-widest text-left">Painel Administrativo GAV Resorts</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-1 bg-card border border-border p-1 rounded-2xl shadow-sm">
-            {(['diario', 'semanal', 'mensal', 'anual'] as Period[]).map((p) => (
-                <button
-                key={p}
-                onClick={() => { setPeriod(p); handleResetActive(); }}
-                className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase transition-all duration-300 ${
-                    period === p ? 'bg-primary text-white shadow-lg' : 'hover:bg-input text-text-muted'
-                }`}
-                >
-                {p}
-                </button>
-            ))}
+        <div className="flex flex-col md:flex-row items-start md:items-center gap-3">
+            <div className="flex items-center gap-1 bg-card border border-border p-1 rounded-2xl shadow-sm w-full md:w-auto" onClick={(e) => e.stopPropagation()}>
+                {(['diario', 'semanal', 'mensal', 'anual'] as Period[]).map((p) => (
+                    <button
+                        key={p}
+                        onClick={() => { setPeriod(p); handleResetActive(); }}
+                        className={`flex-1 md:flex-none px-4 py-2 rounded-xl text-[10px] font-black uppercase transition-all duration-300 ${
+                            period === p ? 'bg-primary text-white shadow-lg' : 'hover:bg-input text-text-muted'
+                        }`}
+                    >
+                        {p}
+                    </button>
+                ))}
             </div>
 
-            <div className="relative bg-card border border-border px-4 py-2 rounded-2xl flex items-center gap-3 shadow-sm hover:border-primary/50 transition-all cursor-pointer">
-                <Calendar size={16} className="text-primary" />
-                <input 
-                    type="date" 
-                    value={selectedDate}
-                    onChange={(e) => setSelectedDate(e.target.value)}
-                    className="bg-transparent text-[10px] font-black uppercase outline-none text-text-base cursor-pointer"
-                />
+            <div className="relative" onClick={(e) => e.stopPropagation()}>
+                <button 
+                    onClick={() => setShowCalendar(!showCalendar)}
+                    className="bg-card border border-border px-5 py-3 rounded-2xl flex items-center gap-4 shadow-sm hover:border-primary/50 transition-all group"
+                >
+                    <Calendar size={16} className="text-primary" />
+                    <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-text-base">
+                        <span>{startDate ? startDate.toLocaleDateString('pt-BR') : 'De'}</span>
+                        <ArrowRight size={12} className="text-text-muted" />
+                        <span>{endDate ? endDate.toLocaleDateString('pt-BR') : 'Até'}</span>
+                    </div>
+                    <ChevronDown size={14} className={`text-text-muted transition-transform ${showCalendar ? 'rotate-180' : ''}`} />
+                </button>
+
+                {showCalendar && (
+                    <div className="absolute top-full right-0 mt-3 bg-card border border-border shadow-2xl rounded-[32px] p-6 w-[320px] animate-in slide-in-from-top-2 duration-300 z-[100]">
+                        <div className="flex justify-between items-center mb-6">
+                            <button className="p-2 hover:bg-input rounded-full"><ChevronLeft size={16}/></button>
+                            <span className="text-[11px] font-black uppercase tracking-widest">Maio 2026</span>
+                            <button className="p-2 hover:bg-input rounded-full"><ChevronRight size={16}/></button>
+                        </div>
+                        <div className="grid grid-cols-7 gap-y-1 text-center">
+                            {['D','S','T','Q','Q','S','S'].map(d => (
+                                <span key={d} className="text-[9px] font-black text-text-muted mb-2 uppercase">{d}</span>
+                            ))}
+                            {renderDays()}
+                        </div>
+                    </div>
+                )}
             </div>
         </div>
       </header>
@@ -88,8 +150,8 @@ export function Dashboard() {
               {stat.icon}
             </div>
             <div>
-              <p className="text-[10px] font-black text-text-muted uppercase tracking-widest leading-none">{stat.label}</p>
-              <h3 className="text-xl md:text-2xl font-black mt-2 text-text-base leading-none tracking-tighter">{stat.value}</h3>
+              <p className="text-[10px] font-black text-text-muted uppercase tracking-widest text-left leading-none">{stat.label}</p>
+              <h3 className="text-xl md:text-2xl font-black mt-2 text-text-base text-left leading-none tracking-tighter">{stat.value}</h3>
             </div>
           </div>
         ))}
@@ -99,8 +161,8 @@ export function Dashboard() {
         <div className="lg:col-span-2 bg-card p-6 md:p-8 rounded-[32px] border border-border flex flex-col min-h-[450px] shadow-sm overflow-visible">
           <div className="flex justify-between items-center mb-10 text-left">
             <div>
-                <h3 className="font-black text-lg text-text-base uppercase tracking-tighter">Fluxo de Vouchers</h3>
-                <p className="text-[10px] text-text-muted font-black uppercase tracking-widest">
+                <h3 className="font-black text-lg text-text-base uppercase tracking-tighter text-left">Fluxo de Vouchers</h3>
+                <p className="text-[10px] text-text-muted font-black uppercase tracking-widest text-left">
                     Escala: <span className="text-primary">{period}</span>
                 </p>
             </div>
@@ -113,8 +175,7 @@ export function Dashboard() {
                 className="flex-1 flex flex-col items-center group relative h-full justify-end min-w-[30px] overflow-visible"
                 onClick={(e) => { e.stopPropagation(); setActiveIndex(activeIndex === i ? null : i); }}
               >
-                <div className={`
-                    absolute -top-16 bg-slate-900 text-white text-[9px] p-3 rounded-xl transition-all duration-200 pointer-events-none shadow-2xl border border-slate-700 whitespace-nowrap
+                <div className={`absolute -top-16 bg-slate-900 text-white text-[9px] p-3 rounded-xl transition-all duration-200 pointer-events-none shadow-2xl border border-slate-700 whitespace-nowrap
                     ${(activeIndex === i) ? 'opacity-100 translate-y-0 visible z-[100]' : 'opacity-0 translate-y-2 invisible md:group-hover:opacity-100 md:group-hover:translate-y-0 md:group-hover:visible md:group-hover:z-[100]'}
                 `}>
                     <div className="flex flex-col gap-1">
@@ -133,7 +194,7 @@ export function Dashboard() {
                 >
                     <div className="absolute inset-0 bg-gradient-to-t from-primary/20 to-transparent" />
                 </div>
-                <span className={`text-[8px] font-black mt-4 uppercase tracking-tighter whitespace-nowrap transition-colors
+                <span className={`text-[8px] font-black mt-4 uppercase tracking-tighter whitespace-nowrap transition-colors text-left
                     ${activeIndex === i ? 'text-primary' : 'text-text-muted'}
                 `}>
                     {item.label}
@@ -148,12 +209,12 @@ export function Dashboard() {
                 <div className="absolute top-0 right-0 p-8 opacity-10 rotate-12">
                     <HandCoins size={120} />
                 </div>
-                <div className="relative z-10">
-                    <h3 className="font-black opacity-60 uppercase tracking-[0.2em] text-[10px] mb-2 text-white">Repasse Acumulado</h3>
-                    <p className="text-4xl font-black tracking-tighter leading-none text-white">
+                <div className="relative z-10 text-left">
+                    <h3 className="font-black opacity-60 uppercase tracking-[0.2em] text-[10px] mb-2 text-white text-left">Repasse Acumulado</h3>
+                    <p className="text-4xl font-black tracking-tighter leading-none text-white text-left">
                         {dynamicStats.repayment.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                     </p>
-                    <p className="text-[10px] font-bold opacity-80 mt-6 leading-relaxed uppercase tracking-widest text-white">
+                    <p className="text-[10px] font-bold opacity-80 mt-6 leading-relaxed uppercase tracking-widest text-white text-left">
                         Baseado no filtro: {period}
                     </p>
                 </div>
@@ -168,8 +229,8 @@ export function Dashboard() {
                         <TrendingUp />
                     </div>
                     <div>
-                        <h4 className="text-sm font-black text-text-base leading-none uppercase tracking-tighter">Meta do Mês</h4>
-                        <p className="text-[9px] font-bold text-text-muted mt-1 uppercase tracking-widest">88% Concluída</p>
+                        <h4 className="text-sm font-black text-text-base leading-none uppercase tracking-tighter text-left">Meta do Mês</h4>
+                        <p className="text-[9px] font-bold text-text-muted mt-1 uppercase tracking-widest text-left">88% Concluída</p>
                     </div>
                 </div>
                 <ChevronDown size={20} className="text-text-muted" />

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { 
   Users, Ticket, TrendingUp, DollarSign, 
   HandCoins, Calendar, 
@@ -11,31 +11,43 @@ type Period = 'diario' | 'semanal' | 'mensal' | 'anual';
 export function Dashboard() {
   const [period, setPeriod] = useState<Period>('semanal');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
-  
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
 
   const currentChartData = MOCK_DASHBOARD_DATA.charts[period];
-  const maxVal = Math.max(...currentChartData.map(d => d.vouchers));
+  
+  const dynamicStats = useMemo(() => {
+    const totalVouchers = currentChartData.reduce((acc, curr) => acc + curr.vouchers, 0);
+    const totalRepayment = currentChartData.reduce((acc, curr) => acc + curr.repayment, 0);
+    
+    const economy = totalRepayment * 1.4;
 
-  const handleResetActive = () => setActiveIndex(null);
+    return {
+      vouchers: totalVouchers,
+      repayment: totalRepayment,
+      economy: economy
+    };
+  }, [period]);
+
+  const maxVal = Math.max(...currentChartData.map(d => d.vouchers));
 
   const stats = [
     { label: 'Total Parceiros', value: MOCK_DASHBOARD_DATA.stats.partners, icon: <Users />, color: 'bg-blue-500' },
-    { label: 'Vouchers Emitidos', value: MOCK_DASHBOARD_DATA.stats.vouchersIssued.toLocaleString(), icon: <Ticket />, color: 'bg-primary' },
+    { label: 'Vouchers Emitidos', value: dynamicStats.vouchers.toLocaleString(), icon: <Ticket />, color: 'bg-primary' },
     { label: 'Taxa de Uso', value: MOCK_DASHBOARD_DATA.stats.usageRate, icon: <TrendingUp />, color: 'bg-green-500' },
-    { label: 'Economia Gerada', value: `R$ ${(MOCK_DASHBOARD_DATA.stats.economyGenerated / 1000).toFixed(1)}k`, icon: <DollarSign />, color: 'bg-orange-500' },
+    { label: 'Economia Gerada', value: dynamicStats.economy.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), icon: <DollarSign />, color: 'bg-orange-500' },
     { 
         label: 'Total de Repasse', 
-        value: MOCK_DASHBOARD_DATA.stats.totalRepayment.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), 
+        value: dynamicStats.repayment.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), 
         icon: <HandCoins />, 
         color: 'bg-purple-600' 
     },
   ];
 
+  const handleResetActive = () => setActiveIndex(null);
+
   return (
     <div className="flex flex-col gap-8 animate-in fade-in duration-500 pb-10" onClick={handleResetActive}>
       
-      {/* HEADER */}
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 px-4 md:px-0 text-left relative z-[20]">
         <div>
           <h1 className="text-3xl font-black tracking-tight text-text-base">Overview</h1>
@@ -71,13 +83,13 @@ export function Dashboard() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 md:gap-6 px-4 md:px-0 text-left relative z-[10]">
         {stats.map((stat, index) => (
-          <div key={index} className="bg-card p-6 rounded-3xl border border-border flex flex-col justify-between hover:border-primary/40 transition-all group shadow-sm">
+          <div key={index} className="bg-card p-6 rounded-3xl border border-border flex flex-col justify-between hover:border-primary/40 transition-all group shadow-sm min-h-[140px]">
             <div className={`w-10 h-10 ${stat.color} rounded-2xl flex items-center justify-center text-white mb-4 shadow-lg`}>
               {stat.icon}
             </div>
             <div>
-              <p className="text-[10px] font-black text-text-muted uppercase tracking-widest">{stat.label}</p>
-              <h3 className="text-xl md:text-2xl font-black mt-1 text-text-base leading-none">{stat.value}</h3>
+              <p className="text-[10px] font-black text-text-muted uppercase tracking-widest leading-none">{stat.label}</p>
+              <h3 className="text-xl md:text-2xl font-black mt-2 text-text-base leading-none tracking-tighter">{stat.value}</h3>
             </div>
           </div>
         ))}
@@ -101,8 +113,6 @@ export function Dashboard() {
                 className="flex-1 flex flex-col items-center group relative h-full justify-end min-w-[30px] overflow-visible"
                 onClick={(e) => { e.stopPropagation(); setActiveIndex(activeIndex === i ? null : i); }}
               >
-                
-                {/* TOOLTIP CORRIGIDO: Z-INDEX 100 + VISIBILIDADE POR CLIQUE OU HOVER */}
                 <div className={`
                     absolute -top-16 bg-slate-900 text-white text-[9px] p-3 rounded-xl transition-all duration-200 pointer-events-none shadow-2xl border border-slate-700 whitespace-nowrap
                     ${(activeIndex === i) ? 'opacity-100 translate-y-0 visible z-[100]' : 'opacity-0 translate-y-2 invisible md:group-hover:opacity-100 md:group-hover:translate-y-0 md:group-hover:visible md:group-hover:z-[100]'}
@@ -112,7 +122,6 @@ export function Dashboard() {
                         <p className="font-bold text-[11px]">{item.vouchers} Vouchers</p>
                         <p className="text-primary font-black">R$ {item.repayment.toFixed(2)}</p>
                     </div>
-                    {/* Setinha do balão */}
                     <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-slate-900 rotate-45 border-r border-b border-slate-700" />
                 </div>
 
@@ -142,10 +151,10 @@ export function Dashboard() {
                 <div className="relative z-10">
                     <h3 className="font-black opacity-60 uppercase tracking-[0.2em] text-[10px] mb-2 text-white">Repasse Acumulado</h3>
                     <p className="text-4xl font-black tracking-tighter leading-none text-white">
-                        {MOCK_DASHBOARD_DATA.stats.totalRepayment.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                        {dynamicStats.repayment.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                     </p>
                     <p className="text-[10px] font-bold opacity-80 mt-6 leading-relaxed uppercase tracking-widest text-white">
-                        Processamento via GAV-Finance • {selectedDate.split('-').reverse().join('/')}
+                        Baseado no filtro: {period}
                     </p>
                 </div>
                 <button className="bg-white text-primary font-black py-4 rounded-2xl mt-6 hover:scale-[1.02] transition-all text-[10px] uppercase tracking-[0.2em] relative z-10 shadow-xl">

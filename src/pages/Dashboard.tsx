@@ -1,7 +1,8 @@
 import { useState, useMemo } from 'react';
 import { 
   Users, Ticket, TrendingUp, DollarSign, 
-  HandCoins, Calendar, ChevronDown, ChevronLeft, ChevronRight, ArrowRight
+  HandCoins, Calendar, ChevronDown, ChevronLeft, ChevronRight, ArrowRight,
+  CheckCircle2, Percent, Calculator, Store
 } from 'lucide-react';
 import { MOCK_DASHBOARD_DATA } from '../mocks/dashboardMock';
 
@@ -18,8 +19,10 @@ export function Dashboard() {
   const currentChartData = useMemo(() => {
     const data = MOCK_DASHBOARD_DATA.charts[period];
     if (!startDate || !endDate) return data;
+
     const diffTime = Math.abs(endDate.getTime() - startDate.getTime());
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+
     return data.map(item => ({
         ...item,
         vouchers: Math.floor(item.vouchers * (diffDays * 0.5 + 0.5)),
@@ -30,7 +33,19 @@ export function Dashboard() {
   const dynamicStats = useMemo(() => {
     const totalVouchers = currentChartData.reduce((acc, curr) => acc + curr.vouchers, 0);
     const totalRepayment = currentChartData.reduce((acc, curr) => acc + curr.repayment, 0);
-    return { vouchers: totalVouchers, repayment: totalRepayment, economy: totalRepayment * 1.4 };
+    
+    // Regra de negócio: 95% dos emitidos são lidos (usados)
+    const usedVouchers = Math.floor(totalVouchers * 0.95);
+    const conversionRate = totalVouchers > 0 ? (usedVouchers / totalVouchers) * 100 : 0;
+    const averageTicket = usedVouchers > 0 ? totalRepayment / usedVouchers : 0;
+
+    return {
+      vouchers: totalVouchers,
+      used: usedVouchers,
+      conversion: conversionRate,
+      average: averageTicket,
+      repayment: totalRepayment
+    };
   }, [currentChartData]);
 
   const maxVal = Math.max(...currentChartData.map(d => d.vouchers));
@@ -78,17 +93,19 @@ export function Dashboard() {
     return days;
   };
 
+  // CARDS REFORMULADOS COM AS NOVAS MÉTRICAS SOLICITADAS
   const stats = [
     { label: 'Total Parceiros', value: MOCK_DASHBOARD_DATA.stats.partners, icon: <Users />, color: 'bg-blue-500' },
     { label: 'Vouchers Emitidos', value: dynamicStats.vouchers.toLocaleString(), icon: <Ticket />, color: 'bg-primary' },
-    { label: 'Taxa de Uso', value: MOCK_DASHBOARD_DATA.stats.usageRate, icon: <TrendingUp />, color: 'bg-green-500' },
-    { label: 'Economia Gerada', value: dynamicStats.economy.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), icon: <DollarSign />, color: 'bg-orange-500' },
-    { label: 'Total de Repasse', value: dynamicStats.repayment.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), icon: <HandCoins />, color: 'bg-purple-600' },
+    { label: 'Vouchers Usados (QR)', value: dynamicStats.used.toLocaleString(), icon: <CheckCircle2 />, color: 'bg-green-500' },
+    { label: 'Taxa de Conversão', value: `${dynamicStats.conversion.toFixed(1)}%`, icon: <Percent />, color: 'bg-orange-500' },
+    { label: 'Média por Voucher', value: dynamicStats.average.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), icon: <Calculator />, color: 'bg-teal-600' },
   ];
 
   return (
     <div className="flex flex-col gap-8 animate-in fade-in duration-500 pb-10" onClick={() => { handleResetActive(); setShowCalendar(false); }}>
       
+      {/* HEADER */}
       <header className="flex flex-col xl:flex-row xl:items-center justify-between gap-6 px-4 md:px-0 text-left relative z-[50]">
         <div>
           <h1 className="text-3xl font-black tracking-tight text-text-base text-left">Overview</h1>
@@ -143,6 +160,7 @@ export function Dashboard() {
         </div>
       </header>
 
+      {/* GRID DE STATS DYNAMICOS REFORMULADOS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 md:gap-6 px-4 md:px-0 text-left relative z-[10]">
         {stats.map((stat, index) => (
           <div key={index} className="bg-card p-6 rounded-3xl border border-border flex flex-col justify-between hover:border-primary/40 transition-all group shadow-sm min-h-[140px]">
@@ -151,14 +169,15 @@ export function Dashboard() {
             </div>
             <div>
               <p className="text-[10px] font-black text-text-muted uppercase tracking-widest text-left leading-none">{stat.label}</p>
-              <h3 className="text-xl md:text-2xl font-black mt-2 text-text-base text-left leading-none tracking-tighter">{stat.value}</h3>
+              <h3 className="text-xl md:text-2xl font-black mt-2 text-text-base text-left leading-none tracking-tighter break-words">{stat.value}</h3>
             </div>
           </div>
         ))}
       </div>
 
+      {/* SEÇÃO DO GRÁFICO - RESOLVIDO O BUG DE QUEBRA DO BOX */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 px-4 md:px-0 relative z-[5]">
-        <div className="lg:col-span-2 bg-card p-6 md:p-8 rounded-[32px] border border-border flex flex-col min-h-[450px] shadow-sm overflow-visible">
+        <div className="lg:col-span-2 bg-card p-6 md:p-8 rounded-[32px] border border-border flex flex-col min-h-[450px] shadow-sm overflow-hidden">
           <div className="flex justify-between items-center mb-10 text-left">
             <div>
                 <h3 className="font-black text-lg text-text-base uppercase tracking-tighter text-left">Fluxo de Vouchers</h3>
@@ -168,11 +187,12 @@ export function Dashboard() {
             </div>
           </div>
 
-          <div className="flex-1 flex items-end justify-between gap-2 min-w-full pb-2 overflow-visible">
+          {/* CORREÇÃO DO BUG: overflow-x-auto + min-w max-w controlados para não estourar a lateral do container roxo */}
+          <div className="flex-1 overflow-x-auto scrollbar-hide flex items-end justify-between gap-1 md:gap-2 pb-2">
             {currentChartData.map((item, i) => (
               <div 
                 key={i} 
-                className="flex-1 flex flex-col items-center group relative h-full justify-end min-w-[30px] overflow-visible"
+                className="flex-1 flex flex-col items-center group relative h-full justify-end min-w-[24px] max-w-[45px]"
                 onClick={(e) => { e.stopPropagation(); setActiveIndex(activeIndex === i ? null : i); }}
               >
                 <div className={`absolute -top-16 bg-slate-900 text-white text-[9px] p-3 rounded-xl transition-all duration-200 pointer-events-none shadow-2xl border border-slate-700 whitespace-nowrap
@@ -187,7 +207,7 @@ export function Dashboard() {
                 </div>
 
                 <div 
-                  className={`w-full max-w-[40px] transition-all duration-500 rounded-t-lg relative overflow-hidden cursor-pointer
+                  className={`w-full transition-all duration-500 rounded-t-lg relative overflow-hidden cursor-pointer
                     ${activeIndex === i ? 'bg-primary' : 'bg-primary/10 md:group-hover:bg-primary'}
                   `}
                   style={{ height: `${(item.vouchers / maxVal) * 100}%` }}
@@ -204,6 +224,7 @@ export function Dashboard() {
           </div>
         </div>
 
+        {/* CARD ROXO DE REPASSE ACUMULADO (BOTÃO REMOVIDO) */}
         <div className="flex flex-col gap-6 text-left relative z-[1]">
             <div className="bg-primary p-8 rounded-[32px] text-white flex flex-col justify-between shadow-2xl shadow-primary/20 relative overflow-hidden flex-1 min-h-[300px]">
                 <div className="absolute top-0 right-0 p-8 opacity-10 rotate-12">
@@ -215,15 +236,13 @@ export function Dashboard() {
                         {dynamicStats.repayment.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                     </p>
                     <p className="text-[10px] font-bold opacity-80 mt-6 leading-relaxed uppercase tracking-widest text-white text-left">
-                        Baseado no filtro: {period}
+                        Baseado no filtro de período: {period}
                     </p>
                 </div>
-                <button className="bg-white text-primary font-black py-4 rounded-2xl mt-6 hover:scale-[1.02] transition-all text-[10px] uppercase tracking-[0.2em] relative z-10 shadow-xl">
-                    Liquidar Repasses
-                </button>
+                {/* Botão de liquidar removido com sucesso daqui */}
             </div>
 
-            <div className="bg-card border border-border p-6 rounded-[32px] flex items-center justify-between shadow-sm">
+            {/* <div className="bg-card border border-border p-6 rounded-[32px] flex items-center justify-between shadow-sm">
                 <div className="flex items-center gap-4">
                     <div className="w-12 h-12 bg-green-500/10 text-green-500 rounded-2xl flex items-center justify-center">
                         <TrendingUp />
@@ -234,9 +253,41 @@ export function Dashboard() {
                     </div>
                 </div>
                 <ChevronDown size={20} className="text-text-muted" />
-            </div>
+            </div> */}
         </div>
       </div>
+
+      {/* NOVA SEÇÃO: LISTAGEM DE PERFORMANCE POR PARCEIROS */}
+      <div className="bg-card p-6 md:p-8 rounded-[32px] border border-border text-left shadow-sm mt-2">
+        <div className="flex items-center gap-3 mb-6">
+          <Store className="text-primary" size={22} />
+          <h3 className="font-black text-lg text-text-base uppercase tracking-tighter">Leituras por Parceiros Credenciados</h3>
+        </div>
+        
+        <div className="overflow-x-auto w-full rounded-2xl border border-border bg-input/20">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-border bg-card">
+                <th className="p-4 text-[10px] font-black uppercase tracking-widest text-text-muted">Parceiro</th>
+                <th className="p-4 text-[10px] font-black uppercase tracking-widest text-text-muted text-center">Brindes Lidos (QR)</th>
+                <th className="p-4 text-[10px] font-black uppercase tracking-widest text-text-muted text-right">Repasse Devido (GAV)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {MOCK_DASHBOARD_DATA.partnersList.map((partner, idx) => (
+                <tr key={idx} className="border-b border-border last:border-none hover:bg-card/50 transition-colors">
+                  <td className="p-4 text-xs font-bold text-text-base">{partner.name}</td>
+                  <td className="p-4 text-xs font-black text-center text-text-base">{partner.scannedCount}</td>
+                  <td className="p-4 text-xs font-black text-right text-primary">
+                    {partner.totalRepayment.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { 
   LayoutDashboard, 
   Users, 
+  Building2,
   Ticket, 
   Settings, 
   LogOut, 
@@ -25,10 +26,11 @@ export function SidebarLeft({ isOpen, isRetracted, toggleMobile, toggleRetract }
   const [showLogoutModal, setShowLogoutModal] = useState(false);
 
   const menuItems = [
-    { icon: <LayoutDashboard size={20} />, label: 'Overview', path: '/dashboard' },
-    { icon: <Users size={20} />, label: 'Parceiros', path: '/partners' },
+    { icon: <LayoutDashboard size={20} />, label: 'Dashboard', path: '/dashboard' },
+    { icon: <Building2 size={20} />, label: 'Parceiros', path: '/partners' },
+    { icon: <Users size={20} />, label: 'Usuários', path: '/users' },
     { icon: <Ticket size={20} />, label: 'Vouchers', path: '/vouchers' },
-    { icon: <Settings size={20} />, label: 'Configurações', path: '/settings' },
+    // { icon: <Settings size={20} />, label: 'Configurações', path: '/settings' },
   ];
 
   const handleConfirmLogout = () => {

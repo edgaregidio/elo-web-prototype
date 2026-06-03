@@ -159,7 +159,7 @@ export default function UserCreatePage() {
     e.preventDefault();
     setSubmitAttempted(true);
 
-    const hasExtraPermission = visiblePermissions.some(
+    const hasVisiblePermissionSelected = visiblePermissions.some(
       (permission) => form.permissions[permission.value]
     );
 
@@ -188,26 +188,38 @@ export default function UserCreatePage() {
       return;
     }
 
-    if (!hasExtraPermission) {
-      notify.error("Permissão obrigatória", "Selecione pelo menos uma permissão extra.");
+    if (!hasVisiblePermissionSelected) {
+      notify.error(
+        "Permissão obrigatória",
+        "Selecione pelo menos uma permissão extra deste perfil."
+      );
       return;
     }
 
-    console.log(form);
+    const sanitizedPermissions = createDefaultPermissions();
+
+    visiblePermissionValues.forEach((permissionValue) => {
+      sanitizedPermissions[permissionValue] = form.permissions[permissionValue] ?? false;
+    });
+
+    const sanitizedForm = {
+      ...form,
+      permissions: sanitizedPermissions,
+    };
+
+    console.log(sanitizedForm);
     notify.success("Usuário salvo", "Os dados do usuário foram validados com sucesso.");
   }
 
   function toggleRole(role: UserRole) {
+    if (form.roles[0] === role) {
+      return;
+    }
+
     setForm((currentForm) => ({
       ...currentForm,
       roles: [role],
-      permissions: getPermissionValuesByRole(role).reduce(
-        (permissions, permissionValue) => ({
-          ...permissions,
-          [permissionValue]: currentForm.permissions[permissionValue] ?? false,
-        }),
-        createDefaultPermissions()
-      ),
+      permissions: createDefaultPermissions(),
     }));
   }
 
@@ -352,7 +364,7 @@ export default function UserCreatePage() {
           </div>
         </div>
 
-        <div className={sectionClassName(visiblePermissions.length > 0 && !visiblePermissions.some((permission) => form.permissions[permission.value]))}>
+        <div className="rounded-3xl border border-border bg-card p-8 shadow-sm transition-all">
           <h2 className="mb-6 text-lg font-black uppercase tracking-tighter text-text-base">
             Permissões Extras <span className="text-red-500">*</span>
           </h2>

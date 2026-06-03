@@ -7,7 +7,7 @@ export const USER_ROLES: {
 }[] = [
   {
     value: "USER_GAV_RESORTS",
-    label: "Usu?rio GAV Resorts",
+    label: "Usuário GAV Resorts",
     description: "Acesso a painel GAV Resorts",
   },
   {

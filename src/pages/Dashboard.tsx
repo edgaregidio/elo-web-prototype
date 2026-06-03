@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { 
-  Users, Ticket, TrendingUp, DollarSign, 
+  Users, Ticket, 
   HandCoins, Calendar, ChevronDown, ChevronLeft, ChevronRight, ArrowRight,
   CheckCircle2, Percent, Calculator, Store
 } from 'lucide-react';

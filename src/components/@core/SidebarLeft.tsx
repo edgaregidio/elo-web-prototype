@@ -5,7 +5,6 @@ import {
   Users, 
   Building2,
   Ticket, 
-  Settings, 
   LogOut, 
   ChevronLeft, 
   ChevronRight, 

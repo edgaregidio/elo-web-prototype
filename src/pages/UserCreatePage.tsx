@@ -10,6 +10,34 @@ import { MOCK_USERS } from "../mocks/usersMock";
 import { notify } from "../components/@core/CustomToast";
 
 type RequiredField = "partnerId" | "name" | "email" | "phone";
+type PermissionValue = (typeof MOCK_USER_PERMISSIONS)[number]["value"];
+
+const GAV_PERMISSION_VALUES: PermissionValue[] = [
+  "canGenerateCorporateGifts",
+  "canCreateOrEditUsers",
+  "canActivateOrDeactivateUsers",
+];
+
+const PARTNER_PERMISSION_VALUES: PermissionValue[] = [
+  "canReadQrCodeAndCode",
+  "canViewMonthlyHistory",
+  "canViewCurrentDayHistory",
+  "canSearchGiftHistory",
+  "canAttachFilesToGav",
+  "canCreateOrEditUsers",
+];
+
+function getPermissionValuesByRole(role?: UserRole) {
+  if (role === "USER_GAV_RESORTS") {
+    return GAV_PERMISSION_VALUES;
+  }
+
+  if (role === "PARTNER_OPERATOR") {
+    return PARTNER_PERMISSION_VALUES;
+  }
+
+  return [];
+}
 
 function createDefaultPermissions() {
   return Object.fromEntries(
@@ -121,11 +149,19 @@ export default function UserCreatePage() {
     }`;
   }
 
+  const selectedRole = form.roles[0];
+  const visiblePermissionValues = getPermissionValuesByRole(selectedRole);
+  const visiblePermissions = MOCK_USER_PERMISSIONS.filter((permission) =>
+    visiblePermissionValues.includes(permission.value)
+  );
+
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setSubmitAttempted(true);
 
-    const hasExtraPermission = Object.values(form.permissions).some(Boolean);
+    const hasVisiblePermissionSelected = visiblePermissions.some(
+      (permission) => form.permissions[permission.value]
+    );
 
     if (!form.partnerId) {
       notify.error("Parceiro obrigatório", "Selecione um parceiro.");
@@ -152,21 +188,38 @@ export default function UserCreatePage() {
       return;
     }
 
-    if (!hasExtraPermission) {
-      notify.error("Permissão obrigatória", "Selecione pelo menos uma permissão extra.");
+    if (!hasVisiblePermissionSelected) {
+      notify.error(
+        "Permissão obrigatória",
+        "Selecione pelo menos uma permissão extra deste perfil."
+      );
       return;
     }
 
-    console.log(form);
+    const sanitizedPermissions = createDefaultPermissions();
+
+    visiblePermissionValues.forEach((permissionValue) => {
+      sanitizedPermissions[permissionValue] = form.permissions[permissionValue] ?? false;
+    });
+
+    const sanitizedForm = {
+      ...form,
+      permissions: sanitizedPermissions,
+    };
+
+    console.log(sanitizedForm);
     notify.success("Usuário salvo", "Os dados do usuário foram validados com sucesso.");
   }
 
   function toggleRole(role: UserRole) {
+    if (form.roles[0] === role) {
+      return;
+    }
+
     setForm((currentForm) => ({
       ...currentForm,
-      roles: currentForm.roles.includes(role)
-        ? currentForm.roles.filter((currentRole) => currentRole !== role)
-        : [...currentForm.roles, role],
+      roles: [role],
+      permissions: createDefaultPermissions(),
     }));
   }
 
@@ -295,7 +348,10 @@ export default function UserCreatePage() {
             Perfil de Acesso <span className="text-red-500">*</span>
           </h2>
 
-          <div className="grid gap-4 lg:grid-cols-4">
+          <div
+            role="radiogroup"
+            className="grid gap-4 lg:grid-cols-4"
+          >
             {USER_ROLES.map((role) => (
               <RoleCard
                 key={role.value}
@@ -308,28 +364,34 @@ export default function UserCreatePage() {
           </div>
         </div>
 
-        <div className={sectionClassName(!Object.values(form.permissions).some(Boolean))}>
+        <div className="rounded-3xl border border-border bg-card p-8 shadow-sm transition-all">
           <h2 className="mb-6 text-lg font-black uppercase tracking-tighter text-text-base">
             Permissões Extras <span className="text-red-500">*</span>
           </h2>
 
           <div className="space-y-4">
-            {MOCK_USER_PERMISSIONS.map((permission) => (
-              <PermissionSwitch
-                key={permission.value}
-                label={permission.label}
-                checked={form.permissions[permission.value]}
-                onChange={(value) =>
-                  setForm({
-                    ...form,
-                    permissions: {
-                      ...form.permissions,
-                      [permission.value]: value,
-                    },
-                  })
-                }
-              />
-            ))}
+            {visiblePermissions.length === 0 ? (
+              <p className="rounded-xl border border-border bg-card/40 p-4 text-sm font-medium text-text-muted">
+                Selecione um perfil de acesso para visualizar as permissões disponíveis.
+              </p>
+            ) : (
+              visiblePermissions.map((permission) => (
+                <PermissionSwitch
+                  key={permission.value}
+                  label={permission.label}
+                  checked={form.permissions[permission.value]}
+                  onChange={(value) =>
+                    setForm({
+                      ...form,
+                      permissions: {
+                        ...form.permissions,
+                        [permission.value]: value,
+                      },
+                    })
+                  }
+                />
+              ))
+            )}
           </div>
         </div>
 

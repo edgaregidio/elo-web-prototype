@@ -7,7 +7,7 @@ export const MOCK_USERS: User[] = [
     name: "Ana Carolina",
     email: "ana@gavresorts.com.br",
     phone: "(11) 99999-1001",
-    roles: ["ADMIN", "PARTNER_MANAGER"],
+    roles: ["USER_GAV_RESORTS"],
     isActive: true,
     permissions: {
       canReadQrCodeAndCode: true,
@@ -39,7 +39,7 @@ export const MOCK_USERS: User[] = [
     name: "Camila Santos",
     email: "camila@gavresorts.com.br",
     phone: "(31) 97777-3030",
-    roles: ["PARTNER_VIEWER"],
+    roles: ["PARTNER_OPERATOR"],
     isActive: false,
     permissions: {
       canReadQrCodeAndCode: false,

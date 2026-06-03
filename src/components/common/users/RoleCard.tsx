@@ -1,5 +1,3 @@
-import { Check } from "lucide-react";
-
 interface RoleCardProps {
   title: string;
   description: string;
@@ -16,6 +14,8 @@ export function RoleCard({
   return (
     <button
       type="button"
+      role="radio"
+      aria-checked={selected}
       onClick={onClick}
       className={`w-full cursor-pointer rounded-2xl border p-5 text-left transition-all shadow-sm active:scale-[0.99] ${
         selected
@@ -27,13 +27,17 @@ export function RoleCard({
         <h3 className="font-bold text-text-base">{title}</h3>
 
         <div
-          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-all ${
+          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-all ${
             selected
-              ? 'border-primary bg-primary text-white'
-              : 'border-border bg-page text-transparent'
+              ? 'border-primary bg-primary/10'
+              : 'border-border bg-page'
           }`}
         >
-          <Check size={13} strokeWidth={4} />
+          <div
+            className={`h-2.5 w-2.5 rounded-full bg-primary transition-all ${
+              selected ? 'scale-100 opacity-100' : 'scale-0 opacity-0'
+            }`}
+          />
         </div>
       </div>
 

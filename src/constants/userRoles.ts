@@ -6,23 +6,13 @@ export const USER_ROLES: {
   description: string;
 }[] = [
   {
-    value: "ADMIN",
-    label: "Administrador",
-    description: "Acesso total ao parceiro",
-  },
-  {
-    value: "PARTNER_MANAGER",
-    label: "Gerente",
-    description: "Gestão operacional e relat?rios",
+    value: "USER_GAV_RESORTS",
+    label: "Usuário GAV Resorts",
+    description: "Acesso a painel GAV Resorts",
   },
   {
     value: "PARTNER_OPERATOR",
-    label: "Operador",
-    description: "Validação de vouchers",
-  },
-  {
-    value: "PARTNER_VIEWER",
-    label: "Consulta",
-    description: "Somente visualização",
+    label: "Usuário para parceiro",
+    description: "Acesso ao App Voucher",
   },
 ];

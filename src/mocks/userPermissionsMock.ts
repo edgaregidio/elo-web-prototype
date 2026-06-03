@@ -27,4 +27,8 @@ export const MOCK_USER_PERMISSIONS = [
     value: "canActivateOrDeactivateUsers",
     label: "Desativar ou ativar usuários novos",
   },
+  {
+    value: "canGenerateCorporateGifts",
+    label: "Gerar brindes PJ",
+  },
 ] as const;

@@ -1,14 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Building2, Edit, Mail, ShieldCheck, UserPlus, Users as UsersIcon } from "lucide-react";
+import { Building2, Edit, Mail, UserPlus, Users as UsersIcon } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { USER_ROLES } from "../constants/userRoles";
 import { MOCK_USERS } from "../mocks/usersMock";
 import { getPartners } from "../services/partnerService";
 import type { Partner } from "../types/user";
-
-const roleLabelByValue = Object.fromEntries(
-  USER_ROLES.map((role) => [role.value, role.label])
-);
 
 export function Users() {
   const navigate = useNavigate();
@@ -40,10 +35,10 @@ export function Users() {
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
         <div>
           <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
-            Usu?rios
+            Usuários
           </h1>
           <p className="text-sm md:text-base text-text-muted font-medium mt-1">
-            Gerencie usu?rios, perfis e permiss?es de acesso.
+            Gerencie usuários e permissões de acesso.
           </p>
         </div>
 
@@ -53,18 +48,17 @@ export function Users() {
           className="flex cursor-pointer items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-6 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
         >
           <UserPlus size={20} />
-          <span>NOVO USU?RIO</span>
+          <span>NOVO USUÁRIO</span>
         </button>
       </header>
 
       <div className="overflow-hidden rounded-[28px] md:rounded-[32px] border border-border bg-card shadow-sm">
         <div className="overflow-x-auto md:overflow-x-hidden md:hover:overflow-x-auto">
-          <table className="w-full min-w-[1060px] table-fixed border-collapse">
+          <table className="w-full min-w-[820px] table-fixed border-collapse">
             <colgroup>
               <col className="w-[240px]" />
               <col className="w-[260px]" />
               <col className="w-[210px]" />
-              <col className="w-[250px]" />
               <col className="w-[110px]" />
               <col className="w-[90px]" />
             </colgroup>
@@ -72,7 +66,7 @@ export function Users() {
             <thead>
               <tr className="border-b border-border bg-input/40 text-left">
                 <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-text-muted">
-                  Usu?rio
+                  Usuário
                 </th>
                 <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-text-muted">
                   E-mail
@@ -81,13 +75,10 @@ export function Users() {
                   Parceiro
                 </th>
                 <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-text-muted">
-                  Fun??o
-                </th>
-                <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-text-muted">
                   Status
                 </th>
                 <th className="px-6 py-4 text-right text-[10px] font-black uppercase tracking-widest text-text-muted">
-                  A??es
+                  Ações
                 </th>
               </tr>
             </thead>
@@ -129,22 +120,8 @@ export function Users() {
                     <div className="flex min-w-0 items-center gap-3 text-sm font-bold text-text-base">
                       <Building2 size={16} className="shrink-0 text-primary" />
                       <span className="block max-w-[150px] truncate">
-                        {partnerNameById[user.partnerId] ?? "N?o informado"}
+                        {partnerNameById[user.partnerId] ?? "Não informado"}
                       </span>
-                    </div>
-                  </td>
-
-                  <td className="px-6 py-5 align-middle">
-                    <div className="flex max-w-[210px] flex-wrap gap-2">
-                      {user.roles.map((role) => (
-                        <span
-                          key={role}
-                          className="inline-flex max-w-full items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-primary"
-                        >
-                          <ShieldCheck size={12} className="shrink-0" />
-                          <span className="truncate">{roleLabelByValue[role]}</span>
-                        </span>
-                      ))}
                     </div>
                   </td>
 

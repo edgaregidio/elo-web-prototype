@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { 
-  Plus, Search, MoreVertical, Mail, Globe, 
+  Search, MoreVertical, Mail, Globe, 
   Building2, MapPin 
 } from 'lucide-react';
 import { MOCK_PARTNERS } from '../mocks/partnersMock';
@@ -42,11 +42,15 @@ export function Partners() {
           <p className="text-sm md:text-base text-text-muted font-medium mt-1">Gerencie a rede GAV Resorts.</p>
         </div>
 
-        <button className="flex items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-6 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base">
+        {/* <button
+          type="button"
+          onClick={() => Teste()}
+          className="flex items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-6 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
+        >
           <Plus size={20} />
           <span className="hidden xs:inline">NOVO PARCEIRO</span>
           <span className="xs:hidden">NOVO</span>
-        </button>
+        </button> */}
       </div>
 
       {/* Toolbar Dinâmica */}

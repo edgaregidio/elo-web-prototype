@@ -16,6 +16,7 @@ const GAV_PERMISSION_VALUES: PermissionValue[] = [
   "canGenerateCorporateGifts",
   "canCreateOrEditUsers",
   "canActivateOrDeactivateUsers",
+  "canViewPartnerStatementPage",
 ];
 
 const PARTNER_PERMISSION_VALUES: PermissionValue[] = [

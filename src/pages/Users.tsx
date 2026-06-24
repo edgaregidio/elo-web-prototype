@@ -44,7 +44,7 @@ export function Users() {
 
         <button
           type="button"
-          onClick={() => navigate("/createvc")}
+          onClick={() => navigate("/createuser")}
           className="flex cursor-pointer items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-6 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
         >
           <UserPlus size={20} />

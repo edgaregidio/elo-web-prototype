@@ -31,4 +31,8 @@ export const MOCK_USER_PERMISSIONS = [
     value: "canGenerateCorporateGifts",
     label: "Gerar brindes PJ",
   },
+  {
+    value: "canViewPartnerStatementPage",
+    label: "Visualizar página de extrato do parceiro",
+  },
 ] as const;

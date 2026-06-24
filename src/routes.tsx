@@ -40,7 +40,7 @@ export function MainRoutes() {
             element={<UserCreatePage />}
           />
           <Route
-            path="createvc"
+            path="createuser"
             element={<UserCreatePage />}
           />
         </Route>

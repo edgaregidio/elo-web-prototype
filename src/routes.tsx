@@ -1,8 +1,9 @@
-import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
+﻿import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { LoginVoucher } from './pages/LoginVoucher';
 import { Dashboard } from './pages/Dashboard';
 import { DefaultLayout } from './components/@core/DefaultLayout';
 import { Partners } from './pages/Partners';
+import { PartnerDetails } from './pages/PartnerDetails';
 import { Vouchers } from './pages/Vouchers';
 import { Users } from './pages/Users';
 import UserCreatePage from './pages/UserCreatePage';
@@ -21,7 +22,7 @@ function ProtectedRoute() {
 export function MainRoutes() {
   return (
     <Routes>
-      {/* Rota pÃºblica */}
+      {/* Rota pÃƒÂºblica */}
       <Route path="/login" element={<LoginVoucher />} />
       
       {/* Rotas protegidas */}
@@ -30,6 +31,7 @@ export function MainRoutes() {
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="partners" element={<Partners />} />
+          <Route path="partners/:partnerId" element={<PartnerDetails />} />
           <Route path="vouchers" element={<Vouchers />} />
           <Route path="users" element={<Users />} />
           <Route path="users/:userId/edit" element={<UserCreatePage />} />
@@ -48,5 +50,7 @@ export function MainRoutes() {
     </Routes>
   );
 }
+
+
 
 

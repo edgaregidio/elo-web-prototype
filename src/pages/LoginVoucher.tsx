@@ -1,20 +1,37 @@
-import React from 'react';
-import { ArrowRight, Mail, Lock } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowRight, KeyRound, Mail } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { notify } from '../components/@core/CustomToast';
 
+const AUTHORIZED_EMAIL = 'paganaapp@gmail.com';
+const ACCESS_CODE = '123456';
+
 export function LoginVoucher() {
   const navigate = useNavigate();
+  const [email, setEmail] = useState('');
+  const [accessCode, setAccessCode] = useState('');
+  const [codeSent, setCodeSent] = useState(false);
 
   const handleLogin = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     
     const formData = new FormData(e.currentTarget);
-    const email = formData.get('email');
-    const password = formData.get('password');
-    const keepConnected = formData.get('keepConnected'); 
+    const keepConnected = formData.get('keepConnected');
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedCode = accessCode.trim();
 
-    if (email === "paganaapp@gmail.com" && password === "123456") {
+    if (!codeSent) {
+      if (normalizedEmail !== AUTHORIZED_EMAIL) {
+        notify.error('E-mail inválido!', 'Verifique o e-mail informado.');
+        return;
+      }
+
+      setCodeSent(true);
+      notify.success('Código enviado!', 'Digite o código enviado para seu e-mail.');
+      return;
+    }
+
+    if (normalizedEmail === AUTHORIZED_EMAIL && normalizedCode === ACCESS_CODE) {
 
       notify.success('Acesso autorizado!', 'Bem-vindo ao portal Voucher.');
 
@@ -26,8 +43,14 @@ export function LoginVoucher() {
 
       setTimeout(() => navigate('/dashboard'), 800);
     } else {
-      notify.error('Credenciais inválidas!', 'Verifique seu e-mail e senha.');
+      notify.error('Código inválido!', 'Verifique o código enviado para seu e-mail.');
     }
+  };
+
+  const handleEmailChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    setEmail(event.target.value);
+    setAccessCode('');
+    setCodeSent(false);
   };
 
   return (
@@ -54,7 +77,7 @@ export function LoginVoucher() {
 
           <header className="hidden lg:block">
             <h1 className="text-5xl font-bold tracking-tighter text-text-base mb-2">Login</h1>
-            <p className="text-text-muted font-medium">Insira suas credenciais de administrador.</p>
+            <p className="text-text-muted font-medium">Insira seu e-mail para receber o código de acesso.</p>
           </header>
 
           <form onSubmit={handleLogin} className="flex flex-col gap-10">
@@ -64,29 +87,35 @@ export function LoginVoucher() {
                 <Mail size={20} className="text-text-muted mr-4 group-focus-within:text-primary transition-colors" />
                 <input 
                   required
-                  value="paganaapp@gmail.com"
+                  value={email}
+                  onChange={handleEmailChange}
                   name="email"
                   type="email"
-                  placeholder="adm@gavresorts.com.br" 
+                  placeholder="parceiro@gmail.com.br" 
                   className="w-full text-lg outline-none bg-transparent text-text-base font-semibold placeholder:text-text-muted/20" 
                 />
               </div>
             </div>
 
-            <div className="flex flex-col gap-4 group">
-              <label className="text-[11px] font-bold uppercase tracking-[3px] text-primary ml-1">Password</label>
-              <div className="flex items-center border-b-2 border-border group-focus-within:border-primary transition-all pb-4">
-                <Lock size={20} className="text-text-muted mr-4 group-focus-within:text-primary transition-colors" />
-                <input 
-                  required
-                  value="123456"
-                  name="password"
-                  type="password" 
-                  placeholder="••••••••" 
-                  className="w-full text-lg outline-none bg-transparent text-text-base font-semibold placeholder:text-text-muted/20" 
-                />
+            {codeSent && (
+              <div className="flex flex-col gap-4 group">
+                <label className="text-[11px] font-bold uppercase tracking-[3px] text-primary ml-1">Código de acesso</label>
+                <div className="flex items-center border-b-2 border-border group-focus-within:border-primary transition-all pb-4">
+                  <KeyRound size={20} className="text-text-muted mr-4 group-focus-within:text-primary transition-colors" />
+                  <input
+                    required
+                    value={accessCode}
+                    onChange={(event) => setAccessCode(event.target.value)}
+                    name="accessCode"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    placeholder="Digite o código recebido"
+                    className="w-full text-lg outline-none bg-transparent text-text-base font-semibold placeholder:text-text-muted/20"
+                  />
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-text-muted">
               <label className="flex items-center gap-2 cursor-pointer hover:text-primary transition-colors">
@@ -104,7 +133,7 @@ export function LoginVoucher() {
               type="submit" 
               className="w-full bg-primary hover:bg-primary-hover text-white h-16 rounded-xl font-bold text-lg flex items-center justify-center gap-4 transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
             >
-              ENTRAR NO SISTEMA
+              {codeSent ? 'ENTRAR NO SISTEMA' : 'ENVIAR CÓDIGO'}
               <ArrowRight size={22} />
             </button>
           </form>

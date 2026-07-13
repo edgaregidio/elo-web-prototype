@@ -45,6 +45,7 @@ export function PartnerDetails() {
   const partner = MOCK_PARTNERS.find((item) => item.id === Number(partnerId));
   const [paidInvoices, setPaidInvoices] = useState<string[]>([]);
   const [invoiceToConfirm, setInvoiceToConfirm] = useState<MonthlyStatement | null>(null);
+  const [invoiceOpenDays, setInvoiceOpenDays] = useState('');
 
   const monthlyStatements = useMemo<MonthlyStatement[]>(() => {
     if (!partner) return [];
@@ -165,17 +166,45 @@ export function PartnerDetails() {
       </section>
 
       <section className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <div className="xl:col-span-1 bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
-          <h2 className="text-lg font-black tracking-tighter text-text-base">Detalhes do empreendimento</h2>
-          <p className="text-xs text-text-muted font-medium mt-1">Informações cadastrais e operação comercial.</p>
+        <div className="xl:col-span-1 flex flex-col gap-6">
+          <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
+            <h2 className="text-lg font-black tracking-tighter text-text-base">Detalhes do empreendimento</h2>
+            <p className="text-xs text-text-muted font-medium mt-1">Informações cadastrais e operação comercial.</p>
 
-          <div className="mt-6 space-y-3">
-            <InfoRow icon={<UserRound size={16} />} label="Responsável" value={partner.managerName} />
-            <InfoRow icon={<Building2 size={16} />} label="Sala emissora" value={partner.issuingRoom} />
-            <InfoRow icon={<MapPin size={16} />} label="Localização" value={`${partner.city}, Brasil`} />
-            <InfoRow icon={<Mail size={16} />} label="E-mail" value={partner.email} />
-            <InfoRow icon={<Phone size={16} />} label="Telefone" value={partner.phone} />
-            <InfoRow icon={<Globe size={16} />} label="Website" value={partner.website} />
+            <div className="mt-6 space-y-3">
+              <InfoRow icon={<UserRound size={16} />} label="Responsável" value={partner.managerName} />
+              <InfoRow icon={<Building2 size={16} />} label="Sala emissora" value={partner.issuingRoom} />
+              <InfoRow icon={<MapPin size={16} />} label="Localização" value={`${partner.city}, Brasil`} />
+              <InfoRow icon={<Mail size={16} />} label="E-mail" value={partner.email} />
+              <InfoRow icon={<Phone size={16} />} label="Telefone" value={partner.phone} />
+              <InfoRow icon={<Globe size={16} />} label="Website" value={partner.website} />
+            </div>
+          </div>
+
+          <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
+            <h2 className="text-lg font-black tracking-tighter text-text-base">Prazo da fatura</h2>
+            <p className="text-xs text-text-muted font-medium mt-1">Informe quantos dias a fatura irá abrir.</p>
+
+            <div className="mt-6 rounded-2xl bg-page/50 border border-border/50 p-4">
+              <label htmlFor="invoice-open-days" className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-text-muted">
+                <CalendarDays size={15} />
+                Dias em aberto
+              </label>
+              <div className="mt-3 flex items-center gap-3 rounded-2xl bg-white border border-border px-4 focus-within:border-primary/50 transition-all">
+                <input
+                  id="invoice-open-days"
+                  type="number"
+                  min="1"
+                  inputMode="numeric"
+                  value={invoiceOpenDays}
+                  onChange={(event) => setInvoiceOpenDays(event.target.value)}
+                  placeholder="Ex.: 15 ou 30"
+                  className="w-full py-3 bg-transparent text-base font-black text-text-base placeholder:text-text-muted/60 outline-none"
+                  required
+                />
+                <span className="shrink-0 text-xs font-black uppercase tracking-widest text-primary">dias</span>
+              </div>
+            </div>
           </div>
         </div>
 

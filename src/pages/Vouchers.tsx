@@ -82,8 +82,8 @@ export function Vouchers() {
               </div>
             ) : (
               <div className="flex flex-col items-center gap-1 z-30 relative">
-                <Cpu size={16} className="text-primary/40 animate-pulse mb-1" />
-                <span className="tracking-[0.5em] uppercase font-black text-[9px] text-primary/40">SISTEMA GAV ONLINE</span>
+                <Cpu size={16} className="text-primary animate-pulse mb-1" />
+                <span className="tracking-[0.5em] uppercase font-black text-[9px] text-primary/60">MAQUININHA BRINDE GAV</span>
                 <div className="flex items-center gap-2">
                    <div className="w-1.5 h-1.5 bg-primary rounded-full animate-ping" />
                    <span className="tracking-[0.15em] uppercase font-black text-[12px] text-primary drop-shadow-[0_0_8px_rgba(var(--primary-rgb),0.8)]">

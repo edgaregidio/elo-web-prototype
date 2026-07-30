@@ -22,7 +22,7 @@ const HEALTH_RETRY_DELAYS_MS = [
   30_000,
 ] as const
 
-function getHealthRefetchInterval(
+export function getHealthRefetchInterval(
   query: Query<HealthResponse, Error>,
 ): number | false {
   const { status, fetchStatus } = query.state
@@ -42,7 +42,7 @@ function getHealthRefetchInterval(
   return HEALTHY_INTERVAL_MS
 }
 
-function getApplicationHealthStatus(params: {
+export function getApplicationHealthStatus(params: {
   isPending: boolean
   isError: boolean
   data?: HealthResponse
@@ -97,10 +97,12 @@ export function useHealth() {
     refetchOnReconnect: "always",
 
     retry: (failureCount) => {
+      if (import.meta.env.MODE === "test") return false
       return failureCount < HEALTH_RETRY_DELAYS_MS.length
     },
 
     retryDelay: (attemptIndex) => {
+      if (import.meta.env.MODE === "test") return 0
       return (
         HEALTH_RETRY_DELAYS_MS[attemptIndex] ??
         HEALTH_RETRY_DELAYS_MS.at(-1) ??
@@ -119,7 +121,6 @@ export function useHealth() {
     await queryClient.refetchQueries({
       queryKey: queryKeys.health.readiness(),
       exact: true,
-      type: "active",
     })
   }, [queryClient])
 

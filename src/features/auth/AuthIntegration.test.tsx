@@ -1,8 +1,9 @@
 import { render, screen, waitFor, act } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { apiRequest } from "../../lib/api/api-client";
+import { subscribeToApiUnavailable } from "../../lib/api/api-events";
 import { AuthProvider } from "./context/AuthContext";
 import { useAuth } from "./context/use-auth";
 import { clearTokens, getTokens } from "./storage/token-storage";
@@ -44,6 +45,10 @@ const server = setupServer(
     }
 
     return HttpResponse.json({ data: "secret data" });
+  }),
+
+  http.get("*/always-unauthorized", () => {
+    return new HttpResponse(null, { status: 401 });
   }),
 );
 
@@ -199,5 +204,41 @@ describe("Auth Integration", () => {
     const tokens = getTokens();
     expect(tokens?.accessToken).toBe(MOCK_ACCESS_TOKEN);
     expect(tokens?.refreshToken).toBe("new-refresh-token-456");
+  });
+
+  it("deve tentar renovar apenas uma vez quando a rota continuar respondendo 401", async () => {
+    const refreshHandler = vi.fn(() =>
+      HttpResponse.json({
+        accessToken: MOCK_ACCESS_TOKEN,
+        refreshToken: "new-refresh-token-456",
+      }),
+    );
+    server.use(http.post("*/auth/refresh", refreshHandler));
+    localStorage.setItem("pagana_access_token", "old-expired-token");
+    localStorage.setItem("pagana_refresh_token", MOCK_REFRESH_TOKEN);
+
+    await expect(apiRequest("/always-unauthorized")).rejects.toMatchObject({
+      status: 401,
+    });
+
+    expect(refreshHandler).toHaveBeenCalledTimes(1);
+    expect(getTokens()).toBeNull();
+  });
+
+  it("deve notificar o health quando o refresh falhar por indisponibilidade", async () => {
+    server.use(
+      http.post("*/auth/refresh", () => new HttpResponse(null, { status: 503 })),
+    );
+    localStorage.setItem("pagana_access_token", "old-expired-token");
+    localStorage.setItem("pagana_refresh_token", MOCK_REFRESH_TOKEN);
+    const healthListener = vi.fn();
+    const unsubscribe = subscribeToApiUnavailable(healthListener);
+
+    await expect(apiRequest("/protected-resource")).rejects.toMatchObject({
+      status: 503,
+    });
+
+    expect(healthListener).toHaveBeenCalledTimes(1);
+    unsubscribe();
   });
 });

@@ -33,6 +33,7 @@ export interface ApiRequestOptions extends Omit<RequestInit, "body"> {
   timeoutMs?: number;
   skipHealthNotification?: boolean;
   skipAuth?: boolean;
+  authRetryAttempted?: boolean;
 }
 
 function createRequestUrl(path: string): string {
@@ -65,25 +66,18 @@ async function executeRefresh(): Promise<string> {
     throw new ApiError({ message: "Sessão expirada", status: 401 });
   }
 
-  const response = await fetch(createRequestUrl("/auth/refresh"), {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ refreshToken: tokens.refreshToken }),
-  });
-
-  const responseBody = await parseResponseBody(response);
-
-  if (!response.ok) {
-    clearTokens();
-    reportSessionExpired();
-    const error = new ApiError({
-      message: "Falha ao renovar autenticação",
-      status: response.status,
-      responseBody,
+  let responseBody: unknown;
+  try {
+    responseBody = await apiRequest<unknown>("/auth/refresh", {
+      method: "POST",
+      body: { refreshToken: tokens.refreshToken },
+      skipAuth: true,
     });
+  } catch (error) {
+    if (error instanceof ApiError && (error.isUnauthorized || error.isForbidden)) {
+      clearTokens();
+      reportSessionExpired();
+    }
     throw error;
   }
 
@@ -111,6 +105,7 @@ export async function apiRequest<T>(
     timeoutMs = Number(DEFAULT_TIMEOUT_MS),
     skipHealthNotification = false,
     skipAuth = false,
+    authRetryAttempted = false,
     signal: externalSignal,
     headers: customHeaders,
     ...requestOptions
@@ -148,12 +143,23 @@ export async function apiRequest<T>(
     const responseBody = await parseResponseBody(response);
 
     if (response.status === 401 && !skipAuth && path !== "/auth/refresh") {
+      if (authRetryAttempted) {
+        clearTokens();
+        reportSessionExpired();
+        throw new ApiError({
+          message: "Sessão expirada",
+          status: 401,
+          responseBody,
+        });
+      }
+
       if (isRefreshing) {
         return new Promise<string>((resolve, reject) => {
           failedQueue.push({ resolve, reject });
         }).then((newAccessToken) => {
           return apiRequest<T>(path, {
             ...options,
+            authRetryAttempted: true,
             headers: {
               ...customHeaders,
               Authorization: `Bearer ${newAccessToken}`,
@@ -170,6 +176,7 @@ export async function apiRequest<T>(
 
         return await apiRequest<T>(path, {
           ...options,
+          authRetryAttempted: true,
           headers: {
             ...customHeaders,
             Authorization: `Bearer ${newAccessToken}`,

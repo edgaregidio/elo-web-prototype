@@ -42,6 +42,23 @@ function renderWithProviders(ui: React.ReactNode) {
 }
 
 describe("Health Monitoring Integration", () => {
+  it("não deve exibir aviso enquanto realiza a primeira verificação", async () => {
+    server.use(
+      http.get("*/health", async () => {
+        await new Promise((resolve) => window.setTimeout(resolve, 50))
+        return HttpResponse.json({ status: "ok", checks: { database: "ok" } })
+      }),
+    )
+
+    renderWithProviders(<SystemUnavailable />)
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+
+    await waitFor(() => {
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    })
+  })
+
   it("não deve exibir a tela de indisponibilidade quando o backend estiver online e saudável", async () => {
     renderWithProviders(
       <>

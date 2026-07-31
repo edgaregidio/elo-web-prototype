@@ -9,11 +9,13 @@ export function SystemUnavailable() {
     checkNow,
   } = useHealth();
 
-  if (status === "online" || status === "degraded") {
+  // A primeira verificação é um estado neutro: ainda não existe evidência de
+  // indisponibilidade para justificar uma faixa de alerta.
+  if (status === "checking" || status === "online" || status === "degraded") {
     return null;
   }
 
-  const isChecking = status === "checking" || isFetching;
+  const isChecking = isFetching;
 
   return (
     <div

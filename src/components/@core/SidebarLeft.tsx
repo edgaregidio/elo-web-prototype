@@ -11,6 +11,7 @@ import {
   X,
   AlertCircle
 } from 'lucide-react';
+import { useAuth } from '../../features/auth/context/use-auth';
 
 interface SidebarLeftProps {
   isOpen: boolean;        
@@ -22,6 +23,7 @@ interface SidebarLeftProps {
 export function SidebarLeft({ isOpen, isRetracted, toggleMobile, toggleRetract }: SidebarLeftProps) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { logout } = useAuth();
   const [showLogoutModal, setShowLogoutModal] = useState(false);
 
   const menuItems = [
@@ -34,9 +36,8 @@ export function SidebarLeft({ isOpen, isRetracted, toggleMobile, toggleRetract }
 
   const handleConfirmLogout = () => {
     setShowLogoutModal(false);
-    localStorage.clear();
-    sessionStorage.clear();
-    navigate('/login');
+    logout();
+    navigate('/login', { replace: true });
   };
 
   const handleNavigation = (path: string) => {

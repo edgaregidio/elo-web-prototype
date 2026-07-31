@@ -1,27 +1,63 @@
-import React, { createContext, useCallback, useContext, useState } from "react";
-import { loginApi } from "../api/auth-api";
-import { clearTokens, getTokens, getUserFromToken, saveTokens } from "../storage/token-storage";
+import React, { useCallback, useEffect, useState } from "react";
+import { loginApi, refreshTokenApi } from "../api/auth-api";
+import { AUTH_SESSION_EXPIRED_EVENT } from "../../../lib/api/api-client";
+import { clearTokens, getTokens, saveTokens, validateAuthTokens } from "../storage/token-storage";
 import type { LoginCredentials, User } from "../types/auth.types";
-
-interface AuthContextType {
-  user: User | null;
-  isAuthenticated: boolean;
-  isLoggingIn: boolean;
-  loginError: string | null;
-  login: (credentials: LoginCredentials) => Promise<void>;
-  logout: () => void;
-}
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+import { AuthContext } from "./auth-context";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(() => {
-    const tokens = getTokens();
-    return tokens?.accessToken ? getUserFromToken(tokens.accessToken) : null;
-  });
-
+  const [user, setUser] = useState<User | null>(null);
+  const [isInitializing, setIsInitializing] = useState(true);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    async function restoreSession() {
+      const storedTokens = getTokens();
+      if (!storedTokens) {
+        if (active) setIsInitializing(false);
+        return;
+      }
+
+      const storedUser = validateAuthTokens(storedTokens);
+      if (storedUser) {
+        if (active) {
+          setUser(storedUser);
+          setIsInitializing(false);
+        }
+        return;
+      }
+
+      try {
+        const refreshedTokens = await refreshTokenApi({
+          refreshToken: storedTokens.refreshToken,
+        });
+        const refreshedUser = validateAuthTokens(refreshedTokens);
+        if (!refreshedUser) throw new Error("Resposta de autenticação inválida");
+
+        saveTokens(refreshedTokens);
+        if (active) setUser(refreshedUser);
+      } catch {
+        clearTokens();
+        if (active) setUser(null);
+      } finally {
+        if (active) setIsInitializing(false);
+      }
+    }
+
+    void restoreSession();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const expireSession = () => setUser(null);
+    window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, expireSession);
+    return () => window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, expireSession);
+  }, []);
 
   const login = useCallback(async (credentials: LoginCredentials) => {
     setIsLoggingIn(true);
@@ -29,9 +65,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     try {
       const tokens = await loginApi(credentials);
-      saveTokens(tokens);
+      const parsedUser = validateAuthTokens(tokens);
+      if (!parsedUser) throw new Error("Resposta de autenticação inválida");
 
-      const parsedUser = getUserFromToken(tokens.accessToken);
+      saveTokens(tokens);
       setUser(parsedUser);
     } catch (error) {
       const message =
@@ -53,6 +90,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         isAuthenticated: !!user,
+        isInitializing,
         isLoggingIn,
         loginError,
         login,
@@ -62,12 +100,4 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth(): AuthContextType {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error("useAuth deve ser utilizado dentro de um AuthProvider");
-  }
-  return context;
 }

@@ -26,6 +26,8 @@ export function clearTokens(): void {
 
 export function parseJwt(token: string): JWTPayload | null {
   try {
+    if (token.split(".").length !== 3) return null;
+
     const base64Url = token.split(".")[1];
     if (!base64Url) return null;
 
@@ -46,7 +48,21 @@ export function parseJwt(token: string): JWTPayload | null {
 
 export function getUserFromToken(token: string): User | null {
   const payload = parseJwt(token);
-  if (!payload) return null;
+  if (
+    !payload ||
+    typeof payload.sub !== "string" ||
+    payload.sub.length === 0 ||
+    typeof payload.tenant !== "string" ||
+    payload.tenant.length === 0 ||
+    (payload.establishmentId !== null && typeof payload.establishmentId !== "string") ||
+    !Array.isArray(payload.permissions) ||
+    !payload.permissions.every((permission) => typeof permission === "string") ||
+    typeof payload.tokenVersion !== "number" ||
+    typeof payload.iat !== "number" ||
+    typeof payload.exp !== "number"
+  ) {
+    return null;
+  }
 
   return {
     id: payload.sub,
@@ -62,4 +78,18 @@ export function isTokenExpired(token: string): boolean {
 
   // exp em segundos -> converter para ms com margem de segurança de 10s
   return Date.now() >= payload.exp * 1000 - 10_000;
+}
+
+export function validateAuthTokens(tokens: AuthTokens): User | null {
+  if (
+    typeof tokens.accessToken !== "string" ||
+    tokens.accessToken.length === 0 ||
+    typeof tokens.refreshToken !== "string" ||
+    tokens.refreshToken.length === 0 ||
+    isTokenExpired(tokens.accessToken)
+  ) {
+    return null;
+  }
+
+  return getUserFromToken(tokens.accessToken);
 }

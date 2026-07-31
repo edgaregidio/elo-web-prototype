@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getUserFromToken, isTokenExpired, parseJwt } from "./token-storage";
+import { getUserFromToken, isTokenExpired, parseJwt, validateAuthTokens } from "./token-storage";
 
 // Token fictício para testes
 const MOCK_VALID_JWT =
@@ -28,5 +28,12 @@ describe("token-storage (JWT Parsing)", () => {
   it("deve identificar tokens expirados e tokens válidos", () => {
     expect(isTokenExpired(MOCK_VALID_JWT)).toBe(false);
     expect(isTokenExpired(MOCK_EXPIRED_JWT)).toBe(true);
+  });
+
+  it("deve rejeitar pares de tokens inválidos ou expirados", () => {
+    expect(validateAuthTokens({ accessToken: "invalid", refreshToken: "refresh" })).toBeNull();
+    expect(validateAuthTokens({ accessToken: MOCK_EXPIRED_JWT, refreshToken: "refresh" })).toBeNull();
+    expect(validateAuthTokens({ accessToken: MOCK_VALID_JWT, refreshToken: "" })).toBeNull();
+    expect(validateAuthTokens({ accessToken: MOCK_VALID_JWT, refreshToken: "refresh" })).not.toBeNull();
   });
 });

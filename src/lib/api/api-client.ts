@@ -1,9 +1,10 @@
 import { env } from "../../../config/env";
 import { ApiError } from "./api-error";
 import { reportApiUnavailable } from "./api-events";
-import { getTokens, saveTokens, clearTokens } from "../../features/auth/storage/token-storage";
+import { getTokens, saveTokens, clearTokens, validateAuthTokens } from "../../features/auth/storage/token-storage";
 
 const DEFAULT_TIMEOUT_MS = env.apiTimeoutMs ?? 15_000;
+export const AUTH_SESSION_EXPIRED_EVENT = "pagana:auth-session-expired";
 
 let isRefreshing = false;
 let failedQueue: Array<{
@@ -21,6 +22,10 @@ function processQueue(error: unknown, token: string | null = null) {
   }
 
   failedQueue = [];
+}
+
+function reportSessionExpired() {
+  window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT));
 }
 
 export interface ApiRequestOptions extends Omit<RequestInit, "body"> {
@@ -56,6 +61,7 @@ async function executeRefresh(): Promise<string> {
   const tokens = getTokens();
   if (!tokens?.refreshToken) {
     clearTokens();
+    reportSessionExpired();
     throw new ApiError({ message: "Sessão expirada", status: 401 });
   }
 
@@ -72,6 +78,7 @@ async function executeRefresh(): Promise<string> {
 
   if (!response.ok) {
     clearTokens();
+    reportSessionExpired();
     const error = new ApiError({
       message: "Falha ao renovar autenticação",
       status: response.status,
@@ -81,6 +88,16 @@ async function executeRefresh(): Promise<string> {
   }
 
   const newTokens = responseBody as { accessToken: string; refreshToken: string };
+  if (!validateAuthTokens(newTokens)) {
+    clearTokens();
+    reportSessionExpired();
+    throw new ApiError({
+      message: "Resposta de renovação inválida",
+      status: 401,
+      responseBody,
+    });
+  }
+
   saveTokens(newTokens);
   return newTokens.accessToken;
 }

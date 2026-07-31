@@ -3,19 +3,25 @@ import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { apiRequest } from "../../lib/api/api-client";
-import { AuthProvider, useAuth } from "./context/AuthContext";
+import { AuthProvider } from "./context/AuthContext";
+import { useAuth } from "./context/use-auth";
 import { clearTokens, getTokens } from "./storage/token-storage";
 
 const MOCK_ACCESS_TOKEN =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJpYXQiOjE3ODU0NDM2OTEsImV4cCI6OTk5OTk5OTk5OX0.signature";
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature";
 
 const MOCK_REFRESH_TOKEN = "refresh-token-123";
+const MOCK_EXPIRED_ACCESS_TOKEN =
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJpYXQiOjEwMDAwMDAwMDAsImV4cCI6MTAwMDAwMDAxMH0.signature";
 
 const server = setupServer(
   http.post("*/auth/login", async ({ request }) => {
     const body = (await request.json()) as { login?: string };
     if (body.login === "invalid@example.com") {
       return new HttpResponse(null, { status: 401 });
+    }
+    if (body.login === "malformed@example.com") {
+      return HttpResponse.json({ accessToken: "invalid", refreshToken: MOCK_REFRESH_TOKEN });
     }
 
     return HttpResponse.json({
@@ -26,7 +32,7 @@ const server = setupServer(
 
   http.post("*/auth/refresh", () => {
     return HttpResponse.json({
-      accessToken: "new-access-token-456",
+      accessToken: MOCK_ACCESS_TOKEN,
       refreshToken: "new-refresh-token-456",
     });
   }),
@@ -63,6 +69,14 @@ function TestAuthComponent() {
         }
       >
         Login Success
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          login({ login: "malformed@example.com", password: "s3cret" }).catch(() => {})
+        }
+      >
+        Login Malformed
       </button>
       <button
         type="button"
@@ -121,6 +135,56 @@ describe("Auth Integration", () => {
     });
   });
 
+  it("não deve armazenar uma resposta de login com token inválido", async () => {
+    render(
+      <AuthProvider>
+        <TestAuthComponent />
+      </AuthProvider>,
+    );
+
+    await act(async () => {
+      screen.getByText("Login Malformed").click();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("auth-status")).toHaveTextContent("guest");
+      expect(screen.getByTestId("login-error")).toBeInTheDocument();
+    });
+    expect(getTokens()).toBeNull();
+  });
+
+  it("deve restaurar uma sessão válida armazenada", async () => {
+    localStorage.setItem("pagana_access_token", MOCK_ACCESS_TOKEN);
+    localStorage.setItem("pagana_refresh_token", MOCK_REFRESH_TOKEN);
+
+    render(
+      <AuthProvider>
+        <TestAuthComponent />
+      </AuthProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("auth-status")).toHaveTextContent("authenticated");
+      expect(screen.getByTestId("user-id")).toHaveTextContent("user-123");
+    });
+  });
+
+  it("deve renovar o token ao restaurar uma sessão expirada", async () => {
+    localStorage.setItem("pagana_access_token", MOCK_EXPIRED_ACCESS_TOKEN);
+    localStorage.setItem("pagana_refresh_token", MOCK_REFRESH_TOKEN);
+
+    render(
+      <AuthProvider>
+        <TestAuthComponent />
+      </AuthProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("auth-status")).toHaveTextContent("authenticated");
+    });
+    expect(getTokens()?.accessToken).toBe(MOCK_ACCESS_TOKEN);
+  });
+
   it("deve renovar o token (refresh token) automaticamente ao receber HTTP 401 em rotas protegidas", async () => {
     // 1. Armazena token antigo/expirado
     localStorage.setItem("pagana_access_token", "old-expired-token");
@@ -133,7 +197,7 @@ describe("Auth Integration", () => {
     expect(result.data).toBe("secret data");
 
     const tokens = getTokens();
-    expect(tokens?.accessToken).toBe("new-access-token-456");
+    expect(tokens?.accessToken).toBe(MOCK_ACCESS_TOKEN);
     expect(tokens?.refreshToken).toBe("new-refresh-token-456");
   });
 });

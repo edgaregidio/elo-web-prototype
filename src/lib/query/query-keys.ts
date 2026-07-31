@@ -5,7 +5,7 @@ export const queryKeys = {
   },
   dashboard: {
     all: ["dashboard"] as const,
-    summary: (from?: string, to?: string) =>
-      [...queryKeys.dashboard.all, "summary", { from, to }] as const,
+    summary: (from?: string, to?: string, selection?: string) =>
+      [...queryKeys.dashboard.all, "summary", { from, to, selection }] as const,
   },
 } as const;

@@ -6,6 +6,7 @@ import {
   Building2,
   Ticket, 
   UserCheck,
+  Gift,
   LogOut, 
   ChevronLeft, 
   ChevronRight, 
@@ -32,9 +33,11 @@ export function SidebarLeft({ isOpen, isRetracted, toggleMobile, toggleRetract }
     { icon: <Building2 size={20} />, label: 'Parceiros', path: '/partners' },
     { icon: <Users size={20} />, label: 'Usuários', path: '/users' },
     { icon: <UserCheck size={20} />, label: 'Beneficiários', path: '/beneficiaries' },
+    { icon: <Gift size={20} />, label: 'Benefícios', path: '/benefits' },
     { icon: <Ticket size={20} />, label: 'Vouchers', path: '/vouchers' },
     // { icon: <Settings size={20} />, label: 'Configurações', path: '/settings' },
   ];
+
 
 
   const handleConfirmLogout = () => {

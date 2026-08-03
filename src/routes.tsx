@@ -7,6 +7,7 @@ import { PartnerDetails } from './pages/PartnerDetails';
 import { Vouchers } from './pages/Vouchers';
 import { Users } from './pages/Users';
 import { Beneficiaries } from './pages/Beneficiaries';
+import { Benefits } from './pages/Benefits';
 import UserCreatePage from './pages/UserCreatePage';
 import { useAuth } from './features/auth/context/use-auth';
 
@@ -48,6 +49,7 @@ export function MainRoutes() {
           <Route path="users" element={<Users />} />
           <Route path="users/:userId/edit" element={<UserCreatePage />} />
           <Route path="beneficiaries" element={<Beneficiaries />} />
+          <Route path="benefits" element={<Benefits />} />
           <Route
             path="create"
             element={<UserCreatePage />}

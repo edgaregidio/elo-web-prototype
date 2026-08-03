@@ -7,8 +7,12 @@ export interface IssueVoucherInput {
   origin?: "INTERNAL" | "MANUAL_EXCEPTION" | "CORPORATE";
 }
 
-export function listVouchers(): Promise<Voucher[]> {
-  return apiRequest<Voucher[]>("/vouchers");
+export function listVouchers(params?: { establishment?: string; status?: string }): Promise<Voucher[]> {
+  const searchParams = new URLSearchParams();
+  if (params?.establishment) searchParams.set("establishment", params.establishment);
+  if (params?.status) searchParams.set("status", params.status);
+  const queryStr = searchParams.toString();
+  return apiRequest<Voucher[]>(`/vouchers${queryStr ? `?${queryStr}` : ""}`);
 }
 
 export function getVoucher(idOrCode: string): Promise<Voucher> {

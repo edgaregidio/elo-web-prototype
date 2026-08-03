@@ -18,5 +18,11 @@ export const queryKeys = {
     list: () => [...queryKeys.users.all, "list"] as const,
     detail: (id: string) => [...queryKeys.users.all, "detail", id] as const,
   },
+  vouchers: {
+    all: ["vouchers"] as const,
+    list: () => [...queryKeys.vouchers.all, "list"] as const,
+    detail: (idOrCode: string) => [...queryKeys.vouchers.all, "detail", idOrCode] as const,
+  },
 } as const;
+
 

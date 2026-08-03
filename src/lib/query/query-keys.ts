@@ -8,4 +8,9 @@ export const queryKeys = {
     summary: (from?: string, to?: string, selection?: string) =>
       [...queryKeys.dashboard.all, "summary", { from, to, selection }] as const,
   },
+  establishments: {
+    all: ["establishments"] as const,
+    list: () => [...queryKeys.establishments.all, "list"] as const,
+    detail: (id: string) => [...queryKeys.establishments.all, "detail", id] as const,
+  },
 } as const;

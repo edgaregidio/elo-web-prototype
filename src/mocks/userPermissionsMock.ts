@@ -1,38 +1,17 @@
 export const MOCK_USER_PERMISSIONS = [
-  {
-    value: "canReadQrCodeAndCode",
-    label: "Fazer leitura de QR Code e código",
-  },
-  {
-    value: "canViewMonthlyHistory",
-    label: "Visualizar tela de Histórico mensal",
-  },
-  {
-    value: "canViewCurrentDayHistory",
-    label: "Visualizar histórico do dia atual",
-  },
-  {
-    value: "canSearchGiftHistory",
-    label: "Pesquisar histórico de brindes",
-  },
-  {
-    value: "canAttachFilesToGav",
-    label: "Anexar arquivos e enviar para GAV",
-  },
-  {
-    value: "canCreateOrEditUsers",
-    label: "Criar ou editar usuários",
-  },
-  {
-    value: "canActivateOrDeactivateUsers",
-    label: "Desativar ou ativar usuários novos",
-  },
-  {
-    value: "canGenerateCorporateGifts",
-    label: "Gerar brindes PJ",
-  },
-  {
-    value: "canViewPartnerStatementPage",
-    label: "Visualizar página de extrato do parceiro",
-  },
+  { value: "canReadQrCodeAndCode", label: "Leitura de QR Code e Código" },
+  { value: "canViewMonthlyHistory", label: "Visualizar Histórico Mensal" },
+  { value: "canViewPartnerStatementPage", label: "Visualizar Extrato do Parceiro" },
+  { value: "canAttachFilesToGav", label: "Anexar Arquivos para GAV" },
+  { value: "canGenerateCorporateGifts", label: "Gerar Brindes PJ" },
+  { value: "canRegisterManualException", label: "Registrar Exceção Manual" },
+  { value: "canValidateVouchers", label: "Validar Vouchers" },
+  { value: "canIssueVouchers", label: "Emitir Vouchers" },
+  { value: "canManageUsers", label: "Gerenciar Usuários" },
+  { value: "canAdjudicateExceptions", label: "Julgar / Aprovar Exceções" },
+  { value: "canReviewStatements", label: "Revisar Extratos" },
+  { value: "canManageMasterData", label: "Gerenciar Dados Mestres" },
+  { value: "canViewSecurityEvents", label: "Visualizar Eventos de Segurança" },
+  { value: "canViewAudit", label: "Visualizar Trilha de Auditoria" },
 ] as const;
+

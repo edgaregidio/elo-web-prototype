@@ -13,34 +13,10 @@ import { queryKeys } from "../lib/query/query-keys";
 import { notify } from "../components/@core/CustomToast";
 
 type RequiredField = "partnerId" | "name" | "email" | "phone";
-type PermissionValue = (typeof MOCK_USER_PERMISSIONS)[number]["value"];
-
-const GAV_PERMISSION_VALUES: PermissionValue[] = [
-  "canGenerateCorporateGifts",
-  "canCreateOrEditUsers",
-  "canActivateOrDeactivateUsers",
-  "canViewPartnerStatementPage",
-];
-
-const PARTNER_PERMISSION_VALUES: PermissionValue[] = [
-  "canReadQrCodeAndCode",
-  "canViewMonthlyHistory",
-  "canViewCurrentDayHistory",
-  "canSearchGiftHistory",
-  "canAttachFilesToGav",
-  "canCreateOrEditUsers",
-];
 
 function getPermissionValuesByRole(role?: UserRole) {
-  if (role === "USER_GAV_RESORTS") {
-    return GAV_PERMISSION_VALUES;
-  }
-
-  if (role === "PARTNER_OPERATOR") {
-    return PARTNER_PERMISSION_VALUES;
-  }
-
-  return [];
+  const roleDef = USER_ROLES.find((r) => r.value === role);
+  return roleDef ? roleDef.permissions : [];
 }
 
 function createDefaultPermissions() {
@@ -81,7 +57,7 @@ function createEmptyUserForm(): UserFormData {
     name: "",
     email: "",
     phone: "",
-    roles: [],
+    roles: ["PARTNER_OPERATOR"],
     isActive: true,
     permissions: createDefaultPermissions(),
   };
@@ -141,9 +117,18 @@ export default function UserCreatePage() {
 
     if (userQuery.data) {
       const fetchedUser = userQuery.data;
+      const matchedRoleDef = USER_ROLES.find(
+        (r) => r.id === fetchedUser.roleId || r.value === fetchedUser.role
+      );
+      const userRoleValue = matchedRoleDef?.value ?? "PARTNER_OPERATOR";
+
       const initialPermissions = createDefaultPermissions();
       if (Array.isArray(fetchedUser.permissions)) {
         fetchedUser.permissions.forEach((permKey) => {
+          initialPermissions[permKey] = true;
+        });
+      } else if (matchedRoleDef) {
+        matchedRoleDef.permissions.forEach((permKey) => {
           initialPermissions[permKey] = true;
         });
       }
@@ -153,7 +138,7 @@ export default function UserCreatePage() {
         name: fetchedUser.name ?? fetchedUser.login,
         email: fetchedUser.email ?? "",
         phone: "",
-        roles: fetchedUser.role ? [fetchedUser.role as UserRole] : [],
+        roles: [userRoleValue],
         isActive: fetchedUser.active,
         permissions: initialPermissions,
       });
@@ -166,28 +151,27 @@ export default function UserCreatePage() {
     }
 
     const validators: Record<RequiredField, boolean> = {
-      partnerId: !form.partnerId,
+      partnerId: form.roles[0] !== "GAV_CENTRAL" && !form.partnerId,
       name: !form.name.trim(),
       email: !isValidEmail(form.email),
-      phone: onlyNumbers(form.phone).length < 10,
+      phone: false,
     };
 
     return validators[field];
   }
 
   function inputClassName(field: RequiredField) {
-    return `h-12 w-full rounded-xl border bg-input px-4 text-text-base outline-none transition-all placeholder:text-text-muted/50 focus:border-primary ${
-      hasFieldError(field) ? "border-red-300 focus:border-red-400" : "border-border"
-    }`;
+    return `h-12 w-full rounded-xl border bg-input px-4 text-text-base outline-none transition-all placeholder:text-text-muted/50 focus:border-primary ${hasFieldError(field) ? "border-red-300 focus:border-red-400" : "border-border"
+      }`;
   }
 
   function sectionClassName(hasError: boolean) {
-    return `rounded-3xl border bg-card p-8 shadow-sm transition-all ${
-      submitAttempted && hasError ? "border-red-200" : "border-border"
-    }`;
+    return `rounded-3xl border bg-card p-8 shadow-sm transition-all ${submitAttempted && hasError ? "border-red-200" : "border-border"
+      }`;
   }
 
   const selectedRole = form.roles[0];
+  const selectedRoleDef = USER_ROLES.find((r) => r.value === selectedRole);
   const visiblePermissionValues = getPermissionValuesByRole(selectedRole);
   const visiblePermissions = MOCK_USER_PERMISSIONS.filter((permission) =>
     visiblePermissionValues.includes(permission.value)
@@ -197,23 +181,26 @@ export default function UserCreatePage() {
     e.preventDefault();
     setSubmitAttempted(true);
 
+    const roleIdToUse = selectedRoleDef?.id ?? "3f1b6a2e-6d1a-4f7c-9a52-8c2f0f1d4d03";
+
     if (isEditing && userId) {
       updateMutation.mutate({
-        name: form.name || null,
-        email: form.email || null,
-        establishmentId: form.partnerId || null,
+        name: form.name.trim() || null,
+        email: form.email.trim() || null,
+        roleId: roleIdToUse,
+        establishmentId: form.roles[0] === "GAV_CENTRAL" ? null : form.partnerId || null,
         active: form.isActive,
       });
       return;
     }
 
     createMutation.mutate({
-      login: form.email || form.name.toLowerCase().replace(/\s+/g, "."),
+      login: form.email.trim() || form.name.toLowerCase().replace(/\s+/g, "."),
       password: "DefaultPassword123!",
-      roleId: "00000000-0000-0000-0000-000000000001",
-      name: form.name || null,
-      email: form.email || null,
-      establishmentId: form.partnerId || null,
+      roleId: roleIdToUse,
+      name: form.name.trim() || null,
+      email: form.email.trim() || null,
+      establishmentId: form.roles[0] === "GAV_CENTRAL" ? null : form.partnerId || null,
     });
   }
 
@@ -270,11 +257,12 @@ export default function UserCreatePage() {
           <div className="grid gap-5 md:grid-cols-2">
             <div>
               <label className="mb-2 block text-sm font-bold text-text-base">
-                Parceiro
+                Parceiro {form.roles[0] === "GAV_CENTRAL" && <span className="text-xs font-normal text-text-muted">(GAV Central - Global)</span>}
               </label>
 
               <select
-                value={form.partnerId}
+                disabled={form.roles[0] === "GAV_CENTRAL"}
+                value={form.roles[0] === "GAV_CENTRAL" ? "" : form.partnerId}
                 onChange={(e) =>
                   setForm({
                     ...form,
@@ -284,14 +272,11 @@ export default function UserCreatePage() {
                 className={inputClassName("partnerId")}
               >
                 <option value="">
-                  Selecione um parceiro
+                  {form.roles[0] === "GAV_CENTRAL" ? "GAV Central (Todas as empresas)" : "Selecione um parceiro"}
                 </option>
 
                 {partners.map((partner) => (
-                  <option
-                    key={partner.id}
-                    value={partner.id}
-                  >
+                  <option key={partner.id} value={partner.id}>
                     {partner.name}
                   </option>
                 ))}
@@ -363,7 +348,7 @@ export default function UserCreatePage() {
 
           <div
             role="radiogroup"
-            className="grid gap-4 lg:grid-cols-4"
+            className="grid gap-4 md:grid-cols-3"
           >
             {USER_ROLES.map((role) => (
               <RoleCard

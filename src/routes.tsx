@@ -7,23 +7,34 @@ import { PartnerDetails } from './pages/PartnerDetails';
 import { Vouchers } from './pages/Vouchers';
 import { Users } from './pages/Users';
 import UserCreatePage from './pages/UserCreatePage';
+import { useAuth } from './features/auth/context/use-auth';
 
 function ProtectedRoute() {
-  const isAuth = localStorage.getItem('is_auth') === 'true' || 
-                 sessionStorage.getItem('is_auth') === 'true';
+  const { isAuthenticated, isInitializing } = useAuth();
+
+  if (isInitializing) return null;
   
-  if (!isAuth) {
+  if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
 
   return <Outlet />;
 }
 
+function LoginRoute() {
+  const { isAuthenticated, isInitializing } = useAuth();
+
+  if (isInitializing) return null;
+  if (isAuthenticated) return <Navigate to="/dashboard" replace />;
+
+  return <LoginVoucher />;
+}
+
 export function MainRoutes() {
   return (
     <Routes>
       {/* Rota pÃƒÂºblica */}
-      <Route path="/login" element={<LoginVoucher />} />
+      <Route path="/login" element={<LoginRoute />} />
       
       {/* Rotas protegidas */}
       <Route element={<ProtectedRoute />}>
@@ -50,7 +61,4 @@ export function MainRoutes() {
     </Routes>
   );
 }
-
-
-
 

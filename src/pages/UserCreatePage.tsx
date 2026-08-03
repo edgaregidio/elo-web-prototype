@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
-import type { Partner, UserFormData, UserRole } from "../types/user";
-import { getPartners } from "../services/partnerService";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft } from "lucide-react";
+import type { UserFormData, UserRole } from "../types/user";
 import { PermissionSwitch } from "../components/common/users/PermissionSwitch";
 import { RoleCard } from "../components/common/users/RoleCard";
 import { USER_ROLES } from "../constants/userRoles";
 import { MOCK_USER_PERMISSIONS } from "../mocks/userPermissionsMock";
-import { MOCK_USERS } from "../mocks/usersMock";
+import { listEstablishments } from "../features/establishments/api/establishments-api";
+import { createUser, getUser, updateUser } from "../features/users/api/users-api";
+import { queryKeys } from "../lib/query/query-keys";
 import { notify } from "../components/@core/CustomToast";
 
 type RequiredField = "partnerId" | "name" | "email" | "phone";
@@ -86,14 +89,49 @@ function createEmptyUserForm(): UserFormData {
 
 export default function UserCreatePage() {
   const { userId } = useParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const isEditing = Boolean(userId);
-  const [partners, setPartners] = useState<Partner[]>([]);
   const [form, setForm] = useState<UserFormData>(() => createEmptyUserForm());
   const [submitAttempted, setSubmitAttempted] = useState(false);
 
-  useEffect(() => {
-    loadPartners();
-  }, []);
+  const userQuery = useQuery({
+    queryKey: queryKeys.users.detail(userId ?? ""),
+    queryFn: () => getUser(userId!),
+    enabled: isEditing,
+  });
+
+  const establishmentsQuery = useQuery({
+    queryKey: queryKeys.establishments.list(),
+    queryFn: listEstablishments,
+  });
+
+  const partners = establishmentsQuery.data ?? [];
+
+  const updateMutation = useMutation({
+    mutationFn: (input: Parameters<typeof updateUser>[1]) => updateUser(userId!, input),
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(queryKeys.users.detail(userId!), updated);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() });
+      notify.success("Usuário atualizado", "Os dados do usuário foram atualizados com sucesso.");
+      navigate("/users");
+    },
+    onError: () => {
+      notify.error("Erro ao atualizar", "Não foi possível atualizar os dados do usuário.");
+    },
+  });
+
+  const createMutation = useMutation({
+    mutationFn: createUser,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() });
+      notify.success("Usuário criado", "O novo usuário foi cadastrado com sucesso.");
+      navigate("/users");
+    },
+    onError: () => {
+      notify.error("Erro ao criar", "Não foi possível criar o usuário.");
+    },
+  });
 
   useEffect(() => {
     if (!userId) {
@@ -101,27 +139,26 @@ export default function UserCreatePage() {
       return;
     }
 
-    const selectedUser = MOCK_USERS.find((user) => user.id === userId);
+    if (userQuery.data) {
+      const fetchedUser = userQuery.data;
+      const initialPermissions = createDefaultPermissions();
+      if (Array.isArray(fetchedUser.permissions)) {
+        fetchedUser.permissions.forEach((permKey) => {
+          initialPermissions[permKey] = true;
+        });
+      }
 
-    if (!selectedUser) {
-      setForm(createEmptyUserForm());
-      return;
+      setForm({
+        partnerId: fetchedUser.establishmentId ?? "",
+        name: fetchedUser.name ?? fetchedUser.login,
+        email: fetchedUser.email ?? "",
+        phone: "",
+        roles: fetchedUser.role ? [fetchedUser.role as UserRole] : [],
+        isActive: fetchedUser.active,
+        permissions: initialPermissions,
+      });
     }
-
-    setForm({
-      ...createEmptyUserForm(),
-      ...selectedUser,
-      permissions: {
-        ...createDefaultPermissions(),
-        ...selectedUser.permissions,
-      },
-    });
-  }, [userId]);
-
-  async function loadPartners() {
-    const response = await getPartners();
-    setPartners(response);
-  }
+  }, [userId, userQuery.data]);
 
   function hasFieldError(field: RequiredField) {
     if (!submitAttempted) {
@@ -160,57 +197,26 @@ export default function UserCreatePage() {
     e.preventDefault();
     setSubmitAttempted(true);
 
-    const hasVisiblePermissionSelected = visiblePermissions.some(
-      (permission) => form.permissions[permission.value]
-    );
-
-    if (!form.partnerId) {
-      notify.error("Parceiro obrigatório", "Selecione um parceiro.");
+    if (isEditing && userId) {
+      updateMutation.mutate({
+        name: form.name || null,
+        email: form.email || null,
+        establishmentId: form.partnerId || null,
+        active: form.isActive,
+      });
       return;
     }
 
-    if (!form.name.trim()) {
-      notify.error("Nome obrigatório", "Informe o nome do usuário.");
-      return;
-    }
-
-    if (!isValidEmail(form.email)) {
-      notify.error("E-mail inválido", "Informe um e-mail válido.");
-      return;
-    }
-
-    if (onlyNumbers(form.phone).length < 10) {
-      notify.error("WhatsApp obrigatório", "Informe um número de WhatsApp válido.");
-      return;
-    }
-
-    if (form.roles.length === 0) {
-      notify.error("Perfil obrigatório", "Selecione pelo menos um perfil de acesso.");
-      return;
-    }
-
-    if (!hasVisiblePermissionSelected) {
-      notify.error(
-        "Permissão obrigatória",
-        "Selecione pelo menos uma permissão extra deste perfil."
-      );
-      return;
-    }
-
-    const sanitizedPermissions = createDefaultPermissions();
-
-    visiblePermissionValues.forEach((permissionValue) => {
-      sanitizedPermissions[permissionValue] = form.permissions[permissionValue] ?? false;
+    createMutation.mutate({
+      login: form.email || form.name.toLowerCase().replace(/\s+/g, "."),
+      password: "DefaultPassword123!",
+      roleId: "00000000-0000-0000-0000-000000000001",
+      name: form.name || null,
+      email: form.email || null,
+      establishmentId: form.partnerId || null,
     });
-
-    const sanitizedForm = {
-      ...form,
-      permissions: sanitizedPermissions,
-    };
-
-    console.log(sanitizedForm);
-    notify.success("Usuário salvo", "Os dados do usuário foram validados com sucesso.");
   }
+
 
   function toggleRole(role: UserRole) {
     if (form.roles[0] === role) {
@@ -226,6 +232,16 @@ export default function UserCreatePage() {
 
   return (
     <div className="mx-auto max-w-7xl">
+      <div className="mb-6">
+        <Link
+          to="/users"
+          className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary transition-colors"
+        >
+          <ArrowLeft size={16} />
+          Voltar para usuários
+        </Link>
+      </div>
+
       <div className="mb-8 flex items-center justify-between">
         <div>
           <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
@@ -254,11 +270,10 @@ export default function UserCreatePage() {
           <div className="grid gap-5 md:grid-cols-2">
             <div>
               <label className="mb-2 block text-sm font-bold text-text-base">
-                Parceiro <span className="text-red-500">*</span>
+                Parceiro
               </label>
 
               <select
-                required
                 value={form.partnerId}
                 onChange={(e) =>
                   setForm({
@@ -285,11 +300,10 @@ export default function UserCreatePage() {
 
             <div>
               <label className="mb-2 block text-sm font-bold text-text-base">
-                Nome <span className="text-red-500">*</span>
+                Nome
               </label>
 
               <input
-                required
                 value={form.name}
                 onChange={(e) =>
                   setForm({
@@ -304,11 +318,10 @@ export default function UserCreatePage() {
 
             <div>
               <label className="mb-2 block text-sm font-bold text-text-base">
-                E-mail <span className="text-red-500">*</span>
+                E-mail
               </label>
 
               <input
-                required
                 type="email"
                 value={form.email}
                 onChange={(e) =>
@@ -324,11 +337,10 @@ export default function UserCreatePage() {
 
             <div>
               <label className="mb-2 block text-sm font-bold text-text-base">
-                WhatsApp <span className="text-red-500">*</span>
+                WhatsApp
               </label>
 
               <input
-                required
                 inputMode="numeric"
                 value={form.phone}
                 onChange={(e) =>
@@ -344,9 +356,9 @@ export default function UserCreatePage() {
           </div>
         </div>
 
-        <div className={sectionClassName(form.roles.length === 0)}>
+        <div className={sectionClassName(false)}>
           <h2 className="mb-6 text-lg font-black uppercase tracking-tighter text-text-base">
-            Perfil de Acesso <span className="text-red-500">*</span>
+            Perfil de Acesso
           </h2>
 
           <div
@@ -367,7 +379,7 @@ export default function UserCreatePage() {
 
         <div className="rounded-3xl border border-border bg-card p-8 shadow-sm transition-all">
           <h2 className="mb-6 text-lg font-black uppercase tracking-tighter text-text-base">
-            Permissões Extras <span className="text-red-500">*</span>
+            Permissões Extras
           </h2>
 
           <div className="space-y-4">

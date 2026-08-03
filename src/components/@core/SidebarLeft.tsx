@@ -7,6 +7,7 @@ import {
   Ticket, 
   UserCheck,
   Gift,
+  ShieldCheck,
   LogOut, 
   ChevronLeft, 
   ChevronRight, 
@@ -35,7 +36,7 @@ export function SidebarLeft({ isOpen, isRetracted, toggleMobile, toggleRetract }
     { icon: <Gift size={20} />, label: 'Benefícios', path: '/benefits' },
     { icon: <UserCheck size={20} />, label: 'Beneficiários', path: '/beneficiaries' },
     { icon: <Ticket size={20} />, label: 'Vouchers', path: '/vouchers' },
-    // { icon: <Settings size={20} />, label: 'Configurações', path: '/settings' },
+    { icon: <ShieldCheck size={20} />, label: 'Validação', path: '/validation' },
   ];
 
 

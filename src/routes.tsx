@@ -1,4 +1,4 @@
-﻿import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { LoginVoucher } from './pages/LoginVoucher';
 import { Dashboard } from './pages/Dashboard';
 import { DefaultLayout } from './components/@core/DefaultLayout';
@@ -6,6 +6,7 @@ import { Partners } from './pages/Partners';
 import { PartnerDetails } from './pages/PartnerDetails';
 import { Vouchers } from './pages/Vouchers';
 import { Users } from './pages/Users';
+import { Beneficiaries } from './pages/Beneficiaries';
 import UserCreatePage from './pages/UserCreatePage';
 import { useAuth } from './features/auth/context/use-auth';
 
@@ -46,6 +47,7 @@ export function MainRoutes() {
           <Route path="vouchers" element={<Vouchers />} />
           <Route path="users" element={<Users />} />
           <Route path="users/:userId/edit" element={<UserCreatePage />} />
+          <Route path="beneficiaries" element={<Beneficiaries />} />
           <Route
             path="create"
             element={<UserCreatePage />}
@@ -61,4 +63,3 @@ export function MainRoutes() {
     </Routes>
   );
 }
-

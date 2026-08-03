@@ -5,6 +5,7 @@ import {
   Users, 
   Building2,
   Ticket, 
+  UserCheck,
   LogOut, 
   ChevronLeft, 
   ChevronRight, 
@@ -30,9 +31,11 @@ export function SidebarLeft({ isOpen, isRetracted, toggleMobile, toggleRetract }
     { icon: <LayoutDashboard size={20} />, label: 'Dashboard', path: '/dashboard' },
     { icon: <Building2 size={20} />, label: 'Parceiros', path: '/partners' },
     { icon: <Users size={20} />, label: 'Usuários', path: '/users' },
+    { icon: <UserCheck size={20} />, label: 'Beneficiários', path: '/beneficiaries' },
     { icon: <Ticket size={20} />, label: 'Vouchers', path: '/vouchers' },
     // { icon: <Settings size={20} />, label: 'Configurações', path: '/settings' },
   ];
+
 
   const handleConfirmLogout = () => {
     setShowLogoutModal(false);

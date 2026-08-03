@@ -303,7 +303,7 @@ export function PartnerDetails() {
             </div>
           </div>
 
-          <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
+          {/* <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
             <h2 className="text-lg font-black tracking-tighter text-text-base">Prazo da fatura</h2>
             <p className="text-xs text-text-muted font-medium mt-1">Informe quantos dias a fatura irá abrir.</p>
 
@@ -327,7 +327,7 @@ export function PartnerDetails() {
                 <span className="shrink-0 text-xs font-black uppercase tracking-widest text-primary">dias</span>
               </div>
             </div>
-          </div>
+          </div> */}
         </div>
 
         <div className="xl:col-span-2 overflow-hidden rounded-[28px] md:rounded-[32px] border border-border bg-card/40 backdrop-blur-xl shadow-sm">
@@ -373,10 +373,10 @@ export function PartnerDetails() {
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-                      <button className="inline-flex items-center justify-center gap-2 rounded-2xl bg-page/60 border border-border px-4 py-3 text-xs font-black uppercase tracking-widest text-text-base hover:border-primary/50 transition-all">
+                      {/* <button className="inline-flex items-center justify-center gap-2 rounded-2xl bg-page/60 border border-border px-4 py-3 text-xs font-black uppercase tracking-widest text-text-base hover:border-primary/50 transition-all">
                         <Download size={15} />
                         Baixar PDF
-                      </button>
+                      </button> */}
                       <button
                         disabled={isPaid}
                         onClick={() => setInvoiceToConfirm(statement)}
@@ -399,7 +399,7 @@ export function PartnerDetails() {
                   <th className="px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted">Mês</th>
                   <th className="w-[15%] px-3 lg:px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted text-center">Consumidos</th>
                   <th className="w-[18%] px-3 lg:px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted text-right">Valor</th>
-                  <th className="w-[12%] px-3 lg:px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted text-center">PDF</th>
+                  {/* <th className="w-[12%] px-3 lg:px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted text-center">PDF</th> */}
                   <th className="w-[15%] px-3 lg:px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted text-center">Status</th>
                   <th className="px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted text-right">Ação</th>
                 </tr>
@@ -407,7 +407,7 @@ export function PartnerDetails() {
               <tbody className="divide-y divide-border/60">
                 {monthlyStatements.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-6 py-8 text-center text-sm font-semibold text-text-muted">
+                    <td colSpan={5} className="px-6 py-8 text-center text-sm font-semibold text-text-muted">
                       Nenhum extrato encontrado para este estabelecimento.
                     </td>
                   </tr>
@@ -427,12 +427,12 @@ export function PartnerDetails() {
                         <td className="px-3 lg:px-6 py-5 text-right font-black text-primary">
                           {statement.invoiceAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                         </td>
-                        <td className="px-3 lg:px-6 py-5 text-center">
+                        {/* <td className="px-3 lg:px-6 py-5 text-center">
                           <button className="inline-flex items-center justify-center gap-2 rounded-xl bg-page/60 border border-border px-3 py-2 text-[10px] font-black uppercase tracking-widest text-text-base hover:border-primary/50 transition-all cursor-pointer">
                             <Download size={14} />
                             PDF
                           </button>
-                        </td>
+                        </td> */}
                         <td className="px-3 lg:px-6 py-5 text-center">
                           <InvoiceStatus isPaid={isPaid} status={statement.status} />
                         </td>
@@ -453,6 +453,7 @@ export function PartnerDetails() {
               </tbody>
             </table>
           </div>
+
 
 
         </div>

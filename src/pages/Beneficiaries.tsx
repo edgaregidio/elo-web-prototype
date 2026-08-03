@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Edit, Mail, Phone, Plus, Search, Trash2, UserCheck, UserPlus, X } from "lucide-react";
+import { AlertCircle, Edit, Mail, Phone, Plus, QrCode, Search, Trash2, UserCheck, X } from "lucide-react";
 import { notify } from "../components/@core/CustomToast";
 import {
   createBeneficiary,
@@ -8,6 +8,8 @@ import {
   removeBeneficiary,
   updateBeneficiary,
 } from "../features/beneficiaries/api/beneficiaries-api";
+import { listBenefits } from "../features/benefits/api/benefits-api";
+import { issueVoucher } from "../features/vouchers/api/vouchers-api";
 import type {
   Beneficiary,
   CreateBeneficiaryInput,
@@ -28,11 +30,18 @@ export function Beneficiaries() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingBeneficiary, setEditingBeneficiary] = useState<Beneficiary | null>(null);
   const [deletingBeneficiary, setDeletingBeneficiary] = useState<Beneficiary | null>(null);
+  const [issuingBeneficiary, setIssuingBeneficiary] = useState<Beneficiary | null>(null);
+  const [selectedBenefitId, setSelectedBenefitId] = useState("");
   const [form, setForm] = useState<CreateBeneficiaryInput>(emptyForm);
 
   const beneficiariesQuery = useQuery({
     queryKey: queryKeys.beneficiaries.list(),
     queryFn: listBeneficiaries,
+  });
+
+  const benefitsQuery = useQuery({
+    queryKey: queryKeys.benefits.list(),
+    queryFn: listBenefits,
   });
 
   const createMutation = useMutation({
@@ -76,6 +85,26 @@ export function Beneficiaries() {
         notify.error("Erro ao remover", "Não foi possível remover o beneficiário.");
       }
       setDeletingBeneficiary(null);
+    },
+  });
+
+  const issueVoucherMutation = useMutation({
+    mutationFn: issueVoucher,
+    onSuccess: async (voucher) => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all });
+      notify.success(
+        "Voucher emitido com sucesso!",
+        `Voucher #${voucher.code || voucher.id.slice(0, 8)} gerado para ${issuingBeneficiary?.name}.`
+      );
+      setIssuingBeneficiary(null);
+      setSelectedBenefitId("");
+    },
+    onError: (err) => {
+      if (err instanceof ApiError) {
+        notify.error("Erro ao emitir voucher", err.message || `Erro ${err.status}: Não foi possível emitir o voucher.`);
+      } else {
+        notify.error("Erro ao emitir voucher", "Verifique as permissões ou se o benefício está ativo.");
+      }
     },
   });
 
@@ -131,7 +160,7 @@ export function Beneficiaries() {
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
         <div>
           <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
             Beneficiários
@@ -144,120 +173,118 @@ export function Beneficiaries() {
         <button
           type="button"
           onClick={handleOpenCreate}
-          className="flex cursor-pointer items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-6 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
+          className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
         >
-          <UserPlus size={20} />
-          <span>NOVO BENEFICIÁRIO</span>
+          <Plus size={18} /> Novo beneficiário
         </button>
-      </header>
+      </div>
 
       {/* Barra de Pesquisa */}
-      <div className="relative w-full max-w-md">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={18} />
-        <input
-          type="text"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          placeholder="Pesquisar por nome, e-mail ou telefone..."
-          className="w-full bg-card border border-border rounded-2xl py-3 pl-12 pr-4 text-sm text-text-base outline-none focus:border-primary transition-all shadow-sm"
-        />
-        {searchTerm && (
-          <button
-            type="button"
-            onClick={() => setSearchTerm("")}
-            className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-base"
-          >
-            <X size={16} />
-          </button>
-        )}
+      <div className="flex flex-col lg:flex-row gap-4">
+        <div className="relative group flex-1">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={20} />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Pesquisar por nome, e-mail ou telefone..."
+            className="w-full bg-card/50 border border-border rounded-2xl py-4 pl-12 pr-4 outline-none focus:border-primary text-sm text-text-base"
+          />
+        </div>
       </div>
 
       {/* Tabela de Beneficiários */}
-      <div className="overflow-hidden rounded-[28px] md:rounded-[32px] border border-border bg-card shadow-sm">
-        <div className="overflow-x-auto md:overflow-x-hidden md:hover:overflow-x-auto">
-          <table className="w-full min-w-[820px] table-fixed border-collapse">
-            <colgroup>
-              <col className="w-[280px]" />
-              <col className="w-[250px]" />
-              <col className="w-[180px]" />
-              <col className="w-[110px]" />
-            </colgroup>
-
-            <thead>
-              <tr className="border-b border-border bg-input/40 text-left">
-                <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-text-muted">
-                  Beneficiário
-                </th>
-                <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-text-muted">
-                  E-mail
-                </th>
-                <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-text-muted">
-                  Telefone
-                </th>
-                <th className="px-6 py-4 text-right text-[10px] font-black uppercase tracking-widest text-text-muted">
-                  Ações
-                </th>
-              </tr>
-            </thead>
-
-            <tbody className="divide-y divide-border">
-              {beneficiariesQuery.isLoading ? (
+      <div className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
+        {beneficiariesQuery.isPending && (
+          <p className="p-10 text-center text-sm font-bold text-text-muted">
+            Carregando beneficiários...
+          </p>
+        )}
+        {beneficiariesQuery.isError && (
+          <div className="p-10 text-center">
+            <p className="text-sm font-bold text-red-500">
+              Não foi possível carregar os beneficiários.
+            </p>
+            <button
+              onClick={() => void beneficiariesQuery.refetch()}
+              className="mt-3 text-sm font-black text-primary"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        )}
+        {beneficiariesQuery.isSuccess && (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[850px] text-left">
+              <thead className="bg-page/60 border-b border-border">
                 <tr>
-                  <td colSpan={4} className="px-6 py-8 text-center text-sm font-semibold text-text-muted">
-                    Carregando beneficiários...
-                  </td>
+                  {["Beneficiário", "E-mail", "Telefone", "Ações"].map((label) => (
+                    <th
+                      key={label}
+                      className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
+                        label === "Ações" ? "text-right" : ""
+                      }`}
+                    >
+                      {label}
+                    </th>
+                  ))}
                 </tr>
-              ) : beneficiariesQuery.isError ? (
-                <tr>
-                  <td colSpan={4} className="px-6 py-8 text-center text-sm font-semibold text-red-500">
-                    Erro ao carregar beneficiários.
-                  </td>
-                </tr>
-              ) : filteredBeneficiaries.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="px-6 py-8 text-center text-sm font-semibold text-text-muted">
-                    Nenhum beneficiário encontrado.
-                  </td>
-                </tr>
-              ) : (
-                filteredBeneficiaries.map((beneficiary) => (
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {filteredBeneficiaries.map((beneficiary) => (
                   <tr
                     key={beneficiary.id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => handleOpenEdit(beneficiary)}
-                    className="group cursor-pointer transition-colors hover:bg-primary/5"
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        handleOpenEdit(beneficiary);
+                      }
+                    }}
+                    className="hover:bg-primary/5 cursor-pointer focus:outline-none focus:bg-primary/5 transition-colors"
                   >
-                    <td className="px-6 py-5 align-middle">
-                      <div className="flex min-w-0 items-center gap-4">
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-white shadow-lg shadow-primary/20 transition-transform group-hover:scale-105">
+                    <td className="px-6 py-5">
+                      <div className="flex items-center gap-4">
+                        <div className="w-12 h-12 bg-primary rounded-2xl flex items-center justify-center text-white shrink-0 shadow-lg shadow-primary/20">
                           <UserCheck size={21} />
                         </div>
-
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-black text-text-base">
+                          <p className="font-black text-text-base truncate">
                             {beneficiary.name}
                           </p>
                         </div>
                       </div>
                     </td>
 
-                    <td className="px-6 py-5 align-middle">
-                      <div className="flex min-w-0 items-center gap-3 text-sm font-semibold text-text-muted">
+                    <td className="px-6 py-5 text-sm font-semibold text-text-muted">
+                      <div className="flex items-center gap-2">
                         <Mail size={15} className="shrink-0 text-primary" />
-                        <span className="block max-w-[200px] truncate">
-                          {beneficiary.email ?? "Não informado"}
-                        </span>
+                        <span className="truncate">{beneficiary.email ?? "—"}</span>
                       </div>
                     </td>
 
-                    <td className="px-6 py-5 align-middle">
-                      <div className="flex min-w-0 items-center gap-3 text-sm font-semibold text-text-muted">
+                    <td className="px-6 py-5 text-sm font-semibold text-text-muted">
+                      <div className="flex items-center gap-2">
                         <Phone size={15} className="shrink-0 text-primary" />
-                        <span>{beneficiary.phone ?? "Não informado"}</span>
+                        <span>{beneficiary.phone ?? "—"}</span>
                       </div>
                     </td>
 
-                    <td className="px-6 py-5 text-right align-middle">
+                    <td className="px-6 py-5 text-right">
                       <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setIssuingBeneficiary(beneficiary);
+                            setSelectedBenefitId("");
+                          }}
+                          title="Emitir Voucher (QR Code)"
+                          className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+                        >
+                          <QrCode size={18} />
+                        </button>
                         <button
                           type="button"
                           onClick={(e) => {
@@ -283,13 +310,103 @@ export function Beneficiaries() {
                       </div>
                     </td>
                   </tr>
-                ))
-
-              )}
-            </tbody>
-          </table>
-        </div>
+                ))}
+              </tbody>
+            </table>
+            {filteredBeneficiaries.length === 0 && (
+              <p className="p-10 text-center text-sm font-bold text-text-muted">
+                Nenhum beneficiário encontrado.
+              </p>
+            )}
+          </div>
+        )}
       </div>
+
+      {/* Modal de Emissão de Voucher (QR Code) */}
+      {issuingBeneficiary && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            onClick={() => setIssuingBeneficiary(null)}
+          />
+          <div className="relative w-full max-w-lg rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between mb-6">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-primary/10 text-primary rounded-xl flex items-center justify-center">
+                  <QrCode size={22} />
+                </div>
+                <div>
+                  <h2 className="text-xl font-black tracking-tighter text-text-base">
+                    Emitir Voucher
+                  </h2>
+                  <p className="text-xs font-semibold text-text-muted">
+                    Beneficiário: <span className="text-text-base font-bold">{issuingBeneficiary.name}</span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIssuingBeneficiary(null)}
+                className="text-text-muted hover:text-text-base p-1 cursor-pointer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="space-y-5">
+              <div>
+                <label className="mb-2 block text-sm font-bold text-text-base">
+                  Selecione o Benefício
+                </label>
+                {benefitsQuery.isLoading ? (
+                  <p className="text-xs font-semibold text-text-muted">Carregando benefícios...</p>
+                ) : (
+                  <select
+                    value={selectedBenefitId}
+                    onChange={(e) => setSelectedBenefitId(e.target.value)}
+                    className="h-12 w-full rounded-xl border border-border bg-input px-4 text-sm text-text-base outline-none focus:border-primary transition-all"
+                  >
+                    <option value="">Selecione um benefício...</option>
+                    {(benefitsQuery.data ?? [])
+                      .filter((benefit) => Boolean(benefit.establishmentId))
+                      .map((benefit) => (
+                        <option key={benefit.id} value={benefit.id}>
+                          {benefit.name} - {(benefit.valueTierCents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                        </option>
+                      ))}
+                  </select>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIssuingBeneficiary(null)}
+                  className="px-6 py-3 rounded-2xl border border-border font-bold text-text-muted hover:bg-border/50 transition-colors cursor-pointer text-sm"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={!selectedBenefitId || issueVoucherMutation.isPending}
+                  onClick={() => {
+                    if (selectedBenefitId) {
+                      issueVoucherMutation.mutate({
+                        beneficiaryId: issuingBeneficiary.id,
+                        benefitId: selectedBenefitId,
+                        origin: "MANUAL_EXCEPTION",
+                      });
+                    }
+                  }}
+                  className="px-6 py-3 rounded-2xl bg-primary hover:bg-primary-hover text-white font-bold transition-all shadow-lg shadow-primary/20 active:scale-95 cursor-pointer disabled:opacity-50 text-sm"
+                >
+                  {issueVoucherMutation.isPending ? "Emitindo..." : "Emitir Voucher"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal de Criação / Edição */}
       {(showCreateModal || editingBeneficiary) && (
@@ -301,7 +418,7 @@ export function Beneficiaries() {
               setEditingBeneficiary(null);
             }}
           />
-          <div className="relative w-full max-w-lg rounded-3xl border border-border bg-page p-8 shadow-2xl animate-in zoom-in-95 duration-200">
+          <div className="relative w-full max-w-lg rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-2xl font-black tracking-tighter text-text-base">
                 {editingBeneficiary ? "Editar Beneficiário" : "Novo Beneficiário"}
@@ -312,7 +429,7 @@ export function Beneficiaries() {
                   setShowCreateModal(false);
                   setEditingBeneficiary(null);
                 }}
-                className="text-text-muted hover:text-text-base p-1"
+                className="text-text-muted hover:text-text-base p-1 cursor-pointer"
               >
                 <X size={20} />
               </button>
@@ -391,7 +508,7 @@ export function Beneficiaries() {
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
             onClick={() => setDeletingBeneficiary(null)}
           />
-          <div className="relative w-full max-w-md rounded-3xl border border-border bg-page p-8 shadow-2xl animate-in zoom-in-95 duration-200">
+          <div className="relative w-full max-w-md rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="flex flex-col items-center text-center gap-5">
               <div className="w-14 h-14 bg-red-500/10 text-red-500 rounded-full flex items-center justify-center">
                 <AlertCircle size={30} />
@@ -433,3 +550,5 @@ export function Beneficiaries() {
     </div>
   );
 }
+
+

@@ -1,6 +1,7 @@
-import { Search, Bell, Moon, Sun, Menu as MenuIcon } from 'lucide-react';
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Search, Moon, Sun, Menu as MenuIcon, RefreshCw } from 'lucide-react';
 
-// Definindo o que o componente espera receber
 interface NavbarProps {
   toggleMobile: () => void;
   theme: string;
@@ -8,6 +9,26 @@ interface NavbarProps {
 }
 
 export function Navbar({ toggleMobile, theme, toggleTheme }: NavbarProps) {
+  const queryClient = useQueryClient();
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      await queryClient.refetchQueries({
+        type: 'active',
+        predicate: (query) => {
+          const rootKey = String(query.queryKey[0] ?? '').toLowerCase();
+          return !rootKey.includes('health');
+        },
+      });
+    } finally {
+      setTimeout(() => {
+        setIsRefreshing(false);
+      }, 500);
+    }
+  };
+
   return (
     <nav className="h-20 bg-page/80 backdrop-blur-md border-b border-border px-6 md:px-10 flex items-center justify-between sticky top-0 z-30">
       <div className="flex items-center gap-4">
@@ -23,15 +44,29 @@ export function Navbar({ toggleMobile, theme, toggleTheme }: NavbarProps) {
       <div className="flex items-center gap-3 md:gap-6">
         <button 
           onClick={toggleTheme}
-          className="p-2.5 hover:bg-card rounded-xl border border-border text-text-muted transition-all"
+          className="p-2.5 hover:bg-card rounded-xl border border-border text-text-muted transition-all cursor-pointer"
+          title="Alternar tema"
         >
           {theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}
         </button>
         
+        {/* Botão de notificações comentado */}
+        {/* 
         <div className="relative p-2.5 hover:bg-card rounded-xl border border-border text-text-muted cursor-pointer">
           <Bell size={20} />
           <span className="absolute top-2 right-2 w-2 h-2 bg-primary rounded-full border-2 border-page"></span>
         </div>
+        */}
+
+        {/* Botão de Refresh para recarregar as requisições ativas da tela atual */}
+        <button
+          type="button"
+          onClick={handleRefresh}
+          title="Atualizar dados da tela"
+          className="p-2.5 hover:bg-card rounded-xl border border-border text-text-muted hover:text-primary transition-all cursor-pointer active:scale-95"
+        >
+          <RefreshCw size={20} className={isRefreshing ? "animate-spin text-primary" : ""} />
+        </button>
 
         <div className="flex items-center gap-3 border-l border-border pl-6 ml-3">
           <div className="text-right hidden sm:block">

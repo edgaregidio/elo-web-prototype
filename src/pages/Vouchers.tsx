@@ -199,7 +199,7 @@ export function Vouchers() {
             <table className="w-full min-w-[900px] text-left">
               <thead className="bg-page/60 border-b border-border">
                 <tr>
-                  {["Código", "Benefício", "Beneficiário", "Estabelecimento", "Emissão / Validade", "Status"].map((label) => (
+                  {["Código", "Benefício", "Beneficiário", "Estabelecimento", "Datas", "Status"].map((label) => (
                     <th
                       key={label}
                       className="px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted"
@@ -267,16 +267,40 @@ export function Vouchers() {
                       </td>
 
                       <td className="px-6 py-5 text-xs font-semibold text-text-muted">
-                        <div className="flex flex-col gap-1">
-                          <div className="flex items-center gap-1.5">
-                            <Calendar size={13} className="shrink-0 text-primary" />
-                            <span>Emitido: {formatDate(voucher.issuedAt)}</span>
+                        {voucher.status === "CONSUMED" || voucher.status === "VALIDATED" ? (
+                          <div className="flex flex-col gap-1">
+                            <div className="flex items-center gap-1.5 text-amber-600 font-bold">
+                              <Calendar size={13} className="shrink-0" />
+                              <span>Consumido: {formatDate(voucher.consumedAt || voucher.validatedAt)}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 text-text-muted/80">
+                              <Calendar size={13} className="shrink-0 text-primary" />
+                              <span>Emitido: {formatDate(voucher.issuedAt)}</span>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-1.5 text-text-muted/80">
-                            <Calendar size={13} className="shrink-0 text-amber-500" />
-                            <span>Expira: {formatDate(voucher.expiresAt)}</span>
+                        ) : voucher.status === "EXPIRED" ? (
+                          <div className="flex flex-col gap-1">
+                            <div className="flex items-center gap-1.5 text-red-600 font-bold">
+                              <Calendar size={13} className="shrink-0" />
+                              <span>Expirado: {formatDate(voucher.expiresAt)}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 text-text-muted/80">
+                              <Calendar size={13} className="shrink-0 text-primary" />
+                              <span>Emitido: {formatDate(voucher.issuedAt)}</span>
+                            </div>
                           </div>
-                        </div>
+                        ) : (
+                          <div className="flex flex-col gap-1">
+                            <div className="flex items-center gap-1.5">
+                              <Calendar size={13} className="shrink-0 text-primary" />
+                              <span>Emitido: {formatDate(voucher.issuedAt)}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 text-text-muted/80">
+                              <Calendar size={13} className="shrink-0 text-amber-500" />
+                              <span>Expira: {formatDate(voucher.expiresAt)}</span>
+                            </div>
+                          </div>
+                        )}
                       </td>
 
                       <td className="px-6 py-5">

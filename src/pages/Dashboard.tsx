@@ -5,16 +5,68 @@ import {
   CheckCircle2, Percent, Calculator, Store
 } from 'lucide-react';
 import { MOCK_DASHBOARD_DATA } from '../mocks/dashboardMock';
+import { useQuery } from '@tanstack/react-query';
+import { getDashboardSummary } from '../features/dashboard/api/get-dashboard-summary';
+import { queryKeys } from '../lib/query/query-keys';
 
 type Period = 'diario' | 'semanal' | 'mensal' | 'anual';
+
+function formatYearMonth(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  return `${date.getFullYear()}-${month}`;
+}
+
+function formatDateKey(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function getPeriodRange(period: Period, today = new Date()) {
+  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const start = new Date(end);
+
+  if (period === 'semanal') {
+    start.setDate(start.getDate() - 6);
+  } else if (period === 'mensal') {
+    start.setDate(start.getDate() - 29);
+  } else if (period === 'anual') {
+    start.setFullYear(start.getFullYear() - 1);
+  }
+
+  return { start, end };
+}
 
 export function Dashboard() {
   const [period, setPeriod] = useState<Period>('semanal');
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   
   const [showCalendar, setShowCalendar] = useState(false);
-  const [startDate, setStartDate] = useState<Date | null>(new Date(2026, 4, 1));
-  const [endDate, setEndDate] = useState<Date | null>(new Date(2026, 4, 4));
+  const [calendarMonth, setCalendarMonth] = useState(
+    () => new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+  );
+  const [startDate, setStartDate] = useState<Date | null>(() => getPeriodRange('semanal').start);
+  const [endDate, setEndDate] = useState<Date | null>(() => getPeriodRange('semanal').end);
+
+  const selectedRange = useMemo(() => {
+    if (!startDate || !endDate) return null;
+
+    return {
+      from: formatYearMonth(startDate),
+      to: formatYearMonth(endDate),
+      selection: `${formatDateKey(startDate)}:${formatDateKey(endDate)}`,
+    };
+  }, [startDate, endDate]);
+
+  const summaryQuery = useQuery({
+    queryKey: queryKeys.dashboard.summary(
+      selectedRange?.from,
+      selectedRange?.to,
+      selectedRange?.selection,
+    ),
+    queryFn: () => getDashboardSummary(selectedRange ?? {}),
+    enabled: selectedRange !== null,
+  });
 
   const currentChartData = useMemo(() => {
     const data = MOCK_DASHBOARD_DATA.charts[period];
@@ -31,25 +83,40 @@ export function Dashboard() {
   }, [period, startDate, endDate]);
   
   const dynamicStats = useMemo(() => {
-    const totalVouchers = currentChartData.reduce((acc, curr) => acc + curr.vouchers, 0);
     const totalRepayment = currentChartData.reduce((acc, curr) => acc + curr.repayment, 0);
-    
-    // Regra de negócio: 95% dos emitidos são lidos (usados)
-    const usedVouchers = Math.floor(totalVouchers * 0.95);
-    const conversionRate = totalVouchers > 0 ? (usedVouchers / totalVouchers) * 100 : 0;
-    const averageTicket = usedVouchers > 0 ? totalRepayment / usedVouchers : 0;
 
     return {
-      vouchers: totalVouchers,
-      used: usedVouchers,
-      conversion: conversionRate,
-      average: averageTicket,
       repayment: totalRepayment
     };
   }, [currentChartData]);
 
   const maxVal = Math.max(...currentChartData.map(d => d.vouchers));
   const handleResetActive = () => setActiveIndex(null);
+
+  const handlePeriodChange = (nextPeriod: Period) => {
+    const range = getPeriodRange(nextPeriod);
+    setPeriod(nextPeriod);
+    setStartDate(range.start);
+    setEndDate(range.end);
+    setCalendarMonth(new Date(range.end.getFullYear(), range.end.getMonth(), 1));
+    setShowCalendar(false);
+    handleResetActive();
+  };
+
+  const summaryTotals = useMemo(() => {
+    const establishments = summaryQuery.data?.establishments ?? [];
+    const issuedCount = establishments.reduce((total, item) => total + item.issuedCount, 0);
+    const consumedCount = establishments.reduce((total, item) => total + item.consumedCount, 0);
+    const expiredCount = establishments.reduce((total, item) => total + item.expiredCount, 0);
+
+    return {
+      establishmentCount: establishments.length,
+      issuedCount,
+      consumedCount,
+      expiredCount,
+      usageRate: issuedCount > 0 ? (consumedCount / issuedCount) * 100 : null,
+    };
+  }, [summaryQuery.data]);
 
   const handleDateClick = (current: Date) => {
     if (!startDate || (startDate && endDate)) {
@@ -67,8 +134,18 @@ export function Dashboard() {
 
   const renderDays = () => {
     const days = [];
-    for (let i = 1; i <= 31; i++) {
-      const current = new Date(2026, 4, i);
+    const daysInMonth = new Date(
+      calendarMonth.getFullYear(),
+      calendarMonth.getMonth() + 1,
+      0,
+    ).getDate();
+
+    for (let i = 1; i <= daysInMonth; i++) {
+      const current = new Date(
+        calendarMonth.getFullYear(),
+        calendarMonth.getMonth(),
+        i,
+      );
       const isStart = startDate && current.getTime() === startDate.getTime();
       const isEnd = endDate && current.getTime() === endDate.getTime();
       const isBetween = startDate && endDate && current > startDate && current < endDate;
@@ -93,13 +170,14 @@ export function Dashboard() {
     return days;
   };
 
-  // CARDS REFORMULADOS COM AS NOVAS MÉTRICAS SOLICITADAS
+  const summaryValue = (value: string) => summaryQuery.isPending ? '—' : value;
+
   const stats = [
-    { label: 'Total Parceiros', value: MOCK_DASHBOARD_DATA.stats.partners, icon: <Users />, color: 'bg-blue-500' },
-    { label: 'Vouchers Emitidos', value: dynamicStats.vouchers.toLocaleString(), icon: <Ticket />, color: 'bg-primary' },
-    { label: 'Vouchers Usados (QR)', value: dynamicStats.used.toLocaleString(), icon: <CheckCircle2 />, color: 'bg-green-500' },
-    { label: 'Taxa de Conversão', value: `${dynamicStats.conversion.toFixed(1)}%`, icon: <Percent />, color: 'bg-orange-500' },
-    { label: 'Média por Voucher', value: dynamicStats.average.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), icon: <Calculator />, color: 'bg-teal-600' },
+    { label: 'Estabelecimentos', value: summaryValue(summaryTotals.establishmentCount.toLocaleString('pt-BR')), icon: <Users />, color: 'bg-blue-500' },
+    { label: 'Vouchers Emitidos', value: summaryValue(summaryTotals.issuedCount.toLocaleString('pt-BR')), icon: <Ticket />, color: 'bg-primary' },
+    { label: 'Vouchers Consumidos', value: summaryValue(summaryTotals.consumedCount.toLocaleString('pt-BR')), icon: <CheckCircle2 />, color: 'bg-green-500' },
+    { label: 'Vouchers Expirados', value: summaryValue(summaryTotals.expiredCount.toLocaleString('pt-BR')), icon: <Calculator />, color: 'bg-teal-600' },
+    { label: 'Taxa de Uso', value: summaryValue(summaryTotals.usageRate === null ? '—' : `${summaryTotals.usageRate.toFixed(1)}%`), icon: <Percent />, color: 'bg-orange-500' },
   ];
 
   return (
@@ -110,6 +188,16 @@ export function Dashboard() {
         <div>
           <h1 className="text-3xl font-black tracking-tight text-text-base text-left">Overview</h1>
           <p className="text-text-muted font-medium mt-1 uppercase text-[10px] tracking-widest text-left">Painel Administrativo GAV Resorts</p>
+          {summaryQuery.data && (
+            <p className="text-text-muted mt-1 text-[10px] font-bold uppercase tracking-widest">
+              Resumo: {summaryQuery.data.range.from} a {summaryQuery.data.range.to}
+            </p>
+          )}
+          {summaryQuery.isError && (
+            <p role="alert" className="text-red-500 mt-1 text-[10px] font-bold uppercase tracking-widest">
+              Não foi possível carregar o resumo
+            </p>
+          )}
         </div>
 
         <div className="flex flex-col md:flex-row items-start md:items-center gap-3">
@@ -117,7 +205,7 @@ export function Dashboard() {
                 {(['diario', 'semanal', 'mensal', 'anual'] as Period[]).map((p) => (
                     <button
                         key={p}
-                        onClick={() => { setPeriod(p); handleResetActive(); }}
+                        onClick={() => handlePeriodChange(p)}
                         className={`flex-1 md:flex-none px-4 py-2 rounded-xl text-[10px] font-black uppercase transition-all duration-300 ${
                             period === p ? 'bg-primary text-white shadow-lg' : 'hover:bg-input text-text-muted'
                         }`}
@@ -144,13 +232,29 @@ export function Dashboard() {
                 {showCalendar && (
                     <div className="absolute top-full right-0 mt-3 bg-card border border-border shadow-2xl rounded-[32px] p-6 w-[320px] animate-in slide-in-from-top-2 duration-300 z-[100]">
                         <div className="flex justify-between items-center mb-6">
-                            <button className="p-2 hover:bg-input rounded-full"><ChevronLeft size={16}/></button>
-                            <span className="text-[11px] font-black uppercase tracking-widest">Maio 2026</span>
-                            <button className="p-2 hover:bg-input rounded-full"><ChevronRight size={16}/></button>
+                            <button
+                              type="button"
+                              aria-label="Mês anterior"
+                              onClick={() => setCalendarMonth((current) => new Date(current.getFullYear(), current.getMonth() - 1, 1))}
+                              className="p-2 hover:bg-input rounded-full"
+                            >
+                              <ChevronLeft size={16}/>
+                            </button>
+                            <span className="text-[11px] font-black uppercase tracking-widest">
+                              {calendarMonth.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label="Próximo mês"
+                              onClick={() => setCalendarMonth((current) => new Date(current.getFullYear(), current.getMonth() + 1, 1))}
+                              className="p-2 hover:bg-input rounded-full"
+                            >
+                              <ChevronRight size={16}/>
+                            </button>
                         </div>
                         <div className="grid grid-cols-7 gap-y-1 text-center">
-                            {['D','S','T','Q','Q','S','S'].map(d => (
-                                <span key={d} className="text-[9px] font-black text-text-muted mb-2 uppercase">{d}</span>
+                            {['D','S','T','Q','Q','S','S'].map((day, dayIndex) => (
+                                <span key={`${day}-${dayIndex}`} className="text-[9px] font-black text-text-muted mb-2 uppercase">{day}</span>
                             ))}
                             {renderDays()}
                         </div>

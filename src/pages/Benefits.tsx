@@ -168,12 +168,20 @@ export function Benefits() {
 
     const valueTierCents = Math.round(valueNumber * 100);
     const defaultValidityDays = form.defaultValidityDays ? parseInt(form.defaultValidityDays, 10) : undefined;
-    const establishmentId = form.establishmentId.trim() || undefined;
+    const establishmentId = form.establishmentId.trim();
+
+    if (!establishmentId) {
+      notify.error("Estabelecimento obrigatório", "Selecione o estabelecimento parceiro do benefício.");
+      return;
+    }
 
     if (editingBenefit) {
       updateMutation.mutate({
         id: editingBenefit.id,
-        input: form,
+        input: {
+          ...form,
+          establishmentId,
+        },
       });
     } else {
       createMutation.mutate({
@@ -194,7 +202,7 @@ export function Benefits() {
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
         <div>
           <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
             Benefícios
@@ -207,126 +215,110 @@ export function Benefits() {
         <button
           type="button"
           onClick={handleOpenCreate}
-          className="flex cursor-pointer items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-6 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
+          className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
         >
-          <Plus size={20} />
-          <span>NOVO BENEFÍCIO</span>
+          <Plus size={18} /> Novo benefício
         </button>
-      </header>
+      </div>
 
       {/* Barra de Pesquisa */}
-      <div className="relative w-full max-w-md">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={18} />
-        <input
-          type="text"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          placeholder="Pesquisar benefício ou parceiro..."
-          className="w-full bg-card border border-border rounded-2xl py-3 pl-12 pr-4 text-sm text-text-base outline-none focus:border-primary transition-all shadow-sm"
-        />
-        {searchTerm && (
-          <button
-            type="button"
-            onClick={() => setSearchTerm("")}
-            className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-base"
-          >
-            <X size={16} />
-          </button>
-        )}
+      <div className="flex flex-col lg:flex-row gap-4">
+        <div className="relative group flex-1">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={20} />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Pesquisar benefício ou parceiro..."
+            className="w-full bg-card/50 border border-border rounded-2xl py-4 pl-12 pr-4 outline-none focus:border-primary text-sm text-text-base"
+          />
+        </div>
       </div>
 
       {/* Tabela de Benefícios */}
-      <div className="overflow-hidden rounded-[28px] md:rounded-[32px] border border-border bg-card shadow-sm">
-        <div className="overflow-x-auto md:overflow-x-hidden md:hover:overflow-x-auto">
-          <table className="w-full min-w-[820px] table-fixed border-collapse">
-            <colgroup>
-              <col className="w-[280px]" />
-              <col className="w-[180px]" />
-              <col className="w-[220px]" />
-              <col className="w-[150px]" />
-              <col className="w-[110px]" />
-            </colgroup>
-
-            <thead>
-              <tr className="border-b border-border bg-input/40 text-left">
-                <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-text-muted">
-                  Benefício
-                </th>
-                <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-text-muted">
-                  Valor
-                </th>
-                <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-text-muted">
-                  Estabelecimento
-                </th>
-                <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-text-muted">
-                  Validade Padrão
-                </th>
-                <th className="px-6 py-4 text-right text-[10px] font-black uppercase tracking-widest text-text-muted">
-                  Ações
-                </th>
-              </tr>
-            </thead>
-
-            <tbody className="divide-y divide-border">
-              {benefitsQuery.isLoading ? (
+      <div className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
+        {benefitsQuery.isPending && (
+          <p className="p-10 text-center text-sm font-bold text-text-muted">
+            Carregando benefícios...
+          </p>
+        )}
+        {benefitsQuery.isError && (
+          <div className="p-10 text-center">
+            <p className="text-sm font-bold text-red-500">
+              Não foi possível carregar os benefícios.
+            </p>
+            <button
+              onClick={() => void benefitsQuery.refetch()}
+              className="mt-3 text-sm font-black text-primary"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        )}
+        {benefitsQuery.isSuccess && (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[850px] text-left">
+              <thead className="bg-page/60 border-b border-border">
                 <tr>
-                  <td colSpan={5} className="px-6 py-8 text-center text-sm font-semibold text-text-muted">
-                    Carregando benefícios...
-                  </td>
+                  {["Benefício", "Valor", "Estabelecimento", "Validade Padrão", "Ações"].map((label) => (
+                    <th
+                      key={label}
+                      className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
+                        label === "Ações" ? "text-right" : ""
+                      }`}
+                    >
+                      {label}
+                    </th>
+                  ))}
                 </tr>
-              ) : benefitsQuery.isError ? (
-                <tr>
-                  <td colSpan={5} className="px-6 py-8 text-center text-sm font-semibold text-red-500">
-                    Erro ao carregar benefícios.
-                  </td>
-                </tr>
-              ) : filteredBenefits.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-6 py-8 text-center text-sm font-semibold text-text-muted">
-                    Nenhum benefício encontrado.
-                  </td>
-                </tr>
-              ) : (
-                filteredBenefits.map((benefit) => (
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {filteredBenefits.map((benefit) => (
                   <tr
                     key={benefit.id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => handleOpenEdit(benefit)}
-                    className="group cursor-pointer transition-colors hover:bg-primary/5"
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        handleOpenEdit(benefit);
+                      }
+                    }}
+                    className="hover:bg-primary/5 cursor-pointer focus:outline-none focus:bg-primary/5 transition-colors"
                   >
-                    <td className="px-6 py-5 align-middle">
-                      <div className="flex min-w-0 items-center gap-4">
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-white shadow-lg shadow-primary/20 transition-transform group-hover:scale-105">
+                    <td className="px-6 py-5">
+                      <div className="flex items-center gap-4">
+                        <div className="w-12 h-12 bg-primary rounded-2xl flex items-center justify-center text-white shrink-0 shadow-lg shadow-primary/20">
                           <Gift size={21} />
                         </div>
-
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-black text-text-base">
+                          <p className="font-black text-text-base truncate">
                             {benefit.name}
                           </p>
                         </div>
                       </div>
                     </td>
 
-                    <td className="px-6 py-5 align-middle">
-                      <div className="flex min-w-0 items-center gap-2 text-sm font-bold text-text-base">
+                    <td className="px-6 py-5 text-sm font-bold text-text-base">
+                      <div className="flex items-center gap-2">
                         <DollarSign size={15} className="shrink-0 text-green-600" />
                         <span>{formatCurrency(benefit.valueTierCents)}</span>
                       </div>
                     </td>
 
-                    <td className="px-6 py-5 align-middle">
-                      <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-text-muted">
-                        <Building2 size={15} className="shrink-0 text-primary" />
+                    <td className="px-6 py-5 text-sm font-bold text-text-base">
+                      <div className="flex items-center gap-2">
+                        <Building2 size={16} className="shrink-0 text-primary" />
                         <span className="truncate">
                           {benefit.establishmentId
                             ? establishmentNameById[benefit.establishmentId] ?? benefit.establishmentId
-                            : "Segmento (GAV Central)"}
+                            : "Não informado"}
                         </span>
                       </div>
                     </td>
 
-                    <td className="px-6 py-5 align-middle">
-                      <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-text-muted">
+                    <td className="px-6 py-5 text-sm font-semibold text-text-muted">
+                      <div className="flex items-center gap-2">
                         <Calendar size={15} className="shrink-0 text-amber-500" />
                         <span>
                           {benefit.defaultValidityDays
@@ -336,7 +328,7 @@ export function Benefits() {
                       </div>
                     </td>
 
-                    <td className="px-6 py-5 text-right align-middle">
+                    <td className="px-6 py-5 text-right">
                       <div className="inline-flex items-center gap-2">
                         <button
                           type="button"
@@ -363,11 +355,16 @@ export function Benefits() {
                       </div>
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                ))}
+              </tbody>
+            </table>
+            {filteredBenefits.length === 0 && (
+              <p className="p-10 text-center text-sm font-bold text-text-muted">
+                Nenhum benefício encontrado.
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Modal de Criação / Edição */}
@@ -380,7 +377,7 @@ export function Benefits() {
               setEditingBenefit(null);
             }}
           />
-          <div className="relative w-full max-w-lg rounded-3xl border border-border bg-page p-8 shadow-2xl animate-in zoom-in-95 duration-200">
+          <div className="relative w-full max-w-lg rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-2xl font-black tracking-tighter text-text-base">
                 {editingBenefit ? "Editar Benefício" : "Novo Benefício"}
@@ -391,7 +388,7 @@ export function Benefits() {
                   setShowCreateModal(false);
                   setEditingBenefit(null);
                 }}
-                className="text-text-muted hover:text-text-base p-1"
+                className="text-text-muted hover:text-text-base p-1 cursor-pointer"
               >
                 <X size={20} />
               </button>
@@ -433,7 +430,7 @@ export function Benefits() {
                   onChange={(e) => setForm({ ...form, establishmentId: e.target.value })}
                   className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
                 >
-                  <option value="">Nenhum (Segmento / GAV Central)</option>
+                  <option value="">Selecione um estabelecimento...</option>
                   {establishmentsQuery.data?.map((est) => (
                     <option key={est.id} value={est.id}>
                       {est.name}
@@ -489,7 +486,7 @@ export function Benefits() {
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
             onClick={() => setDeletingBenefit(null)}
           />
-          <div className="relative w-full max-w-md rounded-3xl border border-border bg-page p-8 shadow-2xl animate-in zoom-in-95 duration-200">
+          <div className="relative w-full max-w-md rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="flex flex-col items-center text-center gap-5">
               <div className="w-14 h-14 bg-red-500/10 text-red-500 rounded-full flex items-center justify-center">
                 <AlertCircle size={30} />
@@ -531,3 +528,4 @@ export function Benefits() {
     </div>
   );
 }
+

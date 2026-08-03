@@ -23,6 +23,9 @@ import { queryKeys } from '../lib/query/query-keys';
 import { ApiError } from '../lib/api/api-error';
 import { notify } from '../components/@core/CustomToast';
 
+import { listStatements, transitionStatement } from '../features/statements/api/statements-api';
+import type { StatementStatus } from '../features/statements/types/statement.types';
+
 const months = [
   'Janeiro',
   'Fevereiro',
@@ -39,11 +42,14 @@ const months = [
 ];
 
 type MonthlyStatement = {
+  id?: string;
   month: string;
   consumedGifts: number;
   invoiceAmount: number;
   invoiceCode: string;
+  status?: StatementStatus;
 };
+
 
 export function PartnerDetails() {
   const { partnerId = '' } = useParams<{ partnerId: string }>();
@@ -99,24 +105,64 @@ export function PartnerDetails() {
     onError: () => notify.error('Falha ao alterar status do parceiro'),
   });
 
+  const statementsQuery = useQuery({
+    queryKey: queryKeys.statements.list({ establishment: partnerId }),
+    queryFn: () => listStatements({ establishment: partnerId }),
+    enabled: Boolean(partnerId),
+  });
+
+  const markPaidMutation = useMutation({
+    mutationFn: (statementId: string) =>
+      transitionStatement(statementId, { action: "MARK_PAID" }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all });
+      setInvoiceToConfirm(null);
+      notify.success("Fatura marcada como paga");
+    },
+    onError: () => {
+      notify.error("Erro ao atualizar status da fatura");
+    },
+  });
+
   const monthlyStatements = useMemo<MonthlyStatement[]>(() => {
+    if (statementsQuery.data && statementsQuery.data.length > 0) {
+      return statementsQuery.data.map((stmt) => {
+        const [year, monthNum] = stmt.period.split("-");
+        const monthIndex = parseInt(monthNum, 10) - 1;
+        const monthName = months[monthIndex] ?? stmt.period;
+
+        return {
+          id: stmt.id,
+          month: monthName,
+          consumedGifts: stmt.consumedCount,
+          invoiceAmount: stmt.totalDueCents / 100,
+          invoiceCode: `FAT-${stmt.period}`,
+          status: stmt.status,
+        };
+      });
+    }
+
     if (!partner) return [];
 
-    return months.map((month, index) => {
-      const baseConsumed = Math.max(2, Math.floor(partner.giftsCount / 14));
-      const consumedGifts = Math.max(0, baseConsumed + ((partner.id * (index + 5)) % 16) - 4);
-      const averageRepayment = 95 + ((partner.id + index) % 8) * 15;
-      const invoiceAmount = consumedGifts * averageRepayment;
-      const monthNumber = String(index + 1).padStart(2, '0');
+    return months
+      .map((month, index) => {
+        const baseConsumed = Math.max(2, Math.floor(partner.giftsCount / 14));
+        const consumedGifts = Math.max(0, baseConsumed + ((partner.id * (index + 5)) % 16) - 4);
+        const averageRepayment = 95 + ((partner.id + index) % 8) * 15;
+        const invoiceAmount = consumedGifts * averageRepayment;
+        const monthNumber = String(index + 1).padStart(2, "0");
 
-      return {
-        month,
-        consumedGifts,
-        invoiceAmount,
-        invoiceCode: `FAT-${partner.id}-${monthNumber}-2026`,
-      };
-    }).reverse();
-  }, [partner]);
+        return {
+          id: `mock-${index}`,
+          month,
+          consumedGifts,
+          invoiceAmount,
+          invoiceCode: `FAT-${partner.id}-${monthNumber}-2026`,
+          status: paidInvoices.includes(`FAT-${partner.id}-${monthNumber}-2026`) ? "PAID" as const : "CLOSED" as const,
+        };
+      })
+      .reverse();
+  }, [partner, statementsQuery.data, paidInvoices]);
 
   if (establishmentQuery.isPending) {
     return <p className="p-10 text-center font-bold text-text-muted">Carregando parceiro...</p>;
@@ -154,17 +200,22 @@ export function PartnerDetails() {
 
   const totalUsed = monthlyStatements.reduce((acc, item) => acc + item.consumedGifts, 0);
   const totalRevenue = monthlyStatements.reduce((acc, item) => acc + item.invoiceAmount, 0);
-  const selectedInvoiceIsPaid = invoiceToConfirm ? paidInvoices.includes(invoiceToConfirm.invoiceCode) : false;
+  const selectedInvoiceIsPaid = invoiceToConfirm ? invoiceToConfirm.status === 'PAID' || paidInvoices.includes(invoiceToConfirm.invoiceCode) : false;
 
   const handleConfirmPayment = () => {
     if (!invoiceToConfirm) return;
 
-    setPaidInvoices((current) => {
-      if (current.includes(invoiceToConfirm.invoiceCode)) return current;
-      return [...current, invoiceToConfirm.invoiceCode];
-    });
-    setInvoiceToConfirm(null);
+    if (invoiceToConfirm.id && !invoiceToConfirm.id.startsWith("mock-")) {
+      markPaidMutation.mutate(invoiceToConfirm.id);
+    } else {
+      setPaidInvoices((current) => {
+        if (current.includes(invoiceToConfirm.invoiceCode)) return current;
+        return [...current, invoiceToConfirm.invoiceCode];
+      });
+      setInvoiceToConfirm(null);
+    }
   };
+
 
   const stats = [
     {
@@ -316,7 +367,7 @@ export function PartnerDetails() {
 
           <div className="md:hidden divide-y divide-border/60">
             {monthlyStatements.map((statement) => {
-              const isPaid = paidInvoices.includes(statement.invoiceCode);
+              const isPaid = statement.status === "PAID" || paidInvoices.includes(statement.invoiceCode);
 
               return (
                 <div key={statement.invoiceCode} className="p-5">
@@ -325,11 +376,11 @@ export function PartnerDetails() {
                       <h3 className="font-black text-text-base">{statement.month}</h3>
                       <p className="text-[10px] font-black uppercase tracking-widest text-text-muted mt-1">{statement.invoiceCode}</p>
                     </div>
-                    <InvoiceStatus isPaid={isPaid} />
+                    <InvoiceStatus isPaid={isPaid} status={statement.status} />
                   </div>
 
                   <div className="mt-4">
-                    <MiniMetric label="Brindes consumidos no m?s" value={statement.consumedGifts.toLocaleString('pt-BR')} />
+                    <MiniMetric label="Brindes consumidos no mês" value={statement.consumedGifts.toLocaleString('pt-BR')} />
                   </div>
 
                   <div className="rounded-2xl bg-page/50 border border-border/50 p-4 mt-3">
@@ -372,7 +423,7 @@ export function PartnerDetails() {
               </thead>
               <tbody className="divide-y divide-border/60">
                 {monthlyStatements.map((statement) => {
-                  const isPaid = paidInvoices.includes(statement.invoiceCode);
+                  const isPaid = statement.status === "PAID" || paidInvoices.includes(statement.invoiceCode);
 
                   return (
                     <tr key={statement.invoiceCode} className="hover:bg-primary/5 transition-colors">
@@ -393,7 +444,7 @@ export function PartnerDetails() {
                         </button>
                       </td>
                       <td className="px-3 lg:px-6 py-5 text-center">
-                        <InvoiceStatus isPaid={isPaid} />
+                        <InvoiceStatus isPaid={isPaid} status={statement.status} />
                       </td>
                       <td className="px-3 lg:px-6 py-5 text-right">
                         <button
@@ -411,6 +462,7 @@ export function PartnerDetails() {
               </tbody>
             </table>
           </div>
+
         </div>
       </section>
 
@@ -512,12 +564,45 @@ function MiniMetric({ label, value }: { label: string; value: string }) {
   );
 }
 
-function InvoiceStatus({ isPaid }: { isPaid: boolean }) {
+function InvoiceStatus({ isPaid, status }: { isPaid: boolean; status?: StatementStatus }) {
+  let label = isPaid ? 'Repassado' : 'Fatura fechada';
+  let colorClass = isPaid ? 'bg-green-500/10 text-green-500' : 'bg-orange-500/10 text-orange-500';
+
+  if (status) {
+    switch (status) {
+      case 'PAID':
+      case 'APPROVED':
+        label = 'Repassado';
+        colorClass = 'bg-green-500/10 text-green-500';
+        break;
+      case 'SUBMITTED':
+      case 'IN_REVIEW':
+        label = 'Em Análise';
+        colorClass = 'bg-blue-500/10 text-blue-500';
+        break;
+      case 'REJECTED':
+        label = 'Rejeitado';
+        colorClass = 'bg-red-500/10 text-red-500';
+        break;
+      case 'PENDING_ATTACHMENT':
+        label = 'Pendente NF';
+        colorClass = 'bg-amber-500/10 text-amber-500';
+        break;
+      case 'OPEN':
+        label = 'Em Aberto';
+        colorClass = 'bg-slate-500/10 text-slate-500';
+        break;
+      default:
+        label = 'Fatura fechada';
+        colorClass = 'bg-orange-500/10 text-orange-500';
+        break;
+    }
+  }
+
   return (
-    <span className={`inline-flex items-center justify-center rounded-lg px-3 py-1.5 text-[10px] font-black uppercase tracking-widest ${
-      isPaid ? 'bg-green-500/10 text-green-500' : 'bg-orange-500/10 text-orange-500'
-    }`}>
-      {isPaid ? 'Repassado' : 'Fatura fechada'}
+    <span className={`inline-flex items-center justify-center rounded-lg px-3 py-1.5 text-[10px] font-black uppercase tracking-widest ${colorClass}`}>
+      {label}
     </span>
   );
 }
+

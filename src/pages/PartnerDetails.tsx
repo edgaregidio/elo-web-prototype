@@ -125,44 +125,24 @@ export function PartnerDetails() {
   });
 
   const monthlyStatements = useMemo<MonthlyStatement[]>(() => {
-    if (statementsQuery.data && statementsQuery.data.length > 0) {
-      return statementsQuery.data.map((stmt) => {
-        const [year, monthNum] = stmt.period.split("-");
-        const monthIndex = parseInt(monthNum, 10) - 1;
-        const monthName = months[monthIndex] ?? stmt.period;
+    if (!statementsQuery.data) return [];
 
-        return {
-          id: stmt.id,
-          month: monthName,
-          consumedGifts: stmt.consumedCount,
-          invoiceAmount: stmt.totalDueCents / 100,
-          invoiceCode: `FAT-${stmt.period}`,
-          status: stmt.status,
-        };
-      });
-    }
+    return statementsQuery.data.map((stmt) => {
+      const [year, monthNum] = stmt.period.split("-");
+      const monthIndex = parseInt(monthNum, 10) - 1;
+      const monthName = months[monthIndex] ?? stmt.period;
 
-    if (!partner) return [];
+      return {
+        id: stmt.id,
+        month: monthName,
+        consumedGifts: stmt.consumedCount,
+        invoiceAmount: stmt.totalDueCents / 100,
+        invoiceCode: `FAT-${stmt.period}`,
+        status: stmt.status,
+      };
+    });
+  }, [statementsQuery.data]);
 
-    return months
-      .map((month, index) => {
-        const baseConsumed = Math.max(2, Math.floor(partner.giftsCount / 14));
-        const consumedGifts = Math.max(0, baseConsumed + ((partner.id * (index + 5)) % 16) - 4);
-        const averageRepayment = 95 + ((partner.id + index) % 8) * 15;
-        const invoiceAmount = consumedGifts * averageRepayment;
-        const monthNumber = String(index + 1).padStart(2, "0");
-
-        return {
-          id: `mock-${index}`,
-          month,
-          consumedGifts,
-          invoiceAmount,
-          invoiceCode: `FAT-${partner.id}-${monthNumber}-2026`,
-          status: paidInvoices.includes(`FAT-${partner.id}-${monthNumber}-2026`) ? "PAID" as const : "CLOSED" as const,
-        };
-      })
-      .reverse();
-  }, [partner, statementsQuery.data, paidInvoices]);
 
   if (establishmentQuery.isPending) {
     return <p className="p-10 text-center font-bold text-text-muted">Carregando parceiro...</p>;
@@ -366,47 +346,53 @@ export function PartnerDetails() {
           </div>
 
           <div className="md:hidden divide-y divide-border/60">
-            {monthlyStatements.map((statement) => {
-              const isPaid = statement.status === "PAID" || paidInvoices.includes(statement.invoiceCode);
+            {monthlyStatements.length === 0 ? (
+              <div className="p-8 text-center text-sm font-semibold text-text-muted">
+                Nenhum extrato encontrado para este estabelecimento.
+              </div>
+            ) : (
+              monthlyStatements.map((statement) => {
+                const isPaid = statement.status === "PAID" || paidInvoices.includes(statement.invoiceCode);
 
-              return (
-                <div key={statement.invoiceCode} className="p-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h3 className="font-black text-text-base">{statement.month}</h3>
-                      <p className="text-[10px] font-black uppercase tracking-widest text-text-muted mt-1">{statement.invoiceCode}</p>
+                return (
+                  <div key={statement.invoiceCode} className="p-5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="font-black text-text-base">{statement.month}</h3>
+                        <p className="text-[10px] font-black uppercase tracking-widest text-text-muted mt-1">{statement.invoiceCode}</p>
+                      </div>
+                      <InvoiceStatus isPaid={isPaid} status={statement.status} />
                     </div>
-                    <InvoiceStatus isPaid={isPaid} status={statement.status} />
-                  </div>
 
-                  <div className="mt-4">
-                    <MiniMetric label="Brindes consumidos no mês" value={statement.consumedGifts.toLocaleString('pt-BR')} />
-                  </div>
+                    <div className="mt-4">
+                      <MiniMetric label="Brindes consumidos no mês" value={statement.consumedGifts.toLocaleString('pt-BR')} />
+                    </div>
 
-                  <div className="rounded-2xl bg-page/50 border border-border/50 p-4 mt-3">
-                    <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">Valor da fatura</p>
-                    <p className="text-xl font-black text-primary mt-1">
-                      {statement.invoiceAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                    </p>
-                  </div>
+                    <div className="rounded-2xl bg-page/50 border border-border/50 p-4 mt-3">
+                      <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">Valor da fatura</p>
+                      <p className="text-xl font-black text-primary mt-1">
+                        {statement.invoiceAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                      </p>
+                    </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-                    <button className="inline-flex items-center justify-center gap-2 rounded-2xl bg-page/60 border border-border px-4 py-3 text-xs font-black uppercase tracking-widest text-text-base hover:border-primary/50 transition-all">
-                      <Download size={15} />
-                      Baixar PDF
-                    </button>
-                    <button
-                      disabled={isPaid}
-                      onClick={() => setInvoiceToConfirm(statement)}
-                      className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-xs font-black uppercase tracking-widest text-white hover:bg-primary-hover transition-all cursor-pointer disabled:bg-green-500 disabled:cursor-not-allowed"
-                    >
-                      <Check size={15} />
-                      {isPaid ? 'Fatura paga' : 'Fatura paga'}
-                    </button>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
+                      <button className="inline-flex items-center justify-center gap-2 rounded-2xl bg-page/60 border border-border px-4 py-3 text-xs font-black uppercase tracking-widest text-text-base hover:border-primary/50 transition-all">
+                        <Download size={15} />
+                        Baixar PDF
+                      </button>
+                      <button
+                        disabled={isPaid}
+                        onClick={() => setInvoiceToConfirm(statement)}
+                        className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-xs font-black uppercase tracking-widest text-white hover:bg-primary-hover transition-all cursor-pointer disabled:bg-green-500 disabled:cursor-not-allowed"
+                      >
+                        <Check size={15} />
+                        {isPaid ? 'Fatura paga' : 'Fatura paga'}
+                      </button>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
 
           <div className="hidden md:block w-full overflow-hidden">
@@ -422,46 +408,55 @@ export function PartnerDetails() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
-                {monthlyStatements.map((statement) => {
-                  const isPaid = statement.status === "PAID" || paidInvoices.includes(statement.invoiceCode);
+                {monthlyStatements.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-6 py-8 text-center text-sm font-semibold text-text-muted">
+                      Nenhum extrato encontrado para este estabelecimento.
+                    </td>
+                  </tr>
+                ) : (
+                  monthlyStatements.map((statement) => {
+                    const isPaid = statement.status === "PAID" || paidInvoices.includes(statement.invoiceCode);
 
-                  return (
-                    <tr key={statement.invoiceCode} className="hover:bg-primary/5 transition-colors">
-                      <td className="px-3 lg:px-6 py-5">
-                        <p className="font-black text-text-base">{statement.month}</p>
-                        <p className="text-[10px] font-black uppercase tracking-widest text-text-muted mt-1">
-                          {statement.invoiceCode}
-                        </p>
-                      </td>
-                      <td className="px-3 lg:px-6 py-5 text-center font-black text-text-base">{statement.consumedGifts}</td>
-                      <td className="px-3 lg:px-6 py-5 text-right font-black text-primary">
-                        {statement.invoiceAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                      </td>
-                      <td className="px-3 lg:px-6 py-5 text-center">
-                        <button className="inline-flex items-center justify-center gap-2 rounded-xl bg-page/60 border border-border px-3 py-2 text-[10px] font-black uppercase tracking-widest text-text-base hover:border-primary/50 transition-all cursor-pointer">
-                          <Download size={14} />
-                          PDF
-                        </button>
-                      </td>
-                      <td className="px-3 lg:px-6 py-5 text-center">
-                        <InvoiceStatus isPaid={isPaid} status={statement.status} />
-                      </td>
-                      <td className="px-3 lg:px-6 py-5 text-right">
-                        <button
-                          disabled={isPaid}
-                          onClick={() => setInvoiceToConfirm(statement)}
-                          className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-3 lg:px-4 py-2 text-[10px] font-black uppercase tracking-widest text-white hover:bg-primary-hover transition-all cursor-pointer disabled:bg-green-500 disabled:cursor-not-allowed"
-                        >
-                          <Check size={14} />
-                          {isPaid ? 'Pago' : 'Fatura paga'}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
+                    return (
+                      <tr key={statement.invoiceCode} className="hover:bg-primary/5 transition-colors">
+                        <td className="px-3 lg:px-6 py-5">
+                          <p className="font-black text-text-base">{statement.month}</p>
+                          <p className="text-[10px] font-black uppercase tracking-widest text-text-muted mt-1">
+                            {statement.invoiceCode}
+                          </p>
+                        </td>
+                        <td className="px-3 lg:px-6 py-5 text-center font-black text-text-base">{statement.consumedGifts}</td>
+                        <td className="px-3 lg:px-6 py-5 text-right font-black text-primary">
+                          {statement.invoiceAmount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                        </td>
+                        <td className="px-3 lg:px-6 py-5 text-center">
+                          <button className="inline-flex items-center justify-center gap-2 rounded-xl bg-page/60 border border-border px-3 py-2 text-[10px] font-black uppercase tracking-widest text-text-base hover:border-primary/50 transition-all cursor-pointer">
+                            <Download size={14} />
+                            PDF
+                          </button>
+                        </td>
+                        <td className="px-3 lg:px-6 py-5 text-center">
+                          <InvoiceStatus isPaid={isPaid} status={statement.status} />
+                        </td>
+                        <td className="px-3 lg:px-6 py-5 text-right">
+                          <button
+                            disabled={isPaid}
+                            onClick={() => setInvoiceToConfirm(statement)}
+                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-3 lg:px-4 py-2 text-[10px] font-black uppercase tracking-widest text-white hover:bg-primary-hover transition-all cursor-pointer disabled:bg-green-500 disabled:cursor-not-allowed"
+                          >
+                            <Check size={14} />
+                            {isPaid ? 'Pago' : 'Fatura paga'}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
+
 
         </div>
       </section>

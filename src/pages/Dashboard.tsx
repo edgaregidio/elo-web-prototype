@@ -4,9 +4,10 @@ import {
   HandCoins, Calendar, ChevronDown, ChevronLeft, ChevronRight, ArrowRight,
   CheckCircle2, Percent, Calculator, Store
 } from 'lucide-react';
-import { MOCK_DASHBOARD_DATA } from '../mocks/dashboardMock';
+// import { MOCK_DASHBOARD_DATA } from '../mocks/dashboardMock';
 import { useQuery } from '@tanstack/react-query';
 import { getDashboardSummary } from '../features/dashboard/api/get-dashboard-summary';
+import { listEstablishments } from '../features/establishments/api/establishments-api';
 import { queryKeys } from '../lib/query/query-keys';
 
 type Period = 'diario' | 'semanal' | 'mensal' | 'anual';
@@ -68,6 +69,26 @@ export function Dashboard() {
     enabled: selectedRange !== null,
   });
 
+  const establishmentsQuery = useQuery({
+    queryKey: queryKeys.establishments.list(),
+    queryFn: () => listEstablishments(),
+  });
+
+  const establishmentMap = useMemo(() => {
+    if (!establishmentsQuery.data) return new Map<string, string>();
+    return new Map(
+      establishmentsQuery.data.map((est) => [
+        est.id,
+        est.name || est.id,
+      ]),
+    );
+  }, [establishmentsQuery.data]);
+
+  /* 
+    MOCK DATA DE GRÁFICOS DESATIVADO / COMENDED:
+    O backend atual não possui rota de série temporal diária/horária para o gráfico de fluxo de vouchers.
+    Mantido comentado para implementação futura quando a API disponibilizar a rota.
+
   const currentChartData = useMemo(() => {
     const data = MOCK_DASHBOARD_DATA.charts[period];
     if (!startDate || !endDate) return data;
@@ -81,16 +102,41 @@ export function Dashboard() {
         repayment: item.repayment * (diffDays * 0.5 + 0.5)
     }));
   }, [period, startDate, endDate]);
-  
-  const dynamicStats = useMemo(() => {
-    const totalRepayment = currentChartData.reduce((acc, curr) => acc + curr.repayment, 0);
-
-    return {
-      repayment: totalRepayment
-    };
-  }, [currentChartData]);
 
   const maxVal = Math.max(...currentChartData.map(d => d.vouchers));
+  */
+
+  const accumulatedRepayment = useMemo(() => {
+    const establishments = summaryQuery.data?.establishments ?? [];
+    const totalCents = establishments.reduce((acc, est) => {
+      const estTotal = est.statements.reduce(
+        (sum, st) => sum + (st.totalDueCents ?? 0),
+        0,
+      );
+      return acc + estTotal;
+    }, 0);
+    return totalCents / 100;
+  }, [summaryQuery.data]);
+
+  const realPartnersList = useMemo(() => {
+    const establishments = summaryQuery.data?.establishments ?? [];
+    return establishments.map((est) => {
+      const name =
+        establishmentMap.get(est.establishmentId) ||
+        `Parceiro (${est.establishmentId.slice(0, 8)})`;
+      const totalDueCents = est.statements.reduce(
+        (sum, st) => sum + (st.totalDueCents ?? 0),
+        0,
+      );
+      return {
+        id: est.establishmentId,
+        name,
+        scannedCount: est.consumedCount,
+        totalRepayment: totalDueCents / 100,
+      };
+    });
+  }, [summaryQuery.data, establishmentMap]);
+
   const handleResetActive = () => setActiveIndex(null);
 
   const handlePeriodChange = (nextPeriod: Period) => {
@@ -279,8 +325,9 @@ export function Dashboard() {
         ))}
       </div>
 
-      {/* SEÇÃO DO GRÁFICO - RESOLVIDO O BUG DE QUEBRA DO BOX */}
+      {/* SEÇÃO DO GRÁFICO E REPASSE ACUMULADO */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 px-4 md:px-0 relative z-[5]">
+        {/* GRÁFICO MOCADO DESATIVADO E COMENTADO
         <div className="lg:col-span-2 bg-card p-6 md:p-8 rounded-[32px] border border-border flex flex-col min-h-[450px] shadow-sm overflow-hidden">
           <div className="flex justify-between items-center mb-10 text-left">
             <div>
@@ -291,7 +338,6 @@ export function Dashboard() {
             </div>
           </div>
 
-          {/* CORREÇÃO DO BUG: overflow-x-auto + min-w max-w controlados para não estourar a lateral do container roxo */}
           <div className="flex-1 overflow-x-auto scrollbar-hide flex items-end justify-between gap-1 md:gap-2 pb-2">
             {currentChartData.map((item, i) => (
               <div 
@@ -327,41 +373,30 @@ export function Dashboard() {
             ))}
           </div>
         </div>
+        */}
 
-        {/* CARD ROXO DE REPASSE ACUMULADO (BOTÃO REMOVIDO) */}
-        <div className="flex flex-col gap-6 text-left relative z-[1]">
-            <div className="bg-primary p-8 rounded-[32px] text-white flex flex-col justify-between shadow-2xl shadow-primary/20 relative overflow-hidden flex-1 min-h-[300px]">
+        {/* CARD ROXO DE REPASSE ACUMULADO (REAL VIA API) */}
+        <div className="lg:col-span-3 flex flex-col gap-6 text-left relative z-[1]">
+            <div className="bg-primary p-8 rounded-[32px] text-white flex flex-col justify-between shadow-2xl shadow-primary/20 relative overflow-hidden flex-1 min-h-[200px]">
                 <div className="absolute top-0 right-0 p-8 opacity-10 rotate-12">
                     <HandCoins size={120} />
                 </div>
                 <div className="relative z-10 text-left">
                     <h3 className="font-black opacity-60 uppercase tracking-[0.2em] text-[10px] mb-2 text-white text-left">Repasse Acumulado</h3>
                     <p className="text-4xl font-black tracking-tighter leading-none text-white text-left">
-                        {dynamicStats.repayment.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                        {summaryQuery.isPending
+                          ? '—'
+                          : accumulatedRepayment.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                     </p>
                     <p className="text-[10px] font-bold opacity-80 mt-6 leading-relaxed uppercase tracking-widest text-white text-left">
-                        Baseado no filtro de período: {period}
+                        Baseado no filtro de período selecionado
                     </p>
                 </div>
-                {/* Botão de liquidar removido com sucesso daqui */}
             </div>
-
-            {/* <div className="bg-card border border-border p-6 rounded-[32px] flex items-center justify-between shadow-sm">
-                <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-green-500/10 text-green-500 rounded-2xl flex items-center justify-center">
-                        <TrendingUp />
-                    </div>
-                    <div>
-                        <h4 className="text-sm font-black text-text-base leading-none uppercase tracking-tighter text-left">Meta do Mês</h4>
-                        <p className="text-[9px] font-bold text-text-muted mt-1 uppercase tracking-widest text-left">88% Concluída</p>
-                    </div>
-                </div>
-                <ChevronDown size={20} className="text-text-muted" />
-            </div> */}
         </div>
       </div>
 
-      {/* NOVA SEÇÃO: LISTAGEM DE PERFORMANCE POR PARCEIROS */}
+      {/* SEÇÃO: LISTAGEM DE PERFORMANCE POR PARCEIROS (REAL VIA API) */}
       <div className="bg-card p-6 md:p-8 rounded-[32px] border border-border text-left shadow-sm mt-2">
         <div className="flex items-center gap-3 mb-6">
           <Store className="text-primary" size={22} />
@@ -378,8 +413,22 @@ export function Dashboard() {
               </tr>
             </thead>
             <tbody>
-              {MOCK_DASHBOARD_DATA.partnersList.map((partner, idx) => (
-                <tr key={idx} className="border-b border-border last:border-none hover:bg-card/50 transition-colors">
+              {summaryQuery.isPending && (
+                <tr>
+                  <td colSpan={3} className="p-6 text-center text-xs font-bold text-text-muted">
+                    Carregando dados dos parceiros...
+                  </td>
+                </tr>
+              )}
+              {summaryQuery.isSuccess && realPartnersList.length === 0 && (
+                <tr>
+                  <td colSpan={3} className="p-6 text-center text-xs font-bold text-text-muted">
+                    Nenhum parceiro com dados no período selecionado.
+                  </td>
+                </tr>
+              )}
+              {summaryQuery.isSuccess && realPartnersList.map((partner) => (
+                <tr key={partner.id} className="border-b border-border last:border-none hover:bg-card/50 transition-colors">
                   <td className="p-4 text-xs font-bold text-text-base">{partner.name}</td>
                   <td className="p-4 text-xs font-black text-center text-text-base">{partner.scannedCount}</td>
                   <td className="p-4 text-xs font-black text-right text-primary">
@@ -395,3 +444,4 @@ export function Dashboard() {
     </div>
   );
 }
+

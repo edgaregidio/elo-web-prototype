@@ -1,4 +1,8 @@
-export type DashboardStatementSummary = Record<string, unknown>;
+export interface DashboardStatementSummary {
+  period: string;
+  status: string;
+  totalDueCents: number;
+}
 
 export interface EstablishmentDashboardSummary {
   establishmentId: string;

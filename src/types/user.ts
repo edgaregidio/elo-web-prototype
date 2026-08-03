@@ -1,6 +1,7 @@
 export type UserRole =
-  | "PARTNER_OPERATOR"
-  | "USER_GAV_RESORTS"
+  | "GAV_CENTRAL"
+  | "PARTNER_ADMIN"
+  | "PARTNER_OPERATOR";
 
 export interface Partner {
   id: string;

@@ -1,34 +1,42 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Building2, Edit, Mail, UserPlus, Users as UsersIcon } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { MOCK_USERS } from "../mocks/usersMock";
-import { getPartners } from "../services/partnerService";
-import type { Partner } from "../types/user";
+import { listEstablishments } from "../features/establishments/api/establishments-api";
+import { listUsers } from "../features/users/api/users-api";
+import { queryKeys } from "../lib/query/query-keys";
 
 export function Users() {
   const navigate = useNavigate();
-  const [partners, setPartners] = useState<Partner[]>([]);
 
-  useEffect(() => {
-    async function loadPartners() {
-      const response = await getPartners();
-      setPartners(response);
-    }
+  const usersQuery = useQuery({
+    queryKey: queryKeys.users.list(),
+    queryFn: listUsers,
+  });
 
-    loadPartners();
-  }, []);
+  const establishmentsQuery = useQuery({
+    queryKey: queryKeys.establishments.list(),
+    queryFn: listEstablishments,
+  });
 
-  const partnerNameById = useMemo(() => {
+  const establishmentNameById = useMemo(() => {
+    if (!establishmentsQuery.data) return {};
     return Object.fromEntries(
-      partners.map((partner) => [partner.id, partner.name])
+      establishmentsQuery.data.map((establishment) => [
+        establishment.id,
+        establishment.name,
+      ])
     );
-  }, [partners]);
+  }, [establishmentsQuery.data]);
 
   const sortedUsers = useMemo(() => {
-    return [...MOCK_USERS].sort((firstUser, secondUser) =>
-      firstUser.name.localeCompare(secondUser.name, "pt-BR")
-    );
-  }, []);
+    if (!usersQuery.data) return [];
+    return [...usersQuery.data].sort((firstUser, secondUser) => {
+      const firstName = firstUser.name ?? firstUser.login;
+      const secondName = secondUser.name ?? secondUser.login;
+      return firstName.localeCompare(secondName, "pt-BR");
+    });
+  }, [usersQuery.data]);
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1">
@@ -84,66 +92,88 @@ export function Users() {
             </thead>
 
             <tbody className="divide-y divide-border">
-              {sortedUsers.map((user) => (
-                <tr
-                  key={user.id}
-                  onClick={() => navigate(`/users/${user.id}/edit`)}
-                  className="group cursor-pointer transition-colors hover:bg-primary/5"
-                >
-                  <td className="px-6 py-5 align-middle">
-                    <div className="flex min-w-0 items-center gap-4">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-white shadow-lg shadow-primary/20 transition-transform group-hover:scale-105">
-                        <UsersIcon size={21} />
-                      </div>
-
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-black text-text-base">
-                          {user.name}
-                        </p>
-                        <p className="mt-1 truncate text-[10px] font-bold uppercase tracking-widest text-text-muted">
-                          {user.phone}
-                        </p>
-                      </div>
-                    </div>
-                  </td>
-
-                  <td className="px-6 py-5 align-middle">
-                    <div className="flex min-w-0 items-center gap-3 text-sm font-semibold text-text-muted">
-                      <Mail size={15} className="shrink-0 text-primary" />
-                      <span className="block max-w-[190px] truncate">
-                        {user.email}
-                      </span>
-                    </div>
-                  </td>
-
-                  <td className="px-6 py-5 align-middle">
-                    <div className="flex min-w-0 items-center gap-3 text-sm font-bold text-text-base">
-                      <Building2 size={16} className="shrink-0 text-primary" />
-                      <span className="block max-w-[150px] truncate">
-                        {partnerNameById[user.partnerId] ?? "Não informado"}
-                      </span>
-                    </div>
-                  </td>
-
-                  <td className="px-6 py-5 align-middle">
-                    <span
-                      className={`inline-flex rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-widest ${
-                        user.isActive
-                          ? "bg-green-500/10 text-green-500"
-                          : "bg-red-500/10 text-red-500"
-                      }`}
-                    >
-                      {user.isActive ? "Ativo" : "Inativo"}
-                    </span>
-                  </td>
-
-                  <td className="px-6 py-5 text-right align-middle">
-                    <div className="inline-flex rounded-xl border border-border p-2 text-text-muted transition-colors group-hover:text-primary">
-                      <Edit size={18} />
-                    </div>
+              {usersQuery.isLoading ? (
+                <tr>
+                  <td colSpan={5} className="px-6 py-8 text-center text-sm font-semibold text-text-muted">
+                    Carregando usuários...
                   </td>
                 </tr>
-              ))}
+              ) : usersQuery.isError ? (
+                <tr>
+                  <td colSpan={5} className="px-6 py-8 text-center text-sm font-semibold text-red-500">
+                    Erro ao carregar usuários.
+                  </td>
+                </tr>
+              ) : sortedUsers.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-6 py-8 text-center text-sm font-semibold text-text-muted">
+                    Nenhum usuário encontrado.
+                  </td>
+                </tr>
+              ) : (
+                sortedUsers.map((user) => (
+                  <tr
+                    key={user.id}
+                    onClick={() => navigate(`/users/${user.id}/edit`)}
+                    className="group cursor-pointer transition-colors hover:bg-primary/5"
+                  >
+                    <td className="px-6 py-5 align-middle">
+                      <div className="flex min-w-0 items-center gap-4">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-white shadow-lg shadow-primary/20 transition-transform group-hover:scale-105">
+                          <UsersIcon size={21} />
+                        </div>
+
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-black text-text-base">
+                            {user.name ?? user.login}
+                          </p>
+                          <p className="mt-1 truncate text-[10px] font-bold uppercase tracking-widest text-text-muted">
+                            {user.login}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td className="px-6 py-5 align-middle">
+                      <div className="flex min-w-0 items-center gap-3 text-sm font-semibold text-text-muted">
+                        <Mail size={15} className="shrink-0 text-primary" />
+                        <span className="block max-w-[190px] truncate">
+                          {user.email ?? "Não informado"}
+                        </span>
+                      </div>
+                    </td>
+
+                    <td className="px-6 py-5 align-middle">
+                      <div className="flex min-w-0 items-center gap-3 text-sm font-bold text-text-base">
+                        <Building2 size={16} className="shrink-0 text-primary" />
+                        <span className="block max-w-[150px] truncate">
+                          {user.establishmentId
+                            ? establishmentNameById[user.establishmentId] ?? "Não informado"
+                            : "GAV Central"}
+                        </span>
+                      </div>
+                    </td>
+
+                    <td className="px-6 py-5 align-middle">
+                      <span
+                        className={`inline-flex rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-widest ${
+                          user.active
+                            ? "bg-green-500/10 text-green-500"
+                            : "bg-red-500/10 text-red-500"
+                        }`}
+                      >
+                        {user.active ? "Ativo" : "Inativo"}
+                      </span>
+                    </td>
+
+                    <td className="px-6 py-5 text-right align-middle">
+                      <div className="inline-flex rounded-xl border border-border p-2 text-text-muted transition-colors group-hover:text-primary">
+                        <Edit size={18} />
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -151,3 +181,4 @@ export function Users() {
     </div>
   );
 }
+

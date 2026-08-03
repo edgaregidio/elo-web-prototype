@@ -377,7 +377,8 @@ export default function UserCreatePage() {
                 <PermissionSwitch
                   key={permission.value}
                   label={permission.label}
-                  checked={form.permissions[permission.value]}
+                  checked={true}
+                  readOnly={true}
                   onChange={(value) =>
                     setForm({
                       ...form,

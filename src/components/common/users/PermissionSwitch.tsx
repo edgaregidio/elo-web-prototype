@@ -1,23 +1,32 @@
 interface PermissionSwitchProps {
   label: string;
   checked: boolean;
-  onChange: (value: boolean) => void;
+  onChange?: (value: boolean) => void;
+  disabled?: boolean;
+  readOnly?: boolean;
 }
 
 export function PermissionSwitch({
   label,
   checked,
   onChange,
+  disabled = false,
+  readOnly = false,
 }: PermissionSwitchProps) {
+  const isInteractive = !disabled && !readOnly && Boolean(onChange);
+
   return (
     <div className="flex items-center justify-between rounded-xl border border-border bg-card/40 p-4 transition-colors">
       <span className="font-medium text-text-base">{label}</span>
 
       <button
         type="button"
-        onClick={() => onChange(!checked)}
-        className={`relative h-7 w-12 cursor-pointer rounded-full transition-all ${
-          checked ? "bg-primary" : "bg-text-muted/30 hover:bg-text-muted/40"
+        disabled={!isInteractive}
+        onClick={() => isInteractive && onChange?.(!checked)}
+        className={`relative h-7 w-12 rounded-full transition-all ${
+          isInteractive ? "cursor-pointer" : "cursor-not-allowed opacity-80"
+        } ${
+          checked ? "bg-primary" : "bg-text-muted/30"
         }`}
       >
         <div
@@ -29,3 +38,4 @@ export function PermissionSwitch({
     </div>
   );
 }
+

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Check, X } from "lucide-react";
 import type { UserFormData, UserRole } from "../types/user";
 import { PermissionSwitch } from "../components/common/users/PermissionSwitch";
 import { RoleCard } from "../components/common/users/RoleCard";
@@ -396,26 +396,48 @@ export default function UserCreatePage() {
 
         {isEditing && (
           <div className="rounded-3xl border border-border bg-card p-8 shadow-sm">
-            <div className="flex items-center justify-between gap-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
               <div>
-                <h2 className="font-black text-text-base">
-                  Status do Usuário
-                </h2>
-                <p className="text-sm font-medium text-text-muted">
+                <div className="flex items-center gap-3">
+                  <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">
+                    Status do Usuário
+                  </h2>
+                  <span
+                    className={`rounded-lg px-3 py-1 text-[10px] font-black uppercase ${
+                      form.isActive
+                        ? "bg-green-500/10 text-green-500"
+                        : "bg-red-500/10 text-red-500"
+                    }`}
+                  >
+                    {form.isActive ? "Ativo" : "Inativo"}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm font-medium text-text-muted">
                   Ative ou desative o acesso deste usuário ao sistema.
                 </p>
               </div>
 
-              <PermissionSwitch
-                label="Ativado"
-                checked={form.isActive}
-                onChange={(value) =>
-                  setForm({
-                    ...form,
-                    isActive: value,
-                  })
+              <button
+                type="button"
+                onClick={() =>
+                  setForm((prev) => ({ ...prev, isActive: !prev.isActive }))
                 }
-              />
+                className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors duration-300 cursor-pointer focus:outline-none ${
+                  form.isActive ? "bg-primary" : "bg-border"
+                }`}
+              >
+                <span
+                  className={`flex h-6 w-6 transform items-center justify-center rounded-full bg-white text-slate-800 shadow-md transition-transform duration-300 ${
+                    form.isActive ? "translate-x-7" : "translate-x-1"
+                  }`}
+                >
+                  {form.isActive ? (
+                    <Check size={14} className="text-primary stroke-[3]" />
+                  ) : (
+                    <X size={12} className="text-text-muted stroke-[2.5]" />
+                  )}
+                </span>
+              </button>
             </div>
           </div>
         )}

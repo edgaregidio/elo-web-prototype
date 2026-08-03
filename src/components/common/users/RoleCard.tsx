@@ -1,3 +1,5 @@
+import { Check } from "lucide-react";
+
 interface RoleCardProps {
   title: string;
   description: string;
@@ -27,14 +29,15 @@ export function RoleCard({
         <h3 className="font-bold text-text-base">{title}</h3>
 
         <div
-          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-all ${
+          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-all ${
             selected
-              ? 'border-primary bg-primary/10'
+              ? 'border-primary bg-primary text-white'
               : 'border-border bg-page'
           }`}
         >
-          <div
-            className={`h-2.5 w-2.5 rounded-full bg-primary transition-all ${
+          <Check
+            size={14}
+            className={`transition-transform duration-200 stroke-[3] ${
               selected ? 'scale-100 opacity-100' : 'scale-0 opacity-0'
             }`}
           />

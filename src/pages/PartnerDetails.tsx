@@ -233,15 +233,12 @@ export function PartnerDetails() {
 
               <div className="min-w-0 text-left">
                 <div className="flex flex-wrap items-center gap-2 mb-2">
-                  <span className="rounded-full bg-page/60 border border-border px-3 py-1 text-[10px] font-black uppercase tracking-widest text-text-muted">
-                    {establishment.id}
-                  </span>
-                  <span className={`rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-widest ${
-                    partner.status === 'Ativo' ? 'bg-green-500/10 text-green-500' : 'bg-red-500/10 text-red-500'
-                  }`}>
+                  <span className={`rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-widest ${partner.status === 'Ativo' ? 'bg-green-500/10 text-green-500' : 'bg-red-500/10 text-red-500'
+                    }`}>
                     {partner.status}
                   </span>
                 </div>
+
 
                 <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base leading-none">
                   {partner.name}
@@ -283,7 +280,7 @@ export function PartnerDetails() {
           <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
             <div className="flex items-start justify-between gap-3">
               <div><h2 className="text-lg font-black tracking-tighter text-text-base">Detalhes do empreendimento</h2><p className="text-xs text-text-muted font-medium mt-1">Informações cadastrais do parceiro.</p></div>
-              {!isEditing && <button type="button" onClick={() => setIsEditing(true)} className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-black text-primary hover:border-primary"><Pencil size={14}/> Editar</button>}
+              {!isEditing && <button type="button" onClick={() => setIsEditing(true)} className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-black text-primary hover:border-primary"><Pencil size={14} /> Editar</button>}
             </div>
 
             <div className="mt-6 space-y-3">
@@ -465,8 +462,8 @@ export function PartnerDetails() {
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
           <div className="w-full max-w-md rounded-[32px] border border-border bg-card p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-start justify-between gap-4">
-              <div className={`flex size-12 items-center justify-center rounded-2xl ${establishment.active ? 'bg-red-500/10 text-red-500' : 'bg-green-500/10 text-green-500'}`}><AlertCircle size={24}/></div>
-              <button type="button" onClick={() => setShowStatusModal(false)} aria-label="Fechar" className="p-2 text-text-muted hover:text-primary"><X size={18}/></button>
+              <div className={`flex size-12 items-center justify-center rounded-2xl ${establishment.active ? 'bg-red-500/10 text-red-500' : 'bg-green-500/10 text-green-500'}`}><AlertCircle size={24} /></div>
+              <button type="button" onClick={() => setShowStatusModal(false)} aria-label="Fechar" className="p-2 text-text-muted hover:text-primary"><X size={18} /></button>
             </div>
             <h3 className="mt-5 text-2xl font-black tracking-tighter text-text-base">{establishment.active ? 'Desativar' : 'Ativar'} empreendimento?</h3>
             <p className="mt-2 text-sm font-medium leading-relaxed text-text-muted">Confirme a alteração de status de <strong className="text-text-base">{establishment.name}</strong>. {establishment.active && 'O registro e seu histórico não serão excluídos.'}</p>

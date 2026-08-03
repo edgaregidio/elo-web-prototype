@@ -8,7 +8,6 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
-  Download,
   FileText,
   Gift,
   MapPin,
@@ -78,7 +77,6 @@ export function PartnerDetails() {
   }, [establishmentQuery.data, mockPartner]);
   const [paidInvoices, setPaidInvoices] = useState<string[]>([]);
   const [invoiceToConfirm, setInvoiceToConfirm] = useState<MonthlyStatement | null>(null);
-  const [invoiceOpenDays, setInvoiceOpenDays] = useState('');
 
   const updateMutation = useMutation({
     mutationFn: (input: UpdateEstablishmentInput) => updateEstablishment(partnerId, input),
@@ -521,11 +519,13 @@ export function PartnerDetails() {
                 Cancelar
               </button>
               <button
+                disabled={markPaidMutation.isPending}
                 onClick={handleConfirmPayment}
-                className="cursor-pointer rounded-2xl bg-primary px-5 py-3 text-xs font-black uppercase tracking-widest text-white hover:bg-primary-hover transition-all"
+                className="cursor-pointer rounded-2xl bg-primary px-5 py-3 text-xs font-black uppercase tracking-widest text-white hover:bg-primary-hover transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Confirmar pagamento
+                {markPaidMutation.isPending ? "Processando..." : "Confirmar pagamento"}
               </button>
+
             </div>
           </div>
         </div>

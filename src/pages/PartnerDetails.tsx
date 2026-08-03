@@ -1,7 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Link, Navigate, useParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  AlertCircle,
   Building2,
   CalendarDays,
   Check,
@@ -9,14 +11,17 @@ import {
   Download,
   FileText,
   Gift,
-  Globe,
-  Mail,
   MapPin,
-  Phone,
-  UserRound,
+  Pencil,
   X,
 } from 'lucide-react';
 import { MOCK_PARTNERS } from '../mocks/partnersMock';
+import { getEstablishment } from '../features/establishments/api/establishments-api';
+import { deactivateEstablishment, updateEstablishment } from '../features/establishments/api/establishments-api';
+import type { UpdateEstablishmentInput } from '../features/establishments/types/establishment.types';
+import { queryKeys } from '../lib/query/query-keys';
+import { ApiError } from '../lib/api/api-error';
+import { notify } from '../components/@core/CustomToast';
 
 const months = [
   'Janeiro',
@@ -41,11 +46,58 @@ type MonthlyStatement = {
 };
 
 export function PartnerDetails() {
-  const { partnerId } = useParams<{ partnerId: string }>();
-  const partner = MOCK_PARTNERS.find((item) => item.id === Number(partnerId));
+  const { partnerId = '' } = useParams<{ partnerId: string }>();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [isEditing, setIsEditing] = useState(false);
+  const [showStatusModal, setShowStatusModal] = useState(false);
+  const [establishmentDraft, setEstablishmentDraft] = useState<UpdateEstablishmentInput>({});
+  const establishmentQuery = useQuery({
+    queryKey: queryKeys.establishments.detail(partnerId),
+    queryFn: () => getEstablishment(partnerId),
+    enabled: Boolean(partnerId),
+  });
+  const mockPartner = useMemo(() => {
+    const hash = [...partnerId].reduce((total, character) => total + character.charCodeAt(0), 0);
+    return MOCK_PARTNERS[hash % MOCK_PARTNERS.length];
+  }, [partnerId]);
+  const partner = useMemo(() => {
+    if (!mockPartner || !establishmentQuery.data) return undefined;
+    return {
+      ...mockPartner,
+      name: establishmentQuery.data.name,
+      city: establishmentQuery.data.city,
+      status: establishmentQuery.data.active ? 'Ativo' as const : 'Inativo' as const,
+    };
+  }, [establishmentQuery.data, mockPartner]);
   const [paidInvoices, setPaidInvoices] = useState<string[]>([]);
   const [invoiceToConfirm, setInvoiceToConfirm] = useState<MonthlyStatement | null>(null);
   const [invoiceOpenDays, setInvoiceOpenDays] = useState('');
+
+  const updateMutation = useMutation({
+    mutationFn: (input: UpdateEstablishmentInput) => updateEstablishment(partnerId, input),
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(queryKeys.establishments.detail(partnerId), updated);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.list() });
+      setEstablishmentDraft({});
+      setIsEditing(false);
+      notify.success('Parceiro atualizado');
+    },
+    onError: () => notify.error('Falha ao atualizar parceiro'),
+  });
+
+  const statusMutation = useMutation({
+    mutationFn: (isCurrentlyActive: boolean) =>
+      isCurrentlyActive
+        ? deactivateEstablishment(partnerId)
+        : updateEstablishment(partnerId, { active: true }),
+    onSuccess: async (updated) => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.all });
+      notify.success(updated.active ? 'Parceiro ativado' : 'Parceiro desativado');
+      navigate('/partners', { replace: true });
+    },
+    onError: () => notify.error('Falha ao alterar status do parceiro'),
+  });
 
   const monthlyStatements = useMemo<MonthlyStatement[]>(() => {
     if (!partner) return [];
@@ -66,9 +118,39 @@ export function PartnerDetails() {
     }).reverse();
   }, [partner]);
 
-  if (!partner) {
+  if (establishmentQuery.isPending) {
+    return <p className="p-10 text-center font-bold text-text-muted">Carregando parceiro...</p>;
+  }
+
+  if (establishmentQuery.error instanceof ApiError && establishmentQuery.error.status === 404) {
     return <Navigate to="/partners" replace />;
   }
+
+  if (establishmentQuery.isError || !establishmentQuery.data || !partner) {
+    return <div className="p-10 text-center"><p className="font-bold text-red-500">Não foi possível carregar o parceiro.</p><button onClick={() => void establishmentQuery.refetch()} className="mt-3 font-black text-primary">Tentar novamente</button></div>;
+  }
+
+  const establishment = establishmentQuery.data;
+  const normalizedDraft = {
+    name: (establishmentDraft.name ?? establishment.name).trim(),
+    document: (establishmentDraft.document ?? establishment.document).trim(),
+    city: (establishmentDraft.city ?? establishment.city).trim(),
+    segment: (establishmentDraft.segment ?? establishment.segment).trim(),
+    pixKey: (establishmentDraft.pixKey ?? establishment.pixKey ?? '').trim(),
+  };
+  const hasEstablishmentChanges =
+    normalizedDraft.name !== establishment.name ||
+    normalizedDraft.document !== establishment.document ||
+    normalizedDraft.city !== establishment.city ||
+    normalizedDraft.segment !== establishment.segment ||
+    normalizedDraft.pixKey !== (establishment.pixKey ?? '');
+
+  const saveEstablishment = () => {
+    updateMutation.mutate({
+      ...normalizedDraft,
+      pixKey: normalizedDraft.pixKey || undefined,
+    });
+  };
 
   const totalUsed = monthlyStatements.reduce((acc, item) => acc + item.consumedGifts, 0);
   const totalRevenue = monthlyStatements.reduce((acc, item) => acc + item.invoiceAmount, 0);
@@ -121,7 +203,7 @@ export function PartnerDetails() {
               <div className="min-w-0 text-left">
                 <div className="flex flex-wrap items-center gap-2 mb-2">
                   <span className="rounded-full bg-page/60 border border-border px-3 py-1 text-[10px] font-black uppercase tracking-widest text-text-muted">
-                    ID #{String(partner.id).padStart(3, '0')}
+                    {establishment.id}
                   </span>
                   <span className={`rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-widest ${
                     partner.status === 'Ativo' ? 'bg-green-500/10 text-green-500' : 'bg-red-500/10 text-red-500'
@@ -134,7 +216,7 @@ export function PartnerDetails() {
                   {partner.name}
                 </h1>
                 <p className="text-sm md:text-base text-text-muted font-medium mt-3 max-w-3xl leading-relaxed">
-                  {partner.description} Este painel consolida os brindes consumidos no estabelecimento e as faturas mensais que a GAV Resorts precisa repassar ao parceiro.
+                  Este painel consolida os brindes consumidos no estabelecimento e as faturas mensais que a GAV Resorts precisa repassar ao parceiro.
                 </p>
               </div>
             </div>
@@ -168,16 +250,28 @@ export function PartnerDetails() {
       <section className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <div className="xl:col-span-1 flex flex-col gap-6">
           <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
-            <h2 className="text-lg font-black tracking-tighter text-text-base">Detalhes do empreendimento</h2>
-            <p className="text-xs text-text-muted font-medium mt-1">Informações cadastrais e operação comercial.</p>
+            <div className="flex items-start justify-between gap-3">
+              <div><h2 className="text-lg font-black tracking-tighter text-text-base">Detalhes do empreendimento</h2><p className="text-xs text-text-muted font-medium mt-1">Informações cadastrais do parceiro.</p></div>
+              {!isEditing && <button type="button" onClick={() => setIsEditing(true)} className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-black text-primary hover:border-primary"><Pencil size={14}/> Editar</button>}
+            </div>
 
             <div className="mt-6 space-y-3">
-              <InfoRow icon={<UserRound size={16} />} label="Responsável" value={partner.managerName} />
-              <InfoRow icon={<Building2 size={16} />} label="Sala emissora" value={partner.issuingRoom} />
-              <InfoRow icon={<MapPin size={16} />} label="Localização" value={`${partner.city}, Brasil`} />
-              <InfoRow icon={<Mail size={16} />} label="E-mail" value={partner.email} />
-              <InfoRow icon={<Phone size={16} />} label="Telefone" value={partner.phone} />
-              <InfoRow icon={<Globe size={16} />} label="Website" value={partner.website} />
+              {isEditing ? (
+                <>
+                  {([['name', 'Nome'], ['document', 'CNPJ'], ['city', 'Cidade'], ['segment', 'Segmento'], ['pixKey', 'Chave Pix']] as const).map(([field, label]) => (
+                    <label key={field} className="block"><span className="text-[10px] font-black uppercase tracking-widest text-text-muted">{label}</span><input required={field !== 'pixKey'} value={String(establishmentDraft[field] ?? establishment[field] ?? '')} onChange={(event) => setEstablishmentDraft((current) => ({ ...current, [field]: event.target.value }))} className="mt-2 w-full rounded-xl border border-border bg-page px-4 py-3 text-sm font-bold text-text-base outline-none focus:border-primary" /></label>
+                  ))}
+                  <div className="flex gap-2 pt-2"><button type="button" onClick={() => { setEstablishmentDraft({}); setIsEditing(false); }} className="flex-1 rounded-xl border border-border px-3 py-2 text-xs font-black text-text-base">Cancelar</button><button type="button" onClick={saveEstablishment} disabled={updateMutation.isPending || !hasEstablishmentChanges} className="flex-1 rounded-xl bg-primary px-3 py-2 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-50">{updateMutation.isPending ? 'Salvando...' : 'Salvar'}</button></div>
+                </>
+              ) : (
+                <>
+                  <InfoRow icon={<Building2 size={16} />} label="CNPJ" value={establishment.document} />
+                  <InfoRow icon={<Building2 size={16} />} label="Segmento" value={establishment.segment} />
+                  <InfoRow icon={<MapPin size={16} />} label="Localização" value={`${partner.city}, Brasil`} />
+                  <InfoRow icon={<Building2 size={16} />} label="Chave Pix" value={establishment.pixKey ?? 'Não informada'} />
+                  <button type="button" onClick={() => setShowStatusModal(true)} className={`w-full rounded-xl border px-4 py-3 text-xs font-black uppercase ${establishment.active ? 'border-red-500/30 text-red-500 hover:bg-red-500/5' : 'border-green-500/30 text-green-500 hover:bg-green-500/5'}`}>{establishment.active ? 'Desativar' : 'Ativar'} empreendimento</button>
+                </>
+              )}
             </div>
           </div>
 
@@ -319,6 +413,23 @@ export function PartnerDetails() {
           </div>
         </div>
       </section>
+
+      {showStatusModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-[32px] border border-border bg-card p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-start justify-between gap-4">
+              <div className={`flex size-12 items-center justify-center rounded-2xl ${establishment.active ? 'bg-red-500/10 text-red-500' : 'bg-green-500/10 text-green-500'}`}><AlertCircle size={24}/></div>
+              <button type="button" onClick={() => setShowStatusModal(false)} aria-label="Fechar" className="p-2 text-text-muted hover:text-primary"><X size={18}/></button>
+            </div>
+            <h3 className="mt-5 text-2xl font-black tracking-tighter text-text-base">{establishment.active ? 'Desativar' : 'Ativar'} empreendimento?</h3>
+            <p className="mt-2 text-sm font-medium leading-relaxed text-text-muted">Confirme a alteração de status de <strong className="text-text-base">{establishment.name}</strong>. {establishment.active && 'O registro e seu histórico não serão excluídos.'}</p>
+            <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <button type="button" onClick={() => setShowStatusModal(false)} className="rounded-2xl border border-border px-5 py-3 text-xs font-black uppercase text-text-base">Cancelar</button>
+              <button type="button" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate(establishment.active)} className={`rounded-2xl px-5 py-3 text-xs font-black uppercase text-white disabled:opacity-50 ${establishment.active ? 'bg-red-600' : 'bg-green-600'}`}>{statusMutation.isPending ? 'Salvando...' : establishment.active ? 'Desativar' : 'Ativar'}</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {invoiceToConfirm && !selectedInvoiceIsPaid && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">

@@ -154,10 +154,7 @@ export function Partners() {
                     className="hover:bg-primary/5 cursor-pointer focus:outline-none focus:bg-primary/5"
                   >
                     <td className="px-6 py-5">
-                      <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 bg-primary rounded-2xl flex items-center justify-center text-white"><Building2 /></div>
-                        <div><p className="font-black text-text-base">{partner.name}</p><p className="flex items-center gap-1 mt-1 text-xs text-text-muted"><MapPin size={12}/>{partner.city}</p></div>
-                      </div>
+                      <div><p className="font-black text-text-base">{partner.name}</p><p className="flex items-center gap-1 mt-1 text-xs text-text-muted"><MapPin size={12}/>{partner.city}</p></div>
                     </td>
                     <td className="px-6 py-5 text-sm font-semibold text-text-muted">{partner.document}</td>
                     <td className="px-6 py-5 text-sm font-bold text-text-base">{partner.segment}</td>

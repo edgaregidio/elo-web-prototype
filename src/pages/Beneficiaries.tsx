@@ -245,15 +245,10 @@ export function Beneficiaries() {
                     className="hover:bg-primary/5 cursor-pointer focus:outline-none focus:bg-primary/5 transition-colors"
                   >
                     <td className="px-6 py-5">
-                      <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 bg-primary rounded-2xl flex items-center justify-center text-white shrink-0 shadow-lg shadow-primary/20">
-                          <UserCheck size={21} />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="font-black text-text-base truncate">
-                            {beneficiary.name}
-                          </p>
-                        </div>
+                      <div className="min-w-0">
+                        <p className="font-black text-text-base truncate">
+                          {beneficiary.name}
+                        </p>
                       </div>
                     </td>
 

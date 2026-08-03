@@ -223,14 +223,9 @@ export function Vouchers() {
                       className="hover:bg-primary/5 transition-colors"
                     >
                       <td className="px-6 py-5">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 bg-primary/10 text-primary rounded-xl flex items-center justify-center shrink-0">
-                            <Ticket size={18} />
-                          </div>
-                          <span className="font-mono font-black text-sm text-text-base tracking-wider uppercase">
-                            {voucher.code}
-                          </span>
-                        </div>
+                        <span className="font-mono font-black text-sm text-text-base tracking-wider uppercase">
+                          {voucher.code}
+                        </span>
                       </td>
 
                       <td className="px-6 py-5 text-sm">

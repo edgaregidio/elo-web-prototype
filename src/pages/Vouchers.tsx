@@ -1,14 +1,304 @@
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Building2, Calendar, DollarSign, Gift, Search, Ticket, User, X } from "lucide-react";
+import { listEstablishments } from "../features/establishments/api/establishments-api";
+import { listVouchers } from "../features/vouchers/api/vouchers-api";
+import type { Voucher, VoucherStatus } from "../features/vouchers/types/voucher.types";
+import { queryKeys } from "../lib/query/query-keys";
+
+type FilterStatus = "ALL" | "AVAILABLE" | "CONSUMED" | "EXPIRED" | "BLOCKED";
+
 export function Vouchers() {
+  const [searchTerm, setSearchTerm] = useState("");
+  const [selectedStatus, setSelectedStatus] = useState<FilterStatus>("ALL");
+
+  const vouchersQuery = useQuery({
+    queryKey: queryKeys.vouchers.list(),
+    queryFn: () => listVouchers(),
+  });
+
+  const establishmentsQuery = useQuery({
+    queryKey: queryKeys.establishments.list(),
+    queryFn: listEstablishments,
+  });
+
+  const establishmentNameById = useMemo(() => {
+    if (!establishmentsQuery.data) return {};
+    return Object.fromEntries(
+      establishmentsQuery.data.map((est) => [est.id, est.name])
+    );
+  }, [establishmentsQuery.data]);
+
+  const filteredVouchers = useMemo(() => {
+    if (!vouchersQuery.data) return [];
+    return vouchersQuery.data.filter((voucher) => {
+      // Filtro por status
+      if (selectedStatus === "AVAILABLE" && voucher.status !== "ISSUED" && voucher.status !== "AVAILABLE") {
+        return false;
+      }
+      if (selectedStatus === "CONSUMED" && voucher.status !== "VALIDATED" && voucher.status !== "CONSUMED") {
+        return false;
+      }
+      if (selectedStatus === "EXPIRED" && voucher.status !== "EXPIRED") {
+        return false;
+      }
+      if (selectedStatus === "BLOCKED" && voucher.status !== "CANCELLED" && voucher.status !== "BLOCKED") {
+        return false;
+      }
+
+      // Filtro por busca de texto
+      if (!searchTerm.trim()) return true;
+      const term = searchTerm.toLowerCase();
+      const codeMatch = voucher.code.toLowerCase().includes(term);
+      const benefitMatch = voucher.benefitName?.toLowerCase().includes(term) ?? false;
+      const beneficiaryMatch = voucher.beneficiaryName?.toLowerCase().includes(term) ?? false;
+      const estName = voucher.establishmentId
+        ? establishmentNameById[voucher.establishmentId] ?? ""
+        : "";
+      const estMatch = estName.toLowerCase().includes(term) || (voucher.establishmentName?.toLowerCase().includes(term) ?? false);
+
+      return codeMatch || benefitMatch || beneficiaryMatch || estMatch;
+    });
+  }, [vouchersQuery.data, selectedStatus, searchTerm, establishmentNameById]);
+
+  const formatCurrency = (cents: number) => {
+    return (cents / 100).toLocaleString("pt-BR", {
+      style: "currency",
+      currency: "BRL",
+    });
+  };
+
+  const formatDate = (isoString?: string | null) => {
+    if (!isoString) return "—";
+    return new Date(isoString).toLocaleDateString("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+  };
+
+  const getStatusBadge = (status: VoucherStatus) => {
+    switch (status) {
+      case "AVAILABLE":
+      case "ISSUED":
+        return {
+          label: "Disponível",
+          className: "bg-green-500/10 text-green-600 border-green-500/20",
+        };
+      case "VALIDATED":
+      case "CONSUMED":
+        return {
+          label: "Consumido",
+          className: "bg-amber-500/10 text-amber-600 border-amber-500/20",
+        };
+      case "EXPIRED":
+        return {
+          label: "Expirado",
+          className: "bg-red-500/10 text-red-600 border-red-500/20",
+        };
+      case "CANCELLED":
+      case "BLOCKED":
+        return {
+          label: "Bloqueado",
+          className: "bg-red-500/10 text-red-600 border-red-500/20",
+        };
+      default:
+        return {
+          label: status,
+          className: "bg-slate-500/10 text-slate-600 border-slate-500/20",
+        };
+    }
+  };
+
   return (
-    <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in duration-500 pb-20 relative">
-      <header className="text-left px-4 md:px-0">
-        <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base text-left">
-          Vouchers
-        </h1>
-        <p className="text-text-muted font-medium mt-1 text-left uppercase text-[10px] tracking-widest font-black">
-          Gerencie os vouchers da GAV Resorts.
-        </p>
-      </header>
+    <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+        <div>
+          <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
+            Vouchers
+          </h1>
+          <p className="text-sm md:text-base text-text-muted font-medium mt-1">
+            Acompanhe e consulte a listagem de vouchers emitidos na GAV Resorts.
+          </p>
+        </div>
+      </div>
+
+      {/* Barra de Pesquisa e Filtros */}
+      <div className="flex flex-col lg:flex-row gap-4 justify-between items-stretch lg:items-center">
+        <div className="relative group flex-1">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={20} />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Pesquisar por código, benefício, beneficiário ou parceiro..."
+            className="w-full bg-card/50 border border-border rounded-2xl py-4 pl-12 pr-10 outline-none focus:border-primary text-sm text-text-base"
+          />
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={() => setSearchTerm("")}
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-base cursor-pointer"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+
+        {/* Status Filter Buttons */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0">
+          {[
+            { id: "ALL", label: "Todos" },
+            { id: "AVAILABLE", label: "Disponíveis" },
+            { id: "CONSUMED", label: "Consumidos" },
+            { id: "EXPIRED", label: "Expirados" },
+            { id: "BLOCKED", label: "Bloqueados" },
+          ].map((tab) => {
+            const isActive = selectedStatus === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setSelectedStatus(tab.id as FilterStatus)}
+                className={`px-4 py-3 rounded-2xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                  isActive
+                    ? "bg-primary text-white shadow-lg shadow-primary/20"
+                    : "bg-card/50 border border-border text-text-muted hover:bg-primary/10 hover:text-primary"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Tabela de Vouchers */}
+      <div className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
+        {vouchersQuery.isPending && (
+          <p className="p-10 text-center text-sm font-bold text-text-muted">
+            Carregando vouchers...
+          </p>
+        )}
+        {vouchersQuery.isError && (
+          <div className="p-10 text-center">
+            <p className="text-sm font-bold text-red-500">
+              Não foi possível carregar a lista de vouchers.
+            </p>
+            <button
+              type="button"
+              onClick={() => void vouchersQuery.refetch()}
+              className="mt-3 text-sm font-black text-primary cursor-pointer"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        )}
+        {vouchersQuery.isSuccess && (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[900px] text-left">
+              <thead className="bg-page/60 border-b border-border">
+                <tr>
+                  {["Código", "Benefício", "Beneficiário", "Estabelecimento", "Emissão / Validade", "Status"].map((label) => (
+                    <th
+                      key={label}
+                      className="px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted"
+                    >
+                      {label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {filteredVouchers.map((voucher) => {
+                  const badge = getStatusBadge(voucher.status);
+                  const estName = voucher.establishmentName ??
+                    (voucher.establishmentId
+                      ? establishmentNameById[voucher.establishmentId] ?? voucher.establishmentId
+                      : "GAV Central");
+
+                  return (
+                    <tr
+                      key={voucher.id}
+                      className="hover:bg-primary/5 transition-colors"
+                    >
+                      <td className="px-6 py-5">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 bg-primary/10 text-primary rounded-xl flex items-center justify-center shrink-0">
+                            <Ticket size={18} />
+                          </div>
+                          <span className="font-mono font-black text-sm text-text-base tracking-wider uppercase">
+                            {voucher.code}
+                          </span>
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-5 text-sm">
+                        <div className="flex flex-col gap-0.5">
+                          <div className="flex items-center gap-1.5 font-bold text-text-base">
+                            <Gift size={15} className="shrink-0 text-primary" />
+                            <span className="truncate max-w-[200px]">
+                              {voucher.benefitName ?? voucher.benefitId}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1 text-xs font-semibold text-green-600">
+                            <DollarSign size={13} className="shrink-0" />
+                            <span>{formatCurrency(voucher.valueSnapshotCents)}</span>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-5 text-sm font-semibold text-text-muted">
+                        <div className="flex items-center gap-2">
+                          <User size={15} className="shrink-0 text-primary" />
+                          <span className="truncate max-w-[180px]">
+                            {voucher.beneficiaryName ?? voucher.beneficiaryId}
+                          </span>
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-5 text-sm font-semibold text-text-muted">
+                        <div className="flex items-center gap-2">
+                          <Building2 size={15} className="shrink-0 text-primary" />
+                          <span className="truncate max-w-[180px]">
+                            {estName}
+                          </span>
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-5 text-xs font-semibold text-text-muted">
+                        <div className="flex flex-col gap-1">
+                          <div className="flex items-center gap-1.5">
+                            <Calendar size={13} className="shrink-0 text-primary" />
+                            <span>Emitido: {formatDate(voucher.issuedAt)}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5 text-text-muted/80">
+                            <Calendar size={13} className="shrink-0 text-amber-500" />
+                            <span>Expira: {formatDate(voucher.expiresAt)}</span>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-5">
+                        <span
+                          className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-black border ${badge.className}`}
+                        >
+                          {badge.label}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {filteredVouchers.length === 0 && (
+              <p className="p-10 text-center text-sm font-bold text-text-muted">
+                Nenhum voucher encontrado.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

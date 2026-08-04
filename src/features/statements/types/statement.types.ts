@@ -20,6 +20,7 @@ export interface StatementListItem {
   exceptionsApprovedCount: number
   totalDueCents: number
   attachment?: StatementAttachment | null
+  reason?: string | null
   rejectionReason?: string | null
   closedAt?: string | null
   statusChangedAt: string
@@ -42,6 +43,7 @@ export interface StatementDetail {
   exceptionsTotalCents: number
   totalDueCents: number
   attachment: StatementAttachment | null
+  reason?: string | null
   rejectionReason?: string | null
   closedAt?: string | null
   statusChangedAt: string

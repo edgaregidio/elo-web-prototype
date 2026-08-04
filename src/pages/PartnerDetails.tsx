@@ -237,7 +237,7 @@ export function PartnerDetails() {
         invoiceCode: `FAT-${stmt.period}`,
         status: stmt.status,
         attachment: stmt.attachment,
-        rejectionReason: stmt.rejectionReason,
+        rejectionReason: stmt.reason ?? stmt.rejectionReason,
       }
     })
   }, [statementsQuery.data])
@@ -598,9 +598,14 @@ export function PartnerDetails() {
                     </div>
 
                     {statement.rejectionReason && (
-                      <p className="mt-3 text-xs text-red-600 bg-red-500/10 border border-red-500/20 p-2.5 rounded-xl">
-                        <strong>Motivo da rejeição:</strong> {statement.rejectionReason}
-                      </p>
+                      <div className="mt-3 rounded-2xl bg-red-500/10 border border-red-500/20 p-3.5">
+                        <p className="text-[10px] font-black uppercase text-red-500 flex items-center gap-1.5">
+                          <Ban size={14} /> Motivo da Rejeição:
+                        </p>
+                        <p className="text-xs font-semibold text-red-600 dark:text-red-400 mt-1">
+                          {statement.rejectionReason}
+                        </p>
+                      </div>
                     )}
 
                     <div className="flex items-center gap-2 mt-4 relative">
@@ -726,7 +731,7 @@ export function PartnerDetails() {
                                   invoiceCode: `FAT-${detail.period}`,
                                   status: detail.status,
                                   attachment: detail.attachment,
-                                  rejectionReason: detail.rejectionReason,
+                                  rejectionReason: detail.reason ?? detail.rejectionReason,
                                 })
                               } catch {
                                 setActiveStatementDetail(statement)
@@ -806,8 +811,9 @@ export function PartnerDetails() {
                             {statement.invoiceCode}
                           </p>
                           {statement.rejectionReason && (
-                            <p className="mt-1 text-[11px] text-red-500 font-medium">
-                              Motivo: {statement.rejectionReason}
+                            <p className="mt-1.5 text-[11px] text-red-500 font-semibold flex items-center gap-1">
+                              <Ban size={12} className="shrink-0" />
+                              <span>Motivo: {statement.rejectionReason}</span>
                             </p>
                           )}
                         </td>
@@ -949,7 +955,7 @@ export function PartnerDetails() {
                                         invoiceCode: `FAT-${detail.period}`,
                                         status: detail.status,
                                         attachment: detail.attachment,
-                                        rejectionReason: detail.rejectionReason,
+                                        rejectionReason: detail.reason ?? detail.rejectionReason,
                                       })
                                     } catch {
                                       setActiveStatementDetail(statement)

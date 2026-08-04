@@ -1,28 +1,21 @@
-import { QueryClient } from "@tanstack/react-query";
-import { ApiError } from "../api/api-error";
+import { QueryClient } from '@tanstack/react-query'
+import { ApiError } from '../api/api-error'
 
-function shouldRetryRequest(
-  failureCount: number,
-  error: unknown,
-): boolean {
+function shouldRetryRequest(failureCount: number, error: unknown): boolean {
   if (failureCount >= 2) {
-    return false;
+    return false
   }
 
   if (!(error instanceof ApiError)) {
-    return failureCount < 2;
+    return failureCount < 2
   }
 
   // Não repetir erros causados pelo cliente ou autenticação.
-  if (
-    error.status !== undefined &&
-    error.status >= 400 &&
-    error.status < 500
-  ) {
-    return false;
+  if (error.status !== undefined && error.status >= 400 && error.status < 500) {
+    return false
   }
 
-  return true;
+  return true
 }
 
 export const queryClient = new QueryClient({
@@ -34,7 +27,7 @@ export const queryClient = new QueryClient({
       retry: shouldRetryRequest,
 
       retryDelay: (attemptIndex) => {
-        return Math.min(1_000 * 2 ** attemptIndex, 10_000);
+        return Math.min(1_000 * 2 ** attemptIndex, 10_000)
       },
 
       refetchOnWindowFocus: true,
@@ -45,12 +38,12 @@ export const queryClient = new QueryClient({
        * Por padrão, consultas são pausadas quando o TanStack Query considera
        * que o navegador está offline.
        */
-      networkMode: "online",
+      networkMode: 'online',
     },
 
     mutations: {
       retry: false,
-      networkMode: "online",
+      networkMode: 'online',
     },
   },
-});
+})

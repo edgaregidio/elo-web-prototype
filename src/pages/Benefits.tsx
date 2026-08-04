@@ -1,178 +1,194 @@
-import { useMemo, useState, type FormEvent } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState, type FormEvent } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertCircle,
   Building2,
   Calendar,
   DollarSign,
   Edit,
-  Gift,
   Plus,
   Search,
   Trash2,
   X,
-} from "lucide-react";
-import { notify } from "../components/@core/CustomToast";
+} from 'lucide-react'
+import { notify } from '../components/@core/CustomToast'
 import {
   createBenefit,
   listBenefits,
   removeBenefit,
   updateBenefit,
-} from "../features/benefits/api/benefits-api";
-import type { Benefit } from "../features/benefits/types/benefit.types";
-import { listEstablishments } from "../features/establishments/api/establishments-api";
-import { queryKeys } from "../lib/query/query-keys";
-import { ApiError } from "../lib/api/api-error";
+} from '../features/benefits/api/benefits-api'
+import type { Benefit } from '../features/benefits/types/benefit.types'
+import { listEstablishments } from '../features/establishments/api/establishments-api'
+import { queryKeys } from '../lib/query/query-keys'
+import { ApiError } from '../lib/api/api-error'
 
 interface BenefitFormData {
-  name: string;
-  valueTierCents: string;
-  establishmentId: string;
-  defaultValidityDays: string;
+  name: string
+  valueTierCents: string
+  establishmentId: string
+  defaultValidityDays: string
 }
 
 const emptyForm: BenefitFormData = {
-  name: "",
-  valueTierCents: "",
-  establishmentId: "",
-  defaultValidityDays: "",
-};
+  name: '',
+  valueTierCents: '',
+  establishmentId: '',
+  defaultValidityDays: '',
+}
 
 export function Benefits() {
-  const queryClient = useQueryClient();
-  const [searchTerm, setSearchTerm] = useState("");
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [editingBenefit, setEditingBenefit] = useState<Benefit | null>(null);
-  const [deletingBenefit, setDeletingBenefit] = useState<Benefit | null>(null);
-  const [form, setForm] = useState<BenefitFormData>(emptyForm);
+  const queryClient = useQueryClient()
+  const [searchTerm, setSearchTerm] = useState('')
+  const [showCreateModal, setShowCreateModal] = useState(false)
+  const [editingBenefit, setEditingBenefit] = useState<Benefit | null>(null)
+  const [deletingBenefit, setDeletingBenefit] = useState<Benefit | null>(null)
+  const [form, setForm] = useState<BenefitFormData>(emptyForm)
 
   const benefitsQuery = useQuery({
     queryKey: queryKeys.benefits.list(),
     queryFn: listBenefits,
-  });
+  })
 
   const establishmentsQuery = useQuery({
     queryKey: queryKeys.establishments.list(),
     queryFn: listEstablishments,
-  });
+  })
 
   const establishmentNameById = useMemo(() => {
-    if (!establishmentsQuery.data) return {};
+    if (!establishmentsQuery.data) return {}
     return Object.fromEntries(
-      establishmentsQuery.data.map((establishment) => [
-        establishment.id,
-        establishment.name,
-      ])
-    );
-  }, [establishmentsQuery.data]);
+      establishmentsQuery.data.map((establishment) => [establishment.id, establishment.name]),
+    )
+  }, [establishmentsQuery.data])
 
   const createMutation = useMutation({
     mutationFn: createBenefit,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.benefits.all });
-      notify.success("Benefício cadastrado", "O benefício foi criado com sucesso.");
-      setShowCreateModal(false);
-      setForm(emptyForm);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.benefits.all })
+      notify.success('Benefício cadastrado', 'O benefício foi criado com sucesso.')
+      setShowCreateModal(false)
+      setForm(emptyForm)
     },
     onError: (err) => {
       if (err instanceof ApiError && err.status === 422) {
-        notify.error("Valor inválido", "O valor do benefício em centavos deve ser estritamente positivo.");
+        notify.error(
+          'Valor inválido',
+          'O valor do benefício em centavos deve ser estritamente positivo.',
+        )
       } else {
-        notify.error("Erro ao cadastrar", "Não foi possível cadastrar o benefício.");
+        notify.error('Erro ao cadastrar', 'Não foi possível cadastrar o benefício.')
       }
     },
-  });
+  })
 
   const updateMutation = useMutation({
     mutationFn: ({ id, input }: { id: string; input: Partial<BenefitFormData> }) => {
-      const cents = input.valueTierCents ? Math.round(parseFloat(input.valueTierCents.replace(",", ".")) * 100) : undefined;
-      const validity = input.defaultValidityDays ? parseInt(input.defaultValidityDays, 10) : undefined;
+      const cents = input.valueTierCents
+        ? Math.round(parseFloat(input.valueTierCents.replace(',', '.')) * 100)
+        : undefined
+      const validity = input.defaultValidityDays
+        ? parseInt(input.defaultValidityDays, 10)
+        : undefined
 
       return updateBenefit(id, {
         name: input.name?.trim() || undefined,
         valueTierCents: cents && !isNaN(cents) ? cents : undefined,
-        establishmentId: input.establishmentId === "" ? null : input.establishmentId,
+        establishmentId: input.establishmentId === '' ? null : input.establishmentId,
         defaultValidityDays: validity && !isNaN(validity) ? validity : undefined,
-      });
+      })
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.benefits.all });
-      notify.success("Benefício atualizado", "Os dados do benefício foram atualizados.");
-      setEditingBenefit(null);
-      setForm(emptyForm);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.benefits.all })
+      notify.success('Benefício atualizado', 'Os dados do benefício foram atualizados.')
+      setEditingBenefit(null)
+      setForm(emptyForm)
     },
     onError: (err) => {
       if (err instanceof ApiError && err.status === 422) {
-        notify.error("Valor inválido", "O valor do benefício em centavos deve ser estritamente positivo.");
+        notify.error(
+          'Valor inválido',
+          'O valor do benefício em centavos deve ser estritamente positivo.',
+        )
       } else {
-        notify.error("Erro ao atualizar", "Não foi possível atualizar o benefício.");
+        notify.error('Erro ao atualizar', 'Não foi possível atualizar o benefício.')
       }
     },
-  });
+  })
 
   const removeMutation = useMutation({
     mutationFn: (id: string) => removeBenefit(id),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.benefits.all });
-      notify.success("Exclusão solicitada", "Solicitação processada.");
-      setDeletingBenefit(null);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.benefits.all })
+      notify.success('Exclusão solicitada', 'Solicitação processada.')
+      setDeletingBenefit(null)
     },
     onError: (err) => {
       if (err instanceof ApiError && err.status === 405) {
-        notify.error("Operação recusada", "O backend recusou a exclusão direta (405). Benefícios com vouchers emitidos não podem ser excluídos.");
+        notify.error(
+          'Operação recusada',
+          'O backend recusou a exclusão direta (405). Benefícios com vouchers emitidos não podem ser excluídos.',
+        )
       } else {
-        notify.error("Erro ao remover", "Não foi possível remover o benefício.");
+        notify.error('Erro ao remover', 'Não foi possível remover o benefício.')
       }
-      setDeletingBenefit(null);
+      setDeletingBenefit(null)
     },
-  });
+  })
 
   const filteredBenefits = useMemo(() => {
-    if (!benefitsQuery.data) return [];
+    if (!benefitsQuery.data) return []
     return benefitsQuery.data.filter((item) => {
-      const estName = item.establishmentId ? establishmentNameById[item.establishmentId] ?? "" : "GAV Central";
+      const estName = item.establishmentId
+        ? (establishmentNameById[item.establishmentId] ?? '')
+        : 'GAV Central'
       const matchesSearch =
         item.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        estName.toLowerCase().includes(searchTerm.toLowerCase());
-      return matchesSearch;
-    });
-  }, [benefitsQuery.data, searchTerm, establishmentNameById]);
+        estName.toLowerCase().includes(searchTerm.toLowerCase())
+      return matchesSearch
+    })
+  }, [benefitsQuery.data, searchTerm, establishmentNameById])
 
   const handleOpenCreate = () => {
-    setForm(emptyForm);
-    setShowCreateModal(true);
-  };
+    setForm(emptyForm)
+    setShowCreateModal(true)
+  }
 
   const handleOpenEdit = (benefit: Benefit) => {
-    setEditingBenefit(benefit);
+    setEditingBenefit(benefit)
     setForm({
       name: benefit.name,
       valueTierCents: (benefit.valueTierCents / 100).toString(),
-      establishmentId: benefit.establishmentId ?? "",
-      defaultValidityDays: benefit.defaultValidityDays?.toString() ?? "",
-    });
-  };
+      establishmentId: benefit.establishmentId ?? '',
+      defaultValidityDays: benefit.defaultValidityDays?.toString() ?? '',
+    })
+  }
 
   const handleSubmitForm = (e: FormEvent) => {
-    e.preventDefault();
+    e.preventDefault()
     if (!form.name.trim()) {
-      notify.error("Nome obrigatório", "Informe o nome do benefício.");
-      return;
+      notify.error('Nome obrigatório', 'Informe o nome do benefício.')
+      return
     }
 
-    const valueNumber = parseFloat(form.valueTierCents.replace(",", "."));
+    const valueNumber = parseFloat(form.valueTierCents.replace(',', '.'))
     if (isNaN(valueNumber) || valueNumber <= 0) {
-      notify.error("Valor inválido", "Informe um valor maior que R$ 0,00.");
-      return;
+      notify.error('Valor inválido', 'Informe um valor maior que R$ 0,00.')
+      return
     }
 
-    const valueTierCents = Math.round(valueNumber * 100);
-    const defaultValidityDays = form.defaultValidityDays ? parseInt(form.defaultValidityDays, 10) : undefined;
-    const establishmentId = form.establishmentId.trim();
+    const valueTierCents = Math.round(valueNumber * 100)
+    const defaultValidityDays = form.defaultValidityDays
+      ? parseInt(form.defaultValidityDays, 10)
+      : undefined
+    const establishmentId = form.establishmentId.trim()
 
     if (!establishmentId) {
-      notify.error("Estabelecimento obrigatório", "Selecione o estabelecimento parceiro do benefício.");
-      return;
+      notify.error(
+        'Estabelecimento obrigatório',
+        'Selecione o estabelecimento parceiro do benefício.',
+      )
+      return
     }
 
     if (editingBenefit) {
@@ -182,23 +198,23 @@ export function Benefits() {
           ...form,
           establishmentId,
         },
-      });
+      })
     } else {
       createMutation.mutate({
         name: form.name.trim(),
         valueTierCents,
         establishmentId,
         defaultValidityDays,
-      });
+      })
     }
-  };
+  }
 
   const formatCurrency = (cents: number) => {
-    return (cents / 100).toLocaleString("pt-BR", {
-      style: "currency",
-      currency: "BRL",
-    });
-  };
+    return (cents / 100).toLocaleString('pt-BR', {
+      style: 'currency',
+      currency: 'BRL',
+    })
+  }
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
@@ -260,16 +276,18 @@ export function Benefits() {
             <table className="w-full min-w-[850px] text-left">
               <thead className="bg-page/60 border-b border-border">
                 <tr>
-                  {["Benefício", "Valor", "Estabelecimento", "Validade Padrão", "Ações"].map((label) => (
-                    <th
-                      key={label}
-                      className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
-                        label === "Ações" ? "text-right" : ""
-                      }`}
-                    >
-                      {label}
-                    </th>
-                  ))}
+                  {['Benefício', 'Valor', 'Estabelecimento', 'Validade Padrão', 'Ações'].map(
+                    (label) => (
+                      <th
+                        key={label}
+                        className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
+                          label === 'Ações' ? 'text-right' : ''
+                        }`}
+                      >
+                        {label}
+                      </th>
+                    ),
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
@@ -280,17 +298,15 @@ export function Benefits() {
                     tabIndex={0}
                     onClick={() => handleOpenEdit(benefit)}
                     onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") {
-                        handleOpenEdit(benefit);
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        handleOpenEdit(benefit)
                       }
                     }}
                     className="hover:bg-primary/5 cursor-pointer focus:outline-none focus:bg-primary/5 transition-colors"
                   >
                     <td className="px-6 py-5">
                       <div className="min-w-0">
-                        <p className="font-black text-text-base truncate">
-                          {benefit.name}
-                        </p>
+                        <p className="font-black text-text-base truncate">{benefit.name}</p>
                       </div>
                     </td>
 
@@ -306,8 +322,9 @@ export function Benefits() {
                         <Building2 size={16} className="shrink-0 text-primary" />
                         <span className="truncate">
                           {benefit.establishmentId
-                            ? establishmentNameById[benefit.establishmentId] ?? benefit.establishmentId
-                            : "Não informado"}
+                            ? (establishmentNameById[benefit.establishmentId] ??
+                              benefit.establishmentId)
+                            : 'Não informado'}
                         </span>
                       </div>
                     </td>
@@ -318,7 +335,7 @@ export function Benefits() {
                         <span>
                           {benefit.defaultValidityDays
                             ? `${benefit.defaultValidityDays} dias`
-                            : "Padrão Sistema"}
+                            : 'Padrão Sistema'}
                         </span>
                       </div>
                     </td>
@@ -328,8 +345,8 @@ export function Benefits() {
                         <button
                           type="button"
                           onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenEdit(benefit);
+                            e.stopPropagation()
+                            handleOpenEdit(benefit)
                           }}
                           title="Editar Benefício"
                           className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
@@ -339,8 +356,8 @@ export function Benefits() {
                         <button
                           type="button"
                           onClick={(e) => {
-                            e.stopPropagation();
-                            setDeletingBenefit(benefit);
+                            e.stopPropagation()
+                            setDeletingBenefit(benefit)
                           }}
                           title="Excluir Benefício"
                           className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-red-500 hover:text-red-500 cursor-pointer"
@@ -368,20 +385,20 @@ export function Benefits() {
           <div
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
             onClick={() => {
-              setShowCreateModal(false);
-              setEditingBenefit(null);
+              setShowCreateModal(false)
+              setEditingBenefit(null)
             }}
           />
           <div className="relative w-full max-w-lg rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-2xl font-black tracking-tighter text-text-base">
-                {editingBenefit ? "Editar Benefício" : "Novo Benefício"}
+                {editingBenefit ? 'Editar Benefício' : 'Novo Benefício'}
               </h2>
               <button
                 type="button"
                 onClick={() => {
-                  setShowCreateModal(false);
-                  setEditingBenefit(null);
+                  setShowCreateModal(false)
+                  setEditingBenefit(null)
                 }}
                 className="text-text-muted hover:text-text-base p-1 cursor-pointer"
               >
@@ -452,8 +469,8 @@ export function Benefits() {
                 <button
                   type="button"
                   onClick={() => {
-                    setShowCreateModal(false);
-                    setEditingBenefit(null);
+                    setShowCreateModal(false)
+                    setEditingBenefit(null)
                   }}
                   className="px-6 py-3 rounded-2xl border border-border font-bold text-text-muted hover:bg-border/50 transition-colors cursor-pointer"
                 >
@@ -464,9 +481,7 @@ export function Benefits() {
                   disabled={createMutation.isPending || updateMutation.isPending}
                   className="px-6 py-3 rounded-2xl bg-primary hover:bg-primary-hover text-white font-bold transition-all shadow-lg shadow-primary/20 active:scale-95 cursor-pointer disabled:opacity-50"
                 >
-                  {createMutation.isPending || updateMutation.isPending
-                    ? "Salvando..."
-                    : "Salvar"}
+                  {createMutation.isPending || updateMutation.isPending ? 'Salvando...' : 'Salvar'}
                 </button>
               </div>
             </form>
@@ -488,14 +503,13 @@ export function Benefits() {
               </div>
 
               <div>
-                <h3 className="text-xl font-bold text-text-base">
-                  Remover Benefício?
-                </h3>
+                <h3 className="text-xl font-bold text-text-base">Remover Benefício?</h3>
                 <p className="text-sm text-text-muted mt-2">
                   Deseja solicitar a remoção do benefício <strong>{deletingBenefit.name}</strong>?
                 </p>
                 <p className="text-xs text-text-muted/80 mt-1 italic">
-                  Nota: Caso o benefício já possua vouchers emitidos vinculados, o backend responderá 405 (não permitido).
+                  Nota: Caso o benefício já possua vouchers emitidos vinculados, o backend
+                  responderá 405 (não permitido).
                 </p>
               </div>
 
@@ -513,7 +527,7 @@ export function Benefits() {
                   disabled={removeMutation.isPending}
                   className="flex-1 py-3 rounded-2xl bg-red-500 hover:bg-red-600 text-white font-bold transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  {removeMutation.isPending ? "Removendo..." : "Confirmar"}
+                  {removeMutation.isPending ? 'Removendo...' : 'Confirmar'}
                 </button>
               </div>
             </div>
@@ -521,6 +535,5 @@ export function Benefits() {
         </div>
       )}
     </div>
-  );
+  )
 }
-

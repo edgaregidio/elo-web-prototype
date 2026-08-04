@@ -1,38 +1,40 @@
-import { apiRequest } from "../../../lib/api/api-client";
-import type { ValidationRequestInput, ValidationResult, Voucher } from "../types/voucher.types";
+import { apiRequest } from '../../../lib/api/api-client'
+import type { ValidationRequestInput, ValidationResult, Voucher } from '../types/voucher.types'
 
 export interface IssueVoucherInput {
-  beneficiaryId: string;
-  benefitId: string;
-  origin?: "INTERNAL" | "MANUAL_EXCEPTION" | "CORPORATE";
+  beneficiaryId: string
+  benefitId: string
+  origin?: 'INTERNAL' | 'MANUAL_EXCEPTION' | 'CORPORATE'
 }
 
-export function listVouchers(params?: { establishment?: string; status?: string }): Promise<Voucher[]> {
-  const searchParams = new URLSearchParams();
-  if (params?.establishment) searchParams.set("establishment", params.establishment);
-  if (params?.status) searchParams.set("status", params.status);
-  const queryStr = searchParams.toString();
-  return apiRequest<Voucher[]>(`/vouchers${queryStr ? `?${queryStr}` : ""}`);
+export function listVouchers(params?: {
+  establishment?: string
+  status?: string
+}): Promise<Voucher[]> {
+  const searchParams = new URLSearchParams()
+  if (params?.establishment) searchParams.set('establishment', params.establishment)
+  if (params?.status) searchParams.set('status', params.status)
+  const queryStr = searchParams.toString()
+  return apiRequest<Voucher[]>(`/vouchers${queryStr ? `?${queryStr}` : ''}`)
 }
 
 export function getVoucher(idOrCode: string): Promise<Voucher> {
-  return apiRequest<Voucher>(`/vouchers/${idOrCode}`);
+  return apiRequest<Voucher>(`/vouchers/${idOrCode}`)
 }
 
 export function validateVoucher(input: ValidationRequestInput): Promise<ValidationResult> {
-  return apiRequest<ValidationResult>("/validations", {
-    method: "POST",
+  return apiRequest<ValidationResult>('/validations', {
+    method: 'POST',
     body: input,
-  });
+  })
 }
 
 export function issueVoucher(input: IssueVoucherInput): Promise<Voucher> {
-  return apiRequest<Voucher>("/vouchers", {
-    method: "POST",
+  return apiRequest<Voucher>('/vouchers', {
+    method: 'POST',
     body: {
       ...input,
-      origin: input.origin ?? "CORPORATE",
+      origin: input.origin ?? 'CORPORATE',
     },
-  });
+  })
 }
-

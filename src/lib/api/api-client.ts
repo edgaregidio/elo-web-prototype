@@ -1,105 +1,107 @@
-import { env } from "../../../config/env";
-import { ApiError } from "./api-error";
-import { reportApiUnavailable } from "./api-events";
-import { getTokens, saveTokens, clearTokens, validateAuthTokens } from "../../features/auth/storage/token-storage";
+import { env } from '../../../config/env'
+import { ApiError } from './api-error'
+import { reportApiUnavailable } from './api-events'
+import {
+  getTokens,
+  saveTokens,
+  clearTokens,
+  validateAuthTokens,
+} from '../../features/auth/storage/token-storage'
 
-const DEFAULT_TIMEOUT_MS = env.apiTimeoutMs ?? 15_000;
-export const AUTH_SESSION_EXPIRED_EVENT = "pagana:auth-session-expired";
+const DEFAULT_TIMEOUT_MS = env.apiTimeoutMs ?? 15_000
+export const AUTH_SESSION_EXPIRED_EVENT = 'pagana:auth-session-expired'
 
-let isRefreshing = false;
+let isRefreshing = false
 let failedQueue: Array<{
-  resolve: (token: string) => void;
-  reject: (error: unknown) => void;
-}> = [];
+  resolve: (token: string) => void
+  reject: (error: unknown) => void
+}> = []
 
 function processQueue(error: unknown, token: string | null = null) {
   for (const promise of failedQueue) {
     if (error) {
-      promise.reject(error);
+      promise.reject(error)
     } else if (token) {
-      promise.resolve(token);
+      promise.resolve(token)
     }
   }
 
-  failedQueue = [];
+  failedQueue = []
 }
 
 function reportSessionExpired() {
-  window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT));
+  window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT))
 }
 
-export interface ApiRequestOptions extends Omit<RequestInit, "body"> {
-  body?: unknown;
-  timeoutMs?: number;
-  skipHealthNotification?: boolean;
-  skipAuth?: boolean;
-  authRetryAttempted?: boolean;
+export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
+  body?: unknown
+  timeoutMs?: number
+  skipHealthNotification?: boolean
+  skipAuth?: boolean
+  authRetryAttempted?: boolean
 }
 
 function createRequestUrl(path: string): string {
-  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  return `${env.apiUrl}${normalizedPath}`;
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`
+  return `${env.apiUrl}${normalizedPath}`
 }
 
 async function parseResponseBody(response: Response): Promise<unknown> {
   if (response.status === 204) {
-    return undefined;
+    return undefined
   }
 
-  const contentType = response.headers.get("content-type");
-  if (contentType?.includes("application/json")) {
-    return response.json();
+  const contentType = response.headers.get('content-type')
+  if (contentType?.includes('application/json')) {
+    return response.json()
   }
 
-  return response.text() || undefined;
+  return response.text() || undefined
 }
 
 function shouldNotifyHealth(error: ApiError): boolean {
-  return error.isNetworkError || error.isServerError;
+  return error.isNetworkError || error.isServerError
 }
 
 async function executeRefresh(): Promise<string> {
-  const tokens = getTokens();
+  const tokens = getTokens()
   if (!tokens?.refreshToken) {
-    clearTokens();
-    reportSessionExpired();
-    throw new ApiError({ message: "Sessão expirada", status: 401 });
+    clearTokens()
+    reportSessionExpired()
+    throw new ApiError({ message: 'Sessão expirada', status: 401 })
   }
 
-  let responseBody: unknown;
+  let responseBody: unknown
   try {
-    responseBody = await apiRequest<unknown>("/auth/refresh", {
-      method: "POST",
+    responseBody = await apiRequest<unknown>('/auth/refresh', {
+      method: 'POST',
       body: { refreshToken: tokens.refreshToken },
       skipAuth: true,
-    });
+    })
   } catch (error) {
     if (error instanceof ApiError && (error.isUnauthorized || error.isForbidden)) {
-      clearTokens();
-      reportSessionExpired();
+      clearTokens()
+      reportSessionExpired()
     }
-    throw error;
+    throw error
   }
 
-  const newTokens = responseBody as { accessToken: string; refreshToken: string };
+  const newTokens = responseBody as { accessToken: string; refreshToken: string }
   if (!validateAuthTokens(newTokens)) {
-    clearTokens();
-    reportSessionExpired();
+    clearTokens()
+    reportSessionExpired()
     throw new ApiError({
-      message: "Resposta de renovação inválida",
+      message: 'Resposta de renovação inválida',
       status: 401,
       responseBody,
-    });
+    })
   }
 
-  saveTokens(newTokens);
-  return newTokens.accessToken;
+  saveTokens(newTokens)
+  return newTokens.accessToken
 }
 
-export async function apiRequest<T>(
-  path: string,
-  options: ApiRequestOptions = {},
-): Promise<T> {
+export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const {
     body,
     timeoutMs = Number(DEFAULT_TIMEOUT_MS),
@@ -109,28 +111,26 @@ export async function apiRequest<T>(
     signal: externalSignal,
     headers: customHeaders,
     ...requestOptions
-  } = options;
+  } = options
 
-  const timeoutController = new AbortController();
+  const timeoutController = new AbortController()
 
   const timeoutId = window.setTimeout(() => {
-    timeoutController.abort(
-      new DOMException("Tempo limite da requisição excedido", "TimeoutError"),
-    );
-  }, timeoutMs);
+    timeoutController.abort(new DOMException('Tempo limite da requisição excedido', 'TimeoutError'))
+  }, timeoutMs)
 
   const signal = externalSignal
     ? AbortSignal.any([externalSignal, timeoutController.signal])
-    : timeoutController.signal;
+    : timeoutController.signal
 
-  const tokens = !skipAuth ? getTokens() : null;
+  const tokens = !skipAuth ? getTokens() : null
 
   const headers: Record<string, string> = {
-    Accept: "application/json",
-    ...(body !== undefined && { "Content-Type": "application/json" }),
+    Accept: 'application/json',
+    ...(body !== undefined && { 'Content-Type': 'application/json' }),
     ...(tokens?.accessToken && { Authorization: `Bearer ${tokens.accessToken}` }),
     ...(customHeaders as Record<string, string>),
-  };
+  }
 
   try {
     const response = await fetch(createRequestUrl(path), {
@@ -138,24 +138,24 @@ export async function apiRequest<T>(
       signal,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
+    })
 
-    const responseBody = await parseResponseBody(response);
+    const responseBody = await parseResponseBody(response)
 
-    if (response.status === 401 && !skipAuth && path !== "/auth/refresh") {
+    if (response.status === 401 && !skipAuth && path !== '/auth/refresh') {
       if (authRetryAttempted) {
-        clearTokens();
-        reportSessionExpired();
+        clearTokens()
+        reportSessionExpired()
         throw new ApiError({
-          message: "Sessão expirada",
+          message: 'Sessão expirada',
           status: 401,
           responseBody,
-        });
+        })
       }
 
       if (isRefreshing) {
         return new Promise<string>((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
+          failedQueue.push({ resolve, reject })
         }).then((newAccessToken) => {
           return apiRequest<T>(path, {
             ...options,
@@ -164,15 +164,15 @@ export async function apiRequest<T>(
               ...customHeaders,
               Authorization: `Bearer ${newAccessToken}`,
             },
-          });
-        });
+          })
+        })
       }
 
-      isRefreshing = true;
+      isRefreshing = true
 
       try {
-        const newAccessToken = await executeRefresh();
-        processQueue(null, newAccessToken);
+        const newAccessToken = await executeRefresh()
+        processQueue(null, newAccessToken)
 
         return await apiRequest<T>(path, {
           ...options,
@@ -181,12 +181,12 @@ export async function apiRequest<T>(
             ...customHeaders,
             Authorization: `Bearer ${newAccessToken}`,
           },
-        });
+        })
       } catch (refreshError) {
-        processQueue(refreshError, null);
-        throw refreshError;
+        processQueue(refreshError, null)
+        throw refreshError
       } finally {
-        isRefreshing = false;
+        isRefreshing = false
       }
     }
 
@@ -195,31 +195,28 @@ export async function apiRequest<T>(
         message: `A API respondeu com status ${response.status}`,
         status: response.status,
         responseBody,
-      });
+      })
 
       if (!skipHealthNotification && shouldNotifyHealth(error)) {
-        reportApiUnavailable();
+        reportApiUnavailable()
       }
 
-      throw error;
+      throw error
     }
 
-    return responseBody as T;
+    return responseBody as T
   } catch (error) {
-    if (error instanceof ApiError) throw error;
+    if (error instanceof ApiError) throw error
 
     const apiError = new ApiError({
-      message:
-        error instanceof Error
-          ? error.message
-          : "Não foi possível realizar a requisição",
+      message: error instanceof Error ? error.message : 'Não foi possível realizar a requisição',
       cause: error,
-    });
+    })
 
-    if (!skipHealthNotification) reportApiUnavailable();
+    if (!skipHealthNotification) reportApiUnavailable()
 
-    throw apiError;
+    throw apiError
   } finally {
-    window.clearTimeout(timeoutId);
+    window.clearTimeout(timeoutId)
   }
 }

@@ -7,11 +7,11 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
-      "/api": {
-        target: "http://localhost:3002",
+      '/api': {
+        target: 'http://localhost:3002',
         changeOrigin: true,
         secure: false,
-        rewrite: (path: string) => path.replace(/^\/api/, ""),
+        rewrite: (path: string) => path.replace(/^\/api/, ''),
       },
     },
   },

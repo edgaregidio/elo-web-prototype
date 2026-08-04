@@ -1,26 +1,26 @@
-export type GiftType = 
-  | 'Almoço' 
-  | 'Jantar VIP' 
-  | 'Day Pass' 
-  | 'Espumante Cortesia' 
-  | 'R$ 25,00' 
-  | 'R$ 50,00' 
-  | 'R$ 75,00' 
+export type GiftType =
+  | 'Almoço'
+  | 'Jantar VIP'
+  | 'Day Pass'
+  | 'Espumante Cortesia'
+  | 'R$ 25,00'
+  | 'R$ 50,00'
+  | 'R$ 75,00'
   | 'R$ 100,00'
-  | 'R$ 200,00';
+  | 'R$ 200,00'
 
 export interface Voucher {
-  code: string;
-  customerName: string;
-  status: 'valid' | 'used' | 'expired';
-  location: string;
-  issuingRoom: string;
-  managerName: string;
-  issueDateTime: string;
-  expirationDate: string;
-  usedDateTime?: string;
-  benefit: GiftType;
-  usedBy?: string;
+  code: string
+  customerName: string
+  status: 'valid' | 'used' | 'expired'
+  location: string
+  issuingRoom: string
+  managerName: string
+  issueDateTime: string
+  expirationDate: string
+  usedDateTime?: string
+  benefit: GiftType
+  usedBy?: string
 }
 
 export const MOCK_VOUCHERS: Voucher[] = [
@@ -33,7 +33,7 @@ export const MOCK_VOUCHERS: Voucher[] = [
     managerName: 'Ricardo Santos',
     issueDateTime: '01/05/2026 14:30',
     expirationDate: '03/05/2026 14:30',
-    benefit: 'R$ 100,00'
+    benefit: 'R$ 100,00',
   },
   {
     code: '2',
@@ -46,7 +46,7 @@ export const MOCK_VOUCHERS: Voucher[] = [
     expirationDate: '30/04/2026 10:00',
     usedDateTime: '29/04/2026 12:45',
     benefit: 'Almoço',
-    usedBy: 'Ricardo Pereira'
+    usedBy: 'Ricardo Pereira',
   },
   {
     code: '3',
@@ -57,7 +57,7 @@ export const MOCK_VOUCHERS: Voucher[] = [
     managerName: 'Marcos Vinícius',
     issueDateTime: '10/01/2025 09:00',
     expirationDate: '12/01/2025 09:00',
-    benefit: 'R$ 50,00'
+    benefit: 'R$ 50,00',
   },
   {
     code: '4',
@@ -68,7 +68,7 @@ export const MOCK_VOUCHERS: Voucher[] = [
     managerName: 'Fernanda Lima',
     issueDateTime: '01/05/2026 16:00',
     expirationDate: '03/05/2026 16:00',
-    benefit: 'Jantar VIP'
+    benefit: 'Jantar VIP',
   },
   {
     code: '5',
@@ -79,6 +79,6 @@ export const MOCK_VOUCHERS: Voucher[] = [
     managerName: 'Ricardo Santos',
     issueDateTime: '01/05/2026 11:00',
     expirationDate: '03/05/2026 11:00',
-    benefit: 'Day Pass'
-  }
-];
+    benefit: 'Day Pass',
+  },
+]

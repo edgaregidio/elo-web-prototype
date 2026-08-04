@@ -1,67 +1,66 @@
-import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Building2, Mail, Plus, Search, Users as UsersIcon } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import { listEstablishments } from "../features/establishments/api/establishments-api";
-import { listUsers } from "../features/users/api/users-api";
-import { queryKeys } from "../lib/query/query-keys";
+import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Building2, Mail, Plus, Search } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { listEstablishments } from '../features/establishments/api/establishments-api'
+import { listUsers } from '../features/users/api/users-api'
+import { queryKeys } from '../lib/query/query-keys'
 
-type UserStatus = "Todos" | "Ativo" | "Inativo";
+type UserStatus = 'Todos' | 'Ativo' | 'Inativo'
 
 export function Users() {
-  const navigate = useNavigate();
-  const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState<UserStatus>("Ativo");
+  const navigate = useNavigate()
+  const [searchTerm, setSearchTerm] = useState('')
+  const [statusFilter, setStatusFilter] = useState<UserStatus>('Ativo')
 
   const usersQuery = useQuery({
     queryKey: queryKeys.users.list(),
     queryFn: listUsers,
-  });
+  })
 
   const establishmentsQuery = useQuery({
     queryKey: queryKeys.establishments.list(),
     queryFn: listEstablishments,
-  });
+  })
 
   const establishmentNameById = useMemo(() => {
-    if (!establishmentsQuery.data) return {};
+    if (!establishmentsQuery.data) return {}
     return Object.fromEntries(
-      establishmentsQuery.data.map((establishment) => [
-        establishment.id,
-        establishment.name,
-      ])
-    );
-  }, [establishmentsQuery.data]);
+      establishmentsQuery.data.map((establishment) => [establishment.id, establishment.name]),
+    )
+  }, [establishmentsQuery.data])
 
   const filteredUsers = useMemo(() => {
     const normalize = (text: string) =>
-      text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    const search = normalize(searchTerm);
+      text
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+    const search = normalize(searchTerm)
 
     return (usersQuery.data ?? [])
       .filter((user) => {
-        const matchesStatus =
-          statusFilter === "Todos" || user.active === (statusFilter === "Ativo");
+        const matchesStatus = statusFilter === 'Todos' || user.active === (statusFilter === 'Ativo')
 
         const partnerName = user.establishmentId
-          ? establishmentNameById[user.establishmentId] ?? ""
-          : "GAV Central";
+          ? (establishmentNameById[user.establishmentId] ?? '')
+          : 'GAV Central'
 
         const matchesSearch =
           !search ||
-          normalize(user.name ?? "").includes(search) ||
+          normalize(user.name ?? '').includes(search) ||
           normalize(user.login).includes(search) ||
-          normalize(user.email ?? "").includes(search) ||
-          normalize(partnerName).includes(search);
+          normalize(user.email ?? '').includes(search) ||
+          normalize(partnerName).includes(search)
 
-        return matchesStatus && matchesSearch;
+        return matchesStatus && matchesSearch
       })
       .sort(
         (a, b) =>
           Number(b.active) - Number(a.active) ||
-          (a.name ?? a.login).localeCompare(b.name ?? b.login, "pt-BR")
-      );
-  }, [usersQuery.data, searchTerm, statusFilter, establishmentNameById]);
+          (a.name ?? a.login).localeCompare(b.name ?? b.login, 'pt-BR'),
+      )
+  }, [usersQuery.data, searchTerm, statusFilter, establishmentNameById])
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1">
@@ -77,7 +76,7 @@ export function Users() {
 
         <button
           type="button"
-          onClick={() => navigate("/createuser")}
+          onClick={() => navigate('/createuser')}
           className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
         >
           <Plus size={18} /> Novo usuário
@@ -95,14 +94,14 @@ export function Users() {
           />
         </div>
         <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl">
-          {(["Todos", "Ativo", "Inativo"] as UserStatus[]).map((filter) => (
+          {(['Todos', 'Ativo', 'Inativo'] as UserStatus[]).map((filter) => (
             <button
               key={filter}
               onClick={() => setStatusFilter(filter)}
               className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
                 statusFilter === filter
-                  ? "bg-primary text-white"
-                  : "text-text-muted hover:bg-primary/10"
+                  ? 'bg-primary text-white'
+                  : 'text-text-muted hover:bg-primary/10'
               }`}
             >
               {filter}
@@ -119,9 +118,7 @@ export function Users() {
         )}
         {usersQuery.isError && (
           <div className="p-10 text-center">
-            <p className="text-sm font-bold text-red-500">
-              Não foi possível carregar os usuários.
-            </p>
+            <p className="text-sm font-bold text-red-500">Não foi possível carregar os usuários.</p>
             <button
               onClick={() => void usersQuery.refetch()}
               className="mt-3 text-sm font-black text-primary"
@@ -135,11 +132,11 @@ export function Users() {
             <table className="w-full min-w-[850px] text-left">
               <thead className="bg-page/60 border-b border-border">
                 <tr>
-                  {["Usuário", "E-mail", "Parceiro", "Status", "Ações"].map((label) => (
+                  {['Usuário', 'E-mail', 'Parceiro', 'Status', 'Ações'].map((label) => (
                     <th
                       key={label}
                       className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
-                        label === "Ações" ? "text-right" : ""
+                        label === 'Ações' ? 'text-right' : ''
                       }`}
                     >
                       {label}
@@ -155,8 +152,8 @@ export function Users() {
                     tabIndex={0}
                     onClick={() => navigate(`/users/${user.id}/edit`)}
                     onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") {
-                        navigate(`/users/${user.id}/edit`);
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        navigate(`/users/${user.id}/edit`)
                       }
                     }}
                     className="hover:bg-primary/5 cursor-pointer focus:outline-none focus:bg-primary/5 transition-colors"
@@ -175,7 +172,7 @@ export function Users() {
                     <td className="px-6 py-5 text-sm font-semibold text-text-muted">
                       <div className="flex items-center gap-2">
                         <Mail size={15} className="shrink-0 text-primary" />
-                        <span className="truncate">{user.email ?? "—"}</span>
+                        <span className="truncate">{user.email ?? '—'}</span>
                       </div>
                     </td>
 
@@ -184,8 +181,8 @@ export function Users() {
                         <Building2 size={16} className="shrink-0 text-primary" />
                         <span className="truncate">
                           {user.establishmentId
-                            ? establishmentNameById[user.establishmentId] ?? "Não informado"
-                            : "GAV Central"}
+                            ? (establishmentNameById[user.establishmentId] ?? 'Não informado')
+                            : 'GAV Central'}
                         </span>
                       </div>
                     </td>
@@ -194,11 +191,11 @@ export function Users() {
                       <span
                         className={`rounded-lg px-3 py-1.5 text-[10px] font-black uppercase ${
                           user.active
-                            ? "bg-green-500/10 text-green-500"
-                            : "bg-red-500/10 text-red-500"
+                            ? 'bg-green-500/10 text-green-500'
+                            : 'bg-red-500/10 text-red-500'
                         }`}
                       >
-                        {user.active ? "Ativo" : "Inativo"}
+                        {user.active ? 'Ativo' : 'Inativo'}
                       </span>
                     </td>
 
@@ -220,7 +217,5 @@ export function Users() {
         )}
       </div>
     </div>
-  );
+  )
 }
-
-

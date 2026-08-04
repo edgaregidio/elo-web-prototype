@@ -1,37 +1,30 @@
-import { apiRequest } from "../../../lib/api/api-client";
-import type {
-  Benefit,
-  CreateBenefitInput,
-  UpdateBenefitInput,
-} from "../types/benefit.types";
+import { apiRequest } from '../../../lib/api/api-client'
+import type { Benefit, CreateBenefitInput, UpdateBenefitInput } from '../types/benefit.types'
 
 export function listBenefits(): Promise<Benefit[]> {
-  return apiRequest<Benefit[]>("/benefits");
+  return apiRequest<Benefit[]>('/benefits')
 }
 
 export function getBenefit(id: string): Promise<Benefit> {
-  return apiRequest<Benefit>(`/benefits/${id}`);
+  return apiRequest<Benefit>(`/benefits/${id}`)
 }
 
 export function createBenefit(input: CreateBenefitInput): Promise<Benefit> {
-  return apiRequest<Benefit>("/benefits", {
-    method: "POST",
+  return apiRequest<Benefit>('/benefits', {
+    method: 'POST',
     body: input,
-  });
+  })
 }
 
-export function updateBenefit(
-  id: string,
-  input: UpdateBenefitInput
-): Promise<Benefit> {
+export function updateBenefit(id: string, input: UpdateBenefitInput): Promise<Benefit> {
   return apiRequest<Benefit>(`/benefits/${id}`, {
-    method: "PATCH",
+    method: 'PATCH',
     body: input,
-  });
+  })
 }
 
 export function removeBenefit(id: string): Promise<Benefit> {
   return apiRequest<Benefit>(`/benefits/${id}`, {
-    method: "DELETE",
-  });
+    method: 'DELETE',
+  })
 }

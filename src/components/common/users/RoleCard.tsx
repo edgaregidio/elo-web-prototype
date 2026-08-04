@@ -1,18 +1,13 @@
-import { Check } from "lucide-react";
+import { Check } from 'lucide-react'
 
 interface RoleCardProps {
-  title: string;
-  description: string;
-  selected: boolean;
-  onClick: () => void;
+  title: string
+  description: string
+  selected: boolean
+  onClick: () => void
 }
 
-export function RoleCard({
-  title,
-  description,
-  selected,
-  onClick,
-}: RoleCardProps) {
+export function RoleCard({ title, description, selected, onClick }: RoleCardProps) {
   return (
     <button
       type="button"
@@ -30,9 +25,7 @@ export function RoleCard({
 
         <div
           className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-all ${
-            selected
-              ? 'border-primary bg-primary text-white'
-              : 'border-border bg-page'
+            selected ? 'border-primary bg-primary text-white' : 'border-border bg-page'
           }`}
         >
           <Check
@@ -44,9 +37,7 @@ export function RoleCard({
         </div>
       </div>
 
-      <p className="mt-2 text-sm font-medium leading-relaxed text-text-muted">
-        {description}
-      </p>
+      <p className="mt-2 text-sm font-medium leading-relaxed text-text-muted">{description}</p>
     </button>
-  );
+  )
 }

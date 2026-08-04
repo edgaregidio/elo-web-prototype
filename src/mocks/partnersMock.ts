@@ -1,31 +1,31 @@
 ﻿// partnersMock.ts
 export interface GiftIssue {
-  giver: string;
-  date: string;
-  receiver: string;
-  expiration: string;
+  giver: string
+  date: string
+  receiver: string
+  expiration: string
 }
 
 export interface MonthlyGift {
-  month: string;
-  issued: number;
-  items: GiftIssue[];
+  month: string
+  issued: number
+  items: GiftIssue[]
 }
 
 export interface Partner {
-  id: number;
-  name: string;
-  description: string;
-  email: string;
-  phone: string;
-  city: string;
-  status: 'Ativo' | 'Inativo';
-  website: string;
-  giftsCount: number;
-  color: string;
-  managerName: string;
-  issuingRoom: string;
-  monthlyGifts: MonthlyGift[];
+  id: number
+  name: string
+  description: string
+  email: string
+  phone: string
+  city: string
+  status: 'Ativo' | 'Inativo'
+  website: string
+  giftsCount: number
+  color: string
+  managerName: string
+  issuingRoom: string
+  monthlyGifts: MonthlyGift[]
 }
 
 export const MOCK_PARTNERS: Partner[] = [
@@ -46,7 +46,9 @@ export const MOCK_PARTNERS: Partner[] = [
       {
         month: 'Janeiro',
         issued: 45,
-        items: [{ giver: 'João', date: '2026-01-10', receiver: 'Carlos Silva', expiration: '2026-02-10' }],
+        items: [
+          { giver: 'João', date: '2026-01-10', receiver: 'Carlos Silva', expiration: '2026-02-10' },
+        ],
       },
     ],
   },
@@ -485,4 +487,4 @@ export const MOCK_PARTNERS: Partner[] = [
     issuingRoom: 'Sala Palace',
     monthlyGifts: [],
   },
-];
+]

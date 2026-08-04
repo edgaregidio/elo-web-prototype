@@ -1,36 +1,36 @@
-import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
-import { LoginVoucher } from './pages/LoginVoucher';
-import { Dashboard } from './pages/Dashboard';
-import { DefaultLayout } from './components/@core/DefaultLayout';
-import { Partners } from './pages/Partners';
-import { PartnerDetails } from './pages/PartnerDetails';
-import { Vouchers } from './pages/Vouchers';
-import { Users } from './pages/Users';
-import { Beneficiaries } from './pages/Beneficiaries';
-import { Benefits } from './pages/Benefits';
-import { Validation } from './pages/Validation';
-import UserCreatePage from './pages/UserCreatePage';
-import { useAuth } from './features/auth/context/use-auth';
+import { Routes, Route, Navigate, Outlet } from 'react-router-dom'
+import { LoginVoucher } from './pages/LoginVoucher'
+import { Dashboard } from './pages/Dashboard'
+import { DefaultLayout } from './components/@core/DefaultLayout'
+import { Partners } from './pages/Partners'
+import { PartnerDetails } from './pages/PartnerDetails'
+import { Vouchers } from './pages/Vouchers'
+import { Users } from './pages/Users'
+import { Beneficiaries } from './pages/Beneficiaries'
+import { Benefits } from './pages/Benefits'
+import { Validation } from './pages/Validation'
+import UserCreatePage from './pages/UserCreatePage'
+import { useAuth } from './features/auth/context/use-auth'
 
 function ProtectedRoute() {
-  const { isAuthenticated, isInitializing } = useAuth();
+  const { isAuthenticated, isInitializing } = useAuth()
 
-  if (isInitializing) return null;
-  
+  if (isInitializing) return null
+
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" replace />
   }
 
-  return <Outlet />;
+  return <Outlet />
 }
 
 function LoginRoute() {
-  const { isAuthenticated, isInitializing } = useAuth();
+  const { isAuthenticated, isInitializing } = useAuth()
 
-  if (isInitializing) return null;
-  if (isAuthenticated) return <Navigate to="/dashboard" replace />;
+  if (isInitializing) return null
+  if (isAuthenticated) return <Navigate to="/dashboard" replace />
 
-  return <LoginVoucher />;
+  return <LoginVoucher />
 }
 
 export function MainRoutes() {
@@ -38,7 +38,7 @@ export function MainRoutes() {
     <Routes>
       {/* Rota pÃƒÂºblica */}
       <Route path="/login" element={<LoginRoute />} />
-      
+
       {/* Rotas protegidas */}
       <Route element={<ProtectedRoute />}>
         <Route path="/" element={<DefaultLayout />}>
@@ -52,18 +52,12 @@ export function MainRoutes() {
           <Route path="users/:userId/edit" element={<UserCreatePage />} />
           <Route path="beneficiaries" element={<Beneficiaries />} />
           <Route path="benefits" element={<Benefits />} />
-          <Route
-            path="create"
-            element={<UserCreatePage />}
-          />
-          <Route
-            path="createuser"
-            element={<UserCreatePage />}
-          />
+          <Route path="create" element={<UserCreatePage />} />
+          <Route path="createuser" element={<UserCreatePage />} />
         </Route>
       </Route>
 
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
-  );
+  )
 }

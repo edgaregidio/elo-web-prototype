@@ -132,12 +132,10 @@ export function Users() {
             <table className="w-full min-w-[850px] text-left">
               <thead className="bg-page/60 border-b border-border">
                 <tr>
-                  {['Usuário', 'E-mail', 'Parceiro', 'Status', 'Ações'].map((label) => (
+                  {['Usuário', 'E-mail', 'Parceiro', 'Status'].map((label) => (
                     <th
                       key={label}
-                      className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
-                        label === 'Ações' ? 'text-right' : ''
-                      }`}
+                      className="px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted"
                     >
                       {label}
                     </th>
@@ -196,12 +194,6 @@ export function Users() {
                         }`}
                       >
                         {user.active ? 'Ativo' : 'Inativo'}
-                      </span>
-                    </td>
-
-                    <td className="px-6 py-5 text-right">
-                      <span className="text-xs font-black text-primary hover:underline">
-                        Editar
                       </span>
                     </td>
                   </tr>

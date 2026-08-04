@@ -19,6 +19,8 @@ export interface StatementListItem {
   consumedCount: number
   exceptionsApprovedCount: number
   totalDueCents: number
+  attachment?: StatementAttachment | null
+  rejectionReason?: string | null
   closedAt?: string | null
   statusChangedAt: string
 }

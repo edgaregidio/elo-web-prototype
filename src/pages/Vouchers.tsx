@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Building2, Calendar, DollarSign, Gift, Search, Ticket, User, X } from 'lucide-react'
+import { Building2, Calendar, Check, Copy, DollarSign, Gift, Search, Ticket, User, X } from 'lucide-react'
+import { notify } from '../components/@core/CustomToast'
 import { listEstablishments } from '../features/establishments/api/establishments-api'
 import { listVouchers } from '../features/vouchers/api/vouchers-api'
 import type { VoucherStatus } from '../features/vouchers/types/voucher.types'
@@ -11,6 +12,7 @@ type FilterStatus = 'ALL' | 'AVAILABLE' | 'CONSUMED' | 'EXPIRED' | 'BLOCKED'
 export function Vouchers() {
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedStatus, setSelectedStatus] = useState<FilterStatus>('ALL')
+  const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null)
 
   const vouchersQuery = useQuery({
     queryKey: queryKeys.vouchers.list(),
@@ -102,6 +104,17 @@ export function Vouchers() {
       minute: '2-digit',
     })
     return `${dateStr} - ${timeStr}`
+  }
+
+  const handleCopyCode = async (id: string, code: string) => {
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopiedCodeId(id)
+      notify.success('Código copiado!', `O voucher ${code} foi copiado para a área de transferência.`)
+      setTimeout(() => setCopiedCodeId(null), 2000)
+    } catch {
+      notify.error('Erro ao copiar', 'Não foi possível copiar o código do voucher.')
+    }
   }
 
   const getStatusBadge = (status: VoucherStatus) => {
@@ -256,9 +269,18 @@ export function Vouchers() {
                     <tr key={voucher.id} className="hover:bg-primary/5 transition-colors">
                       <td className="px-6 py-5">
                         <div className="flex items-center gap-3">
-                          <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                            <Ticket size={18} />
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyCode(voucher.id, voucher.code)}
+                            title="Copiar código do voucher"
+                            className={`size-9 rounded-xl flex items-center justify-center shrink-0 transition-all cursor-pointer ${
+                              copiedCodeId === voucher.id
+                                ? 'bg-green-500/20 text-green-600 scale-105'
+                                : 'bg-primary/10 text-primary hover:bg-primary/20 hover:scale-105 active:scale-95'
+                            }`}
+                          >
+                            {copiedCodeId === voucher.id ? <Check size={18} /> : <Copy size={18} />}
+                          </button>
                           <span className="font-mono font-black text-sm text-text-base tracking-wider uppercase">
                             {voucher.code}
                           </span>

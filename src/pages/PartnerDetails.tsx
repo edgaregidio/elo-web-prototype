@@ -118,8 +118,12 @@ export function PartnerDetails() {
       setInvoiceToConfirm(null)
       notify.success('Fatura marcada como paga')
     },
-    onError: () => {
-      notify.error('Erro ao atualizar status da fatura')
+    onError: (err) => {
+      if (err instanceof ApiError) {
+        notify.error('Transição inválida', err.message)
+      } else {
+        notify.error('Erro ao atualizar status da fatura')
+      }
     },
   })
 
@@ -552,6 +556,7 @@ export function PartnerDetails() {
                   monthlyStatements.map((statement) => {
                     const isPaid =
                       statement.status === 'PAID' || paidInvoices.includes(statement.invoiceCode)
+                    const canPay = statement.status === 'APPROVED'
 
                     return (
                       <tr
@@ -584,9 +589,16 @@ export function PartnerDetails() {
                         </td>
                         <td className="px-3 lg:px-6 py-5 text-right">
                           <button
-                            disabled={isPaid}
+                            disabled={isPaid || !canPay}
                             onClick={() => setInvoiceToConfirm(statement)}
-                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-3 lg:px-4 py-2 text-[10px] font-black uppercase tracking-widest text-white hover:bg-primary-hover transition-all cursor-pointer disabled:bg-green-500 disabled:cursor-not-allowed"
+                            title={
+                              isPaid
+                                ? 'Fatura paga'
+                                : !canPay
+                                  ? `Ação disponível apenas quando aprovada (Status atual: ${statement.status})`
+                                  : 'Marcar como paga'
+                            }
+                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-3 lg:px-4 py-2 text-[10px] font-black uppercase tracking-widest text-white hover:bg-primary-hover transition-all cursor-pointer disabled:bg-slate-400 disabled:cursor-not-allowed"
                           >
                             <Check size={14} />
                             {isPaid ? 'Pago' : 'Fatura paga'}

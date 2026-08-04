@@ -125,12 +125,12 @@ export function Validation() {
       </header>
 
       {isZoomed && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-[60]" onClick={handleReset} />
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-40" onClick={handleReset} />
       )}
 
       <div className="relative max-w-2xl mx-auto w-full md:px-0">
         <div
-          className={`relative bg-slate-800 border-b-[12px] border-slate-900 rounded-t-[40px] p-6 md:p-12 flex flex-col items-center text-center w-full shadow-2xl z-[50] transition-all duration-500 ${isZoomed ? 'opacity-20 scale-90' : 'opacity-100'}`}
+          className={`relative bg-slate-800 border-b-[12px] border-slate-900 rounded-t-[40px] p-6 md:p-12 flex flex-col items-center text-center w-full shadow-2xl z-10 transition-all duration-500 ${isZoomed ? 'opacity-20 scale-90' : 'opacity-100'}`}
         >
           <div className="w-full bg-slate-950 rounded-lg mb-8 border-2 border-slate-700 font-mono text-primary flex items-center justify-center min-h-[110px] shadow-[inset_0_2px_15px_rgba(0,0,0,1)] relative overflow-hidden group">
             <div className="absolute w-full h-[2px] bg-primary/20 top-0 left-0 animate-scanner z-20 shadow-[0_0_15px_var(--primary)]" />
@@ -195,15 +195,15 @@ export function Validation() {
             </button>
           </form>
 
-          <div className="absolute -bottom-2 w-[92%] h-4 bg-slate-950 rounded-b-xl shadow-[inset_0_4px_10px_rgba(0,0,0,0.8)] border-t-2 border-slate-700 z-[55]" />
+          <div className="absolute -bottom-2 w-[92%] h-4 bg-slate-950 rounded-b-xl shadow-[inset_0_4px_10px_rgba(0,0,0,0.8)] border-t-2 border-slate-700 z-15" />
         </div>
 
         <div
           className={`
           ${
             isZoomed
-              ? 'fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 scale-100 sm:scale-125 z-[70] p-2'
-              : `absolute left-1/2 -translate-x-1/2 top-[calc(100%-8px)] z-[40] p-0`
+              ? 'fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 scale-100 sm:scale-125 z-40 p-2'
+              : `absolute left-1/2 -translate-x-1/2 top-[calc(100%-8px)] z-0 p-0`
           }
           ${isAndroid && !isZoomed ? 'w-[300px]' : 'w-[340px]'}
           transition-all duration-1000 ease-in-out bg-transparent

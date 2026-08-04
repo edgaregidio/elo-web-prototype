@@ -317,7 +317,7 @@ export default function UserCreatePage() {
               />
             </div>
 
-            <div>
+            {/* <div>
               <label className="mb-2 block text-sm font-bold text-text-base">WhatsApp</label>
 
               <input
@@ -332,7 +332,7 @@ export default function UserCreatePage() {
                 className={inputClassName('phone')}
                 placeholder="(00) 00000-0000"
               />
-            </div>
+            </div> */}
           </div>
         </div>
 

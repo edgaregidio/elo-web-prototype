@@ -40,7 +40,7 @@ export function Navbar({ toggleMobile, theme, toggleTheme }: NavbarProps) {
           <input
             type="text"
             placeholder="Buscar parceiros ou vouchers..."
-            className="bg-transparent outline-none w-full text-sm"
+            className="bg-transparent outline-none w-full text-sm text-text-base placeholder:text-text-muted/50"
           />
         </div>
       </div>

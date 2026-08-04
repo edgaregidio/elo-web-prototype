@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, MapPin, Plus, Search, X } from 'lucide-react'
+import { AlertCircle, CheckCircle, MapPin, Plus, Power, Search, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import {
@@ -171,7 +171,9 @@ export function Partners() {
                     (label) => (
                       <th
                         key={label}
-                        className="px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted"
+                        className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
+                          label === 'Ações' ? 'text-right' : ''
+                        }`}
                       >
                         {label}
                       </th>
@@ -216,16 +218,21 @@ export function Partners() {
                         {partner.active ? 'Ativo' : 'Inativo'}
                       </span>
                     </td>
-                    <td className="px-6 py-5">
+                    <td className="px-6 py-5 text-right">
                       <button
                         type="button"
                         onClick={(event) => {
                           event.stopPropagation()
                           setStatusTarget(partner)
                         }}
-                        className={`text-xs font-black ${partner.active ? 'text-red-500' : 'text-green-500'}`}
+                        title={partner.active ? 'Desativar Parceiro' : 'Ativar Parceiro'}
+                        className={`rounded-xl border border-border p-2 transition-colors cursor-pointer ${
+                          partner.active
+                            ? 'text-text-muted hover:border-red-500 hover:text-red-500'
+                            : 'text-text-muted hover:border-green-500 hover:text-green-500'
+                        }`}
                       >
-                        {partner.active ? 'Desativar' : 'Ativar'}
+                        {partner.active ? <Power size={18} /> : <CheckCircle size={18} />}
                       </button>
                     </td>
                   </tr>

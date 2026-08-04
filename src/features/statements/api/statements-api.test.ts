@@ -28,7 +28,7 @@ describe('statementsApi', () => {
     void attachStatementDocument('stmt-123', { key: 'uploads/nf.pdf' })
 
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/statements/stmt-123', {
-      method: 'PATCH',
+      method: 'POST',
       body: { action: 'MARK_PAID' },
     })
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/statements/stmt-123/attachment', {

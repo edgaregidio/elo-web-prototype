@@ -28,7 +28,7 @@ export function transitionStatement(
   input: TransitionStatementInput,
 ): Promise<StatementDetail> {
   return apiRequest<StatementDetail>(`/statements/${id}`, {
-    method: 'PATCH',
+    method: 'POST',
     body: input,
   })
 }

@@ -91,13 +91,17 @@ export function Vouchers() {
 
   const formatDateTime = (isoString?: string | null) => {
     if (!isoString) return '—'
-    return new Date(isoString).toLocaleString('pt-BR', {
+    const date = new Date(isoString)
+    const dateStr = date.toLocaleDateString('pt-BR', {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
+    })
+    const timeStr = date.toLocaleTimeString('pt-BR', {
       hour: '2-digit',
       minute: '2-digit',
     })
+    return `${dateStr} - ${timeStr}`
   }
 
   const getStatusBadge = (status: VoucherStatus) => {
@@ -263,58 +267,48 @@ export function Vouchers() {
 
                       <td className="px-6 py-5 text-sm">
                         <div className="flex flex-col gap-0.5">
-                          <div className="flex items-center gap-1.5 font-bold text-text-base">
-                            <Gift size={15} className="shrink-0 text-text-muted" />
-                            <span className="truncate max-w-[200px]">
-                              {voucher.benefitName ?? voucher.benefitId}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1 text-xs font-semibold text-green-600">
-                            <DollarSign size={13} className="shrink-0" />
-                            <span>{formatCurrency(voucher.valueSnapshotCents)}</span>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="px-6 py-5 text-sm font-semibold text-text-muted">
-                        <div className="flex items-center gap-2">
-                          <User size={15} className="shrink-0 text-text-muted" />
-                          <span className="truncate max-w-[180px]">
-                            {voucher.beneficiaryName ?? voucher.beneficiaryId}
+                          <span className="font-bold text-text-base truncate max-w-[200px]">
+                            {voucher.benefitName ?? voucher.benefitId}
+                          </span>
+                          <span className="text-xs font-semibold text-green-600">
+                            {formatCurrency(voucher.valueSnapshotCents)}
                           </span>
                         </div>
                       </td>
 
                       <td className="px-6 py-5 text-sm font-semibold text-text-muted">
-                        <div className="flex items-center gap-2">
-                          <Building2 size={15} className="shrink-0 text-text-muted" />
-                          <span className="truncate max-w-[180px]">{estName}</span>
-                        </div>
+                        <span className="truncate max-w-[180px]">
+                          {voucher.beneficiaryName ?? voucher.beneficiaryId}
+                        </span>
+                      </td>
+
+                      <td className="px-6 py-5 text-sm font-semibold text-text-muted">
+                        <span className="truncate max-w-[180px]">{estName}</span>
                       </td>
 
                       <td className="px-6 py-5 text-xs font-semibold text-text-muted">
                         {voucher.status === 'CONSUMED' || voucher.status === 'VALIDATED' ? (
                           <div className="flex flex-col gap-1">
+                            <div className="flex items-center gap-1.5 text-text-muted/80">
+                              <Calendar size={13} className="shrink-0 text-text-muted" />
+                              <span>Emitido: {formatDateTime(voucher.issuedAt)}</span>
+                            </div>
                             <div className="flex items-center gap-1.5 text-amber-600 font-bold">
                               <Calendar size={13} className="shrink-0" />
                               <span>
                                 Consumido: {formatDateTime(voucher.consumedAt || voucher.validatedAt)}
                               </span>
                             </div>
-                            <div className="flex items-center gap-1.5 text-text-muted/80">
-                              <Calendar size={13} className="shrink-0 text-text-muted" />
-                              <span>Emitido: {formatDateTime(voucher.issuedAt)}</span>
-                            </div>
                           </div>
                         ) : voucher.status === 'EXPIRED' ? (
                           <div className="flex flex-col gap-1">
-                            <div className="flex items-center gap-1.5 text-red-600 font-bold">
-                              <Calendar size={13} className="shrink-0" />
-                              <span>Expirado: {formatDate(voucher.expiresAt)}</span>
-                            </div>
                             <div className="flex items-center gap-1.5 text-text-muted/80">
                               <Calendar size={13} className="shrink-0 text-text-muted" />
                               <span>Emitido: {formatDateTime(voucher.issuedAt)}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 text-red-600 font-bold">
+                              <Calendar size={13} className="shrink-0" />
+                              <span>Expirado: {formatDate(voucher.expiresAt)}</span>
                             </div>
                           </div>
                         ) : (

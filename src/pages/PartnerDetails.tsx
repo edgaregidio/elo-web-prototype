@@ -551,7 +551,7 @@ export function PartnerDetails() {
           </div> */}
         </div>
 
-        <div className="xl:col-span-2 overflow-hidden rounded-[28px] md:rounded-[32px] border border-border bg-card/40 backdrop-blur-xl shadow-sm">
+        <div className="xl:col-span-2 rounded-[28px] md:rounded-[32px] border border-border bg-card/40 backdrop-blur-xl shadow-sm">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-5 md:p-6 border-b border-border">
             <div>
               <h2 className="text-lg font-black tracking-tighter text-text-base">Extrato mensal</h2>
@@ -646,9 +646,11 @@ export function PartnerDetails() {
                             type="button"
                             disabled={transitionMutation.isPending}
                             onClick={() => transitionMutation.mutate({ id: statement.id, action: 'APPROVE' })}
-                            className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-green-600 text-white px-3 py-3 text-xs font-black uppercase tracking-widest hover:bg-green-700 transition-all cursor-pointer shadow-sm"
+                            title="Aprovar Fatura"
+                            className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl border border-border p-3 text-text-muted hover:border-green-500 hover:text-green-500 transition-colors cursor-pointer"
                           >
-                            <Check size={15} /> Aprovar
+                            <CheckCircle2 size={18} />
+                            <span className="text-xs font-black uppercase">Aprovar</span>
                           </button>
                           <button
                             type="button"
@@ -657,9 +659,11 @@ export function PartnerDetails() {
                               setStatementToReject(statement)
                               setRejectionReasonInput('')
                             }}
-                            className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-red-600 text-white px-3 py-3 text-xs font-black uppercase tracking-widest hover:bg-red-700 transition-all cursor-pointer shadow-sm"
+                            title="Rejeitar Fatura"
+                            className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl border border-border p-3 text-text-muted hover:border-red-500 hover:text-red-500 transition-colors cursor-pointer"
                           >
-                            <Ban size={15} /> Rejeitar
+                            <Ban size={18} />
+                            <span className="text-xs font-black uppercase">Rejeitar</span>
                           </button>
                         </>
                       )}
@@ -690,7 +694,13 @@ export function PartnerDetails() {
                       </button>
 
                       {isPopoverOpen && (
-                        <div className="absolute right-0 top-14 z-50 w-52 rounded-2xl border border-border bg-card p-2 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+                        <div
+                          className={`absolute right-0 z-50 w-52 rounded-2xl border border-border bg-card p-2 shadow-2xl animate-in fade-in zoom-in-95 duration-150 ${
+                            monthlyStatements.indexOf(statement) === monthlyStatements.length - 1
+                              ? 'bottom-14'
+                              : 'top-14'
+                          }`}
+                        >
                           {statement.attachment?.present && statement.attachment.url && (
                             <a
                               href={statement.attachment.url}
@@ -721,7 +731,8 @@ export function PartnerDetails() {
                               }}
                               className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold text-amber-600 hover:bg-amber-500/10 transition-colors w-full text-left cursor-pointer"
                             >
-                              <FileUp size={15} /> Substituir NF
+                              <FileUp size={15} />{' '}
+                              {statement.status === 'REJECTED' ? 'Reenviar NF' : 'Anexar NF'}
                             </button>
                           )}
                         </div>
@@ -833,10 +844,10 @@ export function PartnerDetails() {
                                   type="button"
                                   disabled={transitionMutation.isPending}
                                   onClick={() => transitionMutation.mutate({ id: statement.id, action: 'APPROVE' })}
-                                  title="Aprovar fatura"
-                                  className="inline-flex items-center gap-1.5 rounded-xl bg-green-600 text-white px-3 py-2 text-[10px] font-black uppercase hover:bg-green-700 transition-all cursor-pointer shadow-sm"
+                                  title="Aprovar Fatura"
+                                  className="rounded-xl border border-border p-2 text-text-muted hover:border-green-500 hover:text-green-500 transition-colors cursor-pointer"
                                 >
-                                  <Check size={14} /> Aprovar
+                                  <CheckCircle2 size={18} />
                                 </button>
                                 <button
                                   type="button"
@@ -845,10 +856,10 @@ export function PartnerDetails() {
                                     setStatementToReject(statement)
                                     setRejectionReasonInput('')
                                   }}
-                                  title="Rejeitar fatura"
-                                  className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 text-white px-3 py-2 text-[10px] font-black uppercase hover:bg-red-700 transition-all cursor-pointer shadow-sm"
+                                  title="Rejeitar Fatura"
+                                  className="rounded-xl border border-border p-2 text-text-muted hover:border-red-500 hover:text-red-500 transition-colors cursor-pointer"
                                 >
-                                  <Ban size={14} /> Rejeitar
+                                  <Ban size={18} />
                                 </button>
                               </>
                             )}
@@ -881,7 +892,13 @@ export function PartnerDetails() {
                             </button>
 
                             {isPopoverOpen && (
-                              <div className="absolute right-6 top-14 z-50 w-52 rounded-2xl border border-border bg-card p-2 shadow-2xl text-left animate-in fade-in zoom-in-95 duration-150">
+                              <div
+                                className={`absolute right-6 z-50 w-52 rounded-2xl border border-border bg-card p-2 shadow-2xl text-left animate-in fade-in zoom-in-95 duration-150 ${
+                                  monthlyStatements.indexOf(statement) === monthlyStatements.length - 1
+                                    ? 'bottom-12'
+                                    : 'top-14'
+                                }`}
+                              >
                                 {statement.attachment?.present && statement.attachment.url && (
                                   <a
                                     href={statement.attachment.url}
@@ -912,7 +929,8 @@ export function PartnerDetails() {
                                     }}
                                     className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold text-amber-600 hover:bg-amber-500/10 transition-colors w-full text-left cursor-pointer"
                                   >
-                                    <FileUp size={15} /> Substituir NF
+                                    <FileUp size={15} />{' '}
+                                    {statement.status === 'REJECTED' ? 'Reenviar NF' : 'Anexar NF'}
                                   </button>
                                 )}
                               </div>

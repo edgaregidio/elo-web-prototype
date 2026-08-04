@@ -100,7 +100,7 @@ export function Validation() {
         return { label: 'Disponível', color: 'text-green-600' }
       case 'VALIDATED':
       case 'CONSUMED':
-        return { label: 'Já Usado', color: 'text-amber-600' }
+        return { label: 'Consumido', color: 'text-amber-600' }
       case 'EXPIRED':
         return { label: 'Expirado', color: 'text-red-600' }
       case 'CANCELLED':

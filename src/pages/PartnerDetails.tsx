@@ -132,7 +132,6 @@ export function PartnerDetails() {
   const [activeStatementDetail, setActiveStatementDetail] = useState<MonthlyStatement | null>(null)
   const [popoverOpenId, setPopoverOpenId] = useState<string | null>(null)
   const [rejectionReasonInput, setRejectionReasonInput] = useState('')
-  const [attachmentKeyInput, setAttachmentKeyInput] = useState('')
 
   const transitionMutation = useMutation({
     mutationFn: ({ id, action, reason }: { id: string; action: StatementTransitionAction; reason?: string }) =>
@@ -611,7 +610,6 @@ export function PartnerDetails() {
                           type="button"
                           onClick={() => {
                             setStatementToAttach(statement)
-                            setAttachmentKeyInput(statement.attachment?.key ?? '')
                           }}
                           className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-amber-500 text-white px-4 py-3 text-xs font-black uppercase tracking-widest hover:bg-amber-600 transition-all cursor-pointer shadow-sm"
                         >
@@ -833,7 +831,6 @@ export function PartnerDetails() {
                                 type="button"
                                 onClick={() => {
                                   setStatementToAttach(statement)
-                                  setAttachmentKeyInput(statement.attachment?.key ?? '')
                                 }}
                                 title={statement.status === 'REJECTED' ? 'Reenviar Nota Fiscal com correções' : 'Anexar Nota Fiscal'}
                                 className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/10 text-amber-600 border border-amber-500/20 px-3.5 py-2 text-[10px] font-black uppercase hover:bg-amber-500/20 transition-all cursor-pointer"

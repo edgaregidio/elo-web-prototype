@@ -89,6 +89,17 @@ export function Vouchers() {
     })
   }
 
+  const formatDateTime = (isoString?: string | null) => {
+    if (!isoString) return '—'
+    return new Date(isoString).toLocaleString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+  }
+
   const getStatusBadge = (status: VoucherStatus) => {
     switch (status) {
       case 'AVAILABLE':
@@ -287,12 +298,12 @@ export function Vouchers() {
                             <div className="flex items-center gap-1.5 text-amber-600 font-bold">
                               <Calendar size={13} className="shrink-0" />
                               <span>
-                                Consumido: {formatDate(voucher.consumedAt || voucher.validatedAt)}
+                                Consumido: {formatDateTime(voucher.consumedAt || voucher.validatedAt)}
                               </span>
                             </div>
                             <div className="flex items-center gap-1.5 text-text-muted/80">
-                              <Calendar size={13} className="shrink-0 text-primary" />
-                              <span>Emitido: {formatDate(voucher.issuedAt)}</span>
+                              <Calendar size={13} className="shrink-0 text-text-muted" />
+                              <span>Emitido: {formatDateTime(voucher.issuedAt)}</span>
                             </div>
                           </div>
                         ) : voucher.status === 'EXPIRED' ? (
@@ -302,15 +313,15 @@ export function Vouchers() {
                               <span>Expirado: {formatDate(voucher.expiresAt)}</span>
                             </div>
                             <div className="flex items-center gap-1.5 text-text-muted/80">
-                              <Calendar size={13} className="shrink-0 text-primary" />
-                              <span>Emitido: {formatDate(voucher.issuedAt)}</span>
+                              <Calendar size={13} className="shrink-0 text-text-muted" />
+                              <span>Emitido: {formatDateTime(voucher.issuedAt)}</span>
                             </div>
                           </div>
                         ) : (
                           <div className="flex flex-col gap-1">
                             <div className="flex items-center gap-1.5">
-                              <Calendar size={13} className="shrink-0 text-primary" />
-                              <span>Emitido: {formatDate(voucher.issuedAt)}</span>
+                              <Calendar size={13} className="shrink-0 text-text-muted" />
+                              <span>Emitido: {formatDateTime(voucher.issuedAt)}</span>
                             </div>
                             <div className="flex items-center gap-1.5 text-text-muted/80">
                               <Calendar size={13} className="shrink-0 text-amber-500" />

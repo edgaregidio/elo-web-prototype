@@ -1087,7 +1087,7 @@ export function PartnerDetails() {
             <p className="text-sm text-text-muted font-medium mt-2 leading-relaxed">
               Confirma a aprovação da fatura referente ao extrato de{' '}
               <strong className="text-text-base">{statementToApprove.month}</strong> ({statementToApprove.invoiceCode})?
-              O status da fatura será alterado para <strong className="text-green-600 font-bold">APPROVED</strong>.
+              O status da fatura será alterado para <strong className="text-emerald-600 font-bold">Aprovado</strong>.
             </p>
 
             <div className="rounded-2xl bg-page/50 border border-border/50 p-4 mt-4">
@@ -1521,15 +1521,18 @@ function MiniMetric({ label, value }: { label: string; value: string }) {
 }
 
 function InvoiceStatus({ isPaid, status }: { isPaid: boolean; status?: StatementStatus }) {
-  let label = isPaid ? 'Repassado' : 'Fatura fechada'
+  let label = isPaid ? 'Pago' : 'Fatura fechada'
   let colorClass = isPaid ? 'bg-green-500/10 text-green-500' : 'bg-orange-500/10 text-orange-500'
 
   if (status) {
     switch (status) {
       case 'PAID':
-      case 'APPROVED':
-        label = 'Repassado'
+        label = 'Pago'
         colorClass = 'bg-green-500/10 text-green-500'
+        break
+      case 'APPROVED':
+        label = 'Aprovado'
+        colorClass = 'bg-emerald-500/10 text-emerald-600'
         break
       case 'SUBMITTED':
       case 'IN_REVIEW':

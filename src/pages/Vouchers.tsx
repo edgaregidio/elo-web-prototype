@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Building2, Calendar, DollarSign, Gift, Search, User, X } from 'lucide-react'
+import { Building2, Calendar, DollarSign, Gift, Search, Ticket, User, X } from 'lucide-react'
 import { listEstablishments } from '../features/establishments/api/establishments-api'
 import { listVouchers } from '../features/vouchers/api/vouchers-api'
 import type { VoucherStatus } from '../features/vouchers/types/voucher.types'
@@ -240,9 +240,14 @@ export function Vouchers() {
                   return (
                     <tr key={voucher.id} className="hover:bg-primary/5 transition-colors">
                       <td className="px-6 py-5">
-                        <span className="font-mono font-black text-sm text-text-base tracking-wider uppercase">
-                          {voucher.code}
-                        </span>
+                        <div className="flex items-center gap-3">
+                          <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                            <Ticket size={18} />
+                          </div>
+                          <span className="font-mono font-black text-sm text-text-base tracking-wider uppercase">
+                            {voucher.code}
+                          </span>
+                        </div>
                       </td>
 
                       <td className="px-6 py-5 text-sm">

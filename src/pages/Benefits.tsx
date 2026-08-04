@@ -6,6 +6,7 @@ import {
   Calendar,
   DollarSign,
   Edit,
+  Gift,
   Plus,
   Search,
   Trash2,
@@ -305,8 +306,13 @@ export function Benefits() {
                     className="hover:bg-primary/5 cursor-pointer focus:outline-none focus:bg-primary/5 transition-colors"
                   >
                     <td className="px-6 py-5">
-                      <div className="min-w-0">
-                        <p className="font-black text-text-base truncate">{benefit.name}</p>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                          <Gift size={18} />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-black text-text-base truncate">{benefit.name}</p>
+                        </div>
                       </div>
                     </td>
 

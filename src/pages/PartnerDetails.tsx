@@ -19,6 +19,8 @@ import {
   MoreVertical,
   Pencil,
   Play,
+  QrCode,
+  Tag,
   X,
 } from 'lucide-react'
 import { MOCK_PARTNERS } from '../mocks/partnersMock'
@@ -487,7 +489,7 @@ export function PartnerDetails() {
                     value={establishment.document}
                   />
                   <InfoRow
-                    icon={<Building2 size={16} />}
+                    icon={<Tag size={16} />}
                     label="Segmento"
                     value={establishment.segment}
                   />
@@ -497,7 +499,7 @@ export function PartnerDetails() {
                     value={`${partner.city}, Brasil`}
                   />
                   <InfoRow
-                    icon={<Building2 size={16} />}
+                    icon={<QrCode size={16} />}
                     label="Chave Pix"
                     value={establishment.pixKey ?? 'Não informada'}
                   />
@@ -806,16 +808,23 @@ export function PartnerDetails() {
                         className="hover:bg-primary/5 transition-colors"
                       >
                         <td className="px-3 lg:px-6 py-5">
-                          <p className="font-black text-text-base">{statement.month}</p>
-                          <p className="text-[10px] font-black uppercase tracking-widest text-text-muted mt-0.5">
-                            {statement.invoiceCode}
-                          </p>
-                          {statement.rejectionReason && (
-                            <p className="mt-1.5 text-[11px] text-red-500 font-semibold flex items-center gap-1">
-                              <Ban size={12} className="shrink-0" />
-                              <span>Motivo: {statement.rejectionReason}</span>
-                            </p>
-                          )}
+                          <div className="flex items-center gap-3">
+                            <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                              <FileText size={18} />
+                            </div>
+                            <div>
+                              <p className="font-black text-text-base">{statement.month}</p>
+                              <p className="text-[10px] font-black uppercase tracking-widest text-text-muted mt-0.5">
+                                {statement.invoiceCode}
+                              </p>
+                              {statement.rejectionReason && (
+                                <p className="mt-1.5 text-[11px] text-red-500 font-semibold flex items-center gap-1">
+                                  <Ban size={12} className="shrink-0" />
+                                  <span>Motivo: {statement.rejectionReason}</span>
+                                </p>
+                              )}
+                            </div>
+                          </div>
                         </td>
                         <td className="px-3 lg:px-6 py-5 text-center font-black text-text-base">
                           {statement.consumedGifts}

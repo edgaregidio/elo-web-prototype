@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard,
   Users,
-  Building2,
+  Store,
   Ticket,
   UserCheck,
   Gift,
@@ -37,7 +37,7 @@ export function SidebarLeft({
   const menuItems = [
     { icon: <LayoutDashboard size={20} />, label: 'Dashboard', path: '/dashboard' },
     { icon: <Users size={20} />, label: 'Usuários', path: '/users' },
-    { icon: <Building2 size={20} />, label: 'Parceiros', path: '/partners' },
+    { icon: <Store size={20} />, label: 'Parceiros', path: '/partners' },
     { icon: <Gift size={20} />, label: 'Benefícios', path: '/benefits' },
     { icon: <UserCheck size={20} />, label: 'Beneficiários', path: '/beneficiaries' },
     { icon: <Ticket size={20} />, label: 'Vouchers', path: '/vouchers' },

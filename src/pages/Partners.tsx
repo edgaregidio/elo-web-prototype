@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, CheckCircle, MapPin, Plus, Power, Search, X } from 'lucide-react'
+import { AlertCircle, CheckCircle, MapPin, Plus, Power, Search, Store, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import {
@@ -196,12 +196,17 @@ export function Partners() {
                     className="hover:bg-primary/5 cursor-pointer focus:outline-none focus:bg-primary/5"
                   >
                     <td className="px-6 py-5">
-                      <div>
-                        <p className="font-black text-text-base">{partner.name}</p>
-                        <p className="flex items-center gap-1 mt-1 text-xs text-text-muted">
-                          <MapPin size={12} />
-                          {partner.city}
-                        </p>
+                      <div className="flex items-center gap-3">
+                        <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                          <Store size={18} />
+                        </div>
+                        <div>
+                          <p className="font-black text-text-base">{partner.name}</p>
+                          <p className="flex items-center gap-1 mt-1 text-xs text-text-muted">
+                            <MapPin size={12} />
+                            {partner.city}
+                          </p>
+                        </div>
                       </div>
                     </td>
                     <td className="px-6 py-5 text-sm font-semibold text-text-muted">

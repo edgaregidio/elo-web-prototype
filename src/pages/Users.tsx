@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Building2, Mail, Plus, Search } from 'lucide-react'
+import { Building2, Mail, Plus, Search, User } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { listEstablishments } from '../features/establishments/api/establishments-api'
 import { listUsers } from '../features/users/api/users-api'
@@ -157,13 +157,18 @@ export function Users() {
                     className="hover:bg-primary/5 cursor-pointer focus:outline-none focus:bg-primary/5 transition-colors"
                   >
                     <td className="px-6 py-5">
-                      <div className="min-w-0">
-                        <p className="font-black text-text-base truncate">
-                          {user.name ?? user.login}
-                        </p>
-                        <p className="mt-1 text-xs text-text-muted font-medium truncate">
-                          {user.login}
-                        </p>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                          <User size={18} />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-black text-text-base truncate">
+                            {user.name ?? user.login}
+                          </p>
+                          <p className="mt-1 text-xs text-text-muted font-medium truncate">
+                            {user.login}
+                          </p>
+                        </div>
                       </div>
                     </td>
 

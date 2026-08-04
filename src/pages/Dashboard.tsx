@@ -509,7 +509,14 @@ export function Dashboard() {
                     key={partner.id}
                     className="border-b border-border last:border-none hover:bg-card/50 transition-colors"
                   >
-                    <td className="p-4 text-xs font-bold text-text-base">{partner.name}</td>
+                    <td className="p-4 text-xs font-bold text-text-base">
+                      <div className="flex items-center gap-2.5">
+                        <div className="size-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                          <Store size={14} />
+                        </div>
+                        <span>{partner.name}</span>
+                      </div>
+                    </td>
                     <td className="p-4 text-xs font-black text-center text-text-base">
                       {partner.scannedCount}
                     </td>

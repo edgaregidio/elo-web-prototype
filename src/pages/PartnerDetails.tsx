@@ -122,19 +122,7 @@ export function PartnerDetails() {
 
   const statementsQuery = useQuery({
     queryKey: queryKeys.statements.list({ establishment: partnerId }),
-    queryFn: async () => {
-      const list = await listStatements({ establishment: partnerId })
-      // Busca o detalhe de cada extrato para obter o objeto attachment completo com a url presigned
-      return Promise.all(
-        list.map(async (item) => {
-          try {
-            return await getStatementDetail(item.id)
-          } catch {
-            return item
-          }
-        }),
-      )
-    },
+    queryFn: () => listStatements({ establishment: partnerId }),
     enabled: Boolean(partnerId),
   })
 
@@ -703,22 +691,48 @@ export function PartnerDetails() {
                               : 'top-14'
                           }`}
                         >
-                          {statement.attachment?.present && statement.attachment.url && (
-                            <a
-                              href={statement.attachment.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              onClick={() => setPopoverOpenId(null)}
-                              className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold text-text-base hover:bg-page transition-colors"
+                          {statement.attachment?.present && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                setPopoverOpenId(null)
+                                try {
+                                  const detail = await getStatementDetail(statement.id)
+                                  if (detail.attachment?.url) {
+                                    window.open(detail.attachment.url, '_blank')
+                                  } else {
+                                    notify.error('Documento indisponível', 'A URL pré-assinada do documento não foi retornada.')
+                                  }
+                                } catch {
+                                  notify.error('Erro ao obter documento da fatura')
+                                }
+                              }}
+                              className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold text-text-base hover:bg-page transition-colors w-full text-left cursor-pointer"
                             >
                               <Eye size={15} className="text-primary" /> Abrir / Baixar NF
-                            </a>
+                            </button>
                           )}
                           <button
                             type="button"
-                            onClick={() => {
-                              setActiveStatementDetail(statement)
+                            onClick={async () => {
                               setPopoverOpenId(null)
+                              try {
+                                const detail = await getStatementDetail(statement.id)
+                                const [, monthNum] = detail.period.split('-')
+                                const monthIndex = parseInt(monthNum, 10) - 1
+                                setActiveStatementDetail({
+                                  id: detail.id,
+                                  month: months[monthIndex] ?? detail.period,
+                                  consumedGifts: detail.consumedCount,
+                                  invoiceAmount: detail.totalDueCents / 100,
+                                  invoiceCode: `FAT-${detail.period}`,
+                                  status: detail.status,
+                                  attachment: detail.attachment,
+                                  rejectionReason: detail.rejectionReason,
+                                })
+                              } catch {
+                                setActiveStatementDetail(statement)
+                              }
                             }}
                             className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold text-text-base hover:bg-page transition-colors w-full text-left cursor-pointer"
                           >
@@ -901,22 +915,48 @@ export function PartnerDetails() {
                                     : 'top-14'
                                 }`}
                               >
-                                {statement.attachment?.present && statement.attachment.url && (
-                                  <a
-                                    href={statement.attachment.url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    onClick={() => setPopoverOpenId(null)}
-                                    className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold text-text-base hover:bg-page transition-colors"
+                                {statement.attachment?.present && (
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      setPopoverOpenId(null)
+                                      try {
+                                        const detail = await getStatementDetail(statement.id)
+                                        if (detail.attachment?.url) {
+                                          window.open(detail.attachment.url, '_blank')
+                                        } else {
+                                          notify.error('Documento indisponível', 'A URL pré-assinada não foi retornada.')
+                                        }
+                                      } catch {
+                                        notify.error('Erro ao obter documento da fatura')
+                                      }
+                                    }}
+                                    className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold text-text-base hover:bg-page transition-colors w-full text-left cursor-pointer"
                                   >
                                     <Eye size={15} className="text-primary" /> Abrir / Baixar NF
-                                  </a>
+                                  </button>
                                 )}
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setActiveStatementDetail(statement)
+                                  onClick={async () => {
                                     setPopoverOpenId(null)
+                                    try {
+                                      const detail = await getStatementDetail(statement.id)
+                                      const [, monthNum] = detail.period.split('-')
+                                      const monthIndex = parseInt(monthNum, 10) - 1
+                                      setActiveStatementDetail({
+                                        id: detail.id,
+                                        month: months[monthIndex] ?? detail.period,
+                                        consumedGifts: detail.consumedCount,
+                                        invoiceAmount: detail.totalDueCents / 100,
+                                        invoiceCode: `FAT-${detail.period}`,
+                                        status: detail.status,
+                                        attachment: detail.attachment,
+                                        rejectionReason: detail.rejectionReason,
+                                      })
+                                    } catch {
+                                      setActiveStatementDetail(statement)
+                                    }
                                   }}
                                   className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold text-text-base hover:bg-page transition-colors w-full text-left cursor-pointer"
                                 >

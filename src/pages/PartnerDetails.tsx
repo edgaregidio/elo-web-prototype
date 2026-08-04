@@ -4,14 +4,21 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
   AlertCircle,
+  Ban,
   Building2,
   CalendarDays,
   Check,
   CheckCircle2,
+  Clock,
+  Eye,
+  FileCheck,
   FileText,
+  FileUp,
   Gift,
   MapPin,
+  MoreVertical,
   Pencil,
+  Play,
   X,
 } from 'lucide-react'
 import { MOCK_PARTNERS } from '../mocks/partnersMock'
@@ -25,8 +32,14 @@ import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
 
-import { listStatements, transitionStatement } from '../features/statements/api/statements-api'
-import type { StatementStatus } from '../features/statements/types/statement.types'
+import {
+  attachStatementDocument,
+  getStatementDetail,
+  listStatements,
+  transitionStatement,
+} from '../features/statements/api/statements-api'
+import { presignUpload, uploadFileToPresignedUrl } from '../features/uploads/api/uploads-api'
+import type { StatementAttachment, StatementStatus, StatementTransitionAction } from '../features/statements/types/statement.types'
 
 const months = [
   'Janeiro',
@@ -44,12 +57,14 @@ const months = [
 ]
 
 type MonthlyStatement = {
-  id?: string
+  id: string
   month: string
   consumedGifts: number
   invoiceAmount: number
   invoiceCode: string
   status?: StatementStatus
+  attachment?: StatementAttachment | null
+  rejectionReason?: string | null
 }
 
 export function PartnerDetails() {
@@ -107,31 +122,121 @@ export function PartnerDetails() {
 
   const statementsQuery = useQuery({
     queryKey: queryKeys.statements.list({ establishment: partnerId }),
-    queryFn: () => listStatements({ establishment: partnerId }),
+    queryFn: async () => {
+      const list = await listStatements({ establishment: partnerId })
+      // Busca o detalhe de cada extrato para obter o objeto attachment completo com a url presigned
+      return Promise.all(
+        list.map(async (item) => {
+          try {
+            return await getStatementDetail(item.id)
+          } catch {
+            return item
+          }
+        }),
+      )
+    },
     enabled: Boolean(partnerId),
   })
 
-  const markPaidMutation = useMutation({
-    mutationFn: (statementId: string) => transitionStatement(statementId, { action: 'MARK_PAID' }),
-    onSuccess: async () => {
+  const [statementToReject, setStatementToReject] = useState<MonthlyStatement | null>(null)
+  const [statementToAttach, setStatementToAttach] = useState<MonthlyStatement | null>(null)
+  const [activeStatementDetail, setActiveStatementDetail] = useState<MonthlyStatement | null>(null)
+  const [popoverOpenId, setPopoverOpenId] = useState<string | null>(null)
+  const [rejectionReasonInput, setRejectionReasonInput] = useState('')
+  const [attachmentKeyInput, setAttachmentKeyInput] = useState('')
+
+  const transitionMutation = useMutation({
+    mutationFn: ({ id, action, reason }: { id: string; action: StatementTransitionAction; reason?: string }) =>
+      transitionStatement(id, { action, reason }),
+    onSuccess: async (_, variables) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
       setInvoiceToConfirm(null)
-      notify.success('Fatura marcada como paga')
+      setStatementToReject(null)
+      setRejectionReasonInput('')
+      
+      const labels: Record<StatementTransitionAction, string> = {
+        SUBMIT: 'Fatura submetida para análise',
+        START_REVIEW: 'Análise iniciada',
+        APPROVE: 'Fatura aprovada',
+        REJECT: 'Fatura devolvida/rejeitada',
+        MARK_PAID: 'Fatura marcada como paga',
+      }
+      notify.success(labels[variables.action] ?? 'Status da fatura atualizado')
     },
     onError: (err) => {
       if (err instanceof ApiError) {
-        notify.error('Transição inválida', err.message)
+        notify.error('Erro na transição', err.message)
       } else {
         notify.error('Erro ao atualizar status da fatura')
       }
     },
   })
 
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [isUploading, setIsUploading] = useState(false)
+
+  const attachMutation = useMutation({
+    mutationFn: ({ id, key }: { id: string; key: string }) =>
+      attachStatementDocument(id, { key }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
+      setStatementToAttach(null)
+      setSelectedFile(null)
+      notify.success('Nota Fiscal enviada e anexada com sucesso!')
+    },
+    onError: (err) => {
+      if (err instanceof ApiError) {
+        notify.error('Erro ao vincular Nota Fiscal', err.message)
+      } else {
+        notify.error('Não foi possível vincular o documento.')
+      }
+    },
+  })
+
+  const handleUploadAndAttach = async () => {
+    if (!statementToAttach || !selectedFile) return
+
+    setIsUploading(true)
+    try {
+      // 1. Solicita a URL pré-assinada e a chave do bucket ao backend
+      const presign = await presignUpload({
+        kind: 'STATEMENT_ATTACHMENT',
+        contentType: selectedFile.type || 'application/pdf',
+        sizeBytes: selectedFile.size,
+      })
+
+      // 2. Faz o upload direto via PUT HTTP para a URL pré-assinada
+      await uploadFileToPresignedUrl(presign.url, selectedFile)
+
+      // 3. Registra a chave gerada na fatura do parceiro
+      await attachMutation.mutateAsync({
+        id: statementToAttach.id,
+        key: presign.key,
+      })
+
+      // 4. Submete a fatura automaticamente para a GAV (transição de PENDING_ATTACHMENT/REJECTED para SUBMITTED)
+      await transitionMutation.mutateAsync({
+        id: statementToAttach.id,
+        action: 'SUBMIT',
+      })
+    } catch (err) {
+      if (err instanceof ApiError) {
+        notify.error('Erro no upload ou envio', err.message)
+      } else if (err instanceof Error) {
+        notify.error('Erro no upload ou envio', err.message)
+      } else {
+        notify.error('Erro ao enviar arquivo da Nota Fiscal')
+      }
+    } finally {
+      setIsUploading(false)
+    }
+  }
+
   const monthlyStatements = useMemo<MonthlyStatement[]>(() => {
     if (!statementsQuery.data) return []
 
     return statementsQuery.data.map((stmt) => {
-      const [year, monthNum] = stmt.period.split('-')
+      const [, monthNum] = stmt.period.split('-')
       const monthIndex = parseInt(monthNum, 10) - 1
       const monthName = months[monthIndex] ?? stmt.period
 
@@ -142,6 +247,8 @@ export function PartnerDetails() {
         invoiceAmount: stmt.totalDueCents / 100,
         invoiceCode: `FAT-${stmt.period}`,
         status: stmt.status,
+        attachment: stmt.attachment,
+        rejectionReason: stmt.rejectionReason,
       }
     })
   }, [statementsQuery.data])
@@ -200,7 +307,7 @@ export function PartnerDetails() {
     if (!invoiceToConfirm) return
 
     if (invoiceToConfirm.id && !invoiceToConfirm.id.startsWith('mock-')) {
-      markPaidMutation.mutate(invoiceToConfirm.id)
+      transitionMutation.mutate({ id: invoiceToConfirm.id, action: 'MARK_PAID' })
     } else {
       setPaidInvoices((current) => {
         if (current.includes(invoiceToConfirm.invoiceCode)) return current
@@ -468,6 +575,7 @@ export function PartnerDetails() {
               monthlyStatements.map((statement) => {
                 const isPaid =
                   statement.status === 'PAID' || paidInvoices.includes(statement.invoiceCode)
+                const isPopoverOpen = popoverOpenId === statement.invoiceCode
 
                 return (
                   <div key={statement.invoiceCode} className="p-5">
@@ -500,19 +608,124 @@ export function PartnerDetails() {
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-                      {/* <button className="inline-flex items-center justify-center gap-2 rounded-2xl bg-page/60 border border-border px-4 py-3 text-xs font-black uppercase tracking-widest text-text-base hover:border-primary/50 transition-all">
-                        <Download size={15} />
-                        Baixar PDF
-                      </button> */}
+                    {statement.rejectionReason && (
+                      <p className="mt-3 text-xs text-red-600 bg-red-500/10 border border-red-500/20 p-2.5 rounded-xl">
+                        <strong>Motivo da rejeição:</strong> {statement.rejectionReason}
+                      </p>
+                    )}
+
+                    <div className="flex items-center gap-2 mt-4 relative">
+                      {/* Ação Principal Direta por Status */}
+                      {(statement.status === 'PENDING_ATTACHMENT' || statement.status === 'REJECTED' || !statement.status) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStatementToAttach(statement)
+                            setAttachmentKeyInput(statement.attachment?.key ?? '')
+                          }}
+                          className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-amber-500 text-white px-4 py-3 text-xs font-black uppercase tracking-widest hover:bg-amber-600 transition-all cursor-pointer shadow-sm"
+                        >
+                          <FileUp size={15} /> {statement.status === 'REJECTED' ? 'Reenviar NF' : 'Anexar NF'}
+                        </button>
+                      )}
+
+                      {statement.status === 'SUBMITTED' && (
+                        <button
+                          type="button"
+                          disabled={transitionMutation.isPending}
+                          onClick={() => transitionMutation.mutate({ id: statement.id, action: 'START_REVIEW' })}
+                          className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-primary text-white px-4 py-3 text-xs font-black uppercase tracking-widest hover:bg-primary-hover transition-all cursor-pointer shadow-sm"
+                        >
+                          <Play size={15} /> Iniciar Análise
+                        </button>
+                      )}
+
+                      {statement.status === 'IN_REVIEW' && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={transitionMutation.isPending}
+                            onClick={() => transitionMutation.mutate({ id: statement.id, action: 'APPROVE' })}
+                            className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-green-600 text-white px-3 py-3 text-xs font-black uppercase tracking-widest hover:bg-green-700 transition-all cursor-pointer shadow-sm"
+                          >
+                            <Check size={15} /> Aprovar
+                          </button>
+                          <button
+                            type="button"
+                            disabled={transitionMutation.isPending}
+                            onClick={() => {
+                              setStatementToReject(statement)
+                              setRejectionReasonInput('')
+                            }}
+                            className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-red-600 text-white px-3 py-3 text-xs font-black uppercase tracking-widest hover:bg-red-700 transition-all cursor-pointer shadow-sm"
+                          >
+                            <Ban size={15} /> Rejeitar
+                          </button>
+                        </>
+                      )}
+
+                      {statement.status === 'APPROVED' && (
+                        <button
+                          type="button"
+                          onClick={() => setInvoiceToConfirm(statement)}
+                          className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-green-600 text-white px-4 py-3 text-xs font-black uppercase tracking-widest hover:bg-green-700 transition-all cursor-pointer shadow-sm"
+                        >
+                          <Check size={15} /> Confirmar Pagamento
+                        </button>
+                      )}
+
+                      {isPaid && (
+                        <span className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-green-500/10 text-green-600 px-4 py-3 text-xs font-black uppercase tracking-widest">
+                          <CheckCircle2 size={15} /> Paga
+                        </span>
+                      )}
+
+                      {/* Popover / Dropdown de Outras Ações */}
                       <button
-                        disabled={isPaid}
-                        onClick={() => setInvoiceToConfirm(statement)}
-                        className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-xs font-black uppercase tracking-widest text-white hover:bg-primary-hover transition-all cursor-pointer disabled:bg-green-500 disabled:cursor-not-allowed"
+                        type="button"
+                        onClick={() => setPopoverOpenId(isPopoverOpen ? null : statement.invoiceCode)}
+                        className="size-11 rounded-2xl border border-border bg-page/80 flex items-center justify-center text-text-base hover:border-primary/50 transition-all cursor-pointer shrink-0"
                       >
-                        <Check size={15} />
-                        {isPaid ? 'Fatura paga' : 'Fatura paga'}
+                        <MoreVertical size={18} />
                       </button>
+
+                      {isPopoverOpen && (
+                        <div className="absolute right-0 top-14 z-50 w-52 rounded-2xl border border-border bg-card p-2 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+                          {statement.attachment?.present && statement.attachment.url && (
+                            <a
+                              href={statement.attachment.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={() => setPopoverOpenId(null)}
+                              className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold text-text-base hover:bg-page transition-colors"
+                            >
+                              <Eye size={15} className="text-primary" /> Abrir / Baixar NF
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveStatementDetail(statement)
+                              setPopoverOpenId(null)
+                            }}
+                            className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold text-text-base hover:bg-page transition-colors w-full text-left cursor-pointer"
+                          >
+                            <FileText size={15} className="text-primary" /> Ver Detalhes
+                          </button>
+                          {(statement.status === 'PENDING_ATTACHMENT' || statement.status === 'REJECTED') && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setStatementToAttach(statement)
+                                setPopoverOpenId(null)
+                              }}
+                              className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold text-amber-600 hover:bg-amber-500/10 transition-colors w-full text-left cursor-pointer"
+                            >
+                              <FileUp size={15} /> Substituir NF
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )
@@ -527,17 +740,16 @@ export function PartnerDetails() {
                   <th className="px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted">
                     Mês
                   </th>
-                  <th className="w-[15%] px-3 lg:px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted text-center">
+                  <th className="w-[12%] px-3 lg:px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted text-center">
                     Consumidos
                   </th>
-                  <th className="w-[18%] px-3 lg:px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted text-right">
+                  <th className="w-[16%] px-3 lg:px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted text-right">
                     Valor
                   </th>
-                  {/* <th className="w-[12%] px-3 lg:px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted text-center">PDF</th> */}
-                  <th className="w-[15%] px-3 lg:px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted text-center">
+                  <th className="w-[16%] px-3 lg:px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted text-center">
                     Status
                   </th>
-                  <th className="px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted text-right">
+                  <th className="w-[28%] px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted text-right">
                     Ação
                   </th>
                 </tr>
@@ -556,7 +768,7 @@ export function PartnerDetails() {
                   monthlyStatements.map((statement) => {
                     const isPaid =
                       statement.status === 'PAID' || paidInvoices.includes(statement.invoiceCode)
-                    const canPay = statement.status === 'APPROVED'
+                    const isPopoverOpen = popoverOpenId === statement.invoiceCode
 
                     return (
                       <tr
@@ -565,9 +777,14 @@ export function PartnerDetails() {
                       >
                         <td className="px-3 lg:px-6 py-5">
                           <p className="font-black text-text-base">{statement.month}</p>
-                          <p className="text-[10px] font-black uppercase tracking-widest text-text-muted mt-1">
+                          <p className="text-[10px] font-black uppercase tracking-widest text-text-muted mt-0.5">
                             {statement.invoiceCode}
                           </p>
+                          {statement.rejectionReason && (
+                            <p className="mt-1 text-[11px] text-red-500 font-medium">
+                              Motivo: {statement.rejectionReason}
+                            </p>
+                          )}
                         </td>
                         <td className="px-3 lg:px-6 py-5 text-center font-black text-text-base">
                           {statement.consumedGifts}
@@ -578,31 +795,129 @@ export function PartnerDetails() {
                             currency: 'BRL',
                           })}
                         </td>
-                        {/* <td className="px-3 lg:px-6 py-5 text-center">
-                          <button className="inline-flex items-center justify-center gap-2 rounded-xl bg-page/60 border border-border px-3 py-2 text-[10px] font-black uppercase tracking-widest text-text-base hover:border-primary/50 transition-all cursor-pointer">
-                            <Download size={14} />
-                            PDF
-                          </button>
-                        </td> */}
                         <td className="px-3 lg:px-6 py-5 text-center">
                           <InvoiceStatus isPaid={isPaid} status={statement.status} />
                         </td>
-                        <td className="px-3 lg:px-6 py-5 text-right">
-                          <button
-                            disabled={isPaid || !canPay}
-                            onClick={() => setInvoiceToConfirm(statement)}
-                            title={
-                              isPaid
-                                ? 'Fatura paga'
-                                : !canPay
-                                  ? `Ação disponível apenas quando aprovada (Status atual: ${statement.status})`
-                                  : 'Marcar como paga'
-                            }
-                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-3 lg:px-4 py-2 text-[10px] font-black uppercase tracking-widest text-white hover:bg-primary-hover transition-all cursor-pointer disabled:bg-slate-400 disabled:cursor-not-allowed"
-                          >
-                            <Check size={14} />
-                            {isPaid ? 'Pago' : 'Fatura paga'}
-                          </button>
+                        <td className="px-3 lg:px-6 py-5 text-right relative">
+                          <div className="inline-flex items-center justify-end gap-2">
+                            {/* Ação Direta Principal de Acordo com o Status */}
+                            {(statement.status === 'PENDING_ATTACHMENT' || statement.status === 'REJECTED' || !statement.status) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setStatementToAttach(statement)
+                                  setAttachmentKeyInput(statement.attachment?.key ?? '')
+                                }}
+                                title={statement.status === 'REJECTED' ? 'Reenviar Nota Fiscal com correções' : 'Anexar Nota Fiscal'}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/10 text-amber-600 border border-amber-500/20 px-3.5 py-2 text-[10px] font-black uppercase hover:bg-amber-500/20 transition-all cursor-pointer"
+                              >
+                                <FileUp size={14} /> {statement.status === 'REJECTED' ? 'Reenviar NF' : 'Anexar NF'}
+                              </button>
+                            )}
+
+                            {statement.status === 'SUBMITTED' && (
+                              <button
+                                type="button"
+                                disabled={transitionMutation.isPending}
+                                onClick={() => transitionMutation.mutate({ id: statement.id, action: 'START_REVIEW' })}
+                                title="Iniciar análise da fatura"
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-primary text-white px-3.5 py-2 text-[10px] font-black uppercase hover:bg-primary-hover transition-all cursor-pointer shadow-sm"
+                              >
+                                <Play size={14} /> Analisar
+                              </button>
+                            )}
+
+                            {statement.status === 'IN_REVIEW' && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={transitionMutation.isPending}
+                                  onClick={() => transitionMutation.mutate({ id: statement.id, action: 'APPROVE' })}
+                                  title="Aprovar fatura"
+                                  className="inline-flex items-center gap-1.5 rounded-xl bg-green-600 text-white px-3 py-2 text-[10px] font-black uppercase hover:bg-green-700 transition-all cursor-pointer shadow-sm"
+                                >
+                                  <Check size={14} /> Aprovar
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={transitionMutation.isPending}
+                                  onClick={() => {
+                                    setStatementToReject(statement)
+                                    setRejectionReasonInput('')
+                                  }}
+                                  title="Rejeitar fatura"
+                                  className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 text-white px-3 py-2 text-[10px] font-black uppercase hover:bg-red-700 transition-all cursor-pointer shadow-sm"
+                                >
+                                  <Ban size={14} /> Rejeitar
+                                </button>
+                              </>
+                            )}
+
+                            {statement.status === 'APPROVED' && (
+                              <button
+                                type="button"
+                                onClick={() => setInvoiceToConfirm(statement)}
+                                title="Confirmar pagamento"
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-green-600 text-white px-3.5 py-2 text-[10px] font-black uppercase hover:bg-green-700 transition-all cursor-pointer shadow-sm"
+                              >
+                                <Check size={14} /> Pagar
+                              </button>
+                            )}
+
+                            {isPaid && (
+                              <span className="inline-flex items-center gap-1 text-xs font-black text-green-600">
+                                <Check size={14} /> Paga
+                              </span>
+                            )}
+
+                            {/* Popover / Dropdown de Outras Ações */}
+                            <button
+                              type="button"
+                              onClick={() => setPopoverOpenId(isPopoverOpen ? null : statement.invoiceCode)}
+                              title="Mais opções"
+                              className="size-8 rounded-xl border border-border bg-page/60 flex items-center justify-center text-text-base hover:border-primary/50 transition-all cursor-pointer"
+                            >
+                              <MoreVertical size={15} />
+                            </button>
+
+                            {isPopoverOpen && (
+                              <div className="absolute right-6 top-14 z-50 w-52 rounded-2xl border border-border bg-card p-2 shadow-2xl text-left animate-in fade-in zoom-in-95 duration-150">
+                                {statement.attachment?.present && statement.attachment.url && (
+                                  <a
+                                    href={statement.attachment.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    onClick={() => setPopoverOpenId(null)}
+                                    className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold text-text-base hover:bg-page transition-colors"
+                                  >
+                                    <Eye size={15} className="text-primary" /> Abrir / Baixar NF
+                                  </a>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveStatementDetail(statement)
+                                    setPopoverOpenId(null)
+                                  }}
+                                  className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold text-text-base hover:bg-page transition-colors w-full text-left cursor-pointer"
+                                >
+                                  <FileText size={15} className="text-primary" /> Ver Detalhes
+                                </button>
+                                {(statement.status === 'PENDING_ATTACHMENT' || statement.status === 'REJECTED') && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setStatementToAttach(statement)
+                                      setPopoverOpenId(null)
+                                    }}
+                                    className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold text-amber-600 hover:bg-amber-500/10 transition-colors w-full text-left cursor-pointer"
+                                  >
+                                    <FileUp size={15} /> Substituir NF
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     )
@@ -717,11 +1032,378 @@ export function PartnerDetails() {
                 Cancelar
               </button>
               <button
-                disabled={markPaidMutation.isPending}
+                type="button"
+                disabled={transitionMutation.isPending}
                 onClick={handleConfirmPayment}
                 className="cursor-pointer rounded-2xl bg-primary px-5 py-3 text-xs font-black uppercase tracking-widest text-white hover:bg-primary-hover transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {markPaidMutation.isPending ? 'Processando...' : 'Confirmar pagamento'}
+                {transitionMutation.isPending ? 'Processando...' : 'Confirmar pagamento'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Rejeição de Fatura (GAV) */}
+      {statementToReject && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md bg-card border border-border rounded-[32px] p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-start justify-between gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-red-500/10 text-red-500 flex items-center justify-center shrink-0">
+                <Ban size={22} />
+              </div>
+              <button
+                onClick={() => setStatementToReject(null)}
+                className="text-text-muted hover:text-primary transition-colors p-2"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <h3 className="text-2xl font-black tracking-tighter text-text-base mt-5">
+              Rejeitar Fatura?
+            </h3>
+            <p className="text-sm text-text-muted font-medium mt-2 leading-relaxed">
+              Informe o motivo da rejeição. A fatura retornará para o status{' '}
+              <strong className="text-text-base">REJECTED</strong> para que o parceiro possa reenviar o documento corrigido.
+            </p>
+
+            <div className="mt-4">
+              <label className="mb-2 block text-xs font-black uppercase text-text-muted">
+                Motivo da Rejeição (obrigatório)
+              </label>
+              <textarea
+                rows={3}
+                value={rejectionReasonInput}
+                onChange={(e) => setRejectionReasonInput(e.target.value)}
+                placeholder="Ex: Nota fiscal ilegível — reenvie o documento digitalizado."
+                className="w-full rounded-2xl border border-border bg-page p-4 text-sm text-text-base outline-none focus:border-primary transition-all resize-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-6">
+              <button
+                type="button"
+                onClick={() => setStatementToReject(null)}
+                className="cursor-pointer rounded-2xl border border-border px-5 py-3 text-xs font-black uppercase tracking-widest text-text-base hover:bg-page transition-all"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={!rejectionReasonInput.trim() || transitionMutation.isPending}
+                onClick={() => {
+                  if (rejectionReasonInput.trim()) {
+                    transitionMutation.mutate({
+                      id: statementToReject.id,
+                      action: 'REJECT',
+                      reason: rejectionReasonInput.trim(),
+                    })
+                  }
+                }}
+                className="cursor-pointer rounded-2xl bg-red-600 px-5 py-3 text-xs font-black uppercase tracking-widest text-white hover:bg-red-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {transitionMutation.isPending ? 'Enviando...' : 'Rejeitar Fatura'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Anexo de Nota Fiscal (Parceiro / Operador) */}
+      {statementToAttach && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md bg-card border border-border rounded-[32px] p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-start justify-between gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
+                <FileUp size={22} />
+              </div>
+              <button
+                onClick={() => {
+                  setStatementToAttach(null)
+                  setSelectedFile(null)
+                }}
+                className="text-text-muted hover:text-primary transition-colors p-2 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <h3 className="text-2xl font-black tracking-tighter text-text-base mt-5">
+              {statementToAttach.status === 'REJECTED' ? 'Reenviar Nota Fiscal Corrigida' : 'Enviar Nota Fiscal'}
+            </h3>
+            <p className="text-sm text-text-muted font-medium mt-2 leading-relaxed">
+              {statementToAttach.status === 'REJECTED'
+                ? `Envie um novo arquivo de Nota Fiscal para corrigir a rejeição do extrato de `
+                : `Selecione o arquivo digital (PDF ou Imagem) da Nota Fiscal referente à fatura de `}
+              <strong className="text-text-base">{statementToAttach.month}</strong>.
+            </p>
+
+            <div className="mt-5">
+              <label className="mb-2 block text-xs font-black uppercase text-text-muted">
+                Selecione o Documento (PDF ou Imagem)
+              </label>
+              
+              <div className="relative border-2 border-dashed border-border hover:border-primary/50 rounded-2xl p-6 text-center transition-all bg-page/40 group">
+                <input
+                  type="file"
+                  accept="application/pdf,image/jpeg,image/png"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null
+                    setSelectedFile(file)
+                  }}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                />
+                
+                <div className="flex flex-col items-center gap-2">
+                  <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center group-hover:scale-110 transition-transform">
+                    <FileUp size={20} />
+                  </div>
+                  {selectedFile ? (
+                    <div className="text-left w-full bg-card p-3 rounded-xl border border-border">
+                      <p className="text-xs font-bold text-text-base truncate">{selectedFile.name}</p>
+                      <p className="text-[10px] font-semibold text-text-muted mt-0.5">
+                        {(selectedFile.size / 1024 / 1024).toFixed(2)} MB • {selectedFile.type || 'Documento'}
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <p className="text-xs font-bold text-text-base">
+                        Clique aqui ou arraste o arquivo da Nota Fiscal
+                      </p>
+                      <p className="text-[10px] font-semibold text-text-muted">
+                        Formatos aceitos: PDF, PNG, JPG (máx. 10MB)
+                      </p>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-6">
+              <button
+                type="button"
+                onClick={() => {
+                  setStatementToAttach(null)
+                  setSelectedFile(null)
+                }}
+                className="cursor-pointer rounded-2xl border border-border px-5 py-3 text-xs font-black uppercase tracking-widest text-text-base hover:bg-page transition-all"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={!selectedFile || isUploading || attachMutation.isPending}
+                onClick={handleUploadAndAttach}
+                className="cursor-pointer rounded-2xl bg-amber-500 px-5 py-3 text-xs font-black uppercase tracking-widest text-white hover:bg-amber-600 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              >
+                {isUploading || attachMutation.isPending ? 'Enviando NF...' : 'Enviar Documento'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Drawer / Modal de Gestão da Fatura e Ciclo de Vida */}
+      {activeStatementDetail && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-end bg-black/70 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in duration-200">
+          <div className="w-full max-w-xl h-full sm:h-auto max-h-none sm:max-h-[90vh] bg-card border-l sm:border border-border rounded-none sm:rounded-[32px] p-6 sm:p-8 shadow-2xl overflow-y-auto flex flex-col justify-between">
+            <div>
+              {/* Header do Modal */}
+              <div className="flex items-center justify-between gap-4 pb-5 border-b border-border">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-black uppercase tracking-widest text-primary bg-primary/10 px-2.5 py-1 rounded-lg">
+                      {activeStatementDetail.invoiceCode}
+                    </span>
+                    <InvoiceStatus
+                      isPaid={activeStatementDetail.status === 'PAID'}
+                      status={activeStatementDetail.status}
+                    />
+                  </div>
+                  <h3 className="text-2xl font-black tracking-tighter text-text-base mt-2">
+                    Extrato de {activeStatementDetail.month}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveStatementDetail(null)}
+                  className="size-10 rounded-2xl bg-page border border-border flex items-center justify-center text-text-muted hover:text-text-base hover:border-primary/50 transition-all cursor-pointer"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              {/* Stepper de Progresso do Ciclo de Vida */}
+              <div className="py-6 border-b border-border">
+                <p className="text-xs font-black uppercase tracking-widest text-text-muted mb-4">
+                  Progresso da Fatura
+                </p>
+                <div className="grid grid-cols-4 gap-2 relative">
+                  {[
+                    { label: 'Nota Fiscal', icon: <FileUp size={16} />, active: Boolean(activeStatementDetail.attachment?.present) },
+                    { label: 'Submetido', icon: <Clock size={16} />, active: activeStatementDetail.status === 'SUBMITTED' || activeStatementDetail.status === 'IN_REVIEW' || activeStatementDetail.status === 'APPROVED' || activeStatementDetail.status === 'PAID' },
+                    { label: 'Aprovado', icon: <FileCheck size={16} />, active: activeStatementDetail.status === 'APPROVED' || activeStatementDetail.status === 'PAID' },
+                    { label: 'Pago', icon: <CheckCircle2 size={16} />, active: activeStatementDetail.status === 'PAID' },
+                  ].map((step, idx) => (
+                    <div key={idx} className="flex flex-col items-center text-center gap-2">
+                      <div
+                        className={`size-10 rounded-2xl flex items-center justify-center transition-all ${
+                          step.active
+                            ? 'bg-primary text-white shadow-md shadow-primary/20 scale-105'
+                            : 'bg-page border border-border text-text-muted'
+                        }`}
+                      >
+                        {step.icon}
+                      </div>
+                      <span className={`text-[10px] font-black uppercase tracking-tight ${step.active ? 'text-text-base' : 'text-text-muted'}`}>
+                        {step.label}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Informações da Fatura */}
+              <div className="grid grid-cols-2 gap-4 py-6">
+                <div className="rounded-2xl bg-page/50 border border-border/50 p-4">
+                  <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+                    Brindes Consumidos
+                  </p>
+                  <p className="text-xl font-black text-text-base mt-1">
+                    {activeStatementDetail.consumedGifts.toLocaleString('pt-BR')}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl bg-page/50 border border-border/50 p-4">
+                  <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+                    Valor a Repassar
+                  </p>
+                  <p className="text-xl font-black text-primary mt-1">
+                    {activeStatementDetail.invoiceAmount.toLocaleString('pt-BR', {
+                      style: 'currency',
+                      currency: 'BRL',
+                    })}
+                  </p>
+                </div>
+              </div>
+
+              {/* Alerta de Rejeição */}
+              {activeStatementDetail.rejectionReason && (
+                <div className="rounded-2xl bg-red-500/10 border border-red-500/20 p-4 mb-6">
+                  <p className="text-xs font-black uppercase text-red-500 flex items-center gap-1.5">
+                    <Ban size={15} /> Devolvido para Correção
+                  </p>
+                  <p className="text-xs font-medium text-red-600 dark:text-red-400 mt-1">
+                    {activeStatementDetail.rejectionReason}
+                  </p>
+                </div>
+              )}
+
+              {/* Bloco do Documento / Nota Fiscal */}
+              <div className="rounded-2xl border border-border bg-page/40 p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="size-10 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
+                      <FileText size={20} />
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-black uppercase text-text-base">Documento Fiscal (NF)</h4>
+                      <p className="text-[11px] font-medium text-text-muted">
+                        {activeStatementDetail.attachment?.present
+                          ? 'Nota fiscal anexada com sucesso'
+                          : 'Pendente de envio'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {activeStatementDetail.attachment?.present && activeStatementDetail.attachment.url ? (
+                    <a
+                      href={activeStatementDetail.attachment.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-black uppercase text-white hover:bg-primary-hover transition-all shadow-sm cursor-pointer"
+                    >
+                      <Eye size={15} /> Abrir NF
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStatementToAttach(activeStatementDetail)
+                        setActiveStatementDetail(null)
+                      }}
+                      className="inline-flex items-center gap-2 rounded-xl bg-amber-500 text-white px-4 py-2.5 text-xs font-black uppercase hover:bg-amber-600 transition-all cursor-pointer"
+                    >
+                      <FileUp size={15} /> Anexar NF
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Rodapé com Ações do Ciclo */}
+            <div className="pt-6 border-t border-border mt-6 flex flex-wrap gap-3">
+              {activeStatementDetail.status === 'SUBMITTED' && (
+                <button
+                  type="button"
+                  disabled={transitionMutation.isPending}
+                  onClick={async () => {
+                    await transitionMutation.mutateAsync({ id: activeStatementDetail.id, action: 'START_REVIEW' })
+                    setActiveStatementDetail(null)
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-xs font-black uppercase text-white hover:bg-primary-hover transition-all cursor-pointer shadow-md shadow-primary/20"
+                >
+                  <Play size={16} /> Iniciar Análise da GAV
+                </button>
+              )}
+
+              {activeStatementDetail.status === 'IN_REVIEW' && (
+                <div className="grid grid-cols-2 gap-3 w-full">
+                  <button
+                    type="button"
+                    disabled={transitionMutation.isPending}
+                    onClick={async () => {
+                      await transitionMutation.mutateAsync({ id: activeStatementDetail.id, action: 'APPROVE' })
+                      setActiveStatementDetail(null)
+                    }}
+                    className="inline-flex items-center justify-center gap-2 rounded-2xl bg-green-600 px-5 py-3 text-xs font-black uppercase text-white hover:bg-green-700 transition-all cursor-pointer shadow-md shadow-green-600/20"
+                  >
+                    <Check size={16} /> Aprovar Fatura
+                  </button>
+                  <button
+                    type="button"
+                    disabled={transitionMutation.isPending}
+                    onClick={() => {
+                      setStatementToReject(activeStatementDetail)
+                      setActiveStatementDetail(null)
+                    }}
+                    className="inline-flex items-center justify-center gap-2 rounded-2xl bg-red-600 px-5 py-3 text-xs font-black uppercase text-white hover:bg-red-700 transition-all cursor-pointer shadow-md shadow-red-600/20"
+                  >
+                    <Ban size={16} /> Rejeitar Fatura
+                  </button>
+                </div>
+              )}
+
+              {activeStatementDetail.status === 'APPROVED' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInvoiceToConfirm(activeStatementDetail)
+                    setActiveStatementDetail(null)
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-green-600 px-5 py-3 text-xs font-black uppercase text-white hover:bg-green-700 transition-all cursor-pointer shadow-md shadow-green-600/20"
+                >
+                  <Check size={16} /> Confirmar Pagamento
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setActiveStatementDetail(null)}
+                className="w-full rounded-2xl border border-border px-5 py-3 text-xs font-black uppercase text-text-muted hover:text-text-base hover:bg-page transition-all"
+              >
+                Fechar
               </button>
             </div>
           </div>

@@ -258,7 +258,7 @@ export function Dashboard() {
       }}
     >
       {/* HEADER */}
-      <header className="flex flex-col xl:flex-row xl:items-center justify-between gap-6 px-4 md:px-0 text-left relative z-[50]">
+      <header className="flex flex-col xl:flex-row xl:items-center justify-between gap-6 px-4 md:px-0 text-left relative z-20">
         <div>
           <h1 className="text-3xl font-black tracking-tight text-text-base text-left">Overview</h1>
           <p className="text-text-muted font-medium mt-1 uppercase text-[10px] tracking-widest text-left">
@@ -317,7 +317,7 @@ export function Dashboard() {
             </button>
 
             {showCalendar && (
-              <div className="absolute top-full right-0 mt-3 bg-card border border-border shadow-2xl rounded-[32px] p-6 w-[320px] animate-in slide-in-from-top-2 duration-300 z-[100]">
+              <div className="absolute top-full right-0 mt-3 bg-card border border-border shadow-2xl rounded-[32px] p-6 w-[320px] animate-in slide-in-from-top-2 duration-300 z-30">
                 <div className="flex justify-between items-center mb-6">
                   <button
                     type="button"

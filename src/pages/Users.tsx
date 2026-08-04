@@ -174,14 +174,14 @@ export function Users() {
 
                     <td className="px-6 py-5 text-sm font-semibold text-text-muted">
                       <div className="flex items-center gap-2">
-                        <Mail size={15} className="shrink-0 text-primary" />
+                        <Mail size={15} className="shrink-0 text-text-muted" />
                         <span className="truncate">{user.email ?? '—'}</span>
                       </div>
                     </td>
 
                     <td className="px-6 py-5 text-sm font-bold text-text-base">
                       <div className="flex items-center gap-2">
-                        <Building2 size={16} className="shrink-0 text-primary" />
+                        <Building2 size={16} className="shrink-0 text-text-muted" />
                         <span className="truncate">
                           {user.establishmentId
                             ? (establishmentNameById[user.establishmentId] ?? 'Não informado')

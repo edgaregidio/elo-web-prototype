@@ -266,14 +266,14 @@ export function Beneficiaries() {
 
                     <td className="px-6 py-5 text-sm font-semibold text-text-muted">
                       <div className="flex items-center gap-2">
-                        <Mail size={15} className="shrink-0 text-primary" />
+                        <Mail size={15} className="shrink-0 text-text-muted" />
                         <span className="truncate">{beneficiary.email ?? '—'}</span>
                       </div>
                     </td>
 
                     <td className="px-6 py-5 text-sm font-semibold text-text-muted">
                       <div className="flex items-center gap-2">
-                        <Phone size={15} className="shrink-0 text-primary" />
+                        <Phone size={15} className="shrink-0 text-text-muted" />
                         <span>{beneficiary.phone ?? '—'}</span>
                       </div>
                     </td>

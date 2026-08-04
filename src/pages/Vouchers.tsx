@@ -136,7 +136,7 @@ export function Vouchers() {
       </div>
 
       {/* Barra de Pesquisa e Filtros */}
-      <div className="flex flex-col lg:flex-row gap-4 justify-between items-stretch lg:items-center">
+      <div className="flex flex-col lg:flex-row gap-4">
         <div className="relative group flex-1">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={20} />
           <input
@@ -158,7 +158,7 @@ export function Vouchers() {
         </div>
 
         {/* Status Filter Buttons */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0">
+        <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
           {[
             { id: 'ALL', label: 'Todos' },
             { id: 'AVAILABLE', label: 'Disponíveis' },
@@ -172,10 +172,10 @@ export function Vouchers() {
                 key={tab.id}
                 type="button"
                 onClick={() => setSelectedStatus(tab.id as FilterStatus)}
-                className={`px-4 py-3 rounded-2xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                   isActive
-                    ? 'bg-primary text-white shadow-lg shadow-primary/20'
-                    : 'bg-card/50 border border-border text-text-muted hover:bg-primary/10 hover:text-primary'
+                    ? 'bg-primary text-white'
+                    : 'text-text-muted hover:bg-primary/10'
                 }`}
               >
                 {tab.label}
@@ -253,7 +253,7 @@ export function Vouchers() {
                       <td className="px-6 py-5 text-sm">
                         <div className="flex flex-col gap-0.5">
                           <div className="flex items-center gap-1.5 font-bold text-text-base">
-                            <Gift size={15} className="shrink-0 text-primary" />
+                            <Gift size={15} className="shrink-0 text-text-muted" />
                             <span className="truncate max-w-[200px]">
                               {voucher.benefitName ?? voucher.benefitId}
                             </span>
@@ -267,7 +267,7 @@ export function Vouchers() {
 
                       <td className="px-6 py-5 text-sm font-semibold text-text-muted">
                         <div className="flex items-center gap-2">
-                          <User size={15} className="shrink-0 text-primary" />
+                          <User size={15} className="shrink-0 text-text-muted" />
                           <span className="truncate max-w-[180px]">
                             {voucher.beneficiaryName ?? voucher.beneficiaryId}
                           </span>
@@ -276,7 +276,7 @@ export function Vouchers() {
 
                       <td className="px-6 py-5 text-sm font-semibold text-text-muted">
                         <div className="flex items-center gap-2">
-                          <Building2 size={15} className="shrink-0 text-primary" />
+                          <Building2 size={15} className="shrink-0 text-text-muted" />
                           <span className="truncate max-w-[180px]">{estName}</span>
                         </div>
                       </td>

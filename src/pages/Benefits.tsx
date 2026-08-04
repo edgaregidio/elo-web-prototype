@@ -2,13 +2,13 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertCircle,
-  Building2,
   Calendar,
   DollarSign,
   Edit,
   Gift,
   Plus,
   Search,
+  Store,
   Trash2,
   X,
 } from 'lucide-react'
@@ -225,7 +225,7 @@ export function Benefits() {
             Benefícios
           </h1>
           <p className="text-sm md:text-base text-text-muted font-medium mt-1">
-            Gerencie o catálogo de benefícios e brindes oferecidos pelos parceiros.
+            Gerencie o catálogo de benefícios e brindes oferecidos pelos estabelecimentos.
           </p>
         </div>
 
@@ -246,7 +246,7 @@ export function Benefits() {
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Pesquisar benefício ou parceiro..."
+            placeholder="Pesquisar benefício ou estabelecimento..."
             className="w-full bg-card/50 border border-border rounded-2xl py-4 pl-12 pr-4 outline-none focus:border-primary text-sm text-text-base"
           />
         </div>
@@ -325,7 +325,7 @@ export function Benefits() {
 
                     <td className="px-6 py-5 text-sm font-bold text-text-base">
                       <div className="flex items-center gap-2">
-                        <Building2 size={16} className="shrink-0 text-primary" />
+                        <Store size={16} className="shrink-0 text-text-muted" />
                         <span className="truncate">
                           {benefit.establishmentId
                             ? (establishmentNameById[benefit.establishmentId] ??
@@ -441,7 +441,7 @@ export function Benefits() {
 
               <div>
                 <label className="mb-2 block text-sm font-bold text-text-base">
-                  Estabelecimento Parceiro
+                  Estabelecimento
                 </label>
                 <select
                   value={form.establishmentId}

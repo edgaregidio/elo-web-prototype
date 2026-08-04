@@ -137,7 +137,7 @@ export function SidebarLeft({
             <span
               className={`font-bold text-xl tracking-tight text-text-base whitespace-nowrap ${isRetracted ? 'lg:hidden' : 'block'}`}
             >
-              Voucher
+              Elo GAV
             </span>
           </div>
           <button

@@ -207,8 +207,8 @@ export function Vouchers() {
           </div>
         )}
         {vouchersQuery.isSuccess && (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left">
+          <div>
+            <table className="w-full text-left">
               <thead className="bg-page/60 border-b border-border">
                 <tr>
                   {[
@@ -221,7 +221,7 @@ export function Vouchers() {
                   ].map((label) => (
                     <th
                       key={label}
-                      className="px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted"
+                      className="px-4 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted"
                     >
                       {label}
                     </th>
@@ -239,85 +239,85 @@ export function Vouchers() {
 
                   return (
                     <tr key={voucher.id} className="hover:bg-primary/5 transition-colors">
-                      <td className="px-6 py-5">
-                        <span className="font-mono font-black text-sm text-text-base tracking-wider uppercase">
+                      <td className="px-4 py-4">
+                        <span className="font-mono font-black text-xs md:text-sm text-text-base tracking-wider uppercase">
                           {voucher.code}
                         </span>
                       </td>
 
-                      <td className="px-6 py-5 text-sm">
+                      <td className="px-4 py-4 text-xs md:text-sm">
                         <div className="flex flex-col gap-0.5">
                           <div className="flex items-center gap-1.5 font-bold text-text-base">
-                            <Gift size={15} className="shrink-0 text-primary" />
-                            <span className="truncate max-w-[200px]">
+                            <Gift size={14} className="shrink-0 text-primary" />
+                            <span className="truncate max-w-[140px] xl:max-w-[200px]">
                               {voucher.benefitName ?? voucher.benefitId}
                             </span>
                           </div>
                           <div className="flex items-center gap-1 text-xs font-semibold text-green-600">
-                            <DollarSign size={13} className="shrink-0" />
+                            <DollarSign size={12} className="shrink-0" />
                             <span>{formatCurrency(voucher.valueSnapshotCents)}</span>
                           </div>
                         </div>
                       </td>
 
-                      <td className="px-6 py-5 text-sm font-semibold text-text-muted">
-                        <div className="flex items-center gap-2">
-                          <User size={15} className="shrink-0 text-primary" />
-                          <span className="truncate max-w-[180px]">
+                      <td className="px-4 py-4 text-xs md:text-sm font-semibold text-text-muted">
+                        <div className="flex items-center gap-1.5">
+                          <User size={14} className="shrink-0 text-primary" />
+                          <span className="truncate max-w-[120px] xl:max-w-[160px]">
                             {voucher.beneficiaryName ?? voucher.beneficiaryId}
                           </span>
                         </div>
                       </td>
 
-                      <td className="px-6 py-5 text-sm font-semibold text-text-muted">
-                        <div className="flex items-center gap-2">
-                          <Building2 size={15} className="shrink-0 text-primary" />
-                          <span className="truncate max-w-[180px]">{estName}</span>
+                      <td className="px-4 py-4 text-xs md:text-sm font-semibold text-text-muted">
+                        <div className="flex items-center gap-1.5">
+                          <Building2 size={14} className="shrink-0 text-primary" />
+                          <span className="truncate max-w-[120px] xl:max-w-[160px]">{estName}</span>
                         </div>
                       </td>
 
-                      <td className="px-6 py-5 text-xs font-semibold text-text-muted">
+                      <td className="px-4 py-4 text-xs font-semibold text-text-muted">
                         {voucher.status === 'CONSUMED' || voucher.status === 'VALIDATED' ? (
-                          <div className="flex flex-col gap-1">
-                            <div className="flex items-center gap-1.5 text-amber-600 font-bold">
-                              <Calendar size={13} className="shrink-0" />
+                          <div className="flex flex-col gap-0.5">
+                            <div className="flex items-center gap-1 text-amber-600 font-bold text-[11px]">
+                              <Calendar size={12} className="shrink-0" />
                               <span>
                                 Consumido: {formatDate(voucher.consumedAt || voucher.validatedAt)}
                               </span>
                             </div>
-                            <div className="flex items-center gap-1.5 text-text-muted/80">
-                              <Calendar size={13} className="shrink-0 text-primary" />
+                            <div className="flex items-center gap-1 text-text-muted/80 text-[11px]">
+                              <Calendar size={12} className="shrink-0 text-primary" />
                               <span>Emitido: {formatDate(voucher.issuedAt)}</span>
                             </div>
                           </div>
                         ) : voucher.status === 'EXPIRED' ? (
-                          <div className="flex flex-col gap-1">
-                            <div className="flex items-center gap-1.5 text-red-600 font-bold">
-                              <Calendar size={13} className="shrink-0" />
+                          <div className="flex flex-col gap-0.5">
+                            <div className="flex items-center gap-1 text-red-600 font-bold text-[11px]">
+                              <Calendar size={12} className="shrink-0" />
                               <span>Expirado: {formatDate(voucher.expiresAt)}</span>
                             </div>
-                            <div className="flex items-center gap-1.5 text-text-muted/80">
-                              <Calendar size={13} className="shrink-0 text-primary" />
+                            <div className="flex items-center gap-1 text-text-muted/80 text-[11px]">
+                              <Calendar size={12} className="shrink-0 text-primary" />
                               <span>Emitido: {formatDate(voucher.issuedAt)}</span>
                             </div>
                           </div>
                         ) : (
-                          <div className="flex flex-col gap-1">
-                            <div className="flex items-center gap-1.5">
-                              <Calendar size={13} className="shrink-0 text-primary" />
+                          <div className="flex flex-col gap-0.5">
+                            <div className="flex items-center gap-1 text-[11px]">
+                              <Calendar size={12} className="shrink-0 text-primary" />
                               <span>Emitido: {formatDate(voucher.issuedAt)}</span>
                             </div>
-                            <div className="flex items-center gap-1.5 text-text-muted/80">
-                              <Calendar size={13} className="shrink-0 text-amber-500" />
+                            <div className="flex items-center gap-1 text-text-muted/80 text-[11px]">
+                              <Calendar size={12} className="shrink-0 text-amber-500" />
                               <span>Expira: {formatDate(voucher.expiresAt)}</span>
                             </div>
                           </div>
                         )}
                       </td>
 
-                      <td className="px-6 py-5">
+                      <td className="px-4 py-4">
                         <span
-                          className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-black border ${badge.className}`}
+                          className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] md:text-xs font-black border ${badge.className}`}
                         >
                           {badge.label}
                         </span>

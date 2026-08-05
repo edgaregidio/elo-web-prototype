@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, Edit, Mail, Phone, Plus, QrCode, Search, Trash2, UserCheck, X } from 'lucide-react'
+import { useAuth } from '../features/auth/context/use-auth'
 import { notify } from '../components/@core/CustomToast'
 import { PaginationControl } from '../components/common/PaginationControl'
 import {
@@ -27,6 +28,8 @@ const emptyForm: CreateBeneficiaryInput = {
 
 export function Beneficiaries() {
   const queryClient = useQueryClient()
+  const { user } = useAuth()
+  const isPagana = Boolean(user?.pagana)
   const [searchTerm, setSearchTerm] = useState('')
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingBeneficiary, setEditingBeneficiary] = useState<Beneficiary | null>(null)
@@ -134,21 +137,31 @@ export function Beneficiaries() {
   }, [beneficiariesQuery.data])
 
   const handleOpenCreate = () => {
+    if (!isPagana) {
+      notify.error('Acesso restrito', 'Apenas usuários Pagana podem cadastrar beneficiários.')
+      return
+    }
     setForm(emptyForm)
     setShowCreateModal(true)
   }
 
   const handleOpenEdit = (beneficiary: Beneficiary) => {
+    if (!isPagana) return
     setEditingBeneficiary(beneficiary)
     setForm({
       name: beneficiary.name,
       email: beneficiary.email ?? '',
       phone: beneficiary.phone ?? '',
     })
+    setShowCreateModal(true)
   }
 
   const handleSubmitForm = (e: FormEvent) => {
     e.preventDefault()
+    if (!isPagana) {
+      notify.error('Acesso restrito', 'Apenas usuários Pagana podem salvar beneficiários.')
+      return
+    }
     if (!form.name.trim()) {
       notify.error('Nome obrigatório', 'Informe o nome do beneficiário.')
       return
@@ -184,13 +197,15 @@ export function Beneficiaries() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleOpenCreate}
-          className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
-        >
-          <Plus size={18} /> Novo beneficiário
-        </button>
+        {isPagana && (
+          <button
+            type="button"
+            onClick={handleOpenCreate}
+            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
+          >
+            <Plus size={18} /> Novo beneficiário
+          </button>
+        )}
       </div>
 
       {/* Barra de Pesquisa */}
@@ -260,7 +275,7 @@ export function Beneficiaries() {
                           handleOpenEdit(beneficiary)
                         }
                       }}
-                      className="hover:bg-primary/5 cursor-pointer focus:outline-none focus:bg-primary/5 transition-colors"
+                      className={`${isPagana ? 'hover:bg-primary/5 cursor-pointer' : ''} focus:outline-none focus:bg-primary/5 transition-colors`}
                     >
                       <td className="px-6 py-5">
                         <div className="flex items-center gap-3 min-w-0">
@@ -301,28 +316,32 @@ export function Beneficiaries() {
                           >
                             <QrCode size={18} />
                           </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              handleOpenEdit(beneficiary)
-                            }}
-                            title="Editar Beneficiário"
-                            className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
-                          >
-                            <Edit size={18} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setDeletingBeneficiary(beneficiary)
-                            }}
-                            title="Excluir/Pseudonimizar Beneficiário"
-                            className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-red-500 hover:text-red-500 cursor-pointer"
-                          >
-                            <Trash2 size={18} />
-                          </button>
+                          {isPagana && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleOpenEdit(beneficiary)
+                                }}
+                                title="Editar Beneficiário"
+                                className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+                              >
+                                <Edit size={18} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setDeletingBeneficiary(beneficiary)
+                                }}
+                                title="Excluir/Pseudonimizar Beneficiário"
+                                className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-red-500 hover:text-red-500 cursor-pointer"
+                              >
+                                <Trash2 size={18} />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>

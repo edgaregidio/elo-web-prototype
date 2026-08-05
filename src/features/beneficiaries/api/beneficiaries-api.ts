@@ -5,8 +5,23 @@ import type {
   UpdateBeneficiaryInput,
 } from '../types/beneficiary.types'
 
-export function listBeneficiaries(): Promise<Beneficiary[]> {
-  return apiRequest<Beneficiary[]>('/beneficiaries')
+export async function listBeneficiaries(params?: {
+  search?: string
+  sort?: string
+  limit?: number
+  offset?: number
+}): Promise<Beneficiary[]> {
+  const searchParams = new URLSearchParams()
+  if (params?.search) searchParams.set('search', params.search)
+  if (params?.sort) searchParams.set('sort', params.sort)
+  if (params?.limit !== undefined) searchParams.set('limit', String(params.limit))
+  if (params?.offset !== undefined) searchParams.set('offset', String(params.offset))
+  const queryStr = searchParams.toString()
+
+  const response = await apiRequest<Beneficiary[] | { items: Beneficiary[] }>(
+    `/beneficiaries${queryStr ? `?${queryStr}` : ''}`,
+  )
+  return Array.isArray(response) ? response : (response?.items ?? [])
 }
 
 export function getBeneficiary(id: string): Promise<Beneficiary> {

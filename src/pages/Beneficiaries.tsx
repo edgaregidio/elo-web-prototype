@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, Edit, Mail, Phone, Plus, QrCode, Search, Trash2, UserCheck, X } from 'lucide-react'
+import { AlertCircle, Edit, Plus, QrCode, Search, Trash2, UserCheck, X } from 'lucide-react'
 import { useAuth } from '../features/auth/context/use-auth'
 import { notify } from '../components/@core/CustomToast'
 import { PaginationControl } from '../components/common/PaginationControl'
@@ -289,17 +289,11 @@ export function Beneficiaries() {
                       </td>
 
                       <td className="px-6 py-5 text-sm font-semibold text-text-muted">
-                        <div className="flex items-center gap-2">
-                          <Mail size={15} className="shrink-0 text-text-muted" />
-                          <span className="truncate">{beneficiary.email ?? '—'}</span>
-                        </div>
+                        <span className="truncate">{beneficiary.email ?? '—'}</span>
                       </td>
 
                       <td className="px-6 py-5 text-sm font-semibold text-text-muted">
-                        <div className="flex items-center gap-2">
-                          <Phone size={15} className="shrink-0 text-text-muted" />
-                          <span>{beneficiary.phone ?? '—'}</span>
-                        </div>
+                        <span>{beneficiary.phone ?? '—'}</span>
                       </td>
 
                       <td className="px-6 py-5 text-right">

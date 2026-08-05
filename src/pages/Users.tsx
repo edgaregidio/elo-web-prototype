@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Building2, Mail, Plus, Search, User } from 'lucide-react'
+import { Building2, Mail, Plus, ShieldCheck, Search, User } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { listEstablishments } from '../features/establishments/api/establishments-api'
+import { listRoles } from '../features/roles/api/roles-api'
 import { listUsers } from '../features/users/api/users-api'
 import { queryKeys } from '../lib/query/query-keys'
 
@@ -18,10 +19,20 @@ export function Users() {
     queryFn: listUsers,
   })
 
+  const rolesQuery = useQuery({
+    queryKey: queryKeys.roles.list(),
+    queryFn: listRoles,
+  })
+
   const establishmentsQuery = useQuery({
     queryKey: queryKeys.establishments.list(),
     queryFn: listEstablishments,
   })
+
+  const roleNameById = useMemo(() => {
+    if (!rolesQuery.data) return {}
+    return Object.fromEntries(rolesQuery.data.map((role) => [role.id, role.name]))
+  }, [rolesQuery.data])
 
   const establishmentNameById = useMemo(() => {
     if (!establishmentsQuery.data) return {}
@@ -46,12 +57,15 @@ export function Users() {
           ? (establishmentNameById[user.establishmentId] ?? '')
           : 'GAV Central'
 
+        const roleName = roleNameById[user.roleId] ?? user.role ?? ''
+
         const matchesSearch =
           !search ||
           normalize(user.name ?? '').includes(search) ||
           normalize(user.login).includes(search) ||
           normalize(user.email ?? '').includes(search) ||
-          normalize(partnerName).includes(search)
+          normalize(partnerName).includes(search) ||
+          normalize(roleName).includes(search)
 
         return matchesStatus && matchesSearch
       })
@@ -60,7 +74,7 @@ export function Users() {
           Number(b.active) - Number(a.active) ||
           (a.name ?? a.login).localeCompare(b.name ?? b.login, 'pt-BR'),
       )
-  }, [usersQuery.data, searchTerm, statusFilter, establishmentNameById])
+  }, [usersQuery.data, searchTerm, statusFilter, establishmentNameById, roleNameById])
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1">
@@ -70,7 +84,7 @@ export function Users() {
             Usuários
           </h1>
           <p className="text-sm md:text-base text-text-muted font-medium mt-1">
-            Gerencie usuários e permissões de acesso.
+            Gerencie usuários e perfis de acesso.
           </p>
         </div>
 
@@ -89,7 +103,7 @@ export function Users() {
           <input
             value={searchTerm}
             onChange={(event) => setSearchTerm(event.target.value)}
-            placeholder="Nome, e-mail, login ou parceiro..."
+            placeholder="Nome, e-mail, perfil ou parceiro..."
             className="w-full bg-card/50 border border-border rounded-2xl py-4 pl-12 pr-4 outline-none focus:border-primary text-sm text-text-base"
           />
         </div>
@@ -132,7 +146,7 @@ export function Users() {
             <table className="w-full min-w-[850px] text-left">
               <thead className="bg-page/60 border-b border-border">
                 <tr>
-                  {['Usuário', 'E-mail', 'Parceiro', 'Status'].map((label) => (
+                  {['Usuário', 'E-mail', 'Perfil', 'Parceiro', 'Status'].map((label) => (
                     <th
                       key={label}
                       className="px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted"
@@ -176,6 +190,15 @@ export function Users() {
                       <div className="flex items-center gap-2">
                         <Mail size={15} className="shrink-0 text-text-muted" />
                         <span className="truncate">{user.email ?? '—'}</span>
+                      </div>
+                    </td>
+
+                    <td className="px-6 py-5 text-sm font-bold text-text-base">
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck size={16} className="shrink-0 text-primary" />
+                        <span className="truncate">
+                          {roleNameById[user.roleId] ?? user.role ?? 'Sem Perfil'}
+                        </span>
                       </div>
                     </td>
 

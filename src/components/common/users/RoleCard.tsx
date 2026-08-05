@@ -2,12 +2,11 @@ import { Check } from 'lucide-react'
 
 interface RoleCardProps {
   title: string
-  description: string
   selected: boolean
   onClick: () => void
 }
 
-export function RoleCard({ title, description, selected, onClick }: RoleCardProps) {
+export function RoleCard({ title, selected, onClick }: RoleCardProps) {
   return (
     <button
       type="button"
@@ -36,8 +35,6 @@ export function RoleCard({ title, description, selected, onClick }: RoleCardProp
           />
         </div>
       </div>
-
-      <p className="mt-2 text-sm font-medium leading-relaxed text-text-muted">{description}</p>
     </button>
   )
 }

@@ -2,62 +2,36 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, X } from 'lucide-react'
-import type { UserFormData, UserRole } from '../types/user'
-import { PermissionSwitch } from '../components/common/users/PermissionSwitch'
 import { RoleCard } from '../components/common/users/RoleCard'
-import { USER_ROLES } from '../constants/userRoles'
-import { MOCK_USER_PERMISSIONS } from '../mocks/userPermissionsMock'
+// import { PermissionSwitch } from '../components/common/users/PermissionSwitch'
+// import { MOCK_USER_PERMISSIONS } from '../mocks/userPermissionsMock'
 import { listEstablishments } from '../features/establishments/api/establishments-api'
+import { listRoles } from '../features/roles/api/roles-api'
 import { createUser, getUser, updateUser } from '../features/users/api/users-api'
 import { queryKeys } from '../lib/query/query-keys'
 import { notify } from '../components/@core/CustomToast'
 
-type RequiredField = 'partnerId' | 'name' | 'email' | 'phone'
+type RequiredField = 'partnerId' | 'name' | 'email'
 
-function getPermissionValuesByRole(role?: UserRole) {
-  const roleDef = USER_ROLES.find((r) => r.value === role)
-  return roleDef ? roleDef.permissions : []
-}
-
-function createDefaultPermissions() {
-  return Object.fromEntries(MOCK_USER_PERMISSIONS.map((permission) => [permission.value, false]))
-}
-
-function onlyNumbers(value: string) {
-  return value.replace(/\D/g, '')
-}
-
-function maskPhone(value: string) {
-  const numbers = onlyNumbers(value).slice(0, 11)
-
-  if (numbers.length <= 2) {
-    return numbers.replace(/(\d{0,2})/, '($1').replace('()', '')
-  }
-
-  if (numbers.length <= 6) {
-    return numbers.replace(/(\d{2})(\d{0,4})/, '($1) $2')
-  }
-
-  if (numbers.length <= 10) {
-    return numbers.replace(/(\d{2})(\d{4})(\d{0,4})/, '($1) $2-$3')
-  }
-
-  return numbers.replace(/(\d{2})(\d{5})(\d{0,4})/, '($1) $2-$3')
+interface UserFormState {
+  partnerId: string
+  name: string
+  email: string
+  roleId: string
+  isActive: boolean
 }
 
 function isValidEmail(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
 }
 
-function createEmptyUserForm(): UserFormData {
+function createEmptyUserForm(): UserFormState {
   return {
     partnerId: '',
     name: '',
     email: '',
-    phone: '',
-    roles: ['PARTNER_OPERATOR'],
+    roleId: '',
     isActive: true,
-    permissions: createDefaultPermissions(),
   }
 }
 
@@ -66,8 +40,15 @@ export default function UserCreatePage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const isEditing = Boolean(userId)
-  const [form, setForm] = useState<UserFormData>(() => createEmptyUserForm())
+  const [form, setForm] = useState<UserFormState>(() => createEmptyUserForm())
   const [submitAttempted, setSubmitAttempted] = useState(false)
+
+  const rolesQuery = useQuery({
+    queryKey: queryKeys.roles.list(),
+    queryFn: listRoles,
+  })
+
+  const roles = rolesQuery.data ?? []
 
   const userQuery = useQuery({
     queryKey: queryKeys.users.detail(userId ?? ''),
@@ -81,6 +62,9 @@ export default function UserCreatePage() {
   })
 
   const partners = establishmentsQuery.data ?? []
+
+  const selectedRole = roles.find((r) => r.id === form.roleId)
+  const isGavCentral = selectedRole?.name.toUpperCase().includes('GAV CENTRAL') || selectedRole?.name.toUpperCase().includes('CENTRAL')
 
   const updateMutation = useMutation({
     mutationFn: (input: Parameters<typeof updateUser>[1]) => updateUser(userId!, input),
@@ -108,6 +92,12 @@ export default function UserCreatePage() {
   })
 
   useEffect(() => {
+    if (roles.length > 0 && !form.roleId && !isEditing) {
+      setForm((prev) => ({ ...prev, roleId: roles[0].id }))
+    }
+  }, [roles, form.roleId, isEditing])
+
+  useEffect(() => {
     if (!userId) {
       setForm(createEmptyUserForm())
       return
@@ -115,30 +105,12 @@ export default function UserCreatePage() {
 
     if (userQuery.data) {
       const fetchedUser = userQuery.data
-      const matchedRoleDef = USER_ROLES.find(
-        (r) => r.id === fetchedUser.roleId || r.value === fetchedUser.role,
-      )
-      const userRoleValue = matchedRoleDef?.value ?? 'PARTNER_OPERATOR'
-
-      const initialPermissions = createDefaultPermissions()
-      if (Array.isArray(fetchedUser.permissions)) {
-        fetchedUser.permissions.forEach((permKey) => {
-          initialPermissions[permKey] = true
-        })
-      } else if (matchedRoleDef) {
-        matchedRoleDef.permissions.forEach((permKey) => {
-          initialPermissions[permKey] = true
-        })
-      }
-
       setForm({
         partnerId: fetchedUser.establishmentId ?? '',
         name: fetchedUser.name ?? fetchedUser.login,
         email: fetchedUser.email ?? '',
-        phone: '',
-        roles: [userRoleValue],
+        roleId: fetchedUser.roleId,
         isActive: fetchedUser.active,
-        permissions: initialPermissions,
       })
     }
   }, [userId, userQuery.data])
@@ -149,10 +121,9 @@ export default function UserCreatePage() {
     }
 
     const validators: Record<RequiredField, boolean> = {
-      partnerId: form.roles[0] !== 'GAV_CENTRAL' && !form.partnerId,
+      partnerId: !isGavCentral && !form.partnerId,
       name: !form.name.trim(),
       email: !isValidEmail(form.email),
-      phone: false,
     }
 
     return validators[field]
@@ -170,25 +141,21 @@ export default function UserCreatePage() {
     }`
   }
 
-  const selectedRole = form.roles[0]
-  const selectedRoleDef = USER_ROLES.find((r) => r.value === selectedRole)
-  const visiblePermissionValues = getPermissionValuesByRole(selectedRole)
-  const visiblePermissions = MOCK_USER_PERMISSIONS.filter((permission) =>
-    visiblePermissionValues.includes(permission.value),
-  )
-
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setSubmitAttempted(true)
 
-    const roleIdToUse = selectedRoleDef?.id ?? '3f1b6a2e-6d1a-4f7c-9a52-8c2f0f1d4d03'
+    if (!form.roleId) {
+      notify.error('Erro de validação', 'Selecione um perfil de acesso.')
+      return
+    }
 
     if (isEditing && userId) {
       updateMutation.mutate({
         name: form.name.trim() || null,
         email: form.email.trim() || null,
-        roleId: roleIdToUse,
-        establishmentId: form.roles[0] === 'GAV_CENTRAL' ? null : form.partnerId || null,
+        roleId: form.roleId,
+        establishmentId: isGavCentral ? null : form.partnerId || null,
         active: form.isActive,
       })
       return
@@ -197,23 +164,11 @@ export default function UserCreatePage() {
     createMutation.mutate({
       login: form.email.trim() || form.name.toLowerCase().replace(/\s+/g, '.'),
       password: 'DefaultPassword123!',
-      roleId: roleIdToUse,
+      roleId: form.roleId,
       name: form.name.trim() || null,
       email: form.email.trim() || null,
-      establishmentId: form.roles[0] === 'GAV_CENTRAL' ? null : form.partnerId || null,
+      establishmentId: isGavCentral ? null : form.partnerId || null,
     })
-  }
-
-  function toggleRole(role: UserRole) {
-    if (form.roles[0] === role) {
-      return
-    }
-
-    setForm((currentForm) => ({
-      ...currentForm,
-      roles: [role],
-      permissions: createDefaultPermissions(),
-    }))
   }
 
   return (
@@ -236,7 +191,7 @@ export default function UserCreatePage() {
 
           <p className="mt-1 text-sm md:text-base font-medium text-text-muted">
             {isEditing
-              ? 'Atualize os dados, perfis, permissões e status do usuário.'
+              ? 'Atualize os dados, perfil e status do usuário.'
               : 'Cadastre um usuário para acesso ao parceiro.'}
           </p>
         </div>
@@ -252,7 +207,7 @@ export default function UserCreatePage() {
             <div>
               <label className="mb-2 block text-sm font-bold text-text-base">
                 Parceiro{' '}
-                {form.roles[0] === 'GAV_CENTRAL' && (
+                {isGavCentral && (
                   <span className="text-xs font-normal text-text-muted">
                     (GAV Central - Global)
                   </span>
@@ -260,8 +215,8 @@ export default function UserCreatePage() {
               </label>
 
               <select
-                disabled={form.roles[0] === 'GAV_CENTRAL'}
-                value={form.roles[0] === 'GAV_CENTRAL' ? '' : form.partnerId}
+                disabled={isGavCentral}
+                value={isGavCentral ? '' : form.partnerId}
                 onChange={(e) =>
                   setForm({
                     ...form,
@@ -271,7 +226,7 @@ export default function UserCreatePage() {
                 className={inputClassName('partnerId')}
               >
                 <option value="">
-                  {form.roles[0] === 'GAV_CENTRAL'
+                  {isGavCentral
                     ? 'GAV Central (Todas as empresas)'
                     : 'Selecione um parceiro'}
                 </option>
@@ -316,23 +271,6 @@ export default function UserCreatePage() {
                 placeholder="Digite o e-mail"
               />
             </div>
-
-            {/* <div>
-              <label className="mb-2 block text-sm font-bold text-text-base">WhatsApp</label>
-
-              <input
-                inputMode="numeric"
-                value={form.phone}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    phone: maskPhone(e.target.value),
-                  })
-                }
-                className={inputClassName('phone')}
-                placeholder="(00) 00000-0000"
-              />
-            </div> */}
           </div>
         </div>
 
@@ -341,50 +279,50 @@ export default function UserCreatePage() {
             Perfil de Acesso
           </h2>
 
-          <div role="radiogroup" className="grid gap-4 md:grid-cols-3">
-            {USER_ROLES.map((role) => (
-              <RoleCard
-                key={role.value}
-                title={role.label}
-                description={role.description}
-                selected={form.roles.includes(role.value)}
-                onClick={() => toggleRole(role.value)}
-              />
-            ))}
-          </div>
+          {rolesQuery.isPending && (
+            <p className="text-sm font-bold text-text-muted">Carregando perfis...</p>
+          )}
+
+          {rolesQuery.isError && (
+            <p className="text-sm font-bold text-red-500">Não foi possível carregar os perfis.</p>
+          )}
+
+          {rolesQuery.isSuccess && (
+            <div role="radiogroup" className="grid gap-4 md:grid-cols-3">
+              {roles.map((role) => (
+                <RoleCard
+                  key={role.id}
+                  title={role.name}
+                  selected={form.roleId === role.id}
+                  onClick={() => setForm((prev) => ({ ...prev, roleId: role.id }))}
+                />
+              ))}
+            </div>
+          )}
         </div>
 
+        {/* 
+        ========================================================================
+        PERMISSÕES DO USUÁRIO (COMENTADO A PEDIDO DA DEMANDA)
+        ========================================================================
         <div className="rounded-3xl border border-border bg-card p-8 shadow-sm transition-all">
           <h2 className="mb-6 text-lg font-black uppercase tracking-tighter text-text-base">
             Permissões Extras
           </h2>
 
           <div className="space-y-4">
-            {visiblePermissions.length === 0 ? (
-              <p className="rounded-xl border border-border bg-card/40 p-4 text-sm font-medium text-text-muted">
-                Selecione um perfil de acesso para visualizar as permissões disponíveis.
-              </p>
-            ) : (
-              visiblePermissions.map((permission) => (
-                <PermissionSwitch
-                  key={permission.value}
-                  label={permission.label}
-                  checked={true}
-                  readOnly={true}
-                  onChange={(value) =>
-                    setForm({
-                      ...form,
-                      permissions: {
-                        ...form.permissions,
-                        [permission.value]: value,
-                      },
-                    })
-                  }
-                />
-              ))
-            )}
+            {MOCK_USER_PERMISSIONS.map((permission) => (
+              <PermissionSwitch
+                key={permission.value}
+                label={permission.label}
+                checked={true}
+                readOnly={true}
+              />
+            ))}
           </div>
         </div>
+        ========================================================================
+        */}
 
         {isEditing && (
           <div className="rounded-3xl border border-border bg-card p-8 shadow-sm">

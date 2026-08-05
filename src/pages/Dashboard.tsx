@@ -19,54 +19,44 @@ import { getDashboardSummary } from '../features/dashboard/api/get-dashboard-sum
 import { listEstablishments } from '../features/establishments/api/establishments-api'
 import { queryKeys } from '../lib/query/query-keys'
 
-type Period = 'diario' | 'semanal' | 'mensal' | 'anual'
-
 function formatYearMonth(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, '0')
   return `${date.getFullYear()}-${month}`
 }
 
-function formatDateKey(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${date.getFullYear()}-${month}-${day}`
-}
-
-function getPeriodRange(period: Period, today = new Date()) {
-  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate())
-  const start = new Date(end)
-
-  if (period === 'semanal') {
-    start.setDate(start.getDate() - 6)
-  } else if (period === 'mensal') {
-    start.setDate(start.getDate() - 29)
-  } else if (period === 'anual') {
-    start.setFullYear(start.getFullYear() - 1)
-  }
-
-  return { start, end }
-}
-
 export function Dashboard() {
-  const [period, setPeriod] = useState<Period>('semanal')
   const [activeIndex, setActiveIndex] = useState<number | null>(null)
 
   const [showCalendar, setShowCalendar] = useState(false)
-  const [calendarMonth, setCalendarMonth] = useState(
+  const [calendarYear, setCalendarYear] = useState(() => new Date().getFullYear())
+  const [startMonth, setStartMonth] = useState<Date | null>(
     () => new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   )
-  const [startDate, setStartDate] = useState<Date | null>(() => getPeriodRange('semanal').start)
-  const [endDate, setEndDate] = useState<Date | null>(() => getPeriodRange('semanal').end)
+  const [endMonth, setEndMonth] = useState<Date | null>(
+    () => new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+  )
 
+  // Filtro anterior com envio de datas completas YYYY-MM-DD (comentado):
+  // O backend do resumo exige estritamente o formato YYYY-MM (mês calendário completo).
+  // const selectedRange = useMemo(() => {
+  //   if (!startDate || !endDate) return null
+  //   return {
+  //     from: formatDateKey(startDate),
+  //     to: formatDateKey(endDate),
+  //     selection: `${formatDateKey(startDate)}:${formatDateKey(endDate)}`,
+  //   }
+  // }, [startDate, endDate])
+
+  // Filtro de mês e ano (YYYY-MM): seleciona o mês/ano completo e não engana o usuário permitindo escolha de dias na UI.
   const selectedRange = useMemo(() => {
-    if (!startDate || !endDate) return null
+    if (!startMonth || !endMonth) return null
 
     return {
-      from: formatYearMonth(startDate),
-      to: formatYearMonth(endDate),
-      selection: `${formatDateKey(startDate)}:${formatDateKey(endDate)}`,
+      from: formatYearMonth(startMonth),
+      to: formatYearMonth(endMonth),
+      selection: `${formatYearMonth(startMonth)}:${formatYearMonth(endMonth)}`,
     }
-  }, [startDate, endDate])
+  }, [startMonth, endMonth])
 
   const summaryQuery = useQuery({
     queryKey: queryKeys.dashboard.summary(
@@ -87,7 +77,7 @@ export function Dashboard() {
     if (!establishmentsQuery.data) return new Map<string, string>()
     const items = Array.isArray(establishmentsQuery.data)
       ? establishmentsQuery.data
-      : (establishmentsQuery.data as { items?: any[] }).items ?? []
+      : ((establishmentsQuery.data as { items?: any[] }).items ?? [])
     return new Map(items.map((est: any) => [est.id, est.name || est.id]))
   }, [establishmentsQuery.data])
 
@@ -139,16 +129,6 @@ export function Dashboard() {
 
   const handleResetActive = () => setActiveIndex(null)
 
-  const handlePeriodChange = (nextPeriod: Period) => {
-    const range = getPeriodRange(nextPeriod)
-    setPeriod(nextPeriod)
-    setStartDate(range.start)
-    setEndDate(range.end)
-    setCalendarMonth(new Date(range.end.getFullYear(), range.end.getMonth(), 1))
-    setShowCalendar(false)
-    handleResetActive()
-  }
-
   const summaryTotals = useMemo(() => {
     const establishments = summaryQuery.data?.establishments ?? []
     const issuedCount = establishments.reduce((total, item) => total + item.issuedCount, 0)
@@ -164,55 +144,64 @@ export function Dashboard() {
     }
   }, [summaryQuery.data])
 
-  const handleDateClick = (current: Date) => {
-    if (!startDate || (startDate && endDate)) {
-      setStartDate(current)
-      setEndDate(null)
+  const MONTH_NAMES = [
+    'Jan',
+    'Fev',
+    'Mar',
+    'Abr',
+    'Mai',
+    'Jun',
+    'Jul',
+    'Ago',
+    'Set',
+    'Out',
+    'Nov',
+    'Dez',
+  ]
+
+  const handleMonthClick = (monthIndex: number) => {
+    const selectedDate = new Date(calendarYear, monthIndex, 1)
+
+    if (!startMonth || (startMonth && endMonth)) {
+      setStartMonth(selectedDate)
+      setEndMonth(null)
     } else {
-      if (current < startDate) {
-        setEndDate(startDate)
-        setStartDate(current)
+      if (selectedDate < startMonth) {
+        setEndMonth(startMonth)
+        setStartMonth(selectedDate)
       } else {
-        setEndDate(current)
+        setEndMonth(selectedDate)
       }
     }
   }
 
-  const renderDays = () => {
-    const days = []
-    const daysInMonth = new Date(
-      calendarMonth.getFullYear(),
-      calendarMonth.getMonth() + 1,
-      0,
-    ).getDate()
-
-    for (let i = 1; i <= daysInMonth; i++) {
-      const current = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), i)
-      const isStart = startDate && current.getTime() === startDate.getTime()
-      const isEnd = endDate && current.getTime() === endDate.getTime()
-      const isBetween = startDate && endDate && current > startDate && current < endDate
+  const renderMonths = () => {
+    return MONTH_NAMES.map((monthName, index) => {
+      const current = new Date(calendarYear, index, 1)
+      const isStart = startMonth && current.getTime() === startMonth.getTime()
+      const isEnd = endMonth && current.getTime() === endMonth.getTime()
+      const isBetween = startMonth && endMonth && current > startMonth && current < endMonth
       const isSelected = isStart || isEnd || isBetween
 
-      days.push(
+      return (
         <button
-          key={i}
+          key={monthName}
           onClick={(e) => {
             e.stopPropagation()
-            handleDateClick(current)
+            handleMonthClick(index)
           }}
-          className={`h-10 w-full flex items-center justify-center text-[10px] font-black transition-all relative
-            ${isStart ? 'bg-primary text-white rounded-l-full z-10 shadow-lg' : ''}
-            ${isEnd ? 'bg-primary text-white rounded-r-full z-10 shadow-lg' : ''}
+          className={`h-10 w-full flex items-center justify-center text-[11px] font-black uppercase transition-all relative
+            ${isStart ? 'bg-primary text-white rounded-l-xl z-10 shadow-lg' : ''}
+            ${isEnd ? 'bg-primary text-white rounded-r-xl z-10 shadow-lg' : ''}
             ${isBetween ? 'bg-primary/20 text-primary' : ''}
-            ${!isSelected ? 'text-text-base hover:bg-input rounded-md' : ''}
-            ${(isStart && isEnd) || (isStart && !endDate) ? 'rounded-full' : ''}
+            ${!isSelected ? 'text-text-base hover:bg-input rounded-xl' : ''}
+            ${(isStart && isEnd) || (isStart && !endMonth) ? 'rounded-xl' : ''}
           `}
         >
-          {i}
-        </button>,
+          {monthName}
+        </button>
       )
-    }
-    return days
+    })
   }
 
   const summaryValue = (value: string) => (summaryQuery.isPending ? '—' : value)
@@ -261,9 +250,9 @@ export function Dashboard() {
       }}
     >
       {/* HEADER */}
-      <header className="flex flex-col xl:flex-row xl:items-center justify-between gap-6 px-4 md:px-0 text-left relative z-20">
+      <header className="flex flex-col xl:flex-row xl:items-center justify-between gap-6 px-4 md:px-0 text-left relative z-50">
         <div>
-          <h1 className="text-3xl font-black tracking-tight text-text-base text-left">Overview</h1>
+          <h1 className="text-3xl font-black tracking-tight text-text-base text-left">Dashboard</h1>
           <p className="text-text-muted font-medium mt-1 uppercase text-[10px] tracking-widest text-left">
             Painel Administrativo GAV Resorts
           </p>
@@ -283,25 +272,6 @@ export function Dashboard() {
         </div>
 
         <div className="flex flex-col md:flex-row items-start md:items-center gap-3">
-          <div
-            className="flex items-center gap-1 bg-card border border-border p-1 rounded-2xl shadow-sm w-full md:w-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {(['diario', 'semanal', 'mensal', 'anual'] as Period[]).map((p) => (
-              <button
-                key={p}
-                onClick={() => handlePeriodChange(p)}
-                className={`flex-1 md:flex-none px-4 py-2 rounded-xl text-[10px] font-black uppercase transition-all duration-300 ${
-                  period === p
-                    ? 'bg-primary text-white shadow-lg'
-                    : 'hover:bg-input text-text-muted'
-                }`}
-              >
-                {p}
-              </button>
-            ))}
-          </div>
-
           <div className="relative" onClick={(e) => e.stopPropagation()}>
             <button
               onClick={() => setShowCalendar(!showCalendar)}
@@ -309,9 +279,17 @@ export function Dashboard() {
             >
               <Calendar size={16} className="text-primary" />
               <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-text-base">
-                <span>{startDate ? startDate.toLocaleDateString('pt-BR') : 'De'}</span>
+                <span>
+                  {startMonth
+                    ? startMonth.toLocaleDateString('pt-BR', { month: '2-digit', year: 'numeric' })
+                    : 'De'}
+                </span>
                 <ArrowRight size={12} className="text-text-muted" />
-                <span>{endDate ? endDate.toLocaleDateString('pt-BR') : 'Até'}</span>
+                <span>
+                  {endMonth
+                    ? endMonth.toLocaleDateString('pt-BR', { month: '2-digit', year: 'numeric' })
+                    : 'Até'}
+                </span>
               </div>
               <ChevronDown
                 size={14}
@@ -320,47 +298,29 @@ export function Dashboard() {
             </button>
 
             {showCalendar && (
-              <div className="absolute top-full right-0 mt-3 bg-card border border-border shadow-2xl rounded-[32px] p-6 w-[320px] animate-in slide-in-from-top-2 duration-300 z-30">
+              <div className="absolute top-full left-0 mt-3 bg-card border border-border shadow-2xl rounded-[32px] p-6 w-[320px] animate-in slide-in-from-top-2 duration-300 z-50">
                 <div className="flex justify-between items-center mb-6">
                   <button
                     type="button"
-                    aria-label="Mês anterior"
-                    onClick={() =>
-                      setCalendarMonth(
-                        (current) => new Date(current.getFullYear(), current.getMonth() - 1, 1),
-                      )
-                    }
+                    aria-label="Ano anterior"
+                    onClick={() => setCalendarYear((year) => year - 1)}
                     className="p-2 hover:bg-input rounded-full"
                   >
                     <ChevronLeft size={16} />
                   </button>
                   <span className="text-[11px] font-black uppercase tracking-widest">
-                    {calendarMonth.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}
+                    Ano: {calendarYear}
                   </span>
                   <button
                     type="button"
-                    aria-label="Próximo mês"
-                    onClick={() =>
-                      setCalendarMonth(
-                        (current) => new Date(current.getFullYear(), current.getMonth() + 1, 1),
-                      )
-                    }
+                    aria-label="Próximo ano"
+                    onClick={() => setCalendarYear((year) => year + 1)}
                     className="p-2 hover:bg-input rounded-full"
                   >
                     <ChevronRight size={16} />
                   </button>
                 </div>
-                <div className="grid grid-cols-7 gap-y-1 text-center">
-                  {['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((day, dayIndex) => (
-                    <span
-                      key={`${day}-${dayIndex}`}
-                      className="text-[9px] font-black text-text-muted mb-2 uppercase"
-                    >
-                      {day}
-                    </span>
-                  ))}
-                  {renderDays()}
-                </div>
+                <div className="grid grid-cols-3 gap-2 text-center">{renderMonths()}</div>
               </div>
             )}
           </div>

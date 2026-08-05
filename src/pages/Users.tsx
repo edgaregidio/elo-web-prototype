@@ -50,7 +50,7 @@ export function Users() {
     if (!establishmentsQuery.data) return {}
     const items = Array.isArray(establishmentsQuery.data)
       ? establishmentsQuery.data
-      : (establishmentsQuery.data as { items?: any[] }).items ?? []
+      : ((establishmentsQuery.data as { items?: any[] }).items ?? [])
     return Object.fromEntries(items.map((est: any) => [est.id, est.name]))
   }, [establishmentsQuery.data])
 
@@ -185,14 +185,12 @@ export function Users() {
 
                       <td className="px-6 py-5 text-sm font-semibold text-text-muted">
                         <div className="flex items-center gap-2">
-                          <Mail size={15} className="shrink-0 text-text-muted" />
                           <span className="truncate">{user.email ?? '—'}</span>
                         </div>
                       </td>
 
                       <td className="px-6 py-5 text-sm font-bold text-text-base">
                         <div className="flex items-center gap-2">
-                          <ShieldCheck size={16} className="shrink-0 text-primary" />
                           <span className="truncate">
                             {roleNameById[user.roleId] ?? user.role ?? 'Sem Perfil'}
                           </span>
@@ -201,7 +199,6 @@ export function Users() {
 
                       <td className="px-6 py-5 text-sm font-bold text-text-base">
                         <div className="flex items-center gap-2">
-                          <Building2 size={16} className="shrink-0 text-text-muted" />
                           <span className="truncate">
                             {user.establishmentId
                               ? (establishmentNameById[user.establishmentId] ?? 'Não informado')

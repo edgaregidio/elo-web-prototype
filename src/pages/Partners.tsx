@@ -1,17 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  Activity,
-  AlertCircle,
-  CheckCircle2,
-  MapPin,
-  Play,
-  Plus,
-  Power,
-  Search,
-  Store,
-  X,
-} from 'lucide-react'
+import { AlertCircle, MapPin, Play, Plus, Power, Search, Store, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { Can } from '../features/auth/components/Can'

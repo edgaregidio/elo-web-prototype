@@ -10,12 +10,12 @@ export const queryKeys = {
   },
   establishments: {
     all: ['establishments'] as const,
-    list: () => [...queryKeys.establishments.all, 'list'] as const,
+    list: (params?: Record<string, unknown>) => [...queryKeys.establishments.all, 'list', params] as const,
     detail: (id: string) => [...queryKeys.establishments.all, 'detail', id] as const,
   },
   users: {
     all: ['users'] as const,
-    list: () => [...queryKeys.users.all, 'list'] as const,
+    list: (params?: Record<string, unknown>) => [...queryKeys.users.all, 'list', params] as const,
     detail: (id: string) => [...queryKeys.users.all, 'detail', id] as const,
   },
   roles: {
@@ -24,17 +24,17 @@ export const queryKeys = {
   },
   vouchers: {
     all: ['vouchers'] as const,
-    list: () => [...queryKeys.vouchers.all, 'list'] as const,
+    list: (params?: Record<string, unknown>) => [...queryKeys.vouchers.all, 'list', params] as const,
     detail: (idOrCode: string) => [...queryKeys.vouchers.all, 'detail', idOrCode] as const,
   },
   beneficiaries: {
     all: ['beneficiaries'] as const,
-    list: () => [...queryKeys.beneficiaries.all, 'list'] as const,
+    list: (params?: Record<string, unknown>) => [...queryKeys.beneficiaries.all, 'list', params] as const,
     detail: (id: string) => [...queryKeys.beneficiaries.all, 'detail', id] as const,
   },
   benefits: {
     all: ['benefits'] as const,
-    list: () => [...queryKeys.benefits.all, 'list'] as const,
+    list: (params?: Record<string, unknown>) => [...queryKeys.benefits.all, 'list', params] as const,
     detail: (id: string) => [...queryKeys.benefits.all, 'detail', id] as const,
   },
   statements: {

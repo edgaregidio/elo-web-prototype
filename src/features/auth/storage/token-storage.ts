@@ -69,6 +69,10 @@ export function getUserFromToken(token: string): User | null {
     tenant: payload.tenant,
     establishmentId: payload.establishmentId,
     permissions: payload.permissions ?? [],
+    name: payload.name ?? null,
+    email: payload.email ?? null,
+    role: payload.role ?? null,
+    login: payload.login ?? null,
   }
 }
 

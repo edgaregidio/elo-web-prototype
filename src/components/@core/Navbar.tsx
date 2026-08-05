@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Search, Moon, Sun, Menu as MenuIcon, RefreshCw } from 'lucide-react'
+import { useAuth } from '../../features/auth/context/use-auth'
 
 interface NavbarProps {
   toggleMobile: () => void
@@ -10,7 +11,12 @@ interface NavbarProps {
 
 export function Navbar({ toggleMobile, theme, toggleTheme }: NavbarProps) {
   const queryClient = useQueryClient()
+  const { user } = useAuth()
   const [isRefreshing, setIsRefreshing] = useState(false)
+
+  const userName = user?.name || 'Usuário'
+  const userRole = user?.role || 'Usuário'
+  const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(userName)}&background=820AD1&color=fff`
 
   const handleRefresh = async () => {
     setIsRefreshing(true)
@@ -74,15 +80,15 @@ export function Navbar({ toggleMobile, theme, toggleTheme }: NavbarProps) {
 
         <div className="flex items-center gap-3 border-l border-border pl-6 ml-3">
           <div className="text-right hidden sm:block">
-            <p className="text-sm font-bold leading-tight">Edgar Egidio</p>
+            <p className="text-sm font-bold leading-tight">{userName}</p>
             <p className="text-[10px] text-text-muted uppercase font-bold tracking-tighter">
-              Admin
+              {userRole}
             </p>
           </div>
           <div className="w-10 h-10 rounded-full bg-primary/20 border-2 border-primary overflow-hidden">
             <img
-              src="https://ui-avatars.com/api/?name=Edgar+Egidio&background=820AD1&color=fff"
-              alt="Avatar"
+              src={avatarUrl}
+              alt={`Avatar de ${userName}`}
             />
           </div>
         </div>

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { loginApi, refreshTokenApi } from '../api/auth-api'
+import { getUser } from '../../users/api/users-api'
 import { AUTH_SESSION_EXPIRED_EVENT } from '../../../lib/api/api-client'
 import { clearTokens, getTokens, saveTokens, validateAuthTokens } from '../storage/token-storage'
 import type { LoginCredentials, User } from '../types/auth.types'
@@ -27,6 +28,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(storedUser)
           setIsInitializing(false)
         }
+        // Buscar dados completos do perfil do usuário via API /users/{id}
+        try {
+          const profileData = await getUser(storedUser.id)
+          if (active && profileData) {
+            setUser((prev) => (prev ? { ...prev, name: profileData.name, email: profileData.email, role: profileData.role, login: profileData.login } : prev))
+          }
+        } catch {
+          // Mantém dados obtidos do token se a chamada de perfil falhar
+        }
         return
       }
 
@@ -39,6 +49,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         saveTokens(refreshedTokens)
         if (active) setUser(refreshedUser)
+
+        try {
+          const profileData = await getUser(refreshedUser.id)
+          if (active && profileData) {
+            setUser((prev) => (prev ? { ...prev, name: profileData.name, email: profileData.email, role: profileData.role, login: profileData.login } : prev))
+          }
+        } catch {
+          // Fallback
+        }
       } catch {
         clearTokens()
         if (active) setUser(null)
@@ -70,6 +89,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       saveTokens(tokens)
       setUser(parsedUser)
+
+      try {
+        const profileData = await getUser(parsedUser.id)
+        if (profileData) {
+          setUser((prev) => (prev ? { ...prev, name: profileData.name, email: profileData.email, role: profileData.role, login: profileData.login } : prev))
+        }
+      } catch {
+        // Fallback
+      }
     } catch (error) {
       const message =
         error instanceof Error

@@ -20,6 +20,10 @@ export interface JWTPayload {
   tokenVersion: number
   iat: number
   exp: number
+  name?: string | null
+  email?: string | null
+  role?: string | null
+  login?: string | null
 }
 
 export interface User {
@@ -27,4 +31,8 @@ export interface User {
   tenant: string
   establishmentId: string | null
   permissions: string[]
+  name?: string | null
+  email?: string | null
+  role?: string | null
+  login?: string | null
 }

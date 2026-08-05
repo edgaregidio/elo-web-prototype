@@ -19,7 +19,7 @@ describe('vouchersApi', () => {
     const input = { voucherCode: 'K7M2QX' }
     void validateVoucher(input)
 
-    expect(apiRequest).toHaveBeenCalledWith('/validations', {
+    expect(apiRequest).toHaveBeenCalledWith('/verifications', {
       method: 'POST',
       body: input,
     })

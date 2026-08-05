@@ -1,6 +1,6 @@
 import { apiRequest } from '../../../lib/api/api-client'
 import type { PageResult } from '../../../types/pagination.types'
-import type { ValidationRequestInput, ValidationResult, Voucher } from '../types/voucher.types'
+import type { VerificationRequestInput, VerificationResult, Voucher } from '../types/voucher.types'
 
 export interface IssueVoucherInput {
   beneficiaryId: string
@@ -16,9 +16,7 @@ export interface ListVouchersParams {
   offset?: number
 }
 
-export async function listVouchers(
-  params: ListVouchersParams = {},
-): Promise<PageResult<Voucher>> {
+export async function listVouchers(params: ListVouchersParams = {}): Promise<PageResult<Voucher>> {
   const searchParams = new URLSearchParams()
   if (params.establishment) searchParams.set('establishment', params.establishment)
   if (params.status) searchParams.set('status', params.status)
@@ -61,8 +59,8 @@ export function getVoucher(idOrCode: string): Promise<Voucher> {
   return apiRequest<Voucher>(`/vouchers/${idOrCode}`)
 }
 
-export function validateVoucher(input: ValidationRequestInput): Promise<ValidationResult> {
-  return apiRequest<ValidationResult>('/validations', {
+export function validateVoucher(input: VerificationRequestInput): Promise<VerificationResult> {
+  return apiRequest<VerificationResult>('/verifications', {
     method: 'POST',
     body: input,
   })

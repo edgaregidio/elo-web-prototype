@@ -12,6 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { useAuth } from '../features/auth/context/use-auth'
 import { notify } from '../components/@core/CustomToast'
 import { PaginationControl } from '../components/common/PaginationControl'
 import {
@@ -41,6 +42,8 @@ const emptyForm: BenefitFormData = {
 
 export function Benefits() {
   const queryClient = useQueryClient()
+  const { user } = useAuth()
+  const isPagana = Boolean(user?.pagana)
   const [searchTerm, setSearchTerm] = useState('')
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingBenefit, setEditingBenefit] = useState<Benefit | null>(null)
@@ -129,17 +132,17 @@ export function Benefits() {
     mutationFn: (id: string) => removeBenefit(id),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.benefits.all })
-      notify.success('Exclusão solicitada', 'Solicitação processada.')
+      notify.success('Benefício removido', 'O benefício foi excluído do catálogo.')
       setDeletingBenefit(null)
     },
     onError: (err) => {
-      if (err instanceof ApiError && err.status === 405) {
+      if (err instanceof ApiError && err.status === 409) {
         notify.error(
-          'Operação recusada',
-          'O backend recusou a exclusão direta (405). Benefícios com vouchers emitidos não podem ser excluídos.',
+          'Benefício em uso',
+          'Não é possível remover um benefício que já possui vouchers vinculados.',
         )
       } else {
-        notify.error('Erro ao remover', 'Não foi possível remover o benefício.')
+        notify.error('Erro ao remover', 'Não foi possível excluir o benefício.')
       }
       setDeletingBenefit(null)
     },
@@ -150,22 +153,33 @@ export function Benefits() {
   }, [benefitsQuery.data])
 
   const handleOpenCreate = () => {
+    if (!isPagana) {
+      notify.error('Acesso restrito', 'Apenas usuários Pagana podem cadastrar benefícios.')
+      return
+    }
     setForm(emptyForm)
+    setEditingBenefit(null)
     setShowCreateModal(true)
   }
 
   const handleOpenEdit = (benefit: Benefit) => {
+    if (!isPagana) return
     setEditingBenefit(benefit)
     setForm({
       name: benefit.name,
-      valueTierCents: (benefit.valueTierCents / 100).toString(),
+      valueTierCents: (benefit.valueTierCents / 100).toFixed(2).replace('.', ','),
       establishmentId: benefit.establishmentId ?? '',
       defaultValidityDays: benefit.defaultValidityDays?.toString() ?? '',
     })
+    setShowCreateModal(true)
   }
 
   const handleSubmitForm = (e: FormEvent) => {
     e.preventDefault()
+    if (!isPagana) {
+      notify.error('Acesso restrito', 'Apenas usuários Pagana podem salvar benefícios.')
+      return
+    }
     if (!form.name.trim()) {
       notify.error('Nome obrigatório', 'Informe o nome do benefício.')
       return
@@ -228,13 +242,15 @@ export function Benefits() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleOpenCreate}
-          className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
-        >
-          <Plus size={18} /> Novo benefício
-        </button>
+        {isPagana && (
+          <button
+            type="button"
+            onClick={handleOpenCreate}
+            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
+          >
+            <Plus size={18} /> Novo benefício
+          </button>
+        )}
       </div>
 
       {/* Barra de Pesquisa */}
@@ -280,7 +296,7 @@ export function Benefits() {
               <table className="w-full min-w-[850px] text-left">
                 <thead className="bg-page/60 border-b border-border">
                   <tr>
-                    {['Benefício', 'Valor', 'Estabelecimento', 'Validade Padrão', 'Ações'].map(
+                    {['Nome do Benefício', 'Valor', 'Estabelecimento', 'Validade', ...(isPagana ? ['Ações'] : [])].map(
                       (label) => (
                         <th
                           key={label}
@@ -306,7 +322,7 @@ export function Benefits() {
                           handleOpenEdit(benefit)
                         }
                       }}
-                      className="hover:bg-primary/5 cursor-pointer focus:outline-none focus:bg-primary/5 transition-colors"
+                      className={`${isPagana ? 'hover:bg-primary/5 cursor-pointer' : ''} focus:outline-none focus:bg-primary/5 transition-colors`}
                     >
                       <td className="px-6 py-5">
                         <div className="flex items-center gap-3 min-w-0">
@@ -349,32 +365,34 @@ export function Benefits() {
                         </div>
                       </td>
 
-                      <td className="px-6 py-5 text-right">
-                        <div className="inline-flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              handleOpenEdit(benefit)
-                            }}
-                            title="Editar Benefício"
-                            className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
-                          >
-                            <Edit size={18} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setDeletingBenefit(benefit)
-                            }}
-                            title="Excluir Benefício"
-                            className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-red-500 hover:text-red-500 cursor-pointer"
-                          >
-                            <Trash2 size={18} />
-                          </button>
-                        </div>
-                      </td>
+                      {isPagana && (
+                        <td className="px-6 py-5 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleOpenEdit(benefit)
+                              }}
+                              title="Editar Benefício"
+                              className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+                            >
+                              <Edit size={18} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setDeletingBenefit(benefit)
+                              }}
+                              title="Excluir Benefício"
+                              className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-red-500 hover:text-red-500 cursor-pointer"
+                            >
+                              <Trash2 size={18} />
+                            </button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

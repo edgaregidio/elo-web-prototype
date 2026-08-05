@@ -2,7 +2,8 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, MapPin, Plus, Power, Search, Store, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../features/auth/context/use-auth'
+import { usePermission } from '../features/auth/hooks/use-permission'
+import { Can } from '../features/auth/components/Can'
 import { notify } from '../components/@core/CustomToast'
 import { PaginationControl } from '../components/common/PaginationControl'
 import {
@@ -30,8 +31,7 @@ const emptyForm: CreateEstablishmentInput = {
 export function Partners() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { user } = useAuth()
-  const isPagana = Boolean(user?.pagana)
+  const { isPagana } = usePermission()
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState<PartnerStatus>('Ativo')
   const [showCreate, setShowCreate] = useState(false)
@@ -132,7 +132,7 @@ export function Partners() {
           </p>
         </div>
 
-        {isPagana && (
+        <Can perform="canManageMasterData">
           <button
             type="button"
             onClick={() => setShowCreate(true)}
@@ -140,7 +140,7 @@ export function Partners() {
           >
             <Plus size={18} /> Novo parceiro
           </button>
-        )}
+        </Can>
       </div>
 
       <div className="flex flex-col lg:flex-row gap-4">

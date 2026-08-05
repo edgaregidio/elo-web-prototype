@@ -19,13 +19,13 @@ export function Validation() {
 
   const establishmentsQuery = useQuery({
     queryKey: queryKeys.establishments.list(),
-    queryFn: listEstablishments,
+    queryFn: () => listEstablishments(),
   })
 
   const establishmentNameById = useMemo(() => {
-    if (!establishmentsQuery.data) return {}
+    const items = establishmentsQuery.data?.items ?? []
     return Object.fromEntries(
-      establishmentsQuery.data.map((establishment) => [establishment.id, establishment.name]),
+      items.map((establishment) => [establishment.id, establishment.name]),
     )
   }, [establishmentsQuery.data])
 

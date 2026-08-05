@@ -85,7 +85,10 @@ export function Dashboard() {
 
   const establishmentMap = useMemo(() => {
     if (!establishmentsQuery.data) return new Map<string, string>()
-    return new Map(establishmentsQuery.data.map((est) => [est.id, est.name || est.id]))
+    const items = Array.isArray(establishmentsQuery.data)
+      ? establishmentsQuery.data
+      : (establishmentsQuery.data as { items?: any[] }).items ?? []
+    return new Map(items.map((est: any) => [est.id, est.name || est.id]))
   }, [establishmentsQuery.data])
 
   /* 

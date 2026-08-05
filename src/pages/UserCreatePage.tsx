@@ -58,10 +58,10 @@ export default function UserCreatePage() {
 
   const establishmentsQuery = useQuery({
     queryKey: queryKeys.establishments.list(),
-    queryFn: listEstablishments,
+    queryFn: () => listEstablishments(),
   })
 
-  const partners = establishmentsQuery.data ?? []
+  const partners = establishmentsQuery.data?.items ?? []
 
   const selectedRole = roles.find((r) => r.id === form.roleId)
   const isGavCentral = selectedRole?.name.toUpperCase().includes('GAV CENTRAL') || selectedRole?.name.toUpperCase().includes('CENTRAL')

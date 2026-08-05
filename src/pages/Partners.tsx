@@ -1,6 +1,17 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, MapPin, Plus, Power, Search, Store, X } from 'lucide-react'
+import {
+  Activity,
+  AlertCircle,
+  CheckCircle2,
+  MapPin,
+  Play,
+  Plus,
+  Power,
+  Search,
+  Store,
+  X,
+} from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { Can } from '../features/auth/components/Can'
@@ -274,8 +285,7 @@ export function Partners() {
                                 : 'bg-green-500/10 text-green-500 hover:bg-green-500/20'
                             }`}
                           >
-                            <Power size={14} />
-                            {partner.active ? 'Desativar' : 'Ativar'}
+                            {partner.active ? <Power size={14} /> : <Play size={14} />}
                           </button>
                         </td>
                       )}

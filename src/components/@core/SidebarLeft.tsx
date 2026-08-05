@@ -15,12 +15,21 @@ import {
   AlertCircle,
 } from 'lucide-react'
 import { useAuth } from '../../features/auth/context/use-auth'
+import { usePermission } from '../../features/auth/hooks/use-permission'
+import type { PermissionFlag } from '../../features/auth/permissions/permissions.catalog'
 
 interface SidebarLeftProps {
   isOpen: boolean
   isRetracted: boolean
   toggleMobile: () => void
   toggleRetract: () => void
+}
+
+interface MenuItem {
+  icon: React.ReactNode
+  label: string
+  path: string
+  permission?: PermissionFlag
 }
 
 export function SidebarLeft({
@@ -32,17 +41,22 @@ export function SidebarLeft({
   const navigate = useNavigate()
   const location = useLocation()
   const { logout } = useAuth()
+  const { hasPermission } = usePermission()
   const [showLogoutModal, setShowLogoutModal] = useState(false)
 
-  const menuItems = [
-    { icon: <LayoutDashboard size={20} />, label: 'Dashboard', path: '/dashboard' },
-    { icon: <Users size={20} />, label: 'Usuários', path: '/users' },
-    { icon: <Store size={20} />, label: 'Parceiros', path: '/partners' },
-    { icon: <Gift size={20} />, label: 'Benefícios', path: '/benefits' },
-    { icon: <UserCheck size={20} />, label: 'Beneficiários', path: '/beneficiaries' },
+  const allMenuItems: MenuItem[] = [
+    { icon: <LayoutDashboard size={20} />, label: 'Dashboard', path: '/dashboard', permission: 'canViewMonthlyHistory' },
+    { icon: <Users size={20} />, label: 'Usuários', path: '/users', permission: 'canManageUsers' },
+    { icon: <Store size={20} />, label: 'Parceiros', path: '/partners', permission: 'canManageMasterData' },
+    { icon: <Gift size={20} />, label: 'Benefícios', path: '/benefits', permission: 'canManageMasterData' },
+    { icon: <UserCheck size={20} />, label: 'Beneficiários', path: '/beneficiaries', permission: 'canManageMasterData' },
     { icon: <Ticket size={20} />, label: 'Vouchers', path: '/vouchers' },
-    { icon: <ShieldCheck size={20} />, label: 'Validação', path: '/validation' },
+    { icon: <ShieldCheck size={20} />, label: 'Validação', path: '/validation', permission: 'canValidateVouchers' },
   ]
+
+  const menuItems = allMenuItems.filter(
+    (item) => !item.permission || hasPermission(item.permission),
+  )
 
   const handleConfirmLogout = () => {
     setShowLogoutModal(false)

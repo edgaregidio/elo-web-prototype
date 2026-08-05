@@ -12,6 +12,9 @@ import { Validation } from './pages/Validation'
 import UserCreatePage from './pages/UserCreatePage'
 import { useAuth } from './features/auth/context/use-auth'
 
+import { usePermission } from './features/auth/hooks/use-permission'
+import type { PermissionFlag } from './features/auth/permissions/permissions.catalog'
+
 function ProtectedRoute() {
   const { isAuthenticated, isInitializing } = useAuth()
 
@@ -24,11 +27,45 @@ function ProtectedRoute() {
   return <Outlet />
 }
 
+function getFirstAllowedRoute(hasPermission: (p: PermissionFlag) => boolean): string {
+  if (hasPermission('canViewMonthlyHistory')) return '/dashboard'
+  if (hasPermission('canValidateVouchers')) return '/validation'
+  if (hasPermission('canManageMasterData')) return '/partners'
+  if (hasPermission('canManageUsers')) return '/users'
+  return '/vouchers'
+}
+
+function SmartHomeRedirect() {
+  const { hasPermission } = usePermission()
+  const target = getFirstAllowedRoute(hasPermission)
+  return <Navigate to={target} replace />
+}
+
+function RequirePermission({
+  permission,
+  redirectTo,
+}: {
+  permission: PermissionFlag
+  redirectTo?: string
+}) {
+  const { hasPermission } = usePermission()
+
+  if (!hasPermission(permission)) {
+    const fallback = redirectTo ?? getFirstAllowedRoute(hasPermission)
+    return <Navigate to={fallback} replace />
+  }
+
+  return <Outlet />
+}
+
 function LoginRoute() {
   const { isAuthenticated, isInitializing } = useAuth()
+  const { hasPermission } = usePermission()
 
   if (isInitializing) return null
-  if (isAuthenticated) return <Navigate to="/dashboard" replace />
+  if (isAuthenticated) {
+    return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
+  }
 
   return <LoginVoucher />
 }
@@ -36,24 +73,40 @@ function LoginRoute() {
 export function MainRoutes() {
   return (
     <Routes>
-      {/* Rota pÃƒÂºblica */}
+      {/* Rota pública */}
       <Route path="/login" element={<LoginRoute />} />
 
       {/* Rotas protegidas */}
       <Route element={<ProtectedRoute />}>
         <Route path="/" element={<DefaultLayout />}>
-          <Route index element={<Navigate to="/dashboard" replace />} />
-          <Route path="dashboard" element={<Dashboard />} />
-          <Route path="partners" element={<Partners />} />
-          <Route path="partners/:partnerId" element={<PartnerDetails />} />
+          <Route index element={<SmartHomeRedirect />} />
           <Route path="vouchers" element={<Vouchers />} />
-          <Route path="validation" element={<Validation />} />
-          <Route path="users" element={<Users />} />
-          <Route path="users/:userId/edit" element={<UserCreatePage />} />
-          <Route path="beneficiaries" element={<Beneficiaries />} />
-          <Route path="benefits" element={<Benefits />} />
-          <Route path="create" element={<UserCreatePage />} />
-          <Route path="createuser" element={<UserCreatePage />} />
+
+          {/* Dashboard */}
+          <Route element={<RequirePermission permission="canViewMonthlyHistory" />}>
+            <Route path="dashboard" element={<Dashboard />} />
+          </Route>
+
+          {/* Master Data */}
+          <Route element={<RequirePermission permission="canManageMasterData" />}>
+            <Route path="partners" element={<Partners />} />
+            <Route path="partners/:partnerId" element={<PartnerDetails />} />
+            <Route path="beneficiaries" element={<Beneficiaries />} />
+            <Route path="benefits" element={<Benefits />} />
+          </Route>
+
+          {/* Users */}
+          <Route element={<RequirePermission permission="canManageUsers" />}>
+            <Route path="users" element={<Users />} />
+            <Route path="users/:userId/edit" element={<UserCreatePage />} />
+            <Route path="create" element={<UserCreatePage />} />
+            <Route path="createuser" element={<UserCreatePage />} />
+          </Route>
+
+          {/* Validation */}
+          <Route element={<RequirePermission permission="canValidateVouchers" />}>
+            <Route path="validation" element={<Validation />} />
+          </Route>
         </Route>
       </Route>
 

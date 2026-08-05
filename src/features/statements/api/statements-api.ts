@@ -7,7 +7,9 @@ import type {
   TransitionStatementInput,
 } from '../types/statement.types'
 
-export function listStatements(params: ListStatementsParams = {}): Promise<StatementListItem[]> {
+export async function listStatements(
+  params: ListStatementsParams = {},
+): Promise<StatementListItem[]> {
   const searchParams = new URLSearchParams()
   if (params.establishment) searchParams.set('establishment', params.establishment)
   if (params.period) searchParams.set('period', params.period)
@@ -16,7 +18,10 @@ export function listStatements(params: ListStatementsParams = {}): Promise<State
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
 
   const query = searchParams.toString()
-  return apiRequest<StatementListItem[]>(`/statements${query ? `?${query}` : ''}`)
+  const response = await apiRequest<StatementListItem[] | { items: StatementListItem[] }>(
+    `/statements${query ? `?${query}` : ''}`,
+  )
+  return Array.isArray(response) ? response : (response?.items ?? [])
 }
 
 export function getStatementDetail(id: string): Promise<StatementDetail> {

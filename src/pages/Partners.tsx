@@ -1,7 +1,8 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, CheckCircle, MapPin, Plus, Power, Search, Store, X } from 'lucide-react'
+import { AlertCircle, MapPin, Plus, Power, Search, Store, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../features/auth/context/use-auth'
 import { notify } from '../components/@core/CustomToast'
 import { PaginationControl } from '../components/common/PaginationControl'
 import {
@@ -29,6 +30,8 @@ const emptyForm: CreateEstablishmentInput = {
 export function Partners() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { user } = useAuth()
+  const isPagana = Boolean(user?.pagana)
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState<PartnerStatus>('Ativo')
   const [showCreate, setShowCreate] = useState(false)
@@ -78,7 +81,8 @@ export function Partners() {
         `O status do parceiro ${updated.name} foi atualizado.`,
       )
     },
-    onError: () => notify.error('Erro de atualização', 'Não foi possível alterar o status do parceiro.'),
+    onError: () =>
+      notify.error('Erro de atualização', 'Não foi possível alterar o status do parceiro.'),
   })
 
   const handleSearchChange = (value: string) => {
@@ -98,6 +102,10 @@ export function Partners() {
 
   const handleCreateSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (!isPagana) {
+      notify.error('Acesso restrito', 'Apenas usuários Pagana podem criar parceiros.')
+      return
+    }
     if (!form.name || !form.document || !form.city || !form.segment) {
       notify.error('Campos obrigatórios', 'Preencha Nome, Documento, Cidade e Segmento.')
       return
@@ -124,13 +132,15 @@ export function Partners() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowCreate(true)}
-          className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
-        >
-          <Plus size={18} /> Novo parceiro
-        </button>
+        {isPagana && (
+          <button
+            type="button"
+            onClick={() => setShowCreate(true)}
+            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
+          >
+            <Plus size={18} /> Novo parceiro
+          </button>
+        )}
       </div>
 
       <div className="flex flex-col lg:flex-row gap-4">
@@ -188,16 +198,21 @@ export function Partners() {
               <table className="w-full min-w-[850px] text-left">
                 <thead className="bg-page/60 border-b border-border">
                   <tr>
-                    {['Parceiro', 'Documento', 'Cidade / UF', 'Segmento', 'Status', 'Ações'].map(
-                      (label) => (
-                        <th
-                          key={label}
-                          className="px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted"
-                        >
-                          {label}
-                        </th>
-                      ),
-                    )}
+                    {[
+                      'Parceiro',
+                      'Documento',
+                      'Cidade / UF',
+                      'Segmento',
+                      'Status',
+                      ...(isPagana ? ['Ações'] : []),
+                    ].map((label) => (
+                      <th
+                        key={label}
+                        className="px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted"
+                      >
+                        {label}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
@@ -248,20 +263,22 @@ export function Partners() {
                         </span>
                       </td>
 
-                      <td className="px-6 py-5" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          onClick={() => setStatusTarget(partner)}
-                          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-colors ${
-                            partner.active
-                              ? 'bg-red-500/10 text-red-500 hover:bg-red-500/20'
-                              : 'bg-green-500/10 text-green-500 hover:bg-green-500/20'
-                          }`}
-                        >
-                          <Power size={14} />
-                          {partner.active ? 'Desativar' : 'Ativar'}
-                        </button>
-                      </td>
+                      {isPagana && (
+                        <td className="px-6 py-5" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            onClick={() => setStatusTarget(partner)}
+                            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-colors ${
+                              partner.active
+                                ? 'bg-red-500/10 text-red-500 hover:bg-red-500/20'
+                                : 'bg-green-500/10 text-green-500 hover:bg-green-500/20'
+                            }`}
+                          >
+                            <Power size={14} />
+                            {partner.active ? 'Desativar' : 'Ativar'}
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

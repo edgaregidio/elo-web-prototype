@@ -41,7 +41,12 @@ import {
   transitionStatement,
 } from '../features/statements/api/statements-api'
 import { presignUpload, uploadFileToPresignedUrl } from '../features/uploads/api/uploads-api'
-import type { StatementAttachment, StatementStatus, StatementTransitionAction } from '../features/statements/types/statement.types'
+import type {
+  StatementAttachment,
+  StatementStatus,
+  StatementTransitionAction,
+} from '../features/statements/types/statement.types'
+import { useAuth } from '../features/auth/context/use-auth'
 
 const months = [
   'Janeiro',
@@ -70,6 +75,8 @@ type MonthlyStatement = {
 }
 
 export function PartnerDetails() {
+  const { user } = useAuth()
+  const isPagana = Boolean(user?.pagana)
   const { partnerId = '' } = useParams<{ partnerId: string }>()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -136,15 +143,22 @@ export function PartnerDetails() {
   const [rejectionReasonInput, setRejectionReasonInput] = useState('')
 
   const transitionMutation = useMutation({
-    mutationFn: ({ id, action, reason }: { id: string; action: StatementTransitionAction; reason?: string }) =>
-      transitionStatement(id, { action, reason }),
+    mutationFn: ({
+      id,
+      action,
+      reason,
+    }: {
+      id: string
+      action: StatementTransitionAction
+      reason?: string
+    }) => transitionStatement(id, { action, reason }),
     onSuccess: async (_, variables) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
       setInvoiceToConfirm(null)
       setStatementToApprove(null)
       setStatementToReject(null)
       setRejectionReasonInput('')
-      
+
       const labels: Record<StatementTransitionAction, string> = {
         SUBMIT: 'Fatura submetida para análise',
         START_REVIEW: 'Análise iniciada',
@@ -167,8 +181,7 @@ export function PartnerDetails() {
   const [isUploading, setIsUploading] = useState(false)
 
   const attachMutation = useMutation({
-    mutationFn: ({ id, key }: { id: string; key: string }) =>
-      attachStatementDocument(id, { key }),
+    mutationFn: ({ id, key }: { id: string; key: string }) => attachStatementDocument(id, { key }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
       setStatementToAttach(null)
@@ -420,7 +433,7 @@ export function PartnerDetails() {
                   Informações cadastrais do parceiro.
                 </p>
               </div>
-              {!isEditing && (
+              {!isEditing && isPagana && (
                 <button
                   type="button"
                   onClick={() => setIsEditing(true)}
@@ -612,7 +625,9 @@ export function PartnerDetails() {
 
                     <div className="flex items-center gap-2 mt-4 relative">
                       {/* Ação Principal Direta por Status */}
-                      {(statement.status === 'PENDING_ATTACHMENT' || statement.status === 'REJECTED' || !statement.status) && (
+                      {(statement.status === 'PENDING_ATTACHMENT' ||
+                        statement.status === 'REJECTED' ||
+                        !statement.status) && (
                         <button
                           type="button"
                           onClick={() => {
@@ -620,7 +635,8 @@ export function PartnerDetails() {
                           }}
                           className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-amber-500 text-white px-4 py-3 text-xs font-black uppercase tracking-widest hover:bg-amber-600 transition-all cursor-pointer shadow-sm"
                         >
-                          <FileUp size={15} /> {statement.status === 'REJECTED' ? 'Reenviar NF' : 'Anexar NF'}
+                          <FileUp size={15} />{' '}
+                          {statement.status === 'REJECTED' ? 'Reenviar NF' : 'Anexar NF'}
                         </button>
                       )}
 
@@ -628,7 +644,9 @@ export function PartnerDetails() {
                         <button
                           type="button"
                           disabled={transitionMutation.isPending}
-                          onClick={() => transitionMutation.mutate({ id: statement.id, action: 'START_REVIEW' })}
+                          onClick={() =>
+                            transitionMutation.mutate({ id: statement.id, action: 'START_REVIEW' })
+                          }
                           className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-primary text-white px-4 py-3 text-xs font-black uppercase tracking-widest hover:bg-primary-hover transition-all cursor-pointer shadow-sm"
                         >
                           <Play size={15} /> Iniciar Análise
@@ -682,7 +700,9 @@ export function PartnerDetails() {
                       {/* Popover / Dropdown de Outras Ações */}
                       <button
                         type="button"
-                        onClick={() => setPopoverOpenId(isPopoverOpen ? null : statement.invoiceCode)}
+                        onClick={() =>
+                          setPopoverOpenId(isPopoverOpen ? null : statement.invoiceCode)
+                        }
                         className="size-11 rounded-2xl border border-border bg-page/80 flex items-center justify-center text-text-base hover:border-primary/50 transition-all cursor-pointer shrink-0"
                       >
                         <MoreVertical size={18} />
@@ -706,7 +726,10 @@ export function PartnerDetails() {
                                   if (detail.attachment?.url) {
                                     window.open(detail.attachment.url, '_blank')
                                   } else {
-                                    notify.error('Documento indisponível', 'A URL pré-assinada do documento não foi retornada.')
+                                    notify.error(
+                                      'Documento indisponível',
+                                      'A URL pré-assinada do documento não foi retornada.',
+                                    )
                                   }
                                 } catch {
                                   notify.error('Erro ao obter documento da fatura')
@@ -743,7 +766,8 @@ export function PartnerDetails() {
                           >
                             <FileText size={15} className="text-primary" /> Ver Detalhes
                           </button>
-                          {(statement.status === 'PENDING_ATTACHMENT' || statement.status === 'REJECTED') && (
+                          {(statement.status === 'PENDING_ATTACHMENT' ||
+                            statement.status === 'REJECTED') && (
                             <button
                               type="button"
                               onClick={() => {
@@ -841,16 +865,23 @@ export function PartnerDetails() {
                         <td className="px-3 lg:px-6 py-5 text-right relative">
                           <div className="inline-flex items-center justify-end gap-2">
                             {/* Ação Direta Principal de Acordo com o Status */}
-                            {(statement.status === 'PENDING_ATTACHMENT' || statement.status === 'REJECTED' || !statement.status) && (
+                            {(statement.status === 'PENDING_ATTACHMENT' ||
+                              statement.status === 'REJECTED' ||
+                              !statement.status) && (
                               <button
                                 type="button"
                                 onClick={() => {
                                   setStatementToAttach(statement)
                                 }}
-                                title={statement.status === 'REJECTED' ? 'Reenviar Nota Fiscal com correções' : 'Anexar Nota Fiscal'}
+                                title={
+                                  statement.status === 'REJECTED'
+                                    ? 'Reenviar Nota Fiscal com correções'
+                                    : 'Anexar Nota Fiscal'
+                                }
                                 className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/10 text-amber-600 border border-amber-500/20 px-3.5 py-2 text-[10px] font-black uppercase hover:bg-amber-500/20 transition-all cursor-pointer"
                               >
-                                <FileUp size={14} /> {statement.status === 'REJECTED' ? 'Reenviar NF' : 'Anexar NF'}
+                                <FileUp size={14} />{' '}
+                                {statement.status === 'REJECTED' ? 'Reenviar NF' : 'Anexar NF'}
                               </button>
                             )}
 
@@ -858,7 +889,12 @@ export function PartnerDetails() {
                               <button
                                 type="button"
                                 disabled={transitionMutation.isPending}
-                                onClick={() => transitionMutation.mutate({ id: statement.id, action: 'START_REVIEW' })}
+                                onClick={() =>
+                                  transitionMutation.mutate({
+                                    id: statement.id,
+                                    action: 'START_REVIEW',
+                                  })
+                                }
                                 title="Iniciar análise da fatura"
                                 className="inline-flex items-center gap-1.5 rounded-xl bg-primary text-white px-3.5 py-2 text-[10px] font-black uppercase hover:bg-primary-hover transition-all cursor-pointer shadow-sm"
                               >
@@ -912,7 +948,9 @@ export function PartnerDetails() {
                             {/* Popover / Dropdown de Outras Ações */}
                             <button
                               type="button"
-                              onClick={() => setPopoverOpenId(isPopoverOpen ? null : statement.invoiceCode)}
+                              onClick={() =>
+                                setPopoverOpenId(isPopoverOpen ? null : statement.invoiceCode)
+                              }
                               title="Mais opções"
                               className="size-8 rounded-xl border border-border bg-page/60 flex items-center justify-center text-text-base hover:border-primary/50 transition-all cursor-pointer"
                             >
@@ -922,7 +960,8 @@ export function PartnerDetails() {
                             {isPopoverOpen && (
                               <div
                                 className={`absolute right-6 z-50 w-52 rounded-2xl border border-border bg-card p-2 shadow-2xl text-left animate-in fade-in zoom-in-95 duration-150 ${
-                                  monthlyStatements.indexOf(statement) === monthlyStatements.length - 1
+                                  monthlyStatements.indexOf(statement) ===
+                                  monthlyStatements.length - 1
                                     ? 'bottom-12'
                                     : 'top-14'
                                 }`}
@@ -937,7 +976,10 @@ export function PartnerDetails() {
                                         if (detail.attachment?.url) {
                                           window.open(detail.attachment.url, '_blank')
                                         } else {
-                                          notify.error('Documento indisponível', 'A URL pré-assinada não foi retornada.')
+                                          notify.error(
+                                            'Documento indisponível',
+                                            'A URL pré-assinada não foi retornada.',
+                                          )
                                         }
                                       } catch {
                                         notify.error('Erro ao obter documento da fatura')
@@ -974,7 +1016,8 @@ export function PartnerDetails() {
                                 >
                                   <FileText size={15} className="text-primary" /> Ver Detalhes
                                 </button>
-                                {(statement.status === 'PENDING_ATTACHMENT' || statement.status === 'REJECTED') && (
+                                {(statement.status === 'PENDING_ATTACHMENT' ||
+                                  statement.status === 'REJECTED') && (
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -1138,8 +1181,9 @@ export function PartnerDetails() {
             </h3>
             <p className="text-sm text-text-muted font-medium mt-2 leading-relaxed">
               Confirma a aprovação da fatura referente ao extrato de{' '}
-              <strong className="text-text-base">{statementToApprove.month}</strong> ({statementToApprove.invoiceCode})?
-              O status da fatura será alterado para <strong className="text-emerald-600 font-bold">Aprovado</strong>.
+              <strong className="text-text-base">{statementToApprove.month}</strong> (
+              {statementToApprove.invoiceCode})? O status da fatura será alterado para{' '}
+              <strong className="text-emerald-600 font-bold">Aprovado</strong>.
             </p>
 
             <div className="rounded-2xl bg-page/50 border border-border/50 p-4 mt-4">
@@ -1201,7 +1245,8 @@ export function PartnerDetails() {
             </h3>
             <p className="text-sm text-text-muted font-medium mt-2 leading-relaxed">
               Informe o motivo da rejeição. A fatura retornará para o status{' '}
-              <strong className="text-text-base">REJECTED</strong> para que o parceiro possa reenviar o documento corrigido.
+              <strong className="text-text-base">REJECTED</strong> para que o parceiro possa
+              reenviar o documento corrigido.
             </p>
 
             <div className="mt-4">
@@ -1266,7 +1311,9 @@ export function PartnerDetails() {
             </div>
 
             <h3 className="text-2xl font-black tracking-tighter text-text-base mt-5">
-              {statementToAttach.status === 'REJECTED' ? 'Reenviar Nota Fiscal Corrigida' : 'Enviar Nota Fiscal'}
+              {statementToAttach.status === 'REJECTED'
+                ? 'Reenviar Nota Fiscal Corrigida'
+                : 'Enviar Nota Fiscal'}
             </h3>
             <p className="text-sm text-text-muted font-medium mt-2 leading-relaxed">
               {statementToAttach.status === 'REJECTED'
@@ -1279,7 +1326,7 @@ export function PartnerDetails() {
               <label className="mb-2 block text-xs font-black uppercase text-text-muted">
                 Selecione o Documento (PDF ou Imagem)
               </label>
-              
+
               <div className="relative border-2 border-dashed border-border hover:border-primary/50 rounded-2xl p-6 text-center transition-all bg-page/40 group">
                 <input
                   type="file"
@@ -1290,16 +1337,19 @@ export function PartnerDetails() {
                   }}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                 />
-                
+
                 <div className="flex flex-col items-center gap-2">
                   <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center group-hover:scale-110 transition-transform">
                     <FileUp size={20} />
                   </div>
                   {selectedFile ? (
                     <div className="text-left w-full bg-card p-3 rounded-xl border border-border">
-                      <p className="text-xs font-bold text-text-base truncate">{selectedFile.name}</p>
+                      <p className="text-xs font-bold text-text-base truncate">
+                        {selectedFile.name}
+                      </p>
                       <p className="text-[10px] font-semibold text-text-muted mt-0.5">
-                        {(selectedFile.size / 1024 / 1024).toFixed(2)} MB • {selectedFile.type || 'Documento'}
+                        {(selectedFile.size / 1024 / 1024).toFixed(2)} MB •{' '}
+                        {selectedFile.type || 'Documento'}
                       </p>
                     </div>
                   ) : (
@@ -1377,10 +1427,32 @@ export function PartnerDetails() {
                 </p>
                 <div className="grid grid-cols-4 gap-2 relative">
                   {[
-                    { label: 'Nota Fiscal', icon: <FileUp size={16} />, active: Boolean(activeStatementDetail.attachment?.present) },
-                    { label: 'Submetido', icon: <Clock size={16} />, active: activeStatementDetail.status === 'SUBMITTED' || activeStatementDetail.status === 'IN_REVIEW' || activeStatementDetail.status === 'APPROVED' || activeStatementDetail.status === 'PAID' },
-                    { label: 'Aprovado', icon: <FileCheck size={16} />, active: activeStatementDetail.status === 'APPROVED' || activeStatementDetail.status === 'PAID' },
-                    { label: 'Pago', icon: <CheckCircle2 size={16} />, active: activeStatementDetail.status === 'PAID' },
+                    {
+                      label: 'Nota Fiscal',
+                      icon: <FileUp size={16} />,
+                      active: Boolean(activeStatementDetail.attachment?.present),
+                    },
+                    {
+                      label: 'Submetido',
+                      icon: <Clock size={16} />,
+                      active:
+                        activeStatementDetail.status === 'SUBMITTED' ||
+                        activeStatementDetail.status === 'IN_REVIEW' ||
+                        activeStatementDetail.status === 'APPROVED' ||
+                        activeStatementDetail.status === 'PAID',
+                    },
+                    {
+                      label: 'Aprovado',
+                      icon: <FileCheck size={16} />,
+                      active:
+                        activeStatementDetail.status === 'APPROVED' ||
+                        activeStatementDetail.status === 'PAID',
+                    },
+                    {
+                      label: 'Pago',
+                      icon: <CheckCircle2 size={16} />,
+                      active: activeStatementDetail.status === 'PAID',
+                    },
                   ].map((step, idx) => (
                     <div key={idx} className="flex flex-col items-center text-center gap-2">
                       <div
@@ -1392,7 +1464,9 @@ export function PartnerDetails() {
                       >
                         {step.icon}
                       </div>
-                      <span className={`text-[10px] font-black uppercase tracking-tight ${step.active ? 'text-text-base' : 'text-text-muted'}`}>
+                      <span
+                        className={`text-[10px] font-black uppercase tracking-tight ${step.active ? 'text-text-base' : 'text-text-muted'}`}
+                      >
                         {step.label}
                       </span>
                     </div>
@@ -1444,7 +1518,9 @@ export function PartnerDetails() {
                       <FileText size={20} />
                     </div>
                     <div>
-                      <h4 className="text-xs font-black uppercase text-text-base">Documento Fiscal (NF)</h4>
+                      <h4 className="text-xs font-black uppercase text-text-base">
+                        Documento Fiscal (NF)
+                      </h4>
                       <p className="text-[11px] font-medium text-text-muted">
                         {activeStatementDetail.attachment?.present
                           ? 'Nota fiscal anexada com sucesso'
@@ -1453,7 +1529,8 @@ export function PartnerDetails() {
                     </div>
                   </div>
 
-                  {activeStatementDetail.attachment?.present && activeStatementDetail.attachment.url ? (
+                  {activeStatementDetail.attachment?.present &&
+                  activeStatementDetail.attachment.url ? (
                     <a
                       href={activeStatementDetail.attachment.url}
                       target="_blank"
@@ -1485,7 +1562,10 @@ export function PartnerDetails() {
                   type="button"
                   disabled={transitionMutation.isPending}
                   onClick={async () => {
-                    await transitionMutation.mutateAsync({ id: activeStatementDetail.id, action: 'START_REVIEW' })
+                    await transitionMutation.mutateAsync({
+                      id: activeStatementDetail.id,
+                      action: 'START_REVIEW',
+                    })
                     setActiveStatementDetail(null)
                   }}
                   className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-xs font-black uppercase text-white hover:bg-primary-hover transition-all cursor-pointer shadow-md shadow-primary/20"

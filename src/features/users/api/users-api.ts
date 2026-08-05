@@ -1,8 +1,9 @@
 import { apiRequest } from '../../../lib/api/api-client'
 import type { CreateUserInput, UpdateUserInput, User } from '../types/user.types'
 
-export function listUsers(): Promise<User[]> {
-  return apiRequest<User[]>('/users')
+export async function listUsers(): Promise<User[]> {
+  const response = await apiRequest<User[] | { items: User[] }>('/users')
+  return Array.isArray(response) ? response : (response?.items ?? [])
 }
 
 export function getUser(id: string): Promise<User> {

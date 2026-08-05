@@ -6,7 +6,7 @@ import { getVoucher } from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { queryKeys } from '../lib/query/query-keys'
 
-export function Validation() {
+export function Verification() {
   const [searchCode, setSearchCode] = useState('')
   const [validationResult, setValidationResult] = useState<Voucher | null>(null)
   const [isPrinting, setIsPrinting] = useState(false)
@@ -24,9 +24,7 @@ export function Validation() {
 
   const establishmentNameById = useMemo(() => {
     const items = establishmentsQuery.data?.items ?? []
-    return Object.fromEntries(
-      items.map((establishment) => [establishment.id, establishment.name]),
-    )
+    return Object.fromEntries(items.map((establishment) => [establishment.id, establishment.name]))
   }, [establishmentsQuery.data])
 
   const voucherMutation = useMutation({
@@ -117,10 +115,10 @@ export function Validation() {
         className={`${isZoomed ? 'opacity-10' : 'opacity-100'} transition-opacity duration-500 text-left px-4 md:px-0`}
       >
         <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base text-left">
-          Validação
+          Verificação
         </h1>
-        <p className="text-text-muted font-medium mt-1 text-left uppercase text-[10px] tracking-widest font-black">
-          Valide os benefícios da GAV Resorts.
+        <p className="text-sm md:text-base text-text-muted font-medium mt-1">
+          Verificação dos vouchers da GAV Resorts.
         </p>
       </header>
 
@@ -152,7 +150,7 @@ export function Validation() {
                 <div className="flex items-center gap-2">
                   <div className="w-1.5 h-1.5 bg-primary rounded-full animate-ping" />
                   <span className="tracking-[0.15em] uppercase font-black text-[12px] text-primary drop-shadow-[0_0_8px_rgba(var(--primary-rgb),0.8)]">
-                    Pronto para Validar
+                    Pronto para Verificar
                   </span>
                 </div>
               </div>

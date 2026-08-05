@@ -21,12 +21,12 @@ export interface Voucher {
   validatedAt?: string | null
 }
 
-export interface ValidationRequestInput {
+export interface VerificationRequestInput {
   voucherCode: string
   idempotencyKey?: string
 }
 
-export interface ValidationResult {
+export interface VerificationResult {
   voucherId: string
   status: VoucherStatus
   validatedAt: string

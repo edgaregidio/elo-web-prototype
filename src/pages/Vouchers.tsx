@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Building2, Calendar, Check, Copy, Gift, Search, Ticket, User, X } from 'lucide-react'
+import { Calendar, Check, Copy, Mail, Search, Ticket, X } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { PaginationControl } from '../components/common/PaginationControl'
 import { listEstablishments } from '../features/establishments/api/establishments-api'
@@ -12,7 +12,7 @@ type FilterStatus = 'ALL' | 'AVAILABLE' | 'CONSUMED' | 'EXPIRED' | 'BLOCKED'
 
 export function Vouchers() {
   const [searchTerm, setSearchTerm] = useState('')
-  const [selectedStatus, setSelectedStatus] = useState<FilterStatus>('ALL')
+  const [selectedStatus, setSelectedStatus] = useState<FilterStatus>('AVAILABLE')
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null)
 
   const [page, setPage] = useState(1)
@@ -224,10 +224,13 @@ export function Vouchers() {
                       'Estabelecimento',
                       'Datas',
                       'Status',
+                      'Ações',
                     ].map((label) => (
                       <th
                         key={label}
-                        className="px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted"
+                        className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
+                          label === 'Ações' ? 'text-right' : ''
+                        }`}
                       >
                         {label}
                       </th>
@@ -250,46 +253,41 @@ export function Vouchers() {
                         className="hover:bg-primary/5 transition-colors cursor-pointer"
                       >
                         <td className="px-6 py-5">
-                          <div className="flex items-center gap-2 font-mono font-black text-text-base">
-                            <Ticket size={16} className="text-primary shrink-0" />
-                            <span>{voucher.code || voucher.id.slice(0, 8)}</span>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                handleCopyCode(voucher.id, voucher.code || voucher.id.slice(0, 8))
-                              }}
-                              className="p-1 hover:bg-input rounded-lg transition-colors text-text-muted hover:text-text-base cursor-pointer ml-1"
-                              title="Copiar código"
-                            >
-                              {copiedCodeId === voucher.id ? (
-                                <Check size={14} className="text-green-500" />
-                              ) : (
-                                <Copy size={14} />
-                              )}
-                            </button>
+                          <div className="flex items-center gap-3">
+                            <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                              <Ticket size={18} />
+                            </div>
+                            <div className="flex items-center gap-2 font-mono font-black text-text-base">
+                              <span>{voucher.code || voucher.id.slice(0, 8)}</span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleCopyCode(voucher.id, voucher.code || voucher.id.slice(0, 8))
+                                }}
+                                className="p-1 hover:bg-input rounded-lg transition-colors text-text-muted hover:text-text-base cursor-pointer ml-1"
+                                title="Copiar código"
+                              >
+                                {copiedCodeId === voucher.id ? (
+                                  <Check size={14} className="text-green-500" />
+                                ) : (
+                                  <Copy size={14} />
+                                )}
+                              </button>
+                            </div>
                           </div>
                         </td>
 
                         <td className="px-6 py-5 text-sm font-bold text-text-base">
-                          <div className="flex items-center gap-2">
-                            <Gift size={16} className="shrink-0 text-text-muted" />
-                            <span className="truncate">{voucher.benefitName ?? 'Benefício'}</span>
-                          </div>
+                          <span className="truncate">{voucher.benefitName ?? 'Benefício'}</span>
                         </td>
 
                         <td className="px-6 py-5 text-sm font-semibold text-text-muted">
-                          <div className="flex items-center gap-2">
-                            <User size={15} className="shrink-0 text-text-muted" />
-                            <span className="truncate">{voucher.beneficiaryName ?? '—'}</span>
-                          </div>
+                          <span className="truncate">{voucher.beneficiaryName ?? '—'}</span>
                         </td>
 
                         <td className="px-6 py-5 text-sm font-bold text-text-base">
-                          <div className="flex items-center gap-2">
-                            <Building2 size={16} className="shrink-0 text-text-muted" />
-                            <span className="truncate">{estName}</span>
-                          </div>
+                          <span className="truncate">{estName}</span>
                         </td>
 
                         <td className="px-6 py-5 text-xs text-text-muted font-medium">
@@ -324,6 +322,25 @@ export function Vouchers() {
                           >
                             {badge.label}
                           </span>
+                        </td>
+
+                        <td className="px-6 py-5 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                notify.info(
+                                  'Reenvio de voucher por e-mail',
+                                  `Instruções de reenvio preparadas para o voucher ${voucher.code || voucher.id.slice(0, 8)}.`,
+                                )
+                              }}
+                              title="Reenviar voucher por e-mail"
+                              className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+                            >
+                              <Mail size={18} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     )

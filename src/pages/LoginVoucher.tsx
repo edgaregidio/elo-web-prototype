@@ -48,7 +48,7 @@ export function LoginVoucher() {
             Bem-vindo <br /> de volta!
           </h2>
           <p className="text-xl text-white/70 max-w-md font-medium leading-relaxed">
-            Acesse o portal ADM para gerenciar parceiros e validar vouchers da GAV Resorts.
+            Acesse o portal ADM para gerenciar parceiros e verificar vouchers da GAV Resorts.
           </p>
         </div>
         <div className="z-10">

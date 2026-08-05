@@ -45,13 +45,38 @@ export function SidebarLeft({
   const [showLogoutModal, setShowLogoutModal] = useState(false)
 
   const allMenuItems: MenuItem[] = [
-    { icon: <LayoutDashboard size={20} />, label: 'Dashboard', path: '/dashboard', permission: 'canViewMonthlyHistory' },
+    {
+      icon: <LayoutDashboard size={20} />,
+      label: 'Dashboard',
+      path: '/dashboard',
+      permission: 'canViewMonthlyHistory',
+    },
     { icon: <Users size={20} />, label: 'Usuários', path: '/users', permission: 'canManageUsers' },
-    { icon: <Store size={20} />, label: 'Parceiros', path: '/partners', permission: 'canManageMasterData' },
-    { icon: <Gift size={20} />, label: 'Benefícios', path: '/benefits', permission: 'canManageMasterData' },
-    { icon: <UserCheck size={20} />, label: 'Beneficiários', path: '/beneficiaries', permission: 'canManageMasterData' },
+    {
+      icon: <Store size={20} />,
+      label: 'Parceiros',
+      path: '/partners',
+      permission: 'canManageMasterData',
+    },
+    {
+      icon: <Gift size={20} />,
+      label: 'Benefícios',
+      path: '/benefits',
+      permission: 'canManageMasterData',
+    },
+    {
+      icon: <UserCheck size={20} />,
+      label: 'Beneficiários',
+      path: '/beneficiaries',
+      permission: 'canManageMasterData',
+    },
     { icon: <Ticket size={20} />, label: 'Vouchers', path: '/vouchers' },
-    { icon: <ShieldCheck size={20} />, label: 'Validação', path: '/validation', permission: 'canValidateVouchers' },
+    {
+      icon: <ShieldCheck size={20} />,
+      label: 'Verificação',
+      path: '/verification',
+      permission: 'canValidateVouchers',
+    },
   ]
 
   const menuItems = allMenuItems.filter(

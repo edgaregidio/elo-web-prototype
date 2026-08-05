@@ -8,7 +8,7 @@ import { Vouchers } from './pages/Vouchers'
 import { Users } from './pages/Users'
 import { Beneficiaries } from './pages/Beneficiaries'
 import { Benefits } from './pages/Benefits'
-import { Validation } from './pages/Validation'
+import { Verification } from './pages/Verification'
 import UserCreatePage from './pages/UserCreatePage'
 import { useAuth } from './features/auth/context/use-auth'
 
@@ -29,7 +29,7 @@ function ProtectedRoute() {
 
 function getFirstAllowedRoute(hasPermission: (p: PermissionFlag) => boolean): string {
   if (hasPermission('canViewMonthlyHistory')) return '/dashboard'
-  if (hasPermission('canValidateVouchers')) return '/validation'
+  if (hasPermission('canValidateVouchers')) return '/verification'
   if (hasPermission('canManageMasterData')) return '/partners'
   if (hasPermission('canManageUsers')) return '/users'
   return '/vouchers'
@@ -103,9 +103,9 @@ export function MainRoutes() {
             <Route path="createuser" element={<UserCreatePage />} />
           </Route>
 
-          {/* Validation */}
+          {/* Verification */}
           <Route element={<RequirePermission permission="canValidateVouchers" />}>
-            <Route path="validation" element={<Validation />} />
+            <Route path="verification" element={<Verification />} />
           </Route>
         </Route>
       </Route>

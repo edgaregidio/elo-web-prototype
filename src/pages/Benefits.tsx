@@ -1,17 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  AlertCircle,
-  Calendar,
-  DollarSign,
-  Edit,
-  Gift,
-  Plus,
-  Search,
-  Store,
-  Trash2,
-  X,
-} from 'lucide-react'
+import { AlertCircle, Calendar, Edit, Gift, Plus, Search, Trash2, X } from 'lucide-react'
 import { useAuth } from '../features/auth/context/use-auth'
 import { notify } from '../components/@core/CustomToast'
 import { PaginationControl } from '../components/common/PaginationControl'
@@ -75,7 +64,7 @@ export function Benefits() {
     if (!establishmentsQuery.data) return {}
     const items = Array.isArray(establishmentsQuery.data)
       ? establishmentsQuery.data
-      : (establishmentsQuery.data as { items?: any[] }).items ?? []
+      : ((establishmentsQuery.data as { items?: any[] }).items ?? [])
     return Object.fromEntries(
       items.map((establishment: any) => [establishment.id, establishment.name]),
     )
@@ -296,18 +285,22 @@ export function Benefits() {
               <table className="w-full min-w-[850px] text-left">
                 <thead className="bg-page/60 border-b border-border">
                   <tr>
-                    {['Nome do Benefício', 'Valor', 'Estabelecimento', 'Validade', ...(isPagana ? ['Ações'] : [])].map(
-                      (label) => (
-                        <th
-                          key={label}
-                          className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
-                            label === 'Ações' ? 'text-right' : ''
-                          }`}
-                        >
-                          {label}
-                        </th>
-                      ),
-                    )}
+                    {[
+                      'Nome do Benefício',
+                      'Valor',
+                      'Estabelecimento',
+                      'Validade',
+                      ...(isPagana ? ['Ações'] : []),
+                    ].map((label) => (
+                      <th
+                        key={label}
+                        className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
+                          label === 'Ações' ? 'text-right' : ''
+                        }`}
+                      >
+                        {label}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
@@ -337,14 +330,12 @@ export function Benefits() {
 
                       <td className="px-6 py-5 text-sm font-bold text-text-base">
                         <div className="flex items-center gap-2">
-                          <DollarSign size={15} className="shrink-0 text-green-600" />
                           <span>{formatCurrency(benefit.valueTierCents)}</span>
                         </div>
                       </td>
 
                       <td className="px-6 py-5 text-sm font-bold text-text-base">
                         <div className="flex items-center gap-2">
-                          <Store size={16} className="shrink-0 text-text-muted" />
                           <span className="truncate">
                             {benefit.establishmentId
                               ? (establishmentNameById[benefit.establishmentId] ??

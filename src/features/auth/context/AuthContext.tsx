@@ -32,7 +32,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         try {
           const profileData = await getUser(storedUser.id)
           if (active && profileData) {
-            setUser((prev) => (prev ? { ...prev, name: profileData.name, email: profileData.email, role: profileData.role, login: profileData.login } : prev))
+            setUser((prev) => (prev ? { ...prev, name: profileData.name, email: profileData.email, role: profileData.role, login: profileData.login, pagana: profileData.pagana } : prev))
           }
         } catch {
           // Mantém dados obtidos do token se a chamada de perfil falhar
@@ -53,7 +53,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         try {
           const profileData = await getUser(refreshedUser.id)
           if (active && profileData) {
-            setUser((prev) => (prev ? { ...prev, name: profileData.name, email: profileData.email, role: profileData.role, login: profileData.login } : prev))
+            setUser((prev) => (prev ? { ...prev, name: profileData.name, email: profileData.email, role: profileData.role, login: profileData.login, pagana: profileData.pagana } : prev))
           }
         } catch {
           // Fallback
@@ -93,7 +93,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const profileData = await getUser(parsedUser.id)
         if (profileData) {
-          setUser((prev) => (prev ? { ...prev, name: profileData.name, email: profileData.email, role: profileData.role, login: profileData.login } : prev))
+          setUser((prev) => (prev ? { ...prev, name: profileData.name, email: profileData.email, role: profileData.role, login: profileData.login, pagana: profileData.pagana } : prev))
         }
       } catch {
         // Fallback

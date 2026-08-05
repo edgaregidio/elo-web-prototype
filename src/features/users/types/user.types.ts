@@ -7,6 +7,7 @@ export interface User {
   role: string
   permissions: string[]
   establishmentId: string | null
+  pagana?: boolean
   active: boolean
   createdAt: string
   updatedAt: string

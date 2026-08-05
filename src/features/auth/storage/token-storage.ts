@@ -73,6 +73,7 @@ export function getUserFromToken(token: string): User | null {
     email: payload.email ?? null,
     role: payload.role ?? null,
     login: payload.login ?? null,
+    pagana: payload.pagana ?? false,
   }
 }
 

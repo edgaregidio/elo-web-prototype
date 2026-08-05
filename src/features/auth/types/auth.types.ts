@@ -24,6 +24,7 @@ export interface JWTPayload {
   email?: string | null
   role?: string | null
   login?: string | null
+  pagana?: boolean
 }
 
 export interface User {
@@ -35,4 +36,5 @@ export interface User {
   email?: string | null
   role?: string | null
   login?: string | null
+  pagana?: boolean
 }

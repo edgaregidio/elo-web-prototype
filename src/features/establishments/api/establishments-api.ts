@@ -5,8 +5,9 @@ import type {
   UpdateEstablishmentInput,
 } from '../types/establishment.types'
 
-export function listEstablishments(): Promise<Establishment[]> {
-  return apiRequest<Establishment[]>('/establishments')
+export async function listEstablishments(): Promise<Establishment[]> {
+  const response = await apiRequest<Establishment[] | { items: Establishment[] }>('/establishments')
+  return Array.isArray(response) ? response : (response?.items ?? [])
 }
 
 export function getEstablishment(id: string): Promise<Establishment> {

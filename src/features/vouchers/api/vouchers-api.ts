@@ -7,7 +7,7 @@ export interface IssueVoucherInput {
   origin?: 'INTERNAL' | 'MANUAL_EXCEPTION' | 'CORPORATE'
 }
 
-export function listVouchers(params?: {
+export async function listVouchers(params?: {
   establishment?: string
   status?: string
 }): Promise<Voucher[]> {
@@ -15,7 +15,11 @@ export function listVouchers(params?: {
   if (params?.establishment) searchParams.set('establishment', params.establishment)
   if (params?.status) searchParams.set('status', params.status)
   const queryStr = searchParams.toString()
-  return apiRequest<Voucher[]>(`/vouchers${queryStr ? `?${queryStr}` : ''}`)
+
+  const response = await apiRequest<Voucher[] | { items: Voucher[] }>(
+    `/vouchers${queryStr ? `?${queryStr}` : ''}`,
+  )
+  return Array.isArray(response) ? response : (response?.items ?? [])
 }
 
 export function getVoucher(idOrCode: string): Promise<Voucher> {

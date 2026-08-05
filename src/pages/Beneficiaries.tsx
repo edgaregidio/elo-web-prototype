@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, Edit, Mail, Phone, Plus, QrCode, Search, Trash2, UserCheck, X } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
+import { PaginationControl } from '../components/common/PaginationControl'
 import {
   createBeneficiary,
   listBeneficiaries,
@@ -34,14 +35,25 @@ export function Beneficiaries() {
   const [selectedBenefitId, setSelectedBenefitId] = useState('')
   const [form, setForm] = useState<CreateBeneficiaryInput>(emptyForm)
 
+  const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(10)
+
+  const queryParams = useMemo(() => {
+    return {
+      limit,
+      offset: (page - 1) * limit,
+      search: searchTerm.trim() || undefined,
+    }
+  }, [page, limit, searchTerm])
+
   const beneficiariesQuery = useQuery({
-    queryKey: queryKeys.beneficiaries.list(),
-    queryFn: listBeneficiaries,
+    queryKey: queryKeys.beneficiaries.list(queryParams),
+    queryFn: () => listBeneficiaries(queryParams),
   })
 
   const benefitsQuery = useQuery({
     queryKey: queryKeys.benefits.list(),
-    queryFn: listBenefits,
+    queryFn: () => listBenefits(),
   })
 
   const createMutation = useMutation({
@@ -117,16 +129,9 @@ export function Beneficiaries() {
     },
   })
 
-  const filteredBeneficiaries = useMemo(() => {
-    if (!beneficiariesQuery.data) return []
-    return beneficiariesQuery.data.filter((item) => {
-      const matchesSearch =
-        item.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (item.email && item.email.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (item.phone && item.phone.includes(searchTerm))
-      return matchesSearch
-    })
-  }, [beneficiariesQuery.data, searchTerm])
+  const beneficiariesList = useMemo(() => {
+    return beneficiariesQuery.data?.items ?? []
+  }, [beneficiariesQuery.data])
 
   const handleOpenCreate = () => {
     setForm(emptyForm)
@@ -195,7 +200,10 @@ export function Beneficiaries() {
           <input
             type="text"
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value)
+              setPage(1)
+            }}
             placeholder="Pesquisar por nome, e-mail ou telefone..."
             className="w-full bg-card/50 border border-border rounded-2xl py-4 pl-12 pr-4 outline-none focus:border-primary text-sm text-text-base"
           />
@@ -223,111 +231,124 @@ export function Beneficiaries() {
           </div>
         )}
         {beneficiariesQuery.isSuccess && (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[850px] text-left">
-              <thead className="bg-page/60 border-b border-border">
-                <tr>
-                  {['Beneficiário', 'E-mail', 'Telefone', 'Ações'].map((label) => (
-                    <th
-                      key={label}
-                      className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
-                        label === 'Ações' ? 'text-right' : ''
-                      }`}
-                    >
-                      {label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {filteredBeneficiaries.map((beneficiary) => (
-                  <tr
-                    key={beneficiary.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => handleOpenEdit(beneficiary)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        handleOpenEdit(beneficiary)
-                      }
-                    }}
-                    className="hover:bg-primary/5 cursor-pointer focus:outline-none focus:bg-primary/5 transition-colors"
-                  >
-                    <td className="px-6 py-5">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                          <UserCheck size={18} />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="font-black text-text-base truncate">{beneficiary.name}</p>
-                        </div>
-                      </div>
-                    </td>
-
-                    <td className="px-6 py-5 text-sm font-semibold text-text-muted">
-                      <div className="flex items-center gap-2">
-                        <Mail size={15} className="shrink-0 text-text-muted" />
-                        <span className="truncate">{beneficiary.email ?? '—'}</span>
-                      </div>
-                    </td>
-
-                    <td className="px-6 py-5 text-sm font-semibold text-text-muted">
-                      <div className="flex items-center gap-2">
-                        <Phone size={15} className="shrink-0 text-text-muted" />
-                        <span>{beneficiary.phone ?? '—'}</span>
-                      </div>
-                    </td>
-
-                    <td className="px-6 py-5 text-right">
-                      <div className="inline-flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setIssuingBeneficiary(beneficiary)
-                            setSelectedBenefitId('')
-                          }}
-                          title="Emitir Voucher (QR Code)"
-                          className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
-                        >
-                          <QrCode size={18} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            handleOpenEdit(beneficiary)
-                          }}
-                          title="Editar Beneficiário"
-                          className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
-                        >
-                          <Edit size={18} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setDeletingBeneficiary(beneficiary)
-                          }}
-                          title="Excluir/Pseudonimizar Beneficiário"
-                          className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-red-500 hover:text-red-500 cursor-pointer"
-                        >
-                          <Trash2 size={18} />
-                        </button>
-                      </div>
-                    </td>
+          <div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[850px] text-left">
+                <thead className="bg-page/60 border-b border-border">
+                  <tr>
+                    {['Beneficiário', 'E-mail', 'Telefone', 'Ações'].map((label) => (
+                      <th
+                        key={label}
+                        className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
+                          label === 'Ações' ? 'text-right' : ''
+                        }`}
+                      >
+                        {label}
+                      </th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            {filteredBeneficiaries.length === 0 && (
-              <p className="p-10 text-center text-sm font-bold text-text-muted">
-                Nenhum beneficiário encontrado.
-              </p>
-            )}
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {beneficiariesList.map((beneficiary) => (
+                    <tr
+                      key={beneficiary.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleOpenEdit(beneficiary)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          handleOpenEdit(beneficiary)
+                        }
+                      }}
+                      className="hover:bg-primary/5 cursor-pointer focus:outline-none focus:bg-primary/5 transition-colors"
+                    >
+                      <td className="px-6 py-5">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                            <UserCheck size={18} />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-black text-text-base truncate">{beneficiary.name}</p>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-5 text-sm font-semibold text-text-muted">
+                        <div className="flex items-center gap-2">
+                          <Mail size={15} className="shrink-0 text-text-muted" />
+                          <span className="truncate">{beneficiary.email ?? '—'}</span>
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-5 text-sm font-semibold text-text-muted">
+                        <div className="flex items-center gap-2">
+                          <Phone size={15} className="shrink-0 text-text-muted" />
+                          <span>{beneficiary.phone ?? '—'}</span>
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-5 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setIssuingBeneficiary(beneficiary)
+                              setSelectedBenefitId('')
+                            }}
+                            title="Emitir Voucher (QR Code)"
+                            className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+                          >
+                            <QrCode size={18} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              handleOpenEdit(beneficiary)
+                            }}
+                            title="Editar Beneficiário"
+                            className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+                          >
+                            <Edit size={18} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setDeletingBeneficiary(beneficiary)
+                            }}
+                            title="Excluir/Pseudonimizar Beneficiário"
+                            className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-red-500 hover:text-red-500 cursor-pointer"
+                          >
+                            <Trash2 size={18} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {beneficiariesList.length === 0 && (
+                <p className="p-10 text-center text-sm font-bold text-text-muted">
+                  Nenhum beneficiário encontrado.
+                </p>
+              )}
+            </div>
+
+            <PaginationControl
+              total={beneficiariesQuery.data?.total ?? 0}
+              page={page}
+              limit={limit}
+              onPageChange={setPage}
+              onLimitChange={(newLimit) => {
+                setLimit(newLimit)
+                setPage(1)
+              }}
+            />
           </div>
         )}
-      </div>
+    </div>
 
       {/* Modal de Emissão de Voucher (QR Code) */}
       {issuingBeneficiary && (
@@ -375,7 +396,7 @@ export function Beneficiaries() {
                     className="h-12 w-full rounded-xl border border-border bg-input px-4 text-sm text-text-base outline-none focus:border-primary transition-all"
                   >
                     <option value="">Selecione um benefício...</option>
-                    {(benefitsQuery.data ?? [])
+                    {(benefitsQuery.data?.items ?? [])
                       .filter((benefit) => Boolean(benefit.establishmentId))
                       .map((benefit) => (
                         <option key={benefit.id} value={benefit.id}>

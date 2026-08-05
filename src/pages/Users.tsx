@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Building2, Mail, Plus, ShieldCheck, Search, User } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { PaginationControl } from '../components/common/PaginationControl'
 import { listEstablishments } from '../features/establishments/api/establishments-api'
 import { listRoles } from '../features/roles/api/roles-api'
 import { listUsers } from '../features/users/api/users-api'
@@ -13,10 +14,21 @@ export function Users() {
   const navigate = useNavigate()
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState<UserStatus>('Ativo')
+  const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(10)
+
+  const queryParams = useMemo(() => {
+    return {
+      limit,
+      offset: (page - 1) * limit,
+      search: searchTerm.trim() || undefined,
+      active: statusFilter === 'Todos' ? undefined : statusFilter === 'Ativo',
+    }
+  }, [page, limit, searchTerm, statusFilter])
 
   const usersQuery = useQuery({
-    queryKey: queryKeys.users.list(),
-    queryFn: listUsers,
+    queryKey: queryKeys.users.list(queryParams),
+    queryFn: () => listUsers(queryParams),
   })
 
   const rolesQuery = useQuery({
@@ -26,7 +38,7 @@ export function Users() {
 
   const establishmentsQuery = useQuery({
     queryKey: queryKeys.establishments.list(),
-    queryFn: listEstablishments,
+    queryFn: () => listEstablishments(),
   })
 
   const roleNameById = useMemo(() => {
@@ -36,45 +48,29 @@ export function Users() {
 
   const establishmentNameById = useMemo(() => {
     if (!establishmentsQuery.data) return {}
-    return Object.fromEntries(
-      establishmentsQuery.data.map((establishment) => [establishment.id, establishment.name]),
-    )
+    const items = Array.isArray(establishmentsQuery.data)
+      ? establishmentsQuery.data
+      : (establishmentsQuery.data as { items?: any[] }).items ?? []
+    return Object.fromEntries(items.map((est: any) => [est.id, est.name]))
   }, [establishmentsQuery.data])
 
-  const filteredUsers = useMemo(() => {
-    const normalize = (text: string) =>
-      text
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-    const search = normalize(searchTerm)
+  const usersList = usersQuery.data?.items ?? []
+  const totalUsers = usersQuery.data?.total ?? 0
 
-    return (usersQuery.data ?? [])
-      .filter((user) => {
-        const matchesStatus = statusFilter === 'Todos' || user.active === (statusFilter === 'Ativo')
+  const handleSearchChange = (value: string) => {
+    setSearchTerm(value)
+    setPage(1)
+  }
 
-        const partnerName = user.establishmentId
-          ? (establishmentNameById[user.establishmentId] ?? '')
-          : 'GAV Central'
+  const handleStatusFilterChange = (filter: UserStatus) => {
+    setStatusFilter(filter)
+    setPage(1)
+  }
 
-        const roleName = roleNameById[user.roleId] ?? user.role ?? ''
-
-        const matchesSearch =
-          !search ||
-          normalize(user.name ?? '').includes(search) ||
-          normalize(user.login).includes(search) ||
-          normalize(user.email ?? '').includes(search) ||
-          normalize(partnerName).includes(search) ||
-          normalize(roleName).includes(search)
-
-        return matchesStatus && matchesSearch
-      })
-      .sort(
-        (a, b) =>
-          Number(b.active) - Number(a.active) ||
-          (a.name ?? a.login).localeCompare(b.name ?? b.login, 'pt-BR'),
-      )
-  }, [usersQuery.data, searchTerm, statusFilter, establishmentNameById, roleNameById])
+  const handleLimitChange = (newLimit: number) => {
+    setLimit(newLimit)
+    setPage(1)
+  }
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1">
@@ -102,7 +98,7 @@ export function Users() {
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={20} />
           <input
             value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
+            onChange={(event) => handleSearchChange(event.target.value)}
             placeholder="Nome, e-mail, perfil ou parceiro..."
             className="w-full bg-card/50 border border-border rounded-2xl py-4 pl-12 pr-4 outline-none focus:border-primary text-sm text-text-base"
           />
@@ -111,7 +107,7 @@ export function Users() {
           {(['Todos', 'Ativo', 'Inativo'] as UserStatus[]).map((filter) => (
             <button
               key={filter}
-              onClick={() => setStatusFilter(filter)}
+              onClick={() => handleStatusFilterChange(filter)}
               className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
                 statusFilter === filter
                   ? 'bg-primary text-white'
@@ -142,98 +138,108 @@ export function Users() {
           </div>
         )}
         {usersQuery.isSuccess && (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[850px] text-left">
-              <thead className="bg-page/60 border-b border-border">
-                <tr>
-                  {['Usuário', 'E-mail', 'Perfil', 'Parceiro', 'Status'].map((label) => (
-                    <th
-                      key={label}
-                      className="px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted"
-                    >
-                      {label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {filteredUsers.map((user) => (
-                  <tr
-                    key={user.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => navigate(`/users/${user.id}/edit`)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        navigate(`/users/${user.id}/edit`)
-                      }
-                    }}
-                    className="hover:bg-primary/5 cursor-pointer focus:outline-none focus:bg-primary/5 transition-colors"
-                  >
-                    <td className="px-6 py-5">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                          <User size={18} />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="font-black text-text-base truncate">
-                            {user.name ?? user.login}
-                          </p>
-                          <p className="mt-1 text-xs text-text-muted font-medium truncate">
-                            {user.login}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-
-                    <td className="px-6 py-5 text-sm font-semibold text-text-muted">
-                      <div className="flex items-center gap-2">
-                        <Mail size={15} className="shrink-0 text-text-muted" />
-                        <span className="truncate">{user.email ?? '—'}</span>
-                      </div>
-                    </td>
-
-                    <td className="px-6 py-5 text-sm font-bold text-text-base">
-                      <div className="flex items-center gap-2">
-                        <ShieldCheck size={16} className="shrink-0 text-primary" />
-                        <span className="truncate">
-                          {roleNameById[user.roleId] ?? user.role ?? 'Sem Perfil'}
-                        </span>
-                      </div>
-                    </td>
-
-                    <td className="px-6 py-5 text-sm font-bold text-text-base">
-                      <div className="flex items-center gap-2">
-                        <Building2 size={16} className="shrink-0 text-text-muted" />
-                        <span className="truncate">
-                          {user.establishmentId
-                            ? (establishmentNameById[user.establishmentId] ?? 'Não informado')
-                            : 'GAV Central'}
-                        </span>
-                      </div>
-                    </td>
-
-                    <td className="px-6 py-5">
-                      <span
-                        className={`rounded-lg px-3 py-1.5 text-[10px] font-black uppercase ${
-                          user.active
-                            ? 'bg-green-500/10 text-green-500'
-                            : 'bg-red-500/10 text-red-500'
-                        }`}
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[850px] text-left">
+                <thead className="bg-page/60 border-b border-border">
+                  <tr>
+                    {['Usuário', 'E-mail', 'Perfil', 'Parceiro', 'Status'].map((label) => (
+                      <th
+                        key={label}
+                        className="px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted"
                       >
-                        {user.active ? 'Ativo' : 'Inativo'}
-                      </span>
-                    </td>
+                        {label}
+                      </th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            {filteredUsers.length === 0 && (
-              <p className="p-10 text-center text-sm font-bold text-text-muted">
-                Nenhum usuário encontrado.
-              </p>
-            )}
-          </div>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {usersList.map((user) => (
+                    <tr
+                      key={user.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => navigate(`/users/${user.id}/edit`)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          navigate(`/users/${user.id}/edit`)
+                        }
+                      }}
+                      className="hover:bg-primary/5 cursor-pointer focus:outline-none focus:bg-primary/5 transition-colors"
+                    >
+                      <td className="px-6 py-5">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                            <User size={18} />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-black text-text-base truncate">
+                              {user.name ?? user.login}
+                            </p>
+                            <p className="mt-1 text-xs text-text-muted font-medium truncate">
+                              {user.login}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-5 text-sm font-semibold text-text-muted">
+                        <div className="flex items-center gap-2">
+                          <Mail size={15} className="shrink-0 text-text-muted" />
+                          <span className="truncate">{user.email ?? '—'}</span>
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-5 text-sm font-bold text-text-base">
+                        <div className="flex items-center gap-2">
+                          <ShieldCheck size={16} className="shrink-0 text-primary" />
+                          <span className="truncate">
+                            {roleNameById[user.roleId] ?? user.role ?? 'Sem Perfil'}
+                          </span>
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-5 text-sm font-bold text-text-base">
+                        <div className="flex items-center gap-2">
+                          <Building2 size={16} className="shrink-0 text-text-muted" />
+                          <span className="truncate">
+                            {user.establishmentId
+                              ? (establishmentNameById[user.establishmentId] ?? 'Não informado')
+                              : 'GAV Central'}
+                          </span>
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-5">
+                        <span
+                          className={`rounded-lg px-3 py-1.5 text-[10px] font-black uppercase ${
+                            user.active
+                              ? 'bg-green-500/10 text-green-500'
+                              : 'bg-red-500/10 text-red-500'
+                          }`}
+                        >
+                          {user.active ? 'Ativo' : 'Inativo'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {usersList.length === 0 && (
+                <p className="p-10 text-center text-sm font-bold text-text-muted">
+                  Nenhum usuário encontrado.
+                </p>
+              )}
+            </div>
+
+            <PaginationControl
+              total={totalUsers}
+              page={page}
+              limit={limit}
+              onPageChange={setPage}
+              onLimitChange={handleLimitChange}
+            />
+          </>
         )}
       </div>
     </div>

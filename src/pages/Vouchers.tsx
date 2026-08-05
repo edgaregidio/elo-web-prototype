@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Building2, Calendar, Check, Copy, DollarSign, Gift, Search, Ticket, User, X } from 'lucide-react'
+import { Building2, Calendar, Check, Copy, Gift, Search, Ticket, User, X } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
+import { PaginationControl } from '../components/common/PaginationControl'
 import { listEstablishments } from '../features/establishments/api/establishments-api'
 import { listVouchers } from '../features/vouchers/api/vouchers-api'
 import type { VoucherStatus } from '../features/vouchers/types/voucher.types'
@@ -14,73 +15,39 @@ export function Vouchers() {
   const [selectedStatus, setSelectedStatus] = useState<FilterStatus>('ALL')
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null)
 
+  const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(10)
+
+  const queryParams = useMemo(() => {
+    return {
+      limit,
+      offset: (page - 1) * limit,
+      status: selectedStatus === 'ALL' ? undefined : selectedStatus,
+      search: searchTerm.trim() || undefined,
+    }
+  }, [page, limit, selectedStatus, searchTerm])
+
   const vouchersQuery = useQuery({
-    queryKey: queryKeys.vouchers.list(),
-    queryFn: () => listVouchers(),
+    queryKey: queryKeys.vouchers.list(queryParams),
+    queryFn: () => listVouchers(queryParams),
   })
 
   const establishmentsQuery = useQuery({
     queryKey: queryKeys.establishments.list(),
-    queryFn: listEstablishments,
+    queryFn: () => listEstablishments(),
   })
 
   const establishmentNameById = useMemo(() => {
     if (!establishmentsQuery.data) return {}
-    return Object.fromEntries(establishmentsQuery.data.map((est) => [est.id, est.name]))
+    const items = Array.isArray(establishmentsQuery.data)
+      ? establishmentsQuery.data
+      : ((establishmentsQuery.data as { items?: any[] }).items ?? [])
+    return Object.fromEntries(items.map((est: any) => [est.id, est.name]))
   }, [establishmentsQuery.data])
 
-  const filteredVouchers = useMemo(() => {
-    if (!vouchersQuery.data) return []
-    return vouchersQuery.data.filter((voucher) => {
-      // Filtro por status
-      if (
-        selectedStatus === 'AVAILABLE' &&
-        voucher.status !== 'ISSUED' &&
-        voucher.status !== 'AVAILABLE'
-      ) {
-        return false
-      }
-      if (
-        selectedStatus === 'CONSUMED' &&
-        voucher.status !== 'VALIDATED' &&
-        voucher.status !== 'CONSUMED'
-      ) {
-        return false
-      }
-      if (selectedStatus === 'EXPIRED' && voucher.status !== 'EXPIRED') {
-        return false
-      }
-      if (
-        selectedStatus === 'BLOCKED' &&
-        voucher.status !== 'CANCELLED' &&
-        voucher.status !== 'BLOCKED'
-      ) {
-        return false
-      }
-
-      // Filtro por busca de texto
-      if (!searchTerm.trim()) return true
-      const term = searchTerm.toLowerCase()
-      const codeMatch = voucher.code.toLowerCase().includes(term)
-      const benefitMatch = voucher.benefitName?.toLowerCase().includes(term) ?? false
-      const beneficiaryMatch = voucher.beneficiaryName?.toLowerCase().includes(term) ?? false
-      const estName = voucher.establishmentId
-        ? (establishmentNameById[voucher.establishmentId] ?? '')
-        : ''
-      const estMatch =
-        estName.toLowerCase().includes(term) ||
-        (voucher.establishmentName?.toLowerCase().includes(term) ?? false)
-
-      return codeMatch || benefitMatch || beneficiaryMatch || estMatch
-    })
-  }, [vouchersQuery.data, selectedStatus, searchTerm, establishmentNameById])
-
-  const formatCurrency = (cents: number) => {
-    return (cents / 100).toLocaleString('pt-BR', {
-      style: 'currency',
-      currency: 'BRL',
-    })
-  }
+  const vouchersList = useMemo(() => {
+    return vouchersQuery.data?.items ?? []
+  }, [vouchersQuery.data])
 
   const formatDate = (isoString?: string | null) => {
     if (!isoString) return '—'
@@ -110,7 +77,10 @@ export function Vouchers() {
     try {
       await navigator.clipboard.writeText(code)
       setCopiedCodeId(id)
-      notify.success('Código copiado!', `O voucher ${code} foi copiado para a área de transferência.`)
+      notify.success(
+        'Código copiado!',
+        `O voucher ${code} foi copiado para a área de transferência.`,
+      )
       setTimeout(() => setCopiedCodeId(null), 2000)
     } catch {
       notify.error('Erro ao copiar', 'Não foi possível copiar o código do voucher.')
@@ -170,14 +140,20 @@ export function Vouchers() {
           <input
             type="text"
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value)
+              setPage(1)
+            }}
             placeholder="Pesquisar por código, benefício, beneficiário ou parceiro..."
             className="w-full bg-card/50 border border-border rounded-2xl py-4 pl-12 pr-10 outline-none focus:border-primary text-sm text-text-base"
           />
           {searchTerm && (
             <button
               type="button"
-              onClick={() => setSearchTerm('')}
+              onClick={() => {
+                setSearchTerm('')
+                setPage(1)
+              }}
               className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-base cursor-pointer"
             >
               <X size={16} />
@@ -199,11 +175,12 @@ export function Vouchers() {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setSelectedStatus(tab.id as FilterStatus)}
+                onClick={() => {
+                  setSelectedStatus(tab.id as FilterStatus)
+                  setPage(1)
+                }}
                 className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                  isActive
-                    ? 'bg-primary text-white'
-                    : 'text-text-muted hover:bg-primary/10'
+                  isActive ? 'bg-primary text-white' : 'text-text-muted hover:bg-primary/10'
                 }`}
               >
                 {tab.label}
@@ -235,135 +212,141 @@ export function Vouchers() {
           </div>
         )}
         {vouchersQuery.isSuccess && (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left">
-              <thead className="bg-page/60 border-b border-border">
-                <tr>
-                  {[
-                    'Código',
-                    'Benefício',
-                    'Beneficiário',
-                    'Estabelecimento',
-                    'Datas',
-                    'Status',
-                  ].map((label) => (
-                    <th
-                      key={label}
-                      className="px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted"
-                    >
-                      {label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {filteredVouchers.map((voucher) => {
-                  const badge = getStatusBadge(voucher.status)
-                  const estName =
-                    voucher.establishmentName ??
-                    (voucher.establishmentId
-                      ? (establishmentNameById[voucher.establishmentId] ?? voucher.establishmentId)
-                      : 'GAV Central')
+          <div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[900px] text-left">
+                <thead className="bg-page/60 border-b border-border">
+                  <tr>
+                    {[
+                      'Código',
+                      'Benefício',
+                      'Beneficiário',
+                      'Estabelecimento',
+                      'Datas',
+                      'Status',
+                    ].map((label) => (
+                      <th
+                        key={label}
+                        className="px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted"
+                      >
+                        {label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {vouchersList.map((voucher) => {
+                    const badge = getStatusBadge(voucher.status)
+                    const estName =
+                      voucher.establishmentName ??
+                      (voucher.establishmentId
+                        ? (establishmentNameById[voucher.establishmentId] ??
+                          voucher.establishmentId)
+                        : 'GAV Central')
 
-                  return (
-                    <tr key={voucher.id} className="hover:bg-primary/5 transition-colors">
-                      <td className="px-6 py-5">
-                        <div className="flex items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={() => handleCopyCode(voucher.id, voucher.code)}
-                            title="Copiar código do voucher"
-                            className={`size-9 rounded-xl flex items-center justify-center shrink-0 transition-all cursor-pointer ${
-                              copiedCodeId === voucher.id
-                                ? 'bg-green-500/20 text-green-600 scale-105'
-                                : 'bg-primary/10 text-primary hover:bg-primary/20 hover:scale-105 active:scale-95'
-                            }`}
+                    return (
+                      <tr
+                        key={voucher.id}
+                        className="hover:bg-primary/5 transition-colors cursor-pointer"
+                      >
+                        <td className="px-6 py-5">
+                          <div className="flex items-center gap-2 font-mono font-black text-text-base">
+                            <Ticket size={16} className="text-primary shrink-0" />
+                            <span>{voucher.code || voucher.id.slice(0, 8)}</span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleCopyCode(voucher.id, voucher.code || voucher.id.slice(0, 8))
+                              }}
+                              className="p-1 hover:bg-input rounded-lg transition-colors text-text-muted hover:text-text-base cursor-pointer ml-1"
+                              title="Copiar código"
+                            >
+                              {copiedCodeId === voucher.id ? (
+                                <Check size={14} className="text-green-500" />
+                              ) : (
+                                <Copy size={14} />
+                              )}
+                            </button>
+                          </div>
+                        </td>
+
+                        <td className="px-6 py-5 text-sm font-bold text-text-base">
+                          <div className="flex items-center gap-2">
+                            <Gift size={16} className="shrink-0 text-text-muted" />
+                            <span className="truncate">{voucher.benefitName ?? 'Benefício'}</span>
+                          </div>
+                        </td>
+
+                        <td className="px-6 py-5 text-sm font-semibold text-text-muted">
+                          <div className="flex items-center gap-2">
+                            <User size={15} className="shrink-0 text-text-muted" />
+                            <span className="truncate">{voucher.beneficiaryName ?? '—'}</span>
+                          </div>
+                        </td>
+
+                        <td className="px-6 py-5 text-sm font-bold text-text-base">
+                          <div className="flex items-center gap-2">
+                            <Building2 size={16} className="shrink-0 text-text-muted" />
+                            <span className="truncate">{estName}</span>
+                          </div>
+                        </td>
+
+                        <td className="px-6 py-5 text-xs text-text-muted font-medium">
+                          {voucher.status === 'VALIDATED' || voucher.status === 'CONSUMED' ? (
+                            <div className="flex flex-col gap-1">
+                              <div className="flex items-center gap-1.5">
+                                <Calendar size={13} className="shrink-0 text-text-muted" />
+                                <span>Emitido: {formatDateTime(voucher.issuedAt)}</span>
+                              </div>
+                              <div className="flex items-center gap-1.5 text-green-600 font-bold">
+                                <Calendar size={13} className="shrink-0" />
+                                <span>Utilizado: {formatDateTime(voucher.validatedAt)}</span>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex flex-col gap-1">
+                              <div className="flex items-center gap-1.5">
+                                <Calendar size={13} className="shrink-0 text-text-muted" />
+                                <span>Emitido: {formatDateTime(voucher.issuedAt)}</span>
+                              </div>
+                              <div className="flex items-center gap-1.5 text-text-muted/80">
+                                <Calendar size={13} className="shrink-0 text-amber-500" />
+                                <span>Expira: {formatDate(voucher.expiresAt)}</span>
+                              </div>
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="px-6 py-5">
+                          <span
+                            className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-black border ${badge.className}`}
                           >
-                            {copiedCodeId === voucher.id ? <Check size={18} /> : <Copy size={18} />}
-                          </button>
-                          <span className="font-mono font-black text-sm text-text-base tracking-wider uppercase">
-                            {voucher.code}
+                            {badge.label}
                           </span>
-                        </div>
-                      </td>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+              {vouchersList.length === 0 && (
+                <p className="p-10 text-center text-sm font-bold text-text-muted">
+                  Nenhum voucher encontrado.
+                </p>
+              )}
+            </div>
 
-                      <td className="px-6 py-5 text-sm">
-                        <div className="flex flex-col gap-0.5">
-                          <span className="font-bold text-text-base truncate max-w-[200px]">
-                            {voucher.benefitName ?? voucher.benefitId}
-                          </span>
-                          <span className="text-xs font-semibold text-green-600">
-                            {formatCurrency(voucher.valueSnapshotCents)}
-                          </span>
-                        </div>
-                      </td>
-
-                      <td className="px-6 py-5 text-sm font-semibold text-text-muted">
-                        <span className="truncate max-w-[180px]">
-                          {voucher.beneficiaryName ?? voucher.beneficiaryId}
-                        </span>
-                      </td>
-
-                      <td className="px-6 py-5 text-sm font-semibold text-text-muted">
-                        <span className="truncate max-w-[180px]">{estName}</span>
-                      </td>
-
-                      <td className="px-6 py-5 text-xs font-semibold text-text-muted">
-                        {voucher.status === 'CONSUMED' || voucher.status === 'VALIDATED' ? (
-                          <div className="flex flex-col gap-1">
-                            <div className="flex items-center gap-1.5 text-text-muted/80">
-                              <Calendar size={13} className="shrink-0 text-text-muted" />
-                              <span>Emitido: {formatDateTime(voucher.issuedAt)}</span>
-                            </div>
-                            <div className="flex items-center gap-1.5 text-amber-600 font-bold">
-                              <Calendar size={13} className="shrink-0" />
-                              <span>
-                                Consumido: {formatDateTime(voucher.consumedAt || voucher.validatedAt)}
-                              </span>
-                            </div>
-                          </div>
-                        ) : voucher.status === 'EXPIRED' ? (
-                          <div className="flex flex-col gap-1">
-                            <div className="flex items-center gap-1.5 text-text-muted/80">
-                              <Calendar size={13} className="shrink-0 text-text-muted" />
-                              <span>Emitido: {formatDateTime(voucher.issuedAt)}</span>
-                            </div>
-                            <div className="flex items-center gap-1.5 text-red-600 font-bold">
-                              <Calendar size={13} className="shrink-0" />
-                              <span>Expirado: {formatDate(voucher.expiresAt)}</span>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="flex flex-col gap-1">
-                            <div className="flex items-center gap-1.5">
-                              <Calendar size={13} className="shrink-0 text-text-muted" />
-                              <span>Emitido: {formatDateTime(voucher.issuedAt)}</span>
-                            </div>
-                            <div className="flex items-center gap-1.5 text-text-muted/80">
-                              <Calendar size={13} className="shrink-0 text-amber-500" />
-                              <span>Expira: {formatDate(voucher.expiresAt)}</span>
-                            </div>
-                          </div>
-                        )}
-                      </td>
-
-                      <td className="px-6 py-5">
-                        <span
-                          className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-black border ${badge.className}`}
-                        >
-                          {badge.label}
-                        </span>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-            {filteredVouchers.length === 0 && (
-              <p className="p-10 text-center text-sm font-bold text-text-muted">
-                Nenhum voucher encontrado.
-              </p>
-            )}
+            <PaginationControl
+              total={vouchersQuery.data?.total ?? 0}
+              page={page}
+              limit={limit}
+              onPageChange={setPage}
+              onLimitChange={(newLimit) => {
+                setLimit(newLimit)
+                setPage(1)
+              }}
+            />
           </div>
         )}
       </div>

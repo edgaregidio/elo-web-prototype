@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
+import { PaginationControl } from '../components/common/PaginationControl'
 import {
   createBenefit,
   listBenefits,
@@ -46,20 +47,34 @@ export function Benefits() {
   const [deletingBenefit, setDeletingBenefit] = useState<Benefit | null>(null)
   const [form, setForm] = useState<BenefitFormData>(emptyForm)
 
+  const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(10)
+
+  const queryParams = useMemo(() => {
+    return {
+      limit,
+      offset: (page - 1) * limit,
+      search: searchTerm.trim() || undefined,
+    }
+  }, [page, limit, searchTerm])
+
   const benefitsQuery = useQuery({
-    queryKey: queryKeys.benefits.list(),
-    queryFn: listBenefits,
+    queryKey: queryKeys.benefits.list(queryParams),
+    queryFn: () => listBenefits(queryParams),
   })
 
   const establishmentsQuery = useQuery({
     queryKey: queryKeys.establishments.list(),
-    queryFn: listEstablishments,
+    queryFn: () => listEstablishments(),
   })
 
   const establishmentNameById = useMemo(() => {
     if (!establishmentsQuery.data) return {}
+    const items = Array.isArray(establishmentsQuery.data)
+      ? establishmentsQuery.data
+      : (establishmentsQuery.data as { items?: any[] }).items ?? []
     return Object.fromEntries(
-      establishmentsQuery.data.map((establishment) => [establishment.id, establishment.name]),
+      items.map((establishment: any) => [establishment.id, establishment.name]),
     )
   }, [establishmentsQuery.data])
 
@@ -101,19 +116,12 @@ export function Benefits() {
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.benefits.all })
-      notify.success('Benefício atualizado', 'Os dados do benefício foram atualizados.')
+      notify.success('Benefício atualizado', 'As alterações foram salvas.')
       setEditingBenefit(null)
       setForm(emptyForm)
     },
-    onError: (err) => {
-      if (err instanceof ApiError && err.status === 422) {
-        notify.error(
-          'Valor inválido',
-          'O valor do benefício em centavos deve ser estritamente positivo.',
-        )
-      } else {
-        notify.error('Erro ao atualizar', 'Não foi possível atualizar o benefício.')
-      }
+    onError: () => {
+      notify.error('Erro ao atualizar', 'Não foi possível atualizar o benefício.')
     },
   })
 
@@ -137,18 +145,9 @@ export function Benefits() {
     },
   })
 
-  const filteredBenefits = useMemo(() => {
-    if (!benefitsQuery.data) return []
-    return benefitsQuery.data.filter((item) => {
-      const estName = item.establishmentId
-        ? (establishmentNameById[item.establishmentId] ?? '')
-        : 'GAV Central'
-      const matchesSearch =
-        item.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        estName.toLowerCase().includes(searchTerm.toLowerCase())
-      return matchesSearch
-    })
-  }, [benefitsQuery.data, searchTerm, establishmentNameById])
+  const benefitsList = useMemo(() => {
+    return benefitsQuery.data?.items ?? []
+  }, [benefitsQuery.data])
 
   const handleOpenCreate = () => {
     setForm(emptyForm)
@@ -245,7 +244,10 @@ export function Benefits() {
           <input
             type="text"
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value)
+              setPage(1)
+            }}
             placeholder="Pesquisar benefício ou estabelecimento..."
             className="w-full bg-card/50 border border-border rounded-2xl py-4 pl-12 pr-4 outline-none focus:border-primary text-sm text-text-base"
           />
@@ -273,114 +275,127 @@ export function Benefits() {
           </div>
         )}
         {benefitsQuery.isSuccess && (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[850px] text-left">
-              <thead className="bg-page/60 border-b border-border">
-                <tr>
-                  {['Benefício', 'Valor', 'Estabelecimento', 'Validade Padrão', 'Ações'].map(
-                    (label) => (
-                      <th
-                        key={label}
-                        className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
-                          label === 'Ações' ? 'text-right' : ''
-                        }`}
-                      >
-                        {label}
-                      </th>
-                    ),
-                  )}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {filteredBenefits.map((benefit) => (
-                  <tr
-                    key={benefit.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => handleOpenEdit(benefit)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        handleOpenEdit(benefit)
-                      }
-                    }}
-                    className="hover:bg-primary/5 cursor-pointer focus:outline-none focus:bg-primary/5 transition-colors"
-                  >
-                    <td className="px-6 py-5">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                          <Gift size={18} />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="font-black text-text-base truncate">{benefit.name}</p>
-                        </div>
-                      </div>
-                    </td>
-
-                    <td className="px-6 py-5 text-sm font-bold text-text-base">
-                      <div className="flex items-center gap-2">
-                        <DollarSign size={15} className="shrink-0 text-green-600" />
-                        <span>{formatCurrency(benefit.valueTierCents)}</span>
-                      </div>
-                    </td>
-
-                    <td className="px-6 py-5 text-sm font-bold text-text-base">
-                      <div className="flex items-center gap-2">
-                        <Store size={16} className="shrink-0 text-text-muted" />
-                        <span className="truncate">
-                          {benefit.establishmentId
-                            ? (establishmentNameById[benefit.establishmentId] ??
-                              benefit.establishmentId)
-                            : 'Não informado'}
-                        </span>
-                      </div>
-                    </td>
-
-                    <td className="px-6 py-5 text-sm font-semibold text-text-muted">
-                      <div className="flex items-center gap-2">
-                        <Calendar size={15} className="shrink-0 text-amber-500" />
-                        <span>
-                          {benefit.defaultValidityDays
-                            ? `${benefit.defaultValidityDays} dias`
-                            : 'Padrão Sistema'}
-                        </span>
-                      </div>
-                    </td>
-
-                    <td className="px-6 py-5 text-right">
-                      <div className="inline-flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            handleOpenEdit(benefit)
-                          }}
-                          title="Editar Benefício"
-                          className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+          <div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[850px] text-left">
+                <thead className="bg-page/60 border-b border-border">
+                  <tr>
+                    {['Benefício', 'Valor', 'Estabelecimento', 'Validade Padrão', 'Ações'].map(
+                      (label) => (
+                        <th
+                          key={label}
+                          className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
+                            label === 'Ações' ? 'text-right' : ''
+                          }`}
                         >
-                          <Edit size={18} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setDeletingBenefit(benefit)
-                          }}
-                          title="Excluir Benefício"
-                          className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-red-500 hover:text-red-500 cursor-pointer"
-                        >
-                          <Trash2 size={18} />
-                        </button>
-                      </div>
-                    </td>
+                          {label}
+                        </th>
+                      ),
+                    )}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            {filteredBenefits.length === 0 && (
-              <p className="p-10 text-center text-sm font-bold text-text-muted">
-                Nenhum benefício encontrado.
-              </p>
-            )}
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {benefitsList.map((benefit) => (
+                    <tr
+                      key={benefit.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleOpenEdit(benefit)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          handleOpenEdit(benefit)
+                        }
+                      }}
+                      className="hover:bg-primary/5 cursor-pointer focus:outline-none focus:bg-primary/5 transition-colors"
+                    >
+                      <td className="px-6 py-5">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                            <Gift size={18} />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-black text-text-base truncate">{benefit.name}</p>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-5 text-sm font-bold text-text-base">
+                        <div className="flex items-center gap-2">
+                          <DollarSign size={15} className="shrink-0 text-green-600" />
+                          <span>{formatCurrency(benefit.valueTierCents)}</span>
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-5 text-sm font-bold text-text-base">
+                        <div className="flex items-center gap-2">
+                          <Store size={16} className="shrink-0 text-text-muted" />
+                          <span className="truncate">
+                            {benefit.establishmentId
+                              ? (establishmentNameById[benefit.establishmentId] ??
+                                benefit.establishmentId)
+                              : 'Não informado'}
+                          </span>
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-5 text-sm font-semibold text-text-muted">
+                        <div className="flex items-center gap-2">
+                          <Calendar size={15} className="shrink-0 text-amber-500" />
+                          <span>
+                            {benefit.defaultValidityDays
+                              ? `${benefit.defaultValidityDays} dias`
+                              : 'Padrão Sistema'}
+                          </span>
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-5 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              handleOpenEdit(benefit)
+                            }}
+                            title="Editar Benefício"
+                            className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+                          >
+                            <Edit size={18} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setDeletingBenefit(benefit)
+                            }}
+                            title="Excluir Benefício"
+                            className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-red-500 hover:text-red-500 cursor-pointer"
+                          >
+                            <Trash2 size={18} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {benefitsList.length === 0 && (
+                <p className="p-10 text-center text-sm font-bold text-text-muted">
+                  Nenhum benefício encontrado.
+                </p>
+              )}
+            </div>
+
+            <PaginationControl
+              total={benefitsQuery.data?.total ?? 0}
+              page={page}
+              limit={limit}
+              onPageChange={setPage}
+              onLimitChange={(newLimit) => {
+                setLimit(newLimit)
+                setPage(1)
+              }}
+            />
           </div>
         )}
       </div>
@@ -449,7 +464,7 @@ export function Benefits() {
                   className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
                 >
                   <option value="">Selecione um estabelecimento...</option>
-                  {establishmentsQuery.data?.map((est) => (
+                  {(establishmentsQuery.data?.items ?? []).map((est) => (
                     <option key={est.id} value={est.id}>
                       {est.name}
                     </option>

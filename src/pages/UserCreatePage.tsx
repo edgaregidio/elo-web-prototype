@@ -48,7 +48,8 @@ export default function UserCreatePage() {
   const [form, setForm] = useState<UserFormState>(() => createEmptyUserForm())
   const [submitAttempted, setSubmitAttempted] = useState(false)
 
-  const { hasAnyPermission, isPagana: isCurrentUserPagana } = usePermission()
+  const { user: currentUser, hasAnyPermission, isPagana: isCurrentUserPagana } = usePermission()
+  const canManageEstablishments = hasAnyPermission(['canManageMasterData', 'canManageUsers'])
 
   const rolesQuery = useQuery({
     queryKey: queryKeys.roles.list(),
@@ -63,12 +64,10 @@ export default function UserCreatePage() {
     enabled: isEditing,
   })
 
-  const canManageEstablishments = hasAnyPermission(['canManageMasterData', 'canManageUsers'])
-
   const establishmentsQuery = useQuery({
     queryKey: queryKeys.establishments.list(),
     queryFn: () => listEstablishments(),
-    enabled: canManageEstablishments && !isEditing,
+    enabled: canManageEstablishments,
   })
 
   const partners = establishmentsQuery.data?.items ?? []
@@ -135,7 +134,7 @@ export default function UserCreatePage() {
     }
 
     const validators: Record<RequiredField, boolean> = {
-      partnerId: !isGavCentral && !form.partnerId,
+      partnerId: canManageEstablishments && !isGavCentral && !form.partnerId,
       name: !form.name.trim(),
       email: !isValidEmail(form.email),
     }
@@ -169,12 +168,18 @@ export default function UserCreatePage() {
       return
     }
 
+    const targetEstablishmentId = canManageEstablishments
+      ? isGavCentral
+        ? null
+        : form.partnerId || null
+      : currentUser?.establishmentId || null
+
     if (isEditing && userId) {
       updateMutation.mutate({
         name: form.name.trim() || null,
         email: form.email.trim() || null,
         roleId: form.roleId,
-        ...(canManageEstablishments && { establishmentId: isGavCentral ? null : form.partnerId || null }),
+        ...(canManageEstablishments && { establishmentId: targetEstablishmentId }),
         ...(isCurrentUserPagana && { pagana: form.isPagana }),
         active: form.isActive,
       })
@@ -187,7 +192,7 @@ export default function UserCreatePage() {
       roleId: form.roleId,
       name: form.name.trim() || null,
       email: form.email.trim() || null,
-      establishmentId: isGavCentral ? null : form.partnerId || null,
+      establishmentId: targetEstablishmentId,
       ...(isCurrentUserPagana && { pagana: form.isPagana }),
     })
   }
@@ -235,15 +240,25 @@ export default function UserCreatePage() {
                 )}
               </label>
 
-              {isEditing && (!canManageEstablishments || userEstablishmentName) ? (
+              {!canManageEstablishments ? (
                 <input
                   type="text"
                   readOnly
                   disabled
                   value={
                     userEstablishmentName ??
-                    (form.partnerId ? `Estabelecimento (${form.partnerId.slice(0, 8)})` : 'GAV Central / Não informado')
+                    (currentUser?.establishmentId
+                      ? `Estabelecimento do operador (${currentUser.establishmentId.slice(0, 8)})`
+                      : 'GAV Central / Própria empresa')
                   }
+                  className="h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
+                />
+              ) : isEditing && userEstablishmentName ? (
+                <input
+                  type="text"
+                  readOnly
+                  disabled
+                  value={userEstablishmentName}
                   className="h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
                 />
               ) : (

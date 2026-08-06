@@ -200,14 +200,13 @@ export function Verification() {
             className={`relative overflow-hidden bg-transparent rounded-b-sm transition-all duration-500 ${isZoomed ? 'max-h-[90vh] overflow-y-auto scrollbar-hide' : 'max-h-none'}`}
           >
             <div className="animate-thermal-print shadow-2xl bg-[#fffef0] border-x border-b border-slate-300 p-6 flex flex-col gap-5 relative">
-              {isZoomed && (
-                <button
-                  onClick={handleReset}
-                  className="absolute top-2 right-2 p-2 bg-slate-200 rounded-full text-slate-800 md:hidden z-[80]"
-                >
-                  <X size={20} />
-                </button>
-              )}
+              <button
+                onClick={handleReset}
+                className="absolute top-2 right-2 p-2 bg-slate-200 hover:bg-slate-300 rounded-full text-slate-800 transition-colors z-[80] cursor-pointer"
+                title="Fechar"
+              >
+                <X size={20} />
+              </button>
 
               <div className="absolute -top-2 left-0 right-0 h-4 bg-[#fffef0] [mask-image:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAiIGhlaWdodD0iMTAiIHZpZXdCb3g9IjAgMCAyMCAxMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNMCAxMEwxMCAwTDIwIDEwSDBaIiBmaWxsPSJibGFjayIvPjwvc3ZnPg==')] bg-repeat-x" />
 
@@ -334,13 +333,6 @@ export function Verification() {
                         {validationResult.code}
                       </p>
                     </div>
-
-                    <button
-                      onClick={handleReset}
-                      className="w-full bg-slate-900 text-white py-4 rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all cursor-pointer"
-                    >
-                      RASGAR E FECHAR
-                    </button>
                   </div>
                 )
               )}

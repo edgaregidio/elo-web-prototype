@@ -41,7 +41,7 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
   authRetryAttempted?: boolean
 }
 
-function createRequestUrl(path: string): string {
+export function createRequestUrl(path: string): string {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`
   const baseUrl = env.apiUrl.startsWith('http') ? '/api' : env.apiUrl
   return `${baseUrl}${normalizedPath}`

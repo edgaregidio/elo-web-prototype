@@ -103,3 +103,37 @@ export function sendVoucherEmail(input: SendVoucherEmailInput): Promise<SendVouc
     body: input.email ? { email: input.email } : {},
   })
 }
+
+export async function downloadVoucherPdf(voucherId: string, filename?: string): Promise<void> {
+  const tokens = (await import('../../auth/storage/token-storage')).getTokens()
+  const { createRequestUrl } = await import('../../../lib/api/api-client')
+
+  const response = await fetch(createRequestUrl(`/vouchers/${voucherId}/pdf`), {
+    headers: {
+      Accept: 'application/pdf',
+      ...(tokens?.accessToken && { Authorization: `Bearer ${tokens.accessToken}` }),
+    },
+  })
+
+  if (!response.ok) {
+    let errorData: any
+    try {
+      errorData = await response.json()
+    } catch {}
+    const msg =
+      errorData?.code === 'VOUCHER_NOT_RENDERABLE'
+        ? 'Este voucher não pode ser gerado em PDF (somente vouchers ISSUED ou AVAILABLE).'
+        : 'Não foi possível baixar o PDF do voucher.'
+    throw new Error(msg)
+  }
+
+  const blob = await response.blob()
+  const url = window.URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename || `voucher-${voucherId.slice(0, 8)}.pdf`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.URL.revokeObjectURL(url)
+}

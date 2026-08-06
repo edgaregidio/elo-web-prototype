@@ -43,7 +43,8 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
 
 function createRequestUrl(path: string): string {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`
-  return `${env.apiUrl}${normalizedPath}`
+  const baseUrl = env.apiUrl.startsWith('http') ? '/api' : env.apiUrl
+  return `${baseUrl}${normalizedPath}`
 }
 
 async function parseResponseBody(response: Response): Promise<unknown> {

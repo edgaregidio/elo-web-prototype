@@ -11,7 +11,8 @@ import { queryKeys } from '../lib/query/query-keys'
 type FilterStatus = 'ALL' | 'AVAILABLE' | 'CONSUMED' | 'EXPIRED' | 'BLOCKED'
 
 export function Vouchers() {
-  const { isPagana } = usePermission()
+  const { isPagana, hasPermission } = usePermission()
+  const canIssueVouchers = hasPermission('canIssueVouchers')
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedStatus, setSelectedStatus] = useState<FilterStatus>('AVAILABLE')
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null)
@@ -373,27 +374,29 @@ export function Vouchers() {
                               </button>
                             )}
 
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                setEmailModalVoucher(voucher)
-                                setOverrideEmail('')
-                              }}
-                              disabled={voucher.status !== 'ISSUED' && voucher.status !== 'AVAILABLE'}
-                              title={
-                                voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
-                                  ? 'Enviar ticket do voucher por e-mail'
-                                  : 'Apenas vouchers disponíveis/emitidos podem ser enviados'
-                              }
-                              className={`rounded-xl border p-2 transition-colors cursor-pointer ${
-                                voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
-                                  ? 'border-border text-text-muted hover:border-primary hover:text-primary'
-                                  : 'border-border/40 text-text-muted/40 cursor-not-allowed'
-                              }`}
-                            >
-                              <Mail size={18} />
-                            </button>
+                            {canIssueVouchers && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setEmailModalVoucher(voucher)
+                                  setOverrideEmail('')
+                                }}
+                                disabled={voucher.status !== 'ISSUED' && voucher.status !== 'AVAILABLE'}
+                                title={
+                                  voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
+                                    ? 'Enviar ticket do voucher por e-mail'
+                                    : 'Apenas vouchers disponíveis/emitidos podem ser enviados'
+                                }
+                                className={`rounded-xl border p-2 transition-colors cursor-pointer ${
+                                  voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
+                                    ? 'border-border text-text-muted hover:border-primary hover:text-primary'
+                                    : 'border-border/40 text-text-muted/40 cursor-not-allowed'
+                                }`}
+                              >
+                                <Mail size={18} />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>

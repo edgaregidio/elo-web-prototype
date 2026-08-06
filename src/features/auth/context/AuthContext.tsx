@@ -31,7 +31,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         try {
           const profileData = await getMeApi()
           if (active && profileData) {
-            setUser((prev) => (prev ? { ...prev, name: profileData.name, email: profileData.email, role: profileData.role, login: profileData.login, pagana: profileData.pagana, permissions: profileData.permissions ?? prev.permissions } : prev))
+            setUser((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    name: profileData.name,
+                    email: profileData.email,
+                    role: profileData.role,
+                    login: profileData.login,
+                    pagana: profileData.pagana,
+                    establishment: profileData.establishment ?? prev.establishment,
+                    establishmentId:
+                      profileData.establishment?.id ??
+                      profileData.establishmentId ??
+                      prev.establishmentId,
+                    permissions: profileData.permissions ?? prev.permissions,
+                  }
+                : prev,
+            )
           }
         } catch {
           // Mantém dados obtidos do token se a chamada de perfil falhar
@@ -52,7 +69,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         try {
           const profileData = await getMeApi()
           if (active && profileData) {
-            setUser((prev) => (prev ? { ...prev, name: profileData.name, email: profileData.email, role: profileData.role, login: profileData.login, pagana: profileData.pagana, permissions: profileData.permissions ?? prev.permissions } : prev))
+            setUser((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    name: profileData.name,
+                    email: profileData.email,
+                    role: profileData.role,
+                    login: profileData.login,
+                    pagana: profileData.pagana,
+                    establishment: profileData.establishment ?? prev.establishment,
+                    establishmentId:
+                      profileData.establishment?.id ??
+                      profileData.establishmentId ??
+                      prev.establishmentId,
+                    permissions: profileData.permissions ?? prev.permissions,
+                  }
+                : prev,
+            )
           }
         } catch {
           // Fallback
@@ -92,7 +126,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const profileData = await getMeApi()
         if (profileData) {
-          setUser((prev) => (prev ? { ...prev, name: profileData.name, email: profileData.email, role: profileData.role, login: profileData.login, pagana: profileData.pagana, permissions: profileData.permissions ?? prev.permissions } : prev))
+          setUser((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  name: profileData.name,
+                  email: profileData.email,
+                  role: profileData.role,
+                  login: profileData.login,
+                  pagana: profileData.pagana,
+                  establishment: profileData.establishment ?? prev.establishment,
+                  establishmentId:
+                    profileData.establishment?.id ??
+                    profileData.establishmentId ??
+                    prev.establishmentId,
+                  permissions: profileData.permissions ?? prev.permissions,
+                }
+              : prev,
+          )
         }
       } catch {
         // Fallback

@@ -48,8 +48,9 @@ export default function UserCreatePage() {
   const [form, setForm] = useState<UserFormState>(() => createEmptyUserForm())
   const [submitAttempted, setSubmitAttempted] = useState(false)
 
-  const { user: currentUser, hasAnyPermission, isPagana: isCurrentUserPagana } = usePermission()
-  const canManageEstablishments = hasAnyPermission(['canManageMasterData', 'canManageUsers'])
+  const { user: currentUser, hasPermission, isPagana: isCurrentUserPagana } = usePermission()
+  const canManageMasterData = hasPermission('canManageMasterData')
+  const isEditingSelf = isEditing && userId === currentUser?.id
 
   const rolesQuery = useQuery({
     queryKey: queryKeys.roles.list(),
@@ -67,13 +68,15 @@ export default function UserCreatePage() {
   const establishmentsQuery = useQuery({
     queryKey: queryKeys.establishments.list(),
     queryFn: () => listEstablishments(),
-    enabled: canManageEstablishments,
+    enabled: canManageMasterData,
   })
 
   const partners = establishmentsQuery.data?.items ?? []
 
   const selectedRole = roles.find((r) => r.id === form.roleId)
-  const isGavCentral = selectedRole?.name.toUpperCase().includes('GAV CENTRAL') || selectedRole?.name.toUpperCase().includes('CENTRAL')
+  const isGavCentral =
+    selectedRole?.name.toUpperCase().includes('GAV CENTRAL') ||
+    selectedRole?.name.toUpperCase().includes('CENTRAL')
 
   const userEstablishmentName = userQuery.data?.establishment?.name
 
@@ -110,23 +113,37 @@ export default function UserCreatePage() {
 
   useEffect(() => {
     if (!userId) {
-      setForm(createEmptyUserForm())
+      const defaultPartnerId = !canManageMasterData
+        ? (currentUser?.establishment?.id ?? currentUser?.establishmentId ?? '')
+        : ''
+      setForm({
+        ...createEmptyUserForm(),
+        partnerId: defaultPartnerId,
+      })
       return
     }
 
     if (userQuery.data) {
       const fetchedUser = userQuery.data
+      const extractedRoleId =
+        fetchedUser.roleId ??
+        (typeof fetchedUser.role === 'object' && fetchedUser.role !== null
+          ? fetchedUser.role.id
+          : typeof fetchedUser.role === 'string'
+            ? fetchedUser.role
+            : '')
+
       setForm({
         partnerId: fetchedUser.establishment?.id ?? fetchedUser.establishmentId ?? '',
         name: fetchedUser.name ?? fetchedUser.login,
         email: fetchedUser.email ?? '',
-        roleId: fetchedUser.roleId,
+        roleId: extractedRoleId ?? '',
         password: '',
         isPagana: Boolean(fetchedUser.pagana),
         isActive: fetchedUser.active,
       })
     }
-  }, [userId, userQuery.data])
+  }, [userId, userQuery.data, canManageMasterData, currentUser?.establishmentId])
 
   function hasFieldError(field: RequiredField) {
     if (!submitAttempted) {
@@ -134,7 +151,7 @@ export default function UserCreatePage() {
     }
 
     const validators: Record<RequiredField, boolean> = {
-      partnerId: canManageEstablishments && !isGavCentral && !form.partnerId,
+      partnerId: canManageMasterData && !isGavCentral && !form.partnerId,
       name: !form.name.trim(),
       email: !isValidEmail(form.email),
     }
@@ -168,18 +185,19 @@ export default function UserCreatePage() {
       return
     }
 
-    const targetEstablishmentId = canManageEstablishments
+    const targetEstablishmentId = canManageMasterData
       ? isGavCentral
         ? null
         : form.partnerId || null
       : currentUser?.establishmentId || null
 
     if (isEditing && userId) {
+      const isChangingSelfWithoutPermission = isEditingSelf && !canManageMasterData
       updateMutation.mutate({
         name: form.name.trim() || null,
         email: form.email.trim() || null,
         roleId: form.roleId,
-        ...(canManageEstablishments && { establishmentId: targetEstablishmentId }),
+        ...(!isChangingSelfWithoutPermission && { establishmentId: targetEstablishmentId }),
         ...(isCurrentUserPagana && { pagana: form.isPagana }),
         active: form.isActive,
       })
@@ -240,25 +258,18 @@ export default function UserCreatePage() {
                 )}
               </label>
 
-              {!canManageEstablishments ? (
+              {!canManageMasterData || (isEditingSelf && !canManageMasterData) ? (
                 <input
                   type="text"
                   readOnly
                   disabled
                   value={
                     userEstablishmentName ??
-                    (currentUser?.establishmentId
-                      ? `Estabelecimento do operador (${currentUser.establishmentId.slice(0, 8)})`
+                    currentUser?.establishment?.name ??
+                    (currentUser?.establishment?.id || currentUser?.establishmentId
+                      ? `Estabelecimento do operador (${(currentUser.establishment?.id || currentUser.establishmentId!).slice(0, 8)})`
                       : 'GAV Central / Própria empresa')
                   }
-                  className="h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
-                />
-              ) : isEditing && userEstablishmentName ? (
-                <input
-                  type="text"
-                  readOnly
-                  disabled
-                  value={userEstablishmentName}
                   className="h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
                 />
               ) : (
@@ -274,9 +285,7 @@ export default function UserCreatePage() {
                   className={inputClassName('partnerId')}
                 >
                   <option value="">
-                    {isGavCentral
-                      ? 'GAV Central (Todas as empresas)'
-                      : 'Selecione um parceiro'}
+                    {isGavCentral ? 'GAV Central (Todas as empresas)' : 'Selecione um parceiro'}
                   </option>
 
                   {partners.map((partner) => (
@@ -323,7 +332,9 @@ export default function UserCreatePage() {
 
             {!isEditing && (
               <div>
-                <label className="mb-2 block text-sm font-bold text-text-base">Senha de Acesso</label>
+                <label className="mb-2 block text-sm font-bold text-text-base">
+                  Senha de Acesso
+                </label>
 
                 <input
                   type="password"

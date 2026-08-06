@@ -19,6 +19,8 @@ interface UserFormState {
   name: string
   email: string
   roleId: string
+  password: string
+  isPagana: boolean
   isActive: boolean
 }
 
@@ -32,6 +34,8 @@ function createEmptyUserForm(): UserFormState {
     name: '',
     email: '',
     roleId: '',
+    password: '',
+    isPagana: false,
     isActive: true,
   }
 }
@@ -44,7 +48,7 @@ export default function UserCreatePage() {
   const [form, setForm] = useState<UserFormState>(() => createEmptyUserForm())
   const [submitAttempted, setSubmitAttempted] = useState(false)
 
-  const { hasAnyPermission } = usePermission()
+  const { hasAnyPermission, isPagana: isCurrentUserPagana } = usePermission()
 
   const rolesQuery = useQuery({
     queryKey: queryKeys.roles.list(),
@@ -114,6 +118,8 @@ export default function UserCreatePage() {
         name: fetchedUser.name ?? fetchedUser.login,
         email: fetchedUser.email ?? '',
         roleId: fetchedUser.roleId,
+        password: '',
+        isPagana: Boolean(fetchedUser.pagana),
         isActive: fetchedUser.active,
       })
     }
@@ -154,12 +160,18 @@ export default function UserCreatePage() {
       return
     }
 
+    if (!isEditing && form.password && form.password.length < 8) {
+      notify.error('Senha curta', 'A senha deve ter no mínimo 8 caracteres.')
+      return
+    }
+
     if (isEditing && userId) {
       updateMutation.mutate({
         name: form.name.trim() || null,
         email: form.email.trim() || null,
         roleId: form.roleId,
         establishmentId: isGavCentral ? null : form.partnerId || null,
+        ...(isCurrentUserPagana && { pagana: form.isPagana }),
         active: form.isActive,
       })
       return
@@ -167,11 +179,12 @@ export default function UserCreatePage() {
 
     createMutation.mutate({
       login: form.email.trim() || form.name.toLowerCase().replace(/\s+/g, '.'),
-      password: 'DefaultPassword123!',
+      password: form.password.trim() || 'DefaultPassword123!',
       roleId: form.roleId,
       name: form.name.trim() || null,
       email: form.email.trim() || null,
       establishmentId: isGavCentral ? null : form.partnerId || null,
+      ...(isCurrentUserPagana && { pagana: form.isPagana }),
     })
   }
 
@@ -275,6 +288,54 @@ export default function UserCreatePage() {
                 placeholder="Digite o e-mail"
               />
             </div>
+
+            {!isEditing && (
+              <div>
+                <label className="mb-2 block text-sm font-bold text-text-base">
+                  Senha de Acesso{' '}
+                  <span className="text-xs font-normal text-text-muted">
+                    (opcional, padrão: DefaultPassword123!)
+                  </span>
+                </label>
+
+                <input
+                  type="password"
+                  value={form.password}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      password: e.target.value,
+                    })
+                  }
+                  className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none transition-all placeholder:text-text-muted/50 focus:border-primary"
+                  placeholder="Mínimo 8 caracteres"
+                />
+              </div>
+            )}
+
+            {isCurrentUserPagana && (
+              <div className="flex items-center justify-between rounded-xl border border-border bg-input/40 p-4 md:col-span-2">
+                <div>
+                  <p className="text-sm font-bold text-text-base">Conta Interna Pagana</p>
+                  <p className="text-xs text-text-muted">
+                    Marca este usuário como operador interno Pagana com privilégios adicionais.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, isPagana: !prev.isPagana }))}
+                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors duration-300 cursor-pointer ${
+                    form.isPagana ? 'bg-primary' : 'bg-border'
+                  }`}
+                >
+                  <span
+                    className={`flex h-5 w-5 transform items-center justify-center rounded-full bg-white shadow-md transition-transform duration-300 ${
+                      form.isPagana ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            )}
           </div>
         </div>
 

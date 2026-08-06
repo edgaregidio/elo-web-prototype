@@ -22,6 +22,7 @@ export interface CreateUserInput {
   name?: string | null
   email?: string | null
   establishmentId?: string | null
+  pagana?: boolean
 }
 
 export interface UpdateUserInput {
@@ -31,5 +32,6 @@ export interface UpdateUserInput {
   name?: string | null
   email?: string | null
   establishmentId?: string | null
+  pagana?: boolean
   active?: boolean
 }

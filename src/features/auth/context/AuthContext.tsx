@@ -4,6 +4,7 @@ import { AUTH_SESSION_EXPIRED_EVENT } from '../../../lib/api/api-client'
 import { clearTokens, getTokens, saveTokens, validateAuthTokens } from '../storage/token-storage'
 import type { LoginCredentials, User } from '../types/auth.types'
 import { AuthContext } from './auth-context'
+import { queryClient } from '../../../lib/query/query-client'
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
@@ -93,6 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       } catch {
         clearTokens()
+        queryClient.clear()
         if (active) setUser(null)
       } finally {
         if (active) setIsInitializing(false)
@@ -106,7 +108,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   useEffect(() => {
-    const expireSession = () => setUser(null)
+    const expireSession = () => {
+      queryClient.clear()
+      setUser(null)
+    }
     window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, expireSession)
     return () => window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, expireSession)
   }, [])
@@ -162,6 +167,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(() => {
     clearTokens()
+    queryClient.clear()
     setUser(null)
   }, [])
 

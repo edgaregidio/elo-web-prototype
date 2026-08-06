@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../../../lib/api/api-client'
-import { getVoucher, listVouchers, sendVoucherEmail, validateVoucher } from './vouchers-api'
+import { downloadVoucherPdf, getVoucher, listVouchers, sendVoucherEmail, validateVoucher } from './vouchers-api'
 
-vi.mock('../../../lib/api/api-client', () => ({ apiRequest: vi.fn() }))
+vi.mock('../../../lib/api/api-client', () => ({
+  apiRequest: vi.fn(),
+  createRequestUrl: (path: string) => `/api${path}`,
+}))
 
 describe('vouchersApi', () => {
   beforeEach(() => vi.mocked(apiRequest).mockReset())
@@ -37,5 +40,27 @@ describe('vouchersApi', () => {
       method: 'POST',
       body: { email: 'override@example.com' },
     })
+  })
+
+  it('solicita o PDF do voucher via downloadVoucherPdf', async () => {
+    const mockBlob = new Blob(['pdf-content'], { type: 'application/pdf' })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      blob: () => Promise.resolve(mockBlob),
+    } as Response)
+
+    URL.createObjectURL = vi.fn().mockReturnValue('blob:http://localhost/pdf')
+    URL.revokeObjectURL = vi.fn()
+
+    await downloadVoucherPdf('v-123')
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.stringContaining('/vouchers/v-123/pdf'),
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Accept: 'application/pdf',
+        }),
+      }),
+    )
+    fetchSpy.mockRestore()
   })
 })

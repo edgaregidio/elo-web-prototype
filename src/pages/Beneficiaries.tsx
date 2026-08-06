@@ -410,16 +410,24 @@ export function Beneficiaries() {
                   >
                     <option value="">Selecione um benefício...</option>
                     {(benefitsQuery.data?.items ?? [])
-                      .filter((benefit) => Boolean(benefit.establishmentId))
-                      .map((benefit) => (
-                        <option key={benefit.id} value={benefit.id}>
-                          {benefit.name} -{' '}
-                          {(benefit.valueTierCents / 100).toLocaleString('pt-BR', {
-                            style: 'currency',
-                            currency: 'BRL',
-                          })}
-                        </option>
-                      ))}
+                      .filter((benefit) => Boolean(benefit.establishment || benefit.establishmentId))
+                      .map((benefit) => {
+                        const priceStr = (benefit.valueTierCents / 100).toLocaleString('pt-BR', {
+                          style: 'currency',
+                          currency: 'BRL',
+                        })
+                        const label =
+                          benefit.displayLabel ||
+                          (benefit.establishment?.name
+                            ? `${benefit.name} [${benefit.establishment.name}]`
+                            : `${benefit.name} - ${priceStr}`)
+
+                        return (
+                          <option key={benefit.id} value={benefit.id}>
+                            {label}
+                          </option>
+                        )
+                      })}
                   </select>
                 )}
               </div>

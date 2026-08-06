@@ -326,7 +326,7 @@ export function PartnerDetails() {
       label: 'Brindes utilizados',
       value: totalUsed.toLocaleString('pt-BR'),
       icon: <CheckCircle2 size={20} />,
-      color: partner.color,
+      color: 'bg-primary',
     },
     {
       label: 'Valor total',
@@ -352,7 +352,7 @@ export function PartnerDetails() {
           <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="flex items-start gap-4 md:gap-5 min-w-0">
               <div
-                className={`w-16 h-16 md:w-20 md:h-20 aspect-square shrink-0 ${partner.color} rounded-[24px] flex items-center justify-center text-white shadow-xl`}
+                className="w-16 h-16 md:w-20 md:h-20 aspect-square shrink-0 bg-primary rounded-[24px] flex items-center justify-center text-white shadow-xl"
               >
                 <Building2 className="w-8 h-8 md:w-10 md:h-10" />
               </div>
@@ -380,22 +380,6 @@ export function PartnerDetails() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 lg:min-w-[280px]">
-              <div className="rounded-2xl bg-page/50 border border-border/50 p-4">
-                <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
-                  Cidade
-                </p>
-                <p className="mt-2 text-sm font-black text-text-base truncate">{partner.city}</p>
-              </div>
-              <div className="rounded-2xl bg-page/50 border border-border/50 p-4">
-                <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
-                  Brindes
-                </p>
-                <p className="mt-2 text-sm font-black text-primary truncate">
-                  {partner.giftsCount}
-                </p>
-              </div>
-            </div>
           </div>
         </div>
       </header>

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -141,6 +141,18 @@ export function PartnerDetails() {
   const [activeStatementDetail, setActiveStatementDetail] = useState<MonthlyStatement | null>(null)
   const [popoverOpenId, setPopoverOpenId] = useState<string | null>(null)
   const [rejectionReasonInput, setRejectionReasonInput] = useState('')
+
+  useEffect(() => {
+    if (!popoverOpenId) return
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement
+      if (!target.closest('[data-popover-menu]') && !target.closest('[data-popover-trigger]')) {
+        setPopoverOpenId(null)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [popoverOpenId])
 
   const transitionMutation = useMutation({
     mutationFn: ({
@@ -351,9 +363,7 @@ export function PartnerDetails() {
           <div className="absolute -right-20 -top-24 h-56 w-56 rounded-full bg-primary/10 blur-3xl" />
           <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="flex items-start gap-4 md:gap-5 min-w-0">
-              <div
-                className="w-16 h-16 md:w-20 md:h-20 aspect-square shrink-0 bg-primary rounded-[24px] flex items-center justify-center text-white shadow-xl"
-              >
+              <div className="w-16 h-16 md:w-20 md:h-20 aspect-square shrink-0 bg-primary rounded-[24px] flex items-center justify-center text-white shadow-xl">
                 <Building2 className="w-8 h-8 md:w-10 md:h-10" />
               </div>
 
@@ -379,7 +389,6 @@ export function PartnerDetails() {
                 </p>
               </div>
             </div>
-
           </div>
         </div>
       </header>
@@ -684,6 +693,7 @@ export function PartnerDetails() {
                       {/* Popover / Dropdown de Outras Ações */}
                       <button
                         type="button"
+                        data-popover-trigger="true"
                         onClick={() =>
                           setPopoverOpenId(isPopoverOpen ? null : statement.invoiceCode)
                         }
@@ -694,17 +704,22 @@ export function PartnerDetails() {
 
                       {isPopoverOpen && (
                         <div
+                          data-popover-menu="true"
                           className={`absolute right-0 z-50 w-52 rounded-2xl border border-border bg-card p-2 shadow-2xl animate-in fade-in zoom-in-95 duration-150 ${
                             monthlyStatements.indexOf(statement) === monthlyStatements.length - 1
                               ? 'bottom-14'
                               : 'top-14'
                           }`}
                         >
-                          {statement.attachment?.present && (
+                          {statement.status !== 'PENDING_ATTACHMENT' && (
                             <button
                               type="button"
                               onClick={async () => {
                                 setPopoverOpenId(null)
+                                if (statement.attachment?.url) {
+                                  window.open(statement.attachment.url, '_blank')
+                                  return
+                                }
                                 try {
                                   const detail = await getStatementDetail(statement.id)
                                   if (detail.attachment?.url) {
@@ -932,6 +947,7 @@ export function PartnerDetails() {
                             {/* Popover / Dropdown de Outras Ações */}
                             <button
                               type="button"
+                              data-popover-trigger="true"
                               onClick={() =>
                                 setPopoverOpenId(isPopoverOpen ? null : statement.invoiceCode)
                               }
@@ -943,6 +959,7 @@ export function PartnerDetails() {
 
                             {isPopoverOpen && (
                               <div
+                                data-popover-menu="true"
                                 className={`absolute right-6 z-50 w-52 rounded-2xl border border-border bg-card p-2 shadow-2xl text-left animate-in fade-in zoom-in-95 duration-150 ${
                                   monthlyStatements.indexOf(statement) ===
                                   monthlyStatements.length - 1
@@ -950,11 +967,15 @@ export function PartnerDetails() {
                                     : 'top-14'
                                 }`}
                               >
-                                {statement.attachment?.present && (
+                                {statement.status !== 'PENDING_ATTACHMENT' && (
                                   <button
                                     type="button"
                                     onClick={async () => {
                                       setPopoverOpenId(null)
+                                      if (statement.attachment?.url) {
+                                        window.open(statement.attachment.url, '_blank')
+                                        return
+                                      }
                                       try {
                                         const detail = await getStatementDetail(statement.id)
                                         if (detail.attachment?.url) {
@@ -1374,13 +1395,18 @@ export function PartnerDetails() {
         </div>
       )}
 
-      {/* Drawer / Modal de Gestão da Fatura e Ciclo de Vida */}
+      {/* Popover / Modal de Gestão da Fatura e Ciclo de Vida */}
       {activeStatementDetail && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-end bg-black/70 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-xl h-full sm:h-auto max-h-none sm:max-h-[90vh] bg-card border-l sm:border border-border rounded-none sm:rounded-[32px] p-6 sm:p-8 shadow-2xl overflow-y-auto flex flex-col justify-between">
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-md p-4 animate-in fade-in duration-200"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setActiveStatementDetail(null)
+          }}
+        >
+          <div className="w-full max-w-lg bg-card border border-border/80 rounded-3xl p-6 sm:p-7 shadow-2xl overflow-y-auto max-h-[90vh] flex flex-col justify-between animate-in zoom-in-95 duration-200">
             <div>
-              {/* Header do Modal */}
-              <div className="flex items-center justify-between gap-4 pb-5 border-b border-border">
+              {/* Header do Popover */}
+              <div className="flex items-center justify-between gap-4 pb-4 border-b border-border/60">
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-[10px] font-black uppercase tracking-widest text-primary bg-primary/10 px-2.5 py-1 rounded-lg">
@@ -1391,34 +1417,34 @@ export function PartnerDetails() {
                       status={activeStatementDetail.status}
                     />
                   </div>
-                  <h3 className="text-2xl font-black tracking-tighter text-text-base mt-2">
+                  <h3 className="text-xl font-black tracking-tighter text-text-base mt-2">
                     Extrato de {activeStatementDetail.month}
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setActiveStatementDetail(null)}
-                  className="size-10 rounded-2xl bg-page border border-border flex items-center justify-center text-text-muted hover:text-text-base hover:border-primary/50 transition-all cursor-pointer"
+                  className="size-9 rounded-xl bg-page border border-border flex items-center justify-center text-text-muted hover:text-text-base hover:border-primary/50 transition-all cursor-pointer"
                 >
-                  <X size={20} />
+                  <X size={18} />
                 </button>
               </div>
 
               {/* Stepper de Progresso do Ciclo de Vida */}
-              <div className="py-6 border-b border-border">
-                <p className="text-xs font-black uppercase tracking-widest text-text-muted mb-4">
+              <div className="py-5 border-b border-border/60">
+                <p className="text-[11px] font-black uppercase tracking-widest text-text-muted mb-3">
                   Progresso da Fatura
                 </p>
                 <div className="grid grid-cols-4 gap-2 relative">
                   {[
                     {
                       label: 'Nota Fiscal',
-                      icon: <FileUp size={16} />,
+                      icon: <FileUp size={15} />,
                       active: Boolean(activeStatementDetail.attachment?.present),
                     },
                     {
                       label: 'Submetido',
-                      icon: <Clock size={16} />,
+                      icon: <Clock size={15} />,
                       active:
                         activeStatementDetail.status === 'SUBMITTED' ||
                         activeStatementDetail.status === 'IN_REVIEW' ||
@@ -1427,20 +1453,20 @@ export function PartnerDetails() {
                     },
                     {
                       label: 'Aprovado',
-                      icon: <FileCheck size={16} />,
+                      icon: <FileCheck size={15} />,
                       active:
                         activeStatementDetail.status === 'APPROVED' ||
                         activeStatementDetail.status === 'PAID',
                     },
                     {
                       label: 'Pago',
-                      icon: <CheckCircle2 size={16} />,
+                      icon: <CheckCircle2 size={15} />,
                       active: activeStatementDetail.status === 'PAID',
                     },
                   ].map((step, idx) => (
-                    <div key={idx} className="flex flex-col items-center text-center gap-2">
+                    <div key={idx} className="flex flex-col items-center text-center gap-1.5">
                       <div
-                        className={`size-10 rounded-2xl flex items-center justify-center transition-all ${
+                        className={`size-9 rounded-xl flex items-center justify-center transition-all ${
                           step.active
                             ? 'bg-primary text-white shadow-md shadow-primary/20 scale-105'
                             : 'bg-page border border-border text-text-muted'
@@ -1449,7 +1475,7 @@ export function PartnerDetails() {
                         {step.icon}
                       </div>
                       <span
-                        className={`text-[10px] font-black uppercase tracking-tight ${step.active ? 'text-text-base' : 'text-text-muted'}`}
+                        className={`text-[10px] font-bold uppercase tracking-tight ${step.active ? 'text-text-base' : 'text-text-muted'}`}
                       >
                         {step.label}
                       </span>
@@ -1459,21 +1485,21 @@ export function PartnerDetails() {
               </div>
 
               {/* Informações da Fatura */}
-              <div className="grid grid-cols-2 gap-4 py-6">
-                <div className="rounded-2xl bg-page/50 border border-border/50 p-4">
+              <div className="grid grid-cols-2 gap-3 py-5">
+                <div className="rounded-2xl bg-page/50 border border-border/50 p-3.5">
                   <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
                     Brindes Consumidos
                   </p>
-                  <p className="text-xl font-black text-text-base mt-1">
+                  <p className="text-lg font-black text-text-base mt-0.5">
                     {activeStatementDetail.consumedGifts.toLocaleString('pt-BR')}
                   </p>
                 </div>
 
-                <div className="rounded-2xl bg-page/50 border border-border/50 p-4">
+                <div className="rounded-2xl bg-page/50 border border-border/50 p-3.5">
                   <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
                     Valor a Repassar
                   </p>
-                  <p className="text-xl font-black text-primary mt-1">
+                  <p className="text-lg font-black text-primary mt-0.5">
                     {activeStatementDetail.invoiceAmount.toLocaleString('pt-BR', {
                       style: 'currency',
                       currency: 'BRL',
@@ -1484,9 +1510,9 @@ export function PartnerDetails() {
 
               {/* Alerta de Rejeição */}
               {activeStatementDetail.rejectionReason && (
-                <div className="rounded-2xl bg-red-500/10 border border-red-500/20 p-4 mb-6">
+                <div className="rounded-2xl bg-red-500/10 border border-red-500/20 p-3.5 mb-5">
                   <p className="text-xs font-black uppercase text-red-500 flex items-center gap-1.5">
-                    <Ban size={15} /> Devolvido para Correção
+                    <Ban size={14} /> Devolvido para Correção
                   </p>
                   <p className="text-xs font-medium text-red-600 dark:text-red-400 mt-1">
                     {activeStatementDetail.rejectionReason}
@@ -1495,11 +1521,11 @@ export function PartnerDetails() {
               )}
 
               {/* Bloco do Documento / Nota Fiscal */}
-              <div className="rounded-2xl border border-border bg-page/40 p-5 space-y-3">
+              <div className="rounded-2xl border border-border/70 bg-page/40 p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="size-10 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
-                      <FileText size={20} />
+                    <div className="size-9 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
+                      <FileText size={18} />
                     </div>
                     <div>
                       <h4 className="text-xs font-black uppercase text-text-base">
@@ -1513,16 +1539,32 @@ export function PartnerDetails() {
                     </div>
                   </div>
 
-                  {activeStatementDetail.attachment?.present &&
-                  activeStatementDetail.attachment.url ? (
-                    <a
-                      href={activeStatementDetail.attachment.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-black uppercase text-white hover:bg-primary-hover transition-all shadow-sm cursor-pointer"
+                  {activeStatementDetail.attachment?.present ? (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (activeStatementDetail.attachment?.url) {
+                          window.open(activeStatementDetail.attachment.url, '_blank')
+                          return
+                        }
+                        try {
+                          const detail = await getStatementDetail(activeStatementDetail.id)
+                          if (detail.attachment?.url) {
+                            window.open(detail.attachment.url, '_blank')
+                          } else {
+                            notify.error(
+                              'Documento indisponível',
+                              'A URL pré-assinada não foi retornada.',
+                            )
+                          }
+                        } catch {
+                          notify.error('Erro ao obter documento da fatura')
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-black uppercase text-white hover:bg-primary-hover transition-all shadow-sm cursor-pointer"
                     >
-                      <Eye size={15} /> Abrir NF
-                    </a>
+                      <Eye size={14} /> Abrir NF
+                    </button>
                   ) : (
                     <button
                       type="button"
@@ -1530,9 +1572,9 @@ export function PartnerDetails() {
                         setStatementToAttach(activeStatementDetail)
                         setActiveStatementDetail(null)
                       }}
-                      className="inline-flex items-center gap-2 rounded-xl bg-amber-500 text-white px-4 py-2.5 text-xs font-black uppercase hover:bg-amber-600 transition-all cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 text-white px-3.5 py-2 text-xs font-black uppercase hover:bg-amber-600 transition-all cursor-pointer"
                     >
-                      <FileUp size={15} /> Anexar NF
+                      <FileUp size={14} /> Anexar NF
                     </button>
                   )}
                 </div>
@@ -1540,7 +1582,7 @@ export function PartnerDetails() {
             </div>
 
             {/* Rodapé com Ações do Ciclo */}
-            <div className="pt-6 border-t border-border mt-6 flex flex-wrap gap-3">
+            <div className="pt-5 border-t border-border/60 mt-5 flex flex-wrap gap-2.5">
               {activeStatementDetail.status === 'SUBMITTED' && (
                 <button
                   type="button"
@@ -1552,14 +1594,14 @@ export function PartnerDetails() {
                     })
                     setActiveStatementDetail(null)
                   }}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-xs font-black uppercase text-white hover:bg-primary-hover transition-all cursor-pointer shadow-md shadow-primary/20"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-black uppercase text-white hover:bg-primary-hover transition-all cursor-pointer shadow-md shadow-primary/20"
                 >
-                  <Play size={16} /> Iniciar Análise da GAV
+                  <Play size={15} /> Iniciar Análise da GAV
                 </button>
               )}
 
               {activeStatementDetail.status === 'IN_REVIEW' && (
-                <div className="grid grid-cols-2 gap-3 w-full">
+                <div className="grid grid-cols-2 gap-2.5 w-full">
                   <button
                     type="button"
                     disabled={transitionMutation.isPending}
@@ -1567,9 +1609,9 @@ export function PartnerDetails() {
                       setStatementToApprove(activeStatementDetail)
                       setActiveStatementDetail(null)
                     }}
-                    className="inline-flex items-center justify-center gap-2 rounded-2xl bg-green-600 px-5 py-3 text-xs font-black uppercase text-white hover:bg-green-700 transition-all cursor-pointer shadow-md shadow-green-600/20"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-2.5 text-xs font-black uppercase text-white hover:bg-green-700 transition-all cursor-pointer shadow-md shadow-green-600/20"
                   >
-                    <Check size={16} /> Aprovar Fatura
+                    <Check size={15} /> Aprovar Fatura
                   </button>
                   <button
                     type="button"
@@ -1578,9 +1620,9 @@ export function PartnerDetails() {
                       setStatementToReject(activeStatementDetail)
                       setActiveStatementDetail(null)
                     }}
-                    className="inline-flex items-center justify-center gap-2 rounded-2xl bg-red-600 px-5 py-3 text-xs font-black uppercase text-white hover:bg-red-700 transition-all cursor-pointer shadow-md shadow-red-600/20"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-black uppercase text-white hover:bg-red-700 transition-all cursor-pointer shadow-md shadow-red-600/20"
                   >
-                    <Ban size={16} /> Rejeitar Fatura
+                    <Ban size={15} /> Rejeitar Fatura
                   </button>
                 </div>
               )}
@@ -1592,16 +1634,16 @@ export function PartnerDetails() {
                     setInvoiceToConfirm(activeStatementDetail)
                     setActiveStatementDetail(null)
                   }}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-green-600 px-5 py-3 text-xs font-black uppercase text-white hover:bg-green-700 transition-all cursor-pointer shadow-md shadow-green-600/20"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-2.5 text-xs font-black uppercase text-white hover:bg-green-700 transition-all cursor-pointer shadow-md shadow-green-600/20"
                 >
-                  <Check size={16} /> Confirmar Pagamento
+                  <Check size={15} /> Confirmar Pagamento
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={() => setActiveStatementDetail(null)}
-                className="w-full rounded-2xl border border-border px-5 py-3 text-xs font-black uppercase text-text-muted hover:text-text-base hover:bg-page transition-all"
+                className="w-full rounded-xl border border-border px-4 py-2.5 text-xs font-black uppercase text-text-muted hover:text-text-base hover:bg-page transition-all cursor-pointer"
               >
                 Fechar
               </button>

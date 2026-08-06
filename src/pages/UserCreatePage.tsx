@@ -160,8 +160,8 @@ export default function UserCreatePage() {
       return
     }
 
-    if (!isEditing && form.password && form.password.length < 8) {
-      notify.error('Senha curta', 'A senha deve ter no mínimo 8 caracteres.')
+    if (!isEditing && (!form.password || form.password.length < 8)) {
+      notify.error('Senha obrigatória', 'Informe uma senha válida com no mínimo 8 caracteres.')
       return
     }
 
@@ -179,7 +179,7 @@ export default function UserCreatePage() {
 
     createMutation.mutate({
       login: form.email.trim() || form.name.toLowerCase().replace(/\s+/g, '.'),
-      password: form.password.trim() || 'DefaultPassword123!',
+      password: form.password.trim(),
       roleId: form.roleId,
       name: form.name.trim() || null,
       email: form.email.trim() || null,
@@ -291,15 +291,11 @@ export default function UserCreatePage() {
 
             {!isEditing && (
               <div>
-                <label className="mb-2 block text-sm font-bold text-text-base">
-                  Senha de Acesso{' '}
-                  <span className="text-xs font-normal text-text-muted">
-                    (opcional, padrão: DefaultPassword123!)
-                  </span>
-                </label>
+                <label className="mb-2 block text-sm font-bold text-text-base">Senha de Acesso</label>
 
                 <input
                   type="password"
+                  required
                   value={form.password}
                   onChange={(e) =>
                     setForm({
@@ -307,7 +303,11 @@ export default function UserCreatePage() {
                       password: e.target.value,
                     })
                   }
-                  className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none transition-all placeholder:text-text-muted/50 focus:border-primary"
+                  className={`h-12 w-full rounded-xl border bg-input px-4 text-text-base outline-none transition-all placeholder:text-text-muted/50 focus:border-primary ${
+                    submitAttempted && (!form.password || form.password.length < 8)
+                      ? 'border-red-300 focus:border-red-400'
+                      : 'border-border'
+                  }`}
                   placeholder="Mínimo 8 caracteres"
                 />
               </div>

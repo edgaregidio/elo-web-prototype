@@ -11,7 +11,13 @@ export interface IssueVoucherInput {
 export interface ListVouchersParams {
   establishment?: string
   status?: string
+  period?: string
+  issuedFrom?: string
+  issuedTo?: string
+  consumedFrom?: string
+  consumedTo?: string
   search?: string
+  sort?: string
   limit?: number
   offset?: number
 }
@@ -20,7 +26,13 @@ export async function listVouchers(params: ListVouchersParams = {}): Promise<Pag
   const searchParams = new URLSearchParams()
   if (params.establishment) searchParams.set('establishment', params.establishment)
   if (params.status) searchParams.set('status', params.status)
+  if (params.period) searchParams.set('period', params.period)
+  if (params.issuedFrom) searchParams.set('issuedFrom', params.issuedFrom)
+  if (params.issuedTo) searchParams.set('issuedTo', params.issuedTo)
+  if (params.consumedFrom) searchParams.set('consumedFrom', params.consumedFrom)
+  if (params.consumedTo) searchParams.set('consumedTo', params.consumedTo)
   if (params.search) searchParams.set('search', params.search)
+  if (params.sort) searchParams.set('sort', params.sort)
   if (params.limit !== undefined) searchParams.set('limit', String(params.limit))
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
 
@@ -73,5 +85,21 @@ export function issueVoucher(input: IssueVoucherInput): Promise<Voucher> {
       ...input,
       origin: input.origin ?? 'CORPORATE',
     },
+  })
+}
+
+export interface SendVoucherEmailInput {
+  voucherId: string
+  email?: string
+}
+
+export interface SendVoucherEmailResponse {
+  notificationId: string
+}
+
+export function sendVoucherEmail(input: SendVoucherEmailInput): Promise<SendVoucherEmailResponse> {
+  return apiRequest<SendVoucherEmailResponse>(`/vouchers/${input.voucherId}/send-email`, {
+    method: 'POST',
+    body: input.email ? { email: input.email } : {},
   })
 }

@@ -1,10 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
 import { Cpu, Printer, Scissors, Search, ShieldCheck, X, XCircle } from 'lucide-react'
-import { listEstablishments } from '../features/establishments/api/establishments-api'
 import { getVoucher } from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
-import { queryKeys } from '../lib/query/query-keys'
 
 export function Verification() {
   const [searchCode, setSearchCode] = useState('')
@@ -16,16 +14,6 @@ export function Verification() {
 
   const isAndroid =
     typeof navigator !== 'undefined' && navigator.userAgent.toLowerCase().indexOf('android') > -1
-
-  const establishmentsQuery = useQuery({
-    queryKey: queryKeys.establishments.list(),
-    queryFn: () => listEstablishments(),
-  })
-
-  const establishmentNameById = useMemo(() => {
-    const items = establishmentsQuery.data?.items ?? []
-    return Object.fromEntries(items.map((establishment) => [establishment.id, establishment.name]))
-  }, [establishmentsQuery.data])
 
   const voucherMutation = useMutation({
     mutationFn: (code: string) => getVoucher(code),
@@ -256,10 +244,11 @@ export function Verification() {
                         Brinde Autorizado
                       </p>
                       <p className="text-xl font-black text-slate-900 mt-2 leading-tight">
-                        {validationResult.benefitName ??
+                        {validationResult.benefit?.name ??
+                          validationResult.benefitName ??
                           formatCurrency(validationResult.valueSnapshotCents)}
                       </p>
-                      {validationResult.benefitName && (
+                      {(validationResult.benefit?.name || validationResult.benefitName) && (
                         <p className="text-xs font-bold text-slate-500 mt-1">
                           {formatCurrency(validationResult.valueSnapshotCents)}
                         </p>
@@ -272,7 +261,9 @@ export function Verification() {
                           Beneficiário
                         </p>
                         <p className="text-sm font-bold text-slate-900 uppercase mt-1">
-                          {validationResult.beneficiaryName ?? validationResult.beneficiaryId}
+                          {validationResult.beneficiary?.name ??
+                            validationResult.beneficiaryName ??
+                            'GAV Central'}
                         </p>
                       </div>
 
@@ -281,11 +272,9 @@ export function Verification() {
                           Estabelecimento
                         </p>
                         <p className="text-sm font-bold text-slate-900 uppercase mt-1">
-                          {validationResult.establishmentName ??
-                            (validationResult.establishmentId
-                              ? (establishmentNameById[validationResult.establishmentId] ??
-                                validationResult.establishmentId)
-                              : 'GAV Central')}
+                          {validationResult.establishment?.name ??
+                            validationResult.establishmentName ??
+                            'GAV Central'}
                         </p>
                       </div>
 
@@ -309,7 +298,7 @@ export function Verification() {
                             Benefício
                           </p>
                           <p className="text-[11px] font-bold text-slate-800 uppercase mt-1 truncate">
-                            {validationResult.benefitName ?? validationResult.benefitId}
+                            {validationResult.benefit?.name ?? validationResult.benefitName ?? 'Benefício'}
                           </p>
                         </div>
                         <div>

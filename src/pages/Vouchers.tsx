@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { Calendar, Check, Copy, Mail, Search, Ticket, X } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { PaginationControl } from '../components/common/PaginationControl'
-import { listEstablishments } from '../features/establishments/api/establishments-api'
-import { listVouchers } from '../features/vouchers/api/vouchers-api'
-import type { VoucherStatus } from '../features/vouchers/types/voucher.types'
+import { listVouchers, sendVoucherEmail } from '../features/vouchers/api/vouchers-api'
+import type { Voucher, VoucherStatus } from '../features/vouchers/types/voucher.types'
 import { queryKeys } from '../lib/query/query-keys'
 
 type FilterStatus = 'ALL' | 'AVAILABLE' | 'CONSUMED' | 'EXPIRED' | 'BLOCKED'
@@ -17,6 +16,10 @@ export function Vouchers() {
 
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(10)
+
+  // Estado do Modal de Envio por E-mail
+  const [emailModalVoucher, setEmailModalVoucher] = useState<Voucher | null>(null)
+  const [overrideEmail, setOverrideEmail] = useState('')
 
   const queryParams = useMemo(() => {
     return {
@@ -32,18 +35,27 @@ export function Vouchers() {
     queryFn: () => listVouchers(queryParams),
   })
 
-  const establishmentsQuery = useQuery({
-    queryKey: queryKeys.establishments.list(),
-    queryFn: () => listEstablishments(),
+  const sendEmailMutation = useMutation({
+    mutationFn: sendVoucherEmail,
+    onSuccess: (data, variables) => {
+      const codeOrId = emailModalVoucher?.code || variables.voucherId.slice(0, 8)
+      notify.success(
+        'E-mail enfileirado!',
+        `O voucher ${codeOrId} foi enfileirado para envio (ID Notificação: ${data.notificationId.slice(0, 8)}).`,
+      )
+      setEmailModalVoucher(null)
+      setOverrideEmail('')
+    },
+    onError: (err: any) => {
+      const msg =
+        err?.responseBody?.code === 'BENEFICIARY_HAS_NO_EMAIL'
+          ? 'O beneficiário não possui e-mail cadastrado. Informe um e-mail alternativo.'
+          : err?.responseBody?.code === 'VOUCHER_NOT_RENDERABLE'
+          ? 'Este voucher não está em um status que permite envio (somente ISSUED ou AVAILABLE).'
+          : 'Não foi possível enviar o e-mail do voucher.'
+      notify.error('Erro no envio', msg)
+    },
   })
-
-  const establishmentNameById = useMemo(() => {
-    if (!establishmentsQuery.data) return {}
-    const items = Array.isArray(establishmentsQuery.data)
-      ? establishmentsQuery.data
-      : ((establishmentsQuery.data as { items?: any[] }).items ?? [])
-    return Object.fromEntries(items.map((est: any) => [est.id, est.name]))
-  }, [establishmentsQuery.data])
 
   const vouchersList = useMemo(() => {
     return vouchersQuery.data?.items ?? []
@@ -240,12 +252,14 @@ export function Vouchers() {
                 <tbody className="divide-y divide-border/60">
                   {vouchersList.map((voucher) => {
                     const badge = getStatusBadge(voucher.status)
+                    const benefitName =
+                      voucher.benefit?.name ?? voucher.benefitName ?? 'Benefício'
+                    const beneficiaryName =
+                      voucher.beneficiary?.name ?? voucher.beneficiaryName ?? '—'
                     const estName =
+                      voucher.establishment?.name ??
                       voucher.establishmentName ??
-                      (voucher.establishmentId
-                        ? (establishmentNameById[voucher.establishmentId] ??
-                          voucher.establishmentId)
-                        : 'GAV Central')
+                      'GAV Central'
 
                     return (
                       <tr
@@ -279,11 +293,11 @@ export function Vouchers() {
                         </td>
 
                         <td className="px-6 py-5 text-sm font-bold text-text-base">
-                          <span className="truncate">{voucher.benefitName ?? 'Benefício'}</span>
+                          <span className="truncate">{benefitName}</span>
                         </td>
 
                         <td className="px-6 py-5 text-sm font-semibold text-text-muted">
-                          <span className="truncate">{voucher.beneficiaryName ?? '—'}</span>
+                          <span className="truncate">{beneficiaryName}</span>
                         </td>
 
                         <td className="px-6 py-5 text-sm font-bold text-text-base">
@@ -330,13 +344,20 @@ export function Vouchers() {
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation()
-                                notify.info(
-                                  'Reenvio de voucher por e-mail',
-                                  `Instruções de reenvio preparadas para o voucher ${voucher.code || voucher.id.slice(0, 8)}.`,
-                                )
+                                setEmailModalVoucher(voucher)
+                                setOverrideEmail('')
                               }}
-                              title="Reenviar voucher por e-mail"
-                              className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+                              disabled={voucher.status !== 'ISSUED' && voucher.status !== 'AVAILABLE'}
+                              title={
+                                voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
+                                  ? 'Enviar ticket do voucher por e-mail'
+                                  : 'Apenas vouchers disponíveis/emitidos podem ser enviados'
+                              }
+                              className={`rounded-xl border p-2 transition-colors cursor-pointer ${
+                                voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
+                                  ? 'border-border text-text-muted hover:border-primary hover:text-primary'
+                                  : 'border-border/40 text-text-muted/40 cursor-not-allowed'
+                              }`}
                             >
                               <Mail size={18} />
                             </button>
@@ -367,6 +388,84 @@ export function Vouchers() {
           </div>
         )}
       </div>
+
+      {/* Modal de Confirmação/Envio por E-mail */}
+      {emailModalVoucher && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
+          <div className="w-full max-w-md bg-card border border-border rounded-3xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="size-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+                  <Mail size={20} />
+                </div>
+                <div>
+                  <h3 className="font-black text-lg text-text-base">Enviar Voucher por E-mail</h3>
+                  <p className="text-xs text-text-muted font-medium">
+                    Código: <span className="font-mono font-bold text-primary">{emailModalVoucher.code}</span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEmailModalVoucher(null)}
+                className="p-2 text-text-muted hover:text-text-base rounded-xl hover:bg-input transition-colors cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-text-muted mb-1 uppercase tracking-wider">
+                  Beneficiário
+                </label>
+                <p className="text-sm font-bold text-text-base">
+                  {emailModalVoucher.beneficiary?.name ?? emailModalVoucher.beneficiaryName ?? '—'}
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-text-muted mb-1 uppercase tracking-wider">
+                  E-mail alternativo (opcional)
+                </label>
+                <input
+                  type="email"
+                  value={overrideEmail}
+                  onChange={(e) => setOverrideEmail(e.target.value)}
+                  placeholder="Deixe em branco para usar o e-mail cadastrado"
+                  className="w-full bg-input border border-border rounded-xl py-3 px-4 outline-none focus:border-primary text-sm text-text-base placeholder:text-text-muted/40"
+                />
+                <p className="text-[11px] text-text-muted mt-1">
+                  Se informado, o ticket será enviado temporariamente para este endereço.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setEmailModalVoucher(null)}
+                className="px-5 py-2.5 rounded-xl border border-border text-sm font-bold text-text-muted hover:bg-input transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={sendEmailMutation.isPending}
+                onClick={() =>
+                  sendEmailMutation.mutate({
+                    voucherId: emailModalVoucher.id,
+                    email: overrideEmail.trim() || undefined,
+                  })
+                }
+                className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-black transition-colors flex items-center gap-2 cursor-pointer shadow-lg shadow-primary/20"
+              >
+                {sendEmailMutation.isPending ? 'Enviando...' : 'Confirmar Envio'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

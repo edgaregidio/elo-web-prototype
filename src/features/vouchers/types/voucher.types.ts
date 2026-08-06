@@ -1,24 +1,42 @@
 export type VoucherStatus =
   'ISSUED' | 'AVAILABLE' | 'VALIDATED' | 'CONSUMED' | 'EXPIRED' | 'CANCELLED' | 'BLOCKED'
 
+export interface BenefitSummary {
+  id: string
+  name: string
+  valueTierCents: number
+}
+
+export interface BeneficiarySummary {
+  id: string
+  name: string
+}
+
+export interface EstablishmentSummary {
+  id: string
+  name: string
+  city: string
+}
+
 export interface Voucher {
   id: string
   code: string
   status: VoucherStatus
+  origin?: 'INTERNAL' | 'MANUAL_EXCEPTION' | 'CORPORATE' | string
+  benefit?: BenefitSummary
+  beneficiary?: BeneficiarySummary
+  establishment?: EstablishmentSummary | null
   valueSnapshotCents: number
-  benefitId: string
-  benefitName?: string | null
-  beneficiaryId: string
-  beneficiaryName?: string | null
-  establishmentId: string | null
-  establishmentName?: string | null
   issuedAt: string
   expiresAt: string
-  consumedAt: string | null
-  consumedPeriod: string | null
-  origin?: string | null
-  qrKid?: string | null
   validatedAt?: string | null
+  consumedAt?: string | null
+  qrKid?: string
+  // Propriedades retrocompatíveis caso backend envie em flat
+  benefitName?: string | null
+  beneficiaryName?: string | null
+  establishmentName?: string | null
+  establishmentId?: string | null
 }
 
 export interface VerificationRequestInput {

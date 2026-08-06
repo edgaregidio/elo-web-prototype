@@ -1,15 +1,17 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Calendar, Check, Copy, Mail, Search, Ticket, X } from 'lucide-react'
+import { Calendar, Check, Copy, FileText, Mail, Search, Ticket, X } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { PaginationControl } from '../components/common/PaginationControl'
-import { listVouchers, sendVoucherEmail } from '../features/vouchers/api/vouchers-api'
+import { usePermission } from '../features/auth/hooks/use-permission'
+import { downloadVoucherPdf, listVouchers, sendVoucherEmail } from '../features/vouchers/api/vouchers-api'
 import type { Voucher, VoucherStatus } from '../features/vouchers/types/voucher.types'
 import { queryKeys } from '../lib/query/query-keys'
 
 type FilterStatus = 'ALL' | 'AVAILABLE' | 'CONSUMED' | 'EXPIRED' | 'BLOCKED'
 
 export function Vouchers() {
+  const { isPagana } = usePermission()
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedStatus, setSelectedStatus] = useState<FilterStatus>('AVAILABLE')
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null)
@@ -340,6 +342,37 @@ export function Vouchers() {
 
                         <td className="px-6 py-5 text-right">
                           <div className="inline-flex items-center gap-2">
+                            {isPagana && (
+                              <button
+                                type="button"
+                                onClick={async (e) => {
+                                  e.stopPropagation()
+                                  try {
+                                    await downloadVoucherPdf(
+                                      voucher.id,
+                                      `voucher-${voucher.code || voucher.id.slice(0, 8)}.pdf`,
+                                    )
+                                    notify.success('Download concluído', 'PDF gerado com sucesso.')
+                                  } catch (err: any) {
+                                    notify.error('Erro no PDF', err?.message || 'Falha ao baixar o PDF.')
+                                  }
+                                }}
+                                disabled={voucher.status !== 'ISSUED' && voucher.status !== 'AVAILABLE'}
+                                title={
+                                  voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
+                                    ? 'Baixar ticket em PDF (Pagana)'
+                                    : 'PDF disponível somente para status emitido/disponível'
+                                }
+                                className={`rounded-xl border p-2 transition-colors cursor-pointer ${
+                                  voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
+                                    ? 'border-border text-text-muted hover:border-primary hover:text-primary'
+                                    : 'border-border/40 text-text-muted/40 cursor-not-allowed'
+                                }`}
+                              >
+                                <FileText size={18} />
+                              </button>
+                            )}
+
                             <button
                               type="button"
                               onClick={(e) => {

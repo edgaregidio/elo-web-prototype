@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { loginApi, refreshTokenApi } from '../api/auth-api'
-import { getUser } from '../../users/api/users-api'
+import { getMeApi, loginApi, refreshTokenApi } from '../api/auth-api'
 import { AUTH_SESSION_EXPIRED_EVENT } from '../../../lib/api/api-client'
 import { clearTokens, getTokens, saveTokens, validateAuthTokens } from '../storage/token-storage'
 import type { LoginCredentials, User } from '../types/auth.types'
@@ -28,11 +27,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(storedUser)
           setIsInitializing(false)
         }
-        // Buscar dados completos do perfil do usuário via API /users/{id}
+        // Buscar dados completos do perfil do próprio usuário via API /auth/me (sem precisar de canManageUsers)
         try {
-          const profileData = await getUser(storedUser.id)
+          const profileData = await getMeApi()
           if (active && profileData) {
-            setUser((prev) => (prev ? { ...prev, name: profileData.name, email: profileData.email, role: profileData.role, login: profileData.login, pagana: profileData.pagana } : prev))
+            setUser((prev) => (prev ? { ...prev, name: profileData.name, email: profileData.email, role: profileData.role, login: profileData.login, pagana: profileData.pagana, permissions: profileData.permissions ?? prev.permissions } : prev))
           }
         } catch {
           // Mantém dados obtidos do token se a chamada de perfil falhar
@@ -51,9 +50,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (active) setUser(refreshedUser)
 
         try {
-          const profileData = await getUser(refreshedUser.id)
+          const profileData = await getMeApi()
           if (active && profileData) {
-            setUser((prev) => (prev ? { ...prev, name: profileData.name, email: profileData.email, role: profileData.role, login: profileData.login, pagana: profileData.pagana } : prev))
+            setUser((prev) => (prev ? { ...prev, name: profileData.name, email: profileData.email, role: profileData.role, login: profileData.login, pagana: profileData.pagana, permissions: profileData.permissions ?? prev.permissions } : prev))
           }
         } catch {
           // Fallback
@@ -91,9 +90,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(parsedUser)
 
       try {
-        const profileData = await getUser(parsedUser.id)
+        const profileData = await getMeApi()
         if (profileData) {
-          setUser((prev) => (prev ? { ...prev, name: profileData.name, email: profileData.email, role: profileData.role, login: profileData.login, pagana: profileData.pagana } : prev))
+          setUser((prev) => (prev ? { ...prev, name: profileData.name, email: profileData.email, role: profileData.role, login: profileData.login, pagana: profileData.pagana, permissions: profileData.permissions ?? prev.permissions } : prev))
         }
       } catch {
         // Fallback

@@ -1,5 +1,5 @@
 import { apiRequest } from '../../../lib/api/api-client'
-import type { AuthTokens, LoginCredentials, RefreshTokenCredentials } from '../types/auth.types'
+import type { AuthTokens, LoginCredentials, RefreshTokenCredentials, User } from '../types/auth.types'
 
 export async function loginApi(credentials: LoginCredentials): Promise<AuthTokens> {
   return apiRequest<AuthTokens>('/auth/login', {
@@ -17,4 +17,8 @@ export async function refreshTokenApi(credentials: RefreshTokenCredentials): Pro
     skipHealthNotification: false,
     skipAuth: true,
   })
+}
+
+export async function getMeApi(): Promise<User> {
+  return apiRequest<User>('/auth/me')
 }

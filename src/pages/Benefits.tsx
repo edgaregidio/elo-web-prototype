@@ -161,7 +161,7 @@ export function Benefits() {
     setForm({
       name: benefit.name,
       valueTierCents: (benefit.valueTierCents / 100).toFixed(2).replace('.', ','),
-      establishmentId: benefit.establishmentId ?? '',
+      establishmentId: benefit.establishment?.id ?? benefit.establishmentId ?? '',
       defaultValidityDays: benefit.defaultValidityDays?.toString() ?? '',
     })
     setShowCreateModal(true)
@@ -341,10 +341,11 @@ export function Benefits() {
                       <td className="px-6 py-5 text-sm font-bold text-text-base">
                         <div className="flex items-center gap-2">
                           <span className="truncate">
-                            {benefit.establishmentId
-                              ? (establishmentNameById[benefit.establishmentId] ??
-                                benefit.establishmentId)
-                              : 'Não informado'}
+                            {benefit.establishment?.name ??
+                              (benefit.establishmentId
+                                ? (establishmentNameById[benefit.establishmentId] ??
+                                  benefit.establishmentId)
+                                : 'GAV Central / Não informado')}
                           </span>
                         </div>
                       </td>

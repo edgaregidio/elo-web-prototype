@@ -1,9 +1,17 @@
+export interface EstablishmentSummary {
+  id: string
+  name: string
+  city?: string
+}
+
 export interface Benefit {
   id: string
   name: string
   valueTierCents: number
-  establishmentId: string | null
+  establishment: EstablishmentSummary | null
+  establishmentId?: string | null
   defaultValidityDays: number | null
+  displayLabel?: string
   createdAt: string
   updatedAt: string
 }

@@ -9,6 +9,7 @@ import { listEstablishments } from '../features/establishments/api/establishment
 import { listRoles } from '../features/roles/api/roles-api'
 import { createUser, getUser, updateUser } from '../features/users/api/users-api'
 import { queryKeys } from '../lib/query/query-keys'
+import { usePermission } from '../features/auth/hooks/use-permission'
 import { notify } from '../components/@core/CustomToast'
 
 type RequiredField = 'partnerId' | 'name' | 'email'
@@ -43,6 +44,8 @@ export default function UserCreatePage() {
   const [form, setForm] = useState<UserFormState>(() => createEmptyUserForm())
   const [submitAttempted, setSubmitAttempted] = useState(false)
 
+  const { hasAnyPermission } = usePermission()
+
   const rolesQuery = useQuery({
     queryKey: queryKeys.roles.list(),
     queryFn: listRoles,
@@ -59,6 +62,7 @@ export default function UserCreatePage() {
   const establishmentsQuery = useQuery({
     queryKey: queryKeys.establishments.list(),
     queryFn: () => listEstablishments(),
+    enabled: hasAnyPermission(['canManageMasterData', 'canManageUsers']),
   })
 
   const partners = establishmentsQuery.data?.items ?? []
@@ -293,6 +297,8 @@ export default function UserCreatePage() {
                 <RoleCard
                   key={role.id}
                   title={role.name}
+                  label={role.label}
+                  description={role.description}
                   selected={form.roleId === role.id}
                   onClick={() => setForm((prev) => ({ ...prev, roleId: role.id }))}
                 />

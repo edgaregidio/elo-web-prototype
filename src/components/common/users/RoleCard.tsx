@@ -2,11 +2,13 @@ import { Check } from 'lucide-react'
 
 interface RoleCardProps {
   title: string
+  label?: string
+  description?: string
   selected: boolean
   onClick: () => void
 }
 
-export function RoleCard({ title, selected, onClick }: RoleCardProps) {
+export function RoleCard({ title, label, description, selected, onClick }: RoleCardProps) {
   return (
     <button
       type="button"
@@ -19,11 +21,19 @@ export function RoleCard({ title, selected, onClick }: RoleCardProps) {
           : 'border-border bg-card/40 hover:border-primary/40 hover:bg-primary/5'
       }`}
     >
-      <div className="flex items-center justify-between gap-4">
-        <h3 className="font-bold text-text-base">{title}</h3>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h3 className="font-bold text-text-base">{label || title}</h3>
+          {label && title !== label && (
+            <p className="text-xs font-mono text-text-muted mt-0.5">{title}</p>
+          )}
+          {description && (
+            <p className="text-xs text-text-muted mt-1.5 line-clamp-2">{description}</p>
+          )}
+        </div>
 
         <div
-          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-all ${
+          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-all mt-0.5 ${
             selected ? 'border-primary bg-primary text-white' : 'border-border bg-page'
           }`}
         >

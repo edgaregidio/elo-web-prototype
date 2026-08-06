@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Building2, Mail, Plus, ShieldCheck, Search, User } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { usePermission } from '../features/auth/hooks/use-permission'
 import { PaginationControl } from '../components/common/PaginationControl'
 import { listEstablishments } from '../features/establishments/api/establishments-api'
 import { listRoles } from '../features/roles/api/roles-api'
@@ -16,6 +17,8 @@ export function Users() {
   const [statusFilter, setStatusFilter] = useState<UserStatus>('Ativo')
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(10)
+
+  const { hasPermission } = usePermission()
 
   const queryParams = useMemo(() => {
     return {
@@ -39,11 +42,14 @@ export function Users() {
   const establishmentsQuery = useQuery({
     queryKey: queryKeys.establishments.list(),
     queryFn: () => listEstablishments(),
+    enabled: hasPermission('canManageMasterData'),
   })
 
-  const roleNameById = useMemo(() => {
+  const roleLabelById = useMemo(() => {
     if (!rolesQuery.data) return {}
-    return Object.fromEntries(rolesQuery.data.map((role) => [role.id, role.name]))
+    return Object.fromEntries(
+      rolesQuery.data.map((role) => [role.id, role.label || role.name]),
+    )
   }, [rolesQuery.data])
 
   const establishmentNameById = useMemo(() => {
@@ -192,7 +198,11 @@ export function Users() {
                       <td className="px-6 py-5 text-sm font-bold text-text-base">
                         <div className="flex items-center gap-2">
                           <span className="truncate">
-                            {roleNameById[user.roleId] ?? user.role ?? 'Sem Perfil'}
+                            {roleLabelById[user.roleId] ??
+                              (typeof user.role === 'object'
+                                ? (user.role.label || user.role.name)
+                                : user.role) ??
+                              'Sem Perfil'}
                           </span>
                         </div>
                       </td>

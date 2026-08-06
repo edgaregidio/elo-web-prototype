@@ -15,7 +15,14 @@ export function Navbar({ toggleMobile, theme, toggleTheme }: NavbarProps) {
   const [isRefreshing, setIsRefreshing] = useState(false)
 
   const userName = user?.name || 'Usuário'
-  const userRole = user?.role || 'Usuário'
+  const userRole =
+    typeof user?.role === 'object' && user?.role !== null
+      ? (user.role as { label?: string; name?: string }).label ||
+        (user.role as { label?: string; name?: string }).name ||
+        'Usuário'
+      : typeof user?.role === 'string'
+      ? user.role
+      : 'Usuário'
   const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(userName)}&background=820AD1&color=fff`
 
   const handleRefresh = async () => {

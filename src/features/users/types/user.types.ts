@@ -1,10 +1,12 @@
+import type { Role } from '../../roles/types/role.types'
+
 export interface User {
   id: string
   login: string
   name: string | null
   email: string | null
   roleId: string
-  role: string
+  role: string | Role
   permissions: string[]
   establishmentId: string | null
   pagana?: boolean

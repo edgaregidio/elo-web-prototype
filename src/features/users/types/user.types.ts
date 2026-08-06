@@ -9,6 +9,11 @@ export interface User {
   role: string | Role
   permissions: string[]
   establishmentId: string | null
+  establishment?: {
+    id: string
+    name: string
+    city?: string
+  } | null
   pagana?: boolean
   active: boolean
   createdAt: string

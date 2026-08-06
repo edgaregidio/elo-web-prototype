@@ -63,16 +63,20 @@ export default function UserCreatePage() {
     enabled: isEditing,
   })
 
+  const canManageEstablishments = hasAnyPermission(['canManageMasterData', 'canManageUsers'])
+
   const establishmentsQuery = useQuery({
     queryKey: queryKeys.establishments.list(),
     queryFn: () => listEstablishments(),
-    enabled: hasAnyPermission(['canManageMasterData', 'canManageUsers']),
+    enabled: canManageEstablishments && !isEditing,
   })
 
   const partners = establishmentsQuery.data?.items ?? []
 
   const selectedRole = roles.find((r) => r.id === form.roleId)
   const isGavCentral = selectedRole?.name.toUpperCase().includes('GAV CENTRAL') || selectedRole?.name.toUpperCase().includes('CENTRAL')
+
+  const userEstablishmentName = userQuery.data?.establishment?.name
 
   const updateMutation = useMutation({
     mutationFn: (input: Parameters<typeof updateUser>[1]) => updateUser(userId!, input),
@@ -114,7 +118,7 @@ export default function UserCreatePage() {
     if (userQuery.data) {
       const fetchedUser = userQuery.data
       setForm({
-        partnerId: fetchedUser.establishmentId ?? '',
+        partnerId: fetchedUser.establishment?.id ?? fetchedUser.establishmentId ?? '',
         name: fetchedUser.name ?? fetchedUser.login,
         email: fetchedUser.email ?? '',
         roleId: fetchedUser.roleId,
@@ -170,7 +174,7 @@ export default function UserCreatePage() {
         name: form.name.trim() || null,
         email: form.email.trim() || null,
         roleId: form.roleId,
-        establishmentId: isGavCentral ? null : form.partnerId || null,
+        ...(canManageEstablishments && { establishmentId: isGavCentral ? null : form.partnerId || null }),
         ...(isCurrentUserPagana && { pagana: form.isPagana }),
         active: form.isActive,
       })
@@ -231,29 +235,42 @@ export default function UserCreatePage() {
                 )}
               </label>
 
-              <select
-                disabled={isGavCentral}
-                value={isGavCentral ? '' : form.partnerId}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    partnerId: e.target.value,
-                  })
-                }
-                className={inputClassName('partnerId')}
-              >
-                <option value="">
-                  {isGavCentral
-                    ? 'GAV Central (Todas as empresas)'
-                    : 'Selecione um parceiro'}
-                </option>
-
-                {partners.map((partner) => (
-                  <option key={partner.id} value={partner.id}>
-                    {partner.name}
+              {isEditing && (!canManageEstablishments || userEstablishmentName) ? (
+                <input
+                  type="text"
+                  readOnly
+                  disabled
+                  value={
+                    userEstablishmentName ??
+                    (form.partnerId ? `Estabelecimento (${form.partnerId.slice(0, 8)})` : 'GAV Central / Não informado')
+                  }
+                  className="h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
+                />
+              ) : (
+                <select
+                  disabled={isGavCentral}
+                  value={isGavCentral ? '' : form.partnerId}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      partnerId: e.target.value,
+                    })
+                  }
+                  className={inputClassName('partnerId')}
+                >
+                  <option value="">
+                    {isGavCentral
+                      ? 'GAV Central (Todas as empresas)'
+                      : 'Selecione um parceiro'}
                   </option>
-                ))}
-              </select>
+
+                  {partners.map((partner) => (
+                    <option key={partner.id} value={partner.id}>
+                      {partner.name}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
 
             <div>

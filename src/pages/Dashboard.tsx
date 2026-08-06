@@ -15,9 +15,7 @@ import {
 } from 'lucide-react'
 // import { MOCK_DASHBOARD_DATA } from '../mocks/dashboardMock';
 import { useQuery } from '@tanstack/react-query'
-import { usePermission } from '../features/auth/hooks/use-permission'
 import { getDashboardSummary } from '../features/dashboard/api/get-dashboard-summary'
-import { listEstablishments } from '../features/establishments/api/establishments-api'
 import { queryKeys } from '../lib/query/query-keys'
 
 function formatYearMonth(date: Date): string {
@@ -59,8 +57,6 @@ export function Dashboard() {
     }
   }, [startMonth, endMonth])
 
-  const { hasAnyPermission } = usePermission()
-
   const summaryQuery = useQuery({
     queryKey: queryKeys.dashboard.summary(
       selectedRange?.from,
@@ -70,20 +66,6 @@ export function Dashboard() {
     queryFn: () => getDashboardSummary(selectedRange ?? {}),
     enabled: selectedRange !== null,
   })
-
-  const establishmentsQuery = useQuery({
-    queryKey: queryKeys.establishments.list(),
-    queryFn: () => listEstablishments(),
-    enabled: hasAnyPermission(['canManageMasterData', 'canViewMonthlyHistory']),
-  })
-
-  const establishmentMap = useMemo(() => {
-    if (!establishmentsQuery.data) return new Map<string, string>()
-    const items = Array.isArray(establishmentsQuery.data)
-      ? establishmentsQuery.data
-      : ((establishmentsQuery.data as { items?: any[] }).items ?? [])
-    return new Map(items.map((est: any) => [est.id, est.name || est.id]))
-  }, [establishmentsQuery.data])
 
   /* 
     MOCK DATA DE GRÁFICOS DESATIVADO / COMENDED:
@@ -120,16 +102,16 @@ export function Dashboard() {
     const establishments = summaryQuery.data?.establishments ?? []
     return establishments.map((est) => {
       const name =
-        establishmentMap.get(est.establishmentId) || `Parceiro (${est.establishmentId.slice(0, 8)})`
+        est.establishment?.name || `Parceiro (${est.establishment?.id?.slice(0, 8) ?? '—'})`
       const totalDueCents = est.statements.reduce((sum, st) => sum + (st.totalDueCents ?? 0), 0)
       return {
-        id: est.establishmentId,
+        id: est.establishment?.id || Math.random().toString(),
         name,
         scannedCount: est.consumedCount,
         totalRepayment: totalDueCents / 100,
       }
     })
-  }, [summaryQuery.data, establishmentMap])
+  }, [summaryQuery.data])
 
   const handleResetActive = () => setActiveIndex(null)
 

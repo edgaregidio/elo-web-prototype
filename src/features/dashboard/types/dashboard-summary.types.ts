@@ -1,3 +1,9 @@
+export interface EstablishmentSummaryDto {
+  id: string
+  name: string
+  city?: string
+}
+
 export interface DashboardStatementSummary {
   period: string
   status: string
@@ -5,7 +11,7 @@ export interface DashboardStatementSummary {
 }
 
 export interface EstablishmentDashboardSummary {
-  establishmentId: string
+  establishment: EstablishmentSummaryDto
   issuedCount: number
   consumedCount: number
   expiredCount: number

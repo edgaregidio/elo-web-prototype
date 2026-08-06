@@ -132,7 +132,7 @@ export function Partners() {
           </p>
         </div>
 
-        <Can perform="canManageMasterData">
+        <Can perform="canManageMasterData" requirePagana>
           <button
             type="button"
             onClick={() => setShowCreate(true)}

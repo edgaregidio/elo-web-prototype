@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, Calendar, Edit, Gift, Plus, Search, Trash2, X } from 'lucide-react'
 import { useAuth } from '../features/auth/context/use-auth'
+import { usePermission } from '../features/auth/hooks/use-permission'
 import { notify } from '../components/@core/CustomToast'
 import { PaginationControl } from '../components/common/PaginationControl'
 import {
@@ -50,6 +51,8 @@ export function Benefits() {
     }
   }, [page, limit, searchTerm])
 
+  const { hasPermission } = usePermission()
+
   const benefitsQuery = useQuery({
     queryKey: queryKeys.benefits.list(queryParams),
     queryFn: () => listBenefits(queryParams),
@@ -58,6 +61,7 @@ export function Benefits() {
   const establishmentsQuery = useQuery({
     queryKey: queryKeys.establishments.list(),
     queryFn: () => listEstablishments(),
+    enabled: hasPermission('canManageMasterData'),
   })
 
   const establishmentNameById = useMemo(() => {

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 // import { MOCK_DASHBOARD_DATA } from '../mocks/dashboardMock';
 import { useQuery } from '@tanstack/react-query'
+import { usePermission } from '../features/auth/hooks/use-permission'
 import { getDashboardSummary } from '../features/dashboard/api/get-dashboard-summary'
 import { listEstablishments } from '../features/establishments/api/establishments-api'
 import { queryKeys } from '../lib/query/query-keys'
@@ -58,6 +59,8 @@ export function Dashboard() {
     }
   }, [startMonth, endMonth])
 
+  const { hasAnyPermission } = usePermission()
+
   const summaryQuery = useQuery({
     queryKey: queryKeys.dashboard.summary(
       selectedRange?.from,
@@ -71,6 +74,7 @@ export function Dashboard() {
   const establishmentsQuery = useQuery({
     queryKey: queryKeys.establishments.list(),
     queryFn: () => listEstablishments(),
+    enabled: hasAnyPermission(['canManageMasterData', 'canViewMonthlyHistory']),
   })
 
   const establishmentMap = useMemo(() => {

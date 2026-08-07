@@ -11,7 +11,7 @@ import {
   updateBeneficiary,
 } from '../features/beneficiaries/api/beneficiaries-api'
 import { listBenefits } from '../features/benefits/api/benefits-api'
-import { issueVoucher } from '../features/vouchers/api/vouchers-api'
+import { issueVoucher, sendVoucherEmail } from '../features/vouchers/api/vouchers-api'
 import type {
   Beneficiary,
   CreateBeneficiaryInput,
@@ -122,6 +122,25 @@ export function Beneficiaries() {
         'Voucher emitido com sucesso!',
         `Voucher #${voucher.code || voucher.id.slice(0, 8)} gerado para ${issuingBeneficiary?.name}.`,
       )
+
+      const email = issuingBeneficiary?.email?.trim()
+      if (email) {
+        try {
+          await sendVoucherEmail({
+            voucherId: voucher.id,
+            email,
+          })
+          notify.success('E-mail enfileirado!', `O ticket foi enviado para o e-mail: ${email}.`)
+        } catch {
+          notify.error(
+            'Erro no envio do e-mail',
+            'O voucher foi emitido, mas não foi possível enviar o e-mail.',
+          )
+        }
+      } else {
+        notify.warning('E-mail não enviado', 'O beneficiário não possui e-mail cadastrado.')
+      }
+
       setIssuingBeneficiary(null)
       setSelectedBenefitId('')
     },

@@ -1,0 +1,67 @@
+export type StatementStatus =
+  | 'OPEN'
+  | 'CLOSED'
+  | 'PENDING_ATTACHMENT'
+  | 'SUBMITTED'
+  | 'IN_REVIEW'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'PAID'
+
+export type StatementTransitionAction =
+  'SUBMIT' | 'START_REVIEW' | 'APPROVE' | 'REJECT' | 'MARK_PAID'
+
+export interface StatementListItem {
+  id: string
+  establishmentId: string
+  period: string
+  status: StatementStatus
+  consumedCount: number
+  exceptionsApprovedCount: number
+  totalDueCents: number
+  attachment?: StatementAttachment | null
+  reason?: string | null
+  rejectionReason?: string | null
+  closedAt?: string | null
+  statusChangedAt: string
+}
+
+export interface StatementAttachment {
+  key: string
+  present: boolean
+  url?: string
+}
+
+export interface StatementDetail {
+  id: string
+  establishmentId: string
+  period: string
+  status: StatementStatus
+  consumedCount: number
+  consumedTotalCents: number
+  exceptionsApprovedCount: number
+  exceptionsTotalCents: number
+  totalDueCents: number
+  attachment: StatementAttachment | null
+  reason?: string | null
+  rejectionReason?: string | null
+  closedAt?: string | null
+  statusChangedAt: string
+}
+
+export interface ListStatementsParams {
+  establishment?: string
+  period?: string
+  status?: StatementStatus
+  limit?: number
+  offset?: number
+}
+
+export interface TransitionStatementInput {
+  action: StatementTransitionAction
+  reason?: string
+}
+
+export interface AttachStatementInput {
+  key: string
+}

@@ -1,6 +1,6 @@
-import { Toaster } from 'sonner';
-import { MainRoutes } from './routes';
-import { SystemUnavailable } from './features/health/components/SystemUnavailable';
+import { Toaster } from 'sonner'
+import { MainRoutes } from './routes'
+import { SystemUnavailable } from './features/health/components/SystemUnavailable'
 
 function App() {
   return (
@@ -9,7 +9,7 @@ function App() {
       <Toaster position="top-right" expand={false} visibleToasts={5} />
       <MainRoutes />
     </>
-  );
+  )
 }
 
-export default App;
+export default App

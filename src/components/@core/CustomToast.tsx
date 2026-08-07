@@ -1,5 +1,5 @@
-import { toast } from 'sonner';
-import { CheckCircle2, AlertCircle, AlertTriangle, Info, X } from 'lucide-react';
+import { toast } from 'sonner'
+import { CheckCircle2, AlertCircle, AlertTriangle, Info, X } from 'lucide-react'
 
 /**
  * notify - Sistema de notificações personalizado.
@@ -14,13 +14,20 @@ export const notify = {
         </div>
         <div className="flex-1">
           <p className="text-green-500 text-base font-bold leading-tight mt-0.5">{message}</p>
-          {description && <p className="text-[12px] text-gray-500 dark:text-gray-400 mt-0.5 font-medium">{description}</p>}
+          {description && (
+            <p className="text-[12px] text-gray-500 dark:text-gray-400 mt-0.5 font-medium">
+              {description}
+            </p>
+          )}
         </div>
-        <button onClick={() => toast.dismiss(t)} className="text-gray-400 hover:text-gray-900 dark:hover:text-white p-1 transition-colors">
+        <button
+          onClick={() => toast.dismiss(t)}
+          className="text-gray-400 hover:text-gray-900 dark:hover:text-white p-1 transition-colors"
+        >
           <X size={16} />
         </button>
       </div>
-    ));
+    ))
   },
 
   error: (message: string, description?: string) => {
@@ -31,13 +38,20 @@ export const notify = {
         </div>
         <div className="flex-1">
           <p className="text-red-500 text-base font-bold leading-tight mt-0.5">{message}</p>
-          {description && <p className="text-[12px] text-gray-500 dark:text-gray-400 mt-0.5 font-medium">{description}</p>}
+          {description && (
+            <p className="text-[12px] text-gray-500 dark:text-gray-400 mt-0.5 font-medium">
+              {description}
+            </p>
+          )}
         </div>
-        <button onClick={() => toast.dismiss(t)} className="text-gray-400 hover:text-gray-900 dark:hover:text-white p-1 transition-colors">
+        <button
+          onClick={() => toast.dismiss(t)}
+          className="text-gray-400 hover:text-gray-900 dark:hover:text-white p-1 transition-colors"
+        >
           <X size={16} />
         </button>
       </div>
-    ));
+    ))
   },
 
   warning: (message: string, description?: string) => {
@@ -48,13 +62,20 @@ export const notify = {
         </div>
         <div className="flex-1">
           <p className="text-amber-500 text-base font-bold leading-tight mt-0.5">{message}</p>
-          {description && <p className="text-[12px] text-gray-500 dark:text-gray-400 mt-0.5 font-medium">{description}</p>}
+          {description && (
+            <p className="text-[12px] text-gray-500 dark:text-gray-400 mt-0.5 font-medium">
+              {description}
+            </p>
+          )}
         </div>
-        <button onClick={() => toast.dismiss(t)} className="text-gray-400 hover:text-gray-900 dark:hover:text-white p-1 transition-colors">
+        <button
+          onClick={() => toast.dismiss(t)}
+          className="text-gray-400 hover:text-gray-900 dark:hover:text-white p-1 transition-colors"
+        >
           <X size={16} />
         </button>
       </div>
-    ));
+    ))
   },
 
   info: (message: string, description?: string) => {
@@ -65,12 +86,19 @@ export const notify = {
         </div>
         <div className="flex-1">
           <p className="text-blue-500 text-base font-bold leading-tight mt-0.5">{message}</p>
-          {description && <p className="text-[12px] text-gray-500 dark:text-gray-400 mt-0.5 font-medium">{description}</p>}
+          {description && (
+            <p className="text-[12px] text-gray-500 dark:text-gray-400 mt-0.5 font-medium">
+              {description}
+            </p>
+          )}
         </div>
-        <button onClick={() => toast.dismiss(t)} className="text-gray-400 hover:text-gray-900 dark:hover:text-white p-1 transition-colors">
+        <button
+          onClick={() => toast.dismiss(t)}
+          className="text-gray-400 hover:text-gray-900 dark:hover:text-white p-1 transition-colors"
+        >
           <X size={16} />
         </button>
       </div>
-    ));
+    ))
   },
-};
+}

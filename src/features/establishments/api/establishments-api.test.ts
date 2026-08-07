@@ -1,34 +1,42 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { apiRequest } from "../../../lib/api/api-client";
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { apiRequest } from '../../../lib/api/api-client'
 import {
   createEstablishment,
   deactivateEstablishment,
   getEstablishment,
   listEstablishments,
   updateEstablishment,
-} from "./establishments-api";
+} from './establishments-api'
 
-vi.mock("../../../lib/api/api-client", () => ({ apiRequest: vi.fn() }));
+vi.mock('../../../lib/api/api-client', () => ({ apiRequest: vi.fn() }))
 
-describe("establishmentsApi", () => {
-  beforeEach(() => vi.mocked(apiRequest).mockReset());
+describe('establishmentsApi', () => {
+  beforeEach(() => vi.mocked(apiRequest).mockReset())
 
-  it("mapeia as rotas de consulta", () => {
-    void listEstablishments();
-    void getEstablishment("establishment-id");
+  it('mapeia as rotas de consulta', () => {
+    void listEstablishments()
+    void getEstablishment('establishment-id')
 
-    expect(apiRequest).toHaveBeenNthCalledWith(1, "/establishments");
-    expect(apiRequest).toHaveBeenNthCalledWith(2, "/establishments/establishment-id");
-  });
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/establishments')
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/establishments/establishment-id')
+  })
 
-  it("mapeia criação, atualização e desativação", () => {
-    const input = { name: "Parceiro", document: "123", city: "Goiânia", segment: "RESTAURANT" };
-    void createEstablishment(input);
-    void updateEstablishment("establishment-id", { city: "Caldas Novas" });
-    void deactivateEstablishment("establishment-id");
+  it('mapeia criação, atualização e desativação', () => {
+    const input = { name: 'Parceiro', document: '123', city: 'Goiânia', segment: 'RESTAURANT' }
+    void createEstablishment(input)
+    void updateEstablishment('establishment-id', { city: 'Caldas Novas' })
+    void deactivateEstablishment('establishment-id')
 
-    expect(apiRequest).toHaveBeenNthCalledWith(1, "/establishments", { method: "POST", body: input });
-    expect(apiRequest).toHaveBeenNthCalledWith(2, "/establishments/establishment-id", { method: "PATCH", body: { city: "Caldas Novas" } });
-    expect(apiRequest).toHaveBeenNthCalledWith(3, "/establishments/establishment-id", { method: "DELETE" });
-  });
-});
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/establishments', {
+      method: 'POST',
+      body: input,
+    })
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/establishments/establishment-id', {
+      method: 'PATCH',
+      body: { city: 'Caldas Novas' },
+    })
+    expect(apiRequest).toHaveBeenNthCalledWith(3, '/establishments/establishment-id', {
+      method: 'DELETE',
+    })
+  })
+})

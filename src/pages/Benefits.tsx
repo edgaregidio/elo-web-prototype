@@ -15,6 +15,7 @@ import type { Benefit } from '../features/benefits/types/benefit.types'
 import { listEstablishments } from '../features/establishments/api/establishments-api'
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
+import { useEscapeKey } from '../hooks/use-escape-key'
 
 interface BenefitFormData {
   name: string
@@ -39,6 +40,13 @@ export function Benefits() {
   const [editingBenefit, setEditingBenefit] = useState<Benefit | null>(null)
   const [deletingBenefit, setDeletingBenefit] = useState<Benefit | null>(null)
   const [form, setForm] = useState<BenefitFormData>(emptyForm)
+
+  useEscapeKey(() => {
+    setShowCreateModal(false)
+    setEditingBenefit(null)
+  }, showCreateModal || !!editingBenefit)
+
+  useEscapeKey(() => setDeletingBenefit(null), !!deletingBenefit)
 
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(10)

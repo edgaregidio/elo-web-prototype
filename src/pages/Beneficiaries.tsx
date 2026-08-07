@@ -19,6 +19,7 @@ import type {
 } from '../features/beneficiaries/types/beneficiary.types'
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
+import { useEscapeKey } from '../hooks/use-escape-key'
 
 const emptyForm: CreateBeneficiaryInput = {
   name: '',
@@ -37,6 +38,13 @@ export function Beneficiaries() {
   const [issuingBeneficiary, setIssuingBeneficiary] = useState<Beneficiary | null>(null)
   const [selectedBenefitId, setSelectedBenefitId] = useState('')
   const [form, setForm] = useState<CreateBeneficiaryInput>(emptyForm)
+
+  useEscapeKey(() => setIssuingBeneficiary(null), !!issuingBeneficiary)
+  useEscapeKey(() => {
+    setShowCreateModal(false)
+    setEditingBeneficiary(null)
+  }, showCreateModal || !!editingBeneficiary)
+  useEscapeKey(() => setDeletingBeneficiary(null), !!deletingBeneficiary)
 
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(10)

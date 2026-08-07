@@ -7,6 +7,7 @@ import { usePermission } from '../features/auth/hooks/use-permission'
 import { downloadVoucherPdf, listVouchers, sendVoucherEmail } from '../features/vouchers/api/vouchers-api'
 import type { Voucher, VoucherStatus } from '../features/vouchers/types/voucher.types'
 import { queryKeys } from '../lib/query/query-keys'
+import { useEscapeKey } from '../hooks/use-escape-key'
 
 type FilterStatus = 'ALL' | 'AVAILABLE' | 'CONSUMED' | 'EXPIRED' | 'BLOCKED'
 
@@ -23,6 +24,8 @@ export function Vouchers() {
   // Estado do Modal de Envio por E-mail
   const [emailModalVoucher, setEmailModalVoucher] = useState<Voucher | null>(null)
   const [overrideEmail, setOverrideEmail] = useState('')
+
+  useEscapeKey(() => setEmailModalVoucher(null), !!emailModalVoucher)
 
   const queryParams = useMemo(() => {
     return {
@@ -428,7 +431,17 @@ export function Vouchers() {
       {/* Modal de Confirmação/Envio por E-mail */}
       {emailModalVoucher && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
-          <div className="w-full max-w-md bg-card border border-border rounded-3xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (sendEmailMutation.isPending) return
+              sendEmailMutation.mutate({
+                voucherId: emailModalVoucher.id,
+                email: overrideEmail.trim() || undefined,
+              })
+            }}
+            className="w-full max-w-md bg-card border border-border rounded-3xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95"
+          >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="size-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
@@ -486,20 +499,14 @@ export function Vouchers() {
                 Cancelar
               </button>
               <button
-                type="button"
+                type="submit"
                 disabled={sendEmailMutation.isPending}
-                onClick={() =>
-                  sendEmailMutation.mutate({
-                    voucherId: emailModalVoucher.id,
-                    email: overrideEmail.trim() || undefined,
-                  })
-                }
                 className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-black transition-colors flex items-center gap-2 cursor-pointer shadow-lg shadow-primary/20"
               >
                 {sendEmailMutation.isPending ? 'Enviando...' : 'Confirmar Envio'}
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
     </div>

@@ -441,16 +441,25 @@ export function Vouchers() {
               e.preventDefault()
               if (sendEmailMutation.isPending) return
               const trimmedEmail = overrideEmail.trim()
-              if (trimmedEmail) {
-                const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-                if (!emailRegex.test(trimmedEmail)) {
-                  notify.error('E-mail inválido', 'Por favor, insira um endereço de e-mail válido.')
-                  return
-                }
+              const targetEmail = (trimmedEmail || emailModalVoucher.beneficiary?.email || '').trim()
+
+              if (!targetEmail) {
+                notify.error(
+                  'E-mail não cadastrado',
+                  'O beneficiário não possui e-mail cadastrado. Informe um e-mail alternativo.',
+                )
+                return
               }
+
+              const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+              if (!emailRegex.test(targetEmail)) {
+                notify.error('E-mail inválido', 'Por favor, insira um endereço de e-mail válido.')
+                return
+              }
+
               sendEmailMutation.mutate({
                 voucherId: emailModalVoucher.id,
-                email: trimmedEmail || undefined,
+                email: targetEmail,
               })
             }}
             className="w-full max-w-md bg-card border border-border rounded-3xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95"

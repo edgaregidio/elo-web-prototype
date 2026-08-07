@@ -10,6 +10,7 @@ export interface BenefitSummary {
 export interface BeneficiarySummary {
   id: string
   name: string
+  email?: string | null
 }
 
 export interface EstablishmentSummary {

@@ -33,6 +33,7 @@ import type { UpdateEstablishmentInput } from '../features/establishments/types/
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
+import { useEscapeKey } from '../hooks/use-escape-key'
 
 import {
   attachStatementDocument,
@@ -141,6 +142,13 @@ export function PartnerDetails() {
   const [activeStatementDetail, setActiveStatementDetail] = useState<MonthlyStatement | null>(null)
   const [popoverOpenId, setPopoverOpenId] = useState<string | null>(null)
   const [rejectionReasonInput, setRejectionReasonInput] = useState('')
+
+  useEscapeKey(() => setShowStatusModal(false), showStatusModal)
+  useEscapeKey(() => setInvoiceToConfirm(null), !!invoiceToConfirm)
+  useEscapeKey(() => setStatementToApprove(null), !!statementToApprove)
+  useEscapeKey(() => setStatementToReject(null), !!statementToReject)
+  useEscapeKey(() => setStatementToAttach(null), !!statementToAttach)
+  useEscapeKey(() => setActiveStatementDetail(null), !!activeStatementDetail)
 
   useEffect(() => {
     if (!popoverOpenId) return

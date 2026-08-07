@@ -17,6 +17,7 @@ import {
 import { useAuth } from '../../features/auth/context/use-auth'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import type { PermissionFlag } from '../../features/auth/permissions/permissions.catalog'
+import { useEscapeKey } from '../../hooks/use-escape-key'
 
 interface SidebarLeftProps {
   isOpen: boolean
@@ -43,6 +44,8 @@ export function SidebarLeft({
   const { logout } = useAuth()
   const { hasPermission } = usePermission()
   const [showLogoutModal, setShowLogoutModal] = useState(false)
+
+  useEscapeKey(() => setShowLogoutModal(false), showLogoutModal)
 
   const allMenuItems: MenuItem[] = [
     {

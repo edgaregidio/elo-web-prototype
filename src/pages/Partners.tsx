@@ -17,6 +17,7 @@ import type {
   Establishment,
 } from '../features/establishments/types/establishment.types'
 import { queryKeys } from '../lib/query/query-keys'
+import { useEscapeKey } from '../hooks/use-escape-key'
 
 type PartnerStatus = 'Todos' | 'Ativo' | 'Inativo'
 
@@ -37,6 +38,10 @@ export function Partners() {
   const [showCreate, setShowCreate] = useState(false)
   const [form, setForm] = useState<CreateEstablishmentInput>(emptyForm)
   const [statusTarget, setStatusTarget] = useState<Establishment | null>(null)
+
+  useEscapeKey(() => setShowCreate(false), showCreate)
+  useEscapeKey(() => setStatusTarget(null), !!statusTarget)
+
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(10)
 

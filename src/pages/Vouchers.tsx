@@ -4,9 +4,14 @@ import { Calendar, Check, Copy, FileText, Mail, Search, Ticket, X } from 'lucide
 import { notify } from '../components/@core/CustomToast'
 import { PaginationControl } from '../components/common/PaginationControl'
 import { usePermission } from '../features/auth/hooks/use-permission'
-import { downloadVoucherPdf, listVouchers, sendVoucherEmail } from '../features/vouchers/api/vouchers-api'
+import {
+  downloadVoucherPdf,
+  listVouchers,
+  sendVoucherEmail,
+} from '../features/vouchers/api/vouchers-api'
 import type { Voucher, VoucherStatus } from '../features/vouchers/types/voucher.types'
 import { queryKeys } from '../lib/query/query-keys'
+import { useEscapeKey } from '../hooks/use-escape-key'
 
 type FilterStatus = 'ALL' | 'AVAILABLE' | 'CONSUMED' | 'EXPIRED' | 'BLOCKED'
 
@@ -24,6 +29,8 @@ export function Vouchers() {
   const [emailModalVoucher, setEmailModalVoucher] = useState<Voucher | null>(null)
   const [overrideEmail, setOverrideEmail] = useState('')
 
+  useEscapeKey(() => setEmailModalVoucher(null), !!emailModalVoucher)
+
   const queryParams = useMemo(() => {
     return {
       limit,
@@ -40,12 +47,9 @@ export function Vouchers() {
 
   const sendEmailMutation = useMutation({
     mutationFn: sendVoucherEmail,
-    onSuccess: (data, variables) => {
+    onSuccess: (_data, variables) => {
       const codeOrId = emailModalVoucher?.code || variables.voucherId.slice(0, 8)
-      notify.success(
-        'E-mail enfileirado!',
-        `O voucher ${codeOrId} foi enfileirado para envio (ID Notificação: ${data.notificationId.slice(0, 8)}).`,
-      )
+      notify.success('E-mail enfileirado!', `O voucher ${codeOrId} foi enfileirado para envio.`)
       setEmailModalVoucher(null)
       setOverrideEmail('')
     },
@@ -54,8 +58,8 @@ export function Vouchers() {
         err?.responseBody?.code === 'BENEFICIARY_HAS_NO_EMAIL'
           ? 'O beneficiário não possui e-mail cadastrado. Informe um e-mail alternativo.'
           : err?.responseBody?.code === 'VOUCHER_NOT_RENDERABLE'
-          ? 'Este voucher não está em um status que permite envio (somente ISSUED ou AVAILABLE).'
-          : 'Não foi possível enviar o e-mail do voucher.'
+            ? 'Este voucher não está em um status que permite envio (somente ISSUED ou AVAILABLE).'
+            : 'Não foi possível enviar o e-mail do voucher.'
       notify.error('Erro no envio', msg)
     },
   })
@@ -255,14 +259,11 @@ export function Vouchers() {
                 <tbody className="divide-y divide-border/60">
                   {vouchersList.map((voucher) => {
                     const badge = getStatusBadge(voucher.status)
-                    const benefitName =
-                      voucher.benefit?.name ?? voucher.benefitName ?? 'Benefício'
+                    const benefitName = voucher.benefit?.name ?? voucher.benefitName ?? 'Benefício'
                     const beneficiaryName =
                       voucher.beneficiary?.name ?? voucher.beneficiaryName ?? '—'
                     const estName =
-                      voucher.establishment?.name ??
-                      voucher.establishmentName ??
-                      'GAV Central'
+                      voucher.establishment?.name ?? voucher.establishmentName ?? 'GAV Central'
 
                     return (
                       <tr
@@ -355,10 +356,15 @@ export function Vouchers() {
                                     )
                                     notify.success('Download concluído', 'PDF gerado com sucesso.')
                                   } catch (err: any) {
-                                    notify.error('Erro no PDF', err?.message || 'Falha ao baixar o PDF.')
+                                    notify.error(
+                                      'Erro no PDF',
+                                      err?.message || 'Falha ao baixar o PDF.',
+                                    )
                                   }
                                 }}
-                                disabled={voucher.status !== 'ISSUED' && voucher.status !== 'AVAILABLE'}
+                                disabled={
+                                  voucher.status !== 'ISSUED' && voucher.status !== 'AVAILABLE'
+                                }
                                 title={
                                   voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
                                     ? 'Baixar ticket em PDF (Pagana)'
@@ -382,7 +388,9 @@ export function Vouchers() {
                                   setEmailModalVoucher(voucher)
                                   setOverrideEmail('')
                                 }}
-                                disabled={voucher.status !== 'ISSUED' && voucher.status !== 'AVAILABLE'}
+                                disabled={
+                                  voucher.status !== 'ISSUED' && voucher.status !== 'AVAILABLE'
+                                }
                                 title={
                                   voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
                                     ? 'Enviar ticket do voucher por e-mail'
@@ -428,7 +436,24 @@ export function Vouchers() {
       {/* Modal de Confirmação/Envio por E-mail */}
       {emailModalVoucher && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
-          <div className="w-full max-w-md bg-card border border-border rounded-3xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (sendEmailMutation.isPending) return
+              const trimmedEmail = overrideEmail.trim()
+              const targetEmail = (
+                trimmedEmail ||
+                emailModalVoucher.beneficiary?.email ||
+                ''
+              ).trim()
+
+              sendEmailMutation.mutate({
+                voucherId: emailModalVoucher.id,
+                email: targetEmail || undefined,
+              })
+            }}
+            className="w-full max-w-md bg-card border border-border rounded-3xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95"
+          >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="size-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
@@ -437,7 +462,10 @@ export function Vouchers() {
                 <div>
                   <h3 className="font-black text-lg text-text-base">Enviar Voucher por E-mail</h3>
                   <p className="text-xs text-text-muted font-medium">
-                    Código: <span className="font-mono font-bold text-primary">{emailModalVoucher.code}</span>
+                    Código:{' '}
+                    <span className="font-mono font-bold text-primary">
+                      {emailModalVoucher.code}
+                    </span>
                   </p>
                 </div>
               </div>
@@ -486,20 +514,14 @@ export function Vouchers() {
                 Cancelar
               </button>
               <button
-                type="button"
+                type="submit"
                 disabled={sendEmailMutation.isPending}
-                onClick={() =>
-                  sendEmailMutation.mutate({
-                    voucherId: emailModalVoucher.id,
-                    email: overrideEmail.trim() || undefined,
-                  })
-                }
                 className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-black transition-colors flex items-center gap-2 cursor-pointer shadow-lg shadow-primary/20"
               >
                 {sendEmailMutation.isPending ? 'Enviando...' : 'Confirmar Envio'}
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
     </div>

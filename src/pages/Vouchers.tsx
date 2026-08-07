@@ -440,9 +440,17 @@ export function Vouchers() {
             onSubmit={(e) => {
               e.preventDefault()
               if (sendEmailMutation.isPending) return
+              const trimmedEmail = overrideEmail.trim()
+              if (trimmedEmail) {
+                const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+                if (!emailRegex.test(trimmedEmail)) {
+                  notify.error('E-mail inválido', 'Por favor, insira um endereço de e-mail válido.')
+                  return
+                }
+              }
               sendEmailMutation.mutate({
                 voucherId: emailModalVoucher.id,
-                email: overrideEmail.trim() || undefined,
+                email: trimmedEmail || undefined,
               })
             }}
             className="w-full max-w-md bg-card border border-border rounded-3xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95"

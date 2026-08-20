@@ -26,3 +26,9 @@ dist-ssr
 .env
 
 temp/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan

@@ -43,7 +43,20 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
 
 export function createRequestUrl(path: string): string {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`
-  const baseUrl = env.apiUrl.startsWith('http') ? '/api' : env.apiUrl
+
+  /*
+   * O caminho `/api` existe SÓ em desenvolvimento: é o proxy declarado em
+   * `vite.config.ts`, que evita CORS enquanto o front roda no dev server.
+   *
+   * Num build de produção não há proxy — o bundle é estático e servido por
+   * CDN. Usar `/api` ali faria a chamada bater no próprio domínio do front,
+   * que responde `index.html` para qualquer rota desconhecida (fallback de
+   * SPA). O sintoma seria "a API devolveu HTML", que não parece um erro de
+   * configuração de URL.
+   */
+  const useDevProxy = import.meta.env.DEV && env.apiUrl.startsWith('http')
+  const baseUrl = useDevProxy ? '/api' : env.apiUrl
+
   return `${baseUrl}${normalizedPath}`
 }
 

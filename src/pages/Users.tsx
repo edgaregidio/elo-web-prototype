@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Building2, Mail, Plus, ShieldCheck, Search, User } from 'lucide-react'
+import { Plus, Search, User } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { PaginationControl } from '../components/common/PaginationControl'

@@ -24,7 +24,8 @@ function formatYearMonth(date: Date): string {
 }
 
 export function Dashboard() {
-  const [activeIndex, setActiveIndex] = useState<number | null>(null)
+  // O estado do grafico mocado saiu junto com ele: os unicos usos viviam no
+  // bloco JSX comentado nas linhas ~342-388 ("GRAFICO MOCADO DESATIVADO").
 
   const [showCalendar, setShowCalendar] = useState(false)
   const [calendarYear, setCalendarYear] = useState(() => new Date().getFullYear())
@@ -112,8 +113,6 @@ export function Dashboard() {
       }
     })
   }, [summaryQuery.data])
-
-  const handleResetActive = () => setActiveIndex(null)
 
   const summaryTotals = useMemo(() => {
     const establishments = summaryQuery.data?.establishments ?? []
@@ -230,10 +229,7 @@ export function Dashboard() {
   return (
     <div
       className="flex flex-col gap-8 animate-in fade-in duration-500 pb-10"
-      onClick={() => {
-        handleResetActive()
-        setShowCalendar(false)
-      }}
+      onClick={() => setShowCalendar(false)}
     >
       {/* HEADER */}
       <header className="flex flex-col xl:flex-row xl:items-center justify-between gap-6 px-4 md:px-0 text-left relative z-20">

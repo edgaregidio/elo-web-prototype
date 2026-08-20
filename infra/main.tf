@@ -73,7 +73,7 @@ resource "terraform_data" "account_guard" {
 }
 
 module "web" {
-  # Vendorizado de pagana-plat-infra2 @ cap-static-web-v1.1.0.
+  # Vendorizado de pagana-plat-infra2 @ cap-static-web-v1.2.0.
   source = "./modules/static-web"
 
   application = "elo"

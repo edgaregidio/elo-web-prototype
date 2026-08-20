@@ -21,6 +21,17 @@ data "aws_ssm_parameter" "certificate_arn" {
   name = "/platform/${var.environment}/certificates/public-arn"
 }
 
+# O baseline do CDN. Lido SEMPRE, e nao so quando var.web_acl_arn e nulo: um
+# data source condicional obrigaria a aplicacao a saber que a Platform publica
+# isto, que e exatamente o conhecimento que a capability existe para guardar.
+#
+# Se o parametro nao existir, o apply FALHA — e e o que se quer. Distribuicao
+# publica sem WAF foi o estado que vigorou por engano ate 2026-08-20; que ele
+# volte a acontecer deve custar uma mudanca deliberada, nao um silencio.
+data "aws_ssm_parameter" "cdn_web_acl_arn" {
+  name = "/platform/${var.environment}/waf/cdn-acl-arn"
+}
+
 # O certificado do hostname externo, quando houver. `count` e nao `for_each`:
 # e no maximo um, e o data source so pode ser resolvido se o parametro existir.
 data "aws_ssm_parameter" "external_certificate_arn" {
@@ -44,6 +55,9 @@ locals {
   # os aliases. E por isso que o hostname externo SUBSTITUI o do environment
   # em vez de somar-se a ele.
   certificate_arn = local.in_own_zone ? nonsensitive(data.aws_ssm_parameter.certificate_arn.value) : nonsensitive(data.aws_ssm_parameter.external_certificate_arn[0].value)
+
+  # O ACL dedicado, se a aplicacao declarou um; senao o baseline do CDN.
+  web_acl_arn = coalesce(var.web_acl_arn, nonsensitive(data.aws_ssm_parameter.cdn_web_acl_arn.value))
 
   bucket = "${local.name}-web"
 }
@@ -228,7 +242,7 @@ resource "aws_cloudfront_distribution" "this" {
   # WAF de CloudFront exige ACL de escopo CLOUDFRONT criado em us-east-1 — o
   # baseline regional do ALB não serve aqui, e por isso é parâmetro em vez de
   # herança automática.
-  web_acl_id = var.web_acl_arn
+  web_acl_id = local.web_acl_arn
 
   tags = { Name = local.name }
 }

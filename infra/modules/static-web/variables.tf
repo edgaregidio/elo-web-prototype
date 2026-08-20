@@ -36,11 +36,18 @@ variable "spa_fallback" {
 
 variable "web_acl_arn" {
   description = <<-EOT
-    WAF da distribuição (doc 02 §14.1, "WAF integration point"). Nulo = sem WAF.
+    WAF da distribuição (doc 02 §14.1, "WAF integration point"). Nulo = usa o
+    baseline do CDN que a Platform publica no contrato, que é o caso normal.
 
-    Não herda o baseline do ALB de propósito: aquele é de escopo REGIONAL, e
-    CloudFront exige ACL de escopo CLOUDFRONT criado em us-east-1. Herdar
-    automaticamente falharia no apply com uma mensagem que não explica isso.
+    O comentário anterior dizia "nulo = sem WAF", e enquanto não existia ACL de
+    escopo CLOUDFRONT isso era literalmente verdade: o front do Elo ficou sem
+    WAF nenhum desde a F7, nas duas contas. O ponto de integração existia e não
+    tinha o que integrar. O ACL passou a existir em 2026-08-20
+    (`platform/ingress`, `aws_wafv2_web_acl.cdn`).
+
+    Continua sendo parâmetro, e não herança silenciosa, para o caso em que uma
+    aplicação precise de ACL dedicado — regra com escopo próprio, limite de
+    taxa menor. Preencher aqui SUBSTITUI o baseline; não soma.
   EOT
   type        = string
   default     = null

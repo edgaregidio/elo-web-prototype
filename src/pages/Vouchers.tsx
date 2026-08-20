@@ -1,265 +1,529 @@
-import { useState, useEffect } from 'react';
-import { 
-  Search, XCircle, ShieldCheck, Scissors, X, Printer, Cpu 
-} from 'lucide-react';
-import { MOCK_VOUCHERS, type Voucher } from '../mocks/vouchersMock';
+import { useMemo, useState } from 'react'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { Calendar, Check, Copy, FileText, Mail, Search, Ticket, X } from 'lucide-react'
+import { notify } from '../components/@core/CustomToast'
+import { PaginationControl } from '../components/common/PaginationControl'
+import { usePermission } from '../features/auth/hooks/use-permission'
+import {
+  downloadVoucherPdf,
+  listVouchers,
+  sendVoucherEmail,
+} from '../features/vouchers/api/vouchers-api'
+import type { Voucher, VoucherStatus } from '../features/vouchers/types/voucher.types'
+import { queryKeys } from '../lib/query/query-keys'
+import { useEscapeKey } from '../hooks/use-escape-key'
+
+type FilterStatus = 'ALL' | 'AVAILABLE' | 'CONSUMED' | 'EXPIRED' | 'BLOCKED'
 
 export function Vouchers() {
-  const [searchCode, setSearchCode] = useState('');
-  const [validationResult, setValidationResult] = useState<Voucher | null>(null);
-  const [isPrinting, setIsPrinting] = useState(false);
-  const [showTicket, setShowTicket] = useState(false);
-  const [isZoomed, setIsZoomed] = useState(false);
-  const [error, setError] = useState(false);
+  const { isPagana, hasPermission } = usePermission()
+  const canIssueVouchers = hasPermission('canIssueVouchers')
+  const [searchTerm, setSearchTerm] = useState('')
+  const [selectedStatus, setSelectedStatus] = useState<FilterStatus>('AVAILABLE')
+  const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null)
 
-  const isAndroid = typeof navigator !== 'undefined' && navigator.userAgent.toLowerCase().indexOf("android") > -1;
+  const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(10)
 
-  const handleReset = () => {
-    setIsZoomed(false);
-    setShowTicket(false);
-    setSearchCode('');
-    setValidationResult(null);
-  };
+  // Estado do Modal de Envio por E-mail
+  const [emailModalVoucher, setEmailModalVoucher] = useState<Voucher | null>(null)
+  const [overrideEmail, setOverrideEmail] = useState('')
 
-  const handleValidate = (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsPrinting(true);
-    setShowTicket(false);
-    setIsZoomed(false);
+  useEscapeKey(() => setEmailModalVoucher(null), !!emailModalVoucher)
 
-    setTimeout(() => {
-      const found = MOCK_VOUCHERS.find(v => v.code === searchCode);
-      if (found) {
-        setValidationResult(found);
-        setError(false);
-      } else {
-        setValidationResult(null);
-        setError(true);
-      }
-      
-      setIsPrinting(false);
-      setShowTicket(true); 
+  const queryParams = useMemo(() => {
+    return {
+      limit,
+      offset: (page - 1) * limit,
+      status: selectedStatus === 'ALL' ? undefined : selectedStatus,
+      search: searchTerm.trim() || undefined,
+    }
+  }, [page, limit, selectedStatus, searchTerm])
 
-      setTimeout(() => {
-        setIsZoomed(true);
-      }, 1500); 
-    }, 2000);
-  };
+  const vouchersQuery = useQuery({
+    queryKey: queryKeys.vouchers.list(queryParams),
+    queryFn: () => listVouchers(queryParams),
+  })
 
-  useEffect(() => {
-    const handleEsc = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') handleReset();
-    };
-    window.addEventListener('keydown', handleEsc);
-    return () => window.removeEventListener('keydown', handleEsc);
-  }, []);
+  const sendEmailMutation = useMutation({
+    mutationFn: sendVoucherEmail,
+    onSuccess: (_data, variables) => {
+      const codeOrId = emailModalVoucher?.code || variables.voucherId.slice(0, 8)
+      notify.success('E-mail enfileirado!', `O voucher ${codeOrId} foi enfileirado para envio.`)
+      setEmailModalVoucher(null)
+      setOverrideEmail('')
+    },
+    onError: (err: any) => {
+      const msg =
+        err?.responseBody?.code === 'BENEFICIARY_HAS_NO_EMAIL'
+          ? 'O beneficiário não possui e-mail cadastrado. Informe um e-mail alternativo.'
+          : err?.responseBody?.code === 'VOUCHER_NOT_RENDERABLE'
+            ? 'Este voucher não está em um status que permite envio (somente ISSUED ou AVAILABLE).'
+            : 'Não foi possível enviar o e-mail do voucher.'
+      notify.error('Erro no envio', msg)
+    },
+  })
+
+  const vouchersList = useMemo(() => {
+    return vouchersQuery.data?.items ?? []
+  }, [vouchersQuery.data])
+
+  const formatDate = (isoString?: string | null) => {
+    if (!isoString) return '—'
+    return new Date(isoString).toLocaleDateString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    })
+  }
+
+  const formatDateTime = (isoString?: string | null) => {
+    if (!isoString) return '—'
+    const date = new Date(isoString)
+    const dateStr = date.toLocaleDateString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    })
+    const timeStr = date.toLocaleTimeString('pt-BR', {
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+    return `${dateStr} - ${timeStr}`
+  }
+
+  const handleCopyCode = async (id: string, code: string) => {
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopiedCodeId(id)
+      notify.success(
+        'Código copiado!',
+        `O voucher ${code} foi copiado para a área de transferência.`,
+      )
+      setTimeout(() => setCopiedCodeId(null), 2000)
+    } catch {
+      notify.error('Erro ao copiar', 'Não foi possível copiar o código do voucher.')
+    }
+  }
+
+  const getStatusBadge = (status: VoucherStatus) => {
+    switch (status) {
+      case 'AVAILABLE':
+      case 'ISSUED':
+        return {
+          label: 'Disponível',
+          className: 'bg-green-500/10 text-green-600 border-green-500/20',
+        }
+      case 'VALIDATED':
+      case 'CONSUMED':
+        return {
+          label: 'Consumido',
+          className: 'bg-amber-500/10 text-amber-600 border-amber-500/20',
+        }
+      case 'EXPIRED':
+        return {
+          label: 'Expirado',
+          className: 'bg-red-500/10 text-red-600 border-red-500/20',
+        }
+      case 'CANCELLED':
+      case 'BLOCKED':
+        return {
+          label: 'Bloqueado',
+          className: 'bg-red-500/10 text-red-600 border-red-500/20',
+        }
+      default:
+        return {
+          label: status,
+          className: 'bg-slate-500/10 text-slate-600 border-slate-500/20',
+        }
+    }
+  }
 
   return (
-    <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in duration-500 pb-20 relative">
-      
-      <header className={`${isZoomed ? 'opacity-10' : 'opacity-100'} transition-opacity duration-500 text-left px-4 md:px-0`}>
-        <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base text-left">Vouchers</h1>
-        <p className="text-text-muted font-medium mt-1 text-left uppercase text-[10px] tracking-widest font-black">Valide os benefícios da GAV Resorts.</p>
-      </header>
-
-      {isZoomed && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-[60]" onClick={handleReset} />
-      )}
-
-      <div className="relative max-w-2xl mx-auto w-full md:px-0">
-        <div className={`relative bg-slate-800 border-b-[12px] border-slate-900 rounded-t-[40px] p-6 md:p-12 flex flex-col items-center text-center w-full shadow-2xl z-[50] transition-all duration-500 ${isZoomed ? 'opacity-20 scale-90' : 'opacity-100'}`}>
-          
-          <div className="w-full bg-slate-950 rounded-lg mb-8 border-2 border-slate-700 font-mono text-primary flex items-center justify-center min-h-[110px] shadow-[inset_0_2px_15px_rgba(0,0,0,1)] relative overflow-hidden group">
-            <div className="absolute w-full h-[2px] bg-primary/20 top-0 left-0 animate-scanner z-20 shadow-[0_0_15px_var(--primary)]" />
-            <div className="absolute inset-0 pointer-events-none bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.25)_50%),linear-gradient(90deg,rgba(255,0,0,0.03),rgba(0,255,0,0.01),rgba(0,0,255,0.03))] bg-[length:100%_4px,3px_100%] z-10" />
-            
-            {isPrinting ? (
-              <div className="flex flex-col items-center gap-2 text-primary font-bold z-30">
-                <Printer className="animate-bounce" size={28} />
-                <div className="overflow-hidden whitespace-nowrap border-r-4 border-primary animate-typing tracking-tighter uppercase text-[13px]">
-                  Imprimindo Voucher...
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-col items-center gap-1 z-30 relative">
-                <Cpu size={16} className="text-primary animate-pulse mb-1" />
-                <span className="tracking-[0.5em] uppercase font-black text-[9px] text-primary/60">MAQUININHA BRINDE GAV</span>
-                <div className="flex items-center gap-2">
-                   <div className="w-1.5 h-1.5 bg-primary rounded-full animate-ping" />
-                   <span className="tracking-[0.15em] uppercase font-black text-[12px] text-primary drop-shadow-[0_0_8px_rgba(var(--primary-rgb),0.8)]">
-                     Pronto para Validar
-                   </span>
-                </div>
-              </div>
-            )}
-          </div>
-          
-          <form onSubmit={handleValidate} className="w-full flex flex-col sm:flex-row gap-3 relative z-10 text-left">
-            <div className="relative flex-1">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" size={18} />
-              <input 
-                type="text" 
-                inputMode="numeric"
-                disabled={isPrinting || isZoomed}
-                value={searchCode}
-                onChange={(e) => setSearchCode(e.target.value.replace(/\D/g, ''))}
-                placeholder="CÓDIGO BRINDE" 
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl py-4 pl-12 outline-none focus:border-primary transition-all font-mono font-bold tracking-[0.3em] text-base text-white"
-              />
-              {searchCode && !isPrinting && (
-                <button type="button" onClick={() => setSearchCode('')} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white transition-colors">
-                  <X size={18} />
-                </button>
-              )}
-            </div>
-            <button 
-              type="submit" 
-              disabled={isPrinting || !searchCode || isZoomed}
-              className="bg-primary hover:bg-primary-hover disabled:bg-slate-700 text-white px-10 py-4 rounded-xl font-bold transition-all shadow-lg active:scale-95"
-            >
-              ESCANEAR
-            </button>
-          </form>
-
-          <div className="absolute -bottom-2 w-[92%] h-4 bg-slate-950 rounded-b-xl shadow-[inset_0_4px_10px_rgba(0,0,0,0.8)] border-t-2 border-slate-700 z-[55]" />
-        </div>
-
-        <div className={`
-          ${isZoomed 
-            ? 'fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 scale-100 sm:scale-125 z-[70] p-2' 
-            : `absolute left-1/2 -translate-x-1/2 top-[calc(100%-8px)] z-[40] p-0`}
-          ${isAndroid && !isZoomed ? 'w-[300px]' : 'w-[340px]'}
-          transition-all duration-1000 ease-in-out bg-transparent
-          ${!showTicket ? 'hidden' : 'block'}
-        `}>
-          <div className={`relative overflow-hidden bg-transparent rounded-b-sm transition-all duration-500 ${isZoomed ? 'max-h-[90vh] overflow-y-auto scrollbar-hide' : 'max-h-none'}`}> 
-            <div className="animate-thermal-print shadow-2xl bg-[#fffef0] border-x border-b border-slate-300 p-6 flex flex-col gap-5 relative">
-              
-              {isZoomed && (
-                <button onClick={handleReset} className="absolute top-2 right-2 p-2 bg-slate-200 rounded-full text-slate-800 md:hidden z-[80]">
-                  <X size={20} />
-                </button>
-              )}
-
-              <div className="absolute -top-2 left-0 right-0 h-4 bg-[#fffef0] [mask-image:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAiIGhlaWdodD0iMTAiIHZpZXdCb3g9IjAgMCAyMCAxMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNMCAxMEwxMCAwTDIwIDEwSDBaIiBmaWxsPSJibGFjayIvPjwvc3ZnPg==')] bg-repeat-x" />
-
-              {error ? (
-                <div className="py-8 text-center flex flex-col items-center gap-4 font-bold">
-                  <XCircle size={56} className="text-red-600" />
-                  <h3 className="font-black text-2xl text-slate-900 uppercase tracking-tighter leading-none">Inexistente</h3>
-                  <p className="text-[10px] font-bold text-slate-500 uppercase border-t border-dashed border-slate-300 pt-4 text-center leading-relaxed">
-                    Código não encontrado no sistema GAV.
-                  </p>
-                </div>
-              ) : validationResult && (
-                <div className="flex flex-col gap-5 font-bold text-left">
-                  <div className="text-center border-b border-dashed border-slate-300 pb-4">
-                    <p className="text-[10px] font-black text-slate-400 tracking-[0.3em] uppercase">GAV Resorts • Recibo</p>
-                    <h3 className={`text-2xl font-black mt-2 uppercase ${validationResult.status === 'valid' ? 'text-green-600' : 'text-amber-600'}`}>
-                      {validationResult.status === 'valid' ? 'Disponível' : validationResult.status === 'used' ? 'Já Usado' : 'Expirado'}
-                    </h3>
-                  </div>
-
-                  <div className="bg-white border-2 border-dashed border-slate-200 p-4 rounded-lg text-center relative">
-                    <Scissors size={14} className="absolute -top-2 left-1/2 -translate-x-1/2 text-slate-300 rotate-90" />
-                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none">Brinde Autorizado</p>
-                    <p className="text-2xl font-black text-slate-900 mt-2 leading-tight">{validationResult.benefit}</p>
-                  </div>
-
-                  <div className="space-y-4 text-left font-bold">
-                    <div>
-                      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none">Portador Original</p>
-                      <p className="text-sm font-bold text-slate-900 uppercase mt-1">{validationResult.customerName}</p>
-                    </div>
-
-                    {validationResult.status === 'used' && validationResult.usedBy && (
-                      <div className="flex items-center gap-2">
-                        <ShieldCheck size={14} className="text-amber-600" />
-                        <div>
-                          <p className="text-[9px] font-black uppercase text-amber-600/60 leading-none tracking-widest">Utilizado por</p>
-                          <p className="text-xs font-black text-amber-600 mt-1 uppercase">{validationResult.usedBy}</p>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-2 gap-4 font-bold">
-                      <div>
-                        <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Gerente</p>
-                        <p className="text-[11px] font-bold text-slate-800 uppercase mt-1">{validationResult.managerName}</p>
-                      </div>
-                      <div>
-                        <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Sala</p>
-                        <p className="text-[11px] font-bold text-slate-800 uppercase mt-1">{validationResult.issuingRoom}</p>
-                      </div>
-                    </div>
-
-                    <div className="pt-3 border-t border-dashed border-slate-300 text-left font-bold">
-                      <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest text-left">Localização</p>
-                      <p className="text-xs font-bold text-slate-800 uppercase mt-1">{validationResult.location}</p>
-                    </div>
-                  </div>
-
-                  <div className="pt-4 border-t border-dashed border-slate-300 text-center font-bold">
-                    <div className="grid grid-cols-1 gap-2 mb-4 px-1">
-                      <div className="flex justify-between text-[9px] font-bold text-slate-400 uppercase">
-                        <span>Emissão:</span>
-                        <span className="text-slate-800">{validationResult.issueDateTime}</span>
-                      </div>
-                      
-                      {validationResult.status === 'used' && validationResult.usedDateTime && (
-                        <div className="flex justify-between text-[9px] font-bold text-slate-400 uppercase">
-                          <span>Utilização:</span>
-                          <span className="text-slate-800">{validationResult.usedDateTime}</span>
-                        </div>
-                      )}
-
-                      <div className="flex justify-between text-[9px] font-bold text-slate-400 uppercase">
-                        <span>Expiração:</span>
-                        <span className="text-red-500">{validationResult.expirationDate}</span>
-                      </div>
-                    </div>
-                    
-                    <div className="h-10 w-full bg-[repeating-linear-gradient(90deg,#000,#000_1px,transparent_1px,transparent_4px)] opacity-10 mb-2" />
-                    <p className="font-mono text-[10px] font-bold tracking-[0.4em] text-slate-600 uppercase">{validationResult.code}</p>
-                  </div>
-                  
-                  <button onClick={handleReset} className="w-full bg-slate-900 text-white py-4 rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all">
-                    RASGAR E FECHAR
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
+    <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+        <div>
+          <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
+            Vouchers
+          </h1>
+          <p className="text-sm md:text-base text-text-muted font-medium mt-1">
+            Acompanhe e consulte a listagem de vouchers emitidos na GAV Resorts.
+          </p>
         </div>
       </div>
 
-      <style>{`
-        @keyframes thermal-print { 0% { transform: translateY(-100%); } 100% { transform: translateY(0); } }
-        .animate-thermal-print { animation: thermal-print 1.5s cubic-bezier(0.2, 0, 0.4, 1) forwards; }
-        .scrollbar-hide::-webkit-scrollbar { display: none; }
-        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
-        
-        /* ANIMAÇÃO DE SCANNER LCD */
-        @keyframes scanner {
-          0% { top: 0; opacity: 0; }
-          10% { opacity: 1; }
-          90% { opacity: 1; }
-          100% { top: 100%; opacity: 0; }
-        }
-        .animate-scanner {
-          animation: scanner 3s linear infinite;
-        }
+      {/* Barra de Pesquisa e Filtros */}
+      <div className="flex flex-col lg:flex-row gap-4">
+        <div className="relative group flex-1">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={20} />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => {
+              setSearchTerm(e.target.value)
+              setPage(1)
+            }}
+            placeholder="Pesquisar por código, benefício, beneficiário ou parceiro..."
+            className="w-full bg-card/50 border border-border rounded-2xl py-4 pl-12 pr-10 outline-none focus:border-primary text-sm text-text-base"
+          />
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchTerm('')
+                setPage(1)
+              }}
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-base cursor-pointer"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
 
-        /* DIGITAÇÃO LCD */
-        @keyframes typing { from { width: 0 } to { width: 100% } }
-        .animate-typing {
-          display: inline-block;
-          overflow: hidden;
-          border-right: .15em solid orange;
-          white-space: nowrap;
-          animation: typing 1.5s steps(20, end) infinite;
-        }
-      `}</style>
+        {/* Status Filter Buttons */}
+        <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
+          {[
+            { id: 'ALL', label: 'Todos' },
+            { id: 'AVAILABLE', label: 'Disponíveis' },
+            { id: 'CONSUMED', label: 'Consumidos' },
+            { id: 'EXPIRED', label: 'Expirados' },
+            { id: 'BLOCKED', label: 'Bloqueados' },
+          ].map((tab) => {
+            const isActive = selectedStatus === tab.id
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setSelectedStatus(tab.id as FilterStatus)
+                  setPage(1)
+                }}
+                className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                  isActive ? 'bg-primary text-white' : 'text-text-muted hover:bg-primary/10'
+                }`}
+              >
+                {tab.label}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* Tabela de Vouchers */}
+      <div className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
+        {vouchersQuery.isPending && (
+          <p className="p-10 text-center text-sm font-bold text-text-muted">
+            Carregando vouchers...
+          </p>
+        )}
+        {vouchersQuery.isError && (
+          <div className="p-10 text-center">
+            <p className="text-sm font-bold text-red-500">
+              Não foi possível carregar a lista de vouchers.
+            </p>
+            <button
+              type="button"
+              onClick={() => void vouchersQuery.refetch()}
+              className="mt-3 text-sm font-black text-primary cursor-pointer"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        )}
+        {vouchersQuery.isSuccess && (
+          <div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[900px] text-left">
+                <thead className="bg-page/60 border-b border-border">
+                  <tr>
+                    {[
+                      'Código',
+                      'Benefício',
+                      'Beneficiário',
+                      'Estabelecimento',
+                      'Datas',
+                      'Status',
+                      'Ações',
+                    ].map((label) => (
+                      <th
+                        key={label}
+                        className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
+                          label === 'Ações' ? 'text-right' : ''
+                        }`}
+                      >
+                        {label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {vouchersList.map((voucher) => {
+                    const badge = getStatusBadge(voucher.status)
+                    const benefitName = voucher.benefit?.name ?? voucher.benefitName ?? 'Benefício'
+                    const beneficiaryName =
+                      voucher.beneficiary?.name ?? voucher.beneficiaryName ?? '—'
+                    const estName =
+                      voucher.establishment?.name ?? voucher.establishmentName ?? 'GAV Central'
+
+                    return (
+                      <tr
+                        key={voucher.id}
+                        className="hover:bg-primary/5 transition-colors cursor-pointer"
+                      >
+                        <td className="px-6 py-5">
+                          <div className="flex items-center gap-3">
+                            <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                              <Ticket size={18} />
+                            </div>
+                            <div className="flex items-center gap-2 font-mono font-black text-text-base">
+                              <span>{voucher.code || voucher.id.slice(0, 8)}</span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleCopyCode(voucher.id, voucher.code || voucher.id.slice(0, 8))
+                                }}
+                                className="p-1 hover:bg-input rounded-lg transition-colors text-text-muted hover:text-text-base cursor-pointer ml-1"
+                                title="Copiar código"
+                              >
+                                {copiedCodeId === voucher.id ? (
+                                  <Check size={14} className="text-green-500" />
+                                ) : (
+                                  <Copy size={14} />
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="px-6 py-5 text-sm font-bold text-text-base">
+                          <span className="truncate">{benefitName}</span>
+                        </td>
+
+                        <td className="px-6 py-5 text-sm font-semibold text-text-muted">
+                          <span className="truncate">{beneficiaryName}</span>
+                        </td>
+
+                        <td className="px-6 py-5 text-sm font-bold text-text-base">
+                          <span className="truncate">{estName}</span>
+                        </td>
+
+                        <td className="px-6 py-5 text-xs text-text-muted font-medium">
+                          {voucher.status === 'VALIDATED' || voucher.status === 'CONSUMED' ? (
+                            <div className="flex flex-col gap-1">
+                              <div className="flex items-center gap-1.5">
+                                <Calendar size={13} className="shrink-0 text-text-muted" />
+                                <span>Emitido: {formatDateTime(voucher.issuedAt)}</span>
+                              </div>
+                              <div className="flex items-center gap-1.5 text-green-600 font-bold">
+                                <Calendar size={13} className="shrink-0" />
+                                <span>Utilizado: {formatDateTime(voucher.validatedAt)}</span>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex flex-col gap-1">
+                              <div className="flex items-center gap-1.5">
+                                <Calendar size={13} className="shrink-0 text-text-muted" />
+                                <span>Emitido: {formatDateTime(voucher.issuedAt)}</span>
+                              </div>
+                              <div className="flex items-center gap-1.5 text-text-muted/80">
+                                <Calendar size={13} className="shrink-0 text-amber-500" />
+                                <span>Expira: {formatDate(voucher.expiresAt)}</span>
+                              </div>
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="px-6 py-5">
+                          <span
+                            className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-black border ${badge.className}`}
+                          >
+                            {badge.label}
+                          </span>
+                        </td>
+
+                        <td className="px-6 py-5 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            {isPagana && (
+                              <button
+                                type="button"
+                                onClick={async (e) => {
+                                  e.stopPropagation()
+                                  try {
+                                    await downloadVoucherPdf(
+                                      voucher.id,
+                                      `voucher-${voucher.code || voucher.id.slice(0, 8)}.pdf`,
+                                    )
+                                    notify.success('Download concluído', 'PDF gerado com sucesso.')
+                                  } catch (err: any) {
+                                    notify.error(
+                                      'Erro no PDF',
+                                      err?.message || 'Falha ao baixar o PDF.',
+                                    )
+                                  }
+                                }}
+                                disabled={
+                                  voucher.status !== 'ISSUED' && voucher.status !== 'AVAILABLE'
+                                }
+                                title={
+                                  voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
+                                    ? 'Baixar ticket em PDF (Pagana)'
+                                    : 'PDF disponível somente para status emitido/disponível'
+                                }
+                                className={`rounded-xl border p-2 transition-colors cursor-pointer ${
+                                  voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
+                                    ? 'border-border text-text-muted hover:border-primary hover:text-primary'
+                                    : 'border-border/40 text-text-muted/40 cursor-not-allowed'
+                                }`}
+                              >
+                                <FileText size={18} />
+                              </button>
+                            )}
+
+                            {canIssueVouchers && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setEmailModalVoucher(voucher)
+                                  setOverrideEmail('')
+                                }}
+                                disabled={
+                                  voucher.status !== 'ISSUED' && voucher.status !== 'AVAILABLE'
+                                }
+                                title={
+                                  voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
+                                    ? 'Enviar ticket do voucher por e-mail'
+                                    : 'Apenas vouchers disponíveis/emitidos podem ser enviados'
+                                }
+                                className={`rounded-xl border p-2 transition-colors cursor-pointer ${
+                                  voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
+                                    ? 'border-border text-text-muted hover:border-primary hover:text-primary'
+                                    : 'border-border/40 text-text-muted/40 cursor-not-allowed'
+                                }`}
+                              >
+                                <Mail size={18} />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+              {vouchersList.length === 0 && (
+                <p className="p-10 text-center text-sm font-bold text-text-muted">
+                  Nenhum voucher encontrado.
+                </p>
+              )}
+            </div>
+
+            <PaginationControl
+              total={vouchersQuery.data?.total ?? 0}
+              page={page}
+              limit={limit}
+              onPageChange={setPage}
+              onLimitChange={(newLimit) => {
+                setLimit(newLimit)
+                setPage(1)
+              }}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Modal de Confirmação/Envio por E-mail */}
+      {emailModalVoucher && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (sendEmailMutation.isPending) return
+              const trimmedEmail = overrideEmail.trim()
+              const targetEmail = (
+                trimmedEmail ||
+                emailModalVoucher.beneficiary?.email ||
+                ''
+              ).trim()
+
+              sendEmailMutation.mutate({
+                voucherId: emailModalVoucher.id,
+                email: targetEmail || undefined,
+              })
+            }}
+            className="w-full max-w-md bg-card border border-border rounded-3xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="size-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+                  <Mail size={20} />
+                </div>
+                <div>
+                  <h3 className="font-black text-lg text-text-base">Enviar Voucher por E-mail</h3>
+                  <p className="text-xs text-text-muted font-medium">
+                    Código:{' '}
+                    <span className="font-mono font-bold text-primary">
+                      {emailModalVoucher.code}
+                    </span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEmailModalVoucher(null)}
+                className="p-2 text-text-muted hover:text-text-base rounded-xl hover:bg-input transition-colors cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-text-muted mb-1 uppercase tracking-wider">
+                  Beneficiário
+                </label>
+                <p className="text-sm font-bold text-text-base">
+                  {emailModalVoucher.beneficiary?.name ?? emailModalVoucher.beneficiaryName ?? '—'}
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-text-muted mb-1 uppercase tracking-wider">
+                  E-mail alternativo (opcional)
+                </label>
+                <input
+                  type="email"
+                  value={overrideEmail}
+                  onChange={(e) => setOverrideEmail(e.target.value)}
+                  placeholder="Deixe em branco para usar o e-mail cadastrado"
+                  className="w-full bg-input border border-border rounded-xl py-3 px-4 outline-none focus:border-primary text-sm text-text-base placeholder:text-text-muted/40"
+                />
+                <p className="text-[11px] text-text-muted mt-1">
+                  Se informado, o ticket será enviado temporariamente para este endereço.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setEmailModalVoucher(null)}
+                className="px-5 py-2.5 rounded-xl border border-border text-sm font-bold text-text-muted hover:bg-input transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={sendEmailMutation.isPending}
+                className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-black transition-colors flex items-center gap-2 cursor-pointer shadow-lg shadow-primary/20"
+              >
+                {sendEmailMutation.isPending ? 'Enviando...' : 'Confirmar Envio'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
-  );
+  )
 }

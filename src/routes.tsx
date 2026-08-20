@@ -1,56 +1,116 @@
-﻿import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
-import { LoginVoucher } from './pages/LoginVoucher';
-import { Dashboard } from './pages/Dashboard';
-import { DefaultLayout } from './components/@core/DefaultLayout';
-import { Partners } from './pages/Partners';
-import { PartnerDetails } from './pages/PartnerDetails';
-import { Vouchers } from './pages/Vouchers';
-import { Users } from './pages/Users';
-import UserCreatePage from './pages/UserCreatePage';
+import { Routes, Route, Navigate, Outlet } from 'react-router-dom'
+import { LoginVoucher } from './pages/LoginVoucher'
+import { Dashboard } from './pages/Dashboard'
+import { DefaultLayout } from './components/@core/DefaultLayout'
+import { Partners } from './pages/Partners'
+import { PartnerDetails } from './pages/PartnerDetails'
+import { Vouchers } from './pages/Vouchers'
+import { Users } from './pages/Users'
+import { Beneficiaries } from './pages/Beneficiaries'
+import { Benefits } from './pages/Benefits'
+import { Verification } from './pages/Verification'
+import UserCreatePage from './pages/UserCreatePage'
+import { useAuth } from './features/auth/context/use-auth'
+
+import { usePermission } from './features/auth/hooks/use-permission'
+import type { PermissionFlag } from './features/auth/permissions/permissions.catalog'
 
 function ProtectedRoute() {
-  const isAuth = localStorage.getItem('is_auth') === 'true' || 
-                 sessionStorage.getItem('is_auth') === 'true';
-  
-  if (!isAuth) {
-    return <Navigate to="/login" replace />;
+  const { isAuthenticated, isInitializing } = useAuth()
+
+  if (isInitializing) return null
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />
   }
 
-  return <Outlet />;
+  return <Outlet />
+}
+
+function getFirstAllowedRoute(hasPermission: (p: PermissionFlag) => boolean): string {
+  if (hasPermission('canViewMonthlyHistory')) return '/dashboard'
+  if (hasPermission('canValidateVouchers')) return '/verification'
+  if (hasPermission('canManageMasterData')) return '/partners'
+  if (hasPermission('canManageUsers')) return '/users'
+  return '/vouchers'
+}
+
+function SmartHomeRedirect() {
+  const { hasPermission } = usePermission()
+  const target = getFirstAllowedRoute(hasPermission)
+  return <Navigate to={target} replace />
+}
+
+function RequirePermission({
+  permission,
+  redirectTo,
+}: {
+  permission: PermissionFlag
+  redirectTo?: string
+}) {
+  const { hasPermission } = usePermission()
+
+  if (!hasPermission(permission)) {
+    const fallback = redirectTo ?? getFirstAllowedRoute(hasPermission)
+    return <Navigate to={fallback} replace />
+  }
+
+  return <Outlet />
+}
+
+function LoginRoute() {
+  const { isAuthenticated, isInitializing } = useAuth()
+  const { hasPermission } = usePermission()
+
+  if (isInitializing) return null
+  if (isAuthenticated) {
+    return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
+  }
+
+  return <LoginVoucher />
 }
 
 export function MainRoutes() {
   return (
     <Routes>
-      {/* Rota pÃƒÂºblica */}
-      <Route path="/login" element={<LoginVoucher />} />
-      
+      {/* Rota pública */}
+      <Route path="/login" element={<LoginRoute />} />
+
       {/* Rotas protegidas */}
       <Route element={<ProtectedRoute />}>
         <Route path="/" element={<DefaultLayout />}>
-          <Route index element={<Navigate to="/dashboard" replace />} />
-          <Route path="dashboard" element={<Dashboard />} />
-          <Route path="partners" element={<Partners />} />
-          <Route path="partners/:partnerId" element={<PartnerDetails />} />
+          <Route index element={<SmartHomeRedirect />} />
           <Route path="vouchers" element={<Vouchers />} />
-          <Route path="users" element={<Users />} />
-          <Route path="users/:userId/edit" element={<UserCreatePage />} />
-          <Route
-            path="create"
-            element={<UserCreatePage />}
-          />
-          <Route
-            path="createuser"
-            element={<UserCreatePage />}
-          />
+
+          {/* Dashboard */}
+          <Route element={<RequirePermission permission="canViewMonthlyHistory" />}>
+            <Route path="dashboard" element={<Dashboard />} />
+          </Route>
+
+          {/* Master Data */}
+          <Route element={<RequirePermission permission="canManageMasterData" />}>
+            <Route path="partners" element={<Partners />} />
+            <Route path="partners/:partnerId" element={<PartnerDetails />} />
+            <Route path="beneficiaries" element={<Beneficiaries />} />
+            <Route path="benefits" element={<Benefits />} />
+          </Route>
+
+          {/* Users */}
+          <Route element={<RequirePermission permission="canManageUsers" />}>
+            <Route path="users" element={<Users />} />
+            <Route path="users/:userId/edit" element={<UserCreatePage />} />
+            <Route path="create" element={<UserCreatePage />} />
+            <Route path="createuser" element={<UserCreatePage />} />
+          </Route>
+
+          {/* Verification */}
+          <Route element={<RequirePermission permission="canValidateVouchers" />}>
+            <Route path="verification" element={<Verification />} />
+          </Route>
         </Route>
       </Route>
 
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
-  );
+  )
 }
-
-
-
-

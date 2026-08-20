@@ -1,0 +1,39 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { apiRequest } from '../../../lib/api/api-client'
+import {
+  attachStatementDocument,
+  getStatementDetail,
+  listStatements,
+  transitionStatement,
+} from './statements-api'
+
+vi.mock('../../../lib/api/api-client', () => ({ apiRequest: vi.fn() }))
+
+describe('statementsApi', () => {
+  beforeEach(() => vi.mocked(apiRequest).mockReset())
+
+  it('mapeia as rotas de listagem e detalhe de extratos', () => {
+    void listStatements({ establishment: 'est-123', period: '2026-07' })
+    void getStatementDetail('stmt-123')
+
+    expect(apiRequest).toHaveBeenNthCalledWith(
+      1,
+      '/statements?establishment=est-123&period=2026-07',
+    )
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/statements/stmt-123')
+  })
+
+  it('mapeia transição de status e anexo de notas fiscais', () => {
+    void transitionStatement('stmt-123', { action: 'MARK_PAID' })
+    void attachStatementDocument('stmt-123', { key: 'uploads/nf.pdf' })
+
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/statements/stmt-123', {
+      method: 'PATCH',
+      body: { action: 'MARK_PAID' },
+    })
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/statements/stmt-123/attachment', {
+      method: 'POST',
+      body: { key: 'uploads/nf.pdf' },
+    })
+  })
+})

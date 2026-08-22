@@ -168,7 +168,12 @@ export function Benefits() {
     setEditingBenefit(benefit)
     setForm({
       name: benefit.name,
-      valueTierCents: (benefit.valueTierCents / 100).toFixed(2).replace('.', ','),
+      // Campo vazio, não "0,00": abrir a edição com um zero convida a salvá-lo,
+      // e o POST/PATCH recusa valor não positivo com `VALUE_TIER_NOT_POSITIVE`.
+      valueTierCents:
+        benefit.valueTierCents === null || benefit.valueTierCents === undefined
+          ? ''
+          : (benefit.valueTierCents / 100).toFixed(2).replace('.', ','),
       establishmentId: benefit.establishment?.id ?? benefit.establishmentId ?? '',
       defaultValidityDays: benefit.defaultValidityDays?.toString() ?? '',
     })
@@ -224,7 +229,10 @@ export function Benefits() {
     }
   }
 
-  const formatCurrency = (cents: number) => {
+  const formatCurrency = (cents: number | null) => {
+    // `null` não é zero. Dividir null por 100 dá 0 em JavaScript, o que
+    // renderizaria "R$ 0,00" — uma afirmação sobre dinheiro que não temos.
+    if (cents === null || cents === undefined) return 'sem valor próprio'
     return (cents / 100).toLocaleString('pt-BR', {
       style: 'currency',
       currency: 'BRL',
@@ -342,7 +350,15 @@ export function Benefits() {
 
                       <td className="px-6 py-5 text-sm font-bold text-text-base">
                         <div className="flex items-center gap-2">
-                          <span>{formatCurrency(benefit.valueTierCents)}</span>
+                          <span
+                            className={
+                              benefit.valueTierCents === null
+                                ? 'font-normal italic text-text-muted'
+                                : undefined
+                            }
+                          >
+                            {formatCurrency(benefit.valueTierCents)}
+                          </span>
                         </div>
                       </td>
 

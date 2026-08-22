@@ -11,6 +11,7 @@ import {
   updateBeneficiary,
 } from '../features/beneficiaries/api/beneficiaries-api'
 import { listBenefits } from '../features/benefits/api/benefits-api'
+import { isIssuable } from '../features/benefits/is-issuable'
 import { issueVoucher, sendVoucherEmail } from '../features/vouchers/api/vouchers-api'
 import type {
   Beneficiary,
@@ -437,12 +438,15 @@ export function Beneficiaries() {
                   >
                     <option value="">Selecione um benefício...</option>
                     {(benefitsQuery.data?.items ?? [])
-                      .filter((benefit) => Boolean(benefit.establishment || benefit.establishmentId))
+                      .filter(isIssuable)
                       .map((benefit) => {
-                        const priceStr = (benefit.valueTierCents / 100).toLocaleString('pt-BR', {
-                          style: 'currency',
-                          currency: 'BRL',
-                        })
+                        const priceStr = ((benefit.valueTierCents ?? 0) / 100).toLocaleString(
+                          'pt-BR',
+                          {
+                            style: 'currency',
+                            currency: 'BRL',
+                          },
+                        )
                         const label =
                           benefit.displayLabel ||
                           (benefit.establishment?.name

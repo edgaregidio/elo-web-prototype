@@ -25,7 +25,7 @@ env:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: codebuild-gha-default-${{ github.run_id }}-${{ github.run_attempt }}
 
     # O nome do environment E a identidade: o control plane deriva o `sub` do
     # OIDC de `environment:<app>-<env>`, e é esse claim, ASSINADO pelo GitHub,

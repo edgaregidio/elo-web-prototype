@@ -1,3 +1,5 @@
+import type { BeneficiaryKind } from '../../beneficiaries/types/beneficiary.types'
+
 export interface EstablishmentSummary {
   id: string
   name: string
@@ -19,6 +21,16 @@ export interface Benefit {
   establishment: EstablishmentSummary | null
   establishmentId?: string | null
   defaultValidityDays: number | null
+  /**
+   * Para quais tipos de beneficiário este benefício pode ser EMITIDO pela
+   * plataforma. Ausente numa resposta antiga; a UI trata como "ambos", que é
+   * o padrão do backend. Emitir para um tipo fora desta lista recebe 422
+   * `BENEFIT_NOT_ELIGIBLE_FOR_KIND`.
+   *
+   * Não vale para o espelho do TSE: o que o legado já emitiu é fato
+   * consumado e entra independentemente desta regra.
+   */
+  eligibleKinds?: BeneficiaryKind[]
   displayLabel?: string
   createdAt: string
   updatedAt: string
@@ -27,6 +39,7 @@ export interface Benefit {
 export interface CreateBenefitInput {
   name: string
   valueTierCents: number
+  eligibleKinds?: BeneficiaryKind[]
   establishmentId?: string | null
   defaultValidityDays?: number | null
 }
@@ -34,6 +47,7 @@ export interface CreateBenefitInput {
 export interface UpdateBenefitInput {
   name?: string
   valueTierCents?: number
+  eligibleKinds?: BeneficiaryKind[]
   establishmentId?: string | null
   defaultValidityDays?: number | null
 }

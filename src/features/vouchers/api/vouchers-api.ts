@@ -1,5 +1,6 @@
 import { apiRequest } from '../../../lib/api/api-client'
 import type { PageResult } from '../../../types/pagination.types'
+import type { BeneficiaryKind } from '../../beneficiaries/types/beneficiary.types'
 import type { VerificationRequestInput, VerificationResult, Voucher } from '../types/voucher.types'
 
 export interface IssueVoucherInput {
@@ -10,6 +11,8 @@ export interface IssueVoucherInput {
 
 export interface ListVouchersParams {
   establishment?: string
+  /** Filtra pelo CARIMBO do voucher, nunca pelo tipo atual do beneficiário. */
+  beneficiaryKind?: BeneficiaryKind
   status?: string
   period?: string
   issuedFrom?: string
@@ -26,6 +29,7 @@ export async function listVouchers(params: ListVouchersParams = {}): Promise<Pag
   const searchParams = new URLSearchParams()
   if (params.establishment) searchParams.set('establishment', params.establishment)
   if (params.status) searchParams.set('status', params.status)
+  if (params.beneficiaryKind) searchParams.set('beneficiaryKind', params.beneficiaryKind)
   if (params.period) searchParams.set('period', params.period)
   if (params.issuedFrom) searchParams.set('issuedFrom', params.issuedFrom)
   if (params.issuedTo) searchParams.set('issuedTo', params.issuedTo)

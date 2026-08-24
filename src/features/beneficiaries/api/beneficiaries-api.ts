@@ -2,6 +2,8 @@ import { apiRequest } from '../../../lib/api/api-client'
 import type { PageResult } from '../../../types/pagination.types'
 import type {
   Beneficiary,
+  BeneficiaryKind,
+  CompanyClassification,
   CreateBeneficiaryInput,
   UpdateBeneficiaryInput,
 } from '../types/beneficiary.types'
@@ -9,6 +11,10 @@ import type {
 export interface ListBeneficiariesParams {
   search?: string
   sort?: string
+  /** Filtra por tipo de beneficiário (Casal / PJ). */
+  kind?: BeneficiaryKind
+  /** Só faz sentido junto de `kind: 'COMPANY'` — o filtro cruza o perfil PJ. */
+  classification?: CompanyClassification
   limit?: number
   offset?: number
 }
@@ -19,6 +25,8 @@ export async function listBeneficiaries(
   const searchParams = new URLSearchParams()
   if (params.search) searchParams.set('search', params.search)
   if (params.sort) searchParams.set('sort', params.sort)
+  if (params.kind) searchParams.set('kind', params.kind)
+  if (params.classification) searchParams.set('classification', params.classification)
   if (params.limit !== undefined) searchParams.set('limit', String(params.limit))
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
 

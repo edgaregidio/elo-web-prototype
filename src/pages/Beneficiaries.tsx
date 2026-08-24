@@ -17,15 +17,26 @@ import type {
   Beneficiary,
   CreateBeneficiaryInput,
   UpdateBeneficiaryInput,
+  BENEFICIARY_KINDS,
+  BENEFICIARY_KIND_LABELS,
+  COMPANY_CLASSIFICATIONS,
+  COMPANY_CLASSIFICATION_LABELS,
+  companyProfileOf,
+  type CoupleProfile,
 } from '../features/beneficiaries/types/beneficiary.types'
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
 import { useEscapeKey } from '../hooks/use-escape-key'
 
 const emptyForm: CreateBeneficiaryInput = {
+  // O backend RECUSA criação sem `kind`. Casal é o padrão por ser o caso
+  // histórico — todo beneficiário que existia antes do PJ é um casal.
+  kind: 'COUPLE',
   name: '',
   email: '',
   phone: '',
+  coupleProfile: { partnerOneName: '', partnerTwoName: '' },
+  companyProfile: { document: '', legalName: '', classification: 'UNKNOWN' },
 }
 
 export function Beneficiaries() {
@@ -147,6 +158,21 @@ export function Beneficiaries() {
     },
     onError: (err) => {
       if (err instanceof ApiError) {
+        // A regra de elegibilidade do catálogo (422): o benefício declara para
+        // quais tipos pode ser emitido, e este beneficiário não é um deles.
+        // Sem esta tradução o operador recebe um erro opaco e não descobre
+        // que o problema é o TIPO, não a permissão nem o benefício inativo.
+        if (err.code === 'BENEFIT_NOT_ELIGIBLE_FOR_KIND') {
+          const alvo = issuingBeneficiary
+            ? BENEFICIARY_KIND_LABELS[issuingBeneficiary.kind]
+            : 'este tipo'
+          notify.error(
+            'Benefício não elegível',
+            `Este benefício não pode ser emitido para beneficiário ${alvo}. ` +
+              'Ajuste os tipos elegíveis do benefício ou escolha outro.',
+          )
+          return
+        }
         notify.error(
           'Erro ao emitir voucher',
           err.message || `Erro ${err.status}: Não foi possível emitir o voucher.`,
@@ -176,10 +202,24 @@ export function Beneficiaries() {
   const handleOpenEdit = (beneficiary: Beneficiary) => {
     if (!isPagana) return
     setEditingBeneficiary(beneficiary)
+    const pj = companyProfileOf(beneficiary)
+    const casal = beneficiary.kind === 'COUPLE' ? (beneficiary.profile as CoupleProfile | null) : null
     setForm({
+      // `kind` entra no form só para a UI decidir quais campos mostrar; o
+      // PATCH nunca o envia (o backend responde 400 se vier).
+      kind: beneficiary.kind,
       name: beneficiary.name,
       email: beneficiary.email ?? '',
       phone: beneficiary.phone ?? '',
+      coupleProfile: {
+        partnerOneName: casal?.partnerOneName ?? '',
+        partnerTwoName: casal?.partnerTwoName ?? '',
+      },
+      companyProfile: {
+        document: pj?.document ?? '',
+        legalName: pj?.legalName ?? '',
+        classification: pj?.classification ?? 'UNKNOWN',
+      },
     })
     setShowCreateModal(true)
   }
@@ -195,6 +235,24 @@ export function Beneficiaries() {
       return
     }
 
+    // O perfil do tipo ERRADO é 400 no backend, nunca campo ignorado — então
+    // a UI monta só o do `kind` corrente, e nunca os dois.
+    const perfil =
+      form.kind === 'COMPANY'
+        ? {
+            companyProfile: {
+              document: form.companyProfile?.document?.trim() || null,
+              legalName: form.companyProfile?.legalName?.trim() || null,
+              classification: form.companyProfile?.classification ?? 'UNKNOWN',
+            },
+          }
+        : {
+            coupleProfile: {
+              partnerOneName: form.coupleProfile?.partnerOneName?.trim() || null,
+              partnerTwoName: form.coupleProfile?.partnerTwoName?.trim() || null,
+            },
+          }
+
     if (editingBeneficiary) {
       updateMutation.mutate({
         id: editingBeneficiary.id,
@@ -202,13 +260,16 @@ export function Beneficiaries() {
           name: form.name.trim(),
           email: form.email?.trim() || null,
           phone: form.phone?.trim() || null,
+          ...perfil,
         },
       })
     } else {
       createMutation.mutate({
+        kind: form.kind,
         name: form.name.trim(),
         email: form.email?.trim() || undefined,
         phone: form.phone?.trim() || undefined,
+        ...perfil,
       })
     }
   }
@@ -311,7 +372,27 @@ export function Beneficiaries() {
                             <UserCheck size={18} />
                           </div>
                           <div className="min-w-0">
-                            <p className="font-black text-text-base truncate">{beneficiary.name}</p>
+                            <div className="flex items-center gap-2 min-w-0">
+                              <p className="font-black text-text-base truncate">
+                                {beneficiary.name}
+                              </p>
+                              {/* O tipo lido do beneficiário. Para PJ, a
+                                  classificação vem junto quando existe — é o
+                                  que distingue funcionário de parceiro. */}
+                              <span
+                                className={`shrink-0 rounded-lg px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${
+                                  beneficiary.kind === 'COMPANY'
+                                    ? 'bg-amber-500/15 text-amber-600'
+                                    : 'bg-primary/10 text-primary'
+                                }`}
+                              >
+                                {BENEFICIARY_KIND_LABELS[beneficiary.kind]}
+                                {beneficiary.kind === 'COMPANY' &&
+                                  companyProfileOf(beneficiary)?.classification &&
+                                  companyProfileOf(beneficiary)!.classification !== 'UNKNOWN' &&
+                                  ` · ${COMPANY_CLASSIFICATION_LABELS[companyProfileOf(beneficiary)!.classification]}`}
+                              </span>
+                            </div>
                           </div>
                         </div>
                       </td>
@@ -521,6 +602,36 @@ export function Beneficiaries() {
             </div>
 
             <form onSubmit={handleSubmitForm} className="space-y-4">
+              {/* O TIPO vem primeiro porque decide o resto do formulário. Só na
+                  criação: o backend recusa trocar o tipo de um beneficiário que
+                  já pode ter vouchers emitidos com o carimbo antigo. */}
+              <div>
+                <label className="mb-2 block text-sm font-bold text-text-base">Tipo</label>
+                {editingBeneficiary ? (
+                  <div className="flex h-12 items-center rounded-xl border border-border bg-input px-4 text-text-muted">
+                    {BENEFICIARY_KIND_LABELS[form.kind]}
+                    <span className="ml-2 text-xs">(não pode ser alterado)</span>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3">
+                    {BENEFICIARY_KINDS.map((k) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setForm({ ...form, kind: k })}
+                        className={`h-12 rounded-xl border font-bold transition-all cursor-pointer ${
+                          form.kind === k
+                            ? 'border-primary bg-primary/10 text-primary'
+                            : 'border-border bg-input text-text-muted hover:border-primary/50'
+                        }`}
+                      >
+                        {BENEFICIARY_KIND_LABELS[k]}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div>
                 <label className="mb-2 block text-sm font-bold text-text-base">Nome</label>
                 <input
@@ -555,6 +666,111 @@ export function Beneficiaries() {
                   className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
                 />
               </div>
+
+              {/* O perfil do tipo escolhido, e só ele: mandar o do outro tipo
+                  é 400 no backend, nunca campo silenciosamente ignorado. */}
+              {form.kind === 'COUPLE' ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="mb-2 block text-sm font-bold text-text-base">
+                      Primeiro nome do casal
+                    </label>
+                    <input
+                      type="text"
+                      value={form.coupleProfile?.partnerOneName ?? ''}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          coupleProfile: { ...form.coupleProfile, partnerOneName: e.target.value },
+                        })
+                      }
+                      placeholder="Maria da Silva"
+                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-2 block text-sm font-bold text-text-base">
+                      Segundo nome do casal
+                    </label>
+                    <input
+                      type="text"
+                      value={form.coupleProfile?.partnerTwoName ?? ''}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          coupleProfile: { ...form.coupleProfile, partnerTwoName: e.target.value },
+                        })
+                      }
+                      placeholder="João Pereira"
+                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-2 block text-sm font-bold text-text-base">
+                        CNPJ / CPF
+                      </label>
+                      <input
+                        type="text"
+                        value={form.companyProfile?.document ?? ''}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            companyProfile: { ...form.companyProfile, document: e.target.value },
+                          })
+                        }
+                        placeholder="00.000.000/0001-00"
+                        className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-2 block text-sm font-bold text-text-base">
+                        Classificação
+                      </label>
+                      <select
+                        value={form.companyProfile?.classification ?? 'UNKNOWN'}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            companyProfile: {
+                              ...form.companyProfile,
+                              classification: e.target
+                                .value as (typeof COMPANY_CLASSIFICATIONS)[number],
+                            },
+                          })
+                        }
+                        className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all cursor-pointer"
+                      >
+                        {COMPANY_CLASSIFICATIONS.map((c) => (
+                          <option key={c} value={c}>
+                            {COMPANY_CLASSIFICATION_LABELS[c]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-2 block text-sm font-bold text-text-base">
+                      Razão social
+                    </label>
+                    <input
+                      type="text"
+                      value={form.companyProfile?.legalName ?? ''}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          companyProfile: { ...form.companyProfile, legalName: e.target.value },
+                        })
+                      }
+                      placeholder="00.000.000 NOME DO MEI"
+                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                    />
+                  </div>
+                </>
+              )}
 
               <div className="flex justify-end gap-3 pt-4">
                 <button

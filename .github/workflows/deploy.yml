@@ -33,7 +33,7 @@ jobs:
     # staging — um bundle que nunca foi validado, no environment que existe
     # para validar.
     if: github.ref == 'refs/heads/develop'
-    runs-on: ubuntu-latest
+    runs-on: codebuild-gha-default-${{ github.run_id }}-${{ github.run_attempt }}
     concurrency:
       group: deploy-elo-staging
       cancel-in-progress: false
@@ -122,7 +122,7 @@ jobs:
   deploy-prod:
     # SO por disparo explicito — ver o comentario em on.workflow_dispatch.
     if: github.event_name == 'workflow_dispatch' && inputs.promote_to_prod
-    runs-on: ubuntu-latest
+    runs-on: codebuild-gha-default-${{ github.run_id }}-${{ github.run_attempt }}
 
     # O nome do environment E a identidade: o control plane deriva o `sub` do
     # OIDC de `environment:<app>-<env>`, e e esse claim, ASSINADO pelo GitHub,

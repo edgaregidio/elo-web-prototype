@@ -21,8 +21,45 @@ describe('beneficiariesApi', () => {
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/beneficiaries/ben-id-123')
   })
 
+  it('leva os filtros de tipo e classificação para a query', () => {
+    void listBeneficiaries({ kind: 'COMPANY', classification: 'EMPLOYEE' })
+
+    expect(apiRequest).toHaveBeenCalledWith('/beneficiaries?kind=COMPANY&classification=EMPLOYEE')
+  })
+
+  it('omite os filtros quando não informados — não manda chave vazia', () => {
+    void listBeneficiaries({ search: 'maria' })
+
+    expect(apiRequest).toHaveBeenCalledWith('/beneficiaries?search=maria')
+  })
+
+  it('cria beneficiário PJ com kind e o perfil da empresa', () => {
+    void createBeneficiary({
+      kind: 'COMPANY',
+      name: 'KELVENY ROBSON',
+      companyProfile: {
+        document: '00000000000191',
+        legalName: '00.000.000 KELVENY ROBSON',
+        classification: 'EMPLOYEE',
+      },
+    })
+
+    expect(apiRequest).toHaveBeenCalledWith('/beneficiaries', {
+      method: 'POST',
+      body: {
+        kind: 'COMPANY',
+        name: 'KELVENY ROBSON',
+        companyProfile: {
+          document: '00000000000191',
+          legalName: '00.000.000 KELVENY ROBSON',
+          classification: 'EMPLOYEE',
+        },
+      },
+    })
+  })
+
   it('mapeia criação, atualização e remoção de beneficiários', () => {
-    const createInput = { name: 'Maria Silva', email: 'maria@example.com', phone: '+5562999990001' }
+    const createInput = { kind: 'COUPLE' as const, name: 'Maria Silva', email: 'maria@example.com', phone: '+5562999990001' }
     const updateInput = { name: 'Maria Silva Santos' }
 
     void createBeneficiary(createInput)

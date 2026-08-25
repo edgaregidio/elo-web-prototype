@@ -36,12 +36,11 @@ import { notify } from '../components/@core/CustomToast'
 import { useEscapeKey } from '../hooks/use-escape-key'
 
 import {
-  attachStatementDocument,
   getStatementDetail,
   listStatements,
   transitionStatement,
 } from '../features/statements/api/statements-api'
-import { presignUpload, uploadFileToPresignedUrl } from '../features/uploads/api/uploads-api'
+// import { presignUpload, uploadFileToPresignedUrl } from '../features/uploads/api/uploads-api'
 import type {
   StatementAttachment,
   StatementStatus,
@@ -197,64 +196,64 @@ export function PartnerDetails() {
     },
   })
 
-  const [selectedFile, setSelectedFile] = useState<File | null>(null)
-  const [isUploading, setIsUploading] = useState(false)
+  // const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  // const [isUploading, setIsUploading] = useState(false)
 
-  const attachMutation = useMutation({
-    mutationFn: ({ id, key }: { id: string; key: string }) => attachStatementDocument(id, { key }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
-      setStatementToAttach(null)
-      setSelectedFile(null)
-      notify.success('Nota Fiscal enviada e anexada com sucesso!')
-    },
-    onError: (err) => {
-      if (err instanceof ApiError) {
-        notify.error('Erro ao vincular Nota Fiscal', err.message)
-      } else {
-        notify.error('Não foi possível vincular o documento.')
-      }
-    },
-  })
+  // const attachMutation = useMutation({
+  //   mutationFn: ({ id, key }: { id: string; key: string }) => attachStatementDocument(id, { key }),
+  //   onSuccess: async () => {
+  //     await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
+  //     setStatementToAttach(null)
+  //     setSelectedFile(null)
+  //     notify.success('Nota Fiscal enviada e anexada com sucesso!')
+  //   },
+  //   onError: (err) => {
+  //     if (err instanceof ApiError) {
+  //       notify.error('Erro ao vincular Nota Fiscal', err.message)
+  //     } else {
+  //       notify.error('Não foi possível vincular o documento.')
+  //     }
+  //   },
+  // })
 
-  const handleUploadAndAttach = async () => {
-    if (!statementToAttach || !selectedFile) return
-
-    setIsUploading(true)
-    try {
-      // 1. Solicita a URL pré-assinada e a chave do bucket ao backend
-      const presign = await presignUpload({
-        kind: 'STATEMENT_ATTACHMENT',
-        contentType: selectedFile.type || 'application/pdf',
-        sizeBytes: selectedFile.size,
-      })
-
-      // 2. Faz o upload direto via PUT HTTP para a URL pré-assinada
-      await uploadFileToPresignedUrl(presign.url, selectedFile)
-
-      // 3. Registra a chave gerada na fatura do parceiro
-      await attachMutation.mutateAsync({
-        id: statementToAttach.id,
-        key: presign.key,
-      })
-
-      // 4. Submete a fatura automaticamente para a GAV (transição de PENDING_ATTACHMENT/REJECTED para SUBMITTED)
-      await transitionMutation.mutateAsync({
-        id: statementToAttach.id,
-        action: 'SUBMIT',
-      })
-    } catch (err) {
-      if (err instanceof ApiError) {
-        notify.error('Erro no upload ou envio', err.message)
-      } else if (err instanceof Error) {
-        notify.error('Erro no upload ou envio', err.message)
-      } else {
-        notify.error('Erro ao enviar arquivo da Nota Fiscal')
-      }
-    } finally {
-      setIsUploading(false)
-    }
-  }
+  // const handleUploadAndAttach = async () => {
+  //   if (!statementToAttach || !selectedFile) return
+  //
+  //   setIsUploading(true)
+  //   try {
+  //     // 1. Solicita a URL pré-assinada e a chave do bucket ao backend
+  //     const presign = await presignUpload({
+  //       kind: 'STATEMENT_ATTACHMENT',
+  //       contentType: selectedFile.type || 'application/pdf',
+  //       sizeBytes: selectedFile.size,
+  //     })
+  //
+  //     // 2. Faz o upload direto via PUT HTTP para a URL pré-assinada
+  //     await uploadFileToPresignedUrl(presign.url, selectedFile)
+  //
+  //     // 3. Registra a chave gerada na fatura do parceiro
+  //     await attachMutation.mutateAsync({
+  //       id: statementToAttach.id,
+  //       key: presign.key,
+  //     })
+  //
+  //     // 4. Submete a fatura automaticamente para a GAV (transição de PENDING_ATTACHMENT/REJECTED para SUBMITTED)
+  //     await transitionMutation.mutateAsync({
+  //       id: statementToAttach.id,
+  //       action: 'SUBMIT',
+  //     })
+  //   } catch (err) {
+  //     if (err instanceof ApiError) {
+  //       notify.error('Erro no upload ou envio', err.message)
+  //     } else if (err instanceof Error) {
+  //       notify.error('Erro no upload ou envio', err.message)
+  //     } else {
+  //       notify.error('Erro ao enviar arquivo da Nota Fiscal')
+  //     }
+  //   } finally {
+  //     setIsUploading(false)
+  //   }
+  // }
 
   const monthlyStatements = useMemo<MonthlyStatement[]>(() => {
     if (!statementsQuery.data) return []
@@ -626,7 +625,7 @@ export function PartnerDetails() {
 
                     <div className="flex items-center gap-2 mt-4 relative">
                       {/* Ação Principal Direta por Status */}
-                      {(statement.status === 'PENDING_ATTACHMENT' ||
+                      {/* {(statement.status === 'PENDING_ATTACHMENT' ||
                         statement.status === 'REJECTED' ||
                         !statement.status) && (
                         <button
@@ -639,7 +638,7 @@ export function PartnerDetails() {
                           <FileUp size={15} />{' '}
                           {statement.status === 'REJECTED' ? 'Reenviar NF' : 'Anexar NF'}
                         </button>
-                      )}
+                      )} */}
 
                       {statement.status === 'SUBMITTED' && (
                         <button
@@ -773,7 +772,7 @@ export function PartnerDetails() {
                           >
                             <FileText size={15} className="text-primary" /> Ver Detalhes
                           </button>
-                          {(statement.status === 'PENDING_ATTACHMENT' ||
+                          {/* {(statement.status === 'PENDING_ATTACHMENT' ||
                             statement.status === 'REJECTED') && (
                             <button
                               type="button"
@@ -786,7 +785,7 @@ export function PartnerDetails() {
                               <FileUp size={15} />{' '}
                               {statement.status === 'REJECTED' ? 'Reenviar NF' : 'Anexar NF'}
                             </button>
-                          )}
+                          )} */}
                         </div>
                       )}
                     </div>
@@ -872,7 +871,7 @@ export function PartnerDetails() {
                         <td className="px-3 lg:px-6 py-5 text-right relative">
                           <div className="inline-flex items-center justify-end gap-2">
                             {/* Ação Direta Principal de Acordo com o Status */}
-                            {(statement.status === 'PENDING_ATTACHMENT' ||
+                            {/* {(statement.status === 'PENDING_ATTACHMENT' ||
                               statement.status === 'REJECTED' ||
                               !statement.status) && (
                               <button
@@ -890,7 +889,7 @@ export function PartnerDetails() {
                                 <FileUp size={14} />{' '}
                                 {statement.status === 'REJECTED' ? 'Reenviar NF' : 'Anexar NF'}
                               </button>
-                            )}
+                            )} */}
 
                             {statement.status === 'SUBMITTED' && (
                               <button
@@ -1029,7 +1028,7 @@ export function PartnerDetails() {
                                 >
                                   <FileText size={15} className="text-primary" /> Ver Detalhes
                                 </button>
-                                {(statement.status === 'PENDING_ATTACHMENT' ||
+                                {/* {(statement.status === 'PENDING_ATTACHMENT' ||
                                   statement.status === 'REJECTED') && (
                                   <button
                                     type="button"
@@ -1042,7 +1041,7 @@ export function PartnerDetails() {
                                     <FileUp size={15} />{' '}
                                     {statement.status === 'REJECTED' ? 'Reenviar NF' : 'Anexar NF'}
                                   </button>
-                                )}
+                                )} */}
                               </div>
                             )}
                           </div>
@@ -1305,7 +1304,7 @@ export function PartnerDetails() {
       )}
 
       {/* Modal de Anexo de Nota Fiscal (Parceiro / Operador) */}
-      {statementToAttach && (
+      {/* {statementToAttach && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
           <div className="w-full max-w-md bg-card border border-border rounded-[32px] p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-start justify-between gap-4">
@@ -1401,7 +1400,7 @@ export function PartnerDetails() {
             </div>
           </div>
         </div>
-      )}
+      )} */}
 
       {/* Popover / Modal de Gestão da Fatura e Ciclo de Vida */}
       {activeStatementDetail && (
@@ -1574,6 +1573,8 @@ export function PartnerDetails() {
                       <Eye size={14} /> Abrir NF
                     </button>
                   ) : (
+                    null
+                    /*
                     <button
                       type="button"
                       onClick={() => {
@@ -1584,6 +1585,7 @@ export function PartnerDetails() {
                     >
                       <FileUp size={14} /> Anexar NF
                     </button>
+                    */
                   )}
                 </div>
               </div>

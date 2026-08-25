@@ -16,12 +16,19 @@ import { listEstablishments } from '../features/establishments/api/establishment
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
 import { useEscapeKey } from '../hooks/use-escape-key'
+import {
+  BENEFICIARY_KINDS,
+  BENEFICIARY_KIND_LABELS,
+  type BeneficiaryKind,
+} from '../features/beneficiaries/types/beneficiary.types'
 
 interface BenefitFormData {
   name: string
   valueTierCents: string
   establishmentId: string
   defaultValidityDays: string
+  /** Para quais tipos de beneficiário este benefício pode ser emitido. */
+  eligibleKinds: BeneficiaryKind[]
 }
 
 const emptyForm: BenefitFormData = {
@@ -29,6 +36,9 @@ const emptyForm: BenefitFormData = {
   valueTierCents: '',
   establishmentId: '',
   defaultValidityDays: '',
+  // Permissivo por padrão, como o backend: um benefício novo serve aos dois
+  // tipos até alguém decidir o contrário.
+  eligibleKinds: [...BENEFICIARY_KINDS],
 }
 
 export function Benefits() {
@@ -116,6 +126,7 @@ export function Benefits() {
         valueTierCents: cents && !isNaN(cents) ? cents : undefined,
         establishmentId: input.establishmentId === '' ? null : input.establishmentId,
         defaultValidityDays: validity && !isNaN(validity) ? validity : undefined,
+        eligibleKinds: input.eligibleKinds,
       })
     },
     onSuccess: async () => {
@@ -168,9 +179,21 @@ export function Benefits() {
     setEditingBenefit(benefit)
     setForm({
       name: benefit.name,
-      valueTierCents: (benefit.valueTierCents / 100).toFixed(2).replace('.', ','),
+      // Campo vazio, não "0,00": abrir a edição com um zero convida a salvá-lo,
+      // e o POST/PATCH recusa valor não positivo com `VALUE_TIER_NOT_POSITIVE`.
+      valueTierCents:
+        benefit.valueTierCents === null || benefit.valueTierCents === undefined
+          ? ''
+          : (benefit.valueTierCents / 100).toFixed(2).replace('.', ','),
       establishmentId: benefit.establishment?.id ?? benefit.establishmentId ?? '',
       defaultValidityDays: benefit.defaultValidityDays?.toString() ?? '',
+      // Resposta sem o campo = benefício anterior à regra: vale o padrão
+      // permissivo do backend, não uma lista vazia (que não emitiria a
+      // ninguém).
+      eligibleKinds:
+        benefit.eligibleKinds && benefit.eligibleKinds.length > 0
+          ? benefit.eligibleKinds
+          : [...BENEFICIARY_KINDS],
     })
     setShowCreateModal(true)
   }
@@ -206,6 +229,14 @@ export function Benefits() {
       return
     }
 
+    if (form.eligibleKinds.length === 0) {
+      notify.error(
+        'Selecione ao menos um tipo',
+        'Um benefício sem nenhum tipo elegível não pode ser emitido para ninguém.',
+      )
+      return
+    }
+
     if (editingBenefit) {
       updateMutation.mutate({
         id: editingBenefit.id,
@@ -220,11 +251,15 @@ export function Benefits() {
         valueTierCents,
         establishmentId,
         defaultValidityDays,
+        eligibleKinds: form.eligibleKinds,
       })
     }
   }
 
-  const formatCurrency = (cents: number) => {
+  const formatCurrency = (cents: number | null) => {
+    // `null` não é zero. Dividir null por 100 dá 0 em JavaScript, o que
+    // renderizaria "R$ 0,00" — uma afirmação sobre dinheiro que não temos.
+    if (cents === null || cents === undefined) return 'sem valor próprio'
     return (cents / 100).toLocaleString('pt-BR', {
       style: 'currency',
       currency: 'BRL',
@@ -342,7 +377,15 @@ export function Benefits() {
 
                       <td className="px-6 py-5 text-sm font-bold text-text-base">
                         <div className="flex items-center gap-2">
-                          <span>{formatCurrency(benefit.valueTierCents)}</span>
+                          <span
+                            className={
+                              benefit.valueTierCents === null
+                                ? 'font-normal italic text-text-muted'
+                                : undefined
+                            }
+                          >
+                            {formatCurrency(benefit.valueTierCents)}
+                          </span>
                         </div>
                       </td>
 
@@ -461,6 +504,46 @@ export function Benefits() {
                   placeholder="Ex: Jantar para Casal, Vale Refeição 50"
                   className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
                 />
+              </div>
+
+              {/* A regra que o backend passa a aplicar na emissão interna.
+                  Sem esta tela ela existe mas ninguém consegue configurá-la,
+                  e todo benefício fica permanentemente permissivo. */}
+              <div>
+                <label className="mb-2 block text-sm font-bold text-text-base">
+                  Pode ser emitido para
+                </label>
+                <div className="grid grid-cols-2 gap-3">
+                  {BENEFICIARY_KINDS.map((k) => {
+                    const marcado = form.eligibleKinds.includes(k)
+                    return (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() =>
+                          setForm({
+                            ...form,
+                            eligibleKinds: marcado
+                              ? form.eligibleKinds.filter((x) => x !== k)
+                              : [...form.eligibleKinds, k],
+                          })
+                        }
+                        className={`h-12 rounded-xl border font-bold transition-all cursor-pointer ${
+                          marcado
+                            ? 'border-primary bg-primary/10 text-primary'
+                            : 'border-border bg-input text-text-muted hover:border-primary/50'
+                        }`}
+                      >
+                        {marcado ? '✓ ' : ''}
+                        {BENEFICIARY_KIND_LABELS[k]}
+                      </button>
+                    )
+                  })}
+                </div>
+                <p className="mt-2 text-xs text-text-muted">
+                  Emitir para um tipo não marcado é recusado pelo backend. Não vale para vouchers
+                  espelhados do TSE, que entram como fato consumado.
+                </p>
               </div>
 
               <div>

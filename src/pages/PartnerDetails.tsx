@@ -36,12 +36,11 @@ import { notify } from '../components/@core/CustomToast'
 import { useEscapeKey } from '../hooks/use-escape-key'
 
 import {
-  attachStatementDocument,
   getStatementDetail,
   listStatements,
   transitionStatement,
 } from '../features/statements/api/statements-api'
-import { presignUpload, uploadFileToPresignedUrl } from '../features/uploads/api/uploads-api'
+// import { presignUpload, uploadFileToPresignedUrl } from '../features/uploads/api/uploads-api'
 import type {
   StatementAttachment,
   StatementStatus,
@@ -197,64 +196,64 @@ export function PartnerDetails() {
     },
   })
 
-  const [selectedFile, setSelectedFile] = useState<File | null>(null)
-  const [isUploading, setIsUploading] = useState(false)
+  // const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  // const [isUploading, setIsUploading] = useState(false)
 
-  const attachMutation = useMutation({
-    mutationFn: ({ id, key }: { id: string; key: string }) => attachStatementDocument(id, { key }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
-      setStatementToAttach(null)
-      setSelectedFile(null)
-      notify.success('Nota Fiscal enviada e anexada com sucesso!')
-    },
-    onError: (err) => {
-      if (err instanceof ApiError) {
-        notify.error('Erro ao vincular Nota Fiscal', err.message)
-      } else {
-        notify.error('Não foi possível vincular o documento.')
-      }
-    },
-  })
+  // const attachMutation = useMutation({
+  //   mutationFn: ({ id, key }: { id: string; key: string }) => attachStatementDocument(id, { key }),
+  //   onSuccess: async () => {
+  //     await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
+  //     setStatementToAttach(null)
+  //     setSelectedFile(null)
+  //     notify.success('Nota Fiscal enviada e anexada com sucesso!')
+  //   },
+  //   onError: (err) => {
+  //     if (err instanceof ApiError) {
+  //       notify.error('Erro ao vincular Nota Fiscal', err.message)
+  //     } else {
+  //       notify.error('Não foi possível vincular o documento.')
+  //     }
+  //   },
+  // })
 
-  const handleUploadAndAttach = async () => {
-    if (!statementToAttach || !selectedFile) return
-
-    setIsUploading(true)
-    try {
-      // 1. Solicita a URL pré-assinada e a chave do bucket ao backend
-      const presign = await presignUpload({
-        kind: 'STATEMENT_ATTACHMENT',
-        contentType: selectedFile.type || 'application/pdf',
-        sizeBytes: selectedFile.size,
-      })
-
-      // 2. Faz o upload direto via PUT HTTP para a URL pré-assinada
-      await uploadFileToPresignedUrl(presign.url, selectedFile)
-
-      // 3. Registra a chave gerada na fatura do parceiro
-      await attachMutation.mutateAsync({
-        id: statementToAttach.id,
-        key: presign.key,
-      })
-
-      // 4. Submete a fatura automaticamente para a GAV (transição de PENDING_ATTACHMENT/REJECTED para SUBMITTED)
-      await transitionMutation.mutateAsync({
-        id: statementToAttach.id,
-        action: 'SUBMIT',
-      })
-    } catch (err) {
-      if (err instanceof ApiError) {
-        notify.error('Erro no upload ou envio', err.message)
-      } else if (err instanceof Error) {
-        notify.error('Erro no upload ou envio', err.message)
-      } else {
-        notify.error('Erro ao enviar arquivo da Nota Fiscal')
-      }
-    } finally {
-      setIsUploading(false)
-    }
-  }
+  // const handleUploadAndAttach = async () => {
+  //   if (!statementToAttach || !selectedFile) return
+  //
+  //   setIsUploading(true)
+  //   try {
+  //     // 1. Solicita a URL pré-assinada e a chave do bucket ao backend
+  //     const presign = await presignUpload({
+  //       kind: 'STATEMENT_ATTACHMENT',
+  //       contentType: selectedFile.type || 'application/pdf',
+  //       sizeBytes: selectedFile.size,
+  //     })
+  //
+  //     // 2. Faz o upload direto via PUT HTTP para a URL pré-assinada
+  //     await uploadFileToPresignedUrl(presign.url, selectedFile)
+  //
+  //     // 3. Registra a chave gerada na fatura do parceiro
+  //     await attachMutation.mutateAsync({
+  //       id: statementToAttach.id,
+  //       key: presign.key,
+  //     })
+  //
+  //     // 4. Submete a fatura automaticamente para a GAV (transição de PENDING_ATTACHMENT/REJECTED para SUBMITTED)
+  //     await transitionMutation.mutateAsync({
+  //       id: statementToAttach.id,
+  //       action: 'SUBMIT',
+  //     })
+  //   } catch (err) {
+  //     if (err instanceof ApiError) {
+  //       notify.error('Erro no upload ou envio', err.message)
+  //     } else if (err instanceof Error) {
+  //       notify.error('Erro no upload ou envio', err.message)
+  //     } else {
+  //       notify.error('Erro ao enviar arquivo da Nota Fiscal')
+  //     }
+  //   } finally {
+  //     setIsUploading(false)
+  //   }
+  // }
 
   const monthlyStatements = useMemo<MonthlyStatement[]>(() => {
     if (!statementsQuery.data) return []

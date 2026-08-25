@@ -10,6 +10,12 @@ vi.mock('../../../lib/api/api-client', () => ({
 describe('vouchersApi', () => {
   beforeEach(() => vi.mocked(apiRequest).mockReset())
 
+  it('leva o filtro de tipo de beneficiário para a query da listagem', () => {
+    void listVouchers({ beneficiaryKind: 'COMPANY' })
+
+    expect(apiRequest).toHaveBeenCalledWith('/vouchers?beneficiaryKind=COMPANY')
+  })
+
   it('mapeia as rotas de consulta de vouchers', () => {
     void listVouchers()
     void listVouchers({ status: 'AVAILABLE', period: '2026-03', sort: '-issuedAt' })

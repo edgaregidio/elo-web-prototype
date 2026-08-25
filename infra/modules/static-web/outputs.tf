@@ -15,3 +15,14 @@ output "hostname" {
 output "url" {
   value = "https://${local.hostname}"
 }
+
+output "distribution_domain_name" {
+  description = <<-EOT
+    O nome que o CloudFront atribuiu à distribuição (`dxxxx.cloudfront.net`).
+
+    Só serve para um caso, e é o que justifica publicá-lo: quando o hostname é
+    externo, é este o valor que o operador aponta no provedor do domínio-pai.
+    Na zona própria ninguém precisa dele — o registro alias já foi escrito.
+  EOT
+  value       = aws_cloudfront_distribution.this.domain_name
+}

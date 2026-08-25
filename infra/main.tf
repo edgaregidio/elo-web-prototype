@@ -32,6 +32,19 @@ variable "account_id" {
   type        = string
 }
 
+variable "external_hostname" {
+  description = <<-EOT
+    Hostname fora do namespace do environment. Nulo em staging — lá o front
+    responde em elo.stg.pagana.com.br e a zona é nossa.
+
+    Em prod é `elo.pagana.com.br`: o produto responde na raiz de um subdomínio
+    do apex, que fica no SiteGround. Vem por tfvars e não por `if environment`
+    porque environment é parâmetro, nunca ramificação.
+  EOT
+  type        = string
+  default     = null
+}
+
 provider "aws" {
   region = "us-east-1"
 
@@ -60,15 +73,20 @@ resource "terraform_data" "account_guard" {
 }
 
 module "web" {
-  # Vendorizado de pagana-plat-infra2 @ cap-static-web-v1.0.0.
+  # Vendorizado de pagana-plat-infra2 @ cap-static-web-v1.2.0.
   source = "./modules/static-web"
 
   application = "elo"
   environment = var.environment
 
-  # Só o rótulo: o namespace vem do contrato, então esta mesma composição
-  # publica elo.stg.pagana.com.br em staging e elo.pagana.com.br em prod.
-  subdomain = "elo"
+  # O rótulo na zona do environment: elo.stg.pagana.com.br em staging.
+  #
+  # Em prod ele NÃO chega a ser usado — o external_hostname abaixo o substitui,
+  # porque CloudFront aceita um único certificado e ele precisa cobrir todos os
+  # aliases: `elo.pagana.com.br` e `elo.prod.pagana.com.br` juntos não teriam
+  # certificado possível.
+  subdomain         = "elo"
+  external_hostname = var.external_hostname
 
   # SPA com react-router: qualquer rota tem que devolver o index para o
   # roteador resolver no navegador.
@@ -87,4 +105,9 @@ output "bucket" {
 output "distribution_id" {
   description = "Necessario para invalidar o cache no fim do deploy."
   value       = module.web.distribution_id
+}
+
+output "distribution_domain_name" {
+  description = "Para onde o CNAME do provedor do dominio-pai deve apontar, quando o hostname e externo."
+  value       = module.web.distribution_domain_name
 }

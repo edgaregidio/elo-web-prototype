@@ -7,12 +7,13 @@ name: deploy
 
 on:
   push:
-    branches: [develop]
+    branches: [develop, main]
   workflow_dispatch:
-
-concurrency:
-  group: deploy-staging
-  cancel-in-progress: false
+    inputs:
+      promote_to_prod:
+        description: 'Promover este artefato para prod'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,8 +25,18 @@ env:
   ENVIRONMENT: staging
 
 jobs:
-  deploy:
+  deploy-staging:
+    # Staging sai de `develop`, e SO de `develop`.
+    #
+    # Incluir workflow_dispatch aqui faria o disparo de promocao (que sai de
+    # `main`) deployar staging com o codigo de main e o VITE_API_URL de
+    # staging — um bundle que nunca foi validado, no environment que existe
+    # para validar.
+    if: github.ref == 'refs/heads/develop'
     runs-on: codebuild-gha-default-${{ github.run_id }}-${{ github.run_attempt }}
+    concurrency:
+      group: deploy-elo-staging
+      cancel-in-progress: false
 
     # O nome do environment E a identidade: o control plane deriva o `sub` do
     # OIDC de `environment:<app>-<env>`, e é esse claim, ASSINADO pelo GitHub,
@@ -99,3 +110,98 @@ jobs:
       - name: onde ficou
         working-directory: infra
         run: echo "### $(terraform output -raw url)" >> "$GITHUB_STEP_SUMMARY"
+
+  # Prod sai de `main`; staging sai de `develop`.
+  #
+  # Este front NAO e build-once entre environments, e isso e divida declarada:
+  # VITE_API_URL entra no BUNDLE, entao ha um build por environment. A correcao
+  # e rota relativa /api com behavior no CloudFront apontando para o ALB, e nao
+  # entra neste rollout. Como a autenticacao e bearer em header e nao cookie,
+  # cross-origin entre elo.pagana.com.br e elo-api.prod.pagana.com.br funciona
+  # com o CORS que a API ja configura.
+  deploy-prod:
+    # SO por disparo explicito — ver o comentario em on.workflow_dispatch.
+    if: github.event_name == 'workflow_dispatch' && inputs.promote_to_prod
+    runs-on: codebuild-gha-default-${{ github.run_id }}-${{ github.run_attempt }}
+
+    # O nome do environment E a identidade: o control plane deriva o `sub` do
+    # OIDC de `environment:<app>-<env>`, e e esse claim, ASSINADO pelo GitHub,
+    # que o deploy role aceita.
+    environment: elo-prod
+    concurrency:
+      group: deploy-elo-prod
+      cancel-in-progress: false
+    env:
+      ENVIRONMENT: prod
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::666601793522:role/elo-prod-deploy-role
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: build
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_API_TIMEOUT_MS: '15000'
+        run: npm run build
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      # ATENCAO: este apply FALHA enquanto o certificado de elo.pagana.com.br
+      # estiver em PENDING_VALIDATION — CloudFront recusa certificado nao
+      # emitido. E a falha certa: significa que o CNAME de validacao ainda nao
+      # existe no provedor do dominio-pai. O valor a colar la esta em
+      #   /platform/prod/certificates/external/elo.pagana.com.br/arn  (o cert)
+      #   /infrastructure/prod/foundation/.../validation              (o CNAME)
+      - name: terraform apply
+        working-directory: infra
+        run: |
+          terraform init -backend-config=env/${ENVIRONMENT}.backend.hcl
+          terraform apply -auto-approve -input=false \
+            -var-file=env/${ENVIRONMENT}.tfvars
+
+      - name: materializa o bundle
+        working-directory: infra
+        run: |
+          BUCKET=$(terraform output -raw bucket)
+          DIST=$(terraform output -raw distribution_id)
+
+          # Os assets com hash no nome sao imutaveis: cache longo e sem
+          # revalidacao. `--delete` remove o que saiu do bundle.
+          aws s3 sync ../dist "s3://$BUCKET" \
+            --delete \
+            --exclude "index.html" \
+            --cache-control "public,max-age=31536000,immutable"
+
+          # O index.html e a unica entrada mutavel. Cache longo AQUI faria o
+          # deploy ficar invisivel ate o TTL expirar — o bug classico de SPA
+          # em CDN.
+          aws s3 cp ../dist/index.html "s3://$BUCKET/index.html" \
+            --cache-control "no-cache,must-revalidate"
+
+          aws cloudfront create-invalidation \
+            --distribution-id "$DIST" \
+            --paths "/index.html" "/" \
+            --query 'Invalidation.Id' --output text
+
+      - name: onde ficou, e para onde apontar o DNS
+        working-directory: infra
+        run: |
+          {
+            echo "### $(terraform output -raw url)"
+            echo ""
+            echo "CNAME no SiteGround: \`elo\` -> \`$(terraform output -raw distribution_domain_name)\`"
+          } >> "$GITHUB_STEP_SUMMARY"

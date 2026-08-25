@@ -21,10 +21,43 @@ data "aws_ssm_parameter" "certificate_arn" {
   name = "/platform/${var.environment}/certificates/public-arn"
 }
 
+# O baseline do CDN. Lido SEMPRE, e nao so quando var.web_acl_arn e nulo: um
+# data source condicional obrigaria a aplicacao a saber que a Platform publica
+# isto, que e exatamente o conhecimento que a capability existe para guardar.
+#
+# Se o parametro nao existir, o apply FALHA — e e o que se quer. Distribuicao
+# publica sem WAF foi o estado que vigorou por engano ate 2026-08-20; que ele
+# volte a acontecer deve custar uma mudanca deliberada, nao um silencio.
+data "aws_ssm_parameter" "cdn_web_acl_arn" {
+  name = "/platform/${var.environment}/waf/cdn-acl-arn"
+}
+
+# O certificado do hostname externo, quando houver. `count` e nao `for_each`:
+# e no maximo um, e o data source so pode ser resolvido se o parametro existir.
+data "aws_ssm_parameter" "external_certificate_arn" {
+  count = var.external_hostname == null ? 0 : 1
+
+  name = "/platform/${var.environment}/certificates/external/${var.external_hostname}/arn"
+}
+
 locals {
   name      = "${var.application}-${var.environment}"
   zone_name = trimsuffix(nonsensitive(data.aws_ssm_parameter.public_zone_name.value), ".")
-  hostname  = "${var.subdomain}.${local.zone_name}"
+
+  # O hostname do environment continua existindo como conceito, mas so vira o
+  # hostname efetivo quando nao ha externo.
+  zone_hostname = "${var.subdomain}.${local.zone_name}"
+  hostname      = coalesce(var.external_hostname, local.zone_hostname)
+
+  in_own_zone = var.external_hostname == null
+
+  # UM certificado, porque CloudFront so aceita um — e ele tem de cobrir todos
+  # os aliases. E por isso que o hostname externo SUBSTITUI o do environment
+  # em vez de somar-se a ele.
+  certificate_arn = local.in_own_zone ? nonsensitive(data.aws_ssm_parameter.certificate_arn.value) : nonsensitive(data.aws_ssm_parameter.external_certificate_arn[0].value)
+
+  # O ACL dedicado, se a aplicacao declarou um; senao o baseline do CDN.
+  web_acl_arn = coalesce(var.web_acl_arn, nonsensitive(data.aws_ssm_parameter.cdn_web_acl_arn.value))
 
   bucket = "${local.name}-web"
 }
@@ -198,7 +231,7 @@ resource "aws_cloudfront_distribution" "this" {
   }
 
   viewer_certificate {
-    acm_certificate_arn = nonsensitive(data.aws_ssm_parameter.certificate_arn.value)
+    acm_certificate_arn = local.certificate_arn
     ssl_support_method  = "sni-only"
 
     # A mesma regra da borda: uma aplicação não rebaixa a criptografia.
@@ -209,14 +242,19 @@ resource "aws_cloudfront_distribution" "this" {
   # WAF de CloudFront exige ACL de escopo CLOUDFRONT criado em us-east-1 — o
   # baseline regional do ALB não serve aqui, e por isso é parâmetro em vez de
   # herança automática.
-  web_acl_id = var.web_acl_arn
+  web_acl_id = local.web_acl_arn
 
   tags = { Name = local.name }
 }
 
 resource "aws_route53_record" "this" {
+  # So quando a zona e nossa. Para hostname externo, o registro vive no
+  # provedor do dominio-pai e e criado a mao — escrever aqui produziria um
+  # registro numa zona que ninguem consulta para esse nome.
+  count = local.in_own_zone ? 1 : 0
+
   zone_id = nonsensitive(data.aws_ssm_parameter.public_zone_id.value)
-  name    = local.hostname
+  name    = local.zone_hostname
   type    = "A"
 
   alias {

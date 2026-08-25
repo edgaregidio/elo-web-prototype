@@ -626,7 +626,7 @@ export function PartnerDetails() {
 
                     <div className="flex items-center gap-2 mt-4 relative">
                       {/* Ação Principal Direta por Status */}
-                      {(statement.status === 'PENDING_ATTACHMENT' ||
+                      {/* {(statement.status === 'PENDING_ATTACHMENT' ||
                         statement.status === 'REJECTED' ||
                         !statement.status) && (
                         <button
@@ -639,7 +639,7 @@ export function PartnerDetails() {
                           <FileUp size={15} />{' '}
                           {statement.status === 'REJECTED' ? 'Reenviar NF' : 'Anexar NF'}
                         </button>
-                      )}
+                      )} */}
 
                       {statement.status === 'SUBMITTED' && (
                         <button
@@ -773,7 +773,7 @@ export function PartnerDetails() {
                           >
                             <FileText size={15} className="text-primary" /> Ver Detalhes
                           </button>
-                          {(statement.status === 'PENDING_ATTACHMENT' ||
+                          {/* {(statement.status === 'PENDING_ATTACHMENT' ||
                             statement.status === 'REJECTED') && (
                             <button
                               type="button"
@@ -786,7 +786,7 @@ export function PartnerDetails() {
                               <FileUp size={15} />{' '}
                               {statement.status === 'REJECTED' ? 'Reenviar NF' : 'Anexar NF'}
                             </button>
-                          )}
+                          )} */}
                         </div>
                       )}
                     </div>
@@ -872,7 +872,7 @@ export function PartnerDetails() {
                         <td className="px-3 lg:px-6 py-5 text-right relative">
                           <div className="inline-flex items-center justify-end gap-2">
                             {/* Ação Direta Principal de Acordo com o Status */}
-                            {(statement.status === 'PENDING_ATTACHMENT' ||
+                            {/* {(statement.status === 'PENDING_ATTACHMENT' ||
                               statement.status === 'REJECTED' ||
                               !statement.status) && (
                               <button
@@ -890,7 +890,7 @@ export function PartnerDetails() {
                                 <FileUp size={14} />{' '}
                                 {statement.status === 'REJECTED' ? 'Reenviar NF' : 'Anexar NF'}
                               </button>
-                            )}
+                            )} */}
 
                             {statement.status === 'SUBMITTED' && (
                               <button
@@ -1029,7 +1029,7 @@ export function PartnerDetails() {
                                 >
                                   <FileText size={15} className="text-primary" /> Ver Detalhes
                                 </button>
-                                {(statement.status === 'PENDING_ATTACHMENT' ||
+                                {/* {(statement.status === 'PENDING_ATTACHMENT' ||
                                   statement.status === 'REJECTED') && (
                                   <button
                                     type="button"
@@ -1042,7 +1042,7 @@ export function PartnerDetails() {
                                     <FileUp size={15} />{' '}
                                     {statement.status === 'REJECTED' ? 'Reenviar NF' : 'Anexar NF'}
                                   </button>
-                                )}
+                                )} */}
                               </div>
                             )}
                           </div>
@@ -1305,7 +1305,7 @@ export function PartnerDetails() {
       )}
 
       {/* Modal de Anexo de Nota Fiscal (Parceiro / Operador) */}
-      {statementToAttach && (
+      {/* {statementToAttach && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
           <div className="w-full max-w-md bg-card border border-border rounded-[32px] p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-start justify-between gap-4">
@@ -1401,7 +1401,7 @@ export function PartnerDetails() {
             </div>
           </div>
         </div>
-      )}
+      )} */}
 
       {/* Popover / Modal de Gestão da Fatura e Ciclo de Vida */}
       {activeStatementDetail && (
@@ -1574,6 +1574,8 @@ export function PartnerDetails() {
                       <Eye size={14} /> Abrir NF
                     </button>
                   ) : (
+                    null
+                    /*
                     <button
                       type="button"
                       onClick={() => {
@@ -1584,6 +1586,7 @@ export function PartnerDetails() {
                     >
                       <FileUp size={14} /> Anexar NF
                     </button>
+                    */
                   )}
                 </div>
               </div>

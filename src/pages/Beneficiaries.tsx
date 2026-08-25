@@ -17,12 +17,14 @@ import type {
   Beneficiary,
   CreateBeneficiaryInput,
   UpdateBeneficiaryInput,
+  CoupleProfile,
+} from '../features/beneficiaries/types/beneficiary.types'
+import {
   BENEFICIARY_KINDS,
   BENEFICIARY_KIND_LABELS,
   COMPANY_CLASSIFICATIONS,
   COMPANY_CLASSIFICATION_LABELS,
   companyProfileOf,
-  type CoupleProfile,
 } from '../features/beneficiaries/types/beneficiary.types'
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'

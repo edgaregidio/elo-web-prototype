@@ -59,7 +59,7 @@ describe('beneficiariesApi', () => {
   })
 
   it('mapeia criação, atualização e remoção de beneficiários', () => {
-    const createInput = { name: 'Maria Silva', email: 'maria@example.com', phone: '+5562999990001' }
+    const createInput = { kind: 'COUPLE' as const, name: 'Maria Silva', email: 'maria@example.com', phone: '+5562999990001' }
     const updateInput = { name: 'Maria Silva Santos' }
 
     void createBeneficiary(createInput)

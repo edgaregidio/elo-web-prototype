@@ -1,21 +1,29 @@
 import { useMemo, useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { Calendar, Check, Copy, FileText, Mail, Search, Ticket, X } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Calendar, Check, Copy, FileText, Mail, Plus, Search, Ticket, X } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { PaginationControl } from '../components/common/PaginationControl'
 import { usePermission } from '../features/auth/hooks/use-permission'
+import { listBeneficiaries } from '../features/beneficiaries/api/beneficiaries-api'
+import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.types'
+import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
+import { listBenefits } from '../features/benefits/api/benefits-api'
+import { isIssuable } from '../features/benefits/is-issuable'
 import {
   downloadVoucherPdf,
+  issueVoucher,
   listVouchers,
   sendVoucherEmail,
 } from '../features/vouchers/api/vouchers-api'
 import type { Voucher, VoucherStatus } from '../features/vouchers/types/voucher.types'
+import { ApiError } from '../lib/api/api-error'
 import { queryKeys } from '../lib/query/query-keys'
 import { useEscapeKey } from '../hooks/use-escape-key'
 
 type FilterStatus = 'ALL' | 'AVAILABLE' | 'CONSUMED' | 'EXPIRED' | 'BLOCKED'
 
 export function Vouchers() {
+  const queryClient = useQueryClient()
   const { isPagana, hasPermission } = usePermission()
   const canIssueVouchers = hasPermission('canIssueVouchers')
   const [searchTerm, setSearchTerm] = useState('')
@@ -29,7 +37,17 @@ export function Vouchers() {
   const [emailModalVoucher, setEmailModalVoucher] = useState<Voucher | null>(null)
   const [overrideEmail, setOverrideEmail] = useState('')
 
+  // Estado do Modal de Novo Voucher (Pagana)
+  const [showIssueModal, setShowIssueModal] = useState(false)
+  const [issueBeneficiarySearch, setIssueBeneficiarySearch] = useState('')
+  const [issueBeneficiary, setIssueBeneficiary] = useState<Beneficiary | null>(null)
+  const [issueBenefitId, setIssueBenefitId] = useState('')
+
   useEscapeKey(() => setEmailModalVoucher(null), !!emailModalVoucher)
+  useEscapeKey(() => {
+    setShowIssueModal(false)
+    setIssueBeneficiary(null)
+  }, showIssueModal)
 
   const queryParams = useMemo(() => {
     return {
@@ -63,6 +81,69 @@ export function Vouchers() {
       notify.error('Erro no envio', msg)
     },
   })
+
+  const issueBeneficiariesQuery = useQuery({
+    queryKey: queryKeys.beneficiaries.list({ search: issueBeneficiarySearch.trim() || undefined }),
+    queryFn: () =>
+      listBeneficiaries({ search: issueBeneficiarySearch.trim() || undefined, limit: 8 }),
+    enabled: showIssueModal && !issueBeneficiary,
+  })
+
+  const issueBenefitsQuery = useQuery({
+    queryKey: queryKeys.benefits.list(),
+    queryFn: () => listBenefits(),
+    enabled: showIssueModal,
+  })
+
+  const issueVoucherMutation = useMutation({
+    mutationFn: issueVoucher,
+    onSuccess: async (voucher) => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
+      notify.success(
+        'Voucher emitido com sucesso!',
+        `Voucher #${voucher.code || voucher.id.slice(0, 8)} gerado para ${issueBeneficiary?.name}.`,
+      )
+      setShowIssueModal(false)
+      setIssueBeneficiary(null)
+      setIssueBenefitId('')
+      setIssueBeneficiarySearch('')
+    },
+    onError: (err) => {
+      if (err instanceof ApiError) {
+        // Mesma tradução usada em Beneficiaries.tsx: sem ela o operador recebe
+        // um 422 opaco em vez de saber que o benefício não aceita este TIPO.
+        if (err.code === 'BENEFIT_NOT_ELIGIBLE_FOR_KIND') {
+          const alvo = issueBeneficiary ? BENEFICIARY_KIND_LABELS[issueBeneficiary.kind] : 'este tipo'
+          notify.error(
+            'Benefício não elegível',
+            `Este benefício não pode ser emitido para beneficiário ${alvo}. ` +
+              'Ajuste os tipos elegíveis do benefício ou escolha outro.',
+          )
+          return
+        }
+        notify.error(
+          'Erro ao emitir voucher',
+          err.message || `Erro ${err.status}: Não foi possível emitir o voucher.`,
+        )
+      } else {
+        notify.error(
+          'Erro ao emitir voucher',
+          'Verifique as permissões ou se o benefício está ativo.',
+        )
+      }
+    },
+  })
+
+  const handleOpenIssueModal = () => {
+    if (!isPagana) {
+      notify.error('Acesso restrito', 'Apenas usuários Pagana podem emitir vouchers diretamente.')
+      return
+    }
+    setIssueBeneficiary(null)
+    setIssueBenefitId('')
+    setIssueBeneficiarySearch('')
+    setShowIssueModal(true)
+  }
 
   const vouchersList = useMemo(() => {
     return vouchersQuery.data?.items ?? []
@@ -150,6 +231,16 @@ export function Vouchers() {
             Acompanhe e consulte a listagem de vouchers emitidos na GAV Resorts.
           </p>
         </div>
+
+        {isPagana && (
+          <button
+            type="button"
+            onClick={handleOpenIssueModal}
+            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
+          >
+            <Plus size={18} /> Novo Voucher
+          </button>
+        )}
       </div>
 
       {/* Barra de Pesquisa e Filtros */}
@@ -522,6 +613,173 @@ export function Vouchers() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Modal de Novo Voucher (Pagana) */}
+      {showIssueModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            onClick={() => {
+              setShowIssueModal(false)
+              setIssueBeneficiary(null)
+            }}
+          />
+          <div className="relative w-full max-w-lg rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between mb-6">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-primary/10 text-primary rounded-xl flex items-center justify-center">
+                  <Ticket size={22} />
+                </div>
+                <h2 className="text-xl font-black tracking-tighter text-text-base">
+                  Novo Voucher
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowIssueModal(false)
+                  setIssueBeneficiary(null)
+                }}
+                className="text-text-muted hover:text-text-base p-1 cursor-pointer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="space-y-5">
+              <div>
+                <label className="mb-2 block text-sm font-bold text-text-base">
+                  Beneficiário
+                </label>
+                {issueBeneficiary ? (
+                  <div className="flex items-center justify-between rounded-xl border border-border bg-input px-4 py-3">
+                    <div>
+                      <p className="text-sm font-bold text-text-base">{issueBeneficiary.name}</p>
+                      <p className="text-xs font-semibold text-text-muted">
+                        {BENEFICIARY_KIND_LABELS[issueBeneficiary.kind]}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIssueBeneficiary(null)}
+                      className="text-xs font-bold text-primary hover:underline cursor-pointer"
+                    >
+                      Trocar
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <input
+                      type="text"
+                      value={issueBeneficiarySearch}
+                      onChange={(e) => setIssueBeneficiarySearch(e.target.value)}
+                      placeholder="Buscar beneficiário por nome, e-mail ou telefone..."
+                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-sm text-text-base outline-none focus:border-primary transition-all"
+                    />
+                    <div className="max-h-48 overflow-y-auto rounded-xl border border-border/60 divide-y divide-border/60">
+                      {issueBeneficiariesQuery.isLoading && (
+                        <p className="p-3 text-xs font-semibold text-text-muted">Buscando...</p>
+                      )}
+                      {issueBeneficiariesQuery.isSuccess &&
+                        issueBeneficiariesQuery.data.items.length === 0 && (
+                          <p className="p-3 text-xs font-semibold text-text-muted">
+                            Nenhum beneficiário encontrado.
+                          </p>
+                        )}
+                      {(issueBeneficiariesQuery.data?.items ?? []).map((beneficiary) => (
+                        <button
+                          key={beneficiary.id}
+                          type="button"
+                          onClick={() => setIssueBeneficiary(beneficiary)}
+                          className="flex w-full items-center justify-between px-4 py-2.5 text-left hover:bg-primary/5 transition-colors cursor-pointer"
+                        >
+                          <span className="text-sm font-bold text-text-base">
+                            {beneficiary.name}
+                          </span>
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-text-muted">
+                            {BENEFICIARY_KIND_LABELS[beneficiary.kind]}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-bold text-text-base">
+                  Selecione o Benefício
+                </label>
+                {issueBenefitsQuery.isLoading ? (
+                  <p className="text-xs font-semibold text-text-muted">Carregando benefícios...</p>
+                ) : (
+                  <select
+                    value={issueBenefitId}
+                    onChange={(e) => setIssueBenefitId(e.target.value)}
+                    disabled={!issueBeneficiary}
+                    className="h-12 w-full rounded-xl border border-border bg-input px-4 text-sm text-text-base outline-none focus:border-primary transition-all disabled:opacity-50"
+                  >
+                    <option value="">Selecione um benefício...</option>
+                    {(issueBenefitsQuery.data?.items ?? [])
+                      .filter(isIssuable)
+                      .map((benefit) => {
+                        const priceStr = ((benefit.valueTierCents ?? 0) / 100).toLocaleString(
+                          'pt-BR',
+                          {
+                            style: 'currency',
+                            currency: 'BRL',
+                          },
+                        )
+                        const label =
+                          benefit.displayLabel ||
+                          (benefit.establishment?.name
+                            ? `${benefit.name} [${benefit.establishment.name}]`
+                            : `${benefit.name} - ${priceStr}`)
+
+                        return (
+                          <option key={benefit.id} value={benefit.id}>
+                            {label}
+                          </option>
+                        )
+                      })}
+                  </select>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowIssueModal(false)
+                    setIssueBeneficiary(null)
+                  }}
+                  className="px-6 py-3 rounded-2xl border border-border font-bold text-text-muted hover:bg-border/50 transition-colors cursor-pointer text-sm"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    !issueBeneficiary || !issueBenefitId || issueVoucherMutation.isPending
+                  }
+                  onClick={() => {
+                    if (issueBeneficiary && issueBenefitId) {
+                      issueVoucherMutation.mutate({
+                        beneficiaryId: issueBeneficiary.id,
+                        benefitId: issueBenefitId,
+                        origin: 'MANUAL_EXCEPTION',
+                      })
+                    }
+                  }}
+                  className="px-6 py-3 rounded-2xl bg-primary hover:bg-primary-hover text-white font-bold transition-all shadow-lg shadow-primary/20 active:scale-95 cursor-pointer disabled:opacity-50 text-sm"
+                >
+                  {issueVoucherMutation.isPending ? 'Emitindo...' : 'Emitir Voucher'}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

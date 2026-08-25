@@ -22,6 +22,14 @@ import { useEscapeKey } from '../hooks/use-escape-key'
 
 type FilterStatus = 'ALL' | 'AVAILABLE' | 'CONSUMED' | 'EXPIRED' | 'BLOCKED'
 
+/**
+ * Sem busca, o picker do modal "Novo Voucher" lista os N primeiros por nome.
+ * 8 escondia o único beneficiário PJ de uma base com poucos casais cadastrados
+ * antes dele alfabeticamente — parecia uma lista estática que nunca mudava.
+ * Não resolve sozinho (uma base grande ainda corta), por isso o hint abaixo.
+ */
+const ISSUE_BENEFICIARY_PICKER_LIMIT = 20
+
 export function Vouchers() {
   const queryClient = useQueryClient()
   const { isPagana, hasPermission } = usePermission()
@@ -83,9 +91,15 @@ export function Vouchers() {
   })
 
   const issueBeneficiariesQuery = useQuery({
-    queryKey: queryKeys.beneficiaries.list({ search: issueBeneficiarySearch.trim() || undefined }),
+    queryKey: queryKeys.beneficiaries.list({
+      search: issueBeneficiarySearch.trim() || undefined,
+      limit: ISSUE_BENEFICIARY_PICKER_LIMIT,
+    }),
     queryFn: () =>
-      listBeneficiaries({ search: issueBeneficiarySearch.trim() || undefined, limit: 8 }),
+      listBeneficiaries({
+        search: issueBeneficiarySearch.trim() || undefined,
+        limit: ISSUE_BENEFICIARY_PICKER_LIMIT,
+      }),
     enabled: showIssueModal && !issueBeneficiary,
   })
 
@@ -704,6 +718,14 @@ export function Vouchers() {
                         </button>
                       ))}
                     </div>
+                    {issueBeneficiariesQuery.isSuccess &&
+                      issueBeneficiariesQuery.data.total >
+                        issueBeneficiariesQuery.data.items.length && (
+                        <p className="text-[11px] font-semibold text-text-muted">
+                          Mostrando {issueBeneficiariesQuery.data.items.length} de{' '}
+                          {issueBeneficiariesQuery.data.total}. Digite para refinar a busca.
+                        </p>
+                      )}
                   </div>
                 )}
               </div>

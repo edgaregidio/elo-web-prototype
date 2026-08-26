@@ -7,7 +7,10 @@ import { describe, expect, it, vi } from 'vitest'
 import { useListState } from '../../hooks/use-list-state'
 import { DataTable, type ColumnDef } from './DataTable'
 
-interface Row { id: string; name: string }
+interface Row {
+  id: string
+  name: string
+}
 const COLUMNS: ColumnDef<Row, unknown>[] = [
   {
     id: 'name',
@@ -17,7 +20,12 @@ const COLUMNS: ColumnDef<Row, unknown>[] = [
   },
 ]
 
-function Harness(props: { data: Row[]; isPending?: boolean; isError?: boolean; onRetry?: () => void }) {
+function Harness(props: {
+  data: Row[]
+  isPending?: boolean
+  isError?: boolean
+  onRetry?: () => void
+}) {
   const list = useListState({ filters: [], defaultSort: 'name' })
   return (
     <DataTable

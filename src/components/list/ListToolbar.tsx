@@ -40,9 +40,7 @@ export function ListToolbar({
   }
 
   const chipLabel = (field: AdvancedField, value: string) =>
-    field.type === 'select'
-      ? (field.options.find((o) => o.value === value)?.label ?? value)
-      : value
+    field.type === 'select' ? (field.options.find((o) => o.value === value)?.label ?? value) : value
 
   const activeChips = advancedFields.filter((f) => list.filters[f.name])
 
@@ -112,7 +110,9 @@ export function ListToolbar({
                 >
                   <option value="">Todos</option>
                   {field.options.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
                   ))}
                 </select>
               ) : (

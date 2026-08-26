@@ -25,11 +25,13 @@
 ### Task 1: Dependency + shared formatters
 
 **Files:**
+
 - Modify: `package.json` (via `npm install @tanstack/react-table`)
 - Create: `src/lib/format.ts`
 - Test: `src/lib/format.test.ts`
 
 **Interfaces:**
+
 - Produces: `formatDate(iso?: string | null): string` ("25/08/2026" or "—"), `formatDateTime(iso?: string | null): string` ("25/08/2026 - 14:30" or "—"), `formatCentsBRL(cents?: number | null): string` ("R$ 150,00" or "—").
 
 - [ ] **Step 1:** `npm install @tanstack/react-table`
@@ -75,7 +77,11 @@ export function formatDate(iso?: string | null): string {
 export function formatDateTime(iso?: string | null): string {
   if (!iso) return '—'
   const date = new Date(iso)
-  const dateStr = date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  const dateStr = date.toLocaleDateString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  })
   const timeStr = date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
   return `${dateStr} - ${timeStr}`
 }
@@ -98,10 +104,12 @@ git commit -m "feat: shared pt-BR formatters and @tanstack/react-table dependenc
 ### Task 2: `useDebouncedValue`
 
 **Files:**
+
 - Create: `src/hooks/use-debounced-value.ts`
 - Test: `src/hooks/use-debounced-value.test.ts`
 
 **Interfaces:**
+
 - Produces: `useDebouncedValue<T>(value: T, delayMs?: number): T` (default 350ms).
 
 - [ ] **Step 1: Failing test:**
@@ -164,10 +172,12 @@ export function useDebouncedValue<T>(value: T, delayMs = 350): T {
 ### Task 3: `useListState` — URL-synced list state
 
 **Files:**
+
 - Create: `src/hooks/use-list-state.ts`
 - Test: `src/hooks/use-list-state.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `useSearchParams` (react-router-dom), `useDebouncedValue` (Task 2).
 - Produces:
 
@@ -184,14 +194,14 @@ export interface UseListStateConfig {
 }
 
 export interface ListState {
-  searchInput: string                    // immediate, for the input box
+  searchInput: string // immediate, for the input box
   setSearch(value: string): void
-  filters: Record<string, string>        // resolved (defaults applied)
-  setFilter(name: string, value: string | null): void  // null/'' removes
+  filters: Record<string, string> // resolved (defaults applied)
+  setFilter(name: string, value: string | null): void // null/'' removes
   clearAdvancedFilters(): void
-  activeFilterCount: number              // non-default, non-quick filters set
+  activeFilterCount: number // non-default, non-quick filters set
   sort: string | undefined
-  toggleSort(key: string): void          // none → key → -key → key
+  toggleSort(key: string): void // none → key → -key → key
   page: number
   setPage(page: number): void
   limit: number
@@ -376,7 +386,10 @@ export function useListState(config: UseListStateConfig): ListState {
   }, [update, filterNames, quickFilters])
 
   const activeFilterCount = filterNames.filter(
-    (name) => !quickFilters.includes(name) && searchParams.get(name) && searchParams.get(name) !== defaults[name],
+    (name) =>
+      !quickFilters.includes(name) &&
+      searchParams.get(name) &&
+      searchParams.get(name) !== defaults[name],
   ).length
 
   const sort = searchParams.get('sort') ?? config.defaultSort
@@ -438,11 +451,13 @@ export function useListState(config: UseListStateConfig): ListState {
 ### Task 4: `StatusBadge` + `DataTable`
 
 **Files:**
+
 - Create: `src/components/list/StatusBadge.tsx`
 - Create: `src/components/list/DataTable.tsx`
 - Test: `src/components/list/DataTable.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `@tanstack/react-table` (`ColumnDef`, `flexRender`, `getCoreRowModel`, `useReactTable`), `PaginationControl` (existing), `ListState` (Task 3).
 - Produces:
 
@@ -455,12 +470,12 @@ export interface DataTableProps<T> {
   columns: ColumnDef<T, unknown>[]
   data: T[]
   total: number
-  list: ListState                       // sort/page/limit wiring
+  list: ListState // sort/page/limit wiring
   isPending: boolean
   isError: boolean
   onRetry(): void
   emptyMessage: string
-  minWidth?: string                     // e.g. 'min-w-[900px]'
+  minWidth?: string // e.g. 'min-w-[900px]'
 }
 export function DataTable<T>(props: DataTableProps<T>): JSX.Element
 ```
@@ -475,12 +490,20 @@ import type { ColumnDef } from '@tanstack/react-table'
 import { useListState } from '../../hooks/use-list-state'
 import { DataTable } from './DataTable'
 
-interface Row { id: string; name: string }
+interface Row {
+  id: string
+  name: string
+}
 const COLUMNS: ColumnDef<Row, unknown>[] = [
   { id: 'name', header: 'Nome', cell: ({ row }) => row.original.name, meta: { sortKey: 'name' } },
 ]
 
-function Harness(props: { data: Row[]; isPending?: boolean; isError?: boolean; onRetry?: () => void }) {
+function Harness(props: {
+  data: Row[]
+  isPending?: boolean
+  isError?: boolean
+  onRetry?: () => void
+}) {
   const list = useListState({ filters: [], defaultSort: 'name' })
   return (
     <DataTable
@@ -540,7 +563,9 @@ export type BadgeTone = keyof typeof TONES
 
 export function StatusBadge({ tone, label }: { tone: BadgeTone; label: string }) {
   return (
-    <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-black border ${TONES[tone]}`}>
+    <span
+      className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-black border ${TONES[tone]}`}
+    >
       {label}
     </span>
   )
@@ -551,12 +576,7 @@ export function StatusBadge({ tone, label }: { tone: BadgeTone; label: string })
 
 ```tsx
 import { ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react'
-import {
-  type ColumnDef,
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-} from '@tanstack/react-table'
+import { type ColumnDef, flexRender, getCoreRowModel, useReactTable } from '@tanstack/react-table'
 import type { ListState } from '../../hooks/use-list-state'
 import { PaginationControl } from '../common/PaginationControl'
 
@@ -603,7 +623,11 @@ export function DataTable<T>({
       {isError ? (
         <div className="p-10 text-center">
           <p className="text-sm font-bold text-red-500">Não foi possível carregar a lista.</p>
-          <button type="button" onClick={onRetry} className="mt-3 text-sm font-black text-primary cursor-pointer">
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-3 text-sm font-black text-primary cursor-pointer"
+          >
             Tentar novamente
           </button>
         </div>
@@ -615,7 +639,9 @@ export function DataTable<T>({
                 {table.getHeaderGroups().map((headerGroup) => (
                   <tr key={headerGroup.id}>
                     {headerGroup.headers.map((header) => {
-                      const sortKey = (header.column.columnDef.meta as { sortKey?: string } | undefined)?.sortKey
+                      const sortKey = (
+                        header.column.columnDef.meta as { sortKey?: string } | undefined
+                      )?.sortKey
                       const label = flexRender(header.column.columnDef.header, header.getContext())
                       return (
                         <th
@@ -688,18 +714,20 @@ export function DataTable<T>({
 ### Task 5: `ListToolbar` — search, quick filters, advanced panel, chips
 
 **Files:**
+
 - Create: `src/components/list/ListToolbar.tsx`
 - Test: `src/components/list/ListToolbar.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `ListState` (Task 3), lucide icons (`Search`, `X`, `SlidersHorizontal`).
 - Produces:
 
 ```tsx
 export type AdvancedField =
   | { type: 'select'; name: string; label: string; options: { value: string; label: string }[] }
-  | { type: 'month'; name: string; label: string }   // <input type="month">
-  | { type: 'date'; name: string; label: string }    // <input type="date">
+  | { type: 'month'; name: string; label: string } // <input type="month">
+  | { type: 'date'; name: string; label: string } // <input type="date">
   | { type: 'text'; name: string; label: string }
 
 export interface ListToolbarProps {
@@ -738,7 +766,12 @@ function Harness() {
   return <ListToolbar list={list} searchPlaceholder="Pesquisar..." advancedFields={FIELDS} />
 }
 
-const mount = () => render(<MemoryRouter><Harness /></MemoryRouter>)
+const mount = () =>
+  render(
+    <MemoryRouter>
+      <Harness />
+    </MemoryRouter>,
+  )
 
 describe('ListToolbar', () => {
   it('opens the panel, applies a filter and shows a removable chip', () => {
@@ -785,7 +818,12 @@ export interface ListToolbarProps {
 const inputClass =
   'h-11 w-full rounded-xl border border-border bg-input px-3 text-sm text-text-base outline-none focus:border-primary transition-all'
 
-export function ListToolbar({ list, searchPlaceholder, quickFilters, advancedFields = [] }: ListToolbarProps) {
+export function ListToolbar({
+  list,
+  searchPlaceholder,
+  quickFilters,
+  advancedFields = [],
+}: ListToolbarProps) {
   const [panelOpen, setPanelOpen] = useState(false)
   const [draft, setDraft] = useState<Record<string, string>>({})
 
@@ -800,9 +838,7 @@ export function ListToolbar({ list, searchPlaceholder, quickFilters, advancedFie
   }
 
   const chipLabel = (field: AdvancedField, value: string) =>
-    field.type === 'select'
-      ? (field.options.find((o) => o.value === value)?.label ?? value)
-      : value
+    field.type === 'select' ? (field.options.find((o) => o.value === value)?.label ?? value) : value
 
   const activeChips = advancedFields.filter((f) => list.filters[f.name])
 
@@ -866,7 +902,9 @@ export function ListToolbar({ list, searchPlaceholder, quickFilters, advancedFie
                 >
                   <option value="">Todos</option>
                   {field.options.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
                   ))}
                 </select>
               ) : (
@@ -934,9 +972,11 @@ export function ListToolbar({ list, searchPlaceholder, quickFilters, advancedFie
 ### Task 6: Vouchers page (pilot)
 
 **Files:**
+
 - Modify: `src/pages/Vouchers.tsx`
 
 **Interfaces:**
+
 - Consumes: everything from Tasks 1–5; existing `listVouchers`, `listEstablishments`, `queryKeys`, `BENEFICIARY_KIND_LABELS`.
 - Produces: `/vouchers?q=…&status=…&establishment=…&period=…&issuedFrom=…&issuedTo=…&consumedFrom=…&consumedTo=…&beneficiaryKind=…&sort=…&page=…&limit=…`.
 
@@ -947,8 +987,14 @@ Keep UNTOUCHED: both modals (e-mail + Novo Voucher), all three mutations, `handl
 ```tsx
 const list = useListState({
   filters: [
-    'status', 'establishment', 'beneficiaryKind',
-    'period', 'issuedFrom', 'issuedTo', 'consumedFrom', 'consumedTo',
+    'status',
+    'establishment',
+    'beneficiaryKind',
+    'period',
+    'issuedFrom',
+    'issuedTo',
+    'consumedFrom',
+    'consumedTo',
   ],
   defaults: { status: 'AVAILABLE' },
   quickFilters: ['status'],
@@ -993,102 +1039,116 @@ const VOUCHER_STATUS_BADGE: Record<string, { tone: BadgeTone; label: string }> =
 Inside the component (needs the copy/mail/pdf handlers in scope), `useMemo` the defs:
 
 ```tsx
-const columns = useMemo<ColumnDef<Voucher, unknown>[]>(() => [
-  {
-    id: 'voucher',
-    header: 'Voucher',
-    meta: { sortKey: 'code' },
-    cell: ({ row }) => {
-      const v = row.original
-      const code = v.code || v.id.slice(0, 8)
-      return (
-        <div className="flex items-center gap-3">
-          <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-            <Ticket size={18} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2 font-mono font-black text-text-base">
-              <span>{code}</span>
-              <button
-                type="button"
-                onClick={() => handleCopyCode(v.id, code)}
-                className="p-1 hover:bg-input rounded-lg transition-colors text-text-muted hover:text-text-base cursor-pointer"
-                title="Copiar código"
-              >
-                {copiedCodeId === v.id ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
-              </button>
+const columns = useMemo<ColumnDef<Voucher, unknown>[]>(
+  () => [
+    {
+      id: 'voucher',
+      header: 'Voucher',
+      meta: { sortKey: 'code' },
+      cell: ({ row }) => {
+        const v = row.original
+        const code = v.code || v.id.slice(0, 8)
+        return (
+          <div className="flex items-center gap-3">
+            <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <Ticket size={18} />
             </div>
-            <p className="text-xs font-semibold text-text-muted">
-              {v.benefit?.name ?? v.benefitName ?? 'Benefício'}
-            </p>
+            <div>
+              <div className="flex items-center gap-2 font-mono font-black text-text-base">
+                <span>{code}</span>
+                <button
+                  type="button"
+                  onClick={() => handleCopyCode(v.id, code)}
+                  className="p-1 hover:bg-input rounded-lg transition-colors text-text-muted hover:text-text-base cursor-pointer"
+                  title="Copiar código"
+                >
+                  {copiedCodeId === v.id ? (
+                    <Check size={14} className="text-green-500" />
+                  ) : (
+                    <Copy size={14} />
+                  )}
+                </button>
+              </div>
+              <p className="text-xs font-semibold text-text-muted">
+                {v.benefit?.name ?? v.benefitName ?? 'Benefício'}
+              </p>
+            </div>
           </div>
-        </div>
-      )
+        )
+      },
     },
-  },
-  {
-    id: 'beneficiary',
-    header: 'Beneficiário',
-    cell: ({ row }) => {
-      const v = row.original
-      return (
-        <div>
-          <p className="text-sm font-bold text-text-base">{v.beneficiary?.name ?? v.beneficiaryName ?? '—'}</p>
-          {v.beneficiaryKind && (
-            <p className="text-xs font-semibold text-text-muted">{BENEFICIARY_KIND_LABELS[v.beneficiaryKind]}</p>
-          )}
-        </div>
-      )
+    {
+      id: 'beneficiary',
+      header: 'Beneficiário',
+      cell: ({ row }) => {
+        const v = row.original
+        return (
+          <div>
+            <p className="text-sm font-bold text-text-base">
+              {v.beneficiary?.name ?? v.beneficiaryName ?? '—'}
+            </p>
+            {v.beneficiaryKind && (
+              <p className="text-xs font-semibold text-text-muted">
+                {BENEFICIARY_KIND_LABELS[v.beneficiaryKind]}
+              </p>
+            )}
+          </div>
+        )
+      },
     },
-  },
-  {
-    id: 'establishment',
-    header: 'Estabelecimento',
-    cell: ({ row }) => (
-      <span className="text-sm font-bold text-text-base">
-        {row.original.establishment?.name ?? row.original.establishmentName ?? 'GAV Central'}
-      </span>
-    ),
-  },
-  {
-    id: 'dates',
-    header: 'Emissão',
-    meta: { sortKey: 'issuedAt' },
-    cell: ({ row }) => {
-      const v = row.original
-      const consumed = v.status === 'VALIDATED' || v.status === 'CONSUMED'
-      return (
-        <div className="text-xs text-text-muted font-medium">
-          <p>{formatDateTime(v.issuedAt)}</p>
-          {consumed ? (
-            <p className="text-green-600 font-bold">Utilizado: {formatDateTime(v.validatedAt)}</p>
-          ) : (
-            <p className="text-text-muted/80">Expira: {formatDate(v.expiresAt)}</p>
-          )}
-        </div>
-      )
+    {
+      id: 'establishment',
+      header: 'Estabelecimento',
+      cell: ({ row }) => (
+        <span className="text-sm font-bold text-text-base">
+          {row.original.establishment?.name ?? row.original.establishmentName ?? 'GAV Central'}
+        </span>
+      ),
     },
-  },
-  {
-    id: 'status',
-    header: 'Status',
-    meta: { sortKey: 'status' },
-    cell: ({ row }) => {
-      const badge = VOUCHER_STATUS_BADGE[row.original.status] ?? { tone: 'slate' as const, label: row.original.status }
-      return <StatusBadge tone={badge.tone} label={badge.label} />
+    {
+      id: 'dates',
+      header: 'Emissão',
+      meta: { sortKey: 'issuedAt' },
+      cell: ({ row }) => {
+        const v = row.original
+        const consumed = v.status === 'VALIDATED' || v.status === 'CONSUMED'
+        return (
+          <div className="text-xs text-text-muted font-medium">
+            <p>{formatDateTime(v.issuedAt)}</p>
+            {consumed ? (
+              <p className="text-green-600 font-bold">Utilizado: {formatDateTime(v.validatedAt)}</p>
+            ) : (
+              <p className="text-text-muted/80">Expira: {formatDate(v.expiresAt)}</p>
+            )}
+          </div>
+        )
+      },
     },
-  },
-  {
-    id: 'actions',
-    header: () => <span className="block text-right">Ações</span>,
-    cell: ({ row }) => (
-      /* Move today's actions <div> (PDF + Mail buttons, Vouchers.tsx lines 450-513)
+    {
+      id: 'status',
+      header: 'Status',
+      meta: { sortKey: 'status' },
+      cell: ({ row }) => {
+        const badge = VOUCHER_STATUS_BADGE[row.original.status] ?? {
+          tone: 'slate' as const,
+          label: row.original.status,
+        }
+        return <StatusBadge tone={badge.tone} label={badge.label} />
+      },
+    },
+    {
+      id: 'actions',
+      header: () => <span className="block text-right">Ações</span>,
+      cell: ({ row }) => (
+        /* Move today's actions <div> (PDF + Mail buttons, Vouchers.tsx lines 450-513)
          here verbatim, replacing `voucher` with `row.original` and dropping the
          e.stopPropagation() calls (rows no longer navigate). */
-      <VoucherRowActions voucher={row.original} />
-    ),
-  },
-], [copiedCodeId, canIssueVouchers, isPagana])
+        <VoucherRowActions voucher={row.original} />
+      ),
+    },
+  ],
+  [copiedCodeId, canIssueVouchers, isPagana],
+)
 ```
 
 (Extract the current PDF/e-mail buttons into a local `VoucherRowActions` component inside the same file so the column stays readable.)
@@ -1171,6 +1231,7 @@ Backend caveat baked into the fields above: `period` combined with a status list
 ### Task 7: Beneficiaries page
 
 **Files:**
+
 - Modify: `src/pages/Beneficiaries.tsx` (read the whole file first; keep every mutation/modal/action untouched)
 
 Recipe (same shape as Task 6 — repeat, don't reference):
@@ -1238,6 +1299,7 @@ Toolbar: quick tabs `Todos | Casal | PJ` writing `list.setFilter('kind', null | 
 ### Task 8: Benefits page
 
 **Files:**
+
 - Modify: `src/pages/Benefits.tsx` (read first; keep create/edit flows untouched)
 
 ```tsx
@@ -1298,6 +1360,7 @@ Advanced fields: `establishment` select (same 200-limit query as Task 6) and
 ### Task 9: Users page
 
 **Files:**
+
 - Modify: `src/pages/Users.tsx` (read first; keep create/edit/permission flows untouched — `UserCreatePage` is separate and untouched)
 
 ```tsx
@@ -1364,6 +1427,7 @@ Check the `role` field name the API expects in `listUsers` (`role` = uuid) — t
 ### Task 10: Partners page
 
 **Files:**
+
 - Modify: `src/pages/Partners.tsx` (read first; keep create/edit/navigation to PartnerDetails untouched)
 
 ```tsx
@@ -1426,3 +1490,223 @@ Row click today navigates to PartnerDetails — if so, keep it by adding `onClic
 - [ ] **Step 2:** `npm run lint && npm run format:check && npm test && npm run build` → all green.
 - [ ] **Step 3:** Manual pass over all five pages in the dev app: URL round-trip (copy URL, open new tab, same view), debounce, sorting, chips, empty/error/loading states, both Vouchers modals still working.
 - [ ] **Step 4:** PR to **`develop`** (`gh pr create --base develop`) with the standard footer.
+
+---
+
+### Task 12: CI workflow with lint/test/build gates
+
+Added mid-execution (2026-08-25) — ruled in because the repo has no CI gate at
+all today: `.github/workflows/deploy.yml` builds and deploys on every push to
+`develop`/`main` without ever running `npm run lint` or `npm test`. Baseline
+`develop` has 12 test files, all in `features/*/api/*.test.ts` — this plan's
+Tasks 1-3 are the first hook/unit tests in the repo; there is no CI to run
+them. This task stands up that gate.
+
+**Files:**
+
+- Create: `.github/workflows/ci.yml`
+- Modify: `eslint.config.js`
+- Modify: `vite.config.ts`
+- Modify: `src/features/vouchers/api/vouchers-api.ts:122-126`
+- Modify: `src/pages/UserCreatePage.tsx:108-119`
+
+**Context found while sizing this task:** `npx eslint .` today reports 13
+errors, but that count is inflated 3x by a real repo defect — ESLint (like
+vitest, see Task 3's finding) sweeps `.claude/worktrees/**`, linting stray
+local checkouts of other branches. `npx eslint src` alone shows the true
+count: **4 errors, 41 warnings**, in exactly two files:
+
+- `src/features/vouchers/api/vouchers-api.ts:126` — `no-empty` on a bare
+  `catch {}` around `await response.json()`.
+- `src/pages/UserCreatePage.tsx:109,110,119` — 3 errors from the newer
+  `react-hooks/set-state-in-effect` rule (2 confirmed at that rule; the third
+  at 109:38 is a paired "impure function during render" diagnostic on the
+  same effect) on two effects that derive form state.
+
+`npm run lint` (`eslint .`) fails only on errors by default (warnings don't
+fail the process), so fixing these 4 is what makes `npm run lint` exit 0.
+
+**Ruling on the UserCreatePage errors:** this file is unrelated to this
+plan's scope (a user create/edit form) and a textbook-correct fix for
+`set-state-in-effect` (moving the derived-state computation out of the
+effect into a render-time comparison against a tracked previous value, per
+React's own "Adjusting some state when a prop changes" pattern) is a real
+behavioral refactor of code this plan has no reason to touch. Per YAGNI and
+"don't refactor beyond what the task requires," these 3 errors are deferred
+with **narrow, per-line, named `eslint-disable-next-line` comments** — not a
+silent swallow (the disables are grep-able and each carries a one-line
+reason) — rather than a hidden refactor risk on an unrelated page. The
+`vouchers-api.ts` `no-empty` IS fixed for real: it is one line, low risk,
+and a genuine improvement (the empty catch currently has no explanation of
+why swallowing is safe).
+
+- [ ] **Step 1: Read the current state of both non-CI files.**
+
+`src/features/vouchers/api/vouchers-api.ts:122-132`:
+
+```ts
+if (!response.ok) {
+  let errorData: any
+  try {
+    errorData = await response.json()
+  } catch {}
+  const msg =
+    errorData?.code === 'VOUCHER_NOT_RENDERABLE'
+      ? 'Este voucher não pode ser gerado em PDF (somente vouchers ISSUED ou AVAILABLE).'
+      : 'Não foi possível baixar o PDF do voucher.'
+  throw new Error(msg)
+}
+```
+
+`src/pages/UserCreatePage.tsx:108-146` (two effects; the errors are on the
+first effect's condition/setState and the first `setForm` call of the
+second):
+
+```ts
+useEffect(() => {
+  if (roles.length > 0 && !form.roleId && !isEditing) {
+    setForm((prev) => ({ ...prev, roleId: roles[0].id }))
+  }
+}, [roles, form.roleId, isEditing])
+
+useEffect(() => {
+  if (!userId) {
+    const defaultPartnerId = !canManageMasterData
+      ? (currentUser?.establishment?.id ?? currentUser?.establishmentId ?? '')
+      : ''
+    setForm({
+      ...createEmptyUserForm(),
+      partnerId: defaultPartnerId,
+    })
+    return
+  }
+  if (userQuery.data) {
+    // ...unchanged, not flagged...
+  }
+}, [userId, userQuery.data, canManageMasterData, currentUser?.establishmentId])
+```
+
+- [ ] **Step 2: Fix `vouchers-api.ts` for real.**
+
+```ts
+if (!response.ok) {
+  let errorData: any
+  try {
+    errorData = await response.json()
+  } catch {
+    // PDF error responses aren't guaranteed to be JSON (e.g. an upstream
+    // proxy's HTML error page) — errorData stays undefined and the
+    // generic fallback message below is used.
+  }
+  const msg =
+    errorData?.code === 'VOUCHER_NOT_RENDERABLE'
+      ? 'Este voucher não pode ser gerado em PDF (somente vouchers ISSUED ou AVAILABLE).'
+      : 'Não foi possível baixar o PDF do voucher.'
+  throw new Error(msg)
+}
+```
+
+- [ ] **Step 3: Defer the `UserCreatePage.tsx` errors with named disables.**
+
+Run `npx eslint src/pages/UserCreatePage.tsx` fresh (do not trust the counts
+above verbatim — confirm the exact line numbers and rule id(s) still
+reported, since the file may have moved since this brief was written) and
+add one `eslint-disable-next-line <exact-rule-id>` comment immediately above
+each flagged line, each followed by the same one-line reason:
+
+```ts
+useEffect(() => {
+  if (roles.length > 0 && !form.roleId && !isEditing) {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing derived-state pattern, out of scope for the CI-gate task (2026-08-25); tracked as follow-up debt
+    setForm((prev) => ({ ...prev, roleId: roles[0].id }))
+  }
+}, [roles, form.roleId, isEditing])
+```
+
+If the 109:38 "impure function during render" diagnostic has a different
+exact rule id than `react-hooks/set-state-in-effect`, add its own disable
+comment on its own flagged line rather than guessing one name covers both.
+Do not add a blanket file-level or rule-level disable — every disable must
+be on the single flagged line it silences.
+
+After Steps 2-3, `npx eslint src` must report **0 errors** (warnings are
+fine — `npm run lint` only fails on errors).
+
+- [ ] **Step 4: Stop ESLint and vitest from sweeping stray worktrees.**
+
+Read `eslint.config.js`'s `globalIgnores([...])` call (currently
+`['dist/**', 'build/**', 'coverage/**', 'node_modules/**']`) and add
+`'.claude/**'` to that array — this is what makes `npx eslint .` (not just
+`npx eslint src`) report the true 0-error count instead of tripling every
+finding across `.claude/worktrees/*`.
+
+Read `vite.config.ts`'s test config block and add a `test.exclude` that
+starts from Vitest's own documented defaults and adds `'.claude/**'` —
+do not replace the defaults, only extend them (removing the default
+excludes would start sweeping `node_modules`/`dist` instead). This is the
+fix Task 3's implementer flagged and the controller ruled into this task
+instead of Task 4.
+
+- [ ] **Step 5: Verify both fixes together.**
+
+Run `npm run lint` (must exit 0) and `npm test` (the whole suite — must no
+longer show the ~27 failures from `.claude/worktrees/{voucher-pj-web,writeback-web}`
+that Task 3's report and review both observed; only this repo's own test
+files should run).
+
+- [ ] **Step 6: Write the CI workflow.**
+
+Create `.github/workflows/ci.yml`. Match `.github/workflows/deploy.yml`'s
+conventions exactly (read that file first): same `runs-on:
+codebuild-gha-default-${{ github.run_id }}-${{ github.run_attempt }}`
+runner syntax, same `actions/checkout@v4` and `actions/setup-node@v4` with
+`node-version: 22` and `cache: npm`, same `npm ci` step. Trigger on
+`pull_request` targeting `develop` and `main` (the repo's two integration
+branches — see `voucher-web-integrates-on-develop` context: PRs land on
+`develop`, occasional promotion PRs target `main`). One job, sequential
+steps: `npm run lint`, then `npm test`, then `npm run build` (which runs
+`tsc -b && vite build`, covering typecheck). No AWS credentials or
+Terraform steps — this job never deploys, it only gates.
+
+```yaml
+# Gate de PR: lint, testes e build. Não faz deploy — ver deploy.yml para isso.
+name: ci
+
+on:
+  pull_request:
+    branches: [develop, main]
+
+jobs:
+  verify:
+    runs-on: codebuild-gha-default-${{ github.run_id }}-${{ github.run_attempt }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+```
+
+Adjust only if `deploy.yml`'s actual conventions differ from what's shown
+above (re-read it — this brief was written from an earlier read).
+
+- [ ] **Step 7: Commit.**
+
+```bash
+git add .github/workflows/ci.yml eslint.config.js vite.config.ts \
+  src/features/vouchers/api/vouchers-api.ts src/pages/UserCreatePage.tsx
+git commit -m "ci: add PR gate (lint, test, build) and stop tooling from sweeping .claude/worktrees"
+```
+
+**Note for the controller/PR description:** this workflow only becomes a
+real _gate_ once someone with repo admin access marks it as a required
+status check in `develop`'s and `main`'s branch protection settings — that
+is a GitHub repo-settings change, not a code change, and is outside this
+task's reach. Say so explicitly in the final PR description.

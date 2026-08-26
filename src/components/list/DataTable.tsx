@@ -71,7 +71,11 @@ export function DataTable<T extends RowData>({
       {isError ? (
         <div className="p-10 text-center">
           <p className="text-sm font-bold text-red-500">Não foi possível carregar a lista.</p>
-          <button type="button" onClick={onRetry} className="mt-3 text-sm font-black text-primary cursor-pointer">
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-3 text-sm font-black text-primary cursor-pointer"
+          >
             Tentar novamente
           </button>
         </div>

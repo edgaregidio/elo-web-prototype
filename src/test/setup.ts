@@ -17,7 +17,11 @@ import '@testing-library/jest-dom'
 // `Storage` is used untouched.
 function installLocalStorageStubIfBroken() {
   const existing = globalThis.localStorage as Storage | undefined
-  if (existing && typeof existing.getItem === 'function' && typeof existing.setItem === 'function') {
+  if (
+    existing &&
+    typeof existing.getItem === 'function' &&
+    typeof existing.setItem === 'function'
+  ) {
     return
   }
 

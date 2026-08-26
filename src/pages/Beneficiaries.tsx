@@ -482,28 +482,26 @@ export function Beneficiaries() {
                     className="h-12 w-full rounded-xl border border-border bg-input px-4 text-sm text-text-base outline-none focus:border-primary transition-all"
                   >
                     <option value="">Selecione um benefício...</option>
-                    {(benefitsQuery.data?.items ?? [])
-                      .filter(isIssuable)
-                      .map((benefit) => {
-                        const priceStr = ((benefit.valueTierCents ?? 0) / 100).toLocaleString(
-                          'pt-BR',
-                          {
-                            style: 'currency',
-                            currency: 'BRL',
-                          },
-                        )
-                        const label =
-                          benefit.displayLabel ||
-                          (benefit.establishment?.name
-                            ? `${benefit.name} [${benefit.establishment.name}]`
-                            : `${benefit.name} - ${priceStr}`)
+                    {(benefitsQuery.data?.items ?? []).filter(isIssuable).map((benefit) => {
+                      const priceStr = ((benefit.valueTierCents ?? 0) / 100).toLocaleString(
+                        'pt-BR',
+                        {
+                          style: 'currency',
+                          currency: 'BRL',
+                        },
+                      )
+                      const label =
+                        benefit.displayLabel ||
+                        (benefit.establishment?.name
+                          ? `${benefit.name} [${benefit.establishment.name}]`
+                          : `${benefit.name} - ${priceStr}`)
 
-                        return (
-                          <option key={benefit.id} value={benefit.id}>
-                            {label}
-                          </option>
-                        )
-                      })}
+                      return (
+                        <option key={benefit.id} value={benefit.id}>
+                          {label}
+                        </option>
+                      )
+                    })}
                   </select>
                 )}
               </div>

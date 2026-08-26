@@ -65,14 +65,21 @@ function VoucherRowActions({
           type="button"
           onClick={async () => {
             try {
-              await downloadVoucherPdf(voucher.id, `voucher-${voucher.code || voucher.id.slice(0, 8)}.pdf`)
+              await downloadVoucherPdf(
+                voucher.id,
+                `voucher-${voucher.code || voucher.id.slice(0, 8)}.pdf`,
+              )
               notify.success('Download concluído', 'PDF gerado com sucesso.')
             } catch (err: any) {
               notify.error('Erro no PDF', err?.message || 'Falha ao baixar o PDF.')
             }
           }}
           disabled={!renderable}
-          title={renderable ? 'Baixar ticket em PDF (Pagana)' : 'PDF disponível somente para status emitido/disponível'}
+          title={
+            renderable
+              ? 'Baixar ticket em PDF (Pagana)'
+              : 'PDF disponível somente para status emitido/disponível'
+          }
           className={`rounded-xl border p-2 transition-colors cursor-pointer ${
             renderable
               ? 'border-border text-text-muted hover:border-primary hover:text-primary'
@@ -88,7 +95,11 @@ function VoucherRowActions({
           type="button"
           onClick={() => onSendEmail(voucher)}
           disabled={!renderable}
-          title={renderable ? 'Enviar ticket do voucher por e-mail' : 'Apenas vouchers disponíveis/emitidos podem ser enviados'}
+          title={
+            renderable
+              ? 'Enviar ticket do voucher por e-mail'
+              : 'Apenas vouchers disponíveis/emitidos podem ser enviados'
+          }
           className={`rounded-xl border p-2 transition-colors cursor-pointer ${
             renderable
               ? 'border-border text-text-muted hover:border-primary hover:text-primary'
@@ -216,7 +227,9 @@ export function Vouchers() {
         // Mesma tradução usada em Beneficiaries.tsx: sem ela o operador recebe
         // um 422 opaco em vez de saber que o benefício não aceita este TIPO.
         if (err.code === 'BENEFIT_NOT_ELIGIBLE_FOR_KIND') {
-          const alvo = issueBeneficiary ? BENEFICIARY_KIND_LABELS[issueBeneficiary.kind] : 'este tipo'
+          const alvo = issueBeneficiary
+            ? BENEFICIARY_KIND_LABELS[issueBeneficiary.kind]
+            : 'este tipo'
           notify.error(
             'Benefício não elegível',
             `Este benefício não pode ser emitido para beneficiário ${alvo}. ` +
@@ -285,7 +298,11 @@ export function Vouchers() {
                     className="p-1 hover:bg-input rounded-lg transition-colors text-text-muted hover:text-text-base cursor-pointer"
                     title="Copiar código"
                   >
-                    {copiedCodeId === v.id ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
+                    {copiedCodeId === v.id ? (
+                      <Check size={14} className="text-green-500" />
+                    ) : (
+                      <Copy size={14} />
+                    )}
                   </button>
                 </div>
                 <p className="text-xs font-semibold text-text-muted">
@@ -303,9 +320,13 @@ export function Vouchers() {
           const v = row.original
           return (
             <div>
-              <p className="text-sm font-bold text-text-base">{v.beneficiary?.name ?? v.beneficiaryName ?? '—'}</p>
+              <p className="text-sm font-bold text-text-base">
+                {v.beneficiary?.name ?? v.beneficiaryName ?? '—'}
+              </p>
               {v.beneficiaryKind && (
-                <p className="text-xs font-semibold text-text-muted">{BENEFICIARY_KIND_LABELS[v.beneficiaryKind]}</p>
+                <p className="text-xs font-semibold text-text-muted">
+                  {BENEFICIARY_KIND_LABELS[v.beneficiaryKind]}
+                </p>
               )}
             </div>
           )
@@ -331,7 +352,9 @@ export function Vouchers() {
             <div className="text-xs text-text-muted font-medium">
               <p>{formatDateTime(v.issuedAt)}</p>
               {consumed ? (
-                <p className="text-green-600 font-bold">Utilizado: {formatDateTime(v.validatedAt)}</p>
+                <p className="text-green-600 font-bold">
+                  Utilizado: {formatDateTime(v.validatedAt)}
+                </p>
               ) : (
                 <p className="text-text-muted/80">Expira: {formatDate(v.expiresAt)}</p>
               )}
@@ -344,7 +367,10 @@ export function Vouchers() {
         header: 'Status',
         meta: { sortKey: 'status' },
         cell: ({ row }) => {
-          const badge = VOUCHER_STATUS_BADGE[row.original.status] ?? { tone: 'slate' as const, label: row.original.status }
+          const badge = VOUCHER_STATUS_BADGE[row.original.status] ?? {
+            tone: 'slate' as const,
+            label: row.original.status,
+          }
           return <StatusBadge tone={badge.tone} label={badge.label} />
         },
       },
@@ -565,9 +591,7 @@ export function Vouchers() {
                 <div className="w-10 h-10 bg-primary/10 text-primary rounded-xl flex items-center justify-center">
                   <Ticket size={22} />
                 </div>
-                <h2 className="text-xl font-black tracking-tighter text-text-base">
-                  Novo Voucher
-                </h2>
+                <h2 className="text-xl font-black tracking-tighter text-text-base">Novo Voucher</h2>
               </div>
               <button
                 type="button"
@@ -583,9 +607,7 @@ export function Vouchers() {
 
             <div className="space-y-5">
               <div>
-                <label className="mb-2 block text-sm font-bold text-text-base">
-                  Beneficiário
-                </label>
+                <label className="mb-2 block text-sm font-bold text-text-base">Beneficiário</label>
                 {issueBeneficiary ? (
                   <div className="flex items-center justify-between rounded-xl border border-border bg-input px-4 py-3">
                     <div>
@@ -663,28 +685,26 @@ export function Vouchers() {
                     className="h-12 w-full rounded-xl border border-border bg-input px-4 text-sm text-text-base outline-none focus:border-primary transition-all disabled:opacity-50"
                   >
                     <option value="">Selecione um benefício...</option>
-                    {(issueBenefitsQuery.data?.items ?? [])
-                      .filter(isIssuable)
-                      .map((benefit) => {
-                        const priceStr = ((benefit.valueTierCents ?? 0) / 100).toLocaleString(
-                          'pt-BR',
-                          {
-                            style: 'currency',
-                            currency: 'BRL',
-                          },
-                        )
-                        const label =
-                          benefit.displayLabel ||
-                          (benefit.establishment?.name
-                            ? `${benefit.name} [${benefit.establishment.name}]`
-                            : `${benefit.name} - ${priceStr}`)
+                    {(issueBenefitsQuery.data?.items ?? []).filter(isIssuable).map((benefit) => {
+                      const priceStr = ((benefit.valueTierCents ?? 0) / 100).toLocaleString(
+                        'pt-BR',
+                        {
+                          style: 'currency',
+                          currency: 'BRL',
+                        },
+                      )
+                      const label =
+                        benefit.displayLabel ||
+                        (benefit.establishment?.name
+                          ? `${benefit.name} [${benefit.establishment.name}]`
+                          : `${benefit.name} - ${priceStr}`)
 
-                        return (
-                          <option key={benefit.id} value={benefit.id}>
-                            {label}
-                          </option>
-                        )
-                      })}
+                      return (
+                        <option key={benefit.id} value={benefit.id}>
+                          {label}
+                        </option>
+                      )
+                    })}
                   </select>
                 )}
               </div>
@@ -702,9 +722,7 @@ export function Vouchers() {
                 </button>
                 <button
                   type="button"
-                  disabled={
-                    !issueBeneficiary || !issueBenefitId || issueVoucherMutation.isPending
-                  }
+                  disabled={!issueBeneficiary || !issueBenefitId || issueVoucherMutation.isPending}
                   onClick={() => {
                     if (issueBeneficiary && issueBenefitId) {
                       issueVoucherMutation.mutate({

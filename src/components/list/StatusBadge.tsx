@@ -9,7 +9,9 @@ export type BadgeTone = keyof typeof TONES
 
 export function StatusBadge({ tone, label }: { tone: BadgeTone; label: string }) {
   return (
-    <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-black border ${TONES[tone]}`}>
+    <span
+      className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-black border ${TONES[tone]}`}
+    >
       {label}
     </span>
   )

@@ -44,6 +44,7 @@ Nova dependência: `@tanstack/react-table`.
 Estrutura em `src/components/list/` e `src/hooks/`:
 
 ### `useListState(config)`
+
 - Sincroniza `search`, filtros nomeados, `sort`, `page`, `limit` com `useSearchParams`
   (react-router), usando `replace` para não poluir o histórico durante digitação.
 - Debounce de ~350ms na busca.
@@ -52,6 +53,7 @@ Estrutura em `src/components/list/` e `src/hooks/`:
 - Config declara os filtros da tela (nome, tipo, default) para serialização na URL.
 
 ### `DataTable<T>`
+
 - Wrapper fino sobre TanStack Table; a página fornece `ColumnDef[]` e os dados da query.
 - Renderiza o visual atual do app (bordas arredondadas, hover, tipografia).
 - Estados: **skeleton de linhas** no loading; erro com botão "Tentar novamente";
@@ -61,6 +63,7 @@ Estrutura em `src/components/list/` e `src/hooks/`:
 - Integra `PaginationControl` existente.
 
 ### `ListToolbar`
+
 - Busca com ícone e botão limpar (comportamento atual, agora debounced).
 - Slot para filtros rápidos (grupo de botões estilo tabs de status).
 - Botão "Filtros" abre painel recolhível com os campos avançados da tela;
@@ -68,11 +71,13 @@ Estrutura em `src/components/list/` e `src/hooks/`:
 - Chips removíveis dos filtros ativos entre a toolbar e a tabela.
 
 ### Peças menores
+
 - `StatusBadge` unificado (substitui os 4 mapeamentos copiados).
 - `lib/format.ts` com `formatDate`/`formatDateTime` (hoje redeclarados por página).
 - Padrão de célula composta (principal + secundária) como helper de render.
 
 ### Fora de escopo (YAGNI)
+
 Visibilidade/resize de colunas, seleção múltipla, exportação, virtual scroll,
 PartnerDetails/extratos (rodada futura).
 
@@ -81,6 +86,7 @@ PartnerDetails/extratos (rodada futura).
 Legenda: ↕ = ordenável (whitelist atual do backend). Células compostas em negrito.
 
 ### Vouchers (piloto)
+
 - Colunas (7 → 6): **Voucher** (código mono + benefício) ↕código ·
   **Beneficiário** (nome + tipo PF/Casal/PJ) · Estabelecimento ·
   **Emissão** ↕issuedAt (emitido + secundária expira/utilizado) · Status ↕ · Ações.
@@ -90,19 +96,23 @@ Legenda: ↕ = ordenável (whitelist atual do backend). Células compostas em ne
 - Sort default: `-issuedAt`.
 
 ### Beneficiários
+
 - Colunas: **Beneficiário** (nome + e-mail) ↕nome · Telefone · Tipo · Ações.
 - Rápidos: tabs por tipo (PF/Casal/PJ). Avançados: classificação (PJ).
 
 ### Benefícios
+
 - Colunas: **Benefício** (nome + estabelecimento) ↕nome · Valor ↕valueTierCents ·
   Elegibilidade/Validade · Ações.
 - Avançados: estabelecimento, segmento. Sem filtro rápido extra.
 
 ### Usuários
+
 - Colunas: **Usuário** (nome + login/e-mail) ↕ · Perfil · Parceiro · Status · Ações.
 - Rápidos: Todos/Ativo/Inativo. Avançados: perfil (role), parceiro, somente Pagana.
 
 ### Parceiros
+
 - Colunas: **Parceiro** (nome + documento) ↕nome · Cidade/UF ↕cidade · Segmento ·
   Status · Ações.
 - Rápidos: Todos/Ativo/Inativo. Avançados: cidade, segmento.

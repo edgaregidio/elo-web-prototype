@@ -23,7 +23,12 @@ function Harness() {
   return <ListToolbar list={list} searchPlaceholder="Pesquisar..." advancedFields={FIELDS} />
 }
 
-const mount = () => render(<MemoryRouter><Harness /></MemoryRouter>)
+const mount = () =>
+  render(
+    <MemoryRouter>
+      <Harness />
+    </MemoryRouter>,
+  )
 
 describe('ListToolbar', () => {
   it('opens the panel, applies a filter and shows a removable chip', () => {

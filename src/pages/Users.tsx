@@ -93,7 +93,7 @@ export function Users() {
           <span className="text-sm font-semibold text-text-muted">
             {typeof row.original.role === 'string'
               ? row.original.role
-              : (row.original.role?.label || row.original.role?.name) || 'Sem Perfil'}
+              : row.original.role?.label || row.original.role?.name || 'Sem Perfil'}
           </span>
         ),
       },

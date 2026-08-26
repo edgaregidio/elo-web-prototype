@@ -271,9 +271,7 @@ export function Benefits() {
         cell: ({ row }) => (
           <div className="text-xs font-medium text-text-muted">
             <p>
-              {row.original.defaultValidityDays
-                ? `${row.original.defaultValidityDays} dias`
-                : '—'}
+              {row.original.defaultValidityDays ? `${row.original.defaultValidityDays} dias` : '—'}
             </p>
             <p>
               {(row.original.eligibleKinds ?? BENEFICIARY_KINDS)

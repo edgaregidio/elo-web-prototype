@@ -27,6 +27,11 @@ dist-ssr
 
 temp/
 
+# Worktrees de agente. São checkouts INTEIROS do repositório dentro do próprio
+# repositório: sem esta linha, um `git add -A` na raiz commita o conteúdo de
+# todo branch em worktree como se fossem arquivos novos.
+.claude/
+
 # Terraform
 .terraform/
 *.tfstate

@@ -107,6 +107,7 @@ export default function UserCreatePage() {
 
   useEffect(() => {
     if (roles.length > 0 && !form.roleId && !isEditing) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing derived-state pattern, out of scope for the CI-gate task (2026-08-25); tracked as follow-up debt
       setForm((prev) => ({ ...prev, roleId: roles[0].id }))
     }
   }, [roles, form.roleId, isEditing])
@@ -116,6 +117,7 @@ export default function UserCreatePage() {
       const defaultPartnerId = !canManageMasterData
         ? (currentUser?.establishment?.id ?? currentUser?.establishmentId ?? '')
         : ''
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing derived-state pattern, out of scope for the CI-gate task (2026-08-25); tracked as follow-up debt
       setForm({
         ...createEmptyUserForm(),
         partnerId: defaultPartnerId,

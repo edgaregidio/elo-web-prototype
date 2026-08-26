@@ -123,7 +123,11 @@ export async function downloadVoucherPdf(voucherId: string, filename?: string): 
     let errorData: any
     try {
       errorData = await response.json()
-    } catch {}
+    } catch {
+      // PDF error responses aren't guaranteed to be JSON (e.g. an upstream
+      // proxy's HTML error page) — errorData stays undefined and the
+      // generic fallback message below is used.
+    }
     const msg =
       errorData?.code === 'VOUCHER_NOT_RENDERABLE'
         ? 'Este voucher não pode ser gerado em PDF (somente vouchers ISSUED ou AVAILABLE).'

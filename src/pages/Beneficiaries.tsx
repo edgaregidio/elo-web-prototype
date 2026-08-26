@@ -324,6 +324,7 @@ export function Beneficiaries() {
                   setSelectedBenefitId('')
                 }}
                 title="Emitir Voucher (QR Code)"
+                aria-label="Emitir Voucher (QR Code)"
                 className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
               >
                 <QrCode size={18} />
@@ -337,6 +338,7 @@ export function Beneficiaries() {
                       handleOpenEdit(beneficiary)
                     }}
                     title="Editar Beneficiário"
+                    aria-label="Editar Beneficiário"
                     className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
                   >
                     <Edit size={18} />
@@ -348,6 +350,7 @@ export function Beneficiaries() {
                       setDeletingBeneficiary(beneficiary)
                     }}
                     title="Excluir/Pseudonimizar Beneficiário"
+                    aria-label="Excluir/Pseudonimizar Beneficiário"
                     className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-red-500 hover:text-red-500 cursor-pointer"
                   >
                     <Trash2 size={18} />

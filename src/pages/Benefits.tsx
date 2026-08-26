@@ -73,6 +73,16 @@ export function Benefits() {
     staleTime: 5 * 60_000,
   })
 
+  const establishmentNameById = useMemo(() => {
+    if (!establishmentsQuery.data) return {}
+    return Object.fromEntries(
+      (establishmentsQuery.data.items ?? []).map((establishment) => [
+        establishment.id,
+        establishment.name,
+      ]),
+    )
+  }, [establishmentsQuery.data])
+
   const createMutation = useMutation({
     mutationFn: createBenefit,
     onSuccess: async () => {
@@ -250,7 +260,11 @@ export function Benefits() {
           <div>
             <p className="text-sm font-bold text-text-base">{row.original.name}</p>
             <p className="text-xs font-semibold text-text-muted">
-              {row.original.establishment?.name ?? 'Benefício de segmento'}
+              {row.original.establishment?.name ??
+                (row.original.establishmentId
+                  ? (establishmentNameById[row.original.establishmentId] ??
+                    row.original.establishmentId)
+                  : 'Benefício de segmento')}
             </p>
           </div>
         ),
@@ -299,6 +313,7 @@ export function Benefits() {
                   handleOpenEdit(benefit)
                 }}
                 title="Editar Benefício"
+                aria-label="Editar Benefício"
                 className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
               >
                 <Edit size={18} />
@@ -310,6 +325,7 @@ export function Benefits() {
                   setDeletingBenefit(benefit)
                 }}
                 title="Excluir Benefício"
+                aria-label="Excluir Benefício"
                 className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-red-500 hover:text-red-500 cursor-pointer"
               >
                 <Trash2 size={18} />
@@ -321,7 +337,7 @@ export function Benefits() {
     }
 
     return base
-  }, [isPagana, handleOpenEdit])
+  }, [isPagana, handleOpenEdit, establishmentNameById])
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">

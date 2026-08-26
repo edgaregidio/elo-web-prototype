@@ -80,6 +80,11 @@ function VoucherRowActions({
               ? 'Baixar ticket em PDF (Pagana)'
               : 'PDF disponível somente para status emitido/disponível'
           }
+          aria-label={
+            renderable
+              ? 'Baixar ticket em PDF (Pagana)'
+              : 'PDF disponível somente para status emitido/disponível'
+          }
           className={`rounded-xl border p-2 transition-colors cursor-pointer ${
             renderable
               ? 'border-border text-text-muted hover:border-primary hover:text-primary'
@@ -96,6 +101,11 @@ function VoucherRowActions({
           onClick={() => onSendEmail(voucher)}
           disabled={!renderable}
           title={
+            renderable
+              ? 'Enviar ticket do voucher por e-mail'
+              : 'Apenas vouchers disponíveis/emitidos podem ser enviados'
+          }
+          aria-label={
             renderable
               ? 'Enviar ticket do voucher por e-mail'
               : 'Apenas vouchers disponíveis/emitidos podem ser enviados'
@@ -297,6 +307,7 @@ export function Vouchers() {
                     onClick={() => handleCopyCode(v.id, code)}
                     className="p-1 hover:bg-input rounded-lg transition-colors text-text-muted hover:text-text-base cursor-pointer"
                     title="Copiar código"
+                    aria-label="Copiar código"
                   >
                     {copiedCodeId === v.id ? (
                       <Check size={14} className="text-green-500" />

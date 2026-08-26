@@ -129,7 +129,7 @@ export function Partners() {
           <div>
             <p className="text-sm font-bold text-text-base">{row.original.name}</p>
             <p className="text-xs font-semibold text-text-muted font-mono">
-              {row.original.document}
+              {row.original.document || '—'}
             </p>
           </div>
         ),
@@ -139,14 +139,18 @@ export function Partners() {
         header: 'Cidade',
         meta: { sortKey: 'city' },
         cell: ({ row }) => (
-          <span className="text-sm font-semibold text-text-muted">{row.original.city}</span>
+          <span className="text-sm font-semibold text-text-muted">
+            {row.original.city || '—'}
+          </span>
         ),
       },
       {
         id: 'segment',
         header: 'Segmento',
         cell: ({ row }) => (
-          <span className="text-sm font-bold text-text-base">{row.original.segment}</span>
+          <span className="text-sm font-bold text-text-base">
+            {row.original.segment || '—'}
+          </span>
         ),
       },
       {
@@ -169,6 +173,7 @@ export function Partners() {
               type="button"
               onClick={() => handleViewDetails(row.original.id)}
               title="Ver detalhes do parceiro"
+              aria-label="Ver detalhes do parceiro"
               className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
             >
               <Eye size={18} />
@@ -178,6 +183,7 @@ export function Partners() {
                 type="button"
                 onClick={() => setStatusTarget(row.original)}
                 title={row.original.active ? 'Desativar parceiro' : 'Ativar parceiro'}
+                aria-label={row.original.active ? 'Desativar parceiro' : 'Ativar parceiro'}
                 className={`inline-flex items-center gap-1.5 rounded-xl p-2 text-xs font-bold transition-colors cursor-pointer ${
                   row.original.active
                     ? 'bg-red-500/10 text-red-500 hover:bg-red-500/20'

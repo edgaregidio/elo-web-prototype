@@ -57,6 +57,21 @@ export function Users() {
     staleTime: 5 * 60_000,
   })
 
+  const roleLabelById = useMemo(() => {
+    if (!rolesQuery.data) return {}
+    return Object.fromEntries(rolesQuery.data.map((role) => [role.id, role.label || role.name]))
+  }, [rolesQuery.data])
+
+  const establishmentNameById = useMemo(() => {
+    if (!establishmentsQuery.data) return {}
+    return Object.fromEntries(
+      (establishmentsQuery.data.items ?? []).map((establishment) => [
+        establishment.id,
+        establishment.name,
+      ]),
+    )
+  }, [establishmentsQuery.data])
+
   const handleEdit = useCallback(
     (userId: string) => {
       navigate(`/users/${userId}/edit`)
@@ -92,7 +107,7 @@ export function Users() {
         cell: ({ row }) => (
           <span className="text-sm font-semibold text-text-muted">
             {typeof row.original.role === 'string'
-              ? row.original.role
+              ? (roleLabelById[row.original.role] ?? row.original.role)
               : row.original.role?.label || row.original.role?.name || 'Sem Perfil'}
           </span>
         ),
@@ -102,7 +117,12 @@ export function Users() {
         header: 'Parceiro',
         cell: ({ row }) => (
           <span className="text-sm font-bold text-text-base">
-            {row.original.establishment?.name ?? (row.original.pagana ? 'Pagana' : '—')}
+            {row.original.establishment?.name ??
+              (row.original.establishmentId
+                ? (establishmentNameById[row.original.establishmentId] ?? 'Não informado')
+                : row.original.pagana
+                  ? 'Pagana'
+                  : '—')}
           </span>
         ),
       },
@@ -129,6 +149,7 @@ export function Users() {
                 handleEdit(row.original.id)
               }}
               title="Editar Usuário"
+              aria-label="Editar Usuário"
               className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
             >
               <Edit size={18} />
@@ -137,7 +158,7 @@ export function Users() {
         ),
       },
     ],
-    [handleEdit],
+    [handleEdit, roleLabelById, establishmentNameById],
   )
 
   return (

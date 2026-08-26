@@ -4,12 +4,13 @@ import { Check, Copy, FileText, Mail, Plus, Ticket, X } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
+import { SearchableSelect } from '../components/common/SearchableSelect'
 import { StatusBadge, type BadgeTone } from '../components/list/StatusBadge'
 import { usePermission } from '../features/auth/hooks/use-permission'
-import { listBeneficiaries } from '../features/beneficiaries/api/beneficiaries-api'
+import { getBeneficiary, listBeneficiaries } from '../features/beneficiaries/api/beneficiaries-api'
 import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.types'
 import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
-import { listBenefits } from '../features/benefits/api/benefits-api'
+import { getBenefit, listBenefits } from '../features/benefits/api/benefits-api'
 import { isIssuable } from '../features/benefits/is-issuable'
 import { listEstablishments } from '../features/establishments/api/establishments-api'
 import {
@@ -26,13 +27,8 @@ import { queryKeys } from '../lib/query/query-keys'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
 
-/**
- * Sem busca, o picker do modal "Novo Voucher" lista os N primeiros por nome.
- * 8 escondia o único beneficiário PJ de uma base com poucos casais cadastrados
- * antes dele alfabeticamente — parecia uma lista estática que nunca mudava.
- * Não resolve sozinho (uma base grande ainda corta), por isso o hint abaixo.
- */
-const ISSUE_BENEFICIARY_PICKER_LIMIT = 20
+/** Tamanho de página do picker de beneficiário/benefício do modal "Novo Voucher". */
+const ISSUE_PICKER_LIMIT = 20
 
 const VOUCHER_STATUS_BADGE: Record<string, { tone: BadgeTone; label: string }> = {
   ISSUED: { tone: 'green', label: 'Disponível' },
@@ -135,7 +131,6 @@ export function Vouchers() {
 
   // Estado do Modal de Novo Voucher (Pagana)
   const [showIssueModal, setShowIssueModal] = useState(false)
-  const [issueBeneficiarySearch, setIssueBeneficiarySearch] = useState('')
   const [issueBeneficiary, setIssueBeneficiary] = useState<Beneficiary | null>(null)
   const [issueBenefitId, setIssueBenefitId] = useState('')
 
@@ -200,25 +195,6 @@ export function Vouchers() {
     },
   })
 
-  const issueBeneficiariesQuery = useQuery({
-    queryKey: queryKeys.beneficiaries.list({
-      search: issueBeneficiarySearch.trim() || undefined,
-      limit: ISSUE_BENEFICIARY_PICKER_LIMIT,
-    }),
-    queryFn: () =>
-      listBeneficiaries({
-        search: issueBeneficiarySearch.trim() || undefined,
-        limit: ISSUE_BENEFICIARY_PICKER_LIMIT,
-      }),
-    enabled: showIssueModal && !issueBeneficiary,
-  })
-
-  const issueBenefitsQuery = useQuery({
-    queryKey: queryKeys.benefits.list(),
-    queryFn: () => listBenefits(),
-    enabled: showIssueModal,
-  })
-
   const issueVoucherMutation = useMutation({
     mutationFn: issueVoucher,
     onSuccess: async (voucher) => {
@@ -230,7 +206,6 @@ export function Vouchers() {
       setShowIssueModal(false)
       setIssueBeneficiary(null)
       setIssueBenefitId('')
-      setIssueBeneficiarySearch('')
     },
     onError: (err) => {
       if (err instanceof ApiError) {
@@ -267,7 +242,6 @@ export function Vouchers() {
     }
     setIssueBeneficiary(null)
     setIssueBenefitId('')
-    setIssueBeneficiarySearch('')
     setShowIssueModal(true)
   }
 
@@ -619,105 +593,59 @@ export function Vouchers() {
             <div className="space-y-5">
               <div>
                 <label className="mb-2 block text-sm font-bold text-text-base">Beneficiário</label>
-                {issueBeneficiary ? (
-                  <div className="flex items-center justify-between rounded-xl border border-border bg-input px-4 py-3">
-                    <div>
-                      <p className="text-sm font-bold text-text-base">{issueBeneficiary.name}</p>
-                      <p className="text-xs font-semibold text-text-muted">
-                        {BENEFICIARY_KIND_LABELS[issueBeneficiary.kind]}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setIssueBeneficiary(null)}
-                      className="text-xs font-bold text-primary hover:underline cursor-pointer"
-                    >
-                      Trocar
-                    </button>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    <input
-                      type="text"
-                      value={issueBeneficiarySearch}
-                      onChange={(e) => setIssueBeneficiarySearch(e.target.value)}
-                      placeholder="Buscar beneficiário por nome, e-mail ou telefone..."
-                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-sm text-text-base outline-none focus:border-primary transition-all"
-                    />
-                    <div className="max-h-48 overflow-y-auto rounded-xl border border-border/60 divide-y divide-border/60">
-                      {issueBeneficiariesQuery.isLoading && (
-                        <p className="p-3 text-xs font-semibold text-text-muted">Buscando...</p>
-                      )}
-                      {issueBeneficiariesQuery.isSuccess &&
-                        issueBeneficiariesQuery.data.items.length === 0 && (
-                          <p className="p-3 text-xs font-semibold text-text-muted">
-                            Nenhum beneficiário encontrado.
-                          </p>
-                        )}
-                      {(issueBeneficiariesQuery.data?.items ?? []).map((beneficiary) => (
-                        <button
-                          key={beneficiary.id}
-                          type="button"
-                          onClick={() => setIssueBeneficiary(beneficiary)}
-                          className="flex w-full items-center justify-between px-4 py-2.5 text-left hover:bg-primary/5 transition-colors cursor-pointer"
-                        >
-                          <span className="text-sm font-bold text-text-base">
-                            {beneficiary.name}
-                          </span>
-                          <span className="text-[11px] font-bold uppercase tracking-wider text-text-muted">
-                            {BENEFICIARY_KIND_LABELS[beneficiary.kind]}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                    {issueBeneficiariesQuery.isSuccess &&
-                      issueBeneficiariesQuery.data.total >
-                        issueBeneficiariesQuery.data.items.length && (
-                        <p className="text-[11px] font-semibold text-text-muted">
-                          Mostrando {issueBeneficiariesQuery.data.items.length} de{' '}
-                          {issueBeneficiariesQuery.data.total}. Digite para refinar a busca.
-                        </p>
-                      )}
-                  </div>
-                )}
+                <SearchableSelect<Beneficiary>
+                  namespace="issue-beneficiary"
+                  value={issueBeneficiary?.id ?? null}
+                  onChange={(value) => {
+                    if (!value) setIssueBeneficiary(null)
+                  }}
+                  onSelectItem={setIssueBeneficiary}
+                  fetchOptions={(search) =>
+                    listBeneficiaries({ search: search || undefined, limit: ISSUE_PICKER_LIMIT })
+                  }
+                  fetchById={getBeneficiary}
+                  getId={(b) => b.id}
+                  getLabel={(b) => b.name}
+                  getSecondaryLabel={(b) => BENEFICIARY_KIND_LABELS[b.kind]}
+                  searchPlaceholder="Buscar beneficiário por nome, e-mail ou telefone..."
+                  emptyMessage="Nenhum beneficiário encontrado."
+                />
               </div>
 
               <div>
                 <label className="mb-2 block text-sm font-bold text-text-base">
                   Selecione o Benefício
                 </label>
-                {issueBenefitsQuery.isLoading ? (
-                  <p className="text-xs font-semibold text-text-muted">Carregando benefícios...</p>
-                ) : (
-                  <select
-                    value={issueBenefitId}
-                    onChange={(e) => setIssueBenefitId(e.target.value)}
-                    disabled={!issueBeneficiary}
-                    className="h-12 w-full rounded-xl border border-border bg-input px-4 text-sm text-text-base outline-none focus:border-primary transition-all disabled:opacity-50"
-                  >
-                    <option value="">Selecione um benefício...</option>
-                    {(issueBenefitsQuery.data?.items ?? []).filter(isIssuable).map((benefit) => {
-                      const priceStr = ((benefit.valueTierCents ?? 0) / 100).toLocaleString(
-                        'pt-BR',
-                        {
-                          style: 'currency',
-                          currency: 'BRL',
-                        },
-                      )
-                      const label =
-                        benefit.displayLabel ||
-                        (benefit.establishment?.name
-                          ? `${benefit.name} [${benefit.establishment.name}]`
-                          : `${benefit.name} - ${priceStr}`)
-
-                      return (
-                        <option key={benefit.id} value={benefit.id}>
-                          {label}
-                        </option>
-                      )
-                    })}
-                  </select>
-                )}
+                <SearchableSelect
+                  namespace="issue-benefit"
+                  value={issueBenefitId || null}
+                  onChange={(value) => setIssueBenefitId(value ?? '')}
+                  disabled={!issueBeneficiary}
+                  fetchOptions={async (search) => {
+                    const res = await listBenefits({
+                      search: search || undefined,
+                      limit: ISSUE_PICKER_LIMIT,
+                    })
+                    const items = res.items.filter(isIssuable)
+                    return { ...res, items, total: items.length }
+                  }}
+                  fetchById={getBenefit}
+                  getId={(benefit) => benefit.id}
+                  getLabel={(benefit) => {
+                    const priceStr = ((benefit.valueTierCents ?? 0) / 100).toLocaleString('pt-BR', {
+                      style: 'currency',
+                      currency: 'BRL',
+                    })
+                    return (
+                      benefit.displayLabel ||
+                      (benefit.establishment?.name
+                        ? `${benefit.name} [${benefit.establishment.name}]`
+                        : `${benefit.name} - ${priceStr}`)
+                    )
+                  }}
+                  searchPlaceholder="Buscar benefício..."
+                  emptyMessage="Nenhum benefício encontrado."
+                />
               </div>
 
               <div className="flex justify-end gap-3 pt-2">

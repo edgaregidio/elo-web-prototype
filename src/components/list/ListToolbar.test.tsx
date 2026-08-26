@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { useListState } from '../../hooks/use-list-state'
 import { ListToolbar, type AdvancedField } from './ListToolbar'
 
@@ -18,17 +19,21 @@ const FIELDS: AdvancedField[] = [
   },
 ]
 
-function Harness() {
-  const list = useListState({ filters: ['establishment', 'code'] })
-  return <ListToolbar list={list} searchPlaceholder="Pesquisar..." advancedFields={FIELDS} />
+function Harness({ fields = FIELDS }: { fields?: AdvancedField[] }) {
+  const list = useListState({ filters: fields.map((f) => f.name) })
+  return <ListToolbar list={list} searchPlaceholder="Pesquisar..." advancedFields={fields} />
 }
 
-const mount = () =>
-  render(
-    <MemoryRouter>
-      <Harness />
-    </MemoryRouter>,
+const mount = (fields?: AdvancedField[]) => {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <Harness fields={fields} />
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
+}
 
 describe('ListToolbar', () => {
   it('opens the panel, applies a filter and shows a removable chip', () => {
@@ -92,5 +97,34 @@ describe('ListToolbar', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /filtros · 1/i }))
     expect(screen.getByLabelText('Estabelecimento')).toHaveValue('e1')
+  })
+
+  it('searches, selects and applies an async-select field, resolving the chip label', async () => {
+    const fetchOptions = vi.fn().mockResolvedValue({
+      items: [{ value: 'e1', label: 'GAV Caldas' }],
+      total: 1,
+      limit: 20,
+      offset: 0,
+    })
+    const fetchById = vi.fn().mockResolvedValue({ value: 'e1', label: 'GAV Caldas' })
+
+    mount([
+      {
+        type: 'async-select',
+        name: 'establishment',
+        label: 'Estabelecimento',
+        fetchOptions,
+        fetchById,
+      },
+    ])
+
+    fireEvent.click(screen.getByRole('button', { name: /filtros/i }))
+    fireEvent.change(screen.getByLabelText('Estabelecimento'), { target: { value: 'caldas' } })
+
+    await screen.findByText('GAV Caldas')
+    fireEvent.click(screen.getByText('GAV Caldas'))
+    fireEvent.click(screen.getByRole('button', { name: /aplicar/i }))
+
+    expect(await screen.findByText(/Estabelecimento: GAV Caldas/)).toBeInTheDocument()
   })
 })

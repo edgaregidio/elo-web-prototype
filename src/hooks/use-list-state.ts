@@ -1,0 +1,148 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { useDebouncedValue } from './use-debounced-value'
+
+export interface UseListStateConfig {
+  /** Advanced/quick filter param names this page serializes to the URL. */
+  filters: readonly string[]
+  /** Params whose ABSENCE means this default (e.g. { status: 'AVAILABLE' }). */
+  defaults?: Record<string, string>
+  /** Filter names excluded from chips/activeFilterCount (quick filters). */
+  quickFilters?: readonly string[]
+  defaultSort?: string
+  defaultLimit?: number // 10
+}
+
+export interface ListState {
+  searchInput: string
+  setSearch(value: string): void
+  filters: Record<string, string>
+  setFilter(name: string, value: string | null): void
+  clearAdvancedFilters(): void
+  activeFilterCount: number
+  sort: string | undefined
+  toggleSort(key: string): void
+  page: number
+  setPage(page: number): void
+  limit: number
+  setLimit(limit: number): void
+  queryParams: Record<string, string | number>
+}
+
+export function useListState(config: UseListStateConfig): ListState {
+  const { filters: filterNames, defaults = {}, quickFilters = [] } = config
+  const defaultLimit = config.defaultLimit ?? 10
+  const [searchParams, setSearchParams] = useSearchParams()
+
+  // Local echo of `q` so typing is immediate; the URL follows debounced.
+  const [searchInput, setSearchInput] = useState(searchParams.get('q') ?? '')
+  const debouncedSearch = useDebouncedValue(searchInput.trim())
+
+  /** Every write goes through here: mutate a copy, drop `page` unless kept. */
+  const update = useCallback(
+    (mutate: (next: URLSearchParams) => void, keepPage = false) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          mutate(next)
+          if (!keepPage) next.delete('page')
+          return next
+        },
+        { replace: true },
+      )
+    },
+    [setSearchParams],
+  )
+
+  useEffect(() => {
+    update((next) => {
+      if (debouncedSearch) next.set('q', debouncedSearch)
+      else next.delete('q')
+    })
+  }, [debouncedSearch, update])
+
+  const filters = useMemo(() => {
+    const resolved: Record<string, string> = {}
+    for (const name of filterNames) {
+      const value = searchParams.get(name) ?? defaults[name]
+      if (value) resolved[name] = value
+    }
+    return resolved
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams])
+
+  const setFilter = useCallback(
+    (name: string, value: string | null) => {
+      update((next) => {
+        if (!value || value === defaults[name]) next.delete(name)
+        else next.set(name, value)
+      })
+    },
+    [update, defaults],
+  )
+
+  const clearAdvancedFilters = useCallback(() => {
+    update((next) => {
+      for (const name of filterNames) {
+        if (!quickFilters.includes(name)) next.delete(name)
+      }
+    })
+  }, [update, filterNames, quickFilters])
+
+  const activeFilterCount = filterNames.filter(
+    (name) =>
+      !quickFilters.includes(name) &&
+      searchParams.get(name) &&
+      searchParams.get(name) !== defaults[name],
+  ).length
+
+  const sort = searchParams.get('sort') ?? config.defaultSort
+  const toggleSort = useCallback(
+    (key: string) => {
+      update((next) => {
+        const current = next.get('sort') ?? config.defaultSort
+        next.set('sort', current === key ? `-${key}` : key)
+      })
+    },
+    [update, config.defaultSort],
+  )
+
+  const page = Math.max(1, Number(searchParams.get('page') ?? '1') || 1)
+  const setPage = useCallback(
+    (value: number) => update((next) => next.set('page', String(value)), true),
+    [update],
+  )
+
+  const limit = Number(searchParams.get('limit') ?? String(defaultLimit)) || defaultLimit
+  const setLimit = useCallback(
+    (value: number) => update((next) => next.set('limit', String(value))),
+    [update],
+  )
+
+  const queryParams = useMemo(() => {
+    const params: Record<string, string | number> = {
+      limit,
+      offset: (page - 1) * limit,
+      ...filters,
+    }
+    if (debouncedSearch) params.search = debouncedSearch
+    if (sort) params.sort = sort
+    return params
+  }, [limit, page, filters, debouncedSearch, sort])
+
+  return {
+    searchInput,
+    setSearch: setSearchInput,
+    filters,
+    setFilter,
+    clearAdvancedFilters,
+    activeFilterCount,
+    sort,
+    toggleSort,
+    page,
+    setPage,
+    limit,
+    setLimit,
+    queryParams,
+  }
+}

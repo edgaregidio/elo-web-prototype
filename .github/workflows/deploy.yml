@@ -25,7 +25,24 @@ env:
   ENVIRONMENT: staging
 
 jobs:
+  # O gate de deploy.
+  #
+  # Ate aqui lint/testes/build so rodavam na PR, e a PR nao bloqueia merge
+  # (branch protection exige plano pago neste repo privado — a API responde 403
+  # "Upgrade to GitHub Pro"). Resultado pratico: a PR #53 foi mesclada com o
+  # `ci` VERMELHO e deployou staging assim mesmo.
+  #
+  # Enquanto o merge nao puder ser bloqueado, o unico ponto que da para fechar
+  # de verdade e este: publicar depende de verificar. Um push direto em
+  # `develop` tambem passa por aqui, o que a branch protection nao cobriria.
+  verify:
+    uses: ./.github/workflows/verify.yml
+
   deploy-staging:
+    # `needs` e o gate: job dependente nao roda se o anterior falhar. Retirar
+    # esta linha devolve o repositorio ao estado em que testes eram decorativos.
+    needs: verify
+
     # Staging sai de `develop`, e SO de `develop`.
     #
     # Incluir workflow_dispatch aqui faria o disparo de promocao (que sai de
@@ -120,6 +137,11 @@ jobs:
   # cross-origin entre elo.pagana.com.br e elo-api.prod.pagana.com.br funciona
   # com o CORS que a API ja configura.
   deploy-prod:
+    # Mesmo gate de staging. A promocao para prod sai de `main` por
+    # workflow_dispatch, um caminho que nunca passa por PR nenhuma — sem este
+    # `needs`, prod seria o unico environment onde os testes jamais rodam.
+    needs: verify
+
     # SO por disparo explicito — ver o comentario em on.workflow_dispatch.
     if: github.event_name == 'workflow_dispatch' && inputs.promote_to_prod
     runs-on: codebuild-gha-default-${{ github.run_id }}-${{ github.run_attempt }}

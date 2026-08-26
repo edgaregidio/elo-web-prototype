@@ -1,0 +1,57 @@
+# A verificação, em UM lugar só.
+#
+# Chamada por ci.yml (nas PRs) e por deploy.yml (antes de publicar). É
+# `workflow_call` justamente para que o gate da PR e o gate do deploy não possam
+# divergir: se este arquivo passa a rodar mais uma coisa, os dois passam juntos.
+#
+# Duplicar estes passos nos dois workflows foi a alternativa considerada e
+# descartada — a cópia que fica para trás é exatamente o buraco que deixa passar
+# para produção o que a PR reprovaria.
+name: verify
+
+on:
+  workflow_call:
+
+jobs:
+  verify:
+    runs-on: codebuild-gha-default-${{ github.run_id }}-${{ github.run_attempt }}
+
+    # Valores de FACHADA, deliberadamente inválidos.
+    #
+    # Não use `vars.VITE_API_URL` aqui. Essa variável existe só no escopo dos
+    # environments (elo-staging / elo-prod), e não no escopo do repositório:
+    # num job sem `environment:` ela resolve para string vazia, e aí tanto
+    # `vite.config.ts` quanto `config/env.ts` lançam. Foi assim que o gate
+    # anterior nasceu quebrado.
+    #
+    # O domínio `.invalid` é reservado por RFC 2606 e não resolve em lugar
+    # nenhum: se algum teste escapar do MSW e tentar rede de verdade, ele falha
+    # em vez de bater silenciosamente numa API real. Este job compila e testa —
+    # ele não publica o bundle que produz.
+    env:
+      VITE_API_URL: https://elo-api.ci.invalid
+      VITE_API_TIMEOUT_MS: '15000'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: lint
+        run: npm run lint
+
+      # `config/env.ts` exige VITE_API_URL **e** VITE_API_TIMEOUT_MS já na
+      # importação. Sem as duas, o vitest nem chega a coletar os testes: ele
+      # morre carregando o vite.config.ts. Elas vêm do `env:` do job acima.
+      - name: test
+        run: npm test
+
+      # `npm run build` é `tsc -b && vite build`: aqui mora a checagem de tipos,
+      # não só o empacotamento.
+      - name: build
+        run: npm run build

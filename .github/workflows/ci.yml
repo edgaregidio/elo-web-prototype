@@ -1,33 +1,19 @@
-# Gate de PR: lint, testes e build. Não faz deploy — ver deploy.yml para isso.
+# Gate de PR. Não faz deploy — ver deploy.yml para isso.
+#
+# Os passos moram em verify.yml, chamado também pelo deploy: o que reprova aqui
+# reprova lá, pela construção e não pela disciplina de manter duas listas iguais.
 name: ci
 
 on:
   pull_request:
     branches: [develop, main]
 
+# Uma PR que recebe três pushes seguidos não precisa de três verificações
+# completas; só a do último commit diz algo sobre o que será mesclado.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
-    runs-on: codebuild-gha-default-${{ github.run_id }}-${{ github.run_attempt }}
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - run: npm ci
-      - run: npm run lint
-      - run: npm test
-
-      # vite.config.ts falha o build sem VITE_API_URL (não há .env em CI —
-      # está no .gitignore). O valor não precisa apontar para uma API real
-      # aqui: este job só verifica que o build compila, não faz deploy do
-      # bundle resultante. Mesma variável que deploy.yml usa, para não
-      # divergir.
-      - name: build
-        env:
-          VITE_API_URL: ${{ vars.VITE_API_URL }}
-          VITE_API_TIMEOUT_MS: '15000'
-        run: npm run build
+    uses: ./.github/workflows/verify.yml

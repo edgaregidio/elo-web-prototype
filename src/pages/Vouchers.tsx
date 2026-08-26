@@ -1,26 +1,30 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Calendar, Check, Copy, FileText, Mail, Plus, Search, Ticket, X } from 'lucide-react'
+import { Check, Copy, FileText, Mail, Plus, Ticket, X } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
-import { PaginationControl } from '../components/common/PaginationControl'
+import { DataTable, type ColumnDef } from '../components/list/DataTable'
+import { ListToolbar } from '../components/list/ListToolbar'
+import { StatusBadge, type BadgeTone } from '../components/list/StatusBadge'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { listBeneficiaries } from '../features/beneficiaries/api/beneficiaries-api'
 import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.types'
 import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
 import { listBenefits } from '../features/benefits/api/benefits-api'
 import { isIssuable } from '../features/benefits/is-issuable'
+import { listEstablishments } from '../features/establishments/api/establishments-api'
 import {
   downloadVoucherPdf,
   issueVoucher,
   listVouchers,
   sendVoucherEmail,
 } from '../features/vouchers/api/vouchers-api'
-import type { Voucher, VoucherStatus } from '../features/vouchers/types/voucher.types'
+import type { ListVouchersParams } from '../features/vouchers/api/vouchers-api'
+import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
+import { formatDate, formatDateTime } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useEscapeKey } from '../hooks/use-escape-key'
-
-type FilterStatus = 'ALL' | 'AVAILABLE' | 'CONSUMED' | 'EXPIRED' | 'BLOCKED'
+import { useListState } from '../hooks/use-list-state'
 
 /**
  * Sem busca, o picker do modal "Novo Voucher" lista os N primeiros por nome.
@@ -30,16 +34,79 @@ type FilterStatus = 'ALL' | 'AVAILABLE' | 'CONSUMED' | 'EXPIRED' | 'BLOCKED'
  */
 const ISSUE_BENEFICIARY_PICKER_LIMIT = 20
 
+const VOUCHER_STATUS_BADGE: Record<string, { tone: BadgeTone; label: string }> = {
+  ISSUED: { tone: 'green', label: 'Disponível' },
+  AVAILABLE: { tone: 'green', label: 'Disponível' },
+  VALIDATED: { tone: 'amber', label: 'Consumido' },
+  CONSUMED: { tone: 'amber', label: 'Consumido' },
+  EXPIRED: { tone: 'red', label: 'Expirado' },
+  CANCELLED: { tone: 'red', label: 'Bloqueado' },
+  BLOCKED: { tone: 'red', label: 'Bloqueado' },
+}
+
+interface VoucherRowActionsProps {
+  voucher: Voucher
+  isPagana: boolean
+  canIssueVouchers: boolean
+  onSendEmail: (voucher: Voucher) => void
+}
+
+function VoucherRowActions({
+  voucher,
+  isPagana,
+  canIssueVouchers,
+  onSendEmail,
+}: VoucherRowActionsProps) {
+  const renderable = voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
+  return (
+    <div className="inline-flex items-center gap-2">
+      {isPagana && (
+        <button
+          type="button"
+          onClick={async () => {
+            try {
+              await downloadVoucherPdf(voucher.id, `voucher-${voucher.code || voucher.id.slice(0, 8)}.pdf`)
+              notify.success('Download concluído', 'PDF gerado com sucesso.')
+            } catch (err: any) {
+              notify.error('Erro no PDF', err?.message || 'Falha ao baixar o PDF.')
+            }
+          }}
+          disabled={!renderable}
+          title={renderable ? 'Baixar ticket em PDF (Pagana)' : 'PDF disponível somente para status emitido/disponível'}
+          className={`rounded-xl border p-2 transition-colors cursor-pointer ${
+            renderable
+              ? 'border-border text-text-muted hover:border-primary hover:text-primary'
+              : 'border-border/40 text-text-muted/40 cursor-not-allowed'
+          }`}
+        >
+          <FileText size={18} />
+        </button>
+      )}
+
+      {canIssueVouchers && (
+        <button
+          type="button"
+          onClick={() => onSendEmail(voucher)}
+          disabled={!renderable}
+          title={renderable ? 'Enviar ticket do voucher por e-mail' : 'Apenas vouchers disponíveis/emitidos podem ser enviados'}
+          className={`rounded-xl border p-2 transition-colors cursor-pointer ${
+            renderable
+              ? 'border-border text-text-muted hover:border-primary hover:text-primary'
+              : 'border-border/40 text-text-muted/40 cursor-not-allowed'
+          }`}
+        >
+          <Mail size={18} />
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function Vouchers() {
   const queryClient = useQueryClient()
   const { isPagana, hasPermission } = usePermission()
   const canIssueVouchers = hasPermission('canIssueVouchers')
-  const [searchTerm, setSearchTerm] = useState('')
-  const [selectedStatus, setSelectedStatus] = useState<FilterStatus>('AVAILABLE')
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null)
-
-  const [page, setPage] = useState(1)
-  const [limit, setLimit] = useState(10)
 
   // Estado do Modal de Envio por E-mail
   const [emailModalVoucher, setEmailModalVoucher] = useState<Voucher | null>(null)
@@ -57,18 +124,40 @@ export function Vouchers() {
     setIssueBeneficiary(null)
   }, showIssueModal)
 
-  const queryParams = useMemo(() => {
-    return {
-      limit,
-      offset: (page - 1) * limit,
-      status: selectedStatus === 'ALL' ? undefined : selectedStatus,
-      search: searchTerm.trim() || undefined,
-    }
-  }, [page, limit, selectedStatus, searchTerm])
+  const list = useListState({
+    filters: [
+      'status',
+      'establishment',
+      'beneficiaryKind',
+      'period',
+      'issuedFrom',
+      'issuedTo',
+      'consumedFrom',
+      'consumedTo',
+    ],
+    defaults: { status: 'AVAILABLE' },
+    quickFilters: ['status'],
+    defaultSort: '-issuedAt',
+  })
+
+  // O sentinela 'ALL' existe só para a UI (tab "Todos" precisa de um valor
+  // explícito para vencer o default 'AVAILABLE'); a API não conhece esse
+  // valor — ausência do param já significa "todos os status".
+  const apiParams = useMemo(() => {
+    const params = { ...list.queryParams }
+    if (params.status === 'ALL') delete params.status
+    return params
+  }, [list.queryParams])
 
   const vouchersQuery = useQuery({
-    queryKey: queryKeys.vouchers.list(queryParams),
-    queryFn: () => listVouchers(queryParams),
+    queryKey: queryKeys.vouchers.list(apiParams),
+    queryFn: () => listVouchers(apiParams as ListVouchersParams),
+  })
+
+  const establishmentsQuery = useQuery({
+    queryKey: queryKeys.establishments.list({ limit: 200 }),
+    queryFn: () => listEstablishments({ limit: 200 }),
+    staleTime: 5 * 60_000,
   })
 
   const sendEmailMutation = useMutation({
@@ -159,34 +248,6 @@ export function Vouchers() {
     setShowIssueModal(true)
   }
 
-  const vouchersList = useMemo(() => {
-    return vouchersQuery.data?.items ?? []
-  }, [vouchersQuery.data])
-
-  const formatDate = (isoString?: string | null) => {
-    if (!isoString) return '—'
-    return new Date(isoString).toLocaleDateString('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    })
-  }
-
-  const formatDateTime = (isoString?: string | null) => {
-    if (!isoString) return '—'
-    const date = new Date(isoString)
-    const dateStr = date.toLocaleDateString('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    })
-    const timeStr = date.toLocaleTimeString('pt-BR', {
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-    return `${dateStr} - ${timeStr}`
-  }
-
   const handleCopyCode = async (id: string, code: string) => {
     try {
       await navigator.clipboard.writeText(code)
@@ -201,38 +262,110 @@ export function Vouchers() {
     }
   }
 
-  const getStatusBadge = (status: VoucherStatus) => {
-    switch (status) {
-      case 'AVAILABLE':
-      case 'ISSUED':
-        return {
-          label: 'Disponível',
-          className: 'bg-green-500/10 text-green-600 border-green-500/20',
-        }
-      case 'VALIDATED':
-      case 'CONSUMED':
-        return {
-          label: 'Consumido',
-          className: 'bg-amber-500/10 text-amber-600 border-amber-500/20',
-        }
-      case 'EXPIRED':
-        return {
-          label: 'Expirado',
-          className: 'bg-red-500/10 text-red-600 border-red-500/20',
-        }
-      case 'CANCELLED':
-      case 'BLOCKED':
-        return {
-          label: 'Bloqueado',
-          className: 'bg-red-500/10 text-red-600 border-red-500/20',
-        }
-      default:
-        return {
-          label: status,
-          className: 'bg-slate-500/10 text-slate-600 border-slate-500/20',
-        }
-    }
-  }
+  const columns = useMemo<ColumnDef<Voucher, unknown>[]>(
+    () => [
+      {
+        id: 'voucher',
+        header: 'Voucher',
+        meta: { sortKey: 'code' },
+        cell: ({ row }) => {
+          const v = row.original
+          const code = v.code || v.id.slice(0, 8)
+          return (
+            <div className="flex items-center gap-3">
+              <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                <Ticket size={18} />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 font-mono font-black text-text-base">
+                  <span>{code}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyCode(v.id, code)}
+                    className="p-1 hover:bg-input rounded-lg transition-colors text-text-muted hover:text-text-base cursor-pointer"
+                    title="Copiar código"
+                  >
+                    {copiedCodeId === v.id ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
+                  </button>
+                </div>
+                <p className="text-xs font-semibold text-text-muted">
+                  {v.benefit?.name ?? v.benefitName ?? 'Benefício'}
+                </p>
+              </div>
+            </div>
+          )
+        },
+      },
+      {
+        id: 'beneficiary',
+        header: 'Beneficiário',
+        cell: ({ row }) => {
+          const v = row.original
+          return (
+            <div>
+              <p className="text-sm font-bold text-text-base">{v.beneficiary?.name ?? v.beneficiaryName ?? '—'}</p>
+              {v.beneficiaryKind && (
+                <p className="text-xs font-semibold text-text-muted">{BENEFICIARY_KIND_LABELS[v.beneficiaryKind]}</p>
+              )}
+            </div>
+          )
+        },
+      },
+      {
+        id: 'establishment',
+        header: 'Estabelecimento',
+        cell: ({ row }) => (
+          <span className="text-sm font-bold text-text-base">
+            {row.original.establishment?.name ?? row.original.establishmentName ?? 'GAV Central'}
+          </span>
+        ),
+      },
+      {
+        id: 'dates',
+        header: 'Emissão',
+        meta: { sortKey: 'issuedAt' },
+        cell: ({ row }) => {
+          const v = row.original
+          const consumed = v.status === 'VALIDATED' || v.status === 'CONSUMED'
+          return (
+            <div className="text-xs text-text-muted font-medium">
+              <p>{formatDateTime(v.issuedAt)}</p>
+              {consumed ? (
+                <p className="text-green-600 font-bold">Utilizado: {formatDateTime(v.validatedAt)}</p>
+              ) : (
+                <p className="text-text-muted/80">Expira: {formatDate(v.expiresAt)}</p>
+              )}
+            </div>
+          )
+        },
+      },
+      {
+        id: 'status',
+        header: 'Status',
+        meta: { sortKey: 'status' },
+        cell: ({ row }) => {
+          const badge = VOUCHER_STATUS_BADGE[row.original.status] ?? { tone: 'slate' as const, label: row.original.status }
+          return <StatusBadge tone={badge.tone} label={badge.label} />
+        },
+      },
+      {
+        id: 'actions',
+        header: () => <span className="block text-right">Ações</span>,
+        cell: ({ row }) => (
+          <VoucherRowActions
+            voucher={row.original}
+            isPagana={isPagana}
+            canIssueVouchers={canIssueVouchers}
+            onSendEmail={(voucher) => {
+              setEmailModalVoucher(voucher)
+              setOverrideEmail('')
+            }}
+          />
+        ),
+      },
+    ],
+    [copiedCodeId, canIssueVouchers, isPagana],
+  )
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
@@ -257,286 +390,71 @@ export function Vouchers() {
         )}
       </div>
 
-      {/* Barra de Pesquisa e Filtros */}
-      <div className="flex flex-col lg:flex-row gap-4">
-        <div className="relative group flex-1">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={20} />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => {
-              setSearchTerm(e.target.value)
-              setPage(1)
-            }}
-            placeholder="Pesquisar por código, benefício, beneficiário ou parceiro..."
-            className="w-full bg-card/50 border border-border rounded-2xl py-4 pl-12 pr-10 outline-none focus:border-primary text-sm text-text-base"
-          />
-          {searchTerm && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchTerm('')
-                setPage(1)
-              }}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-base cursor-pointer"
-            >
-              <X size={16} />
-            </button>
-          )}
-        </div>
-
-        {/* Status Filter Buttons */}
-        <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
-          {[
-            { id: 'ALL', label: 'Todos' },
-            { id: 'AVAILABLE', label: 'Disponíveis' },
-            { id: 'CONSUMED', label: 'Consumidos' },
-            { id: 'EXPIRED', label: 'Expirados' },
-            { id: 'BLOCKED', label: 'Bloqueados' },
-          ].map((tab) => {
-            const isActive = selectedStatus === tab.id
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setSelectedStatus(tab.id as FilterStatus)
-                  setPage(1)
-                }}
-                className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                  isActive ? 'bg-primary text-white' : 'text-text-muted hover:bg-primary/10'
-                }`}
-              >
-                {tab.label}
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* Tabela de Vouchers */}
-      <div className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
-        {vouchersQuery.isPending && (
-          <p className="p-10 text-center text-sm font-bold text-text-muted">
-            Carregando vouchers...
-          </p>
-        )}
-        {vouchersQuery.isError && (
-          <div className="p-10 text-center">
-            <p className="text-sm font-bold text-red-500">
-              Não foi possível carregar a lista de vouchers.
-            </p>
-            <button
-              type="button"
-              onClick={() => void vouchersQuery.refetch()}
-              className="mt-3 text-sm font-black text-primary cursor-pointer"
-            >
-              Tentar novamente
-            </button>
+      <ListToolbar
+        list={list}
+        searchPlaceholder="Pesquisar por código, benefício, beneficiário ou parceiro..."
+        quickFilters={
+          <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
+            {[
+              { id: 'ALL', label: 'Todos' },
+              { id: 'AVAILABLE', label: 'Disponíveis' },
+              { id: 'CONSUMED', label: 'Consumidos' },
+              { id: 'EXPIRED', label: 'Expirados' },
+              { id: 'BLOCKED', label: 'Bloqueados' },
+            ].map((tab) => {
+              const isActive = (list.filters.status ?? 'AVAILABLE') === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => list.setFilter('status', tab.id)}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                    isActive ? 'bg-primary text-white' : 'text-text-muted hover:bg-primary/10'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              )
+            })}
           </div>
-        )}
-        {vouchersQuery.isSuccess && (
-          <div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[900px] text-left">
-                <thead className="bg-page/60 border-b border-border">
-                  <tr>
-                    {[
-                      'Código',
-                      'Benefício',
-                      'Beneficiário',
-                      'Estabelecimento',
-                      'Datas',
-                      'Status',
-                      'Ações',
-                    ].map((label) => (
-                      <th
-                        key={label}
-                        className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
-                          label === 'Ações' ? 'text-right' : ''
-                        }`}
-                      >
-                        {label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60">
-                  {vouchersList.map((voucher) => {
-                    const badge = getStatusBadge(voucher.status)
-                    const benefitName = voucher.benefit?.name ?? voucher.benefitName ?? 'Benefício'
-                    const beneficiaryName =
-                      voucher.beneficiary?.name ?? voucher.beneficiaryName ?? '—'
-                    const estName =
-                      voucher.establishment?.name ?? voucher.establishmentName ?? 'GAV Central'
+        }
+        advancedFields={[
+          {
+            type: 'select',
+            name: 'establishment',
+            label: 'Estabelecimento',
+            options: (establishmentsQuery.data?.items ?? []).map((e) => ({
+              value: e.id,
+              label: e.name,
+            })),
+          },
+          {
+            type: 'select',
+            name: 'beneficiaryKind',
+            label: 'Tipo de beneficiário',
+            options: [
+              { value: 'COUPLE', label: 'Casal' },
+              { value: 'COMPANY', label: 'PJ' },
+            ],
+          },
+          { type: 'month', name: 'period', label: 'Período (mês)' },
+          { type: 'date', name: 'issuedFrom', label: 'Emitido de' },
+          { type: 'date', name: 'issuedTo', label: 'Emitido até' },
+          { type: 'date', name: 'consumedFrom', label: 'Consumido de' },
+          { type: 'date', name: 'consumedTo', label: 'Consumido até' },
+        ]}
+      />
 
-                    return (
-                      <tr
-                        key={voucher.id}
-                        className="hover:bg-primary/5 transition-colors cursor-pointer"
-                      >
-                        <td className="px-6 py-5">
-                          <div className="flex items-center gap-3">
-                            <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                              <Ticket size={18} />
-                            </div>
-                            <div className="flex items-center gap-2 font-mono font-black text-text-base">
-                              <span>{voucher.code || voucher.id.slice(0, 8)}</span>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  handleCopyCode(voucher.id, voucher.code || voucher.id.slice(0, 8))
-                                }}
-                                className="p-1 hover:bg-input rounded-lg transition-colors text-text-muted hover:text-text-base cursor-pointer ml-1"
-                                title="Copiar código"
-                              >
-                                {copiedCodeId === voucher.id ? (
-                                  <Check size={14} className="text-green-500" />
-                                ) : (
-                                  <Copy size={14} />
-                                )}
-                              </button>
-                            </div>
-                          </div>
-                        </td>
-
-                        <td className="px-6 py-5 text-sm font-bold text-text-base">
-                          <span className="truncate">{benefitName}</span>
-                        </td>
-
-                        <td className="px-6 py-5 text-sm font-semibold text-text-muted">
-                          <span className="truncate">{beneficiaryName}</span>
-                        </td>
-
-                        <td className="px-6 py-5 text-sm font-bold text-text-base">
-                          <span className="truncate">{estName}</span>
-                        </td>
-
-                        <td className="px-6 py-5 text-xs text-text-muted font-medium">
-                          {voucher.status === 'VALIDATED' || voucher.status === 'CONSUMED' ? (
-                            <div className="flex flex-col gap-1">
-                              <div className="flex items-center gap-1.5">
-                                <Calendar size={13} className="shrink-0 text-text-muted" />
-                                <span>Emitido: {formatDateTime(voucher.issuedAt)}</span>
-                              </div>
-                              <div className="flex items-center gap-1.5 text-green-600 font-bold">
-                                <Calendar size={13} className="shrink-0" />
-                                <span>Utilizado: {formatDateTime(voucher.validatedAt)}</span>
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="flex flex-col gap-1">
-                              <div className="flex items-center gap-1.5">
-                                <Calendar size={13} className="shrink-0 text-text-muted" />
-                                <span>Emitido: {formatDateTime(voucher.issuedAt)}</span>
-                              </div>
-                              <div className="flex items-center gap-1.5 text-text-muted/80">
-                                <Calendar size={13} className="shrink-0 text-amber-500" />
-                                <span>Expira: {formatDate(voucher.expiresAt)}</span>
-                              </div>
-                            </div>
-                          )}
-                        </td>
-
-                        <td className="px-6 py-5">
-                          <span
-                            className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-black border ${badge.className}`}
-                          >
-                            {badge.label}
-                          </span>
-                        </td>
-
-                        <td className="px-6 py-5 text-right">
-                          <div className="inline-flex items-center gap-2">
-                            {isPagana && (
-                              <button
-                                type="button"
-                                onClick={async (e) => {
-                                  e.stopPropagation()
-                                  try {
-                                    await downloadVoucherPdf(
-                                      voucher.id,
-                                      `voucher-${voucher.code || voucher.id.slice(0, 8)}.pdf`,
-                                    )
-                                    notify.success('Download concluído', 'PDF gerado com sucesso.')
-                                  } catch (err: any) {
-                                    notify.error(
-                                      'Erro no PDF',
-                                      err?.message || 'Falha ao baixar o PDF.',
-                                    )
-                                  }
-                                }}
-                                disabled={
-                                  voucher.status !== 'ISSUED' && voucher.status !== 'AVAILABLE'
-                                }
-                                title={
-                                  voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
-                                    ? 'Baixar ticket em PDF (Pagana)'
-                                    : 'PDF disponível somente para status emitido/disponível'
-                                }
-                                className={`rounded-xl border p-2 transition-colors cursor-pointer ${
-                                  voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
-                                    ? 'border-border text-text-muted hover:border-primary hover:text-primary'
-                                    : 'border-border/40 text-text-muted/40 cursor-not-allowed'
-                                }`}
-                              >
-                                <FileText size={18} />
-                              </button>
-                            )}
-
-                            {canIssueVouchers && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  setEmailModalVoucher(voucher)
-                                  setOverrideEmail('')
-                                }}
-                                disabled={
-                                  voucher.status !== 'ISSUED' && voucher.status !== 'AVAILABLE'
-                                }
-                                title={
-                                  voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
-                                    ? 'Enviar ticket do voucher por e-mail'
-                                    : 'Apenas vouchers disponíveis/emitidos podem ser enviados'
-                                }
-                                className={`rounded-xl border p-2 transition-colors cursor-pointer ${
-                                  voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
-                                    ? 'border-border text-text-muted hover:border-primary hover:text-primary'
-                                    : 'border-border/40 text-text-muted/40 cursor-not-allowed'
-                                }`}
-                              >
-                                <Mail size={18} />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-              {vouchersList.length === 0 && (
-                <p className="p-10 text-center text-sm font-bold text-text-muted">
-                  Nenhum voucher encontrado.
-                </p>
-              )}
-            </div>
-
-            <PaginationControl
-              total={vouchersQuery.data?.total ?? 0}
-              page={page}
-              limit={limit}
-              onPageChange={setPage}
-              onLimitChange={(newLimit) => {
-                setLimit(newLimit)
-                setPage(1)
-              }}
-            />
-          </div>
-        )}
-      </div>
+      <DataTable
+        columns={columns}
+        data={vouchersQuery.data?.items ?? []}
+        total={vouchersQuery.data?.total ?? 0}
+        list={list}
+        isPending={vouchersQuery.isPending}
+        isError={vouchersQuery.isError}
+        onRetry={() => void vouchersQuery.refetch()}
+        emptyMessage="Nenhum voucher com esses filtros."
+      />
 
       {/* Modal de Confirmação/Envio por E-mail */}
       {emailModalVoucher && (

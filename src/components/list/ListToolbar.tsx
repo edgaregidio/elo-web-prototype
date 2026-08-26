@@ -61,6 +61,7 @@ export function ListToolbar({
           {list.searchInput && (
             <button
               type="button"
+              aria-label="Limpar busca"
               onClick={() => list.setSearch('')}
               className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-base cursor-pointer"
             >
@@ -74,6 +75,8 @@ export function ListToolbar({
         {advancedFields.length > 0 && (
           <button
             type="button"
+            aria-expanded={panelOpen}
+            aria-controls="list-toolbar-advanced-panel"
             onClick={() => (panelOpen ? setPanelOpen(false) : openPanel())}
             className={`inline-flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-bold transition-colors cursor-pointer ${
               list.activeFilterCount > 0
@@ -88,7 +91,10 @@ export function ListToolbar({
       </div>
 
       {panelOpen && (
-        <div className="rounded-2xl border border-border bg-card/50 p-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 animate-in fade-in slide-in-from-top-2 duration-200">
+        <div
+          id="list-toolbar-advanced-panel"
+          className="rounded-2xl border border-border bg-card/50 p-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 animate-in fade-in slide-in-from-top-2 duration-200"
+        >
           {advancedFields.map((field) => (
             <div key={field.name}>
               <label

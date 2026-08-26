@@ -49,18 +49,29 @@ export function useListState(config: UseListStateConfig): ListState {
   const [searchInput, setSearchInput] = useState(searchParams.get('q') ?? '')
   const debouncedSearch = useDebouncedValue(searchInput.trim())
 
+  /**
+   * Tracks the params our own writes intend to produce. React Router's
+   * `setSearchParams` closes over the render-time `searchParams` snapshot
+   * (not a live ref) and calls `navigate()` directly rather than queuing a
+   * composable state update, so two synchronous calls in the same handler
+   * (e.g. applying several filters at once) would each read the SAME stale
+   * snapshot and the second call would silently discard the first. Basing
+   * every write on this ref instead of on react-router's functional-updater
+   * argument keeps synchronous multi-field writes cumulative.
+   */
+  const searchParamsRef = useRef(searchParams)
+  useEffect(() => {
+    searchParamsRef.current = searchParams
+  })
+
   /** Every write goes through here: mutate a copy, drop `page` unless kept. */
   const update = useCallback(
     (mutate: (next: URLSearchParams) => void, keepPage = false) => {
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev)
-          mutate(next)
-          if (!keepPage) next.delete('page')
-          return next
-        },
-        { replace: true },
-      )
+      const next = new URLSearchParams(searchParamsRef.current)
+      mutate(next)
+      if (!keepPage) next.delete('page')
+      searchParamsRef.current = next
+      setSearchParams(next, { replace: true })
     },
     [setSearchParams],
   )

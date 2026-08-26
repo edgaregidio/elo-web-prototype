@@ -1,11 +1,13 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, MapPin, Play, Plus, Power, Search, Store, X } from 'lucide-react'
+import { AlertCircle, Eye, Play, Plus, Power, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { Can } from '../features/auth/components/Can'
 import { notify } from '../components/@core/CustomToast'
-import { PaginationControl } from '../components/common/PaginationControl'
+import { DataTable, type ColumnDef } from '../components/list/DataTable'
+import { ListToolbar } from '../components/list/ListToolbar'
+import { StatusBadge } from '../components/list/StatusBadge'
 import {
   createEstablishment,
   deactivateEstablishment,
@@ -16,10 +18,10 @@ import type {
   CreateEstablishmentInput,
   Establishment,
 } from '../features/establishments/types/establishment.types'
+import type { ListEstablishmentsParams } from '../features/establishments/api/establishments-api'
 import { queryKeys } from '../lib/query/query-keys'
 import { useEscapeKey } from '../hooks/use-escape-key'
-
-type PartnerStatus = 'Todos' | 'Ativo' | 'Inativo'
+import { useListState } from '../hooks/use-list-state'
 
 const emptyForm: CreateEstablishmentInput = {
   name: '',
@@ -33,8 +35,6 @@ export function Partners() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { isPagana } = usePermission()
-  const [searchTerm, setSearchTerm] = useState('')
-  const [statusFilter, setStatusFilter] = useState<PartnerStatus>('Ativo')
   const [showCreate, setShowCreate] = useState(false)
   const [form, setForm] = useState<CreateEstablishmentInput>(emptyForm)
   const [statusTarget, setStatusTarget] = useState<Establishment | null>(null)
@@ -42,25 +42,27 @@ export function Partners() {
   useEscapeKey(() => setShowCreate(false), showCreate)
   useEscapeKey(() => setStatusTarget(null), !!statusTarget)
 
-  const [page, setPage] = useState(1)
-  const [limit, setLimit] = useState(10)
-
-  const queryParams = useMemo(() => {
-    return {
-      limit,
-      offset: (page - 1) * limit,
-      search: searchTerm.trim() || undefined,
-      active: statusFilter === 'Todos' ? undefined : statusFilter === 'Ativo',
-    }
-  }, [page, limit, searchTerm, statusFilter])
-
-  const establishmentsQuery = useQuery({
-    queryKey: queryKeys.establishments.list(queryParams),
-    queryFn: () => listEstablishments(queryParams),
+  const list = useListState({
+    filters: ['active', 'city', 'segment'],
+    defaults: { active: 'true' },
+    quickFilters: ['active'],
+    defaultSort: 'name',
   })
 
-  const partnersList = establishmentsQuery.data?.items ?? []
-  const totalPartners = establishmentsQuery.data?.total ?? 0
+  // The sentinel 'ALL' exists only for the UI (the "Todos" tab needs an
+  // explicit value to beat the 'true' default); the API doesn't know that
+  // value — absence of the param already means "todos os status". Mirrors
+  // Vouchers.tsx/Users.tsx's identical 'status'/'active' handling.
+  const apiParams = useMemo(() => {
+    const params = { ...list.queryParams }
+    if (params.active === 'ALL') delete params.active
+    return params
+  }, [list.queryParams])
+
+  const establishmentsQuery = useQuery({
+    queryKey: queryKeys.establishments.list(apiParams),
+    queryFn: () => listEstablishments(apiParams as ListEstablishmentsParams),
+  })
 
   const createMutation = useMutation({
     mutationFn: createEstablishment,
@@ -90,21 +92,6 @@ export function Partners() {
       notify.error('Erro de atualização', 'Não foi possível alterar o status do parceiro.'),
   })
 
-  const handleSearchChange = (value: string) => {
-    setSearchTerm(value)
-    setPage(1)
-  }
-
-  const handleStatusFilterChange = (filter: PartnerStatus) => {
-    setStatusFilter(filter)
-    setPage(1)
-  }
-
-  const handleLimitChange = (newLimit: number) => {
-    setLimit(newLimit)
-    setPage(1)
-  }
-
   const handleCreateSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!isPagana) {
@@ -124,6 +111,88 @@ export function Partners() {
       pixKey: form.pixKey?.trim() || undefined,
     })
   }
+
+  const handleViewDetails = useCallback(
+    (partnerId: string) => {
+      navigate(`/partners/${partnerId}`)
+    },
+    [navigate],
+  )
+
+  const columns = useMemo<ColumnDef<Establishment, unknown>[]>(
+    () => [
+      {
+        id: 'partner',
+        header: 'Parceiro',
+        meta: { sortKey: 'name' },
+        cell: ({ row }) => (
+          <div>
+            <p className="text-sm font-bold text-text-base">{row.original.name}</p>
+            <p className="text-xs font-semibold text-text-muted font-mono">
+              {row.original.document}
+            </p>
+          </div>
+        ),
+      },
+      {
+        id: 'city',
+        header: 'Cidade',
+        meta: { sortKey: 'city' },
+        cell: ({ row }) => (
+          <span className="text-sm font-semibold text-text-muted">{row.original.city}</span>
+        ),
+      },
+      {
+        id: 'segment',
+        header: 'Segmento',
+        cell: ({ row }) => (
+          <span className="text-sm font-bold text-text-base">{row.original.segment}</span>
+        ),
+      },
+      {
+        id: 'status',
+        header: 'Status',
+        cell: ({ row }) => (
+          <StatusBadge
+            tone={row.original.active ? 'green' : 'red'}
+            label={row.original.active ? 'Ativo' : 'Inativo'}
+          />
+        ),
+      },
+      {
+        id: 'actions',
+        header: 'Ações',
+        meta: { align: 'right' },
+        cell: ({ row }) => (
+          <div className="inline-flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleViewDetails(row.original.id)}
+              title="Ver detalhes do parceiro"
+              className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+            >
+              <Eye size={18} />
+            </button>
+            {isPagana && (
+              <button
+                type="button"
+                onClick={() => setStatusTarget(row.original)}
+                title={row.original.active ? 'Desativar parceiro' : 'Ativar parceiro'}
+                className={`inline-flex items-center gap-1.5 rounded-xl p-2 text-xs font-bold transition-colors cursor-pointer ${
+                  row.original.active
+                    ? 'bg-red-500/10 text-red-500 hover:bg-red-500/20'
+                    : 'bg-green-500/10 text-green-500 hover:bg-green-500/20'
+                }`}
+              >
+                {row.original.active ? <Power size={14} /> : <Play size={14} />}
+              </button>
+            )}
+          </div>
+        ),
+      },
+    ],
+    [handleViewDetails, isPagana],
+  )
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1">
@@ -148,162 +217,48 @@ export function Partners() {
         </Can>
       </div>
 
-      <div className="flex flex-col lg:flex-row gap-4">
-        <div className="relative group flex-1">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={20} />
-          <input
-            value={searchTerm}
-            onChange={(e) => handleSearchChange(e.target.value)}
-            placeholder="Nome, documento, cidade ou segmento..."
-            className="w-full bg-card/50 border border-border rounded-2xl py-4 pl-12 pr-4 outline-none focus:border-primary text-sm text-text-base"
-          />
-        </div>
-        <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl">
-          {(['Todos', 'Ativo', 'Inativo'] as PartnerStatus[]).map((filter) => (
-            <button
-              key={filter}
-              onClick={() => handleStatusFilterChange(filter)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
-                statusFilter === filter
-                  ? 'bg-primary text-white'
-                  : 'text-text-muted hover:bg-primary/10'
-              }`}
-            >
-              {filter}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
-        {establishmentsQuery.isPending && (
-          <p className="p-10 text-center text-sm font-bold text-text-muted">
-            Carregando parceiros...
-          </p>
-        )}
-
-        {establishmentsQuery.isError && (
-          <div className="p-10 text-center">
-            <p className="text-sm font-bold text-red-500">
-              Não foi possível carregar os estabelecimentos.
-            </p>
-            <button
-              type="button"
-              onClick={() => void establishmentsQuery.refetch()}
-              className="mt-3 text-sm font-black text-primary"
-            >
-              Tentar novamente
-            </button>
+      <ListToolbar
+        list={list}
+        searchPlaceholder="Nome, documento, cidade ou segmento..."
+        quickFilters={
+          <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
+            {[
+              { id: 'ALL', label: 'Todos' },
+              { id: 'true', label: 'Ativo' },
+              { id: 'false', label: 'Inativo' },
+            ].map((tab) => {
+              const isActive = (list.filters.active ?? 'true') === tab.id
+              return (
+                <button
+                  key={tab.label}
+                  type="button"
+                  onClick={() => list.setFilter('active', tab.id)}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                    isActive ? 'bg-primary text-white' : 'text-text-muted hover:bg-primary/10'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              )
+            })}
           </div>
-        )}
+        }
+        advancedFields={[
+          { type: 'text', name: 'city', label: 'Cidade' },
+          { type: 'text', name: 'segment', label: 'Segmento' },
+        ]}
+      />
 
-        {establishmentsQuery.isSuccess && (
-          <>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[850px] text-left">
-                <thead className="bg-page/60 border-b border-border">
-                  <tr>
-                    {[
-                      'Parceiro',
-                      'Documento',
-                      'Cidade / UF',
-                      'Segmento',
-                      'Status',
-                      ...(isPagana ? ['Ações'] : []),
-                    ].map((label) => (
-                      <th
-                        key={label}
-                        className="px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted"
-                      >
-                        {label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60">
-                  {partnersList.map((partner) => (
-                    <tr
-                      key={partner.id}
-                      className="hover:bg-primary/5 transition-colors cursor-pointer"
-                      onClick={() => navigate(`/partners/${partner.id}`)}
-                    >
-                      <td className="px-6 py-5">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                            <Store size={18} />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="font-black text-text-base truncate">{partner.name}</p>
-                            <p className="mt-0.5 text-xs text-text-muted font-medium truncate">
-                              ID: {partner.id}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="px-6 py-5 text-sm font-semibold text-text-muted">
-                        {partner.document || '—'}
-                      </td>
-
-                      <td className="px-6 py-5 text-sm font-bold text-text-base">
-                        <div className="flex items-center gap-2">
-                          <MapPin size={15} className="shrink-0 text-text-muted" />
-                          <span className="truncate">{partner.city || '—'}</span>
-                        </div>
-                      </td>
-
-                      <td className="px-6 py-5 text-sm font-semibold text-text-muted">
-                        {partner.segment || '—'}
-                      </td>
-
-                      <td className="px-6 py-5">
-                        <span
-                          className={`rounded-lg px-3 py-1.5 text-[10px] font-black uppercase ${
-                            partner.active
-                              ? 'bg-green-500/10 text-green-500'
-                              : 'bg-red-500/10 text-red-500'
-                          }`}
-                        >
-                          {partner.active ? 'Ativo' : 'Inativo'}
-                        </span>
-                      </td>
-
-                      {isPagana && (
-                        <td className="px-6 py-5" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            type="button"
-                            onClick={() => setStatusTarget(partner)}
-                            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-colors ${
-                              partner.active
-                                ? 'bg-red-500/10 text-red-500 hover:bg-red-500/20'
-                                : 'bg-green-500/10 text-green-500 hover:bg-green-500/20'
-                            }`}
-                          >
-                            {partner.active ? <Power size={14} /> : <Play size={14} />}
-                          </button>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {partnersList.length === 0 && (
-                <p className="p-10 text-center text-sm font-bold text-text-muted">
-                  Nenhum parceiro encontrado.
-                </p>
-              )}
-            </div>
-
-            <PaginationControl
-              total={totalPartners}
-              page={page}
-              limit={limit}
-              onPageChange={setPage}
-              onLimitChange={handleLimitChange}
-            />
-          </>
-        )}
-      </div>
+      <DataTable
+        columns={columns}
+        data={establishmentsQuery.data?.items ?? []}
+        total={establishmentsQuery.data?.total ?? 0}
+        list={list}
+        isPending={establishmentsQuery.isPending}
+        isError={establishmentsQuery.isError}
+        onRetry={() => void establishmentsQuery.refetch()}
+        emptyMessage="Nenhum parceiro encontrado."
+      />
 
       {/* Modal Criar Parceiro */}
       {showCreate && (

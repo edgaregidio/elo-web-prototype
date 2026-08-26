@@ -22,7 +22,7 @@ import {
 import type { ListVouchersParams } from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
-import { formatDate, formatDateTime } from '../lib/format'
+import { formatDate } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
@@ -268,6 +268,7 @@ export function Vouchers() {
         cell: ({ row }) => {
           const v = row.original
           const code = v.code || v.id.slice(0, 8)
+          const consumed = v.status === 'VALIDATED' || v.status === 'CONSUMED'
           return (
             <div className="flex items-center gap-3">
               <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
@@ -290,9 +291,18 @@ export function Vouchers() {
                     )}
                   </button>
                 </div>
-                <p className="text-xs font-semibold text-text-muted">
-                  {v.benefit?.name ?? v.benefitName ?? 'Benefício'}
+                <p className="text-xs font-medium text-text-muted">
+                  Emitido em: {formatDate(v.issuedAt)}
                 </p>
+                {consumed ? (
+                  <p className="text-xs font-bold text-green-600">
+                    Utilizado em: {formatDate(v.validatedAt)}
+                  </p>
+                ) : (
+                  <p className="text-xs font-medium text-text-muted">
+                    Expira em: {formatDate(v.expiresAt)}
+                  </p>
+                )}
               </div>
             </div>
           )
@@ -318,32 +328,17 @@ export function Vouchers() {
         },
       },
       {
-        id: 'establishment',
-        header: 'Estabelecimento',
-        cell: ({ row }) => (
-          <span className="text-sm font-bold text-text-base">
-            {row.original.establishment?.name ?? row.original.establishmentName ?? 'GAV Central'}
-          </span>
-        ),
-      },
-      {
-        id: 'dates',
-        header: 'Emissão',
-        meta: { sortKey: 'issuedAt' },
+        id: 'benefit',
+        header: 'Benefício',
         cell: ({ row }) => {
           const v = row.original
-          const consumed = v.status === 'VALIDATED' || v.status === 'CONSUMED'
+          const benefitName = v.benefit?.name ?? v.benefitName ?? 'Benefício'
+          const partnerName = v.establishment?.name ?? v.establishmentName
           return (
-            <div className="text-xs text-text-muted font-medium">
-              <p>{formatDateTime(v.issuedAt)}</p>
-              {consumed ? (
-                <p className="text-green-600 font-bold">
-                  Utilizado: {formatDateTime(v.validatedAt)}
-                </p>
-              ) : (
-                <p className="text-text-muted/80">Expira: {formatDate(v.expiresAt)}</p>
-              )}
-            </div>
+            <span className="text-sm font-bold text-text-base">
+              {benefitName}
+              {partnerName && <span className="text-text-muted"> [{partnerName}]</span>}
+            </span>
           )
         },
       },

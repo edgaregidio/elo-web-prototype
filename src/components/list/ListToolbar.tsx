@@ -1,9 +1,25 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Search, SlidersHorizontal, X } from 'lucide-react'
 import type { ListState } from '../../hooks/use-list-state'
+import type { PageResult } from '../../types/pagination.types'
+import { SearchableSelect } from '../common/SearchableSelect'
+
+interface FilterOption {
+  value: string
+  label: string
+}
 
 export type AdvancedField =
-  | { type: 'select'; name: string; label: string; options: { value: string; label: string }[] }
+  | { type: 'select'; name: string; label: string; options: FilterOption[] }
+  | {
+      type: 'async-select'
+      name: string
+      label: string
+      searchPlaceholder?: string
+      fetchOptions: (search: string) => Promise<PageResult<FilterOption>>
+      fetchById: (value: string) => Promise<FilterOption>
+    }
   | { type: 'month'; name: string; label: string }
   | { type: 'date'; name: string; label: string }
   | { type: 'text'; name: string; label: string }
@@ -39,8 +55,11 @@ export function ListToolbar({
     setPanelOpen(false)
   }
 
-  const chipLabel = (field: AdvancedField, value: string) =>
-    field.type === 'select' ? (field.options.find((o) => o.value === value)?.label ?? value) : value
+  const chipLabel = (field: AdvancedField, value: string): React.ReactNode => {
+    if (field.type === 'select') return field.options.find((o) => o.value === value)?.label ?? value
+    if (field.type === 'async-select') return <AsyncChipValue field={field} value={value} />
+    return value
+  }
 
   const activeChips = advancedFields.filter((f) => list.filters[f.name])
 
@@ -115,6 +134,20 @@ export function ListToolbar({
                     </option>
                   ))}
                 </select>
+              ) : field.type === 'async-select' ? (
+                <SearchableSelect<FilterOption>
+                  id={`filter-${field.name}`}
+                  namespace={`filter-${field.name}`}
+                  value={draft[field.name] || null}
+                  onChange={(value) => setDraft((d) => ({ ...d, [field.name]: value ?? '' }))}
+                  fetchOptions={field.fetchOptions}
+                  fetchById={field.fetchById}
+                  getId={(o) => o.value}
+                  getLabel={(o) => o.label}
+                  searchPlaceholder={
+                    field.searchPlaceholder ?? `Buscar ${field.label.toLowerCase()}...`
+                  }
+                />
               ) : (
                 <input
                   id={`filter-${field.name}`}
@@ -170,4 +203,23 @@ export function ListToolbar({
       )}
     </div>
   )
+}
+
+/**
+ * Chips guardam só o `value` (id) na URL. Resolve o label sob demanda —
+ * em vez de manter a lista inteira pré-carregada, como o campo 'select' fazia.
+ */
+function AsyncChipValue({
+  field,
+  value,
+}: {
+  field: Extract<AdvancedField, { type: 'async-select' }>
+  value: string
+}) {
+  const { data } = useQuery({
+    queryKey: ['list-toolbar-chip', field.name, value],
+    queryFn: () => field.fetchById(value),
+    staleTime: Infinity,
+  })
+  return <>{data?.label ?? value}</>
 }

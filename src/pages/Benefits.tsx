@@ -5,6 +5,7 @@ import { useAuth } from '../features/auth/context/use-auth'
 import { notify } from '../components/@core/CustomToast'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
+import { SearchableSelect } from '../components/common/SearchableSelect'
 import {
   createBenefit,
   listBenefits,
@@ -13,7 +14,10 @@ import {
 } from '../features/benefits/api/benefits-api'
 import type { ListBenefitsParams } from '../features/benefits/api/benefits-api'
 import type { Benefit } from '../features/benefits/types/benefit.types'
-import { listEstablishments } from '../features/establishments/api/establishments-api'
+import {
+  getEstablishment,
+  listEstablishments,
+} from '../features/establishments/api/establishments-api'
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
 import { formatCentsBRL } from '../lib/format'
@@ -367,13 +371,18 @@ export function Benefits() {
         searchPlaceholder="Pesquisar benefício ou estabelecimento..."
         advancedFields={[
           {
-            type: 'select',
+            type: 'async-select',
             name: 'establishment',
             label: 'Estabelecimento',
-            options: (establishmentsQuery.data?.items ?? []).map((e) => ({
-              value: e.id,
-              label: e.name,
-            })),
+            searchPlaceholder: 'Buscar estabelecimento...',
+            fetchOptions: async (search) => {
+              const res = await listEstablishments({ search: search || undefined, limit: 20 })
+              return { ...res, items: res.items.map((e) => ({ value: e.id, label: e.name })) }
+            },
+            fetchById: async (id) => {
+              const establishment = await getEstablishment(id)
+              return { value: establishment.id, label: establishment.name }
+            },
           },
           {
             type: 'select',
@@ -496,18 +505,19 @@ export function Benefits() {
                 <label className="mb-2 block text-sm font-bold text-text-base">
                   Estabelecimento
                 </label>
-                <select
-                  value={form.establishmentId}
-                  onChange={(e) => setForm({ ...form, establishmentId: e.target.value })}
-                  className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                >
-                  <option value="">Selecione um estabelecimento...</option>
-                  {(establishmentsQuery.data?.items ?? []).map((est) => (
-                    <option key={est.id} value={est.id}>
-                      {est.name}
-                    </option>
-                  ))}
-                </select>
+                <SearchableSelect
+                  namespace="benefit-form-establishment"
+                  value={form.establishmentId || null}
+                  onChange={(value) => setForm({ ...form, establishmentId: value ?? '' })}
+                  fetchOptions={async (search) => {
+                    const res = await listEstablishments({ search: search || undefined, limit: 20 })
+                    return res
+                  }}
+                  fetchById={getEstablishment}
+                  getId={(e) => e.id}
+                  getLabel={(e) => e.name}
+                  searchPlaceholder="Buscar estabelecimento..."
+                />
               </div>
 
               <div>

@@ -6,7 +6,10 @@ import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { StatusBadge } from '../components/list/StatusBadge'
 import { usePermission } from '../features/auth/hooks/use-permission'
-import { listEstablishments } from '../features/establishments/api/establishments-api'
+import {
+  getEstablishment,
+  listEstablishments,
+} from '../features/establishments/api/establishments-api'
 import { listRoles } from '../features/roles/api/roles-api'
 import { listUsers } from '../features/users/api/users-api'
 import type { ListUsersParams } from '../features/users/api/users-api'
@@ -218,15 +221,24 @@ export function Users() {
               label: role.label || role.name,
             })),
           },
-          {
-            type: 'select',
-            name: 'establishment',
-            label: 'Parceiro',
-            options: (establishmentsQuery.data?.items ?? []).map((establishment) => ({
-              value: establishment.id,
-              label: establishment.name,
-            })),
-          },
+          ...(hasPermission('canManageMasterData')
+            ? [
+                {
+                  type: 'async-select' as const,
+                  name: 'establishment',
+                  label: 'Parceiro',
+                  searchPlaceholder: 'Buscar parceiro...',
+                  fetchOptions: async (search: string) => {
+                    const res = await listEstablishments({ search: search || undefined, limit: 20 })
+                    return { ...res, items: res.items.map((e) => ({ value: e.id, label: e.name })) }
+                  },
+                  fetchById: async (id: string) => {
+                    const establishment = await getEstablishment(id)
+                    return { value: establishment.id, label: establishment.name }
+                  },
+                },
+              ]
+            : []),
           {
             type: 'select',
             name: 'pagana',

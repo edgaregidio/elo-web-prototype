@@ -13,6 +13,7 @@ describe('format', () => {
     expect(formatDateTime('2026-08-25T15:30:00-03:00')).toMatch(/^25\/08\/2026 - \d{2}:\d{2}$/)
   })
   it('formats cents as BRL and — for null', () => {
+    // eslint-disable-next-line no-irregular-whitespace
     expect(formatCentsBRL(15000).replace(/[  ]/g, ' ')).toBe('R$ 150,00')
     expect(formatCentsBRL(null)).toBe('—')
   })

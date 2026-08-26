@@ -1,0 +1,167 @@
+import { useState } from 'react'
+import { Search, SlidersHorizontal, X } from 'lucide-react'
+import type { ListState } from '../../hooks/use-list-state'
+
+export type AdvancedField =
+  | { type: 'select'; name: string; label: string; options: { value: string; label: string }[] }
+  | { type: 'month'; name: string; label: string }
+  | { type: 'date'; name: string; label: string }
+  | { type: 'text'; name: string; label: string }
+
+export interface ListToolbarProps {
+  list: ListState
+  searchPlaceholder: string
+  /** Rendered inline to the right of the search (status tab groups etc.). */
+  quickFilters?: React.ReactNode
+  /** Declaring any field renders the "Filtros" button + collapsible panel + chips. */
+  advancedFields?: AdvancedField[]
+}
+
+const inputClass =
+  'h-11 w-full rounded-xl border border-border bg-input px-3 text-sm text-text-base outline-none focus:border-primary transition-all'
+
+export function ListToolbar({
+  list,
+  searchPlaceholder,
+  quickFilters,
+  advancedFields = [],
+}: ListToolbarProps) {
+  const [panelOpen, setPanelOpen] = useState(false)
+  const [draft, setDraft] = useState<Record<string, string>>({})
+
+  const openPanel = () => {
+    setDraft(Object.fromEntries(advancedFields.map((f) => [f.name, list.filters[f.name] ?? ''])))
+    setPanelOpen(true)
+  }
+
+  const apply = () => {
+    for (const field of advancedFields) list.setFilter(field.name, draft[field.name] || null)
+    setPanelOpen(false)
+  }
+
+  const chipLabel = (field: AdvancedField, value: string) =>
+    field.type === 'select'
+      ? (field.options.find((o) => o.value === value)?.label ?? value)
+      : value
+
+  const activeChips = advancedFields.filter((f) => list.filters[f.name])
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col lg:flex-row gap-4">
+        <div className="relative group flex-1">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={20} />
+          <input
+            type="text"
+            value={list.searchInput}
+            onChange={(e) => list.setSearch(e.target.value)}
+            placeholder={searchPlaceholder}
+            className="w-full bg-card/50 border border-border rounded-2xl py-4 pl-12 pr-10 outline-none focus:border-primary text-sm text-text-base"
+          />
+          {list.searchInput && (
+            <button
+              type="button"
+              onClick={() => list.setSearch('')}
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-base cursor-pointer"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+
+        {quickFilters}
+
+        {advancedFields.length > 0 && (
+          <button
+            type="button"
+            onClick={() => (panelOpen ? setPanelOpen(false) : openPanel())}
+            className={`inline-flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-bold transition-colors cursor-pointer ${
+              list.activeFilterCount > 0
+                ? 'border-primary/40 bg-primary/10 text-primary'
+                : 'border-border bg-card/50 text-text-muted hover:text-text-base'
+            }`}
+          >
+            <SlidersHorizontal size={16} />
+            {list.activeFilterCount > 0 ? `Filtros · ${list.activeFilterCount}` : 'Filtros'}
+          </button>
+        )}
+      </div>
+
+      {panelOpen && (
+        <div className="rounded-2xl border border-border bg-card/50 p-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 animate-in fade-in slide-in-from-top-2 duration-200">
+          {advancedFields.map((field) => (
+            <div key={field.name}>
+              <label
+                htmlFor={`filter-${field.name}`}
+                className="block text-xs font-bold text-text-muted mb-1 uppercase tracking-wider"
+              >
+                {field.label}
+              </label>
+              {field.type === 'select' ? (
+                <select
+                  id={`filter-${field.name}`}
+                  value={draft[field.name] ?? ''}
+                  onChange={(e) => setDraft((d) => ({ ...d, [field.name]: e.target.value }))}
+                  className={inputClass}
+                >
+                  <option value="">Todos</option>
+                  {field.options.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  id={`filter-${field.name}`}
+                  type={field.type}
+                  value={draft[field.name] ?? ''}
+                  onChange={(e) => setDraft((d) => ({ ...d, [field.name]: e.target.value }))}
+                  className={inputClass}
+                />
+              )}
+            </div>
+          ))}
+          <div className="sm:col-span-2 lg:col-span-3 flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                list.clearAdvancedFilters()
+                setPanelOpen(false)
+              }}
+              className="px-5 py-2.5 rounded-xl border border-border text-sm font-bold text-text-muted hover:bg-input transition-colors cursor-pointer"
+            >
+              Limpar
+            </button>
+            <button
+              type="button"
+              onClick={apply}
+              className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-black transition-colors cursor-pointer"
+            >
+              Aplicar
+            </button>
+          </div>
+        </div>
+      )}
+
+      {activeChips.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          {activeChips.map((field) => (
+            <span
+              key={field.name}
+              className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-bold text-primary"
+            >
+              {field.label}: {chipLabel(field, list.filters[field.name])}
+              <button
+                type="button"
+                aria-label={`Remover filtro ${field.label}`}
+                onClick={() => list.setFilter(field.name, null)}
+                className="cursor-pointer hover:opacity-70"
+              >
+                <X size={12} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

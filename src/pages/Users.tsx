@@ -20,13 +20,24 @@ export function Users() {
 
   const list = useListState({
     filters: ['active', 'role', 'establishment', 'pagana'],
+    defaults: { active: 'true' },
     quickFilters: ['active'],
     defaultSort: 'name',
   })
 
+  // The sentinel 'ALL' exists only for the UI (the "Todos" tab needs an
+  // explicit value to beat the 'true' default); the API doesn't know that
+  // value — absence of the param already means "todos os status". Mirrors
+  // Vouchers.tsx's identical 'status' handling.
+  const apiParams = useMemo(() => {
+    const params = { ...list.queryParams }
+    if (params.active === 'ALL') delete params.active
+    return params
+  }, [list.queryParams])
+
   const usersQuery = useQuery({
-    queryKey: queryKeys.users.list(list.queryParams),
-    queryFn: () => listUsers(list.queryParams as ListUsersParams),
+    queryKey: queryKeys.users.list(apiParams),
+    queryFn: () => listUsers(apiParams as ListUsersParams),
   })
 
   const rolesQuery = useQuery({
@@ -156,11 +167,11 @@ export function Users() {
         quickFilters={
           <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
             {[
-              { id: null, label: 'Todos' },
+              { id: 'ALL', label: 'Todos' },
               { id: 'true', label: 'Ativos' },
               { id: 'false', label: 'Inativos' },
             ].map((tab) => {
-              const isActive = (list.filters.active ?? null) === tab.id
+              const isActive = (list.filters.active ?? 'true') === tab.id
               return (
                 <button
                   key={tab.label}

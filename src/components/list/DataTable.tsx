@@ -1,11 +1,10 @@
 import { ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react'
-import { flexRender } from '@tanstack/react-table'
+import { flexRender, type RowData } from '@tanstack/react-table'
 import {
   getCoreRowModel,
   useLegacyTable as useReactTable,
   type LegacyColumnDef as ColumnDef,
 } from '@tanstack/react-table/legacy'
-import type { RowData } from '@tanstack/table-core'
 import type { ListState } from '../../hooks/use-list-state'
 import { PaginationControl } from '../common/PaginationControl'
 
@@ -115,7 +114,7 @@ export function DataTable<T extends RowData>({
                   : table.getRowModel().rows.map((row) => (
                       <tr key={row.id} className="hover:bg-primary/5 transition-colors">
                         {row.getVisibleCells().map((cell) => (
-                          <td key={cell.id} className="px-6 py-4">
+                          <td key={cell.id} className="px-6 py-5">
                             {flexRender(cell.column.columnDef.cell, cell.getContext())}
                           </td>
                         ))}

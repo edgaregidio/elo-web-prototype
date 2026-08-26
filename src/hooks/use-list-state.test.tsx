@@ -8,6 +8,13 @@ const wrapper = ({ children }: { children: ReactNode }) => (
   <MemoryRouter initialEntries={['/vouchers']}>{children}</MemoryRouter>
 )
 
+const wrapperWithEntry = (initialEntry: string) => {
+  const Wrapper = ({ children }: { children: ReactNode }) => (
+    <MemoryRouter initialEntries={[initialEntry]}>{children}</MemoryRouter>
+  )
+  return Wrapper
+}
+
 const CONFIG = {
   filters: ['status', 'establishment'] as const,
   defaults: { status: 'AVAILABLE' },
@@ -68,5 +75,51 @@ describe('useListState', () => {
     const { result } = renderHook(() => useListState(CONFIG), { wrapper })
     act(() => result.current.setFilter('status', 'AVAILABLE'))
     expect(result.current.activeFilterCount).toBe(0)
+  })
+
+  it('preserves a deep-linked page when the debounced search already matches the URL on mount', () => {
+    const { result } = renderHook(() => useListState(CONFIG), {
+      wrapper: wrapperWithEntry('/vouchers?q=abc&page=3'),
+    })
+    // Mount-time echo already equals the URL's `q`; let the debounce timer
+    // run to prove the sync effect does NOT treat this as a real change.
+    act(() => vi.advanceTimersByTime(350))
+    expect(result.current.page).toBe(3)
+    expect(result.current.searchInput).toBe('abc')
+    expect(result.current.queryParams.search).toBe('abc')
+  })
+
+  it('still resets the page when the search value genuinely changes after mount', () => {
+    const { result } = renderHook(() => useListState(CONFIG), {
+      wrapper: wrapperWithEntry('/vouchers?q=abc&page=3'),
+    })
+    act(() => vi.advanceTimersByTime(350))
+    expect(result.current.page).toBe(3)
+
+    act(() => result.current.setSearch('xyz'))
+    act(() => vi.advanceTimersByTime(350))
+    expect(result.current.queryParams.search).toBe('xyz')
+    expect(result.current.page).toBe(1)
+  })
+
+  it('keeps setFilter/clearAdvancedFilters referentially stable across renders with inline config literals', () => {
+    const { result, rerender } = renderHook(
+      () =>
+        useListState({
+          filters: ['status', 'establishment'],
+          defaults: { status: 'AVAILABLE' },
+          quickFilters: ['status'],
+          defaultSort: '-issuedAt',
+          defaultLimit: 10,
+        }),
+      { wrapper },
+    )
+    const firstSetFilter = result.current.setFilter
+    const firstClearAdvancedFilters = result.current.clearAdvancedFilters
+
+    rerender()
+
+    expect(result.current.setFilter).toBe(firstSetFilter)
+    expect(result.current.clearAdvancedFilters).toBe(firstClearAdvancedFilters)
   })
 })

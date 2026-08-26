@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useDebouncedValue } from './use-debounced-value'
 
@@ -34,6 +34,17 @@ export function useListState(config: UseListStateConfig): ListState {
   const defaultLimit = config.defaultLimit ?? 10
   const [searchParams, setSearchParams] = useSearchParams()
 
+  /**
+   * Latest config, read inside callbacks instead of closing over
+   * `filterNames`/`defaults`/`quickFilters` directly. Callers commonly pass
+   * inline array/object literals, which would otherwise change identity
+   * every render and defeat memoization of `setFilter`/`clearAdvancedFilters`.
+   */
+  const configRef = useRef(config)
+  useEffect(() => {
+    configRef.current = config
+  })
+
   // Local echo of `q` so typing is immediate; the URL follows debounced.
   const [searchInput, setSearchInput] = useState(searchParams.get('q') ?? '')
   const debouncedSearch = useDebouncedValue(searchInput.trim())
@@ -55,11 +66,16 @@ export function useListState(config: UseListStateConfig): ListState {
   )
 
   useEffect(() => {
+    // Only write (and drop `page`) when the search actually changed — on
+    // mount, `debouncedSearch` already equals the URL's `q`, and writing
+    // unconditionally here would silently reset a deep-linked `page`.
+    const currentQ = searchParams.get('q') ?? ''
+    if (currentQ === debouncedSearch) return
     update((next) => {
       if (debouncedSearch) next.set('q', debouncedSearch)
       else next.delete('q')
     })
-  }, [debouncedSearch, update])
+  }, [debouncedSearch, searchParams, update])
 
   const filters = useMemo(() => {
     const resolved: Record<string, string> = {}
@@ -73,21 +89,24 @@ export function useListState(config: UseListStateConfig): ListState {
 
   const setFilter = useCallback(
     (name: string, value: string | null) => {
+      const currentDefaults = configRef.current.defaults ?? {}
       update((next) => {
-        if (!value || value === defaults[name]) next.delete(name)
+        if (!value || value === currentDefaults[name]) next.delete(name)
         else next.set(name, value)
       })
     },
-    [update, defaults],
+    [update],
   )
 
   const clearAdvancedFilters = useCallback(() => {
+    const currentFilterNames = configRef.current.filters
+    const currentQuickFilters = configRef.current.quickFilters ?? []
     update((next) => {
-      for (const name of filterNames) {
-        if (!quickFilters.includes(name)) next.delete(name)
+      for (const name of currentFilterNames) {
+        if (!currentQuickFilters.includes(name)) next.delete(name)
       }
     })
-  }, [update, filterNames, quickFilters])
+  }, [update])
 
   const activeFilterCount = filterNames.filter(
     (name) =>

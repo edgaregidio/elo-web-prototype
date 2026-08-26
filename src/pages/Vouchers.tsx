@@ -350,7 +350,8 @@ export function Vouchers() {
       },
       {
         id: 'actions',
-        header: () => <span className="block text-right">Ações</span>,
+        header: 'Ações',
+        meta: { align: 'right' },
         cell: ({ row }) => (
           <VoucherRowActions
             voucher={row.original}

@@ -58,4 +58,36 @@ describe('DataTable', () => {
     const { container } = mount(<Harness data={[]} isPending />)
     expect(container.querySelectorAll('[data-slot="skeleton-row"]').length).toBeGreaterThan(0)
   })
+
+  it('right-aligns header and body cell for a column with meta.align: "right"', () => {
+    const alignedColumns: ColumnDef<Row, unknown>[] = [
+      ...COLUMNS,
+      {
+        id: 'actions',
+        header: 'Ações',
+        cell: () => 'x',
+        meta: { align: 'right' },
+      },
+    ]
+    function AlignedHarness() {
+      const list = useListState({ filters: [], defaultSort: 'name' })
+      return (
+        <DataTable
+          columns={alignedColumns}
+          data={[{ id: '1', name: 'Maria' }]}
+          total={1}
+          list={list}
+          isPending={false}
+          isError={false}
+          onRetry={() => {}}
+          emptyMessage="Nenhum registro com esses filtros."
+        />
+      )
+    }
+    mount(<AlignedHarness />)
+    expect(screen.getByRole('columnheader', { name: 'Ações' })).toHaveClass('text-right')
+    expect(screen.getByText('x').closest('td')).toHaveClass('text-right')
+    // The sortable "Nome" column stays unaffected — no align meta, no text-right.
+    expect(screen.getByRole('columnheader', { name: /nome/i })).not.toHaveClass('text-right')
+  })
 })

@@ -20,6 +20,14 @@ import { PaginationControl } from '../common/PaginationControl'
 // node_modules/@tanstack/react-table/skills/migrate-v8-to-v9/SKILL.md.
 export type { ColumnDef }
 
+/** Shape of the `meta` object columns may pass on their `ColumnDef`. */
+export interface ColumnMeta {
+  /** Renders a sort toggle in the header, wired to `list.toggleSort`. */
+  sortKey?: string
+  /** Right-aligns both the header and body cell (e.g. a trailing actions column). */
+  align?: 'right'
+}
+
 export interface DataTableProps<T extends RowData> {
   columns: ColumnDef<T, unknown>[]
   data: T[]
@@ -75,13 +83,15 @@ export function DataTable<T extends RowData>({
                 {table.getHeaderGroups().map((headerGroup) => (
                   <tr key={headerGroup.id}>
                     {headerGroup.headers.map((header) => {
-                      const meta = header.column.columnDef.meta as { sortKey?: string } | undefined
+                      const meta = header.column.columnDef.meta as ColumnMeta | undefined
                       const sortKey = meta?.sortKey
                       const label = flexRender(header.column.columnDef.header, header.getContext())
                       return (
                         <th
                           key={header.id}
-                          className="px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted"
+                          className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
+                            meta?.align === 'right' ? 'text-right' : ''
+                          }`}
                         >
                           {sortKey ? (
                             <button
@@ -104,20 +114,32 @@ export function DataTable<T extends RowData>({
                 {isPending
                   ? Array.from({ length: 6 }, (_, i) => (
                       <tr key={i} data-slot="skeleton-row">
-                        {columns.map((_, j) => (
-                          <td key={j} className="px-6 py-5">
-                            <div className="h-4 rounded-lg bg-border/60 animate-pulse" />
-                          </td>
-                        ))}
+                        {columns.map((column, j) => {
+                          const meta = column.meta as ColumnMeta | undefined
+                          return (
+                            <td
+                              key={j}
+                              className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''}`}
+                            >
+                              <div className="h-4 rounded-lg bg-border/60 animate-pulse" />
+                            </td>
+                          )
+                        })}
                       </tr>
                     ))
                   : table.getRowModel().rows.map((row) => (
                       <tr key={row.id} className="hover:bg-primary/5 transition-colors">
-                        {row.getVisibleCells().map((cell) => (
-                          <td key={cell.id} className="px-6 py-5">
-                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                          </td>
-                        ))}
+                        {row.getVisibleCells().map((cell) => {
+                          const meta = cell.column.columnDef.meta as ColumnMeta | undefined
+                          return (
+                            <td
+                              key={cell.id}
+                              className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''}`}
+                            >
+                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                            </td>
+                          )
+                        })}
                       </tr>
                     ))}
               </tbody>

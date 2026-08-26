@@ -1,5 +1,5 @@
-/// <reference types="vitest/config" />
 import { defineConfig, loadEnv } from 'vite'
+import { configDefaults } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
@@ -27,6 +27,14 @@ export default defineConfig(({ mode }) => {
       globals: true,
       environment: 'jsdom',
       setupFiles: './src/test/setup.ts',
+      // Extends Vitest's own defaults (node_modules, .git) instead of
+      // replacing them — only adding `.claude/**` so stray local worktree
+      // checkouts under .claude/worktrees/* aren't swept into the suite.
+      exclude: [...configDefaults.exclude, '.claude/**'],
+      // localStorage fix: see src/test/setup.ts — a Node-version-independent
+      // polyfill guard, not a CLI flag here (Node's own native webstorage
+      // global behaves inconsistently across Node versions; see that file's
+      // comment for the full explanation).
     },
   }
 })

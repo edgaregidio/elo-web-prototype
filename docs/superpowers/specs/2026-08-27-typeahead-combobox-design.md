@@ -93,9 +93,28 @@ API confirmada contra a documentação corrente, não de memória:
 que é onde um popover escrito à mão quebra. `immediate` abre ao focar. `displayValue`
 preenche o campo com o rótulo escolhido. `onClose` limpa a busca.
 
-## Inventário — 15 sites
+## Inventário — 17 sites
 
-### A. Carregam da API (9)
+Levantado por varredura de `<select>`, `role="listbox"`, `role="combobox"` e dropdown
+customizado em todo o `src/`. Os popovers de `PartnerDetails` são menus de ação de linha
+e o do `Dashboard` é um calendário de intervalo de meses — nenhum escolhe registro, e
+nenhum entra.
+
+**Conferência de completude dos filtros.** Cruzando o que cada `list-spec` do backend
+aceita com o que o painel de filtros oferece:
+
+| Lista | Backend aceita | UI oferece | |
+|---|---|---|---|
+| Vouchers | establishment, status, period, issued, consumed, beneficiaryKind | todos | ok |
+| Beneficiários | kind, classification | todos | ok |
+| Usuários | role, establishment, active, pagana | todos | ok |
+| Benefícios | establishment, segment | todos | ok |
+| **Parceiros** | active, **city**, **segment** | active nas abas; city e segment como **texto livre** | **lacuna** |
+
+`Cidade` e `Segmento` são os únicos filtros do sistema que se alimentam de dados da API
+sem picker. Entram como sites 16 e 17.
+
+### A. Carregam da API (11)
 
 | # | Local | Entidade | Hoje |
 |---|---|---|---|
@@ -108,32 +127,35 @@ preenche o campo com o rótulo escolhido. `onClose` limpa a busca.
 | 7 | `pages/Vouchers.tsx:591` modal emitir | Beneficiário | `SearchableSelect` |
 | 8 | `pages/Vouchers.tsx:614` modal emitir | Benefício | `SearchableSelect` |
 | 9 | `pages/UserCreatePage.tsx:282` formulário | Parceiro | `SearchableSelect` |
+| 10 | `pages/Partners.tsx:253` filtro | Cidade | **texto livre**, casado por igualdade exata |
+| 11 | `pages/Partners.tsx:254` filtro | Segmento | **texto livre**, casado por igualdade exata |
 
 O #2 é o pior caso funcional: pega 50 do backend e ainda aplica `.filter(isIssuable)`
 no cliente, então o operador pode ver bem menos que 50 benefícios emissíveis, sem
 qualquer indicação de que há mais.
 
+Os #10 e #11 são caixas de texto que o backend casa por **igualdade exata**
+(`identity/establishment.list-spec.ts:31-35`): digitar `sao paulo` não acha `São Paulo`,
+e nada na tela diz por quê. Note que a igualdade exata deixa de ser o defeito no momento
+em que o operador **escolhe de uma lista** em vez de digitar — por isso a correção é o
+picker, e não relaxar o casamento para `contains`.
+
 ### B. Vocabulário fechado, estático no código (6)
 
 | # | Local | Campo |
 |---|---|---|
-| 10 | `pages/Vouchers.tsx:439` filtro | Tipo de beneficiário |
-| 11 | `pages/Users.tsx:243` filtro | Origem (`pagana`) |
-| 12 | `pages/Beneficiaries.tsx:419` filtro | Classificação (PJ) |
-| 13 | `pages/Benefits.tsx:388` filtro | Escopo (`segment`) |
-| 14 | `pages/Beneficiaries.tsx:698` formulário | Classificação |
-| 15 | `components/common/PaginationControl.tsx:36` | Itens por página |
+| 12 | `pages/Vouchers.tsx:439` filtro | Tipo de beneficiário |
+| 13 | `pages/Users.tsx:243` filtro | Origem (`pagana`) |
+| 14 | `pages/Beneficiaries.tsx:419` filtro | Classificação (PJ) |
+| 15 | `pages/Benefits.tsx:388` filtro | Escopo (`segment`) |
+| 16 | `pages/Beneficiaries.tsx:698` formulário | Classificação |
+| 17 | `components/common/PaginationControl.tsx:36` | Itens por página |
 
 Passam pelo mesmo componente, com a busca desligada. As abas de status/tipo no topo das
 listas (`quickFilters`) são grupos de botões, não selects, e continuam como estão.
 
-### C. Fora de escopo, registrado como dívida
+### C. Fora de escopo
 
-- **`Partners.tsx:252`** — filtros "Cidade" e "Segmento" são caixas de **texto livre**,
-  mas o backend casa por igualdade exata (`identity/establishment.list-spec.ts:31-35`).
-  Digitar `sao paulo` não acha `São Paulo`. Virar picker exigiria rota nova de valores
-  distintos; relaxar para `contains` acento-insensível seria mais barato. Nenhum dos
-  dois é select hoje, então nada muda nesta rodada.
 - **`UserCreatePage.tsx:397`** — o perfil de acesso é um `radiogroup` de cards, escolha
   deliberada de UI. Continua card.
 
@@ -227,6 +249,30 @@ funciona — o `buildWhere` aninha e o MikroORM faz o join.
 picker sem list-spec, devolvendo array completo sem busca. Mudança compatível: o cliente
 já aceita array cru **ou** página, como faz nas outras APIs.
 
+**3. `identity/establishments.controller.ts` — duas rotas de valores distintos**, para
+os filtros Cidade e Segmento (sites #10 e #11):
+
+```
+GET /establishments/cities?search=&limit=&offset=    → { items: string[], total, limit, offset }
+GET /establishments/segments?search=&limit=&offset=
+```
+
+`SELECT DISTINCT` sobre a coluna, ordenado, com o mesmo `search` acento- e
+caixa-insensível das outras listas. Ambas as colunas são `NOT NULL` na entidade
+(`identity/entities/establishment.entity.ts:19,22`), então não há caso de nulo a tratar.
+
+Sem cláusula de tenant nem de escopo, pelo mesmo motivo que `IdentityService
+.listEstablishments` já documenta: `Establishment` é tier-1, não carrega coluna
+`tenant`, e o `canManageMasterData` que fecha a classe é declarado `scope: 'gav'`.
+
+**Armadilha de ordem de rota:** `@Get(':id')` já existe em
+`establishments.controller.ts:71`. As duas rotas novas precisam ser declaradas **antes**
+dela, senão o Nest casa `cities` como `:id` e responde erro de UUID inválido. É o tipo
+de defeito que passa no code review e só aparece em runtime.
+
+No front, `fetchById` desses dois resolve sem ida ao servidor — o valor **é** o rótulo —,
+o que o contrato do `Combobox` precisa aceitar.
+
 ## Testes
 
 `vitest` + `@testing-library/react` + `user-event`, que já estão no repo.
@@ -265,3 +311,6 @@ front tolere as duas formas):
   que falha em silêncio (a classe não aplica e nada quebra). Confirmar no navegador.
 - **`/roles` paginado.** Só o front consome hoje, e ele já aceita as duas formas; ainda
   assim é mudança de forma de resposta em endpoint público e merece nota na PR.
+- **`DISTINCT` em `city`/`segment` sem índice.** Hoje a tabela de estabelecimentos é
+  pequena e a varredura não custa nada. Se crescer, essas duas rotas são as primeiras a
+  sentir — vale medir antes de assumir que continua barato.

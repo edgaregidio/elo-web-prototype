@@ -120,7 +120,7 @@ sem picker. Entram como sites 16 e 17.
 |---|---|---|---|
 | 1 | `pages/Vouchers.tsx:428` filtro | Estabelecimento | `<select>` de `limit: 200`, **sem busca** |
 | 2 | `pages/Beneficiaries.tsx:482` modal emitir | Benefício | `<select>` nativo, `listBenefits()` sem `limit` → 50 do backend, **sem busca** |
-| 3 | `pages/Users.tsx:216` filtro | Perfil | `<select>` de `listRoles()`, **sem busca no backend** |
+| 3 | `pages/Users.tsx:216` filtro | Perfil | `<select>` de `listRoles()` — 3 papéis semeados, vira vocabulário fechado |
 | 4 | `pages/Users.tsx:227` filtro | Parceiro | `SearchableSelect` |
 | 5 | `pages/Benefits.tsx:374` filtro | Estabelecimento | `SearchableSelect` |
 | 6 | `pages/Benefits.tsx:508` formulário | Estabelecimento | `SearchableSelect` |
@@ -244,10 +244,17 @@ Hoje a busca de benefício casa só `name`, mas o rótulo que o picker exibe é
 parceiro não funciona. `voucher.list-spec.ts:80` já prova que caminho de relação
 funciona — o `buildWhere` aninha e o MikroORM faz o join.
 
-**2. `access/roles.controller.ts` + `roles.service.ts`** — `ROLE_LIST_SPEC` com
-`defineListSpec`, busca em `name`/`label` e `limit`/`offset`. É o único endpoint de
-picker sem list-spec, devolvendo array completo sem busca. Mudança compatível: o cliente
-já aceita array cru **ou** página, como faz nas outras APIs.
+**2. `/roles` fica como está — revisão de 2026-08-27, depois de ler o código.**
+A versão anterior desta spec mandava dar `defineListSpec` ao `/roles`. `RolesService`
+(`src/access/roles.service.ts:23-26`) documenta que a rota **não é paginada de propósito**:
+`roles.seed.ts` cria exatamente três papéis (`Central GAV`, `Administrador do Parceiro`,
+`Operador de Balcão`), e o docblock chama envelope e `limit`/`offset` de "cerimônia sobre
+um vocabulário fixo e minúsculo".
+
+Três linhas semeadas são vocabulário fechado que por acaso mora no banco, não uma lista de
+registros — e o critério do dono do produto foi "elementos que têm **muitos** registros".
+O picker de perfil (site #3) passa para a categoria B: `Combobox` como todos os outros,
+com a busca desligada pelo limiar de opções. Nenhuma mudança de backend.
 
 **3. `identity/establishments.controller.ts` — duas rotas de valores distintos**, para
 os filtros Cidade e Segmento (sites #10 e #11):

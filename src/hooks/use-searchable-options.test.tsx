@@ -36,6 +36,7 @@ describe('useSearchableOptions', () => {
           fetchOptions,
           fetchById,
           getId: (i) => i.id,
+          enabled: true,
           debounceMs: 10,
         }),
       { wrapper },
@@ -48,7 +49,9 @@ describe('useSearchableOptions', () => {
     expect(result.current.selectedItem).toBeNull()
   })
 
-  it('não busca a lista e resolve o item selecionado via fetchById quando value já vem preenchido', async () => {
+  // O contrato MUDOU com o Combobox: abrir um picker que já tem valor, para
+  // trocá-lo, é o caso normal — então a lista vem, e quem decide é `enabled`.
+  it('resolve o item selecionado via fetchById e ainda assim lista, porque trocar é o caso normal', async () => {
     const fetchOptions = vi.fn().mockResolvedValue(page([]))
     const fetchById = vi.fn().mockResolvedValue({ id: 'e1', name: 'GAV Caldas' })
     const onChange = vi.fn()
@@ -62,6 +65,7 @@ describe('useSearchableOptions', () => {
           fetchOptions,
           fetchById,
           getId: (i) => i.id,
+          enabled: true,
         }),
       { wrapper },
     )
@@ -70,6 +74,28 @@ describe('useSearchableOptions', () => {
       expect(result.current.selectedItem).toEqual({ id: 'e1', name: 'GAV Caldas' }),
     )
     expect(fetchById).toHaveBeenCalledWith('e1')
+    expect(fetchOptions).toHaveBeenCalled()
+  })
+
+  it('não consulta a lista enquanto enabled é falso', async () => {
+    const fetchOptions = vi.fn().mockResolvedValue(page([]))
+    const fetchById = vi.fn()
+
+    renderHook(
+      () =>
+        useSearchableOptions<Item>({
+          namespace: 'establishments',
+          value: null,
+          onChange: vi.fn(),
+          fetchOptions,
+          fetchById,
+          getId: (i) => i.id,
+          enabled: false,
+        }),
+      { wrapper },
+    )
+
+    await new Promise((resolve) => setTimeout(resolve, 60))
     expect(fetchOptions).not.toHaveBeenCalled()
   })
 
@@ -87,6 +113,7 @@ describe('useSearchableOptions', () => {
           fetchOptions,
           fetchById,
           getId: (i) => i.id,
+          enabled: true,
           debounceMs: 10,
         }),
       { wrapper, initialProps: { value: null as string | null } },
@@ -119,6 +146,7 @@ describe('useSearchableOptions', () => {
           fetchOptions,
           fetchById,
           getId: (i) => i.id,
+          enabled: true,
         }),
       { wrapper },
     )
@@ -146,6 +174,7 @@ describe('useSearchableOptions', () => {
           fetchOptions,
           fetchById,
           getId: (i) => i.id,
+          enabled: true,
         }),
       { wrapper },
     )

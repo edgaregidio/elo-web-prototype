@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { Combobox } from './Combobox'
 
 interface PaginationControlProps {
   total: number
@@ -33,17 +34,18 @@ export function PaginationControl({
         {onLimitChange && (
           <div className="flex items-center gap-2">
             <span>Por página:</span>
-            <select
-              value={limit}
-              onChange={(e) => onLimitChange(Number(e.target.value))}
-              className="bg-card border border-border rounded-xl px-2 py-1 text-xs font-bold text-text-base outline-none focus:border-primary"
-            >
-              {pageSizeOptions.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
+            <div className="w-24">
+              <Combobox
+                size="sm"
+                clearable={false}
+                value={String(limit)}
+                onChange={(value) => value && onLimitChange(Number(value))}
+                options={pageSizeOptions.map((option) => ({
+                  value: String(option),
+                  label: String(option),
+                }))}
+              />
+            </div>
           </div>
         )}
       </div>

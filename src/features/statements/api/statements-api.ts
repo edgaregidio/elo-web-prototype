@@ -1,4 +1,5 @@
 import { apiRequest } from '../../../lib/api/api-client'
+import type { PageResult } from '../../../types/pagination.types'
 import type {
   AttachStatementInput,
   ListStatementsParams,
@@ -7,9 +8,16 @@ import type {
   TransitionStatementInput,
 } from '../types/statement.types'
 
+/**
+ * Uma pagina de extratos.
+ *
+ * Devolvia `StatementListItem[]`, jogando fora o `total` que o backend ja
+ * mandava — e como `PartnerDetails` chamava sem `limit`, pegava os 50 do
+ * padrao do servidor e truncava em silencio.
+ */
 export async function listStatements(
   params: ListStatementsParams = {},
-): Promise<StatementListItem[]> {
+): Promise<PageResult<StatementListItem>> {
   const searchParams = new URLSearchParams()
   if (params.establishment) searchParams.set('establishment', params.establishment)
   if (params.period) searchParams.set('period', params.period)
@@ -18,10 +26,14 @@ export async function listStatements(
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
 
   const query = searchParams.toString()
-  const response = await apiRequest<StatementListItem[] | { items: StatementListItem[] }>(
+  const response = await apiRequest<StatementListItem[] | PageResult<StatementListItem>>(
     `/statements${query ? `?${query}` : ''}`,
   )
-  return Array.isArray(response) ? response : (response?.items ?? [])
+
+  if (Array.isArray(response)) {
+    return { items: response, total: response.length, limit: params.limit ?? 0, offset: 0 }
+  }
+  return response ?? { items: [], total: 0, limit: params.limit ?? 0, offset: 0 }
 }
 
 export function getStatementDetail(id: string): Promise<StatementDetail> {

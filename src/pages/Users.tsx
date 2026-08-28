@@ -1,37 +1,46 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Plus, Search, User } from 'lucide-react'
+import { Edit, Plus, User as UserIcon } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { DataTable, type ColumnDef } from '../components/list/DataTable'
+import { ListToolbar } from '../components/list/ListToolbar'
+import { StatusBadge } from '../components/list/StatusBadge'
 import { usePermission } from '../features/auth/hooks/use-permission'
-import { PaginationControl } from '../components/common/PaginationControl'
-import { listEstablishments } from '../features/establishments/api/establishments-api'
+import {
+  getEstablishment,
+  listEstablishments,
+} from '../features/establishments/api/establishments-api'
 import { listRoles } from '../features/roles/api/roles-api'
 import { listUsers } from '../features/users/api/users-api'
+import type { ListUsersParams } from '../features/users/api/users-api'
+import type { User } from '../features/users/types/user.types'
 import { queryKeys } from '../lib/query/query-keys'
-
-type UserStatus = 'Todos' | 'Ativo' | 'Inativo'
+import { useListState } from '../hooks/use-list-state'
 
 export function Users() {
   const navigate = useNavigate()
-  const [searchTerm, setSearchTerm] = useState('')
-  const [statusFilter, setStatusFilter] = useState<UserStatus>('Ativo')
-  const [page, setPage] = useState(1)
-  const [limit, setLimit] = useState(10)
-
   const { hasPermission } = usePermission()
 
-  const queryParams = useMemo(() => {
-    return {
-      limit,
-      offset: (page - 1) * limit,
-      search: searchTerm.trim() || undefined,
-      active: statusFilter === 'Todos' ? undefined : statusFilter === 'Ativo',
-    }
-  }, [page, limit, searchTerm, statusFilter])
+  const list = useListState({
+    filters: ['active', 'role', 'establishment', 'pagana'],
+    defaults: { active: 'true' },
+    quickFilters: ['active'],
+    defaultSort: 'name',
+  })
+
+  // The sentinel 'ALL' exists only for the UI (the "Todos" tab needs an
+  // explicit value to beat the 'true' default); the API doesn't know that
+  // value — absence of the param already means "todos os status". Mirrors
+  // Vouchers.tsx's identical 'status' handling.
+  const apiParams = useMemo(() => {
+    const params = { ...list.queryParams }
+    if (params.active === 'ALL') delete params.active
+    return params
+  }, [list.queryParams])
 
   const usersQuery = useQuery({
-    queryKey: queryKeys.users.list(queryParams),
-    queryFn: () => listUsers(queryParams),
+    queryKey: queryKeys.users.list(apiParams),
+    queryFn: () => listUsers(apiParams as ListUsersParams),
   })
 
   const rolesQuery = useQuery({
@@ -39,47 +48,124 @@ export function Users() {
     queryFn: listRoles,
   })
 
+  // `GET /establishments` requires `canManageMasterData` on the backend
+  // (class-level `@RequirePermission`), which is a *different* capability
+  // from the `canManageUsers` that already gates this whole page — so the
+  // gate stays, unlike the dead-code case in Task 8. Without it, a
+  // users-only admin would fire a request the API answers 403.
   const establishmentsQuery = useQuery({
-    queryKey: queryKeys.establishments.list(),
-    queryFn: () => listEstablishments(),
+    queryKey: queryKeys.establishments.list({ limit: 200 }),
+    queryFn: () => listEstablishments({ limit: 200 }),
     enabled: hasPermission('canManageMasterData'),
+    staleTime: 5 * 60_000,
   })
 
   const roleLabelById = useMemo(() => {
     if (!rolesQuery.data) return {}
-    return Object.fromEntries(
-      rolesQuery.data.map((role) => [role.id, role.label || role.name]),
-    )
+    return Object.fromEntries(rolesQuery.data.map((role) => [role.id, role.label || role.name]))
   }, [rolesQuery.data])
 
   const establishmentNameById = useMemo(() => {
     if (!establishmentsQuery.data) return {}
-    const items = Array.isArray(establishmentsQuery.data)
-      ? establishmentsQuery.data
-      : ((establishmentsQuery.data as { items?: any[] }).items ?? [])
-    return Object.fromEntries(items.map((est: any) => [est.id, est.name]))
+    return Object.fromEntries(
+      (establishmentsQuery.data.items ?? []).map((establishment) => [
+        establishment.id,
+        establishment.name,
+      ]),
+    )
   }, [establishmentsQuery.data])
 
-  const usersList = usersQuery.data?.items ?? []
-  const totalUsers = usersQuery.data?.total ?? 0
+  const handleEdit = useCallback(
+    (userId: string) => {
+      navigate(`/users/${userId}/edit`)
+    },
+    [navigate],
+  )
 
-  const handleSearchChange = (value: string) => {
-    setSearchTerm(value)
-    setPage(1)
-  }
-
-  const handleStatusFilterChange = (filter: UserStatus) => {
-    setStatusFilter(filter)
-    setPage(1)
-  }
-
-  const handleLimitChange = (newLimit: number) => {
-    setLimit(newLimit)
-    setPage(1)
-  }
+  const columns = useMemo<ColumnDef<User, unknown>[]>(
+    () => [
+      {
+        id: 'user',
+        header: 'Usuário',
+        meta: { sortKey: 'name' },
+        cell: ({ row }) => (
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <UserIcon size={18} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-text-base truncate">
+                {row.original.name ?? row.original.login}
+              </p>
+              <p className="text-xs font-semibold text-text-muted truncate">
+                {row.original.email ?? row.original.login}
+              </p>
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'role',
+        header: 'Perfil',
+        cell: ({ row }) => (
+          <span className="text-sm font-semibold text-text-muted">
+            {typeof row.original.role === 'string'
+              ? (roleLabelById[row.original.role] ?? row.original.role)
+              : row.original.role?.label || row.original.role?.name || 'Sem Perfil'}
+          </span>
+        ),
+      },
+      {
+        id: 'establishment',
+        header: 'Parceiro',
+        cell: ({ row }) => (
+          <span className="text-sm font-bold text-text-base">
+            {row.original.establishment?.name ??
+              (row.original.establishmentId
+                ? (establishmentNameById[row.original.establishmentId] ?? 'Não informado')
+                : row.original.pagana
+                  ? 'Pagana'
+                  : '—')}
+          </span>
+        ),
+      },
+      {
+        id: 'status',
+        header: 'Status',
+        cell: ({ row }) => (
+          <StatusBadge
+            tone={row.original.active ? 'green' : 'red'}
+            label={row.original.active ? 'Ativo' : 'Inativo'}
+          />
+        ),
+      },
+      {
+        id: 'actions',
+        header: 'Ações',
+        meta: { align: 'right' },
+        cell: ({ row }) => (
+          <div className="inline-flex items-center gap-2">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                handleEdit(row.original.id)
+              }}
+              title="Editar Usuário"
+              aria-label="Editar Usuário"
+              className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+            >
+              <Edit size={18} />
+            </button>
+          </div>
+        ),
+      },
+    ],
+    [handleEdit, roleLabelById, establishmentNameById],
+  )
 
   return (
-    <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1">
+    <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
         <div>
           <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
@@ -99,156 +185,82 @@ export function Users() {
         </button>
       </div>
 
-      <div className="flex flex-col lg:flex-row gap-4">
-        <div className="relative group flex-1">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={20} />
-          <input
-            value={searchTerm}
-            onChange={(event) => handleSearchChange(event.target.value)}
-            placeholder="Nome, e-mail, perfil ou parceiro..."
-            className="w-full bg-card/50 border border-border rounded-2xl py-4 pl-12 pr-4 outline-none focus:border-primary text-sm text-text-base"
-          />
-        </div>
-        <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl">
-          {(['Todos', 'Ativo', 'Inativo'] as UserStatus[]).map((filter) => (
-            <button
-              key={filter}
-              onClick={() => handleStatusFilterChange(filter)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
-                statusFilter === filter
-                  ? 'bg-primary text-white'
-                  : 'text-text-muted hover:bg-primary/10'
-              }`}
-            >
-              {filter}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
-        {usersQuery.isPending && (
-          <p className="p-10 text-center text-sm font-bold text-text-muted">
-            Carregando usuários...
-          </p>
-        )}
-        {usersQuery.isError && (
-          <div className="p-10 text-center">
-            <p className="text-sm font-bold text-red-500">Não foi possível carregar os usuários.</p>
-            <button
-              onClick={() => void usersQuery.refetch()}
-              className="mt-3 text-sm font-black text-primary"
-            >
-              Tentar novamente
-            </button>
+      <ListToolbar
+        list={list}
+        searchPlaceholder="Nome, e-mail, perfil ou parceiro..."
+        quickFilters={
+          <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
+            {[
+              { id: 'ALL', label: 'Todos' },
+              { id: 'true', label: 'Ativos' },
+              { id: 'false', label: 'Inativos' },
+            ].map((tab) => {
+              const isActive = (list.filters.active ?? 'true') === tab.id
+              return (
+                <button
+                  key={tab.label}
+                  type="button"
+                  onClick={() => list.setFilter('active', tab.id)}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                    isActive ? 'bg-primary text-white' : 'text-text-muted hover:bg-primary/10'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              )
+            })}
           </div>
-        )}
-        {usersQuery.isSuccess && (
-          <>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[850px] text-left">
-                <thead className="bg-page/60 border-b border-border">
-                  <tr>
-                    {['Usuário', 'E-mail', 'Perfil', 'Parceiro', 'Status'].map((label) => (
-                      <th
-                        key={label}
-                        className="px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted"
-                      >
-                        {label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60">
-                  {usersList.map((user) => (
-                    <tr
-                      key={user.id}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => navigate(`/users/${user.id}/edit`)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          navigate(`/users/${user.id}/edit`)
-                        }
-                      }}
-                      className="hover:bg-primary/5 cursor-pointer focus:outline-none focus:bg-primary/5 transition-colors"
-                    >
-                      <td className="px-6 py-5">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                            <User size={18} />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="font-black text-text-base truncate">
-                              {user.name ?? user.login}
-                            </p>
-                            <p className="mt-1 text-xs text-text-muted font-medium truncate">
-                              {user.login}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
+        }
+        advancedFields={[
+          {
+            type: 'select',
+            name: 'role',
+            label: 'Perfil',
+            options: (rolesQuery.data ?? []).map((role) => ({
+              value: role.id,
+              label: role.label || role.name,
+            })),
+          },
+          ...(hasPermission('canManageMasterData')
+            ? [
+                {
+                  type: 'async-select' as const,
+                  name: 'establishment',
+                  label: 'Parceiro',
+                  searchPlaceholder: 'Buscar parceiro...',
+                  fetchOptions: async (search: string) => {
+                    const res = await listEstablishments({ search: search || undefined, limit: 20 })
+                    return { ...res, items: res.items.map((e) => ({ value: e.id, label: e.name })) }
+                  },
+                  fetchById: async (id: string) => {
+                    const establishment = await getEstablishment(id)
+                    return { value: establishment.id, label: establishment.name }
+                  },
+                },
+              ]
+            : []),
+          {
+            type: 'select',
+            name: 'pagana',
+            label: 'Origem',
+            options: [
+              { value: 'true', label: 'Somente Pagana' },
+              { value: 'false', label: 'Somente parceiros' },
+            ],
+          },
+        ]}
+      />
 
-                      <td className="px-6 py-5 text-sm font-semibold text-text-muted">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate">{user.email ?? '—'}</span>
-                        </div>
-                      </td>
-
-                      <td className="px-6 py-5 text-sm font-bold text-text-base">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate">
-                            {roleLabelById[user.roleId] ??
-                              (typeof user.role === 'object'
-                                ? (user.role.label || user.role.name)
-                                : user.role) ??
-                              'Sem Perfil'}
-                          </span>
-                        </div>
-                      </td>
-
-                      <td className="px-6 py-5 text-sm font-bold text-text-base">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate">
-                            {user.establishmentId
-                              ? (establishmentNameById[user.establishmentId] ?? 'Não informado')
-                              : 'GAV Central'}
-                          </span>
-                        </div>
-                      </td>
-
-                      <td className="px-6 py-5">
-                        <span
-                          className={`rounded-lg px-3 py-1.5 text-[10px] font-black uppercase ${
-                            user.active
-                              ? 'bg-green-500/10 text-green-500'
-                              : 'bg-red-500/10 text-red-500'
-                          }`}
-                        >
-                          {user.active ? 'Ativo' : 'Inativo'}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {usersList.length === 0 && (
-                <p className="p-10 text-center text-sm font-bold text-text-muted">
-                  Nenhum usuário encontrado.
-                </p>
-              )}
-            </div>
-
-            <PaginationControl
-              total={totalUsers}
-              page={page}
-              limit={limit}
-              onPageChange={setPage}
-              onLimitChange={handleLimitChange}
-            />
-          </>
-        )}
-      </div>
+      <DataTable
+        columns={columns}
+        data={usersQuery.data?.items ?? []}
+        total={usersQuery.data?.total ?? 0}
+        list={list}
+        isPending={usersQuery.isPending}
+        isError={usersQuery.isError}
+        onRetry={() => void usersQuery.refetch()}
+        emptyMessage="Nenhum usuário encontrado."
+      />
     </div>
   )
 }

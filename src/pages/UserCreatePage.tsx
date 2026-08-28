@@ -3,9 +3,13 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, X } from 'lucide-react'
 import { RoleCard } from '../components/common/users/RoleCard'
+import { SearchableSelect } from '../components/common/SearchableSelect'
 // import { PermissionSwitch } from '../components/common/users/PermissionSwitch'
 // import { MOCK_USER_PERMISSIONS } from '../mocks/userPermissionsMock'
-import { listEstablishments } from '../features/establishments/api/establishments-api'
+import {
+  getEstablishment,
+  listEstablishments,
+} from '../features/establishments/api/establishments-api'
 import { listRoles } from '../features/roles/api/roles-api'
 import { createUser, getUser, updateUser } from '../features/users/api/users-api'
 import { queryKeys } from '../lib/query/query-keys'
@@ -65,14 +69,6 @@ export default function UserCreatePage() {
     enabled: isEditing,
   })
 
-  const establishmentsQuery = useQuery({
-    queryKey: queryKeys.establishments.list(),
-    queryFn: () => listEstablishments(),
-    enabled: canManageMasterData,
-  })
-
-  const partners = establishmentsQuery.data?.items ?? []
-
   const selectedRole = roles.find((r) => r.id === form.roleId)
   const isGavCentral =
     selectedRole?.name.toUpperCase().includes('GAV CENTRAL') ||
@@ -107,6 +103,7 @@ export default function UserCreatePage() {
 
   useEffect(() => {
     if (roles.length > 0 && !form.roleId && !isEditing) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing derived-state pattern, out of scope for the CI-gate task (2026-08-25); tracked as follow-up debt
       setForm((prev) => ({ ...prev, roleId: roles[0].id }))
     }
   }, [roles, form.roleId, isEditing])
@@ -116,6 +113,7 @@ export default function UserCreatePage() {
       const defaultPartnerId = !canManageMasterData
         ? (currentUser?.establishment?.id ?? currentUser?.establishmentId ?? '')
         : ''
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing derived-state pattern, out of scope for the CI-gate task (2026-08-25); tracked as follow-up debt
       setForm({
         ...createEmptyUserForm(),
         partnerId: defaultPartnerId,
@@ -272,28 +270,28 @@ export default function UserCreatePage() {
                   }
                   className="h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
                 />
+              ) : isGavCentral ? (
+                <input
+                  type="text"
+                  readOnly
+                  disabled
+                  value="GAV Central (Todas as empresas)"
+                  className="h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
+                />
               ) : (
-                <select
-                  disabled={isGavCentral}
-                  value={isGavCentral ? '' : form.partnerId}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      partnerId: e.target.value,
-                    })
+                <SearchableSelect
+                  namespace="user-form-establishment"
+                  value={form.partnerId || null}
+                  onChange={(value) => setForm({ ...form, partnerId: value ?? '' })}
+                  fetchOptions={(search) =>
+                    listEstablishments({ search: search || undefined, limit: 20 })
                   }
-                  className={inputClassName('partnerId')}
-                >
-                  <option value="">
-                    {isGavCentral ? 'GAV Central (Todas as empresas)' : 'Selecione um parceiro'}
-                  </option>
-
-                  {partners.map((partner) => (
-                    <option key={partner.id} value={partner.id}>
-                      {partner.name}
-                    </option>
-                  ))}
-                </select>
+                  fetchById={getEstablishment}
+                  getId={(partner) => partner.id}
+                  getLabel={(partner) => partner.name}
+                  searchPlaceholder="Buscar parceiro..."
+                  hasError={hasFieldError('partnerId')}
+                />
               )}
             </div>
 

@@ -1,1 +1,53 @@
 import '@testing-library/jest-dom'
+
+// Node's native, experimental Web Storage global (`--experimental-webstorage`)
+// behaves inconsistently across Node versions: off by default on Node 22
+// (confirmed: `globalThis.localStorage` is `undefined`), but observed
+// installed-and-non-functional by default on newer Node (25.x) — an
+// accessor property whose `getItem`/`setItem` are `undefined`, which
+// shadows jsdom's own working `Storage` and breaks every test touching
+// localStorage. Rather than pin this to a Node CLI flag (an
+// `--experimental-*` flag is liable to be renamed or removed once the
+// feature stabilizes, and this repo has no `.nvmrc` pinning local dev to a
+// single Node version — CI is pinned to Node 22 today, but that's a
+// separate, driftable fact), detect a missing/broken `localStorage` here
+// and install a minimal in-memory polyfill only when needed. When the
+// environment's own implementation already works (e.g. Node 22, where the
+// native global is simply absent), this is a no-op and jsdom's own
+// `Storage` is used untouched.
+function installLocalStorageStubIfBroken() {
+  const existing = globalThis.localStorage as Storage | undefined
+  if (
+    existing &&
+    typeof existing.getItem === 'function' &&
+    typeof existing.setItem === 'function'
+  ) {
+    return
+  }
+
+  const store = new Map<string, string>()
+  const stub: Storage = {
+    getItem: (key) => (store.has(key) ? (store.get(key) ?? null) : null),
+    setItem: (key, value) => {
+      store.set(key, String(value))
+    },
+    removeItem: (key) => {
+      store.delete(key)
+    },
+    clear: () => {
+      store.clear()
+    },
+    key: (index) => Array.from(store.keys())[index] ?? null,
+    get length() {
+      return store.size
+    },
+  }
+
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: stub,
+    configurable: true,
+    writable: true,
+  })
+}
+
+installLocalStorageStubIfBroken()

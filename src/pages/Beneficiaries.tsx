@@ -1,15 +1,18 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, Edit, Plus, QrCode, Search, Trash2, UserCheck, X } from 'lucide-react'
+import { AlertCircle, Edit, Plus, QrCode, Trash2, X } from 'lucide-react'
 import { useAuth } from '../features/auth/context/use-auth'
 import { notify } from '../components/@core/CustomToast'
-import { PaginationControl } from '../components/common/PaginationControl'
+import { DataTable, type ColumnDef } from '../components/list/DataTable'
+import { ListToolbar } from '../components/list/ListToolbar'
+import { StatusBadge } from '../components/list/StatusBadge'
 import {
   createBeneficiary,
   listBeneficiaries,
   removeBeneficiary,
   updateBeneficiary,
 } from '../features/beneficiaries/api/beneficiaries-api'
+import type { ListBeneficiariesParams } from '../features/beneficiaries/api/beneficiaries-api'
 import { listBenefits } from '../features/benefits/api/benefits-api'
 import { isIssuable } from '../features/benefits/is-issuable'
 import { issueVoucher, sendVoucherEmail } from '../features/vouchers/api/vouchers-api'
@@ -29,6 +32,7 @@ import {
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
 import { useEscapeKey } from '../hooks/use-escape-key'
+import { useListState } from '../hooks/use-list-state'
 
 const emptyForm: CreateBeneficiaryInput = {
   // O backend RECUSA criação sem `kind`. Casal é o padrão por ser o caso
@@ -45,7 +49,6 @@ export function Beneficiaries() {
   const queryClient = useQueryClient()
   const { user } = useAuth()
   const isPagana = Boolean(user?.pagana)
-  const [searchTerm, setSearchTerm] = useState('')
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingBeneficiary, setEditingBeneficiary] = useState<Beneficiary | null>(null)
   const [deletingBeneficiary, setDeletingBeneficiary] = useState<Beneficiary | null>(null)
@@ -60,20 +63,15 @@ export function Beneficiaries() {
   }, showCreateModal || !!editingBeneficiary)
   useEscapeKey(() => setDeletingBeneficiary(null), !!deletingBeneficiary)
 
-  const [page, setPage] = useState(1)
-  const [limit, setLimit] = useState(10)
-
-  const queryParams = useMemo(() => {
-    return {
-      limit,
-      offset: (page - 1) * limit,
-      search: searchTerm.trim() || undefined,
-    }
-  }, [page, limit, searchTerm])
+  const list = useListState({
+    filters: ['kind', 'classification'],
+    quickFilters: ['kind'],
+    defaultSort: 'name',
+  })
 
   const beneficiariesQuery = useQuery({
-    queryKey: queryKeys.beneficiaries.list(queryParams),
-    queryFn: () => listBeneficiaries(queryParams),
+    queryKey: queryKeys.beneficiaries.list(list.queryParams),
+    queryFn: () => listBeneficiaries(list.queryParams as ListBeneficiariesParams),
   })
 
   const benefitsQuery = useQuery({
@@ -201,30 +199,34 @@ export function Beneficiaries() {
     setShowCreateModal(true)
   }
 
-  const handleOpenEdit = (beneficiary: Beneficiary) => {
-    if (!isPagana) return
-    setEditingBeneficiary(beneficiary)
-    const pj = companyProfileOf(beneficiary)
-    const casal = beneficiary.kind === 'COUPLE' ? (beneficiary.profile as CoupleProfile | null) : null
-    setForm({
-      // `kind` entra no form só para a UI decidir quais campos mostrar; o
-      // PATCH nunca o envia (o backend responde 400 se vier).
-      kind: beneficiary.kind,
-      name: beneficiary.name,
-      email: beneficiary.email ?? '',
-      phone: beneficiary.phone ?? '',
-      coupleProfile: {
-        partnerOneName: casal?.partnerOneName ?? '',
-        partnerTwoName: casal?.partnerTwoName ?? '',
-      },
-      companyProfile: {
-        document: pj?.document ?? '',
-        legalName: pj?.legalName ?? '',
-        classification: pj?.classification ?? 'UNKNOWN',
-      },
-    })
-    setShowCreateModal(true)
-  }
+  const handleOpenEdit = useCallback(
+    (beneficiary: Beneficiary) => {
+      if (!isPagana) return
+      setEditingBeneficiary(beneficiary)
+      const pj = companyProfileOf(beneficiary)
+      const casal =
+        beneficiary.kind === 'COUPLE' ? (beneficiary.profile as CoupleProfile | null) : null
+      setForm({
+        // `kind` entra no form só para a UI decidir quais campos mostrar; o
+        // PATCH nunca o envia (o backend responde 400 se vier).
+        kind: beneficiary.kind,
+        name: beneficiary.name,
+        email: beneficiary.email ?? '',
+        phone: beneficiary.phone ?? '',
+        coupleProfile: {
+          partnerOneName: casal?.partnerOneName ?? '',
+          partnerTwoName: casal?.partnerTwoName ?? '',
+        },
+        companyProfile: {
+          document: pj?.document ?? '',
+          legalName: pj?.legalName ?? '',
+          classification: pj?.classification ?? 'UNKNOWN',
+        },
+      })
+      setShowCreateModal(true)
+    },
+    [isPagana],
+  )
 
   const handleSubmitForm = (e: FormEvent) => {
     e.preventDefault()
@@ -276,6 +278,93 @@ export function Beneficiaries() {
     }
   }
 
+  const columns = useMemo<ColumnDef<Beneficiary, unknown>[]>(
+    () => [
+      {
+        id: 'beneficiary',
+        header: 'Beneficiário',
+        meta: { sortKey: 'name' },
+        cell: ({ row }) => (
+          <div>
+            <p className="text-sm font-bold text-text-base">{row.original.name}</p>
+            <p className="text-xs font-semibold text-text-muted">{row.original.email ?? '—'}</p>
+          </div>
+        ),
+      },
+      {
+        id: 'phone',
+        header: 'Telefone',
+        cell: ({ row }) => (
+          <span className="text-sm font-semibold text-text-muted">{row.original.phone ?? '—'}</span>
+        ),
+      },
+      {
+        id: 'kind',
+        header: 'Tipo',
+        cell: ({ row }) => (
+          <StatusBadge
+            tone={row.original.kind === 'COMPANY' ? 'amber' : 'green'}
+            label={BENEFICIARY_KIND_LABELS[row.original.kind]}
+          />
+        ),
+      },
+      {
+        id: 'actions',
+        header: 'Ações',
+        meta: { align: 'right' },
+        cell: ({ row }) => {
+          const beneficiary = row.original
+          return (
+            <div className="inline-flex items-center gap-2">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setIssuingBeneficiary(beneficiary)
+                  setSelectedBenefitId('')
+                }}
+                title="Emitir Voucher (QR Code)"
+                aria-label="Emitir Voucher (QR Code)"
+                className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+              >
+                <QrCode size={18} />
+              </button>
+              {isPagana && (
+                <>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      handleOpenEdit(beneficiary)
+                    }}
+                    title="Editar Beneficiário"
+                    aria-label="Editar Beneficiário"
+                    className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+                  >
+                    <Edit size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setDeletingBeneficiary(beneficiary)
+                    }}
+                    title="Excluir/Pseudonimizar Beneficiário"
+                    aria-label="Excluir/Pseudonimizar Beneficiário"
+                    className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-red-500 hover:text-red-500 cursor-pointer"
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                </>
+              )}
+            </div>
+          )
+        },
+      },
+    ],
+    [isPagana, handleOpenEdit],
+  )
+
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
@@ -299,180 +388,56 @@ export function Beneficiaries() {
         )}
       </div>
 
-      {/* Barra de Pesquisa */}
-      <div className="flex flex-col lg:flex-row gap-4">
-        <div className="relative group flex-1">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={20} />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => {
-              setSearchTerm(e.target.value)
-              setPage(1)
-            }}
-            placeholder="Pesquisar por nome, e-mail ou telefone..."
-            className="w-full bg-card/50 border border-border rounded-2xl py-4 pl-12 pr-4 outline-none focus:border-primary text-sm text-text-base"
-          />
-        </div>
-      </div>
-
-      {/* Tabela de Beneficiários */}
-      <div className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
-        {beneficiariesQuery.isPending && (
-          <p className="p-10 text-center text-sm font-bold text-text-muted">
-            Carregando beneficiários...
-          </p>
-        )}
-        {beneficiariesQuery.isError && (
-          <div className="p-10 text-center">
-            <p className="text-sm font-bold text-red-500">
-              Não foi possível carregar os beneficiários.
-            </p>
-            <button
-              onClick={() => void beneficiariesQuery.refetch()}
-              className="mt-3 text-sm font-black text-primary"
-            >
-              Tentar novamente
-            </button>
+      <ListToolbar
+        list={list}
+        searchPlaceholder="Pesquisar por nome, e-mail ou telefone..."
+        quickFilters={
+          <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
+            {[
+              { id: null, label: 'Todos' },
+              { id: 'COUPLE', label: 'Casal' },
+              { id: 'COMPANY', label: 'PJ' },
+            ].map((tab) => {
+              const isActive = (list.filters.kind ?? null) === tab.id
+              return (
+                <button
+                  key={tab.label}
+                  type="button"
+                  onClick={() => list.setFilter('kind', tab.id)}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                    isActive ? 'bg-primary text-white' : 'text-text-muted hover:bg-primary/10'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              )
+            })}
           </div>
-        )}
-        {beneficiariesQuery.isSuccess && (
-          <div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[850px] text-left">
-                <thead className="bg-page/60 border-b border-border">
-                  <tr>
-                    {['Beneficiário', 'E-mail', 'Telefone', 'Ações'].map((label) => (
-                      <th
-                        key={label}
-                        className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
-                          label === 'Ações' ? 'text-right' : ''
-                        }`}
-                      >
-                        {label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60">
-                  {beneficiariesList.map((beneficiary) => (
-                    <tr
-                      key={beneficiary.id}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => handleOpenEdit(beneficiary)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          handleOpenEdit(beneficiary)
-                        }
-                      }}
-                      className={`${isPagana ? 'hover:bg-primary/5 cursor-pointer' : ''} focus:outline-none focus:bg-primary/5 transition-colors`}
-                    >
-                      <td className="px-6 py-5">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                            <UserCheck size={18} />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <p className="font-black text-text-base truncate">
-                                {beneficiary.name}
-                              </p>
-                              {/* O tipo lido do beneficiário. Para PJ, a
-                                  classificação vem junto quando existe — é o
-                                  que distingue funcionário de parceiro. */}
-                              <span
-                                className={`shrink-0 rounded-lg px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${
-                                  beneficiary.kind === 'COMPANY'
-                                    ? 'bg-amber-500/15 text-amber-600'
-                                    : 'bg-primary/10 text-primary'
-                                }`}
-                              >
-                                {BENEFICIARY_KIND_LABELS[beneficiary.kind]}
-                                {beneficiary.kind === 'COMPANY' &&
-                                  companyProfileOf(beneficiary)?.classification &&
-                                  companyProfileOf(beneficiary)!.classification !== 'UNKNOWN' &&
-                                  ` · ${COMPANY_CLASSIFICATION_LABELS[companyProfileOf(beneficiary)!.classification]}`}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      </td>
+        }
+        advancedFields={[
+          {
+            type: 'select',
+            name: 'classification',
+            label: 'Classificação (PJ)',
+            options: [
+              { value: 'EMPLOYEE', label: 'Funcionário' },
+              { value: 'PARTNER', label: 'Parceiro' },
+              { value: 'UNKNOWN', label: 'Não informado' },
+            ],
+          },
+        ]}
+      />
 
-                      <td className="px-6 py-5 text-sm font-semibold text-text-muted">
-                        <span className="truncate">{beneficiary.email ?? '—'}</span>
-                      </td>
-
-                      <td className="px-6 py-5 text-sm font-semibold text-text-muted">
-                        <span>{beneficiary.phone ?? '—'}</span>
-                      </td>
-
-                      <td className="px-6 py-5 text-right">
-                        <div className="inline-flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setIssuingBeneficiary(beneficiary)
-                              setSelectedBenefitId('')
-                            }}
-                            title="Emitir Voucher (QR Code)"
-                            className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
-                          >
-                            <QrCode size={18} />
-                          </button>
-                          {isPagana && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  handleOpenEdit(beneficiary)
-                                }}
-                                title="Editar Beneficiário"
-                                className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
-                              >
-                                <Edit size={18} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  setDeletingBeneficiary(beneficiary)
-                                }}
-                                title="Excluir/Pseudonimizar Beneficiário"
-                                className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-red-500 hover:text-red-500 cursor-pointer"
-                              >
-                                <Trash2 size={18} />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {beneficiariesList.length === 0 && (
-                <p className="p-10 text-center text-sm font-bold text-text-muted">
-                  Nenhum beneficiário encontrado.
-                </p>
-              )}
-            </div>
-
-            <PaginationControl
-              total={beneficiariesQuery.data?.total ?? 0}
-              page={page}
-              limit={limit}
-              onPageChange={setPage}
-              onLimitChange={(newLimit) => {
-                setLimit(newLimit)
-                setPage(1)
-              }}
-            />
-          </div>
-        )}
-    </div>
+      <DataTable
+        columns={columns}
+        data={beneficiariesList}
+        total={beneficiariesQuery.data?.total ?? 0}
+        list={list}
+        isPending={beneficiariesQuery.isPending}
+        isError={beneficiariesQuery.isError}
+        onRetry={() => void beneficiariesQuery.refetch()}
+        emptyMessage="Nenhum beneficiário encontrado."
+      />
 
       {/* Modal de Emissão de Voucher (QR Code) */}
       {issuingBeneficiary && (
@@ -520,28 +485,26 @@ export function Beneficiaries() {
                     className="h-12 w-full rounded-xl border border-border bg-input px-4 text-sm text-text-base outline-none focus:border-primary transition-all"
                   >
                     <option value="">Selecione um benefício...</option>
-                    {(benefitsQuery.data?.items ?? [])
-                      .filter(isIssuable)
-                      .map((benefit) => {
-                        const priceStr = ((benefit.valueTierCents ?? 0) / 100).toLocaleString(
-                          'pt-BR',
-                          {
-                            style: 'currency',
-                            currency: 'BRL',
-                          },
-                        )
-                        const label =
-                          benefit.displayLabel ||
-                          (benefit.establishment?.name
-                            ? `${benefit.name} [${benefit.establishment.name}]`
-                            : `${benefit.name} - ${priceStr}`)
+                    {(benefitsQuery.data?.items ?? []).filter(isIssuable).map((benefit) => {
+                      const priceStr = ((benefit.valueTierCents ?? 0) / 100).toLocaleString(
+                        'pt-BR',
+                        {
+                          style: 'currency',
+                          currency: 'BRL',
+                        },
+                      )
+                      const label =
+                        benefit.displayLabel ||
+                        (benefit.establishment?.name
+                          ? `${benefit.name} [${benefit.establishment.name}]`
+                          : `${benefit.name} - ${priceStr}`)
 
-                        return (
-                          <option key={benefit.id} value={benefit.id}>
-                            {label}
-                          </option>
-                        )
-                      })}
+                      return (
+                        <option key={benefit.id} value={benefit.id}>
+                          {label}
+                        </option>
+                      )
+                    })}
                   </select>
                 )}
               </div>

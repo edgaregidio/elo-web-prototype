@@ -1,0 +1,19 @@
+# Gate de PR. Não faz deploy — ver deploy.yml para isso.
+#
+# Os passos moram em verify.yml, chamado também pelo deploy: o que reprova aqui
+# reprova lá, pela construção e não pela disciplina de manter duas listas iguais.
+name: ci
+
+on:
+  pull_request:
+    branches: [develop, main]
+
+# Uma PR que recebe três pushes seguidos não precisa de três verificações
+# completas; só a do último commit diz algo sobre o que será mesclado.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    uses: ./.github/workflows/verify.yml

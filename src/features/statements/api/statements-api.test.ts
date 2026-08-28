@@ -36,4 +36,24 @@ describe('statementsApi', () => {
       body: { key: 'uploads/nf.pdf' },
     })
   })
+
+  it('devolve o envelope, tolerando array cru', async () => {
+    vi.mocked(apiRequest).mockResolvedValueOnce({ items: [], total: 7, limit: 20, offset: 0 })
+    await expect(listStatements({ establishment: 'e1', limit: 20 })).resolves.toEqual({
+      items: [],
+      total: 7,
+      limit: 20,
+      offset: 0,
+    })
+
+    // O backend ja devolve pagina, mas a rota antiga devolvia array cru e o
+    // resto deste arquivo tolera as duas formas.
+    vi.mocked(apiRequest).mockResolvedValueOnce([])
+    await expect(listStatements()).resolves.toEqual({
+      items: [],
+      total: 0,
+      limit: 0,
+      offset: 0,
+    })
+  })
 })

@@ -12,7 +12,15 @@ export interface UseSearchableOptionsConfig<T> {
   fetchById: (id: string) => Promise<T>
   getId: (item: T) => string
   debounceMs?: number
-  enabled?: boolean
+  /**
+   * Liga a consulta de LISTA, e é amarrado ao menu aberto. Sem isso, todo
+   * picker da página consulta na montagem mesmo fechado — o modal de emissão
+   * de voucher fazia duas requisições só de existir.
+   *
+   * A consulta que resolve o VALOR não passa por aqui: o rótulo do item já
+   * escolhido precisa aparecer com o menu fechado.
+   */
+  enabled: boolean
 }
 
 export interface UseSearchableOptionsResult<T> {
@@ -21,6 +29,8 @@ export interface UseSearchableOptionsResult<T> {
   results: T[]
   total: number
   isLoadingResults: boolean
+  /** Requisição em curso (ou termo ainda no debounce): o vazio não é resposta. */
+  isSearching: boolean
   selectedItem: T | null
   isResolvingSelected: boolean
   isSelectedError: boolean
@@ -36,7 +46,7 @@ export function useSearchableOptions<T>({
   fetchById,
   getId,
   debounceMs = 350,
-  enabled = true,
+  enabled,
 }: UseSearchableOptionsConfig<T>): UseSearchableOptionsResult<T> {
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
@@ -45,7 +55,9 @@ export function useSearchableOptions<T>({
   const selectedQuery = useQuery({
     queryKey: ['searchable-options', namespace, 'byId', value],
     queryFn: () => fetchById(value as string),
-    enabled: enabled && Boolean(value),
+    // Não passa por `enabled`: o rótulo do item escolhido tem de aparecer com
+    // o menu fechado.
+    enabled: Boolean(value),
     staleTime: Infinity,
     retry: false,
   })
@@ -53,7 +65,9 @@ export function useSearchableOptions<T>({
   const listQuery = useQuery({
     queryKey: ['searchable-options', namespace, 'list', debouncedSearch],
     queryFn: () => fetchOptions(debouncedSearch),
-    enabled: enabled && !value,
+    // `enabled` e NÃO `enabled && !value`: num combobox de verdade, abrir com
+    // um valor já escolhido para trocá-lo é o caso normal, e a lista precisa vir.
+    enabled,
   })
 
   function select(item: T) {
@@ -73,6 +87,7 @@ export function useSearchableOptions<T>({
     results: listQuery.data?.items ?? [],
     total: listQuery.data?.total ?? 0,
     isLoadingResults: listQuery.isLoading,
+    isSearching: listQuery.isFetching || search.trim() !== debouncedSearch,
     selectedItem: selectedQuery.data ?? null,
     isResolvingSelected: selectedQuery.isLoading,
     isSelectedError: selectedQuery.isError,

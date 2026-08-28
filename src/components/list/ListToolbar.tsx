@@ -3,22 +3,23 @@ import { useQuery } from '@tanstack/react-query'
 import { Search, SlidersHorizontal, X } from 'lucide-react'
 import type { ListState } from '../../hooks/use-list-state'
 import type { PageResult } from '../../types/pagination.types'
-import { SearchableSelect } from '../common/SearchableSelect'
+import { Combobox, type ComboboxOption } from '../common/Combobox'
 
-interface FilterOption {
-  value: string
-  label: string
-}
-
+/**
+ * Um `select` só, com `options` OU o par `fetchOptions`/`fetchById` — nunca os
+ * dois. A distinção entre vocabulário fechado e lista servida pela API é do
+ * `Combobox`, não de quem declara o filtro, então `async-select` deixou de
+ * existir como variante.
+ */
 export type AdvancedField =
-  | { type: 'select'; name: string; label: string; options: FilterOption[] }
   | {
-      type: 'async-select'
+      type: 'select'
       name: string
       label: string
+      options?: ComboboxOption[]
       searchPlaceholder?: string
-      fetchOptions: (search: string) => Promise<PageResult<FilterOption>>
-      fetchById: (value: string) => Promise<FilterOption>
+      fetchOptions?: (search: string) => Promise<PageResult<ComboboxOption>>
+      fetchById?: (value: string) => Promise<ComboboxOption>
     }
   | { type: 'month'; name: string; label: string }
   | { type: 'date'; name: string; label: string }
@@ -56,9 +57,9 @@ export function ListToolbar({
   }
 
   const chipLabel = (field: AdvancedField, value: string): React.ReactNode => {
-    if (field.type === 'select') return field.options.find((o) => o.value === value)?.label ?? value
-    if (field.type === 'async-select') return <AsyncChipValue field={field} value={value} />
-    return value
+    if (field.type !== 'select') return value
+    if (field.options) return field.options.find((o) => o.value === value)?.label ?? value
+    return <AsyncChipValue field={field} value={value} />
   }
 
   const activeChips = advancedFields.filter((f) => list.filters[f.name])
@@ -121,33 +122,33 @@ export function ListToolbar({
                 {field.label}
               </label>
               {field.type === 'select' ? (
-                <select
-                  id={`filter-${field.name}`}
-                  value={draft[field.name] ?? ''}
-                  onChange={(e) => setDraft((d) => ({ ...d, [field.name]: e.target.value }))}
-                  className={inputClass}
-                >
-                  <option value="">Todos</option>
-                  {field.options.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              ) : field.type === 'async-select' ? (
-                <SearchableSelect<FilterOption>
-                  id={`filter-${field.name}`}
-                  namespace={`filter-${field.name}`}
-                  value={draft[field.name] || null}
-                  onChange={(value) => setDraft((d) => ({ ...d, [field.name]: value ?? '' }))}
-                  fetchOptions={field.fetchOptions}
-                  fetchById={field.fetchById}
-                  getId={(o) => o.value}
-                  getLabel={(o) => o.label}
-                  searchPlaceholder={
-                    field.searchPlaceholder ?? `Buscar ${field.label.toLowerCase()}...`
-                  }
-                />
+                field.options ? (
+                  <Combobox
+                    id={`filter-${field.name}`}
+                    size="sm"
+                    value={draft[field.name] || null}
+                    onChange={(value) => setDraft((d) => ({ ...d, [field.name]: value ?? '' }))}
+                    options={field.options}
+                    placeholder="Todos"
+                  />
+                ) : (
+                  <Combobox<ComboboxOption>
+                    id={`filter-${field.name}`}
+                    size="sm"
+                    namespace={`filter-${field.name}`}
+                    value={draft[field.name] || null}
+                    onChange={(value) => setDraft((d) => ({ ...d, [field.name]: value ?? '' }))}
+                    fetchOptions={(search) =>
+                      field.fetchOptions!(search) as Promise<PageResult<ComboboxOption>>
+                    }
+                    fetchById={field.fetchById!}
+                    getId={(o) => o.value}
+                    getLabel={(o) => o.label}
+                    placeholder={
+                      field.searchPlaceholder ?? `Buscar ${field.label.toLowerCase()}...`
+                    }
+                  />
+                )
               ) : (
                 <input
                   id={`filter-${field.name}`}
@@ -213,12 +214,12 @@ function AsyncChipValue({
   field,
   value,
 }: {
-  field: Extract<AdvancedField, { type: 'async-select' }>
+  field: Extract<AdvancedField, { type: 'select' }>
   value: string
 }) {
   const { data } = useQuery({
     queryKey: ['list-toolbar-chip', field.name, value],
-    queryFn: () => field.fetchById(value),
+    queryFn: () => field.fetchById!(value),
     staleTime: Infinity,
   })
   return <>{data?.label ?? value}</>

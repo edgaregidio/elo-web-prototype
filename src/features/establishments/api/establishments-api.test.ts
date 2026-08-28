@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../../../lib/api/api-client'
 import {
   createEstablishment,
+  listEstablishmentCities,
+  listEstablishmentSegments,
   deactivateEstablishment,
   getEstablishment,
   listEstablishments,
@@ -38,5 +40,13 @@ describe('establishmentsApi', () => {
     expect(apiRequest).toHaveBeenNthCalledWith(3, '/establishments/establishment-id', {
       method: 'DELETE',
     })
+  })
+
+  it('mapeia as rotas de valores distintos', () => {
+    void listEstablishmentCities({ search: 'goi', limit: 20 })
+    void listEstablishmentSegments()
+
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/establishments/cities?search=goi&limit=20')
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/establishments/segments')
   })
 })

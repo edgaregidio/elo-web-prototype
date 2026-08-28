@@ -33,7 +33,9 @@ import type { UpdateEstablishmentInput } from '../features/establishments/types/
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
+import { PaginationControl } from '../components/common/PaginationControl'
 import { useEscapeKey } from '../hooks/use-escape-key'
+import { useListState } from '../hooks/use-list-state'
 
 import {
   getStatementDetail,
@@ -129,9 +131,21 @@ export function PartnerDetails() {
     onError: () => notify.error('Falha ao alterar status do parceiro'),
   })
 
+  // Pagina de verdade em vez de aceitar os 50 do padrao do servidor e
+  // descartar o `total` que ele ja mandava.
+  const statementsList = useListState({ filters: [], defaultSort: '-period' })
+
   const statementsQuery = useQuery({
-    queryKey: queryKeys.statements.list({ establishment: partnerId }),
-    queryFn: () => listStatements({ establishment: partnerId }),
+    queryKey: queryKeys.statements.list({
+      establishment: partnerId,
+      ...statementsList.queryParams,
+    }),
+    queryFn: () =>
+      listStatements({
+        establishment: partnerId,
+        limit: statementsList.limit,
+        offset: (statementsList.page - 1) * statementsList.limit,
+      }),
     enabled: Boolean(partnerId),
   })
 
@@ -258,7 +272,7 @@ export function PartnerDetails() {
   const monthlyStatements = useMemo<MonthlyStatement[]>(() => {
     if (!statementsQuery.data) return []
 
-    return statementsQuery.data.map((stmt) => {
+    return statementsQuery.data.items.map((stmt) => {
       const [, monthNum] = stmt.period.split('-')
       const monthIndex = parseInt(monthNum, 10) - 1
       const monthName = months[monthIndex] ?? stmt.period
@@ -1053,6 +1067,14 @@ export function PartnerDetails() {
               </tbody>
             </table>
           </div>
+
+          <PaginationControl
+            total={statementsQuery.data?.total ?? 0}
+            page={statementsList.page}
+            limit={statementsList.limit}
+            onPageChange={statementsList.setPage}
+            onLimitChange={statementsList.setLimit}
+          />
         </div>
       </section>
 

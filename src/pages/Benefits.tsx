@@ -5,7 +5,7 @@ import { useAuth } from '../features/auth/context/use-auth'
 import { notify } from '../components/@core/CustomToast'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
-import { SearchableSelect } from '../components/common/SearchableSelect'
+import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import {
   createBenefit,
   listBenefits,
@@ -371,12 +371,15 @@ export function Benefits() {
         searchPlaceholder="Pesquisar benefício ou estabelecimento..."
         advancedFields={[
           {
-            type: 'async-select',
+            type: 'select',
             name: 'establishment',
             label: 'Estabelecimento',
             searchPlaceholder: 'Buscar estabelecimento...',
             fetchOptions: async (search) => {
-              const res = await listEstablishments({ search: search || undefined, limit: 20 })
+              const res = await listEstablishments({
+                search: search || undefined,
+                limit: PICKER_PAGE_SIZE,
+              })
               return { ...res, items: res.items.map((e) => ({ value: e.id, label: e.name })) }
             },
             fetchById: async (id) => {
@@ -505,18 +508,21 @@ export function Benefits() {
                 <label className="mb-2 block text-sm font-bold text-text-base">
                   Estabelecimento
                 </label>
-                <SearchableSelect
+                <Combobox
                   namespace="benefit-form-establishment"
                   value={form.establishmentId || null}
                   onChange={(value) => setForm({ ...form, establishmentId: value ?? '' })}
                   fetchOptions={async (search) => {
-                    const res = await listEstablishments({ search: search || undefined, limit: 20 })
+                    const res = await listEstablishments({
+                      search: search || undefined,
+                      limit: PICKER_PAGE_SIZE,
+                    })
                     return res
                   }}
                   fetchById={getEstablishment}
                   getId={(e) => e.id}
                   getLabel={(e) => e.name}
-                  searchPlaceholder="Buscar estabelecimento..."
+                  placeholder="Buscar estabelecimento..."
                 />
               </div>
 

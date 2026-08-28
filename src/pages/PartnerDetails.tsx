@@ -1546,34 +1546,34 @@ export function PartnerDetails() {
                     </div>
                   </div>
 
-                  {activeStatementDetail.attachment?.present ? (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (activeStatementDetail.attachment?.url) {
-                          window.open(activeStatementDetail.attachment.url, '_blank')
-                          return
-                        }
-                        try {
-                          const detail = await getStatementDetail(activeStatementDetail.id)
-                          if (detail.attachment?.url) {
-                            window.open(detail.attachment.url, '_blank')
-                          } else {
-                            notify.error(
-                              'Documento indisponível',
-                              'A URL pré-assinada não foi retornada.',
-                            )
+                  {
+                    activeStatementDetail.attachment?.present ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (activeStatementDetail.attachment?.url) {
+                            window.open(activeStatementDetail.attachment.url, '_blank')
+                            return
                           }
-                        } catch {
-                          notify.error('Erro ao obter documento da fatura')
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-black uppercase text-white hover:bg-primary-hover transition-all shadow-sm cursor-pointer"
-                    >
-                      <Eye size={14} /> Abrir NF
-                    </button>
-                  ) : (
-                    null
+                          try {
+                            const detail = await getStatementDetail(activeStatementDetail.id)
+                            if (detail.attachment?.url) {
+                              window.open(detail.attachment.url, '_blank')
+                            } else {
+                              notify.error(
+                                'Documento indisponível',
+                                'A URL pré-assinada não foi retornada.',
+                              )
+                            }
+                          } catch {
+                            notify.error('Erro ao obter documento da fatura')
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-black uppercase text-white hover:bg-primary-hover transition-all shadow-sm cursor-pointer"
+                      >
+                        <Eye size={14} /> Abrir NF
+                      </button>
+                    ) : null
                     /*
                     <button
                       type="button"
@@ -1586,7 +1586,7 @@ export function PartnerDetails() {
                       <FileUp size={14} /> Anexar NF
                     </button>
                     */
-                  )}
+                  }
                 </div>
               </div>
             </div>

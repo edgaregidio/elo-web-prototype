@@ -139,18 +139,14 @@ export function Partners() {
         header: 'Cidade',
         meta: { sortKey: 'city' },
         cell: ({ row }) => (
-          <span className="text-sm font-semibold text-text-muted">
-            {row.original.city || '—'}
-          </span>
+          <span className="text-sm font-semibold text-text-muted">{row.original.city || '—'}</span>
         ),
       },
       {
         id: 'segment',
         header: 'Segmento',
         cell: ({ row }) => (
-          <span className="text-sm font-bold text-text-base">
-            {row.original.segment || '—'}
-          </span>
+          <span className="text-sm font-bold text-text-base">{row.original.segment || '—'}</span>
         ),
       },
       {

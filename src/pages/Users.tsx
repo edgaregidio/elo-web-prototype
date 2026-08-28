@@ -4,6 +4,7 @@ import { Edit, Plus, User as UserIcon } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
+import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge } from '../components/list/StatusBadge'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import {
@@ -224,12 +225,15 @@ export function Users() {
           ...(hasPermission('canManageMasterData')
             ? [
                 {
-                  type: 'async-select' as const,
+                  type: 'select' as const,
                   name: 'establishment',
                   label: 'Parceiro',
                   searchPlaceholder: 'Buscar parceiro...',
                   fetchOptions: async (search: string) => {
-                    const res = await listEstablishments({ search: search || undefined, limit: 20 })
+                    const res = await listEstablishments({
+                      search: search || undefined,
+                      limit: PICKER_PAGE_SIZE,
+                    })
                     return { ...res, items: res.items.map((e) => ({ value: e.id, label: e.name })) }
                   },
                   fetchById: async (id: string) => {

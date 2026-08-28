@@ -4,7 +4,7 @@ import { Check, Copy, FileText, Mail, Plus, Ticket, X } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
-import { SearchableSelect } from '../components/common/SearchableSelect'
+import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge, type BadgeTone } from '../components/list/StatusBadge'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { getBeneficiary, listBeneficiaries } from '../features/beneficiaries/api/beneficiaries-api'
@@ -28,7 +28,6 @@ import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
 
 /** Tamanho de página do picker de beneficiário/benefício do modal "Novo Voucher". */
-const ISSUE_PICKER_LIMIT = 20
 
 const VOUCHER_STATUS_BADGE: Record<string, { tone: BadgeTone; label: string }> = {
   ISSUED: { tone: 'green', label: 'Disponível' },
@@ -588,7 +587,7 @@ export function Vouchers() {
             <div className="space-y-5">
               <div>
                 <label className="mb-2 block text-sm font-bold text-text-base">Beneficiário</label>
-                <SearchableSelect<Beneficiary>
+                <Combobox<Beneficiary>
                   namespace="issue-beneficiary"
                   value={issueBeneficiary?.id ?? null}
                   onChange={(value) => {
@@ -596,13 +595,13 @@ export function Vouchers() {
                   }}
                   onSelectItem={setIssueBeneficiary}
                   fetchOptions={(search) =>
-                    listBeneficiaries({ search: search || undefined, limit: ISSUE_PICKER_LIMIT })
+                    listBeneficiaries({ search: search || undefined, limit: PICKER_PAGE_SIZE })
                   }
                   fetchById={getBeneficiary}
                   getId={(b) => b.id}
                   getLabel={(b) => b.name}
-                  getSecondaryLabel={(b) => BENEFICIARY_KIND_LABELS[b.kind]}
-                  searchPlaceholder="Buscar beneficiário por nome, e-mail ou telefone..."
+                  getHint={(b) => BENEFICIARY_KIND_LABELS[b.kind]}
+                  placeholder="Buscar beneficiário por nome, e-mail ou telefone..."
                   emptyMessage="Nenhum beneficiário encontrado."
                 />
               </div>
@@ -611,7 +610,7 @@ export function Vouchers() {
                 <label className="mb-2 block text-sm font-bold text-text-base">
                   Selecione o Benefício
                 </label>
-                <SearchableSelect
+                <Combobox
                   namespace="issue-benefit"
                   value={issueBenefitId || null}
                   onChange={(value) => setIssueBenefitId(value ?? '')}
@@ -619,7 +618,7 @@ export function Vouchers() {
                   fetchOptions={async (search) => {
                     const res = await listBenefits({
                       search: search || undefined,
-                      limit: ISSUE_PICKER_LIMIT,
+                      limit: PICKER_PAGE_SIZE,
                     })
                     const items = res.items.filter(isIssuable)
                     return { ...res, items, total: items.length }
@@ -638,7 +637,7 @@ export function Vouchers() {
                         : `${benefit.name} - ${priceStr}`)
                     )
                   }}
-                  searchPlaceholder="Buscar benefício..."
+                  placeholder="Buscar benefício..."
                   emptyMessage="Nenhum benefício encontrado."
                 />
               </div>

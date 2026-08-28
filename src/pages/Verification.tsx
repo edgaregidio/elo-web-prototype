@@ -297,7 +297,9 @@ export function Verification() {
                             Benefício
                           </p>
                           <p className="text-[11px] font-bold text-slate-800 uppercase mt-1 truncate">
-                            {validationResult.benefit?.name ?? validationResult.benefitName ?? 'Benefício'}
+                            {validationResult.benefit?.name ??
+                              validationResult.benefitName ??
+                              'Benefício'}
                           </p>
                         </div>
                         <div>

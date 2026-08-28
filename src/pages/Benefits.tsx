@@ -71,22 +71,6 @@ export function Benefits() {
     queryFn: () => listBenefits(list.queryParams as ListBenefitsParams),
   })
 
-  const establishmentsQuery = useQuery({
-    queryKey: queryKeys.establishments.list({ limit: 200 }),
-    queryFn: () => listEstablishments({ limit: 200 }),
-    staleTime: 5 * 60_000,
-  })
-
-  const establishmentNameById = useMemo(() => {
-    if (!establishmentsQuery.data) return {}
-    return Object.fromEntries(
-      (establishmentsQuery.data.items ?? []).map((establishment) => [
-        establishment.id,
-        establishment.name,
-      ]),
-    )
-  }, [establishmentsQuery.data])
-
   const createMutation = useMutation({
     mutationFn: createBenefit,
     onSuccess: async () => {
@@ -264,11 +248,14 @@ export function Benefits() {
           <div>
             <p className="text-sm font-bold text-text-base">{row.original.name}</p>
             <p className="text-xs font-semibold text-text-muted">
+              {/*
+                A API embute `establishment: { id, name }` em cada benefício. O
+                mapa id→nome que existia aqui vinha de uma segunda consulta de
+                200 parceiros e ainda falhava acima disso.
+              */}
               {row.original.establishment?.name ??
-                (row.original.establishmentId
-                  ? (establishmentNameById[row.original.establishmentId] ??
-                    row.original.establishmentId)
-                  : 'Benefício de segmento')}
+                row.original.establishmentId ??
+                'Benefício de segmento'}
             </p>
           </div>
         ),
@@ -341,7 +328,7 @@ export function Benefits() {
     }
 
     return base
-  }, [isPagana, handleOpenEdit, establishmentNameById])
+  }, [isPagana, handleOpenEdit])
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">

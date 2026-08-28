@@ -49,32 +49,10 @@ export function Users() {
     queryFn: listRoles,
   })
 
-  // `GET /establishments` requires `canManageMasterData` on the backend
-  // (class-level `@RequirePermission`), which is a *different* capability
-  // from the `canManageUsers` that already gates this whole page — so the
-  // gate stays, unlike the dead-code case in Task 8. Without it, a
-  // users-only admin would fire a request the API answers 403.
-  const establishmentsQuery = useQuery({
-    queryKey: queryKeys.establishments.list({ limit: 200 }),
-    queryFn: () => listEstablishments({ limit: 200 }),
-    enabled: hasPermission('canManageMasterData'),
-    staleTime: 5 * 60_000,
-  })
-
   const roleLabelById = useMemo(() => {
     if (!rolesQuery.data) return {}
     return Object.fromEntries(rolesQuery.data.map((role) => [role.id, role.label || role.name]))
   }, [rolesQuery.data])
-
-  const establishmentNameById = useMemo(() => {
-    if (!establishmentsQuery.data) return {}
-    return Object.fromEntries(
-      (establishmentsQuery.data.items ?? []).map((establishment) => [
-        establishment.id,
-        establishment.name,
-      ]),
-    )
-  }, [establishmentsQuery.data])
 
   const handleEdit = useCallback(
     (userId: string) => {
@@ -121,11 +99,17 @@ export function Users() {
         header: 'Parceiro',
         cell: ({ row }) => (
           <span className="text-sm font-bold text-text-base">
+            {/*
+              A API embute `establishment: { id, name }` em cada usuário, então
+              o nome vem na própria linha. Havia aqui um mapa id→nome montado de
+              uma segunda consulta de 200 parceiros — que ainda deixava a coluna
+              vazia acima de 200.
+            */}
             {row.original.establishment?.name ??
-              (row.original.establishmentId
-                ? (establishmentNameById[row.original.establishmentId] ?? 'Não informado')
-                : row.original.pagana
-                  ? 'Pagana'
+              (row.original.pagana
+                ? 'Pagana'
+                : row.original.establishmentId
+                  ? 'Não informado'
                   : '—')}
           </span>
         ),
@@ -162,7 +146,7 @@ export function Users() {
         ),
       },
     ],
-    [handleEdit, roleLabelById, establishmentNameById],
+    [handleEdit, roleLabelById],
   )
 
   return (

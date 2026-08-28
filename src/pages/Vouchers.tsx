@@ -12,7 +12,10 @@ import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.ty
 import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
 import { getBenefit, listBenefits } from '../features/benefits/api/benefits-api'
 import { isIssuable } from '../features/benefits/is-issuable'
-import { listEstablishments } from '../features/establishments/api/establishments-api'
+import {
+  getEstablishment,
+  listEstablishments,
+} from '../features/establishments/api/establishments-api'
 import {
   downloadVoucherPdf,
   issueVoucher,
@@ -167,12 +170,6 @@ export function Vouchers() {
   const vouchersQuery = useQuery({
     queryKey: queryKeys.vouchers.list(apiParams),
     queryFn: () => listVouchers(apiParams as ListVouchersParams),
-  })
-
-  const establishmentsQuery = useQuery({
-    queryKey: queryKeys.establishments.list({ limit: 200 }),
-    queryFn: () => listEstablishments({ limit: 200 }),
-    staleTime: 5 * 60_000,
   })
 
   const sendEmailMutation = useMutation({
@@ -426,13 +423,21 @@ export function Vouchers() {
         }
         advancedFields={[
           {
-            type: 'select',
+            type: 'select' as const,
             name: 'establishment',
             label: 'Estabelecimento',
-            options: (establishmentsQuery.data?.items ?? []).map((e) => ({
-              value: e.id,
-              label: e.name,
-            })),
+            searchPlaceholder: 'Buscar estabelecimento...',
+            fetchOptions: async (search: string) => {
+              const res = await listEstablishments({
+                search: search || undefined,
+                limit: PICKER_PAGE_SIZE,
+              })
+              return { ...res, items: res.items.map((e) => ({ value: e.id, label: e.name })) }
+            },
+            fetchById: async (id: string) => {
+              const establishment = await getEstablishment(id)
+              return { value: establishment.id, label: establishment.name }
+            },
           },
           {
             type: 'select',

@@ -694,26 +694,25 @@ export function Beneficiaries() {
                       <label className="mb-2 block text-sm font-bold text-text-base">
                         Classificação
                       </label>
-                      <select
+                      <Combobox
+                        size="md"
+                        clearable={false}
                         value={form.companyProfile?.classification ?? 'UNKNOWN'}
-                        onChange={(e) =>
+                        onChange={(value) =>
                           setForm({
                             ...form,
                             companyProfile: {
                               ...form.companyProfile,
-                              classification: e.target
-                                .value as (typeof COMPANY_CLASSIFICATIONS)[number],
+                              classification:
+                                (value as (typeof COMPANY_CLASSIFICATIONS)[number]) ?? 'UNKNOWN',
                             },
                           })
                         }
-                        className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all cursor-pointer"
-                      >
-                        {COMPANY_CLASSIFICATIONS.map((c) => (
-                          <option key={c} value={c}>
-                            {COMPANY_CLASSIFICATION_LABELS[c]}
-                          </option>
-                        ))}
-                      </select>
+                        options={COMPANY_CLASSIFICATIONS.map((c) => ({
+                          value: c,
+                          label: COMPANY_CLASSIFICATION_LABELS[c],
+                        }))}
+                      />
                     </div>
                   </div>
                   <div>

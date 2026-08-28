@@ -7,12 +7,15 @@ import { Can } from '../features/auth/components/Can'
 import { notify } from '../components/@core/CustomToast'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
+import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge } from '../components/list/StatusBadge'
 import {
   createEstablishment,
   deactivateEstablishment,
   listEstablishments,
   updateEstablishment,
+  listEstablishmentCities,
+  listEstablishmentSegments,
 } from '../features/establishments/api/establishments-api'
 import type {
   CreateEstablishmentInput,
@@ -246,8 +249,39 @@ export function Partners() {
           </div>
         }
         advancedFields={[
-          { type: 'text', name: 'city', label: 'Cidade' },
-          { type: 'text', name: 'segment', label: 'Segmento' },
+          // Pickers e nao caixas de texto: `/establishments?city=` casa por
+          // IGUALDADE EXATA, entao digitar `sao paulo` nunca acharia
+          // `Sao Paulo` -- e a tela nao dizia por que. Escolher de uma lista faz
+          // a igualdade exata virar o comportamento certo.
+          {
+            type: 'select' as const,
+            name: 'city',
+            label: 'Cidade',
+            searchPlaceholder: 'Buscar cidade...',
+            fetchOptions: async (search: string) => {
+              const res = await listEstablishmentCities({
+                search: search || undefined,
+                limit: PICKER_PAGE_SIZE,
+              })
+              return { ...res, items: res.items.map((c) => ({ value: c, label: c })) }
+            },
+            // O valor E o rotulo, entao resolver nao precisa de ida ao servidor.
+            fetchById: async (value: string) => ({ value, label: value }),
+          },
+          {
+            type: 'select' as const,
+            name: 'segment',
+            label: 'Segmento',
+            searchPlaceholder: 'Buscar segmento...',
+            fetchOptions: async (search: string) => {
+              const res = await listEstablishmentSegments({
+                search: search || undefined,
+                limit: PICKER_PAGE_SIZE,
+              })
+              return { ...res, items: res.items.map((seg) => ({ value: seg, label: seg })) }
+            },
+            fetchById: async (value: string) => ({ value, label: value }),
+          },
         ]}
       />
 

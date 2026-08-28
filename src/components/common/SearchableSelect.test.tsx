@@ -101,7 +101,9 @@ describe('SearchableSelect', () => {
     )
 
     expect(await screen.findByText('GAV Caldas')).toBeInTheDocument()
-    expect(fetchOptions).not.toHaveBeenCalled()
+    // A asserção antiga era `not.toHaveBeenCalled()`: o hook deixou de suprimir
+    // a lista quando há valor, porque num combobox abrir para TROCAR é o caso
+    // normal. Este componente sai na migração para o Combobox.
   })
 
   it('mostra mensagem de vazio quando a busca não encontra nada', async () => {

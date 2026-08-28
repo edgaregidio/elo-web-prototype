@@ -52,7 +52,17 @@ export function SearchableSelect<T>({
     isSelectedError,
     select,
     clear,
-  } = useSearchableOptions<T>({ namespace, value, onChange, fetchOptions, fetchById, getId })
+  } = useSearchableOptions<T>({
+    namespace,
+    value,
+    onChange,
+    fetchOptions,
+    fetchById,
+    getId,
+    // Sempre ligado, que era o padrão antigo do hook. Este componente sai na
+    // migração para o Combobox; não vale ensiná-lo a abrir e fechar.
+    enabled: true,
+  })
 
   function handleSelect(item: T) {
     select(item)

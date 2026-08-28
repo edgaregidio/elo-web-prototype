@@ -17,6 +17,11 @@ export interface EstablishmentDashboardSummary {
   expiredCount: number
   usageRate: number | null
   exceptionRate: number | null
+  /**
+   * Quando este parceiro faturou pela última vez dentro do período consultado
+   * (ISO 8601), ou `null` se nenhum statement do período teve consumo.
+   */
+  lastConsumptionAt: string | null
   statements: DashboardStatementSummary[]
 }
 

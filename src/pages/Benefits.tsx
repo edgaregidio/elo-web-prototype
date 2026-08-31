@@ -89,6 +89,7 @@ export function Benefits() {
 
   const createMutation = useMutation({
     mutationFn: createBenefit,
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.benefits.all })
       notify.success('Benefício cadastrado', 'O benefício foi criado com sucesso.')
@@ -124,6 +125,7 @@ export function Benefits() {
         eligibleKinds: input.eligibleKinds,
       })
     },
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.benefits.all })
       notify.success('Benefício atualizado', 'As alterações foram salvas.')
@@ -137,6 +139,7 @@ export function Benefits() {
 
   const removeMutation = useMutation({
     mutationFn: (id: string) => removeBenefit(id),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.benefits.all })
       notify.success('Benefício removido', 'O benefício foi excluído do catálogo.')

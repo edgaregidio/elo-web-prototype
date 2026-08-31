@@ -78,6 +78,7 @@ export default function UserCreatePage() {
 
   const updateMutation = useMutation({
     mutationFn: (input: Parameters<typeof updateUser>[1]) => updateUser(userId!, input),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async (updated) => {
       queryClient.setQueryData(queryKeys.users.detail(userId!), updated)
       await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() })
@@ -91,6 +92,7 @@ export default function UserCreatePage() {
 
   const createMutation = useMutation({
     mutationFn: createUser,
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() })
       notify.success('Usuário criado', 'O novo usuário foi cadastrado com sucesso.')

@@ -179,6 +179,9 @@ export function Vouchers() {
 
   const sendEmailMutation = useMutation({
     mutationFn: sendVoucherEmail,
+    // Já trata seu próprio erro via `notifyApiError` — evita toast dobrado
+    // com o default global do `MutationCache` (design.md, Decisão D6).
+    meta: { skipGlobalErrorToast: true },
     onSuccess: (_data, variables) => {
       const codeOrId = emailModalVoucher?.code || variables.voucherId.slice(0, 8)
       notify.success('E-mail enfileirado!', `O voucher ${codeOrId} foi enfileirado para envio.`)
@@ -195,6 +198,10 @@ export function Vouchers() {
 
   const issueVoucherMutation = useMutation({
     mutationFn: issueVoucher,
+    // Já trata seu próprio erro (inclusive o caso especial
+    // `BENEFIT_NOT_ELIGIBLE_FOR_KIND`) — evita toast dobrado com o default
+    // global do `MutationCache` (design.md, Decisão D6).
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async (voucher) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
       notify.success(

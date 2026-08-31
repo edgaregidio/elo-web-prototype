@@ -82,6 +82,7 @@ export function Beneficiaries() {
 
   const createMutation = useMutation({
     mutationFn: createBeneficiary,
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.beneficiaries.all })
       notify.success('Beneficiário cadastrado', 'O beneficiário foi adicionado com sucesso.')
@@ -96,6 +97,7 @@ export function Beneficiaries() {
   const updateMutation = useMutation({
     mutationFn: ({ id, input }: { id: string; input: UpdateBeneficiaryInput }) =>
       updateBeneficiary(id, input),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.beneficiaries.all })
       notify.success('Beneficiário atualizado', 'Os dados do beneficiário foram atualizados.')
@@ -109,6 +111,7 @@ export function Beneficiaries() {
 
   const removeMutation = useMutation({
     mutationFn: (id: string) => removeBeneficiary(id),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.beneficiaries.all })
       notify.success('Exclusão realizada', 'Solicitação de remoção/pseudonimização processada.')
@@ -129,6 +132,7 @@ export function Beneficiaries() {
 
   const issueVoucherMutation = useMutation({
     mutationFn: issueVoucher,
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async (voucher) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
       notify.success(

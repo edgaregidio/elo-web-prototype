@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { getMeApi, loginApi, refreshTokenApi } from '../api/auth-api'
 import { AUTH_SESSION_EXPIRED_EVENT } from '../../../lib/api/api-client'
+import { userMessageOf } from '../../../lib/errors'
 import { clearTokens, getTokens, saveTokens, validateAuthTokens } from '../storage/token-storage'
 import type { LoginCredentials, User } from '../types/auth.types'
 import { AuthContext } from './auth-context'
@@ -154,11 +155,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Fallback
       }
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : 'Falha na autenticação. Verifique suas credenciais.'
-      setLoginError(message)
+      // `error.message` cru chegava aqui como "A API respondeu com status 401".
+      // O catálogo devolve "E-mail ou senha incorretos" para o 401 de
+      // `auth.login`, e a mensagem certa para falha de rede ou instabilidade —
+      // que antes eram reportadas como se fossem credencial errada.
+      setLoginError(userMessageOf(error))
       throw error
     } finally {
       setIsLoggingIn(false)

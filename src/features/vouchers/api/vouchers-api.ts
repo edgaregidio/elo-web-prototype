@@ -1,3 +1,4 @@
+import { httpError } from '../../../lib/errors'
 import { apiRequest } from '../../../lib/api/api-client'
 import type { PageResult } from '../../../types/pagination.types'
 import type { BeneficiaryKind } from '../../beneficiaries/types/beneficiary.types'
@@ -43,6 +44,7 @@ export async function listVouchers(params: ListVouchersParams = {}): Promise<Pag
   const queryStr = searchParams.toString()
   const response = await apiRequest<PageResult<Voucher> | Voucher[]>(
     `/vouchers${queryStr ? `?${queryStr}` : ''}`,
+    { op: 'voucher.list' },
   )
 
   if (!response) {
@@ -72,11 +74,12 @@ export async function listVouchers(params: ListVouchersParams = {}): Promise<Pag
 }
 
 export function getVoucher(idOrCode: string): Promise<Voucher> {
-  return apiRequest<Voucher>(`/vouchers/${idOrCode}`)
+  return apiRequest<Voucher>(`/vouchers/${idOrCode}`, { op: 'voucher.get' })
 }
 
 export function validateVoucher(input: VerificationRequestInput): Promise<VerificationResult> {
   return apiRequest<VerificationResult>('/verifications', {
+    op: 'voucher.validate',
     method: 'POST',
     body: input,
   })
@@ -84,6 +87,7 @@ export function validateVoucher(input: VerificationRequestInput): Promise<Verifi
 
 export function issueVoucher(input: IssueVoucherInput): Promise<Voucher> {
   return apiRequest<Voucher>('/vouchers', {
+    op: 'voucher.issue',
     method: 'POST',
     body: {
       ...input,
@@ -103,6 +107,7 @@ export interface SendVoucherEmailResponse {
 
 export function sendVoucherEmail(input: SendVoucherEmailInput): Promise<SendVoucherEmailResponse> {
   return apiRequest<SendVoucherEmailResponse>(`/vouchers/${input.voucherId}/send-email`, {
+    op: 'voucher.sendEmail',
     method: 'POST',
     body: input.email ? { email: input.email } : {},
   })
@@ -120,19 +125,25 @@ export async function downloadVoucherPdf(voucherId: string, filename?: string): 
   })
 
   if (!response.ok) {
-    let errorData: any
+    let errorData: { code?: string; message?: string } | undefined
     try {
       errorData = await response.json()
     } catch {
-      // PDF error responses aren't guaranteed to be JSON (e.g. an upstream
-      // proxy's HTML error page) — errorData stays undefined and the
-      // generic fallback message below is used.
+      // A resposta de erro do PDF não é garantidamente JSON (a página de erro
+      // HTML de um proxy, por exemplo) — `errorData` fica indefinido e o
+      // catálogo resolve a mensagem só pelo par (operação, status).
     }
-    const msg =
-      errorData?.code === 'VOUCHER_NOT_RENDERABLE'
-        ? 'Este voucher não pode ser gerado em PDF (somente vouchers ISSUED ou AVAILABLE).'
-        : 'Não foi possível baixar o PDF do voucher.'
-    throw new Error(msg)
+
+    // Esta rota não passa por `apiRequest` — precisa de `Accept: application/pdf`
+    // e de um blob na resposta — mas o erro dela é construído pela mesma
+    // fábrica, para que o texto venha do mesmo catálogo. As duas mensagens
+    // que existiam aqui, escritas à mão, viraram entradas de catálogo:
+    // `VOUCHER_NOT_RENDERABLE` na camada 1 e `voucher.pdf` 404 na camada 2.
+    throw httpError('voucher.pdf', response.status, {
+      technicalMessage: errorData?.message ?? `HTTP ${response.status}`,
+      code: errorData?.code,
+      responseBody: errorData,
+    })
   }
 
   const blob = await response.blob()

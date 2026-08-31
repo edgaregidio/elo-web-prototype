@@ -17,8 +17,10 @@ describe('establishmentsApi', () => {
     void listEstablishments()
     void getEstablishment('establishment-id')
 
-    expect(apiRequest).toHaveBeenNthCalledWith(1, '/establishments')
-    expect(apiRequest).toHaveBeenNthCalledWith(2, '/establishments/establishment-id')
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/establishments', { op: 'establishment.list' })
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/establishments/establishment-id', {
+      op: 'establishment.get',
+    })
   })
 
   it('mapeia criação, atualização e desativação', () => {
@@ -28,14 +30,17 @@ describe('establishmentsApi', () => {
     void deactivateEstablishment('establishment-id')
 
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/establishments', {
+      op: 'establishment.create',
       method: 'POST',
       body: input,
     })
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/establishments/establishment-id', {
+      op: 'establishment.update',
       method: 'PATCH',
       body: { city: 'Caldas Novas' },
     })
     expect(apiRequest).toHaveBeenNthCalledWith(3, '/establishments/establishment-id', {
+      op: 'establishment.deactivate',
       method: 'DELETE',
     })
   })

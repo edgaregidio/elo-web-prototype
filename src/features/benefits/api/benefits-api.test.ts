@@ -17,8 +17,8 @@ describe('benefitsApi', () => {
     void listBenefits()
     void getBenefit('benefit-id-123')
 
-    expect(apiRequest).toHaveBeenNthCalledWith(1, '/benefits')
-    expect(apiRequest).toHaveBeenNthCalledWith(2, '/benefits/benefit-id-123')
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/benefits', { op: 'benefit.list' })
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/benefits/benefit-id-123', { op: 'benefit.get' })
   })
 
   it('mapeia criação, atualização e remoção de benefícios', () => {
@@ -35,14 +35,17 @@ describe('benefitsApi', () => {
     void removeBenefit('benefit-id-123')
 
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/benefits', {
+      op: 'benefit.create',
       method: 'POST',
       body: createInput,
     })
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/benefits/benefit-id-123', {
+      op: 'benefit.update',
       method: 'PATCH',
       body: updateInput,
     })
     expect(apiRequest).toHaveBeenNthCalledWith(3, '/benefits/benefit-id-123', {
+      op: 'benefit.remove',
       method: 'DELETE',
     })
   })

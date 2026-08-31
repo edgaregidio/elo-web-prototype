@@ -25,7 +25,10 @@ export async function listUsers(params: ListUsersParams = {}): Promise<PageResul
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
 
   const queryStr = searchParams.toString()
-  const response = await apiRequest<PageResult<User> | User[]>(`/users${queryStr ? `?${queryStr}` : ''}`)
+  const response = await apiRequest<PageResult<User> | User[]>(
+    `/users${queryStr ? `?${queryStr}` : ''}`,
+    { op: 'user.list' },
+  )
 
   if (!response) {
     return {
@@ -54,11 +57,12 @@ export async function listUsers(params: ListUsersParams = {}): Promise<PageResul
 }
 
 export function getUser(id: string): Promise<User> {
-  return apiRequest<User>(`/users/${id}`)
+  return apiRequest<User>(`/users/${id}`, { op: 'user.get' })
 }
 
 export function createUser(input: CreateUserInput): Promise<User> {
   return apiRequest<User>('/users', {
+    op: 'user.create',
     method: 'POST',
     body: input,
   })
@@ -66,6 +70,7 @@ export function createUser(input: CreateUserInput): Promise<User> {
 
 export function updateUser(id: string, input: UpdateUserInput): Promise<User> {
   return apiRequest<User>(`/users/${id}`, {
+    op: 'user.update',
     method: 'PATCH',
     body: input,
   })
@@ -73,6 +78,7 @@ export function updateUser(id: string, input: UpdateUserInput): Promise<User> {
 
 export function deactivateUser(id: string): Promise<User> {
   return apiRequest<User>(`/users/${id}`, {
+    op: 'user.deactivate',
     method: 'DELETE',
   })
 }

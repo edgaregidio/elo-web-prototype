@@ -12,5 +12,7 @@ export function getDashboardSummary(
   if (params.to) searchParams.set('to', params.to)
 
   const query = searchParams.toString()
-  return apiRequest<DashboardSummaryResponse>(`/dashboard/summary${query ? `?${query}` : ''}`)
+  return apiRequest<DashboardSummaryResponse>(`/dashboard/summary${query ? `?${query}` : ''}`, {
+    op: 'dashboard.summary',
+  })
 }

@@ -5,7 +5,7 @@ import { useAuth } from '../features/auth/context/use-auth'
 import { notify } from '../components/@core/CustomToast'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
-import { SearchableSelect } from '../components/common/SearchableSelect'
+import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import {
   createBenefit,
   listBenefits,
@@ -70,22 +70,6 @@ export function Benefits() {
     queryKey: queryKeys.benefits.list(list.queryParams),
     queryFn: () => listBenefits(list.queryParams as ListBenefitsParams),
   })
-
-  const establishmentsQuery = useQuery({
-    queryKey: queryKeys.establishments.list({ limit: 200 }),
-    queryFn: () => listEstablishments({ limit: 200 }),
-    staleTime: 5 * 60_000,
-  })
-
-  const establishmentNameById = useMemo(() => {
-    if (!establishmentsQuery.data) return {}
-    return Object.fromEntries(
-      (establishmentsQuery.data.items ?? []).map((establishment) => [
-        establishment.id,
-        establishment.name,
-      ]),
-    )
-  }, [establishmentsQuery.data])
 
   const createMutation = useMutation({
     mutationFn: createBenefit,
@@ -267,11 +251,14 @@ export function Benefits() {
           <div>
             <p className="text-sm font-bold text-text-base">{row.original.name}</p>
             <p className="text-xs font-semibold text-text-muted">
+              {/*
+                A API embute `establishment: { id, name }` em cada benefício. O
+                mapa id→nome que existia aqui vinha de uma segunda consulta de
+                200 parceiros e ainda falhava acima disso.
+              */}
               {row.original.establishment?.name ??
-                (row.original.establishmentId
-                  ? (establishmentNameById[row.original.establishmentId] ??
-                    row.original.establishmentId)
-                  : 'Benefício de segmento')}
+                row.original.establishmentId ??
+                'Benefício de segmento'}
             </p>
           </div>
         ),
@@ -344,7 +331,7 @@ export function Benefits() {
     }
 
     return base
-  }, [isPagana, handleOpenEdit, establishmentNameById])
+  }, [isPagana, handleOpenEdit])
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
@@ -374,12 +361,15 @@ export function Benefits() {
         searchPlaceholder="Pesquisar benefício ou estabelecimento..."
         advancedFields={[
           {
-            type: 'async-select',
+            type: 'select',
             name: 'establishment',
             label: 'Estabelecimento',
             searchPlaceholder: 'Buscar estabelecimento...',
             fetchOptions: async (search) => {
-              const res = await listEstablishments({ search: search || undefined, limit: 20 })
+              const res = await listEstablishments({
+                search: search || undefined,
+                limit: PICKER_PAGE_SIZE,
+              })
               return { ...res, items: res.items.map((e) => ({ value: e.id, label: e.name })) }
             },
             fetchById: async (id) => {
@@ -508,18 +498,21 @@ export function Benefits() {
                 <label className="mb-2 block text-sm font-bold text-text-base">
                   Estabelecimento
                 </label>
-                <SearchableSelect
+                <Combobox
                   namespace="benefit-form-establishment"
                   value={form.establishmentId || null}
                   onChange={(value) => setForm({ ...form, establishmentId: value ?? '' })}
                   fetchOptions={async (search) => {
-                    const res = await listEstablishments({ search: search || undefined, limit: 20 })
+                    const res = await listEstablishments({
+                      search: search || undefined,
+                      limit: PICKER_PAGE_SIZE,
+                    })
                     return res
                   }}
                   fetchById={getEstablishment}
                   getId={(e) => e.id}
                   getLabel={(e) => e.name}
-                  searchPlaceholder="Buscar estabelecimento..."
+                  placeholder="Buscar estabelecimento..."
                 />
               </div>
 

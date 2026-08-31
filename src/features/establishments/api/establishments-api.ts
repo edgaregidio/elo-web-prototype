@@ -89,3 +89,47 @@ export function deactivateEstablishment(id: string): Promise<Establishment> {
     method: 'DELETE',
   })
 }
+
+export interface ListFacetParams {
+  search?: string
+  limit?: number
+  offset?: number
+}
+
+/**
+ * Os valores distintos de uma coluna de estabelecimento — cidade ou segmento.
+ *
+ * Alimenta os pickers desses dois filtros na lista de Parceiros. Existe porque
+ * `/establishments?city=` casa por IGUALDADE EXATA: o filtro era caixa de texto
+ * livre, então `sao paulo` respondia página vazia para `São Paulo` e a tela não
+ * dizia por quê. Escolher de uma lista faz a igualdade exata virar o
+ * comportamento certo.
+ */
+async function listFacet(path: string, params: ListFacetParams): Promise<PageResult<string>> {
+  const searchParams = new URLSearchParams()
+  if (params.search) searchParams.set('search', params.search)
+  if (params.limit !== undefined) searchParams.set('limit', String(params.limit))
+  if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
+
+  const queryStr = searchParams.toString()
+  const response = await apiRequest<PageResult<string> | string[]>(
+    `${path}${queryStr ? `?${queryStr}` : ''}`,
+    { op: 'establishment.facets' },
+  )
+
+  // A mesma tolerância das outras listas deste arquivo: página OU array cru.
+  if (Array.isArray(response)) {
+    return { items: response, total: response.length, limit: params.limit ?? 0, offset: 0 }
+  }
+  return response ?? { items: [], total: 0, limit: params.limit ?? 0, offset: 0 }
+}
+
+export function listEstablishmentCities(params: ListFacetParams = {}): Promise<PageResult<string>> {
+  return listFacet('/establishments/cities', params)
+}
+
+export function listEstablishmentSegments(
+  params: ListFacetParams = {},
+): Promise<PageResult<string>> {
+  return listFacet('/establishments/segments', params)
+}

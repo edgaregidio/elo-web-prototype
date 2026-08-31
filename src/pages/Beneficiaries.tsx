@@ -13,7 +13,9 @@ import {
   updateBeneficiary,
 } from '../features/beneficiaries/api/beneficiaries-api'
 import type { ListBeneficiariesParams } from '../features/beneficiaries/api/beneficiaries-api'
-import { listBenefits } from '../features/benefits/api/benefits-api'
+import { getBenefit, listBenefits } from '../features/benefits/api/benefits-api'
+import type { Benefit } from '../features/benefits/types/benefit.types'
+import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { isIssuable } from '../features/benefits/is-issuable'
 import { issueVoucher, sendVoucherEmail } from '../features/vouchers/api/vouchers-api'
 import type {
@@ -73,11 +75,6 @@ export function Beneficiaries() {
   const beneficiariesQuery = useQuery({
     queryKey: queryKeys.beneficiaries.list(list.queryParams),
     queryFn: () => listBeneficiaries(list.queryParams as ListBeneficiariesParams),
-  })
-
-  const benefitsQuery = useQuery({
-    queryKey: queryKeys.benefits.list(),
-    queryFn: () => listBenefits(),
   })
 
   const createMutation = useMutation({
@@ -476,37 +473,39 @@ export function Beneficiaries() {
                 <label className="mb-2 block text-sm font-bold text-text-base">
                   Selecione o Benefício
                 </label>
-                {benefitsQuery.isLoading ? (
-                  <p className="text-xs font-semibold text-text-muted">Carregando benefícios...</p>
-                ) : (
-                  <select
-                    value={selectedBenefitId}
-                    onChange={(e) => setSelectedBenefitId(e.target.value)}
-                    className="h-12 w-full rounded-xl border border-border bg-input px-4 text-sm text-text-base outline-none focus:border-primary transition-all"
-                  >
-                    <option value="">Selecione um benefício...</option>
-                    {(benefitsQuery.data?.items ?? []).filter(isIssuable).map((benefit) => {
-                      const priceStr = ((benefit.valueTierCents ?? 0) / 100).toLocaleString(
-                        'pt-BR',
-                        {
-                          style: 'currency',
-                          currency: 'BRL',
-                        },
-                      )
-                      const label =
-                        benefit.displayLabel ||
-                        (benefit.establishment?.name
-                          ? `${benefit.name} [${benefit.establishment.name}]`
-                          : `${benefit.name} - ${priceStr}`)
-
-                      return (
-                        <option key={benefit.id} value={benefit.id}>
-                          {label}
-                        </option>
-                      )
-                    })}
-                  </select>
-                )}
+                <Combobox<Benefit>
+                  size="md"
+                  namespace="issue-benefit"
+                  value={selectedBenefitId || null}
+                  onChange={(value) => setSelectedBenefitId(value ?? '')}
+                  fetchOptions={async (search) => {
+                    const res = await listBenefits({
+                      search: search || undefined,
+                      limit: PICKER_PAGE_SIZE,
+                    })
+                    // `isIssuable` e regra de cliente e nao entra na contagem do
+                    // servidor, entao o total tem de ser o da lista ja filtrada --
+                    // senao o rodape promete registros que nao existem aqui.
+                    const items = res.items.filter(isIssuable)
+                    return { ...res, items, total: items.length }
+                  }}
+                  fetchById={getBenefit}
+                  getId={(benefit) => benefit.id}
+                  getLabel={(benefit) => {
+                    const priceStr = ((benefit.valueTierCents ?? 0) / 100).toLocaleString('pt-BR', {
+                      style: 'currency',
+                      currency: 'BRL',
+                    })
+                    return (
+                      benefit.displayLabel ||
+                      (benefit.establishment?.name
+                        ? `${benefit.name} [${benefit.establishment.name}]`
+                        : `${benefit.name} - ${priceStr}`)
+                    )
+                  }}
+                  placeholder="Buscar benefício..."
+                  emptyMessage="Nenhum benefício encontrado."
+                />
               </div>
 
               <div className="flex justify-end gap-3 pt-2">
@@ -695,26 +694,25 @@ export function Beneficiaries() {
                       <label className="mb-2 block text-sm font-bold text-text-base">
                         Classificação
                       </label>
-                      <select
+                      <Combobox
+                        size="md"
+                        clearable={false}
                         value={form.companyProfile?.classification ?? 'UNKNOWN'}
-                        onChange={(e) =>
+                        onChange={(value) =>
                           setForm({
                             ...form,
                             companyProfile: {
                               ...form.companyProfile,
-                              classification: e.target
-                                .value as (typeof COMPANY_CLASSIFICATIONS)[number],
+                              classification:
+                                (value as (typeof COMPANY_CLASSIFICATIONS)[number]) ?? 'UNKNOWN',
                             },
                           })
                         }
-                        className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all cursor-pointer"
-                      >
-                        {COMPANY_CLASSIFICATIONS.map((c) => (
-                          <option key={c} value={c}>
-                            {COMPANY_CLASSIFICATION_LABELS[c]}
-                          </option>
-                        ))}
-                      </select>
+                        options={COMPANY_CLASSIFICATIONS.map((c) => ({
+                          value: c,
+                          label: COMPANY_CLASSIFICATION_LABELS[c],
+                        }))}
+                      />
                     </div>
                   </div>
                   <div>

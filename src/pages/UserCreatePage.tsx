@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, X } from 'lucide-react'
 import { RoleCard } from '../components/common/users/RoleCard'
-import { SearchableSelect } from '../components/common/SearchableSelect'
+import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 // import { PermissionSwitch } from '../components/common/users/PermissionSwitch'
 // import { MOCK_USER_PERMISSIONS } from '../mocks/userPermissionsMock'
 import {
@@ -281,17 +281,17 @@ export default function UserCreatePage() {
                   className="h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
                 />
               ) : (
-                <SearchableSelect
+                <Combobox
                   namespace="user-form-establishment"
                   value={form.partnerId || null}
                   onChange={(value) => setForm({ ...form, partnerId: value ?? '' })}
                   fetchOptions={(search) =>
-                    listEstablishments({ search: search || undefined, limit: 20 })
+                    listEstablishments({ search: search || undefined, limit: PICKER_PAGE_SIZE })
                   }
                   fetchById={getEstablishment}
                   getId={(partner) => partner.id}
                   getLabel={(partner) => partner.name}
-                  searchPlaceholder="Buscar parceiro..."
+                  placeholder="Buscar parceiro..."
                   hasError={hasFieldError('partnerId')}
                 />
               )}

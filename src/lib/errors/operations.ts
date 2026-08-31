@@ -53,6 +53,7 @@ export const API_OPERATIONS = [
   'establishment.create',
   'establishment.update',
   'establishment.deactivate',
+  'establishment.facets',
   // uploads
   'upload.presign',
   /** O PUT direto no storage com a URL assinada — não passa pela API. */

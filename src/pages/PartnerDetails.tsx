@@ -34,7 +34,9 @@ import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
 import { notifyApiError } from '../lib/errors'
 import { notify } from '../components/@core/CustomToast'
+import { PaginationControl } from '../components/common/PaginationControl'
 import { useEscapeKey } from '../hooks/use-escape-key'
+import { useListState } from '../hooks/use-list-state'
 
 import {
   getStatementDetail,
@@ -132,9 +134,21 @@ export function PartnerDetails() {
     onError: () => notify.error('Falha ao alterar status do parceiro'),
   })
 
+  // Pagina de verdade em vez de aceitar os 50 do padrao do servidor e
+  // descartar o `total` que ele ja mandava.
+  const statementsList = useListState({ filters: [], defaultSort: '-period' })
+
   const statementsQuery = useQuery({
-    queryKey: queryKeys.statements.list({ establishment: partnerId }),
-    queryFn: () => listStatements({ establishment: partnerId }),
+    queryKey: queryKeys.statements.list({
+      establishment: partnerId,
+      ...statementsList.queryParams,
+    }),
+    queryFn: () =>
+      listStatements({
+        establishment: partnerId,
+        limit: statementsList.limit,
+        offset: (statementsList.page - 1) * statementsList.limit,
+      }),
     enabled: Boolean(partnerId),
   })
 
@@ -258,7 +272,7 @@ export function PartnerDetails() {
   const monthlyStatements = useMemo<MonthlyStatement[]>(() => {
     if (!statementsQuery.data) return []
 
-    return statementsQuery.data.map((stmt) => {
+    return statementsQuery.data.items.map((stmt) => {
       const [, monthNum] = stmt.period.split('-')
       const monthIndex = parseInt(monthNum, 10) - 1
       const monthName = months[monthIndex] ?? stmt.period
@@ -1053,6 +1067,14 @@ export function PartnerDetails() {
               </tbody>
             </table>
           </div>
+
+          <PaginationControl
+            total={statementsQuery.data?.total ?? 0}
+            page={statementsList.page}
+            limit={statementsList.limit}
+            onPageChange={statementsList.setPage}
+            onLimitChange={statementsList.setLimit}
+          />
         </div>
       </section>
 
@@ -1546,34 +1568,35 @@ export function PartnerDetails() {
                     </div>
                   </div>
 
-                  {activeStatementDetail.attachment?.present ? (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (activeStatementDetail.attachment?.url) {
-                          window.open(activeStatementDetail.attachment.url, '_blank')
-                          return
-                        }
-                        try {
-                          const detail = await getStatementDetail(activeStatementDetail.id)
-                          if (detail.attachment?.url) {
-                            window.open(detail.attachment.url, '_blank')
-                          } else {
-                            notify.error(
-                              'Documento indisponível',
-                              'A URL pré-assinada não foi retornada.',
-                            )
+                  {
+                    activeStatementDetail.attachment?.present ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (activeStatementDetail.attachment?.url) {
+                            window.open(activeStatementDetail.attachment.url, '_blank')
+                            return
                           }
-                        } catch {
-                          notify.error('Erro ao obter documento da fatura')
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-black uppercase text-white hover:bg-primary-hover transition-all shadow-sm cursor-pointer"
-                    >
-                      <Eye size={14} /> Abrir NF
-                    </button>
-                  ) : null
-                  /*
+                          try {
+                            const detail = await getStatementDetail(activeStatementDetail.id)
+                            if (detail.attachment?.url) {
+                              window.open(detail.attachment.url, '_blank')
+                            } else {
+                              notify.error(
+                                'Documento indisponível',
+                                'A URL pré-assinada não foi retornada.',
+                              )
+                            }
+                          } catch {
+                            notify.error('Erro ao obter documento da fatura')
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-black uppercase text-white hover:bg-primary-hover transition-all shadow-sm cursor-pointer"
+                      >
+                        <Eye size={14} /> Abrir NF
+                      </button>
+                    ) : null
+                    /*
                     <button
                       type="button"
                       onClick={() => {

@@ -51,3 +51,35 @@ function installLocalStorageStubIfBroken() {
 }
 
 installLocalStorageStubIfBroken()
+
+/**
+ * jsdom implements no `ResizeObserver`, and `@headlessui/react` constructs one
+ * while closing a Combobox (`utils/element-movement.js`). The throw lands
+ * OUTSIDE the React render as an unhandled exception, so the failure reads as
+ * "Vitest caught 1 unhandled error" pointing at whichever test happened to be
+ * running — never at the missing global.
+ *
+ * A no-op stub is the right shape here rather than a real polyfill: jsdom
+ * computes no layout at all, so nothing would ever resize and every callback a
+ * faithful implementation could fire would be firing on made-up numbers. The
+ * behaviour that genuinely depends on measurement — the dropdown anchoring
+ * itself under the field, flipping when it runs out of room — is verified in a
+ * browser instead.
+ */
+function installResizeObserverStub(): void {
+  if (typeof globalThis.ResizeObserver === 'function') return
+
+  class ResizeObserverStub implements ResizeObserver {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  }
+
+  Object.defineProperty(globalThis, 'ResizeObserver', {
+    value: ResizeObserverStub,
+    configurable: true,
+    writable: true,
+  })
+}
+
+installResizeObserverStub()

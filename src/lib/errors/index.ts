@@ -33,3 +33,11 @@ export {
   GENERIC_MESSAGE,
 } from './sharedMessages'
 export type { ApiErrorCode, ClientErrorCode, KnownErrorCode } from './sharedMessages'
+
+export type { AppErrorKind } from './ErrorKind'
+export { kindFromStatus } from './statusMapper'
+export { AppError, isAppError } from './AppError'
+export type { ErrorPresenter } from './AppError'
+export { errorRegistry } from './errorRegistry'
+export { getErrorMessage } from './getErrorMessage'
+export { normalizeError } from './normalizeError'

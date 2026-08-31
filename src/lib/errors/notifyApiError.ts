@@ -1,6 +1,7 @@
 import { notify } from '../../components/@core/CustomToast'
 import { ApiError } from '../api/api-error'
-import { userMessageOf } from './userMessageOf'
+import { getErrorMessage } from './getErrorMessage'
+import { normalizeError } from './normalizeError'
 
 /**
  * O erro já foi comunicado pelo aviso global de sistema indisponível?
@@ -23,5 +24,5 @@ export function isReportedGlobally(error: unknown): boolean {
 export function notifyApiError(title: string, error: unknown): void {
   if (isReportedGlobally(error)) return
 
-  notify.error(title, userMessageOf(error))
+  notify.error(title, getErrorMessage(normalizeError(error)))
 }

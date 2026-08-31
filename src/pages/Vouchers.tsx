@@ -22,6 +22,7 @@ import {
 import type { ListVouchersParams } from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
+import { notifyApiError } from '../lib/errors'
 import { formatDate } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useEscapeKey } from '../hooks/use-escape-key'
@@ -66,8 +67,8 @@ function VoucherRowActions({
                 `voucher-${voucher.code || voucher.id.slice(0, 8)}.pdf`,
               )
               notify.success('Download concluído', 'PDF gerado com sucesso.')
-            } catch (err: any) {
-              notify.error('Erro no PDF', err?.message || 'Falha ao baixar o PDF.')
+            } catch (err) {
+              notifyApiError('Erro no PDF', err)
             }
           }}
           disabled={!renderable}
@@ -184,14 +185,11 @@ export function Vouchers() {
       setEmailModalVoucher(null)
       setOverrideEmail('')
     },
-    onError: (err: any) => {
-      const msg =
-        err?.responseBody?.code === 'BENEFICIARY_HAS_NO_EMAIL'
-          ? 'O beneficiário não possui e-mail cadastrado. Informe um e-mail alternativo.'
-          : err?.responseBody?.code === 'VOUCHER_NOT_RENDERABLE'
-            ? 'Este voucher não está em um status que permite envio (somente ISSUED ou AVAILABLE).'
-            : 'Não foi possível enviar o e-mail do voucher.'
-      notify.error('Erro no envio', msg)
+    onError: (err) => {
+      // Lia `err.responseBody.code` porque `err.code` não era populado. Agora
+      // existe uma convenção só, e os dois códigos vêm do catálogo — inclusive
+      // a instrução de informar outro e-mail, que é a ação que resolve.
+      notifyApiError('Erro no envio', err)
     },
   })
 
@@ -208,30 +206,20 @@ export function Vouchers() {
       setIssueBenefitId('')
     },
     onError: (err) => {
-      if (err instanceof ApiError) {
-        // Mesma tradução usada em Beneficiaries.tsx: sem ela o operador recebe
-        // um 422 opaco em vez de saber que o benefício não aceita este TIPO.
-        if (err.code === 'BENEFIT_NOT_ELIGIBLE_FOR_KIND') {
-          const alvo = issueBeneficiary
-            ? BENEFICIARY_KIND_LABELS[issueBeneficiary.kind]
-            : 'este tipo'
-          notify.error(
-            'Benefício não elegível',
-            `Este benefício não pode ser emitido para beneficiário ${alvo}. ` +
-              'Ajuste os tipos elegíveis do benefício ou escolha outro.',
-          )
-          return
-        }
+      // Mesma sobrescrita de borda de `Beneficiaries.tsx`, e pelo mesmo motivo:
+      // só aqui se sabe QUAL tipo de beneficiário o operador escolheu. Também
+      // era um branch morto antes de `api-client.ts` popular `code`.
+      if (err instanceof ApiError && err.code === 'BENEFIT_NOT_ELIGIBLE_FOR_KIND') {
+        const alvo = issueBeneficiary ? BENEFICIARY_KIND_LABELS[issueBeneficiary.kind] : 'este tipo'
         notify.error(
-          'Erro ao emitir voucher',
-          err.message || `Erro ${err.status}: Não foi possível emitir o voucher.`,
+          'Benefício não elegível',
+          `Este benefício não pode ser emitido para beneficiário ${alvo}. ` +
+            'Ajuste os tipos elegíveis do benefício ou escolha outro.',
         )
-      } else {
-        notify.error(
-          'Erro ao emitir voucher',
-          'Verifique as permissões ou se o benefício está ativo.',
-        )
+        return
       }
+
+      notifyApiError('Erro ao emitir voucher', err)
     },
   })
 

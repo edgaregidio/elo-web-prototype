@@ -32,6 +32,7 @@ import {
 import type { UpdateEstablishmentInput } from '../features/establishments/types/establishment.types'
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
+import { notifyApiError } from '../lib/errors'
 import { notify } from '../components/@core/CustomToast'
 import { useEscapeKey } from '../hooks/use-escape-key'
 
@@ -188,11 +189,7 @@ export function PartnerDetails() {
       notify.success(labels[variables.action] ?? 'Status da fatura atualizado')
     },
     onError: (err) => {
-      if (err instanceof ApiError) {
-        notify.error('Erro na transição', err.message)
-      } else {
-        notify.error('Erro ao atualizar status da fatura')
-      }
+      notifyApiError('Erro ao atualizar status da fatura', err)
     },
   })
 
@@ -1572,9 +1569,8 @@ export function PartnerDetails() {
                     >
                       <Eye size={14} /> Abrir NF
                     </button>
-                  ) : (
-                    null
-                    /*
+                  ) : null
+                  /*
                     <button
                       type="button"
                       onClick={() => {
@@ -1586,7 +1582,7 @@ export function PartnerDetails() {
                       <FileUp size={14} /> Anexar NF
                     </button>
                     */
-                  )}
+                  }
                 </div>
               </div>
             </div>

@@ -31,6 +31,7 @@ import {
 } from '../features/beneficiaries/types/beneficiary.types'
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
+import { notifyApiError } from '../lib/errors'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
 
@@ -157,32 +158,27 @@ export function Beneficiaries() {
       setSelectedBenefitId('')
     },
     onError: (err) => {
-      if (err instanceof ApiError) {
-        // A regra de elegibilidade do catálogo (422): o benefício declara para
-        // quais tipos pode ser emitido, e este beneficiário não é um deles.
-        // Sem esta tradução o operador recebe um erro opaco e não descobre
-        // que o problema é o TIPO, não a permissão nem o benefício inativo.
-        if (err.code === 'BENEFIT_NOT_ELIGIBLE_FOR_KIND') {
-          const alvo = issuingBeneficiary
-            ? BENEFICIARY_KIND_LABELS[issuingBeneficiary.kind]
-            : 'este tipo'
-          notify.error(
-            'Benefício não elegível',
-            `Este benefício não pode ser emitido para beneficiário ${alvo}. ` +
-              'Ajuste os tipos elegíveis do benefício ou escolha outro.',
-          )
-          return
-        }
+      // A regra de elegibilidade do catálogo (422): o benefício declara para
+      // quais tipos pode ser emitido, e este beneficiário não é um deles.
+      // Sobrescrita de borda (design.md, Decisão 3), porque aqui sabemos QUAL
+      // tipo o operador escolheu — coisa que o catálogo não tem como saber.
+      //
+      // Este branch nunca disparou até agora: `api-client.ts` não populava
+      // `code`, então a condição era sempre falsa e o operador lia
+      // "A API respondeu com status 422". Ver `src/lib/api/api-client.test.ts`.
+      if (err instanceof ApiError && err.code === 'BENEFIT_NOT_ELIGIBLE_FOR_KIND') {
+        const alvo = issuingBeneficiary
+          ? BENEFICIARY_KIND_LABELS[issuingBeneficiary.kind]
+          : 'este tipo'
         notify.error(
-          'Erro ao emitir voucher',
-          err.message || `Erro ${err.status}: Não foi possível emitir o voucher.`,
+          'Benefício não elegível',
+          `Este benefício não pode ser emitido para beneficiário ${alvo}. ` +
+            'Ajuste os tipos elegíveis do benefício ou escolha outro.',
         )
-      } else {
-        notify.error(
-          'Erro ao emitir voucher',
-          'Verifique as permissões ou se o benefício está ativo.',
-        )
+        return
       }
+
+      notifyApiError('Erro ao emitir voucher', err)
     },
   })
 

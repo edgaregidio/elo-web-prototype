@@ -16,6 +16,8 @@ import {
 // import { MOCK_DASHBOARD_DATA } from '../mocks/dashboardMock';
 import { useQuery } from '@tanstack/react-query'
 import { getDashboardSummary } from '../features/dashboard/api/get-dashboard-summary'
+import { recentBillings } from '../features/dashboard/recent-billings'
+import { formatCentsBRL, formatDateTime } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 
 function formatYearMonth(date: Date): string {
@@ -99,21 +101,13 @@ export function Dashboard() {
     return totalCents / 100
   }, [summaryQuery.data])
 
-  const realPartnersList = useMemo(() => {
-    const establishments = summaryQuery.data?.establishments ?? []
-    return establishments.map((est) => {
-      const name =
-        est.establishment?.name || `Parceiro (${est.establishment?.id?.slice(0, 8) ?? '—'})`
-      const totalDueCents = est.statements.reduce((sum, st) => sum + (st.totalDueCents ?? 0), 0)
-      return {
-        // eslint-disable-next-line react-hooks/purity -- pre-existing derived-state/purity issue, out of scope for the CI-gate task (2026-08-25); tracked as follow-up debt
-        id: est.establishment?.id || Math.random().toString(),
-        name,
-        scannedCount: est.consumedCount,
-        totalRepayment: totalDueCents / 100,
-      }
-    })
-  }, [summaryQuery.data])
+  // Os cinco últimos parceiros a faturar. A regra mora em
+  // `features/dashboard/recent-billings` porque é domínio, não tela — e
+  // porque páginas não têm teste neste repo.
+  const recentPartners = useMemo(
+    () => recentBillings(summaryQuery.data?.establishments ?? []),
+    [summaryQuery.data],
+  )
 
   const summaryTotals = useMemo(() => {
     const establishments = summaryQuery.data?.establishments ?? []
@@ -410,12 +404,12 @@ export function Dashboard() {
         </div>
       </div>
 
-      {/* SEÇÃO: LISTAGEM DE PERFORMANCE POR PARCEIROS (REAL VIA API) */}
+      {/* SEÇÃO: FATURAMENTOS RECENTES (REAL VIA API) */}
       <div className="bg-card p-6 md:p-8 rounded-[32px] border border-border text-left shadow-sm mt-2">
         <div className="flex items-center gap-3 mb-6">
           <Store className="text-primary" size={22} />
           <h3 className="font-black text-lg text-text-base uppercase tracking-tighter">
-            Leituras por Parceiros Credenciados
+            Faturamentos Recentes
           </h3>
         </div>
 
@@ -427,7 +421,7 @@ export function Dashboard() {
                   Parceiro
                 </th>
                 <th className="p-4 text-[10px] font-black uppercase tracking-widest text-text-muted text-center">
-                  Brindes Lidos (QR)
+                  Último Faturamento
                 </th>
                 <th className="p-4 text-[10px] font-black uppercase tracking-widest text-text-muted text-right">
                   Repasse Devido (GAV)
@@ -438,19 +432,19 @@ export function Dashboard() {
               {summaryQuery.isPending && (
                 <tr>
                   <td colSpan={3} className="p-6 text-center text-xs font-bold text-text-muted">
-                    Carregando dados dos parceiros...
+                    Carregando faturamentos...
                   </td>
                 </tr>
               )}
-              {summaryQuery.isSuccess && realPartnersList.length === 0 && (
+              {summaryQuery.isSuccess && recentPartners.length === 0 && (
                 <tr>
                   <td colSpan={3} className="p-6 text-center text-xs font-bold text-text-muted">
-                    Nenhum parceiro com dados no período selecionado.
+                    Nenhum faturamento no período selecionado.
                   </td>
                 </tr>
               )}
               {summaryQuery.isSuccess &&
-                realPartnersList.map((partner) => (
+                recentPartners.map((partner) => (
                   <tr
                     key={partner.id}
                     className="border-b border-border last:border-none hover:bg-card/50 transition-colors"
@@ -463,14 +457,11 @@ export function Dashboard() {
                         <span>{partner.name}</span>
                       </div>
                     </td>
-                    <td className="p-4 text-xs font-black text-center text-text-base">
-                      {partner.scannedCount}
+                    <td className="p-4 text-xs font-bold text-center text-text-base whitespace-nowrap">
+                      {formatDateTime(partner.lastConsumptionAt)}
                     </td>
                     <td className="p-4 text-xs font-black text-right text-primary">
-                      {partner.totalRepayment.toLocaleString('pt-BR', {
-                        style: 'currency',
-                        currency: 'BRL',
-                      })}
+                      {formatCentsBRL(partner.totalDueCents)}
                     </td>
                   </tr>
                 ))}

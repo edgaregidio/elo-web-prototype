@@ -313,7 +313,15 @@ export function Beneficiaries() {
           return (
             <div className="inline-flex items-center gap-2">
               <StatusBadge tone={badge.tone} label={badge.label} />
-              {beneficiary.sync.status === 'CONFLICT' && (
+              {/* Só PJ, por ora: "Tentar de novo" reabre o mesmo editor do
+                  botão "Editar", e esse editor (linhas abaixo) só tem o ramo
+                  PJ-shaped (CNPJ, Razão social, Classificação) — não existe
+                  ramo de casal ainda. Mostrar o botão para um casal em
+                  CONFLICT abriria esse editor errado e, se submetido,
+                  mandaria um PATCH de `companyProfile` contra um casal. O
+                  selo continua aparecendo para os dois tipos — só o botão
+                  espera o editor de casal do Task 3, que remove esta guarda. */}
+              {beneficiary.sync.status === 'CONFLICT' && beneficiary.kind === 'COMPANY' && (
                 <button
                   type="button"
                   onClick={(e) => {

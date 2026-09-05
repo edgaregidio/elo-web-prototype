@@ -26,8 +26,26 @@ const pendingBeneficiary = beneficiary({
   sync: { status: 'PENDING', requestedAt: '2026-01-01T00:00:00.000Z', error: null },
 })
 
-const conflictBeneficiary = beneficiary({
-  id: 'ben-conflict',
+// PJ em CONFLICT: é o único caso que hoje tem editor pronto (o ramo do modal
+// que edita PJ), então é o único que ganha o botão "Tentar de novo".
+const companyConflictBeneficiary = beneficiary({
+  id: 'ben-company-conflict',
+  kind: 'COMPANY',
+  name: 'Padaria Bela Vista',
+  profile: { classification: 'UNKNOWN', document: null, legalName: null },
+  sync: {
+    status: 'CONFLICT',
+    requestedAt: '2026-01-01T00:00:00.000Z',
+    error: 'ALGUM_ERRO_PJ',
+  },
+})
+
+// Casal em CONFLICT: o selo tem que aparecer (o operador precisa SABER que
+// falhou), mas o botão não — reabrir o editor hoje cairia no ramo PJ-shaped
+// do modal contra um casal (ver o guard em Beneficiaries.tsx). Fica assim
+// até o Task 3 trazer o editor de casal.
+const coupleConflictBeneficiary = beneficiary({
+  id: 'ben-couple-conflict',
   name: 'Carla e Bruno',
   sync: {
     status: 'CONFLICT',
@@ -44,8 +62,13 @@ const syncedBeneficiary = beneficiary({
 vi.mock('../features/beneficiaries/api/beneficiaries-api', () => ({
   listBeneficiaries: vi.fn(() =>
     Promise.resolve({
-      items: [pendingBeneficiary, conflictBeneficiary, syncedBeneficiary],
-      total: 3,
+      items: [
+        pendingBeneficiary,
+        companyConflictBeneficiary,
+        coupleConflictBeneficiary,
+        syncedBeneficiary,
+      ],
+      total: 4,
       limit: 10,
       offset: 0,
     }),
@@ -73,13 +96,35 @@ describe('Beneficiaries', () => {
     expect(await screen.findByText('Sincronizando com o TSE')).toBeInTheDocument()
   })
 
-  it('mostra "Falhou: <erro>" e o botão "Tentar de novo" para uma linha CONFLICT', async () => {
+  it('PJ em CONFLICT mostra "Falhou: <erro>" e "Tentar de novo" abre o editor PJ', async () => {
     renderWithProviders(<Beneficiaries />, {
       user: paganaUser({ capabilities: withCapabilities() }),
     })
 
-    expect(await screen.findByText('Falhou: COUPLE_PHONE_NOT_BRAZILIAN')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /tentar de novo/i })).toBeInTheDocument()
+    expect(await screen.findByText('Falhou: ALGUM_ERRO_PJ')).toBeInTheDocument()
+
+    const botao = screen.getByRole('button', { name: /tentar de novo/i })
+    fireEvent.click(botao)
+
+    // Confirma que abriu o ramo PJ do editor, não só "algum modal" — é o
+    // campo PJ-shaped que pegaria a regressão se o guard de `kind` sumisse.
+    expect(await screen.findByText('Editar Beneficiário')).toBeInTheDocument()
+    expect(screen.getByText('Razão social')).toBeInTheDocument()
+    expect(screen.getByText('Classificação')).toBeInTheDocument()
+  })
+
+  it('casal em CONFLICT mostra "Falhou: <erro>" mas SEM o botão "Tentar de novo"', async () => {
+    renderWithProviders(<Beneficiaries />, {
+      user: paganaUser({ capabilities: withCapabilities() }),
+    })
+
+    const selo = await screen.findByText('Falhou: COUPLE_PHONE_NOT_BRAZILIAN')
+    const linha = selo.closest('tr')
+    if (!linha) throw new Error('linha da tabela não encontrada')
+
+    // O editor de casal não existe ainda (Task 3): mostrar o botão aqui
+    // abriria o ramo PJ-shaped do modal contra um casal.
+    expect(within(linha).queryByRole('button', { name: /tentar de novo/i })).not.toBeInTheDocument()
   })
 
   it('não mostra selo novo nem botão para uma linha SYNCED', async () => {
@@ -87,8 +132,8 @@ describe('Beneficiaries', () => {
       user: paganaUser({ capabilities: withCapabilities() }),
     })
 
-    // A tela tem linhas PENDING/CONFLICT também, então a ausência precisa ser
-    // verificada DENTRO da linha SYNCED, não na página inteira.
+    // A tela tem outras linhas PENDING/CONFLICT também, então a ausência
+    // precisa ser verificada DENTRO da linha SYNCED, não na página inteira.
     const nomeCell = await screen.findByText(syncedBeneficiary.name)
     const linha = nomeCell.closest('tr')
     if (!linha) throw new Error('linha da tabela não encontrada')
@@ -96,16 +141,5 @@ describe('Beneficiaries', () => {
     expect(within(linha).queryByText('Sincronizando com o TSE')).not.toBeInTheDocument()
     expect(within(linha).queryByText(/^Falhou/)).not.toBeInTheDocument()
     expect(within(linha).queryByRole('button', { name: /tentar de novo/i })).not.toBeInTheDocument()
-  })
-
-  it('clicar em "Tentar de novo" reabre o editor com os dados do beneficiário', async () => {
-    renderWithProviders(<Beneficiaries />, {
-      user: paganaUser({ capabilities: withCapabilities() }),
-    })
-
-    const botao = await screen.findByRole('button', { name: /tentar de novo/i })
-    fireEvent.click(botao)
-
-    expect(await screen.findByText('Editar Beneficiário')).toBeInTheDocument()
   })
 })

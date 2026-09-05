@@ -51,10 +51,15 @@ const emptyForm: BenefitFormData = {
 
 export function Benefits() {
   const queryClient = useQueryClient()
-  const { isPagana, hasCapability } = usePermission()
-  // Decide também se a coluna de ações existe: sem isso o cabeçalho "Ações"
-  // renderiza vazio em toda linha quando a capability está off.
-  const canManageBenefits = isPagana && hasCapability('benefitWrites')
+  const { isPagana, hasCapability, hasPermission } = usePermission()
+  // Fonte única para a visibilidade dos controles de edição: as MESMAS três
+  // condições que <Can perform="canManageMasterData" capability="benefitWrites"
+  // requirePagana> aplicaria, calculadas uma vez só aqui. Decide tanto se a
+  // coluna "Ações" existe quanto se os botões dentro dela aparecem -- por
+  // isso os botões não usam <Can> de novo lá embaixo: duas expressões que
+  // precisam concordar são o defeito, não a correção dele.
+  const canManageBenefits =
+    isPagana && hasCapability('benefitWrites') && hasPermission('canManageMasterData')
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingBenefit, setEditingBenefit] = useState<Benefit | null>(null)
   const [deletingBenefit, setDeletingBenefit] = useState<Benefit | null>(null)
@@ -304,34 +309,39 @@ export function Benefits() {
             // eligibleKinds, e os quatro primeiros são do TSE — o PATCH
             // resultante levaria um 409. Estreitar o formulário para só
             // eligibleKinds é redesenho fora do escopo desta unidade.
-            <Can perform="canManageMasterData" capability="benefitWrites" requirePagana>
-              <div className="inline-flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    handleOpenEdit(benefit)
-                  }}
-                  title="Editar Benefício"
-                  aria-label="Editar Benefício"
-                  className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
-                >
-                  <Edit size={18} />
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setDeletingBenefit(benefit)
-                  }}
-                  title="Excluir Benefício"
-                  aria-label="Excluir Benefício"
-                  className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-red-500 hover:text-red-500 cursor-pointer"
-                >
-                  <Trash2 size={18} />
-                </button>
-              </div>
-            </Can>
+            //
+            // Sem <Can> aqui de propósito: a coluna já só existe quando
+            // `canManageBenefits` é true (acima), e essas mesmas três
+            // condições são as de <Can perform="canManageMasterData"
+            // capability="benefitWrites" requirePagana>. Repeti-las num
+            // segundo <Can> criaria duas expressões que precisam concordar --
+            // exatamente o defeito que este comentário existe para evitar.
+            <div className="inline-flex items-center gap-2">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleOpenEdit(benefit)
+                }}
+                title="Editar Benefício"
+                aria-label="Editar Benefício"
+                className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+              >
+                <Edit size={18} />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setDeletingBenefit(benefit)
+                }}
+                title="Excluir Benefício"
+                aria-label="Excluir Benefício"
+                className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-red-500 hover:text-red-500 cursor-pointer"
+              >
+                <Trash2 size={18} />
+              </button>
+            </div>
           )
         },
       })

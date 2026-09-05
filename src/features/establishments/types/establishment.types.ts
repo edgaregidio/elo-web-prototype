@@ -7,6 +7,7 @@ export interface Establishment {
   active: boolean
   pixKey: string | null
   featureFlags: Record<string, boolean> | null
+  invoicePaymentTermDays: number | null
   createdAt: string
   updatedAt: string
 }
@@ -19,6 +20,7 @@ export interface CreateEstablishmentInput {
   pixKey?: string
   featureFlags?: Record<string, boolean>
   active?: boolean
+  invoicePaymentTermDays?: number
 }
 
 export type UpdateEstablishmentInput = Partial<CreateEstablishmentInput>

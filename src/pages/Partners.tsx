@@ -177,7 +177,7 @@ export function Partners() {
             >
               <Eye size={18} />
             </button>
-            {isPagana && (
+            <Can perform="canManageMasterData" capability="establishmentWrites" requirePagana>
               <button
                 type="button"
                 onClick={() => setStatusTarget(row.original)}
@@ -191,12 +191,12 @@ export function Partners() {
               >
                 {row.original.active ? <Power size={14} /> : <Play size={14} />}
               </button>
-            )}
+            </Can>
           </div>
         ),
       },
     ],
-    [handleViewDetails, isPagana],
+    [handleViewDetails],
   )
 
   return (
@@ -211,7 +211,7 @@ export function Partners() {
           </p>
         </div>
 
-        <Can perform="canManageMasterData" requirePagana>
+        <Can perform="canManageMasterData" capability="establishmentWrites" requirePagana>
           <button
             type="button"
             onClick={() => setShowCreate(true)}
@@ -407,46 +407,48 @@ export function Partners() {
       )}
 
       {/* Modal Confirmar Alteração de Status */}
-      {statusTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4 text-center">
-            <div className="mx-auto size-12 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
-              <AlertCircle size={24} />
-            </div>
+      <Can perform="canManageMasterData" capability="establishmentWrites" requirePagana>
+        {statusTarget && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+            <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4 text-center">
+              <div className="mx-auto size-12 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
+                <AlertCircle size={24} />
+              </div>
 
-            <h3 className="text-lg font-black uppercase tracking-tighter text-text-base">
-              {statusTarget.active ? 'Desativar Parceiro' : 'Ativar Parceiro'}
-            </h3>
+              <h3 className="text-lg font-black uppercase tracking-tighter text-text-base">
+                {statusTarget.active ? 'Desativar Parceiro' : 'Ativar Parceiro'}
+              </h3>
 
-            <p className="text-xs text-text-muted leading-relaxed">
-              Tem certeza de que deseja {statusTarget.active ? 'desativar' : 'ativar'} o acesso do
-              parceiro <strong className="text-text-base">{statusTarget.name}</strong>?
-            </p>
+              <p className="text-xs text-text-muted leading-relaxed">
+                Tem certeza de que deseja {statusTarget.active ? 'desativar' : 'ativar'} o acesso
+                do parceiro <strong className="text-text-base">{statusTarget.name}</strong>?
+              </p>
 
-            <div className="flex items-center justify-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setStatusTarget(null)}
-                className="px-5 py-2.5 rounded-xl border border-border text-xs font-bold text-text-muted hover:bg-input"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={statusMutation.isPending}
-                onClick={() => statusMutation.mutate(statusTarget)}
-                className={`px-5 py-2.5 rounded-xl text-xs font-bold text-white transition-colors ${
-                  statusTarget.active
-                    ? 'bg-red-500 hover:bg-red-600'
-                    : 'bg-green-500 hover:bg-green-600'
-                }`}
-              >
-                {statusMutation.isPending ? 'Processando...' : 'Confirmar'}
-              </button>
+              <div className="flex items-center justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setStatusTarget(null)}
+                  className="px-5 py-2.5 rounded-xl border border-border text-xs font-bold text-text-muted hover:bg-input"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={statusMutation.isPending}
+                  onClick={() => statusMutation.mutate(statusTarget)}
+                  className={`px-5 py-2.5 rounded-xl text-xs font-bold text-white transition-colors ${
+                    statusTarget.active
+                      ? 'bg-red-500 hover:bg-red-600'
+                      : 'bg-green-500 hover:bg-green-600'
+                  }`}
+                >
+                  {statusMutation.isPending ? 'Processando...' : 'Confirmar'}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Can>
     </div>
   )
 }

@@ -143,7 +143,7 @@ export function Beneficiaries() {
           notify.error(
             'Benefício não elegível',
             `Este benefício não pode ser emitido para beneficiário ${alvo}. ` +
-              'Ajuste os tipos elegíveis do benefício ou escolha outro.',
+              'Escolha um benefício que atenda a este tipo de beneficiário.',
           )
           return
         }
@@ -312,7 +312,9 @@ export function Beneficiaries() {
               {/* Casal não tem "Editar": todo campo dele é do TSE, então não
                   sobra nada para editar por aqui até o Spec D trazer
                   escrita de volta. PJ ainda tem classification/phone/email,
-                  que são do Elo — o botão some, o form dele que decide. */}
+                  que são do Elo — o botão some, o form dele que decide.
+                  Reativação: docs/tech-debt/2026-09-03-escrita-local-de-master-data-desligada.md
+              */}
               {beneficiary.kind === 'COMPANY' && (
                 <Can perform="canManageMasterData" requirePagana>
                   <button

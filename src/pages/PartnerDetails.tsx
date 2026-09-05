@@ -469,6 +469,31 @@ export function PartnerDetails() {
             <div className="mt-6 space-y-3">
               {isEditing ? (
                 <>
+                  {/* CNPJ, Segmento e Localização são do TSE: mostrados como
+                      contexto, nunca como input -- só "Prazo da fatura" é
+                      editável por aqui. Sem isto, quem estivesse editando
+                      perderia de vista qual parceiro tem nas mãos.
+                      Reativação:
+                      docs/tech-debt/2026-09-03-escrita-local-de-master-data-desligada.md */}
+                  <InfoRow
+                    icon={<Building2 size={16} />}
+                    label="CNPJ"
+                    value={establishment.document}
+                  />
+                  <InfoRow
+                    icon={<Tag size={16} />}
+                    label="Segmento"
+                    value={establishment.segment}
+                  />
+                  <InfoRow
+                    icon={<MapPin size={16} />}
+                    label="Localização"
+                    value={`${partner.city}, Brasil`}
+                  />
+                  <p className="text-xs text-text-muted">
+                    CNPJ, segmento e localização vêm do TSE e só são editáveis por lá.
+                  </p>
+
                   <label className="block">
                     <span className="text-[10px] font-black uppercase tracking-widest text-text-muted">
                       Prazo da fatura

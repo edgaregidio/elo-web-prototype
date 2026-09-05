@@ -214,7 +214,7 @@ export function Vouchers() {
           notify.error(
             'Benefício não elegível',
             `Este benefício não pode ser emitido para beneficiário ${alvo}. ` +
-              'Ajuste os tipos elegíveis do benefício ou escolha outro.',
+              'Escolha um benefício que atenda a este tipo de beneficiário.',
           )
           return
         }

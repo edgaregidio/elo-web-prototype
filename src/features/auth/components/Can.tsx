@@ -37,8 +37,9 @@ export function Can({
     if (!allowed) return <>{fallback}</>
   }
 
-  // Checada por último: é a mais específica das condições, então não vale a
-  // pena pagar seu custo se `requirePagana`/`perform` já barraram o acesso.
+  // Checada por último por legibilidade: é a condição mais específica, o
+  // filtro final depois que `requirePagana`/`perform` já decidiram o acesso
+  // mais amplo -- não porque `hasCapability` tenha algum custo a evitar.
   if (capability && !hasCapability(capability)) {
     return <>{fallback}</>
   }

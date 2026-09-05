@@ -59,6 +59,7 @@ export function Benefits() {
   // coluna "Ações" existe quanto se os botões dentro dela aparecem -- por
   // isso os botões não usam <Can> de novo lá embaixo: duas expressões que
   // precisam concordar são o defeito, não a correção dele.
+  // Reativação: docs/tech-debt/2026-09-03-escrita-local-de-master-data-desligada.md
   const canManageBenefits =
     isPagana && hasCapability('benefitWrites') && hasPermission('canManageMasterData')
   const [showCreateModal, setShowCreateModal] = useState(false)

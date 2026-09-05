@@ -206,7 +206,8 @@ export function Partners() {
               Parceiros Credenciados
             </h1>
             {/* Constante hoje: todo parceiro é espelho do TSE. Vira condicional
-              quando o Elo passar a ter parceiros criados localmente. */}
+              quando o Elo passar a ter parceiros criados localmente.
+              Reativação: docs/tech-debt/2026-09-03-escrita-local-de-master-data-desligada.md */}
             <StatusBadge tone="slate" label="Sincronizado do TSE" />
           </div>
           <p className="text-sm md:text-base text-text-muted font-medium mt-1">

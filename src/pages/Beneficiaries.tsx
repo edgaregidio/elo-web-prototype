@@ -20,6 +20,7 @@ import { isIssuable } from '../features/benefits/is-issuable'
 import { issueVoucher, sendVoucherEmail } from '../features/vouchers/api/vouchers-api'
 import type {
   Beneficiary,
+  BeneficiaryKind,
   CreateBeneficiaryInput,
   UpdateBeneficiaryInput,
   CoupleProfile,
@@ -32,6 +33,7 @@ import {
   companyProfileOf,
 } from '../features/beneficiaries/types/beneficiary.types'
 import { syncBadgeOf } from '../features/beneficiaries/types/beneficiary-sync-badge'
+import { normalizeCouplePhoneToE164 } from '../features/beneficiaries/types/couple-phone'
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
 import { useEscapeKey } from '../hooks/use-escape-key'
@@ -102,11 +104,20 @@ export function Beneficiaries() {
   })
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, input }: { id: string; input: UpdateBeneficiaryInput }) =>
-      updateBeneficiary(id, input),
-    onSuccess: async () => {
+    mutationFn: (vars: { id: string; input: UpdateBeneficiaryInput; kind: BeneficiaryKind }) =>
+      updateBeneficiary(vars.id, vars.input),
+    onSuccess: async (_data, variables) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.beneficiaries.all })
-      notify.success('Beneficiário atualizado', 'Os dados do beneficiário foram atualizados.')
+      // Casal é write-through: o PATCH pode ter voltado 202 com os valores
+      // ANTIGOS e sync.status = PENDING (a web não distingue 202 de 200). O
+      // toast de PJ prometeria uma atualização que ainda não aconteceu; a
+      // invalidação acima já garante que a linha mostra o selo PENDING assim
+      // que a query for relida -- não pintamos o valor novo aqui.
+      if (variables.kind === 'COUPLE') {
+        notify.success('Enviado ao TSE, aguardando confirmação')
+      } else {
+        notify.success('Beneficiário atualizado', 'Os dados do beneficiário foram atualizados.')
+      }
       setEditingBeneficiary(null)
       setForm(emptyForm)
     },
@@ -224,12 +235,45 @@ export function Beneficiaries() {
       return
     }
 
-    // A edição só alcança PJ (o botão nem existe para casal) e só os campos
-    // que o Elo é dono: name, document e legalName são do TSE, e um PATCH que
-    // os tocasse responderia 409. Nem entram no body.
     if (editingBeneficiary) {
+      // Casal: write-through pro TSE. `name` NUNCA entra no body -- é
+      // derivado (`nome1 e nome2`) e a API responde 400
+      // COUPLE_NAME_IS_DERIVED se vier, mesmo sem mudar. `phone` precisa
+      // estar em E.164 de celular brasileiro antes de sair daqui -- se não
+      // der pra normalizar o que o operador digitou, bloqueia o submit sem
+      // disparar nenhum request (o 400 COUPLE_PHONE_NOT_BRAZILIAN existe,
+      // mas não é o operador que deveria descobrir o formato por ele).
+      if (editingBeneficiary.kind === 'COUPLE') {
+        const telefoneDigitado = form.phone?.trim() ?? ''
+        const telefone = telefoneDigitado ? normalizeCouplePhoneToE164(telefoneDigitado) : null
+        if (telefoneDigitado && !telefone) {
+          notify.error(
+            'Telefone inválido',
+            'Informe um celular brasileiro com DDD, por exemplo (62) 99999-0000.',
+          )
+          return
+        }
+
+        updateMutation.mutate({
+          id: editingBeneficiary.id,
+          kind: 'COUPLE',
+          input: {
+            email: form.email?.trim() || null,
+            phone: telefone,
+            coupleProfile: {
+              partnerOneName: form.coupleProfile?.partnerOneName?.trim() || null,
+              partnerTwoName: form.coupleProfile?.partnerTwoName?.trim() || null,
+            },
+          },
+        })
+        return
+      }
+
+      // PJ: só os campos que o Elo é dono: name, document e legalName são do
+      // TSE, e um PATCH que os tocasse responderia 409. Nem entram no body.
       updateMutation.mutate({
         id: editingBeneficiary.id,
+        kind: 'COMPANY',
         input: {
           email: form.email?.trim() || null,
           phone: form.phone?.trim() || null,
@@ -313,28 +357,40 @@ export function Beneficiaries() {
           return (
             <div className="inline-flex items-center gap-2">
               <StatusBadge tone={badge.tone} label={badge.label} />
-              {/* Só PJ, por ora: "Tentar de novo" reabre o mesmo editor do
-                  botão "Editar", e esse editor (linhas abaixo) só tem o ramo
-                  PJ-shaped (CNPJ, Razão social, Classificação) — não existe
-                  ramo de casal ainda. Mostrar o botão para um casal em
-                  CONFLICT abriria esse editor errado e, se submetido,
-                  mandaria um PATCH de `companyProfile` contra um casal. O
-                  selo continua aparecendo para os dois tipos — só o botão
-                  espera o editor de casal do Task 3, que remove esta guarda. */}
+              {/* "Tentar de novo" reabre o MESMO editor que "Editar" usa, com
+                  os valores atuais, para o operador corrigir o campo que o
+                  gav-tse rejeitou e reenviar por conta própria -- nunca é
+                  retry cego. PJ segue sem gate (comportamento intocado pelo
+                  Task 3). Casal agora tem o ramo de editor pronto (abaixo),
+                  então ganha o mesmo botão -- atrás do mesmo gate
+                  `coupleWriteThrough` do "Editar" de casal: sem a capability,
+                  reabrir um editor cujo "Salvar" está escondido não ajuda o
+                  operador. */}
               {beneficiary.sync.status === 'CONFLICT' && beneficiary.kind === 'COMPANY' && (
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation()
-                    // Não é retry cego: reabre o MESMO editor que "Editar" usa,
-                    // com os valores atuais, para o operador corrigir o campo
-                    // que o gav-tse rejeitou e reenviar por conta própria.
                     handleOpenEdit(beneficiary)
                   }}
                   className="text-xs font-bold text-primary hover:text-primary-hover cursor-pointer underline underline-offset-2"
                 >
                   Tentar de novo
                 </button>
+              )}
+              {beneficiary.sync.status === 'CONFLICT' && beneficiary.kind === 'COUPLE' && (
+                <Can perform="canManageMasterData" capability="coupleWriteThrough" requirePagana>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      handleOpenEdit(beneficiary)
+                    }}
+                    className="text-xs font-bold text-primary hover:text-primary-hover cursor-pointer underline underline-offset-2"
+                  >
+                    Tentar de novo
+                  </button>
+                </Can>
               )}
             </div>
           )
@@ -361,14 +417,31 @@ export function Beneficiaries() {
               >
                 <QrCode size={18} />
               </button>
-              {/* Casal não tem "Editar": todo campo dele é do TSE, então não
-                  sobra nada para editar por aqui até o Spec D trazer
-                  escrita de volta. PJ ainda tem classification/phone/email,
-                  que são do Elo — o botão some, o form dele que decide.
+              {/* PJ ainda tem classification/phone/email, que são do Elo — o
+                  botão some, o form dele que decide.
                   Reativação: docs/tech-debt/2026-09-03-escrita-local-de-master-data-desligada.md
-              */}
+                  Casal ganha "Editar" de volta aqui (Task 3): write-through
+                  pro TSE, atrás de `coupleWriteThrough` -- o kill switch
+                  deste caminho especificamente. `beneficiaryWrites` continua
+                  regendo só criação/desativação, que a Spec D não toca. */}
               {beneficiary.kind === 'COMPANY' && (
                 <Can perform="canManageMasterData" requirePagana>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      handleOpenEdit(beneficiary)
+                    }}
+                    title="Editar Beneficiário"
+                    aria-label="Editar Beneficiário"
+                    className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+                  >
+                    <Edit size={18} />
+                  </button>
+                </Can>
+              )}
+              {beneficiary.kind === 'COUPLE' && (
+                <Can perform="canManageMasterData" capability="coupleWriteThrough" requirePagana>
                   <button
                     type="button"
                     onClick={(e) => {
@@ -599,90 +672,191 @@ export function Beneficiaries() {
 
             <form onSubmit={handleSubmitForm} className="space-y-4">
               {editingBeneficiary ? (
-                <>
-                  {/* Editar só alcança PJ (ver coluna de ações). name, document
-                      e legalName são do TSE: mostrados como contexto, nunca
-                      como input, e nunca vão no PATCH — um input desabilitado
-                      que parece editável é pior que uma linha de texto. */}
-                  <div>
-                    <label className="mb-2 block text-sm font-bold text-text-base">Nome</label>
-                    <div className="flex h-12 items-center rounded-xl border border-border bg-input px-4 text-text-muted">
-                      {editingBeneficiary.name}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
+                editingBeneficiary.kind === 'COMPANY' ? (
+                  <>
+                    {/* Editar PJ (comportamento intocado pelo Task 3). name,
+                        document e legalName são do TSE: mostrados como
+                        contexto, nunca como input, e nunca vão no PATCH — um
+                        input desabilitado que parece editável é pior que uma
+                        linha de texto. */}
                     <div>
-                      <label className="mb-2 block text-sm font-bold text-text-base">
-                        CNPJ / CPF
-                      </label>
+                      <label className="mb-2 block text-sm font-bold text-text-base">Nome</label>
                       <div className="flex h-12 items-center rounded-xl border border-border bg-input px-4 text-text-muted">
-                        {companyProfileOf(editingBeneficiary)?.document || '—'}
+                        {editingBeneficiary.name}
                       </div>
                     </div>
-                    <div>
-                      <label className="mb-2 block text-sm font-bold text-text-base">
-                        Razão social
-                      </label>
-                      <div className="flex h-12 items-center rounded-xl border border-border bg-input px-4 text-text-muted">
-                        {companyProfileOf(editingBeneficiary)?.legalName || '—'}
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="mb-2 block text-sm font-bold text-text-base">
+                          CNPJ / CPF
+                        </label>
+                        <div className="flex h-12 items-center rounded-xl border border-border bg-input px-4 text-text-muted">
+                          {companyProfileOf(editingBeneficiary)?.document || '—'}
+                        </div>
+                      </div>
+                      <div>
+                        <label className="mb-2 block text-sm font-bold text-text-base">
+                          Razão social
+                        </label>
+                        <div className="flex h-12 items-center rounded-xl border border-border bg-input px-4 text-text-muted">
+                          {companyProfileOf(editingBeneficiary)?.legalName || '—'}
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <p className="text-xs text-text-muted">
-                    Nome, documento e razão social vêm do TSE e só são editáveis por lá.
-                  </p>
+                    <p className="text-xs text-text-muted">
+                      Nome, documento e razão social vêm do TSE e só são editáveis por lá.
+                    </p>
 
-                  <div>
-                    <label className="mb-2 block text-sm font-bold text-text-base">
-                      Classificação
-                    </label>
-                    <Combobox
-                      size="md"
-                      clearable={false}
-                      value={form.companyProfile?.classification ?? 'UNKNOWN'}
-                      onChange={(value) =>
-                        setForm({
-                          ...form,
-                          companyProfile: {
-                            ...form.companyProfile,
-                            classification:
-                              (value as (typeof COMPANY_CLASSIFICATIONS)[number]) ?? 'UNKNOWN',
-                          },
-                        })
-                      }
-                      options={COMPANY_CLASSIFICATIONS.map((c) => ({
-                        value: c,
-                        label: COMPANY_CLASSIFICATION_LABELS[c],
-                      }))}
-                    />
-                  </div>
+                    <div>
+                      <label className="mb-2 block text-sm font-bold text-text-base">
+                        Classificação
+                      </label>
+                      <Combobox
+                        size="md"
+                        clearable={false}
+                        value={form.companyProfile?.classification ?? 'UNKNOWN'}
+                        onChange={(value) =>
+                          setForm({
+                            ...form,
+                            companyProfile: {
+                              ...form.companyProfile,
+                              classification:
+                                (value as (typeof COMPANY_CLASSIFICATIONS)[number]) ?? 'UNKNOWN',
+                            },
+                          })
+                        }
+                        options={COMPANY_CLASSIFICATIONS.map((c) => ({
+                          value: c,
+                          label: COMPANY_CLASSIFICATION_LABELS[c],
+                        }))}
+                      />
+                    </div>
 
-                  <div>
-                    <label className="mb-2 block text-sm font-bold text-text-base">E-mail</label>
-                    <input
-                      type="email"
-                      value={form.email ?? ''}
-                      onChange={(e) => setForm({ ...form, email: e.target.value })}
-                      placeholder="exemplo@email.com"
-                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                    />
-                  </div>
+                    <div>
+                      <label className="mb-2 block text-sm font-bold text-text-base">E-mail</label>
+                      <input
+                        type="email"
+                        value={form.email ?? ''}
+                        onChange={(e) => setForm({ ...form, email: e.target.value })}
+                        placeholder="exemplo@email.com"
+                        className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                      />
+                    </div>
 
-                  <div>
-                    <label className="mb-2 block text-sm font-bold text-text-base">
-                      Telefone / WhatsApp
-                    </label>
-                    <input
-                      type="text"
-                      value={form.phone ?? ''}
-                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                      placeholder="+55 62 99999-0000"
-                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                    />
-                  </div>
-                </>
+                    <div>
+                      <label className="mb-2 block text-sm font-bold text-text-base">
+                        Telefone / WhatsApp
+                      </label>
+                      <input
+                        type="text"
+                        value={form.phone ?? ''}
+                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                        placeholder="+55 62 99999-0000"
+                        className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {/* Editar casal (Task 3): write-through pro TSE. `name` é
+                        MOSTRADO desabilitado, não escondido -- diferente do
+                        CNPJ/Razão social do ramo PJ acima (contexto em texto
+                        puro, sem parecer campo), aqui faz sentido continuar
+                        parecendo um campo de formulário porque ELE MUDA
+                        sozinho quando os Parceiros abaixo forem corrigidos e
+                        a sincronização confirmar -- um <input disabled> deixa
+                        essa relação óbvia; uma div de só-leitura a esconderia. */}
+                    <div>
+                      <label htmlFor="casal-nome" className="mb-2 block text-sm font-bold text-text-base">
+                        Nome
+                      </label>
+                      <input
+                        id="casal-nome"
+                        type="text"
+                        value={editingBeneficiary.name}
+                        disabled
+                        readOnly
+                        className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-muted outline-none disabled:cursor-not-allowed disabled:opacity-70"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="mb-2 block text-sm font-bold text-text-base">
+                          Parceiro 1
+                        </label>
+                        <input
+                          type="text"
+                          value={form.coupleProfile?.partnerOneName ?? ''}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              coupleProfile: {
+                                ...form.coupleProfile,
+                                partnerOneName: e.target.value,
+                              },
+                            })
+                          }
+                          className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-2 block text-sm font-bold text-text-base">
+                          Parceiro 2
+                        </label>
+                        <input
+                          type="text"
+                          value={form.coupleProfile?.partnerTwoName ?? ''}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              coupleProfile: {
+                                ...form.coupleProfile,
+                                partnerTwoName: e.target.value,
+                              },
+                            })
+                          }
+                          className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                        />
+                      </div>
+                    </div>
+
+                    <p className="text-xs text-text-muted">
+                      Nome é calculado pelo TSE a partir de Parceiro 1 e Parceiro 2 -- corrigir os
+                      nomes aqui envia o comando ao TSE, e o Nome se atualiza sozinho quando a
+                      sincronização confirmar.
+                    </p>
+
+                    <div>
+                      <label className="mb-2 block text-sm font-bold text-text-base">E-mail</label>
+                      <input
+                        type="email"
+                        value={form.email ?? ''}
+                        onChange={(e) => setForm({ ...form, email: e.target.value })}
+                        placeholder="exemplo@email.com"
+                        className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-2 block text-sm font-bold text-text-base">Celular</label>
+                      <input
+                        type="text"
+                        value={form.phone ?? ''}
+                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                        placeholder="(62) 99999-0000"
+                        className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                      />
+                      <p className="mt-1 text-xs text-text-muted">
+                        Vazio é normal: o TSE só devolve o celular depois que a cadeia de
+                        sincronização automática estiver rodando. Preencher aqui envia o comando de
+                        atualização ao TSE.
+                      </p>
+                    </div>
+                  </>
+                )
               ) : (
                 <>
                   {/* O TIPO vem primeiro porque decide o resto do formulário.

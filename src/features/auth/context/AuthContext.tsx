@@ -47,6 +47,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                       profileData.establishmentId ??
                       prev.establishmentId,
                     permissions: profileData.permissions ?? prev.permissions,
+                    capabilities: profileData.capabilities ?? prev.capabilities,
                   }
                 : prev,
             )
@@ -85,6 +86,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                       profileData.establishmentId ??
                       prev.establishmentId,
                     permissions: profileData.permissions ?? prev.permissions,
+                    capabilities: profileData.capabilities ?? prev.capabilities,
                   }
                 : prev,
             )
@@ -146,6 +148,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     profileData.establishmentId ??
                     prev.establishmentId,
                   permissions: profileData.permissions ?? prev.permissions,
+                  capabilities: profileData.capabilities ?? prev.capabilities,
                 }
               : prev,
           )

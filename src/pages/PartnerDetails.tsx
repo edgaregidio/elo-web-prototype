@@ -34,6 +34,7 @@ import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
 import { PaginationControl } from '../components/common/PaginationControl'
+import { StatusBadge } from '../components/list/StatusBadge'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
 
@@ -442,9 +443,12 @@ export function PartnerDetails() {
           <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-lg font-black tracking-tighter text-text-base">
-                  Detalhes do empreendimento
-                </h2>
+                <div className="flex items-center gap-3 flex-wrap">
+                  <h2 className="text-lg font-black tracking-tighter text-text-base">
+                    Detalhes do empreendimento
+                  </h2>
+                  <StatusBadge tone="slate" label="Sincronizado do TSE" />
+                </div>
                 <p className="text-xs text-text-muted font-medium mt-1">
                   Informações cadastrais do parceiro.
                 </p>

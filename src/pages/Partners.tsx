@@ -201,9 +201,14 @@ export function Partners() {
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
         <div>
-          <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
-            Parceiros Credenciados
-          </h1>
+          <div className="flex items-center gap-3 flex-wrap">
+            <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
+              Parceiros Credenciados
+            </h1>
+            {/* Constante hoje: todo parceiro é espelho do TSE. Vira condicional
+              quando o Elo passar a ter parceiros criados localmente. */}
+            <StatusBadge tone="slate" label="Sincronizado do TSE" />
+          </div>
           <p className="text-sm md:text-base text-text-muted font-medium mt-1">
             Gerencie os estabelecimentos parceiros e seus status de acesso.
           </p>

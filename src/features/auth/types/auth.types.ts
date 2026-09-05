@@ -29,7 +29,11 @@ export interface JWTPayload {
   pagana?: boolean
 }
 
-export type CapabilityName = 'establishmentWrites' | 'benefitWrites' | 'beneficiaryWrites'
+export type CapabilityName =
+  | 'establishmentWrites'
+  | 'benefitWrites'
+  | 'beneficiaryWrites'
+  | 'coupleWriteThrough'
 
 export interface User {
   id: string
@@ -51,5 +55,6 @@ export interface User {
     establishmentWrites: boolean
     benefitWrites: boolean
     beneficiaryWrites: boolean
+    coupleWriteThrough: boolean
   }
 }

@@ -44,6 +44,23 @@ export interface CompanyProfile {
 
 export type BeneficiaryProfile = CoupleProfile | CompanyProfile
 
+/**
+ * Vocabulário de sincronização com o TSE, espelhando `SyncStatusDto` do
+ * elo-api. `PENDING` é o estado do write-through em voo; `CONFLICT` é quando
+ * o gav-tse rejeitou o comando.
+ */
+export const SYNC_STATUSES = ['SYNCED', 'STALE', 'CONFLICT', 'ORPHANED', 'PENDING'] as const
+export type SyncStatus = (typeof SYNC_STATUSES)[number]
+
+export interface BeneficiarySync {
+  /** `null` para um beneficiário INTERNAL, que nunca passou pelo ingest. */
+  status: SyncStatus | null
+  /** Quando o comando de edição em voo foi pedido ao gav-tse. Presente em PENDING. */
+  requestedAt: string | null
+  /** A última mensagem de falha que o gav-tse reportou, verbatim. Presente em CONFLICT. */
+  error: string | null
+}
+
 export interface Beneficiary {
   id: string
   kind: BeneficiaryKind
@@ -52,6 +69,14 @@ export interface Beneficiary {
   email: string | null
   /** Ausente em linha legada que ainda não ganhou perfil; a UI degrada. */
   profile?: BeneficiaryProfile | null
+  /**
+   * Obrigatórios: o mapper do elo-api é único e preenche `source`/`sync` em
+   * TODA resposta (list, get, create, update, delete) — nunca há uma rota
+   * que devolva o beneficiário sem esse par. Afrouxar para opcional aqui
+   * esconderia uma regressão real do contrato atrás de um `undefined` mudo.
+   */
+  source: 'TSE' | 'INTERNAL'
+  sync: BeneficiarySync
   createdAt: string
   updatedAt: string
 }

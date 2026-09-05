@@ -82,11 +82,7 @@ export function PartnerDetails() {
   const queryClient = useQueryClient()
   const [isEditing, setIsEditing] = useState(false)
   const [showStatusModal, setShowStatusModal] = useState(false)
-  // Só existe um campo editável (a TSE é dona do resto) — o rascunho não
-  // precisa do formato de UpdateEstablishmentInput inteiro.
-  const [establishmentDraft, setEstablishmentDraft] = useState<{
-    invoicePaymentTermDays?: number | null
-  }>({})
+  const [establishmentDraft, setEstablishmentDraft] = useState<UpdateEstablishmentInput>({})
   const establishmentQuery = useQuery({
     queryKey: queryKeys.establishments.detail(partnerId),
     queryFn: () => getEstablishment(partnerId),
@@ -109,11 +105,7 @@ export function PartnerDetails() {
   const [invoiceToConfirm, setInvoiceToConfirm] = useState<MonthlyStatement | null>(null)
 
   const updateMutation = useMutation({
-    // `UpdateEstablishmentInput` é Partial<CreateEstablishmentInput>, que não
-    // conhece "sem prazo": limpar o prazo é `null` na resposta da API, um
-    // valor que o create nunca manda. O cast fica isolado aqui.
-    mutationFn: (input: { invoicePaymentTermDays: number | null }) =>
-      updateEstablishment(partnerId, input as UpdateEstablishmentInput),
+    mutationFn: (input: UpdateEstablishmentInput) => updateEstablishment(partnerId, input),
     onSuccess: async (updated) => {
       queryClient.setQueryData(queryKeys.establishments.detail(partnerId), updated)
       await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.list() })
@@ -327,6 +319,17 @@ export function PartnerDetails() {
   }
   const hasEstablishmentChanges =
     normalizedDraft.invoicePaymentTermDays !== establishment.invoicePaymentTermDays
+  // Em branco continua válido (`null`, "sem prazo acordado"); o `type="button"`
+  // do Salvar não passa pelo HTML5 min/max/step, então quem barra fora da
+  // faixa 0..365 é este check, não o navegador.
+  const invoicePaymentTermDaysValue = normalizedDraft.invoicePaymentTermDays
+  const invoicePaymentTermDaysError =
+    invoicePaymentTermDaysValue != null &&
+    (!Number.isInteger(invoicePaymentTermDaysValue) ||
+      invoicePaymentTermDaysValue < 0 ||
+      invoicePaymentTermDaysValue > 365)
+      ? 'Informe um número inteiro entre 0 e 365, ou deixe em branco para "sem prazo".'
+      : null
 
   const saveEstablishment = () => {
     updateMutation.mutate({
@@ -473,6 +476,7 @@ export function PartnerDetails() {
                       max={365}
                       step={1}
                       inputMode="numeric"
+                      aria-invalid={invoicePaymentTermDaysError !== null}
                       value={normalizedDraft.invoicePaymentTermDays ?? ''}
                       onChange={(event) => {
                         const raw = event.target.value
@@ -483,6 +487,11 @@ export function PartnerDetails() {
                       placeholder="Ex: 30"
                       className="mt-2 w-full rounded-xl border border-border bg-page px-4 py-3 text-sm font-bold text-text-base outline-none focus:border-primary"
                     />
+                    {invoicePaymentTermDaysError && (
+                      <p className="mt-1.5 text-xs font-bold text-red-500">
+                        {invoicePaymentTermDaysError}
+                      </p>
+                    )}
                   </label>
                   <div className="flex gap-2 pt-2">
                     <button
@@ -498,7 +507,11 @@ export function PartnerDetails() {
                     <button
                       type="button"
                       onClick={saveEstablishment}
-                      disabled={updateMutation.isPending || !hasEstablishmentChanges}
+                      disabled={
+                        updateMutation.isPending ||
+                        !hasEstablishmentChanges ||
+                        invoicePaymentTermDaysError !== null
+                      }
                       className="flex-1 rounded-xl bg-primary px-3 py-2 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {updateMutation.isPending ? 'Salvando...' : 'Salvar'}

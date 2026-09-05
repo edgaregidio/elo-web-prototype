@@ -20,7 +20,9 @@ export interface CreateEstablishmentInput {
   pixKey?: string
   featureFlags?: Record<string, boolean>
   active?: boolean
-  invoicePaymentTermDays?: number
+  // null limpa o prazo ("sem prazo acordado"); a API aceita ambos no PATCH
+  // (o campo é @IsOptional() e a coluna é anulável).
+  invoicePaymentTermDays?: number | null
 }
 
 export type UpdateEstablishmentInput = Partial<CreateEstablishmentInput>

@@ -80,7 +80,13 @@ describe('beneficiariesApi', () => {
     })
   })
 
-  it('preserva source e sync de um beneficiário TSE ao listar — sem perder nenhum campo do contrato', async () => {
+  // Estes dois casos pinam o TIPO, não o runtime: `listBeneficiaries` só
+  // repassa `response.items` e `getBeneficiary` devolve o `apiRequest`
+  // verbatim, então o `toEqual` nunca poderia falhar. O que de fato protege
+  // o contrato é a anotação `: Beneficiary` na fixture — se o elo-api
+  // deixasse de mandar `source`/`sync`, ou se alguém afrouxasse o tipo para
+  // opcional, é o COMPILADOR que reclama aqui, não o expect.
+  it('tipa um casal do TSE com source/sync como Beneficiary — asserção de compilação', async () => {
     const tseCouple: Beneficiary = {
       id: 'ben-tse-1',
       kind: 'COUPLE',
@@ -105,7 +111,7 @@ describe('beneficiariesApi', () => {
     expect(result.items[0]).toEqual(tseCouple)
   })
 
-  it('preserva sync.status null de um beneficiário INTERNAL ao buscar por id — nunca passou pelo ingest', async () => {
+  it('tipa um beneficiário INTERNAL com sync.status null como Beneficiary — asserção de compilação', async () => {
     const internalCompany: Beneficiary = {
       id: 'ben-internal-1',
       kind: 'COMPANY',

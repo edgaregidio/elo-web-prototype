@@ -38,10 +38,10 @@ describe('normalizeCouplePhoneToE164', () => {
   it('documenta o limite conhecido: estrangeiro cru de 10/11 dígitos passa como brasileiro', () => {
     // "12025550123" é um número dos EUA com o "1" do país colado, sem "+".
     // Sem o "+", o único sinal que a função tem é o TAMANHO (12/13 dígitos
-    // indicariam DDI embutido) -- com 11 dígitos, "12" é lido como DDD (é um
+    // indicariam DDI embutido) — com 11 dígitos, "12" é lido como DDD (é um
     // DDD real, São José dos Campos), e o resto como assinante. Não dá pra
     // rejeitar isso sem uma tabela de DDD que nem o backend tem (ele aplica
-    // a MESMA regex e tem o MESMO ponto cego) -- ver o comentário na
+    // a MESMA regex e tem o MESMO ponto cego) — ver o comentário na
     // heurística em couple-phone.ts. Isso é aceito, não é bug: este teste
     // existe para que a próxima pessoa NÃO tente "consertar" com uma tabela
     // que deixaria a web mais estrita que a API que ela fala com.

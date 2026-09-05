@@ -28,8 +28,8 @@ const pendingBeneficiary = beneficiary({
   sync: { status: 'PENDING', requestedAt: '2026-01-01T00:00:00.000Z', error: null },
 })
 
-// PJ em CONFLICT: é o único caso que hoje tem editor pronto (o ramo do modal
-// que edita PJ), então é o único que ganha o botão "Tentar de novo".
+// PJ em CONFLICT: sem kill switch de capability, ao contrário do casal — o
+// editor de PJ é da Spec B e não passa pelo write-through.
 const companyConflictBeneficiary = beneficiary({
   id: 'ben-company-conflict',
   kind: 'COMPANY',
@@ -43,9 +43,8 @@ const companyConflictBeneficiary = beneficiary({
 })
 
 // Casal em CONFLICT: o selo sempre aparece (o operador precisa SABER que
-// falhou); o botão "Tentar de novo" agora existe (Task 3 trouxe o editor de
-// casal), mas atrás do gate `coupleWriteThrough` — ver os dois testes logo
-// abaixo, um para cada lado do gate.
+// falhou); o botão "Tentar de novo" fica atrás do gate `coupleWriteThrough`
+// — ver os dois testes logo abaixo, um para cada lado do gate.
 const coupleConflictBeneficiary = beneficiary({
   id: 'ben-couple-conflict',
   name: 'Carla e Bruno',
@@ -61,6 +60,15 @@ const syncedBeneficiary = beneficiary({
   name: 'Rita e Tiago',
 })
 
+// Casal nascido no Elo, não espelhado do TSE: `sync.status` é null (nunca
+// passou pelo ingest) e o write-through não se aplica a ele.
+const internalCoupleBeneficiary = beneficiary({
+  id: 'ben-couple-internal',
+  name: 'Sonia e Vitor',
+  source: 'INTERNAL',
+  sync: { status: null, requestedAt: null, error: null },
+})
+
 vi.mock('../features/beneficiaries/api/beneficiaries-api', () => ({
   listBeneficiaries: vi.fn(() =>
     Promise.resolve({
@@ -69,8 +77,9 @@ vi.mock('../features/beneficiaries/api/beneficiaries-api', () => ({
         companyConflictBeneficiary,
         coupleConflictBeneficiary,
         syncedBeneficiary,
+        internalCoupleBeneficiary,
       ],
-      total: 4,
+      total: 5,
       limit: 10,
       offset: 0,
     }),
@@ -189,6 +198,21 @@ describe('Beneficiaries', () => {
     expect(within(linhaComCapability).getByLabelText('Editar Beneficiário')).toBeInTheDocument()
   })
 
+  it('casal INTERNAL não ganha "Editar" nem com coupleWriteThrough ligado', async () => {
+    renderWithProviders(<Beneficiaries />, {
+      user: paganaUser({ capabilities: withCapabilities('coupleWriteThrough') }),
+    })
+
+    // Um casal nascido no Elo não tem caminho de escrita: o backend só entra
+    // no write-through quando a proveniência é TSE, e o casal INTERNAL cai no
+    // `assertOnlyEloOwnedFields` com lista VAZIA de campos do Elo — todo save
+    // seria 409 aparecendo como "Não foi possível atualizar o beneficiário".
+    const nomeCell = await screen.findByText(internalCoupleBeneficiary.name)
+    const linha = nomeCell.closest('tr')
+    if (!linha) throw new Error('linha da tabela não encontrada')
+    expect(within(linha).queryByLabelText('Editar Beneficiário')).not.toBeInTheDocument()
+  })
+
   it('editor de PJ continua acessível independente de coupleWriteThrough (comportamento intocado)', async () => {
     renderWithProviders(<Beneficiaries />, {
       // Só `coupleWriteThrough`, de propósito: se o Editar de PJ passasse a
@@ -237,10 +261,41 @@ describe('Beneficiaries', () => {
     // `name` nunca pode ir no corpo, mesmo sem o operador ter mudado nada.
     expect(body).not.toHaveProperty('name')
     expect(body.phone).toBe('+5562999990000')
+    // Só o telefone foi tocado: e-mail e nomes de parceiro têm que ficar
+    // AUSENTES, não `null` — no PATCH parcial do elo-api ausente é "não
+    // mexe" e `null` é "apaga a coluna no TSE".
+    expect(body).not.toHaveProperty('email')
+    expect(body).not.toHaveProperty('coupleProfile')
 
     await waitFor(() =>
       expect(notify.success).toHaveBeenCalledWith('Enviado ao TSE, aguardando confirmação'),
     )
+    await waitFor(() => expect(screen.queryByText('Editar Beneficiário')).not.toBeInTheDocument())
+
+    // A tese da branch: o valor digitado NÃO vira verdade na tela. Não há
+    // update otimista — a linha continua mostrando o que o Elo espelha hoje
+    // (telefone ainda nulo, logo "—") até o TSE devolver o valor novo.
+    const linha = (await screen.findByText(syncedBeneficiary.name)).closest('tr')
+    if (!linha) throw new Error('linha da tabela não encontrada')
+    expect(within(linha).queryByText('+5562999990000')).not.toBeInTheDocument()
+    expect(within(linha).queryByText('(62) 99999-0000')).not.toBeInTheDocument()
+    expect(within(linha).getByText('—')).toBeInTheDocument()
+  })
+
+  it('salvar sem ter mudado nada não dispara PATCH nenhum — só fecha o editor', async () => {
+    renderWithProviders(<Beneficiaries />, {
+      user: paganaUser({ capabilities: withCapabilities('coupleWriteThrough') }),
+    })
+
+    await abrirEditor(syncedBeneficiary.name)
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    // Um PATCH aqui mandaria `phone: null` (o campo nasce vazio porque o Elo
+    // ainda não tem o celular) e ZERARIA as duas colunas de celular no TSE.
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith('Nada a atualizar', expect.any(String)),
+    )
+    expect(updateBeneficiary).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByText('Editar Beneficiário')).not.toBeInTheDocument())
   })
 

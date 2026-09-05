@@ -25,6 +25,17 @@ export function normalizeCouplePhoneToE164(input: string): string | null {
   // DDI+DDD+assinante (12 ou 13 dígitos) — um número nacional puro nunca
   // passa de 11 dígitos, então não há ambiguidade com um DDD que comece
   // em "55" (ex.: Santa Maria/RS).
+  //
+  // Limite conhecido e aceito: um estrangeiro digitado cru, sem "+" e com
+  // 10 ou 11 dígitos, é INDISTINGUÍVEL de um número brasileiro válido por
+  // aqui. Ex.: "12025550123" (um número dos EUA com o "1" do país colado)
+  // vira DDD "12" + assinante "025550123" — e "12" é um DDD real (São José
+  // dos Campos), então não tem regra de formato que separe os dois casos.
+  // O backend aplica a MESMA regex e tem o MESMO ponto cego (não existe
+  // tabela de DDD nem lá nem aqui); inventar uma tabela só no client
+  // deixaria a web mais estrita que a API que ela fala com, e os dois
+  // validadores divergiriam. Ver o teste "documenta o limite conhecido"
+  // em couple-phone.test.ts, que fixa isso como aceito, não como bug.
   const trouxeDDI = temMaisNoInicio || digitos.length === 12 || digitos.length === 13
   if (trouxeDDI && !digitos.startsWith('55')) return null
 

@@ -1,10 +1,12 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, Edit, Plus, Trash2, X } from 'lucide-react'
-import { useAuth } from '../features/auth/context/use-auth'
+import { usePermission } from '../features/auth/hooks/use-permission'
+import { Can } from '../features/auth/components/Can'
 import { notify } from '../components/@core/CustomToast'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
+import { StatusBadge } from '../components/list/StatusBadge'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import {
   createBenefit,
@@ -50,8 +52,16 @@ const emptyForm: BenefitFormData = {
 
 export function Benefits() {
   const queryClient = useQueryClient()
-  const { user } = useAuth()
-  const isPagana = Boolean(user?.pagana)
+  const { isPagana, hasCapability, hasPermission } = usePermission()
+  // Fonte única para a visibilidade dos controles de edição: as MESMAS três
+  // condições que <Can perform="canManageMasterData" capability="benefitWrites"
+  // requirePagana> aplicaria, calculadas uma vez só aqui. Decide tanto se a
+  // coluna "Ações" existe quanto se os botões dentro dela aparecem -- por
+  // isso os botões não usam <Can> de novo lá embaixo: duas expressões que
+  // precisam concordar são o defeito, não a correção dele.
+  // Reativação: docs/tech-debt/2026-09-03-escrita-local-de-master-data-desligada.md
+  const canManageBenefits =
+    isPagana && hasCapability('benefitWrites') && hasPermission('canManageMasterData')
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingBenefit, setEditingBenefit] = useState<Benefit | null>(null)
   const [deletingBenefit, setDeletingBenefit] = useState<Benefit | null>(null)
@@ -288,7 +298,7 @@ export function Benefits() {
       },
     ]
 
-    if (isPagana) {
+    if (canManageBenefits) {
       base.push({
         id: 'actions',
         header: 'Ações',
@@ -296,6 +306,18 @@ export function Benefits() {
         cell: ({ row }) => {
           const benefit = row.original
           return (
+            // Editar some por completo: o formulário desta tela envia name,
+            // valueTierCents, establishmentId e defaultValidityDays junto com
+            // eligibleKinds, e os quatro primeiros são do TSE — o PATCH
+            // resultante levaria um 409. Estreitar o formulário para só
+            // eligibleKinds é redesenho fora do escopo desta unidade.
+            //
+            // Sem <Can> aqui de propósito: a coluna já só existe quando
+            // `canManageBenefits` é true (acima), e essas mesmas três
+            // condições são as de <Can perform="canManageMasterData"
+            // capability="benefitWrites" requirePagana>. Repeti-las num
+            // segundo <Can> criaria duas expressões que precisam concordar --
+            // exatamente o defeito que este comentário existe para evitar.
             <div className="inline-flex items-center gap-2">
               <button
                 type="button"
@@ -328,21 +350,24 @@ export function Benefits() {
     }
 
     return base
-  }, [isPagana, handleOpenEdit])
+  }, [canManageBenefits, handleOpenEdit])
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
         <div>
-          <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
-            Benefícios
-          </h1>
+          <div className="flex items-center gap-3 flex-wrap">
+            <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
+              Benefícios
+            </h1>
+            <StatusBadge tone="slate" label="Sincronizado do TSE" />
+          </div>
           <p className="text-sm md:text-base text-text-muted font-medium mt-1">
             Gerencie o catálogo de benefícios e brindes oferecidos pelos estabelecimentos.
           </p>
         </div>
 
-        {isPagana && (
+        <Can perform="canManageMasterData" capability="benefitWrites" requirePagana>
           <button
             type="button"
             onClick={handleOpenCreate}
@@ -350,7 +375,7 @@ export function Benefits() {
           >
             <Plus size={18} /> Novo benefício
           </button>
-        )}
+        </Can>
       </div>
 
       <ListToolbar

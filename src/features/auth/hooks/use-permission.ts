@@ -1,5 +1,6 @@
 import { useAuth } from '../context/use-auth'
 import type { PermissionFlag } from '../permissions/permissions.catalog'
+import type { CapabilityName } from '../types/auth.types'
 
 export function usePermission() {
   const { user } = useAuth()
@@ -19,6 +20,13 @@ export function usePermission() {
 
   const isPagana = Boolean(user?.pagana)
 
+  // Sem o bloco `capabilities` (entre o restore do JWT e a resposta do
+  // /auth/me), a resposta é FALSE: assumir true mostraria botões que a API
+  // recusa com 409.
+  const hasCapability = (name: CapabilityName): boolean => {
+    return user?.capabilities?.[name] ?? false
+  }
+
   return {
     user,
     isPagana,
@@ -26,5 +34,6 @@ export function usePermission() {
     hasPermission,
     hasAnyPermission,
     hasAllPermissions,
+    hasCapability,
   }
 }

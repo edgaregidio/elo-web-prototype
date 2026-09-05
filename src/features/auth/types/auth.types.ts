@@ -29,6 +29,8 @@ export interface JWTPayload {
   pagana?: boolean
 }
 
+export type CapabilityName = 'establishmentWrites' | 'benefitWrites' | 'beneficiaryWrites'
+
 export interface User {
   id: string
   tenant: string
@@ -43,5 +45,11 @@ export interface User {
   role?: UserRoleType
   login?: string | null
   pagana?: boolean
+  // Ausente em toda resposta exceto /auth/me — a API só o inclui ali
+  // (spread condicional em toUserResponse). Por-deployment, não por-conta.
+  capabilities?: {
+    establishmentWrites: boolean
+    benefitWrites: boolean
+    beneficiaryWrites: boolean
+  }
 }
-

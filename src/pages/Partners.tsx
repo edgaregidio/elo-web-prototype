@@ -31,7 +31,6 @@ const emptyForm: CreateEstablishmentInput = {
   document: '',
   city: '',
   segment: '',
-  pixKey: '',
 }
 
 export function Partners() {
@@ -111,7 +110,6 @@ export function Partners() {
       document: form.document.trim(),
       city: form.city.trim(),
       segment: form.segment.trim().toUpperCase(),
-      pixKey: form.pixKey?.trim() || undefined,
     })
   }
 
@@ -177,7 +175,7 @@ export function Partners() {
             >
               <Eye size={18} />
             </button>
-            {isPagana && (
+            <Can perform="canManageMasterData" capability="establishmentWrites" requirePagana>
               <button
                 type="button"
                 onClick={() => setStatusTarget(row.original)}
@@ -191,27 +189,33 @@ export function Partners() {
               >
                 {row.original.active ? <Power size={14} /> : <Play size={14} />}
               </button>
-            )}
+            </Can>
           </div>
         ),
       },
     ],
-    [handleViewDetails, isPagana],
+    [handleViewDetails],
   )
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
         <div>
-          <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
-            Parceiros Credenciados
-          </h1>
+          <div className="flex items-center gap-3 flex-wrap">
+            <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
+              Parceiros Credenciados
+            </h1>
+            {/* Constante hoje: todo parceiro é espelho do TSE. Vira condicional
+              quando o Elo passar a ter parceiros criados localmente.
+              Reativação: docs/tech-debt/2026-09-03-escrita-local-de-master-data-desligada.md */}
+            <StatusBadge tone="slate" label="Sincronizado do TSE" />
+          </div>
           <p className="text-sm md:text-base text-text-muted font-medium mt-1">
             Gerencie os estabelecimentos parceiros e seus status de acesso.
           </p>
         </div>
 
-        <Can perform="canManageMasterData" requirePagana>
+        <Can perform="canManageMasterData" capability="establishmentWrites" requirePagana>
           <button
             type="button"
             onClick={() => setShowCreate(true)}
@@ -359,30 +363,17 @@ export function Partners() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-text-muted mb-1.5">
-                    Segmento *
-                  </label>
-                  <input
-                    required
-                    value={form.segment}
-                    onChange={(e) => setForm({ ...form, segment: e.target.value })}
-                    placeholder="Ex: RESTAURANT, HOTEL"
-                    className="w-full bg-input border border-border rounded-xl px-4 py-3 text-sm text-text-base outline-none focus:border-primary"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-text-muted mb-1.5">
-                    Chave PIX
-                  </label>
-                  <input
-                    value={form.pixKey ?? ''}
-                    onChange={(e) => setForm({ ...form, pixKey: e.target.value })}
-                    placeholder="E-mail, CNPJ ou aleatória"
-                    className="w-full bg-input border border-border rounded-xl px-4 py-3 text-sm text-text-base outline-none focus:border-primary"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-text-muted mb-1.5">
+                  Segmento *
+                </label>
+                <input
+                  required
+                  value={form.segment}
+                  onChange={(e) => setForm({ ...form, segment: e.target.value })}
+                  placeholder="Ex: RESTAURANT, HOTEL"
+                  className="w-full bg-input border border-border rounded-xl px-4 py-3 text-sm text-text-base outline-none focus:border-primary"
+                />
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">
@@ -407,46 +398,48 @@ export function Partners() {
       )}
 
       {/* Modal Confirmar Alteração de Status */}
-      {statusTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4 text-center">
-            <div className="mx-auto size-12 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
-              <AlertCircle size={24} />
-            </div>
+      <Can perform="canManageMasterData" capability="establishmentWrites" requirePagana>
+        {statusTarget && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+            <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-4 text-center">
+              <div className="mx-auto size-12 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
+                <AlertCircle size={24} />
+              </div>
 
-            <h3 className="text-lg font-black uppercase tracking-tighter text-text-base">
-              {statusTarget.active ? 'Desativar Parceiro' : 'Ativar Parceiro'}
-            </h3>
+              <h3 className="text-lg font-black uppercase tracking-tighter text-text-base">
+                {statusTarget.active ? 'Desativar Parceiro' : 'Ativar Parceiro'}
+              </h3>
 
-            <p className="text-xs text-text-muted leading-relaxed">
-              Tem certeza de que deseja {statusTarget.active ? 'desativar' : 'ativar'} o acesso do
-              parceiro <strong className="text-text-base">{statusTarget.name}</strong>?
-            </p>
+              <p className="text-xs text-text-muted leading-relaxed">
+                Tem certeza de que deseja {statusTarget.active ? 'desativar' : 'ativar'} o acesso
+                do parceiro <strong className="text-text-base">{statusTarget.name}</strong>?
+              </p>
 
-            <div className="flex items-center justify-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setStatusTarget(null)}
-                className="px-5 py-2.5 rounded-xl border border-border text-xs font-bold text-text-muted hover:bg-input"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={statusMutation.isPending}
-                onClick={() => statusMutation.mutate(statusTarget)}
-                className={`px-5 py-2.5 rounded-xl text-xs font-bold text-white transition-colors ${
-                  statusTarget.active
-                    ? 'bg-red-500 hover:bg-red-600'
-                    : 'bg-green-500 hover:bg-green-600'
-                }`}
-              >
-                {statusMutation.isPending ? 'Processando...' : 'Confirmar'}
-              </button>
+              <div className="flex items-center justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setStatusTarget(null)}
+                  className="px-5 py-2.5 rounded-xl border border-border text-xs font-bold text-text-muted hover:bg-input"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={statusMutation.isPending}
+                  onClick={() => statusMutation.mutate(statusTarget)}
+                  className={`px-5 py-2.5 rounded-xl text-xs font-bold text-white transition-colors ${
+                    statusTarget.active
+                      ? 'bg-red-500 hover:bg-red-600'
+                      : 'bg-green-500 hover:bg-green-600'
+                  }`}
+                >
+                  {statusMutation.isPending ? 'Processando...' : 'Confirmar'}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Can>
     </div>
   )
 }

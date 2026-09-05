@@ -31,10 +31,16 @@ import {
   COMPANY_CLASSIFICATION_LABELS,
   companyProfileOf,
 } from '../features/beneficiaries/types/beneficiary.types'
+import { syncBadgeOf } from '../features/beneficiaries/types/beneficiary-sync-badge'
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
+
+// 30s: rápido o bastante para o operador ver o "Sincronizando com o TSE"
+// virar SYNCED/CONFLICT sem apertar F5, e devagar o bastante para não
+// martelar o elo-api enquanto o write-through está em voo no gav-tse.
+const PENDING_SYNC_REFETCH_INTERVAL_MS = 30_000
 
 const emptyForm: CreateBeneficiaryInput = {
   // O backend RECUSA criação sem `kind`. Casal é o padrão por ser o caso
@@ -71,6 +77,15 @@ export function Beneficiaries() {
   const beneficiariesQuery = useQuery({
     queryKey: queryKeys.beneficiaries.list(list.queryParams),
     queryFn: () => listBeneficiaries(list.queryParams as ListBeneficiariesParams),
+    // Forma de função: só reagenda enquanto a página CARREGADA tiver alguma
+    // linha PENDING (write-through em voo no gav-tse). Sem isso, toda tela de
+    // beneficiários ficaria batendo rede de 30 em 30s pra sempre, mesmo
+    // quando não há nada em sincronização.
+    refetchInterval: (query) => {
+      const items = query.state.data?.items ?? []
+      const temPendente = items.some((b) => b.sync.status === 'PENDING')
+      return temPendente ? PENDING_SYNC_REFETCH_INTERVAL_MS : false
+    },
   })
 
   const createMutation = useMutation({
@@ -287,6 +302,35 @@ export function Beneficiaries() {
             label={BENEFICIARY_KIND_LABELS[row.original.kind]}
           />
         ),
+      },
+      {
+        id: 'sync',
+        header: 'Sincronização',
+        cell: ({ row }) => {
+          const beneficiary = row.original
+          const badge = syncBadgeOf(beneficiary)
+          if (!badge) return null
+          return (
+            <div className="inline-flex items-center gap-2">
+              <StatusBadge tone={badge.tone} label={badge.label} />
+              {beneficiary.sync.status === 'CONFLICT' && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    // Não é retry cego: reabre o MESMO editor que "Editar" usa,
+                    // com os valores atuais, para o operador corrigir o campo
+                    // que o gav-tse rejeitou e reenviar por conta própria.
+                    handleOpenEdit(beneficiary)
+                  }}
+                  className="text-xs font-bold text-primary hover:text-primary-hover cursor-pointer underline underline-offset-2"
+                >
+                  Tentar de novo
+                </button>
+              )}
+            </div>
+          )
+        },
       },
       {
         id: 'actions',

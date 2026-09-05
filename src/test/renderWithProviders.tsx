@@ -67,17 +67,19 @@ export function paganaUser(overrides: Partial<User> = {}): User {
       establishmentWrites: false,
       benefitWrites: false,
       beneficiaryWrites: false,
+      coupleWriteThrough: false,
     },
     ...overrides,
   }
 }
 
 // Monta um bloco de capabilities completo com as informadas em `true` — evita
-// que cada teste precise soletrar as três chaves toda vez.
+// que cada teste precise soletrar as quatro chaves toda vez.
 export function withCapabilities(...names: CapabilityName[]): NonNullable<User['capabilities']> {
   return {
     establishmentWrites: names.includes('establishmentWrites'),
     benefitWrites: names.includes('benefitWrites'),
     beneficiaryWrites: names.includes('beneficiaryWrites'),
+    coupleWriteThrough: names.includes('coupleWriteThrough'),
   }
 }

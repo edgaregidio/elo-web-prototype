@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../../../lib/api/api-client'
+import type { Beneficiary } from '../types/beneficiary.types'
 import {
   createBeneficiary,
   getBeneficiary,
@@ -77,5 +78,51 @@ describe('beneficiariesApi', () => {
     expect(apiRequest).toHaveBeenNthCalledWith(3, '/beneficiaries/ben-id-123', {
       method: 'DELETE',
     })
+  })
+
+  it('preserva source e sync de um beneficiário TSE ao listar — sem perder nenhum campo do contrato', async () => {
+    const tseCouple: Beneficiary = {
+      id: 'ben-tse-1',
+      kind: 'COUPLE',
+      name: 'Maria Silva e João Souza',
+      phone: null,
+      email: 'maria@example.com',
+      profile: { partnerOneName: 'Maria Silva', partnerTwoName: 'João Souza' },
+      source: 'TSE',
+      sync: { status: 'SYNCED', requestedAt: null, error: null },
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    }
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      items: [tseCouple],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+
+    const result = await listBeneficiaries()
+
+    expect(result.items[0]).toEqual(tseCouple)
+  })
+
+  it('preserva sync.status null de um beneficiário INTERNAL ao buscar por id — nunca passou pelo ingest', async () => {
+    const internalCompany: Beneficiary = {
+      id: 'ben-internal-1',
+      kind: 'COMPANY',
+      name: 'KELVENY ROBSON',
+      phone: null,
+      email: null,
+      profile: { document: '00000000000191', legalName: '00.000.000 KELVENY ROBSON', classification: 'EMPLOYEE' },
+      source: 'INTERNAL',
+      sync: { status: null, requestedAt: null, error: null },
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    }
+    vi.mocked(apiRequest).mockResolvedValueOnce(internalCompany)
+
+    const result = await getBeneficiary('ben-internal-1')
+
+    expect(result).toEqual(internalCompany)
+    expect(result.sync.status).toBeNull()
   })
 })

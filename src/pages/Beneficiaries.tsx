@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, Edit, Plus, QrCode, Trash2, X } from 'lucide-react'
-import { useAuth } from '../features/auth/context/use-auth'
+import { Edit, Plus, QrCode, X } from 'lucide-react'
+import { usePermission } from '../features/auth/hooks/use-permission'
+import { Can } from '../features/auth/components/Can'
 import { notify } from '../components/@core/CustomToast'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
@@ -9,7 +10,6 @@ import { StatusBadge } from '../components/list/StatusBadge'
 import {
   createBeneficiary,
   listBeneficiaries,
-  removeBeneficiary,
   updateBeneficiary,
 } from '../features/beneficiaries/api/beneficiaries-api'
 import type { ListBeneficiariesParams } from '../features/beneficiaries/api/beneficiaries-api'
@@ -49,11 +49,9 @@ const emptyForm: CreateBeneficiaryInput = {
 
 export function Beneficiaries() {
   const queryClient = useQueryClient()
-  const { user } = useAuth()
-  const isPagana = Boolean(user?.pagana)
+  const { isPagana } = usePermission()
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingBeneficiary, setEditingBeneficiary] = useState<Beneficiary | null>(null)
-  const [deletingBeneficiary, setDeletingBeneficiary] = useState<Beneficiary | null>(null)
   const [issuingBeneficiary, setIssuingBeneficiary] = useState<Beneficiary | null>(null)
   const [selectedBenefitId, setSelectedBenefitId] = useState('')
   const [form, setForm] = useState<CreateBeneficiaryInput>(emptyForm)
@@ -63,7 +61,6 @@ export function Beneficiaries() {
     setShowCreateModal(false)
     setEditingBeneficiary(null)
   }, showCreateModal || !!editingBeneficiary)
-  useEscapeKey(() => setDeletingBeneficiary(null), !!deletingBeneficiary)
 
   const list = useListState({
     filters: ['kind', 'classification'],
@@ -100,26 +97,6 @@ export function Beneficiaries() {
     },
     onError: () => {
       notify.error('Erro ao atualizar', 'Não foi possível atualizar o beneficiário.')
-    },
-  })
-
-  const removeMutation = useMutation({
-    mutationFn: (id: string) => removeBeneficiary(id),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.beneficiaries.all })
-      notify.success('Exclusão realizada', 'Solicitação de remoção/pseudonimização processada.')
-      setDeletingBeneficiary(null)
-    },
-    onError: (err) => {
-      if (err instanceof ApiError && err.status === 405) {
-        notify.error(
-          'Operação recusada',
-          'O backend recusou a exclusão direta (405). Use a atualização com pseudonimização.',
-        )
-      } else {
-        notify.error('Erro ao remover', 'Não foi possível remover o beneficiário.')
-      }
-      setDeletingBeneficiary(null)
     },
   })
 
@@ -231,6 +208,24 @@ export function Beneficiaries() {
       notify.error('Acesso restrito', 'Apenas usuários Pagana podem salvar beneficiários.')
       return
     }
+
+    // A edição só alcança PJ (o botão nem existe para casal) e só os campos
+    // que o Elo é dono: name, document e legalName são do TSE, e um PATCH que
+    // os tocasse responderia 409. Nem entram no body.
+    if (editingBeneficiary) {
+      updateMutation.mutate({
+        id: editingBeneficiary.id,
+        input: {
+          email: form.email?.trim() || null,
+          phone: form.phone?.trim() || null,
+          companyProfile: {
+            classification: form.companyProfile?.classification ?? 'UNKNOWN',
+          },
+        },
+      })
+      return
+    }
+
     if (!form.name.trim()) {
       notify.error('Nome obrigatório', 'Informe o nome do beneficiário.')
       return
@@ -254,25 +249,13 @@ export function Beneficiaries() {
             },
           }
 
-    if (editingBeneficiary) {
-      updateMutation.mutate({
-        id: editingBeneficiary.id,
-        input: {
-          name: form.name.trim(),
-          email: form.email?.trim() || null,
-          phone: form.phone?.trim() || null,
-          ...perfil,
-        },
-      })
-    } else {
-      createMutation.mutate({
-        kind: form.kind,
-        name: form.name.trim(),
-        email: form.email?.trim() || undefined,
-        phone: form.phone?.trim() || undefined,
-        ...perfil,
-      })
-    }
+    createMutation.mutate({
+      kind: form.kind,
+      name: form.name.trim(),
+      email: form.email?.trim() || undefined,
+      phone: form.phone?.trim() || undefined,
+      ...perfil,
+    })
   }
 
   const columns = useMemo<ColumnDef<Beneficiary, unknown>[]>(
@@ -326,8 +309,12 @@ export function Beneficiaries() {
               >
                 <QrCode size={18} />
               </button>
-              {isPagana && (
-                <>
+              {/* Casal não tem "Editar": todo campo dele é do TSE, então não
+                  sobra nada para editar por aqui até o Spec D trazer
+                  escrita de volta. PJ ainda tem classification/phone/email,
+                  que são do Elo — o botão some, o form dele que decide. */}
+              {beneficiary.kind === 'COMPANY' && (
+                <Can perform="canManageMasterData" requirePagana>
                   <button
                     type="button"
                     onClick={(e) => {
@@ -340,26 +327,14 @@ export function Beneficiaries() {
                   >
                     <Edit size={18} />
                   </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      setDeletingBeneficiary(beneficiary)
-                    }}
-                    title="Excluir/Pseudonimizar Beneficiário"
-                    aria-label="Excluir/Pseudonimizar Beneficiário"
-                    className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-red-500 hover:text-red-500 cursor-pointer"
-                  >
-                    <Trash2 size={18} />
-                  </button>
-                </>
+                </Can>
               )}
             </div>
           )
         },
       },
     ],
-    [isPagana, handleOpenEdit],
+    [handleOpenEdit],
   )
 
   return (
@@ -374,7 +349,7 @@ export function Beneficiaries() {
           </p>
         </div>
 
-        {isPagana && (
+        <Can perform="canManageMasterData" capability="beneficiaryWrites" requirePagana>
           <button
             type="button"
             onClick={handleOpenCreate}
@@ -382,7 +357,7 @@ export function Beneficiaries() {
           >
             <Plus size={18} /> Novo beneficiário
           </button>
-        )}
+        </Can>
       </div>
 
       <ListToolbar
@@ -566,172 +541,266 @@ export function Beneficiaries() {
             </div>
 
             <form onSubmit={handleSubmitForm} className="space-y-4">
-              {/* O TIPO vem primeiro porque decide o resto do formulário. Só na
-                  criação: o backend recusa trocar o tipo de um beneficiário que
-                  já pode ter vouchers emitidos com o carimbo antigo. */}
-              <div>
-                <label className="mb-2 block text-sm font-bold text-text-base">Tipo</label>
-                {editingBeneficiary ? (
-                  <div className="flex h-12 items-center rounded-xl border border-border bg-input px-4 text-text-muted">
-                    {BENEFICIARY_KIND_LABELS[form.kind]}
-                    <span className="ml-2 text-xs">(não pode ser alterado)</span>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-3">
-                    {BENEFICIARY_KINDS.map((k) => (
-                      <button
-                        key={k}
-                        type="button"
-                        onClick={() => setForm({ ...form, kind: k })}
-                        className={`h-12 rounded-xl border font-bold transition-all cursor-pointer ${
-                          form.kind === k
-                            ? 'border-primary bg-primary/10 text-primary'
-                            : 'border-border bg-input text-text-muted hover:border-primary/50'
-                        }`}
-                      >
-                        {BENEFICIARY_KIND_LABELS[k]}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-bold text-text-base">Nome</label>
-                <input
-                  type="text"
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="Nome do beneficiário"
-                  className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                />
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-bold text-text-base">E-mail</label>
-                <input
-                  type="email"
-                  value={form.email ?? ''}
-                  onChange={(e) => setForm({ ...form, email: e.target.value })}
-                  placeholder="exemplo@email.com"
-                  className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                />
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-bold text-text-base">
-                  Telefone / WhatsApp
-                </label>
-                <input
-                  type="text"
-                  value={form.phone ?? ''}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  placeholder="+55 62 99999-0000"
-                  className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                />
-              </div>
-
-              {/* O perfil do tipo escolhido, e só ele: mandar o do outro tipo
-                  é 400 no backend, nunca campo silenciosamente ignorado. */}
-              {form.kind === 'COUPLE' ? (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="mb-2 block text-sm font-bold text-text-base">
-                      Primeiro nome do casal
-                    </label>
-                    <input
-                      type="text"
-                      value={form.coupleProfile?.partnerOneName ?? ''}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          coupleProfile: { ...form.coupleProfile, partnerOneName: e.target.value },
-                        })
-                      }
-                      placeholder="Maria da Silva"
-                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-2 block text-sm font-bold text-text-base">
-                      Segundo nome do casal
-                    </label>
-                    <input
-                      type="text"
-                      value={form.coupleProfile?.partnerTwoName ?? ''}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          coupleProfile: { ...form.coupleProfile, partnerTwoName: e.target.value },
-                        })
-                      }
-                      placeholder="João Pereira"
-                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                    />
-                  </div>
-                </div>
-              ) : (
+              {editingBeneficiary ? (
                 <>
+                  {/* Editar só alcança PJ (ver coluna de ações). name, document
+                      e legalName são do TSE: mostrados como contexto, nunca
+                      como input, e nunca vão no PATCH — um input desabilitado
+                      que parece editável é pior que uma linha de texto. */}
+                  <div>
+                    <label className="mb-2 block text-sm font-bold text-text-base">Nome</label>
+                    <div className="flex h-12 items-center rounded-xl border border-border bg-input px-4 text-text-muted">
+                      {editingBeneficiary.name}
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="mb-2 block text-sm font-bold text-text-base">
                         CNPJ / CPF
                       </label>
-                      <input
-                        type="text"
-                        value={form.companyProfile?.document ?? ''}
-                        onChange={(e) =>
-                          setForm({
-                            ...form,
-                            companyProfile: { ...form.companyProfile, document: e.target.value },
-                          })
-                        }
-                        placeholder="00.000.000/0001-00"
-                        className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                      />
+                      <div className="flex h-12 items-center rounded-xl border border-border bg-input px-4 text-text-muted">
+                        {companyProfileOf(editingBeneficiary)?.document || '—'}
+                      </div>
                     </div>
                     <div>
                       <label className="mb-2 block text-sm font-bold text-text-base">
-                        Classificação
+                        Razão social
                       </label>
-                      <Combobox
-                        size="md"
-                        clearable={false}
-                        value={form.companyProfile?.classification ?? 'UNKNOWN'}
-                        onChange={(value) =>
-                          setForm({
-                            ...form,
-                            companyProfile: {
-                              ...form.companyProfile,
-                              classification:
-                                (value as (typeof COMPANY_CLASSIFICATIONS)[number]) ?? 'UNKNOWN',
-                            },
-                          })
-                        }
-                        options={COMPANY_CLASSIFICATIONS.map((c) => ({
-                          value: c,
-                          label: COMPANY_CLASSIFICATION_LABELS[c],
-                        }))}
-                      />
+                      <div className="flex h-12 items-center rounded-xl border border-border bg-input px-4 text-text-muted">
+                        {companyProfileOf(editingBeneficiary)?.legalName || '—'}
+                      </div>
                     </div>
                   </div>
+
+                  <p className="text-xs text-text-muted">
+                    Nome, documento e razão social vêm do TSE e só são editáveis por lá.
+                  </p>
+
                   <div>
                     <label className="mb-2 block text-sm font-bold text-text-base">
-                      Razão social
+                      Classificação
                     </label>
-                    <input
-                      type="text"
-                      value={form.companyProfile?.legalName ?? ''}
-                      onChange={(e) =>
+                    <Combobox
+                      size="md"
+                      clearable={false}
+                      value={form.companyProfile?.classification ?? 'UNKNOWN'}
+                      onChange={(value) =>
                         setForm({
                           ...form,
-                          companyProfile: { ...form.companyProfile, legalName: e.target.value },
+                          companyProfile: {
+                            ...form.companyProfile,
+                            classification:
+                              (value as (typeof COMPANY_CLASSIFICATIONS)[number]) ?? 'UNKNOWN',
+                          },
                         })
                       }
-                      placeholder="00.000.000 NOME DO MEI"
+                      options={COMPANY_CLASSIFICATIONS.map((c) => ({
+                        value: c,
+                        label: COMPANY_CLASSIFICATION_LABELS[c],
+                      }))}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-bold text-text-base">E-mail</label>
+                    <input
+                      type="email"
+                      value={form.email ?? ''}
+                      onChange={(e) => setForm({ ...form, email: e.target.value })}
+                      placeholder="exemplo@email.com"
                       className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
                     />
                   </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-bold text-text-base">
+                      Telefone / WhatsApp
+                    </label>
+                    <input
+                      type="text"
+                      value={form.phone ?? ''}
+                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                      placeholder="+55 62 99999-0000"
+                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* O TIPO vem primeiro porque decide o resto do formulário.
+                      Só na criação: o backend recusa trocar o tipo de um
+                      beneficiário que já pode ter vouchers emitidos com o
+                      carimbo antigo. */}
+                  <div>
+                    <label className="mb-2 block text-sm font-bold text-text-base">Tipo</label>
+                    <div className="grid grid-cols-2 gap-3">
+                      {BENEFICIARY_KINDS.map((k) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => setForm({ ...form, kind: k })}
+                          className={`h-12 rounded-xl border font-bold transition-all cursor-pointer ${
+                            form.kind === k
+                              ? 'border-primary bg-primary/10 text-primary'
+                              : 'border-border bg-input text-text-muted hover:border-primary/50'
+                          }`}
+                        >
+                          {BENEFICIARY_KIND_LABELS[k]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-bold text-text-base">Nome</label>
+                    <input
+                      type="text"
+                      value={form.name}
+                      onChange={(e) => setForm({ ...form, name: e.target.value })}
+                      placeholder="Nome do beneficiário"
+                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-bold text-text-base">E-mail</label>
+                    <input
+                      type="email"
+                      value={form.email ?? ''}
+                      onChange={(e) => setForm({ ...form, email: e.target.value })}
+                      placeholder="exemplo@email.com"
+                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-bold text-text-base">
+                      Telefone / WhatsApp
+                    </label>
+                    <input
+                      type="text"
+                      value={form.phone ?? ''}
+                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                      placeholder="+55 62 99999-0000"
+                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                    />
+                  </div>
+
+                  {/* O perfil do tipo escolhido, e só ele: mandar o do outro
+                      tipo é 400 no backend, nunca campo silenciosamente
+                      ignorado. */}
+                  {form.kind === 'COUPLE' ? (
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="mb-2 block text-sm font-bold text-text-base">
+                          Primeiro nome do casal
+                        </label>
+                        <input
+                          type="text"
+                          value={form.coupleProfile?.partnerOneName ?? ''}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              coupleProfile: {
+                                ...form.coupleProfile,
+                                partnerOneName: e.target.value,
+                              },
+                            })
+                          }
+                          placeholder="Maria da Silva"
+                          className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-2 block text-sm font-bold text-text-base">
+                          Segundo nome do casal
+                        </label>
+                        <input
+                          type="text"
+                          value={form.coupleProfile?.partnerTwoName ?? ''}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              coupleProfile: {
+                                ...form.coupleProfile,
+                                partnerTwoName: e.target.value,
+                              },
+                            })
+                          }
+                          placeholder="João Pereira"
+                          className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="mb-2 block text-sm font-bold text-text-base">
+                            CNPJ / CPF
+                          </label>
+                          <input
+                            type="text"
+                            value={form.companyProfile?.document ?? ''}
+                            onChange={(e) =>
+                              setForm({
+                                ...form,
+                                companyProfile: {
+                                  ...form.companyProfile,
+                                  document: e.target.value,
+                                },
+                              })
+                            }
+                            placeholder="00.000.000/0001-00"
+                            className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-2 block text-sm font-bold text-text-base">
+                            Classificação
+                          </label>
+                          <Combobox
+                            size="md"
+                            clearable={false}
+                            value={form.companyProfile?.classification ?? 'UNKNOWN'}
+                            onChange={(value) =>
+                              setForm({
+                                ...form,
+                                companyProfile: {
+                                  ...form.companyProfile,
+                                  classification:
+                                    (value as (typeof COMPANY_CLASSIFICATIONS)[number]) ??
+                                    'UNKNOWN',
+                                },
+                              })
+                            }
+                            options={COMPANY_CLASSIFICATIONS.map((c) => ({
+                              value: c,
+                              label: COMPANY_CLASSIFICATION_LABELS[c],
+                            }))}
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="mb-2 block text-sm font-bold text-text-base">
+                          Razão social
+                        </label>
+                        <input
+                          type="text"
+                          value={form.companyProfile?.legalName ?? ''}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              companyProfile: { ...form.companyProfile, legalName: e.target.value },
+                            })
+                          }
+                          placeholder="00.000.000 NOME DO MEI"
+                          className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                        />
+                      </div>
+                    </>
+                  )}
                 </>
               )}
 
@@ -755,53 +824,6 @@ export function Beneficiaries() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal de Exclusão */}
-      {deletingBeneficiary && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => setDeletingBeneficiary(null)}
-          />
-          <div className="relative w-full max-w-md rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
-            <div className="flex flex-col items-center text-center gap-5">
-              <div className="w-14 h-14 bg-red-500/10 text-red-500 rounded-full flex items-center justify-center">
-                <AlertCircle size={30} />
-              </div>
-
-              <div>
-                <h3 className="text-xl font-bold text-text-base">Remover Beneficiário?</h3>
-                <p className="text-sm text-text-muted mt-2">
-                  Deseja solicitar a remoção do beneficiário{' '}
-                  <strong>{deletingBeneficiary.name}</strong>?
-                </p>
-                <p className="text-xs text-text-muted/80 mt-1 italic">
-                  Nota: Caso existam vouchers vinculados, o backend responderá 405 recomendando a
-                  edição pseudonimizada dos dados.
-                </p>
-              </div>
-
-              <div className="flex w-full gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setDeletingBeneficiary(null)}
-                  className="flex-1 py-3 rounded-2xl border border-border font-bold text-text-base hover:bg-border transition-colors cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => removeMutation.mutate(deletingBeneficiary.id)}
-                  disabled={removeMutation.isPending}
-                  className="flex-1 py-3 rounded-2xl bg-red-500 hover:bg-red-600 text-white font-bold transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {removeMutation.isPending ? 'Removendo...' : 'Confirmar'}
-                </button>
-              </div>
-            </div>
           </div>
         </div>
       )}

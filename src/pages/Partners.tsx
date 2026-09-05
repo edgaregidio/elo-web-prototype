@@ -31,7 +31,6 @@ const emptyForm: CreateEstablishmentInput = {
   document: '',
   city: '',
   segment: '',
-  pixKey: '',
 }
 
 export function Partners() {
@@ -111,7 +110,6 @@ export function Partners() {
       document: form.document.trim(),
       city: form.city.trim(),
       segment: form.segment.trim().toUpperCase(),
-      pixKey: form.pixKey?.trim() || undefined,
     })
   }
 
@@ -359,30 +357,17 @@ export function Partners() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-text-muted mb-1.5">
-                    Segmento *
-                  </label>
-                  <input
-                    required
-                    value={form.segment}
-                    onChange={(e) => setForm({ ...form, segment: e.target.value })}
-                    placeholder="Ex: RESTAURANT, HOTEL"
-                    className="w-full bg-input border border-border rounded-xl px-4 py-3 text-sm text-text-base outline-none focus:border-primary"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-text-muted mb-1.5">
-                    Chave PIX
-                  </label>
-                  <input
-                    value={form.pixKey ?? ''}
-                    onChange={(e) => setForm({ ...form, pixKey: e.target.value })}
-                    placeholder="E-mail, CNPJ ou aleatória"
-                    className="w-full bg-input border border-border rounded-xl px-4 py-3 text-sm text-text-base outline-none focus:border-primary"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-text-muted mb-1.5">
+                  Segmento *
+                </label>
+                <input
+                  required
+                  value={form.segment}
+                  onChange={(e) => setForm({ ...form, segment: e.target.value })}
+                  placeholder="Ex: RESTAURANT, HOTEL"
+                  className="w-full bg-input border border-border rounded-xl px-4 py-3 text-sm text-text-base outline-none focus:border-primary"
+                />
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">

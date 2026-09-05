@@ -26,7 +26,7 @@ describe('establishmentsApi', () => {
   it('mapeia criação, atualização e desativação', () => {
     const input = { name: 'Parceiro', document: '123', city: 'Goiânia', segment: 'RESTAURANT' }
     void createEstablishment(input)
-    void updateEstablishment('establishment-id', { city: 'Caldas Novas' })
+    void updateEstablishment('establishment-id', { invoicePaymentTermDays: 30 })
     void deactivateEstablishment('establishment-id')
 
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/establishments', {
@@ -35,7 +35,7 @@ describe('establishmentsApi', () => {
     })
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/establishments/establishment-id', {
       method: 'PATCH',
-      body: { city: 'Caldas Novas' },
+      body: { invoicePaymentTermDays: 30 },
     })
     expect(apiRequest).toHaveBeenNthCalledWith(3, '/establishments/establishment-id', {
       method: 'DELETE',

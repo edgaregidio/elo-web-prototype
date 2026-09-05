@@ -19,7 +19,6 @@ import {
   MoreVertical,
   Pencil,
   Play,
-  QrCode,
   Tag,
   X,
 } from 'lucide-react'
@@ -534,11 +533,6 @@ export function PartnerDetails() {
                     icon={<MapPin size={16} />}
                     label="Localização"
                     value={`${partner.city}, Brasil`}
-                  />
-                  <InfoRow
-                    icon={<QrCode size={16} />}
-                    label="Chave Pix"
-                    value={establishment.pixKey ?? 'Não informada'}
                   />
                   <InfoRow
                     icon={<CalendarDays size={16} />}

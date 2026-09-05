@@ -1,17 +1,17 @@
 /**
  * O gav-tse guarda DDD e número em colunas separadas, então o backend só
- * aceita `phone` de casal em E.164 de celular brasileiro -- a MESMA regex
+ * aceita `phone` de casal em E.164 de celular brasileiro — a MESMA regex
  * aplicada lá (400 `COUPLE_PHONE_NOT_BRAZILIAN` se falhar): `+55` + DDD de 2
  * dígitos + 8 ou 9 dígitos de assinante. O operador não digita nesse
  * formato, então esta função aceita o que ele digita naturalmente e
- * normaliza antes do PATCH -- sem biblioteca nova, é só extrair dígitos.
+ * normaliza antes do PATCH — sem biblioteca nova, é só extrair dígitos.
  */
 const E164_BRAZILIAN_MOBILE = /^\+55(\d{2})(\d{8,9})$/
 
 /**
  * Normaliza um telefone digitado livremente para o E.164 que o gav-tse
  * exige. Retorna `null` quando não dá pra normalizar (formato não-brasileiro,
- * dígitos insuficientes etc.) -- a tela usa isso para bloquear o submit com
+ * dígitos insuficientes etc.) — a tela usa isso para bloquear o submit com
  * um erro de formulário, nunca para adivinhar um número.
  */
 export function normalizeCouplePhoneToE164(input: string): string | null {
@@ -22,7 +22,7 @@ export function normalizeCouplePhoneToE164(input: string): string | null {
   const digitos = trimmed.replace(/\D/g, '')
 
   // Sem "+": só assume DDI (55) embutido quando o tamanho bate com
-  // DDI+DDD+assinante (12 ou 13 dígitos) -- um número nacional puro nunca
+  // DDI+DDD+assinante (12 ou 13 dígitos) — um número nacional puro nunca
   // passa de 11 dígitos, então não há ambiguidade com um DDD que comece
   // em "55" (ex.: Santa Maria/RS).
   const trouxeDDI = temMaisNoInicio || digitos.length === 12 || digitos.length === 13
@@ -33,7 +33,7 @@ export function normalizeCouplePhoneToE164(input: string): string | null {
   if (!match) return null
 
   const e164 = `+55${match[1]}${match[2]}`
-  // Revalida contra a MESMA regex do backend -- nunca divergir é mais
+  // Revalida contra a MESMA regex do backend — nunca divergir é mais
   // importante que a clareza de já saber que bate.
   return E164_BRAZILIAN_MOBILE.test(e164) ? e164 : null
 }

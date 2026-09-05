@@ -112,7 +112,7 @@ export function Beneficiaries() {
       // ANTIGOS e sync.status = PENDING (a web não distingue 202 de 200). O
       // toast de PJ prometeria uma atualização que ainda não aconteceu; a
       // invalidação acima já garante que a linha mostra o selo PENDING assim
-      // que a query for relida -- não pintamos o valor novo aqui.
+      // que a query for relida — não pintamos o valor novo aqui.
       if (variables.kind === 'COUPLE') {
         notify.success('Enviado ao TSE, aguardando confirmação')
       } else {
@@ -236,10 +236,10 @@ export function Beneficiaries() {
     }
 
     if (editingBeneficiary) {
-      // Casal: write-through pro TSE. `name` NUNCA entra no body -- é
+      // Casal: write-through pro TSE. `name` NUNCA entra no body — é
       // derivado (`nome1 e nome2`) e a API responde 400
       // COUPLE_NAME_IS_DERIVED se vier, mesmo sem mudar. `phone` precisa
-      // estar em E.164 de celular brasileiro antes de sair daqui -- se não
+      // estar em E.164 de celular brasileiro antes de sair daqui — se não
       // der pra normalizar o que o operador digitou, bloqueia o submit sem
       // disparar nenhum request (o 400 COUPLE_PHONE_NOT_BRAZILIAN existe,
       // mas não é o operador que deveria descobrir o formato por ele).
@@ -359,10 +359,10 @@ export function Beneficiaries() {
               <StatusBadge tone={badge.tone} label={badge.label} />
               {/* "Tentar de novo" reabre o MESMO editor que "Editar" usa, com
                   os valores atuais, para o operador corrigir o campo que o
-                  gav-tse rejeitou e reenviar por conta própria -- nunca é
+                  gav-tse rejeitou e reenviar por conta própria — nunca é
                   retry cego. PJ segue sem gate (comportamento intocado pelo
                   Task 3). Casal agora tem o ramo de editor pronto (abaixo),
-                  então ganha o mesmo botão -- atrás do mesmo gate
+                  então ganha o mesmo botão — atrás do mesmo gate
                   `coupleWriteThrough` do "Editar" de casal: sem a capability,
                   reabrir um editor cujo "Salvar" está escondido não ajuda o
                   operador. */}
@@ -421,7 +421,7 @@ export function Beneficiaries() {
                   botão some, o form dele que decide.
                   Reativação: docs/tech-debt/2026-09-03-escrita-local-de-master-data-desligada.md
                   Casal ganha "Editar" de volta aqui (Task 3): write-through
-                  pro TSE, atrás de `coupleWriteThrough` -- o kill switch
+                  pro TSE, atrás de `coupleWriteThrough` — o kill switch
                   deste caminho especificamente. `beneficiaryWrites` continua
                   regendo só criação/desativação, que a Spec D não toca. */}
               {beneficiary.kind === 'COMPANY' && (
@@ -761,12 +761,12 @@ export function Beneficiaries() {
                 ) : (
                   <>
                     {/* Editar casal (Task 3): write-through pro TSE. `name` é
-                        MOSTRADO desabilitado, não escondido -- diferente do
+                        MOSTRADO desabilitado, não escondido — diferente do
                         CNPJ/Razão social do ramo PJ acima (contexto em texto
                         puro, sem parecer campo), aqui faz sentido continuar
                         parecendo um campo de formulário porque ELE MUDA
                         sozinho quando os Parceiros abaixo forem corrigidos e
-                        a sincronização confirmar -- um <input disabled> deixa
+                        a sincronização confirmar — um <input disabled> deixa
                         essa relação óbvia; uma div de só-leitura a esconderia. */}
                     <div>
                       <label htmlFor="casal-nome" className="mb-2 block text-sm font-bold text-text-base">
@@ -824,7 +824,7 @@ export function Beneficiaries() {
                     </div>
 
                     <p className="text-xs text-text-muted">
-                      Nome é calculado pelo TSE a partir de Parceiro 1 e Parceiro 2 -- corrigir os
+                      Nome é calculado pelo TSE a partir de Parceiro 1 e Parceiro 2 — corrigir os
                       nomes aqui envia o comando ao TSE, e o Nome se atualiza sozinho quando a
                       sincronização confirmar.
                     </p>

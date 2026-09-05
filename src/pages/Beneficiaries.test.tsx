@@ -44,7 +44,7 @@ const companyConflictBeneficiary = beneficiary({
 
 // Casal em CONFLICT: o selo sempre aparece (o operador precisa SABER que
 // falhou); o botão "Tentar de novo" agora existe (Task 3 trouxe o editor de
-// casal), mas atrás do gate `coupleWriteThrough` -- ver os dois testes logo
+// casal), mas atrás do gate `coupleWriteThrough` — ver os dois testes logo
 // abaixo, um para cada lado do gate.
 const coupleConflictBeneficiary = beneficiary({
   id: 'ben-couple-conflict',
@@ -90,14 +90,14 @@ vi.mock('../features/vouchers/api/vouchers-api', () => ({
 }))
 
 // A página não monta o <Toaster/> do sonner nestes testes, então
-// `notify.*` é mockado direto -- o jeito de verificar "disparou o toast" sem
+// `notify.*` é mockado direto — o jeito de verificar "disparou o toast" sem
 // depender de portal nenhum estar de pé.
 vi.mock('../components/@core/CustomToast', () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
 
 // Abre o editor da linha cujo nome é `nome`, clicando no botão "Editar
-// Beneficiário" DENTRO daquela linha -- necessário porque PJ e casal em
+// Beneficiário" DENTRO daquela linha — necessário porque PJ e casal em
 // CONFLICT também têm um botão com o mesmo aria-label em suas linhas.
 async function abrirEditor(nome: string) {
   const nomeCell = await screen.findByText(nome)

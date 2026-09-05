@@ -40,11 +40,11 @@ export function normalizeCouplePhoneToE164(input: string): string | null {
   if (trouxeDDI && !digitos.startsWith('55')) return null
 
   const nacional = trouxeDDI ? digitos.slice(2) : digitos
-  const match = /^(\d{2})(\d{8,9})$/.exec(nacional)
-  if (!match) return null
 
-  const e164 = `+55${match[1]}${match[2]}`
-  // Revalida contra a MESMA regex do backend — nunca divergir é mais
-  // importante que a clareza de já saber que bate.
-  return E164_BRAZILIAN_MOBILE.test(e164) ? e164 : null
+  // Uma regex só, a do backend: monta o candidato e deixa ela decidir. Uma
+  // segunda regex "equivalente" aqui em cima seria justamente a divergência
+  // que queremos evitar — se o gav-tse um dia apertar o formato, basta
+  // mexer em `E164_BRAZILIAN_MOBILE` e este caminho acompanha sozinho.
+  const candidato = `+55${nacional}`
+  return E164_BRAZILIAN_MOBILE.test(candidato) ? candidato : null
 }

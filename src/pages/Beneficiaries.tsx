@@ -23,7 +23,6 @@ import type {
   BeneficiaryKind,
   CreateBeneficiaryInput,
   UpdateBeneficiaryInput,
-  CoupleProfile,
 } from '../features/beneficiaries/types/beneficiary.types'
 import {
   BENEFICIARY_KINDS,
@@ -31,8 +30,13 @@ import {
   COMPANY_CLASSIFICATIONS,
   COMPANY_CLASSIFICATION_LABELS,
   companyProfileOf,
+  coupleProfileOf,
 } from '../features/beneficiaries/types/beneficiary.types'
-import { syncBadgeOf } from '../features/beneficiaries/types/beneficiary-sync-badge'
+import type { CapabilityName } from '../features/auth/types/auth.types'
+import {
+  hasPendingSync,
+  syncBadgeOf,
+} from '../features/beneficiaries/types/beneficiary-sync-badge'
 import { normalizeCouplePhoneToE164 } from '../features/beneficiaries/types/couple-phone'
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
@@ -53,6 +57,32 @@ const emptyForm: CreateBeneficiaryInput = {
   phone: '',
   coupleProfile: { partnerOneName: '', partnerTwoName: '' },
   companyProfile: { document: '', legalName: '', classification: 'UNKNOWN' },
+}
+
+/**
+ * Quem pode ter editor nesta linha, e atrás de qual kill switch.
+ *
+ * `editavel`: PJ sempre (classification/phone/email são do Elo). Casal SÓ se
+ * vier do TSE — a única escrita de casal que o elo-api aceita é o
+ * write-through, e um casal nascido no Elo (`source: 'INTERNAL'`) cai no
+ * `assertOnlyEloOwnedFields('BENEFICIARY_COUPLE', …)`, cuja lista de campos
+ * do Elo é VAZIA: todo save seria 409 traduzido no genérico "Não foi
+ * possível atualizar o beneficiário". Melhor não oferecer o botão.
+ *
+ * `gate`: casal é gateado por `coupleWriteThrough`, o kill switch deste
+ * caminho especificamente (`beneficiaryWrites` rege criação/desativação, que
+ * não muda aqui). PJ não tem gate de capability — `capability={undefined}` no
+ * `<Can>` é o mesmo que não passar, o que deixa os dois casos caberem no
+ * MESMO bloco de botão em vez de dois blocos quase idênticos.
+ * Reativação do editor local de PJ:
+ * docs/tech-debt/2026-09-03-escrita-local-de-master-data-desligada.md
+ */
+function editPolicyOf(beneficiary: Beneficiary): {
+  editavel: boolean
+  gate: CapabilityName | undefined
+} {
+  if (beneficiary.kind === 'COMPANY') return { editavel: true, gate: undefined }
+  return { editavel: beneficiary.source === 'TSE', gate: 'coupleWriteThrough' }
 }
 
 export function Beneficiaries() {
@@ -83,11 +113,8 @@ export function Beneficiaries() {
     // linha PENDING (write-through em voo no gav-tse). Sem isso, toda tela de
     // beneficiários ficaria batendo rede de 30 em 30s pra sempre, mesmo
     // quando não há nada em sincronização.
-    refetchInterval: (query) => {
-      const items = query.state.data?.items ?? []
-      const temPendente = items.some((b) => b.sync.status === 'PENDING')
-      return temPendente ? PENDING_SYNC_REFETCH_INTERVAL_MS : false
-    },
+    refetchInterval: (query) =>
+      hasPendingSync(query.state.data?.items ?? []) ? PENDING_SYNC_REFETCH_INTERVAL_MS : false,
   })
 
   const createMutation = useMutation({
@@ -204,8 +231,7 @@ export function Beneficiaries() {
       if (!isPagana) return
       setEditingBeneficiary(beneficiary)
       const pj = companyProfileOf(beneficiary)
-      const casal =
-        beneficiary.kind === 'COUPLE' ? (beneficiary.profile as CoupleProfile | null) : null
+      const casal = coupleProfileOf(beneficiary)
       setForm({
         // `kind` entra no form só para a UI decidir quais campos mostrar; o
         // PATCH nunca o envia (o backend responde 400 se vier).
@@ -245,8 +271,13 @@ export function Beneficiaries() {
       // mas não é o operador que deveria descobrir o formato por ele).
       if (editingBeneficiary.kind === 'COUPLE') {
         const telefoneDigitado = form.phone?.trim() ?? ''
+        const telefoneAtual = editingBeneficiary.phone ?? ''
+        // "Intocado" comparado ANTES de normalizar, na string crua que o form
+        // carregou: um telefone legado que a regex do gav-tse não aceita não
+        // pode travar o submit de quem só veio corrigir um nome de parceiro.
+        const telefoneIntocado = telefoneDigitado === telefoneAtual
         const telefone = telefoneDigitado ? normalizeCouplePhoneToE164(telefoneDigitado) : null
-        if (telefoneDigitado && !telefone) {
+        if (!telefoneIntocado && telefoneDigitado && !telefone) {
           notify.error(
             'Telefone inválido',
             'Informe um celular brasileiro com DDD, por exemplo (62) 99999-0000.',
@@ -254,18 +285,50 @@ export function Beneficiaries() {
           return
         }
 
-        updateMutation.mutate({
-          id: editingBeneficiary.id,
-          kind: 'COUPLE',
-          input: {
-            email: form.email?.trim() || null,
-            phone: telefone,
-            coupleProfile: {
-              partnerOneName: form.coupleProfile?.partnerOneName?.trim() || null,
-              partnerTwoName: form.coupleProfile?.partnerTwoName?.trim() || null,
-            },
-          },
-        })
+        const casalAtual = coupleProfileOf(editingBeneficiary)
+        const parceiroUm = form.coupleProfile?.partnerOneName?.trim() || null
+        const parceiroDois = form.coupleProfile?.partnerTwoName?.trim() || null
+        const email = form.email?.trim() || null
+        // O lado atual do telefone entra normalizado também, senão o operador
+        // que redigita o MESMO número noutro formato ("(62) 99999-0000" para
+        // um "+5562999990000" guardado) contaria como mudança.
+        const telefoneAtualNormalizado = telefoneAtual
+          ? normalizeCouplePhoneToE164(telefoneAtual)
+          : null
+
+        // Só o que MUDOU entra no body. A rota de update do elo-api é
+        // parcial e lê os três estados de cada chave de forma diferente:
+        // ausente = "não mexe", `null` = "APAGA", valor = "grava". Mandar as
+        // quatro chaves sempre transforma um campo intocado em comando de
+        // apagar no TSE — e `phone` chega `null` do Elo hoje como estado
+        // NORMAL (a cadeia de sync que preenche o celular ainda não subiu),
+        // não como campo vazio esperando ser preenchido. Sem esta filtragem,
+        // um operador que só arruma "Parceiro 1" manda `phone: null`, que
+        // vira `mobileAreaCode`/`mobileNumber` zerados no banco legado.
+        const input: UpdateBeneficiaryInput = {}
+        if (email !== (editingBeneficiary.email ?? null)) input.email = email
+        if (!telefoneIntocado && telefone !== telefoneAtualNormalizado) input.phone = telefone
+        if (
+          parceiroUm !== (casalAtual?.partnerOneName ?? null) ||
+          parceiroDois !== (casalAtual?.partnerTwoName ?? null)
+        ) {
+          // O perfil viaja INTEIRO quando qualquer um dos dois nomes muda: o
+          // backend deriva `name` de nome1 + nome2, então mandar meio par
+          // deixaria o outro lado ambíguo.
+          input.coupleProfile = { partnerOneName: parceiroUm, partnerTwoName: parceiroDois }
+        }
+
+        if (Object.keys(input).length === 0) {
+          // Nada mudou: um PATCH aqui viraria um comando à toa no TSE e um
+          // selo PENDING que nunca representou edição nenhuma.
+          notify.warning('Nada a atualizar', 'Nenhum campo foi alterado.')
+          setShowCreateModal(false)
+          setEditingBeneficiary(null)
+          setForm(emptyForm)
+          return
+        }
+
+        updateMutation.mutate({ id: editingBeneficiary.id, kind: 'COUPLE', input })
         return
       }
 
@@ -354,32 +417,20 @@ export function Beneficiaries() {
           const beneficiary = row.original
           const badge = syncBadgeOf(beneficiary)
           if (!badge) return null
+          const { editavel, gate } = editPolicyOf(beneficiary)
           return (
             <div className="inline-flex items-center gap-2">
               <StatusBadge tone={badge.tone} label={badge.label} />
               {/* "Tentar de novo" reabre o MESMO editor que "Editar" usa, com
                   os valores atuais, para o operador corrigir o campo que o
                   gav-tse rejeitou e reenviar por conta própria — nunca é
-                  retry cego. PJ segue sem gate (comportamento intocado pelo
-                  Task 3). Casal agora tem o ramo de editor pronto (abaixo),
-                  então ganha o mesmo botão — atrás do mesmo gate
-                  `coupleWriteThrough` do "Editar" de casal: sem a capability,
-                  reabrir um editor cujo "Salvar" está escondido não ajuda o
-                  operador. */}
-              {beneficiary.sync.status === 'CONFLICT' && beneficiary.kind === 'COMPANY' && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    handleOpenEdit(beneficiary)
-                  }}
-                  className="text-xs font-bold text-primary hover:text-primary-hover cursor-pointer underline underline-offset-2"
-                >
-                  Tentar de novo
-                </button>
-              )}
-              {beneficiary.sync.status === 'CONFLICT' && beneficiary.kind === 'COUPLE' && (
-                <Can perform="canManageMasterData" capability="coupleWriteThrough" requirePagana>
+                  retry cego. Mesma política do "Editar" da linha: sem editor
+                  atrás dele, reabrir um formulário cujo "Salvar" está
+                  escondido não ajuda o operador. O selo "Falhou: <erro>"
+                  continua visível de qualquer jeito — o operador precisa
+                  SABER que falhou mesmo sem rota de correção pela tela. */}
+              {beneficiary.sync.status === 'CONFLICT' && editavel && (
+                <Can perform="canManageMasterData" capability={gate} requirePagana>
                   <button
                     type="button"
                     onClick={(e) => {
@@ -402,6 +453,7 @@ export function Beneficiaries() {
         meta: { align: 'right' },
         cell: ({ row }) => {
           const beneficiary = row.original
+          const { editavel, gate } = editPolicyOf(beneficiary)
           return (
             <div className="inline-flex items-center gap-2">
               <button
@@ -417,31 +469,10 @@ export function Beneficiaries() {
               >
                 <QrCode size={18} />
               </button>
-              {/* PJ ainda tem classification/phone/email, que são do Elo — o
-                  botão some, o form dele que decide.
-                  Reativação: docs/tech-debt/2026-09-03-escrita-local-de-master-data-desligada.md
-                  Casal ganha "Editar" de volta aqui (Task 3): write-through
-                  pro TSE, atrás de `coupleWriteThrough` — o kill switch
-                  deste caminho especificamente. `beneficiaryWrites` continua
-                  regendo só criação/desativação, que a Spec D não toca. */}
-              {beneficiary.kind === 'COMPANY' && (
-                <Can perform="canManageMasterData" requirePagana>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      handleOpenEdit(beneficiary)
-                    }}
-                    title="Editar Beneficiário"
-                    aria-label="Editar Beneficiário"
-                    className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
-                  >
-                    <Edit size={18} />
-                  </button>
-                </Can>
-              )}
-              {beneficiary.kind === 'COUPLE' && (
-                <Can perform="canManageMasterData" capability="coupleWriteThrough" requirePagana>
+              {/* Quem ganha editor e atrás de qual gate está em
+                  `editPolicyOf` — aqui só o botão. */}
+              {editavel && (
+                <Can perform="canManageMasterData" capability={gate} requirePagana>
                   <button
                     type="button"
                     onClick={(e) => {
@@ -674,11 +705,10 @@ export function Beneficiaries() {
               {editingBeneficiary ? (
                 editingBeneficiary.kind === 'COMPANY' ? (
                   <>
-                    {/* Editar PJ (comportamento intocado pelo Task 3). name,
-                        document e legalName são do TSE: mostrados como
-                        contexto, nunca como input, e nunca vão no PATCH — um
-                        input desabilitado que parece editável é pior que uma
-                        linha de texto. */}
+                    {/* Editar PJ. name, document e legalName são do TSE:
+                        mostrados como contexto, nunca como input, e nunca vão
+                        no PATCH — um input desabilitado que parece editável é
+                        pior que uma linha de texto. */}
                     <div>
                       <label className="mb-2 block text-sm font-bold text-text-base">Nome</label>
                       <div className="flex h-12 items-center rounded-xl border border-border bg-input px-4 text-text-muted">
@@ -760,14 +790,14 @@ export function Beneficiaries() {
                   </>
                 ) : (
                   <>
-                    {/* Editar casal (Task 3): write-through pro TSE. `name` é
-                        MOSTRADO desabilitado, não escondido — diferente do
-                        CNPJ/Razão social do ramo PJ acima (contexto em texto
-                        puro, sem parecer campo), aqui faz sentido continuar
-                        parecendo um campo de formulário porque ELE MUDA
-                        sozinho quando os Parceiros abaixo forem corrigidos e
-                        a sincronização confirmar — um <input disabled> deixa
-                        essa relação óbvia; uma div de só-leitura a esconderia. */}
+                    {/* Editar casal: write-through pro TSE. `name` é MOSTRADO
+                        desabilitado, não escondido — diferente do CNPJ/Razão
+                        social do ramo PJ acima (contexto em texto puro, sem
+                        parecer campo), aqui faz sentido continuar parecendo um
+                        campo de formulário porque ELE MUDA sozinho quando os
+                        Parceiros abaixo forem corrigidos e a sincronização
+                        confirmar — um <input disabled> deixa essa relação
+                        óbvia; uma div de só-leitura a esconderia. */}
                     <div>
                       <label htmlFor="casal-nome" className="mb-2 block text-sm font-bold text-text-base">
                         Nome

@@ -36,3 +36,14 @@ export function syncBadgeOf(beneficiary: Beneficiary): SyncBadge | null {
 
   return null
 }
+
+/**
+ * A página tem alguma linha com write-through em voo? É o predicado do
+ * `refetchInterval` da lista: só vale reagendar o poll de 30s enquanto
+ * existir um PENDING para virar SYNCED/CONFLICT. Vive aqui, e não inline na
+ * tela, para ser testável direto — inline ele só era verificável por
+ * inspeção, ou com fake timers em cima do react-query.
+ */
+export function hasPendingSync(items: Beneficiary[]): boolean {
+  return items.some((b) => b.sync.status === 'PENDING')
+}

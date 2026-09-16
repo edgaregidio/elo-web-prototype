@@ -34,9 +34,15 @@ export interface IssueScope {
   needsCompany: boolean
   companyOptions: ComboboxOption[]
   isLoadingCompanies: boolean
+  /** `GET /companies` falhou: sem empresa não há como emitir, e o modal precisa dizer isso. */
+  companiesError: boolean
   issuerCompanyId: string | null
   setIssuerCompanyId: (id: string | null) => void
-  /** O select "Sala de vendas" aparece e é obrigatório (só CASAL). */
+  /**
+   * O select "Sala de vendas" aparece e é obrigatório (só CASAL). Com uma
+   * única sala ela vai no `payload` sem select — casal SEMPRE envia
+   * `salesUnitId`.
+   */
   needsUnit: boolean
   unitOptions: ComboboxOption[]
   salesUnitId: string | null
@@ -63,11 +69,15 @@ export interface IssueScope {
  * - Empresa: com um vínculo, deduzida; com vários, select "Empresa emissora"
  *   (`issuerCompanyId`); Pagana SEM vínculo, select "Empresa" com o catálogo
  *   inteiro (`GET /companies`) e `issuerCompanyId` sempre enviado.
- * - Sala (só CASAL): com mais de uma sala efetiva na empresa resolvida,
- *   select "Sala de vendas" (`salesUnitId`); com exatamente uma, deduzida;
- *   Pagana sem vínculo, select com as ativas da empresa escolhida
- *   (`GET /companies/{id}/units?active=true`). Salas efetivas = as do
- *   vínculo; se o vínculo é a empresa inteira (`allUnits`), as ativas.
+ * - Sala (só CASAL, portanto só Pagana): `salesUnitId` vai SEMPRE. Com uma
+ *   única sala efetiva ela é escolhida em silêncio, sem select; com mais de
+ *   uma, select "Sala de vendas" obrigatório. Salas efetivas = as do
+ *   vínculo; se o vínculo é a empresa inteira (`allUnits`) ou não há
+ *   vínculo (catálogo), as ativas de `GET /companies/{id}/units?active=true`.
+ *   A web não deixa a API deduzir porque, para principal `unrestricted`
+ *   (Pagana), `effectiveUnits()` conta TODAS as unidades da empresa e
+ *   ignora as do vínculo — uma Pagana presa a 1 sala de PAR (46 salas)
+ *   levaria 422 `SALES_UNIT_REQUIRED` sem ter como escolher.
  * - PJ nunca leva `salesUnitId` (é 400).
  */
 export function useIssueScope({
@@ -147,12 +157,14 @@ export function useIssueScope({
   const isLoadingCompanies =
     source === 'catalog' && beneficiary !== null && companiesQuery.isPending
   const isLoadingUnits = shouldFetchUnits && unitsQuery.isPending
-  // Do vínculo, uma sala só é deduzida pela API; do catálogo não há dedução,
-  // então qualquer quantidade acima de zero é pergunta.
-  const needsUnit =
-    isCouple &&
-    !coupleBlocked &&
-    (source === 'catalog' ? unitOptions.length > 0 : unitOptions.length > 1)
+  const wantsUnit = isCouple && !coupleBlocked
+  // Uma sala só: escolhida em silêncio. Mais de uma: pergunta.
+  const needsUnit = wantsUnit && unitOptions.length > 1
+  const effectiveSalesUnitId = !wantsUnit
+    ? null
+    : unitOptions.length === 1
+      ? unitOptions[0].value
+      : salesUnitId
 
   const setIssuerCompanyId = useCallback((id: string | null) => {
     setChosenCompanyId(id)
@@ -168,22 +180,23 @@ export function useIssueScope({
   const payload = useMemo<IssueScopePayload>(() => {
     const out: IssueScopePayload = {}
     if (needsCompany && chosenCompanyId) out.issuerCompanyId = chosenCompanyId
-    if (needsUnit && salesUnitId) out.salesUnitId = salesUnitId
+    if (effectiveSalesUnitId) out.salesUnitId = effectiveSalesUnitId
     return out
-  }, [needsCompany, chosenCompanyId, needsUnit, salesUnitId])
+  }, [needsCompany, chosenCompanyId, effectiveSalesUnitId])
 
   const isReady =
     !coupleBlocked &&
     !isLoadingCompanies &&
     !isLoadingUnits &&
     (!needsCompany || chosenCompanyId !== null) &&
-    (!needsUnit || salesUnitId !== null)
+    (!wantsUnit || effectiveSalesUnitId !== null)
 
   return {
     source,
     needsCompany,
     companyOptions,
     isLoadingCompanies,
+    companiesError: source === 'catalog' && companiesQuery.isError,
     issuerCompanyId: chosenCompanyId,
     setIssuerCompanyId,
     needsUnit,

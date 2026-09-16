@@ -297,7 +297,10 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       )
     })
 
-    it('1 sala: não pergunta nada e não manda sala nem empresa (a API deduz)', async () => {
+    // A API, para Pagana (principal `unrestricted`), conta TODAS as unidades
+    // da empresa e ignora as do vínculo — deixar deduzir daria 422
+    // SALES_UNIT_REQUIRED sem select. Casal sempre manda `salesUnitId`.
+    it('vínculo em 1 sala: envia salesUnitId sem mostrar select (nem empresa)', async () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
       renderWithProviders(<Vouchers />, { user: pagana(UMA_SALA) })
@@ -308,6 +311,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       expect(screen.queryByLabelText('Sala de vendas')).not.toBeInTheDocument()
       expect(screen.queryByLabelText('Empresa emissora')).not.toBeInTheDocument()
       expect(screen.queryByLabelText('Empresa')).not.toBeInTheDocument()
+      expect(botaoEmitir()).toBeEnabled()
 
       await user.click(botaoEmitir())
 
@@ -316,8 +320,61 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
         beneficiaryId: CASAL.id,
         benefitId: BENEFICIO.id,
         origin: 'MANUAL_EXCEPTION',
+        salesUnitId: 'u-dia',
       })
       expect(listCompanies).not.toHaveBeenCalled()
+      expect(listCompanyUnits).not.toHaveBeenCalled()
+    })
+
+    it('empresa inteira com 1 sala ativa: busca as unidades e envia a única sem select', async () => {
+      const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
+      vi.mocked(listCompanyUnits).mockResolvedValue({
+        items: [UNIDADES_PAR[1]],
+        total: 1,
+        limit: 200,
+        offset: 0,
+      })
+      renderWithProviders(<Vouchers />, {
+        user: pagana([{ company: PAR, allUnits: true, units: [] }]),
+      })
+
+      await abrirNovoVoucher(user)
+      await escolherBeneficiarioEBeneficio(user, /Maria e João/)
+
+      await waitFor(() =>
+        expect(listCompanyUnits).toHaveBeenCalledWith(PAR.id, { active: true, limit: 200 }),
+      )
+      await waitFor(() => expect(botaoEmitir()).toBeEnabled())
+      expect(screen.queryByLabelText('Sala de vendas')).not.toBeInTheDocument()
+
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(chamadaDeEmissao()).toEqual({
+        beneficiaryId: CASAL.id,
+        benefitId: BENEFICIO.id,
+        origin: 'MANUAL_EXCEPTION',
+        salesUnitId: 'u-noite',
+      })
+    })
+
+    it('sem vínculo, GET /companies falha: avisa e não deixa emitir', async () => {
+      const user = userEvent.setup()
+      vi.mocked(listCompanies).mockRejectedValue(
+        new ApiError({ message: 'A API respondeu com status 500', status: 500 }),
+      )
+      renderWithProviders(<Vouchers />, { user: pagana([]) })
+
+      await abrirNovoVoucher(user)
+      await escolherBeneficiarioEBeneficio(user, /Padaria Bela Vista/)
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Não foi possível carregar as empresas. Tente de novo.',
+      )
+      expect(screen.queryByLabelText('Empresa')).not.toBeInTheDocument()
+      expect(botaoEmitir()).toBeDisabled()
+      expect(issueVoucher).not.toHaveBeenCalled()
     })
 
     it('5 salas: casal exige "Sala de vendas" e manda salesUnitId', async () => {

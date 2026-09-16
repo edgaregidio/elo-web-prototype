@@ -652,29 +652,38 @@ export function Vouchers() {
                 <p className="text-xs font-semibold text-text-muted">Carregando empresas...</p>
               )}
 
-              {issueBeneficiary && !issueScope.coupleBlocked && issueScope.needsCompany && (
-                <div>
-                  <label
-                    htmlFor="issue-company"
-                    className="mb-2 block text-sm font-bold text-text-base"
-                  >
-                    {issueScope.source === 'catalog' ? 'Empresa' : 'Empresa emissora'}
-                  </label>
-                  <Combobox
-                    id="issue-company"
-                    value={issueScope.issuerCompanyId}
-                    onChange={issueScope.setIssuerCompanyId}
-                    options={issueScope.companyOptions}
-                    clearable={false}
-                    placeholder="Escolha a empresa que emite este voucher..."
-                  />
-                  <p className="mt-1 text-[11px] text-text-muted">
-                    {issueScope.source === 'catalog'
-                      ? 'Sua conta não tem vínculo; escolha no catálogo a empresa a carimbar no voucher.'
-                      : 'Seu vínculo cobre mais de uma empresa; a escolhida fica carimbada no voucher.'}
-                  </p>
-                </div>
+              {issueBeneficiary && !issueScope.coupleBlocked && issueScope.companiesError && (
+                <p role="alert" className="text-xs font-semibold text-red-600">
+                  Não foi possível carregar as empresas. Tente de novo.
+                </p>
               )}
+
+              {issueBeneficiary &&
+                !issueScope.coupleBlocked &&
+                issueScope.needsCompany &&
+                !issueScope.companiesError && (
+                  <div>
+                    <label
+                      htmlFor="issue-company"
+                      className="mb-2 block text-sm font-bold text-text-base"
+                    >
+                      {issueScope.source === 'catalog' ? 'Empresa' : 'Empresa emissora'}
+                    </label>
+                    <Combobox
+                      id="issue-company"
+                      value={issueScope.issuerCompanyId}
+                      onChange={issueScope.setIssuerCompanyId}
+                      options={issueScope.companyOptions}
+                      clearable={false}
+                      placeholder="Escolha a empresa que emite este voucher..."
+                    />
+                    <p className="mt-1 text-[11px] text-text-muted">
+                      {issueScope.source === 'catalog'
+                        ? 'Sua conta não tem vínculo; escolha no catálogo a empresa a carimbar no voucher.'
+                        : 'Seu vínculo cobre mais de uma empresa; a escolhida fica carimbada no voucher.'}
+                    </p>
+                  </div>
+                )}
 
               {issueBeneficiary?.kind === 'COUPLE' && issueScope.isLoadingUnits && (
                 <p className="text-xs font-semibold text-text-muted">
@@ -683,9 +692,8 @@ export function Vouchers() {
               )}
 
               {issueBeneficiary?.kind === 'COUPLE' && issueScope.unitsError && (
-                <p className="text-xs font-semibold text-amber-600">
-                  Não foi possível carregar as salas de vendas desta empresa. Se ela tiver mais de
-                  uma, a emissão vai pedir a sala.
+                <p role="alert" className="text-xs font-semibold text-red-600">
+                  Não foi possível carregar as salas de vendas desta empresa. Tente de novo.
                 </p>
               )}
 

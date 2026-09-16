@@ -100,8 +100,12 @@ _Regra fechada pelo dono em 16/09 (PR #66). Substitui a versão de 15/09._
     `pagana@pagana.com.br` em staging) → select "Empresa" com o catálogo
     inteiro (`GET /companies`), obrigatório, `issuerCompanyId` sempre
     enviado.
-- **Sala de vendas** (`salesUnitId`), só CASAL, portanto só Pagana:
-  - vínculo com exatamente uma sala efetiva → deduzida pela API;
+- **Sala de vendas** (`salesUnitId`), só CASAL, portanto só Pagana —
+  **sempre enviada** (review de 16/09: para principal `unrestricted`,
+  `effectiveUnits()` na API conta TODAS as unidades da empresa e ignora as
+  do vínculo, então deixar deduzir daria `422 SALES_UNIT_REQUIRED` sem
+  select):
+  - exatamente uma sala efetiva → escolhida em silêncio, sem select;
   - mais de uma → select "Sala de vendas", obrigatório. Salas efetivas =
     `units` do vínculo; se `allUnits`, as ativas de
     `GET /companies/{id}/units?active=true&limit=200`;

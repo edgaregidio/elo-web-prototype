@@ -41,6 +41,7 @@ export function renderWithProviders(ui: ReactElement, options?: RenderWithProvid
             isInitializing: false,
             isLoggingIn: false,
             loginError: null,
+            noActiveMembership: false,
             login: async () => {},
             logout: () => {},
           }}

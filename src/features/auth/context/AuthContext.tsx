@@ -26,7 +26,26 @@ function mergeProfile(prev: User, profile: User): User {
     establishmentId: profile.establishment?.id ?? profile.establishmentId ?? prev.establishmentId,
     permissions: profile.permissions ?? prev.permissions,
     capabilities: profile.capabilities ?? prev.capabilities,
+    memberships: profile.memberships ?? prev.memberships,
+    cities: profile.cities ?? prev.cities,
   }
+}
+
+/**
+ * O mesmo veredito que a API dá em toda rota fora de `/auth/*`: conta central
+ * (sem estabelecimento), sem `pagana: true` e com a lista de vínculos VAZIA.
+ * Decidir aqui, na resposta do `/auth/me`, poupa o testador de ver as listas
+ * quebrarem antes de a tela explicativa aparecer. `memberships` ausente não
+ * decide nada — o 403 continua sendo a palavra final.
+ */
+function profileHasNoActiveMembership(profile: User): boolean {
+  return (
+    Array.isArray(profile.memberships) &&
+    profile.memberships.length === 0 &&
+    !profile.pagana &&
+    !profile.establishment &&
+    !profile.establishmentId
+  )
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -43,6 +62,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const profileData = await getMeApi()
       if (isActive() && profileData) {
         setUser((prev) => (prev ? mergeProfile(prev, profileData) : prev))
+        if (profileHasNoActiveMembership(profileData)) setNoActiveMembership(true)
       }
     } catch {
       // Mantém dados obtidos do token se a chamada de perfil falhar

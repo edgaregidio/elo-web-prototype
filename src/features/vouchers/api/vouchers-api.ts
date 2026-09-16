@@ -7,6 +7,32 @@ export interface IssueVoucherInput {
   beneficiaryId: string
   benefitId: string
   origin?: 'INTERNAL' | 'MANUAL_EXCEPTION' | 'CORPORATE'
+  /**
+   * A empresa a carimbar em `issuerCompany`. Só é necessária quando quem
+   * emite tem vínculo em mais de uma empresa (senão 422
+   * `ISSUER_COMPANY_REQUIRED`); com uma só, a API deduz.
+   */
+  issuerCompanyId?: string
+  /**
+   * A sala de vendas a carimbar em `salesUnit`. SÓ para beneficiário CASAL —
+   * para PJ informá-la é 400. Com uma única sala efetiva no vínculo, a API
+   * deduz; com mais de uma e sem este campo, 422 `SALES_UNIT_REQUIRED`.
+   */
+  salesUnitId?: string
+}
+
+/** Mensagens em PT-BR para os códigos que a emissão pode devolver por causa do vínculo. */
+export const ISSUE_VOUCHER_ERROR_MESSAGES: Record<string, { title: string; message: string }> = {
+  SALES_UNIT_REQUIRED: {
+    title: 'Sala de vendas obrigatória',
+    message:
+      'Seu vínculo cobre mais de uma sala de vendas. Escolha em qual delas este voucher de casal está sendo emitido.',
+  },
+  ISSUER_COMPANY_REQUIRED: {
+    title: 'Empresa emissora obrigatória',
+    message:
+      'Seu vínculo cobre mais de uma empresa. Escolha por qual delas este voucher está sendo emitido.',
+  },
 }
 
 export interface ListVouchersParams {

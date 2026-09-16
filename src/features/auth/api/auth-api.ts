@@ -1,5 +1,10 @@
 import { apiRequest } from '../../../lib/api/api-client'
-import type { AuthTokens, LoginCredentials, RefreshTokenCredentials, User } from '../types/auth.types'
+import type {
+  AuthTokens,
+  LoginCredentials,
+  RefreshTokenCredentials,
+  User,
+} from '../types/auth.types'
 
 export async function loginApi(credentials: LoginCredentials): Promise<AuthTokens> {
   return apiRequest<AuthTokens>('/auth/login', {

@@ -6,8 +6,11 @@
 name: deploy
 
 on:
+  # Push em `main` publica staging. A branch `develop` foi apagada: `main` e
+  # a unica branch de integracao, e staging e o primeiro lugar onde o que
+  # entrou nela roda de verdade.
   push:
-    branches: [develop, main]
+    branches: [main]
   workflow_dispatch:
     inputs:
       promote_to_prod:
@@ -34,7 +37,7 @@ jobs:
   #
   # Enquanto o merge nao puder ser bloqueado, o unico ponto que da para fechar
   # de verdade e este: publicar depende de verificar. Um push direto em
-  # `develop` tambem passa por aqui, o que a branch protection nao cobriria.
+  # `main` tambem passa por aqui, o que a branch protection nao cobriria.
   verify:
     uses: ./.github/workflows/verify.yml
 
@@ -43,13 +46,20 @@ jobs:
     # esta linha devolve o repositorio ao estado em que testes eram decorativos.
     needs: verify
 
-    # Staging sai de `develop`, e SO de `develop`.
+    # Staging sai de `main`, e SO no push.
     #
-    # Incluir workflow_dispatch aqui faria o disparo de promocao (que sai de
-    # `main`) deployar staging com o codigo de main e o VITE_API_URL de
-    # staging — um bundle que nunca foi validado, no environment que existe
-    # para validar.
-    if: github.ref == 'refs/heads/develop'
+    # Ate 09/2026 esta condicao era `refs/heads/develop`. A branch foi apagada
+    # do remoto e a condicao ficou orfa: todo push em `main` rodava `verify` e
+    # pulava este job, e staging ficou parado em e871440 (31/08) enquanto
+    # `main` seguia em frente. Um `if` que nunca e verdadeiro nao falha — ele
+    # so deixa de publicar, em silencio.
+    #
+    # O `event_name == 'push'` e deliberado: o disparo de promocao
+    # (workflow_dispatch) tambem sai de `main`, e sem essa guarda ele
+    # deployaria staging com o codigo de main e o VITE_API_URL de staging —
+    # um bundle que nunca foi validado, no environment que existe para
+    # validar. Promocao mexe SO em prod; ver deploy-prod.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: codebuild-gha-default-${{ github.run_id }}-${{ github.run_attempt }}
     concurrency:
       group: deploy-elo-staging
@@ -128,7 +138,10 @@ jobs:
         working-directory: infra
         run: echo "### $(terraform output -raw url)" >> "$GITHUB_STEP_SUMMARY"
 
-  # Prod sai de `main`; staging sai de `develop`.
+  # Prod e staging saem os dois de `main`: staging no push, prod so na
+  # promocao manual (workflow_dispatch com promote_to_prod). Disparada do
+  # HEAD de `main`, a promocao publica o mesmo commit que ja esta em staging —
+  # bundle novo, com o VITE_API_URL de prod.
   #
   # Este front NAO e build-once entre environments, e isso e divida declarada:
   # VITE_API_URL entra no BUNDLE, entao ha um build por environment. A correcao

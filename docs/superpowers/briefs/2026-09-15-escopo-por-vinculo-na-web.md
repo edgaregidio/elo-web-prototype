@@ -21,25 +21,25 @@ precisa conhecer:
 - `unitIds: []` no vínculo = **empresa inteira** (inclui unidades futuras).
   Lista de unidades = caso restrito.
 - `GET /auth/me` já devolve `memberships[]` (`{ company: {id,name}, units:
-  [{id,name}], allUnits }`) e `cities[]`. É a fonte para mostrar o escopo.
+[{id,name}], allUnits }`) e `cities[]`. É a fonte para mostrar o escopo.
 - Emissão interna (`POST /vouchers`) de voucher de **casal** carimba
   `salesUnit` a partir do vínculo de quem emite: com **uma** unidade efetiva
   ela é deduzida; com mais de uma a API responde `422 SALES_UNIT_REQUIRED` e
   exige `salesUnitId`; com vínculo em mais de uma empresa, `422
-  ISSUER_COMPANY_REQUIRED` e exige `issuerCompanyId`. **Confirmado ao vivo em
+ISSUER_COMPANY_REQUIRED` e exige `issuerCompanyId`. **Confirmado ao vivo em
   staging em 15/09** com as contas abaixo.
 - `pagana@pagana.com.br` (superadmin) continua irrestrito.
 
 ## 2. Contas de teste em staging (`elo.stg.pagana.com.br`, senha `12345678`)
 
-| login | papel | escopo |
-|---|---|---|
-| `teste.caldinho.admin@pagana.com.br` | PARTNER_ADMIN | estabelecimento RESTAURANTE CALDINHO DO NENEM (app) |
-| `teste.caldinho.operador@pagana.com.br` | PARTNER_OPERATOR | idem (app) |
-| `teste.sala.gramado.dia@pagana.com.br` | GAV_CENTRAL | PAR, só `GRAMADO - DIA` |
-| `teste.gramado@pagana.com.br` | GAV_CENTRAL | PAR, as 5 unidades de Gramado (DIA, NOITE, CASA LUGANO, HORTÊNSIAS, LUGUITO) |
-| `teste.central@pagana.com.br` | GAV_CENTRAL | vínculo nas 7 empresas, `unitIds: []` |
-| `gav.central@example.com` | GAV_CENTRAL | **sem vínculo** — serve para reproduzir o 403 |
+| login                                   | papel            | escopo                                                                       |
+| --------------------------------------- | ---------------- | ---------------------------------------------------------------------------- |
+| `teste.caldinho.admin@pagana.com.br`    | PARTNER_ADMIN    | estabelecimento RESTAURANTE CALDINHO DO NENEM (app)                          |
+| `teste.caldinho.operador@pagana.com.br` | PARTNER_OPERATOR | idem (app)                                                                   |
+| `teste.sala.gramado.dia@pagana.com.br`  | GAV_CENTRAL      | PAR, só `GRAMADO - DIA`                                                      |
+| `teste.gramado@pagana.com.br`           | GAV_CENTRAL      | PAR, as 5 unidades de Gramado (DIA, NOITE, CASA LUGANO, HORTÊNSIAS, LUGUITO) |
+| `teste.central@pagana.com.br`           | GAV_CENTRAL      | vínculo nas 7 empresas, `unitIds: []`                                        |
+| `gav.central@example.com`               | GAV_CENTRAL      | **sem vínculo** — serve para reproduzir o 403                                |
 
 Vouchers de casal já emitidos por `teste.sala.gramado.dia` (carimbados
 `salesUnit = GRAMADO - DIA`, benefício CARAUBA BEACH - LAGOA DO PARAISO):
@@ -63,6 +63,7 @@ Vouchers de casal já emitidos por `teste.sala.gramado.dia` (carimbados
 ## 4. Mudanças, em ordem de valor para os testes
 
 ### M1 — Tratar `NO_ACTIVE_MEMBERSHIP` (pequena, destrava tudo)
+
 - Em `api-client.ts`/`api-error.ts`: reconhecer `status 403` com
   `code === 'NO_ACTIVE_MEMBERSHIP'`.
 - Após o login (ou no primeiro 403 desse código), mostrar uma tela/estado
@@ -72,6 +73,7 @@ Vouchers de casal já emitidos por `teste.sala.gramado.dia` (carimbados
 - Teste: logar com `gav.central@example.com`.
 
 ### M2 — Mostrar o escopo da pessoa logada (pequena)
+
 - Ler `memberships` e `cities` de `/auth/me` (tipar em
   `src/features/auth/types/auth.types.ts`).
 - No cabeçalho/menu do usuário: "Escopo: PAR · GRAMADO - DIA" /
@@ -115,6 +117,7 @@ _Regra fechada pelo dono em 16/09 (PR #66). Substitui a versão de 15/09._
   escolhendo empresa no catálogo e depois a sala.
 
 ### M4 — Vínculos na tela de usuário (média/grande)
+
 - Em `UserCreatePage`/edição, para papel central: seção "Vínculos" —
   lista de empresas (`GET /companies`) com, por empresa, "empresa inteira"
   ou seleção de unidades (`GET /companies/{id}/units`). Salvar com
@@ -127,6 +130,7 @@ _Regra fechada pelo dono em 16/09 (PR #66). Substitui a versão de 15/09._
   `canManageCompanyMembers`, `canViewCompanyStructure`).
 
 ### M5 — Estrutura (opcional para estes testes)
+
 - Tela "Empresas e unidades" (`GET /companies`, `GET /companies/{id}/units`,
   política de sync por empresa/unidade via `PUT .../sync-policy`) e a fila
   `GET /structure/pending`. Depende do pré-requisito B2 abaixo para confirmar
@@ -136,7 +140,7 @@ _Regra fechada pelo dono em 16/09 (PR #66). Substitui a versão de 15/09._
 
 - **B1 — o recorte por unidade não recorta a lista de vouchers.**
   `vouchers.service.ts#structureWhere` faz `OR(issuerCompany ∈ companyIds,
-  salesUnit ∈ unitIds, salesUnit.company ∈ allUnitsCompanyIds)`, e
+salesUnit ∈ unitIds, salesUnit.company ∈ allUnitsCompanyIds)`, e
   `issuerCompany` é NOT NULL em todo voucher (inclusive os de casal). Como
   `companyIds` sempre inclui a empresa do vínculo, uma conta presa a
   `GRAMADO - DIA` vê **todos** os vouchers de PAR. Medido em 15/09: as três
@@ -145,7 +149,7 @@ _Regra fechada pelo dono em 16/09 (PR #66). Substitui a versão de 15/09._
   (casal → `salesUnit` nas unidades efetivas; PJ → `issuerCompany` em
   `companyIds`). Decisão do dono, aberta em 15/09.
 - **B2 — não existe rota que devolva o id de um município.** `POST
-  /units/{id}/city` exige `cityId`, `citySuggestion` vem sem id e não há
+/units/{id}/city` exige `cityId`, `citySuggestion` vem sem id e não há
   `GET /cities`. Sem isso M5 não fecha e as 46 pendências
   `UNIT_WITHOUT_CITY` de PAR ficam.
 - **B3 — `VoucherResponseDto` não expõe `salesUnit` nem `issuerCompany`.**

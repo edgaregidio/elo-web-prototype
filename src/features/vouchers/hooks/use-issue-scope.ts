@@ -4,12 +4,18 @@ import type { ComboboxOption } from '../../../components/common/Combobox'
 import { queryKeys } from '../../../lib/query/query-keys'
 import type { Membership } from '../../auth/types/auth.types'
 import type { Beneficiary } from '../../beneficiaries/types/beneficiary.types'
-import { COMPANY_UNITS_PAGE_SIZE, listCompanyUnits } from '../../companies/api/companies-api'
+import {
+  COMPANY_UNITS_PAGE_SIZE,
+  listCompanies,
+  listCompanyUnits,
+} from '../../companies/api/companies-api'
 
 export interface UseIssueScopeParams {
   beneficiary: Beneficiary | null
   memberships: Membership[] | undefined
-  /** O modal está aberto: só então vale buscar unidades. */
+  /** Só a Pagana emite voucher de CASAL pela web, e só ela pode emitir sem vínculo. */
+  isPagana: boolean
+  /** O modal está aberto: só então vale buscar empresas e unidades. */
   enabled: boolean
 }
 
@@ -19,18 +25,26 @@ export interface IssueScopePayload {
 }
 
 export interface IssueScope {
-  /** Mais de uma empresa no vínculo: o select "Empresa emissora" aparece e é obrigatório. */
+  /**
+   * De onde vêm as empresas: do vínculo (`memberships`) ou, para Pagana sem
+   * vínculo nenhum, do catálogo inteiro (`GET /companies`).
+   */
+  source: 'memberships' | 'catalog'
+  /** O select de empresa aparece e é obrigatório. */
   needsCompany: boolean
   companyOptions: ComboboxOption[]
+  isLoadingCompanies: boolean
   issuerCompanyId: string | null
   setIssuerCompanyId: (id: string | null) => void
-  /** Casal com mais de uma sala efetiva: o select "Sala de vendas" aparece e é obrigatório. */
+  /** O select "Sala de vendas" aparece e é obrigatório (só CASAL). */
   needsUnit: boolean
   unitOptions: ComboboxOption[]
   salesUnitId: string | null
   setSalesUnitId: (id: string | null) => void
   isLoadingUnits: boolean
   unitsError: boolean
+  /** Conta não-Pagana escolheu um casal: a web não emite; só a Pagana. */
+  coupleBlocked: boolean
   /** Tudo que o formulário exige foi escolhido (e nada ainda está carregando). */
   isReady: boolean
   /** Só os campos que a API precisa: nunca `salesUnitId` para PJ, nunca o que ela deduz sozinha. */
@@ -39,41 +53,70 @@ export interface IssueScope {
 }
 
 /**
- * Decide, a partir do vínculo de quem emite, o que o formulário "Novo Voucher"
- * precisa perguntar além de beneficiário e benefício:
+ * Decide, a partir de quem emite e do tipo do beneficiário, o que o formulário
+ * "Novo Voucher" precisa perguntar além de beneficiário e benefício.
  *
- * - com vínculo em mais de uma empresa, qual carimbar em `issuerCompany`;
- * - para CASAL, com mais de uma sala efetiva na empresa resolvida, qual
- *   carimbar em `salesUnit`. Unidades efetivas = as do vínculo; se o vínculo
- *   é a empresa inteira (`allUnits`), as ativas de `GET /companies/{id}/units`.
+ * Regras (decisão do dono em 16/09):
  *
- * Com uma só de cada, não pergunta nada — a API deduz. Para PJ nunca há sala
- * (informá-la é 400).
+ * - Voucher de CASAL pela web: só conta `pagana: true`. Conta central
+ *   não-Pagana só emite para PJ.
+ * - Empresa: com um vínculo, deduzida; com vários, select "Empresa emissora"
+ *   (`issuerCompanyId`); Pagana SEM vínculo, select "Empresa" com o catálogo
+ *   inteiro (`GET /companies`) e `issuerCompanyId` sempre enviado.
+ * - Sala (só CASAL): com mais de uma sala efetiva na empresa resolvida,
+ *   select "Sala de vendas" (`salesUnitId`); com exatamente uma, deduzida;
+ *   Pagana sem vínculo, select com as ativas da empresa escolhida
+ *   (`GET /companies/{id}/units?active=true`). Salas efetivas = as do
+ *   vínculo; se o vínculo é a empresa inteira (`allUnits`), as ativas.
+ * - PJ nunca leva `salesUnitId` (é 400).
  */
 export function useIssueScope({
   beneficiary,
   memberships,
+  isPagana,
   enabled,
 }: UseIssueScopeParams): IssueScope {
   const [chosenCompanyId, setChosenCompanyId] = useState<string | null>(null)
   const [salesUnitId, setSalesUnitId] = useState<string | null>(null)
 
-  const companies = useMemo(() => memberships ?? [], [memberships])
-  const needsCompany = companies.length > 1
-  const companyOptions = useMemo<ComboboxOption[]>(
-    () => companies.map((m) => ({ value: m.company.id, label: m.company.name })),
-    [companies],
-  )
-
-  const resolvedCompanyId = needsCompany ? chosenCompanyId : (companies[0]?.company.id ?? null)
-  const resolvedMembership = useMemo(
-    () => companies.find((m) => m.company.id === resolvedCompanyId) ?? null,
-    [companies, resolvedCompanyId],
-  )
-
+  const linked = useMemo(() => memberships ?? [], [memberships])
+  const source: IssueScope['source'] = isPagana && linked.length === 0 ? 'catalog' : 'memberships'
   const isCouple = beneficiary?.kind === 'COUPLE'
+  const coupleBlocked = !isPagana && isCouple
+
+  // Pagana sem vínculo: a API não tem de onde deduzir nada, então a empresa
+  // (e, para casal, a sala) vêm do catálogo inteiro e são sempre perguntadas.
+  const companiesQuery = useQuery({
+    queryKey: queryKeys.companies.list({ limit: COMPANY_UNITS_PAGE_SIZE }),
+    queryFn: () => listCompanies({ limit: COMPANY_UNITS_PAGE_SIZE }),
+    enabled: enabled && source === 'catalog' && beneficiary !== null,
+    staleTime: 5 * 60_000,
+  })
+
+  const companyOptions = useMemo<ComboboxOption[]>(() => {
+    if (source === 'catalog') {
+      return (companiesQuery.data?.items ?? []).map((c) => ({
+        value: c.id,
+        label: c.name,
+        hint: c.acronym ?? undefined,
+      }))
+    }
+    return linked.map((m) => ({ value: m.company.id, label: m.company.name }))
+  }, [source, companiesQuery.data, linked])
+
+  const needsCompany = source === 'catalog' || linked.length > 1
+  const resolvedCompanyId = needsCompany ? chosenCompanyId : (linked[0]?.company.id ?? null)
+  const resolvedMembership = useMemo(
+    () => linked.find((m) => m.company.id === resolvedCompanyId) ?? null,
+    [linked, resolvedCompanyId],
+  )
+
   const shouldFetchUnits =
-    enabled && isCouple && resolvedMembership !== null && resolvedMembership.allUnits
+    enabled &&
+    isCouple &&
+    !coupleBlocked &&
+    resolvedCompanyId !== null &&
+    (source === 'catalog' || resolvedMembership?.allUnits === true)
 
   const unitsQuery = useQuery({
     queryKey: queryKeys.companies.units(resolvedCompanyId ?? '', {
@@ -90,8 +133,8 @@ export function useIssueScope({
   })
 
   const unitOptions = useMemo<ComboboxOption[]>(() => {
-    if (!isCouple || !resolvedMembership) return []
-    if (!resolvedMembership.allUnits) {
+    if (!isCouple || coupleBlocked || resolvedCompanyId === null) return []
+    if (source === 'memberships' && resolvedMembership && !resolvedMembership.allUnits) {
       return resolvedMembership.units.map((u) => ({ value: u.id, label: u.name }))
     }
     return (unitsQuery.data?.items ?? []).map((u) => ({
@@ -99,10 +142,17 @@ export function useIssueScope({
       label: u.name,
       hint: u.city?.name ?? u.cityText ?? undefined,
     }))
-  }, [isCouple, resolvedMembership, unitsQuery.data])
+  }, [isCouple, coupleBlocked, resolvedCompanyId, source, resolvedMembership, unitsQuery.data])
 
+  const isLoadingCompanies =
+    source === 'catalog' && beneficiary !== null && companiesQuery.isPending
   const isLoadingUnits = shouldFetchUnits && unitsQuery.isPending
-  const needsUnit = isCouple && unitOptions.length > 1
+  // Do vínculo, uma sala só é deduzida pela API; do catálogo não há dedução,
+  // então qualquer quantidade acima de zero é pergunta.
+  const needsUnit =
+    isCouple &&
+    !coupleBlocked &&
+    (source === 'catalog' ? unitOptions.length > 0 : unitOptions.length > 1)
 
   const setIssuerCompanyId = useCallback((id: string | null) => {
     setChosenCompanyId(id)
@@ -123,13 +173,17 @@ export function useIssueScope({
   }, [needsCompany, chosenCompanyId, needsUnit, salesUnitId])
 
   const isReady =
+    !coupleBlocked &&
+    !isLoadingCompanies &&
     !isLoadingUnits &&
     (!needsCompany || chosenCompanyId !== null) &&
     (!needsUnit || salesUnitId !== null)
 
   return {
+    source,
     needsCompany,
     companyOptions,
+    isLoadingCompanies,
     issuerCompanyId: chosenCompanyId,
     setIssuerCompanyId,
     needsUnit,
@@ -138,6 +192,7 @@ export function useIssueScope({
     setSalesUnitId,
     isLoadingUnits,
     unitsError: shouldFetchUnits && unitsQuery.isError,
+    coupleBlocked,
     isReady,
     payload,
     reset,

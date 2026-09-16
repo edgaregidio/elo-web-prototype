@@ -81,17 +81,38 @@ Vouchers de casal já emitidos por `teste.sala.gramado.dia` (carimbados
 - Teste: as três contas centrais mostram três escopos diferentes.
 
 ### M3 — Emissão de voucher com sala/empresa (média)
-- No formulário de emissão, quando o beneficiário é **casal**:
-  - se `memberships` tem mais de uma empresa → select "Empresa emissora"
-    (`issuerCompanyId`);
-  - se a empresa escolhida (ou única) tem mais de uma unidade efetiva
-    (`allUnits` → `GET /companies/{id}/units?active=true`; senão `units`
-    do vínculo) → select "Sala de vendas" (`salesUnitId`).
-  - com uma só, não mostrar nada (a API deduz).
+
+_Regra fechada pelo dono em 16/09 (PR #66). Substitui a versão de 15/09._
+
+- **Quem vê o botão "Novo Voucher"**: `pagana: true`, ou conta central
+  (sem estabelecimento) com `canIssueVouchers`. Antes era só Pagana; as
+  contas de teste de staging são `pagana: false`.
+- **Voucher de CASAL pela web: só conta `pagana: true`.** Conta central
+  não-Pagana só emite para **PJ**: a busca de beneficiário do modal passa
+  `kind=COMPANY` e, se por algum caminho um casal for escolhido, o modal
+  avisa "Só a Pagana emite voucher de casal pela web" e não envia.
+- **Empresa** (`issuerCompanyId`), casal ou PJ:
+  - um vínculo → deduzida pela API, nada aparece;
+  - vários vínculos → select "Empresa emissora", obrigatório;
+  - Pagana **sem vínculo nenhum** (`memberships: []`, caso real de
+    `pagana@pagana.com.br` em staging) → select "Empresa" com o catálogo
+    inteiro (`GET /companies`), obrigatório, `issuerCompanyId` sempre
+    enviado.
+- **Sala de vendas** (`salesUnitId`), só CASAL, portanto só Pagana:
+  - vínculo com exatamente uma sala efetiva → deduzida pela API;
+  - mais de uma → select "Sala de vendas", obrigatório. Salas efetivas =
+    `units` do vínculo; se `allUnits`, as ativas de
+    `GET /companies/{id}/units?active=true&limit=200`;
+  - Pagana sem vínculo → depois de escolher a empresa, select "Sala de
+    vendas" com as ativas dela, obrigatório. A API deriva `issuerCompany`
+    da unidade (`resolveStructure` faz `issuerCompany = salesUnit.company`);
+    mandar `issuerCompanyId` junto é coerente.
 - Para PJ: nunca mandar `salesUnitId` (é 400).
 - Traduzir `SALES_UNIT_REQUIRED` / `ISSUER_COMPANY_REQUIRED` caso apareçam.
-- Teste: `teste.gramado` emite escolhendo a sala; `teste.central` escolhe
-  empresa e sala; `teste.sala.gramado.dia` emite sem escolher nada.
+- Teste: `teste.gramado` e `teste.central` emitem só para PJ (a empresa
+  do vínculo é deduzida; `teste.central` escolhe entre as 7);
+  `teste.sala.gramado.dia` emite PJ sem escolher nada; `pagana` emite casal
+  escolhendo empresa no catálogo e depois a sala.
 
 ### M4 — Vínculos na tela de usuário (média/grande)
 - Em `UserCreatePage`/edição, para papel central: seção "Vínculos" —

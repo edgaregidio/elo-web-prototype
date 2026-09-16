@@ -144,6 +144,7 @@ export function Vouchers() {
   const issueScope = useIssueScope({
     beneficiary: issueBeneficiary,
     memberships: user?.memberships,
+    isPagana,
     enabled: showIssueModal,
   })
 
@@ -621,7 +622,13 @@ export function Vouchers() {
                   }}
                   onSelectItem={setIssueBeneficiary}
                   fetchOptions={(search) =>
-                    listBeneficiaries({ search: search || undefined, limit: PICKER_PAGE_SIZE })
+                    listBeneficiaries({
+                      search: search || undefined,
+                      // Só a Pagana emite voucher de casal pela web: conta
+                      // central não-Pagana nem vê casais na busca.
+                      kind: isPagana ? undefined : 'COMPANY',
+                      limit: PICKER_PAGE_SIZE,
+                    })
                   }
                   fetchById={getBeneficiary}
                   getId={(b) => b.id}
@@ -632,13 +639,26 @@ export function Vouchers() {
                 />
               </div>
 
-              {issueBeneficiary && issueScope.needsCompany && (
+              {issueScope.coupleBlocked && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-amber-200 bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-700"
+                >
+                  Só a Pagana emite voucher de casal pela web. Escolha um beneficiário PJ.
+                </p>
+              )}
+
+              {issueBeneficiary && !issueScope.coupleBlocked && issueScope.isLoadingCompanies && (
+                <p className="text-xs font-semibold text-text-muted">Carregando empresas...</p>
+              )}
+
+              {issueBeneficiary && !issueScope.coupleBlocked && issueScope.needsCompany && (
                 <div>
                   <label
                     htmlFor="issue-company"
                     className="mb-2 block text-sm font-bold text-text-base"
                   >
-                    Empresa emissora
+                    {issueScope.source === 'catalog' ? 'Empresa' : 'Empresa emissora'}
                   </label>
                   <Combobox
                     id="issue-company"
@@ -649,7 +669,9 @@ export function Vouchers() {
                     placeholder="Escolha a empresa que emite este voucher..."
                   />
                   <p className="mt-1 text-[11px] text-text-muted">
-                    Seu vínculo cobre mais de uma empresa; a escolhida fica carimbada no voucher.
+                    {issueScope.source === 'catalog'
+                      ? 'Sua conta não tem vínculo; escolha no catálogo a empresa a carimbar no voucher.'
+                      : 'Seu vínculo cobre mais de uma empresa; a escolhida fica carimbada no voucher.'}
                   </p>
                 </div>
               )}
@@ -684,7 +706,9 @@ export function Vouchers() {
                     placeholder="Escolha a sala que emite este voucher de casal..."
                   />
                   <p className="mt-1 text-[11px] text-text-muted">
-                    Voucher de casal leva a sala de vendas; seu vínculo cobre mais de uma.
+                    {issueScope.source === 'catalog'
+                      ? 'Voucher de casal leva a sala de vendas da empresa escolhida.'
+                      : 'Voucher de casal leva a sala de vendas; seu vínculo cobre mais de uma.'}
                   </p>
                 </div>
               )}

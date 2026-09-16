@@ -697,6 +697,12 @@ export function Vouchers() {
                 </p>
               )}
 
+              {issueBeneficiary?.kind === 'COUPLE' && issueScope.noActiveUnits && (
+                <p role="alert" className="text-xs font-semibold text-red-600">
+                  Esta empresa não tem sala de vendas ativa; escolha outra empresa.
+                </p>
+              )}
+
               {issueBeneficiary?.kind === 'COUPLE' && issueScope.needsUnit && (
                 <div>
                   <label

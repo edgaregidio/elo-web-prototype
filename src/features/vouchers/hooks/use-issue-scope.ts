@@ -49,6 +49,8 @@ export interface IssueScope {
   setSalesUnitId: (id: string | null) => void
   isLoadingUnits: boolean
   unitsError: boolean
+  /** Casal com empresa resolvida, consulta OK e ZERO salas ativas: não há como emitir por ela. */
+  noActiveUnits: boolean
   /** Conta não-Pagana escolheu um casal: a web não emite; só a Pagana. */
   coupleBlocked: boolean
   /** Tudo que o formulário exige foi escolhido (e nada ainda está carregando). */
@@ -158,6 +160,7 @@ export function useIssueScope({
     source === 'catalog' && beneficiary !== null && companiesQuery.isPending
   const isLoadingUnits = shouldFetchUnits && unitsQuery.isPending
   const wantsUnit = isCouple && !coupleBlocked
+  const noActiveUnits = shouldFetchUnits && unitsQuery.isSuccess && unitOptions.length === 0
   // Uma sala só: escolhida em silêncio. Mais de uma: pergunta.
   const needsUnit = wantsUnit && unitOptions.length > 1
   const effectiveSalesUnitId = !wantsUnit
@@ -205,6 +208,7 @@ export function useIssueScope({
     setSalesUnitId,
     isLoadingUnits,
     unitsError: shouldFetchUnits && unitsQuery.isError,
+    noActiveUnits,
     coupleBlocked,
     isReady,
     payload,

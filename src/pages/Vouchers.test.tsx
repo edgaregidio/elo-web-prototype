@@ -359,6 +359,27 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       })
     })
 
+    it('empresa sem sala ativa para casal: avisa e não deixa emitir', async () => {
+      const user = userEvent.setup()
+      mockCatalogoDeEmpresas()
+      vi.mocked(listCompanyUnits).mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+      renderWithProviders(<Vouchers />, { user: pagana([]) })
+
+      await abrirNovoVoucher(user)
+      await escolherBeneficiarioEBeneficio(user, /Maria e João/)
+      await escolherOpcao(user, 'Empresa', /GAV TIMESHARE/)
+
+      await waitFor(() =>
+        expect(listCompanyUnits).toHaveBeenCalledWith('c-gts', { active: true, limit: 200 }),
+      )
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Esta empresa não tem sala de vendas ativa; escolha outra empresa.',
+      )
+      expect(screen.queryByLabelText('Sala de vendas')).not.toBeInTheDocument()
+      expect(botaoEmitir()).toBeDisabled()
+      expect(issueVoucher).not.toHaveBeenCalled()
+    })
+
     it('sem vínculo, GET /companies falha: avisa e não deixa emitir', async () => {
       const user = userEvent.setup()
       vi.mocked(listCompanies).mockRejectedValue(

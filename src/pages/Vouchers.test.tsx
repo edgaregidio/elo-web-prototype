@@ -359,6 +359,61 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       })
     })
 
+    // `allUnits: false` com `units: []` = todas as salas nomeadas no vínculo
+    // foram desativadas. Para Pagana a API aceita qualquer unidade da
+    // empresa, então a web busca as ativas em vez de travar sem aviso.
+    it('vínculo com salas nomeadas todas desativadas: busca as ativas da empresa', async () => {
+      const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
+      mockUnidadesDePar()
+      renderWithProviders(<Vouchers />, {
+        user: pagana([{ company: PAR, allUnits: false, units: [] }]),
+      })
+
+      await abrirNovoVoucher(user)
+      await escolherBeneficiarioEBeneficio(user, /Maria e João/)
+
+      await waitFor(() =>
+        expect(listCompanyUnits).toHaveBeenCalledWith(PAR.id, { active: true, limit: 200 }),
+      )
+      expect(await screen.findByLabelText('Sala de vendas')).toBeInTheDocument()
+      expect(botaoEmitir()).toBeDisabled()
+
+      await escolherOpcao(user, 'Sala de vendas', /GRAMADO - LUGUITO/)
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(chamadaDeEmissao()).toEqual({
+        beneficiaryId: CASAL.id,
+        benefitId: BENEFICIO.id,
+        origin: 'MANUAL_EXCEPTION',
+        salesUnitId: 'u-luguito',
+      })
+    })
+
+    it('multi-empresa, escolhida tem vínculo sem sala ativa listada: busca e avisa se não há', async () => {
+      const user = userEvent.setup()
+      vi.mocked(listCompanyUnits).mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+      renderWithProviders(<Vouchers />, {
+        user: pagana([
+          { company: PAR, allUnits: false, units: [] },
+          { company: { id: 'c-gts', name: 'GAV TIMESHARE' }, allUnits: true, units: [] },
+        ]),
+      })
+
+      await abrirNovoVoucher(user)
+      await escolherBeneficiarioEBeneficio(user, /Maria e João/)
+      await escolherOpcao(user, 'Empresa emissora', /^PORTO ALTO RESORT$/)
+
+      await waitFor(() =>
+        expect(listCompanyUnits).toHaveBeenCalledWith(PAR.id, { active: true, limit: 200 }),
+      )
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Esta empresa não tem sala de vendas ativa; escolha outra empresa.',
+      )
+      expect(botaoEmitir()).toBeDisabled()
+    })
+
     it('empresa sem sala ativa para casal: avisa e não deixa emitir', async () => {
       const user = userEvent.setup()
       mockCatalogoDeEmpresas()

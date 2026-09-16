@@ -123,12 +123,17 @@ export function useIssueScope({
     [linked, resolvedCompanyId],
   )
 
+  // As salas vêm da API (e não do vínculo) quando não há vínculo (catálogo),
+  // quando ele é a empresa inteira (`allUnits`) ou quando ele nomeia salas
+  // mas `units` chega vazio — todas foram desativadas. Neste último caso a
+  // API ainda deixa a Pagana carimbar qualquer unidade da empresa, então
+  // buscar as ativas é o que evita um beco sem select e sem aviso.
+  const unitsFromApi =
+    source === 'catalog' ||
+    resolvedMembership?.allUnits === true ||
+    (resolvedMembership !== null && resolvedMembership.units.length === 0)
   const shouldFetchUnits =
-    enabled &&
-    isCouple &&
-    !coupleBlocked &&
-    resolvedCompanyId !== null &&
-    (source === 'catalog' || resolvedMembership?.allUnits === true)
+    enabled && isCouple && !coupleBlocked && resolvedCompanyId !== null && unitsFromApi
 
   const unitsQuery = useQuery({
     queryKey: queryKeys.companies.units(resolvedCompanyId ?? '', {
@@ -146,7 +151,7 @@ export function useIssueScope({
 
   const unitOptions = useMemo<ComboboxOption[]>(() => {
     if (!isCouple || coupleBlocked || resolvedCompanyId === null) return []
-    if (source === 'memberships' && resolvedMembership && !resolvedMembership.allUnits) {
+    if (!unitsFromApi && resolvedMembership) {
       return resolvedMembership.units.map((u) => ({ value: u.id, label: u.name }))
     }
     return (unitsQuery.data?.items ?? []).map((u) => ({
@@ -154,7 +159,14 @@ export function useIssueScope({
       label: u.name,
       hint: u.city?.name ?? u.cityText ?? undefined,
     }))
-  }, [isCouple, coupleBlocked, resolvedCompanyId, source, resolvedMembership, unitsQuery.data])
+  }, [
+    isCouple,
+    coupleBlocked,
+    resolvedCompanyId,
+    unitsFromApi,
+    resolvedMembership,
+    unitsQuery.data,
+  ])
 
   const isLoadingCompanies =
     source === 'catalog' && beneficiary !== null && companiesQuery.isPending

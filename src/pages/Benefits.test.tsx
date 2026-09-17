@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
 import { Benefits } from './Benefits'
 import type { Benefit } from '../features/benefits/types/benefit.types'
-import { removeBenefit, updateBenefit } from '../features/benefits/api/benefits-api'
+import { updateBenefit } from '../features/benefits/api/benefits-api'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
 
@@ -23,7 +23,6 @@ vi.mock('../features/benefits/api/benefits-api', () => ({
   listBenefits: vi.fn(() => Promise.resolve({ items: [benefit], total: 1, limit: 10, offset: 0 })),
   createBenefit: vi.fn(),
   updateBenefit: vi.fn(),
-  removeBenefit: vi.fn(),
   getBenefit: vi.fn(),
 }))
 
@@ -41,7 +40,7 @@ function apiError(status: number, code?: string) {
 }
 
 describe('Benefits', () => {
-  it('hides create, edit and delete when the capability is off', async () => {
+  it('hides create and edit when the capability is off', async () => {
     renderWithProviders(<Benefits />, {
       user: paganaUser({ capabilities: withCapabilities() }),
     })
@@ -49,17 +48,28 @@ describe('Benefits', () => {
     expect(await screen.findByText(benefit.name)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /novo benefício/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /editar benefício/i })).toBeNull()
-    expect(screen.queryByRole('button', { name: /excluir benefício/i })).toBeNull()
   })
 
-  it('shows create, edit and delete when the capability is on', async () => {
+  it('shows create and edit when the capability is on', async () => {
     renderWithProviders(<Benefits />, {
       user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
     })
 
     expect(screen.getByRole('button', { name: /novo benefício/i })).toBeVisible()
     expect(await screen.findByRole('button', { name: /editar benefício/i })).toBeVisible()
-    expect(screen.getByRole('button', { name: /excluir benefício/i })).toBeVisible()
+  })
+
+  // Benefício NÃO se exclui: o TSE é a fonte de verdade do catálogo e a API
+  // não tem essa operação por design (`DELETE /benefits/:id` é 405 sempre).
+  // O botão existia e só produzia recusa — nem com a capability ele volta.
+  it.each([
+    ['sem capability', withCapabilities()],
+    ['com benefitWrites', withCapabilities('benefitWrites')],
+  ])('nunca oferece "Excluir Benefício" (%s)', async (_rotulo, capabilities) => {
+    renderWithProviders(<Benefits />, { user: paganaUser({ capabilities }) })
+
+    expect(await screen.findByText(benefit.name)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /excluir benefício/i })).toBeNull()
   })
 
   it('renders the "Sincronizado do TSE" badge when the capability is off', async () => {
@@ -80,29 +90,6 @@ describe('Benefits', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
-  })
-
-  // `DELETE /benefits/:id` responde 405 SEMPRE (benefits.controller: "benefits
-  // are never deleted"). O front tratava 409 — que nunca chega — e caía num
-  // "Não foi possível excluir" que soa como falha transitória.
-  it('excluir: 405 diz que benefício não pode ser excluído, e não "tente de novo"', async () => {
-    vi.mocked(removeBenefit).mockRejectedValueOnce(apiError(405))
-
-    renderWithProviders(<Benefits />, {
-      user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
-    })
-
-    fireEvent.click(await screen.findByRole('button', { name: /excluir benefício/i }))
-    await screen.findByText('Remover Benefício?')
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
-
-    await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith(
-        'Benefício não pode ser excluído',
-        expect.stringMatching(/vouchers/i),
-      ),
-    )
-    expect(notify.success).not.toHaveBeenCalled()
   })
 
   it('editar: 409 TSE_OWNED_RESOURCE_READ_ONLY explica que a edição local está desligada', async () => {

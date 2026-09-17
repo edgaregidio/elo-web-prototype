@@ -33,6 +33,8 @@ import type { UpdateEstablishmentInput } from '../features/establishments/types/
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
+import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
+import { describeStatementTransitionError } from '../features/statements/transition-statement-error'
 import { PaginationControl } from '../components/common/PaginationControl'
 import { StatusBadge } from '../components/list/StatusBadge'
 import { useEscapeKey } from '../hooks/use-escape-key'
@@ -113,7 +115,19 @@ export function PartnerDetails() {
       setIsEditing(false)
       notify.success('Parceiro atualizado')
     },
-    onError: () => notify.error('Falha ao atualizar parceiro'),
+    onError: (err) =>
+      notify.error(
+        'Falha ao atualizar parceiro',
+        describeApiError(err, {
+          byCode: COMMON_API_ERROR_MESSAGES,
+          byStatus: {
+            400: 'Revise os dados: o servidor recusou o corpo da alteração.',
+            403: 'Seu usuário não tem permissão para editar parceiros.',
+            404: 'Este parceiro não existe mais.',
+          },
+          fallback: 'Não foi possível atualizar o parceiro. Tente novamente em instantes.',
+        }),
+      ),
   })
 
   const statusMutation = useMutation({
@@ -126,7 +140,22 @@ export function PartnerDetails() {
       notify.success(updated.active ? 'Parceiro ativado' : 'Parceiro desativado')
       navigate('/partners', { replace: true })
     },
-    onError: () => notify.error('Falha ao alterar status do parceiro'),
+    onError: (err) =>
+      notify.error(
+        'Falha ao alterar status do parceiro',
+        describeApiError(err, {
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            TSE_OWNED_RESOURCE_READ_ONLY:
+              'Este parceiro é espelhado do TSE: ative ou desative o cadastro no TSE.',
+          },
+          byStatus: {
+            403: 'Seu usuário não tem permissão para alterar o status de parceiros.',
+            404: 'Este parceiro não existe mais.',
+          },
+          fallback: 'Não foi possível alterar o status do parceiro.',
+        }),
+      ),
   })
 
   // Pagina de verdade em vez de aceitar os 50 do padrao do servidor e
@@ -200,11 +229,11 @@ export function PartnerDetails() {
       notify.success(labels[variables.action] ?? 'Status da fatura atualizado')
     },
     onError: (err) => {
-      if (err instanceof ApiError) {
-        notify.error('Erro na transição', err.message)
-      } else {
-        notify.error('Erro ao atualizar status da fatura')
-      }
+      // `err.message` aqui era a frase interna do client ("A API respondeu
+      // com status 409"); os códigos desta rota dizem qual movimento foi
+      // recusado e por quê — ver `describeStatementTransitionError`.
+      const { title, description } = describeStatementTransitionError(err)
+      notify.error(title, description)
     },
   })
 

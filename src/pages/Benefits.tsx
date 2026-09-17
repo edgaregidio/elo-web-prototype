@@ -22,6 +22,7 @@ import {
 } from '../features/establishments/api/establishments-api'
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
+import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { formatCentsBRL } from '../lib/format'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
@@ -48,6 +49,36 @@ const emptyForm: BenefitFormData = {
   // Permissivo por padrão, como o backend: um benefício novo serve aos dois
   // tipos até alguém decidir o contrário.
   eligibleKinds: [...BENEFICIARY_KINDS],
+}
+
+/**
+ * POST e PATCH de benefício recusam pelos MESMOS motivos (benefits.controller):
+ * 422 `VALUE_TIER_NOT_POSITIVE`, 409 `TSE_OWNED_RESOURCE_READ_ONLY`, 400 por
+ * corpo/establishmentId desconhecido. Uma tradução para os dois — e por
+ * código, não "qualquer 422 é valor inválido".
+ */
+function describeBenefitWriteError(
+  err: unknown,
+  op: { titulo: string; fallback: string },
+): { title: string; description: string } {
+  if (err instanceof ApiError && err.code === 'VALUE_TIER_NOT_POSITIVE') {
+    return {
+      title: 'Valor inválido',
+      description: 'O valor do benefício deve ser maior que R$ 0,00.',
+    }
+  }
+  return {
+    title: op.titulo,
+    description: describeApiError(err, {
+      byCode: COMMON_API_ERROR_MESSAGES,
+      byStatus: {
+        400: 'Revise os campos: o servidor recusou o corpo do benefício (estabelecimento desconhecido?).',
+        403: 'Seu usuário não tem permissão para salvar benefícios.',
+        404: 'Este benefício não existe mais. Atualize a lista.',
+      },
+      fallback: op.fallback,
+    }),
+  }
 }
 
 export function Benefits() {
@@ -90,14 +121,11 @@ export function Benefits() {
       setForm(emptyForm)
     },
     onError: (err) => {
-      if (err instanceof ApiError && err.status === 422) {
-        notify.error(
-          'Valor inválido',
-          'O valor do benefício em centavos deve ser estritamente positivo.',
-        )
-      } else {
-        notify.error('Erro ao cadastrar', 'Não foi possível cadastrar o benefício.')
-      }
+      const { title, description } = describeBenefitWriteError(err, {
+        titulo: 'Erro ao cadastrar',
+        fallback: 'Não foi possível cadastrar o benefício.',
+      })
+      notify.error(title, description)
     },
   })
 
@@ -124,8 +152,12 @@ export function Benefits() {
       setEditingBenefit(null)
       setForm(emptyForm)
     },
-    onError: () => {
-      notify.error('Erro ao atualizar', 'Não foi possível atualizar o benefício.')
+    onError: (err) => {
+      const { title, description } = describeBenefitWriteError(err, {
+        titulo: 'Erro ao atualizar',
+        fallback: 'Não foi possível atualizar o benefício.',
+      })
+      notify.error(title, description)
     },
   })
 
@@ -137,13 +169,27 @@ export function Benefits() {
       setDeletingBenefit(null)
     },
     onError: (err) => {
-      if (err instanceof ApiError && err.status === 409) {
+      // `DELETE /benefits/:id` responde 405 SEMPRE — o voucher-api não exclui
+      // benefício nenhum (vouchers emitidos referenciam a linha por FK
+      // restrict). Não há 409 nesta rota; o que existe é uma recusa por
+      // regra, e a mensagem tem que dizer isso em vez de sugerir tentar de novo.
+      if (err instanceof ApiError && err.status === 405) {
         notify.error(
-          'Benefício em uso',
-          'Não é possível remover um benefício que já possui vouchers vinculados.',
+          'Benefício não pode ser excluído',
+          'Benefícios nunca são excluídos: vouchers emitidos referenciam o registro.',
         )
       } else {
-        notify.error('Erro ao remover', 'Não foi possível excluir o benefício.')
+        notify.error(
+          'Erro ao remover',
+          describeApiError(err, {
+            byCode: COMMON_API_ERROR_MESSAGES,
+            byStatus: {
+              403: 'Seu usuário não tem permissão para remover benefícios.',
+              404: 'Este benefício não existe mais. Atualize a lista.',
+            },
+            fallback: 'Não foi possível excluir o benefício.',
+          }),
+        )
       }
       setDeletingBenefit(null)
     },
@@ -595,8 +641,8 @@ export function Benefits() {
                   Deseja solicitar a remoção do benefício <strong>{deletingBenefit.name}</strong>?
                 </p>
                 <p className="text-xs text-text-muted/80 mt-1 italic">
-                  Nota: Caso o benefício já possua vouchers emitidos vinculados, o backend
-                  responderá 405 (não permitido).
+                  Nota: a API não exclui benefícios (responde 405) porque vouchers emitidos
+                  referenciam o registro — a solicitação será recusada.
                 </p>
               </div>
 

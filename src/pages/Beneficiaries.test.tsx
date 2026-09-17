@@ -1,9 +1,15 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
 import { Beneficiaries } from './Beneficiaries'
 import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.types'
+import type { Benefit } from '../features/benefits/types/benefit.types'
+import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { updateBeneficiary } from '../features/beneficiaries/api/beneficiaries-api'
+import { listBenefits } from '../features/benefits/api/benefits-api'
+import { issueVoucher, sendVoucherEmail } from '../features/vouchers/api/vouchers-api'
+import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
 
 function beneficiary(overrides: Partial<Beneficiary>): Beneficiary {
@@ -69,6 +75,37 @@ const internalCoupleBeneficiary = beneficiary({
   sync: { status: null, requestedAt: null, error: null },
 })
 
+// PJ sem e-mail: o caso do bug em que a emissão dava certo e a tela
+// mostrava "E-mail não enviado" por cima do sucesso.
+const companyNoEmailBeneficiary = beneficiary({
+  id: 'ben-company-no-email',
+  kind: 'COMPANY',
+  name: 'Mercearia do Zé',
+  email: null,
+  profile: { classification: 'PARTNER', document: null, legalName: null },
+})
+
+const issuableBenefit: Benefit = {
+  id: 'benefit-1',
+  name: 'Jantar Executivo',
+  valueTierCents: 5000,
+  establishment: { id: 'est-1', name: 'Restaurante Central' },
+  establishmentId: 'est-1',
+  defaultValidityDays: 30,
+  eligibleKinds: ['COUPLE', 'COMPANY'],
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+}
+
+const issuedVoucher: Voucher = {
+  id: 'voucher-1',
+  code: 'K7M2QX',
+  status: 'ISSUED',
+  valueSnapshotCents: 5000,
+  issuedAt: '2026-01-01T00:00:00.000Z',
+  expiresAt: '2026-02-01T00:00:00.000Z',
+}
+
 vi.mock('../features/beneficiaries/api/beneficiaries-api', () => ({
   listBeneficiaries: vi.fn(() =>
     Promise.resolve({
@@ -78,8 +115,9 @@ vi.mock('../features/beneficiaries/api/beneficiaries-api', () => ({
         coupleConflictBeneficiary,
         syncedBeneficiary,
         internalCoupleBeneficiary,
+        companyNoEmailBeneficiary,
       ],
-      total: 5,
+      total: 6,
       limit: 10,
       offset: 0,
     }),
@@ -116,9 +154,147 @@ async function abrirEditor(nome: string) {
   await screen.findByText('Editar Beneficiário')
 }
 
+// Abre o modal de emissão da linha `nome`, escolhe o único benefício que o
+// picker devolve e clica em "Emitir Voucher".
+async function emitirVoucher(nome: string) {
+  const user = userEvent.setup()
+  vi.mocked(listBenefits).mockResolvedValue({
+    items: [issuableBenefit],
+    total: 1,
+    limit: 10,
+    offset: 0,
+  })
+
+  const nomeCell = await screen.findByText(nome)
+  const linha = nomeCell.closest('tr')
+  if (!linha) throw new Error('linha da tabela não encontrada')
+  fireEvent.click(within(linha).getByLabelText('Emitir Voucher (QR Code)'))
+  await screen.findByRole('heading', { name: 'Emitir Voucher' })
+
+  // A toolbar da lista também tem comboboxes; o do modal é o de benefício.
+  await user.click(screen.getByPlaceholderText('Buscar benefício...'))
+  await user.click(await screen.findByRole('option', { name: /Jantar Executivo/ }))
+  await user.click(screen.getByRole('button', { name: 'Emitir Voucher' }))
+}
+
 describe('Beneficiaries', () => {
   afterEach(() => {
     vi.clearAllMocks()
+  })
+
+  describe('emissão de voucher', () => {
+    it('beneficiário SEM e-mail: um único toast de sucesso, que já diz que o e-mail não foi enviado', async () => {
+      vi.mocked(issueVoucher).mockResolvedValueOnce(issuedVoucher)
+
+      renderWithProviders(<Beneficiaries />, {
+        user: paganaUser({ capabilities: withCapabilities() }),
+      })
+
+      await emitirVoucher(companyNoEmailBeneficiary.name)
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      await waitFor(() =>
+        expect(notify.success).toHaveBeenCalledWith(
+          'Voucher emitido com sucesso!',
+          expect.stringMatching(/K7M2QX.*sem e-mail cadastrado/i),
+        ),
+      )
+      // A tese do bug: a operação deu certo, então NENHUM toast negativo pode
+      // ficar por cima do sucesso — o `<Toaster expand={false}>` só deixa o
+      // mais recente legível, e um warning aqui lia como falha.
+      expect(notify.warning).not.toHaveBeenCalled()
+      expect(notify.error).not.toHaveBeenCalled()
+      expect(sendVoucherEmail).not.toHaveBeenCalled()
+      await waitFor(() =>
+        expect(screen.queryByRole('heading', { name: 'Emitir Voucher' })).not.toBeInTheDocument(),
+      )
+    })
+
+    it('beneficiário COM e-mail: emite, enfileira o e-mail e os dois toasts são de sucesso', async () => {
+      vi.mocked(issueVoucher).mockResolvedValueOnce(issuedVoucher)
+      vi.mocked(sendVoucherEmail).mockResolvedValueOnce({ notificationId: 'n-1' })
+
+      renderWithProviders(<Beneficiaries />, {
+        user: paganaUser({ capabilities: withCapabilities() }),
+      })
+
+      await emitirVoucher(syncedBeneficiary.name)
+
+      await waitFor(() =>
+        expect(sendVoucherEmail).toHaveBeenCalledWith({
+          voucherId: 'voucher-1',
+          email: 'maria@example.com',
+        }),
+      )
+      await waitFor(() =>
+        expect(notify.success).toHaveBeenCalledWith('E-mail enfileirado!', expect.any(String)),
+      )
+      expect(notify.warning).not.toHaveBeenCalled()
+      expect(notify.error).not.toHaveBeenCalled()
+    })
+
+    it('falha SÓ no e-mail: o toast diz que o voucher foi emitido e é um aviso, não um erro', async () => {
+      vi.mocked(issueVoucher).mockResolvedValueOnce(issuedVoucher)
+      vi.mocked(sendVoucherEmail).mockRejectedValueOnce(
+        new ApiError({ message: 'A API respondeu com status 422', status: 422 }),
+      )
+
+      renderWithProviders(<Beneficiaries />, {
+        user: paganaUser({ capabilities: withCapabilities() }),
+      })
+
+      await emitirVoucher(syncedBeneficiary.name)
+
+      await waitFor(() =>
+        expect(notify.warning).toHaveBeenCalledWith(
+          'Voucher emitido, e-mail não enviado',
+          expect.stringMatching(/voucher foi emitido/i),
+        ),
+      )
+      expect(notify.error).not.toHaveBeenCalled()
+    })
+
+    it('422 BENEFIT_NOT_ELIGIBLE_FOR_KIND vira "Benefício não elegível" nomeando o tipo', async () => {
+      vi.mocked(issueVoucher).mockRejectedValueOnce(
+        new ApiError({
+          message: 'A API respondeu com status 422',
+          status: 422,
+          code: 'BENEFIT_NOT_ELIGIBLE_FOR_KIND',
+        }),
+      )
+
+      renderWithProviders(<Beneficiaries />, {
+        user: paganaUser({ capabilities: withCapabilities() }),
+      })
+
+      await emitirVoucher(companyNoEmailBeneficiary.name)
+
+      await waitFor(() =>
+        expect(notify.error).toHaveBeenCalledWith(
+          'Benefício não elegível',
+          expect.stringContaining('PJ'),
+        ),
+      )
+      expect(notify.success).not.toHaveBeenCalled()
+      // O modal fica aberto para o operador trocar o benefício.
+      expect(screen.getByRole('heading', { name: 'Emitir Voucher' })).toBeInTheDocument()
+    })
+
+    it('erro sem código nunca mostra "A API respondeu com status N" ao operador', async () => {
+      vi.mocked(issueVoucher).mockRejectedValueOnce(
+        new ApiError({ message: 'A API respondeu com status 500', status: 500 }),
+      )
+
+      renderWithProviders(<Beneficiaries />, {
+        user: paganaUser({ capabilities: withCapabilities() }),
+      })
+
+      await emitirVoucher(companyNoEmailBeneficiary.name)
+
+      await waitFor(() => expect(notify.error).toHaveBeenCalledTimes(1))
+      const [, description] = vi.mocked(notify.error).mock.calls[0]
+      expect(description).not.toMatch(/A API respondeu/)
+    })
   })
 
   it('mostra "Sincronizando com o TSE" para uma linha PENDING', async () => {
@@ -297,6 +473,80 @@ describe('Beneficiaries', () => {
     )
     expect(updateBeneficiary).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByText('Editar Beneficiário')).not.toBeInTheDocument())
+  })
+
+  // As recusas do write-through de casal têm código e ação corretiva
+  // própria (`couple-write-through.service.ts`); antes todas viravam o mesmo
+  // "Não foi possível atualizar o beneficiário".
+  describe('editor de casal — recusas do TSE', () => {
+    async function salvarComErro(err: ApiError) {
+      vi.mocked(updateBeneficiary).mockRejectedValueOnce(err)
+
+      renderWithProviders(<Beneficiaries />, {
+        user: paganaUser({ capabilities: withCapabilities('coupleWriteThrough') }),
+      })
+
+      await abrirEditor(syncedBeneficiary.name)
+      fireEvent.change(screen.getByPlaceholderText('(62) 99999-0000'), {
+        target: { value: '(62) 99999-0000' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+      await waitFor(() => expect(notify.error).toHaveBeenCalledTimes(1))
+      return vi.mocked(notify.error).mock.calls[0]
+    }
+
+    it('503 TSE_WRITE_UNAVAILABLE diz que nada foi gravado e que é para tentar de novo', async () => {
+      const [title, description] = await salvarComErro(
+        new ApiError({
+          message: 'A API respondeu com status 503',
+          status: 503,
+          code: 'TSE_WRITE_UNAVAILABLE',
+        }),
+      )
+
+      expect(title).toBe('TSE indisponível')
+      expect(description).toMatch(/tente (de novo|novamente)/i)
+      // O editor continua aberto: repetir é a ação correta.
+      expect(screen.getByText('Editar Beneficiário')).toBeInTheDocument()
+    })
+
+    it('502 TSE_WRITE_REJECTED carrega o detalhe que o gav-tse devolveu', async () => {
+      const [title, description] = await salvarComErro(
+        new ApiError({
+          message: 'A API respondeu com status 502',
+          status: 502,
+          code: 'TSE_WRITE_REJECTED',
+          serverMessage: 'gav-tse: casal não encontrado',
+        }),
+      )
+
+      expect(title).toBe('TSE recusou a alteração')
+      expect(description).toContain('gav-tse: casal não encontrado')
+    })
+
+    it('400 COUPLE_PHONE_NOT_BRAZILIAN aponta o telefone', async () => {
+      const [, description] = await salvarComErro(
+        new ApiError({
+          message: 'A API respondeu com status 400',
+          status: 400,
+          code: 'COUPLE_PHONE_NOT_BRAZILIAN',
+        }),
+      )
+
+      expect(description).toMatch(/telefone/i)
+    })
+
+    it('409 TSE_OWNED_RESOURCE_READ_ONLY explica que a edição local está desligada', async () => {
+      const [, description] = await salvarComErro(
+        new ApiError({
+          message: 'A API respondeu com status 409',
+          status: 409,
+          code: 'TSE_OWNED_RESOURCE_READ_ONLY',
+        }),
+      )
+
+      expect(description).toMatch(/edição local está desligada/i)
+    })
   })
 
   it('telefone inválido no editor de casal é rejeitado antes de qualquer request', async () => {

@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { Can } from '../features/auth/components/Can'
 import { notify } from '../components/@core/CustomToast'
+import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
@@ -74,7 +75,18 @@ export function Partners() {
       setShowCreate(false)
       notify.success('Parceiro criado', 'O estabelecimento foi cadastrado com sucesso.')
     },
-    onError: () => notify.error('Falha ao criar parceiro', 'Revise os dados e tente novamente.'),
+    onError: (err) =>
+      notify.error(
+        'Falha ao criar parceiro',
+        describeApiError(err, {
+          byCode: COMMON_API_ERROR_MESSAGES,
+          byStatus: {
+            400: 'Revise os dados: o servidor recusou o corpo do cadastro.',
+            403: 'Seu usuário não tem permissão para criar parceiros.',
+          },
+          fallback: 'Não foi possível criar o parceiro. Tente novamente em instantes.',
+        }),
+      ),
   })
 
   const statusMutation = useMutation({
@@ -90,8 +102,25 @@ export function Partners() {
         `O status do parceiro ${updated.name} foi atualizado.`,
       )
     },
-    onError: () =>
-      notify.error('Erro de atualização', 'Não foi possível alterar o status do parceiro.'),
+    onError: (err) =>
+      notify.error(
+        'Erro de atualização',
+        describeApiError(err, {
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            // Nesta rota o 409 tem DUAS causas com o mesmo código (capability
+            // desligada, ou a linha é espelho do TSE e `active` pertence a
+            // ele) — nos dois casos a ação do operador é a mesma: no TSE.
+            TSE_OWNED_RESOURCE_READ_ONLY:
+              'Este parceiro é espelhado do TSE: ative ou desative o cadastro no TSE.',
+          },
+          byStatus: {
+            403: 'Seu usuário não tem permissão para alterar o status de parceiros.',
+            404: 'Este parceiro não existe mais. Atualize a lista.',
+          },
+          fallback: 'Não foi possível alterar o status do parceiro.',
+        }),
+      ),
   })
 
   const handleCreateSubmit = (e: FormEvent<HTMLFormElement>) => {
@@ -411,8 +440,8 @@ export function Partners() {
               </h3>
 
               <p className="text-xs text-text-muted leading-relaxed">
-                Tem certeza de que deseja {statusTarget.active ? 'desativar' : 'ativar'} o acesso
-                do parceiro <strong className="text-text-base">{statusTarget.name}</strong>?
+                Tem certeza de que deseja {statusTarget.active ? 'desativar' : 'ativar'} o acesso do
+                parceiro <strong className="text-text-base">{statusTarget.name}</strong>?
               </p>
 
               <div className="flex items-center justify-center gap-3 pt-2">

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, Edit, Plus, Trash2, X } from 'lucide-react'
+import { Edit, Plus, X } from 'lucide-react'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { Can } from '../features/auth/components/Can'
 import { notify } from '../components/@core/CustomToast'
@@ -8,12 +8,7 @@ import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { StatusBadge } from '../components/list/StatusBadge'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
-import {
-  createBenefit,
-  listBenefits,
-  removeBenefit,
-  updateBenefit,
-} from '../features/benefits/api/benefits-api'
+import { createBenefit, listBenefits, updateBenefit } from '../features/benefits/api/benefits-api'
 import type { ListBenefitsParams } from '../features/benefits/api/benefits-api'
 import type { Benefit } from '../features/benefits/types/benefit.types'
 import {
@@ -95,15 +90,12 @@ export function Benefits() {
     isPagana && hasCapability('benefitWrites') && hasPermission('canManageMasterData')
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingBenefit, setEditingBenefit] = useState<Benefit | null>(null)
-  const [deletingBenefit, setDeletingBenefit] = useState<Benefit | null>(null)
   const [form, setForm] = useState<BenefitFormData>(emptyForm)
 
   useEscapeKey(() => {
     setShowCreateModal(false)
     setEditingBenefit(null)
   }, showCreateModal || !!editingBenefit)
-
-  useEscapeKey(() => setDeletingBenefit(null), !!deletingBenefit)
 
   const list = useListState({ filters: ['establishment', 'segment'], defaultSort: 'name' })
 
@@ -158,40 +150,6 @@ export function Benefits() {
         fallback: 'Não foi possível atualizar o benefício.',
       })
       notify.error(title, description)
-    },
-  })
-
-  const removeMutation = useMutation({
-    mutationFn: (id: string) => removeBenefit(id),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.benefits.all })
-      notify.success('Benefício removido', 'O benefício foi excluído do catálogo.')
-      setDeletingBenefit(null)
-    },
-    onError: (err) => {
-      // `DELETE /benefits/:id` responde 405 SEMPRE — o voucher-api não exclui
-      // benefício nenhum (vouchers emitidos referenciam a linha por FK
-      // restrict). Não há 409 nesta rota; o que existe é uma recusa por
-      // regra, e a mensagem tem que dizer isso em vez de sugerir tentar de novo.
-      if (err instanceof ApiError && err.status === 405) {
-        notify.error(
-          'Benefício não pode ser excluído',
-          'Benefícios nunca são excluídos: vouchers emitidos referenciam o registro.',
-        )
-      } else {
-        notify.error(
-          'Erro ao remover',
-          describeApiError(err, {
-            byCode: COMMON_API_ERROR_MESSAGES,
-            byStatus: {
-              403: 'Seu usuário não tem permissão para remover benefícios.',
-              404: 'Este benefício não existe mais. Atualize a lista.',
-            },
-            fallback: 'Não foi possível excluir o benefício.',
-          }),
-        )
-      }
-      setDeletingBenefit(null)
     },
   })
 
@@ -377,18 +335,10 @@ export function Benefits() {
               >
                 <Edit size={18} />
               </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setDeletingBenefit(benefit)
-                }}
-                title="Excluir Benefício"
-                aria-label="Excluir Benefício"
-                className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-red-500 hover:text-red-500 cursor-pointer"
-              >
-                <Trash2 size={18} />
-              </button>
+              {/* Sem "Excluir" de propósito: o TSE é a fonte de verdade do
+                  catálogo, e a API não tem exclusão de benefício por design
+                  (`DELETE /benefits/:id` é 405 sempre). Um botão aqui só
+                  produzia recusa. */}
             </div>
           )
         },
@@ -618,52 +568,6 @@ export function Benefits() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal de Exclusão */}
-      {deletingBenefit && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => setDeletingBenefit(null)}
-          />
-          <div className="relative w-full max-w-md rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
-            <div className="flex flex-col items-center text-center gap-5">
-              <div className="w-14 h-14 bg-red-500/10 text-red-500 rounded-full flex items-center justify-center">
-                <AlertCircle size={30} />
-              </div>
-
-              <div>
-                <h3 className="text-xl font-bold text-text-base">Remover Benefício?</h3>
-                <p className="text-sm text-text-muted mt-2">
-                  Deseja solicitar a remoção do benefício <strong>{deletingBenefit.name}</strong>?
-                </p>
-                <p className="text-xs text-text-muted/80 mt-1 italic">
-                  Nota: a API não exclui benefícios (responde 405) porque vouchers emitidos
-                  referenciam o registro — a solicitação será recusada.
-                </p>
-              </div>
-
-              <div className="flex w-full gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setDeletingBenefit(null)}
-                  className="flex-1 py-3 rounded-2xl border border-border font-bold text-text-base hover:bg-border transition-colors cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => removeMutation.mutate(deletingBenefit.id)}
-                  disabled={removeMutation.isPending}
-                  className="flex-1 py-3 rounded-2xl bg-red-500 hover:bg-red-600 text-white font-bold transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {removeMutation.isPending ? 'Removendo...' : 'Confirmar'}
-                </button>
-              </div>
-            </div>
           </div>
         </div>
       )}

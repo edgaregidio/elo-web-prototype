@@ -11,9 +11,7 @@ export interface ListBenefitsParams {
   offset?: number
 }
 
-export async function listBenefits(
-  params: ListBenefitsParams = {},
-): Promise<PageResult<Benefit>> {
+export async function listBenefits(params: ListBenefitsParams = {}): Promise<PageResult<Benefit>> {
   const searchParams = new URLSearchParams()
   if (params.establishment) searchParams.set('establishment', params.establishment)
   if (params.segment !== undefined) searchParams.set('segment', String(params.segment))
@@ -68,11 +66,5 @@ export function updateBenefit(id: string, input: UpdateBenefitInput): Promise<Be
   return apiRequest<Benefit>(`/benefits/${id}`, {
     method: 'PATCH',
     body: input,
-  })
-}
-
-export function removeBenefit(id: string): Promise<Benefit> {
-  return apiRequest<Benefit>(`/benefits/${id}`, {
-    method: 'DELETE',
   })
 }

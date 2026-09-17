@@ -1,12 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../../../lib/api/api-client'
-import {
-  createBenefit,
-  getBenefit,
-  listBenefits,
-  removeBenefit,
-  updateBenefit,
-} from './benefits-api'
+import { createBenefit, getBenefit, listBenefits, updateBenefit } from './benefits-api'
 
 vi.mock('../../../lib/api/api-client', () => ({ apiRequest: vi.fn() }))
 
@@ -21,7 +15,7 @@ describe('benefitsApi', () => {
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/benefits/benefit-id-123')
   })
 
-  it('mapeia criação, atualização e remoção de benefícios', () => {
+  it('mapeia criação e atualização de benefícios', () => {
     const createInput = {
       name: 'Vale Refeição 50',
       valueTierCents: 5000,
@@ -32,7 +26,6 @@ describe('benefitsApi', () => {
 
     void createBenefit(createInput)
     void updateBenefit('benefit-id-123', updateInput)
-    void removeBenefit('benefit-id-123')
 
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/benefits', {
       method: 'POST',
@@ -41,9 +34,6 @@ describe('benefitsApi', () => {
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/benefits/benefit-id-123', {
       method: 'PATCH',
       body: updateInput,
-    })
-    expect(apiRequest).toHaveBeenNthCalledWith(3, '/benefits/benefit-id-123', {
-      method: 'DELETE',
     })
   })
 })

@@ -2,20 +2,55 @@ export interface ApiErrorOptions {
   message: string
   status?: number
   code?: string
+  serverMessage?: string
   cause?: unknown
   responseBody?: unknown
 }
 
-/** O código estável de `ApiErrorDto` (`{ code, message }`), quando o corpo o traz. */
-function readCodeFromBody(body: unknown): string | undefined {
-  if (typeof body !== 'object' || body === null) return undefined
-  const code = (body as { code?: unknown }).code
-  return typeof code === 'string' ? code : undefined
+/**
+ * Lê `code` e `message` de um corpo de erro, aceitando as duas formas que o
+ * voucher-api produz: o `ApiErrorDto` (`{ code, message }`) e o corpo padrão
+ * do Nest (`{ statusCode, message, error }`, onde o ValidationPipe manda
+ * `message` como lista). Qualquer coisa fora disso vira `undefined` — nunca
+ * um `code` inventado a partir de um corpo que não segue o contrato.
+ */
+export function readApiErrorBody(body: unknown): {
+  code?: string
+  serverMessage?: string
+} {
+  if (typeof body !== 'object' || body === null) return {}
+
+  const { code, message } = body as { code?: unknown; message?: unknown }
+
+  const serverMessage =
+    typeof message === 'string'
+      ? message
+      : Array.isArray(message) && message.every((item) => typeof item === 'string')
+        ? message.join('; ')
+        : undefined
+
+  return {
+    code: typeof code === 'string' ? code : undefined,
+    serverMessage,
+  }
 }
 
 export class ApiError extends Error {
   readonly status?: number
+  /**
+   * O código estável do `ApiErrorDto` do voucher-api (`{ code, message }`).
+   * É NELE que a UI ramifica para escolher a mensagem — nunca em `message`,
+   * que o backend pode reescrever a qualquer momento. Ausente num erro sem
+   * código (404, 403 comum, corpo padrão do Nest) e num erro de rede.
+   */
   readonly code?: string
+  /**
+   * A `message` que o backend mandou no corpo, verbatim. Diferente de
+   * `Error.message`, que é a frase interna do client ("A API respondeu com
+   * status 422") e NÃO serve para exibir ao operador — foi mostrá-la como
+   * descrição de toast que produziu as telas dizendo só o status HTTP.
+   */
+  readonly serverMessage?: string
   readonly responseBody?: unknown
 
   constructor(options: ApiErrorOptions) {
@@ -23,12 +58,15 @@ export class ApiError extends Error {
       cause: options.cause,
     })
 
+    // A API sempre manda `{ code, message }` nos erros de domínio; ler daqui
+    // é o que permite às telas ramificarem por `err.code` em vez de
+    // vasculhar `responseBody` a cada uso.
+    const fromBody = readApiErrorBody(options.responseBody)
+
     this.name = 'ApiError'
     this.status = options.status
-    // A API sempre manda `{ code, message }` nos erros de domínio; ler o code
-    // daqui é o que permite às telas ramificarem por `err.code` em vez de
-    // vasculhar `responseBody` a cada uso.
-    this.code = options.code ?? readCodeFromBody(options.responseBody)
+    this.code = options.code ?? fromBody.code
+    this.serverMessage = options.serverMessage ?? fromBody.serverMessage
     this.responseBody = options.responseBody
   }
 

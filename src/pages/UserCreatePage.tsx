@@ -15,6 +15,7 @@ import { createUser, getUser, updateUser } from '../features/users/api/users-api
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { notify } from '../components/@core/CustomToast'
+import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 
 type RequiredField = 'partnerId' | 'name' | 'email'
 
@@ -43,6 +44,18 @@ function createEmptyUserForm(): UserFormState {
     isActive: true,
   }
 }
+
+/**
+ * POST e PATCH de usuário recusam do mesmo jeito (users.controller): 409 é
+ * SEMPRE "login já em uso" — o único conflito da rota —, 400 é perfil ou
+ * estabelecimento desconhecido, 403 é permissão/escopo.
+ */
+const USER_WRITE_STATUS_MESSAGES = {
+  409: 'Este login (e-mail) já está em uso por outro usuário.',
+  400: 'Revise os dados: perfil de acesso ou parceiro desconhecido.',
+  403: 'Seu usuário não tem permissão para gerenciar este usuário.',
+  404: 'Este usuário não existe mais ou está fora do seu escopo.',
+} as const
 
 export default function UserCreatePage() {
   const { userId } = useParams()
@@ -84,8 +97,15 @@ export default function UserCreatePage() {
       notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
       navigate('/users')
     },
-    onError: () => {
-      notify.error('Erro ao atualizar', 'Não foi possível atualizar os dados do usuário.')
+    onError: (err) => {
+      notify.error(
+        'Erro ao atualizar',
+        describeApiError(err, {
+          byCode: COMMON_API_ERROR_MESSAGES,
+          byStatus: USER_WRITE_STATUS_MESSAGES,
+          fallback: 'Não foi possível atualizar os dados do usuário.',
+        }),
+      )
     },
   })
 
@@ -96,8 +116,15 @@ export default function UserCreatePage() {
       notify.success('Usuário criado', 'O novo usuário foi cadastrado com sucesso.')
       navigate('/users')
     },
-    onError: () => {
-      notify.error('Erro ao criar', 'Não foi possível criar o usuário.')
+    onError: (err) => {
+      notify.error(
+        'Erro ao criar',
+        describeApiError(err, {
+          byCode: COMMON_API_ERROR_MESSAGES,
+          byStatus: USER_WRITE_STATUS_MESSAGES,
+          fallback: 'Não foi possível criar o usuário.',
+        }),
+      )
     },
   })
 

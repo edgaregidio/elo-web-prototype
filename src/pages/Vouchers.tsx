@@ -17,7 +17,6 @@ import {
   listEstablishments,
 } from '../features/establishments/api/establishments-api'
 import {
-  ISSUE_VOUCHER_ERROR_MESSAGES,
   downloadVoucherPdf,
   issueVoucher,
   listVouchers,
@@ -26,7 +25,8 @@ import {
 import type { ListVouchersParams } from '../features/vouchers/api/vouchers-api'
 import { useIssueScope } from '../features/vouchers/hooks/use-issue-scope'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
-import { ApiError } from '../lib/api/api-error'
+import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
+import { describeIssueVoucherError } from '../features/vouchers/issue-voucher-error'
 import { formatDate } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useEscapeKey } from '../hooks/use-escape-key'
@@ -196,14 +196,24 @@ export function Vouchers() {
       setEmailModalVoucher(null)
       setOverrideEmail('')
     },
-    onError: (err: any) => {
-      const msg =
-        err?.responseBody?.code === 'BENEFICIARY_HAS_NO_EMAIL'
-          ? 'O beneficiário não possui e-mail cadastrado. Informe um e-mail alternativo.'
-          : err?.responseBody?.code === 'VOUCHER_NOT_RENDERABLE'
-            ? 'Este voucher não está em um status que permite envio (somente ISSUED ou AVAILABLE).'
-            : 'Não foi possível enviar o e-mail do voucher.'
-      notify.error('Erro no envio', msg)
+    onError: (err) => {
+      notify.error(
+        'Erro no envio',
+        describeApiError(err, {
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            BENEFICIARY_HAS_NO_EMAIL:
+              'O beneficiário não possui e-mail cadastrado. Informe um e-mail alternativo.',
+            VOUCHER_NOT_RENDERABLE:
+              'Este voucher não está em um status que permite envio (somente ISSUED ou AVAILABLE).',
+          },
+          byStatus: {
+            403: 'Seu usuário não tem permissão para enviar este voucher.',
+            404: 'Este voucher não existe mais. Atualize a lista.',
+          },
+          fallback: 'Não foi possível enviar o e-mail do voucher.',
+        }),
+      )
     },
   })
 
@@ -218,37 +228,9 @@ export function Vouchers() {
       closeIssueModal()
     },
     onError: (err) => {
-      if (err instanceof ApiError) {
-        // Só aparecem se o vínculo mudou entre o /auth/me e o envio (ou se a
-        // consulta de salas falhou): o formulário já pergunta o que a API exige.
-        const scoped = err.code ? ISSUE_VOUCHER_ERROR_MESSAGES[err.code] : undefined
-        if (scoped) {
-          notify.error(scoped.title, scoped.message)
-          return
-        }
-        // Mesma tradução usada em Beneficiaries.tsx: sem ela o operador recebe
-        // um 422 opaco em vez de saber que o benefício não aceita este TIPO.
-        if (err.code === 'BENEFIT_NOT_ELIGIBLE_FOR_KIND') {
-          const alvo = issueBeneficiary
-            ? BENEFICIARY_KIND_LABELS[issueBeneficiary.kind]
-            : 'este tipo'
-          notify.error(
-            'Benefício não elegível',
-            `Este benefício não pode ser emitido para beneficiário ${alvo}. ` +
-              'Escolha um benefício que atenda a este tipo de beneficiário.',
-          )
-          return
-        }
-        notify.error(
-          'Erro ao emitir voucher',
-          err.message || `Erro ${err.status}: Não foi possível emitir o voucher.`,
-        )
-      } else {
-        notify.error(
-          'Erro ao emitir voucher',
-          'Verifique as permissões ou se o benefício está ativo.',
-        )
-      }
+      // Tradução compartilhada com Beneficiários — mesma rota, mesmos códigos.
+      const { title, description } = describeIssueVoucherError(err, issueBeneficiary?.kind)
+      notify.error(title, description)
     },
   })
 

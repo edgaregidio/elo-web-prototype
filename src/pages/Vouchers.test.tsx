@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/renderWithProviders'
@@ -8,7 +8,8 @@ import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.ty
 import type { Benefit } from '../features/benefits/types/benefit.types'
 import { listBeneficiaries } from '../features/beneficiaries/api/beneficiaries-api'
 import { listCompanies, listCompanyUnits } from '../features/companies/api/companies-api'
-import { issueVoucher } from '../features/vouchers/api/vouchers-api'
+import { issueVoucher, listVouchers, sendVoucherEmail } from '../features/vouchers/api/vouchers-api'
+import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
 
@@ -616,5 +617,107 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
         ),
       )
     })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Envio de e-mail pela lista. A tradução dos 422 é por `err.code` (tipado),
+// não por `responseBody.code` com `any`.
+// ---------------------------------------------------------------------------
+
+const VOUCHER_DISPONIVEL: Voucher = {
+  id: 'voucher-1',
+  code: 'K7M2QX',
+  status: 'AVAILABLE',
+  benefit: { id: BENEFICIO.id, name: BENEFICIO.name, valueTierCents: 15000 },
+  beneficiary: { id: CASAL.id, name: CASAL.name, email: null },
+  establishment: { id: 'est-1', name: 'LAGOA DO PARAISO', city: 'Jijoca' },
+  valueSnapshotCents: 15000,
+  issuedAt: '2026-01-01T00:00:00.000Z',
+  expiresAt: '2026-02-01T00:00:00.000Z',
+  beneficiaryKind: 'COUPLE',
+}
+
+async function confirmarEnvioDeEmail() {
+  const codigo = await screen.findByText('K7M2QX')
+  const linha = codigo.closest('tr')
+  if (!linha) throw new Error('linha da tabela não encontrada')
+  fireEvent.click(within(linha).getByLabelText('Enviar ticket do voucher por e-mail'))
+  await screen.findByText('Enviar Voucher por E-mail')
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmar Envio' }))
+}
+
+describe('Vouchers — envio de e-mail', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  function renderComVoucher() {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderWithProviders(<Vouchers />, { user: pagana(UMA_SALA) })
+  }
+
+  it('422 BENEFICIARY_HAS_NO_EMAIL pede um e-mail alternativo e mantém o modal aberto', async () => {
+    vi.mocked(sendVoucherEmail).mockRejectedValueOnce(
+      new ApiError({
+        message: 'A API respondeu com status 422',
+        status: 422,
+        responseBody: { code: 'BENEFICIARY_HAS_NO_EMAIL', message: 'no e-mail on file' },
+      }),
+    )
+    renderComVoucher()
+
+    await confirmarEnvioDeEmail()
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro no envio',
+        expect.stringMatching(/e-mail alternativo/i),
+      ),
+    )
+    expect(screen.getByText('Enviar Voucher por E-mail')).toBeInTheDocument()
+  })
+
+  it('422 VOUCHER_NOT_RENDERABLE explica o status do voucher', async () => {
+    vi.mocked(sendVoucherEmail).mockRejectedValueOnce(
+      new ApiError({
+        message: 'A API respondeu com status 422',
+        status: 422,
+        code: 'VOUCHER_NOT_RENDERABLE',
+      }),
+    )
+    renderComVoucher()
+
+    await confirmarEnvioDeEmail()
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro no envio',
+        expect.stringMatching(/status que permite envio/i),
+      ),
+    )
+  })
+
+  it('sucesso: um toast de sucesso com o código e o modal fecha', async () => {
+    vi.mocked(sendVoucherEmail).mockResolvedValueOnce({ notificationId: 'n-1' })
+    renderComVoucher()
+
+    await confirmarEnvioDeEmail()
+
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith(
+        'E-mail enfileirado!',
+        expect.stringContaining('K7M2QX'),
+      ),
+    )
+    expect(notify.error).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(screen.queryByText('Enviar Voucher por E-mail')).not.toBeInTheDocument(),
+    )
   })
 })

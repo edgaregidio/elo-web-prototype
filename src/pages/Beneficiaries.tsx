@@ -18,6 +18,7 @@ import type { Benefit } from '../features/benefits/types/benefit.types'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { isIssuable } from '../features/benefits/is-issuable'
 import { issueVoucher, sendVoucherEmail } from '../features/vouchers/api/vouchers-api'
+import { describeIssueVoucherError } from '../features/vouchers/issue-voucher-error'
 import type {
   Beneficiary,
   BeneficiaryKind,
@@ -33,13 +34,11 @@ import {
   coupleProfileOf,
 } from '../features/beneficiaries/types/beneficiary.types'
 import type { CapabilityName } from '../features/auth/types/auth.types'
-import {
-  hasPendingSync,
-  syncBadgeOf,
-} from '../features/beneficiaries/types/beneficiary-sync-badge'
+import { hasPendingSync, syncBadgeOf } from '../features/beneficiaries/types/beneficiary-sync-badge'
 import { normalizeCouplePhoneToE164 } from '../features/beneficiaries/types/couple-phone'
 import { queryKeys } from '../lib/query/query-keys'
-import { ApiError } from '../lib/api/api-error'
+import { describeUpdateBeneficiaryError } from '../features/beneficiaries/update-beneficiary-error'
+import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
 
@@ -125,8 +124,18 @@ export function Beneficiaries() {
       setShowCreateModal(false)
       setForm(emptyForm)
     },
-    onError: () => {
-      notify.error('Erro ao cadastrar', 'Não foi possível cadastrar o beneficiário.')
+    onError: (err) => {
+      notify.error(
+        'Erro ao cadastrar',
+        describeApiError(err, {
+          byCode: COMMON_API_ERROR_MESSAGES,
+          byStatus: {
+            400: 'Revise os campos: o servidor recusou o corpo do cadastro.',
+            403: 'Seu usuário não tem permissão para cadastrar beneficiários.',
+          },
+          fallback: 'Não foi possível cadastrar o beneficiário.',
+        }),
+      )
     },
   })
 
@@ -148,8 +157,9 @@ export function Beneficiaries() {
       setEditingBeneficiary(null)
       setForm(emptyForm)
     },
-    onError: () => {
-      notify.error('Erro ao atualizar', 'Não foi possível atualizar o beneficiário.')
+    onError: (err) => {
+      const { title, description } = describeUpdateBeneficiaryError(err)
+      notify.error(title, description)
     },
   })
 
@@ -157,12 +167,23 @@ export function Beneficiaries() {
     mutationFn: issueVoucher,
     onSuccess: async (voucher) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
+      const codigo = voucher.code || voucher.id.slice(0, 8)
+      const email = issuingBeneficiary?.email?.trim()
+
+      // Um toast por resultado, e o resultado aqui é SUCESSO. O `<Toaster
+      // expand={false}>` empilha os toasts com o mais novo por cima, então um
+      // warning disparado logo depois do sucesso era a única coisa que o
+      // operador lia — e "E-mail não enviado" lia como emissão falhada. A
+      // ausência de e-mail é um fato sobre o cadastro, não uma falha da
+      // operação: vai na descrição do sucesso.
       notify.success(
         'Voucher emitido com sucesso!',
-        `Voucher #${voucher.code || voucher.id.slice(0, 8)} gerado para ${issuingBeneficiary?.name}.`,
+        email
+          ? `Voucher #${codigo} gerado para ${issuingBeneficiary?.name}.`
+          : `Voucher #${codigo} gerado para ${issuingBeneficiary?.name}. ` +
+              'Sem e-mail cadastrado, o ticket não foi enviado por e-mail.',
       )
 
-      const email = issuingBeneficiary?.email?.trim()
       if (email) {
         try {
           await sendVoucherEmail({
@@ -171,45 +192,24 @@ export function Beneficiaries() {
           })
           notify.success('E-mail enfileirado!', `O ticket foi enviado para o e-mail: ${email}.`)
         } catch {
-          notify.error(
-            'Erro no envio do e-mail',
-            'O voucher foi emitido, mas não foi possível enviar o e-mail.',
+          // O voucher EXISTE; só o envio falhou. Aviso, não erro — o título
+          // tem que dizer o que deu certo antes do que deu errado.
+          notify.warning(
+            'Voucher emitido, e-mail não enviado',
+            'O voucher foi emitido, mas não foi possível enviar o e-mail. ' +
+              'Reenvie pela tela de Vouchers.',
           )
         }
-      } else {
-        notify.warning('E-mail não enviado', 'O beneficiário não possui e-mail cadastrado.')
       }
 
       setIssuingBeneficiary(null)
       setSelectedBenefitId('')
     },
     onError: (err) => {
-      if (err instanceof ApiError) {
-        // A regra de elegibilidade do catálogo (422): o benefício declara para
-        // quais tipos pode ser emitido, e este beneficiário não é um deles.
-        // Sem esta tradução o operador recebe um erro opaco e não descobre
-        // que o problema é o TIPO, não a permissão nem o benefício inativo.
-        if (err.code === 'BENEFIT_NOT_ELIGIBLE_FOR_KIND') {
-          const alvo = issuingBeneficiary
-            ? BENEFICIARY_KIND_LABELS[issuingBeneficiary.kind]
-            : 'este tipo'
-          notify.error(
-            'Benefício não elegível',
-            `Este benefício não pode ser emitido para beneficiário ${alvo}. ` +
-              'Escolha um benefício que atenda a este tipo de beneficiário.',
-          )
-          return
-        }
-        notify.error(
-          'Erro ao emitir voucher',
-          err.message || `Erro ${err.status}: Não foi possível emitir o voucher.`,
-        )
-      } else {
-        notify.error(
-          'Erro ao emitir voucher',
-          'Verifique as permissões ou se o benefício está ativo.',
-        )
-      }
+      // A tradução (códigos do `issue-voucher.service`, 403, 404, fallback)
+      // é a mesma da tela de Vouchers, por isso vive em um lugar só.
+      const { title, description } = describeIssueVoucherError(err, issuingBeneficiary?.kind)
+      notify.error(title, description)
     },
   })
 
@@ -799,7 +799,10 @@ export function Beneficiaries() {
                         confirmar — um <input disabled> deixa essa relação
                         óbvia; uma div de só-leitura a esconderia. */}
                     <div>
-                      <label htmlFor="casal-nome" className="mb-2 block text-sm font-bold text-text-base">
+                      <label
+                        htmlFor="casal-nome"
+                        className="mb-2 block text-sm font-bold text-text-base"
+                      >
                         Nome
                       </label>
                       <input

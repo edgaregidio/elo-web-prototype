@@ -1,8 +1,14 @@
-import { screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
 import { Partners } from './Partners'
 import type { Establishment } from '../features/establishments/types/establishment.types'
+import {
+  createEstablishment,
+  deactivateEstablishment,
+} from '../features/establishments/api/establishments-api'
+import { ApiError } from '../lib/api/api-error'
+import { notify } from '../components/@core/CustomToast'
 
 const establishment: Establishment = {
   id: 'establishment-1',
@@ -30,6 +36,16 @@ vi.mock('../features/establishments/api/establishments-api', () => ({
   updateEstablishment: vi.fn(),
   deactivateEstablishment: vi.fn(),
 }))
+
+vi.mock('../components/@core/CustomToast', () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
+
+const tseOwned = new ApiError({
+  message: 'A API respondeu com status 409',
+  status: 409,
+  code: 'TSE_OWNED_RESOURCE_READ_ONLY',
+})
 
 describe('Partners', () => {
   it('hides create and deactivate when the capability is off', async () => {
@@ -65,5 +81,60 @@ describe('Partners', () => {
     })
     expect(await screen.findByText(establishment.name)).toBeInTheDocument()
     expect(screen.getByText('Sincronizado do TSE')).toBeInTheDocument()
+  })
+
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('criar: 409 TSE_OWNED_RESOURCE_READ_ONLY diz que a escrita local está desligada', async () => {
+    vi.mocked(createEstablishment).mockRejectedValueOnce(tseOwned)
+
+    renderWithProviders(<Partners />, {
+      user: paganaUser({ capabilities: withCapabilities('establishmentWrites') }),
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /novo parceiro/i }))
+    fireEvent.change(screen.getByPlaceholderText('Ex: Restaurante Sabor Caipira'), {
+      target: { value: 'Pousada Nova' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('00.000.000/0001-00'), {
+      target: { value: '11.111.111/0001-11' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Caldas Novas - GO'), {
+      target: { value: 'Rio Quente - GO' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Ex: RESTAURANT, HOTEL'), {
+      target: { value: 'HOTEL' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar parceiro' }))
+
+    await waitFor(() => expect(createEstablishment).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Falha ao criar parceiro',
+        expect.stringMatching(/edição local está desligada/i),
+      ),
+    )
+  })
+
+  it('desativar: 409 TSE_OWNED_RESOURCE_READ_ONLY manda desativar no TSE', async () => {
+    vi.mocked(deactivateEstablishment).mockRejectedValueOnce(tseOwned)
+
+    renderWithProviders(<Partners />, {
+      user: paganaUser({ capabilities: withCapabilities('establishmentWrites') }),
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: /desativar parceiro/i }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar' }))
+
+    await waitFor(() => expect(deactivateEstablishment).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro de atualização',
+        expect.stringMatching(/TSE/),
+      ),
+    )
+    expect(notify.success).not.toHaveBeenCalled()
   })
 })

@@ -21,20 +21,6 @@ export interface IssueVoucherInput {
   salesUnitId?: string
 }
 
-/** Mensagens em PT-BR para os códigos que a emissão pode devolver por causa do vínculo. */
-export const ISSUE_VOUCHER_ERROR_MESSAGES: Record<string, { title: string; message: string }> = {
-  SALES_UNIT_REQUIRED: {
-    title: 'Sala de vendas obrigatória',
-    message:
-      'Seu vínculo cobre mais de uma sala de vendas. Escolha em qual delas este voucher de casal está sendo emitido.',
-  },
-  ISSUER_COMPANY_REQUIRED: {
-    title: 'Empresa emissora obrigatória',
-    message:
-      'Seu vínculo cobre mais de uma empresa. Escolha por qual delas este voucher está sendo emitido.',
-  },
-}
-
 export interface ListVouchersParams {
   establishment?: string
   /** Filtra pelo CARIMBO do voucher, nunca pelo tipo atual do beneficiário. */

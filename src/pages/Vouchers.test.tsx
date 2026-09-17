@@ -1,0 +1,723 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { renderWithProviders } from '../test/renderWithProviders'
+import { Vouchers } from './Vouchers'
+import type { Membership, User } from '../features/auth/types/auth.types'
+import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.types'
+import type { Benefit } from '../features/benefits/types/benefit.types'
+import { listBeneficiaries } from '../features/beneficiaries/api/beneficiaries-api'
+import { listCompanies, listCompanyUnits } from '../features/companies/api/companies-api'
+import { issueVoucher, listVouchers, sendVoucherEmail } from '../features/vouchers/api/vouchers-api'
+import type { Voucher } from '../features/vouchers/types/voucher.types'
+import { ApiError } from '../lib/api/api-error'
+import { notify } from '../components/@core/CustomToast'
+
+const PAR = { id: 'c-par', name: 'PORTO ALTO RESORT' }
+const GRAMADO = ['DIA', 'NOITE', 'CASA LUGANO', 'HORTÊNSIAS', 'LUGUITO'].map((n) => ({
+  id: `u-${n.toLowerCase().replace(' ', '-')}`,
+  name: `GRAMADO - ${n}`,
+}))
+
+const CASAL: Beneficiary = {
+  id: 'ben-casal',
+  kind: 'COUPLE',
+  name: 'Maria e João',
+  phone: null,
+  email: 'maria@example.com',
+  profile: { partnerOneName: 'Maria', partnerTwoName: 'João' },
+  source: 'TSE',
+  sync: { status: 'SYNCED', requestedAt: null, error: null },
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+}
+
+const PJ: Beneficiary = {
+  ...CASAL,
+  id: 'ben-pj',
+  kind: 'COMPANY',
+  name: 'Padaria Bela Vista',
+  profile: { classification: 'UNKNOWN', document: null, legalName: null },
+}
+
+const BENEFICIO: Benefit = {
+  id: 'benefit-1',
+  name: 'CARAUBA BEACH',
+  valueTierCents: 15000,
+  establishment: { id: 'est-1', name: 'LAGOA DO PARAISO', city: 'Jijoca' },
+  defaultValidityDays: 30,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+}
+
+vi.mock('../features/vouchers/api/vouchers-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../features/vouchers/api/vouchers-api')>()
+  return {
+    ...actual,
+    listVouchers: vi.fn(() => Promise.resolve({ items: [], total: 0, limit: 50, offset: 0 })),
+    issueVoucher: vi.fn(),
+    sendVoucherEmail: vi.fn(),
+    downloadVoucherPdf: vi.fn(),
+  }
+})
+
+vi.mock('../features/beneficiaries/api/beneficiaries-api', () => ({
+  listBeneficiaries: vi.fn(() =>
+    Promise.resolve({ items: [CASAL, PJ], total: 2, limit: 20, offset: 0 }),
+  ),
+  getBeneficiary: vi.fn((id: string) => Promise.resolve(id === PJ.id ? PJ : CASAL)),
+}))
+
+vi.mock('../features/benefits/api/benefits-api', () => ({
+  listBenefits: vi.fn(() =>
+    Promise.resolve({ items: [BENEFICIO], total: 1, limit: 20, offset: 0 }),
+  ),
+  getBenefit: vi.fn(() => Promise.resolve(BENEFICIO)),
+}))
+
+vi.mock('../features/establishments/api/establishments-api', () => ({
+  listEstablishments: vi.fn(() => Promise.resolve({ items: [], total: 0, limit: 20, offset: 0 })),
+  getEstablishment: vi.fn(),
+}))
+
+vi.mock('../features/companies/api/companies-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../features/companies/api/companies-api')>()
+  return { ...actual, listCompanies: vi.fn(), listCompanyUnits: vi.fn() }
+})
+
+vi.mock('../components/@core/CustomToast', () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
+
+// Conta central NÃO-Pagana com `canIssueVouchers` (as contas de teste de staging).
+function central(memberships: Membership[]): User {
+  return {
+    id: 'u1',
+    tenant: 'gav',
+    establishmentId: null,
+    establishment: null,
+    permissions: ['canIssueVouchers'],
+    pagana: false,
+    memberships,
+    cities: [],
+  }
+}
+
+// Conta Pagana: a única que emite voucher de CASAL pela web. `[]` é o caso
+// real de `pagana@pagana.com.br` em staging — sem vínculo nenhum.
+function pagana(memberships: Membership[]): User {
+  return { ...central(memberships), id: 'u-pagana', pagana: true }
+}
+
+const UMA_SALA: Membership[] = [{ company: PAR, allUnits: false, units: [GRAMADO[0]] }]
+const CINCO_SALAS: Membership[] = [{ company: PAR, allUnits: false, units: GRAMADO }]
+const DUAS_EMPRESAS: Membership[] = [
+  { company: PAR, allUnits: false, units: GRAMADO },
+  { company: { id: 'c-gts', name: 'GAV TIMESHARE' }, allUnits: true, units: [] },
+]
+const SETE_EMPRESAS: Membership[] = [
+  { company: { id: 'c-spr', name: 'SALINAS PREMIUM RESORT' }, allUnits: true, units: [] },
+  { company: { id: 'c-ser', name: 'SALINAS EXCLUSIVE RESORT' }, allUnits: true, units: [] },
+  { company: { id: 'c-spk', name: 'SALINAS PARK RESORT' }, allUnits: true, units: [] },
+  { company: PAR, allUnits: true, units: [] },
+  { company: { id: 'c-gts', name: 'GAV TIMESHARE' }, allUnits: true, units: [] },
+  { company: { id: 'c-spk2', name: 'SALINAS PARK RESORT II' }, allUnits: true, units: [] },
+  { company: { id: 'c-spc', name: 'GAV TS SPC' }, allUnits: true, units: [] },
+]
+
+async function abrirNovoVoucher(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: /novo voucher/i }))
+  await screen.findByRole('heading', { name: 'Novo Voucher' })
+}
+
+async function escolherOpcao(
+  user: ReturnType<typeof userEvent.setup>,
+  campo: string,
+  opcao: RegExp,
+) {
+  await user.click(screen.getByLabelText(campo))
+  await user.click(await screen.findByRole('option', { name: opcao }))
+}
+
+async function escolherBeneficiarioEBeneficio(
+  user: ReturnType<typeof userEvent.setup>,
+  beneficiario: RegExp,
+) {
+  await escolherOpcao(user, 'Beneficiário', beneficiario)
+  await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+}
+
+const botaoEmitir = () => screen.getByRole('button', { name: /emitir voucher/i })
+
+const UNIDADES_PAR = GRAMADO.map((u) => ({
+  ...u,
+  companyId: PAR.id,
+  address: null,
+  cityText: 'Gramado',
+  cityId: null,
+  city: null,
+  active: true,
+  activatable: true,
+  policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: false, syncFrom: null },
+  createdAt: '',
+  updatedAt: '',
+}))
+
+function mockUnidadesDePar() {
+  vi.mocked(listCompanyUnits).mockResolvedValue({
+    items: UNIDADES_PAR,
+    total: UNIDADES_PAR.length,
+    limit: 200,
+    offset: 0,
+  })
+}
+
+function mockCatalogoDeEmpresas() {
+  const empresa = (id: string, name: string, acronym: string | null) => ({
+    id,
+    name,
+    acronym,
+    document: null,
+    policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: false, syncFrom: null },
+    createdAt: '',
+    updatedAt: '',
+  })
+  vi.mocked(listCompanies).mockResolvedValue({
+    items: [
+      empresa('c-spr', 'SALINAS PREMIUM RESORT', 'SPR'),
+      empresa(PAR.id, PAR.name, 'PAR'),
+      empresa('c-gts', 'GAV TIMESHARE', null),
+    ],
+    total: 3,
+    limit: 200,
+    offset: 0,
+  })
+}
+
+const chamadaDeEmissao = () => vi.mocked(issueVoucher).mock.calls[0][0]
+
+describe('Vouchers — Novo Voucher com empresa/sala', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  describe('conta central não-Pagana', () => {
+    it('só vê PJ na busca de beneficiário', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<Vouchers />, { user: central(UMA_SALA) })
+
+      await abrirNovoVoucher(user)
+      await user.click(screen.getByLabelText('Beneficiário'))
+
+      await waitFor(() =>
+        expect(listBeneficiaries).toHaveBeenCalledWith(
+          expect.objectContaining({ kind: 'COMPANY' }),
+        ),
+      )
+    })
+
+    it('se um casal for escolhido mesmo assim, avisa e não emite', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<Vouchers />, { user: central(CINCO_SALAS) })
+
+      await abrirNovoVoucher(user)
+      // O mock da busca ignora o filtro e devolve o casal — é o "algum caminho".
+      await escolherBeneficiarioEBeneficio(user, /Maria e João/)
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Só a Pagana emite voucher de casal pela web',
+      )
+      expect(screen.queryByLabelText('Sala de vendas')).not.toBeInTheDocument()
+      expect(botaoEmitir()).toBeDisabled()
+      expect(issueVoucher).not.toHaveBeenCalled()
+      expect(listCompanyUnits).not.toHaveBeenCalled()
+    })
+
+    it('PJ com 1 empresa: não pergunta nada, a API deduz a empresa', async () => {
+      const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
+      renderWithProviders(<Vouchers />, { user: central(CINCO_SALAS) })
+
+      await abrirNovoVoucher(user)
+      await escolherBeneficiarioEBeneficio(user, /Padaria Bela Vista/)
+
+      expect(screen.queryByLabelText('Empresa emissora')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('Sala de vendas')).not.toBeInTheDocument()
+      expect(botaoEmitir()).toBeEnabled()
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(chamadaDeEmissao()).toEqual({
+        beneficiaryId: PJ.id,
+        benefitId: BENEFICIO.id,
+        origin: 'MANUAL_EXCEPTION',
+      })
+    })
+
+    it('PJ com 2 empresas: exige "Empresa emissora", nunca sala, e não consulta unidades', async () => {
+      const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
+      renderWithProviders(<Vouchers />, { user: central(DUAS_EMPRESAS) })
+
+      await abrirNovoVoucher(user)
+      await escolherBeneficiarioEBeneficio(user, /Padaria Bela Vista/)
+
+      expect(await screen.findByLabelText('Empresa emissora')).toBeInTheDocument()
+      expect(botaoEmitir()).toBeDisabled()
+
+      await escolherOpcao(user, 'Empresa emissora', /GAV TIMESHARE/)
+
+      expect(screen.queryByLabelText('Sala de vendas')).not.toBeInTheDocument()
+      expect(botaoEmitir()).toBeEnabled()
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(chamadaDeEmissao()).toEqual({
+        beneficiaryId: PJ.id,
+        benefitId: BENEFICIO.id,
+        origin: 'MANUAL_EXCEPTION',
+        issuerCompanyId: 'c-gts',
+      })
+      expect(listCompanyUnits).not.toHaveBeenCalled()
+      expect(listCompanies).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('conta Pagana', () => {
+    it('vê casal e PJ na busca de beneficiário', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<Vouchers />, { user: pagana(UMA_SALA) })
+
+      await abrirNovoVoucher(user)
+      await user.click(screen.getByLabelText('Beneficiário'))
+
+      await waitFor(() => expect(listBeneficiaries).toHaveBeenCalled())
+      expect(vi.mocked(listBeneficiaries).mock.calls[0][0]).not.toHaveProperty(
+        'kind',
+        expect.anything(),
+      )
+    })
+
+    // A API, para Pagana (principal `unrestricted`), conta TODAS as unidades
+    // da empresa e ignora as do vínculo — deixar deduzir daria 422
+    // SALES_UNIT_REQUIRED sem select. Casal sempre manda `salesUnitId`.
+    it('vínculo em 1 sala: envia salesUnitId sem mostrar select (nem empresa)', async () => {
+      const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
+      renderWithProviders(<Vouchers />, { user: pagana(UMA_SALA) })
+
+      await abrirNovoVoucher(user)
+      await escolherBeneficiarioEBeneficio(user, /Maria e João/)
+
+      expect(screen.queryByLabelText('Sala de vendas')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('Empresa emissora')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('Empresa')).not.toBeInTheDocument()
+      expect(botaoEmitir()).toBeEnabled()
+
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(chamadaDeEmissao()).toEqual({
+        beneficiaryId: CASAL.id,
+        benefitId: BENEFICIO.id,
+        origin: 'MANUAL_EXCEPTION',
+        salesUnitId: 'u-dia',
+      })
+      expect(listCompanies).not.toHaveBeenCalled()
+      expect(listCompanyUnits).not.toHaveBeenCalled()
+    })
+
+    it('empresa inteira com 1 sala ativa: busca as unidades e envia a única sem select', async () => {
+      const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
+      vi.mocked(listCompanyUnits).mockResolvedValue({
+        items: [UNIDADES_PAR[1]],
+        total: 1,
+        limit: 200,
+        offset: 0,
+      })
+      renderWithProviders(<Vouchers />, {
+        user: pagana([{ company: PAR, allUnits: true, units: [] }]),
+      })
+
+      await abrirNovoVoucher(user)
+      await escolherBeneficiarioEBeneficio(user, /Maria e João/)
+
+      await waitFor(() =>
+        expect(listCompanyUnits).toHaveBeenCalledWith(PAR.id, { active: true, limit: 200 }),
+      )
+      await waitFor(() => expect(botaoEmitir()).toBeEnabled())
+      expect(screen.queryByLabelText('Sala de vendas')).not.toBeInTheDocument()
+
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(chamadaDeEmissao()).toEqual({
+        beneficiaryId: CASAL.id,
+        benefitId: BENEFICIO.id,
+        origin: 'MANUAL_EXCEPTION',
+        salesUnitId: 'u-noite',
+      })
+    })
+
+    // `allUnits: false` com `units: []` = todas as salas nomeadas no vínculo
+    // foram desativadas. Para Pagana a API aceita qualquer unidade da
+    // empresa, então a web busca as ativas em vez de travar sem aviso.
+    it('vínculo com salas nomeadas todas desativadas: busca as ativas da empresa', async () => {
+      const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
+      mockUnidadesDePar()
+      renderWithProviders(<Vouchers />, {
+        user: pagana([{ company: PAR, allUnits: false, units: [] }]),
+      })
+
+      await abrirNovoVoucher(user)
+      await escolherBeneficiarioEBeneficio(user, /Maria e João/)
+
+      await waitFor(() =>
+        expect(listCompanyUnits).toHaveBeenCalledWith(PAR.id, { active: true, limit: 200 }),
+      )
+      expect(await screen.findByLabelText('Sala de vendas')).toBeInTheDocument()
+      expect(botaoEmitir()).toBeDisabled()
+
+      await escolherOpcao(user, 'Sala de vendas', /GRAMADO - LUGUITO/)
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(chamadaDeEmissao()).toEqual({
+        beneficiaryId: CASAL.id,
+        benefitId: BENEFICIO.id,
+        origin: 'MANUAL_EXCEPTION',
+        salesUnitId: 'u-luguito',
+      })
+    })
+
+    it('multi-empresa, escolhida tem vínculo sem sala ativa listada: busca e avisa se não há', async () => {
+      const user = userEvent.setup()
+      vi.mocked(listCompanyUnits).mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+      renderWithProviders(<Vouchers />, {
+        user: pagana([
+          { company: PAR, allUnits: false, units: [] },
+          { company: { id: 'c-gts', name: 'GAV TIMESHARE' }, allUnits: true, units: [] },
+        ]),
+      })
+
+      await abrirNovoVoucher(user)
+      await escolherBeneficiarioEBeneficio(user, /Maria e João/)
+      await escolherOpcao(user, 'Empresa emissora', /^PORTO ALTO RESORT$/)
+
+      await waitFor(() =>
+        expect(listCompanyUnits).toHaveBeenCalledWith(PAR.id, { active: true, limit: 200 }),
+      )
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Esta empresa não tem sala de vendas ativa; escolha outra empresa.',
+      )
+      expect(botaoEmitir()).toBeDisabled()
+    })
+
+    it('empresa sem sala ativa para casal: avisa e não deixa emitir', async () => {
+      const user = userEvent.setup()
+      mockCatalogoDeEmpresas()
+      vi.mocked(listCompanyUnits).mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+      renderWithProviders(<Vouchers />, { user: pagana([]) })
+
+      await abrirNovoVoucher(user)
+      await escolherBeneficiarioEBeneficio(user, /Maria e João/)
+      await escolherOpcao(user, 'Empresa', /GAV TIMESHARE/)
+
+      await waitFor(() =>
+        expect(listCompanyUnits).toHaveBeenCalledWith('c-gts', { active: true, limit: 200 }),
+      )
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Esta empresa não tem sala de vendas ativa; escolha outra empresa.',
+      )
+      expect(screen.queryByLabelText('Sala de vendas')).not.toBeInTheDocument()
+      expect(botaoEmitir()).toBeDisabled()
+      expect(issueVoucher).not.toHaveBeenCalled()
+    })
+
+    it('sem vínculo, GET /companies falha: avisa e não deixa emitir', async () => {
+      const user = userEvent.setup()
+      vi.mocked(listCompanies).mockRejectedValue(
+        new ApiError({ message: 'A API respondeu com status 500', status: 500 }),
+      )
+      renderWithProviders(<Vouchers />, { user: pagana([]) })
+
+      await abrirNovoVoucher(user)
+      await escolherBeneficiarioEBeneficio(user, /Padaria Bela Vista/)
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Não foi possível carregar as empresas. Tente de novo.',
+      )
+      expect(screen.queryByLabelText('Empresa')).not.toBeInTheDocument()
+      expect(botaoEmitir()).toBeDisabled()
+      expect(issueVoucher).not.toHaveBeenCalled()
+    })
+
+    it('5 salas: casal exige "Sala de vendas" e manda salesUnitId', async () => {
+      const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
+      renderWithProviders(<Vouchers />, { user: pagana(CINCO_SALAS) })
+
+      await abrirNovoVoucher(user)
+      await escolherBeneficiarioEBeneficio(user, /Maria e João/)
+
+      expect(screen.queryByLabelText('Empresa emissora')).not.toBeInTheDocument()
+      expect(await screen.findByLabelText('Sala de vendas')).toBeInTheDocument()
+      expect(botaoEmitir()).toBeDisabled()
+
+      await escolherOpcao(user, 'Sala de vendas', /GRAMADO - NOITE/)
+      expect(botaoEmitir()).toBeEnabled()
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(chamadaDeEmissao()).toEqual({
+        beneficiaryId: CASAL.id,
+        benefitId: BENEFICIO.id,
+        origin: 'MANUAL_EXCEPTION',
+        salesUnitId: 'u-noite',
+      })
+      expect(listCompanyUnits).not.toHaveBeenCalled()
+    })
+
+    it('7 empresas inteiras: exige "Empresa emissora", busca as salas ativas e exige a sala', async () => {
+      const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
+      mockUnidadesDePar()
+      renderWithProviders(<Vouchers />, { user: pagana(SETE_EMPRESAS) })
+
+      await abrirNovoVoucher(user)
+      await escolherBeneficiarioEBeneficio(user, /Maria e João/)
+
+      expect(await screen.findByLabelText('Empresa emissora')).toBeInTheDocument()
+      expect(screen.queryByLabelText('Sala de vendas')).not.toBeInTheDocument()
+      expect(botaoEmitir()).toBeDisabled()
+
+      await escolherOpcao(user, 'Empresa emissora', /^PORTO ALTO RESORT$/)
+
+      await waitFor(() =>
+        expect(listCompanyUnits).toHaveBeenCalledWith(PAR.id, { active: true, limit: 200 }),
+      )
+      expect(await screen.findByLabelText('Sala de vendas')).toBeInTheDocument()
+      expect(botaoEmitir()).toBeDisabled()
+
+      await escolherOpcao(user, 'Sala de vendas', /GRAMADO - DIA/)
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(chamadaDeEmissao()).toEqual({
+        beneficiaryId: CASAL.id,
+        benefitId: BENEFICIO.id,
+        origin: 'MANUAL_EXCEPTION',
+        issuerCompanyId: PAR.id,
+        salesUnitId: 'u-dia',
+      })
+    })
+
+    it('sem vínculo, casal: escolhe "Empresa" no catálogo e depois a sala', async () => {
+      const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
+      mockCatalogoDeEmpresas()
+      mockUnidadesDePar()
+      renderWithProviders(<Vouchers />, { user: pagana([]) })
+
+      await abrirNovoVoucher(user)
+      await escolherBeneficiarioEBeneficio(user, /Maria e João/)
+
+      await waitFor(() => expect(listCompanies).toHaveBeenCalledWith({ limit: 200 }))
+      expect(await screen.findByLabelText('Empresa')).toBeInTheDocument()
+      expect(screen.queryByLabelText('Empresa emissora')).not.toBeInTheDocument()
+      expect(botaoEmitir()).toBeDisabled()
+
+      await escolherOpcao(user, 'Empresa', /PORTO ALTO RESORT/)
+
+      await waitFor(() =>
+        expect(listCompanyUnits).toHaveBeenCalledWith(PAR.id, { active: true, limit: 200 }),
+      )
+      expect(await screen.findByLabelText('Sala de vendas')).toBeInTheDocument()
+      expect(botaoEmitir()).toBeDisabled()
+
+      await escolherOpcao(user, 'Sala de vendas', /GRAMADO - HORTÊNSIAS/)
+      expect(botaoEmitir()).toBeEnabled()
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(chamadaDeEmissao()).toEqual({
+        beneficiaryId: CASAL.id,
+        benefitId: BENEFICIO.id,
+        origin: 'MANUAL_EXCEPTION',
+        issuerCompanyId: PAR.id,
+        salesUnitId: 'u-hortênsias',
+      })
+    })
+
+    it('sem vínculo, PJ: só "Empresa" no catálogo, sem sala e sem consultar unidades', async () => {
+      const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
+      mockCatalogoDeEmpresas()
+      renderWithProviders(<Vouchers />, { user: pagana([]) })
+
+      await abrirNovoVoucher(user)
+      await escolherBeneficiarioEBeneficio(user, /Padaria Bela Vista/)
+
+      expect(await screen.findByLabelText('Empresa')).toBeInTheDocument()
+      expect(botaoEmitir()).toBeDisabled()
+
+      await escolherOpcao(user, 'Empresa', /GAV TIMESHARE/)
+
+      expect(screen.queryByLabelText('Sala de vendas')).not.toBeInTheDocument()
+      expect(botaoEmitir()).toBeEnabled()
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(chamadaDeEmissao()).toEqual({
+        beneficiaryId: PJ.id,
+        benefitId: BENEFICIO.id,
+        origin: 'MANUAL_EXCEPTION',
+        issuerCompanyId: 'c-gts',
+      })
+      expect(listCompanyUnits).not.toHaveBeenCalled()
+    })
+
+    it('traduz SALES_UNIT_REQUIRED e ISSUER_COMPANY_REQUIRED', async () => {
+      const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockRejectedValueOnce(
+        new ApiError({
+          message: 'A API respondeu com status 422',
+          status: 422,
+          responseBody: { code: 'SALES_UNIT_REQUIRED', message: 'salesUnitId is required' },
+        }),
+      )
+      renderWithProviders(<Vouchers />, { user: pagana(UMA_SALA) })
+
+      await abrirNovoVoucher(user)
+      await escolherBeneficiarioEBeneficio(user, /Maria e João/)
+      await user.click(botaoEmitir())
+
+      await waitFor(() =>
+        expect(notify.error).toHaveBeenCalledWith(
+          'Sala de vendas obrigatória',
+          expect.stringMatching(/mais de uma sala de vendas/),
+        ),
+      )
+
+      vi.mocked(issueVoucher).mockRejectedValueOnce(
+        new ApiError({
+          message: 'A API respondeu com status 422',
+          status: 422,
+          responseBody: { code: 'ISSUER_COMPANY_REQUIRED', message: 'issuerCompanyId is required' },
+        }),
+      )
+      await user.click(botaoEmitir())
+
+      await waitFor(() =>
+        expect(notify.error).toHaveBeenCalledWith(
+          'Empresa emissora obrigatória',
+          expect.stringMatching(/mais de uma empresa/),
+        ),
+      )
+    })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Envio de e-mail pela lista. A tradução dos 422 é por `err.code` (tipado),
+// não por `responseBody.code` com `any`.
+// ---------------------------------------------------------------------------
+
+const VOUCHER_DISPONIVEL: Voucher = {
+  id: 'voucher-1',
+  code: 'K7M2QX',
+  status: 'AVAILABLE',
+  benefit: { id: BENEFICIO.id, name: BENEFICIO.name, valueTierCents: 15000 },
+  beneficiary: { id: CASAL.id, name: CASAL.name, email: null },
+  establishment: { id: 'est-1', name: 'LAGOA DO PARAISO', city: 'Jijoca' },
+  valueSnapshotCents: 15000,
+  issuedAt: '2026-01-01T00:00:00.000Z',
+  expiresAt: '2026-02-01T00:00:00.000Z',
+  beneficiaryKind: 'COUPLE',
+}
+
+async function confirmarEnvioDeEmail() {
+  const codigo = await screen.findByText('K7M2QX')
+  const linha = codigo.closest('tr')
+  if (!linha) throw new Error('linha da tabela não encontrada')
+  fireEvent.click(within(linha).getByLabelText('Enviar ticket do voucher por e-mail'))
+  await screen.findByText('Enviar Voucher por E-mail')
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmar Envio' }))
+}
+
+describe('Vouchers — envio de e-mail', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  function renderComVoucher() {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderWithProviders(<Vouchers />, { user: pagana(UMA_SALA) })
+  }
+
+  it('422 BENEFICIARY_HAS_NO_EMAIL pede um e-mail alternativo e mantém o modal aberto', async () => {
+    vi.mocked(sendVoucherEmail).mockRejectedValueOnce(
+      new ApiError({
+        message: 'A API respondeu com status 422',
+        status: 422,
+        responseBody: { code: 'BENEFICIARY_HAS_NO_EMAIL', message: 'no e-mail on file' },
+      }),
+    )
+    renderComVoucher()
+
+    await confirmarEnvioDeEmail()
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro no envio',
+        expect.stringMatching(/e-mail alternativo/i),
+      ),
+    )
+    expect(screen.getByText('Enviar Voucher por E-mail')).toBeInTheDocument()
+  })
+
+  it('422 VOUCHER_NOT_RENDERABLE explica o status do voucher', async () => {
+    vi.mocked(sendVoucherEmail).mockRejectedValueOnce(
+      new ApiError({
+        message: 'A API respondeu com status 422',
+        status: 422,
+        code: 'VOUCHER_NOT_RENDERABLE',
+      }),
+    )
+    renderComVoucher()
+
+    await confirmarEnvioDeEmail()
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro no envio',
+        expect.stringMatching(/status que permite envio/i),
+      ),
+    )
+  })
+
+  it('sucesso: um toast de sucesso com o código e o modal fecha', async () => {
+    vi.mocked(sendVoucherEmail).mockResolvedValueOnce({ notificationId: 'n-1' })
+    renderComVoucher()
+
+    await confirmarEnvioDeEmail()
+
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith(
+        'E-mail enfileirado!',
+        expect.stringContaining('K7M2QX'),
+      ),
+    )
+    expect(notify.error).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(screen.queryByText('Enviar Voucher por E-mail')).not.toBeInTheDocument(),
+    )
+  })
+})

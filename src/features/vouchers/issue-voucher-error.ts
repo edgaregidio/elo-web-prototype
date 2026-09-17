@@ -1,0 +1,75 @@
+import { ApiError } from '../../lib/api/api-error'
+import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../lib/api/describe-api-error'
+import {
+  BENEFICIARY_KIND_LABELS,
+  type BeneficiaryKind,
+} from '../beneficiaries/types/beneficiary.types'
+
+export interface IssueVoucherErrorMessage {
+  title: string
+  description: string
+}
+
+/**
+ * Códigos cuja recusa merece TÍTULO próprio — o operador tem que ver de cara
+ * qual pergunta ficou sem resposta. Os dois de vínculo só aparecem se o
+ * vínculo mudou entre o `/auth/me` e o envio (ou se a consulta de salas
+ * falhou): o formulário de emissão já pergunta o que a API exige.
+ */
+const TITLED_ISSUE_ERRORS: Record<string, IssueVoucherErrorMessage> = {
+  SALES_UNIT_REQUIRED: {
+    title: 'Sala de vendas obrigatória',
+    description:
+      'Seu vínculo cobre mais de uma sala de vendas. Escolha em qual delas este voucher de casal está sendo emitido.',
+  },
+  ISSUER_COMPANY_REQUIRED: {
+    title: 'Empresa emissora obrigatória',
+    description:
+      'Seu vínculo cobre mais de uma empresa. Escolha por qual delas este voucher está sendo emitido.',
+  },
+}
+
+/**
+ * Traduz a recusa de `POST /vouchers` para o operador. Vive aqui, e não em
+ * cada página, porque Beneficiários e Vouchers emitem pela MESMA rota e
+ * recebem os MESMOS códigos — duas cópias já divergiram uma vez.
+ *
+ * Os códigos são os que `issue-voucher.service.ts` do voucher-api lança;
+ * cada um pede uma ação diferente do operador, e é isso que a frase diz.
+ */
+export function describeIssueVoucherError(
+  err: unknown,
+  beneficiaryKind: BeneficiaryKind | undefined,
+): IssueVoucherErrorMessage {
+  const code = err instanceof ApiError ? err.code : undefined
+
+  const titled = code ? TITLED_ISSUE_ERRORS[code] : undefined
+  if (titled) return titled
+
+  const alvo = beneficiaryKind ? BENEFICIARY_KIND_LABELS[beneficiaryKind] : 'este tipo'
+
+  const description = describeApiError(err, {
+    byCode: {
+      ...COMMON_API_ERROR_MESSAGES,
+      BENEFIT_NOT_ELIGIBLE_FOR_KIND:
+        `Este benefício não pode ser emitido para beneficiário ${alvo}. ` +
+        'Escolha um benefício que atenda a este tipo de beneficiário.',
+      BENEFIT_NOT_PRICED:
+        'Este benefício está sem valor definido, então não há o que carimbar no voucher.',
+      ESTABLISHMENT_DEACTIVATED:
+        'O estabelecimento deste benefício está desativado e não pode receber emissões.',
+      STRUCTURE_MISMATCH: 'A unidade informada não pertence à empresa emissora.',
+      FORBIDDEN_STRUCTURE: 'A empresa ou unidade informada está fora do seu vínculo.',
+    },
+    byStatus: {
+      403: 'Seu usuário não tem permissão para emitir vouchers para este benefício.',
+      404: 'Benefício ou beneficiário não encontrado. Atualize a lista e tente de novo.',
+    },
+    fallback: 'Não foi possível emitir o voucher. Tente novamente em instantes.',
+  })
+
+  const title =
+    code === 'BENEFIT_NOT_ELIGIBLE_FOR_KIND' ? 'Benefício não elegível' : 'Erro ao emitir voucher'
+
+  return { title, description }
+}

@@ -19,11 +19,11 @@ import {
   MoreVertical,
   Pencil,
   Play,
-  QrCode,
   Tag,
   X,
 } from 'lucide-react'
 import { MOCK_PARTNERS } from '../mocks/partnersMock'
+import { Can } from '../features/auth/components/Can'
 import { getEstablishment } from '../features/establishments/api/establishments-api'
 import {
   deactivateEstablishment,
@@ -33,7 +33,10 @@ import type { UpdateEstablishmentInput } from '../features/establishments/types/
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
+import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
+import { describeStatementTransitionError } from '../features/statements/transition-statement-error'
 import { PaginationControl } from '../components/common/PaginationControl'
+import { StatusBadge } from '../components/list/StatusBadge'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
 
@@ -48,7 +51,6 @@ import type {
   StatementStatus,
   StatementTransitionAction,
 } from '../features/statements/types/statement.types'
-import { useAuth } from '../features/auth/context/use-auth'
 
 const months = [
   'Janeiro',
@@ -77,8 +79,6 @@ type MonthlyStatement = {
 }
 
 export function PartnerDetails() {
-  const { user } = useAuth()
-  const isPagana = Boolean(user?.pagana)
   const { partnerId = '' } = useParams<{ partnerId: string }>()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -115,7 +115,19 @@ export function PartnerDetails() {
       setIsEditing(false)
       notify.success('Parceiro atualizado')
     },
-    onError: () => notify.error('Falha ao atualizar parceiro'),
+    onError: (err) =>
+      notify.error(
+        'Falha ao atualizar parceiro',
+        describeApiError(err, {
+          byCode: COMMON_API_ERROR_MESSAGES,
+          byStatus: {
+            400: 'Revise os dados: o servidor recusou o corpo da alteração.',
+            403: 'Seu usuário não tem permissão para editar parceiros.',
+            404: 'Este parceiro não existe mais.',
+          },
+          fallback: 'Não foi possível atualizar o parceiro. Tente novamente em instantes.',
+        }),
+      ),
   })
 
   const statusMutation = useMutation({
@@ -128,7 +140,22 @@ export function PartnerDetails() {
       notify.success(updated.active ? 'Parceiro ativado' : 'Parceiro desativado')
       navigate('/partners', { replace: true })
     },
-    onError: () => notify.error('Falha ao alterar status do parceiro'),
+    onError: (err) =>
+      notify.error(
+        'Falha ao alterar status do parceiro',
+        describeApiError(err, {
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            TSE_OWNED_RESOURCE_READ_ONLY:
+              'Este parceiro é espelhado do TSE: ative ou desative o cadastro no TSE.',
+          },
+          byStatus: {
+            403: 'Seu usuário não tem permissão para alterar o status de parceiros.',
+            404: 'Este parceiro não existe mais.',
+          },
+          fallback: 'Não foi possível alterar o status do parceiro.',
+        }),
+      ),
   })
 
   // Pagina de verdade em vez de aceitar os 50 do padrao do servidor e
@@ -202,11 +229,11 @@ export function PartnerDetails() {
       notify.success(labels[variables.action] ?? 'Status da fatura atualizado')
     },
     onError: (err) => {
-      if (err instanceof ApiError) {
-        notify.error('Erro na transição', err.message)
-      } else {
-        notify.error('Erro ao atualizar status da fatura')
-      }
+      // `err.message` aqui era a frase interna do client ("A API respondeu
+      // com status 409"); os códigos desta rota dizem qual movimento foi
+      // recusado e por quê — ver `describeStatementTransitionError`.
+      const { title, description } = describeStatementTransitionError(err)
+      notify.error(title, description)
     },
   })
 
@@ -314,23 +341,28 @@ export function PartnerDetails() {
 
   const establishment = establishmentQuery.data
   const normalizedDraft = {
-    name: (establishmentDraft.name ?? establishment.name).trim(),
-    document: (establishmentDraft.document ?? establishment.document).trim(),
-    city: (establishmentDraft.city ?? establishment.city).trim(),
-    segment: (establishmentDraft.segment ?? establishment.segment).trim(),
-    pixKey: (establishmentDraft.pixKey ?? establishment.pixKey ?? '').trim(),
+    invoicePaymentTermDays:
+      establishmentDraft.invoicePaymentTermDays !== undefined
+        ? establishmentDraft.invoicePaymentTermDays
+        : establishment.invoicePaymentTermDays,
   }
   const hasEstablishmentChanges =
-    normalizedDraft.name !== establishment.name ||
-    normalizedDraft.document !== establishment.document ||
-    normalizedDraft.city !== establishment.city ||
-    normalizedDraft.segment !== establishment.segment ||
-    normalizedDraft.pixKey !== (establishment.pixKey ?? '')
+    normalizedDraft.invoicePaymentTermDays !== establishment.invoicePaymentTermDays
+  // Em branco continua válido (`null`, "sem prazo acordado"); o `type="button"`
+  // do Salvar não passa pelo HTML5 min/max/step, então quem barra fora da
+  // faixa 0..365 é este check, não o navegador.
+  const invoicePaymentTermDaysValue = normalizedDraft.invoicePaymentTermDays
+  const invoicePaymentTermDaysError =
+    invoicePaymentTermDaysValue != null &&
+    (!Number.isInteger(invoicePaymentTermDaysValue) ||
+      invoicePaymentTermDaysValue < 0 ||
+      invoicePaymentTermDaysValue > 365)
+      ? 'Informe um número inteiro entre 0 e 365, ou deixe em branco para "sem prazo".'
+      : null
 
   const saveEstablishment = () => {
     updateMutation.mutate({
-      ...normalizedDraft,
-      pixKey: normalizedDraft.pixKey || undefined,
+      invoicePaymentTermDays: normalizedDraft.invoicePaymentTermDays,
     })
   }
 
@@ -440,53 +472,84 @@ export function PartnerDetails() {
           <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-lg font-black tracking-tighter text-text-base">
-                  Detalhes do empreendimento
-                </h2>
+                <div className="flex items-center gap-3 flex-wrap">
+                  <h2 className="text-lg font-black tracking-tighter text-text-base">
+                    Detalhes do empreendimento
+                  </h2>
+                  <StatusBadge tone="slate" label="Sincronizado do TSE" />
+                </div>
                 <p className="text-xs text-text-muted font-medium mt-1">
                   Informações cadastrais do parceiro.
                 </p>
               </div>
-              {!isEditing && isPagana && (
-                <button
-                  type="button"
-                  onClick={() => setIsEditing(true)}
-                  className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-black text-primary hover:border-primary"
-                >
-                  <Pencil size={14} /> Editar
-                </button>
+              {!isEditing && (
+                <Can perform="canManageMasterData" requirePagana>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing(true)}
+                    className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-black text-primary hover:border-primary"
+                  >
+                    <Pencil size={14} /> Editar
+                  </button>
+                </Can>
               )}
             </div>
 
             <div className="mt-6 space-y-3">
               {isEditing ? (
                 <>
-                  {(
-                    [
-                      ['name', 'Nome'],
-                      ['document', 'CNPJ'],
-                      ['city', 'Cidade'],
-                      ['segment', 'Segmento'],
-                      ['pixKey', 'Chave Pix'],
-                    ] as const
-                  ).map(([field, label]) => (
-                    <label key={field} className="block">
-                      <span className="text-[10px] font-black uppercase tracking-widest text-text-muted">
-                        {label}
-                      </span>
-                      <input
-                        required={field !== 'pixKey'}
-                        value={String(establishmentDraft[field] ?? establishment[field] ?? '')}
-                        onChange={(event) =>
-                          setEstablishmentDraft((current) => ({
-                            ...current,
-                            [field]: event.target.value,
-                          }))
-                        }
-                        className="mt-2 w-full rounded-xl border border-border bg-page px-4 py-3 text-sm font-bold text-text-base outline-none focus:border-primary"
-                      />
-                    </label>
-                  ))}
+                  {/* CNPJ, Segmento e Localização são do TSE: mostrados como
+                      contexto, nunca como input -- só "Prazo da fatura" é
+                      editável por aqui. Sem isto, quem estivesse editando
+                      perderia de vista qual parceiro tem nas mãos.
+                      Reativação:
+                      docs/tech-debt/2026-09-03-escrita-local-de-master-data-desligada.md */}
+                  <InfoRow
+                    icon={<Building2 size={16} />}
+                    label="CNPJ"
+                    value={establishment.document}
+                  />
+                  <InfoRow
+                    icon={<Tag size={16} />}
+                    label="Segmento"
+                    value={establishment.segment}
+                  />
+                  <InfoRow
+                    icon={<MapPin size={16} />}
+                    label="Localização"
+                    value={`${partner.city}, Brasil`}
+                  />
+                  <p className="text-xs text-text-muted">
+                    CNPJ, segmento e localização vêm do TSE e só são editáveis por lá.
+                  </p>
+
+                  <label className="block">
+                    <span className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+                      Prazo da fatura
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={365}
+                      step={1}
+                      inputMode="numeric"
+                      aria-invalid={invoicePaymentTermDaysError !== null}
+                      value={normalizedDraft.invoicePaymentTermDays ?? ''}
+                      onChange={(event) => {
+                        const raw = event.target.value
+                        setEstablishmentDraft({
+                          invoicePaymentTermDays: raw === '' ? null : Number(raw),
+                        })
+                      }}
+                      placeholder="Ex: 30"
+                      className="mt-2 w-full rounded-xl border border-border bg-page px-4 py-3 text-sm font-bold text-text-base outline-none focus:border-primary"
+                    />
+                    {invoicePaymentTermDaysError && (
+                      <p className="mt-1.5 text-xs font-bold text-red-500">
+                        {invoicePaymentTermDaysError}
+                      </p>
+                    )}
+                  </label>
                   <div className="flex gap-2 pt-2">
                     <button
                       type="button"
@@ -501,7 +564,11 @@ export function PartnerDetails() {
                     <button
                       type="button"
                       onClick={saveEstablishment}
-                      disabled={updateMutation.isPending || !hasEstablishmentChanges}
+                      disabled={
+                        updateMutation.isPending ||
+                        !hasEstablishmentChanges ||
+                        invoicePaymentTermDaysError !== null
+                      }
                       className="flex-1 rounded-xl bg-primary px-3 py-2 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {updateMutation.isPending ? 'Salvando...' : 'Salvar'}
@@ -526,47 +593,27 @@ export function PartnerDetails() {
                     value={`${partner.city}, Brasil`}
                   />
                   <InfoRow
-                    icon={<QrCode size={16} />}
-                    label="Chave Pix"
-                    value={establishment.pixKey ?? 'Não informada'}
+                    icon={<CalendarDays size={16} />}
+                    label="Prazo da fatura"
+                    value={
+                      establishment.invoicePaymentTermDays == null
+                        ? 'Não definido'
+                        : `${establishment.invoicePaymentTermDays} dias`
+                    }
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowStatusModal(true)}
-                    className={`w-full rounded-xl border px-4 py-3 text-xs font-black uppercase ${establishment.active ? 'border-red-500/30 text-red-500 hover:bg-red-500/5' : 'border-green-500/30 text-green-500 hover:bg-green-500/5'}`}
-                  >
-                    {establishment.active ? 'Desativar' : 'Ativar'} empreendimento
-                  </button>
+                  <Can perform="canManageMasterData" capability="establishmentWrites" requirePagana>
+                    <button
+                      type="button"
+                      onClick={() => setShowStatusModal(true)}
+                      className={`w-full rounded-xl border px-4 py-3 text-xs font-black uppercase ${establishment.active ? 'border-red-500/30 text-red-500 hover:bg-red-500/5' : 'border-green-500/30 text-green-500 hover:bg-green-500/5'}`}
+                    >
+                      {establishment.active ? 'Desativar' : 'Ativar'} empreendimento
+                    </button>
+                  </Can>
                 </>
               )}
             </div>
           </div>
-
-          {/* <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
-            <h2 className="text-lg font-black tracking-tighter text-text-base">Prazo da fatura</h2>
-            <p className="text-xs text-text-muted font-medium mt-1">Informe quantos dias a fatura irá abrir.</p>
-
-            <div className="mt-6 rounded-2xl bg-page/50 border border-border/50 p-4">
-              <label htmlFor="invoice-open-days" className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-text-muted">
-                <CalendarDays size={15} />
-                Dias em aberto
-              </label>
-              <div className="mt-3 flex items-center gap-3 rounded-2xl bg-white border border-border px-4 focus-within:border-primary/50 transition-all">
-                <input
-                  id="invoice-open-days"
-                  type="number"
-                  min="1"
-                  inputMode="numeric"
-                  value={invoiceOpenDays}
-                  onChange={(event) => setInvoiceOpenDays(event.target.value)}
-                  placeholder="Ex.: 15 ou 30"
-                  className="w-full py-3 bg-transparent text-base font-black text-text-base placeholder:text-text-muted/60 outline-none"
-                  required
-                />
-                <span className="shrink-0 text-xs font-black uppercase tracking-widest text-primary">dias</span>
-              </div>
-            </div>
-          </div> */}
         </div>
 
         <div className="xl:col-span-2 rounded-[28px] md:rounded-[32px] border border-border bg-card/40 backdrop-blur-xl shadow-sm">
@@ -1078,56 +1125,58 @@ export function PartnerDetails() {
         </div>
       </section>
 
-      {showStatusModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-[32px] border border-border bg-card p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-start justify-between gap-4">
-              <div
-                className={`flex size-12 items-center justify-center rounded-2xl ${establishment.active ? 'bg-red-500/10 text-red-500' : 'bg-green-500/10 text-green-500'}`}
-              >
-                <AlertCircle size={24} />
+      <Can perform="canManageMasterData" capability="establishmentWrites" requirePagana>
+        {showStatusModal && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+            <div className="w-full max-w-md rounded-[32px] border border-border bg-card p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+              <div className="flex items-start justify-between gap-4">
+                <div
+                  className={`flex size-12 items-center justify-center rounded-2xl ${establishment.active ? 'bg-red-500/10 text-red-500' : 'bg-green-500/10 text-green-500'}`}
+                >
+                  <AlertCircle size={24} />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowStatusModal(false)}
+                  aria-label="Fechar"
+                  className="p-2 text-text-muted hover:text-primary"
+                >
+                  <X size={18} />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowStatusModal(false)}
-                aria-label="Fechar"
-                className="p-2 text-text-muted hover:text-primary"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <h3 className="mt-5 text-2xl font-black tracking-tighter text-text-base">
-              {establishment.active ? 'Desativar' : 'Ativar'} empreendimento?
-            </h3>
-            <p className="mt-2 text-sm font-medium leading-relaxed text-text-muted">
-              Confirme a alteração de status de{' '}
-              <strong className="text-text-base">{establishment.name}</strong>.{' '}
-              {establishment.active && 'O registro e seu histórico não serão excluídos.'}
-            </p>
-            <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => setShowStatusModal(false)}
-                className="rounded-2xl border border-border px-5 py-3 text-xs font-black uppercase text-text-base"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={statusMutation.isPending}
-                onClick={() => statusMutation.mutate(establishment.active)}
-                className={`rounded-2xl px-5 py-3 text-xs font-black uppercase text-white disabled:opacity-50 ${establishment.active ? 'bg-red-600' : 'bg-green-600'}`}
-              >
-                {statusMutation.isPending
-                  ? 'Salvando...'
-                  : establishment.active
-                    ? 'Desativar'
-                    : 'Ativar'}
-              </button>
+              <h3 className="mt-5 text-2xl font-black tracking-tighter text-text-base">
+                {establishment.active ? 'Desativar' : 'Ativar'} empreendimento?
+              </h3>
+              <p className="mt-2 text-sm font-medium leading-relaxed text-text-muted">
+                Confirme a alteração de status de{' '}
+                <strong className="text-text-base">{establishment.name}</strong>.{' '}
+                {establishment.active && 'O registro e seu histórico não serão excluídos.'}
+              </p>
+              <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => setShowStatusModal(false)}
+                  className="rounded-2xl border border-border px-5 py-3 text-xs font-black uppercase text-text-base"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={statusMutation.isPending}
+                  onClick={() => statusMutation.mutate(establishment.active)}
+                  className={`rounded-2xl px-5 py-3 text-xs font-black uppercase text-white disabled:opacity-50 ${establishment.active ? 'bg-red-600' : 'bg-green-600'}`}
+                >
+                  {statusMutation.isPending
+                    ? 'Salvando...'
+                    : establishment.active
+                      ? 'Desativar'
+                      : 'Ativar'}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Can>
 
       {invoiceToConfirm && !selectedInvoiceIsPaid && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">

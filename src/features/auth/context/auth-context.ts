@@ -7,6 +7,13 @@ export interface AuthContextType {
   isInitializing: boolean
   isLoggingIn: boolean
   loginError: string | null
+  /**
+   * A sessão está autenticada mas a conta central não tem vínculo ativo com
+   * nenhuma empresa: a API responde 403 `NO_ACTIVE_MEMBERSHIP` em toda rota
+   * fora de `/auth/*`. Quem lê isto troca o app por uma única tela
+   * explicativa em vez de repetir o erro lista a lista.
+   */
+  noActiveMembership: boolean
   login: (credentials: LoginCredentials) => Promise<void>
   logout: () => void
 }

@@ -15,8 +15,6 @@ export interface UseIssueScopeParams {
   memberships: Membership[] | undefined
   /** Só a Pagana emite voucher de CASAL pela web, e só ela pode emitir sem vínculo. */
   isPagana: boolean
-  /** O modal está aberto: só então vale buscar empresas e unidades. */
-  enabled: boolean
 }
 
 export interface IssueScopePayload {
@@ -57,12 +55,16 @@ export interface IssueScope {
   isReady: boolean
   /** Só os campos que a API precisa: nunca `salesUnitId` para PJ, nunca o que ela deduz sozinha. */
   payload: IssueScopePayload
-  reset: () => void
 }
 
 /**
- * Decide, a partir de quem emite e do tipo do beneficiário, o que o formulário
- * "Novo Voucher" precisa perguntar além de beneficiário e benefício.
+ * Decide, a partir de quem emite e do tipo do beneficiário, o que o
+ * `IssueVoucherModal` precisa perguntar além de beneficiário e benefício.
+ *
+ * Vive o tempo do modal: ele só monta enquanto aberto, então o estado nasce
+ * limpo a cada abertura e as consultas podem rodar assim que houver o que
+ * consultar — não há `enabled` nem `reset` porque não há modal fechado com
+ * o hook vivo.
  *
  * Regras (decisão do dono em 16/09):
  *
@@ -86,7 +88,6 @@ export function useIssueScope({
   beneficiary,
   memberships,
   isPagana,
-  enabled,
 }: UseIssueScopeParams): IssueScope {
   const [chosenCompanyId, setChosenCompanyId] = useState<string | null>(null)
   const [salesUnitId, setSalesUnitId] = useState<string | null>(null)
@@ -101,7 +102,7 @@ export function useIssueScope({
   const companiesQuery = useQuery({
     queryKey: queryKeys.companies.list({ limit: COMPANY_UNITS_PAGE_SIZE }),
     queryFn: () => listCompanies({ limit: COMPANY_UNITS_PAGE_SIZE }),
-    enabled: enabled && source === 'catalog' && beneficiary !== null,
+    enabled: source === 'catalog' && beneficiary !== null,
     staleTime: 5 * 60_000,
   })
 
@@ -132,8 +133,7 @@ export function useIssueScope({
     source === 'catalog' ||
     resolvedMembership?.allUnits === true ||
     (resolvedMembership !== null && resolvedMembership.units.length === 0)
-  const shouldFetchUnits =
-    enabled && isCouple && !coupleBlocked && resolvedCompanyId !== null && unitsFromApi
+  const shouldFetchUnits = isCouple && !coupleBlocked && resolvedCompanyId !== null && unitsFromApi
 
   const unitsQuery = useQuery({
     queryKey: queryKeys.companies.units(resolvedCompanyId ?? '', {
@@ -187,11 +187,6 @@ export function useIssueScope({
     setSalesUnitId(null)
   }, [])
 
-  const reset = useCallback(() => {
-    setChosenCompanyId(null)
-    setSalesUnitId(null)
-  }, [])
-
   const payload = useMemo<IssueScopePayload>(() => {
     const out: IssueScopePayload = {}
     if (needsCompany && chosenCompanyId) out.issuerCompanyId = chosenCompanyId
@@ -224,6 +219,5 @@ export function useIssueScope({
     coupleBlocked,
     isReady,
     payload,
-    reset,
   }
 }

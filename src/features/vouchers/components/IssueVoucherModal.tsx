@@ -67,7 +67,6 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
     beneficiary,
     memberships: user?.memberships,
     isPagana,
-    enabled: true,
   })
 
   useEscapeKey(onClose)

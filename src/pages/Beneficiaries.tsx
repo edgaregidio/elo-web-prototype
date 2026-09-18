@@ -13,12 +13,11 @@ import {
   updateBeneficiary,
 } from '../features/beneficiaries/api/beneficiaries-api'
 import type { ListBeneficiariesParams } from '../features/beneficiaries/api/beneficiaries-api'
-import { getBenefit, listBenefits } from '../features/benefits/api/benefits-api'
-import type { Benefit } from '../features/benefits/types/benefit.types'
-import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
-import { isIssuable } from '../features/benefits/is-issuable'
-import { issueVoucher, sendVoucherEmail } from '../features/vouchers/api/vouchers-api'
-import { describeIssueVoucherError } from '../features/vouchers/issue-voucher-error'
+import { Combobox } from '../components/common/Combobox'
+import { sendVoucherEmail } from '../features/vouchers/api/vouchers-api'
+import { canIssueDirectly } from '../features/vouchers/can-issue-directly'
+import { IssueVoucherModal } from '../features/vouchers/components/IssueVoucherModal'
+import type { Voucher } from '../features/vouchers/types/voucher.types'
 import type {
   Beneficiary,
   BeneficiaryKind,
@@ -86,14 +85,13 @@ function editPolicyOf(beneficiary: Beneficiary): {
 
 export function Beneficiaries() {
   const queryClient = useQueryClient()
-  const { isPagana } = usePermission()
+  const { user, isPagana } = usePermission()
+  const canIssue = canIssueDirectly(user)
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingBeneficiary, setEditingBeneficiary] = useState<Beneficiary | null>(null)
   const [issuingBeneficiary, setIssuingBeneficiary] = useState<Beneficiary | null>(null)
-  const [selectedBenefitId, setSelectedBenefitId] = useState('')
   const [form, setForm] = useState<CreateBeneficiaryInput>(emptyForm)
 
-  useEscapeKey(() => setIssuingBeneficiary(null), !!issuingBeneficiary)
   useEscapeKey(() => {
     setShowCreateModal(false)
     setEditingBeneficiary(null)
@@ -163,55 +161,44 @@ export function Beneficiaries() {
     },
   })
 
-  const issueVoucherMutation = useMutation({
-    mutationFn: issueVoucher,
-    onSuccess: async (voucher) => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
-      const codigo = voucher.code || voucher.id.slice(0, 8)
-      const email = issuingBeneficiary?.email?.trim()
+  // O voucher já saiu (o modal cuidou da emissão, da recusa e da
+  // invalidação); daqui é o que só esta tela faz: mandar o ticket por e-mail.
+  const handleVoucherIssued = async (voucher: Voucher, beneficiary: Beneficiary) => {
+    const codigo = voucher.code || voucher.id.slice(0, 8)
+    const email = beneficiary.email?.trim()
 
-      // Um toast por resultado, e o resultado aqui é SUCESSO. O `<Toaster
-      // expand={false}>` empilha os toasts com o mais novo por cima, então um
-      // warning disparado logo depois do sucesso era a única coisa que o
-      // operador lia — e "E-mail não enviado" lia como emissão falhada. A
-      // ausência de e-mail é um fato sobre o cadastro, não uma falha da
-      // operação: vai na descrição do sucesso.
-      notify.success(
-        'Voucher emitido com sucesso!',
-        email
-          ? `Voucher #${codigo} gerado para ${issuingBeneficiary?.name}.`
-          : `Voucher #${codigo} gerado para ${issuingBeneficiary?.name}. ` +
-              'Sem e-mail cadastrado, o ticket não foi enviado por e-mail.',
-      )
+    // Um toast por resultado, e o resultado aqui é SUCESSO. O `<Toaster
+    // expand={false}>` empilha os toasts com o mais novo por cima, então um
+    // warning disparado logo depois do sucesso era a única coisa que o
+    // operador lia — e "E-mail não enviado" lia como emissão falhada. A
+    // ausência de e-mail é um fato sobre o cadastro, não uma falha da
+    // operação: vai na descrição do sucesso.
+    notify.success(
+      'Voucher emitido com sucesso!',
+      email
+        ? `Voucher #${codigo} gerado para ${beneficiary.name}.`
+        : `Voucher #${codigo} gerado para ${beneficiary.name}. ` +
+            'Sem e-mail cadastrado, o ticket não foi enviado por e-mail.',
+    )
 
-      if (email) {
-        try {
-          await sendVoucherEmail({
-            voucherId: voucher.id,
-            email,
-          })
-          notify.success('E-mail enfileirado!', `O ticket foi enviado para o e-mail: ${email}.`)
-        } catch {
-          // O voucher EXISTE; só o envio falhou. Aviso, não erro — o título
-          // tem que dizer o que deu certo antes do que deu errado.
-          notify.warning(
-            'Voucher emitido, e-mail não enviado',
-            'O voucher foi emitido, mas não foi possível enviar o e-mail. ' +
-              'Reenvie pela tela de Vouchers.',
-          )
-        }
+    if (email) {
+      try {
+        await sendVoucherEmail({
+          voucherId: voucher.id,
+          email,
+        })
+        notify.success('E-mail enfileirado!', `O ticket foi enviado para o e-mail: ${email}.`)
+      } catch {
+        // O voucher EXISTE; só o envio falhou. Aviso, não erro — o título
+        // tem que dizer o que deu certo antes do que deu errado.
+        notify.warning(
+          'Voucher emitido, e-mail não enviado',
+          'O voucher foi emitido, mas não foi possível enviar o e-mail. ' +
+            'Reenvie pela tela de Vouchers.',
+        )
       }
-
-      setIssuingBeneficiary(null)
-      setSelectedBenefitId('')
-    },
-    onError: (err) => {
-      // A tradução (códigos do `issue-voucher.service`, 403, 404, fallback)
-      // é a mesma da tela de Vouchers, por isso vive em um lugar só.
-      const { title, description } = describeIssueVoucherError(err, issuingBeneficiary?.kind)
-      notify.error(title, description)
-    },
-  })
+    }
+  }
 
   const beneficiariesList = useMemo(() => {
     return beneficiariesQuery.data?.items ?? []
@@ -456,19 +443,22 @@ export function Beneficiaries() {
           const { editavel, gate } = editPolicyOf(beneficiary)
           return (
             <div className="inline-flex items-center gap-2">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setIssuingBeneficiary(beneficiary)
-                  setSelectedBenefitId('')
-                }}
-                title="Emitir Voucher (QR Code)"
-                aria-label="Emitir Voucher (QR Code)"
-                className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
-              >
-                <QrCode size={18} />
-              </button>
+              {/* Mesma regra do "Novo Voucher" em Vouchers: quem não emite
+                  diretamente não ganha o botão, em vez de um 403 da API. */}
+              {canIssue && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setIssuingBeneficiary(beneficiary)
+                  }}
+                  title="Emitir Voucher (QR Code)"
+                  aria-label="Emitir Voucher (QR Code)"
+                  className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+                >
+                  <QrCode size={18} />
+                </button>
+              )}
               {/* Quem ganha editor e atrás de qual gate está em
                   `editPolicyOf` — aqui só o botão. */}
               {editavel && (
@@ -492,7 +482,7 @@ export function Beneficiaries() {
         },
       },
     ],
-    [handleOpenEdit],
+    [handleOpenEdit, canIssue],
   )
 
   return (
@@ -572,106 +562,13 @@ export function Beneficiaries() {
         emptyMessage="Nenhum beneficiário encontrado."
       />
 
-      {/* Modal de Emissão de Voucher (QR Code) */}
+      {/* Modal de Emissão de Voucher (QR Code) — o mesmo de "Novo Voucher" */}
       {issuingBeneficiary && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => setIssuingBeneficiary(null)}
-          />
-          <div className="relative w-full max-w-lg rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between mb-6">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-primary/10 text-primary rounded-xl flex items-center justify-center">
-                  <QrCode size={22} />
-                </div>
-                <div>
-                  <h2 className="text-xl font-black tracking-tighter text-text-base">
-                    Emitir Voucher
-                  </h2>
-                  <p className="text-xs font-semibold text-text-muted">
-                    Beneficiário:{' '}
-                    <span className="text-text-base font-bold">{issuingBeneficiary.name}</span>
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIssuingBeneficiary(null)}
-                className="text-text-muted hover:text-text-base p-1 cursor-pointer"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <div className="space-y-5">
-              <div>
-                <label className="mb-2 block text-sm font-bold text-text-base">
-                  Selecione o Benefício
-                </label>
-                <Combobox<Benefit>
-                  size="md"
-                  namespace="issue-benefit"
-                  value={selectedBenefitId || null}
-                  onChange={(value) => setSelectedBenefitId(value ?? '')}
-                  fetchOptions={async (search) => {
-                    const res = await listBenefits({
-                      search: search || undefined,
-                      limit: PICKER_PAGE_SIZE,
-                    })
-                    // `isIssuable` e regra de cliente e nao entra na contagem do
-                    // servidor, entao o total tem de ser o da lista ja filtrada --
-                    // senao o rodape promete registros que nao existem aqui.
-                    const items = res.items.filter(isIssuable)
-                    return { ...res, items, total: items.length }
-                  }}
-                  fetchById={getBenefit}
-                  getId={(benefit) => benefit.id}
-                  getLabel={(benefit) => {
-                    const priceStr = ((benefit.valueTierCents ?? 0) / 100).toLocaleString('pt-BR', {
-                      style: 'currency',
-                      currency: 'BRL',
-                    })
-                    return (
-                      benefit.displayLabel ||
-                      (benefit.establishment?.name
-                        ? `${benefit.name} [${benefit.establishment.name}]`
-                        : `${benefit.name} - ${priceStr}`)
-                    )
-                  }}
-                  placeholder="Buscar benefício..."
-                  emptyMessage="Nenhum benefício encontrado."
-                />
-              </div>
-
-              <div className="flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIssuingBeneficiary(null)}
-                  className="px-6 py-3 rounded-2xl border border-border font-bold text-text-muted hover:bg-border/50 transition-colors cursor-pointer text-sm"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  disabled={!selectedBenefitId || issueVoucherMutation.isPending}
-                  onClick={() => {
-                    if (selectedBenefitId) {
-                      issueVoucherMutation.mutate({
-                        beneficiaryId: issuingBeneficiary.id,
-                        benefitId: selectedBenefitId,
-                        origin: 'MANUAL_EXCEPTION',
-                      })
-                    }
-                  }}
-                  className="px-6 py-3 rounded-2xl bg-primary hover:bg-primary-hover text-white font-bold transition-all shadow-lg shadow-primary/20 active:scale-95 cursor-pointer disabled:opacity-50 text-sm"
-                >
-                  {issueVoucherMutation.isPending ? 'Emitindo...' : 'Emitir Voucher'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <IssueVoucherModal
+          fixedBeneficiary={issuingBeneficiary}
+          onClose={() => setIssuingBeneficiary(null)}
+          onIssued={handleVoucherIssued}
+        />
       )}
 
       {/* Modal de Criação / Edição */}

@@ -1,38 +1,32 @@
 import { useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { Check, Copy, FileText, Mail, Plus, Ticket, X } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
-import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
+import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge, type BadgeTone } from '../components/list/StatusBadge'
 import { usePermission } from '../features/auth/hooks/use-permission'
-import { getBeneficiary, listBeneficiaries } from '../features/beneficiaries/api/beneficiaries-api'
 import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.types'
 import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
-import { getBenefit, listBenefits } from '../features/benefits/api/benefits-api'
-import { isIssuable } from '../features/benefits/is-issuable'
 import {
   getEstablishment,
   listEstablishments,
 } from '../features/establishments/api/establishments-api'
 import {
   downloadVoucherPdf,
-  issueVoucher,
   listVouchers,
   sendVoucherEmail,
 } from '../features/vouchers/api/vouchers-api'
 import type { ListVouchersParams } from '../features/vouchers/api/vouchers-api'
-import { useIssueScope } from '../features/vouchers/hooks/use-issue-scope'
+import { canIssueDirectly as canIssueDirectlyFor } from '../features/vouchers/can-issue-directly'
+import { IssueVoucherModal } from '../features/vouchers/components/IssueVoucherModal'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
-import { describeIssueVoucherError } from '../features/vouchers/issue-voucher-error'
 import { formatDate } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
-
-/** Tamanho de página do picker de beneficiário/benefício do modal "Novo Voucher". */
 
 const VOUCHER_STATUS_BADGE: Record<string, { tone: BadgeTone; label: string }> = {
   ISSUED: { tone: 'green', label: 'Disponível' },
@@ -124,13 +118,9 @@ function VoucherRowActions({
 }
 
 export function Vouchers() {
-  const queryClient = useQueryClient()
   const { user, isPagana, hasPermission } = usePermission()
   const canIssueVouchers = hasPermission('canIssueVouchers')
-  // Emissão direta pela web: Pagana, ou conta CENTRAL com a permissão. Uma
-  // conta de parceiro também carrega `canIssueVouchers` (D11), mas o fluxo
-  // dela é outro — o botão continua escondido para quem tem estabelecimento.
-  const canIssueDirectly = isPagana || (canIssueVouchers && !user?.establishmentId)
+  const canIssueDirectly = canIssueDirectlyFor(user)
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null)
 
   // Estado do Modal de Envio por E-mail
@@ -139,24 +129,8 @@ export function Vouchers() {
 
   // Estado do Modal de Novo Voucher (Pagana)
   const [showIssueModal, setShowIssueModal] = useState(false)
-  const [issueBeneficiary, setIssueBeneficiary] = useState<Beneficiary | null>(null)
-  const [issueBenefitId, setIssueBenefitId] = useState('')
-  const issueScope = useIssueScope({
-    beneficiary: issueBeneficiary,
-    memberships: user?.memberships,
-    isPagana,
-    enabled: showIssueModal,
-  })
-
-  const closeIssueModal = () => {
-    setShowIssueModal(false)
-    setIssueBeneficiary(null)
-    setIssueBenefitId('')
-    issueScope.reset()
-  }
 
   useEscapeKey(() => setEmailModalVoucher(null), !!emailModalVoucher)
-  useEscapeKey(closeIssueModal, showIssueModal)
 
   const list = useListState({
     filters: [
@@ -217,31 +191,18 @@ export function Vouchers() {
     },
   })
 
-  const issueVoucherMutation = useMutation({
-    mutationFn: issueVoucher,
-    onSuccess: async (voucher) => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
-      notify.success(
-        'Voucher emitido com sucesso!',
-        `Voucher #${voucher.code || voucher.id.slice(0, 8)} gerado para ${issueBeneficiary?.name}.`,
-      )
-      closeIssueModal()
-    },
-    onError: (err) => {
-      // Tradução compartilhada com Beneficiários — mesma rota, mesmos códigos.
-      const { title, description } = describeIssueVoucherError(err, issueBeneficiary?.kind)
-      notify.error(title, description)
-    },
-  })
+  const handleVoucherIssued = (voucher: Voucher, beneficiary: Beneficiary) => {
+    notify.success(
+      'Voucher emitido com sucesso!',
+      `Voucher #${voucher.code || voucher.id.slice(0, 8)} gerado para ${beneficiary.name}.`,
+    )
+  }
 
   const handleOpenIssueModal = () => {
     if (!canIssueDirectly) {
       notify.error('Acesso restrito', 'Sua conta não pode emitir vouchers diretamente.')
       return
     }
-    setIssueBeneficiary(null)
-    setIssueBenefitId('')
-    issueScope.reset()
     setShowIssueModal(true)
   }
 
@@ -563,226 +524,12 @@ export function Vouchers() {
         </div>
       )}
 
-      {/* Modal de Novo Voucher (Pagana) */}
+      {/* Modal de Novo Voucher (Pagana) — o mesmo de "Emitir Voucher" em Beneficiários */}
       {showIssueModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={closeIssueModal}
-          />
-          <div className="relative w-full max-w-lg rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between mb-6">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-primary/10 text-primary rounded-xl flex items-center justify-center">
-                  <Ticket size={22} />
-                </div>
-                <h2 className="text-xl font-black tracking-tighter text-text-base">Novo Voucher</h2>
-              </div>
-              <button
-                type="button"
-                onClick={closeIssueModal}
-                className="text-text-muted hover:text-text-base p-1 cursor-pointer"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <div className="space-y-5">
-              <div>
-                <label
-                  htmlFor="issue-beneficiary"
-                  className="mb-2 block text-sm font-bold text-text-base"
-                >
-                  Beneficiário
-                </label>
-                <Combobox<Beneficiary>
-                  id="issue-beneficiary"
-                  namespace="issue-beneficiary"
-                  value={issueBeneficiary?.id ?? null}
-                  onChange={(value) => {
-                    if (!value) setIssueBeneficiary(null)
-                  }}
-                  onSelectItem={setIssueBeneficiary}
-                  fetchOptions={(search) =>
-                    listBeneficiaries({
-                      search: search || undefined,
-                      // Só a Pagana emite voucher de casal pela web: conta
-                      // central não-Pagana nem vê casais na busca.
-                      kind: isPagana ? undefined : 'COMPANY',
-                      limit: PICKER_PAGE_SIZE,
-                    })
-                  }
-                  fetchById={getBeneficiary}
-                  getId={(b) => b.id}
-                  getLabel={(b) => b.name}
-                  getHint={(b) => BENEFICIARY_KIND_LABELS[b.kind]}
-                  placeholder="Buscar beneficiário por nome, e-mail ou telefone..."
-                  emptyMessage="Nenhum beneficiário encontrado."
-                />
-              </div>
-
-              {issueScope.coupleBlocked && (
-                <p
-                  role="alert"
-                  className="rounded-xl border border-amber-200 bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-700"
-                >
-                  Só a Pagana emite voucher de casal pela web. Escolha um beneficiário PJ.
-                </p>
-              )}
-
-              {issueBeneficiary && !issueScope.coupleBlocked && issueScope.isLoadingCompanies && (
-                <p className="text-xs font-semibold text-text-muted">Carregando empresas...</p>
-              )}
-
-              {issueBeneficiary && !issueScope.coupleBlocked && issueScope.companiesError && (
-                <p role="alert" className="text-xs font-semibold text-red-600">
-                  Não foi possível carregar as empresas. Tente de novo.
-                </p>
-              )}
-
-              {issueBeneficiary &&
-                !issueScope.coupleBlocked &&
-                issueScope.needsCompany &&
-                !issueScope.companiesError && (
-                  <div>
-                    <label
-                      htmlFor="issue-company"
-                      className="mb-2 block text-sm font-bold text-text-base"
-                    >
-                      {issueScope.source === 'catalog' ? 'Empresa' : 'Empresa emissora'}
-                    </label>
-                    <Combobox
-                      id="issue-company"
-                      value={issueScope.issuerCompanyId}
-                      onChange={issueScope.setIssuerCompanyId}
-                      options={issueScope.companyOptions}
-                      clearable={false}
-                      placeholder="Escolha a empresa que emite este voucher..."
-                    />
-                    <p className="mt-1 text-[11px] text-text-muted">
-                      {issueScope.source === 'catalog'
-                        ? 'Sua conta não tem vínculo; escolha no catálogo a empresa a carimbar no voucher.'
-                        : 'Seu vínculo cobre mais de uma empresa; a escolhida fica carimbada no voucher.'}
-                    </p>
-                  </div>
-                )}
-
-              {issueBeneficiary?.kind === 'COUPLE' && issueScope.isLoadingUnits && (
-                <p className="text-xs font-semibold text-text-muted">
-                  Carregando salas de vendas...
-                </p>
-              )}
-
-              {issueBeneficiary?.kind === 'COUPLE' && issueScope.unitsError && (
-                <p role="alert" className="text-xs font-semibold text-red-600">
-                  Não foi possível carregar as salas de vendas desta empresa. Tente de novo.
-                </p>
-              )}
-
-              {issueBeneficiary?.kind === 'COUPLE' && issueScope.noActiveUnits && (
-                <p role="alert" className="text-xs font-semibold text-red-600">
-                  Esta empresa não tem sala de vendas ativa; escolha outra empresa.
-                </p>
-              )}
-
-              {issueBeneficiary?.kind === 'COUPLE' && issueScope.needsUnit && (
-                <div>
-                  <label
-                    htmlFor="issue-unit"
-                    className="mb-2 block text-sm font-bold text-text-base"
-                  >
-                    Sala de vendas
-                  </label>
-                  <Combobox
-                    id="issue-unit"
-                    value={issueScope.salesUnitId}
-                    onChange={issueScope.setSalesUnitId}
-                    options={issueScope.unitOptions}
-                    clearable={false}
-                    placeholder="Escolha a sala que emite este voucher de casal..."
-                  />
-                  <p className="mt-1 text-[11px] text-text-muted">
-                    {issueScope.source === 'catalog'
-                      ? 'Voucher de casal leva a sala de vendas da empresa escolhida.'
-                      : 'Voucher de casal leva a sala de vendas; seu vínculo cobre mais de uma.'}
-                  </p>
-                </div>
-              )}
-
-              <div>
-                <label
-                  htmlFor="issue-benefit"
-                  className="mb-2 block text-sm font-bold text-text-base"
-                >
-                  Selecione o Benefício
-                </label>
-                <Combobox
-                  id="issue-benefit"
-                  namespace="issue-benefit"
-                  value={issueBenefitId || null}
-                  onChange={(value) => setIssueBenefitId(value ?? '')}
-                  disabled={!issueBeneficiary}
-                  fetchOptions={async (search) => {
-                    const res = await listBenefits({
-                      search: search || undefined,
-                      limit: PICKER_PAGE_SIZE,
-                    })
-                    const items = res.items.filter(isIssuable)
-                    return { ...res, items, total: items.length }
-                  }}
-                  fetchById={getBenefit}
-                  getId={(benefit) => benefit.id}
-                  getLabel={(benefit) => {
-                    const priceStr = ((benefit.valueTierCents ?? 0) / 100).toLocaleString('pt-BR', {
-                      style: 'currency',
-                      currency: 'BRL',
-                    })
-                    return (
-                      benefit.displayLabel ||
-                      (benefit.establishment?.name
-                        ? `${benefit.name} [${benefit.establishment.name}]`
-                        : `${benefit.name} - ${priceStr}`)
-                    )
-                  }}
-                  placeholder="Buscar benefício..."
-                  emptyMessage="Nenhum benefício encontrado."
-                />
-              </div>
-
-              <div className="flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={closeIssueModal}
-                  className="px-6 py-3 rounded-2xl border border-border font-bold text-text-muted hover:bg-border/50 transition-colors cursor-pointer text-sm"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  disabled={
-                    !issueBeneficiary ||
-                    !issueBenefitId ||
-                    !issueScope.isReady ||
-                    issueVoucherMutation.isPending
-                  }
-                  onClick={() => {
-                    if (issueBeneficiary && issueBenefitId && issueScope.isReady) {
-                      issueVoucherMutation.mutate({
-                        beneficiaryId: issueBeneficiary.id,
-                        benefitId: issueBenefitId,
-                        origin: 'MANUAL_EXCEPTION',
-                        ...issueScope.payload,
-                      })
-                    }
-                  }}
-                  className="px-6 py-3 rounded-2xl bg-primary hover:bg-primary-hover text-white font-bold transition-all shadow-lg shadow-primary/20 active:scale-95 cursor-pointer disabled:opacity-50 text-sm"
-                >
-                  {issueVoucherMutation.isPending ? 'Emitindo...' : 'Emitir Voucher'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <IssueVoucherModal
+          onClose={() => setShowIssueModal(false)}
+          onIssued={handleVoucherIssued}
+        />
       )}
     </div>
   )

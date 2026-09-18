@@ -444,8 +444,10 @@ export function Beneficiaries() {
           return (
             <div className="inline-flex items-center gap-2">
               {/* Mesma regra do "Novo Voucher" em Vouchers: quem não emite
-                  diretamente não ganha o botão, em vez de um 403 da API. */}
-              {canIssue && (
+                  diretamente não ganha o botão, em vez de um 403 da API. E
+                  casal só a Pagana emite pela web — para a conta central o
+                  modal abriria travado, sem ter o que escolher. */}
+              {canIssue && (isPagana || beneficiary.kind === 'COMPANY') && (
                 <button
                   type="button"
                   onClick={(e) => {
@@ -482,7 +484,7 @@ export function Beneficiaries() {
         },
       },
     ],
-    [handleOpenEdit, canIssue],
+    [handleOpenEdit, canIssue, isPagana],
   )
 
   return (

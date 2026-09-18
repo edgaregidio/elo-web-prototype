@@ -363,22 +363,23 @@ describe('Beneficiaries', () => {
       expect(screen.queryByLabelText('Emitir Voucher (QR Code)')).not.toBeInTheDocument()
       unmount2()
 
-      // Central COM a permissão: um botão por linha.
-      renderWithProviders(<Beneficiaries />, { user: central(UMA_SALA) })
+      // Pagana: um botão por linha, casal incluído.
+      renderWithProviders(<Beneficiaries />, { user: paganaUser() })
       await screen.findByText(syncedBeneficiary.name)
       expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(6)
     })
 
-    it('conta não-Pagana, casal da linha: avisa que só a Pagana emite e trava o botão', async () => {
+    it('conta não-Pagana: linhas de casal não ganham o botão — só a Pagana emite casal', async () => {
       renderWithProviders(<Beneficiaries />, { user: central(UMA_SALA) })
 
-      await abrirEmissao(syncedBeneficiary.name)
-
-      expect(await screen.findByRole('alert')).toHaveTextContent(
-        /só a pagana emite voucher de casal/i,
-      )
-      expect(botaoEmitir()).toBeDisabled()
-      expect(issueVoucher).not.toHaveBeenCalled()
+      await screen.findByText(syncedBeneficiary.name)
+      // 6 linhas na lista, 2 PJ: só elas têm o botão.
+      const botoes = screen.getAllByLabelText('Emitir Voucher (QR Code)')
+      expect(botoes).toHaveLength(2)
+      for (const botao of botoes) {
+        const linha = botao.closest('tr')
+        expect(linha).toHaveTextContent(/Padaria Bela Vista|Mercearia do Zé/)
+      }
     })
 
     it('beneficiário SEM e-mail: um único toast de sucesso, que já diz que o e-mail não foi enviado', async () => {

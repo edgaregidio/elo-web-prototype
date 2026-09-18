@@ -2,12 +2,14 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
+import type { Membership, User } from '../features/auth/types/auth.types'
 import { Beneficiaries } from './Beneficiaries'
 import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.types'
 import type { Benefit } from '../features/benefits/types/benefit.types'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { updateBeneficiary } from '../features/beneficiaries/api/beneficiaries-api'
 import { listBenefits } from '../features/benefits/api/benefits-api'
+import { listCompanies, listCompanyUnits } from '../features/companies/api/companies-api'
 import { issueVoucher, sendVoucherEmail } from '../features/vouchers/api/vouchers-api'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
@@ -136,6 +138,73 @@ vi.mock('../features/vouchers/api/vouchers-api', () => ({
   sendVoucherEmail: vi.fn(),
 }))
 
+vi.mock('../features/companies/api/companies-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../features/companies/api/companies-api')>()
+  return { ...actual, listCompanies: vi.fn(), listCompanyUnits: vi.fn() }
+})
+
+const PAR = { id: 'c-par', name: 'PORTO ALTO RESORT' }
+const GRAMADO = ['DIA', 'NOITE', 'CASA LUGANO', 'HORTÊNSIAS', 'LUGUITO'].map((n) => ({
+  id: `u-${n.toLowerCase().replace(' ', '-')}`,
+  name: `GRAMADO - ${n}`,
+}))
+const UMA_SALA: Membership[] = [{ company: PAR, allUnits: false, units: [GRAMADO[0]] }]
+const CINCO_SALAS: Membership[] = [{ company: PAR, allUnits: false, units: GRAMADO }]
+
+// Conta central NÃO-Pagana com `canIssueVouchers`: só emite para PJ.
+function central(memberships: Membership[]): User {
+  return {
+    ...paganaUser({ capabilities: withCapabilities() }),
+    id: 'u-central',
+    pagana: false,
+    permissions: ['canIssueVouchers'],
+    memberships,
+  }
+}
+
+function mockCatalogoDeEmpresas() {
+  const empresa = (id: string, name: string, acronym: string | null) => ({
+    id,
+    name,
+    acronym,
+    document: null,
+    policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: false, syncFrom: null },
+    createdAt: '',
+    updatedAt: '',
+  })
+  vi.mocked(listCompanies).mockResolvedValue({
+    items: [empresa(PAR.id, PAR.name, 'PAR'), empresa('c-gts', 'GAV TIMESHARE', null)],
+    total: 2,
+    limit: 200,
+    offset: 0,
+  })
+}
+
+// Uma única sala ativa na empresa: para casal, `useIssueScope` a escolhe em
+// silêncio e o modal não pergunta "Sala de vendas".
+function mockUmaSalaAtivaNoCatalogo() {
+  vi.mocked(listCompanyUnits).mockResolvedValue({
+    items: [
+      {
+        ...GRAMADO[0],
+        companyId: PAR.id,
+        address: null,
+        cityText: 'Gramado',
+        cityId: null,
+        city: null,
+        active: true,
+        activatable: true,
+        policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: false, syncFrom: null },
+        createdAt: '',
+        updatedAt: '',
+      },
+    ],
+    total: 1,
+    limit: 200,
+    offset: 0,
+  })
+}
+
 // A página não monta o <Toaster/> do sonner nestes testes, então
 // `notify.*` é mockado direto — o jeito de verificar "disparou o toast" sem
 // depender de portal nenhum estar de pé.
@@ -154,10 +223,9 @@ async function abrirEditor(nome: string) {
   await screen.findByText('Editar Beneficiário')
 }
 
-// Abre o modal de emissão da linha `nome`, escolhe o único benefício que o
-// picker devolve e clica em "Emitir Voucher".
-async function emitirVoucher(nome: string) {
-  const user = userEvent.setup()
+// Abre o modal de emissão da linha `nome` e deixa o único benefício que o
+// picker devolve pronto para ser escolhido.
+async function abrirEmissao(nome: string) {
   vi.mocked(listBenefits).mockResolvedValue({
     items: [issuableBenefit],
     total: 1,
@@ -170,11 +238,34 @@ async function emitirVoucher(nome: string) {
   if (!linha) throw new Error('linha da tabela não encontrada')
   fireEvent.click(within(linha).getByLabelText('Emitir Voucher (QR Code)'))
   await screen.findByRole('heading', { name: 'Emitir Voucher' })
+}
+
+async function escolherOpcao(
+  user: ReturnType<typeof userEvent.setup>,
+  campo: string,
+  opcao: RegExp,
+) {
+  await user.click(screen.getByLabelText(campo))
+  await user.click(await screen.findByRole('option', { name: opcao }))
+}
+
+const botaoEmitir = () => screen.getByRole('button', { name: 'Emitir Voucher' })
+
+// Abre o modal de emissão da linha `nome`, escolhe o único benefício que o
+// picker devolve e clica em "Emitir Voucher". O `paganaUser` de fábrica não
+// tem vínculo — como a conta Pagana real de staging —, então o modal pergunta
+// a empresa no catálogo e o helper escolhe uma; para casal, a única sala
+// ativa dela vai sozinha.
+async function emitirVoucher(nome: string) {
+  const user = userEvent.setup()
+  mockCatalogoDeEmpresas()
+  mockUmaSalaAtivaNoCatalogo()
+  await abrirEmissao(nome)
 
   // A toolbar da lista também tem comboboxes; o do modal é o de benefício.
-  await user.click(screen.getByPlaceholderText('Buscar benefício...'))
-  await user.click(await screen.findByRole('option', { name: /Jantar Executivo/ }))
-  await user.click(screen.getByRole('button', { name: 'Emitir Voucher' }))
+  await escolherOpcao(user, 'Selecione o Benefício', /Jantar Executivo/)
+  await escolherOpcao(user, 'Empresa', /PORTO ALTO RESORT/)
+  await user.click(botaoEmitir())
 }
 
 describe('Beneficiaries', () => {
@@ -183,6 +274,114 @@ describe('Beneficiaries', () => {
   })
 
   describe('emissão de voucher', () => {
+    // O bug de 17/09: o modal da linha mandava só beneficiário + benefício, e a
+    // API respondia 422 ISSUER_COMPANY_REQUIRED para a conta Pagana sem vínculo
+    // — sem nenhum lugar no modal para escolher a empresa. É o MESMO modal de
+    // "Novo Voucher", com as mesmas perguntas.
+    it('Pagana sem vínculo, PJ da linha: pergunta "Empresa" no catálogo e manda issuerCompanyId', async () => {
+      const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockResolvedValueOnce(issuedVoucher)
+      mockCatalogoDeEmpresas()
+      renderWithProviders(<Beneficiaries />, { user: paganaUser() })
+
+      await abrirEmissao(companyNoEmailBeneficiary.name)
+      await escolherOpcao(user, 'Selecione o Benefício', /Jantar Executivo/)
+
+      expect(await screen.findByLabelText('Empresa')).toBeInTheDocument()
+      expect(botaoEmitir()).toBeDisabled()
+
+      await escolherOpcao(user, 'Empresa', /GAV TIMESHARE/)
+      expect(screen.queryByLabelText('Sala de vendas')).not.toBeInTheDocument()
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(vi.mocked(issueVoucher).mock.calls[0][0]).toEqual({
+        beneficiaryId: companyNoEmailBeneficiary.id,
+        benefitId: issuableBenefit.id,
+        origin: 'MANUAL_EXCEPTION',
+        issuerCompanyId: 'c-gts',
+      })
+      expect(listCompanyUnits).not.toHaveBeenCalled()
+    })
+
+    it('Pagana com 5 salas, casal da linha: exige "Sala de vendas" e manda salesUnitId', async () => {
+      const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockResolvedValueOnce(issuedVoucher)
+      renderWithProviders(<Beneficiaries />, { user: paganaUser({ memberships: CINCO_SALAS }) })
+
+      await abrirEmissao(syncedBeneficiary.name)
+      await escolherOpcao(user, 'Selecione o Benefício', /Jantar Executivo/)
+
+      expect(screen.queryByLabelText(/Empresa/)).not.toBeInTheDocument()
+      expect(await screen.findByLabelText('Sala de vendas')).toBeInTheDocument()
+      expect(botaoEmitir()).toBeDisabled()
+
+      await escolherOpcao(user, 'Sala de vendas', /LUGUITO/)
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(vi.mocked(issueVoucher).mock.calls[0][0]).toEqual({
+        beneficiaryId: syncedBeneficiary.id,
+        benefitId: issuableBenefit.id,
+        origin: 'MANUAL_EXCEPTION',
+        salesUnitId: 'u-luguito',
+      })
+    })
+
+    it('Pagana com 1 sala, casal da linha: nada é perguntado e salesUnitId vai sozinho', async () => {
+      const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockResolvedValueOnce(issuedVoucher)
+      renderWithProviders(<Beneficiaries />, { user: paganaUser({ memberships: UMA_SALA }) })
+
+      await abrirEmissao(syncedBeneficiary.name)
+      await escolherOpcao(user, 'Selecione o Benefício', /Jantar Executivo/)
+
+      expect(screen.queryByLabelText(/Empresa/)).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('Sala de vendas')).not.toBeInTheDocument()
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(vi.mocked(issueVoucher).mock.calls[0][0]).toMatchObject({ salesUnitId: 'u-dia' })
+    })
+
+    it('botão "Emitir Voucher (QR Code)" só aparece para quem emite diretamente', async () => {
+      // Central SEM canIssueVouchers: o botão não existe — antes aparecia para
+      // qualquer conta e a recusa só vinha da API (403), depois de escolher
+      // o benefício.
+      const { unmount } = renderWithProviders(<Beneficiaries />, {
+        user: { ...central(UMA_SALA), permissions: ['canManageMasterData'] },
+      })
+      await screen.findByText(syncedBeneficiary.name)
+      expect(screen.queryByLabelText('Emitir Voucher (QR Code)')).not.toBeInTheDocument()
+      unmount()
+
+      // Conta de PARCEIRO com a permissão: o fluxo dela é outro (D11).
+      const { unmount: unmount2 } = renderWithProviders(<Beneficiaries />, {
+        user: { ...central(UMA_SALA), establishmentId: 'est-1' },
+      })
+      await screen.findByText(syncedBeneficiary.name)
+      expect(screen.queryByLabelText('Emitir Voucher (QR Code)')).not.toBeInTheDocument()
+      unmount2()
+
+      // Pagana: um botão por linha, casal incluído.
+      renderWithProviders(<Beneficiaries />, { user: paganaUser() })
+      await screen.findByText(syncedBeneficiary.name)
+      expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(6)
+    })
+
+    it('conta não-Pagana: linhas de casal não ganham o botão — só a Pagana emite casal', async () => {
+      renderWithProviders(<Beneficiaries />, { user: central(UMA_SALA) })
+
+      await screen.findByText(syncedBeneficiary.name)
+      // 6 linhas na lista, 2 PJ: só elas têm o botão.
+      const botoes = screen.getAllByLabelText('Emitir Voucher (QR Code)')
+      expect(botoes).toHaveLength(2)
+      for (const botao of botoes) {
+        const linha = botao.closest('tr')
+        expect(linha).toHaveTextContent(/Padaria Bela Vista|Mercearia do Zé/)
+      }
+    })
+
     it('beneficiário SEM e-mail: um único toast de sucesso, que já diz que o e-mail não foi enviado', async () => {
       vi.mocked(issueVoucher).mockResolvedValueOnce(issuedVoucher)
 

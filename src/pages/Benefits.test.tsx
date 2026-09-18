@@ -40,6 +40,21 @@ function apiError(status: number, code?: string) {
 }
 
 describe('Benefits', () => {
+  it('explica, sob demanda, que o tipo casal/PJ é do voucher e não do benefício', async () => {
+    renderWithProviders(<Benefits />, {
+      user: paganaUser({ capabilities: withCapabilities() }),
+    })
+
+    const toggle = screen.getByRole('button', { name: /casal e para pj/i })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText(/brinde emitido/i)).toBeNull()
+
+    fireEvent.click(toggle)
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText(/brinde emitido/i)).toBeVisible()
+  })
+
   it('hides create and edit when the capability is off', async () => {
     renderWithProviders(<Benefits />, {
       user: paganaUser({ capabilities: withCapabilities() }),

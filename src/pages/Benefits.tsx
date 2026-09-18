@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Edit, Plus, X } from 'lucide-react'
+import { Disclosure, DisclosureButton, DisclosurePanel } from '@headlessui/react'
+import { ChevronDown, Edit, Info, Plus, X } from 'lucide-react'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { Can } from '../features/auth/components/Can'
 import { notify } from '../components/@core/CustomToast'
@@ -361,6 +362,36 @@ export function Benefits() {
           <p className="text-sm md:text-base text-text-muted font-medium mt-1">
             Gerencie o catálogo de benefícios e brindes oferecidos pelos estabelecimentos.
           </p>
+          {/*
+            Aviso recolhido, aberto sob demanda. No TSE o tipo de brinde não
+            diz para quem serve — casal ou PJ é decidido no brinde emitido —,
+            então todo benefício sincronizado nasce válido para os dois
+            (ADR-0025 do elo-api). Sem isto, quem olha a lista e não vê a
+            elegibilidade (só conta Pagana abre o formulário) não tem como
+            saber por quê.
+          */}
+          <Disclosure>
+            {({ open }) => (
+              <div className="mt-3">
+                <DisclosureButton className="inline-flex items-center gap-1.5 text-xs font-bold text-text-muted hover:text-primary transition-colors cursor-pointer">
+                  <Info size={14} aria-hidden="true" />
+                  Por que todo benefício vale para casal e para PJ?
+                  <ChevronDown
+                    size={14}
+                    aria-hidden="true"
+                    className={`transition-transform ${open ? 'rotate-180' : ''}`}
+                  />
+                </DisclosureButton>
+                <DisclosurePanel className="mt-2 max-w-2xl rounded-xl border border-border bg-input p-4 text-sm text-text-muted leading-relaxed">
+                  No TSE, o tipo de brinde não diz para quem ele serve. Quem define se o
+                  voucher é de casal ou de PJ é o <strong>brinde emitido</strong> — o
+                  beneficiário escolhido na hora da emissão. Por isso todo benefício
+                  sincronizado do TSE chega válido para os dois. Restringir um benefício a
+                  um único tipo é uma decisão feita aqui no Elo, por benefício.
+                </DisclosurePanel>
+              </div>
+            )}
+          </Disclosure>
         </div>
 
         <Can perform="canManageMasterData" capability="benefitWrites" requirePagana>

@@ -217,21 +217,30 @@ export function PartnerDetails() {
       }
       notify.success(labels[variables.action] ?? 'Status da fatura atualizado')
     },
-    onError: (err) => {
+    onError: async (err, variables) => {
       // `err.message` aqui era a frase interna do client ("A API respondeu
       // com status 409"); os códigos desta rota dizem qual movimento foi
       // recusado e por quê — ver `describeStatementTransitionError`.
       const { title, description } = describeStatementTransitionError(err)
       notify.error(title, description)
-      // 409 ou 404: a linha na tela está velha (ex.: já paga em outra aba).
-      // Fecha os modais e recarrega, para o status voltar a ser o da API em
-      // vez de seguir oferecendo uma ação que o servidor recusa. Nos demais
-      // erros o modal fica aberto para tentar de novo.
-      if (err instanceof ApiError && (err.status === 409 || err.status === 404)) {
-        closeTransitionModals()
-        setActiveStatementDetail(null)
-        void queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
-      }
+      // Transição ilegal (409) ou fatura sumida (404): a linha na tela está
+      // velha (ex.: já paga em outra aba). Recarrega e fecha os modais DESTA
+      // fatura, para o status voltar a ser o da API em vez de seguir
+      // oferecendo uma ação que o servidor recusa. Nos demais erros o modal
+      // fica aberto.
+      const isStaleRow =
+        err instanceof ApiError &&
+        (err.code === 'STATEMENT_ILLEGAL_TRANSITION' || err.status === 404)
+      if (!isStaleRow) return
+      await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
+      const closeIfSame = (current: MonthlyStatement | null) =>
+        current?.id === variables.id ? null : current
+      setInvoiceToConfirm(closeIfSame)
+      setStatementToApprove(closeIfSame)
+      setActiveStatementDetail(closeIfSame)
+      setStatementToReject(closeIfSame)
+      // REJECT só sai do modal de rejeição: o motivo digitado era desta fatura.
+      if (variables.action === 'REJECT') setRejectionReasonInput('')
     },
   })
 

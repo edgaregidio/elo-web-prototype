@@ -9,6 +9,7 @@ import type {
 } from '../features/statements/types/statement.types'
 import { listStatements, transitionStatement } from '../features/statements/api/statements-api'
 import { ApiError } from '../lib/api/api-error'
+import { notify } from '../components/@core/CustomToast'
 
 const establishment: Establishment = {
   id: 'establishment-1',
@@ -183,10 +184,40 @@ describe('PartnerDetails', () => {
     fireEvent.click(within(modal).getByRole('button', { name: 'Confirmar pagamento' }))
 
     await waitFor(() => expect(transitionStatement).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(notify.error).toHaveBeenCalledTimes(1))
     await waitFor(() =>
       expect(within(modal).getByRole('button', { name: 'Confirmar pagamento' })).toBeEnabled(),
     )
     expect(screen.queryAllByText('Paga')).toHaveLength(0)
     expect(screen.getByRole('heading', { name: 'Confirmar pagamento?' })).toBeInTheDocument()
+  })
+
+  it('404 ao rejeitar: recarrega da API e fecha o modal de rejeição', async () => {
+    const inReview: StatementListItem = { ...approved, status: 'IN_REVIEW' }
+    vi.mocked(listStatements)
+      .mockResolvedValueOnce(page([inReview]))
+      .mockResolvedValue(page([]))
+    vi.mocked(transitionStatement).mockRejectedValue(
+      new ApiError({ message: 'A API respondeu com status 404', status: 404 }),
+    )
+
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Rejeitar' }))
+    const heading = await screen.findByRole('heading', { name: 'Rejeitar Fatura?' })
+    const modal = heading.closest('div') as HTMLElement
+    fireEvent.change(within(modal).getByRole('textbox'), { target: { value: 'NF ilegível' } })
+    fireEvent.click(within(modal).getByRole('button', { name: 'Rejeitar Fatura' }))
+
+    await waitFor(() =>
+      expect(transitionStatement).toHaveBeenCalledWith('statement-1', {
+        action: 'REJECT',
+        reason: 'NF ilegível',
+      }),
+    )
+    await waitFor(() => expect(listStatements).toHaveBeenCalledTimes(2))
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'Rejeitar Fatura?' })).toBeNull(),
+    )
   })
 })

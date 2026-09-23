@@ -187,6 +187,13 @@ export function PartnerDetails() {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [popoverOpenId])
 
+  const closeTransitionModals = () => {
+    setInvoiceToConfirm(null)
+    setStatementToApprove(null)
+    setStatementToReject(null)
+    setRejectionReasonInput('')
+  }
+
   const transitionMutation = useMutation({
     mutationFn: ({
       id,
@@ -199,10 +206,7 @@ export function PartnerDetails() {
     }) => transitionStatement(id, { action, reason }),
     onSuccess: async (_, variables) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
-      setInvoiceToConfirm(null)
-      setStatementToApprove(null)
-      setStatementToReject(null)
-      setRejectionReasonInput('')
+      closeTransitionModals()
 
       const labels: Record<StatementTransitionAction, string> = {
         SUBMIT: 'Fatura submetida para análise',
@@ -219,17 +223,13 @@ export function PartnerDetails() {
       // recusado e por quê — ver `describeStatementTransitionError`.
       const { title, description } = describeStatementTransitionError(err)
       notify.error(title, description)
-      // 409 de transição ilegal ou 404: a linha na tela está velha (ex.: já
-      // paga em outra aba). Fecha os modais e recarrega, para o status voltar
-      // a ser o da API em vez de seguir oferecendo uma ação que o servidor
-      // recusa. Nos demais erros o modal fica aberto para tentar de novo.
-      if (
-        err instanceof ApiError &&
-        (err.code === 'STATEMENT_ILLEGAL_TRANSITION' || err.status === 404)
-      ) {
-        setInvoiceToConfirm(null)
-        setStatementToApprove(null)
-        setStatementToReject(null)
+      // 409 ou 404: a linha na tela está velha (ex.: já paga em outra aba).
+      // Fecha os modais e recarrega, para o status voltar a ser o da API em
+      // vez de seguir oferecendo uma ação que o servidor recusa. Nos demais
+      // erros o modal fica aberto para tentar de novo.
+      if (err instanceof ApiError && (err.status === 409 || err.status === 404)) {
+        closeTransitionModals()
+        setActiveStatementDetail(null)
         void queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
       }
     },

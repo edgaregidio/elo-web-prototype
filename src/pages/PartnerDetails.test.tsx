@@ -75,6 +75,9 @@ async function openConfirmModal(entry: 'mobile' | 'desktop' = 'mobile') {
 describe('PartnerDetails', () => {
   afterEach(() => {
     vi.clearAllMocks()
+    // Sem sobra de mockResolvedValueOnce/mockRejectedValue entre os testes.
+    vi.mocked(listStatements).mockReset()
+    vi.mocked(transitionStatement).mockReset()
   })
 
   it('mostra só dados reais do estabelecimento, sem contatos inventados', async () => {
@@ -171,7 +174,7 @@ describe('PartnerDetails', () => {
   it('se o PATCH falha, a fatura não vira "Paga" no estado local', async () => {
     vi.mocked(listStatements).mockResolvedValue(page([approved]))
     vi.mocked(transitionStatement).mockRejectedValue(
-      new ApiError({ message: 'A API respondeu com status 409', status: 409 }),
+      new ApiError({ message: 'A API respondeu com status 500', status: 500 }),
     )
 
     renderPage()

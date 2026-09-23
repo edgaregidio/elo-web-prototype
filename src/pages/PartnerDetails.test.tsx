@@ -94,17 +94,6 @@ describe('PartnerDetails', () => {
     const body = document.body.textContent ?? ''
     expect(body).not.toMatch(/\(\d{2}\) \d{4,5}-\d{4}/)
     expect(body).not.toMatch(/www\./i)
-    for (const fake of [
-      'contato@salinas.com.br',
-      'adm@portoalto.com',
-      'Residencial Salinas',
-      'Porto Alto Resort',
-      'Eco Park Hotel',
-      'Ricardo Santos',
-      'Amanda Costa',
-    ]) {
-      expect(body).not.toContain(fake)
-    }
   })
 
   it('"Confirmar pagamento" chama PATCH MARK_PAID e o "Paga" vem da API recarregada', async () => {

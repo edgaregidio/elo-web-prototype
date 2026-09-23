@@ -22,7 +22,6 @@ import {
   Tag,
   X,
 } from 'lucide-react'
-import { MOCK_PARTNERS } from '../mocks/partnersMock'
 import { Can } from '../features/auth/components/Can'
 import { getEstablishment } from '../features/establishments/api/establishments-api'
 import {
@@ -90,20 +89,17 @@ export function PartnerDetails() {
     queryFn: () => getEstablishment(partnerId),
     enabled: Boolean(partnerId),
   })
-  const mockPartner = useMemo(() => {
-    const hash = [...partnerId].reduce((total, character) => total + character.charCodeAt(0), 0)
-    return MOCK_PARTNERS[hash % MOCK_PARTNERS.length]
-  }, [partnerId])
+  // Só o que a API de establishments devolve: e-mail, telefone, site e gestor
+  // não têm fonte real ainda (contatos chegam com PP-103) e por isso não
+  // aparecem na tela.
   const partner = useMemo(() => {
-    if (!mockPartner || !establishmentQuery.data) return undefined
+    if (!establishmentQuery.data) return undefined
     return {
-      ...mockPartner,
       name: establishmentQuery.data.name,
       city: establishmentQuery.data.city,
       status: establishmentQuery.data.active ? ('Ativo' as const) : ('Inativo' as const),
     }
-  }, [establishmentQuery.data, mockPartner])
-  const [paidInvoices, setPaidInvoices] = useState<string[]>([])
+  }, [establishmentQuery.data])
   const [invoiceToConfirm, setInvoiceToConfirm] = useState<MonthlyStatement | null>(null)
 
   const updateMutation = useMutation({
@@ -368,22 +364,13 @@ export function PartnerDetails() {
 
   const totalUsed = monthlyStatements.reduce((acc, item) => acc + item.consumedGifts, 0)
   const totalRevenue = monthlyStatements.reduce((acc, item) => acc + item.invoiceAmount, 0)
-  const selectedInvoiceIsPaid = invoiceToConfirm
-    ? invoiceToConfirm.status === 'PAID' || paidInvoices.includes(invoiceToConfirm.invoiceCode)
-    : false
+  const selectedInvoiceIsPaid = invoiceToConfirm?.status === 'PAID'
 
+  // O "pago" é sempre o status da API (PATCH /statements/{id} MARK_PAID):
+  // nada de marcar só no estado local, senão recarregar a página desfaz.
   const handleConfirmPayment = () => {
     if (!invoiceToConfirm) return
-
-    if (invoiceToConfirm.id && !invoiceToConfirm.id.startsWith('mock-')) {
-      transitionMutation.mutate({ id: invoiceToConfirm.id, action: 'MARK_PAID' })
-    } else {
-      setPaidInvoices((current) => {
-        if (current.includes(invoiceToConfirm.invoiceCode)) return current
-        return [...current, invoiceToConfirm.invoiceCode]
-      })
-      setInvoiceToConfirm(null)
-    }
+    transitionMutation.mutate({ id: invoiceToConfirm.id, action: 'MARK_PAID' })
   }
 
   const stats = [
@@ -638,8 +625,7 @@ export function PartnerDetails() {
               </div>
             ) : (
               monthlyStatements.map((statement) => {
-                const isPaid =
-                  statement.status === 'PAID' || paidInvoices.includes(statement.invoiceCode)
+                const isPaid = statement.status === 'PAID'
                 const isPopoverOpen = popoverOpenId === statement.invoiceCode
 
                 return (
@@ -889,8 +875,7 @@ export function PartnerDetails() {
                   </tr>
                 ) : (
                   monthlyStatements.map((statement) => {
-                    const isPaid =
-                      statement.status === 'PAID' || paidInvoices.includes(statement.invoiceCode)
+                    const isPaid = statement.status === 'PAID'
                     const isPopoverOpen = popoverOpenId === statement.invoiceCode
 
                     return (

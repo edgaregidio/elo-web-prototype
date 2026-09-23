@@ -219,6 +219,9 @@ export function PartnerDetails() {
       // recusado e por quê — ver `describeStatementTransitionError`.
       const { title, description } = describeStatementTransitionError(err)
       notify.error(title, description)
+      // Um 409 costuma querer dizer que a linha na tela está velha (ex.: já
+      // paga em outra aba): recarrega para o status voltar a ser o da API.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
     },
   })
 
@@ -358,6 +361,14 @@ export function PartnerDetails() {
   const totalRevenue = monthlyStatements.reduce((acc, item) => acc + item.invoiceAmount, 0)
   // O "pago" é sempre o status da API (PATCH /statements/{id} MARK_PAID):
   // nada de marcar só no estado local, senão recarregar a página desfaz.
+  // Se a lista recarregada da API já não traz a fatura como APPROVED (paga
+  // em outra aba, por exemplo), o modal de pagamento não segue aberto.
+  const invoiceToConfirmIsStale =
+    invoiceToConfirm !== null &&
+    monthlyStatements.some(
+      (statement) => statement.id === invoiceToConfirm.id && statement.status !== 'APPROVED',
+    )
+
   const handleConfirmPayment = () => {
     if (!invoiceToConfirm) return
     transitionMutation.mutate({ id: invoiceToConfirm.id, action: 'MARK_PAID' })
@@ -601,10 +612,6 @@ export function PartnerDetails() {
                 Faturas fechadas para repasse aos parceiros, conforme brindes consumidos no
                 estabelecimento.
               </p>
-            </div>
-            <div className="inline-flex items-center gap-2 rounded-2xl bg-page/60 border border-border/50 px-4 py-2 text-xs font-black text-primary uppercase tracking-widest w-fit">
-              <CalendarDays size={15} />
-              2026
             </div>
           </div>
 
@@ -1153,7 +1160,7 @@ export function PartnerDetails() {
         )}
       </Can>
 
-      {invoiceToConfirm && (
+      {invoiceToConfirm && !invoiceToConfirmIsStale && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
           <div className="w-full max-w-md bg-card border border-border rounded-[32px] p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-start justify-between gap-4">

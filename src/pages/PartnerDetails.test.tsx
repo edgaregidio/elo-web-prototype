@@ -63,10 +63,11 @@ function renderPage() {
   return renderWithProviders(<PartnerDetails />, { user: paganaUser() })
 }
 
-async function openConfirmModal() {
-  // A mesma fatura aparece na lista (mobile) e na tabela (desktop); qualquer
-  // um dos botões abre o mesmo modal.
-  fireEvent.click((await screen.findAllByRole('button', { name: /confirmar pagamento/i }))[0])
+// A mesma fatura aparece na lista (mobile, "Confirmar Pagamento") e na tabela
+// (desktop, "Pagar"); os dois abrem o mesmo modal.
+async function openConfirmModal(entry: 'mobile' | 'desktop' = 'mobile') {
+  const name = entry === 'mobile' ? 'Confirmar Pagamento' : 'Pagar'
+  fireEvent.click(await screen.findByRole('button', { name }))
   const heading = await screen.findByRole('heading', { name: 'Confirmar pagamento?' })
   return heading.closest('div') as HTMLElement
 }
@@ -132,7 +133,50 @@ describe('PartnerDetails', () => {
     await waitFor(() => expect(listStatements).toHaveBeenCalledTimes(2))
     expect((await screen.findAllByText('Paga')).length).toBeGreaterThan(0)
     expect(screen.queryByRole('heading', { name: 'Confirmar pagamento?' })).toBeNull()
-    expect(screen.queryAllByRole('button', { name: /confirmar pagamento/i })).toHaveLength(0)
+    expect(screen.queryByRole('button', { name: 'Confirmar Pagamento' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Pagar' })).toBeNull()
+  })
+
+  it('o "Pagar" da tabela também chama PATCH MARK_PAID', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([approved]))
+    vi.mocked(transitionStatement).mockResolvedValue({
+      ...approved,
+      status: 'PAID',
+    } as unknown as StatementDetail)
+
+    renderPage()
+
+    const modal = await openConfirmModal('desktop')
+    fireEvent.click(within(modal).getByRole('button', { name: 'Confirmar pagamento' }))
+
+    await waitFor(() =>
+      expect(transitionStatement).toHaveBeenCalledWith('statement-1', {
+        action: 'MARK_PAID',
+        reason: undefined,
+      }),
+    )
+  })
+
+  it('409 de fatura já paga em outra aba: recarrega da API e fecha o modal', async () => {
+    vi.mocked(listStatements)
+      .mockResolvedValueOnce(page([approved]))
+      .mockResolvedValue(page([{ ...approved, status: 'PAID' }]))
+    vi.mocked(transitionStatement).mockRejectedValue(
+      new ApiError({
+        message: 'A API respondeu com status 409',
+        status: 409,
+        code: 'STATEMENT_ILLEGAL_TRANSITION',
+      }),
+    )
+
+    renderPage()
+
+    const modal = await openConfirmModal()
+    fireEvent.click(within(modal).getByRole('button', { name: 'Confirmar pagamento' }))
+
+    await waitFor(() => expect(listStatements).toHaveBeenCalledTimes(2))
+    expect((await screen.findAllByText('Paga')).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('heading', { name: 'Confirmar pagamento?' })).toBeNull()
   })
 
   it('se o PATCH falha, a fatura não vira "Paga" no estado local', async () => {

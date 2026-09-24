@@ -431,12 +431,8 @@ describe('Beneficiaries', () => {
         ),
       )
       // Nem "E-mail enfileirado!" nem aviso de falha de envio: o único toast
-      // é o da emissão, e ele não cita e-mail nem envelope.
+      // é o da emissão, com o texto exato acima (sem e-mail nem envelope).
       expect(notify.success).toHaveBeenCalledTimes(1)
-      expect(notify.success).not.toHaveBeenCalledWith(
-        expect.anything(),
-        expect.stringMatching(/e-mail|envelope/i),
-      )
       expect(notify.warning).not.toHaveBeenCalled()
       expect(notify.error).not.toHaveBeenCalled()
       expect(sendVoucherEmail).not.toHaveBeenCalled()

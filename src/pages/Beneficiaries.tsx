@@ -161,16 +161,10 @@ export function Beneficiaries() {
   })
 
   // O voucher já saiu (o modal cuidou da emissão, da recusa e da
-  // invalidação); daqui só sai o aviso. Esta tela NÃO manda e-mail (decisão
-  // de 24/09, PP-172): o ticket só vai por e-mail pelo envelope da tela de
-  // Vouchers (manual) ou pelo envio automático (produção, quando ligado). Um
-  // terceiro caminho aqui faria o beneficiário receber dois e-mails com o
-  // automático ligado.
-  // A emissão por esta tela só confirma a emissão. O e-mail do voucher não
-  // é assunto desta tela (decisão de 24/09, PP-172): quem quiser mandar o
-  // ticket usa o envelope na tela de Vouchers, e em produção o envio
-  // automático de emissão cobre o resto quando for ligado. Não citar e-mail
-  // aqui evita induzir um reenvio de algo que o automático já mandou.
+  // invalidação); daqui só sai o aviso de que foi emitido. Esta tela não
+  // manda e-mail nem fala de e-mail (decisão de 24/09, PP-172): o ticket vai
+  // por e-mail pelo envelope da tela de Vouchers ou pelo envio automático
+  // (produção, quando ligado).
   const handleVoucherIssued = (voucher: Voucher, beneficiary: Beneficiary) => {
     const codigo = voucher.code || voucher.id.slice(0, 8)
     notify.success(

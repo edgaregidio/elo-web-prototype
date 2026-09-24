@@ -191,7 +191,10 @@ export function Dashboard() {
   const stats: {
     label: string
     value: string
-    /** Linha discreta sob o valor; hoje só o card de estabelecimentos usa. */
+    /**
+     * Linha discreta na linha do ícone (ver o card abaixo); hoje só o card de
+     * estabelecimentos usa.
+     */
     note?: string | null
     icon: ReactNode
     color: string
@@ -332,8 +335,13 @@ export function Dashboard() {
               >
                 {stat.icon}
               </div>
+              {/* Escondida do leitor de tela aqui, que a ouviria antes do rótulo;
+                  ela é repetida junto ao valor, só para o leitor. */}
               {stat.note && (
-                <p className="text-[10px] font-bold text-text-muted uppercase tracking-widest text-right leading-tight">
+                <p
+                  aria-hidden="true"
+                  className="text-[10px] font-bold text-text-muted uppercase tracking-widest text-right leading-tight"
+                >
                   {stat.note}
                 </p>
               )}
@@ -344,6 +352,7 @@ export function Dashboard() {
               </p>
               <h3 className="text-xl md:text-2xl font-black mt-2 text-text-base text-left leading-none tracking-tighter break-words">
                 {stat.value}
+                {stat.note && <span className="sr-only"> ({stat.note})</span>}
               </h3>
             </div>
           </div>

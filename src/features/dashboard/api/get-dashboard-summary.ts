@@ -10,8 +10,9 @@ type WireEstablishment = Omit<EstablishmentDashboardSummary, 'active'> & {
   active?: boolean
 }
 
+/** O corpo como pode chegar: a lista (e o próprio corpo) podem faltar. */
 type WireSummary = Omit<DashboardSummaryResponse, 'establishments'> & {
-  establishments: WireEstablishment[]
+  establishments?: WireEstablishment[]
 }
 
 export async function getDashboardSummary(
@@ -22,12 +23,16 @@ export async function getDashboardSummary(
   if (params.to) searchParams.set('to', params.to)
 
   const query = searchParams.toString()
-  const response = await apiRequest<WireSummary>(`/dashboard/summary${query ? `?${query}` : ''}`)
+  const response = await apiRequest<WireSummary | undefined>(
+    `/dashboard/summary${query ? `?${query}` : ''}`,
+  )
 
   // Sem uma lista para normalizar (corpo vazio, objeto sem `establishments`):
   // devolvido exatamente como veio, como antes desta normalização existir —
   // ela só acrescenta `active`, não passa a validar a resposta.
-  if (!Array.isArray(response?.establishments)) return response as DashboardSummaryResponse
+  if (!response || !Array.isArray(response.establishments)) {
+    return response as DashboardSummaryResponse
+  }
 
   // Normalizado AQUI, uma vez: contra uma API anterior ao PP-39 o campo não
   // vem, e ausência não é motivo para marcar ninguém como inativo. Daqui para

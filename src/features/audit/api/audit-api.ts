@@ -1,0 +1,25 @@
+import { apiRequest } from '../../../lib/api/api-client'
+import type { PageResult } from '../../../types/pagination.types'
+
+export interface AuditEntry {
+  id: string
+  entity: string
+  entityId: string
+  action: string
+  actorUserId: string | null
+  payload: Record<string, unknown>
+  occurredAt: string
+}
+
+export interface ListAuditParams {
+  entity: string
+  entityId: string
+  limit?: number
+}
+
+/** `GET /audit` — exige `canViewAudit`. Mais recente primeiro. */
+export function listAudit(params: ListAuditParams): Promise<PageResult<AuditEntry>> {
+  const search = new URLSearchParams({ entity: params.entity, entityId: params.entityId })
+  if (params.limit !== undefined) search.set('limit', String(params.limit))
+  return apiRequest<PageResult<AuditEntry>>(`/audit?${search.toString()}`)
+}

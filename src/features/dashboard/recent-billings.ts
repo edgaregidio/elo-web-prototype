@@ -4,6 +4,8 @@ import type { EstablishmentDashboardSummary } from './types/dashboard-summary.ty
 export interface RecentBilling {
   id: string
   name: string
+  /** `false` para um parceiro inativo listado por ter extrato no período. */
+  active: boolean
   /** ISO 8601 — nunca nulo aqui: parceiro sem faturamento não vira linha. */
   lastConsumptionAt: string
   totalDueCents: number
@@ -42,6 +44,9 @@ export function recentBillings(
     .map((entry) => ({
       id: entry.establishment.id,
       name: entry.establishment.name,
+      // `!== false`, não `=== true`: contra uma API anterior ao PP-39 o campo
+      // não vem, e ausência não é motivo para marcar alguém como inativo.
+      active: entry.active !== false,
       lastConsumptionAt: entry.lastConsumptionAt as string,
       totalDueCents: entry.statements.reduce(
         (sum, statement) => sum + (statement.totalDueCents ?? 0),

@@ -17,6 +17,8 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { getDashboardSummary } from '../features/dashboard/api/get-dashboard-summary'
 import { recentBillings } from '../features/dashboard/recent-billings'
+import { countEstablishments, inactiveNote } from '../features/dashboard/establishment-count'
+import { StatusBadge } from '../components/list/StatusBadge'
 import { formatCentsBRL, formatDateTime } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 
@@ -116,7 +118,7 @@ export function Dashboard() {
     const expiredCount = establishments.reduce((total, item) => total + item.expiredCount, 0)
 
     return {
-      establishmentCount: establishments.length,
+      establishments: countEstablishments(establishments),
       issuedCount,
       consumedCount,
       expiredCount,
@@ -189,7 +191,10 @@ export function Dashboard() {
   const stats = [
     {
       label: 'Estabelecimentos',
-      value: summaryValue(summaryTotals.establishmentCount.toLocaleString('pt-BR')),
+      // Os listados, inativos inclusive (ver `countEstablishments`): são eles
+      // que os cards ao lado somam. Os inativos vão à parte, na nota.
+      value: summaryValue(summaryTotals.establishments.listed.toLocaleString('pt-BR')),
+      note: summaryQuery.isPending ? null : inactiveNote(summaryTotals.establishments.inactive),
       icon: <Users />,
       color: 'bg-blue-500',
     },
@@ -323,6 +328,11 @@ export function Dashboard() {
               <h3 className="text-xl md:text-2xl font-black mt-2 text-text-base text-left leading-none tracking-tighter break-words">
                 {stat.value}
               </h3>
+              {'note' in stat && stat.note && (
+                <p className="text-[10px] font-bold text-text-muted uppercase tracking-widest mt-2 text-left leading-none">
+                  {stat.note}
+                </p>
+              )}
             </div>
           </div>
         ))}
@@ -455,6 +465,7 @@ export function Dashboard() {
                           <Store size={14} />
                         </div>
                         <span>{partner.name}</span>
+                        {!partner.active && <StatusBadge tone="red" label="Inativo" />}
                       </div>
                     </td>
                     <td className="p-4 text-xs font-bold text-center text-text-base whitespace-nowrap">

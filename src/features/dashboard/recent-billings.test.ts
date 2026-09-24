@@ -6,9 +6,11 @@ function partner(
   name: string,
   lastConsumptionAt: string | null,
   dueCents: number[] = [],
+  active = true,
 ): EstablishmentDashboardSummary {
   return {
     establishment: { id: `id-${name}`, name },
+    active,
     issuedCount: 0,
     consumedCount: 0,
     expiredCount: 0,
@@ -47,9 +49,7 @@ describe('recentBillings', () => {
 
   it('deve manter no máximo cinco parceiros', () => {
     const rows = recentBillings(
-      Array.from({ length: 9 }, (_, i) =>
-        partner(`P${i}`, `2026-08-0${i + 1}T10:00:00.000Z`),
-      ),
+      Array.from({ length: 9 }, (_, i) => partner(`P${i}`, `2026-08-0${i + 1}T10:00:00.000Z`)),
     )
 
     expect(rows).toHaveLength(5)
@@ -57,9 +57,7 @@ describe('recentBillings', () => {
   })
 
   it('deve somar o repasse devido de todos os statements do parceiro', () => {
-    const rows = recentBillings([
-      partner('Padaria', '2026-08-01T10:00:00.000Z', [1000, 2500, 300]),
-    ])
+    const rows = recentBillings([partner('Padaria', '2026-08-01T10:00:00.000Z', [1000, 2500, 300])])
 
     expect(rows[0].totalDueCents).toBe(3800)
   })
@@ -71,5 +69,24 @@ describe('recentBillings', () => {
     ])
 
     expect(names(rows)).toEqual(['Abelha', 'Zebra'])
+  })
+
+  it('deve manter o parceiro inativo com faturamento no período, marcado como inativo', () => {
+    const rows = recentBillings([
+      partner('Ativo', '2026-08-01T10:00:00.000Z'),
+      partner('Fechou', '2026-08-02T10:00:00.000Z', [900], false),
+    ])
+
+    expect(rows.map((r) => [r.name, r.active])).toEqual([
+      ['Fechou', false],
+      ['Ativo', true],
+    ])
+  })
+
+  it('não deve marcar como inativo um item sem o campo active', () => {
+    const legacy = partner('Sem campo', '2026-08-01T10:00:00.000Z')
+    delete (legacy as Partial<EstablishmentDashboardSummary>).active
+
+    expect(recentBillings([legacy])[0].active).toBe(true)
   })
 })

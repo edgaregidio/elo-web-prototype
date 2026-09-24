@@ -1,0 +1,247 @@
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { KeyRound, Timer } from 'lucide-react'
+import { usePermission } from '../../auth/hooks/use-permission'
+import { getUser, issueTemporaryPassword, requirePasswordChange } from '../api/users-api'
+import { listAudit, type AuditEntry } from '../../audit/api/audit-api'
+import { queryKeys } from '../../../lib/query/query-keys'
+import { notify } from '../../../components/@core/CustomToast'
+import { describeApiError } from '../../../lib/api/describe-api-error'
+import type { TemporaryPasswordResponse, User } from '../types/user.types'
+import { PasswordDialog } from './PasswordDialog'
+
+const PASSWORD_ACTIONS: Record<string, string> = {
+  'user.password_change_required': 'Troca de senha exigida',
+  'user.temporary_password_issued': 'Senha temporária gerada',
+  'user.password_changed': 'Senha alterada pelo usuário',
+}
+
+const ERRORS = {
+  byCode: {
+    USER_INACTIVE: 'Ative a conta antes de gerar uma senha temporária.',
+    CANNOT_RESET_OWN_PASSWORD: 'Para trocar a sua própria senha, use Minha conta.',
+  },
+  byStatus: {
+    403: 'Você não pode administrar a senha desta conta.',
+    404: 'Este usuário não existe mais ou está fora do seu escopo.',
+  },
+  fallback: 'Não foi possível concluir a ação de senha.',
+}
+
+const hourOf = (iso: string) =>
+  new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+
+/**
+ * `Date.now()` é impuro e não pode ser lido direto no corpo do componente
+ * (regra de pureza do React). O inicializador preguiçoso do `useState` é o
+ * ponto aceito para essa leitura única: roda uma vez, na montagem, e nunca
+ * de novo — diferente de lê-lo a cada render.
+ */
+function useNow(): number {
+  const [now] = useState(() => Date.now())
+  return now
+}
+
+type Dialog = 'confirmReset' | 'confirmTemporary' | { result: TemporaryPasswordResponse } | null
+
+const buttonBase =
+  'flex cursor-pointer items-center gap-2 rounded-2xl px-5 py-3 text-sm font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50'
+
+/**
+ * Bloco "Senha e acesso" da página de um usuário (PP-46). O administrador
+ * nunca vê nem define a senha de ninguém: ou exige a troca, ou gera uma
+ * temporária que aparece UMA vez — só no estado deste componente.
+ */
+export function UserPasswordActions({ user }: { user: User }) {
+  const { user: currentUser, hasPermission } = usePermission()
+  const queryClient = useQueryClient()
+  const [dialog, setDialog] = useState<Dialog>(null)
+  const now = useNow()
+  const canViewAudit = hasPermission('canViewAudit')
+  const isSelf = currentUser?.id === user.id
+
+  const trail = useQuery({
+    queryKey: queryKeys.audit.forEntity('User', user.id),
+    queryFn: () => listAudit({ entity: 'User', entityId: user.id, limit: 20 }),
+    enabled: canViewAudit && !isSelf && hasPermission('canManageUsers'),
+  })
+
+  const onError = (err: unknown) => {
+    setDialog(null)
+    notify.error('Senha e acesso', describeApiError(err, ERRORS))
+  }
+
+  const reset = useMutation({
+    mutationFn: () => requirePasswordChange(user.id),
+    onSuccess: () => {
+      setDialog(null)
+      notify.success('Troca de senha exigida')
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(user.id) })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.audit.forEntity('User', user.id) })
+    },
+    onError,
+  })
+
+  const temporary = useMutation({
+    mutationFn: () => issueTemporaryPassword(user.id),
+    onSuccess: (result) => {
+      // Só a VALIDADE vai para o cache; a senha fica no estado do modal.
+      // (Forma não-funcional: um updater de função nunca deve carregar a
+      // senha em closure, nem que seja de passagem, para uma inspeção do
+      // cache — como a que este bloco faz — nunca encontrar o segredo.)
+      const detailKey = queryKeys.users.detail(user.id)
+      const previous = queryClient.getQueryData<User>(detailKey)
+      if (previous) {
+        queryClient.setQueryData<User>(detailKey, {
+          ...previous,
+          mustChangePassword: true,
+          temporaryPasswordExpiresAt: result.expiresAt,
+        })
+      }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.audit.forEntity('User', user.id) })
+      setDialog({ result })
+    },
+    onError,
+  })
+
+  if (!hasPermission('canManageUsers')) return null
+
+  if (isSelf) {
+    return (
+      <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
+        <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">Senha e acesso</h2>
+        <p className="mt-1 text-sm font-medium text-text-muted">Para trocar a sua senha, use Minha conta.</p>
+      </section>
+    )
+  }
+
+  const expiresAt = user.temporaryPasswordExpiresAt
+  const temporaryValid = expiresAt ? new Date(expiresAt).getTime() > now : false
+  const passwordEntries = (trail.data?.items ?? [])
+    .filter((entry) => entry.action in PASSWORD_ACTIONS)
+    .slice(0, 5)
+
+  return (
+    <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
+      <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">Senha e acesso</h2>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {user.mustChangePassword && (
+          <span className="rounded-lg bg-amber-500/10 px-3 py-1 text-[10px] font-black uppercase text-amber-600">
+            Troca de senha pendente
+          </span>
+        )}
+        {expiresAt && (
+          <span className="rounded-lg bg-primary/10 px-3 py-1 text-[10px] font-black uppercase text-primary">
+            {temporaryValid ? `Senha temporária válida até ${hourOf(expiresAt)}` : 'Senha temporária expirada'}
+          </span>
+        )}
+      </div>
+
+      <div className="mt-6 flex flex-wrap gap-3">
+        <button
+          type="button"
+          onClick={() => setDialog('confirmReset')}
+          className={`${buttonBase} bg-primary text-white hover:bg-primary-hover`}
+        >
+          <KeyRound size={16} /> Exigir nova senha no próximo login
+        </button>
+        <button
+          type="button"
+          onClick={() => setDialog('confirmTemporary')}
+          disabled={!user.active}
+          title={user.active ? undefined : 'Ative a conta primeiro'}
+          className={`${buttonBase} border border-border text-text-base hover:bg-border/40`}
+        >
+          <Timer size={16} /> Gerar senha temporária (2 h)
+        </button>
+      </div>
+
+      {canViewAudit && passwordEntries.length > 0 && (
+        <ul className="mt-6 space-y-2 text-sm">
+          {passwordEntries.map((entry) => (
+            <AuditRow key={entry.id} entry={entry} />
+          ))}
+        </ul>
+      )}
+
+      {dialog === 'confirmReset' && (
+        <PasswordDialog
+          title="Exigir nova senha"
+          onClose={() => setDialog(null)}
+          actions={
+            <>
+              <button type="button" className={`${buttonBase} border border-border`} onClick={() => setDialog(null)}>Cancelar</button>
+              <button type="button" className={`${buttonBase} bg-primary text-white`} disabled={reset.isPending} onClick={() => reset.mutate()}>Confirmar</button>
+            </>
+          }
+        >
+          O usuário continuará entrando com a senha atual e será obrigado a criar uma nova. As
+          sessões abertas dele serão encerradas.
+        </PasswordDialog>
+      )}
+
+      {dialog === 'confirmTemporary' && (
+        <PasswordDialog
+          title="Gerar senha temporária"
+          onClose={() => setDialog(null)}
+          actions={
+            <>
+              <button type="button" className={`${buttonBase} border border-border`} onClick={() => setDialog(null)}>Cancelar</button>
+              <button type="button" className={`${buttonBase} bg-primary text-white`} disabled={temporary.isPending} onClick={() => temporary.mutate()}>Gerar</button>
+            </>
+          }
+        >
+          A senha atual deixa de funcionar agora. A nova vale por 2 horas, e no primeiro login o
+          usuário terá de criar a própria.
+        </PasswordDialog>
+      )}
+
+      {typeof dialog === 'object' && dialog !== null && (
+        <PasswordDialog
+          title="Senha temporária gerada"
+          dismissible={false}
+          onClose={() => setDialog(null)}
+          actions={
+            <>
+              <button
+                type="button"
+                className={`${buttonBase} border border-border`}
+                onClick={() => void navigator.clipboard.writeText(dialog.result.temporaryPassword)}
+              >
+                Copiar
+              </button>
+              <button type="button" className={`${buttonBase} bg-primary text-white`} onClick={() => setDialog(null)}>Fechar</button>
+            </>
+          }
+        >
+          <p>
+            Senha temporária gerada. Ela vale até {hourOf(dialog.result.expiresAt)} e só aparece
+            agora — copie e entregue ao usuário.
+          </p>
+          <p className="my-4 select-all rounded-xl bg-border/40 p-4 text-center font-mono text-lg tracking-wider text-text-base">
+            {dialog.result.temporaryPassword}
+          </p>
+          <p className="font-bold">Esta senha não será mostrada de novo.</p>
+        </PasswordDialog>
+      )}
+    </section>
+  )
+}
+
+function AuditRow({ entry }: { entry: AuditEntry }) {
+  const actor = useQuery({
+    queryKey: queryKeys.users.detail(entry.actorUserId ?? ''),
+    queryFn: () => getUser(entry.actorUserId!),
+    enabled: Boolean(entry.actorUserId),
+    retry: false,
+  })
+  const who = actor.data?.name ?? actor.data?.login ?? 'Administrador'
+  return (
+    <li className="flex justify-between gap-4 text-text-muted">
+      <span className="font-bold text-text-base">{PASSWORD_ACTIONS[entry.action]}</span>
+      <span>
+        {new Date(entry.occurredAt).toLocaleString('pt-BR')} · {who}
+      </span>
+    </li>
+  )
+}

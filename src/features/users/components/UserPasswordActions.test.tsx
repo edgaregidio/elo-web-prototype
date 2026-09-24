@@ -1,0 +1,166 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient } from '@tanstack/react-query'
+import { paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
+import { UserPasswordActions } from './UserPasswordActions'
+import { issueTemporaryPassword, requirePasswordChange } from '../api/users-api'
+import { listAudit } from '../../audit/api/audit-api'
+import { ApiError } from '../../../lib/api/api-error'
+import { notify } from '../../../components/@core/CustomToast'
+import type { User } from '../types/user.types'
+
+vi.mock('../api/users-api', () => ({
+  requirePasswordChange: vi.fn(),
+  issueTemporaryPassword: vi.fn(),
+  getUser: vi.fn(() => Promise.resolve({ id: 'admin-1', name: 'Ana Admin', login: 'ana@gav.com.br' })),
+}))
+vi.mock('../../audit/api/audit-api', () => ({ listAudit: vi.fn() }))
+vi.mock('../../../components/@core/CustomToast', () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
+
+const TEMP = 'Xk7mPq2Rz9Ab'
+
+const target = (overrides: Partial<User> = {}): User => ({
+  id: 'target-1',
+  login: 'op@gav.com.br',
+  name: 'Operador',
+  email: null,
+  roleId: 'r',
+  role: 'PARTNER_OPERATOR',
+  permissions: [],
+  establishmentId: 'e-1',
+  active: true,
+  mustChangePassword: false,
+  temporaryPasswordExpiresAt: null,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+  ...overrides,
+})
+
+const admin = (permissions = ['canManageUsers']) =>
+  paganaUser({ id: 'admin-1', permissions })
+
+const apiError = (status: number, code?: string) =>
+  new ApiError({ message: `status ${status}`, status, code })
+
+describe('UserPasswordActions (PP-46)', () => {
+  beforeEach(() => {
+    vi.mocked(listAudit).mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 })
+    Object.assign(navigator, { clipboard: { writeText: vi.fn(() => Promise.resolve()) } })
+  })
+  afterEach(() => vi.clearAllMocks())
+
+  it('não aparece sem canManageUsers', () => {
+    renderWithProviders(<UserPasswordActions user={target()} />, { user: admin([]) })
+    expect(screen.queryByText('Senha e acesso')).toBeNull()
+  })
+
+  it('na própria conta mostra só o aviso de Minha conta', () => {
+    renderWithProviders(<UserPasswordActions user={target({ id: 'admin-1' })} />, { user: admin() })
+    expect(screen.queryByRole('button', { name: /Exigir nova senha/ })).toBeNull()
+    expect(screen.getByText('Para trocar a sua senha, use Minha conta.')).toBeInTheDocument()
+  })
+
+  it('mostra os badges de estado', () => {
+    const future = new Date(Date.now() + 3600_000).toISOString()
+    const { unmount } = renderWithProviders(
+      <UserPasswordActions
+        user={target({ mustChangePassword: true, temporaryPasswordExpiresAt: future })}
+      />,
+      { user: admin() },
+    )
+    expect(screen.getByText('Troca de senha pendente')).toBeInTheDocument()
+    expect(screen.getByText(/Senha temporária válida até/)).toBeInTheDocument()
+    unmount()
+    renderWithProviders(
+      <UserPasswordActions user={target({ temporaryPasswordExpiresAt: '2020-01-01T00:00:00.000Z' })} />,
+      { user: admin() },
+    )
+    expect(screen.getByText('Senha temporária expirada')).toBeInTheDocument()
+  })
+
+  it('exigir nova senha pede confirmação, chama a API e avisa', async () => {
+    vi.mocked(requirePasswordChange).mockResolvedValueOnce(undefined)
+    renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Exigir nova senha no próximo login' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('As sessões abertas dele serão encerradas.')
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+
+    await waitFor(() => expect(requirePasswordChange).toHaveBeenCalledWith('target-1'))
+    expect(notify.success).toHaveBeenCalledWith('Troca de senha exigida')
+  })
+
+  it('senha temporária aparece uma vez, copia e some ao fechar — sem ir ao cache', async () => {
+    const setQueryData = vi.spyOn(QueryClient.prototype, 'setQueryData')
+    vi.mocked(issueTemporaryPassword).mockResolvedValueOnce({
+      temporaryPassword: TEMP,
+      expiresAt: new Date(Date.now() + 7200_000).toISOString(),
+    })
+    renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('A senha atual deixa de funcionar agora')
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar' }))
+
+    expect(await screen.findByText(TEMP)).toBeInTheDocument()
+    expect(screen.getByText('Esta senha não será mostrada de novo.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar' }))
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(TEMP)
+
+    for (const call of setQueryData.mock.calls) {
+      expect(JSON.stringify(call[1])).not.toContain(TEMP)
+    }
+
+    // O backdrop do resultado NÃO fecha.
+    fireEvent.click(screen.getByTestId('password-dialog-backdrop'))
+    expect(screen.getByText(TEMP)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }))
+    expect(screen.queryByText(TEMP)).toBeNull()
+    setQueryData.mockRestore()
+  })
+
+  it('conta inativa: temporária desabilitada com a dica; exigir continua disponível', () => {
+    renderWithProviders(<UserPasswordActions user={target({ active: false })} />, { user: admin() })
+    const temp = screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' })
+    expect(temp).toBeDisabled()
+    expect(temp).toHaveAttribute('title', 'Ative a conta primeiro')
+    expect(screen.getByRole('button', { name: 'Exigir nova senha no próximo login' })).toBeEnabled()
+  })
+
+  it.each([
+    [apiError(403), 'Você não pode administrar a senha desta conta.'],
+    [apiError(409, 'USER_INACTIVE'), 'Ative a conta antes de gerar uma senha temporária.'],
+    [apiError(422, 'CANNOT_RESET_OWN_PASSWORD'), 'Para trocar a sua própria senha, use Minha conta.'],
+  ])('traduz a recusa %#', async (err, message) => {
+    vi.mocked(issueTemporaryPassword).mockRejectedValueOnce(err)
+    renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar' }))
+    await waitFor(() => expect(notify.error).toHaveBeenCalledWith('Senha e acesso', message))
+  })
+
+  it('com canViewAudit mostra a trilha com o autor; sem ela, não consulta', async () => {
+    vi.mocked(listAudit).mockResolvedValueOnce({
+      items: [
+        { id: 'a1', entity: 'User', entityId: 'target-1', action: 'user.temporary_password_issued', actorUserId: 'admin-1', payload: {}, occurredAt: '2026-09-24T12:00:00.000Z' },
+        { id: 'a2', entity: 'User', entityId: 'target-1', action: 'user.updated', actorUserId: 'admin-1', payload: {}, occurredAt: '2026-09-24T11:00:00.000Z' },
+      ],
+      total: 2, limit: 20, offset: 0,
+    })
+    const { unmount } = renderWithProviders(<UserPasswordActions user={target()} />, {
+      user: admin(['canManageUsers', 'canViewAudit']),
+    })
+    expect(await screen.findByText('Senha temporária gerada')).toBeInTheDocument()
+    expect(await screen.findByText(/Ana Admin/)).toBeInTheDocument()
+    expect(screen.queryByText('user.updated')).toBeNull()
+    unmount()
+
+    vi.mocked(listAudit).mockClear()
+    renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
+    expect(listAudit).not.toHaveBeenCalled()
+  })
+})

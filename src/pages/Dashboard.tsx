@@ -486,11 +486,12 @@ export function Dashboard() {
                           <Store size={14} />
                         </div>
                         <span>{partner.name}</span>
-                        {/* O espaço é para o texto (leitor de tela, cópia): o
-                            flex já separa os dois visualmente. */}
-                        {!partner.active && ' '}
                         {!partner.active && (
+                          // O separador é só para o leitor de tela: o flex já
+                          // afasta o selo visualmente, mas um espaço solto num
+                          // container flex nem chega a ser renderizado.
                           <span className="shrink-0">
+                            <span className="sr-only">, </span>
                             <StatusBadge tone="red" label="Inativo" />
                           </span>
                         )}

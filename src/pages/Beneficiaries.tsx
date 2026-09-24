@@ -166,23 +166,16 @@ export function Beneficiaries() {
   // Vouchers (manual) ou pelo envio automático (produção, quando ligado). Um
   // terceiro caminho aqui faria o beneficiário receber dois e-mails com o
   // automático ligado.
+  // A emissão por esta tela só confirma a emissão. O e-mail do voucher não
+  // é assunto desta tela (decisão de 24/09, PP-172): quem quiser mandar o
+  // ticket usa o envelope na tela de Vouchers, e em produção o envio
+  // automático de emissão cobre o resto quando for ligado. Não citar e-mail
+  // aqui evita induzir um reenvio de algo que o automático já mandou.
   const handleVoucherIssued = (voucher: Voucher, beneficiary: Beneficiary) => {
     const codigo = voucher.code || voucher.id.slice(0, 8)
-    const temEmail = !!beneficiary.email?.trim()
-
-    // Um toast por resultado, e o resultado aqui é SUCESSO. O `<Toaster
-    // expand={false}>` empilha os toasts com o mais novo por cima, então um
-    // warning disparado logo depois do sucesso era a única coisa que o
-    // operador lia — e "E-mail não enviado" lia como emissão falhada. A
-    // ausência de e-mail é um fato sobre o cadastro, não uma falha da
-    // operação: vai na descrição do sucesso, junto com o caminho do envio.
     notify.success(
       'Voucher emitido com sucesso!',
-      `Voucher #${codigo} gerado para ${beneficiary.name}. ` +
-        (temEmail
-          ? 'Para enviar o ticket por e-mail, use o envelope na tela de Vouchers.'
-          : 'Sem e-mail cadastrado: para enviar o ticket, use o envelope na tela de ' +
-            'Vouchers e informe um e-mail alternativo.'),
+      `Voucher #${codigo} gerado para ${beneficiary.name}.`,
     )
   }
 

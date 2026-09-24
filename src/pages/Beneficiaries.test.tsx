@@ -382,10 +382,11 @@ describe('Beneficiaries', () => {
       }
     })
 
-    // PP-172 (decisão de 24/09): esta tela não manda e-mail. O ticket só vai
-    // por e-mail pelo envelope da tela de Vouchers ou pelo envio automático —
-    // um terceiro caminho daqui duplicaria o e-mail com o automático ligado.
-    it('beneficiário SEM e-mail: não chama send-email e um único toast de sucesso orienta o envelope', async () => {
+    // PP-172 (decisão de 24/09): esta tela não manda e-mail nem fala de
+    // e-mail — só confirma a emissão. O ticket vai por e-mail pelo envelope
+    // da tela de Vouchers ou pelo envio automático; orientar o envelope aqui
+    // induziria um reenvio quando o automático estiver ligado.
+    it('beneficiário SEM e-mail: não chama send-email e o único toast confirma a emissão sem falar de e-mail', async () => {
       vi.mocked(issueVoucher).mockResolvedValueOnce(issuedVoucher)
 
       renderWithProviders(<Beneficiaries />, {
@@ -398,7 +399,7 @@ describe('Beneficiaries', () => {
       await waitFor(() =>
         expect(notify.success).toHaveBeenCalledWith(
           'Voucher emitido com sucesso!',
-          expect.stringMatching(/K7M2QX.*sem e-mail cadastrado.*envelope.*Vouchers/i),
+          'Voucher #K7M2QX gerado para ' + companyNoEmailBeneficiary.name + '.',
         ),
       )
       expect(notify.success).toHaveBeenCalledTimes(1)
@@ -413,7 +414,7 @@ describe('Beneficiaries', () => {
       )
     })
 
-    it('beneficiário COM e-mail: não chama send-email e um único toast de sucesso orienta o envelope', async () => {
+    it('beneficiário COM e-mail: não chama send-email e o único toast confirma a emissão sem falar de e-mail', async () => {
       vi.mocked(issueVoucher).mockResolvedValueOnce(issuedVoucher)
 
       renderWithProviders(<Beneficiaries />, {
@@ -426,15 +427,15 @@ describe('Beneficiaries', () => {
       await waitFor(() =>
         expect(notify.success).toHaveBeenCalledWith(
           'Voucher emitido com sucesso!',
-          expect.stringMatching(/K7M2QX.*Rita e Tiago.*envelope.*Vouchers/i),
+          'Voucher #K7M2QX gerado para ' + syncedBeneficiary.name + '.',
         ),
       )
       // Nem "E-mail enfileirado!" nem aviso de falha de envio: o único toast
-      // é o da emissão.
+      // é o da emissão, e ele não cita e-mail nem envelope.
       expect(notify.success).toHaveBeenCalledTimes(1)
       expect(notify.success).not.toHaveBeenCalledWith(
-        'Voucher emitido com sucesso!',
-        expect.stringMatching(/sem e-mail cadastrado/i),
+        expect.anything(),
+        expect.stringMatching(/e-mail|envelope/i),
       )
       expect(notify.warning).not.toHaveBeenCalled()
       expect(notify.error).not.toHaveBeenCalled()

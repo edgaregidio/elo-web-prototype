@@ -42,9 +42,9 @@ describe('getDashboardSummary', () => {
   })
 
   it('deve preservar o resto da resposta ao normalizar', async () => {
+    // Sem `active`, para o item passar de fato pela normalização.
     const entry = {
-      establishment: { id: 'a', name: 'Ativo', city: 'Goiânia' },
-      active: true,
+      establishment: { id: 'a', name: 'Sem campo', city: 'Goiânia' },
       issuedCount: 4,
       consumedCount: 3,
       expiredCount: 1,
@@ -56,7 +56,10 @@ describe('getDashboardSummary', () => {
     const body = { range: { from: '2026-06', to: '2026-06' }, establishments: [entry] }
     vi.mocked(apiRequest).mockResolvedValue(body)
 
-    await expect(getDashboardSummary()).resolves.toEqual(body)
+    await expect(getDashboardSummary()).resolves.toEqual({
+      ...body,
+      establishments: [{ ...entry, active: true }],
+    })
   })
 
   it('deve devolver como veio um corpo sem a lista de estabelecimentos', async () => {

@@ -486,6 +486,9 @@ export function Dashboard() {
                           <Store size={14} />
                         </div>
                         <span>{partner.name}</span>
+                        {/* O espaço é para o texto (leitor de tela, cópia): o
+                            flex já separa os dois visualmente. */}
+                        {!partner.active && ' '}
                         {!partner.active && (
                           <span className="shrink-0">
                             <StatusBadge tone="red" label="Inativo" />

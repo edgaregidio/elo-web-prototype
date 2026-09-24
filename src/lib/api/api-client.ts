@@ -16,6 +16,11 @@ export const AUTH_SESSION_EXPIRED_EVENT = 'pagana:auth-session-expired'
  * isso vira evento para o AuthProvider e não um erro tratado lista a lista.
  */
 export const AUTH_NO_ACTIVE_MEMBERSHIP_EVENT = 'pagana:auth-no-active-membership'
+/**
+ * Disparado num 403 `PASSWORD_CHANGE_REQUIRED` de requisição autenticada: o
+ * administrador marcou a conta e a sessão não serve mais para nada (PP-45).
+ */
+export const AUTH_PASSWORD_CHANGE_REQUIRED_EVENT = 'pagana:auth-password-change-required'
 
 let isRefreshing = false
 let failedQueue: Array<{
@@ -41,6 +46,10 @@ function reportSessionExpired() {
 
 function reportNoActiveMembership() {
   window.dispatchEvent(new Event(AUTH_NO_ACTIVE_MEMBERSHIP_EVENT))
+}
+
+function reportPasswordChangeRequired() {
+  window.dispatchEvent(new Event(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT))
 }
 
 export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
@@ -227,6 +236,10 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
       if (!skipAuth && error.isNoActiveMembership) {
         reportNoActiveMembership()
+      }
+
+      if (!skipAuth && error.isPasswordChangeRequired) {
+        reportPasswordChangeRequired()
       }
 
       throw error

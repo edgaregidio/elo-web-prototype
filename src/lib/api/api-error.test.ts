@@ -54,3 +54,17 @@ describe('ApiError', () => {
     expect(mesmoCodeOutroStatus.isNoActiveMembership).toBe(false)
   })
 })
+
+describe('getters de troca de senha (PP-45)', () => {
+  it('isPasswordChangeRequired = 403 + PASSWORD_CHANGE_REQUIRED', () => {
+    const err = new ApiError({ message: 'x', status: 403, responseBody: { code: 'PASSWORD_CHANGE_REQUIRED', message: 'y' } })
+    expect(err.isPasswordChangeRequired).toBe(true)
+    expect(new ApiError({ message: 'x', status: 403 }).isPasswordChangeRequired).toBe(false)
+  })
+
+  it('isTemporaryPasswordExpired = 401 + TEMPORARY_PASSWORD_EXPIRED', () => {
+    const err = new ApiError({ message: 'x', status: 401, responseBody: { code: 'TEMPORARY_PASSWORD_EXPIRED', message: 'y' } })
+    expect(err.isTemporaryPasswordExpired).toBe(true)
+    expect(new ApiError({ message: 'x', status: 401 }).isTemporaryPasswordExpired).toBe(false)
+  })
+})

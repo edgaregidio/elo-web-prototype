@@ -12,6 +12,31 @@ export interface AuthTokens {
   refreshToken: string
 }
 
+export type PasswordChangeReason = 'ADMIN_RESET' | 'TEMPORARY_PASSWORD'
+
+/**
+ * `POST /auth/login` de uma conta que precisa definir senha nova (PP-41/42).
+ * Sem `accessToken`: o `passwordChangeToken` só serve para
+ * `POST /auth/change-password` e nunca vira sessão.
+ */
+export interface PasswordChangeRequired {
+  mustChangePassword: true
+  reason: PasswordChangeReason
+  passwordChangeToken: string
+}
+
+export type LoginResponse = AuthTokens | PasswordChangeRequired
+
+export function isPasswordChangeRequired(response: LoginResponse): response is PasswordChangeRequired {
+  return (response as PasswordChangeRequired).mustChangePassword === true
+}
+
+export interface ChangePasswordInput {
+  currentPassword: string
+  newPassword: string
+  confirmPassword: string
+}
+
 export type UserRoleType = string | { id?: string; name: string } | null
 
 export interface JWTPayload {

@@ -94,4 +94,14 @@ export class ApiError extends Error {
   get isNoActiveMembership(): boolean {
     return this.status === 403 && this.code === 'NO_ACTIVE_MEMBERSHIP'
   }
+
+  /** Token restrito usado fora de `/auth/change-password`, ou conta marcada durante a sessão (PP-41). */
+  get isPasswordChangeRequired(): boolean {
+    return this.status === 403 && this.code === 'PASSWORD_CHANGE_REQUIRED'
+  }
+
+  /** Senha CERTA, mas era temporária e venceu (PP-42). */
+  get isTemporaryPasswordExpired(): boolean {
+    return this.status === 401 && this.code === 'TEMPORARY_PASSWORD_EXPIRED'
+  }
 }

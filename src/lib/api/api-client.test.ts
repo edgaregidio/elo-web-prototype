@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiRequest } from './api-client'
+import { AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, apiRequest } from './api-client'
 import { ApiError } from './api-error'
 
 vi.mock('../../features/auth/storage/token-storage', () => ({
@@ -101,5 +101,41 @@ describe('apiRequest — erro coded do backend', () => {
 
     expect(error.code).toBeUndefined()
     expect(error.serverMessage).toBeUndefined()
+  })
+})
+
+describe('apiRequest — evento de troca de senha obrigatória (PP-45)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn())
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('dispara AUTH_PASSWORD_CHANGE_REQUIRED_EVENT num 403 PASSWORD_CHANGE_REQUIRED autenticado', async () => {
+    const listener = vi.fn()
+    window.addEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, listener)
+    vi.mocked(fetch).mockResolvedValueOnce(
+      jsonResponse(403, { code: 'PASSWORD_CHANGE_REQUIRED', message: 'x' }),
+    )
+
+    await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 403 })
+
+    expect(listener).toHaveBeenCalledTimes(1)
+    window.removeEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, listener)
+  })
+
+  it('não dispara o evento com skipAuth (a troca de senha trata o próprio erro)', async () => {
+    const listener = vi.fn()
+    window.addEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, listener)
+    vi.mocked(fetch).mockResolvedValueOnce(
+      jsonResponse(403, { code: 'PASSWORD_CHANGE_REQUIRED', message: 'x' }),
+    )
+
+    await expect(apiRequest('/vouchers', { skipAuth: true })).rejects.toMatchObject({ status: 403 })
+
+    expect(listener).not.toHaveBeenCalled()
+    window.removeEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, listener)
   })
 })

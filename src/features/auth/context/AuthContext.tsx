@@ -5,7 +5,7 @@ import {
   AUTH_SESSION_EXPIRED_EVENT,
 } from '../../../lib/api/api-client'
 import { clearTokens, getTokens, saveTokens, validateAuthTokens } from '../storage/token-storage'
-import type { LoginCredentials, User } from '../types/auth.types'
+import type { AuthTokens, LoginCredentials, User } from '../types/auth.types'
 import { AuthContext } from './auth-context'
 import { queryClient } from '../../../lib/query/query-client'
 
@@ -144,7 +144,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setNoActiveMembership(false)
 
       try {
-        const tokens = await loginApi(credentials)
+        // PP-45 Task 2 reescreve este fluxo para tratar `LoginResponse`
+        // (PasswordChangeRequired) de verdade; aqui só preservamos a
+        // compilação enquanto o tipo de retorno de `loginApi` já mudou.
+        const tokens = (await loginApi(credentials)) as AuthTokens
         const parsedUser = validateAuthTokens(tokens)
         if (!parsedUser) throw new Error('Resposta de autenticação inválida')
 

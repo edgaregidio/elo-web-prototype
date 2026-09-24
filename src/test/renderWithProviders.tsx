@@ -7,7 +7,10 @@ import type { CapabilityName, User } from '../features/auth/types/auth.types'
 
 // Cada chamada ganha um QueryClient novo, com retry e refetch desligados —
 // um teste de página nunca deve bater rede nem esperar um retry de verdade.
-function createTestQueryClient() {
+// Exportado para quem precisa semear o cache (`setQueryData`) ANTES do
+// render, ou espionar o client depois — passe-o como `queryClient` para
+// `renderWithProviders`.
+export function createTestQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
@@ -25,11 +28,17 @@ function createTestQueryClient() {
 
 interface RenderWithProvidersOptions {
   user?: User | null
+  /**
+   * Um `QueryClient` já criado pelo teste — por exemplo para semear o cache
+   * antes do render, ou para inspecioná-lo depois. Sem isto, cada chamada
+   * continua ganhando um `QueryClient` novo (o padrão de sempre).
+   */
+  queryClient?: QueryClient
 }
 
 export function renderWithProviders(ui: ReactElement, options?: RenderWithProvidersOptions) {
   const user = options?.user ?? null
-  const queryClient = createTestQueryClient()
+  const queryClient = options?.queryClient ?? createTestQueryClient()
 
   return render(
     <QueryClientProvider client={queryClient}>

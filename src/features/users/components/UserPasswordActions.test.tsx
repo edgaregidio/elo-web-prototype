@@ -1,12 +1,13 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
-import { paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
+import { createTestQueryClient, paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
 import { UserPasswordActions } from './UserPasswordActions'
 import { issueTemporaryPassword, requirePasswordChange } from '../api/users-api'
 import { listAudit } from '../../audit/api/audit-api'
 import { ApiError } from '../../../lib/api/api-error'
 import { notify } from '../../../components/@core/CustomToast'
+import { queryKeys } from '../../../lib/query/query-keys'
 import type { User } from '../types/user.types'
 
 vi.mock('../api/users-api', () => ({
@@ -93,12 +94,21 @@ describe('UserPasswordActions (PP-46)', () => {
   })
 
   it('senha temporária aparece uma vez, copia e some ao fechar — sem ir ao cache', async () => {
+    const targetUser = target()
+    const detailKey = queryKeys.users.detail(targetUser.id)
+    const queryClient = createTestQueryClient()
+    // Semeia o cache como a página de detalhe do usuário já teria feito
+    // (via `getUser`), para que o guard `if (previous)` do componente
+    // encontre uma entrada e REALMENTE escreva no cache — sem isto, o
+    // teste passaria mesmo se o componente nunca chamasse `setQueryData`.
+    queryClient.setQueryData(detailKey, targetUser)
+
     const setQueryData = vi.spyOn(QueryClient.prototype, 'setQueryData')
     vi.mocked(issueTemporaryPassword).mockResolvedValueOnce({
       temporaryPassword: TEMP,
       expiresAt: new Date(Date.now() + 7200_000).toISOString(),
     })
-    renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
+    renderWithProviders(<UserPasswordActions user={targetUser} />, { user: admin(), queryClient })
 
     fireEvent.click(screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' }))
     expect(screen.getByRole('dialog')).toHaveTextContent('A senha atual deixa de funcionar agora')
@@ -110,6 +120,19 @@ describe('UserPasswordActions (PP-46)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copiar' }))
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(TEMP)
 
+    // O componente REALMENTE escreveu no cache — só a validade, nunca a senha.
+    const detailWrites = setQueryData.mock.calls.filter((call) => {
+      try {
+        return JSON.stringify(call[0]) === JSON.stringify(detailKey)
+      } catch {
+        return false
+      }
+    })
+    expect(detailWrites.length).toBeGreaterThan(0)
+    expect(detailWrites[0][1]).toMatchObject({
+      mustChangePassword: true,
+      temporaryPasswordExpiresAt: expect.any(String),
+    })
     for (const call of setQueryData.mock.calls) {
       expect(JSON.stringify(call[1])).not.toContain(TEMP)
     }

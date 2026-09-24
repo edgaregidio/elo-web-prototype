@@ -48,6 +48,7 @@ function Probe() {
       <div data-testid="pending">{auth.pendingPasswordChange?.reason ?? 'none'}</div>
       <div data-testid="notice">{auth.sessionNotice ?? ''}</div>
       <button onClick={() => void auth.login({ login: 'marcada@example.com', password: 'temp-1234' })}>login marcada</button>
+      <button onClick={() => void auth.login({ login: 'normal@example.com', password: 'senha-123' })}>login normal</button>
       <button onClick={() => void auth.completePasswordChange('nova-senha-1', 'nova-senha-1')}>trocar</button>
       <button onClick={auth.cancelPasswordChange}>sair</button>
       <button onClick={() => void auth.changeOwnPassword({ currentPassword: 'atual-123', newPassword: 'nova-senha-2', confirmPassword: 'nova-senha-2' })}>trocar propria</button>
@@ -98,6 +99,15 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     await waitFor(() => expect(getTokens()?.refreshToken).toBe('r-novo'))
     expect(lastChangeAuth).toBe(`Bearer ${ACCESS}`)
     expect(screen.getByTestId('status')).toHaveTextContent('auth')
+  })
+
+  it('login normal depois de um pendente limpa o pendente (não coexiste com sessão real)', async () => {
+    renderProbe()
+    await act(async () => screen.getByText('login marcada').click())
+    await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'))
+    await act(async () => screen.getByText('login normal').click())
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    expect(screen.getByTestId('pending')).toHaveTextContent('none')
   })
 
   it('o evento de conta marcada derruba a sessão e deixa o aviso', async () => {

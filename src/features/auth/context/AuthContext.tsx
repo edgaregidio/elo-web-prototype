@@ -165,6 +165,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       queryClient.clear()
       setUser(null)
       setNoActiveMembership(false)
+      setPending(null)
       setSessionNotice(PASSWORD_MESSAGES.adminRequired)
     }
     window.addEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, requirePasswordChange)
@@ -190,6 +191,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setIsLoggingIn(true)
       setLoginError(null)
       setNoActiveMembership(false)
+      setPending(null)
       setSessionNotice(null)
 
       try {

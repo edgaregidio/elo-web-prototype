@@ -5,7 +5,13 @@ import {
   AUTH_PASSWORD_CHANGE_REQUIRED_EVENT,
   AUTH_SESSION_EXPIRED_EVENT,
 } from '../../../lib/api/api-client'
-import { clearTokens, getTokens, saveTokens, validateAuthTokens } from '../storage/token-storage'
+import {
+  clearTokens,
+  getTokens,
+  isTokenExpired,
+  saveTokens,
+  validateAuthTokens,
+} from '../storage/token-storage'
 import {
   isPasswordChangeRequired,
   type AuthTokens,
@@ -237,11 +243,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const changeOwnPassword = useCallback(
     async (input: ChangePasswordInput) => {
-      const accessToken = getTokens()?.accessToken
-      if (!accessToken) throw new Error('Sessão ausente')
+      const tokens = getTokens()
+      if (!tokens) throw new Error('Sessão ausente')
+
+      // /conta não faz nenhuma chamada de API: um usuário parado ali além dos
+      // 15 min do access token chegaria aqui com ele vencido, mesmo com o
+      // refresh token (dias de validade) ainda bom. Sem isto, a troca usaria
+      // `skipAuth` e um 401 do access token vencido seria lido como sessão
+      // morta — derrubando uma sessão que o refresh salvaria.
+      let bearer = tokens.accessToken
+      if (isTokenExpired(bearer)) {
+        try {
+          const refreshed = await refreshTokenApi({ refreshToken: tokens.refreshToken })
+          saveTokens(refreshed)
+          bearer = refreshed.accessToken
+        } catch (error) {
+          // Refresh token também não vale mais: mesma limpeza do `logout()`.
+          clearTokens()
+          queryClient.clear()
+          setUser(null)
+          setNoActiveMembership(false)
+          setPending(null)
+          throw error
+        }
+      }
+
       // A API revoga os outros refresh tokens da conta (`tokenVersion`); o par
       // devolvido é a sessão que continua valendo aqui.
-      await startSession(await changePasswordApi(input, accessToken))
+      await startSession(await changePasswordApi(input, bearer))
     },
     [startSession],
   )

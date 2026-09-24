@@ -33,6 +33,9 @@ const server = setupServer(
       memberships: [{ company: { id: 'c', name: 'C' }, allUnits: true, units: [] }],
     }),
   ),
+  // Landing route após a troca (permissões []): getFirstAllowedRoute manda a
+  // '/vouchers', que dispara esta listagem ao montar.
+  http.get('*/vouchers', () => HttpResponse.json({ items: [], total: 0, limit: 50, offset: 0 })),
 )
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }))
@@ -134,6 +137,48 @@ describe('/trocar-senha (PP-45)', () => {
     await waitFor(() =>
       expect(screen.queryByRole('heading', { name: 'Defina uma nova senha' })).not.toBeInTheDocument(),
     )
+    // Token sem nenhuma permissão: getFirstAllowedRoute manda para
+    // '/vouchers' — confirma que a rota certa realmente montou, não só que a
+    // tela de troca sumiu.
+    expect(await screen.findByRole('heading', { name: 'Vouchers' })).toBeInTheDocument()
+  })
+
+  it('401 genérico do /auth/change-password expira a troca e volta ao login', async () => {
+    server.use(http.post('*/auth/change-password', () => new HttpResponse(null, { status: 401 })))
+    renderApp()
+    const user = await entrar()
+    await screen.findByRole('heading', { name: 'Defina uma nova senha' })
+    await user.type(screen.getByLabelText('Nova senha'), 'nova-senha-1')
+    await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
+    await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Troca de senha',
+        'Sua sessão para trocar a senha expirou. Entre novamente.',
+      ),
+    )
+    expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
+  })
+
+  it('TEMPORARY_PASSWORD_EXPIRED do /auth/change-password mostra mensagem própria e volta ao login', async () => {
+    server.use(
+      http.post('*/auth/change-password', () =>
+        HttpResponse.json({ code: 'TEMPORARY_PASSWORD_EXPIRED', message: 'x' }, { status: 401 }),
+      ),
+    )
+    renderApp()
+    const user = await entrar()
+    await screen.findByRole('heading', { name: 'Defina uma nova senha' })
+    await user.type(screen.getByLabelText('Nova senha'), 'nova-senha-1')
+    await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
+    await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Troca de senha',
+        'Sua senha temporária expirou. Peça uma nova ao administrador.',
+      ),
+    )
+    expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
   })
 
   it('"Sair" limpa o pendente e volta ao login', async () => {

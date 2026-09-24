@@ -13,6 +13,10 @@ import { notify } from '../components/@core/CustomToast'
 const ACCESS =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature'
 
+// Mesmo token expirado usado em AuthIntegration.test.tsx (iat/exp no passado).
+const MOCK_EXPIRED_ACCESS_TOKEN =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJpYXQiOjEwMDAwMDAwMDAsImV4cCI6MTAwMDAwMDAxMH0.signature'
+
 vi.mock('../components/@core/CustomToast', () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
@@ -91,5 +95,43 @@ describe('/conta (PP-45)', () => {
     await waitFor(() => expect(getTokens()).toBeNull())
     expect(notify.error).toHaveBeenCalledWith('Alterar senha', 'Sua sessão expirou. Entre novamente.')
     expect(screen.queryByText('Senha atual incorreta.')).not.toBeInTheDocument()
+  })
+
+  it('access token vencido (sessão ociosa) é renovado sozinho antes de trocar a senha', async () => {
+    server.use(
+      http.post('*/auth/refresh', () =>
+        HttpResponse.json({ accessToken: ACCESS, refreshToken: 'refresh-renovado' }),
+      ),
+      http.post('*/auth/change-password', ({ request }) => {
+        const authHeader = request.headers.get('Authorization')
+        if (authHeader !== `Bearer ${ACCESS}`) {
+          return new HttpResponse(null, { status: 401 })
+        }
+        return HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-pos-troca' })
+      }),
+    )
+    renderConta()
+    await screen.findByRole('heading', { name: 'Minha conta' })
+    // Simula os 15 min de ociosidade em /conta: o access token guardado vence
+    // enquanto o refresh token (dias de validade) continua bom.
+    saveTokens({ accessToken: MOCK_EXPIRED_ACCESS_TOKEN, refreshToken: 'r1' })
+
+    await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
+
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Senha alterada'))
+    expect(screen.getByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+    expect(getTokens()?.refreshToken).toBe('r-pos-troca')
+  })
+
+  it('access token vencido cujo refresh também falha desloga com aviso de sessão expirada', async () => {
+    server.use(http.post('*/auth/refresh', () => new HttpResponse(null, { status: 401 })))
+    renderConta()
+    await screen.findByRole('heading', { name: 'Minha conta' })
+    saveTokens({ accessToken: MOCK_EXPIRED_ACCESS_TOKEN, refreshToken: 'r1' })
+
+    await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
+
+    await waitFor(() => expect(getTokens()).toBeNull())
+    expect(notify.error).toHaveBeenCalledWith('Alterar senha', 'Sua sessão expirou. Entre novamente.')
   })
 })

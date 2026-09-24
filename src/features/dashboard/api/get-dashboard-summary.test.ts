@@ -41,6 +41,24 @@ describe('getDashboardSummary', () => {
     expect(summary.establishments.map((e) => e.active)).toEqual([true, false])
   })
 
+  it('deve preservar o resto da resposta ao normalizar', async () => {
+    const entry = {
+      establishment: { id: 'a', name: 'Ativo', city: 'Goiânia' },
+      active: true,
+      issuedCount: 4,
+      consumedCount: 3,
+      expiredCount: 1,
+      usageRate: 0.75,
+      exceptionRate: null,
+      lastConsumptionAt: '2026-06-20T12:00:00.000Z',
+      statements: [{ period: '2026-06', status: 'OPEN', totalDueCents: 1500 }],
+    }
+    const body = { range: { from: '2026-06', to: '2026-06' }, establishments: [entry] }
+    vi.mocked(apiRequest).mockResolvedValue(body)
+
+    await expect(getDashboardSummary()).resolves.toEqual(body)
+  })
+
   it('deve devolver como veio um corpo sem a lista de estabelecimentos', async () => {
     vi.mocked(apiRequest).mockResolvedValue(undefined)
 

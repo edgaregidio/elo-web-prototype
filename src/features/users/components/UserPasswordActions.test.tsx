@@ -143,6 +143,17 @@ describe('UserPasswordActions (PP-46)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Fechar' }))
     expect(screen.queryByText(TEMP)).toBeNull()
+
+    // Nem o cache de mutations do React Query pode reter a senha depois de
+    // fechado — TanStack v5 mantém `mutation.state.data` na mutation cache
+    // enquanto montado e por `gcTime` depois disso. A coleta roda num
+    // `setTimeout`, daí o `waitFor` (mesmo com `gcTime: 0` ela não é
+    // síncrona com o clique).
+    await waitFor(() => {
+      const mutationStates = queryClient.getMutationCache().getAll().map((m) => m.state)
+      expect(JSON.stringify(mutationStates)).not.toContain(TEMP)
+    })
+
     setQueryData.mockRestore()
   })
 

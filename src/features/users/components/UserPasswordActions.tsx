@@ -84,6 +84,11 @@ export function UserPasswordActions({ user }: { user: User }) {
 
   const temporary = useMutation({
     mutationFn: () => issueTemporaryPassword(user.id),
+    // TanStack v5 mantém `mutation.state.data` na mutation cache enquanto
+    // montado e por `gcTime` depois — sem isto a senha em claro sobreviveria
+    // ali mesmo depois do modal fechar. `reset()` no "Fechar" cuida do
+    // enquanto-montado; `gcTime: 0` garante que nada sobra após o unmount.
+    gcTime: 0,
     onSuccess: (result) => {
       // Só a VALIDADE vai para o cache; a senha fica no estado do modal.
       // (Forma não-funcional: um updater de função nunca deve carregar a
@@ -210,7 +215,16 @@ export function UserPasswordActions({ user }: { user: User }) {
               >
                 Copiar
               </button>
-              <button type="button" className={`${buttonBase} bg-primary text-white`} onClick={() => setDialog(null)}>Fechar</button>
+              <button
+                type="button"
+                className={`${buttonBase} bg-primary text-white`}
+                onClick={() => {
+                  temporary.reset()
+                  setDialog(null)
+                }}
+              >
+                Fechar
+              </button>
             </>
           }
         >

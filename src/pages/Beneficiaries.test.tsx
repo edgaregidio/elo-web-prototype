@@ -77,8 +77,8 @@ const internalCoupleBeneficiary = beneficiary({
   sync: { status: null, requestedAt: null, error: null },
 })
 
-// PJ sem e-mail: o caso do bug em que a emissão dava certo e a tela
-// mostrava "E-mail não enviado" por cima do sucesso.
+// PJ sem e-mail cadastrado: a emissão tem que se comportar igual à do
+// beneficiário com e-mail (esta tela não envia e-mail — PP-172).
 const companyNoEmailBeneficiary = beneficiary({
   id: 'ben-company-no-email',
   kind: 'COMPANY',
@@ -403,9 +403,9 @@ describe('Beneficiaries', () => {
         ),
       )
       expect(notify.success).toHaveBeenCalledTimes(1)
-      // A operação deu certo, então NENHUM toast negativo pode ficar por cima
-      // do sucesso — o `<Toaster expand={false}>` só deixa o mais recente
-      // legível, e um warning aqui lia como falha.
+      // A operação deu certo: nenhum toast negativo, nem por falta de e-mail
+      // cadastrado — o `<Toaster expand={false}>` só deixa o mais recente
+      // legível, e um warning por cima do sucesso leria como falha.
       expect(notify.warning).not.toHaveBeenCalled()
       expect(notify.error).not.toHaveBeenCalled()
       expect(sendVoucherEmail).not.toHaveBeenCalled()

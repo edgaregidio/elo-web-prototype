@@ -382,7 +382,10 @@ describe('Beneficiaries', () => {
       }
     })
 
-    it('beneficiário SEM e-mail: um único toast de sucesso, que já diz que o e-mail não foi enviado', async () => {
+    // PP-172 (decisão de 24/09): esta tela não manda e-mail. O ticket só vai
+    // por e-mail pelo envelope da tela de Vouchers ou pelo envio automático —
+    // um terceiro caminho daqui duplicaria o e-mail com o automático ligado.
+    it('beneficiário SEM e-mail: não chama send-email e um único toast de sucesso orienta o envelope', async () => {
       vi.mocked(issueVoucher).mockResolvedValueOnce(issuedVoucher)
 
       renderWithProviders(<Beneficiaries />, {
@@ -395,12 +398,13 @@ describe('Beneficiaries', () => {
       await waitFor(() =>
         expect(notify.success).toHaveBeenCalledWith(
           'Voucher emitido com sucesso!',
-          expect.stringMatching(/K7M2QX.*sem e-mail cadastrado/i),
+          expect.stringMatching(/K7M2QX.*sem e-mail cadastrado.*envelope.*Vouchers/i),
         ),
       )
-      // A tese do bug: a operação deu certo, então NENHUM toast negativo pode
-      // ficar por cima do sucesso — o `<Toaster expand={false}>` só deixa o
-      // mais recente legível, e um warning aqui lia como falha.
+      expect(notify.success).toHaveBeenCalledTimes(1)
+      // A operação deu certo, então NENHUM toast negativo pode ficar por cima
+      // do sucesso — o `<Toaster expand={false}>` só deixa o mais recente
+      // legível, e um warning aqui lia como falha.
       expect(notify.warning).not.toHaveBeenCalled()
       expect(notify.error).not.toHaveBeenCalled()
       expect(sendVoucherEmail).not.toHaveBeenCalled()
@@ -409,9 +413,8 @@ describe('Beneficiaries', () => {
       )
     })
 
-    it('beneficiário COM e-mail: emite, enfileira o e-mail e os dois toasts são de sucesso', async () => {
+    it('beneficiário COM e-mail: não chama send-email e um único toast de sucesso orienta o envelope', async () => {
       vi.mocked(issueVoucher).mockResolvedValueOnce(issuedVoucher)
-      vi.mocked(sendVoucherEmail).mockResolvedValueOnce({ notificationId: 'n-1' })
 
       renderWithProviders(<Beneficiaries />, {
         user: paganaUser({ capabilities: withCapabilities() }),
@@ -419,38 +422,26 @@ describe('Beneficiaries', () => {
 
       await emitirVoucher(syncedBeneficiary.name)
 
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
       await waitFor(() =>
-        expect(sendVoucherEmail).toHaveBeenCalledWith({
-          voucherId: 'voucher-1',
-          email: 'maria@example.com',
-        }),
+        expect(notify.success).toHaveBeenCalledWith(
+          'Voucher emitido com sucesso!',
+          expect.stringMatching(/K7M2QX.*Rita e Tiago.*envelope.*Vouchers/i),
+        ),
       )
-      await waitFor(() =>
-        expect(notify.success).toHaveBeenCalledWith('E-mail enfileirado!', expect.any(String)),
+      // Nem "E-mail enfileirado!" nem aviso de falha de envio: o único toast
+      // é o da emissão.
+      expect(notify.success).toHaveBeenCalledTimes(1)
+      expect(notify.success).not.toHaveBeenCalledWith(
+        'Voucher emitido com sucesso!',
+        expect.stringMatching(/sem e-mail cadastrado/i),
       )
       expect(notify.warning).not.toHaveBeenCalled()
       expect(notify.error).not.toHaveBeenCalled()
-    })
-
-    it('falha SÓ no e-mail: o toast diz que o voucher foi emitido e é um aviso, não um erro', async () => {
-      vi.mocked(issueVoucher).mockResolvedValueOnce(issuedVoucher)
-      vi.mocked(sendVoucherEmail).mockRejectedValueOnce(
-        new ApiError({ message: 'A API respondeu com status 422', status: 422 }),
-      )
-
-      renderWithProviders(<Beneficiaries />, {
-        user: paganaUser({ capabilities: withCapabilities() }),
-      })
-
-      await emitirVoucher(syncedBeneficiary.name)
-
+      expect(sendVoucherEmail).not.toHaveBeenCalled()
       await waitFor(() =>
-        expect(notify.warning).toHaveBeenCalledWith(
-          'Voucher emitido, e-mail não enviado',
-          expect.stringMatching(/voucher foi emitido/i),
-        ),
+        expect(screen.queryByRole('heading', { name: 'Emitir Voucher' })).not.toBeInTheDocument(),
       )
-      expect(notify.error).not.toHaveBeenCalled()
     })
 
     it('422 BENEFIT_NOT_ELIGIBLE_FOR_KIND vira "Benefício não elegível" nomeando o tipo', async () => {

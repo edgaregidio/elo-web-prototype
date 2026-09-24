@@ -14,7 +14,6 @@ import {
 } from '../features/beneficiaries/api/beneficiaries-api'
 import type { ListBeneficiariesParams } from '../features/beneficiaries/api/beneficiaries-api'
 import { Combobox } from '../components/common/Combobox'
-import { sendVoucherEmail } from '../features/vouchers/api/vouchers-api'
 import { canIssueDirectly } from '../features/vouchers/can-issue-directly'
 import { IssueVoucherModal } from '../features/vouchers/components/IssueVoucherModal'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
@@ -162,42 +161,29 @@ export function Beneficiaries() {
   })
 
   // O voucher já saiu (o modal cuidou da emissão, da recusa e da
-  // invalidação); daqui é o que só esta tela faz: mandar o ticket por e-mail.
-  const handleVoucherIssued = async (voucher: Voucher, beneficiary: Beneficiary) => {
+  // invalidação); daqui só sai o aviso. Esta tela NÃO manda e-mail (decisão
+  // de 24/09, PP-172): o ticket só vai por e-mail pelo envelope da tela de
+  // Vouchers (manual) ou pelo envio automático (produção, quando ligado). Um
+  // terceiro caminho aqui faria o beneficiário receber dois e-mails com o
+  // automático ligado.
+  const handleVoucherIssued = (voucher: Voucher, beneficiary: Beneficiary) => {
     const codigo = voucher.code || voucher.id.slice(0, 8)
-    const email = beneficiary.email?.trim()
+    const temEmail = !!beneficiary.email?.trim()
 
     // Um toast por resultado, e o resultado aqui é SUCESSO. O `<Toaster
     // expand={false}>` empilha os toasts com o mais novo por cima, então um
     // warning disparado logo depois do sucesso era a única coisa que o
     // operador lia — e "E-mail não enviado" lia como emissão falhada. A
     // ausência de e-mail é um fato sobre o cadastro, não uma falha da
-    // operação: vai na descrição do sucesso.
+    // operação: vai na descrição do sucesso, junto com o caminho do envio.
     notify.success(
       'Voucher emitido com sucesso!',
-      email
-        ? `Voucher #${codigo} gerado para ${beneficiary.name}.`
-        : `Voucher #${codigo} gerado para ${beneficiary.name}. ` +
-            'Sem e-mail cadastrado, o ticket não foi enviado por e-mail.',
+      `Voucher #${codigo} gerado para ${beneficiary.name}. ` +
+        (temEmail
+          ? 'Para enviar o ticket por e-mail, use o envelope na tela de Vouchers.'
+          : 'Sem e-mail cadastrado: para enviar o ticket, use o envelope na tela de ' +
+            'Vouchers e informe um e-mail alternativo.'),
     )
-
-    if (email) {
-      try {
-        await sendVoucherEmail({
-          voucherId: voucher.id,
-          email,
-        })
-        notify.success('E-mail enfileirado!', `O ticket foi enviado para o e-mail: ${email}.`)
-      } catch {
-        // O voucher EXISTE; só o envio falhou. Aviso, não erro — o título
-        // tem que dizer o que deu certo antes do que deu errado.
-        notify.warning(
-          'Voucher emitido, e-mail não enviado',
-          'O voucher foi emitido, mas não foi possível enviar o e-mail. ' +
-            'Reenvie pela tela de Vouchers.',
-        )
-      }
-    }
   }
 
   const beneficiariesList = useMemo(() => {

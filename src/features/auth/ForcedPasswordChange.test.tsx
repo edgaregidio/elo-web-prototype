@@ -1,0 +1,173 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter, useNavigate } from 'react-router-dom'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { MainRoutes } from '../../routes'
+import { AuthProvider } from './context/AuthContext'
+import { clearTokens, getTokens } from './storage/token-storage'
+import { notify } from '../../components/@core/CustomToast'
+
+const ACCESS =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature'
+
+vi.mock('../../components/@core/CustomToast', () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
+
+const server = setupServer(
+  http.post('*/auth/login', async ({ request }) => {
+    const body = (await request.json()) as { login: string }
+    if (body.login === 'vencida@example.com') {
+      return HttpResponse.json({ code: 'TEMPORARY_PASSWORD_EXPIRED', message: 'x' }, { status: 401 })
+    }
+    return HttpResponse.json({ mustChangePassword: true, reason: 'ADMIN_RESET', passwordChangeToken: 'restrito' })
+  }),
+  http.post('*/auth/change-password', () => HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-novo' })),
+  http.get('*/auth/me', () =>
+    HttpResponse.json({
+      id: 'user-123',
+      permissions: [],
+      memberships: [{ company: { id: 'c', name: 'C' }, allUnits: true, units: [] }],
+    }),
+  ),
+)
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }))
+afterEach(() => {
+  server.resetHandlers()
+  clearTokens()
+  vi.clearAllMocks()
+})
+afterAll(() => server.close())
+
+function renderApp(initial = '/login') {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[initial]}>
+        <AuthProvider>
+          <MainRoutes />
+        </AuthProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+async function entrar(login = 'marcada@example.com') {
+  const user = userEvent.setup()
+  await user.type(screen.getByLabelText('E-mail'), login)
+  await user.type(screen.getByLabelText('Senha'), 'senha-atual')
+  await user.click(screen.getByRole('button', { name: /entrar no sistema/i }))
+  return user
+}
+
+function NavigateProbe() {
+  const navigate = useNavigate()
+  return (
+    <div>
+      {['/dashboard', '/conta', '/login', '/qualquer-coisa'].map((path) => (
+        <button key={path} type="button" onClick={() => navigate(path)}>{`ir ${path}`}</button>
+      ))}
+    </div>
+  )
+}
+
+function renderAppWithProbe() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={['/login']}>
+        <AuthProvider>
+          <NavigateProbe />
+          <MainRoutes />
+        </AuthProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+describe('/trocar-senha (PP-45)', () => {
+  it('login de conta marcada abre a troca obrigatória e não grava tokens', async () => {
+    renderApp()
+    await entrar()
+    expect(await screen.findByRole('heading', { name: 'Defina uma nova senha' })).toBeInTheDocument()
+    expect(screen.getByText('O administrador pediu que você troque sua senha.')).toBeInTheDocument()
+    expect(getTokens()).toBeNull()
+  })
+
+  it('valida localmente antes de chamar a API', async () => {
+    renderApp()
+    const user = await entrar()
+    await screen.findByRole('heading', { name: 'Defina uma nova senha' })
+    await user.type(screen.getByLabelText('Nova senha'), 'nova-senha-1')
+    await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-2')
+    await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
+    expect(screen.getByText('As senhas não conferem.')).toBeInTheDocument()
+  })
+
+  it('PASSWORD_UNCHANGED da API vira mensagem no campo', async () => {
+    server.use(
+      http.post('*/auth/change-password', () =>
+        HttpResponse.json({ code: 'PASSWORD_UNCHANGED', message: 'x' }, { status: 422 }),
+      ),
+    )
+    renderApp()
+    const user = await entrar()
+    await screen.findByRole('heading', { name: 'Defina uma nova senha' })
+    await user.type(screen.getByLabelText('Nova senha'), 'senha-atual')
+    await user.type(screen.getByLabelText('Confirmar nova senha'), 'senha-atual')
+    await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
+    expect(await screen.findByText('A nova senha precisa ser diferente da atual.')).toBeInTheDocument()
+  })
+
+  it('troca bem-sucedida entra no painel', async () => {
+    renderApp()
+    const user = await entrar()
+    await screen.findByRole('heading', { name: 'Defina uma nova senha' })
+    await user.type(screen.getByLabelText('Nova senha'), 'nova-senha-1')
+    await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
+    await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
+    await waitFor(() => expect(getTokens()?.refreshToken).toBe('r-novo'))
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'Defina uma nova senha' })).not.toBeInTheDocument(),
+    )
+  })
+
+  it('"Sair" limpa o pendente e volta ao login', async () => {
+    renderApp()
+    const user = await entrar()
+    await screen.findByRole('heading', { name: 'Defina uma nova senha' })
+    await user.click(screen.getByRole('button', { name: 'Sair' }))
+    expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
+  })
+
+  it('/trocar-senha sem pendente (ex.: recarregou a página) vai para o login', async () => {
+    renderApp('/trocar-senha')
+    expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
+  })
+
+  it('temporária vencida mostra a mensagem própria no login', async () => {
+    renderApp()
+    await entrar('vencida@example.com')
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Falha ao entrar',
+        'Sua senha temporária expirou. Peça uma nova ao administrador.',
+      ),
+    )
+  })
+
+  it('com troca pendente, qualquer rota volta para /trocar-senha', async () => {
+    renderAppWithProbe()
+    const user = await entrar()
+    await screen.findByRole('heading', { name: 'Defina uma nova senha' })
+    for (const path of ['/dashboard', '/conta', '/login', '/qualquer-coisa']) {
+      await user.click(screen.getByRole('button', { name: `ir ${path}` }))
+      expect(await screen.findByRole('heading', { name: 'Defina uma nova senha' })).toBeInTheDocument()
+    }
+    expect(getTokens()).toBeNull()
+  })
+})

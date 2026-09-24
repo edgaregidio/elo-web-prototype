@@ -10,16 +10,23 @@ import { Beneficiaries } from './pages/Beneficiaries'
 import { Benefits } from './pages/Benefits'
 import { Verification } from './pages/Verification'
 import UserCreatePage from './pages/UserCreatePage'
+import { ForcedPasswordChangePage } from './pages/ForcedPasswordChangePage'
 import { useAuth } from './features/auth/context/use-auth'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
 
 import { usePermission } from './features/auth/hooks/use-permission'
 import type { PermissionFlag } from './features/auth/permissions/permissions.catalog'
+import { getFirstAllowedRoute } from './features/auth/permissions/first-allowed-route'
 
 function ProtectedRoute() {
-  const { isAuthenticated, isInitializing, noActiveMembership } = useAuth()
+  const { isAuthenticated, isInitializing, noActiveMembership, pendingPasswordChange } = useAuth()
 
   if (isInitializing) return null
+
+  // Troca obrigatória pendente: nenhuma rota do painel abre até trocar ou sair.
+  if (pendingPasswordChange) {
+    return <Navigate to="/trocar-senha" replace />
+  }
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />
@@ -32,14 +39,6 @@ function ProtectedRoute() {
   }
 
   return <Outlet />
-}
-
-function getFirstAllowedRoute(hasPermission: (p: PermissionFlag) => boolean): string {
-  if (hasPermission('canViewMonthlyHistory')) return '/dashboard'
-  if (hasPermission('canValidateVouchers')) return '/verification'
-  if (hasPermission('canManageMasterData')) return '/partners'
-  if (hasPermission('canManageUsers')) return '/users'
-  return '/vouchers'
 }
 
 function SmartHomeRedirect() {
@@ -66,10 +65,13 @@ function RequirePermission({
 }
 
 function LoginRoute() {
-  const { isAuthenticated, isInitializing } = useAuth()
+  const { isAuthenticated, isInitializing, pendingPasswordChange } = useAuth()
   const { hasPermission } = usePermission()
 
   if (isInitializing) return null
+  if (pendingPasswordChange) {
+    return <Navigate to="/trocar-senha" replace />
+  }
   if (isAuthenticated) {
     return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
   }
@@ -77,11 +79,23 @@ function LoginRoute() {
   return <LoginVoucher />
 }
 
+function ForcedPasswordChangeRoute() {
+  const { isAuthenticated, isInitializing, pendingPasswordChange } = useAuth()
+  const { hasPermission } = usePermission()
+
+  if (isInitializing) return null
+  if (pendingPasswordChange) return <ForcedPasswordChangePage />
+  // Troca concluída: `completePasswordChange` já abriu a sessão.
+  if (isAuthenticated) return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
+  return <Navigate to="/login" replace />
+}
+
 export function MainRoutes() {
   return (
     <Routes>
       {/* Rota pública */}
       <Route path="/login" element={<LoginRoute />} />
+      <Route path="/trocar-senha" element={<ForcedPasswordChangeRoute />} />
 
       {/* Rotas protegidas */}
       <Route element={<ProtectedRoute />}>

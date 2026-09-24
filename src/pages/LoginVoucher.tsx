@@ -1,13 +1,12 @@
 import React, { useState } from 'react'
 import { ArrowRight, Eye, EyeOff, KeyRound, Mail } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
+import { PASSWORD_MESSAGES } from '../features/auth/password-rules'
 import { ApiError } from '../lib/api/api-error'
 
 export function LoginVoucher() {
-  const navigate = useNavigate()
-  const { login, isLoggingIn } = useAuth()
+  const { login, isLoggingIn, sessionNotice, clearSessionNotice } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -15,19 +14,24 @@ export function LoginVoucher() {
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
 
+    clearSessionNotice()
     try {
-      await login({
+      const outcome = await login({
         login: email.trim().toLowerCase(),
         password,
       })
 
-      notify.success('Acesso autorizado!', 'Bem-vindo ao portal Voucher.')
-      navigate('/dashboard', { replace: true })
+      // Com troca pendente, `LoginRoute` manda para `/trocar-senha` sozinho.
+      if (outcome === 'session') {
+        notify.success('Acesso autorizado!', 'Bem-vindo ao portal Voucher.')
+      }
     } catch (error) {
       const description =
-        error instanceof ApiError && error.isUnauthorized
-          ? 'Verifique o e-mail e a senha informados.'
-          : 'Não foi possível entrar. Tente novamente em instantes.'
+        error instanceof ApiError && error.isTemporaryPasswordExpired
+          ? PASSWORD_MESSAGES.temporaryExpired
+          : error instanceof ApiError && error.isUnauthorized
+            ? 'Verifique o e-mail e a senha informados.'
+            : 'Não foi possível entrar. Tente novamente em instantes.'
 
       notify.error('Falha ao entrar', description)
     }
@@ -73,6 +77,15 @@ export function LoginVoucher() {
               Informe seu e-mail e senha para acessar o portal.
             </p>
           </header>
+
+          {sessionNotice && (
+            <p
+              role="alert"
+              className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm font-semibold text-amber-700"
+            >
+              {sessionNotice}
+            </p>
+          )}
 
           <form onSubmit={handleLogin} className="flex flex-col gap-10">
             <div className="flex flex-col gap-4 group">

@@ -15,14 +15,14 @@ describe('getDashboardSummary', () => {
     })
   })
 
-  it('deve enviar o intervalo selecionado na query string', () => {
-    void getDashboardSummary({ from: '2026-06', to: '2026-07' })
+  it('deve enviar o intervalo selecionado na query string', async () => {
+    await getDashboardSummary({ from: '2026-06', to: '2026-07' })
 
     expect(apiRequest).toHaveBeenCalledWith('/dashboard/summary?from=2026-06&to=2026-07')
   })
 
-  it('deve omitir a query string quando não houver intervalo', () => {
-    void getDashboardSummary()
+  it('deve omitir a query string quando não houver intervalo', async () => {
+    await getDashboardSummary()
 
     expect(apiRequest).toHaveBeenCalledWith('/dashboard/summary')
   })
@@ -39,5 +39,11 @@ describe('getDashboardSummary', () => {
     const summary = await getDashboardSummary()
 
     expect(summary.establishments.map((e) => e.active)).toEqual([true, false])
+  })
+
+  it('deve devolver como veio um corpo sem a lista de estabelecimentos', async () => {
+    vi.mocked(apiRequest).mockResolvedValue(undefined)
+
+    await expect(getDashboardSummary()).resolves.toBeUndefined()
   })
 })

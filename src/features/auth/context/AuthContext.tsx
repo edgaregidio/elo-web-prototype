@@ -168,7 +168,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSessionNotice(PASSWORD_MESSAGES.adminRequired)
     }
     window.addEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, requirePasswordChange)
-    return () => window.removeEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, requirePasswordChange)
+    return () =>
+      window.removeEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, requirePasswordChange)
   }, [])
 
   // Mesmo caminho para toda resposta que É uma sessão: login normal, troca

@@ -46,4 +46,11 @@ describe('getDashboardSummary', () => {
 
     await expect(getDashboardSummary()).resolves.toBeUndefined()
   })
+
+  it('deve devolver como veio um objeto sem a lista de estabelecimentos', async () => {
+    const body = { range: { from: '2026-06', to: '2026-06' } }
+    vi.mocked(apiRequest).mockResolvedValue(body)
+
+    await expect(getDashboardSummary()).resolves.toBe(body)
+  })
 })

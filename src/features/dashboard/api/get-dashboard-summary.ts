@@ -24,9 +24,10 @@ export async function getDashboardSummary(
   const query = searchParams.toString()
   const response = await apiRequest<WireSummary>(`/dashboard/summary${query ? `?${query}` : ''}`)
 
-  // Corpo vazio ou sem a lista (um 204, um HTML de fallback): devolvido como
-  // veio, como antes desta normalização — a tela já trata a lista ausente.
-  if (!response?.establishments) return response as DashboardSummaryResponse
+  // Sem uma lista para normalizar (corpo vazio, objeto sem `establishments`):
+  // devolvido exatamente como veio, como antes desta normalização existir —
+  // ela só acrescenta `active`, não passa a validar a resposta.
+  if (!Array.isArray(response?.establishments)) return response as DashboardSummaryResponse
 
   // Normalizado AQUI, uma vez: contra uma API anterior ao PP-39 o campo não
   // vem, e ausência não é motivo para marcar ninguém como inativo. Daqui para

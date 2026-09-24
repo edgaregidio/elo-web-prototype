@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { KeyRound, Timer } from 'lucide-react'
 import { usePermission } from '../../auth/hooks/use-permission'
 import { getUser, issueTemporaryPassword, requirePasswordChange } from '../api/users-api'
@@ -115,7 +116,10 @@ export function UserPasswordActions({ user }: { user: User }) {
     return (
       <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
         <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">Senha e acesso</h2>
-        <p className="mt-1 text-sm font-medium text-text-muted">Para trocar a sua senha, use Minha conta.</p>
+        <p className="mt-1 text-sm font-medium text-text-muted">
+          Para trocar a sua senha, use{' '}
+          <Link to="/conta" className="font-bold text-primary hover:underline">Minha conta</Link>.
+        </p>
       </section>
     )
   }

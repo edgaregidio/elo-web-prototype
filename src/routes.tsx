@@ -11,6 +11,7 @@ import { Benefits } from './pages/Benefits'
 import { Verification } from './pages/Verification'
 import UserCreatePage from './pages/UserCreatePage'
 import { ForcedPasswordChangePage } from './pages/ForcedPasswordChangePage'
+import { AccountPage } from './pages/AccountPage'
 import { useAuth } from './features/auth/context/use-auth'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
 
@@ -102,6 +103,9 @@ export function MainRoutes() {
         <Route path="/" element={<DefaultLayout />}>
           <Route index element={<SmartHomeRedirect />} />
           <Route path="vouchers" element={<Vouchers />} />
+
+          {/* Minha conta — todo perfil troca a própria senha (PP-45) */}
+          <Route path="conta" element={<AccountPage />} />
 
           {/* Dashboard */}
           <Route element={<RequirePermission permission="canViewMonthlyHistory" />}>

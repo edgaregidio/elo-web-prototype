@@ -1,8 +1,9 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
 import UserCreatePage from './UserCreatePage'
-import { createUser } from '../features/users/api/users-api'
+import { createUser, getUser } from '../features/users/api/users-api'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
 
@@ -16,6 +17,12 @@ vi.mock('../features/users/api/users-api', () => ({
   createUser: vi.fn(),
   updateUser: vi.fn(),
   getUser: vi.fn(),
+  requirePasswordChange: vi.fn(),
+  issueTemporaryPassword: vi.fn(),
+}))
+
+vi.mock('../features/audit/api/audit-api', () => ({
+  listAudit: vi.fn(() => Promise.resolve({ items: [], total: 0, limit: 20, offset: 0 })),
 }))
 
 vi.mock('../features/establishments/api/establishments-api', () => ({
@@ -98,5 +105,35 @@ describe('UserCreatePage — criar', () => {
         expect.stringMatching(/permissão/i),
       ),
     )
+  })
+})
+
+describe('UserCreatePage — senha e acesso (PP-46)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  it('em edição mostra o bloco a quem tem canManageUsers; na criação, não', async () => {
+    vi.mocked(getUser).mockResolvedValue({
+      id: 'u-9',
+      login: 'op@gav.com.br',
+      name: 'Op',
+      email: null,
+      roleId: 'role-central',
+      role: 'GAV CENTRAL',
+      permissions: [],
+      establishmentId: null,
+      active: true,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    })
+    renderWithProviders(
+      <Routes>
+        <Route path="/users/:userId/edit" element={<UserCreatePage />} />
+      </Routes>,
+      {
+        user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
+        initialEntries: ['/users/u-9/edit'],
+      },
+    )
+    expect(await screen.findByText('Senha e acesso')).toBeInTheDocument()
   })
 })

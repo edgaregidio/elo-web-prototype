@@ -12,6 +12,7 @@ import {
 } from '../features/establishments/api/establishments-api'
 import { listRoles } from '../features/roles/api/roles-api'
 import { createUser, getUser, updateUser } from '../features/users/api/users-api'
+import { UserPasswordActions } from '../features/users/components/UserPasswordActions'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { notify } from '../components/@core/CustomToast'
@@ -504,6 +505,8 @@ export default function UserCreatePage() {
             </div>
           </div>
         )}
+
+        {isEditing && userQuery.data && <UserPasswordActions user={userQuery.data} />}
 
         <div className="flex justify-end pt-2">
           <button

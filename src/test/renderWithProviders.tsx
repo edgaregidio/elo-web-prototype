@@ -34,6 +34,12 @@ interface RenderWithProvidersOptions {
    * continua ganhando um `QueryClient` novo (o padrão de sempre).
    */
   queryClient?: QueryClient
+  /**
+   * Rota inicial do `MemoryRouter` — necessário para páginas que leem
+   * parâmetros da URL (ex.: `:userId`). Sem isto, o `MemoryRouter` usa o
+   * padrão de sempre (`['/']`).
+   */
+  initialEntries?: string[]
 }
 
 export function renderWithProviders(ui: ReactElement, options?: RenderWithProvidersOptions) {
@@ -42,7 +48,7 @@ export function renderWithProviders(ui: ReactElement, options?: RenderWithProvid
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={options?.initialEntries}>
         <AuthContext.Provider
           value={{
             user,

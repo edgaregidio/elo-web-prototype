@@ -1,5 +1,5 @@
 import { createContext } from 'react'
-import type { LoginCredentials, User } from '../types/auth.types'
+import type { ChangePasswordInput, LoginCredentials, PasswordChangeReason, User } from '../types/auth.types'
 
 export interface AuthContextType {
   user: User | null
@@ -14,7 +14,15 @@ export interface AuthContextType {
    * explicativa em vez de repetir o erro lista a lista.
    */
   noActiveMembership: boolean
-  login: (credentials: LoginCredentials) => Promise<void>
+  login: (credentials: LoginCredentials) => Promise<'session' | 'mustChangePassword'>
+  /** Só o motivo sai do provider: token restrito e senha digitada ficam internos. */
+  pendingPasswordChange: { reason: PasswordChangeReason } | null
+  completePasswordChange: (newPassword: string, confirmPassword: string) => Promise<void>
+  cancelPasswordChange: () => void
+  changeOwnPassword: (input: ChangePasswordInput) => Promise<void>
+  /** Aviso para a tela de login depois de uma sessão encerrada pelo sistema. */
+  sessionNotice: string | null
+  clearSessionNotice: () => void
   logout: () => void
 }
 

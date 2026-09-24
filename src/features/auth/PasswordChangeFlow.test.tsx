@@ -1,0 +1,114 @@
+import { act, render, screen, waitFor } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { AuthProvider } from './context/AuthContext'
+import { useAuth } from './context/use-auth'
+import { clearTokens, getTokens, saveTokens } from './storage/token-storage'
+import { AUTH_PASSWORD_CHANGE_REQUIRED_EVENT } from '../../lib/api/api-client'
+
+const ACCESS =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature'
+
+let lastChangeAuth: string | null = null
+let lastChangeBody: unknown = null
+
+const server = setupServer(
+  http.post('*/auth/login', async ({ request }) => {
+    const body = (await request.json()) as { login: string }
+    if (body.login === 'marcada@example.com') {
+      return HttpResponse.json({ mustChangePassword: true, reason: 'TEMPORARY_PASSWORD', passwordChangeToken: 'restrito' })
+    }
+    return HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r1' })
+  }),
+  http.post('*/auth/change-password', async ({ request }) => {
+    lastChangeAuth = request.headers.get('Authorization')
+    lastChangeBody = await request.json()
+    return HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-novo' })
+  }),
+  http.get('*/auth/me', () => HttpResponse.json({ id: 'user-123', permissions: [] })),
+)
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }))
+afterEach(() => {
+  server.resetHandlers()
+  clearTokens()
+  localStorage.clear()
+  sessionStorage.clear()
+  lastChangeAuth = null
+  lastChangeBody = null
+})
+afterAll(() => server.close())
+
+function Probe() {
+  const auth = useAuth()
+  return (
+    <div>
+      <div data-testid="status">{auth.isAuthenticated ? 'auth' : 'guest'}</div>
+      <div data-testid="pending">{auth.pendingPasswordChange?.reason ?? 'none'}</div>
+      <div data-testid="notice">{auth.sessionNotice ?? ''}</div>
+      <button onClick={() => void auth.login({ login: 'marcada@example.com', password: 'temp-1234' })}>login marcada</button>
+      <button onClick={() => void auth.completePasswordChange('nova-senha-1', 'nova-senha-1')}>trocar</button>
+      <button onClick={auth.cancelPasswordChange}>sair</button>
+      <button onClick={() => void auth.changeOwnPassword({ currentPassword: 'atual-123', newPassword: 'nova-senha-2', confirmPassword: 'nova-senha-2' })}>trocar propria</button>
+    </div>
+  )
+}
+
+const renderProbe = () => render(<AuthProvider><Probe /></AuthProvider>)
+
+describe('AuthProvider — troca de senha (PP-45)', () => {
+  it('login marcado: fica pendente, não grava nada em storage', async () => {
+    renderProbe()
+    await act(async () => screen.getByText('login marcada').click())
+    await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'))
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(getTokens()).toBeNull()
+    const persisted = JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })
+    expect(persisted).not.toContain('restrito')
+    expect(persisted).not.toContain('temp-1234')
+  })
+
+  it('completePasswordChange usa o token restrito e a senha digitada, grava o par e limpa o pendente', async () => {
+    renderProbe()
+    await act(async () => screen.getByText('login marcada').click())
+    await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'))
+    await act(async () => screen.getByText('trocar').click())
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    expect(lastChangeAuth).toBe('Bearer restrito')
+    expect(lastChangeBody).toEqual({ currentPassword: 'temp-1234', newPassword: 'nova-senha-1', confirmPassword: 'nova-senha-1' })
+    expect(screen.getByTestId('pending')).toHaveTextContent('none')
+    expect(getTokens()?.refreshToken).toBe('r-novo')
+  })
+
+  it('cancelPasswordChange limpa o pendente sem sessão', async () => {
+    renderProbe()
+    await act(async () => screen.getByText('login marcada').click())
+    await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'))
+    await act(async () => screen.getByText('sair').click())
+    expect(screen.getByTestId('pending')).toHaveTextContent('none')
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+  })
+
+  it('changeOwnPassword manda o token da sessão e grava o par novo', async () => {
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    await act(async () => screen.getByText('trocar propria').click())
+    await waitFor(() => expect(getTokens()?.refreshToken).toBe('r-novo'))
+    expect(lastChangeAuth).toBe(`Bearer ${ACCESS}`)
+    expect(screen.getByTestId('status')).toHaveTextContent('auth')
+  })
+
+  it('o evento de conta marcada derruba a sessão e deixa o aviso', async () => {
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    await act(async () => {
+      window.dispatchEvent(new Event(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT))
+    })
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(getTokens()).toBeNull()
+    expect(screen.getByTestId('notice')).toHaveTextContent('Seu administrador pediu uma nova senha. Entre novamente.')
+  })
+})

@@ -57,7 +57,13 @@ export function renderWithProviders(ui: ReactElement, options?: RenderWithProvid
             isLoggingIn: false,
             loginError: null,
             noActiveMembership: false,
-            login: async () => {},
+            login: async () => 'session' as const,
+            pendingPasswordChange: null,
+            completePasswordChange: async () => {},
+            cancelPasswordChange: () => {},
+            changeOwnPassword: async () => {},
+            sessionNotice: null,
+            clearSessionNotice: () => {},
             logout: () => {},
           }}
         >

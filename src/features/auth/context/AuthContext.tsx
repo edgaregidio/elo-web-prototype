@@ -1,13 +1,33 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { getMeApi, loginApi, refreshTokenApi } from '../api/auth-api'
+import { changePasswordApi, getMeApi, loginApi, refreshTokenApi } from '../api/auth-api'
 import {
   AUTH_NO_ACTIVE_MEMBERSHIP_EVENT,
+  AUTH_PASSWORD_CHANGE_REQUIRED_EVENT,
   AUTH_SESSION_EXPIRED_EVENT,
 } from '../../../lib/api/api-client'
 import { clearTokens, getTokens, saveTokens, validateAuthTokens } from '../storage/token-storage'
-import type { AuthTokens, LoginCredentials, User } from '../types/auth.types'
+import {
+  isPasswordChangeRequired,
+  type AuthTokens,
+  type ChangePasswordInput,
+  type LoginCredentials,
+  type PasswordChangeReason,
+  type User,
+} from '../types/auth.types'
 import { AuthContext } from './auth-context'
 import { queryClient } from '../../../lib/query/query-client'
+import { PASSWORD_MESSAGES } from '../password-rules'
+
+/**
+ * A troca obrigatória pendente. Vive SÓ neste `useState`: nunca storage, nunca
+ * React Query. Recarregar a página a apaga e o usuário volta ao login — é o
+ * comportamento pedido (PP-45), não uma limitação.
+ */
+interface PendingPasswordChange {
+  passwordChangeToken: string
+  reason: PasswordChangeReason
+  currentPassword: string
+}
 
 /**
  * Sobrepõe ao usuário lido do JWT o que só `/auth/me` sabe: nome, papel,
@@ -54,6 +74,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoggingIn, setIsLoggingIn] = useState(false)
   const [loginError, setLoginError] = useState<string | null>(null)
   const [noActiveMembership, setNoActiveMembership] = useState(false)
+  const [pending, setPending] = useState<PendingPasswordChange | null>(null)
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null)
 
   // Busca o perfil completo via /auth/me (sem precisar de canManageUsers) e
   // funde com o que já veio do token. Falha de perfil não derruba a sessão.
@@ -137,24 +159,50 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener(AUTH_NO_ACTIVE_MEMBERSHIP_EVENT, blockSession)
   }, [])
 
+  useEffect(() => {
+    const requirePasswordChange = () => {
+      clearTokens()
+      queryClient.clear()
+      setUser(null)
+      setNoActiveMembership(false)
+      setSessionNotice(PASSWORD_MESSAGES.adminRequired)
+    }
+    window.addEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, requirePasswordChange)
+    return () => window.removeEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, requirePasswordChange)
+  }, [])
+
+  // Mesmo caminho para toda resposta que É uma sessão: login normal, troca
+  // obrigatória concluída e troca voluntária (que devolve um par novo).
+  const startSession = useCallback(
+    async (tokens: AuthTokens) => {
+      const parsedUser = validateAuthTokens(tokens)
+      if (!parsedUser) throw new Error('Resposta de autenticação inválida')
+      saveTokens(tokens)
+      setUser((prev) => (prev ? { ...prev, ...parsedUser } : parsedUser))
+      await loadProfile(() => true)
+    },
+    [loadProfile],
+  )
+
   const login = useCallback(
-    async (credentials: LoginCredentials) => {
+    async (credentials: LoginCredentials): Promise<'session' | 'mustChangePassword'> => {
       setIsLoggingIn(true)
       setLoginError(null)
       setNoActiveMembership(false)
+      setSessionNotice(null)
 
       try {
-        // PP-45 Task 2 reescreve este fluxo para tratar `LoginResponse`
-        // (PasswordChangeRequired) de verdade; aqui só preservamos a
-        // compilação enquanto o tipo de retorno de `loginApi` já mudou.
-        const tokens = (await loginApi(credentials)) as AuthTokens
-        const parsedUser = validateAuthTokens(tokens)
-        if (!parsedUser) throw new Error('Resposta de autenticação inválida')
-
-        saveTokens(tokens)
-        setUser(parsedUser)
-
-        await loadProfile(() => true)
+        const response = await loginApi(credentials)
+        if (isPasswordChangeRequired(response)) {
+          setPending({
+            passwordChangeToken: response.passwordChangeToken,
+            reason: response.reason,
+            currentPassword: credentials.password,
+          })
+          return 'mustChangePassword'
+        }
+        await startSession(response)
+        return 'session'
       } catch (error) {
         const message =
           error instanceof Error
@@ -166,14 +214,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsLoggingIn(false)
       }
     },
-    [loadProfile],
+    [startSession],
   )
+
+  const completePasswordChange = useCallback(
+    async (newPassword: string, confirmPassword: string) => {
+      if (!pending) throw new Error('Nenhuma troca de senha pendente')
+      const tokens = await changePasswordApi(
+        { currentPassword: pending.currentPassword, newPassword, confirmPassword },
+        pending.passwordChangeToken,
+      )
+      await startSession(tokens)
+      setPending(null)
+    },
+    [pending, startSession],
+  )
+
+  const cancelPasswordChange = useCallback(() => setPending(null), [])
+
+  const changeOwnPassword = useCallback(
+    async (input: ChangePasswordInput) => {
+      const accessToken = getTokens()?.accessToken
+      if (!accessToken) throw new Error('Sessão ausente')
+      // A API revoga os outros refresh tokens da conta (`tokenVersion`); o par
+      // devolvido é a sessão que continua valendo aqui.
+      await startSession(await changePasswordApi(input, accessToken))
+    },
+    [startSession],
+  )
+
+  const clearSessionNotice = useCallback(() => setSessionNotice(null), [])
 
   const logout = useCallback(() => {
     clearTokens()
     queryClient.clear()
     setUser(null)
     setNoActiveMembership(false)
+    setPending(null)
   }, [])
 
   return (
@@ -186,6 +263,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loginError,
         noActiveMembership,
         login,
+        pendingPasswordChange: pending ? { reason: pending.reason } : null,
+        completePasswordChange,
+        cancelPasswordChange,
+        changeOwnPassword,
+        sessionNotice,
+        clearSessionNotice,
         logout,
       }}
     >

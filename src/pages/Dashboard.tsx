@@ -118,7 +118,7 @@ export function Dashboard() {
     const expiredCount = establishments.reduce((total, item) => total + item.expiredCount, 0)
 
     return {
-      establishments: countEstablishments(establishments),
+      establishmentCount: countEstablishments(establishments),
       issuedCount,
       consumedCount,
       expiredCount,
@@ -200,8 +200,8 @@ export function Dashboard() {
       label: 'Estabelecimentos',
       // Os listados, inativos inclusive (ver `countEstablishments`): são eles
       // que os cards ao lado somam. Os inativos vão à parte, na nota.
-      value: summaryValue(summaryTotals.establishments.listed.toLocaleString('pt-BR')),
-      note: summaryQuery.isPending ? null : inactiveNote(summaryTotals.establishments.inactive),
+      value: summaryValue(summaryTotals.establishmentCount.listed.toLocaleString('pt-BR')),
+      note: summaryQuery.isPending ? null : inactiveNote(summaryTotals.establishmentCount.inactive),
       icon: <Users />,
       color: 'bg-blue-500',
     },
@@ -323,10 +323,20 @@ export function Dashboard() {
             key={index}
             className="bg-card p-6 rounded-3xl border border-border flex flex-col justify-between hover:border-primary/40 transition-all group shadow-sm min-h-[140px]"
           >
-            <div
-              className={`w-10 h-10 ${stat.color} rounded-2xl flex items-center justify-center text-white mb-4 shadow-lg`}
-            >
-              {stat.icon}
+            {/* A nota mora na linha do ícone, e não sob o valor: assim ela não
+                muda a altura do bloco de baixo, e o valor deste card continua
+                alinhado com o dos vizinhos na mesma linha da grade. */}
+            <div className="flex items-start justify-between gap-2 mb-4">
+              <div
+                className={`w-10 h-10 ${stat.color} rounded-2xl flex items-center justify-center text-white shadow-lg shrink-0`}
+              >
+                {stat.icon}
+              </div>
+              {stat.note && (
+                <p className="text-[10px] font-bold text-text-muted uppercase tracking-widest text-right leading-tight">
+                  {stat.note}
+                </p>
+              )}
             </div>
             <div>
               <p className="text-[10px] font-black text-text-muted uppercase tracking-widest text-left leading-none">
@@ -335,11 +345,6 @@ export function Dashboard() {
               <h3 className="text-xl md:text-2xl font-black mt-2 text-text-base text-left leading-none tracking-tighter break-words">
                 {stat.value}
               </h3>
-              {stat.note && (
-                <p className="text-[10px] font-bold text-text-muted uppercase tracking-widest mt-2 text-left leading-none">
-                  {stat.note}
-                </p>
-              )}
             </div>
           </div>
         ))}

@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, type ReactNode } from 'react'
 import {
   Users,
   Ticket,
@@ -188,7 +188,14 @@ export function Dashboard() {
 
   const summaryValue = (value: string) => (summaryQuery.isPending ? '—' : value)
 
-  const stats = [
+  const stats: {
+    label: string
+    value: string
+    /** Linha discreta sob o valor; hoje só o card de estabelecimentos usa. */
+    note?: string | null
+    icon: ReactNode
+    color: string
+  }[] = [
     {
       label: 'Estabelecimentos',
       // Os listados, inativos inclusive (ver `countEstablishments`): são eles
@@ -328,7 +335,7 @@ export function Dashboard() {
               <h3 className="text-xl md:text-2xl font-black mt-2 text-text-base text-left leading-none tracking-tighter break-words">
                 {stat.value}
               </h3>
-              {'note' in stat && stat.note && (
+              {stat.note && (
                 <p className="text-[10px] font-bold text-text-muted uppercase tracking-widest mt-2 text-left leading-none">
                   {stat.note}
                 </p>
@@ -465,7 +472,11 @@ export function Dashboard() {
                           <Store size={14} />
                         </div>
                         <span>{partner.name}</span>
-                        {!partner.active && <StatusBadge tone="red" label="Inativo" />}
+                        {!partner.active && (
+                          <span className="shrink-0">
+                            <StatusBadge tone="red" label="Inativo" />
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="p-4 text-xs font-bold text-center text-text-base whitespace-nowrap">

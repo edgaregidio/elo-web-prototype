@@ -9,6 +9,10 @@ vi.mock('../../../lib/api/api-client', () => ({
 describe('getDashboardSummary', () => {
   beforeEach(() => {
     vi.mocked(apiRequest).mockReset()
+    vi.mocked(apiRequest).mockResolvedValue({
+      range: { from: '2026-06', to: '2026-06' },
+      establishments: [],
+    })
   })
 
   it('deve enviar o intervalo selecionado na query string', () => {
@@ -21,5 +25,19 @@ describe('getDashboardSummary', () => {
     void getDashboardSummary()
 
     expect(apiRequest).toHaveBeenCalledWith('/dashboard/summary')
+  })
+
+  it('deve tratar como ativo um item sem o campo active (API anterior ao PP-39)', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({
+      range: { from: '2026-06', to: '2026-06' },
+      establishments: [
+        { establishment: { id: 'a', name: 'Sem campo' }, statements: [] },
+        { establishment: { id: 'b', name: 'Inativo' }, active: false, statements: [] },
+      ],
+    })
+
+    const summary = await getDashboardSummary()
+
+    expect(summary.establishments.map((e) => e.active)).toEqual([true, false])
   })
 })

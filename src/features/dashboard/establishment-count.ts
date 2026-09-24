@@ -16,16 +16,13 @@ export interface EstablishmentCount {
  * vouchers e o Repasse Acumulado somam todos eles. Contar só os ativos faria
  * o card discordar dos números ao lado; os inativos aparecem à parte, na nota
  * de `inactiveNote`.
- *
- * `=== false` pelo mesmo motivo de `recentBillings`: sem o campo (API anterior
- * ao PP-39), ninguém é inativo.
  */
 export function countEstablishments(
   establishments: EstablishmentDashboardSummary[],
 ): EstablishmentCount {
   return {
     listed: establishments.length,
-    inactive: establishments.filter((entry) => entry.active === false).length,
+    inactive: establishments.filter((entry) => !entry.active).length,
   }
 }
 

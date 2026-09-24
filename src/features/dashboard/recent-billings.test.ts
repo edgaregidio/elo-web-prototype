@@ -82,11 +82,4 @@ describe('recentBillings', () => {
       ['Ativo', true],
     ])
   })
-
-  it('não deve marcar como inativo um item sem o campo active', () => {
-    const legacy = partner('Sem campo', '2026-08-01T10:00:00.000Z')
-    delete (legacy as Partial<EstablishmentDashboardSummary>).active
-
-    expect(recentBillings([legacy])[0].active).toBe(true)
-  })
 })

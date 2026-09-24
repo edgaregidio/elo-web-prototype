@@ -44,9 +44,7 @@ export function recentBillings(
     .map((entry) => ({
       id: entry.establishment.id,
       name: entry.establishment.name,
-      // `!== false`, não `=== true`: contra uma API anterior ao PP-39 o campo
-      // não vem, e ausência não é motivo para marcar alguém como inativo.
-      active: entry.active !== false,
+      active: entry.active,
       lastConsumptionAt: entry.lastConsumptionAt as string,
       totalDueCents: entry.statements.reduce(
         (sum, statement) => sum + (statement.totalDueCents ?? 0),

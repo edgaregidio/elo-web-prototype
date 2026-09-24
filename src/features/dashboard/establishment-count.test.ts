@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { countEstablishments, inactiveNote } from './establishment-count'
 import type { EstablishmentDashboardSummary } from './types/dashboard-summary.types'
 
-function entry(name: string, active?: boolean): EstablishmentDashboardSummary {
+function entry(name: string, active: boolean): EstablishmentDashboardSummary {
   return {
     establishment: { id: `id-${name}`, name },
-    active: active as boolean,
+    active,
     issuedCount: 0,
     consumedCount: 0,
     expiredCount: 0,
@@ -22,10 +22,6 @@ describe('countEstablishments', () => {
       listed: 3,
       inactive: 1,
     })
-  })
-
-  it('não deve tratar como inativo um item sem o campo active', () => {
-    expect(countEstablishments([entry('Sem campo')])).toEqual({ listed: 1, inactive: 0 })
   })
 
   it('deve responder zero para uma lista vazia', () => {

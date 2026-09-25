@@ -10,7 +10,11 @@ import { usePermissionsCatalog } from './use-permissions-catalog'
 export function usePermission() {
   const { user } = useAuth()
   const userPermissions = user?.permissions ?? []
-  const { data: definitions = [] } = usePermissionsCatalog()
+  const {
+    data: definitions = [],
+    isPending: isPermissionsCatalogLoading,
+    isError: hasPermissionsCatalogError,
+  } = usePermissionsCatalog(Boolean(user))
   const catalog = new Map(definitions.map((definition) => [definition.name, definition]))
 
   const hasPermission = (flag: PermissionFlag): boolean => {
@@ -39,10 +43,7 @@ export function usePermission() {
   }
 
   const canViewMonetaryTotals = definitions.some(
-    (definition) =>
-      definition.exposesMonetaryTotals &&
-      (definition.channel === 'web' || definition.channel === 'both') &&
-      userPermissions.includes(definition.name),
+    (definition) => definition.exposesMonetaryTotals && userPermissions.includes(definition.name),
   )
 
   return {
@@ -55,5 +56,7 @@ export function usePermission() {
     hasCapability,
     can,
     canViewMonetaryTotals,
+    isPermissionsCatalogLoading,
+    hasPermissionsCatalogError,
   }
 }

@@ -3,11 +3,20 @@ import { canUseRequirement, type RemotePermissionDefinition } from './permission
 
 const catalog = new Map<
   RemotePermissionDefinition['name'],
-  Pick<RemotePermissionDefinition, 'channel'>
+  RemotePermissionDefinition
 >([
-  ['canIssueVouchers', { channel: 'web' }],
-  ['canAttachFilesToGav', { channel: 'app' }],
-  ['canReviewStatements', { channel: 'both' }],
+  [
+    'canIssueVouchers',
+    { name: 'canIssueVouchers', scope: 'gav', exposesMonetaryTotals: false, description: '' },
+  ],
+  [
+    'canAttachFilesToGav',
+    { name: 'canAttachFilesToGav', scope: 'gav', exposesMonetaryTotals: false, description: '' },
+  ],
+  [
+    'canReviewStatements',
+    { name: 'canReviewStatements', scope: 'partner', exposesMonetaryTotals: true, description: '' },
+  ],
 ])
 
 describe('canUseRequirement', () => {
@@ -16,8 +25,11 @@ describe('canUseRequirement', () => {
     pagana: false,
   }
 
-  it('never releases an app-only permission through the web', () => {
-    expect(canUseRequirement('canAttachFilesToGav', user, catalog)).toBe(false)
+  it('fails closed for a permission missing from the remote catalogue', () => {
+    const incompleteCatalog = new Map(catalog)
+    incompleteCatalog.delete('canAttachFilesToGav')
+
+    expect(canUseRequirement('canAttachFilesToGav', user, incompleteCatalog)).toBe(false)
   })
 
   it('supports single, any and all requirements', () => {

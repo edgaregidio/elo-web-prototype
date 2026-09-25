@@ -4,13 +4,10 @@ import type { PermissionFlag } from './permissions.catalog'
 export type PermissionRequirement =
   PermissionFlag | { any: PermissionFlag[] } | { all: PermissionFlag[] } | { pagana: true }
 
-export type PermissionChannel = 'web' | 'app' | 'both'
-
+/** Shape returned by `GET /permissions`. The API owns this vocabulary. */
 export interface RemotePermissionDefinition {
   name: PermissionFlag
-  label: string
   scope: 'gav' | 'partner'
-  channel: PermissionChannel
   exposesMonetaryTotals: boolean
   description: string
 }
@@ -18,18 +15,17 @@ export interface RemotePermissionDefinition {
 export function canUseRequirement(
   requirement: PermissionRequirement,
   user: { permissions: string[]; pagana?: boolean } | null | undefined,
-  catalog: ReadonlyMap<PermissionFlag, Pick<RemotePermissionDefinition, 'channel'>>,
+  catalog: ReadonlyMap<PermissionFlag, RemotePermissionDefinition>,
 ): boolean {
   if (typeof requirement !== 'string' && 'pagana' in requirement) {
     return requirement.pagana && Boolean(user?.pagana)
   }
 
-  const hasWebPermission = (flag: PermissionFlag): boolean => {
-    const channel = catalog.get(flag)?.channel
-    return Boolean(user?.permissions.includes(flag) && (channel === 'web' || channel === 'both'))
+  const hasCataloguedPermission = (flag: PermissionFlag): boolean => {
+    return Boolean(user?.permissions.includes(flag) && catalog.has(flag))
   }
 
-  if (typeof requirement === 'string') return hasWebPermission(requirement)
-  if ('any' in requirement) return requirement.any.some(hasWebPermission)
-  return requirement.all.every(hasWebPermission)
+  if (typeof requirement === 'string') return hasCataloguedPermission(requirement)
+  if ('any' in requirement) return requirement.any.some(hasCataloguedPermission)
+  return requirement.all.every(hasCataloguedPermission)
 }

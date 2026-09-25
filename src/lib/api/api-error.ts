@@ -104,4 +104,9 @@ export class ApiError extends Error {
   get isTemporaryPasswordExpired(): boolean {
     return this.status === 401 && this.code === 'TEMPORARY_PASSWORD_EXPIRED'
   }
+
+  /** Link de redefinição inexistente, usado, expirado ou de conta desativada (PP-40). */
+  get isPasswordResetTokenInvalid(): boolean {
+    return this.status === 400 && this.code === 'PASSWORD_RESET_TOKEN_INVALID'
+  }
 }

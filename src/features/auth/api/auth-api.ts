@@ -44,3 +44,25 @@ export async function refreshTokenApi(credentials: RefreshTokenCredentials): Pro
 export async function getMeApi(): Promise<User> {
   return apiRequest<User>('/auth/me')
 }
+
+/** PP-40. Público; a API responde sempre o mesmo 202 (anti-enumeração). */
+export async function requestPasswordResetApi(login: string): Promise<{ message: string }> {
+  return apiRequest<{ message: string }>('/auth/password-reset/request', {
+    method: 'POST',
+    body: { login: login.trim().toLowerCase() },
+    skipAuth: true,
+  })
+}
+
+/** PP-40. Público; 204 em sucesso. Não autentica — o usuário volta ao login. */
+export async function confirmPasswordResetApi(body: {
+  token: string
+  newPassword: string
+  confirmPassword: string
+}): Promise<void> {
+  return apiRequest<void>('/auth/password-reset/confirm', {
+    method: 'POST',
+    body,
+    skipAuth: true,
+  })
+}

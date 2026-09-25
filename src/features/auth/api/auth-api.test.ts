@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../../../lib/api/api-client'
-import { changePasswordApi } from './auth-api'
+import { changePasswordApi, confirmPasswordResetApi, requestPasswordResetApi } from './auth-api'
 import { isPasswordChangeRequired } from '../types/auth.types'
 
 vi.mock('../../../lib/api/api-client', () => ({ apiRequest: vi.fn() }))
@@ -24,5 +24,24 @@ describe('auth-api (PP-45)', () => {
       isPasswordChangeRequired({ mustChangePassword: true, reason: 'ADMIN_RESET', passwordChangeToken: 't' }),
     ).toBe(true)
     expect(isPasswordChangeRequired({ accessToken: 'a', refreshToken: 'r' })).toBe(false)
+  })
+
+  it('requestPasswordResetApi é público e normaliza o login', () => {
+    void requestPasswordResetApi('  Op@X.com ')
+    expect(apiRequest).toHaveBeenCalledWith('/auth/password-reset/request', {
+      method: 'POST',
+      body: { login: 'op@x.com' },
+      skipAuth: true,
+    })
+  })
+
+  it('confirmPasswordResetApi é público', () => {
+    const body = { token: 'a-b_c', newPassword: 'nova-senha-1', confirmPassword: 'nova-senha-1' }
+    void confirmPasswordResetApi(body)
+    expect(apiRequest).toHaveBeenCalledWith('/auth/password-reset/confirm', {
+      method: 'POST',
+      body,
+      skipAuth: true,
+    })
   })
 })

@@ -10,6 +10,7 @@ import { Users } from './pages/Users'
 import { Beneficiaries } from './pages/Beneficiaries'
 import { Benefits } from './pages/Benefits'
 import { Verification } from './pages/Verification'
+import { DetailedStatement } from './pages/DetailedStatement'
 import UserCreatePage from './pages/UserCreatePage'
 import { ForcedPasswordChangePage } from './pages/ForcedPasswordChangePage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
@@ -96,7 +97,7 @@ function SmartHomeRedirect() {
   return <Navigate to={target} replace />
 }
 
-function RequirePermission({
+export function RequirePermission({
   permission,
   redirectTo,
 }: {
@@ -289,7 +290,9 @@ export function MainRoutes() {
                 </Route>
 
                 <Route
-                  element={<RequirePermission permission={requirementForPath('/grant-requests')!} />}
+                  element={
+                    <RequirePermission permission={requirementForPath('/grant-requests')!} />
+                  }
                 >
                   <Route path="grant-requests" element={<GrantRequests />} />
                 </Route>
@@ -316,6 +319,15 @@ export function MainRoutes() {
                 </Route>
               </Route>
             </Route>
+          </Route>
+
+          {/* Extrato detalhado (PP-72) */}
+          <Route
+            element={
+              <RequirePermission permission={requirementForPath('/financeiro/detalhado')!} />
+            }
+          >
+            <Route path="financeiro/detalhado" element={<DetailedStatement />} />
           </Route>
         </Route>
 

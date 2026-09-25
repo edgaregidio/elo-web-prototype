@@ -21,6 +21,8 @@ export const PERMISSION_FLAGS = [
   'canConfigureCompanySync',
   'canManageCompanyMembers',
   'canViewCompanyStructure',
+  // extrato detalhado (PP-71): Administrativo e Financeiro; expõe valor por linha e total.
+  'canViewDetailedStatement',
 ] as const
 
 export type PermissionFlag = (typeof PERMISSION_FLAGS)[number]

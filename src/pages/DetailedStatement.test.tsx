@@ -1,0 +1,412 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Route, Routes } from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
+import { DetailedStatement } from './DetailedStatement'
+import { RequirePermission } from '../routes'
+import { downloadVoucherExport, listVouchers } from '../features/vouchers/api/vouchers-api'
+import type { ListVouchersResult } from '../features/vouchers/api/vouchers-api'
+import type { Voucher } from '../features/vouchers/types/voucher.types'
+import { ApiError } from '../lib/api/api-error'
+
+vi.mock('../features/vouchers/api/vouchers-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../features/vouchers/api/vouchers-api')>()
+  return {
+    ...actual,
+    listVouchers: vi.fn(),
+    downloadVoucherExport: vi.fn(() => Promise.resolve()),
+  }
+})
+
+vi.mock('../features/establishments/api/establishments-api', () => ({
+  listEstablishments: vi.fn(() => Promise.resolve({ items: [], total: 0, limit: 20, offset: 0 })),
+  getEstablishment: vi.fn(() =>
+    Promise.resolve({ id: 'est-1', name: 'LAGOA DO PARAISO', city: 'Jijoca' }),
+  ),
+}))
+
+vi.mock('../components/@core/CustomToast', () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
+
+const mockListVouchers = vi.mocked(listVouchers)
+const mockDownloadExport = vi.mocked(downloadVoucherExport)
+
+/**
+ * O usuário que o contrato autoriza: a tela inteira só existe para quem
+ * detém `canViewDetailedStatement` (spec, "A consulta é restrita aos perfis
+ * Administrativo e Financeiro").
+ */
+const COM_FLAG = paganaUser({ permissions: ['canViewDetailedStatement'] })
+const SEM_FLAG = paganaUser({ permissions: ['canReadQrCodeAndCode'] })
+
+function voucher(overrides: Partial<Voucher> & Pick<Voucher, 'id' | 'code'>): Voucher {
+  return {
+    status: 'CONSUMED',
+    valueSnapshotCents: 15000,
+    issuedAt: '2026-03-01T12:00:00.000Z',
+    expiresAt: '2026-04-01T12:00:00.000Z',
+    consumedAt: '2026-03-10T15:00:00.000Z',
+    beneficiary: { id: 'ben-1', name: 'Maria e João' },
+    establishment: { id: 'est-1', name: 'LAGOA DO PARAISO', city: 'Jijoca' },
+    ...overrides,
+  }
+}
+
+function page(
+  items: Voucher[],
+  totals?: ListVouchersResult['totals'],
+  total = items.length,
+): ListVouchersResult {
+  return { items, total, limit: 20, offset: 0, totals }
+}
+
+function renderTela(options?: { user?: typeof COM_FLAG; url?: string }) {
+  return renderWithProviders(<DetailedStatement />, {
+    user: options?.user ?? COM_FLAG,
+    initialEntries: [options?.url ?? '/financeiro/detalhado'],
+  })
+}
+
+/** O último recorte que a tela pediu à API. */
+function ultimoRecorte() {
+  return mockListVouchers.mock.calls.at(-1)?.[0] ?? {}
+}
+
+afterEach(() => vi.clearAllMocks())
+
+describe('DetailedStatement — gate de permissão (5.2)', () => {
+  const arvore = (
+    <Routes>
+      <Route element={<RequirePermission permission="canViewDetailedStatement" />}>
+        <Route path="/financeiro/detalhado" element={<DetailedStatement />} />
+      </Route>
+      <Route path="/vouchers" element={<div>tela de vouchers</div>} />
+    </Routes>
+  )
+
+  it('com a flag, a rota abre a tela', async () => {
+    mockListVouchers.mockResolvedValue(page([]))
+    renderWithProviders(arvore, {
+      user: COM_FLAG,
+      initialEntries: ['/financeiro/detalhado'],
+    })
+
+    expect(await screen.findByRole('heading', { name: /extrato detalhado/i })).toBeInTheDocument()
+  })
+
+  it('sem a flag, a tela não renderiza e a rota redireciona para fora', async () => {
+    mockListVouchers.mockResolvedValue(page([]))
+    renderWithProviders(arvore, {
+      user: SEM_FLAG,
+      initialEntries: ['/financeiro/detalhado'],
+    })
+
+    expect(await screen.findByText('tela de vouchers')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /extrato detalhado/i })).not.toBeInTheDocument()
+    // Sem a tela, nenhuma consulta de recorte sai — o agregado monetário
+    // nunca chega a ser pedido para quem não pode vê-lo.
+    expect(mockListVouchers).not.toHaveBeenCalled()
+  })
+})
+
+describe('DetailedStatement — colunas e ordem (5.3)', () => {
+  it('apresenta as seis colunas do contrato, nessa ordem', async () => {
+    mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'ABC-123' })]))
+    renderTela()
+
+    await screen.findByText('ABC-123')
+    const cabecalhos = screen.getAllByRole('columnheader').map((th) => th.textContent?.trim())
+    expect(cabecalhos).toEqual(['Código', 'Emissão', 'Uso', 'Cliente', 'Parceiro', 'Valor'])
+  })
+
+  it('cada linha traz código, emissão, uso, cliente, parceiro e valor', async () => {
+    mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'ABC-123' })]))
+    renderTela()
+
+    const linha = (await screen.findByText('ABC-123')).closest('tr')!
+    const celulas = within(linha)
+      .getAllByRole('cell')
+      // `\s` também no lugar do NBSP que o `Intl` põe entre "R$" e o número.
+      .map((td) => td.textContent?.replace(/\s+/g, ' ').trim())
+    expect(celulas).toEqual([
+      'ABC-123',
+      '01/03/2026',
+      '10/03/2026',
+      'Maria e João',
+      'LAGOA DO PARAISO',
+      'R$ 150,00',
+    ])
+  })
+
+  it('pede a ordenação por data de uso à API — a página sozinha não garante a ordem entre páginas', async () => {
+    mockListVouchers.mockResolvedValue(page([]))
+    renderTela()
+
+    await waitFor(() => expect(mockListVouchers).toHaveBeenCalled())
+    expect(ultimoRecorte().sort).toBe('consumedAt')
+  })
+
+  it('apresenta as linhas na ordem em que a API as devolveu', async () => {
+    mockListVouchers.mockResolvedValue(
+      page([
+        voucher({ id: 'v1', code: 'DIA-08', consumedAt: '2026-03-08T10:00:00.000Z' }),
+        voucher({ id: 'v2', code: 'DIA-09', consumedAt: '2026-03-09T10:00:00.000Z' }),
+        voucher({ id: 'v3', code: 'DIA-10', consumedAt: '2026-03-10T10:00:00.000Z' }),
+      ]),
+    )
+    renderTela()
+
+    await screen.findByText('DIA-08')
+    const codigos = screen
+      .getAllByRole('row')
+      .map((tr) => tr.querySelector('td')?.textContent?.trim())
+      .filter((texto) => texto?.startsWith('DIA-'))
+    expect(codigos).toEqual(['DIA-08', 'DIA-09', 'DIA-10'])
+  })
+})
+
+describe('DetailedStatement — filtros no endereço (5.4)', () => {
+  it('reabrir a página com o recorte no endereço reproduz o mesmo recorte', async () => {
+    mockListVouchers.mockResolvedValue(page([]))
+    renderTela({
+      url: '/financeiro/detalhado?establishment=est-1&period=2026-03&beneficiaryKind=COUPLE&status=CONSUMED&q=maria',
+    })
+
+    await waitFor(() => expect(mockListVouchers).toHaveBeenCalled())
+    expect(ultimoRecorte()).toMatchObject({
+      establishment: 'est-1',
+      period: '2026-03',
+      beneficiaryKind: 'COUPLE',
+      status: 'CONSUMED',
+      search: 'maria',
+      withTotals: true,
+    })
+  })
+
+  it('aplicar um filtro escreve no endereço e o recorte pedido acompanha', async () => {
+    const user = userEvent.setup()
+    mockListVouchers.mockResolvedValue(page([]))
+    renderTela()
+
+    await waitFor(() => expect(mockListVouchers).toHaveBeenCalled())
+    await user.click(screen.getByRole('button', { name: /filtros/i }))
+    await user.click(await screen.findByLabelText('Tipo de cliente'))
+    await user.click(await screen.findByRole('option', { name: /^PJ$/ }))
+    await user.click(screen.getByRole('button', { name: /aplicar/i }))
+
+    await waitFor(() => expect(ultimoRecorte()).toMatchObject({ beneficiaryKind: 'COMPANY' }))
+  })
+})
+
+describe('DetailedStatement — rodapé do recorte inteiro (5.5)', () => {
+  it('usa o total do filtro, não a soma da página', async () => {
+    mockListVouchers.mockResolvedValue(
+      page(
+        [
+          voucher({ id: 'v1', code: 'P-1', valueSnapshotCents: 15000 }),
+          voucher({ id: 'v2', code: 'P-2', valueSnapshotCents: 15000 }),
+        ],
+        { count: 128, sumCents: 1920000, quantitativeCount: 0 },
+        128,
+      ),
+    )
+    renderTela()
+
+    await screen.findByText('P-1')
+    // A página soma R$ 300,00; o recorte soma R$ 19.200,00 — é o do recorte
+    // que o rodapé mostra.
+    expect(screen.getByText(/R\$\s*19\.200,00/)).toBeInTheDocument()
+    expect(screen.getByText(/Total do recorte \(128 vouchers\)/i)).toBeInTheDocument()
+  })
+
+  it('sem permissão de agregado monetário, o rodapé não inventa zero', async () => {
+    mockListVouchers.mockResolvedValue(
+      page([voucher({ id: 'v1', code: 'P-1' })], { count: 3, quantitativeCount: 0 }, 3),
+    )
+    renderTela()
+
+    await screen.findByText('P-1')
+    expect(screen.getByText(/Total do recorte \(3 vouchers\)/i)).toBeInTheDocument()
+    expect(screen.queryByText(/R\$\s*0,00/)).not.toBeInTheDocument()
+  })
+})
+
+describe('DetailedStatement — referência quantitativa (5.6)', () => {
+  it('a linha aparece sem valor monetário e a contagem vai à parte no rodapé', async () => {
+    mockListVouchers.mockResolvedValue(
+      page(
+        [
+          voucher({ id: 'v1', code: 'FIN-1', valueSnapshotCents: 15000 }),
+          voucher({
+            id: 'v2',
+            code: 'QTD-1',
+            valueSnapshotCents: 15000,
+            quantitativeReferenceSnapshot: true,
+          }),
+        ],
+        { count: 2, sumCents: 15000, quantitativeCount: 1 },
+        2,
+      ),
+    )
+    renderTela()
+
+    const linha = (await screen.findByText('QTD-1')).closest('tr')!
+    expect(within(linha).getByText(/refer[êe]ncia quantitativa/i)).toBeInTheDocument()
+    expect(within(linha).queryByText(/R\$/)).not.toBeInTheDocument()
+
+    // Contada à parte: o total financeiro é só a linha financeira.
+    expect(screen.getByText(/1 voucher\(s\) de referência quantitativa/i)).toBeInTheDocument()
+    expect(screen.getByText(/Total do recorte \(2 vouchers\)/i)).toBeInTheDocument()
+  })
+})
+
+describe('DetailedStatement — subtotal por dia (5.7)', () => {
+  it('soma as linhas do dia na página, e a referência quantitativa não entra', async () => {
+    mockListVouchers.mockResolvedValue(
+      page([
+        voucher({
+          id: 'v1',
+          code: 'D8-A',
+          consumedAt: '2026-03-08T10:00:00.000Z',
+          valueSnapshotCents: 10000,
+        }),
+        voucher({
+          id: 'v2',
+          code: 'D8-B',
+          consumedAt: '2026-03-08T18:00:00.000Z',
+          valueSnapshotCents: 25000,
+        }),
+        voucher({
+          id: 'v3',
+          code: 'D8-Q',
+          consumedAt: '2026-03-08T19:00:00.000Z',
+          valueSnapshotCents: 99900,
+          quantitativeReferenceSnapshot: true,
+        }),
+        voucher({
+          id: 'v4',
+          code: 'D9-A',
+          consumedAt: '2026-03-09T10:00:00.000Z',
+          valueSnapshotCents: 5000,
+        }),
+      ]),
+    )
+    const { container } = renderTela()
+
+    await screen.findByText('D8-A')
+    const subtotais = Array.from(
+      container.querySelectorAll('[data-slot="day-subtotal"]'),
+    ).map((tr) => tr.textContent?.replace(/\s+/g, ' ').trim())
+
+    expect(subtotais).toHaveLength(2)
+    expect(subtotais[0]).toMatch(/08\/03\/2026/)
+    expect(subtotais[0]).toMatch(/R\$\s*350,00/)
+    expect(subtotais[1]).toMatch(/09\/03\/2026/)
+    expect(subtotais[1]).toMatch(/R\$\s*50,00/)
+  })
+})
+
+describe('DetailedStatement — export (5.8)', () => {
+  it('leva o recorte aplicado, nunca a paginação da tela', async () => {
+    const user = userEvent.setup()
+    mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'P-1' })]))
+    renderTela({
+      url: '/financeiro/detalhado?establishment=est-1&period=2026-03&status=CONSUMED&q=maria&page=2',
+    })
+
+    await screen.findByText('P-1')
+    await user.click(screen.getByRole('button', { name: /planilha/i }))
+
+    await waitFor(() => expect(mockDownloadExport).toHaveBeenCalled())
+    const [formato, filtros] = mockDownloadExport.mock.calls[0]
+    expect(formato).toBe('xlsx')
+    expect(filtros).toEqual({
+      establishment: 'est-1',
+      period: '2026-03',
+      status: 'CONSUMED',
+      search: 'maria',
+      beneficiaryKind: undefined,
+    })
+  })
+
+  it('o botão de PDF pede o mesmo recorte no outro formato', async () => {
+    const user = userEvent.setup()
+    mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'P-1' })]))
+    renderTela({ url: '/financeiro/detalhado?establishment=est-1' })
+
+    await screen.findByText('P-1')
+    await user.click(screen.getByRole('button', { name: /pdf/i }))
+
+    await waitFor(() => expect(mockDownloadExport).toHaveBeenCalled())
+    expect(mockDownloadExport.mock.calls[0][0]).toBe('pdf')
+    expect(mockDownloadExport.mock.calls[0][1]).toMatchObject({ establishment: 'est-1' })
+  })
+
+  it('o recorte acima do teto vira orientação de estreitar o filtro, não erro cru', async () => {
+    const user = userEvent.setup()
+    const { notify } = await import('../components/@core/CustomToast')
+    mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'P-1' })]))
+    mockDownloadExport.mockRejectedValueOnce(
+      new Error('O recorte tem 20001 linhas, acima do limite de 20000. Estreite o filtro.'),
+    )
+    renderTela()
+
+    await screen.findByText('P-1')
+    await user.click(screen.getByRole('button', { name: /planilha/i }))
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.stringMatching(/estreite o filtro/i),
+      ),
+    )
+  })
+})
+
+describe('DetailedStatement — carregando, vazio e erro (5.9)', () => {
+  it('carregando: esqueleto no lugar das linhas', () => {
+    mockListVouchers.mockReturnValue(new Promise(() => {}))
+    const { container } = renderTela()
+
+    expect(container.querySelectorAll('[data-slot="skeleton-row"]').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/nenhum voucher/i)).not.toBeInTheDocument()
+  })
+
+  it('vazio: diz que o recorte não tem voucher, sem rodapé de total', async () => {
+    mockListVouchers.mockResolvedValue(page([], { count: 0, sumCents: 0, quantitativeCount: 0 }, 0))
+    renderTela()
+
+    expect(await screen.findByText(/nenhum voucher com esses filtros/i)).toBeInTheDocument()
+    expect(screen.queryByText(/Total do recorte/i)).not.toBeInTheDocument()
+  })
+
+  it('403: diz que o perfil não tem acesso — nunca o status cru', async () => {
+    mockListVouchers.mockRejectedValue(
+      new ApiError({ message: 'A API respondeu com status 403', status: 403 }),
+    )
+    renderTela()
+
+    const aviso = await screen.findByText(/seu perfil não tem acesso ao extrato detalhado/i)
+    expect(aviso).toBeInTheDocument()
+    expect(screen.queryByText(/403/)).not.toBeInTheDocument()
+  })
+
+  it('400: aponta o filtro inválido', async () => {
+    mockListVouchers.mockRejectedValue(
+      new ApiError({ message: 'A API respondeu com status 400', status: 400 }),
+    )
+    renderTela()
+
+    expect(await screen.findByText(/filtro inválido/i)).toBeInTheDocument()
+  })
+
+  // `isNetworkError` é derivado: um ApiError SEM status é o erro de rede.
+  it('erro de rede: a frase comum de sem resposta do servidor', async () => {
+    mockListVouchers.mockRejectedValue(new ApiError({ message: 'Falha de rede' }))
+    renderTela()
+
+    expect(await screen.findByText(/sem resposta do servidor/i)).toBeInTheDocument()
+  })
+})

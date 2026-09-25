@@ -8,7 +8,10 @@ import { notify } from '../components/@core/CustomToast'
 
 vi.mock('../features/roles/api/roles-api', () => ({
   listRoles: vi.fn(() =>
-    Promise.resolve([{ id: 'role-central', name: 'GAV CENTRAL', label: 'GAV Central' }]),
+    Promise.resolve([
+      { id: 'role-operator', name: 'PARTNER_OPERATOR', label: 'Operador de Balcão' },
+      { id: 'role-central', name: 'GAV_CENTRAL', label: 'GAV Central' },
+    ]),
   ),
 }))
 
@@ -28,9 +31,7 @@ vi.mock('../components/@core/CustomToast', () => ({
 }))
 
 async function preencherECriar() {
-  // O perfil "GAV CENTRAL" dispensa parceiro; a página o seleciona sozinha
-  // assim que os perfis chegam.
-  await screen.findByText('GAV Central')
+  await screen.findByText('Operador de Balcão')
   fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
     target: { value: 'Ana Operadora' },
   })
@@ -62,7 +63,7 @@ describe('UserCreatePage — criar', () => {
 
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({
-        permissions: ['canManageMasterData', 'canManageUsers'],
+        permissions: ['canManageUsers'],
         capabilities: withCapabilities(),
       }),
     })
@@ -85,7 +86,7 @@ describe('UserCreatePage — criar', () => {
 
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({
-        permissions: ['canManageMasterData', 'canManageUsers'],
+        permissions: ['canManageUsers'],
         capabilities: withCapabilities(),
       }),
     })
@@ -97,6 +98,30 @@ describe('UserCreatePage — criar', () => {
         'Erro ao criar',
         expect.stringMatching(/permissão/i),
       ),
+    )
+  })
+
+  it('envia telefone e acesso ao app, sem expor perfis GAV', async () => {
+    vi.mocked(createUser).mockResolvedValueOnce({ id: 'new-user' } as never)
+
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers'],
+        capabilities: withCapabilities(),
+      }),
+    })
+
+    await screen.findByText('Operador de Balcão')
+    expect(screen.queryByText('GAV Central')).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByPlaceholderText('+55 11 99999-9999'), {
+      target: { value: '+55 11 99999-9999' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /alternar acesso ao aplicativo/i }))
+    await preencherECriar()
+
+    expect(vi.mocked(createUser).mock.calls[0][0]).toEqual(
+      expect.objectContaining({ phone: '+55 11 99999-9999', appAccessEnabled: false }),
     )
   })
 })

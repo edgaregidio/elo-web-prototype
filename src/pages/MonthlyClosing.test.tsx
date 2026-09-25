@@ -1,0 +1,612 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Route, Routes } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
+import { MonthlyClosing } from './MonthlyClosing'
+import { RequirePermission } from '../routes'
+import { SidebarLeft } from '../components/@core/SidebarLeft'
+import {
+  listStatements,
+  transitionStatementsBatch,
+} from '../features/statements/api/statements-api'
+import type {
+  BatchTransitionResult,
+  StatementListItem,
+} from '../features/statements/types/statement.types'
+import { ApiError } from '../lib/api/api-error'
+import { STATEMENT_BATCH_LIMIT } from '../features/statements/monthly-closing'
+
+vi.mock('../features/statements/api/statements-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../features/statements/api/statements-api')>()
+  return {
+    ...actual,
+    listStatements: vi.fn(),
+    transitionStatementsBatch: vi.fn(),
+  }
+})
+
+vi.mock('../components/@core/CustomToast', () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
+
+const mockList = vi.mocked(listStatements)
+const mockBatch = vi.mocked(transitionStatementsBatch)
+
+/** Quem revisa extratos — a mesma flag que a rota de lote da API exige. */
+const COM_FLAG = paganaUser({ permissions: ['canReviewStatements'] })
+const SEM_FLAG = paganaUser({ permissions: ['canIssueVouchers'] })
+
+function statement(
+  overrides: Partial<StatementListItem> & Pick<StatementListItem, 'id'>,
+): StatementListItem {
+  return {
+    establishmentId: `est-${overrides.id}`,
+    establishment: { id: `est-${overrides.id}`, name: `Parceiro ${overrides.id}`, city: 'Goiânia' },
+    period: '2026-08',
+    status: 'IN_REVIEW',
+    consumedCount: 3,
+    exceptionsApprovedCount: 0,
+    totalDueCents: 10_000,
+    statusChangedAt: '2026-09-01T12:00:00.000Z',
+    hasAttachment: true,
+    billedTo: { companyId: 'co-1', name: 'GAV SPE', cnpj: '11222333000181' },
+    billedToSource: 'ESTABLISHMENT',
+    ...overrides,
+  }
+}
+
+function page(items: StatementListItem[]) {
+  return { items, total: items.length, limit: 200, offset: 0 }
+}
+
+function result(items: BatchTransitionResult['items']): BatchTransitionResult {
+  const applied = items.filter((i) => i.outcome === 'APPLIED').length
+  return { items, applied, refused: items.length - applied }
+}
+
+function renderScreen(entry = '/financeiro/fechamento?period=2026-08', user = COM_FLAG) {
+  return renderWithProviders(
+    <Routes>
+      <Route element={<RequirePermission permission="canReviewStatements" />}>
+        <Route path="/financeiro/fechamento" element={<MonthlyClosing />} />
+      </Route>
+      <Route path="/vouchers" element={<div>fora do fechamento</div>} />
+    </Routes>,
+    { user, initialEntries: [entry] },
+  )
+}
+
+/**
+ * O elemento marcado com `data-slot`, a convenção deste repo para ancorar um
+ * teste num nó que não tem papel nem texto próprios (ver `DetailedStatement`).
+ */
+function slot(name: string): HTMLElement {
+  const el = document.querySelector<HTMLElement>(`[data-slot="${name}"]`)
+  if (!el) throw new Error(`Nenhum elemento com data-slot="${name}"`)
+  return el
+}
+
+function slots(name: string): HTMLElement[] {
+  return Array.from(document.querySelectorAll<HTMLElement>(`[data-slot="${name}"]`))
+}
+
+/** Espera o `data-slot` aparecer — a versão assíncrona de `slot`. */
+async function findSlot(name: string): Promise<HTMLElement> {
+  return waitFor(() => slot(name))
+}
+
+/** Marca a caixa de um parceiro pelo rótulo acessível da linha. */
+async function select(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(await screen.findByRole('checkbox', { name: `Selecionar ${name}` }))
+}
+
+beforeEach(() => {
+  mockList.mockResolvedValue(page([]))
+  mockBatch.mockResolvedValue(result([]))
+})
+
+afterEach(() => {
+  // Incondicional, e não num `finally` do teste que instala o relógio falso:
+  // um teste que estoura por tempo abandona o corpo antes do `finally` e
+  // deixaria o relógio parado para o arquivo inteiro.
+  vi.useRealTimers()
+  vi.clearAllMocks()
+})
+
+describe('MonthlyClosing — gate de permissão (3.1, 3.2)', () => {
+  it('com a flag de revisão, a rota abre a tela', async () => {
+    renderScreen()
+    expect(await screen.findByRole('heading', { name: /fechamento mensal/i })).toBeInTheDocument()
+  })
+
+  it('sem a flag, a tela não renderiza e a rota redireciona para fora', async () => {
+    renderScreen('/financeiro/fechamento', SEM_FLAG)
+
+    expect(await screen.findByText('fora do fechamento')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /fechamento mensal/i })).not.toBeInTheDocument()
+    // E não chegou a pedir nada: o gate é anterior à tela, não um erro dela.
+    expect(mockList).not.toHaveBeenCalled()
+  })
+
+  it('o item de menu some para quem não tem a flag', () => {
+    const props = {
+      isOpen: true,
+      isRetracted: false,
+      toggleMobile: () => {},
+      toggleRetract: () => {},
+    }
+
+    const withFlag = renderWithProviders(<SidebarLeft {...props} />, { user: COM_FLAG })
+    expect(screen.getByText('Fechamento Mensal')).toBeInTheDocument()
+    withFlag.unmount()
+
+    renderWithProviders(<SidebarLeft {...props} />, { user: SEM_FLAG })
+    expect(screen.queryByText('Fechamento Mensal')).not.toBeInTheDocument()
+  })
+})
+
+describe('MonthlyClosing — o mês (3.3)', () => {
+  it('sem mês no endereço, abre no mês anterior ao corrente', async () => {
+    // `toFake: ['Date']` e não o conjunto inteiro: com `setTimeout` congelado,
+    // o `waitFor` da Testing Library nunca avança e o teste estoura por
+    // tempo — e, quando estoura, o `useRealTimers` do `finally` não roda e o
+    // relógio falso vaza para todos os testes seguintes do arquivo.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 7, 15))
+
+    renderScreen('/financeiro/fechamento')
+
+    await waitFor(() => expect(mockList).toHaveBeenCalled())
+    expect(mockList.mock.calls[0][0]).toMatchObject({ period: '2026-07' })
+  })
+
+  it('reabrir com um mês no endereço reproduz aquele mês', async () => {
+    renderScreen('/financeiro/fechamento?period=2026-03')
+
+    await waitFor(() => expect(mockList).toHaveBeenCalled())
+    expect(mockList.mock.calls[0][0]).toMatchObject({ period: '2026-03' })
+    expect(await screen.findByLabelText('Mês')).toHaveValue('2026-03')
+  })
+
+  it('trocar o mês escreve no endereço — é o que faz recarregar preservar', async () => {
+    renderScreen()
+    const input = await screen.findByLabelText('Mês')
+
+    // `fireEvent.change` e não `user.type`: um `input[type=month]` no jsdom não
+    // monta o valor tecla a tecla, então digitar produziria estados
+    // intermediários inválidos e nenhum `change` com o mês completo.
+    fireEvent.change(input, { target: { value: '2026-05' } })
+
+    await waitFor(() =>
+      expect(mockList).toHaveBeenCalledWith(expect.objectContaining({ period: '2026-05' })),
+    )
+  })
+})
+
+describe('MonthlyClosing — resumo por etapa (3.4)', () => {
+  beforeEach(() => {
+    mockList.mockResolvedValue(
+      page([
+        statement({ id: 'a', status: 'IN_REVIEW', totalDueCents: 1000 }),
+        statement({ id: 'b', status: 'IN_REVIEW', totalDueCents: 2500 }),
+        statement({ id: 'c', status: 'PAID', totalDueCents: 700 }),
+      ]),
+    )
+  })
+
+  it('apresenta contagem e valor somado por etapa', async () => {
+    renderScreen()
+
+    // Esperar a LINHA, não o botão: os cartões do resumo já existem zerados
+    // antes de a lista chegar, então um `findByRole` neles resolve de imediato
+    // e o teste leria o estado de carregamento.
+    await screen.findByText('Parceiro a')
+
+    const inReview = screen.getByRole('button', { name: /em análise/i })
+    expect(within(inReview).getByText('2')).toBeInTheDocument()
+    expect(within(inReview).getByText(/35,00/)).toBeInTheDocument()
+  })
+
+  it('escolher uma etapa filtra a lista', async () => {
+    const user = userEvent.setup()
+    renderScreen()
+
+    expect(await screen.findAllByTestId).toBeDefined()
+    await waitFor(() => expect(screen.getByText('Parceiro c')).toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: /pagos/i }))
+
+    await waitFor(() => expect(screen.queryByText('Parceiro a')).not.toBeInTheDocument())
+    expect(screen.getByText('Parceiro c')).toBeInTheDocument()
+  })
+})
+
+describe('MonthlyClosing — seleção e ações (3.5, 3.6)', () => {
+  it('habilita a ação quando todos os selecionados estão no status de origem', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a' }), statement({ id: 'b' })]))
+    renderScreen()
+
+    expect(screen.getByRole('button', { name: 'Aprovar' })).toBeDisabled()
+
+    await select(user, 'Parceiro a')
+    await select(user, 'Parceiro b')
+
+    expect(screen.getByRole('button', { name: 'Aprovar' })).toBeEnabled()
+  })
+
+  it('a seleção mista desabilita a ação e o motivo fica ao alcance', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(
+      page([statement({ id: 'a' }), statement({ id: 'b', status: 'PAID' })]),
+    )
+    renderScreen()
+
+    await select(user, 'Parceiro a')
+    await select(user, 'Parceiro b')
+
+    const approve = screen.getByRole('button', { name: 'Aprovar' })
+    expect(approve).toBeDisabled()
+    // O motivo está no DOM, não só numa dica que um botão desabilitado nunca
+    // chega a mostrar.
+    const describedBy = approve.getAttribute('aria-describedby')
+    expect(describedBy).toBeTruthy()
+    expect(document.getElementById(describedBy!)?.textContent).toMatch(/PAID/)
+  })
+
+  it('impede passar do teto do lote, com aviso, em vez de mandar um pedido recusado', async () => {
+    const user = userEvent.setup()
+    const { notify } = await import('../components/@core/CustomToast')
+    const many = Array.from({ length: STATEMENT_BATCH_LIMIT + 1 }, (_, i) =>
+      statement({ id: `s${i}` }),
+    )
+    mockList.mockResolvedValue(page(many))
+    renderScreen()
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Selecionar todos do recorte' }))
+
+    expect(notify.warning).toHaveBeenCalledWith(
+      'Limite do lote',
+      expect.stringContaining(String(STATEMENT_BATCH_LIMIT)),
+    )
+    expect(slot('selection-count')).toHaveTextContent('0 selecionado(s)')
+  })
+
+  it('a seleção sobrevive a a linha sair e voltar da tela', async () => {
+    // O requisito fala em "sobreviver à rolagem". Rolar não desmonta nada aqui
+    // — não há virtualização — então rolar provaria zero. O risco real é o
+    // mesmo com outra causa: a linha sai do DOM e volta. Filtrar por etapa faz
+    // exatamente isso, e uma seleção guardada na própria linha se perderia.
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(
+      page([statement({ id: 'a' }), statement({ id: 'b', status: 'PAID' })]),
+    )
+    renderScreen()
+
+    await select(user, 'Parceiro a')
+    expect(slot('selection-count')).toHaveTextContent('1 selecionado(s)')
+
+    await user.click(screen.getByRole('button', { name: /pagos/i }))
+    await waitFor(() => expect(screen.queryByText('Parceiro a')).not.toBeInTheDocument())
+    expect(slot('selection-count')).toHaveTextContent('1 selecionado(s)')
+
+    await user.click(screen.getByRole('button', { name: /pagos/i }))
+    expect(await screen.findByRole('checkbox', { name: 'Selecionar Parceiro a' })).toBeChecked()
+  })
+
+  it('trocar de MÊS limpa a seleção — os ids não existem no novo recorte', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a' })]))
+    renderScreen()
+
+    await select(user, 'Parceiro a')
+    expect(slot('selection-count')).toHaveTextContent('1 selecionado(s)')
+
+    fireEvent.change(await screen.findByLabelText('Mês'), {
+      target: { value: '2026-05' },
+    })
+
+    await waitFor(() => expect(slot('selection-count')).toHaveTextContent('0 selecionado(s)'))
+  })
+})
+
+describe('MonthlyClosing — o modal de aprovação (3.7, 3.8, 3.9, 3.10)', () => {
+  async function openApproval(user: ReturnType<typeof userEvent.setup>) {
+    await select(user, 'Parceiro a')
+    await user.click(screen.getByRole('button', { name: 'Aprovar' }))
+    return screen.findByRole('dialog')
+  }
+
+  it('confirmar só habilita com a declaração de conferência E a senha', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a' })]))
+    renderScreen()
+    const dialog = await openApproval(user)
+
+    const confirm = within(dialog).getByRole('button', { name: 'Aprovar' })
+    expect(confirm).toBeDisabled()
+
+    await user.click(within(dialog).getByRole('checkbox'))
+    expect(confirm).toBeDisabled()
+
+    await user.type(within(dialog).getByLabelText(/sua senha/i), 'minha-senha')
+    expect(confirm).toBeEnabled()
+  })
+
+  it('apresenta os extratos, o total e o aviso de que não tem volta', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a', totalDueCents: 12_345 })]))
+    renderScreen()
+    const dialog = await openApproval(user)
+
+    // Duas vezes: o total do cabeçalho e o valor da única linha conferida.
+    expect(within(dialog).getAllByText(/123,45/)).toHaveLength(2)
+    // Regex: o CNPJ divide o mesmo elemento com o valor, então a comparação
+    // exata por `textContent` não casa.
+    expect(within(dialog).getByText(/11\.222\.333\/0001-81/)).toBeInTheDocument()
+    expect(slot('irreversible-warning')).toHaveTextContent(/não pode ser desfeito/i)
+  })
+
+  it('um extrato sem CNPJ de faturamento é sinalizado e impede a confirmação', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a', billedTo: null })]))
+    renderScreen()
+    const dialog = await openApproval(user)
+
+    expect(slot('approval-blocked')).toHaveTextContent(/sem CNPJ de faturamento/i)
+
+    await user.click(within(dialog).getByRole('checkbox'))
+    await user.type(within(dialog).getByLabelText(/sua senha/i), 'minha-senha')
+    // Os dois passos feitos e ainda assim impedido: o bloqueio é do extrato,
+    // não da conferência.
+    expect(within(dialog).getByRole('button', { name: 'Aprovar' })).toBeDisabled()
+  })
+
+  it('um extrato sem nota fiscal é sinalizado na linha e impede a confirmação', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a', hasAttachment: false })]))
+    renderScreen()
+
+    expect(await findSlot('row-blocker')).toHaveTextContent(/sem nota fiscal/i)
+
+    await openApproval(user)
+    expect(slot('approval-blocked')).toHaveTextContent(/sem nota fiscal/i)
+  })
+
+  it('manda a senha na aprovação', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a' })]))
+    mockBatch.mockResolvedValue(result([{ statementId: 'a', outcome: 'APPLIED' }]))
+    renderScreen()
+    const dialog = await openApproval(user)
+
+    await user.click(within(dialog).getByRole('checkbox'))
+    await user.type(within(dialog).getByLabelText(/sua senha/i), 'minha-senha')
+    await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }))
+
+    // `mock.calls[0][0]` e não `toHaveBeenCalledWith`: o TanStack Query passa um
+    // segundo argumento de contexto para a `mutationFn`, e a asserção por
+    // igualdade de argumentos falharia por causa dele.
+    await waitFor(() => expect(mockBatch).toHaveBeenCalled())
+    expect(mockBatch.mock.calls[0][0]).toEqual({
+      statementIds: ['a'],
+      action: 'APPROVE',
+      reason: undefined,
+      password: 'minha-senha',
+    })
+  })
+
+  it('NÃO manda senha nas outras ações', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a', status: 'SUBMITTED' })]))
+    mockBatch.mockResolvedValue(result([{ statementId: 'a', outcome: 'APPLIED' }]))
+    renderScreen()
+
+    await select(user, 'Parceiro a')
+    await user.click(screen.getByRole('button', { name: 'Iniciar análise' }))
+    const dialog = await screen.findByRole('dialog')
+
+    // Nem o campo existe: mandar um segredo que nada confere é pior do que
+    // não mandar, porque o servidor o ignora e ninguém nota.
+    expect(within(dialog).queryByLabelText(/sua senha/i)).not.toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Iniciar análise' }))
+
+    await waitFor(() => expect(mockBatch).toHaveBeenCalled())
+    expect(mockBatch.mock.calls[0][0]).toMatchObject({
+      action: 'START_REVIEW',
+      password: undefined,
+    })
+  })
+})
+
+describe('MonthlyClosing — resultado parcial (3.11)', () => {
+  it('mostra quem passou e quem não, com motivo, e mantém os recusados selecionados', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(
+      page([
+        statement({ id: 'a', status: 'SUBMITTED' }),
+        statement({ id: 'b', status: 'SUBMITTED' }),
+      ]),
+    )
+    mockBatch.mockResolvedValue(
+      result([
+        { statementId: 'a', outcome: 'APPLIED' },
+        {
+          statementId: 'b',
+          outcome: 'REFUSED',
+          code: 'STATEMENT_ILLEGAL_TRANSITION',
+          status: 409,
+          message: 'START_REVIEW is not legal from PAID',
+        },
+      ]),
+    )
+    renderScreen()
+
+    await select(user, 'Parceiro a')
+    await select(user, 'Parceiro b')
+    await user.click(screen.getByRole('button', { name: 'Iniciar análise' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Iniciar análise' }))
+
+    const results = await findSlot('batch-results')
+    expect(results).toHaveTextContent('1 atualizado(s), 1 recusado(s)')
+    // O motivo é traduzido: "transição ilegal" descreve o mecanismo, o
+    // operador precisa saber que alguém chegou antes.
+    expect(results).toHaveTextContent(/status mudou desde que a lista foi carregada/i)
+    expect(results).toHaveTextContent('Parceiro b')
+
+    expect(slot('selection-count')).toHaveTextContent('1 selecionado(s)')
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Parceiro b' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Parceiro a' })).not.toBeChecked()
+  })
+})
+
+describe('MonthlyClosing — a recusa da senha (3.12, 3.13)', () => {
+  async function approveWith(user: ReturnType<typeof userEvent.setup>, error: ApiError) {
+    mockList.mockResolvedValue(page([statement({ id: 'a' })]))
+    mockBatch.mockRejectedValue(error)
+    renderScreen()
+
+    await select(user, 'Parceiro a')
+    await user.click(screen.getByRole('button', { name: 'Aprovar' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('checkbox'))
+    await user.type(within(dialog).getByLabelText(/sua senha/i), 'errada')
+    await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }))
+    return dialog
+  }
+
+  it('senha incorreta: o modal continua aberto e diz que nada foi aprovado', async () => {
+    const user = userEvent.setup()
+    await approveWith(
+      user,
+      new ApiError({ status: 422, code: 'APPROVAL_PASSWORD_INVALID', message: 'bad' }),
+    )
+
+    expect(await findSlot('confirm-refusal')).toHaveTextContent(/nenhum extrato foi aprovado/i)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    // A seleção intacta: refazer a conferência inteira por um erro de digitação
+    // é o que faz o operador desistir da tela.
+    expect(slot('selection-count')).toHaveTextContent('1 selecionado(s)')
+  })
+
+  it('bloqueio temporário: informa e orienta esperar', async () => {
+    const user = userEvent.setup()
+    await approveWith(
+      user,
+      new ApiError({ status: 429, code: 'APPROVAL_PASSWORD_LOCKED', message: 'locked' }),
+    )
+
+    expect(await findSlot('confirm-refusal')).toHaveTextContent(/aguarde alguns minutos/i)
+  })
+
+  it('a senha não permanece na página depois de fechar o modal', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a' })]))
+    renderScreen()
+
+    await select(user, 'Parceiro a')
+    await user.click(screen.getByRole('button', { name: 'Aprovar' }))
+    let dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText(/sua senha/i), 'minha-senha')
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(document.body.innerHTML).not.toContain('minha-senha')
+
+    // E reabrir começa vazio, e não com o valor de antes — o campo vive no
+    // modal, então desmontá-lo leva o segredo junto.
+    await user.click(screen.getByRole('button', { name: 'Aprovar' }))
+    dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByLabelText(/sua senha/i)).toHaveValue('')
+  })
+})
+
+describe('MonthlyClosing — rejeição em lote (3.14)', () => {
+  it('sem motivo a confirmação fica impedida; com motivo, ele vai no pedido', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a' }), statement({ id: 'b' })]))
+    mockBatch.mockResolvedValue(
+      result([
+        { statementId: 'a', outcome: 'APPLIED' },
+        { statementId: 'b', outcome: 'APPLIED' },
+      ]),
+    )
+    renderScreen()
+
+    await select(user, 'Parceiro a')
+    await select(user, 'Parceiro b')
+    await user.click(screen.getByRole('button', { name: 'Rejeitar' }))
+    const dialog = await screen.findByRole('dialog')
+
+    const confirm = within(dialog).getByRole('button', { name: 'Rejeitar' })
+    expect(confirm).toBeDisabled()
+
+    // Só espaço em branco não é motivo — é o mesmo corte que o servidor faz.
+    await user.type(within(dialog).getByLabelText(/motivo da rejeição/i), '   ')
+    expect(confirm).toBeDisabled()
+
+    await user.type(within(dialog).getByLabelText(/motivo da rejeição/i), 'nota ilegível')
+    expect(confirm).toBeEnabled()
+
+    await user.click(confirm)
+
+    await waitFor(() => expect(mockBatch).toHaveBeenCalled())
+    expect(mockBatch.mock.calls[0][0]).toEqual({
+      statementIds: ['a', 'b'],
+      action: 'REJECT',
+      reason: 'nota ilegível',
+      password: undefined,
+    })
+  })
+})
+
+describe('MonthlyClosing — aprovar um só reusa a mesma conferência (3.15)', () => {
+  it('a declaração, o aviso e a senha valem igualmente para um extrato', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a' })]))
+    renderScreen()
+
+    await select(user, 'Parceiro a')
+    await user.click(screen.getByRole('button', { name: 'Aprovar' }))
+    const dialog = await screen.findByRole('dialog')
+
+    expect(slot('irreversible-warning')).toBeInTheDocument()
+    expect(within(dialog).getByRole('checkbox')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText(/sua senha/i)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Aprovar' })).toBeDisabled()
+  })
+})
+
+describe('MonthlyClosing — o atalho no lugar do painel de NF (3.16)', () => {
+  it('leva ao extrato detalhado daquele parceiro e mês', async () => {
+    mockList.mockResolvedValue(page([statement({ id: 'a', period: '2026-08' })]))
+    renderScreen()
+
+    const link = await screen.findByRole('link', { name: /abrir/i })
+    expect(link).toHaveAttribute('href', '/financeiro/detalhado?establishment=est-a&period=2026-08')
+  })
+})
+
+describe('MonthlyClosing — carregando, vazio e erro', () => {
+  it('carregando: esqueleto no lugar das linhas', () => {
+    mockList.mockReturnValue(new Promise(() => {}))
+    renderScreen()
+    expect(slots('skeleton-row').length).toBeGreaterThan(0)
+  })
+
+  it('vazio: diz que o recorte não tem extrato', async () => {
+    renderScreen()
+    expect(await screen.findByText(/nenhum extrato neste recorte/i)).toBeInTheDocument()
+  })
+
+  it('403: diz que o perfil não tem acesso, nunca o status cru', async () => {
+    mockList.mockRejectedValue(new ApiError({ status: 403, message: 'Forbidden' }))
+    renderScreen()
+
+    expect(await screen.findByText(/não tem acesso ao fechamento mensal/i)).toBeInTheDocument()
+    expect(screen.queryByText(/403/)).not.toBeInTheDocument()
+  })
+})

@@ -11,6 +11,7 @@ import { Beneficiaries } from './pages/Beneficiaries'
 import { Benefits } from './pages/Benefits'
 import { Verification } from './pages/Verification'
 import { DetailedStatement } from './pages/DetailedStatement'
+import { MonthlyClosing } from './pages/MonthlyClosing'
 import UserCreatePage from './pages/UserCreatePage'
 import { ForcedPasswordChangePage } from './pages/ForcedPasswordChangePage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
@@ -328,6 +329,12 @@ export function MainRoutes() {
             }
           >
             <Route path="financeiro/detalhado" element={<DetailedStatement />} />
+          </Route>
+
+          {/* Fechamento mensal (PP-73). Mesma flag que a rota de lote da API
+              exige — a tela não inventa um gate próprio. */}
+          <Route element={<RequirePermission permission="canReviewStatements" />}>
+            <Route path="financeiro/fechamento" element={<MonthlyClosing />} />
           </Route>
         </Route>
 

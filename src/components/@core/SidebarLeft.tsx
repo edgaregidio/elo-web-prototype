@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Settings,
   ScrollText,
+  CalendarCheck,
   LogOut,
   ChevronLeft,
   ChevronRight,
@@ -90,6 +91,12 @@ export function SidebarLeft({
       icon: <ScrollText size={20} />,
       label: 'Extrato Detalhado',
       path: '/financeiro/detalhado',
+    },
+    {
+      icon: <CalendarCheck size={20} />,
+      label: 'Fechamento Mensal',
+      path: '/financeiro/fechamento',
+      permission: 'canReviewStatements',
     },
   ]
 

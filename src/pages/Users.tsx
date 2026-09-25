@@ -55,8 +55,8 @@ export function Users() {
   }, [rolesQuery.data])
 
   const handleEdit = useCallback(
-    (userId: string) => {
-      navigate(`/users/${userId}/edit`)
+    (user: User) => {
+      navigate(user.establishmentId ? `/usuarios/parceiro/${user.id}` : `/usuarios/${user.id}`)
     },
     [navigate],
   )
@@ -134,7 +134,7 @@ export function Users() {
               type="button"
               onClick={(e) => {
                 e.stopPropagation()
-                handleEdit(row.original.id)
+                handleEdit(row.original)
               }}
               title="Editar Usuário"
               aria-label="Editar Usuário"
@@ -163,10 +163,10 @@ export function Users() {
 
         <button
           type="button"
-          onClick={() => navigate('/createuser')}
+          onClick={() => navigate('/usuarios/gav/novo')}
           className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
         >
-          <Plus size={18} /> Novo usuário
+          <Plus size={18} /> Novo usuário GAV
         </button>
       </div>
 

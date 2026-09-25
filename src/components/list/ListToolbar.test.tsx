@@ -1,9 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { useListState } from '../../hooks/use-list-state'
+import { renderWithProviders } from '../../test/renderWithProviders'
 import { ListToolbar, type AdvancedField } from './ListToolbar'
 
 const FIELDS: AdvancedField[] = [
@@ -26,14 +25,7 @@ function Harness({ fields = FIELDS }: { fields?: AdvancedField[] }) {
 }
 
 const mount = (fields?: AdvancedField[]) => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        <Harness fields={fields} />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  )
+  return renderWithProviders(<Harness fields={fields} />)
 }
 
 /**
@@ -146,5 +138,17 @@ describe('ListToolbar', () => {
     await user.click(screen.getByRole('button', { name: /aplicar/i }))
 
     expect(await screen.findByText(/Estabelecimento: GAV Caldas/)).toBeInTheDocument()
+  })
+
+  it('não exibe filtro sem a permissão declarada', async () => {
+    const user = userEvent.setup()
+    mount([
+      ...FIELDS,
+      { type: 'text', name: 'audit', label: 'Auditoria', requires: 'canViewAudit' },
+    ])
+
+    await user.click(screen.getByRole('button', { name: /filtros/i }))
+    expect(screen.queryByLabelText('Auditoria')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Código')).toBeInTheDocument()
   })
 })

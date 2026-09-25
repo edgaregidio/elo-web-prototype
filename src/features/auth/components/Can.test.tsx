@@ -63,4 +63,16 @@ describe('Can — prop capability', () => {
     expect(screen.getByText('oculto')).toBeInTheDocument()
     expect(screen.queryByText('filho')).not.toBeInTheDocument()
   })
+
+  it('respeita o requirement compartilhado com as rotas e ações', () => {
+    renderWithProviders(
+      <Can requirement="canReviewStatements" fallback="oculto">
+        filho
+      </Can>,
+      { user: paganaUser({ permissions: ['canManageMasterData'] }) },
+    )
+
+    expect(screen.getByText('oculto')).toBeInTheDocument()
+    expect(screen.queryByText('filho')).not.toBeInTheDocument()
+  })
 })

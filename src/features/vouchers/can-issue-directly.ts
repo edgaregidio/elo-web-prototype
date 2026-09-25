@@ -10,6 +10,5 @@ import type { User } from '../auth/types/auth.types'
  */
 export function canIssueDirectly(user: User | null | undefined): boolean {
   if (!user) return false
-  if (user.pagana) return true
   return user.permissions.includes('canIssueVouchers') && !user.establishmentId
 }

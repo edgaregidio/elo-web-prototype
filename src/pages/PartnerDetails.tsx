@@ -698,7 +698,7 @@ export function PartnerDetails() {
                       )} */}
 
                       {statement.status === 'SUBMITTED' && (
-                        <Can perform="canReviewStatements">
+                        <Can requirement="canReviewStatements">
                           <button
                             type="button"
                             disabled={transitionMutation.isPending}
@@ -716,7 +716,7 @@ export function PartnerDetails() {
                       )}
 
                       {statement.status === 'IN_REVIEW' && (
-                        <Can perform="canReviewStatements">
+                        <Can requirement="canReviewStatements">
                           <>
                             <button
                               type="button"
@@ -746,7 +746,7 @@ export function PartnerDetails() {
                       )}
 
                       {statement.status === 'APPROVED' && (
-                        <Can perform="canReviewStatements">
+                        <Can requirement="canReviewStatements">
                           <button
                             type="button"
                             onClick={() => setInvoiceToConfirm(statement)}
@@ -957,7 +957,7 @@ export function PartnerDetails() {
                             )} */}
 
                             {statement.status === 'SUBMITTED' && (
-                              <Can perform="canReviewStatements">
+                              <Can requirement="canReviewStatements">
                                 <button
                                   type="button"
                                   disabled={transitionMutation.isPending}
@@ -976,7 +976,7 @@ export function PartnerDetails() {
                             )}
 
                             {statement.status === 'IN_REVIEW' && (
-                              <Can perform="canReviewStatements">
+                              <Can requirement="canReviewStatements">
                                 <>
                                   <button
                                     type="button"
@@ -1004,7 +1004,7 @@ export function PartnerDetails() {
                             )}
 
                             {statement.status === 'APPROVED' && (
-                              <Can perform="canReviewStatements">
+                              <Can requirement="canReviewStatements">
                                 <button
                                   type="button"
                                   onClick={() => setInvoiceToConfirm(statement)}
@@ -1672,7 +1672,7 @@ export function PartnerDetails() {
             {/* Rodapé com Ações do Ciclo */}
             <div className="pt-5 border-t border-border/60 mt-5 flex flex-wrap gap-2.5">
               {activeStatementDetail.status === 'SUBMITTED' && (
-                <Can perform="canReviewStatements">
+                <Can requirement="canReviewStatements">
                   <button
                     type="button"
                     disabled={transitionMutation.isPending}
@@ -1691,7 +1691,7 @@ export function PartnerDetails() {
               )}
 
               {activeStatementDetail.status === 'IN_REVIEW' && (
-                <Can perform="canReviewStatements">
+                <Can requirement="canReviewStatements">
                   <div className="grid grid-cols-2 gap-2.5 w-full">
                     <button
                       type="button"
@@ -1720,7 +1720,7 @@ export function PartnerDetails() {
               )}
 
               {activeStatementDetail.status === 'APPROVED' && (
-                <Can perform="canReviewStatements">
+                <Can requirement="canReviewStatements">
                   <button
                     type="button"
                     onClick={() => {

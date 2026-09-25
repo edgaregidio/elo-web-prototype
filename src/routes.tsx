@@ -13,6 +13,7 @@ import { Verification } from './pages/Verification'
 import UserCreatePage from './pages/UserCreatePage'
 import { ForcedPasswordChangePage } from './pages/ForcedPasswordChangePage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
+import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { AccountPage } from './pages/AccountPage'
 import { useAuth } from './features/auth/context/use-auth'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
@@ -110,6 +111,7 @@ export function MainRoutes() {
       {/* Rota pública */}
       <Route path="/login" element={<LoginRoute />} />
       <Route path="/esqueci-senha" element={<PasswordResetRoute><ForgotPasswordPage /></PasswordResetRoute>} />
+      <Route path="/redefinir-senha/:token" element={<PasswordResetRoute><ResetPasswordPage /></PasswordResetRoute>} />
       <Route path="/trocar-senha" element={<ForcedPasswordChangeRoute />} />
 
       {/* Rotas protegidas */}

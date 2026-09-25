@@ -7,12 +7,16 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from '../routes'
 import { AuthProvider } from '../features/auth/context/AuthContext'
-import { clearTokens } from '../features/auth/storage/token-storage'
+import { clearTokens, getTokens, saveTokens } from '../features/auth/storage/token-storage'
 import { notify } from '../components/@core/CustomToast'
 
 vi.mock('../components/@core/CustomToast', () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
+
+// Mesmo token válido usado em AccountPage.test.tsx (exp em 9999999999).
+const ACCESS =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature'
 
 let confirmBody: unknown = null
 const server = setupServer(
@@ -107,5 +111,62 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
     await waitFor(() => expect(confirmBody).not.toBeNull())
     const persisted = JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })
     expect(persisted).not.toContain('nova-senha-1')
+  })
+
+  it('com uma sessão em memória, sucesso desloga antes de voltar ao login', async () => {
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderAt('/redefinir-senha/t')
+    await preencher('nova-senha-1', 'nova-senha-1')
+    await waitFor(() => expect(confirmBody).not.toBeNull())
+    expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
+    expect(getTokens()).toBeNull()
+  })
+
+  it('dois cliques rápidos geram uma confirmação só', async () => {
+    let release!: () => void
+    server.use(
+      http.post('*/auth/password-reset/confirm', async ({ request }) => {
+        confirmBody = await request.json()
+        await new Promise<void>((r) => (release = r))
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderAt('/redefinir-senha/t')
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('Nova senha'), 'nova-senha-1')
+    await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
+    const button = screen.getByRole('button', { name: 'Salvar nova senha' })
+    await user.click(button)
+    await user.click(button)
+    await waitFor(() => expect(confirmBody).not.toBeNull())
+    const firstBody = confirmBody
+    release()
+    await screen.findByRole('button', { name: /entrar no sistema/i })
+    expect(confirmBody).toEqual(firstBody)
+  })
+
+  it('400 sem código mapeia para senha curta', async () => {
+    server.use(
+      http.post('*/auth/password-reset/confirm', () =>
+        HttpResponse.json({ message: 'x' }, { status: 400 }),
+      ),
+    )
+    renderAt('/redefinir-senha/t')
+    await preencher('nova-senha-1', 'nova-senha-1')
+    expect(await screen.findByText('A senha precisa ter pelo menos 8 caracteres.')).toBeInTheDocument()
+  })
+
+  it('400 com código desconhecido cai na mensagem genérica (não senha curta)', async () => {
+    server.use(
+      http.post('*/auth/password-reset/confirm', () =>
+        HttpResponse.json({ code: 'ALGUM_CODIGO_DESCONHECIDO', message: 'x' }, { status: 400 }),
+      ),
+    )
+    renderAt('/redefinir-senha/t')
+    await preencher('nova-senha-1', 'nova-senha-1')
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith('Redefinir senha', 'Não foi possível salvar a senha. Tente novamente em instantes.'),
+    )
+    expect(screen.queryByText('A senha precisa ter pelo menos 8 caracteres.')).not.toBeInTheDocument()
   })
 })

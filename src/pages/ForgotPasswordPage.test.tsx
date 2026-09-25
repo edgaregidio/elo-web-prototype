@@ -7,11 +7,15 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from '../routes'
 import { AuthProvider } from '../features/auth/context/AuthContext'
-import { clearTokens } from '../features/auth/storage/token-storage'
+import { clearTokens, saveTokens } from '../features/auth/storage/token-storage'
 
 vi.mock('../components/@core/CustomToast', () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
+
+// Mesmo token válido usado em AccountPage.test.tsx (exp em 9999999999).
+const ACCESS =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature'
 
 let requests: unknown[] = []
 const server = setupServer(
@@ -19,6 +23,7 @@ const server = setupServer(
     requests.push(await request.json())
     return HttpResponse.json({ message: 'x' }, { status: 202 })
   }),
+  http.get('*/auth/me', () => HttpResponse.json({ id: 'user-123', permissions: [] })),
 )
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }))
@@ -99,5 +104,21 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     release()
     expect(await screen.findByText(NEUTRAL)).toBeInTheDocument()
     expect(requests).toHaveLength(1)
+  })
+
+  it('5xx da API mostra a mensagem de conexão, não a neutra', async () => {
+    server.use(http.post('*/auth/password-reset/request', () => HttpResponse.json({ message: 'x' }, { status: 500 })))
+    const user = userEvent.setup()
+    renderAt('/esqueci-senha')
+    await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
+    await user.click(screen.getByRole('button', { name: 'Enviar link' }))
+    expect(await screen.findByText('Sem resposta do servidor. Verifique sua conexão e tente novamente.')).toBeInTheDocument()
+    expect(screen.queryByText(NEUTRAL)).not.toBeInTheDocument()
+  })
+
+  it('com sessão ativa, abre normalmente', async () => {
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderAt('/esqueci-senha')
+    expect(await screen.findByRole('heading', { name: 'Esqueci minha senha' })).toBeInTheDocument()
   })
 })

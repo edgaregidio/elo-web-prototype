@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, ExternalLink, FileWarning } from 'lucide-react'
@@ -76,6 +76,18 @@ export function MonthlyClosing() {
   })
 
   const allItems = useMemo(() => query.data?.items ?? [], [query.data])
+
+  /**
+   * O mês NÃO coube na página.
+   *
+   * `PAGE_SIZE` é exatamente o teto do `STATEMENT_LIST_SPEC`, então não há como
+   * pedir mais numa chamada. Ignorar `total` — que era o que esta tela fazia —
+   * significa mostrar 200 de N, resumir 200 de N e deixar o operador fechar o
+   * mês achando que viu tudo. Um resumo silenciosamente incompleto sobre
+   * dinheiro é pior do que resumo nenhum.
+   */
+  const total = query.data?.total ?? allItems.length
+  const truncated = total > allItems.length
   const summary = useMemo(() => summarizeStages(allItems), [allItems])
   const items = useMemo(
     () => (stage ? allItems.filter((item) => item.status === stage) : allItems),
@@ -226,6 +238,21 @@ export function MonthlyClosing() {
           />
         </label>
       </div>
+
+      {truncated && (
+        <div
+          data-slot="truncation-warning"
+          role="alert"
+          className="flex gap-2 rounded-3xl border border-amber-400/60 bg-amber-400/10 p-4 text-sm font-bold text-text-base"
+        >
+          <AlertTriangle size={18} className="shrink-0 text-amber-600" aria-hidden="true" />
+          <span>
+            Este mês tem {total} extratos e a tela carrega no máximo {PAGE_SIZE}. O resumo e a lista
+            abaixo cobrem só os {allItems.length} carregados — filtre por etapa para trabalhar o mês
+            em partes antes de aprovar.
+          </span>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
         {summary.map((s) => {
@@ -444,6 +471,65 @@ export function MonthlyClosing() {
   )
 }
 
+/**
+ * Prende o foco dentro do diálogo enquanto ele estiver aberto, e devolve o
+ * foco a quem o abriu ao fechar.
+ *
+ * `aria-modal="true"` é uma PROMESSA ao leitor de tela — "o resto da página
+ * está inerte" — e o atributo sozinho não a cumpre: sem isto, Tab sai do
+ * diálogo e passeia pela tabela atrás dele, onde há caixas de seleção que
+ * mudam justamente o lote prestes a ser confirmado. Numa caixa que libera
+ * pagamento, isso não é detalhe de acessibilidade.
+ *
+ * A lista de focáveis é recalculada a cada Tab em vez de memorizada: o botão
+ * de confirmar nasce desabilitado e só habilita depois da conferência e da
+ * senha, então uma lista tirada na montagem nunca o incluiria.
+ */
+function useFocusTrap(active: boolean) {
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!active) return
+    const node = ref.current
+    if (!node) return
+
+    const previous = document.activeElement as HTMLElement | null
+    const focusables = () =>
+      Array.from(
+        node.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((el) => !el.hasAttribute('disabled'))
+
+    focusables()[0]?.focus()
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return
+      const list = focusables()
+      if (list.length === 0) return
+      const first = list[0]
+      const last = list[list.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
+    node.addEventListener('keydown', onKeyDown)
+    return () => {
+      node.removeEventListener('keydown', onKeyDown)
+      // Devolver o foco é a outra metade: sem isto ele volta para o `<body>` e
+      // quem navega por teclado recomeça do topo da página a cada lote.
+      previous?.focus?.()
+    }
+  }, [active])
+
+  return ref
+}
+
 interface ConfirmExtras {
   reason?: string
   password?: string
@@ -482,6 +568,8 @@ function BatchConfirmDialog({
   const [reason, setReason] = useState('')
   const [checked, setChecked] = useState(false)
 
+  const dialogRef = useFocusTrap(true)
+
   useEscapeKey(onCancel, !submitting)
 
   const isApprove = action === 'APPROVE'
@@ -503,6 +591,7 @@ function BatchConfirmDialog({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       role="dialog"
       aria-modal="true"
+      ref={dialogRef}
       aria-label={`${label} extratos`}
     >
       <div className="w-full max-w-xl rounded-[28px] border border-border bg-card p-6 shadow-xl max-h-[90vh] overflow-y-auto">

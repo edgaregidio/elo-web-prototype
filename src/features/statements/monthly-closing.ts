@@ -80,7 +80,9 @@ export interface StageSummary {
 /**
  * Quantos extratos e quanto dinheiro em cada etapa.
  *
- * Calculado sobre as linhas CARREGADAS, e a tela diz isso: não há endpoint de
+ * Calculado sobre as linhas CARREGADAS, e a tela diz isso quando elas não são
+ * o mês inteiro (o aviso `truncation-warning` em `MonthlyClosing`, que compara
+ * `total` com o que veio): não há endpoint de
  * agregado por etapa, e inventar um número que parecesse ser do mês inteiro
  * quando é só da página seria pior do que não mostrá-lo. A tela pede o mês
  * inteiro numa página só (o universo é de dezenas de parceiros, não milhares),

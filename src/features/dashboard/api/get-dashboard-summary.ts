@@ -2,9 +2,20 @@ import { apiRequest } from '../../../lib/api/api-client'
 import type {
   DashboardSummaryParams,
   DashboardSummaryResponse,
+  EstablishmentDashboardSummary,
 } from '../types/dashboard-summary.types'
 
-export function getDashboardSummary(
+/** O item como pode chegar do fio: `active` só existe desde o PP-39. */
+type WireEstablishment = Omit<EstablishmentDashboardSummary, 'active'> & {
+  active?: boolean
+}
+
+/** O corpo como pode chegar: a lista (e o próprio corpo) podem faltar. */
+type WireSummary = Omit<DashboardSummaryResponse, 'establishments'> & {
+  establishments?: WireEstablishment[]
+}
+
+export async function getDashboardSummary(
   params: DashboardSummaryParams = {},
 ): Promise<DashboardSummaryResponse> {
   const searchParams = new URLSearchParams()
@@ -12,5 +23,25 @@ export function getDashboardSummary(
   if (params.to) searchParams.set('to', params.to)
 
   const query = searchParams.toString()
-  return apiRequest<DashboardSummaryResponse>(`/dashboard/summary${query ? `?${query}` : ''}`)
+  const response = await apiRequest<WireSummary | undefined>(
+    `/dashboard/summary${query ? `?${query}` : ''}`,
+  )
+
+  // Sem uma lista para normalizar (corpo vazio, objeto sem `establishments`):
+  // devolvido exatamente como veio, como antes desta normalização existir —
+  // ela só acrescenta `active`, não passa a validar a resposta.
+  if (!response || !Array.isArray(response.establishments)) {
+    return response as DashboardSummaryResponse
+  }
+
+  // Normalizado AQUI, uma vez: contra uma API anterior ao PP-39 o campo não
+  // vem, e ausência não é motivo para marcar ninguém como inativo. Daqui para
+  // dentro `active` é sempre um booleano de verdade.
+  return {
+    ...response,
+    establishments: response.establishments.map((entry) => ({
+      ...entry,
+      active: entry.active ?? true,
+    })),
+  }
 }

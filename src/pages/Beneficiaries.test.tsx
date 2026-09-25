@@ -162,6 +162,13 @@ function central(memberships: Membership[]): User {
   }
 }
 
+function paganaIssuer(overrides: Partial<User> = {}): User {
+  return paganaUser({
+    ...overrides,
+    permissions: overrides.permissions ?? ['canIssueVouchers', 'canGenerateCorporateGifts'],
+  })
+}
+
 function mockCatalogoDeEmpresas() {
   const empresa = (id: string, name: string, acronym: string | null) => ({
     id,
@@ -282,7 +289,7 @@ describe('Beneficiaries', () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockResolvedValueOnce(issuedVoucher)
       mockCatalogoDeEmpresas()
-      renderWithProviders(<Beneficiaries />, { user: paganaUser() })
+      renderWithProviders(<Beneficiaries />, { user: paganaIssuer() })
 
       await abrirEmissao(companyNoEmailBeneficiary.name)
       await escolherOpcao(user, 'Selecione o Benefício', /Jantar Executivo/)
@@ -307,7 +314,7 @@ describe('Beneficiaries', () => {
     it('Pagana com 5 salas, casal da linha: exige "Sala de vendas" e manda salesUnitId', async () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockResolvedValueOnce(issuedVoucher)
-      renderWithProviders(<Beneficiaries />, { user: paganaUser({ memberships: CINCO_SALAS }) })
+      renderWithProviders(<Beneficiaries />, { user: paganaIssuer({ memberships: CINCO_SALAS }) })
 
       await abrirEmissao(syncedBeneficiary.name)
       await escolherOpcao(user, 'Selecione o Benefício', /Jantar Executivo/)
@@ -331,7 +338,7 @@ describe('Beneficiaries', () => {
     it('Pagana com 1 sala, casal da linha: nada é perguntado e salesUnitId vai sozinho', async () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockResolvedValueOnce(issuedVoucher)
-      renderWithProviders(<Beneficiaries />, { user: paganaUser({ memberships: UMA_SALA }) })
+      renderWithProviders(<Beneficiaries />, { user: paganaIssuer({ memberships: UMA_SALA }) })
 
       await abrirEmissao(syncedBeneficiary.name)
       await escolherOpcao(user, 'Selecione o Benefício', /Jantar Executivo/)
@@ -364,13 +371,15 @@ describe('Beneficiaries', () => {
       unmount2()
 
       // Pagana: um botão por linha, casal incluído.
-      renderWithProviders(<Beneficiaries />, { user: paganaUser() })
+      renderWithProviders(<Beneficiaries />, { user: paganaIssuer() })
       await screen.findByText(syncedBeneficiary.name)
       expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(6)
     })
 
     it('conta não-Pagana: linhas de casal não ganham o botão — só a Pagana emite casal', async () => {
-      renderWithProviders(<Beneficiaries />, { user: central(UMA_SALA) })
+      renderWithProviders(<Beneficiaries />, {
+        user: { ...central(UMA_SALA), permissions: ['canIssueVouchers', 'canGenerateCorporateGifts'] },
+      })
 
       await screen.findByText(syncedBeneficiary.name)
       // 6 linhas na lista, 2 PJ: só elas têm o botão.
@@ -386,7 +395,7 @@ describe('Beneficiaries', () => {
       vi.mocked(issueVoucher).mockResolvedValueOnce(issuedVoucher)
 
       renderWithProviders(<Beneficiaries />, {
-        user: paganaUser({ capabilities: withCapabilities() }),
+        user: paganaIssuer({ capabilities: withCapabilities() }),
       })
 
       await emitirVoucher(companyNoEmailBeneficiary.name)
@@ -414,7 +423,7 @@ describe('Beneficiaries', () => {
       vi.mocked(sendVoucherEmail).mockResolvedValueOnce({ notificationId: 'n-1' })
 
       renderWithProviders(<Beneficiaries />, {
-        user: paganaUser({ capabilities: withCapabilities() }),
+        user: paganaIssuer({ capabilities: withCapabilities() }),
       })
 
       await emitirVoucher(syncedBeneficiary.name)
@@ -439,7 +448,7 @@ describe('Beneficiaries', () => {
       )
 
       renderWithProviders(<Beneficiaries />, {
-        user: paganaUser({ capabilities: withCapabilities() }),
+        user: paganaIssuer({ capabilities: withCapabilities() }),
       })
 
       await emitirVoucher(syncedBeneficiary.name)
@@ -463,7 +472,7 @@ describe('Beneficiaries', () => {
       )
 
       renderWithProviders(<Beneficiaries />, {
-        user: paganaUser({ capabilities: withCapabilities() }),
+        user: paganaIssuer({ capabilities: withCapabilities() }),
       })
 
       await emitirVoucher(companyNoEmailBeneficiary.name)
@@ -485,7 +494,7 @@ describe('Beneficiaries', () => {
       )
 
       renderWithProviders(<Beneficiaries />, {
-        user: paganaUser({ capabilities: withCapabilities() }),
+        user: paganaIssuer({ capabilities: withCapabilities() }),
       })
 
       await emitirVoucher(companyNoEmailBeneficiary.name)

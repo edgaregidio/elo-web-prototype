@@ -33,15 +33,13 @@ interface RenderWithProvidersOptions {
 export function renderWithProviders(ui: ReactElement, options?: RenderWithProvidersOptions) {
   const user = options?.user ?? null
   const queryClient = createTestQueryClient()
-  // Tests that do not care about channel policy get a complete web catalogue;
+  // Tests that do not care about catalogue contents get the complete API vocabulary;
   // individual permission tests can replace this query with a narrower fixture.
   queryClient.setQueryData<RemotePermissionDefinition[]>(
     queryKeys.permissions.list(),
     PERMISSION_FLAGS.map((name) => ({
       name,
-      label: name,
       scope: 'gav',
-      channel: 'both',
       exposesMonetaryTotals: false,
       description: '',
     })),

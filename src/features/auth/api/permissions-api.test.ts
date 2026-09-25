@@ -12,9 +12,7 @@ describe('listPermissions', () => {
           JSON.stringify([
             {
               name: 'canInventPermission',
-              label: 'Inventada',
               scope: 'gav',
-              channel: 'web',
               exposesMonetaryTotals: false,
               description: '',
             },

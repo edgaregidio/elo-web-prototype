@@ -14,26 +14,26 @@ function user(overrides: Partial<User>): User {
 }
 
 describe('canIssueDirectly', () => {
-  it('Pagana emite sempre, mesmo sem a permissão', () => {
-    expect(canIssueDirectly(user({ pagana: true }))).toBe(true)
+  it('Pagana emite quando a permissão de canal web foi concedida', () => {
+    expect(canIssueDirectly(user({ pagana: true }), true)).toBe(true)
   })
 
   it('conta central com canIssueVouchers emite', () => {
-    expect(canIssueDirectly(user({ permissions: ['canIssueVouchers'] }))).toBe(true)
+    expect(canIssueDirectly(user({ permissions: ['canIssueVouchers'] }), true)).toBe(true)
   })
 
   it('conta central sem a permissão não emite', () => {
-    expect(canIssueDirectly(user({ permissions: ['canManageMasterData'] }))).toBe(false)
+    expect(canIssueDirectly(user({ permissions: ['canManageMasterData'] }), false)).toBe(false)
   })
 
   it('conta de parceiro não emite pela web, mesmo com canIssueVouchers (D11)', () => {
     expect(
-      canIssueDirectly(user({ permissions: ['canIssueVouchers'], establishmentId: 'est-1' })),
+      canIssueDirectly(user({ permissions: ['canIssueVouchers'], establishmentId: 'est-1' }), true),
     ).toBe(false)
   })
 
   it('sem sessão não emite', () => {
-    expect(canIssueDirectly(null)).toBe(false)
-    expect(canIssueDirectly(undefined)).toBe(false)
+    expect(canIssueDirectly(null, true)).toBe(false)
+    expect(canIssueDirectly(undefined, true)).toBe(false)
   })
 })

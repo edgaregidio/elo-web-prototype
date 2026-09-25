@@ -86,7 +86,7 @@ function editPolicyOf(beneficiary: Beneficiary): {
 export function Beneficiaries() {
   const queryClient = useQueryClient()
   const { user, isPagana, hasPermission } = usePermission()
-  const canIssue = canIssueDirectly(user)
+  const canIssue = canIssueDirectly(user, hasPermission('canIssueVouchers'))
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingBeneficiary, setEditingBeneficiary] = useState<Beneficiary | null>(null)
   const [issuingBeneficiary, setIssuingBeneficiary] = useState<Beneficiary | null>(null)

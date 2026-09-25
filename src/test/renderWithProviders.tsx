@@ -5,10 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { AuthContext } from '../features/auth/context/auth-context'
 import type { CapabilityName, User } from '../features/auth/types/auth.types'
 import { queryKeys } from '../lib/query/query-keys'
-import {
-  PERMISSION_CATALOG,
-  type PermissionFlag,
-} from '../features/auth/permissions/permissions.catalog'
+import { PERMISSION_FLAGS } from '../features/auth/permissions/permissions.catalog'
 import type { RemotePermissionDefinition } from '../features/auth/permissions/permission-requirement'
 
 // Cada chamada ganha um QueryClient novo, com retry e refetch desligados —
@@ -40,12 +37,12 @@ export function renderWithProviders(ui: ReactElement, options?: RenderWithProvid
   // individual permission tests can replace this query with a narrower fixture.
   queryClient.setQueryData<RemotePermissionDefinition[]>(
     queryKeys.permissions.list(),
-    (Object.keys(PERMISSION_CATALOG) as PermissionFlag[]).map((name) => ({
+    PERMISSION_FLAGS.map((name) => ({
       name,
       label: name,
-      scope: PERMISSION_CATALOG[name].scope,
+      scope: 'gav',
       channel: 'both',
-      exposesMonetaryTotals: PERMISSION_CATALOG[name].exposesMonetaryTotals,
+      exposesMonetaryTotals: false,
       description: '',
     })),
   )

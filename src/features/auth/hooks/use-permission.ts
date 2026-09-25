@@ -38,6 +38,13 @@ export function usePermission() {
     return canUseRequirement(requirement, user, catalog)
   }
 
+  const canViewMonetaryTotals = definitions.some(
+    (definition) =>
+      definition.exposesMonetaryTotals &&
+      (definition.channel === 'web' || definition.channel === 'both') &&
+      userPermissions.includes(definition.name),
+  )
+
   return {
     user,
     isPagana,
@@ -47,5 +54,6 @@ export function usePermission() {
     hasAllPermissions,
     hasCapability,
     can,
+    canViewMonetaryTotals,
   }
 }

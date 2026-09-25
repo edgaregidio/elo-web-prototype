@@ -21,6 +21,7 @@ import { countEstablishments, inactiveNote } from '../features/dashboard/establi
 import { StatusBadge } from '../components/list/StatusBadge'
 import { formatCentsBRL, formatDateTime } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
+import { usePermission } from '../features/auth/hooks/use-permission'
 
 function formatYearMonth(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -28,6 +29,7 @@ function formatYearMonth(date: Date): string {
 }
 
 export function Dashboard() {
+  const { canViewMonetaryTotals } = usePermission()
   // O estado do grafico mocado saiu junto com ele: os unicos usos viviam no
   // bloco JSX comentado nas linhas ~342-388 ("GRAFICO MOCADO DESATIVADO").
 
@@ -410,8 +412,9 @@ export function Dashboard() {
         */}
 
         {/* CARD ROXO DE REPASSE ACUMULADO (REAL VIA API) */}
-        <div className="lg:col-span-3 flex flex-col gap-6 text-left relative z-[1]">
-          <div className="bg-primary p-8 rounded-[32px] text-white flex flex-col justify-between shadow-2xl shadow-primary/20 relative overflow-hidden flex-1 min-h-[200px]">
+        {canViewMonetaryTotals && (
+          <div className="lg:col-span-3 flex flex-col gap-6 text-left relative z-[1]">
+            <div className="bg-primary p-8 rounded-[32px] text-white flex flex-col justify-between shadow-2xl shadow-primary/20 relative overflow-hidden flex-1 min-h-[200px]">
             <div className="absolute top-0 right-0 p-8 opacity-10 rotate-12">
               <HandCoins size={120} />
             </div>
@@ -431,8 +434,9 @@ export function Dashboard() {
                 Baseado no filtro de período selecionado
               </p>
             </div>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* SEÇÃO: FATURAMENTOS RECENTES (REAL VIA API) */}
@@ -454,22 +458,30 @@ export function Dashboard() {
                 <th className="p-4 text-[10px] font-black uppercase tracking-widest text-text-muted text-center">
                   Último Faturamento
                 </th>
-                <th className="p-4 text-[10px] font-black uppercase tracking-widest text-text-muted text-right">
-                  Repasse Devido (GAV)
-                </th>
+                {canViewMonetaryTotals && (
+                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-text-muted text-right">
+                    Repasse Devido (GAV)
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
               {summaryQuery.isPending && (
                 <tr>
-                  <td colSpan={3} className="p-6 text-center text-xs font-bold text-text-muted">
+                  <td
+                    colSpan={canViewMonetaryTotals ? 3 : 2}
+                    className="p-6 text-center text-xs font-bold text-text-muted"
+                  >
                     Carregando faturamentos...
                   </td>
                 </tr>
               )}
               {summaryQuery.isSuccess && recentPartners.length === 0 && (
                 <tr>
-                  <td colSpan={3} className="p-6 text-center text-xs font-bold text-text-muted">
+                  <td
+                    colSpan={canViewMonetaryTotals ? 3 : 2}
+                    className="p-6 text-center text-xs font-bold text-text-muted"
+                  >
                     Nenhum faturamento no período selecionado.
                   </td>
                 </tr>
@@ -500,9 +512,11 @@ export function Dashboard() {
                     <td className="p-4 text-xs font-bold text-center text-text-base whitespace-nowrap">
                       {formatDateTime(partner.lastConsumptionAt)}
                     </td>
-                    <td className="p-4 text-xs font-black text-right text-primary">
-                      {formatCentsBRL(partner.totalDueCents)}
-                    </td>
+                    {canViewMonetaryTotals && (
+                      <td className="p-4 text-xs font-black text-right text-primary">
+                        {formatCentsBRL(partner.totalDueCents)}
+                      </td>
+                    )}
                   </tr>
                 ))}
             </tbody>

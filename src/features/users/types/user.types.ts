@@ -5,6 +5,8 @@ export interface User {
   login: string
   name: string | null
   email: string | null
+  phone?: string | null
+  avatarKey?: string | null
   roleId: string
   role: string | Role
   permissions: string[]
@@ -15,6 +17,7 @@ export interface User {
     city?: string
   } | null
   pagana?: boolean
+  appAccessEnabled?: boolean
   active: boolean
   /** O administrador exigiu senha nova no próximo login (PP-41). */
   mustChangePassword?: boolean
@@ -30,10 +33,12 @@ export interface CreateUserInput {
   roleId: string
   name?: string | null
   email?: string | null
+  phone?: string | null
   establishmentId?: string | null
   pagana?: boolean
   /** Marca a senha acima como temporária já na criação (PP-204). Opcional. */
   temporaryPassword?: boolean
+  appAccessEnabled?: boolean
 }
 
 export interface UpdateUserInput {
@@ -42,6 +47,7 @@ export interface UpdateUserInput {
   roleId?: string
   name?: string | null
   email?: string | null
+  phone?: string | null
   establishmentId?: string | null
   pagana?: boolean
   active?: boolean

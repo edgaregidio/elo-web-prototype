@@ -1,0 +1,103 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { MainRoutes } from '../routes'
+import { AuthProvider } from '../features/auth/context/AuthContext'
+import { clearTokens } from '../features/auth/storage/token-storage'
+
+vi.mock('../components/@core/CustomToast', () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
+
+let requests: unknown[] = []
+const server = setupServer(
+  http.post('*/auth/password-reset/request', async ({ request }) => {
+    requests.push(await request.json())
+    return HttpResponse.json({ message: 'x' }, { status: 202 })
+  }),
+)
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }))
+afterEach(() => {
+  server.resetHandlers()
+  clearTokens()
+  requests = []
+})
+afterAll(() => server.close())
+
+function renderAt(path: string) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[path]}>
+        <AuthProvider>
+          <MainRoutes />
+        </AuthProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+const NEUTRAL = 'Se o e-mail estiver cadastrado, você receberá um link válido por 30 minutos.'
+
+describe('/esqueci-senha (PP-45 parte 2)', () => {
+  it('o login leva à página de pedido', async () => {
+    const user = userEvent.setup()
+    renderAt('/login')
+    await user.click(await screen.findByRole('link', { name: 'Esqueci minha senha' }))
+    expect(await screen.findByRole('heading', { name: 'Esqueci minha senha' })).toBeInTheDocument()
+  })
+
+  it('envia o e-mail normalizado e mostra a mensagem neutra', async () => {
+    const user = userEvent.setup()
+    renderAt('/esqueci-senha')
+    await user.type(await screen.findByLabelText('E-mail'), '  Op@X.com ')
+    await user.click(screen.getByRole('button', { name: 'Enviar link' }))
+    expect(await screen.findByText(NEUTRAL)).toBeInTheDocument()
+    expect(requests).toEqual([{ login: 'op@x.com' }])
+  })
+
+  it('4xx da API mostra a mesma mensagem neutra', async () => {
+    server.use(http.post('*/auth/password-reset/request', () => HttpResponse.json({ message: 'x' }, { status: 404 })))
+    const user = userEvent.setup()
+    renderAt('/esqueci-senha')
+    await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
+    await user.click(screen.getByRole('button', { name: 'Enviar link' }))
+    expect(await screen.findByText(NEUTRAL)).toBeInTheDocument()
+  })
+
+  it('erro de rede mostra a mensagem de conexão e mantém o campo', async () => {
+    server.use(http.post('*/auth/password-reset/request', () => HttpResponse.error()))
+    const user = userEvent.setup()
+    renderAt('/esqueci-senha')
+    await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
+    await user.click(screen.getByRole('button', { name: 'Enviar link' }))
+    expect(await screen.findByText('Sem resposta do servidor. Verifique sua conexão e tente novamente.')).toBeInTheDocument()
+    expect(screen.getByLabelText('E-mail')).toHaveValue('a@b.com')
+  })
+
+  it('dois cliques rápidos geram um pedido só', async () => {
+    let release!: () => void
+    server.use(
+      http.post('*/auth/password-reset/request', async ({ request }) => {
+        requests.push(await request.json())
+        await new Promise<void>((r) => (release = r))
+        return HttpResponse.json({ message: 'x' }, { status: 202 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderAt('/esqueci-senha')
+    await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
+    const button = screen.getByRole('button', { name: 'Enviar link' })
+    await user.click(button)
+    await user.click(button)
+    await waitFor(() => expect(requests).toHaveLength(1))
+    release()
+    expect(await screen.findByText(NEUTRAL)).toBeInTheDocument()
+    expect(requests).toHaveLength(1)
+  })
+})

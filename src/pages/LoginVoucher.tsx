@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { ArrowRight, Eye, EyeOff, KeyRound, Mail } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
 import { PASSWORD_MESSAGES } from '../features/auth/password-rules'
@@ -148,6 +149,10 @@ export function LoginVoucher() {
                 </button>
               </div>
             </div>
+
+            <Link to="/esqueci-senha" className="self-end -mt-6 text-sm font-bold text-primary hover:underline">
+              Esqueci minha senha
+            </Link>
 
             <button
               type="submit"

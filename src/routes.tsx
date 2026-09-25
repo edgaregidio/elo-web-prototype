@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react'
 import { Routes, Route, Navigate, Outlet } from 'react-router-dom'
 import { LoginVoucher } from './pages/LoginVoucher'
 import { Dashboard } from './pages/Dashboard'
@@ -11,6 +12,7 @@ import { Benefits } from './pages/Benefits'
 import { Verification } from './pages/Verification'
 import UserCreatePage from './pages/UserCreatePage'
 import { ForcedPasswordChangePage } from './pages/ForcedPasswordChangePage'
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { AccountPage } from './pages/AccountPage'
 import { useAuth } from './features/auth/context/use-auth'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
@@ -80,6 +82,17 @@ function LoginRoute() {
   return <LoginVoucher />
 }
 
+/**
+ * Páginas públicas de redefinição (PP-45 parte 2). Com troca obrigatória
+ * pendente, a troca vem primeiro — mesma regra de `LoginRoute`.
+ */
+function PasswordResetRoute({ children }: { children: ReactElement }) {
+  const { isInitializing, pendingPasswordChange } = useAuth()
+  if (isInitializing) return null
+  if (pendingPasswordChange) return <Navigate to="/trocar-senha" replace />
+  return children
+}
+
 function ForcedPasswordChangeRoute() {
   const { isAuthenticated, isInitializing, pendingPasswordChange } = useAuth()
   const { hasPermission } = usePermission()
@@ -96,6 +109,7 @@ export function MainRoutes() {
     <Routes>
       {/* Rota pública */}
       <Route path="/login" element={<LoginRoute />} />
+      <Route path="/esqueci-senha" element={<PasswordResetRoute><ForgotPasswordPage /></PasswordResetRoute>} />
       <Route path="/trocar-senha" element={<ForcedPasswordChangeRoute />} />
 
       {/* Rotas protegidas */}

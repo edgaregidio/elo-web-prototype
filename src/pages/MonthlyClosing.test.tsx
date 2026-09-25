@@ -610,3 +610,70 @@ describe('MonthlyClosing — carregando, vazio e erro', () => {
     expect(screen.queryByText(/403/)).not.toBeInTheDocument()
   })
 })
+
+describe('MonthlyClosing — o mês que não coube na página (A2)', () => {
+  it('avisa quando o mês tem mais extratos do que a tela carrega', async () => {
+    // `total` é o do FILTRO; `items` é o que coube. A tela ignorava `total` e
+    // mostrava 200 de 250 sem dizer nada — o operador fechava o mês achando
+    // que tinha visto tudo.
+    mockList.mockResolvedValue({
+      items: [statement({ id: 'a' })],
+      total: 250,
+      limit: 200,
+      offset: 0,
+    })
+    renderScreen()
+
+    const aviso = await findSlot('truncation-warning')
+    expect(aviso).toHaveTextContent('250')
+    expect(aviso).toHaveTextContent(/carrega no máximo/i)
+  })
+
+  it('não avisa nada quando o mês cabe inteiro', async () => {
+    mockList.mockResolvedValue(page([statement({ id: 'a' }), statement({ id: 'b' })]))
+    renderScreen()
+
+    await screen.findByText('Parceiro a')
+    expect(slots('truncation-warning')).toHaveLength(0)
+  })
+})
+
+describe('MonthlyClosing — foco no diálogo (M4)', () => {
+  async function abrirAprovacao(user: ReturnType<typeof userEvent.setup>) {
+    mockList.mockResolvedValue(page([statement({ id: 'a' })]))
+    renderScreen()
+    await select(user, 'Parceiro a')
+    await user.click(screen.getByRole('button', { name: 'Aprovar' }))
+    return screen.findByRole('dialog')
+  }
+
+  it('leva o foco para dentro do diálogo ao abrir', async () => {
+    const user = userEvent.setup()
+    const dialog = await abrirAprovacao(user)
+
+    expect(dialog.contains(document.activeElement)).toBe(true)
+  })
+
+  it('Tab não escapa para a tabela atrás — onde ficam as caixas do lote', async () => {
+    const user = userEvent.setup()
+    const dialog = await abrirAprovacao(user)
+
+    // Voltas suficientes para dar a volta completa na lista de focáveis.
+    for (let i = 0; i < 12; i += 1) {
+      await user.tab()
+      expect(dialog.contains(document.activeElement)).toBe(true)
+    }
+  })
+
+  it('devolve o foco a quem abriu, ao fechar', async () => {
+    const user = userEvent.setup()
+    const dialog = await abrirAprovacao(user)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    // Sem isto o foco volta para o `<body>` e quem navega por teclado
+    // recomeça do topo da página a cada lote.
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Aprovar' }))
+  })
+})

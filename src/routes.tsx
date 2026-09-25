@@ -106,6 +106,7 @@ export function MainRoutes() {
           <Route element={<RequirePermission permission="canManageUsers" />}>
             <Route path="users" element={<Users />} />
             <Route path="users/:userId/edit" element={<UserCreatePage />} />
+            <Route path="usuarios/parceiro/novo" element={<UserCreatePage />} />
             <Route path="create" element={<UserCreatePage />} />
             <Route path="createuser" element={<UserCreatePage />} />
           </Route>

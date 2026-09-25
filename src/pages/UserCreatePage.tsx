@@ -11,6 +11,7 @@ import {
   listEstablishments,
 } from '../features/establishments/api/establishments-api'
 import { listRoles } from '../features/roles/api/roles-api'
+import { isPartnerRole } from '../features/roles/types/role.types'
 import { createUser, getUser, updateUser } from '../features/users/api/users-api'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
@@ -18,6 +19,21 @@ import { notify } from '../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 
 type RequiredField = 'partnerId' | 'name' | 'email'
+
+const PARTNER_ROLE_PERMISSIONS: Record<string, string[]> = {
+  PARTNER_ADMIN: [
+    'Validar vouchers',
+    'Ler QR Code e código',
+    'Registrar exceção manual',
+    'Ver histórico mensal',
+    'Ver extrato do parceiro',
+    'Anexar arquivos para GAV',
+    'Emitir vouchers',
+    'Gerar brindes corporativos',
+    'Gerenciar usuários',
+  ],
+  PARTNER_OPERATOR: ['Validar vouchers', 'Ler QR Code e código', 'Registrar exceção manual'],
+}
 
 interface UserFormState {
   partnerId: string
@@ -27,7 +43,6 @@ interface UserFormState {
   appAccessEnabled: boolean
   roleId: string
   password: string
-  isPagana: boolean
   isActive: boolean
 }
 
@@ -44,7 +59,6 @@ function createEmptyUserForm(): UserFormState {
     appAccessEnabled: true,
     roleId: '',
     password: '',
-    isPagana: false,
     isActive: true,
   }
 }
@@ -69,7 +83,7 @@ export default function UserCreatePage() {
   const [form, setForm] = useState<UserFormState>(() => createEmptyUserForm())
   const [submitAttempted, setSubmitAttempted] = useState(false)
 
-  const { user: currentUser, hasPermission, isPagana: isCurrentUserPagana } = usePermission()
+  const { user: currentUser, hasPermission } = usePermission()
   const canManageMasterData = hasPermission('canManageMasterData')
   const isEditingSelf = isEditing && userId === currentUser?.id
 
@@ -78,7 +92,9 @@ export default function UserCreatePage() {
     queryFn: listRoles,
   })
 
-  const roles = rolesQuery.data ?? []
+  // Este é deliberadamente o formulário de parceiro. Perfis GAV, vínculos e
+  // Pagana pertencem à tela própria do PP-53, e não a condicionais aqui.
+  const roles = (rolesQuery.data ?? []).filter(isPartnerRole)
 
   const userQuery = useQuery({
     queryKey: queryKeys.users.detail(userId ?? ''),
@@ -87,10 +103,6 @@ export default function UserCreatePage() {
   })
 
   const selectedRole = roles.find((r) => r.id === form.roleId)
-  const isGavCentral =
-    selectedRole?.name.toUpperCase().includes('GAV CENTRAL') ||
-    selectedRole?.name.toUpperCase().includes('CENTRAL')
-
   const userEstablishmentName = userQuery.data?.establishment?.name
 
   const updateMutation = useMutation({
@@ -170,7 +182,6 @@ export default function UserCreatePage() {
         appAccessEnabled: fetchedUser.appAccessEnabled ?? true,
         roleId: extractedRoleId ?? '',
         password: '',
-        isPagana: Boolean(fetchedUser.pagana),
         isActive: fetchedUser.active,
       })
     }
@@ -182,7 +193,7 @@ export default function UserCreatePage() {
     }
 
     const validators: Record<RequiredField, boolean> = {
-      partnerId: canManageMasterData && !isGavCentral && !form.partnerId,
+      partnerId: canManageMasterData && !form.partnerId,
       name: !form.name.trim(),
       email: !isValidEmail(form.email),
     }
@@ -217,9 +228,7 @@ export default function UserCreatePage() {
     }
 
     const targetEstablishmentId = canManageMasterData
-      ? isGavCentral
-        ? null
-        : form.partnerId || null
+      ? form.partnerId || null
       : currentUser?.establishmentId || null
 
     if (isEditing && userId) {
@@ -229,7 +238,6 @@ export default function UserCreatePage() {
         email: form.email.trim() || null,
         roleId: form.roleId,
         ...(!isChangingSelfWithoutPermission && { establishmentId: targetEstablishmentId }),
-        ...(isCurrentUserPagana && { pagana: form.isPagana }),
         phone: form.phone.trim() || null,
         appAccessEnabled: form.appAccessEnabled,
         active: form.isActive,
@@ -244,7 +252,6 @@ export default function UserCreatePage() {
       name: form.name.trim() || null,
       email: form.email.trim() || null,
       establishmentId: targetEstablishmentId,
-      ...(isCurrentUserPagana && { pagana: form.isPagana }),
       phone: form.phone.trim() || null,
       appAccessEnabled: form.appAccessEnabled,
     })
@@ -270,8 +277,8 @@ export default function UserCreatePage() {
 
           <p className="mt-1 text-sm md:text-base font-medium text-text-muted">
             {isEditing
-              ? 'Atualize os dados, perfil e status do usuário.'
-              : 'Cadastre um usuário para acesso ao parceiro.'}
+              ? 'Atualize os dados, perfil e acesso ao aplicativo do parceiro.'
+              : 'Cadastre um usuário para acesso ao parceiro e ao aplicativo.'}
           </p>
         </div>
       </div>
@@ -284,16 +291,9 @@ export default function UserCreatePage() {
 
           <div className="grid gap-5 md:grid-cols-2">
             <div>
-              <label className="mb-2 block text-sm font-bold text-text-base">
-                Parceiro{' '}
-                {isGavCentral && (
-                  <span className="text-xs font-normal text-text-muted">
-                    (GAV Central - Global)
-                  </span>
-                )}
-              </label>
+              <label className="mb-2 block text-sm font-bold text-text-base">Parceiro</label>
 
-              {!canManageMasterData || (isEditingSelf && !canManageMasterData) ? (
+              {isEditing || !canManageMasterData || (isEditingSelf && !canManageMasterData) ? (
                 <input
                   type="text"
                   readOnly
@@ -305,14 +305,6 @@ export default function UserCreatePage() {
                       ? `Estabelecimento do operador (${(currentUser.establishment?.id || currentUser.establishmentId!).slice(0, 8)})`
                       : 'GAV Central / Própria empresa')
                   }
-                  className="h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
-                />
-              ) : isGavCentral ? (
-                <input
-                  type="text"
-                  readOnly
-                  disabled
-                  value="GAV Central (Todas as empresas)"
                   className="h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
                 />
               ) : (
@@ -378,10 +370,21 @@ export default function UserCreatePage() {
             <div className="flex items-center justify-between rounded-xl border border-border bg-input/40 p-4">
               <div>
                 <p className="text-sm font-bold text-text-base">Acesso ao aplicativo</p>
-                <p className="text-xs text-text-muted">Permite que o usuário parceiro entre no app.</p>
+                <p className="text-xs text-text-muted">
+                  Permite que o usuário parceiro entre no app.
+                </p>
               </div>
-              <button type="button" onClick={() => setForm((prev) => ({ ...prev, appAccessEnabled: !prev.appAccessEnabled }))} className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full ${form.appAccessEnabled ? 'bg-primary' : 'bg-border'}`}>
-                <span className={`h-5 w-5 rounded-full bg-white transition-transform ${form.appAccessEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
+              <button
+                type="button"
+                aria-label="Alternar acesso ao aplicativo"
+                onClick={() =>
+                  setForm((prev) => ({ ...prev, appAccessEnabled: !prev.appAccessEnabled }))
+                }
+                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full ${form.appAccessEnabled ? 'bg-primary' : 'bg-border'}`}
+              >
+                <span
+                  className={`h-5 w-5 rounded-full bg-white transition-transform ${form.appAccessEnabled ? 'translate-x-6' : 'translate-x-1'}`}
+                />
               </button>
             </div>
 
@@ -408,30 +411,6 @@ export default function UserCreatePage() {
                   }`}
                   placeholder="Mínimo 8 caracteres"
                 />
-              </div>
-            )}
-
-            {isCurrentUserPagana && (
-              <div className="flex items-center justify-between rounded-xl border border-border bg-input/40 p-4 md:col-span-2">
-                <div>
-                  <p className="text-sm font-bold text-text-base">Conta Interna Pagana</p>
-                  <p className="text-xs text-text-muted">
-                    Marca este usuário como operador interno Pagana com privilégios adicionais.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setForm((prev) => ({ ...prev, isPagana: !prev.isPagana }))}
-                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors duration-300 cursor-pointer ${
-                    form.isPagana ? 'bg-primary' : 'bg-border'
-                  }`}
-                >
-                  <span
-                    className={`flex h-5 w-5 transform items-center justify-center rounded-full bg-white shadow-md transition-transform duration-300 ${
-                      form.isPagana ? 'translate-x-6' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
               </div>
             )}
           </div>
@@ -462,6 +441,27 @@ export default function UserCreatePage() {
                   onClick={() => setForm((prev) => ({ ...prev, roleId: role.id }))}
                 />
               ))}
+            </div>
+          )}
+
+          {selectedRole && (
+            <div className="mt-6 rounded-2xl border border-border bg-input/40 p-5">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-black text-text-base">Permissões do perfil</h3>
+                <span className="rounded-full bg-primary/10 px-2 py-1 text-[10px] font-black uppercase tracking-wide text-primary">
+                  Perfil fixo do parceiro — não editável
+                </span>
+              </div>
+              <ul className="mt-3 grid gap-2 text-sm text-text-muted md:grid-cols-2">
+                {(PARTNER_ROLE_PERMISSIONS[selectedRole.name] ?? []).map((permission) => (
+                  <li
+                    key={permission}
+                    className="rounded-lg border border-border bg-card px-3 py-2"
+                  >
+                    {permission}
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
         </div>

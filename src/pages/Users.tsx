@@ -163,10 +163,10 @@ export function Users() {
 
         <button
           type="button"
-          onClick={() => navigate('/createuser')}
+          onClick={() => navigate('/usuarios/parceiro/novo')}
           className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
         >
-          <Plus size={18} /> Novo usuário
+          <Plus size={18} /> Novo usuário de parceiro
         </button>
       </div>
 

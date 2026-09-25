@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../../../lib/api/api-client'
+import { ApiError } from '../../../lib/api/api-error'
 import {
   downloadVoucherExport,
   downloadVoucherPdf,
@@ -185,17 +186,30 @@ describe('vouchersApi', () => {
     fetchSpy.mockRestore()
   })
 
-  it('lê o code do corpo de erro do export e devolve a orientação de estreitar o filtro', async () => {
+  it('propaga status e code do export como ApiError, sem traduzir nada', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
       ok: false,
+      status: 422,
       json: () =>
         Promise.resolve({
           code: 'VOUCHER_EXPORT_ROW_LIMIT_EXCEEDED',
-          message: 'O recorte tem 20001 linhas, acima do limite de 20000. Estreite o filtro.',
+          // A prosa que o backend manda de verdade — inglesa.
+          message: "The filtered recorte has 25000 rows, above the export's limit of 20000.",
         }),
     } as Response)
 
-    await expect(downloadVoucherExport('pdf')).rejects.toThrow(/estreite o filtro/i)
+    // Este teste afirmava que a CAMADA DE API devolvia a frase em português.
+    // Devolvia mesmo: ela preferia `errorData.message` — o inglês do
+    // servidor — e caía numa frase pt-BR só quando o corpo vinha sem
+    // mensagem. Quem escolhe a frase é a tela; aqui só se carrega o que o
+    // backend promete estável.
+    const error = await downloadVoucherExport('pdf').catch((err: unknown) => err)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({
+      status: 422,
+      code: 'VOUCHER_EXPORT_ROW_LIMIT_EXCEEDED',
+    })
     fetchSpy.mockRestore()
   })
 })

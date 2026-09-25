@@ -296,9 +296,9 @@ describe('DetailedStatement — subtotal por dia (5.7)', () => {
     const { container } = renderTela()
 
     await screen.findByText('D8-A')
-    const subtotais = Array.from(
-      container.querySelectorAll('[data-slot="day-subtotal"]'),
-    ).map((tr) => tr.textContent?.replace(/\s+/g, ' ').trim())
+    const subtotais = Array.from(container.querySelectorAll('[data-slot="day-subtotal"]')).map(
+      (tr) => tr.textContent?.replace(/\s+/g, ' ').trim(),
+    )
 
     expect(subtotais).toHaveLength(2)
     expect(subtotais[0]).toMatch(/08\/03\/2026/)
@@ -348,20 +348,32 @@ describe('DetailedStatement — export (5.8)', () => {
     const user = userEvent.setup()
     const { notify } = await import('../components/@core/CustomToast')
     mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'P-1' })]))
+    // O erro REAL que a rota devolve: um `ApiError` com o código estável e a
+    // prosa do backend, que é INGLESA. A versão anterior deste teste injetava
+    // uma frase em português no próprio mock e depois afirmava que ela
+    // aparecia — passava sem provar nada sobre tradução, porque conferia o
+    // mock, não a tela.
     mockDownloadExport.mockRejectedValueOnce(
-      new Error('O recorte tem 20001 linhas, acima do limite de 20000. Estreite o filtro.'),
+      new ApiError({
+        message: 'A API respondeu com status 422 ao gerar o export',
+        status: 422,
+        responseBody: {
+          code: 'VOUCHER_EXPORT_ROW_LIMIT_EXCEEDED',
+          message:
+            "The filtered recorte has 25000 rows, above the export's limit of 20000. Narrow the filter (a shorter period, a single establishment) and try again.",
+        },
+      }),
     )
     renderTela()
 
     await screen.findByText('P-1')
     await user.click(screen.getByRole('button', { name: /planilha/i }))
 
-    await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.stringMatching(/estreite o filtro/i),
-      ),
-    )
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    const [, description] = vi.mocked(notify.error).mock.calls[0]
+    expect(description).toMatch(/estreite o filtro/i)
+    // E nada do inglês do servidor chega ao operador.
+    expect(description).not.toMatch(/recorte has|limit of|Narrow the filter/)
   })
 })
 

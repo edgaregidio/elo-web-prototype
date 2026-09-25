@@ -72,9 +72,7 @@ export interface VoucherTotals {
 
 export type ListVouchersResult = PageResult<Voucher> & { totals?: VoucherTotals }
 
-export async function listVouchers(
-  params: ListVouchersParams = {},
-): Promise<ListVouchersResult> {
+export async function listVouchers(params: ListVouchersParams = {}): Promise<ListVouchersResult> {
   const searchParams = new URLSearchParams()
   if (params.establishment) searchParams.set('establishment', params.establishment)
   if (params.status) searchParams.set('status', params.status)
@@ -284,28 +282,34 @@ export async function downloadVoucherExport(
       ? 'application/pdf'
       : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
-  const response = await fetch(
-    createRequestUrl(`/vouchers/export?${searchParams.toString()}`),
-    {
-      headers: {
-        Accept: accept,
-        ...(tokens?.accessToken && { Authorization: `Bearer ${tokens.accessToken}` }),
-      },
+  const response = await fetch(createRequestUrl(`/vouchers/export?${searchParams.toString()}`), {
+    headers: {
+      Accept: accept,
+      ...(tokens?.accessToken && { Authorization: `Bearer ${tokens.accessToken}` }),
     },
-  )
+  })
 
   if (!response.ok) {
-    let errorData: any
+    let body: unknown
     try {
-      errorData = await response.json()
+      body = await response.json()
     } catch {
       // Corpo de erro não garantido em JSON — ver downloadVoucherPdf.
     }
-    const msg =
-      errorData?.code === 'VOUCHER_EXPORT_ROW_LIMIT_EXCEEDED'
-        ? (errorData?.message ?? 'O recorte filtrado é grande demais para exportar. Estreite o filtro.')
-        : 'Não foi possível gerar o extrato detalhado.'
-    throw new Error(msg)
+
+    // `ApiError`, nunca um `Error` nu, e a tradução NÃO acontece aqui.
+    //
+    // Antes esta função escolhia a frase que o operador leria, e preferia
+    // `errorData.message` — a prosa do backend, que é INGLESA — à alternativa
+    // em português logo ao lado. A camada de API não fala com o operador: ela
+    // carrega `status` e `code`, que é o que o backend promete estável, e
+    // quem decide a frase é a tela, com `describeApiError`, como em todo o
+    // resto do repo.
+    throw new ApiError({
+      message: `A API respondeu com status ${response.status} ao gerar o export`,
+      status: response.status,
+      responseBody: body,
+    })
   }
 
   const blob = await response.blob()

@@ -10,10 +10,7 @@ import {
   listEstablishments,
 } from '../features/establishments/api/establishments-api'
 import { downloadVoucherExport, listVouchers } from '../features/vouchers/api/vouchers-api'
-import type {
-  ListVouchersParams,
-  VoucherExportParams,
-} from '../features/vouchers/api/vouchers-api'
+import type { ListVouchersParams, VoucherExportParams } from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { formatCentsBRL, formatDate } from '../lib/format'
@@ -172,8 +169,24 @@ export function DetailedStatement() {
         'Download concluído',
         `Extrato detalhado gerado em ${format === 'pdf' ? 'PDF' : 'planilha'}.`,
       )
-    } catch (err: any) {
-      notify.error('Erro no export', err?.message || 'Não foi possível gerar o extrato.')
+    } catch (err) {
+      // Pela MESMA tradução que a lista usa. Isto mostrava `err.message` cru,
+      // e a mensagem do backend é inglesa — o operador lia "The filtered
+      // recorte has 25000 rows, above the export's limit of 20000".
+      notify.error(
+        'Erro no export',
+        describeApiError(err, {
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            VOUCHER_EXPORT_ROW_LIMIT_EXCEEDED:
+              'O recorte filtrado tem linhas demais para um arquivo só. Estreite o filtro — um período mais curto, ou um parceiro de cada vez — e tente de novo.',
+          },
+          byStatus: {
+            403: 'Seu perfil não tem acesso ao export do extrato detalhado.',
+          },
+          fallback: 'Não foi possível gerar o extrato detalhado.',
+        }),
+      )
     }
   }
 
@@ -331,8 +344,8 @@ export function DetailedStatement() {
                 <div className="text-sm text-text-muted font-bold">
                   {totals && totals.quantitativeCount > 0 && (
                     <span>
-                      {totals.quantitativeCount} voucher(s) de referência quantitativa (sem
-                      valor), contados à parte.
+                      {totals.quantitativeCount} voucher(s) de referência quantitativa (sem valor),
+                      contados à parte.
                     </span>
                   )}
                 </div>

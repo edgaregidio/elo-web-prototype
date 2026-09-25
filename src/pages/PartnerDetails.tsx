@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { MOCK_PARTNERS } from '../mocks/partnersMock'
 import { Can } from '../features/auth/components/Can'
+import { usePermission } from '../features/auth/hooks/use-permission'
 import { getEstablishment } from '../features/establishments/api/establishments-api'
 import {
   deactivateEstablishment,
@@ -79,6 +80,7 @@ type MonthlyStatement = {
 }
 
 export function PartnerDetails() {
+  const { canViewMonetaryTotals } = usePermission()
   const { partnerId = '' } = useParams<{ partnerId: string }>()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -393,12 +395,16 @@ export function PartnerDetails() {
       icon: <CheckCircle2 size={20} />,
       color: 'bg-primary',
     },
-    {
-      label: 'Valor total',
-      value: totalRevenue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
-      icon: <Gift size={20} />,
-      color: 'bg-primary',
-    },
+    ...(canViewMonetaryTotals
+      ? [
+          {
+            label: 'Valor total',
+            value: totalRevenue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
+            icon: <Gift size={20} />,
+            color: 'bg-primary',
+          },
+        ]
+      : []),
   ]
 
   return (
@@ -875,9 +881,11 @@ export function PartnerDetails() {
                   <th className="w-[12%] px-3 lg:px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted text-center">
                     Consumidos
                   </th>
-                  <th className="w-[16%] px-3 lg:px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted text-right">
-                    Valor
-                  </th>
+                  {canViewMonetaryTotals && (
+                    <th className="w-[16%] px-3 lg:px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted text-right">
+                      Valor
+                    </th>
+                  )}
                   <th className="w-[16%] px-3 lg:px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted text-center">
                     Status
                   </th>
@@ -890,7 +898,7 @@ export function PartnerDetails() {
                 {monthlyStatements.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={5}
+                      colSpan={canViewMonetaryTotals ? 5 : 4}
                       className="px-6 py-8 text-center text-sm font-semibold text-text-muted"
                     >
                       Nenhum extrato encontrado para este estabelecimento.
@@ -929,12 +937,14 @@ export function PartnerDetails() {
                         <td className="px-3 lg:px-6 py-5 text-center font-black text-text-base">
                           {statement.consumedGifts}
                         </td>
-                        <td className="px-3 lg:px-6 py-5 text-right font-black text-primary">
-                          {statement.invoiceAmount.toLocaleString('pt-BR', {
-                            style: 'currency',
-                            currency: 'BRL',
-                          })}
-                        </td>
+                        {canViewMonetaryTotals && (
+                          <td className="px-3 lg:px-6 py-5 text-right font-black text-primary">
+                            {statement.invoiceAmount.toLocaleString('pt-BR', {
+                              style: 'currency',
+                              currency: 'BRL',
+                            })}
+                          </td>
+                        )}
                         <td className="px-3 lg:px-6 py-5 text-center">
                           <InvoiceStatus isPaid={isPaid} status={statement.status} />
                         </td>

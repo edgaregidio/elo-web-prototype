@@ -23,6 +23,8 @@ interface UserFormState {
   partnerId: string
   name: string
   email: string
+  phone: string
+  appAccessEnabled: boolean
   roleId: string
   password: string
   isPagana: boolean
@@ -38,6 +40,8 @@ function createEmptyUserForm(): UserFormState {
     partnerId: '',
     name: '',
     email: '',
+    phone: '',
+    appAccessEnabled: true,
     roleId: '',
     password: '',
     isPagana: false,
@@ -162,6 +166,8 @@ export default function UserCreatePage() {
         partnerId: fetchedUser.establishment?.id ?? fetchedUser.establishmentId ?? '',
         name: fetchedUser.name ?? fetchedUser.login,
         email: fetchedUser.email ?? '',
+        phone: fetchedUser.phone ?? '',
+        appAccessEnabled: fetchedUser.appAccessEnabled ?? true,
         roleId: extractedRoleId ?? '',
         password: '',
         isPagana: Boolean(fetchedUser.pagana),
@@ -224,6 +230,8 @@ export default function UserCreatePage() {
         roleId: form.roleId,
         ...(!isChangingSelfWithoutPermission && { establishmentId: targetEstablishmentId }),
         ...(isCurrentUserPagana && { pagana: form.isPagana }),
+        phone: form.phone.trim() || null,
+        appAccessEnabled: form.appAccessEnabled,
         active: form.isActive,
       })
       return
@@ -237,6 +245,8 @@ export default function UserCreatePage() {
       email: form.email.trim() || null,
       establishmentId: targetEstablishmentId,
       ...(isCurrentUserPagana && { pagana: form.isPagana }),
+      phone: form.phone.trim() || null,
+      appAccessEnabled: form.appAccessEnabled,
     })
   }
 
@@ -353,6 +363,26 @@ export default function UserCreatePage() {
                 className={inputClassName('email')}
                 placeholder="Digite o e-mail"
               />
+            </div>
+
+            <div>
+              <label className="mb-2 block text-sm font-bold text-text-base">Telefone</label>
+              <input
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                className={inputClassName('name')}
+                placeholder="+55 11 99999-9999"
+              />
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-border bg-input/40 p-4">
+              <div>
+                <p className="text-sm font-bold text-text-base">Acesso ao aplicativo</p>
+                <p className="text-xs text-text-muted">Permite que o usuário parceiro entre no app.</p>
+              </div>
+              <button type="button" onClick={() => setForm((prev) => ({ ...prev, appAccessEnabled: !prev.appAccessEnabled }))} className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full ${form.appAccessEnabled ? 'bg-primary' : 'bg-border'}`}>
+                <span className={`h-5 w-5 rounded-full bg-white transition-transform ${form.appAccessEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
+              </button>
             </div>
 
             {!isEditing && (

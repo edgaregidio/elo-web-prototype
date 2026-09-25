@@ -5,6 +5,8 @@ export interface User {
   login: string
   name: string | null
   email: string | null
+  phone?: string | null
+  appAccessEnabled?: boolean
   roleId: string
   role: string | Role
   permissions: string[]
@@ -26,6 +28,8 @@ export interface CreateUserInput {
   roleId: string
   name?: string | null
   email?: string | null
+  phone?: string | null
+  appAccessEnabled?: boolean
   establishmentId?: string | null
   pagana?: boolean
 }
@@ -36,6 +40,8 @@ export interface UpdateUserInput {
   roleId?: string
   name?: string | null
   email?: string | null
+  phone?: string | null
+  appAccessEnabled?: boolean
   establishmentId?: string | null
   pagana?: boolean
   active?: boolean

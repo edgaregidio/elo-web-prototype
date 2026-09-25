@@ -48,9 +48,32 @@ export interface ListVouchersParams {
   sort?: string
   limit?: number
   offset?: number
+  /**
+   * Pede o bloco `totals` — contagem e soma do recorte FILTRADO INTEIRO, não
+   * da página (PP-58). Omitido, a resposta é idêntica à de sempre e nenhuma
+   * agregação roda no servidor; ver `VoucherTotals`.
+   */
+  withTotals?: boolean
 }
 
-export async function listVouchers(params: ListVouchersParams = {}): Promise<PageResult<Voucher>> {
+/**
+ * O bloco `totals` de `GET /vouchers?withTotals=true` (PP-58). `sumCents`
+ * ausente — nunca zero — para quem não detém permissão de agregado
+ * monetário; a tela do extrato detalhado só é alcançável por quem detém
+ * `canViewDetailedStatement` (que expõe agregado), então na prática o campo
+ * sempre chega lá, mas o tipo continua honesto sobre o contrato da API.
+ */
+export interface VoucherTotals {
+  count: number
+  sumCents?: number
+  quantitativeCount: number
+}
+
+export type ListVouchersResult = PageResult<Voucher> & { totals?: VoucherTotals }
+
+export async function listVouchers(
+  params: ListVouchersParams = {},
+): Promise<ListVouchersResult> {
   const searchParams = new URLSearchParams()
   if (params.establishment) searchParams.set('establishment', params.establishment)
   if (params.status) searchParams.set('status', params.status)
@@ -64,9 +87,10 @@ export async function listVouchers(params: ListVouchersParams = {}): Promise<Pag
   if (params.sort) searchParams.set('sort', params.sort)
   if (params.limit !== undefined) searchParams.set('limit', String(params.limit))
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
+  if (params.withTotals) searchParams.set('withTotals', 'true')
 
   const queryStr = searchParams.toString()
-  const response = await apiRequest<PageResult<Voucher> | Voucher[]>(
+  const response = await apiRequest<ListVouchersResult | Voucher[]>(
     `/vouchers${queryStr ? `?${queryStr}` : ''}`,
     { op: 'voucher.list' },
   )
@@ -94,6 +118,7 @@ export async function listVouchers(params: ListVouchersParams = {}): Promise<Pag
     total: response.total ?? 0,
     limit: response.limit ?? params.limit ?? 50,
     offset: response.offset ?? params.offset ?? 0,
+    totals: response.totals,
   }
 }
 
@@ -207,6 +232,89 @@ export async function downloadVoucherPdf(voucherId: string, filename?: string): 
   const a = document.createElement('a')
   a.href = url
   a.download = filename || `voucher-${voucherId.slice(0, 8)}.pdf`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.URL.revokeObjectURL(url)
+}
+
+export type VoucherExportFormat = 'pdf' | 'xlsx'
+
+/**
+ * `GET /vouchers/export` (PP-72, extrato detalhado): baixa o MESMO recorte
+ * filtrado que `listVouchers` leria para os mesmos parâmetros — nunca
+ * reconstrua o arquivo no cliente a partir das linhas já carregadas, porque
+ * o total do rodapé cobre o filtro inteiro e o arquivo tem que bater com ele
+ * (ver o comentário de `ExportVouchersService` no backend).
+ *
+ * `params` aceita os mesmos filtros de `ListVouchersParams`, exceto
+ * `limit`/`offset`/`withTotals` — o export não pagina e sempre inclui o
+ * total, então esses três não fazem sentido aqui.
+ */
+export type VoucherExportParams = Omit<
+  ListVouchersParams,
+  'limit' | 'offset' | 'withTotals' | 'sort'
+>
+
+const EXPORT_CONTENT_TYPE_EXTENSION: Record<VoucherExportFormat, string> = {
+  pdf: 'pdf',
+  xlsx: 'xlsx',
+}
+
+export async function downloadVoucherExport(
+  format: VoucherExportFormat,
+  params: VoucherExportParams = {},
+  filename?: string,
+): Promise<void> {
+  const { tokens } = (await import('../../auth/storage/token-store')).readSession()
+  const { createRequestUrl } = await import('../../../lib/api/api-client')
+
+  const searchParams = new URLSearchParams()
+  searchParams.set('format', format)
+  if (params.establishment) searchParams.set('establishment', params.establishment)
+  if (params.status) searchParams.set('status', params.status)
+  if (params.beneficiaryKind) searchParams.set('beneficiaryKind', params.beneficiaryKind)
+  if (params.period) searchParams.set('period', params.period)
+  if (params.issuedFrom) searchParams.set('issuedFrom', params.issuedFrom)
+  if (params.issuedTo) searchParams.set('issuedTo', params.issuedTo)
+  if (params.consumedFrom) searchParams.set('consumedFrom', params.consumedFrom)
+  if (params.consumedTo) searchParams.set('consumedTo', params.consumedTo)
+  if (params.search) searchParams.set('search', params.search)
+
+  const accept =
+    format === 'pdf'
+      ? 'application/pdf'
+      : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+  const response = await fetch(
+    createRequestUrl(`/vouchers/export?${searchParams.toString()}`),
+    {
+      headers: {
+        Accept: accept,
+        ...(tokens?.accessToken && { Authorization: `Bearer ${tokens.accessToken}` }),
+      },
+    },
+  )
+
+  if (!response.ok) {
+    let errorData: any
+    try {
+      errorData = await response.json()
+    } catch {
+      // Corpo de erro não garantido em JSON — ver downloadVoucherPdf.
+    }
+    const msg =
+      errorData?.code === 'VOUCHER_EXPORT_ROW_LIMIT_EXCEEDED'
+        ? (errorData?.message ?? 'O recorte filtrado é grande demais para exportar. Estreite o filtro.')
+        : 'Não foi possível gerar o extrato detalhado.'
+    throw new Error(msg)
+  }
+
+  const blob = await response.blob()
+  const url = window.URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename || `extrato-detalhado.${EXPORT_CONTENT_TYPE_EXTENSION[format]}`
   document.body.appendChild(a)
   a.click()
   a.remove()

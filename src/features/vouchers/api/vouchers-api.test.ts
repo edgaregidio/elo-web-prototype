@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../../../lib/api/api-client'
 import {
+  downloadVoucherExport,
   downloadVoucherPdf,
   getVoucher,
   getVoucherNotifications,
@@ -142,5 +143,58 @@ describe('vouchersApi', () => {
       'Não foi possível baixar o PDF do voucher.',
     )
     expect(URL.createObjectURL).not.toHaveBeenCalled()
+  })
+
+  it('pede withTotals=true quando solicitado, e nada quando não', () => {
+    void listVouchers({ status: 'CONSUMED', withTotals: true })
+    void listVouchers({ status: 'CONSUMED' })
+
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/vouchers?status=CONSUMED&withTotals=true', {
+      op: 'voucher.list',
+    })
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/vouchers?status=CONSUMED', {
+      op: 'voucher.list',
+    })
+  })
+
+  it('leva os filtros e o format para o export, nunca limit/offset/sort', async () => {
+    const mockBlob = new Blob(['xlsx-content'])
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      blob: () => Promise.resolve(mockBlob),
+    } as Response)
+    URL.createObjectURL = vi.fn().mockReturnValue('blob:http://localhost/xlsx')
+    URL.revokeObjectURL = vi.fn()
+
+    await downloadVoucherExport('xlsx', {
+      establishment: 'est-1',
+      status: 'CONSUMED',
+    })
+
+    const [url, options] = fetchSpy.mock.calls[0]
+    expect(url).toContain('/vouchers/export?')
+    expect(url).toContain('format=xlsx')
+    expect(url).toContain('establishment=est-1')
+    expect(url).toContain('status=CONSUMED')
+    expect(url).not.toContain('limit=')
+    expect(url).not.toContain('offset=')
+    expect((options as RequestInit).headers).toMatchObject({
+      Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    })
+    fetchSpy.mockRestore()
+  })
+
+  it('lê o code do corpo de erro do export e devolve a orientação de estreitar o filtro', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: false,
+      json: () =>
+        Promise.resolve({
+          code: 'VOUCHER_EXPORT_ROW_LIMIT_EXCEEDED',
+          message: 'O recorte tem 20001 linhas, acima do limite de 20000. Estreite o filtro.',
+        }),
+    } as Response)
+
+    await expect(downloadVoucherExport('pdf')).rejects.toThrow(/estreite o filtro/i)
+    fetchSpy.mockRestore()
   })
 })

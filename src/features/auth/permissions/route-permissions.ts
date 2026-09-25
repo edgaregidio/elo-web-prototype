@@ -70,6 +70,12 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
     menu: { label: 'Verificação' },
     landingPriority: 1,
   },
+  {
+    path: '/financeiro/detalhado',
+    requirement: 'canViewDetailedStatement',
+    menu: { label: 'Extrato Detalhado' },
+    landingPriority: 8,
+  },
 ]
 
 export function requirementForPath(path: string): PermissionRequirement | undefined {

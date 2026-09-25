@@ -10,6 +10,7 @@ import {
   Gift,
   ShieldCheck,
   Settings,
+  ScrollText,
   LogOut,
   ChevronLeft,
   ChevronRight,
@@ -85,6 +86,11 @@ export function SidebarLeft({
       path: '/verification',
     },
     { icon: <UserCog size={20} />, label: 'Minha conta', path: '/conta' },
+    {
+      icon: <ScrollText size={20} />,
+      label: 'Extrato Detalhado',
+      path: '/financeiro/detalhado',
+    },
   ]
 
   const menuItems = allMenuItems.filter((item) => {

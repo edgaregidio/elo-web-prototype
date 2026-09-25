@@ -9,6 +9,9 @@ import { createUser, getUser, updateUser } from '../features/users/api/users-api
 import {
   listBusinessUnits,
   listCompanies,
+  listUserCities,
+  listUserGrants,
+  listUserMemberships,
   setUserCities,
   setUserMembership,
   type Company,
@@ -41,6 +44,7 @@ export default function GavUserPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { hasPermission } = usePermission()
+  const canManageStructure = hasPermission('canManageCompanyMembers')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
@@ -76,6 +80,21 @@ export default function GavUserPage() {
     queryFn: () => getUser(userId!),
     enabled: editing,
   })
+  const membershipsQuery = useQuery({
+    queryKey: ['users', userId, 'memberships'],
+    queryFn: () => listUserMemberships(userId!),
+    enabled: editing && canManageStructure,
+  })
+  const citiesQuery = useQuery({
+    queryKey: ['users', userId, 'cities'],
+    queryFn: () => listUserCities(userId!),
+    enabled: editing && canManageStructure,
+  })
+  const grantsQuery = useQuery({
+    queryKey: ['users', userId, 'grants'],
+    queryFn: () => listUserGrants(userId!),
+    enabled: editing,
+  })
 
   useEffect(() => {
     if (!editing && roles.length && !roleId) setRoleId(roles[0].id)
@@ -90,6 +109,20 @@ export default function GavUserPage() {
     setRoleId(user.roleId)
     setActive(user.active)
   }, [userQuery.data])
+
+  useEffect(() => {
+    if (!membershipsQuery.data) return
+    setMemberships(
+      membershipsQuery.data.map((membership) => ({
+        company: { id: membership.companyId, name: membership.companyName, acronym: null },
+        unitIds: membership.unitIds,
+      })),
+    )
+  }, [membershipsQuery.data])
+
+  useEffect(() => {
+    if (citiesQuery.data) setCityIds(citiesQuery.data.map((city) => city.id))
+  }, [citiesQuery.data])
 
   const saveStructure = async (id: string) => {
     await Promise.all(
@@ -110,6 +143,7 @@ export default function GavUserPage() {
           roleId,
           active,
         })
+        if (canManageStructure) await saveStructure(userId!)
         return updated
       }
       const created = await createUser({
@@ -176,7 +210,6 @@ export default function GavUserPage() {
   }
 
   const invalid = !name.trim() || !isEmail(email) || !roleId || (!editing && password.length < 8)
-  const canManageStructure = hasPermission('canManageCompanyMembers')
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-10">
@@ -255,6 +288,38 @@ export default function GavUserPage() {
             </p>
           )}
         </section>
+        {editing && (
+          <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
+            <h2 className="text-lg font-black uppercase tracking-tighter">Permissões</h2>
+            <p className="mt-1 text-sm text-text-muted">
+              Concessões efetivas, inclusive as expiradas.
+            </p>
+            <div className="mt-4 space-y-2">
+              {grantsQuery.data?.map((grant) => {
+                const expired = grant.expiresAt && new Date(grant.expiresAt) <= new Date()
+                return (
+                  <div
+                    key={grant.permission}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-4 py-3 text-sm"
+                  >
+                    <strong>{grant.permission}</strong>
+                    <span>{grant.grantedVia ?? 'individual'}</span>
+                    <span className={expired ? 'text-text-muted' : ''}>
+                      {expired
+                        ? 'Expirada'
+                        : grant.expiresAt
+                          ? new Date(grant.expiresAt).toLocaleDateString('pt-BR')
+                          : 'Sem prazo'}
+                    </span>
+                  </div>
+                )
+              })}
+              {grantsQuery.isSuccess && grantsQuery.data.length === 0 && (
+                <p className="text-sm text-text-muted">Nenhuma concessão registrada.</p>
+              )}
+            </div>
+          </section>
+        )}
         <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
           <h2 className="mb-5 text-lg font-black uppercase tracking-tighter">Perfil de origem</h2>
           <div className="grid gap-4 md:grid-cols-3">

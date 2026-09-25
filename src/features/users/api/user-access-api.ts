@@ -24,6 +24,20 @@ export interface PermissionGrant {
   grantedBy: string
 }
 
+export interface UserMembership {
+  companyId: string
+  companyName: string
+  allUnits: boolean
+  unitIds: string[]
+  active: boolean
+}
+
+export interface UserCity {
+  id: string
+  name: string
+  uf: string
+}
+
 function page<T>(path: string): Promise<PageResult<T>> {
   return apiRequest<PageResult<T>>(path)
 }
@@ -51,6 +65,21 @@ export function setUserCities(userId: string, cityIds: string[]) {
 
 export function listUserGrants(userId: string): Promise<PermissionGrant[]> {
   return apiRequest<PermissionGrant[]>(`/users/${userId}/grants`)
+}
+
+export function listUserMemberships(userId: string): Promise<UserMembership[]> {
+  return apiRequest<UserMembership[]>(`/users/${userId}/memberships`)
+}
+
+export function listUserCities(userId: string): Promise<UserCity[]> {
+  return apiRequest<UserCity[]>(`/users/${userId}/cities`)
+}
+
+export function grantUserProfile(userId: string, profileId: string, expiresAt?: string) {
+  return apiRequest<PermissionGrant[]>(`/users/${userId}/grants/from-profile`, {
+    method: 'POST',
+    body: { profileId, ...(expiresAt ? { expiresAt } : {}) },
+  })
 }
 
 export function grantUserPermissions(

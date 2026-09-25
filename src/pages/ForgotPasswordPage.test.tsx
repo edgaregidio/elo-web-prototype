@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
@@ -85,7 +85,7 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     expect(screen.getByLabelText('E-mail')).toHaveValue('a@b.com')
   })
 
-  it('dois cliques rápidos geram um pedido só', async () => {
+  it('dois envios no mesmo tick geram um pedido só', async () => {
     let release!: () => void
     server.use(
       http.post('*/auth/password-reset/request', async ({ request }) => {
@@ -97,9 +97,10 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     const user = userEvent.setup()
     renderAt('/esqueci-senha')
     await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
-    const button = screen.getByRole('button', { name: 'Enviar link' })
-    await user.click(button)
-    await user.click(button)
+    // Dois submits síncronos, antes de o React aplicar `disabled` — só o guard por ref segura.
+    const form = screen.getByRole('button', { name: 'Enviar link' }).closest('form')!
+    fireEvent.submit(form)
+    fireEvent.submit(form)
     await waitFor(() => expect(requests).toHaveLength(1))
     release()
     expect(await screen.findByText(NEUTRAL)).toBeInTheDocument()

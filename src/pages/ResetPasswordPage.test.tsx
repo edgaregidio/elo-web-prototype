@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
@@ -122,11 +122,12 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
     expect(getTokens()).toBeNull()
   })
 
-  it('dois cliques rápidos geram uma confirmação só', async () => {
+  it('dois envios no mesmo tick geram uma confirmação só', async () => {
     let release!: () => void
+    let calls = 0
     server.use(
-      http.post('*/auth/password-reset/confirm', async ({ request }) => {
-        confirmBody = await request.json()
+      http.post('*/auth/password-reset/confirm', async () => {
+        calls += 1
         await new Promise<void>((r) => (release = r))
         return new HttpResponse(null, { status: 204 })
       }),
@@ -135,14 +136,14 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
     const user = userEvent.setup()
     await user.type(await screen.findByLabelText('Nova senha'), 'nova-senha-1')
     await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
-    const button = screen.getByRole('button', { name: 'Salvar nova senha' })
-    await user.click(button)
-    await user.click(button)
-    await waitFor(() => expect(confirmBody).not.toBeNull())
-    const firstBody = confirmBody
+    // Dois submits síncronos, antes de o React aplicar `disabled` — só o guard por ref segura.
+    const form = screen.getByRole('button', { name: 'Salvar nova senha' }).closest('form')!
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    await waitFor(() => expect(calls).toBe(1))
     release()
     await screen.findByRole('button', { name: /entrar no sistema/i })
-    expect(confirmBody).toEqual(firstBody)
+    expect(calls).toBe(1)
   })
 
   it('400 sem código mapeia para senha curta', async () => {

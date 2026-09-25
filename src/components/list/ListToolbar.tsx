@@ -4,6 +4,8 @@ import { Search, SlidersHorizontal, X } from 'lucide-react'
 import type { ListState } from '../../hooks/use-list-state'
 import type { PageResult } from '../../types/pagination.types'
 import { Combobox, type ComboboxOption } from '../common/Combobox'
+import { usePermission } from '../../features/auth/hooks/use-permission'
+import type { PermissionRequirement } from '../../features/auth/permissions/permission-requirement'
 
 /**
  * Um `select` só, com `options` OU o par `fetchOptions`/`fetchById` — nunca os
@@ -20,10 +22,11 @@ export type AdvancedField =
       searchPlaceholder?: string
       fetchOptions?: (search: string) => Promise<PageResult<ComboboxOption>>
       fetchById?: (value: string) => Promise<ComboboxOption>
+      requires?: PermissionRequirement
     }
-  | { type: 'month'; name: string; label: string }
-  | { type: 'date'; name: string; label: string }
-  | { type: 'text'; name: string; label: string }
+  | { type: 'month'; name: string; label: string; requires?: PermissionRequirement }
+  | { type: 'date'; name: string; label: string; requires?: PermissionRequirement }
+  | { type: 'text'; name: string; label: string; requires?: PermissionRequirement }
 
 export interface ListToolbarProps {
   list: ListState
@@ -43,16 +46,22 @@ export function ListToolbar({
   quickFilters,
   advancedFields = [],
 }: ListToolbarProps) {
+  const { can } = usePermission()
+  const visibleAdvancedFields = advancedFields.filter(
+    (field) => !field.requires || can(field.requires),
+  )
   const [panelOpen, setPanelOpen] = useState(false)
   const [draft, setDraft] = useState<Record<string, string>>({})
 
   const openPanel = () => {
-    setDraft(Object.fromEntries(advancedFields.map((f) => [f.name, list.filters[f.name] ?? ''])))
+    setDraft(
+      Object.fromEntries(visibleAdvancedFields.map((f) => [f.name, list.filters[f.name] ?? ''])),
+    )
     setPanelOpen(true)
   }
 
   const apply = () => {
-    for (const field of advancedFields) list.setFilter(field.name, draft[field.name] || null)
+    for (const field of visibleAdvancedFields) list.setFilter(field.name, draft[field.name] || null)
     setPanelOpen(false)
   }
 
@@ -62,7 +71,7 @@ export function ListToolbar({
     return <AsyncChipValue field={field} value={value} />
   }
 
-  const activeChips = advancedFields.filter((f) => list.filters[f.name])
+  const activeChips = visibleAdvancedFields.filter((f) => list.filters[f.name])
 
   return (
     <div className="flex flex-col gap-3">
@@ -90,7 +99,7 @@ export function ListToolbar({
 
         {quickFilters}
 
-        {advancedFields.length > 0 && (
+        {visibleAdvancedFields.length > 0 && (
           <button
             type="button"
             aria-expanded={panelOpen}
@@ -113,7 +122,7 @@ export function ListToolbar({
           id="list-toolbar-advanced-panel"
           className="rounded-2xl border border-border bg-card/50 p-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 animate-in fade-in slide-in-from-top-2 duration-200"
         >
-          {advancedFields.map((field) => (
+          {visibleAdvancedFields.map((field) => (
             <div key={field.name}>
               <label
                 htmlFor={`filter-${field.name}`}

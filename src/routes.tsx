@@ -14,7 +14,8 @@ import { useAuth } from './features/auth/context/use-auth'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
 
 import { usePermission } from './features/auth/hooks/use-permission'
-import type { PermissionFlag } from './features/auth/permissions/permissions.catalog'
+import type { PermissionRequirement } from './features/auth/permissions/permission-requirement'
+import { ROUTE_PERMISSIONS } from './features/auth/permissions/route-permissions'
 
 function ProtectedRoute() {
   const { isAuthenticated, isInitializing, noActiveMembership } = useAuth()
@@ -34,31 +35,27 @@ function ProtectedRoute() {
   return <Outlet />
 }
 
-function getFirstAllowedRoute(hasPermission: (p: PermissionFlag) => boolean): string {
-  if (hasPermission('canViewMonthlyHistory')) return '/dashboard'
-  if (hasPermission('canValidateVouchers')) return '/verification'
-  if (hasPermission('canManageMasterData')) return '/partners'
-  if (hasPermission('canManageUsers')) return '/users'
-  return '/vouchers'
+function getFirstAllowedRoute(can: (requirement: PermissionRequirement) => boolean): string {
+  return ROUTE_PERMISSIONS.find((entry) => can(entry.requirement))?.path ?? '/login'
 }
 
 function SmartHomeRedirect() {
-  const { hasPermission } = usePermission()
-  const target = getFirstAllowedRoute(hasPermission)
+  const { can } = usePermission()
+  const target = getFirstAllowedRoute(can)
   return <Navigate to={target} replace />
 }
 
 function RequirePermission({
-  permission,
+  requirement,
   redirectTo,
 }: {
-  permission: PermissionFlag
+  requirement: PermissionRequirement
   redirectTo?: string
 }) {
-  const { hasPermission } = usePermission()
+  const { can } = usePermission()
 
-  if (!hasPermission(permission)) {
-    const fallback = redirectTo ?? getFirstAllowedRoute(hasPermission)
+  if (!can(requirement)) {
+    const fallback = redirectTo ?? getFirstAllowedRoute(can)
     return <Navigate to={fallback} replace />
   }
 
@@ -67,11 +64,11 @@ function RequirePermission({
 
 function LoginRoute() {
   const { isAuthenticated, isInitializing } = useAuth()
-  const { hasPermission } = usePermission()
+  const { can } = usePermission()
 
   if (isInitializing) return null
   if (isAuthenticated) {
-    return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
+    return <Navigate to={getFirstAllowedRoute(can)} replace />
   }
 
   return <LoginVoucher />
@@ -87,23 +84,39 @@ export function MainRoutes() {
       <Route element={<ProtectedRoute />}>
         <Route path="/" element={<DefaultLayout />}>
           <Route index element={<SmartHomeRedirect />} />
-          <Route path="vouchers" element={<Vouchers />} />
+          <Route element={<RequirePermission requirement="canReadQrCodeAndCode" />}>
+            <Route path="vouchers" element={<Vouchers />} />
+          </Route>
 
           {/* Dashboard */}
-          <Route element={<RequirePermission permission="canViewMonthlyHistory" />}>
+          <Route element={<RequirePermission requirement="canViewMonthlyHistory" />}>
             <Route path="dashboard" element={<Dashboard />} />
           </Route>
 
           {/* Master Data */}
-          <Route element={<RequirePermission permission="canManageMasterData" />}>
+          <Route
+            element={
+              <RequirePermission
+                requirement={{
+                  any: [
+                    'canManageMasterData',
+                    'canReviewStatements',
+                    'canViewPartnerStatementPage',
+                  ],
+                }}
+              />
+            }
+          >
             <Route path="partners" element={<Partners />} />
             <Route path="partners/:partnerId" element={<PartnerDetails />} />
+          </Route>
+          <Route element={<RequirePermission requirement="canManageMasterData" />}>
             <Route path="beneficiaries" element={<Beneficiaries />} />
             <Route path="benefits" element={<Benefits />} />
           </Route>
 
           {/* Users */}
-          <Route element={<RequirePermission permission="canManageUsers" />}>
+          <Route element={<RequirePermission requirement="canManageUsers" />}>
             <Route path="users" element={<Users />} />
             <Route path="users/:userId/edit" element={<UserCreatePage />} />
             <Route path="create" element={<UserCreatePage />} />
@@ -111,7 +124,7 @@ export function MainRoutes() {
           </Route>
 
           {/* Verification */}
-          <Route element={<RequirePermission permission="canValidateVouchers" />}>
+          <Route element={<RequirePermission requirement="canValidateVouchers" />}>
             <Route path="verification" element={<Verification />} />
           </Route>
         </Route>

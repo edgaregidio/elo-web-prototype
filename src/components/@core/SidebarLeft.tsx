@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { usePermission } from '../../features/auth/hooks/use-permission'
-import type { PermissionFlag } from '../../features/auth/permissions/permissions.catalog'
+import { ROUTE_PERMISSIONS } from '../../features/auth/permissions/route-permissions'
 import { useEscapeKey } from '../../hooks/use-escape-key'
 
 interface SidebarLeftProps {
@@ -30,7 +30,6 @@ interface MenuItem {
   icon: React.ReactNode
   label: string
   path: string
-  permission?: PermissionFlag
 }
 
 export function SidebarLeft({
@@ -42,48 +41,29 @@ export function SidebarLeft({
   const navigate = useNavigate()
   const location = useLocation()
   const { logout } = useAuth()
-  const { hasPermission } = usePermission()
+  const { can } = usePermission()
   const [showLogoutModal, setShowLogoutModal] = useState(false)
 
   useEscapeKey(() => setShowLogoutModal(false), showLogoutModal)
 
-  const allMenuItems: MenuItem[] = [
-    {
-      icon: <LayoutDashboard size={20} />,
-      label: 'Dashboard',
-      path: '/dashboard',
-      permission: 'canViewMonthlyHistory',
-    },
-    { icon: <Users size={20} />, label: 'Usuários', path: '/users', permission: 'canManageUsers' },
-    {
-      icon: <Store size={20} />,
-      label: 'Parceiros',
-      path: '/partners',
-      permission: 'canManageMasterData',
-    },
-    {
-      icon: <Gift size={20} />,
-      label: 'Benefícios',
-      path: '/benefits',
-      permission: 'canManageMasterData',
-    },
-    {
-      icon: <UserCheck size={20} />,
-      label: 'Beneficiários',
-      path: '/beneficiaries',
-      permission: 'canManageMasterData',
-    },
-    { icon: <Ticket size={20} />, label: 'Vouchers', path: '/vouchers' },
-    {
-      icon: <ShieldCheck size={20} />,
-      label: 'Verificação',
-      path: '/verification',
-      permission: 'canValidateVouchers',
-    },
-  ]
+  const icons: Record<string, React.ReactNode> = {
+    '/dashboard': <LayoutDashboard size={20} />,
+    '/users': <Users size={20} />,
+    '/partners': <Store size={20} />,
+    '/benefits': <Gift size={20} />,
+    '/beneficiaries': <UserCheck size={20} />,
+    '/vouchers': <Ticket size={20} />,
+    '/verification': <ShieldCheck size={20} />,
+  }
 
-  const menuItems = allMenuItems.filter(
-    (item) => !item.permission || hasPermission(item.permission),
+  const allMenuItems: MenuItem[] = ROUTE_PERMISSIONS.filter((entry) => entry.menu).map((entry) => ({
+    icon: icons[entry.path],
+    label: entry.menu!.label,
+    path: entry.path,
+  }))
+
+  const menuItems = allMenuItems.filter((item) =>
+    can(ROUTE_PERMISSIONS.find((entry) => entry.path === item.path)!.requirement),
   )
 
   const handleConfirmLogout = () => {

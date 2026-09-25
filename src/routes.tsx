@@ -17,8 +17,26 @@ import { usePermission } from './features/auth/hooks/use-permission'
 import type { PermissionRequirement } from './features/auth/permissions/permission-requirement'
 import { ROUTE_PERMISSIONS } from './features/auth/permissions/route-permissions'
 
+function PermissionsCatalogStatus({ error = false }: { error?: boolean }) {
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-page p-6">
+      <div className="max-w-md rounded-3xl border border-border bg-card p-8 text-center shadow-sm">
+        <h1 className="text-lg font-black text-text-base">
+          {error ? 'Não foi possível carregar suas permissões' : 'Carregando permissões'}
+        </h1>
+        <p className="mt-2 text-sm text-text-muted">
+          {error
+            ? 'Atualize a página ou tente novamente em instantes.'
+            : 'Estamos preparando o acesso seguro à plataforma.'}
+        </p>
+      </div>
+    </main>
+  )
+}
+
 function ProtectedRoute() {
   const { isAuthenticated, isInitializing, noActiveMembership } = useAuth()
+  const { isPermissionsCatalogLoading, hasPermissionsCatalogError } = usePermission()
 
   if (isInitializing) return null
 
@@ -31,6 +49,9 @@ function ProtectedRoute() {
   if (noActiveMembership) {
     return <NoActiveMembership />
   }
+
+  if (isPermissionsCatalogLoading) return <PermissionsCatalogStatus />
+  if (hasPermissionsCatalogError) return <PermissionsCatalogStatus error />
 
   return <Outlet />
 }
@@ -64,11 +85,15 @@ function RequirePermission({
 
 function LoginRoute() {
   const { isAuthenticated, isInitializing } = useAuth()
-  const { can } = usePermission()
+  const { can, isPermissionsCatalogLoading, hasPermissionsCatalogError } = usePermission()
 
   if (isInitializing) return null
   if (isAuthenticated) {
-    return <Navigate to={getFirstAllowedRoute(can)} replace />
+    if (isPermissionsCatalogLoading) return <PermissionsCatalogStatus />
+    if (hasPermissionsCatalogError) return <PermissionsCatalogStatus error />
+    const target = getFirstAllowedRoute(can)
+    if (target === '/login') return <PermissionsCatalogStatus />
+    return <Navigate to={target} replace />
   }
 
   return <LoginVoucher />

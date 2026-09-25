@@ -102,7 +102,7 @@ function central(memberships: Membership[]): User {
     tenant: 'gav',
     establishmentId: null,
     establishment: null,
-    permissions: ['canIssueVouchers'],
+    permissions: ['canIssueVouchers', 'canGenerateCorporateGifts'],
     pagana: false,
     memberships,
     cities: [],

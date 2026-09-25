@@ -9,6 +9,8 @@ import { Users } from './pages/Users'
 import { Beneficiaries } from './pages/Beneficiaries'
 import { Benefits } from './pages/Benefits'
 import { Verification } from './pages/Verification'
+import { Profiles } from './pages/Profiles'
+import { ProfileForm } from './pages/ProfileForm'
 import UserCreatePage from './pages/UserCreatePage'
 import { useAuth } from './features/auth/context/use-auth'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
@@ -88,6 +90,9 @@ export function MainRoutes() {
         <Route path="/" element={<DefaultLayout />}>
           <Route index element={<SmartHomeRedirect />} />
           <Route path="vouchers" element={<Vouchers />} />
+          <Route path="perfis" element={<RequirePagana><Profiles /></RequirePagana>} />
+          <Route path="perfis/novo" element={<RequirePagana><ProfileForm /></RequirePagana>} />
+          <Route path="perfis/:id" element={<RequirePagana><ProfileForm /></RequirePagana>} />
 
           {/* Dashboard */}
           <Route element={<RequirePermission permission="canViewMonthlyHistory" />}>
@@ -120,4 +125,9 @@ export function MainRoutes() {
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
   )
+}
+
+function RequirePagana({ children }: { children: React.ReactNode }) {
+  const { isPagana } = usePermission()
+  return isPagana ? children : <Navigate to="/" replace />
 }

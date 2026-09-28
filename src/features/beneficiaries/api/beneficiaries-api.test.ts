@@ -28,6 +28,18 @@ describe('beneficiariesApi', () => {
     expect(apiRequest).toHaveBeenCalledWith('/beneficiaries?kind=COMPANY&classification=EMPLOYEE')
   })
 
+  it('serializa classification como parâmetro repetido', async () => {
+    await listBeneficiaries({ kind: 'COMPANY', classification: ['PARTNER', 'UNKNOWN'] })
+    expect(vi.mocked(apiRequest).mock.calls[0][0]).toBe(
+      '/beneficiaries?kind=COMPANY&classification=PARTNER&classification=UNKNOWN',
+    )
+  })
+
+  it('mantém valor único como antes', async () => {
+    await listBeneficiaries({ classification: 'EMPLOYEE' })
+    expect(vi.mocked(apiRequest).mock.calls[0][0]).toBe('/beneficiaries?classification=EMPLOYEE')
+  })
+
   it('omite os filtros quando não informados — não manda chave vazia', () => {
     void listBeneficiaries({ search: 'maria' })
 

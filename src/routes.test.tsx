@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, useLocation, type Location } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from './routes'
+import { notify } from './components/@core/CustomToast'
+import type { usePermission } from './features/auth/hooks/use-permission'
 import { AuthContext } from './features/auth/context/auth-context'
 import type { User } from './features/auth/types/auth.types'
 import {
@@ -43,7 +45,7 @@ const CATALOG = new Map<PermissionFlag, RemotePermissionDefinition>(
 )
 
 vi.mock('./features/auth/hooks/use-permission', () => ({
-  usePermission: () => {
+  usePermission: (): ReturnType<typeof usePermission> => {
     const user = { permissions: permState.flags, pagana: true }
     return {
       user: null,
@@ -310,6 +312,37 @@ describe('login volta para a página pedida (PP-98)', () => {
 
     await waitFor(() => expect(location().pathname).toBe('/'))
     expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+  })
+
+  it('from=// (caminho que não é interno) é ignorado: login vai para / sem erro', async () => {
+    const { location } = renderAt(
+      { pathname: '/login', state: { from: { pathname: '//', search: '', hash: '' } } },
+      { authenticated: false },
+    )
+
+    await entrar()
+
+    await waitFor(() => expect(location().pathname).toBe('/'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+    expect(notify.error).not.toHaveBeenCalled()
+    expect(notify.success).toHaveBeenCalled()
+  })
+
+  it('from que exige permissão que a conta não tem termina em / (sem loop)', async () => {
+    permState.flags = ALL_FLAGS.filter((flag) => flag !== 'canManageUsers')
+    const { location } = renderAt('/usuarios', { authenticated: false })
+    await waitFor(() => expect(location().pathname).toBe('/login'))
+    expect((location().state as { from?: Location } | null)?.from?.pathname).toBe('/usuarios')
+
+    await entrar()
+
+    await waitFor(() => expect(location().pathname).toBe('/'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Usuários' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('E-mail')).not.toBeInTheDocument()
+    // Estável: continua em / depois de mais um ciclo de renderização.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(location().pathname).toBe('/')
   })
 
   it('já autenticado em /login vai para o from', async () => {

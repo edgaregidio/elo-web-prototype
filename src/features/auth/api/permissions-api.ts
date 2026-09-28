@@ -10,7 +10,11 @@ export async function listPermissions(): Promise<RemotePermissionDefinition[]> {
     .map((permission) => permission.name)
     .filter((name) => !known.has(name))
   if (unknown.length > 0) {
-    throw new Error(`A API retornou flags de permissão desconhecidas: ${unknown.join(', ')}`)
+    console.warn(
+      `A API retornou flags de permissão desconhecidas: ${unknown.join(', ')}`,
+    )
   }
-  return permissions as RemotePermissionDefinition[]
+  return permissions.filter(
+    (permission) => known.has(permission.name),
+  ) as RemotePermissionDefinition[]
 }

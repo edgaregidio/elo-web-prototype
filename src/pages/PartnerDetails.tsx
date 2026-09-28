@@ -663,17 +663,19 @@ export function PartnerDetails() {
                       />
                     </div>
 
-                    <div className="rounded-2xl bg-page/50 border border-border/50 p-4 mt-3">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
-                        Valor da fatura
-                      </p>
-                      <p className="text-xl font-black text-primary mt-1">
-                        {statement.invoiceAmount.toLocaleString('pt-BR', {
-                          style: 'currency',
-                          currency: 'BRL',
-                        })}
-                      </p>
-                    </div>
+                    {canViewMonetaryTotals && (
+                      <div className="rounded-2xl bg-page/50 border border-border/50 p-4 mt-3">
+                        <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+                          Valor da fatura
+                        </p>
+                        <p className="text-xl font-black text-primary mt-1">
+                          {statement.invoiceAmount.toLocaleString('pt-BR', {
+                            style: 'currency',
+                            currency: 'BRL',
+                          })}
+                        </p>
+                      </div>
+                    )}
 
                     {statement.rejectionReason && (
                       <div className="mt-3 rounded-2xl bg-red-500/10 border border-red-500/20 p-3.5">
@@ -1590,17 +1592,19 @@ export function PartnerDetails() {
                   </p>
                 </div>
 
-                <div className="rounded-2xl bg-page/50 border border-border/50 p-3.5">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
-                    Valor a Repassar
-                  </p>
-                  <p className="text-lg font-black text-primary mt-0.5">
-                    {activeStatementDetail.invoiceAmount.toLocaleString('pt-BR', {
-                      style: 'currency',
-                      currency: 'BRL',
-                    })}
-                  </p>
-                </div>
+                {canViewMonetaryTotals && (
+                  <div className="rounded-2xl bg-page/50 border border-border/50 p-3.5">
+                    <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+                      Valor a Repassar
+                    </p>
+                    <p className="text-lg font-black text-primary mt-0.5">
+                      {activeStatementDetail.invoiceAmount.toLocaleString('pt-BR', {
+                        style: 'currency',
+                        currency: 'BRL',
+                      })}
+                    </p>
+                  </div>
+                )}
               </div>
 
               {/* Alerta de Rejeição */}

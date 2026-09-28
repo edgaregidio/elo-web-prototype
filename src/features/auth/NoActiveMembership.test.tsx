@@ -38,7 +38,13 @@ vi.mock('./hooks/use-permission', () => ({
     hasAllPermissions: () => false,
     hasCapability: () => false,
     canViewMonetaryTotals: false,
-    can: (requirement: unknown) => requirement === 'canReadQrCodeAndCode',
+    can: (requirement: unknown) =>
+      requirement === 'canReadQrCodeAndCode' ||
+      (typeof requirement === 'object' &&
+        requirement !== null &&
+        'any' in requirement &&
+        Array.isArray(requirement.any) &&
+        requirement.any.includes('canIssueVouchers')),
     isPermissionsCatalogLoading: false,
     hasPermissionsCatalogError: false,
   }),

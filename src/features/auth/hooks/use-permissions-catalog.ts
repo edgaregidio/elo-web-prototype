@@ -8,5 +8,11 @@ export function usePermissionsCatalog(enabled: boolean) {
     queryKey: queryKeys.permissions.list(),
     queryFn: listPermissions,
     enabled,
+    // This is deployment vocabulary, not live operational data. Keeping it
+    // fresh for a session avoids unmounting a screen after a transient focus
+    // or reconnect failure while cached definitions remain usable.
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   })
 }

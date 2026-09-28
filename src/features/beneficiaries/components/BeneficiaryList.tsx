@@ -143,8 +143,30 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
   }, showCreateModal || !!editingBeneficiary)
 
   const closeRowMenu = useCallback(() => setRowMenu(null), [])
-  useEscapeKey(closeRowMenu, !!rowMenu)
   const rowMenuRef = useRef<HTMLDivElement>(null)
+  const rowMenuItemRef = useRef<HTMLButtonElement>(null)
+  // Id da linha cujo gatilho recebe o foco de volta quando o menu fecha pelo
+  // teclado. Guardado por id (e não pelo elemento) porque a célula é recriada
+  // quando `rowMenu` muda.
+  const returnFocusToRef = useRef<string | null>(null)
+  const closeRowMenuToTrigger = useCallback(() => {
+    returnFocusToRef.current = rowMenu?.beneficiary.id ?? null
+    setRowMenu(null)
+  }, [rowMenu])
+  useEscapeKey(closeRowMenuToTrigger, !!rowMenu)
+  // O menu flutua fora da linha no DOM, então o Tab não chegaria nele a
+  // partir do gatilho: ao abrir, o foco vai para o item; ao fechar pelo
+  // teclado, volta para o gatilho.
+  useEffect(() => {
+    if (rowMenu) {
+      rowMenuItemRef.current?.focus()
+      return
+    }
+    const id = returnFocusToRef.current
+    if (!id) return
+    returnFocusToRef.current = null
+    document.querySelector<HTMLElement>(`[data-row-menu-trigger="${CSS.escape(id)}"]`)?.focus()
+  }, [rowMenu])
   // Clique fora fecha; rolar ou redimensionar tiraria o menu fixo de cima do
   // gatilho, então também fecha. O próprio gatilho fica de fora do "clique
   // fora" porque ele já alterna o menu no seu onClick.
@@ -609,7 +631,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                     }}
                     title="Mais ações"
                     aria-label="Mais ações"
-                    data-row-menu-trigger
+                    data-row-menu-trigger={beneficiary.id}
                     aria-haspopup="menu"
                     aria-expanded={rowMenu?.beneficiary.id === beneficiary.id}
                     className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
@@ -704,6 +726,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         >
           <button
             type="button"
+            ref={rowMenuItemRef}
             role="menuitem"
             onClick={() => {
               setReclassifying(rowMenu.beneficiary)

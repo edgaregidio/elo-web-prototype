@@ -1308,6 +1308,61 @@ describe('BeneficiaryList', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
 
+    it('teclado: Enter no gatilho foca o item; Enter no item abre a confirmação', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+      const linha = (await screen.findByText('Mercearia do Zé')).closest('tr')
+      if (!linha) throw new Error('linha da tabela não encontrada')
+      within(linha).getByRole('button', { name: 'Mais ações' }).focus()
+
+      await user.keyboard('{Enter}')
+      const item = screen.getByRole('menuitem', { name: 'Classificar como funcionário' })
+      expect(document.activeElement).toBe(item)
+
+      await user.keyboard('{Enter}')
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+      expect(screen.getByRole('dialog')).toHaveTextContent('Mercearia do Zé')
+    })
+
+    it('teclado: Espaço no item também abre a confirmação', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+      const linha = (await screen.findByText('Mercearia do Zé')).closest('tr')
+      if (!linha) throw new Error('linha da tabela não encontrada')
+      within(linha).getByRole('button', { name: 'Mais ações' }).focus()
+
+      await user.keyboard('{Enter}')
+      expect(document.activeElement).toHaveAttribute('role', 'menuitem')
+      await user.keyboard(' ')
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+    })
+
+    it('teclado: Escape fecha o menu e devolve o foco ao gatilho', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+      const gatilho = () => {
+        const linha = screen.getByText('Mercearia do Zé').closest('tr')
+        if (!linha) throw new Error('linha da tabela não encontrada')
+        return within(linha).getByRole('button', { name: 'Mais ações' })
+      }
+      await screen.findByText('Mercearia do Zé')
+      gatilho().focus()
+
+      await user.keyboard('{Enter}')
+      expect(document.activeElement).toHaveAttribute('role', 'menuitem')
+
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+      await waitFor(() => expect(document.activeElement).toBe(gatilho()))
+      expect(gatilho()).toHaveAttribute('aria-expanded', 'false')
+    })
+
     it('erro da API mostra toast e mantém a linha', async () => {
       const user = userEvent.setup()
       vi.mocked(updateBeneficiary).mockRejectedValueOnce(

@@ -6,7 +6,9 @@ import { Partners } from './pages/Partners'
 import { PartnerDetails } from './pages/PartnerDetails'
 import { Vouchers } from './pages/Vouchers'
 import { Users } from './pages/Users'
-import { Beneficiaries } from './pages/Beneficiaries'
+import { BrindesPj } from './pages/brindes/BrindesPj'
+import { BrindesCasais } from './pages/brindes/BrindesCasais'
+import { BrindesFuncionarios } from './pages/brindes/BrindesFuncionarios'
 import { Benefits } from './pages/Benefits'
 import { Verification } from './pages/Verification'
 import UserCreatePage from './pages/UserCreatePage'
@@ -98,7 +100,15 @@ export function MainRoutes() {
           <Route element={<RequirePermission permission="canManageMasterData" />}>
             <Route path="partners" element={<Partners />} />
             <Route path="partners/:partnerId" element={<PartnerDetails />} />
-            <Route path="beneficiaries" element={<Beneficiaries />} />
+            {/* Brindes (PP-100): uma página por preset. O `key` por rota
+                faz a troca entre elas remontar a lista com estado novo. */}
+            <Route path="brindes/pj" element={<BrindesPj key="pj" />} />
+            <Route path="brindes/casais" element={<BrindesCasais key="casais" />} />
+            <Route
+              path="brindes/funcionarios"
+              element={<BrindesFuncionarios key="funcionarios" />}
+            />
+            <Route path="beneficiaries" element={<Navigate to="/brindes/casais" replace />} />
             <Route path="benefits" element={<Benefits />} />
           </Route>
 

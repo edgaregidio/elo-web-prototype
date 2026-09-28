@@ -454,30 +454,18 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       return
     }
 
-    // O perfil do tipo ERRADO é 400 no backend, nunca campo ignorado — então
-    // a UI monta só o do `kind` corrente, e nunca os dois.
-    const perfil =
-      form.kind === 'COMPANY'
-        ? {
-            companyProfile: {
-              document: form.companyProfile?.document?.trim() || null,
-              legalName: form.companyProfile?.legalName?.trim() || null,
-              classification: form.companyProfile?.classification ?? 'UNKNOWN',
-            },
-          }
-        : {
-            coupleProfile: {
-              partnerOneName: form.coupleProfile?.partnerOneName?.trim() || null,
-              partnerTwoName: form.coupleProfile?.partnerTwoName?.trim() || null,
-            },
-          }
-
+    // Pela web só se cria PJ (casal vem do TSE — PP-100). Só o perfil PJ vai
+    // no corpo: o perfil do outro tipo é 400 no backend, nunca ignorado.
     createMutation.mutate({
-      kind: form.kind,
+      kind: 'COMPANY',
       name: form.name.trim(),
       email: form.email?.trim() || undefined,
       phone: form.phone?.trim() || undefined,
-      ...perfil,
+      companyProfile: {
+        document: form.companyProfile?.document?.trim() || null,
+        legalName: form.companyProfile?.legalName?.trim() || null,
+        classification: form.companyProfile?.classification ?? 'UNKNOWN',
+      },
     })
   }
 

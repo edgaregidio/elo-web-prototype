@@ -245,7 +245,15 @@ async function escolherOpcao(
   campo: string,
   opcao: RegExp,
 ) {
-  await user.click(screen.getByLabelText(campo))
+  const input = screen.getByLabelText(campo)
+  // Reclica até ESTE combobox abrir: logo depois de escolher o benefício, o
+  // combobox dele (`immediate`) pode reabrir ao receber o foco de volta, e o
+  // clique seguinte no próximo campo só fecha aquela lista em vez de abrir
+  // esta — era a origem da intermitência dos testes de emissão.
+  await waitFor(async () => {
+    if (input.getAttribute('aria-expanded') !== 'true') await user.click(input)
+    expect(input).toHaveAttribute('aria-expanded', 'true')
+  })
   await user.click(await screen.findByRole('option', { name: opcao }))
 }
 

@@ -15,30 +15,52 @@ function isActivePath(to: string, pathname: string): boolean {
   return matchPath({ path: to, end: to === '/' }, pathname) !== null
 }
 
-function groupIsActive(group: NavGroup, pathname: string): boolean {
-  return group.children.some((child) => isActivePath(child.to, pathname))
+/**
+ * The single, most specific active leaf for the current path. Several leaves
+ * can prefix-match the same pathname (e.g. "Parceiros" `/parceiros` and
+ * "Benefícios" `/parceiros/beneficios` both match `/parceiros/beneficios`);
+ * only the longest `to` wins, so exactly one leaf (if any) is ever active.
+ */
+function mostSpecificActiveTo(items: readonly NavEntry[], pathname: string): string | undefined {
+  let best: string | undefined
+  for (const entry of items) {
+    const leaves = entry.kind === 'leaf' ? [entry] : entry.children
+    for (const leaf of leaves) {
+      if (isActivePath(leaf.to, pathname) && (!best || leaf.to.length > best.length)) {
+        best = leaf.to
+      }
+    }
+  }
+  return best
 }
 
-function activeGroupLabel(items: readonly NavEntry[], pathname: string): string | undefined {
+function groupContainsLeaf(group: NavGroup, activeTo: string | undefined): boolean {
+  return activeTo !== undefined && group.children.some((child) => child.to === activeTo)
+}
+
+function activeGroupLabel(
+  items: readonly NavEntry[],
+  activeTo: string | undefined,
+): string | undefined {
   return items.find(
-    (entry): entry is NavGroup => entry.kind === 'group' && groupIsActive(entry, pathname),
+    (entry): entry is NavGroup => entry.kind === 'group' && groupContainsLeaf(entry, activeTo),
   )?.label
 }
 
 function SidebarNavLeaf({
   entry,
-  pathname,
+  activeTo,
   isRetracted,
   indent,
   onNavigate,
 }: {
   entry: NavLeaf
-  pathname: string
+  activeTo: string | undefined
   isRetracted: boolean
   indent?: boolean
   onNavigate: () => void
 }) {
-  const active = isActivePath(entry.to, pathname)
+  const active = entry.to === activeTo
   const Icon = entry.icon
 
   return (
@@ -69,21 +91,21 @@ function SidebarNavLeaf({
 
 function SidebarNavGroup({
   entry,
-  pathname,
+  activeTo,
   isRetracted,
   open,
   onHeaderClick,
   onNavigate,
 }: {
   entry: NavGroup
-  pathname: string
+  activeTo: string | undefined
   isRetracted: boolean
   open: boolean
   onHeaderClick: () => void
   onNavigate: () => void
 }) {
   const Icon = entry.icon
-  const active = groupIsActive(entry, pathname)
+  const active = groupContainsLeaf(entry, activeTo)
 
   return (
     <div className="flex flex-col gap-1">
@@ -119,7 +141,7 @@ function SidebarNavGroup({
             <SidebarNavLeaf
               key={child.to}
               entry={child}
-              pathname={pathname}
+              activeTo={activeTo}
               isRetracted={isRetracted}
               indent
               onNavigate={onNavigate}
@@ -140,9 +162,10 @@ export function SidebarLeft({
   const location = useLocation()
   const { can } = usePermission()
   const items = visibleNav(can)
+  const activeTo = mostSpecificActiveTo(items, location.pathname)
 
   const [openGroups, setOpenGroups] = useState<Set<string>>(() => {
-    const label = activeGroupLabel(items, location.pathname)
+    const label = activeGroupLabel(items, activeTo)
     return label ? new Set([label]) : new Set()
   })
 
@@ -152,7 +175,7 @@ export function SidebarLeft({
   const [syncedPathname, setSyncedPathname] = useState(location.pathname)
   if (location.pathname !== syncedPathname) {
     setSyncedPathname(location.pathname)
-    const label = activeGroupLabel(items, location.pathname)
+    const label = activeGroupLabel(items, activeTo)
     if (label) {
       setOpenGroups((prev) => (prev.has(label) ? prev : new Set(prev).add(label)))
     }
@@ -240,7 +263,7 @@ export function SidebarLeft({
               <SidebarNavLeaf
                 key={entry.to}
                 entry={entry}
-                pathname={location.pathname}
+                activeTo={activeTo}
                 isRetracted={isRetracted}
                 onNavigate={handleNavigate}
               />
@@ -248,7 +271,7 @@ export function SidebarLeft({
               <SidebarNavGroup
                 key={entry.label}
                 entry={entry}
-                pathname={location.pathname}
+                activeTo={activeTo}
                 isRetracted={isRetracted}
                 open={openGroups.has(entry.label)}
                 onHeaderClick={() => handleGroupHeaderClick(entry.label)}

@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SidebarLeft } from './SidebarLeft'
 
@@ -44,6 +44,15 @@ vi.mock('../../features/auth/hooks/use-permission', () => ({
 function LocationProbe() {
   const location = useLocation()
   return <div data-testid="location">{location.pathname}</div>
+}
+
+function NavigateButton({ to }: { to: string }) {
+  const navigate = useNavigate()
+  return (
+    <button type="button" onClick={() => navigate(to)}>
+      {`navegar para ${to}`}
+    </button>
+  )
 }
 
 function renderSidebar({
@@ -138,6 +147,45 @@ describe('SidebarLeft', () => {
     renderSidebar({ path: '/brindes/casais' })
 
     expect(screen.getByRole('link', { name: 'Início' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('/parceiros/beneficios ativa só "Benefícios", não "Parceiros" (item mais específico)', () => {
+    renderSidebar({ path: '/parceiros/beneficios' })
+
+    expect(screen.getByRole('link', { name: 'Benefícios', current: 'page' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Parceiros' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('/parceiros/abc ativa "Parceiros" (item mais específico entre os prefixos que casam)', () => {
+    renderSidebar({ path: '/parceiros/abc' })
+
+    expect(screen.getByRole('link', { name: 'Parceiros', current: 'page' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Benefícios' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('navegar de /vouchers para /brindes/casais dentro da mesma sidebar abre o grupo Brindes', async () => {
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/vouchers']}>
+        <SidebarLeft
+          isOpen={false}
+          isRetracted={false}
+          toggleMobile={vi.fn()}
+          toggleRetract={vi.fn()}
+        />
+        <NavigateButton to="/brindes/casais" />
+        <Routes>
+          <Route path="*" element={<LocationProbe />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByRole('button', { name: /Brindes/ })).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(screen.getByRole('button', { name: /navegar para \/brindes\/casais/ }))
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/brindes/casais')
+    expect(screen.getByRole('button', { name: /Brindes/ })).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('não existe botão "Sair" na sidebar', () => {

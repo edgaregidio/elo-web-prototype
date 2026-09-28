@@ -584,3 +584,34 @@ describe('DetailedStatement — carregando, vazio e erro (5.9)', () => {
     expect(await screen.findByText(/sem resposta do servidor/i)).toBeInTheDocument()
   })
 })
+
+describe('DetailedStatement — atalho para a conta do parceiro (PP-142, 5.12)', () => {
+  const REVISOR = paganaUser({ permissions: ['canViewDetailedStatement', 'canReviewStatements'] })
+
+  it('com UM parceiro no recorte, oferece o atalho para a conta dele, no mesmo período', async () => {
+    mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'ABC-123' })]))
+    renderTela({
+      user: REVISOR,
+      url: '/financeiro/detalhado?establishment=est-1&period=2026-03',
+    })
+
+    const atalho = await screen.findByRole('link', { name: /ver conta do parceiro/i })
+    expect(atalho).toHaveAttribute('href', '/financeiro/parceiros/est-1/conta?period=2026-03')
+  })
+
+  it('sem parceiro no recorte, o atalho não é oferecido', async () => {
+    mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'ABC-123' })]))
+    renderTela({ user: REVISOR })
+
+    await screen.findByText('ABC-123')
+    expect(screen.queryByRole('link', { name: /ver conta do parceiro/i })).not.toBeInTheDocument()
+  })
+
+  it('com parceiro no recorte mas sem a permissão da conta, o atalho não é oferecido', async () => {
+    mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'ABC-123' })]))
+    renderTela({ user: COM_FLAG, url: '/financeiro/detalhado?establishment=est-1' })
+
+    await screen.findByText('ABC-123')
+    expect(screen.queryByRole('link', { name: /ver conta do parceiro/i })).not.toBeInTheDocument()
+  })
+})

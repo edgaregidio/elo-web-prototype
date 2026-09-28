@@ -1,7 +1,7 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { QueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { notify } from '../../components/@core/CustomToast'
 import { renderWithProviders } from '../../test/renderWithProviders'
@@ -79,6 +79,18 @@ function Probe({ onRender }: { onRender: (ctx: WorkContext, search: string) => v
   )
 }
 
+// Fica de pé (não é um `<Route>`) durante toda a navegação, como o resto da
+// árvore do app de verdade: representa um link que NÃO preserva `?empresa`
+// (breadcrumb, atalho da Início, um `navigate()` qualquer) — a lacuna do I2.
+function NavigateAway() {
+  const navigate = useNavigate()
+  return (
+    <button type="button" onClick={() => navigate('/outra-pagina')}>
+      nav-sem-empresa
+    </button>
+  )
+}
+
 function renderContext(u: User | null, route = '/') {
   return renderWithProviders(
     <WorkContextProvider>
@@ -88,6 +100,7 @@ function renderContext(u: User | null, route = '/') {
           history.push({ company: ctx.companyId, search })
         }}
       />
+      <NavigateAway />
     </WorkContextProvider>,
     { user: u, route },
   )
@@ -212,6 +225,34 @@ describe('WorkContextProvider: modo e empresa', () => {
     act(() => current.setCompanyId(null))
     await waitFor(() => expect(text('company')).toBe('null'))
     expect(searchParams().has('empresa')).toBe(false)
+  })
+
+  // T6 (achado do ledger de minors, PR2): toda troca de empresa invalida (e
+  // refaz) o catálogo — um refetch que falhe não pode derrubar a empresa já
+  // validada para "Todas as empresas" enquanto o catálogo antigo (`data`)
+  // continua bom.
+  it('catálogo carregado, troca de empresa e o refetch seguinte falha: empresa validada não muda', async () => {
+    vi.mocked(listCompanies)
+      .mockResolvedValueOnce({
+        items: [company('c-a', 'Alfa'), company('c-b', 'Beta')],
+        total: 2,
+        limit: 200,
+        offset: 0,
+      })
+      .mockRejectedValueOnce(new Error('falhou'))
+
+    renderContext(user({ pagana: true, memberships: [] }))
+    await waitFor(() => expect(text('companies')).toBe('c-a,c-b'))
+
+    act(() => current.setCompanyId('c-b'))
+    await waitFor(() => expect(text('company')).toBe('c-b'))
+
+    // setCompanyId invalida 'companies' (não está entre as raízes
+    // independentes de empresa), então o catálogo refaz a consulta — e desta
+    // vez ela falha.
+    await waitFor(() => expect(listCompanies).toHaveBeenCalledTimes(2))
+    await act(async () => {})
+    expect(text('company')).toBe('c-b')
   })
 
   it('Pagana sem vínculo com ?empresa fora do catálogo: volta para "Todas" e avisa', async () => {
@@ -397,6 +438,22 @@ describe('WorkContextProvider: modo e empresa', () => {
     act(() => current.setCompanyId('c-par'))
 
     expect(invalidate).not.toHaveBeenCalled()
+  })
+
+  // I2: uma empresa vinda da URL não pode se perder na primeira navegação
+  // sem sidebar (breadcrumb, atalho da Início, `navigate()`,
+  // `RequirePermission`), mesmo com o storage apontando para outra.
+  it('?empresa validada da URL sobrevive a uma navegação sem ?empresa, mesmo com storage diferente', async () => {
+    localStorage.setItem(COMPANY_STORAGE_KEY, 'c-par')
+
+    renderContext(user({ memberships: [PAR, SUL] }), '/?empresa=c-sul')
+    expect(text('company')).toBe('c-sul')
+
+    fireEvent.click(screen.getByRole('button', { name: 'nav-sem-empresa' }))
+
+    await waitFor(() => expect(text('company')).toBe('c-sul'))
+    await waitFor(() => expect(searchParams().get('empresa')).toBe('c-sul'))
+    expect(notify.warning).not.toHaveBeenCalled()
   })
 })
 

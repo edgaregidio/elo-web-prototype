@@ -35,8 +35,11 @@ function renderApp(path: string, user: User) {
   return renderWithProviders(<MainRoutes />, { user, route: path })
 }
 
-// Conta central: só emite voucher, não mexe em cadastro.
-const semMasterData = () => paganaUser({ pagana: false, permissions: ['canIssueVouchers'] })
+// Conta central: só emite e consulta voucher, não mexe em cadastro. Com a
+// PP-51, /vouchers exige canReadQrCodeAndCode — sem ela, Vouchers não seria o
+// destino padrão desta conta.
+const semMasterData = () =>
+  paganaUser({ pagana: false, permissions: ['canIssueVouchers', 'canReadQrCodeAndCode'] })
 
 describe('rotas de Brindes (PP-100)', () => {
   afterEach(() => {

@@ -60,8 +60,12 @@ function page(items: StatementListItem[]) {
   return { items, total: items.length, limit: 10, offset: 0 }
 }
 
+// Com a PP-51, as transições da fatura (análise, aprovar/rejeitar, pagar)
+// ficam atrás de canReviewStatements.
 function renderPage() {
-  return renderWithProviders(<PartnerDetails />, { user: paganaUser() })
+  return renderWithProviders(<PartnerDetails />, {
+    user: paganaUser({ permissions: ['canManageMasterData', 'canReviewStatements'] }),
+  })
 }
 
 // A mesma fatura aparece na lista (mobile, "Confirmar Pagamento") e na tabela

@@ -59,7 +59,7 @@ function benefitLabel(benefit: Benefit): string {
  */
 export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: IssueVoucherModalProps) {
   const queryClient = useQueryClient()
-  const { user, isPagana } = usePermission()
+  const { user, isPagana, hasPermission } = usePermission()
   const [pickedBeneficiary, setPickedBeneficiary] = useState<Beneficiary | null>(null)
   const [benefitId, setBenefitId] = useState('')
 
@@ -85,10 +85,18 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
     },
   })
 
-  const canSubmit = !!beneficiary && !!benefitId && scope.isReady && !mutation.isPending
+  const canIssue = hasPermission('canIssueVouchers')
+  const canGenerateCorporateGifts = hasPermission('canGenerateCorporateGifts')
+  const canSubmit =
+    canIssue &&
+    !!beneficiary &&
+    (beneficiary.kind !== 'COMPANY' || canGenerateCorporateGifts) &&
+    !!benefitId &&
+    scope.isReady &&
+    !mutation.isPending
 
   const handleSubmit = () => {
-    if (!beneficiary || !benefitId || !scope.isReady) return
+    if (!canSubmit || !beneficiary || !benefitId || !scope.isReady) return
     mutation.mutate({
       beneficiaryId: beneficiary.id,
       benefitId,

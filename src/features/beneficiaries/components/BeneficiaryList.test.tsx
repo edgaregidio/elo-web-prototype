@@ -180,6 +180,13 @@ function central(memberships: Membership[]): User {
   }
 }
 
+function paganaIssuer(overrides: Partial<User> = {}): User {
+  return paganaUser({
+    ...overrides,
+    permissions: overrides.permissions ?? ['canIssueVouchers', 'canGenerateCorporateGifts'],
+  })
+}
+
 function mockCatalogoDeEmpresas() {
   const empresa = (id: string, name: string, acronym: string | null) => ({
     id,
@@ -329,7 +336,7 @@ describe('BeneficiaryList', () => {
       vi.mocked(issueVoucher).mockResolvedValueOnce(issuedVoucher)
       mockCatalogoDeEmpresas()
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
-        user: paganaUser(),
+        user: paganaIssuer(),
       })
 
       await abrirEmissao(companyNoEmailBeneficiary.name)
@@ -356,7 +363,7 @@ describe('BeneficiaryList', () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockResolvedValueOnce(issuedVoucher)
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.casais} />, {
-        user: paganaUser({ memberships: CINCO_SALAS }),
+        user: paganaIssuer({ memberships: CINCO_SALAS }),
       })
 
       await abrirEmissao(syncedBeneficiary.name)
@@ -382,7 +389,7 @@ describe('BeneficiaryList', () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockResolvedValueOnce(issuedVoucher)
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.casais} />, {
-        user: paganaUser({ memberships: UMA_SALA }),
+        user: paganaIssuer({ memberships: UMA_SALA }),
       })
 
       await abrirEmissao(syncedBeneficiary.name)
@@ -423,7 +430,7 @@ describe('BeneficiaryList', () => {
 
       // Pagana: um botão por linha, casal incluído.
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.casais} />, {
-        user: paganaUser(),
+        user: paganaIssuer(),
       })
       await screen.findByText(syncedBeneficiary.name)
       expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(6)
@@ -431,7 +438,10 @@ describe('BeneficiaryList', () => {
 
     it('conta não-Pagana: linhas de casal não ganham o botão — só a Pagana emite casal', async () => {
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
-        user: central(UMA_SALA),
+        user: {
+          ...central(UMA_SALA),
+          permissions: ['canIssueVouchers', 'canGenerateCorporateGifts'],
+        },
       })
 
       await screen.findByText(syncedBeneficiary.name)
@@ -452,7 +462,7 @@ describe('BeneficiaryList', () => {
       vi.mocked(issueVoucher).mockResolvedValueOnce(issuedVoucher)
 
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
-        user: paganaUser({ capabilities: withCapabilities() }),
+        user: paganaIssuer({ capabilities: withCapabilities() }),
       })
 
       await emitirVoucher(companyNoEmailBeneficiary.name)
@@ -480,7 +490,7 @@ describe('BeneficiaryList', () => {
       vi.mocked(issueVoucher).mockResolvedValueOnce(issuedVoucher)
 
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.casais} />, {
-        user: paganaUser({ capabilities: withCapabilities() }),
+        user: paganaIssuer({ capabilities: withCapabilities() }),
       })
 
       await emitirVoucher(syncedBeneficiary.name)
@@ -513,7 +523,7 @@ describe('BeneficiaryList', () => {
       )
 
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
-        user: paganaUser({ capabilities: withCapabilities() }),
+        user: paganaIssuer({ capabilities: withCapabilities() }),
       })
 
       await emitirVoucher(companyNoEmailBeneficiary.name)
@@ -535,7 +545,7 @@ describe('BeneficiaryList', () => {
       )
 
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
-        user: paganaUser({ capabilities: withCapabilities() }),
+        user: paganaIssuer({ capabilities: withCapabilities() }),
       })
 
       await emitirVoucher(companyNoEmailBeneficiary.name)
@@ -1138,7 +1148,7 @@ describe('BeneficiaryList', () => {
       // Casais, Pagana: o botão aparece.
       const { unmount: unmount2 } = renderWithProviders(
         <BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.casais} />,
-        { user: paganaUser() },
+        { user: paganaIssuer() },
       )
       await screen.findByText(syncedBeneficiary.name)
       expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(1)
@@ -1148,7 +1158,12 @@ describe('BeneficiaryList', () => {
       listaSo(companyNoEmailBeneficiary)
       const { unmount: unmount3 } = renderWithProviders(
         <BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />,
-        { user: central(UMA_SALA) },
+        {
+          user: {
+            ...central(UMA_SALA),
+            permissions: ['canIssueVouchers', 'canGenerateCorporateGifts'],
+          },
+        },
       )
       await screen.findByText(companyNoEmailBeneficiary.name)
       expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(1)
@@ -1157,7 +1172,10 @@ describe('BeneficiaryList', () => {
       // Funcionários, conta central com canIssueVouchers: também (é COMPANY).
       listaSo(employeeBeneficiary)
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.funcionarios} />, {
-        user: central(UMA_SALA),
+        user: {
+          ...central(UMA_SALA),
+          permissions: ['canIssueVouchers', 'canGenerateCorporateGifts'],
+        },
       })
       await screen.findByText(employeeBeneficiary.name)
       expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(1)

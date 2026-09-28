@@ -120,7 +120,7 @@ function VoucherRowActions({
 export function Vouchers() {
   const { user, isPagana, hasPermission } = usePermission()
   const canIssueVouchers = hasPermission('canIssueVouchers')
-  const canIssueDirectly = canIssueDirectlyFor(user)
+  const canIssueDirectly = canIssueDirectlyFor(user, canIssueVouchers)
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null)
 
   // Estado do Modal de Envio por E-mail

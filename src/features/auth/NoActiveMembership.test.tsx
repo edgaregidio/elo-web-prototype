@@ -29,6 +29,21 @@ vi.mock('../../components/@core/CustomToast', () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
 
+vi.mock('./hooks/use-permission', () => ({
+  usePermission: () => ({
+    user: null,
+    isPagana: false,
+    hasPermission: () => false,
+    hasAnyPermission: () => false,
+    hasAllPermissions: () => false,
+    hasCapability: () => false,
+    canViewMonetaryTotals: false,
+    can: (requirement: unknown) => requirement === 'canReadQrCodeAndCode',
+    isPermissionsCatalogLoading: false,
+    hasPermissionsCatalogError: false,
+  }),
+}))
+
 const server = setupServer(
   http.post('*/auth/login', () =>
     HttpResponse.json({ accessToken: MOCK_ACCESS_TOKEN, refreshToken: 'refresh-1' }),
@@ -44,7 +59,10 @@ afterAll(() => server.close())
 
 function renderApp() {
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    defaultOptions: {
+      queries: { retry: false, networkMode: 'always' },
+      mutations: { retry: false },
+    },
   })
   return render(
     <QueryClientProvider client={queryClient}>

@@ -7,6 +7,8 @@ import {
 } from '@tanstack/react-table/legacy'
 import type { ListState } from '../../hooks/use-list-state'
 import { PaginationControl } from '../common/PaginationControl'
+import { usePermission } from '../../features/auth/hooks/use-permission'
+import type { PermissionRequirement } from '../../features/auth/permissions/permission-requirement'
 
 // NOTE: `@tanstack/react-table` is on v9 in this repo (see package.json),
 // whose native `useTable`/`ColumnDef<TFeatures, TData, TValue>` API is a
@@ -26,6 +28,8 @@ export interface ColumnMeta {
   sortKey?: string
   /** Right-aligns both the header and body cell (e.g. a trailing actions column). */
   align?: 'right'
+  /** Hides confidential columns from users without this requirement. */
+  requires?: PermissionRequirement
 }
 
 export interface DataTableProps<T extends RowData> {
@@ -51,9 +55,14 @@ export function DataTable<T extends RowData>({
   emptyMessage,
   minWidth = 'min-w-[900px]',
 }: DataTableProps<T>) {
+  const { can } = usePermission()
+  const allowedColumns = columns.filter((column) => {
+    const meta = column.meta as ColumnMeta | undefined
+    return !meta?.requires || can(meta.requires)
+  })
   const table = useReactTable({
     data,
-    columns,
+    columns: allowedColumns,
     getCoreRowModel: getCoreRowModel(),
     manualPagination: true,
     manualSorting: true,
@@ -118,7 +127,7 @@ export function DataTable<T extends RowData>({
                 {isPending
                   ? Array.from({ length: 6 }, (_, i) => (
                       <tr key={i} data-slot="skeleton-row">
-                        {columns.map((column, j) => {
+                        {allowedColumns.map((column, j) => {
                           const meta = column.meta as ColumnMeta | undefined
                           return (
                             <td

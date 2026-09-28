@@ -1,0 +1,206 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { AlertCircle, LogOut, Moon, Sun } from 'lucide-react'
+import { useAuth } from '../../features/auth/context/use-auth'
+import { ScopeSummary } from '../../features/auth/components/ScopeSummary'
+import { useEscapeKey } from '../../hooks/use-escape-key'
+import type { UserRoleType } from '../../features/auth/types/auth.types'
+
+interface AccountMenuProps {
+  theme: string
+  toggleTheme: () => void
+}
+
+/**
+ * Até 2 iniciais das duas primeiras palavras do nome, maiúsculas — o avatar
+ * do menu de conta. Sem nome (login sem `/auth/me` ainda, ou nome vazio):
+ * "U" de "Usuário", nunca um círculo em branco.
+ */
+function initialsOf(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return 'U'
+  return words
+    .slice(0, 2)
+    .map((word) => word[0]!.toUpperCase())
+    .join('')
+}
+
+function roleLabelOf(role: UserRoleType | undefined): string {
+  if (typeof role === 'string' && role) return role
+  if (role && typeof role === 'object') {
+    return (role as { label?: string; name?: string }).label || role.name || 'Usuário'
+  }
+  return 'Usuário'
+}
+
+/**
+ * Botão de iniciais no cabeçalho que abre o menu de conta: tema e sair (a
+ * confirmação que antes vivia na sidebar). "Conta" entra quando a PP-45
+ * estiver na base.
+ */
+export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
+  const navigate = useNavigate()
+  const { user, logout } = useAuth()
+  const [isOpen, setIsOpen] = useState(false)
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
+
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const firstMenuItemRef = useRef<HTMLButtonElement>(null)
+  const cancelLogoutRef = useRef<HTMLButtonElement>(null)
+
+  const userName = user?.name || 'Usuário'
+  const userRole = roleLabelOf(user?.role)
+
+  const closeMenuToTrigger = useCallback(() => {
+    setIsOpen(false)
+    triggerRef.current?.focus()
+  }, [])
+  useEscapeKey(closeMenuToTrigger, isOpen)
+
+  // O menu não é filho do gatilho no fluxo de foco por Tab por acidente —
+  // é: ao abrir, o foco vai para o primeiro item (mesmo padrão do "Mais
+  // ações" de BeneficiaryList); ao fechar pelo teclado, volta ao gatilho.
+  useEffect(() => {
+    if (isOpen) firstMenuItemRef.current?.focus()
+  }, [isOpen])
+
+  // Clique fora fecha.
+  useEffect(() => {
+    if (!isOpen) return
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node
+      if (menuRef.current?.contains(target)) return
+      if (triggerRef.current?.contains(target)) return
+      setIsOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    return () => document.removeEventListener('mousedown', onPointerDown)
+  }, [isOpen])
+
+  const closeLogoutConfirmToTrigger = useCallback(() => {
+    setShowLogoutConfirm(false)
+    triggerRef.current?.focus()
+  }, [])
+  useEscapeKey(closeLogoutConfirmToTrigger, showLogoutConfirm)
+
+  // Ao abrir a confirmação, o foco vai para "Cancelar" — a escolha que não
+  // encerra a sessão — como a reclassificação de beneficiários faz.
+  useEffect(() => {
+    if (showLogoutConfirm) cancelLogoutRef.current?.focus()
+  }, [showLogoutConfirm])
+
+  const handleOpenLogoutConfirm = () => {
+    setIsOpen(false)
+    setShowLogoutConfirm(true)
+  }
+
+  const handleConfirmLogout = () => {
+    setShowLogoutConfirm(false)
+    logout()
+    navigate('/login', { replace: true })
+  }
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        ref={triggerRef}
+        onClick={() => setIsOpen((prev) => !prev)}
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+        aria-label="Menu da conta"
+        className="w-10 h-10 rounded-full bg-primary/20 border-2 border-primary flex items-center justify-center text-sm font-black text-primary cursor-pointer"
+      >
+        {initialsOf(userName)}
+      </button>
+
+      {isOpen && (
+        <div
+          ref={menuRef}
+          role="menu"
+          aria-label="Menu da conta"
+          className="absolute right-0 mt-2 w-64 rounded-2xl border border-border bg-card p-1.5 shadow-xl z-50"
+        >
+          <div className="px-3 py-2 mb-1 border-b border-border flex flex-col items-start gap-0.5">
+            <p className="text-sm font-bold text-text-base truncate w-full">{userName}</p>
+            <p className="text-[10px] text-text-muted uppercase font-bold tracking-tighter">
+              {userRole}
+            </p>
+            <ScopeSummary />
+          </div>
+
+          <button
+            type="button"
+            ref={firstMenuItemRef}
+            role="menuitem"
+            onClick={toggleTheme}
+            className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-bold text-text-base hover:bg-primary/10 cursor-pointer"
+          >
+            {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
+            {theme === 'light' ? 'Tema escuro' : 'Tema claro'}
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            onClick={handleOpenLogoutConfirm}
+            className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-bold text-red-500 hover:bg-red-500/10 cursor-pointer"
+          >
+            <LogOut size={16} />
+            Sair
+          </button>
+        </div>
+      )}
+
+      {showLogoutConfirm && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            onClick={() => closeLogoutConfirmToTrigger()}
+          />
+
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="logout-confirm-title"
+            className="relative bg-page w-full max-w-sm rounded-3xl p-8 shadow-2xl border border-border animate-in zoom-in duration-200"
+          >
+            <div className="flex flex-col items-center text-center gap-6">
+              <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center">
+                <AlertCircle size={32} />
+              </div>
+
+              <div>
+                <h3 id="logout-confirm-title" className="text-xl font-bold text-text-base">
+                  Deseja realmente sair?
+                </h3>
+                <p className="text-text-muted mt-2">
+                  Você precisará fazer login novamente para acessar o portal.
+                </p>
+              </div>
+
+              <div className="flex flex-col w-full gap-3">
+                <button
+                  type="button"
+                  onClick={handleConfirmLogout}
+                  className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-4 rounded-2xl transition-colors cursor-pointer"
+                >
+                  Sim, encerrar sessão
+                </button>
+                <button
+                  type="button"
+                  ref={cancelLogoutRef}
+                  onClick={closeLogoutConfirmToTrigger}
+                  className="w-full bg-card hover:bg-border text-text-base font-bold py-4 rounded-2xl transition-colors border border-border cursor-pointer"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,168 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Navbar } from './Navbar'
+import type { User } from '../../features/auth/types/auth.types'
+
+function userWithName(name: string): User {
+  return {
+    id: 'user-1',
+    tenant: 'gav',
+    establishmentId: null,
+    permissions: [],
+    name,
+    role: 'Administradora',
+  }
+}
+
+const mockLogout = vi.fn()
+let mockUser: User | null = userWithName('Maria Souza')
+
+vi.mock('../../features/auth/context/use-auth', () => ({
+  useAuth: () => ({ user: mockUser, logout: mockLogout }),
+}))
+
+function LocationProbe() {
+  const location = useLocation()
+  return <div data-testid="location">{location.pathname}</div>
+}
+
+function renderNavbar({
+  theme = 'light',
+  toggleTheme = vi.fn(),
+  toggleMobile = vi.fn(),
+}: Partial<{ theme: string; toggleTheme: () => void; toggleMobile: () => void }> = {}) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={['/vouchers']}>
+        <Navbar toggleMobile={toggleMobile} theme={theme} toggleTheme={toggleTheme} />
+        <Routes>
+          <Route path="*" element={<LocationProbe />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+async function openAccountMenu() {
+  const user = userEvent.setup()
+  const trigger = screen.getByRole('button', { name: 'Menu da conta' })
+  trigger.focus()
+  await user.keyboard('{Enter}')
+  return { user, trigger }
+}
+
+describe('Navbar', () => {
+  beforeEach(() => {
+    mockLogout.mockClear()
+    mockUser = userWithName('Maria Souza')
+  })
+
+  it('não tem input de busca decorativo', () => {
+    renderNavbar()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  })
+
+  it('não tem imagem de ui-avatars.com (vazaria o nome a terceiro)', () => {
+    renderNavbar()
+    const images = screen.queryAllByRole('img')
+    for (const img of images) {
+      expect(img.getAttribute('src') ?? '').not.toContain('ui-avatars')
+    }
+  })
+
+  it('reserva um slot vazio para contexto (PR 2) e busca global (PR 3)', () => {
+    const { container } = renderNavbar()
+    expect(container.querySelector('[data-slot="context"]')).toBeInTheDocument()
+  })
+
+  it('"Atualizar dados da tela" continua', () => {
+    renderNavbar()
+    expect(screen.getByTitle('Atualizar dados da tela')).toBeInTheDocument()
+  })
+
+  describe('iniciais do avatar', () => {
+    it('duas palavras usa a inicial das duas primeiras: "Maria Souza" → "MS"', () => {
+      mockUser = userWithName('Maria Souza')
+      renderNavbar()
+      expect(screen.getByRole('button', { name: 'Menu da conta' })).toHaveTextContent('MS')
+    })
+
+    it('uma palavra usa só a sua inicial: "ana" → "A"', () => {
+      mockUser = userWithName('ana')
+      renderNavbar()
+      expect(screen.getByRole('button', { name: 'Menu da conta' })).toHaveTextContent('A')
+    })
+
+    it('nome em branco cai para "U"', () => {
+      mockUser = userWithName('   ')
+      renderNavbar()
+      expect(screen.getByRole('button', { name: 'Menu da conta' })).toHaveTextContent('U')
+    })
+  })
+
+  describe('menu de conta', () => {
+    it('abre com Enter e tem "Tema escuro" (tema claro) chamando toggleTheme', async () => {
+      const toggleTheme = vi.fn()
+      renderNavbar({ theme: 'light', toggleTheme })
+      const { user } = await openAccountMenu()
+
+      const menu = screen.getByRole('menu', { name: 'Menu da conta' })
+      const themeItem = within(menu).getByRole('menuitem', { name: /Tema escuro/ })
+      await user.click(themeItem)
+
+      expect(toggleTheme).toHaveBeenCalledTimes(1)
+    })
+
+    it('mostra "Tema claro" quando o tema atual é escuro', async () => {
+      renderNavbar({ theme: 'dark' })
+      await openAccountMenu()
+      const menu = screen.getByRole('menu', { name: 'Menu da conta' })
+      expect(within(menu).getByRole('menuitem', { name: /Tema claro/ })).toBeInTheDocument()
+    })
+
+    it('Escape fecha o menu e devolve o foco ao botão', async () => {
+      renderNavbar()
+      const { user, trigger } = await openAccountMenu()
+
+      expect(screen.getByRole('menu', { name: 'Menu da conta' })).toBeInTheDocument()
+      await user.keyboard('{Escape}')
+
+      expect(screen.queryByRole('menu', { name: 'Menu da conta' })).not.toBeInTheDocument()
+      expect(trigger).toHaveFocus()
+    })
+
+    it('"Sair" abre a confirmação e "Sim, encerrar sessão" chama logout e navega para /login', async () => {
+      renderNavbar()
+      const { user } = await openAccountMenu()
+
+      const menu = screen.getByRole('menu', { name: 'Menu da conta' })
+      await user.click(within(menu).getByRole('menuitem', { name: 'Sair' }))
+
+      expect(screen.getByText('Deseja realmente sair?')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Cancelar' })).toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Sim, encerrar sessão' }))
+
+      expect(mockLogout).toHaveBeenCalledTimes(1)
+      expect(await screen.findByTestId('location')).toHaveTextContent('/login')
+    })
+
+    it('"Cancelar" fecha a confirmação sem encerrar a sessão', async () => {
+      renderNavbar()
+      const { user } = await openAccountMenu()
+      const menu = screen.getByRole('menu', { name: 'Menu da conta' })
+      await user.click(within(menu).getByRole('menuitem', { name: 'Sair' }))
+
+      await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+
+      expect(screen.queryByText('Deseja realmente sair?')).not.toBeInTheDocument()
+      expect(mockLogout).not.toHaveBeenCalled()
+    })
+  })
+})

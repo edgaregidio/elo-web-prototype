@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Edit, Plus, User as UserIcon } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
+import { PageHeader } from '../components/@core/PageHeader'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge } from '../components/list/StatusBadge'
@@ -151,24 +152,24 @@ export function Users() {
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-        <div>
-          <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
-            Usuários
-          </h1>
-          <p className="text-sm md:text-base text-text-muted font-medium mt-1">
-            Gerencie usuários e perfis de acesso.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => navigate('/usuarios/novo')}
-          className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
-        >
-          <Plus size={18} /> Novo usuário
-        </button>
-      </div>
+      <PageHeader
+        breadcrumb={[
+          { label: 'Início', to: '/' },
+          { label: 'Administração' },
+          { label: 'Usuários' },
+        ]}
+        title="Usuários"
+        subtitle="Gerencie usuários e perfis de acesso."
+        primaryAction={
+          <button
+            type="button"
+            onClick={() => navigate('/usuarios/novo')}
+            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
+          >
+            <Plus size={18} /> Novo usuário
+          </button>
+        }
+      />
 
       <ListToolbar
         list={list}

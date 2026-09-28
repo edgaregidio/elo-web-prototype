@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, useLocation, type Location } from 'react-router-dom'
@@ -226,20 +226,22 @@ describe('rotas em pt-BR (PP-98)', () => {
   it('/parceiros abre a lista de parceiros', async () => {
     renderAt('/parceiros')
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Parceiros Credenciados' }),
+      await screen.findByRole('heading', { level: 1, name: 'Parceiros' }),
     ).toBeInTheDocument()
   })
 
   it('/consultar abre a Verificação', async () => {
     renderAt('/consultar')
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Verificação' }),
+      await screen.findByRole('heading', { level: 1, name: 'Consultar voucher' }),
     ).toBeInTheDocument()
   })
 
   it('/relatorios abre o Dashboard', async () => {
     const { location } = renderAt('/relatorios')
-    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Relatórios' }),
+    ).toBeInTheDocument()
     expect(location().pathname).toBe('/relatorios')
   })
 
@@ -251,7 +253,7 @@ describe('rotas em pt-BR (PP-98)', () => {
   it('/usuarios/novo abre UserCreatePage em modo de criação', async () => {
     const { location } = renderAt('/usuarios/novo')
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Novo Usuário' }),
+      await screen.findByRole('heading', { level: 1, name: 'Novo usuário' }),
     ).toBeInTheDocument()
     expect(location().pathname).toBe('/usuarios/novo')
   })
@@ -259,7 +261,7 @@ describe('rotas em pt-BR (PP-98)', () => {
   it('/usuarios/:id abre UserCreatePage em modo de edição', async () => {
     renderAt('/usuarios/u1')
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Editar Usuário' }),
+      await screen.findByRole('heading', { level: 1, name: 'Editar usuário' }),
     ).toBeInTheDocument()
   })
 
@@ -277,6 +279,82 @@ describe('rotas em pt-BR (PP-98)', () => {
   })
 })
 
+describe('PageHeader: trilha e título por página (PP-98)', () => {
+  function trilha() {
+    return screen.getByRole('navigation', { name: 'Trilha' })
+  }
+
+  it('/ mostra só "Início", atual e sem link', async () => {
+    renderAt('/')
+    await screen.findByRole('heading', { level: 1, name: 'Início' })
+    const inicio = within(trilha()).getByText('Início')
+    expect(inicio).toHaveAttribute('aria-current', 'page')
+    expect(within(trilha()).queryByRole('link', { name: 'Início' })).not.toBeInTheDocument()
+  })
+
+  it('/consultar mostra Início › Vouchers › Consultar', async () => {
+    renderAt('/consultar')
+    await screen.findByRole('heading', { level: 1, name: 'Consultar voucher' })
+    expect(within(trilha()).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
+    expect(within(trilha()).getByRole('link', { name: 'Vouchers' })).toHaveAttribute(
+      'href',
+      '/vouchers',
+    )
+    expect(within(trilha()).getByText('Consultar')).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('/parceiros mostra Início › Parceiros (atual, sem link)', async () => {
+    renderAt('/parceiros')
+    await screen.findByRole('heading', { level: 1, name: 'Parceiros' })
+    expect(within(trilha()).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
+    expect(within(trilha()).getByText('Parceiros')).toHaveAttribute('aria-current', 'page')
+    expect(within(trilha()).queryByRole('link', { name: 'Parceiros' })).not.toBeInTheDocument()
+  })
+
+  it('/parceiros/beneficios mostra Início › Parceiros › Benefícios', async () => {
+    renderAt('/parceiros/beneficios')
+    await screen.findByRole('heading', { level: 1, name: 'Benefícios' })
+    expect(within(trilha()).getByRole('link', { name: 'Parceiros' })).toHaveAttribute(
+      'href',
+      '/parceiros',
+    )
+    expect(within(trilha()).getByText('Benefícios')).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('/relatorios mostra Início › Relatórios (atual)', async () => {
+    renderAt('/relatorios')
+    await screen.findByRole('heading', { level: 1, name: 'Relatórios' })
+    expect(within(trilha()).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
+    expect(within(trilha()).getByText('Relatórios')).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('/usuarios mostra Início › Administração (sem link) › Usuários', async () => {
+    renderAt('/usuarios')
+    await screen.findByRole('heading', { level: 1, name: 'Usuários' })
+    expect(within(trilha()).getByText('Administração').tagName).toBe('SPAN')
+    expect(
+      within(trilha()).queryByRole('link', { name: 'Administração' }),
+    ).not.toBeInTheDocument()
+    expect(within(trilha()).getByText('Usuários')).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('/usuarios/novo mostra Início › Administração › Usuários › Novo usuário', async () => {
+    renderAt('/usuarios/novo')
+    await screen.findByRole('heading', { level: 1, name: 'Novo usuário' })
+    expect(within(trilha()).getByRole('link', { name: 'Usuários' })).toHaveAttribute(
+      'href',
+      '/usuarios',
+    )
+    expect(within(trilha()).getByText('Novo usuário')).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('/usuarios/:id mostra a trilha terminando em "Editar usuário"', async () => {
+    renderAt('/usuarios/u1')
+    await screen.findByRole('heading', { level: 1, name: 'Editar usuário' })
+    expect(within(trilha()).getByText('Editar usuário')).toHaveAttribute('aria-current', 'page')
+  })
+})
+
 describe('login volta para a página pedida (PP-98)', () => {
   it('não autenticado em /parceiros → /login e, após login, volta para /parceiros', async () => {
     const { location } = renderAt('/parceiros?q=x', { authenticated: false })
@@ -289,7 +367,7 @@ describe('login volta para a página pedida (PP-98)', () => {
       expect(location().pathname + location().search).toBe('/parceiros?q=x'),
     )
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Parceiros Credenciados' }),
+      await screen.findByRole('heading', { level: 1, name: 'Parceiros' }),
     ).toBeInTheDocument()
   })
 
@@ -364,7 +442,7 @@ describe('login volta para a página pedida (PP-98)', () => {
 
     expect(await screen.findByText('Carregando permissões')).toBeInTheDocument()
     expect(
-      screen.queryByRole('heading', { level: 1, name: 'Parceiros Credenciados' }),
+      screen.queryByRole('heading', { level: 1, name: 'Parceiros' }),
     ).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 1, name: 'Início' })).not.toBeInTheDocument()
 
@@ -372,7 +450,7 @@ describe('login volta para a página pedida (PP-98)', () => {
     refresh()
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Parceiros Credenciados' }),
+      await screen.findByRole('heading', { level: 1, name: 'Parceiros' }),
     ).toBeInTheDocument()
     expect(location().pathname).toBe('/parceiros')
   })

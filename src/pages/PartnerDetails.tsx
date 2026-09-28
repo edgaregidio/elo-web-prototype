@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import {
-  ArrowLeft,
   AlertCircle,
   Ban,
   Building2,
@@ -33,6 +32,7 @@ import type { UpdateEstablishmentInput } from '../features/establishments/types/
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
+import { PageHeader } from '../components/@core/PageHeader'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { describeStatementTransitionError } from '../features/statements/transition-statement-error'
 import { PaginationControl } from '../components/common/PaginationControl'
@@ -409,14 +409,6 @@ export function PartnerDetails() {
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
       <header className="flex flex-col gap-6">
-        <Link
-          to="/parceiros"
-          className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary transition-colors"
-        >
-          <ArrowLeft size={16} />
-          Voltar para parceiros
-        </Link>
-
         <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[36px] p-5 md:p-8 shadow-sm overflow-hidden relative">
           <div className="absolute -right-20 -top-24 h-56 w-56 rounded-full bg-primary/10 blur-3xl" />
           <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6">
@@ -425,26 +417,27 @@ export function PartnerDetails() {
                 <Building2 className="w-8 h-8 md:w-10 md:h-10" />
               </div>
 
-              <div className="min-w-0 text-left">
-                <div className="flex flex-wrap items-center gap-2 mb-2">
-                  <span
-                    className={`rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-widest ${
-                      establishment.active
-                        ? 'bg-green-500/10 text-green-500'
-                        : 'bg-red-500/10 text-red-500'
-                    }`}
-                  >
-                    {establishment.active ? 'Ativo' : 'Inativo'}
-                  </span>
-                </div>
-
-                <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base leading-none">
-                  {establishment.name}
-                </h1>
-                <p className="text-sm md:text-base text-text-muted font-medium mt-3 max-w-3xl leading-relaxed">
-                  Este painel consolida os brindes consumidos no estabelecimento e as faturas
-                  mensais que a GAV Resorts precisa repassar ao parceiro.
-                </p>
+              <div className="min-w-0 text-left flex-1">
+                <PageHeader
+                  breadcrumb={[
+                    { label: 'Início', to: '/' },
+                    { label: 'Parceiros', to: '/parceiros' },
+                    { label: establishment.name },
+                  ]}
+                  title={establishment.name}
+                  subtitle="Este painel consolida os brindes consumidos no estabelecimento e as faturas mensais que a GAV Resorts precisa repassar ao parceiro."
+                  badges={
+                    <span
+                      className={`rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-widest ${
+                        establishment.active
+                          ? 'bg-green-500/10 text-green-500'
+                          : 'bg-red-500/10 text-red-500'
+                      }`}
+                    >
+                      {establishment.active ? 'Ativo' : 'Inativo'}
+                    </span>
+                  }
+                />
               </div>
             </div>
           </div>

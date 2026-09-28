@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { Cpu, Printer, Scissors, Search, ShieldCheck, X, XCircle } from 'lucide-react'
 import { getVoucher } from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
+import { PageHeader } from '../components/@core/PageHeader'
 
 export function Verification() {
   const [searchCode, setSearchCode] = useState('')
@@ -99,16 +100,19 @@ export function Verification() {
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in duration-500 pb-20 relative">
-      <header
+      <div
         className={`${isZoomed ? 'opacity-10' : 'opacity-100'} transition-opacity duration-500 text-left px-4 md:px-0`}
       >
-        <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base text-left">
-          Verificação
-        </h1>
-        <p className="text-sm md:text-base text-text-muted font-medium mt-1">
-          Verificação dos vouchers da GAV Resorts.
-        </p>
-      </header>
+        <PageHeader
+          breadcrumb={[
+            { label: 'Início', to: '/' },
+            { label: 'Vouchers', to: '/vouchers' },
+            { label: 'Consultar' },
+          ]}
+          title="Consultar voucher"
+          subtitle="Verificação dos vouchers da GAV Resorts."
+        />
+      </div>
 
       {isZoomed && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-40" onClick={handleReset} />

@@ -60,6 +60,19 @@ describe('rotas de Brindes (PP-100)', () => {
     expect(vi.mocked(listBeneficiaries).mock.calls.at(-1)![0]).toMatchObject(preset)
   })
 
+  it.each([
+    ['/brindes/pj', 'PJ'],
+    ['/brindes/casais', 'Casais'],
+    ['/brindes/funcionarios', 'Funcionários'],
+  ])('%s mostra a trilha Início › Brindes › %s (PP-98)', async (path, crumb) => {
+    renderApp(path, paganaUser())
+    await waitFor(() => expect(listBeneficiaries).toHaveBeenCalled())
+    const trilha = screen.getByRole('navigation', { name: 'Trilha' })
+    expect(within(trilha).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
+    expect(within(trilha).getByText('Brindes').tagName).toBe('SPAN')
+    expect(within(trilha).getByText(crumb)).toHaveAttribute('aria-current', 'page')
+  })
+
   it('/beneficiaries redireciona para /brindes/casais', async () => {
     renderApp('/beneficiaries', paganaUser())
     expect(await screen.findByRole('heading', { level: 1, name: /^Casais/ })).toBeInTheDocument()

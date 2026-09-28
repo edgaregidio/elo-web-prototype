@@ -4,6 +4,7 @@ import { Edit, MoreHorizontal, Plus, QrCode, X } from 'lucide-react'
 import { usePermission } from '../../auth/hooks/use-permission'
 import { Can } from '../../auth/components/Can'
 import { notify } from '../../../components/@core/CustomToast'
+import { PageHeader } from '../../../components/@core/PageHeader'
 import { DataTable, type ColumnDef } from '../../../components/list/DataTable'
 import { ListToolbar } from '../../../components/list/ListToolbar'
 import { StatusBadge } from '../../../components/list/StatusBadge'
@@ -38,7 +39,15 @@ import {
   queryParamsFor,
   type BeneficiaryColumnId,
   type BeneficiaryListPreset,
+  type BeneficiaryListPresetId,
 } from './beneficiary-list-presets'
+
+/** Rótulo da trilha (`Início › Brindes › …`), igual ao nome do item no menu. */
+const BRINDES_BREADCRUMB_LABELS: Record<BeneficiaryListPresetId, string> = {
+  pj: 'PJ',
+  casais: 'Casais',
+  funcionarios: 'Funcionários',
+}
 
 // 30s: rápido o bastante para o operador ver o "Sincronizando com o TSE"
 // virar SYNCED/CONFLICT sem apertar F5, e devagar o bastante para não
@@ -669,35 +678,34 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-        <div>
-          <div className="flex items-center gap-3 flex-wrap">
-            <h1
-              ref={headingRef}
-              tabIndex={-1}
-              className="text-3xl md:text-4xl font-black tracking-tighter text-text-base outline-none"
-            >
-              {total === undefined
-                ? preset.title
-                : `${preset.title} (${total.toLocaleString('pt-BR')})`}
-            </h1>
-            {preset.id === 'casais' && <StatusBadge tone="slate" label="Sincronizado do TSE" />}
-          </div>
-          <p className="text-sm md:text-base text-text-muted font-medium mt-1">{preset.subtitle}</p>
-        </div>
-
-        {preset.create && (
-          <Can perform="canManageMasterData" capability="beneficiaryWrites" requirePagana>
-            <button
-              type="button"
-              onClick={handleOpenCreate}
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
-            >
-              <Plus size={18} /> {preset.create.label}
-            </button>
-          </Can>
-        )}
-      </div>
+      <PageHeader
+        breadcrumb={[
+          { label: 'Início', to: '/' },
+          { label: 'Brindes' },
+          { label: BRINDES_BREADCRUMB_LABELS[preset.id] },
+        ]}
+        title={
+          total === undefined ? preset.title : `${preset.title} (${total.toLocaleString('pt-BR')})`
+        }
+        subtitle={preset.subtitle}
+        titleRef={headingRef}
+        badges={
+          preset.id === 'casais' && <StatusBadge tone="slate" label="Sincronizado do TSE" />
+        }
+        primaryAction={
+          preset.create && (
+            <Can perform="canManageMasterData" capability="beneficiaryWrites" requirePagana>
+              <button
+                type="button"
+                onClick={handleOpenCreate}
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
+              >
+                <Plus size={18} /> {preset.create.label}
+              </button>
+            </Can>
+          )
+        }
+      />
 
       <ListToolbar
         list={toolbarList}

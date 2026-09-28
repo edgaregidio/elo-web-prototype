@@ -104,6 +104,21 @@ describe('PartnerDetails', () => {
     expect(body).not.toMatch(/www\./i)
   })
 
+  it('mostra a trilha Início › Parceiros › LUGANO (PP-98)', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([]))
+
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'LUGANO' })
+    const trilha = screen.getByRole('navigation', { name: 'Trilha' })
+    expect(within(trilha).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
+    expect(within(trilha).getByRole('link', { name: 'Parceiros' })).toHaveAttribute(
+      'href',
+      '/parceiros',
+    )
+    expect(within(trilha).getByText('LUGANO')).toHaveAttribute('aria-current', 'page')
+  })
+
   it('"Confirmar pagamento" chama PATCH MARK_PAID e o "Paga" vem da API recarregada', async () => {
     vi.mocked(listStatements)
       .mockResolvedValueOnce(page([approved]))

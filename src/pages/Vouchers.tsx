@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Check, Copy, FileText, Mail, Plus, Ticket, X } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
+import { PageHeader } from '../components/@core/PageHeader'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
@@ -337,26 +338,22 @@ export function Vouchers() {
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-        <div>
-          <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
-            Vouchers
-          </h1>
-          <p className="text-sm md:text-base text-text-muted font-medium mt-1">
-            Acompanhe e consulte a listagem de vouchers emitidos na GAV Resorts.
-          </p>
-        </div>
-
-        {canIssueDirectly && (
-          <button
-            type="button"
-            onClick={handleOpenIssueModal}
-            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
-          >
-            <Plus size={18} /> Novo Voucher
-          </button>
-        )}
-      </div>
+      <PageHeader
+        breadcrumb={[{ label: 'Início', to: '/' }, { label: 'Vouchers' }]}
+        title="Vouchers"
+        subtitle="Acompanhe e consulte a listagem de vouchers emitidos na GAV Resorts."
+        primaryAction={
+          canIssueDirectly && (
+            <button
+              type="button"
+              onClick={handleOpenIssueModal}
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
+            >
+              <Plus size={18} /> Novo Voucher
+            </button>
+          )
+        }
+      />
 
       <ListToolbar
         list={list}

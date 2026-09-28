@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { type NavLeaf, visibleNav } from '../components/@core/nav-items'
+import { PageHeader } from '../components/@core/PageHeader'
 
 /** Placeholder: shortcuts to every page the account can open. */
 export function Home() {
@@ -11,7 +12,7 @@ export function Home() {
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
-      <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">Início</h1>
+      <PageHeader breadcrumb={[{ label: 'Início', to: '/' }]} title="Início" />
 
       <nav aria-label="Atalhos">
         <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

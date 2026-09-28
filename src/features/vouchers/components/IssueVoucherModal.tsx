@@ -26,8 +26,9 @@ export interface IssueVoucherModalProps {
   fixedBeneficiary?: Beneficiary
   onClose: () => void
   /**
-   * O voucher SAIU. O que vem depois é da página — Beneficiários enfileira o
-   * e-mail, Vouchers só avisa — e o modal só fecha quando isto terminar.
+   * O voucher SAIU. O que vem depois é da página (hoje as duas só avisam; o
+   * e-mail sai pelo envelope de Vouchers ou pelo envio automático) — e o
+   * modal só fecha quando isto terminar.
    */
   onIssued: (voucher: Voucher, beneficiary: Beneficiary) => void | Promise<void>
 }

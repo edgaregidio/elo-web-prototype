@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Edit, Plus, QrCode, X } from 'lucide-react'
+import { Edit, MoreHorizontal, Plus, QrCode, X } from 'lucide-react'
 import { usePermission } from '../../auth/hooks/use-permission'
 import { Can } from '../../auth/components/Can'
 import { notify } from '../../../components/@core/CustomToast'
@@ -16,6 +16,7 @@ import type { Voucher } from '../../vouchers/types/voucher.types'
 import type {
   Beneficiary,
   BeneficiaryKind,
+  CompanyClassification,
   CreateBeneficiaryInput,
   UpdateBeneficiaryInput,
 } from '../types/beneficiary.types'
@@ -65,11 +66,31 @@ function emptyFormFor(preset: BeneficiaryListPreset): CreateBeneficiaryInput {
   }
 }
 
+/**
+ * Rótulos das telas de brindes: UNKNOWN é "A classificar" no selo, no filtro
+ * e no formulário. O `COMPANY_CLASSIFICATION_LABELS` compartilhado ("Não
+ * informado") fica intocado para as outras telas.
+ */
+const CLASSIFICATION_LABELS: Record<CompanyClassification, string> = {
+  ...COMPANY_CLASSIFICATION_LABELS,
+  UNKNOWN: 'A classificar',
+}
+
+const CLASSIFICATION_OPTIONS = COMPANY_CLASSIFICATIONS.map((c) => ({
+  value: c,
+  label: CLASSIFICATION_LABELS[c],
+}))
+
 const CLASSIFICATION_BADGES = {
-  UNKNOWN: { tone: 'amber', label: 'A classificar' },
-  PARTNER: { tone: 'green', label: 'Parceiro' },
-  EMPLOYEE: { tone: 'slate', label: COMPANY_CLASSIFICATION_LABELS.EMPLOYEE },
+  UNKNOWN: { tone: 'amber', label: CLASSIFICATION_LABELS.UNKNOWN },
+  PARTNER: { tone: 'green', label: CLASSIFICATION_LABELS.PARTNER },
+  EMPLOYEE: { tone: 'slate', label: CLASSIFICATION_LABELS.EMPLOYEE },
 } as const
+
+/** Nome da lista para onde a reclassificação manda a linha. */
+function destinationTitleOf(to: CompanyClassification): string {
+  return to === 'EMPLOYEE' ? 'Funcionários' : 'Prestadores PJ'
+}
 
 /**
  * Quem pode ter editor nesta linha, e atrás de qual kill switch.
@@ -106,11 +127,44 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
   const [editingBeneficiary, setEditingBeneficiary] = useState<Beneficiary | null>(null)
   const [issuingBeneficiary, setIssuingBeneficiary] = useState<Beneficiary | null>(null)
   const [form, setForm] = useState<CreateBeneficiaryInput>(() => emptyFormFor(preset))
+  // Menu "…" da linha (só PJ/funcionários) e a confirmação de reclassificar.
+  // O menu é `fixed` na posição do gatilho porque o DataTable rola em
+  // `overflow-x-auto`, que cortaria um menu absoluto nas últimas linhas.
+  const [rowMenu, setRowMenu] = useState<{
+    beneficiary: Beneficiary
+    top: number
+    right: number
+  } | null>(null)
+  const [reclassifying, setReclassifying] = useState<Beneficiary | null>(null)
 
   useEscapeKey(() => {
     setShowCreateModal(false)
     setEditingBeneficiary(null)
   }, showCreateModal || !!editingBeneficiary)
+
+  const closeRowMenu = useCallback(() => setRowMenu(null), [])
+  useEscapeKey(closeRowMenu, !!rowMenu)
+  const rowMenuRef = useRef<HTMLDivElement>(null)
+  // Clique fora fecha; rolar ou redimensionar tiraria o menu fixo de cima do
+  // gatilho, então também fecha. O próprio gatilho fica de fora do "clique
+  // fora" porque ele já alterna o menu no seu onClick.
+  useEffect(() => {
+    if (!rowMenu) return
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node
+      if (rowMenuRef.current?.contains(target)) return
+      if (target instanceof Element && target.closest('[data-row-menu-trigger]')) return
+      closeRowMenu()
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    window.addEventListener('resize', closeRowMenu)
+    window.addEventListener('scroll', closeRowMenu, true)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      window.removeEventListener('resize', closeRowMenu)
+      window.removeEventListener('scroll', closeRowMenu, true)
+    }
+  }, [rowMenu, closeRowMenu])
 
   // O filtro fixo do preset NUNCA passa por aqui (nem URL, nem chip): só o
   // filtro opcional de classificação, e só em presets que o declaram.
@@ -118,6 +172,23 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
     filters: preset.classificationFilter ? ['classification'] : [],
     defaultSort: 'name',
   })
+
+  // Um `?classification=` fora do que o preset permite (ex.: EMPLOYEE em PJ)
+  // já é ignorado pela consulta (`queryParamsFor`); aqui ele também some da
+  // toolbar — nada de chip para um filtro que não está valendo — e da URL.
+  const urlClassification = list.filters.classification
+  const invalidUrlClassification =
+    urlClassification !== undefined &&
+    !preset.classificationFilter?.some((c) => c === urlClassification)
+  const { setFilter } = list
+  useEffect(() => {
+    if (invalidUrlClassification) setFilter('classification', null)
+  }, [invalidUrlClassification, setFilter])
+  const toolbarList = useMemo(() => {
+    if (!invalidUrlClassification) return list
+    const { classification: _invalid, ...filters } = list.filters
+    return { ...list, filters, activeFilterCount: Math.max(0, list.activeFilterCount - 1) }
+  }, [list, invalidUrlClassification])
 
   const params = queryParamsFor(preset, list.queryParams as ListBeneficiariesParams)
   const beneficiariesQuery = useQuery({
@@ -153,6 +224,34 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       )
     },
   })
+
+  const reclassifyTarget = preset.reclassify
+  const reclassifyMutation = useMutation({
+    mutationFn: (beneficiary: Beneficiary) =>
+      updateBeneficiary(beneficiary.id, {
+        companyProfile: { classification: reclassifyTarget!.to },
+      }),
+    onSuccess: async (_data, beneficiary) => {
+      notify.success(
+        'Classificação atualizada',
+        `${beneficiary.name} foi movido para ${destinationTitleOf(reclassifyTarget!.to)}.`,
+      )
+      setReclassifying(null)
+      // A linha sai desta lista e aparece na outra sem recarregar a página.
+      await queryClient.invalidateQueries({ queryKey: queryKeys.beneficiaries.all })
+    },
+    // A confirmação continua aberta: o operador pode repetir ou cancelar.
+    onError: (err) => {
+      notify.error(
+        'Não foi possível reclassificar',
+        describeUpdateBeneficiaryError(err).description,
+      )
+    },
+  })
+
+  // Escape fecha a confirmação, menos com o PATCH em voo (como o backdrop).
+  const closeReclassify = useCallback(() => setReclassifying(null), [])
+  useEscapeKey(closeReclassify, !!reclassifying && !reclassifyMutation.isPending)
 
   const updateMutation = useMutation({
     mutationFn: (vars: { id: string; input: UpdateBeneficiaryInput; kind: BeneficiaryKind }) =>
@@ -489,13 +588,43 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                   </button>
                 </Can>
               )}
+              {/* Reclassificar PJ ↔ funcionário: qualquer canManageMasterData,
+                  sem exigir Pagana — classificação é dado do Elo, não do TSE. */}
+              {preset.reclassify && beneficiary.kind === 'COMPANY' && (
+                <Can perform="canManageMasterData">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      const rect = e.currentTarget.getBoundingClientRect()
+                      setRowMenu((atual) =>
+                        atual?.beneficiary.id === beneficiary.id
+                          ? null
+                          : {
+                              beneficiary,
+                              top: rect.bottom + 4,
+                              right: window.innerWidth - rect.right,
+                            },
+                      )
+                    }}
+                    title="Mais ações"
+                    aria-label="Mais ações"
+                    data-row-menu-trigger
+                    aria-haspopup="menu"
+                    aria-expanded={rowMenu?.beneficiary.id === beneficiary.id}
+                    className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+                  >
+                    <MoreHorizontal size={18} />
+                  </button>
+                </Can>
+              )}
             </div>
           )
         },
       },
     }
     return preset.columns.map((id) => all[id])
-  }, [handleOpenEdit, canIssue, isPagana, preset])
+  }, [handleOpenEdit, canIssue, isPagana, preset, rowMenu])
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
@@ -526,7 +655,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       </div>
 
       <ListToolbar
-        list={list}
+        list={toolbarList}
         searchPlaceholder="Pesquisar por nome, e-mail ou telefone..."
         advancedFields={
           preset.classificationFilter
@@ -563,6 +692,74 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
           onClose={() => setIssuingBeneficiary(null)}
           onIssued={handleVoucherIssued}
         />
+      )}
+
+      {rowMenu && preset.reclassify && (
+        <div
+          ref={rowMenuRef}
+          role="menu"
+          aria-label="Mais ações"
+          style={{ top: rowMenu.top, right: rowMenu.right }}
+          className="fixed z-50 min-w-56 rounded-2xl border border-border bg-card p-1.5 shadow-xl"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setReclassifying(rowMenu.beneficiary)
+              setRowMenu(null)
+            }}
+            className="w-full rounded-xl px-3 py-2 text-left text-sm font-bold text-text-base hover:bg-primary/10 cursor-pointer"
+          >
+            {preset.reclassify.label}
+          </button>
+        </div>
+      )}
+
+      {reclassifying && preset.reclassify && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            onClick={() => {
+              if (!reclassifyMutation.isPending) setReclassifying(null)
+            }}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reclassify-title"
+            className="relative w-full max-w-md rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200"
+          >
+            <h2
+              id="reclassify-title"
+              className="text-2xl font-black tracking-tighter text-text-base mb-4"
+            >
+              {preset.reclassify.label}
+            </h2>
+            <p className="text-sm text-text-muted">
+              Confirmar a reclassificação de <strong>{reclassifying.name}</strong>? Ele sai desta
+              lista e passa para {destinationTitleOf(preset.reclassify.to)}.
+            </p>
+            <div className="flex justify-end gap-3 pt-6">
+              <button
+                type="button"
+                onClick={closeReclassify}
+                disabled={reclassifyMutation.isPending}
+                className="px-6 py-3 rounded-2xl border border-border font-bold text-text-muted hover:bg-border/50 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => reclassifyMutation.mutate(reclassifying)}
+                disabled={reclassifyMutation.isPending}
+                className="px-6 py-3 rounded-2xl bg-primary hover:bg-primary-hover text-white font-bold transition-all shadow-lg shadow-primary/20 active:scale-95 cursor-pointer disabled:opacity-50"
+              >
+                {reclassifyMutation.isPending ? 'Confirmando...' : 'Confirmar'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Modal de Criação / Edição */}
@@ -648,10 +845,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                             },
                           })
                         }
-                        options={COMPANY_CLASSIFICATIONS.map((c) => ({
-                          value: c,
-                          label: COMPANY_CLASSIFICATION_LABELS[c],
-                        }))}
+                        options={CLASSIFICATION_OPTIONS}
                       />
                     </div>
 
@@ -860,10 +1054,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                             },
                           })
                         }
-                        options={COMPANY_CLASSIFICATIONS.map((c) => ({
-                          value: c,
-                          label: COMPANY_CLASSIFICATION_LABELS[c],
-                        }))}
+                        options={CLASSIFICATION_OPTIONS}
                       />
                     </div>
                   </div>

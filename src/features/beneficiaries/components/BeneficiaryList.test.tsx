@@ -92,6 +92,15 @@ const companyNoEmailBeneficiary = beneficiary({
   profile: { classification: 'PARTNER', document: null, legalName: null },
 })
 
+// PJ classificado como funcionário: só aparece em listas montadas com
+// `listaSo`, para não mudar as contagens da lista mista.
+const employeeBeneficiary = beneficiary({
+  id: 'ben-employee',
+  kind: 'COMPANY',
+  name: 'Joana Funcionária',
+  profile: { classification: 'EMPLOYEE', document: '123.456.789-00', legalName: null },
+})
+
 const issuableBenefit: Benefit = {
   id: 'benefit-1',
   name: 'Jantar Executivo',
@@ -283,6 +292,14 @@ async function emitirVoucher(nome: string) {
   await escolherOpcao(user, 'Selecione o Benefício', /Jantar Executivo/)
   await escolherOpcao(user, 'Empresa', /PORTO ALTO RESORT/)
   await user.click(botaoEmitir())
+}
+
+// Troca a lista mockada por exatamente estas linhas (o `beforeEach` volta
+// para a lista mista no teste seguinte).
+function listaSo(...items: Beneficiary[]) {
+  vi.mocked(listBeneficiaries).mockImplementation(() =>
+    Promise.resolve({ items, total: items.length, limit: 10, offset: 0 }),
+  )
 }
 
 describe('BeneficiaryList', () => {
@@ -816,20 +833,7 @@ describe('BeneficiaryList', () => {
   describe('presets (PP-100)', () => {
     const ultimaConsulta = () => vi.mocked(listBeneficiaries).mock.calls.at(-1)![0]!
 
-    function listaSo(...items: Beneficiary[]) {
-      vi.mocked(listBeneficiaries).mockImplementation(() =>
-        Promise.resolve({ items, total: items.length, limit: 10, offset: 0 }),
-      )
-    }
-
     const cabecalhos = () => screen.getAllByRole('columnheader').map((th) => th.textContent?.trim())
-
-    const employeeBeneficiary = beneficiary({
-      id: 'ben-employee',
-      kind: 'COMPANY',
-      name: 'Joana Funcionária',
-      profile: { classification: 'EMPLOYEE', document: '123.456.789-00', legalName: null },
-    })
 
     it('PJ envia kind=COMPANY e classification PARTNER+UNKNOWN', async () => {
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
@@ -878,12 +882,24 @@ describe('BeneficiaryList', () => {
         user: paganaUser(),
         route: '/brindes/pj?classification=EMPLOYEE',
       })
-      await waitFor(() =>
-        expect(ultimaConsulta()).toMatchObject({ classification: ['PARTNER', 'UNKNOWN'] }),
-      )
+      await waitFor(() => expect(listBeneficiaries).toHaveBeenCalled())
+      // Nenhuma consulta, nem a primeira, saiu com o valor da URL.
+      for (const [p] of vi.mocked(listBeneficiaries).mock.calls) {
+        expect(p?.classification).toEqual(['PARTNER', 'UNKNOWN'])
+      }
+    })
+
+    it('classification fora do preset na URL não vira chip', async () => {
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+        route: '/brindes/pj?classification=EMPLOYEE',
+      })
+      await screen.findByText(companyNoEmailBeneficiary.name)
       expect(
-        vi.mocked(listBeneficiaries).mock.calls.every(([p]) => p?.classification !== 'EMPLOYEE'),
-      ).toBe(true)
+        screen.queryByRole('button', { name: 'Remover filtro Classificação' }),
+      ).not.toBeInTheDocument()
+      expect(screen.queryByText(/Classificação: /)).not.toBeInTheDocument()
+      expect(screen.queryByText('EMPLOYEE')).not.toBeInTheDocument()
     })
 
     it('kind da URL é ignorado: vale o do preset', async () => {
@@ -1069,8 +1085,8 @@ describe('BeneficiaryList', () => {
       // Só o formulário PJ, com a classificação do preset pré-preenchida.
       expect(within(form).getByText('CNPJ / CPF')).toBeInTheDocument()
       expect(within(form).getByText('Razão social')).toBeInTheDocument()
-      // UNKNOWN pré-preenchido (rótulo do formulário: "Não informado").
-      expect(within(form).getByDisplayValue('Não informado')).toBeInTheDocument()
+      // UNKNOWN pré-preenchido, com o mesmo rótulo do selo e do filtro.
+      expect(within(form).getByDisplayValue('A classificar')).toBeInTheDocument()
     })
 
     it('"Novo funcionário" cria COMPANY com classification EMPLOYEE', async () => {
@@ -1134,6 +1150,273 @@ describe('BeneficiaryList', () => {
       })
       await screen.findByText(employeeBeneficiary.name)
       expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(1)
+    })
+  })
+
+  describe('rótulo de classificação no formulário', () => {
+    it('editor de PJ mostra UNKNOWN como "A classificar", igual ao selo', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+      await abrirEditor(companyConflictBeneficiary.name)
+      const form = screen.getByRole('button', { name: 'Salvar' }).closest('form')
+      if (!form) throw new Error('formulário não encontrado')
+      const combo = within(form).getByDisplayValue('A classificar')
+      expect(within(form).queryByDisplayValue('Não informado')).not.toBeInTheDocument()
+
+      await user.click(combo)
+      expect(await screen.findByRole('option', { name: 'A classificar' })).toBeInTheDocument()
+      expect(screen.getByRole('option', { name: 'Parceiro' })).toBeInTheDocument()
+      expect(screen.getByRole('option', { name: 'Funcionário' })).toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'Não informado' })).not.toBeInTheDocument()
+    })
+
+    it('"Novo funcionário" pré-preenche "Funcionário"', async () => {
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.funcionarios} />, {
+        user: paganaUser({ capabilities: withCapabilities('beneficiaryWrites') }),
+      })
+      await screen.findByText(companyNoEmailBeneficiary.name)
+      fireEvent.click(screen.getByRole('button', { name: /novo funcionário/i }))
+      const form = (await screen.findByRole('button', { name: 'Salvar' })).closest('form')
+      if (!form) throw new Error('formulário não encontrado')
+      expect(within(form).getByDisplayValue('Funcionário')).toBeInTheDocument()
+    })
+  })
+
+  describe('reclassificar (PP-100)', () => {
+    const reclassifiedMercearia: Beneficiary = {
+      ...companyNoEmailBeneficiary,
+      profile: { classification: 'EMPLOYEE', document: null, legalName: null },
+    }
+
+    async function abrirReclassificar(
+      user: ReturnType<typeof userEvent.setup>,
+      nome: string,
+      item: string,
+    ) {
+      const linha = (await screen.findByText(nome)).closest('tr')
+      if (!linha) throw new Error('linha da tabela não encontrada')
+      await user.click(within(linha).getByRole('button', { name: 'Mais ações' }))
+      await user.click(screen.getByRole('menuitem', { name: item }))
+    }
+
+    it('confirma e envia PATCH só com a classificação; a lista é consultada de novo', async () => {
+      const user = userEvent.setup()
+      vi.mocked(updateBeneficiary).mockResolvedValueOnce(reclassifiedMercearia)
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+
+      await abrirReclassificar(user, 'Mercearia do Zé', 'Classificar como funcionário')
+
+      const dialog = screen.getByRole('dialog')
+      expect(dialog).toHaveAttribute('aria-modal', 'true')
+      expect(dialog).toHaveTextContent('Mercearia do Zé')
+      expect(dialog).toHaveTextContent('Funcionários')
+      expect(
+        within(dialog).getByRole('heading', { name: 'Classificar como funcionário' }),
+      ).toBeInTheDocument()
+      // O menu fecha quando o item é escolhido.
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+      const calls = vi.mocked(listBeneficiaries).mock.calls.length
+      await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+
+      await waitFor(() =>
+        expect(updateBeneficiary).toHaveBeenCalledWith('ben-company-no-email', {
+          companyProfile: { classification: 'EMPLOYEE' },
+        }),
+      )
+      expect(updateBeneficiary).toHaveBeenCalledTimes(1)
+      await waitFor(() =>
+        expect(vi.mocked(listBeneficiaries).mock.calls.length).toBeGreaterThan(calls),
+      )
+      expect(notify.success).toHaveBeenCalledWith(
+        'Classificação atualizada',
+        'Mercearia do Zé foi movido para Funcionários.',
+      )
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
+    it('a linha reclassificada sai da lista depois da nova consulta', async () => {
+      const user = userEvent.setup()
+      listaSo(companyNoEmailBeneficiary, companyConflictBeneficiary)
+      vi.mocked(updateBeneficiary).mockImplementationOnce(async () => {
+        // A API passou a responder sem a Mercearia (agora é funcionário).
+        listaSo(companyConflictBeneficiary)
+        return reclassifiedMercearia
+      })
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+
+      await abrirReclassificar(user, 'Mercearia do Zé', 'Classificar como funcionário')
+      await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+
+      await waitFor(() => expect(screen.queryByText('Mercearia do Zé')).not.toBeInTheDocument())
+      expect(screen.getByText(companyConflictBeneficiary.name)).toBeInTheDocument()
+    })
+
+    it('cancelar não envia nada', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+
+      await abrirReclassificar(user, 'Mercearia do Zé', 'Classificar como funcionário')
+      await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+      // Escape também cancela.
+      await abrirReclassificar(user, 'Mercearia do Zé', 'Classificar como funcionário')
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(updateBeneficiary).not.toHaveBeenCalled()
+    })
+
+    it('Escape e clique fora fecham o menu sem abrir a confirmação', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+      await screen.findByText('Mercearia do Zé')
+      // Relido a cada uso: a célula é recriada quando o menu abre/fecha.
+      const gatilho = () => {
+        const linha = screen.getByText('Mercearia do Zé').closest('tr')
+        if (!linha) throw new Error('linha da tabela não encontrada')
+        return within(linha).getByRole('button', { name: 'Mais ações' })
+      }
+
+      await user.click(gatilho())
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+      expect(gatilho()).toHaveAttribute('aria-expanded', 'true')
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+      expect(gatilho()).toHaveAttribute('aria-expanded', 'false')
+
+      await user.click(gatilho())
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+      await user.click(screen.getByRole('heading', { level: 1 }))
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+      // O gatilho alterna: um segundo clique nele fecha.
+      await user.click(gatilho())
+      await user.click(gatilho())
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    it('erro da API mostra toast e mantém a linha', async () => {
+      const user = userEvent.setup()
+      vi.mocked(updateBeneficiary).mockRejectedValueOnce(
+        new ApiError({ message: 'A API respondeu com status 500', status: 500 }),
+      )
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+
+      await abrirReclassificar(user, 'Mercearia do Zé', 'Classificar como funcionário')
+      await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+
+      await waitFor(() => expect(notify.error).toHaveBeenCalledTimes(1))
+      const [title, description] = vi.mocked(notify.error).mock.calls[0]
+      expect(title).toBe('Não foi possível reclassificar')
+      expect(description).not.toMatch(/A API respondeu/)
+      expect(notify.success).not.toHaveBeenCalled()
+      // A linha continua, a confirmação continua aberta e pode ser repetida.
+      expect(within(screen.getByRole('table')).getByText('Mercearia do Zé')).toBeInTheDocument()
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Confirmar' })).toBeEnabled())
+    })
+
+    it('"Confirmar" fica desabilitado enquanto o PATCH está em voo', async () => {
+      const user = userEvent.setup()
+      vi.mocked(updateBeneficiary).mockImplementationOnce(() => new Promise(() => {}))
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+
+      await abrirReclassificar(user, 'Mercearia do Zé', 'Classificar como funcionário')
+      await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+
+      await waitFor(() => expect(screen.getByRole('button', { name: /confirm/i })).toBeDisabled())
+    })
+
+    it('funcionários oferece "Classificar como parceiro" e envia PARTNER', async () => {
+      const user = userEvent.setup()
+      listaSo(employeeBeneficiary)
+      vi.mocked(updateBeneficiary).mockResolvedValueOnce({
+        ...employeeBeneficiary,
+        profile: { classification: 'PARTNER', document: '123.456.789-00', legalName: null },
+      })
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.funcionarios} />, {
+        user: paganaUser(),
+      })
+
+      await abrirReclassificar(user, employeeBeneficiary.name, 'Classificar como parceiro')
+      expect(screen.getByRole('dialog')).toHaveTextContent('Prestadores PJ')
+      await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+
+      await waitFor(() =>
+        expect(updateBeneficiary).toHaveBeenCalledWith('ben-employee', {
+          companyProfile: { classification: 'PARTNER' },
+        }),
+      )
+      await waitFor(() =>
+        expect(notify.success).toHaveBeenCalledWith(
+          'Classificação atualizada',
+          'Joana Funcionária foi movido para Prestadores PJ.',
+        ),
+      )
+    })
+
+    it('casais não tem menu de reclassificar', async () => {
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.casais} />, {
+        user: paganaUser(),
+      })
+      await screen.findByText(syncedBeneficiary.name)
+      expect(screen.queryByRole('button', { name: 'Mais ações' })).not.toBeInTheDocument()
+    })
+
+    it('linhas de casal numa lista PJ não ganham o menu', async () => {
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+      const linha = (await screen.findByText(syncedBeneficiary.name)).closest('tr')
+      if (!linha) throw new Error('linha da tabela não encontrada')
+      expect(within(linha).queryByRole('button', { name: 'Mais ações' })).not.toBeInTheDocument()
+      // Os 2 PJ da lista mista ganham.
+      expect(screen.getAllByRole('button', { name: 'Mais ações' })).toHaveLength(2)
+    })
+
+    it('conta central com canManageMasterData (não Pagana) vê reclassificar mas não "Editar" nem "Novo PJ"', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: {
+          ...paganaUser({ capabilities: withCapabilities('beneficiaryWrites') }),
+          id: 'u-central',
+          pagana: false,
+          permissions: ['canManageMasterData'],
+          memberships: UMA_SALA,
+        },
+      })
+
+      await abrirReclassificar(user, 'Mercearia do Zé', 'Classificar como funcionário')
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+
+      expect(screen.queryByLabelText('Editar Beneficiário')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /novo pj/i })).not.toBeInTheDocument()
+    })
+
+    it('sem canManageMasterData não há menu de reclassificar', async () => {
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: central(UMA_SALA),
+      })
+      await screen.findByText('Mercearia do Zé')
+      expect(screen.queryByRole('button', { name: 'Mais ações' })).not.toBeInTheDocument()
     })
   })
 

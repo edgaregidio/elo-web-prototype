@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, X } from 'lucide-react'
@@ -19,21 +19,6 @@ import { notify } from '../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 
 type RequiredField = 'partnerId' | 'name' | 'email'
-
-const PARTNER_ROLE_PERMISSIONS: Record<string, string[]> = {
-  PARTNER_ADMIN: [
-    'Validar vouchers',
-    'Ler QR Code e código',
-    'Registrar exceção manual',
-    'Ver histórico mensal',
-    'Ver extrato do parceiro',
-    'Anexar arquivos para GAV',
-    'Emitir vouchers',
-    'Gerar brindes corporativos',
-    'Gerenciar usuários',
-  ],
-  PARTNER_OPERATOR: ['Validar vouchers', 'Ler QR Code e código', 'Registrar exceção manual'],
-}
 
 interface UserFormState {
   partnerId: string
@@ -94,7 +79,7 @@ export default function UserCreatePage() {
 
   // Este é deliberadamente o formulário de parceiro. Perfis GAV, vínculos e
   // Pagana pertencem à tela própria do PP-53, e não a condicionais aqui.
-  const roles = (rolesQuery.data ?? []).filter(isPartnerRole)
+  const roles = useMemo(() => (rolesQuery.data ?? []).filter(isPartnerRole), [rolesQuery.data])
 
   const userQuery = useQuery({
     queryKey: queryKeys.users.detail(userId ?? ''),
@@ -104,6 +89,15 @@ export default function UserCreatePage() {
 
   const selectedRole = roles.find((r) => r.id === form.roleId)
   const userEstablishmentName = userQuery.data?.establishment?.name
+  const fetchedRoleName =
+    typeof userQuery.data?.role === 'object' && userQuery.data.role !== null
+      ? userQuery.data.role.name
+      : userQuery.data?.role
+  const editingNonPartner = Boolean(
+    isEditing && userQuery.data && !isPartnerRole({ name: fetchedRoleName ?? '' }),
+  )
+  const canEditPhone = !isEditing || userQuery.data?.phone !== undefined
+  const canEditAppAccess = !isEditing || userQuery.data?.appAccessEnabled !== undefined
 
   const updateMutation = useMutation({
     mutationFn: (input: Parameters<typeof updateUser>[1]) => updateUser(userId!, input),
@@ -146,7 +140,8 @@ export default function UserCreatePage() {
 
   useEffect(() => {
     if (roles.length > 0 && !form.roleId && !isEditing) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing derived-state pattern, out of scope for the CI-gate task (2026-08-25); tracked as follow-up debt
+      // Derived state; follow-up debt tracked outside this CI-gate task (2026-08-25).
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setForm((prev) => ({ ...prev, roleId: roles[0].id }))
     }
   }, [roles, form.roleId, isEditing])
@@ -156,7 +151,8 @@ export default function UserCreatePage() {
       const defaultPartnerId = !canManageMasterData
         ? (currentUser?.establishment?.id ?? currentUser?.establishmentId ?? '')
         : ''
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing derived-state pattern, out of scope for the CI-gate task (2026-08-25); tracked as follow-up debt
+      // Derived state; follow-up debt tracked outside this CI-gate task (2026-08-25).
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setForm({
         ...createEmptyUserForm(),
         partnerId: defaultPartnerId,
@@ -185,7 +181,13 @@ export default function UserCreatePage() {
         isActive: fetchedUser.active,
       })
     }
-  }, [userId, userQuery.data, canManageMasterData, currentUser?.establishmentId])
+  }, [
+    userId,
+    userQuery.data,
+    canManageMasterData,
+    currentUser?.establishment?.id,
+    currentUser?.establishmentId,
+  ])
 
   function hasFieldError(field: RequiredField) {
     if (!submitAttempted) {
@@ -222,6 +224,16 @@ export default function UserCreatePage() {
       return
     }
 
+    if (!form.name.trim() || !isValidEmail(form.email)) {
+      notify.error('Erro de validação', 'Informe nome e e-mail válidos.')
+      return
+    }
+
+    if (canManageMasterData && !form.partnerId) {
+      notify.error('Erro de validação', 'Selecione o parceiro do usuário.')
+      return
+    }
+
     if (!isEditing && (!form.password || form.password.length < 8)) {
       notify.error('Senha obrigatória', 'Informe uma senha válida com no mínimo 8 caracteres.')
       return
@@ -229,7 +241,12 @@ export default function UserCreatePage() {
 
     const targetEstablishmentId = canManageMasterData
       ? form.partnerId || null
-      : currentUser?.establishmentId || null
+      : currentUser?.establishment?.id ?? currentUser?.establishmentId ?? null
+
+    if (!targetEstablishmentId) {
+      notify.error('Erro de validação', 'Não foi possível determinar o parceiro do usuário.')
+      return
+    }
 
     if (isEditing && userId) {
       const isChangingSelfWithoutPermission = isEditingSelf && !canManageMasterData
@@ -238,8 +255,8 @@ export default function UserCreatePage() {
         email: form.email.trim() || null,
         roleId: form.roleId,
         ...(!isChangingSelfWithoutPermission && { establishmentId: targetEstablishmentId }),
-        phone: form.phone.trim() || null,
-        appAccessEnabled: form.appAccessEnabled,
+        ...(canEditPhone && { phone: form.phone.trim() || null }),
+        ...(canEditAppAccess && { appAccessEnabled: form.appAccessEnabled }),
         active: form.isActive,
       })
       return
@@ -255,6 +272,32 @@ export default function UserCreatePage() {
       phone: form.phone.trim() || null,
       appAccessEnabled: form.appAccessEnabled,
     })
+  }
+
+  if (isEditing && userQuery.isPending) {
+    return <main className="p-8 text-sm font-bold text-text-muted">Carregando usuário...</main>
+  }
+
+  if (isEditing && userQuery.isError) {
+    return (
+      <main className="p-8 text-sm font-bold text-red-500">
+        Não foi possível carregar o usuário.
+      </main>
+    )
+  }
+
+  if (editingNonPartner) {
+    return (
+      <main className="mx-auto max-w-3xl space-y-4 p-8">
+        <h1 className="text-2xl font-black text-text-base">Usuário fora do escopo parceiro</h1>
+        <p className="text-text-muted">
+          Contas GAV e Pagana devem ser administradas pelo fluxo próprio de usuários centrais.
+        </p>
+        <Link to="/users" className="font-bold text-primary">
+          Voltar para usuários
+        </Link>
+      </main>
+    )
   }
 
   return (
@@ -293,17 +336,18 @@ export default function UserCreatePage() {
             <div>
               <label className="mb-2 block text-sm font-bold text-text-base">Parceiro</label>
 
-              {isEditing || !canManageMasterData || (isEditingSelf && !canManageMasterData) ? (
+              {isEditing || !canManageMasterData ? (
                 <input
                   type="text"
                   readOnly
                   disabled
                   value={
-                    userEstablishmentName ??
-                    currentUser?.establishment?.name ??
-                    (currentUser?.establishment?.id || currentUser?.establishmentId
-                      ? `Estabelecimento do operador (${(currentUser.establishment?.id || currentUser.establishmentId!).slice(0, 8)})`
-                      : 'GAV Central / Própria empresa')
+                    isEditing
+                      ? (userEstablishmentName ?? 'Estabelecimento não informado')
+                      : (currentUser?.establishment?.name ??
+                        (currentUser?.establishment?.id || currentUser?.establishmentId
+                          ? `Estabelecimento do operador (${(currentUser.establishment?.id || currentUser.establishmentId!).slice(0, 8)})`
+                          : 'Estabelecimento não informado'))
                   }
                   className="h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
                 />
@@ -357,36 +401,42 @@ export default function UserCreatePage() {
               />
             </div>
 
-            <div>
-              <label className="mb-2 block text-sm font-bold text-text-base">Telefone</label>
-              <input
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                className={inputClassName('name')}
-                placeholder="+55 11 99999-9999"
-              />
-            </div>
-
-            <div className="flex items-center justify-between rounded-xl border border-border bg-input/40 p-4">
+            {canEditPhone && (
               <div>
-                <p className="text-sm font-bold text-text-base">Acesso ao aplicativo</p>
-                <p className="text-xs text-text-muted">
-                  Permite que o usuário parceiro entre no app.
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label="Alternar acesso ao aplicativo"
-                onClick={() =>
-                  setForm((prev) => ({ ...prev, appAccessEnabled: !prev.appAccessEnabled }))
-                }
-                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full ${form.appAccessEnabled ? 'bg-primary' : 'bg-border'}`}
-              >
-                <span
-                  className={`h-5 w-5 rounded-full bg-white transition-transform ${form.appAccessEnabled ? 'translate-x-6' : 'translate-x-1'}`}
+                <label className="mb-2 block text-sm font-bold text-text-base">Telefone</label>
+                <input
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none transition-all placeholder:text-text-muted/50 focus:border-primary"
+                  placeholder="+55 11 99999-9999"
                 />
-              </button>
-            </div>
+              </div>
+            )}
+
+            {canEditAppAccess && (
+              <div className="flex items-center justify-between rounded-xl border border-border bg-input/40 p-4">
+                <div>
+                  <p className="text-sm font-bold text-text-base">Acesso ao aplicativo</p>
+                  <p className="text-xs text-text-muted">
+                    Permite que o usuário parceiro entre no app.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={form.appAccessEnabled}
+                  aria-label="Alternar acesso ao aplicativo"
+                  onClick={() =>
+                    setForm((prev) => ({ ...prev, appAccessEnabled: !prev.appAccessEnabled }))
+                  }
+                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full ${form.appAccessEnabled ? 'bg-primary' : 'bg-border'}`}
+                >
+                  <span
+                    className={`h-5 w-5 rounded-full bg-white transition-transform ${form.appAccessEnabled ? 'translate-x-6' : 'translate-x-1'}`}
+                  />
+                </button>
+              </div>
+            )}
 
             {!isEditing && (
               <div>
@@ -453,7 +503,7 @@ export default function UserCreatePage() {
                 </span>
               </div>
               <ul className="mt-3 grid gap-2 text-sm text-text-muted md:grid-cols-2">
-                {(PARTNER_ROLE_PERMISSIONS[selectedRole.name] ?? []).map((permission) => (
+                {(selectedRole.permissions ?? []).map((permission) => (
                   <li
                     key={permission}
                     className="rounded-lg border border-border bg-card px-3 py-2"
@@ -462,6 +512,11 @@ export default function UserCreatePage() {
                   </li>
                 ))}
               </ul>
+              {!selectedRole.permissions && (
+                <p className="mt-3 text-sm text-text-muted">
+                  A API não informou as permissões deste perfil.
+                </p>
+              )}
             </div>
           )}
         </div>

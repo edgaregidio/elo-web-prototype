@@ -31,7 +31,6 @@ export interface CreateUserInput {
   phone?: string | null
   appAccessEnabled?: boolean
   establishmentId?: string | null
-  pagana?: boolean
 }
 
 export interface UpdateUserInput {
@@ -43,6 +42,5 @@ export interface UpdateUserInput {
   phone?: string | null
   appAccessEnabled?: boolean
   establishmentId?: string | null
-  pagana?: boolean
   active?: boolean
 }

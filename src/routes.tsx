@@ -107,8 +107,8 @@ export function MainRoutes() {
             <Route path="users" element={<Users />} />
             <Route path="users/:userId/edit" element={<UserCreatePage />} />
             <Route path="usuarios/parceiro/novo" element={<UserCreatePage />} />
-            <Route path="create" element={<UserCreatePage />} />
-            <Route path="createuser" element={<UserCreatePage />} />
+            <Route path="create" element={<Navigate to="/usuarios/parceiro/novo" replace />} />
+            <Route path="createuser" element={<Navigate to="/usuarios/parceiro/novo" replace />} />
           </Route>
 
           {/* Verification */}

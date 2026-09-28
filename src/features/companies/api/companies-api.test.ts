@@ -27,6 +27,14 @@ describe('companiesApi', () => {
     expect(apiRequest).toHaveBeenCalledWith('/companies/c-par/units?active=true&limit=200')
   })
 
+  it('codifica o id da empresa no caminho', () => {
+    vi.mocked(apiRequest).mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+
+    void listCompanyUnits('../users/x')
+
+    expect(apiRequest).toHaveBeenCalledWith('/companies/..%2Fusers%2Fx/units')
+  })
+
   it('normaliza uma resposta vazia para uma página vazia', async () => {
     vi.mocked(apiRequest).mockResolvedValue(undefined)
 

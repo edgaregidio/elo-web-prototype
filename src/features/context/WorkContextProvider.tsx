@@ -27,6 +27,8 @@ const ALL_COMPANIES_LABEL = 'Todas as empresas'
  * saúde da API e o catálogo de permissões (PP-51).
  */
 const COMPANY_INDEPENDENT_ROOTS: readonly string[] = [
+  // Nenhuma consulta usa a raiz 'auth' hoje (a sessão vive no AuthContext);
+  // fica reservada, como pede a spec, para quando alguma usar.
   'auth',
   queryKeys.health.all[0],
   queryKeys.permissions.all[0],
@@ -60,8 +62,10 @@ interface CompanyResolution {
 
 /**
  * A URL é a fonte da verdade; sem `?empresa`, vale a última escolha guardada
- * e, sem ela, o primeiro permitido — a primeira empresa, ou "Todas as
- * empresas" (`null`) para a Pagana sem vínculo.
+ * e, sem ela, o padrão — a primeira empresa, ou "Todas as empresas" (`null`)
+ * para a Pagana sem vínculo. Um `?empresa` recusado cai no mesmo caminho
+ * (guardada válida → padrão), para a URL ser corrigida uma vez só e o aviso
+ * nomear o que de fato aparece.
  */
 function resolveCompany(
   mode: CompanyContextMode,
@@ -71,26 +75,31 @@ function resolveCompany(
 ): CompanyResolution {
   if (mode === 'establishment') return { companyId: null, rejected: false }
 
-  const allowsAll = mode === 'all-allowed'
-  const fallback = allowsAll ? null : (companies[0]?.id ?? null)
-  const isAllowed = (id: string) => companies.some((c) => c.id === id)
+  // Catálogo da Pagana carregando ou com erro: nada foi validado, então
+  // vale "Todas as empresas" (sempre permitido) e a URL fica como está até
+  // o catálogo aprovar ou recusar o valor. Id não validado nunca vira
+  // `companyId` nem chega a uma chamada da API.
+  if (!optionsKnown) return { companyId: null, rejected: false }
 
-  // Catálogo ainda carregando (ou falhou): não há como provar que o valor é
-  // inválido, então vale o que veio e nada é corrigido.
-  if (!optionsKnown) {
-    return { companyId: fromUrl ?? readStoredCompany(), rejected: false }
-  }
+  const allowsAll = mode === 'all-allowed'
   // Sem opção nenhuma (não Pagana sem vínculo): nada a resolver.
   if (!allowsAll && companies.length === 0) return { companyId: null, rejected: false }
 
-  if (fromUrl !== null) {
-    if (isAllowed(fromUrl)) return { companyId: fromUrl, rejected: false }
-    return { companyId: fallback, urlFix: fallback, rejected: true }
-  }
+  const isAllowed = (id: string) => companies.some((c) => c.id === id)
+  if (fromUrl !== null && isAllowed(fromUrl)) return { companyId: fromUrl, rejected: false }
 
   const stored = readStoredCompany()
-  const companyId = stored !== null && isAllowed(stored) ? stored : fallback
-  return { companyId, urlFix: companyId === null ? undefined : companyId, rejected: false }
+  const defaultId = allowsAll ? null : companies[0].id
+  const companyId = stored !== null && isAllowed(stored) ? stored : defaultId
+  const rejected = fromUrl !== null
+  // Sem `?empresa` e caindo em "Todas as empresas", a URL já está certa.
+  const urlFix = rejected || companyId !== null ? companyId : undefined
+  return { companyId, urlFix, rejected }
+}
+
+/** Mesmos itens, mesma ordem. */
+function sameIds(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((id, i) => id === b[i])
 }
 
 export function WorkContextProvider({ children }: { children: ReactNode }) {
@@ -102,6 +111,8 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
   const memberships = user?.memberships ?? NO_MEMBERSHIPS
   const mode = modeFor(user?.establishmentId, user?.pagana === true, memberships)
 
+  // Uma página só: com mais de 200 empresas, as de fora seriam recusadas
+  // como sem acesso. TODO(PP-105): paginar/buscar quando o catálogo crescer.
   const catalogQuery = useQuery({
     queryKey: queryKeys.companies.list({ limit: COMPANY_UNITS_PAGE_SIZE }),
     queryFn: () => listCompanies({ limit: COMPANY_UNITS_PAGE_SIZE }),
@@ -129,41 +140,6 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
   const period = rawPeriod !== null && PERIOD_PATTERN.test(rawPeriod) ? rawPeriod : null
   const periodNeedsRemoval = rawPeriod !== null && period === null
 
-  // Corrige a URL numa chamada só (duas no mesmo tique se atropelam), com
-  // `replace` para o valor inválido não ficar no histórico.
-  const warnedFor = useRef<string | null>(null)
-  useEffect(() => {
-    const companyNeedsFix = resolution.urlFix !== undefined && resolution.urlFix !== companyFromUrl
-    if (!companyNeedsFix && !periodNeedsRemoval) {
-      warnedFor.current = null
-      return
-    }
-
-    // O ref segura o aviso duplicado do StrictMode (efeito roda duas vezes).
-    if (resolution.rejected && warnedFor.current !== companyFromUrl) {
-      warnedFor.current = companyFromUrl
-      const shown =
-        companies.find((c) => c.id === resolution.companyId)?.name ?? ALL_COMPANIES_LABEL
-      notify.warning(
-        'Empresa indisponível',
-        `Você não tem acesso a essa empresa; mostrando ${shown}.`,
-      )
-    }
-
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        if (companyNeedsFix) {
-          if (resolution.urlFix) next.set(COMPANY_PARAM, resolution.urlFix)
-          else next.delete(COMPANY_PARAM)
-        }
-        if (periodNeedsRemoval) next.delete(PERIOD_PARAM)
-        return next
-      },
-      { replace: true },
-    )
-  }, [resolution, companyFromUrl, periodNeedsRemoval, companies, setSearchParams])
-
   const membership = memberships.find((m) => m.company.id === companyId) ?? null
   // Salas vêm da API quando o vínculo é a empresa inteira ou quando não há
   // vínculo (Pagana escolhendo do catálogo); senão, as do próprio vínculo.
@@ -188,20 +164,71 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
     return membership?.units.map((u) => ({ id: u.id, name: u.name })) ?? []
   }, [unitsFromApi, unitsQuery.data, membership])
   const unitsLoading = unitsFromApi && unitsQuery.isPending
+  // Só dá para julgar `?sala` com a empresa validada e as salas dela em mãos
+  // (carregando ou com erro, as salas da URL ficam onde estão).
+  const unitsKnown = optionsKnown && (!unitsFromApi || unitsQuery.isSuccess)
 
-  const rawUnitIds = searchParams.getAll(UNIT_PARAM)
-  const unitIdsKey = rawUnitIds.join('\u0000')
-  const unitIds = useMemo(() => {
-    const unique = [...new Set(unitIdsKey ? unitIdsKey.split('\u0000') : [])]
-    // Enquanto as salas carregam não dá para filtrar; depois, só as da empresa.
-    if (unitsLoading) return unique
-    return unique.filter((id) => units.some((u) => u.id === id))
-  }, [unitIdsKey, unitsLoading, units])
+  const { unitIds, unitsNeedCleanup } = useMemo(() => {
+    const raw = searchParams.getAll(UNIT_PARAM)
+    if (!unitsKnown) return { unitIds: [], unitsNeedCleanup: false }
+    const valid = [...new Set(raw)].filter((id) => units.some((u) => u.id === id))
+    return { unitIds: valid, unitsNeedCleanup: !sameIds(raw, valid) }
+  }, [searchParams, unitsKnown, units])
+
+  // Corrige a URL numa chamada só (duas no mesmo tique se atropelam), com
+  // `replace` para o valor inválido não ficar no histórico.
+  const warnedFor = useRef<string | null>(null)
+  useEffect(() => {
+    const companyNeedsFix = resolution.urlFix !== undefined && resolution.urlFix !== companyFromUrl
+    if (!companyNeedsFix && !periodNeedsRemoval && !unitsNeedCleanup) {
+      warnedFor.current = null
+      return
+    }
+
+    // O ref segura o aviso duplicado do StrictMode (efeito roda duas vezes).
+    if (companyNeedsFix && resolution.rejected && warnedFor.current !== companyFromUrl) {
+      warnedFor.current = companyFromUrl
+      const shown =
+        companies.find((c) => c.id === resolution.companyId)?.name ?? ALL_COMPANIES_LABEL
+      notify.warning(
+        'Empresa indisponível',
+        `Você não tem acesso a essa empresa; mostrando ${shown}.`,
+      )
+    }
+
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        if (companyNeedsFix) {
+          if (resolution.urlFix) next.set(COMPANY_PARAM, resolution.urlFix)
+          else next.delete(COMPANY_PARAM)
+        }
+        if (periodNeedsRemoval) next.delete(PERIOD_PARAM)
+        if (unitsNeedCleanup) {
+          next.delete(UNIT_PARAM)
+          for (const id of unitIds) next.append(UNIT_PARAM, id)
+        }
+        return next
+      },
+      { replace: true },
+    )
+  }, [
+    resolution,
+    companyFromUrl,
+    periodNeedsRemoval,
+    unitsNeedCleanup,
+    unitIds,
+    companies,
+    setSearchParams,
+  ])
 
   const setCompanyId = useCallback(
     (id: string | null) => {
       if (mode === 'fixed' || mode === 'establishment') return
       if (id === companyId) return
+      // Só opções permitidas: "Todas" (`null`) só para a Pagana sem vínculo.
+      const allowed = id === null ? mode === 'all-allowed' : companies.some((c) => c.id === id)
+      if (!allowed) return
       writeStoredCompany(id)
       setSearchParams((prev) => {
         const next = new URLSearchParams(prev)
@@ -215,7 +242,7 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
         predicate: (q) => !COMPANY_INDEPENDENT_ROOTS.includes(String(q.queryKey[0])),
       })
     },
-    [mode, companyId, setSearchParams, queryClient],
+    [mode, companyId, companies, setSearchParams, queryClient],
   )
 
   const setUnitIds = useCallback(

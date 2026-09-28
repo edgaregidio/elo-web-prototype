@@ -57,13 +57,15 @@ function unit(id: string, name: string): BusinessUnit {
   return { id, name, companyId: 'c-par' } as BusinessUnit
 }
 
-// O último contexto renderizado, para os testes chamarem os setters.
+// O último contexto renderizado, para os testes chamarem os setters, e o
+// histórico de (empresa, URL) de cada render, para flagrar estados de passagem.
 let current: WorkContext
+let history: { company: string | null; search: string }[] = []
 
-function Probe({ onContext }: { onContext: (ctx: WorkContext) => void }) {
+function Probe({ onRender }: { onRender: (ctx: WorkContext, search: string) => void }) {
   const ctx = useWorkContext()
-  useEffect(() => onContext(ctx), [ctx, onContext])
   const location = useLocation()
+  useEffect(() => onRender(ctx, location.search), [ctx, location.search, onRender])
   return (
     <>
       <output data-testid="mode">{ctx.mode}</output>
@@ -81,8 +83,9 @@ function renderContext(u: User | null, route = '/') {
   return renderWithProviders(
     <WorkContextProvider>
       <Probe
-        onContext={(ctx) => {
+        onRender={(ctx, search) => {
           current = ctx
+          history.push({ company: ctx.companyId, search })
         }}
       />
     </WorkContextProvider>,
@@ -94,6 +97,7 @@ const text = (id: string) => screen.getByTestId(id).textContent
 const searchParams = () => new URLSearchParams(text('search') ?? '')
 
 beforeEach(() => {
+  history = []
   localStorage.clear()
   vi.mocked(listCompanies).mockReset()
   vi.mocked(listCompanyUnits).mockReset()
@@ -228,6 +232,118 @@ describe('WorkContextProvider: modo e empresa', () => {
     )
   })
 
+  it('Pagana, catálogo carregando: companyId null, sem chamar salas nem mexer na URL', async () => {
+    localStorage.setItem(COMPANY_STORAGE_KEY, 'c-a')
+    vi.mocked(listCompanies).mockReturnValue(new Promise(() => {}))
+
+    renderContext(user({ pagana: true, memberships: [] }), '/?empresa=c-a&sala=u-1')
+
+    expect(text('company')).toBe('null')
+    await waitFor(() => expect(listCompanies).toHaveBeenCalled())
+    expect(text('company')).toBe('null')
+    expect(listCompanyUnits).not.toHaveBeenCalled()
+    expect(searchParams().get('empresa')).toBe('c-a')
+    expect(searchParams().getAll('sala')).toEqual(['u-1'])
+    expect(notify.warning).not.toHaveBeenCalled()
+    expect(history.every((h) => h.company === null)).toBe(true)
+  })
+
+  it('Pagana, catálogo com erro: companyId null, sem chamar salas', async () => {
+    localStorage.setItem(COMPANY_STORAGE_KEY, 'c-a')
+    vi.mocked(listCompanies).mockRejectedValue(new Error('falhou'))
+
+    renderContext(user({ pagana: true, memberships: [] }), '/?empresa=c-a')
+
+    await waitFor(() => expect(listCompanies).toHaveBeenCalled())
+    await act(async () => {})
+    expect(text('company')).toBe('null')
+    expect(text('companies')).toBe('')
+    expect(listCompanyUnits).not.toHaveBeenCalled()
+    expect(history.every((h) => h.company === null)).toBe(true)
+  })
+
+  it('Pagana, catálogo carregado com ?empresa válido: vale a empresa e busca as salas dela', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company('c-a', 'Alfa'), company('c-b', 'Beta')],
+      total: 2,
+      limit: 200,
+      offset: 0,
+    })
+    vi.mocked(listCompanyUnits).mockResolvedValue({
+      items: [unit('u-b', 'Sala B')],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderContext(user({ pagana: true, memberships: [] }), '/?empresa=c-b')
+
+    await waitFor(() => expect(text('company')).toBe('c-b'))
+    await waitFor(() => expect(text('units')).toBe('u-b'))
+    expect(vi.mocked(listCompanyUnits).mock.calls.map((c) => c[0])).toEqual(['c-b'])
+    expect(notify.warning).not.toHaveBeenCalled()
+  })
+
+  it("id forjado ('../x') na URL ou no storage nunca chega a listCompanyUnits", async () => {
+    localStorage.setItem(COMPANY_STORAGE_KEY, '../y')
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company('c-a', 'Alfa')],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderContext(
+      user({ pagana: true, memberships: [] }),
+      `/?empresa=${encodeURIComponent('../x')}`,
+    )
+
+    await waitFor(() => expect(searchParams().has('empresa')).toBe(false))
+    expect(text('company')).toBe('null')
+    expect(history.every((h) => h.company === null)).toBe(true)
+    expect(listCompanyUnits).not.toHaveBeenCalled()
+  })
+
+  it('Pagana, ?empresa recusado com storage válido: vai direto para a guardada, um aviso com o nome dela', async () => {
+    localStorage.setItem(COMPANY_STORAGE_KEY, 'c-a')
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company('c-a', 'Alfa'), company('c-b', 'Beta')],
+      total: 2,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderContext(user({ pagana: true, memberships: [] }), '/?empresa=c-x')
+
+    await waitFor(() => expect(searchParams().get('empresa')).toBe('c-a'))
+    expect(text('company')).toBe('c-a')
+    expect(notify.warning).toHaveBeenCalledTimes(1)
+    expect(notify.warning).toHaveBeenCalledWith(
+      'Empresa indisponível',
+      'Você não tem acesso a essa empresa; mostrando Alfa.',
+    )
+    // Sem passagem por "Todas": a URL vai de c-x direto para c-a, e depois de
+    // virar c-a a empresa não volta a null.
+    const empresas = history.map((h) => new URLSearchParams(h.search).get('empresa'))
+    expect([...new Set(empresas)]).toEqual(['c-x', 'c-a'])
+    const firstA = history.findIndex((h) => h.company === 'c-a')
+    expect(history.slice(firstA).every((h) => h.company === 'c-a')).toBe(true)
+  })
+
+  it('setCompanyId ignora id fora das opções e null fora do all-allowed', () => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+
+    renderContext(user({ memberships: [PAR, SUL] }), '/?empresa=c-par&sala=u-1')
+    act(() => current.setCompanyId('c-nope'))
+    act(() => current.setCompanyId(null))
+
+    expect(text('company')).toBe('c-par')
+    expect(searchParams().get('empresa')).toBe('c-par')
+    expect(searchParams().getAll('sala')).toEqual(['u-1'])
+    expect(localStorage.getItem(COMPANY_STORAGE_KEY)).toBeNull()
+    expect(invalidate).not.toHaveBeenCalled()
+  })
+
   it('establishmentId presente: modo establishment, sem empresas', () => {
     renderContext(user({ establishmentId: 'e-1', memberships: [] }))
 
@@ -324,10 +440,39 @@ describe('WorkContextProvider: salas', () => {
     expect(searchParams().has('sala')).toBe(false)
   })
 
-  it('?sala que não é da empresa atual fica de fora', () => {
-    renderContext(user(), '/?sala=u-9&sala=u-2')
+  it('?sala que não é da empresa atual fica de fora e sai da URL', async () => {
+    renderContext(user(), '/?sala=u-9&sala=u-2&periodo=2026-09')
 
     expect(text('unit-ids')).toBe('u-2')
+    await waitFor(() => expect(searchParams().getAll('sala')).toEqual(['u-2']))
+    expect(searchParams().get('periodo')).toBe('2026-09')
+  })
+
+  it('salas carregando: unitIds vazio e ?sala intocado até saber quais valem', async () => {
+    vi.mocked(listCompanyUnits).mockReturnValue(new Promise(() => {}))
+
+    renderContext(user({ memberships: [{ ...PAR, allUnits: true, units: [] }] }), '/?sala=u-a')
+
+    await waitFor(() => expect(listCompanyUnits).toHaveBeenCalled())
+    expect(text('unit-ids')).toBe('')
+    expect(searchParams().getAll('sala')).toEqual(['u-a'])
+  })
+
+  it('salas da API carregadas: mantém as válidas na URL', async () => {
+    vi.mocked(listCompanyUnits).mockResolvedValue({
+      items: [unit('u-a', 'Sala A')],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderContext(
+      user({ memberships: [{ ...PAR, allUnits: true, units: [] }] }),
+      '/?sala=u-a&sala=u-x',
+    )
+
+    await waitFor(() => expect(text('unit-ids')).toBe('u-a'))
+    await waitFor(() => expect(searchParams().getAll('sala')).toEqual(['u-a']))
   })
 })
 

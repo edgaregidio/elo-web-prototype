@@ -4,6 +4,8 @@ import type { EstablishmentDashboardSummary } from './types/dashboard-summary.ty
 export interface RecentBilling {
   id: string
   name: string
+  /** `false` para um parceiro inativo listado por ter extrato no período. */
+  active: boolean
   /** ISO 8601 — nunca nulo aqui: parceiro sem faturamento não vira linha. */
   lastConsumptionAt: string
   totalDueCents: number
@@ -16,9 +18,11 @@ export const RECENT_BILLINGS_LIMIT = 5
  * Os últimos parceiros a faturar, do mais recente para o mais antigo.
  *
  * O bloco que isto alimenta substituiu uma tabela que listava TODO parceiro
- * credenciado do escopo — inclusive os de movimento zero, que `GET
- * /dashboard/summary` devolve com contadores zerados justamente porque a rota
- * responde por estabelecimento, não por atividade. Em GAV isso era uma lista
+ * da resposta — inclusive os de movimento zero, que `GET /dashboard/summary`
+ * devolve com contadores zerados justamente porque a rota responde por
+ * estabelecimento, não por atividade. (Desde o PP-39 a resposta traz todo
+ * parceiro ATIVO do escopo e, além deles, os inativos com extrato no período,
+ * marcados com `active: false`.) Em GAV isso era uma lista
  * de rolagem infinita onde nada se achava.
  *
  * O corte mora aqui e não na API de propósito: o card de Repasse Acumulado
@@ -42,6 +46,7 @@ export function recentBillings(
     .map((entry) => ({
       id: entry.establishment.id,
       name: entry.establishment.name,
+      active: entry.active,
       lastConsumptionAt: entry.lastConsumptionAt as string,
       totalDueCents: entry.statements.reduce(
         (sum, statement) => sum + (statement.totalDueCents ?? 0),

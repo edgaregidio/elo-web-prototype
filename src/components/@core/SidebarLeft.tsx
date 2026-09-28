@@ -8,6 +8,7 @@ import {
   UserCheck,
   Gift,
   ShieldCheck,
+  Settings,
   LogOut,
   ChevronLeft,
   ChevronRight,
@@ -42,7 +43,7 @@ export function SidebarLeft({
   const navigate = useNavigate()
   const location = useLocation()
   const { logout } = useAuth()
-  const { hasPermission } = usePermission()
+  const { hasPermission, isPagana } = usePermission()
   const [showLogoutModal, setShowLogoutModal] = useState(false)
 
   useEscapeKey(() => setShowLogoutModal(false), showLogoutModal)
@@ -54,6 +55,7 @@ export function SidebarLeft({
       path: '/dashboard',
       permission: 'canViewMonthlyHistory',
     },
+    ...(isPagana ? [{ icon: <Settings size={20} />, label: 'Perfis', path: '/perfis' }] : []),
     { icon: <Users size={20} />, label: 'Usuários', path: '/users', permission: 'canManageUsers' },
     {
       icon: <Store size={20} />,

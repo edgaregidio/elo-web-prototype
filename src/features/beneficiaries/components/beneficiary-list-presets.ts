@@ -21,6 +21,10 @@ export interface BeneficiaryListPreset {
   classificationFilter: readonly CompanyClassification[] | null
   create: { label: string; classification: CompanyClassification } | null
   reclassify: { to: CompanyClassification; label: string } | null
+  /** Título do modal de edição ("Editar PJ", "Editar casal"...). */
+  editTitle: string
+  /** Texto da tabela vazia. */
+  emptyMessage: string
 }
 
 export const BENEFICIARY_LIST_PRESETS = {
@@ -33,6 +37,8 @@ export const BENEFICIARY_LIST_PRESETS = {
     classificationFilter: ['PARTNER', 'UNKNOWN'],
     create: { label: 'Novo PJ', classification: 'UNKNOWN' },
     reclassify: { to: 'EMPLOYEE', label: 'Classificar como funcionário' },
+    editTitle: 'Editar PJ',
+    emptyMessage: 'Nenhum PJ encontrado.',
   },
   casais: {
     id: 'casais',
@@ -43,6 +49,8 @@ export const BENEFICIARY_LIST_PRESETS = {
     classificationFilter: null,
     create: null,
     reclassify: null,
+    editTitle: 'Editar casal',
+    emptyMessage: 'Nenhum casal encontrado.',
   },
   funcionarios: {
     id: 'funcionarios',
@@ -53,6 +61,8 @@ export const BENEFICIARY_LIST_PRESETS = {
     classificationFilter: null,
     create: { label: 'Novo funcionário', classification: 'EMPLOYEE' },
     reclassify: { to: 'PARTNER', label: 'Classificar como parceiro' },
+    editTitle: 'Editar funcionário',
+    emptyMessage: 'Nenhum funcionário encontrado.',
   },
 } as const satisfies Record<BeneficiaryListPresetId, BeneficiaryListPreset>
 

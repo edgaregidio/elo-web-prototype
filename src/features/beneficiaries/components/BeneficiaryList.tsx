@@ -167,6 +167,29 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
     returnFocusToRef.current = null
     document.querySelector<HTMLElement>(`[data-row-menu-trigger="${CSS.escape(id)}"]`)?.focus()
   }, [rowMenu])
+  // Foco da confirmação de reclassificar: ao abrir, vai para "Cancelar" (a
+  // escolha que não muda nada); ao fechar, volta para o "Mais ações" da linha
+  // — ou para o título da página quando a linha saiu da lista (sucesso).
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const reclassifyCancelRef = useRef<HTMLButtonElement>(null)
+  const previousReclassifyingRef = useRef<Beneficiary | null>(null)
+  const focusHeadingAfterReclassifyRef = useRef(false)
+  useEffect(() => {
+    const previous = previousReclassifyingRef.current
+    previousReclassifyingRef.current = reclassifying
+    if (reclassifying) {
+      reclassifyCancelRef.current?.focus()
+      return
+    }
+    if (!previous) return
+    const toHeading = focusHeadingAfterReclassifyRef.current
+    focusHeadingAfterReclassifyRef.current = false
+    const trigger = toHeading
+      ? null
+      : document.querySelector<HTMLElement>(`[data-row-menu-trigger="${CSS.escape(previous.id)}"]`)
+    ;(trigger ?? headingRef.current)?.focus()
+  }, [reclassifying])
+
   // Clique fora fecha; rolar ou redimensionar tiraria o menu fixo de cima do
   // gatilho, então também fecha. O próprio gatilho fica de fora do "clique
   // fora" porque ele já alterna o menu no seu onClick.
@@ -256,9 +279,15 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
     onSuccess: async (_data, beneficiary) => {
       notify.success(
         'Classificação atualizada',
-        `${beneficiary.name} foi movido para ${destinationTitleOf(reclassifyTarget!.to)}.`,
+        `${beneficiary.name} agora está em ${destinationTitleOf(reclassifyTarget!.to)}.`,
       )
+      // A linha vai sumir desta lista: o foco não pode ficar num gatilho que
+      // deixa de existir.
+      focusHeadingAfterReclassifyRef.current = true
       setReclassifying(null)
+      // Era a única linha de uma página que não é a primeira: sem ela a página
+      // ficaria vazia, então volta uma.
+      if (beneficiariesQuery.data?.items.length === 1 && list.page > 1) list.setPage(list.page - 1)
       // A linha sai desta lista e aparece na outra sem recarregar a página.
       await queryClient.invalidateQueries({ queryKey: queryKeys.beneficiaries.all })
     },
@@ -641,7 +670,11 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
         <div>
           <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
+            <h1
+              ref={headingRef}
+              tabIndex={-1}
+              className="text-3xl md:text-4xl font-black tracking-tighter text-text-base outline-none"
+            >
               {total === undefined
                 ? preset.title
                 : `${preset.title} (${total.toLocaleString('pt-BR')})`}
@@ -692,7 +725,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         isPending={beneficiariesQuery.isPending}
         isError={beneficiariesQuery.isError}
         onRetry={() => void beneficiariesQuery.refetch()}
-        emptyMessage="Nenhum beneficiário encontrado."
+        emptyMessage={preset.emptyMessage}
       />
 
       {/* Modal de Emissão de Voucher (QR Code) — o mesmo de "Novo Voucher" */}
@@ -753,6 +786,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
             </p>
             <div className="flex justify-end gap-3 pt-6">
               <button
+                ref={reclassifyCancelRef}
                 type="button"
                 onClick={closeReclassify}
                 disabled={reclassifyMutation.isPending}
@@ -786,7 +820,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
           <div className="relative w-full max-w-lg rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-2xl font-black tracking-tighter text-text-base">
-                {editingBeneficiary ? 'Editar Beneficiário' : 'Novo Beneficiário'}
+                {editingBeneficiary ? preset.editTitle : preset.create?.label}
               </h2>
               <button
                 type="button"

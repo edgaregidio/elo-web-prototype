@@ -238,8 +238,12 @@ async function abrirEditor(nome: string) {
   const linha = nomeCell.closest('tr')
   if (!linha) throw new Error('linha da tabela não encontrada')
   fireEvent.click(within(linha).getByLabelText('Editar Beneficiário'))
-  await screen.findByText('Editar Beneficiário')
+  await screen.findByRole('heading', { name: TITULO_EDITOR })
 }
+
+// Título do modal de edição, que agora é por página: "Editar PJ",
+// "Editar casal", "Editar funcionário".
+const TITULO_EDITOR = /^Editar (PJ|casal|funcionário)$/
 
 // Abre o modal de emissão da linha `nome` e deixa o único benefício que o
 // picker devolve pronto para ser escolhido.
@@ -306,6 +310,9 @@ describe('BeneficiaryList', () => {
   beforeEach(() => {
     // Testes de preset trocam a implementação; `clearAllMocks` não a desfaz.
     vi.mocked(listBeneficiaries).mockImplementation(listaMista)
+    // Um `mock*Once` não consumido por um teste que falhou vazaria para o
+    // seguinte: `clearAllMocks` não esvazia essa fila.
+    vi.mocked(updateBeneficiary).mockReset()
   })
 
   afterEach(() => {
@@ -559,7 +566,7 @@ describe('BeneficiaryList', () => {
 
     // Confirma que abriu o ramo PJ do editor, não só "algum modal" — é o
     // campo PJ-shaped que pegaria a regressão se o guard de `kind` sumisse.
-    expect(await screen.findByText('Editar Beneficiário')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: TITULO_EDITOR })).toBeInTheDocument()
     // Escopo no formulário: a lista PJ também tem a coluna "Classificação".
     const editor = screen.getByRole('button', { name: 'Salvar' }).closest('form')
     if (!editor) throw new Error('formulário do editor não encontrado')
@@ -593,7 +600,7 @@ describe('BeneficiaryList', () => {
     fireEvent.click(within(linha).getByRole('button', { name: /tentar de novo/i }))
 
     // Confirma que abriu o ramo de CASAL do editor (Parceiro 1/2), não o PJ.
-    expect(await screen.findByText('Editar Beneficiário')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: TITULO_EDITOR })).toBeInTheDocument()
     expect(screen.getByText('Parceiro 1')).toBeInTheDocument()
     expect(screen.getByText('Parceiro 2')).toBeInTheDocument()
   })
@@ -694,7 +701,9 @@ describe('BeneficiaryList', () => {
     await waitFor(() =>
       expect(notify.success).toHaveBeenCalledWith('Enviado ao TSE, aguardando confirmação'),
     )
-    await waitFor(() => expect(screen.queryByText('Editar Beneficiário')).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: TITULO_EDITOR })).not.toBeInTheDocument(),
+    )
 
     // A tese da branch: o valor digitado NÃO vira verdade na tela. Não há
     // update otimista — a linha continua mostrando o que o Elo espelha hoje
@@ -720,7 +729,9 @@ describe('BeneficiaryList', () => {
       expect(notify.warning).toHaveBeenCalledWith('Nada a atualizar', expect.any(String)),
     )
     expect(updateBeneficiary).not.toHaveBeenCalled()
-    await waitFor(() => expect(screen.queryByText('Editar Beneficiário')).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: TITULO_EDITOR })).not.toBeInTheDocument(),
+    )
   })
 
   // As recusas do write-through de casal têm código e ação corretiva
@@ -755,7 +766,7 @@ describe('BeneficiaryList', () => {
       expect(title).toBe('TSE indisponível')
       expect(description).toMatch(/tente (de novo|novamente)/i)
       // O editor continua aberto: repetir é a ação correta.
-      expect(screen.getByText('Editar Beneficiário')).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: TITULO_EDITOR })).toBeInTheDocument()
     })
 
     it('502 TSE_WRITE_REJECTED carrega o detalhe que o gav-tse devolveu', async () => {
@@ -1234,7 +1245,7 @@ describe('BeneficiaryList', () => {
       )
       expect(notify.success).toHaveBeenCalledWith(
         'Classificação atualizada',
-        'Mercearia do Zé foi movido para Funcionários.',
+        'Mercearia do Zé agora está em Funcionários.',
       )
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     })
@@ -1324,6 +1335,111 @@ describe('BeneficiaryList', () => {
       await user.keyboard('{Enter}')
       expect(screen.queryByRole('menu')).not.toBeInTheDocument()
       expect(screen.getByRole('dialog')).toHaveTextContent('Mercearia do Zé')
+      // A confirmação abre com o foco em "Cancelar", não no <body>.
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancelar' }))
+    })
+
+    // O gatilho é relido a cada uso: a célula é recriada quando o menu muda.
+    const gatilhoDe = (nome: string) => {
+      const linha = within(screen.getByRole('table')).getByText(nome).closest('tr')
+      if (!linha) throw new Error('linha da tabela não encontrada')
+      return within(linha).getByRole('button', { name: 'Mais ações' })
+    }
+
+    it('teclado: Escape na confirmação devolve o foco ao "Mais ações" da linha', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+      await screen.findByText('Mercearia do Zé')
+      gatilhoDe('Mercearia do Zé').focus()
+      await user.keyboard('{Enter}')
+      await user.keyboard('{Enter}')
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancelar' }))
+
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      await waitFor(() => expect(document.activeElement).toBe(gatilhoDe('Mercearia do Zé')))
+      expect(updateBeneficiary).not.toHaveBeenCalled()
+    })
+
+    it('"Cancelar" também devolve o foco ao "Mais ações" da linha', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+      await screen.findByText('Mercearia do Zé')
+      gatilhoDe('Mercearia do Zé').focus()
+      await user.keyboard('{Enter}')
+      await user.keyboard('{Enter}')
+      await user.keyboard('{Enter}') // o foco está em "Cancelar"
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      await waitFor(() => expect(document.activeElement).toBe(gatilhoDe('Mercearia do Zé')))
+      expect(updateBeneficiary).not.toHaveBeenCalled()
+    })
+
+    it('teclado: depois de reclassificar, o foco vai para o título da página', async () => {
+      const user = userEvent.setup()
+      listaSo(companyNoEmailBeneficiary, companyConflictBeneficiary)
+      vi.mocked(updateBeneficiary).mockImplementationOnce(async () => {
+        listaSo(companyConflictBeneficiary)
+        return { ...companyNoEmailBeneficiary }
+      })
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+      await screen.findByText('Mercearia do Zé')
+      gatilhoDe('Mercearia do Zé').focus()
+      await user.keyboard('{Enter}')
+      await user.keyboard('{Enter}')
+      await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+
+      await waitFor(() => expect(screen.queryByText('Mercearia do Zé')).not.toBeInTheDocument())
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }))
+    })
+
+    it('reclassificar a única linha de uma página que não é a primeira volta uma página', async () => {
+      const user = userEvent.setup()
+      vi.mocked(listBeneficiaries).mockImplementation((params) =>
+        Promise.resolve(
+          params?.offset === 10
+            ? { items: [companyNoEmailBeneficiary], total: 11, limit: 10, offset: 10 }
+            : { items: [companyConflictBeneficiary], total: 10, limit: 10, offset: 0 },
+        ),
+      )
+      vi.mocked(updateBeneficiary).mockResolvedValueOnce(companyNoEmailBeneficiary)
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+        route: '/brindes/pj?page=2',
+      })
+
+      await abrirReclassificar(user, 'Mercearia do Zé', 'Classificar como funcionário')
+      await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+
+      await waitFor(() =>
+        expect(vi.mocked(listBeneficiaries).mock.calls.at(-1)![0]).toMatchObject({ offset: 0 }),
+      )
+      expect(await screen.findByText(companyConflictBeneficiary.name)).toBeInTheDocument()
+      expect(screen.queryByText('Nenhum PJ encontrado.')).not.toBeInTheDocument()
+    })
+
+    it('reclassificar numa página com outras linhas não muda de página', async () => {
+      const user = userEvent.setup()
+      vi.mocked(updateBeneficiary).mockResolvedValueOnce(companyNoEmailBeneficiary)
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+        route: '/brindes/pj?page=2',
+      })
+
+      await abrirReclassificar(user, 'Mercearia do Zé', 'Classificar como funcionário')
+      await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+
+      await waitFor(() => expect(notify.success).toHaveBeenCalled())
+      await waitFor(() => expect(listBeneficiaries).toHaveBeenCalledTimes(2))
+      for (const [p] of vi.mocked(listBeneficiaries).mock.calls) {
+        expect(p).toMatchObject({ offset: 10 })
+      }
     })
 
     it('teclado: Espaço no item também abre a confirmação', async () => {
@@ -1422,7 +1538,7 @@ describe('BeneficiaryList', () => {
       await waitFor(() =>
         expect(notify.success).toHaveBeenCalledWith(
           'Classificação atualizada',
-          'Joana Funcionária foi movido para Prestadores PJ.',
+          'Joana Funcionária agora está em Prestadores PJ.',
         ),
       )
     })
@@ -1464,6 +1580,9 @@ describe('BeneficiaryList', () => {
 
       expect(screen.queryByLabelText('Editar Beneficiário')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /novo pj/i })).not.toBeInTheDocument()
+      // A lista tem um PJ em CONFLICT: o "Tentar de novo" dele é só da Pagana.
+      expect(screen.getByText('Falhou: ALGUM_ERRO_PJ')).toBeInTheDocument()
+      expect(screen.queryByText('Tentar de novo')).not.toBeInTheDocument()
     })
 
     it('sem canManageMasterData não há menu de reclassificar', async () => {
@@ -1472,6 +1591,46 @@ describe('BeneficiaryList', () => {
       })
       await screen.findByText('Mercearia do Zé')
       expect(screen.queryByRole('button', { name: 'Mais ações' })).not.toBeInTheDocument()
+    })
+  })
+
+  describe('textos por página', () => {
+    it.each([
+      ['pj', 'Nenhum PJ encontrado.'],
+      ['casais', 'Nenhum casal encontrado.'],
+      ['funcionarios', 'Nenhum funcionário encontrado.'],
+    ] as const)('%s: lista vazia diz "%s"', async (id, texto) => {
+      listaSo()
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS[id]} />, {
+        user: paganaUser(),
+      })
+      expect(await screen.findByText(texto)).toBeInTheDocument()
+      expect(screen.queryByText('Nenhum beneficiário encontrado.')).not.toBeInTheDocument()
+    })
+
+    it.each([
+      ['pj', 'Novo PJ', /novo pj/i],
+      ['funcionarios', 'Novo funcionário', /novo funcionário/i],
+    ] as const)('%s: modal de criação se chama "%s"', async (id, titulo, botao) => {
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS[id]} />, {
+        user: paganaUser({ capabilities: withCapabilities('beneficiaryWrites') }),
+      })
+      await screen.findByText(companyNoEmailBeneficiary.name)
+      fireEvent.click(screen.getByRole('button', { name: botao }))
+      expect(await screen.findByRole('heading', { name: titulo })).toBeInTheDocument()
+      expect(screen.queryByText('Novo Beneficiário')).not.toBeInTheDocument()
+    })
+
+    it.each([
+      ['pj', 'Editar PJ', companyConflictBeneficiary],
+      ['funcionarios', 'Editar funcionário', companyNoEmailBeneficiary],
+      ['casais', 'Editar casal', syncedBeneficiary],
+    ] as const)('%s: modal de edição se chama "%s"', async (id, titulo, linha) => {
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS[id]} />, {
+        user: paganaUser({ capabilities: withCapabilities('coupleWriteThrough') }),
+      })
+      await abrirEditor(linha.name)
+      expect(screen.getByRole('heading', { name: titulo })).toBeInTheDocument()
     })
   })
 

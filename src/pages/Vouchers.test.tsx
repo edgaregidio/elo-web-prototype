@@ -1,8 +1,10 @@
 import type { ReactElement } from 'react'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/renderWithProviders'
+import { ContextBar } from '../features/context/ContextBar'
 import { WorkContextProvider } from '../features/context/WorkContextProvider'
 import { Vouchers } from './Vouchers'
 import type { Membership, User } from '../features/auth/types/auth.types'
@@ -753,6 +755,38 @@ describe('Vouchers — período do contexto de trabalho (PP-98)', () => {
     for (const call of vi.mocked(listVouchers).mock.calls) {
       expect(call[0]).not.toHaveProperty('period')
     }
+  })
+
+  // I1: antes desta correção, `?page` sobrevivia à troca de período — um
+  // usuário na página 5 escolhendo um mês com menos resultados via um offset
+  // que não existe mais, e a lista aparecia vazia mesmo havendo resultados.
+  it('trocar o período pelo seletor do cabeçalho limpa ?page e busca do offset 0', async () => {
+    function LocationSearch() {
+      return <output data-testid="location-search">{useLocation().search}</output>
+    }
+
+    renderVouchers(
+      <>
+        <ContextBar />
+        <LocationSearch />
+        <Vouchers />
+      </>,
+      { user: central([]), route: '/vouchers?page=5&periodo=2026-01' },
+    )
+
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenCalledWith(expect.objectContaining({ period: '2026-01' })),
+    )
+
+    const input = screen.getByLabelText('Período')
+    fireEvent.change(input, { target: { value: '2026-02' } })
+
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenCalledWith(
+        expect.objectContaining({ period: '2026-02', offset: 0 }),
+      ),
+    )
+    expect(screen.getByTestId('location-search').textContent).not.toMatch(/page=/)
   })
 })
 

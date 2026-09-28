@@ -236,6 +236,9 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
         else next.delete(COMPANY_PARAM)
         // Sala pertence à empresa: trocar uma invalida a outra.
         next.delete(UNIT_PARAM)
+        // Como os filtros de lista de antes: o resultado muda, então a
+        // página (e o offset que ela vira) não vale mais.
+        next.delete('page')
         return next
       })
       void queryClient.invalidateQueries({
@@ -251,6 +254,7 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
         const next = new URLSearchParams(prev)
         next.delete(UNIT_PARAM)
         for (const id of new Set(ids)) next.append(UNIT_PARAM, id)
+        next.delete('page')
         return next
       })
     },
@@ -263,6 +267,7 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
         const next = new URLSearchParams(prev)
         if (p !== null && PERIOD_PATTERN.test(p)) next.set(PERIOD_PARAM, p)
         else next.delete(PERIOD_PARAM)
+        next.delete('page')
         return next
       })
     },

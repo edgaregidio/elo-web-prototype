@@ -5,6 +5,7 @@ import { renderWithProviders } from '../../test/renderWithProviders'
 import type { Membership, User } from '../auth/types/auth.types'
 import { listCompanies, listCompanyUnits } from '../companies/api/companies-api'
 import { ContextBar } from './ContextBar'
+import { currentPeriod } from './current-period'
 import { WorkContextProvider } from './WorkContextProvider'
 
 vi.mock('../companies/api/companies-api', async (importOriginal) => {
@@ -137,5 +138,24 @@ describe('ContextBar — seletor de período', () => {
     fireEvent.change(input, { target: { value: '2026-09' } })
 
     await waitFor(() => expect(input).toHaveValue('2026-09'))
+  })
+
+  // T7 (achado da revisão da PR2): em /vouchers, sem período o campo fica
+  // vazio (nenhum mês em especial está sendo mostrado). Em /relatorios, o
+  // resumo sempre é de um mês — o atual, por padrão — e o campo vazio dava a
+  // entender que nada estava filtrado. Mostra o mês atual sem escrevê-lo na
+  // URL: só ao usuário escolher um período é que `?periodo=` aparece.
+  it('em /relatorios sem ?periodo=, mostra o mês atual no campo sem escrevê-lo na URL', () => {
+    renderContextBar(user({ memberships: [PAR] }), '/relatorios')
+
+    const input = screen.getByLabelText('Período')
+    expect(input).toHaveValue(currentPeriod())
+  })
+
+  it('em /vouchers sem ?periodo=, o campo fica vazio (não finge um mês)', () => {
+    renderContextBar(user({ memberships: [PAR] }), '/vouchers')
+
+    const input = screen.getByLabelText('Período')
+    expect(input).toHaveValue('')
   })
 })

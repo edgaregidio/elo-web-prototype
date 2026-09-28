@@ -8,7 +8,7 @@ import type { User } from '../features/auth/types/auth.types'
 
 vi.mock('../features/dashboard/api/get-dashboard-summary', () => ({
   getDashboardSummary: vi.fn(() =>
-    Promise.resolve({ range: { from: '2026-09-01', to: '2026-09-30' }, establishments: [] }),
+    Promise.resolve({ range: { from: '2026-09', to: '2026-09' }, establishments: [] }),
   ),
 }))
 
@@ -39,11 +39,11 @@ describe('Dashboard — período do contexto de trabalho (PP-98)', () => {
     vi.clearAllMocks()
   })
 
-  it('com ?periodo=2026-09 na URL, getDashboardSummary recebe o mês inteiro (from/to)', async () => {
+  it('com ?periodo=2026-09 na URL, getDashboardSummary recebe from = to = o mês inteiro (YYYY-MM)', async () => {
     renderDashboard('/relatorios?periodo=2026-09')
 
     await waitFor(() =>
-      expect(getDashboardSummary).toHaveBeenCalledWith({ from: '2026-09-01', to: '2026-09-30' }),
+      expect(getDashboardSummary).toHaveBeenCalledWith({ from: '2026-09', to: '2026-09' }),
     )
   })
 
@@ -52,7 +52,8 @@ describe('Dashboard — período do contexto de trabalho (PP-98)', () => {
 
     await waitFor(() => expect(getDashboardSummary).toHaveBeenCalled())
     const call = vi.mocked(getDashboardSummary).mock.calls[0][0]
-    expect(call?.from).toMatch(/^\d{4}-\d{2}-01$/)
-    expect(call?.to).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    // O backend (DashboardQueryDto) só aceita YYYY-MM — nunca YYYY-MM-DD.
+    expect(call?.from).toMatch(/^\d{4}-\d{2}$/)
+    expect(call?.to).toBe(call?.from)
   })
 })

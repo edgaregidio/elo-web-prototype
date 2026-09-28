@@ -10,19 +10,8 @@ import { formatCentsBRL, formatDateTime } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { useWorkContext } from '../features/context/use-work-context'
+import { currentPeriod } from '../features/context/current-period'
 import { PageHeader } from '../components/@core/PageHeader'
-
-function formatYearMonth(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  return `${date.getFullYear()}-${month}`
-}
-
-/** Primeiro e último dia (`YYYY-MM-DD`) do mês calendário `YYYY-MM`. */
-function monthRange(period: string): { from: string; to: string } {
-  const [year, month] = period.split('-').map(Number)
-  const lastDay = new Date(year, month, 0).getDate()
-  return { from: `${period}-01`, to: `${period}-${String(lastDay).padStart(2, '0')}` }
-}
 
 export function Dashboard() {
   const { canViewMonetaryTotals } = usePermission()
@@ -33,20 +22,13 @@ export function Dashboard() {
   // única fonte — sem estado local próprio. Sem período escolhido, o mês
   // atual mantém o resumo útil ao entrar na tela pela primeira vez.
   const { period } = useWorkContext()
-  const effectivePeriod = period ?? formatYearMonth(new Date())
+  const effectivePeriod = period ?? currentPeriod()
 
-  const selectedRange = useMemo(() => {
-    const { from, to } = monthRange(effectivePeriod)
-    return { from, to, selection: effectivePeriod }
-  }, [effectivePeriod])
-
+  // O backend (`DashboardQueryDto`) só aceita `YYYY-MM`, um mês calendário
+  // inteiro por vez — nunca `YYYY-MM-DD`. `from` e `to` são o mesmo mês.
   const summaryQuery = useQuery({
-    queryKey: queryKeys.dashboard.summary(
-      selectedRange.from,
-      selectedRange.to,
-      selectedRange.selection,
-    ),
-    queryFn: () => getDashboardSummary({ from: selectedRange.from, to: selectedRange.to }),
+    queryKey: queryKeys.dashboard.summary(effectivePeriod, effectivePeriod),
+    queryFn: () => getDashboardSummary({ from: effectivePeriod, to: effectivePeriod }),
   })
 
   /* 

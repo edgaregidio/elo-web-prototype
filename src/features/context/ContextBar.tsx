@@ -1,5 +1,6 @@
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from '@headlessui/react'
 import { Building2, Calendar, ChevronDown, Store } from 'lucide-react'
+import { currentPeriod } from './current-period'
 import { useWorkContext } from './use-work-context'
 
 const TRIGGER_CLASS =
@@ -124,6 +125,11 @@ function PeriodSelector() {
   // Sem tela que saiba usar período: some, para não parecer que filtra.
   if (!supports.period) return null
 
+  // Sem `?periodo=` numa tela que ainda assim mostra um mês certo
+  // (Relatórios): o campo mostra esse mês, só para exibição — não escreve
+  // nada na URL até o usuário de fato escolher um período.
+  const displayValue = period ?? (supports.periodDefaultsToCurrentMonth ? currentPeriod() : '')
+
   return (
     <label className={`${TRIGGER_CLASS} cursor-text`}>
       <Calendar size={14} aria-hidden="true" className="shrink-0" />
@@ -131,7 +137,7 @@ function PeriodSelector() {
       <input
         type="month"
         aria-label="Período"
-        value={period ?? ''}
+        value={displayValue}
         onChange={(event) => setPeriod(event.target.value || null)}
         className="w-[7.5rem] cursor-pointer border-none bg-transparent p-0 text-xs font-bold text-text-base outline-none"
       />

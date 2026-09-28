@@ -3,10 +3,33 @@ export interface ContextSupport {
   company: boolean
   unit: boolean
   period: boolean
+  /**
+   * Sem `?periodo=`, a tela ainda assim mostra dados de um mês (o atual) —
+   * hoje só Relatórios. O campo de período reflete esse padrão no valor
+   * exibido (sem escrevê-lo na URL), para não parecer "sem filtro" enquanto
+   * o resumo é de um mês bem definido.
+   */
+  periodDefaultsToCurrentMonth: boolean
 }
 
-const NOTHING: ContextSupport = { company: false, unit: false, period: false }
-const PERIOD_ONLY: ContextSupport = { company: false, unit: false, period: true }
+const NOTHING: ContextSupport = {
+  company: false,
+  unit: false,
+  period: false,
+  periodDefaultsToCurrentMonth: false,
+}
+const PERIOD_ONLY: ContextSupport = {
+  company: false,
+  unit: false,
+  period: true,
+  periodDefaultsToCurrentMonth: false,
+}
+const RELATORIOS_PERIOD: ContextSupport = {
+  company: false,
+  unit: false,
+  period: true,
+  periodDefaultsToCurrentMonth: true,
+}
 
 /**
  * Nenhuma API aceita empresa ou sala até a PP-105, então hoje só o período
@@ -15,7 +38,7 @@ const PERIOD_ONLY: ContextSupport = { company: false, unit: false, period: true 
  */
 const SUPPORT_BY_ROUTE: { path: string; support: ContextSupport }[] = [
   { path: '/vouchers', support: PERIOD_ONLY },
-  { path: '/relatorios', support: PERIOD_ONLY },
+  { path: '/relatorios', support: RELATORIOS_PERIOD },
 ]
 
 export function contextSupportFor(pathname: string): ContextSupport {

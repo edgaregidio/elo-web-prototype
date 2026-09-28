@@ -506,14 +506,34 @@ describe('WorkContextProvider: período', () => {
 
 describe('contextSupportFor', () => {
   it('vouchers e relatórios filtram por período; empresa e sala ainda em lugar nenhum', () => {
-    expect(contextSupportFor('/vouchers')).toEqual({ company: false, unit: false, period: true })
-    expect(contextSupportFor('/relatorios')).toEqual({ company: false, unit: false, period: true })
-    expect(contextSupportFor('/relatorios/')).toEqual({ company: false, unit: false, period: true })
+    expect(contextSupportFor('/vouchers')).toEqual({
+      company: false,
+      unit: false,
+      period: true,
+      periodDefaultsToCurrentMonth: false,
+    })
+    expect(contextSupportFor('/relatorios')).toEqual({
+      company: false,
+      unit: false,
+      period: true,
+      periodDefaultsToCurrentMonth: true,
+    })
+    expect(contextSupportFor('/relatorios/')).toEqual({
+      company: false,
+      unit: false,
+      period: true,
+      periodDefaultsToCurrentMonth: true,
+    })
   })
 
   it('o resto não suporta nada', () => {
     for (const path of ['/', '/consultar', '/parceiros', '/brindes/pj', '/vouchersx']) {
-      expect(contextSupportFor(path)).toEqual({ company: false, unit: false, period: false })
+      expect(contextSupportFor(path)).toEqual({
+        company: false,
+        unit: false,
+        period: false,
+        periodDefaultsToCurrentMonth: false,
+      })
     }
   })
 })

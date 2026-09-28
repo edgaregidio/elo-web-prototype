@@ -112,6 +112,7 @@ describe('UserCreatePage — criar', () => {
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({
         permissions: ['canManageUsers'],
+        establishmentId: 'est-1',
         capabilities: withCapabilities(),
       }),
       queryClient: queryClientWithRoles(),
@@ -136,6 +137,7 @@ describe('UserCreatePage — criar', () => {
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({
         permissions: ['canManageUsers'],
+        establishmentId: 'est-1',
         capabilities: withCapabilities(),
       }),
       queryClient: queryClientWithRoles(),
@@ -157,6 +159,7 @@ describe('UserCreatePage — criar', () => {
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({
         permissions: ['canManageUsers'],
+        establishmentId: 'est-1',
         capabilities: withCapabilities(),
       }),
     })
@@ -167,12 +170,48 @@ describe('UserCreatePage — criar', () => {
     fireEvent.change(screen.getByPlaceholderText('+55 11 99999-9999'), {
       target: { value: '+55 11 99999-9999' },
     })
-    fireEvent.click(screen.getByRole('button', { name: /alternar acesso ao aplicativo/i }))
+    const appAccessSwitch = screen.getByRole('switch', { name: /alternar acesso ao aplicativo/i })
+    expect(appAccessSwitch).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(appAccessSwitch)
+    expect(appAccessSwitch).toHaveAttribute('aria-checked', 'false')
     await preencherECriar()
 
     expect(vi.mocked(createUser).mock.calls[0][0]).toEqual(
-      expect.objectContaining({ phone: '+55 11 99999-9999', appAccessEnabled: false }),
+      expect.objectContaining({
+        establishmentId: 'est-1',
+        phone: '+55 11 99999-9999',
+        appAccessEnabled: false,
+      }),
     )
+  })
+
+  it('exige a seleção de parceiro para administrador mestre', async () => {
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers', 'canManageMasterData'],
+        capabilities: withCapabilities(),
+      }),
+    })
+
+    await screen.findByText('Operador de Balcão')
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+      target: { value: 'Ana Operadora' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
+      target: { value: 'ana@gav.com.br' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+      target: { value: 'senha-forte-123' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro de validação',
+        'Selecione o parceiro do usuário.',
+      ),
+    )
+    expect(createUser).not.toHaveBeenCalled()
   })
 })
 

@@ -1,25 +1,8 @@
 import { useState } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
-import {
-  LayoutDashboard,
-  Users,
-  Store,
-  Ticket,
-  Gift,
-  Building2,
-  Heart,
-  BadgeCheck,
-  ShieldCheck,
-  LogOut,
-  ChevronLeft,
-  ChevronRight,
-  X,
-  AlertCircle,
-} from 'lucide-react'
-import { useAuth } from '../../features/auth/context/use-auth'
+import { Link, matchPath, useLocation } from 'react-router-dom'
+import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { usePermission } from '../../features/auth/hooks/use-permission'
-import { ROUTE_PERMISSIONS } from '../../features/auth/permissions/route-permissions'
-import { useEscapeKey } from '../../hooks/use-escape-key'
+import { type NavEntry, type NavGroup, type NavLeaf, visibleNav } from './nav-items'
 
 interface SidebarLeftProps {
   isOpen: boolean
@@ -28,10 +11,124 @@ interface SidebarLeftProps {
   toggleRetract: () => void
 }
 
-interface MenuItem {
-  icon: React.ReactNode
-  label: string
-  path: string
+function isActivePath(to: string, pathname: string): boolean {
+  return matchPath({ path: to, end: to === '/' }, pathname) !== null
+}
+
+function groupIsActive(group: NavGroup, pathname: string): boolean {
+  return group.children.some((child) => isActivePath(child.to, pathname))
+}
+
+function activeGroupLabel(items: readonly NavEntry[], pathname: string): string | undefined {
+  return items.find(
+    (entry): entry is NavGroup => entry.kind === 'group' && groupIsActive(entry, pathname),
+  )?.label
+}
+
+function SidebarNavLeaf({
+  entry,
+  pathname,
+  isRetracted,
+  indent,
+  onNavigate,
+}: {
+  entry: NavLeaf
+  pathname: string
+  isRetracted: boolean
+  indent?: boolean
+  onNavigate: () => void
+}) {
+  const active = isActivePath(entry.to, pathname)
+  const Icon = entry.icon
+
+  return (
+    <Link
+      to={entry.to}
+      onClick={onNavigate}
+      title={isRetracted ? entry.label : undefined}
+      aria-current={active ? 'page' : undefined}
+      className={`flex cursor-pointer items-center rounded-xl font-medium transition-all px-4 py-3
+        ${isRetracted ? 'lg:justify-center' : 'gap-4'}
+        ${indent ? 'pl-8' : ''}
+        ${
+          active
+            ? 'bg-primary text-white shadow-lg shadow-primary/20'
+            : 'text-text-muted hover:bg-primary/10 hover:text-primary'
+        }
+      `}
+    >
+      <span className="flex-shrink-0">
+        <Icon size={20} />
+      </span>
+      <span className={`whitespace-nowrap font-sans ${isRetracted ? 'lg:hidden' : 'block'}`}>
+        {entry.label}
+      </span>
+    </Link>
+  )
+}
+
+function SidebarNavGroup({
+  entry,
+  pathname,
+  isRetracted,
+  open,
+  onHeaderClick,
+  onNavigate,
+}: {
+  entry: NavGroup
+  pathname: string
+  isRetracted: boolean
+  open: boolean
+  onHeaderClick: () => void
+  onNavigate: () => void
+}) {
+  const Icon = entry.icon
+  const active = groupIsActive(entry, pathname)
+
+  return (
+    <div className="flex flex-col gap-1">
+      <button
+        type="button"
+        onClick={onHeaderClick}
+        aria-expanded={open}
+        title={isRetracted ? entry.label : undefined}
+        className={`flex w-full cursor-pointer items-center rounded-xl font-medium transition-all px-4 py-3
+          ${isRetracted ? 'lg:justify-center' : 'justify-between gap-4'}
+          ${active ? 'text-primary' : 'text-text-muted hover:bg-primary/10 hover:text-primary'}
+        `}
+      >
+        <span className={`flex items-center ${isRetracted ? '' : 'gap-4'}`}>
+          <span className="flex-shrink-0">
+            <Icon size={20} />
+          </span>
+          <span className={`whitespace-nowrap font-sans ${isRetracted ? 'lg:hidden' : 'block'}`}>
+            {entry.label}
+          </span>
+        </span>
+        {!isRetracted && (
+          <ChevronDown
+            size={16}
+            className={`flex-shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+          />
+        )}
+      </button>
+
+      {!isRetracted && open && (
+        <div className="flex flex-col gap-1">
+          {entry.children.map((child) => (
+            <SidebarNavLeaf
+              key={child.to}
+              entry={child}
+              pathname={pathname}
+              isRetracted={isRetracted}
+              indent
+              onNavigate={onNavigate}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
 }
 
 export function SidebarLeft({
@@ -40,88 +137,51 @@ export function SidebarLeft({
   toggleMobile,
   toggleRetract,
 }: SidebarLeftProps) {
-  const navigate = useNavigate()
   const location = useLocation()
-  const { logout } = useAuth()
   const { can } = usePermission()
-  const [showLogoutModal, setShowLogoutModal] = useState(false)
+  const items = visibleNav(can)
 
-  useEscapeKey(() => setShowLogoutModal(false), showLogoutModal)
+  const [openGroups, setOpenGroups] = useState<Set<string>>(() => {
+    const label = activeGroupLabel(items, location.pathname)
+    return label ? new Set([label]) : new Set()
+  })
 
-  const icons: Record<string, React.ReactNode> = {
-    '/dashboard': <LayoutDashboard size={20} />,
-    '/users': <Users size={20} />,
-    '/partners': <Store size={20} />,
-    '/benefits': <Gift size={20} />,
-    '/brindes/pj': <Building2 size={20} />,
-    '/brindes/casais': <Heart size={20} />,
-    '/brindes/funcionarios': <BadgeCheck size={20} />,
-    '/vouchers': <Ticket size={20} />,
-    '/verification': <ShieldCheck size={20} />,
+  // Keeps the group that owns the current route open as navigation happens,
+  // without closing groups the user opened by hand. Adjusting state during
+  // render (instead of an effect) avoids the extra post-commit render pass.
+  const [syncedPathname, setSyncedPathname] = useState(location.pathname)
+  if (location.pathname !== syncedPathname) {
+    setSyncedPathname(location.pathname)
+    const label = activeGroupLabel(items, location.pathname)
+    if (label) {
+      setOpenGroups((prev) => (prev.has(label) ? prev : new Set(prev).add(label)))
+    }
   }
 
-  const allMenuItems: MenuItem[] = ROUTE_PERMISSIONS.filter((entry) => entry.menu).map((entry) => ({
-    icon: icons[entry.path],
-    label: entry.menu!.label,
-    path: entry.path,
-  }))
-
-  const menuItems = allMenuItems.filter((item) =>
-    can(ROUTE_PERMISSIONS.find((entry) => entry.path === item.path)!.requirement),
-  )
-
-  const handleConfirmLogout = () => {
-    setShowLogoutModal(false)
-    logout()
-    navigate('/login', { replace: true })
+  const toggleGroup = (label: string) => {
+    setOpenGroups((prev) => {
+      const next = new Set(prev)
+      if (next.has(label)) next.delete(label)
+      else next.add(label)
+      return next
+    })
   }
 
-  const handleNavigation = (path: string) => {
-    navigate(path)
+  const handleGroupHeaderClick = (label: string) => {
+    if (isRetracted) {
+      toggleRetract()
+      setOpenGroups((prev) => new Set(prev).add(label))
+      return
+    }
+    toggleGroup(label)
+  }
+
+  const handleNavigate = () => {
     if (isOpen) toggleMobile()
   }
 
   return (
     <>
-      {showLogoutModal && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => setShowLogoutModal(false)}
-          />
-
-          <div className="relative bg-page w-full max-w-sm rounded-3xl p-8 shadow-2xl border border-border animate-in zoom-in duration-200">
-            <div className="flex flex-col items-center text-center gap-6">
-              <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center">
-                <AlertCircle size={32} />
-              </div>
-
-              <div>
-                <h3 className="text-xl font-bold text-text-base">Deseja realmente sair?</h3>
-                <p className="text-text-muted mt-2">
-                  Você precisará fazer login novamente para acessar o portal.
-                </p>
-              </div>
-
-              <div className="flex flex-col w-full gap-3">
-                <button
-                  onClick={handleConfirmLogout}
-                  className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-4 rounded-2xl transition-colors cursor-pointer"
-                >
-                  Sim, encerrar sessão
-                </button>
-                <button
-                  onClick={() => setShowLogoutModal(false)}
-                  className="w-full bg-card hover:bg-border text-text-base font-bold py-4 rounded-2xl transition-colors border border-border cursor-pointer"
-                >
-                  Cancelar
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
       {isOpen && (
         <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={toggleMobile} />
       )}
@@ -130,14 +190,14 @@ export function SidebarLeft({
         className={`
         fixed lg:static inset-y-0 left-0 z-50 bg-card border-r border-border py-9 px-6 flex flex-col transition-all duration-300
         ${isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
-        ${isRetracted ? 'lg:w-24' : 'lg:w-72'} 
+        ${isRetracted ? 'lg:w-24' : 'lg:w-72'}
         w-72
       `}
       >
         <button
           onClick={toggleRetract}
           className={`
-            hidden lg:flex absolute -right-3 top-10 w-6 h-6 bg-primary text-white rounded-full items-center justify-center border-2 border-page z-50 
+            hidden lg:flex absolute -right-3 top-10 w-6 h-6 bg-primary text-white rounded-full items-center justify-center border-2 border-page z-50
             hover:scale-110 transition-transform shadow-md cursor-pointer
           `}
         >
@@ -174,48 +234,29 @@ export function SidebarLeft({
           </button>
         </div>
 
-        <nav className="flex-1 flex flex-col gap-2">
-          {menuItems.map((item, index) => {
-            const isActive = location.pathname === item.path
-
-            return (
-              <button
-                key={index}
-                onClick={() => handleNavigation(item.path)}
-                title={isRetracted ? item.label : ''}
-                className={`flex cursor-pointer items-center rounded-xl font-medium transition-all px-4 py-3
-                  ${isRetracted ? 'lg:justify-center' : 'gap-4'}
-                  ${
-                    isActive
-                      ? 'bg-primary text-white shadow-lg shadow-primary/20'
-                      : 'text-text-muted hover:bg-primary/10 hover:text-primary'
-                  }
-                `}
-              >
-                <div className="flex-shrink-0">{item.icon}</div>
-                <span
-                  className={`whitespace-nowrap font-sans ${isRetracted ? 'lg:hidden' : 'block'}`}
-                >
-                  {item.label}
-                </span>
-              </button>
-            )
-          })}
+        <nav className="flex-1 flex flex-col gap-2" aria-label="Menu principal">
+          {items.map((entry) =>
+            entry.kind === 'leaf' ? (
+              <SidebarNavLeaf
+                key={entry.to}
+                entry={entry}
+                pathname={location.pathname}
+                isRetracted={isRetracted}
+                onNavigate={handleNavigate}
+              />
+            ) : (
+              <SidebarNavGroup
+                key={entry.label}
+                entry={entry}
+                pathname={location.pathname}
+                isRetracted={isRetracted}
+                open={openGroups.has(entry.label)}
+                onHeaderClick={() => handleGroupHeaderClick(entry.label)}
+                onNavigate={handleNavigate}
+              />
+            ),
+          )}
         </nav>
-
-        <button
-          onClick={() => setShowLogoutModal(true)}
-          className={`flex cursor-pointer items-center text-text-muted hover:text-red-500 transition-colors mt-auto font-medium px-4 py-3
-          ${isRetracted ? 'lg:justify-center' : 'gap-4'}
-        `}
-        >
-          <div className="flex-shrink-0">
-            <LogOut size={20} />
-          </div>
-          <span className={`whitespace-nowrap font-sans ${isRetracted ? 'lg:hidden' : 'block'}`}>
-            Sair
-          </span>
-        </button>
       </aside>
     </>
   )

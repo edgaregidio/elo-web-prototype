@@ -12,6 +12,7 @@ import { Benefits } from './pages/Benefits'
 import { Verification } from './pages/Verification'
 import { DetailedStatement } from './pages/DetailedStatement'
 import { MonthlyClosing } from './pages/MonthlyClosing'
+import { PartnerAccount } from './pages/PartnerAccount'
 import UserCreatePage from './pages/UserCreatePage'
 import { ForcedPasswordChangePage } from './pages/ForcedPasswordChangePage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
@@ -335,6 +336,9 @@ export function MainRoutes() {
               exige — a tela não inventa um gate próprio. */}
           <Route element={<RequirePermission permission="canReviewStatements" />}>
             <Route path="financeiro/fechamento" element={<MonthlyClosing />} />
+            {/* Conta do parceiro (PP-142). A mesma flag do fechamento: quem revisa
+                extratos é quem lê e ajusta a conta. */}
+            <Route path="financeiro/parceiros/:partnerId/conta" element={<PartnerAccount />} />
           </Route>
         </Route>
 

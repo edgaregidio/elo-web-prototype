@@ -1,7 +1,10 @@
 import { Fragment, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Download, Loader2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
+import { Can } from '../features/auth/components/Can'
+import { accountPath } from '../features/account/account'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { PaginationControl } from '../components/common/PaginationControl'
 import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
@@ -284,7 +287,21 @@ export function DetailedStatement() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {/* O atalho só existe com UM parceiro no recorte (o filtro é de seleção
+              única, então é presente ou ausente) e só para quem lê a conta: com
+              mais de um parceiro, ou nenhum, não há conta a que levar. */}
+          {list.filters.establishment && (
+            <Can perform="canReviewStatements">
+              <Link
+                to={accountPath(list.filters.establishment, list.filters.period)}
+                data-slot="partner-account-shortcut"
+                className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-primary hover:border-primary transition-colors"
+              >
+                Ver conta do parceiro
+              </Link>
+            </Can>
+          )}
           <button
             type="button"
             onClick={() => void handleExport('pdf')}

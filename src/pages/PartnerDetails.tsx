@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { Can } from '../features/auth/components/Can'
 import { usePermission } from '../features/auth/hooks/use-permission'
+import { accountPath } from '../features/account/account'
 import { getEstablishment } from '../features/establishments/api/establishments-api'
 import {
   deactivateEstablishment,
@@ -538,6 +539,18 @@ export function PartnerDetails() {
                 </p>
               </div>
             </div>
+
+            {/* Só quem revisa extratos — a rota da conta exige a mesma flag, e um
+                link para uma tela que redireciona é um beco sem saída. */}
+            <Can perform="canReviewStatements">
+              <Link
+                to={accountPath(partnerId)}
+                data-slot="partner-account-link"
+                className="inline-flex w-fit items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-primary hover:border-primary transition-colors"
+              >
+                Ver conta do parceiro
+              </Link>
+            </Can>
           </div>
         </div>
       </header>

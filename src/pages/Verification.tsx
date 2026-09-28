@@ -4,8 +4,10 @@ import { Cpu, Printer, Scissors, Search, ShieldCheck, X, XCircle } from 'lucide-
 import { getVoucher } from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { PageHeader } from '../components/@core/PageHeader'
+import { usePermission } from '../features/auth/hooks/use-permission'
 
 export function Verification() {
+  const { can } = usePermission()
   const [searchCode, setSearchCode] = useState('')
   const [validationResult, setValidationResult] = useState<Voucher | null>(null)
   const [isPrinting, setIsPrinting] = useState(false)
@@ -106,7 +108,7 @@ export function Verification() {
         <PageHeader
           breadcrumb={[
             { label: 'Início', to: '/' },
-            { label: 'Vouchers', to: '/vouchers' },
+            { label: 'Vouchers', to: can('canReadQrCodeAndCode') ? '/vouchers' : undefined },
             { label: 'Consultar' },
           ]}
           title="Consultar voucher"

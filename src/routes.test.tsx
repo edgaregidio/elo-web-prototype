@@ -6,6 +6,7 @@ import { MemoryRouter, useLocation, type Location } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from './routes'
 import { notify } from './components/@core/CustomToast'
+import { NAV_ITEMS, visibleNav } from './components/@core/nav-items'
 import type { usePermission } from './features/auth/hooks/use-permission'
 import { AuthContext } from './features/auth/context/auth-context'
 import type { User } from './features/auth/types/auth.types'
@@ -303,6 +304,14 @@ describe('PageHeader: trilha e título por página (PP-98)', () => {
     expect(within(trilha()).getByText('Consultar')).toHaveAttribute('aria-current', 'page')
   })
 
+  it('/consultar com perfil parceiro (sem canReadQrCodeAndCode): "Vouchers" não é link', async () => {
+    permState.flags = ['canValidateVouchers', 'canViewPartnerStatementPage']
+    renderAt('/consultar')
+    await screen.findByRole('heading', { level: 1, name: 'Consultar voucher' })
+    expect(within(trilha()).getByText('Vouchers').tagName).toBe('SPAN')
+    expect(within(trilha()).queryByRole('link', { name: 'Vouchers' })).not.toBeInTheDocument()
+  })
+
   it('/parceiros mostra Início › Parceiros (atual, sem link)', async () => {
     renderAt('/parceiros')
     await screen.findByRole('heading', { level: 1, name: 'Parceiros' })
@@ -454,4 +463,48 @@ describe('login volta para a página pedida (PP-98)', () => {
     ).toBeInTheDocument()
     expect(location().pathname).toBe('/parceiros')
   })
+})
+
+describe('menu e guardas de rota concordam por perfil (PP-98)', () => {
+  // Mesmos perfis de nav-items.test.ts; "Pagana" cobre a conta central com
+  // todos os flags (ALL_FLAGS, o padrão deste arquivo).
+  const PROFILES: Record<string, PermissionFlag[]> = {
+    Administrativo: [
+      'canManageUsers',
+      'canManageMasterData',
+      'canViewMonthlyHistory',
+      'canReadQrCodeAndCode',
+      'canIssueVouchers',
+    ],
+    Financeiro: ['canReviewStatements', 'canViewMonthlyHistory'],
+    Operacional: ['canReadQrCodeAndCode', 'canIssueVouchers', 'canValidateVouchers'],
+    parceiro: ['canValidateVouchers', 'canViewPartnerStatementPage'],
+    Pagana: ALL_FLAGS,
+  }
+
+  const allNavLeaves = () =>
+    NAV_ITEMS.flatMap((entry) => (entry.kind === 'leaf' ? [entry] : entry.children))
+
+  for (const [profileName, flags] of Object.entries(PROFILES)) {
+    const canFn = (requirement: PermissionRequirement) =>
+      canUseRequirement(requirement, { permissions: flags, pagana: true }, CATALOG)
+    const visibleTo = new Set(
+      visibleNav(canFn).flatMap((entry) =>
+        entry.kind === 'leaf' ? [entry.to] : entry.children.map((child) => child.to),
+      ),
+    )
+
+    for (const leaf of allNavLeaves()) {
+      const isVisible = visibleTo.has(leaf.to)
+      it(`${profileName}: ${leaf.to} ${isVisible ? 'renderiza a página' : 'redireciona para /'}`, async () => {
+        permState.flags = flags
+        const { location } = renderAt(leaf.to)
+        if (isVisible) {
+          await waitFor(() => expect(location().pathname).toBe(leaf.to))
+        } else {
+          await waitFor(() => expect(location().pathname).toBe('/'))
+        }
+      })
+    }
+  }
 })

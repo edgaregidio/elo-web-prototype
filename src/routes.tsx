@@ -20,6 +20,7 @@ import { NoActiveMembership } from './features/auth/components/NoActiveMembershi
 import { usePermission } from './features/auth/hooks/use-permission'
 import type { PermissionRequirement } from './features/auth/permissions/permission-requirement'
 import { loginRedirectTarget } from './features/auth/login-redirect'
+import { PARTNERS_READ } from './components/@core/nav-items'
 
 function PermissionsCatalogStatus({ error = false }: { error?: boolean }) {
   return (
@@ -123,19 +124,7 @@ export function MainRoutes() {
           <Route element={<RequirePermission requirement="canManageMasterData" />}>
             <Route path="parceiros/beneficios" element={<Benefits />} />
           </Route>
-          <Route
-            element={
-              <RequirePermission
-                requirement={{
-                  any: [
-                    'canManageMasterData',
-                    'canReviewStatements',
-                    'canViewPartnerStatementPage',
-                  ],
-                }}
-              />
-            }
-          >
+          <Route element={<RequirePermission requirement={PARTNERS_READ} />}>
             <Route path="parceiros" element={<Partners />} />
             <Route path="parceiros/:partnerId" element={<PartnerDetails />} />
           </Route>

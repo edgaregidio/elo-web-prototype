@@ -31,7 +31,7 @@ export interface NavGroup {
 
 export type NavEntry = NavLeaf | NavGroup
 
-const PARTNERS_READ: PermissionRequirement = {
+export const PARTNERS_READ: PermissionRequirement = {
   any: ['canManageMasterData', 'canReviewStatements', 'canViewPartnerStatementPage'],
 }
 

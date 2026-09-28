@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Navbar } from './Navbar'
+import { WorkContextProvider } from '../../features/context/WorkContextProvider'
 import type { User } from '../../features/auth/types/auth.types'
 
 function userWithName(name: string): User {
@@ -33,14 +34,25 @@ function renderNavbar({
   theme = 'light',
   toggleTheme = vi.fn(),
   toggleMobile = vi.fn(),
-}: Partial<{ theme: string; toggleTheme: () => void; toggleMobile: () => void }> = {}) {
+  route = '/vouchers',
+}: Partial<{
+  theme: string
+  toggleTheme: () => void
+  toggleMobile: () => void
+  route: string
+}> = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/vouchers']}>
-        <Navbar toggleMobile={toggleMobile} theme={theme} toggleTheme={toggleTheme} />
+      <MemoryRouter initialEntries={[route]}>
+        {/* O Navbar de verdade sempre vive dentro do WorkContextProvider
+            (`DefaultLayout`) — o `ContextBar` no slot de contexto precisa
+            dele (PP-98). */}
+        <WorkContextProvider>
+          <Navbar toggleMobile={toggleMobile} theme={theme} toggleTheme={toggleTheme} />
+        </WorkContextProvider>
         <Routes>
           <Route path="*" element={<LocationProbe />} />
         </Routes>

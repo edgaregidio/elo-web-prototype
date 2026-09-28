@@ -1,0 +1,141 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { renderWithProviders } from '../../test/renderWithProviders'
+import type { Membership, User } from '../auth/types/auth.types'
+import { listCompanies, listCompanyUnits } from '../companies/api/companies-api'
+import { ContextBar } from './ContextBar'
+import { WorkContextProvider } from './WorkContextProvider'
+
+vi.mock('../companies/api/companies-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../companies/api/companies-api')>()
+  return { ...actual, listCompanies: vi.fn(), listCompanyUnits: vi.fn() }
+})
+
+const PAR: Membership = {
+  company: { id: 'c-par', name: 'PORTO ALTO RESORT' },
+  allUnits: false,
+  units: [{ id: 'u-1', name: 'Sala Centro' }],
+}
+const SUL: Membership = {
+  company: { id: 'c-sul', name: 'GAV SUL' },
+  allUnits: true,
+  units: [],
+}
+
+function user(overrides: Partial<User> = {}): User {
+  return {
+    id: 'u1',
+    tenant: 'gav',
+    establishmentId: null,
+    permissions: [],
+    pagana: false,
+    memberships: [PAR],
+    ...overrides,
+  }
+}
+
+function establishmentUser(): User {
+  return {
+    id: 'u-estab',
+    tenant: 'gav',
+    establishmentId: 'est-1',
+    establishment: { id: 'est-1', name: 'LAGOA DO PARAISO' },
+    permissions: [],
+  }
+}
+
+function renderContextBar(u: User | null, route = '/vouchers') {
+  return renderWithProviders(
+    <WorkContextProvider>
+      <ContextBar />
+    </WorkContextProvider>,
+    { user: u, route },
+  )
+}
+
+beforeEach(() => {
+  vi.mocked(listCompanies).mockReset()
+  vi.mocked(listCompanyUnits).mockReset()
+})
+
+afterEach(() => {
+  localStorage.clear()
+})
+
+describe('ContextBar — seletor de empresa', () => {
+  it("'choice' (mais de um vínculo) mostra o Listbox Empresa com as opções", async () => {
+    const contextUser = userEvent.setup()
+    renderContextBar(user({ memberships: [PAR, SUL] }))
+
+    const trigger = screen.getByRole('button', { name: 'Empresa' })
+    await contextUser.click(trigger)
+
+    expect(await screen.findByRole('option', { name: 'PORTO ALTO RESORT' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'GAV SUL' })).toBeInTheDocument()
+  })
+
+  it("'fixed' (1 vínculo só) não mostra o Listbox, só o nome da empresa", () => {
+    renderContextBar(user({ memberships: [PAR] }))
+
+    expect(screen.queryByRole('button', { name: 'Empresa' })).not.toBeInTheDocument()
+    expect(screen.getByText('PORTO ALTO RESORT')).toBeInTheDocument()
+  })
+
+  it("'establishment' não mostra seletor nem nome de empresa", () => {
+    renderContextBar(establishmentUser())
+
+    expect(screen.queryByRole('button', { name: 'Empresa' })).not.toBeInTheDocument()
+    expect(screen.queryByText('PORTO ALTO RESORT')).not.toBeInTheDocument()
+  })
+
+  it("'all-allowed' (Pagana sem vínculo) tem \"Todas as empresas\" nas opções", async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [{ id: 'c-a', name: 'Alfa' } as never],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+    const contextUser = userEvent.setup()
+    renderContextBar(user({ pagana: true, memberships: [] }))
+
+    const trigger = await screen.findByRole('button', { name: 'Empresa' })
+    await contextUser.click(trigger)
+
+    expect(await screen.findByRole('option', { name: 'Todas as empresas' })).toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: 'Alfa' })).toBeInTheDocument()
+  })
+})
+
+describe('ContextBar — seletor de sala', () => {
+  it('aparece desabilitado com "Filtro de sala em breve" onde a tela não suporta sala', () => {
+    // '/vouchers' hoje só suporta período (PP-105 acrescenta sala depois).
+    renderContextBar(user({ memberships: [PAR, SUL] }), '/vouchers')
+
+    const sala = screen.getByRole('button', { name: 'Filtro de sala em breve' })
+    expect(sala).toBeDisabled()
+  })
+})
+
+describe('ContextBar — seletor de período', () => {
+  it('habilitado em /vouchers', () => {
+    renderContextBar(user({ memberships: [PAR] }), '/vouchers')
+
+    expect(screen.getByLabelText('Período')).not.toBeDisabled()
+  })
+
+  it('ausente em telas sem suporte a período (ex.: início)', () => {
+    renderContextBar(user({ memberships: [PAR] }), '/')
+
+    expect(screen.queryByLabelText('Período')).not.toBeInTheDocument()
+  })
+
+  it('mudar o campo chama setPeriod e reflete de volta no valor exibido', async () => {
+    renderContextBar(user({ memberships: [PAR] }), '/vouchers')
+
+    const input = screen.getByLabelText('Período')
+    fireEvent.change(input, { target: { value: '2026-09' } })
+
+    await waitFor(() => expect(input).toHaveValue('2026-09'))
+  })
+})

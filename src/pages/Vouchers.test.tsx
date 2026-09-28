@@ -1,7 +1,9 @@
+import type { ReactElement } from 'react'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/renderWithProviders'
+import { WorkContextProvider } from '../features/context/WorkContextProvider'
 import { Vouchers } from './Vouchers'
 import type { Membership, User } from '../features/auth/types/auth.types'
 import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.types'
@@ -12,6 +14,15 @@ import { issueVoucher, listVouchers, sendVoucherEmail } from '../features/vouche
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
+
+// Vouchers agora lê o período do contexto de trabalho (PP-98): todo render
+// precisa do `WorkContextProvider` por baixo, como no shell de verdade.
+function renderVouchers(
+  ui: ReactElement,
+  options?: Parameters<typeof renderWithProviders>[1],
+) {
+  return renderWithProviders(<WorkContextProvider>{ui}</WorkContextProvider>, options)
+}
 
 const PAR = { id: 'c-par', name: 'PORTO ALTO RESORT' }
 const GRAMADO = ['DIA', 'NOITE', 'CASA LUGANO', 'HORTÊNSIAS', 'LUGUITO'].map((n) => ({
@@ -204,7 +215,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
   describe('conta central não-Pagana', () => {
     it('só vê PJ na busca de beneficiário', async () => {
       const user = userEvent.setup()
-      renderWithProviders(<Vouchers />, { user: central(UMA_SALA) })
+      renderVouchers(<Vouchers />, { user: central(UMA_SALA) })
 
       await abrirNovoVoucher(user)
       await user.click(screen.getByLabelText('Beneficiário'))
@@ -218,7 +229,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
 
     it('se um casal for escolhido mesmo assim, avisa e não emite', async () => {
       const user = userEvent.setup()
-      renderWithProviders(<Vouchers />, { user: central(CINCO_SALAS) })
+      renderVouchers(<Vouchers />, { user: central(CINCO_SALAS) })
 
       await abrirNovoVoucher(user)
       // O mock da busca ignora o filtro e devolve o casal — é o "algum caminho".
@@ -236,7 +247,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
     it('PJ com 1 empresa: não pergunta nada, a API deduz a empresa', async () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
-      renderWithProviders(<Vouchers />, { user: central(CINCO_SALAS) })
+      renderVouchers(<Vouchers />, { user: central(CINCO_SALAS) })
 
       await abrirNovoVoucher(user)
       await escolherBeneficiarioEBeneficio(user, /Padaria Bela Vista/)
@@ -257,7 +268,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
     it('PJ com 2 empresas: exige "Empresa emissora", nunca sala, e não consulta unidades', async () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
-      renderWithProviders(<Vouchers />, { user: central(DUAS_EMPRESAS) })
+      renderVouchers(<Vouchers />, { user: central(DUAS_EMPRESAS) })
 
       await abrirNovoVoucher(user)
       await escolherBeneficiarioEBeneficio(user, /Padaria Bela Vista/)
@@ -286,7 +297,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
   describe('conta Pagana', () => {
     it('vê casal e PJ na busca de beneficiário', async () => {
       const user = userEvent.setup()
-      renderWithProviders(<Vouchers />, { user: pagana(UMA_SALA) })
+      renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
 
       await abrirNovoVoucher(user)
       await user.click(screen.getByLabelText('Beneficiário'))
@@ -304,7 +315,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
     it('vínculo em 1 sala: envia salesUnitId sem mostrar select (nem empresa)', async () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
-      renderWithProviders(<Vouchers />, { user: pagana(UMA_SALA) })
+      renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
 
       await abrirNovoVoucher(user)
       await escolherBeneficiarioEBeneficio(user, /Maria e João/)
@@ -336,7 +347,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
         limit: 200,
         offset: 0,
       })
-      renderWithProviders(<Vouchers />, {
+      renderVouchers(<Vouchers />, {
         user: pagana([{ company: PAR, allUnits: true, units: [] }]),
       })
 
@@ -367,7 +378,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
       mockUnidadesDePar()
-      renderWithProviders(<Vouchers />, {
+      renderVouchers(<Vouchers />, {
         user: pagana([{ company: PAR, allUnits: false, units: [] }]),
       })
 
@@ -395,7 +406,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
     it('multi-empresa, escolhida tem vínculo sem sala ativa listada: busca e avisa se não há', async () => {
       const user = userEvent.setup()
       vi.mocked(listCompanyUnits).mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
-      renderWithProviders(<Vouchers />, {
+      renderVouchers(<Vouchers />, {
         user: pagana([
           { company: PAR, allUnits: false, units: [] },
           { company: { id: 'c-gts', name: 'GAV TIMESHARE' }, allUnits: true, units: [] },
@@ -419,7 +430,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       const user = userEvent.setup()
       mockCatalogoDeEmpresas()
       vi.mocked(listCompanyUnits).mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
-      renderWithProviders(<Vouchers />, { user: pagana([]) })
+      renderVouchers(<Vouchers />, { user: pagana([]) })
 
       await abrirNovoVoucher(user)
       await escolherBeneficiarioEBeneficio(user, /Maria e João/)
@@ -441,7 +452,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       vi.mocked(listCompanies).mockRejectedValue(
         new ApiError({ message: 'A API respondeu com status 500', status: 500 }),
       )
-      renderWithProviders(<Vouchers />, { user: pagana([]) })
+      renderVouchers(<Vouchers />, { user: pagana([]) })
 
       await abrirNovoVoucher(user)
       await escolherBeneficiarioEBeneficio(user, /Padaria Bela Vista/)
@@ -457,7 +468,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
     it('5 salas: casal exige "Sala de vendas" e manda salesUnitId', async () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
-      renderWithProviders(<Vouchers />, { user: pagana(CINCO_SALAS) })
+      renderVouchers(<Vouchers />, { user: pagana(CINCO_SALAS) })
 
       await abrirNovoVoucher(user)
       await escolherBeneficiarioEBeneficio(user, /Maria e João/)
@@ -484,7 +495,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
       mockUnidadesDePar()
-      renderWithProviders(<Vouchers />, { user: pagana(SETE_EMPRESAS) })
+      renderVouchers(<Vouchers />, { user: pagana(SETE_EMPRESAS) })
 
       await abrirNovoVoucher(user)
       await escolherBeneficiarioEBeneficio(user, /Maria e João/)
@@ -519,7 +530,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
       mockCatalogoDeEmpresas()
       mockUnidadesDePar()
-      renderWithProviders(<Vouchers />, { user: pagana([]) })
+      renderVouchers(<Vouchers />, { user: pagana([]) })
 
       await abrirNovoVoucher(user)
       await escolherBeneficiarioEBeneficio(user, /Maria e João/)
@@ -555,7 +566,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
       mockCatalogoDeEmpresas()
-      renderWithProviders(<Vouchers />, { user: pagana([]) })
+      renderVouchers(<Vouchers />, { user: pagana([]) })
 
       await abrirNovoVoucher(user)
       await escolherBeneficiarioEBeneficio(user, /Padaria Bela Vista/)
@@ -588,7 +599,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
           responseBody: { code: 'SALES_UNIT_REQUIRED', message: 'salesUnitId is required' },
         }),
       )
-      renderWithProviders(<Vouchers />, { user: pagana(UMA_SALA) })
+      renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
 
       await abrirNovoVoucher(user)
       await escolherBeneficiarioEBeneficio(user, /Maria e João/)
@@ -659,7 +670,7 @@ describe('Vouchers — envio de e-mail', () => {
       limit: 50,
       offset: 0,
     })
-    renderWithProviders(<Vouchers />, { user: pagana(UMA_SALA) })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
   }
 
   it('422 BENEFICIARY_HAS_NO_EMAIL pede um e-mail alternativo e mantém o modal aberto', async () => {
@@ -722,9 +733,32 @@ describe('Vouchers — envio de e-mail', () => {
   })
 })
 
+describe('Vouchers — período do contexto de trabalho (PP-98)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('com ?periodo=2026-09 na URL, listVouchers recebe period: 2026-09', async () => {
+    renderVouchers(<Vouchers />, { user: central([]), route: '/vouchers?periodo=2026-09' })
+
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenCalledWith(expect.objectContaining({ period: '2026-09' })),
+    )
+  })
+
+  it('sem período na URL, listVouchers não recebe period', async () => {
+    renderVouchers(<Vouchers />, { user: central([]), route: '/vouchers' })
+
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    for (const call of vi.mocked(listVouchers).mock.calls) {
+      expect(call[0]).not.toHaveProperty('period')
+    }
+  })
+})
+
 describe('Vouchers — PageHeader (PP-98)', () => {
   it('mostra a trilha Início › Vouchers e o título Vouchers', async () => {
-    renderWithProviders(<Vouchers />, { user: central([]) })
+    renderVouchers(<Vouchers />, { user: central([]) })
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Vouchers' })).toBeInTheDocument()
     const trilha = screen.getByRole('navigation', { name: 'Trilha' })

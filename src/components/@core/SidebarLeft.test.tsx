@@ -221,6 +221,26 @@ describe('SidebarLeft', () => {
   // grupo inteiro (chevron + filhos) em qualquer largura; a classe deve ser
   // `lg:`-scoped para que o drawer mobile continue mostrando os filhos de um
   // grupo aberto mesmo com `isRetracted=true`.
+  it('com ?empresa=c2 na URL, os links do menu carregam ?empresa=c2 (PP-98)', () => {
+    renderSidebar({ path: '/vouchers?empresa=c2' })
+
+    expect(screen.getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/?empresa=c2')
+    expect(screen.getByRole('link', { name: 'Relatórios' })).toHaveAttribute(
+      'href',
+      '/relatorios?empresa=c2',
+    )
+    expect(screen.getByRole('link', { name: 'Vouchers' })).toHaveAttribute(
+      'href',
+      '/vouchers?empresa=c2',
+    )
+  })
+
+  it('sem ?empresa na URL, os links do menu não ganham a query', () => {
+    renderSidebar({ path: '/' })
+
+    expect(screen.getByRole('link', { name: 'Relatórios' })).toHaveAttribute('href', '/relatorios')
+  })
+
   it('retraído + drawer mobile: grupo aberto continua mostrando seus filhos', () => {
     renderSidebar({ path: '/vouchers', isOpen: true, isRetracted: true })
 

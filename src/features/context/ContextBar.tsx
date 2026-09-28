@@ -1,0 +1,156 @@
+import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from '@headlessui/react'
+import { Building2, Calendar, ChevronDown, Store } from 'lucide-react'
+import { useWorkContext } from './use-work-context'
+
+const TRIGGER_CLASS =
+  'inline-flex items-center gap-1.5 rounded-xl border border-border bg-card/50 px-3 py-2 ' +
+  'text-xs font-bold text-text-base outline-none transition-colors hover:border-primary/40 ' +
+  'cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-border'
+
+const OPTIONS_CLASS =
+  'z-50 mt-1 max-h-60 w-max min-w-[12rem] overflow-y-auto rounded-xl border border-border ' +
+  'bg-card p-1 shadow-lg outline-none'
+
+const OPTION_CLASS =
+  'cursor-pointer select-none rounded-lg px-3 py-2 text-xs font-bold text-text-base data-focus:bg-primary/10 data-selected:text-primary'
+
+/** Todas as empresas do catálogo (`all-allowed`): representada como `id: null`. */
+const ALL_COMPANIES_OPTION = { id: null as string | null, name: 'Todas as empresas' }
+
+function CompanySelector() {
+  const { mode, companies, companyId, setCompanyId } = useWorkContext()
+
+  // Estabelecimento: não há empresa para escolher nem para nomear (o
+  // contexto não carrega o nome do estabelecimento).
+  if (mode === 'establishment') return null
+
+  // Um vínculo só: nada a escolher, mas o usuário ainda precisa ver em qual
+  // empresa está trabalhando.
+  if (mode === 'fixed') {
+    const name = companies[0]?.name
+    if (!name) return null
+    return (
+      <span
+        className="inline-flex min-w-0 items-center gap-1.5 px-1 text-xs font-bold text-text-muted"
+        title={name}
+      >
+        <Building2 size={14} aria-hidden="true" className="shrink-0" />
+        <span className="truncate">{name}</span>
+      </span>
+    )
+  }
+
+  const options =
+    mode === 'all-allowed' ? [ALL_COMPANIES_OPTION, ...companies] : companies
+  const selected = options.find((option) => option.id === companyId)
+
+  return (
+    <Listbox value={companyId} onChange={setCompanyId}>
+      <div className="relative">
+        <ListboxButton aria-label="Empresa" className={TRIGGER_CLASS}>
+          <Building2 size={14} aria-hidden="true" className="shrink-0" />
+          <span className="max-w-[10rem] truncate">{selected?.name ?? 'Empresa'}</span>
+          <ChevronDown size={14} aria-hidden="true" className="shrink-0" />
+        </ListboxButton>
+        <ListboxOptions anchor="bottom start" className={OPTIONS_CLASS}>
+          {options.map((option) => (
+            <ListboxOption key={option.id ?? '__all__'} value={option.id} className={OPTION_CLASS}>
+              {option.name}
+            </ListboxOption>
+          ))}
+        </ListboxOptions>
+      </div>
+    </Listbox>
+  )
+}
+
+function UnitSelector() {
+  const { mode, companyId, units, unitIds, setUnitIds, supports, unitsLoading } = useWorkContext()
+
+  // Sem empresa selecionável (estabelecimento) ou "Todas as empresas": não
+  // há sala para restringir.
+  if (mode === 'establishment' || companyId === null) return null
+
+  // Nenhuma API aceita sala até a PP-105: aparece, mas desabilitada, para
+  // não fingir que filtra.
+  if (!supports.unit) {
+    return (
+      <button
+        type="button"
+        disabled
+        title="Filtro de sala em breve"
+        className={TRIGGER_CLASS}
+      >
+        <Store size={14} aria-hidden="true" className="shrink-0" />
+        <span className="whitespace-nowrap">Filtro de sala em breve</span>
+      </button>
+    )
+  }
+
+  if (unitsLoading) {
+    return (
+      <button type="button" disabled className={TRIGGER_CLASS}>
+        <Store size={14} aria-hidden="true" className="shrink-0" />
+        <span className="whitespace-nowrap">Carregando salas...</span>
+      </button>
+    )
+  }
+
+  const label = unitIds.length > 0 ? `${unitIds.length} sala(s)` : 'Todas as salas'
+
+  return (
+    <Listbox value={unitIds} onChange={setUnitIds} multiple>
+      <div className="relative">
+        <ListboxButton aria-label="Sala" className={TRIGGER_CLASS}>
+          <Store size={14} aria-hidden="true" className="shrink-0" />
+          <span className="max-w-[10rem] truncate">{label}</span>
+          <ChevronDown size={14} aria-hidden="true" className="shrink-0" />
+        </ListboxButton>
+        <ListboxOptions anchor="bottom start" className={OPTIONS_CLASS}>
+          {units.map((unit) => (
+            <ListboxOption key={unit.id} value={unit.id} className={OPTION_CLASS}>
+              {unit.name}
+            </ListboxOption>
+          ))}
+        </ListboxOptions>
+      </div>
+    </Listbox>
+  )
+}
+
+function PeriodSelector() {
+  const { period, setPeriod, supports } = useWorkContext()
+
+  // Sem tela que saiba usar período: some, para não parecer que filtra.
+  if (!supports.period) return null
+
+  return (
+    <label className={`${TRIGGER_CLASS} cursor-text`}>
+      <Calendar size={14} aria-hidden="true" className="shrink-0" />
+      <span className="sr-only">Período</span>
+      <input
+        type="month"
+        aria-label="Período"
+        value={period ?? ''}
+        onChange={(event) => setPeriod(event.target.value || null)}
+        className="w-[7.5rem] cursor-pointer border-none bg-transparent p-0 text-xs font-bold text-text-base outline-none"
+      />
+    </label>
+  )
+}
+
+/**
+ * Os três seletores do contexto de trabalho (empresa, sala, período) no
+ * slot reservado do `Navbar`. `flex-wrap` é a resposta a telas estreitas:
+ * em vez de um botão compacto com painel próprio, os seletores que não
+ * cabem numa linha caem para a seguinte, sem quebrar a altura do cabeçalho.
+ */
+export function ContextBar() {
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <CompanySelector />
+      <UnitSelector />
+      <PeriodSelector />
+    </div>
+  )
+}

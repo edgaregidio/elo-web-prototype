@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, matchPath, useLocation } from 'react-router-dom'
+import { Link, matchPath, useLocation, useSearchParams } from 'react-router-dom'
 import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import { type NavEntry, type NavGroup, type NavLeaf, visibleNav } from './nav-items'
@@ -13,6 +13,15 @@ interface SidebarLeftProps {
 
 function isActivePath(to: string, pathname: string): boolean {
   return matchPath({ path: to, end: to === '/' }, pathname) !== null
+}
+
+/**
+ * `to` com `?empresa=` preservado, para trocar de tela sem perder a empresa
+ * do contexto de trabalho (PP-98). `null`/ausente: `to` sai como está.
+ */
+function withCompany(to: string, companyId: string | null): string {
+  if (!companyId) return to
+  return `${to}?empresa=${encodeURIComponent(companyId)}`
 }
 
 /**
@@ -53,19 +62,21 @@ function SidebarNavLeaf({
   isRetracted,
   indent,
   onNavigate,
+  companyId,
 }: {
   entry: NavLeaf
   activeTo: string | undefined
   isRetracted: boolean
   indent?: boolean
   onNavigate: () => void
+  companyId: string | null
 }) {
   const active = entry.to === activeTo
   const Icon = entry.icon
 
   return (
     <Link
-      to={entry.to}
+      to={withCompany(entry.to, companyId)}
       onClick={onNavigate}
       title={isRetracted ? entry.label : undefined}
       aria-current={active ? 'page' : undefined}
@@ -96,6 +107,7 @@ function SidebarNavGroup({
   open,
   onHeaderClick,
   onNavigate,
+  companyId,
 }: {
   entry: NavGroup
   activeTo: string | undefined
@@ -103,6 +115,7 @@ function SidebarNavGroup({
   open: boolean
   onHeaderClick: () => void
   onNavigate: () => void
+  companyId: string | null
 }) {
   const Icon = entry.icon
   const active = groupContainsLeaf(entry, activeTo)
@@ -143,6 +156,7 @@ function SidebarNavGroup({
               isRetracted={isRetracted}
               indent
               onNavigate={onNavigate}
+              companyId={companyId}
             />
           ))}
         </div>
@@ -158,6 +172,8 @@ export function SidebarLeft({
   toggleRetract,
 }: SidebarLeftProps) {
   const location = useLocation()
+  const [searchParams] = useSearchParams()
+  const companyId = searchParams.get('empresa')
   const { can } = usePermission()
   const items = visibleNav(can)
   const activeTo = mostSpecificActiveTo(items, location.pathname)
@@ -264,6 +280,7 @@ export function SidebarLeft({
                 activeTo={activeTo}
                 isRetracted={isRetracted}
                 onNavigate={handleNavigate}
+                companyId={companyId}
               />
             ) : (
               <SidebarNavGroup
@@ -274,6 +291,7 @@ export function SidebarLeft({
                 open={openGroups.has(entry.label)}
                 onHeaderClick={() => handleGroupHeaderClick(entry.label)}
                 onNavigate={handleNavigate}
+                companyId={companyId}
               />
             ),
           )}

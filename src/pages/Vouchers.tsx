@@ -8,6 +8,7 @@ import { ListToolbar } from '../components/list/ListToolbar'
 import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge, type BadgeTone } from '../components/list/StatusBadge'
 import { usePermission } from '../features/auth/hooks/use-permission'
+import { useWorkContext } from '../features/context/use-work-context'
 import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.types'
 import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
 import {
@@ -122,6 +123,7 @@ export function Vouchers() {
   const { user, isPagana, hasPermission } = usePermission()
   const canIssueVouchers = hasPermission('canIssueVouchers')
   const canIssueDirectly = canIssueDirectlyFor(user, canIssueVouchers)
+  const { period } = useWorkContext()
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null)
 
   // Estado do Modal de Envio por E-mail
@@ -138,7 +140,6 @@ export function Vouchers() {
       'status',
       'establishment',
       'beneficiaryKind',
-      'period',
       'issuedFrom',
       'issuedTo',
       'consumedFrom',
@@ -151,12 +152,15 @@ export function Vouchers() {
 
   // O sentinela 'ALL' existe só para a UI (tab "Todos" precisa de um valor
   // explícito para vencer o default 'AVAILABLE'); a API não conhece esse
-  // valor — ausência do param já significa "todos os status".
+  // valor — ausência do param já significa "todos os status". O período não
+  // é filtro próprio desta tela: `?periodo=` do contexto de trabalho (PP-98,
+  // cabeçalho) é a única fonte — sem um segundo `?period=` local.
   const apiParams = useMemo(() => {
     const params = { ...list.queryParams }
     if (params.status === 'ALL') delete params.status
+    if (period) params.period = period
     return params
-  }, [list.queryParams])
+  }, [list.queryParams, period])
 
   const vouchersQuery = useQuery({
     queryKey: queryKeys.vouchers.list(apiParams),
@@ -410,7 +414,6 @@ export function Vouchers() {
               { value: 'COMPANY', label: 'PJ' },
             ],
           },
-          { type: 'month', name: 'period', label: 'Período (mês)' },
           { type: 'date', name: 'issuedFrom', label: 'Emitido de' },
           { type: 'date', name: 'issuedTo', label: 'Emitido até' },
           { type: 'date', name: 'consumedFrom', label: 'Consumido de' },

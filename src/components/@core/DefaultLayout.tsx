@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { SidebarLeft } from './SidebarLeft'
 import { Navbar } from './Navbar'
 import { Outlet } from 'react-router-dom'
+import { WorkContextProvider } from '../../features/context/WorkContextProvider'
 
 export function DefaultLayout() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
@@ -38,28 +39,31 @@ export function DefaultLayout() {
     setIsRetracted(!isRetracted)
   }
 
+  // Empresa, sala e período valem para o shell inteiro (cabeçalho e telas).
   return (
-    <div className="flex h-screen overflow-hidden bg-page transition-colors duration-300">
-      <SidebarLeft
-        isOpen={isSidebarOpen}
-        isRetracted={isRetracted}
-        toggleMobile={() => setIsSidebarOpen(!isSidebarOpen)}
-        toggleRetract={handleToggleRetract}
-      />
-
-      <div className="flex-1 flex flex-col min-w-0">
-        <Navbar
+    <WorkContextProvider>
+      <div className="flex h-screen overflow-hidden bg-page transition-colors duration-300">
+        <SidebarLeft
+          isOpen={isSidebarOpen}
+          isRetracted={isRetracted}
           toggleMobile={() => setIsSidebarOpen(!isSidebarOpen)}
-          theme={theme}
-          toggleTheme={toggleTheme}
+          toggleRetract={handleToggleRetract}
         />
 
-        <main className="flex-1 overflow-y-auto p-6 md:p-10">
-          <div className="max-w-7xl mx-auto">
-            <Outlet />
-          </div>
-        </main>
+        <div className="flex-1 flex flex-col min-w-0">
+          <Navbar
+            toggleMobile={() => setIsSidebarOpen(!isSidebarOpen)}
+            theme={theme}
+            toggleTheme={toggleTheme}
+          />
+
+          <main className="flex-1 overflow-y-auto p-6 md:p-10">
+            <div className="max-w-7xl mx-auto">
+              <Outlet />
+            </div>
+          </main>
+        </div>
       </div>
-    </div>
+    </WorkContextProvider>
   )
 }

@@ -1,0 +1,374 @@
+import { act, screen, waitFor } from '@testing-library/react'
+import { QueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
+import { useLocation } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { notify } from '../../components/@core/CustomToast'
+import { renderWithProviders } from '../../test/renderWithProviders'
+import type { Membership, User } from '../auth/types/auth.types'
+import { listCompanies, listCompanyUnits } from '../companies/api/companies-api'
+import type { BusinessUnit, Company } from '../companies/types/company.types'
+import { contextSupportFor } from './context-support'
+import { useWorkContext } from './use-work-context'
+import type { WorkContext } from './use-work-context'
+import { WorkContextProvider } from './WorkContextProvider'
+import { COMPANY_STORAGE_KEY } from './work-context-storage'
+
+vi.mock('../companies/api/companies-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../companies/api/companies-api')>()
+  return { ...actual, listCompanies: vi.fn(), listCompanyUnits: vi.fn() }
+})
+
+vi.mock('../../components/@core/CustomToast', () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
+
+const PAR: Membership = {
+  company: { id: 'c-par', name: 'Pagana PAR' },
+  allUnits: false,
+  units: [
+    { id: 'u-1', name: 'Sala Centro' },
+    { id: 'u-2', name: 'Sala Norte' },
+  ],
+}
+const SUL: Membership = {
+  company: { id: 'c-sul', name: 'Pagana Sul' },
+  allUnits: false,
+  units: [{ id: 'u-9', name: 'Sala Sul' }],
+}
+
+function user(overrides: Partial<User> = {}): User {
+  return {
+    id: 'u1',
+    tenant: 'gav',
+    establishmentId: null,
+    permissions: [],
+    pagana: false,
+    memberships: [PAR],
+    ...overrides,
+  }
+}
+
+function company(id: string, name: string): Company {
+  return { id, name } as Company
+}
+
+function unit(id: string, name: string): BusinessUnit {
+  return { id, name, companyId: 'c-par' } as BusinessUnit
+}
+
+// O último contexto renderizado, para os testes chamarem os setters.
+let current: WorkContext
+
+function Probe({ onContext }: { onContext: (ctx: WorkContext) => void }) {
+  const ctx = useWorkContext()
+  useEffect(() => onContext(ctx), [ctx, onContext])
+  const location = useLocation()
+  return (
+    <>
+      <output data-testid="mode">{ctx.mode}</output>
+      <output data-testid="company">{ctx.companyId ?? 'null'}</output>
+      <output data-testid="companies">{ctx.companies.map((c) => c.id).join(',')}</output>
+      <output data-testid="units">{ctx.units.map((u) => u.id).join(',')}</output>
+      <output data-testid="unit-ids">{ctx.unitIds.join(',')}</output>
+      <output data-testid="period">{ctx.period ?? 'null'}</output>
+      <output data-testid="search">{location.search}</output>
+    </>
+  )
+}
+
+function renderContext(u: User | null, route = '/') {
+  return renderWithProviders(
+    <WorkContextProvider>
+      <Probe
+        onContext={(ctx) => {
+          current = ctx
+        }}
+      />
+    </WorkContextProvider>,
+    { user: u, route },
+  )
+}
+
+const text = (id: string) => screen.getByTestId(id).textContent
+const searchParams = () => new URLSearchParams(text('search') ?? '')
+
+beforeEach(() => {
+  localStorage.clear()
+  vi.mocked(listCompanies).mockReset()
+  vi.mocked(listCompanyUnits).mockReset()
+  vi.mocked(notify.warning).mockReset()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  localStorage.clear()
+})
+
+describe('WorkContextProvider: modo e empresa', () => {
+  it('1 vínculo: modo fixed, com a empresa dele', () => {
+    renderContext(user())
+
+    expect(text('mode')).toBe('fixed')
+    expect(text('company')).toBe('c-par')
+    expect(text('companies')).toBe('c-par')
+  })
+
+  it('2 vínculos, sem ?empresa e sem storage: choice, na primeira', () => {
+    renderContext(user({ memberships: [PAR, SUL] }))
+
+    expect(text('mode')).toBe('choice')
+    expect(text('company')).toBe('c-par')
+    expect(text('companies')).toBe('c-par,c-sul')
+  })
+
+  it('2 vínculos com ?empresa da segunda: fica na segunda', () => {
+    renderContext(user({ memberships: [PAR, SUL] }), '/?empresa=c-sul')
+
+    expect(text('company')).toBe('c-sul')
+    expect(notify.warning).not.toHaveBeenCalled()
+  })
+
+  it('?empresa fora das opções: cai na primeira, avisa e corrige a URL preservando o resto', async () => {
+    renderContext(user({ memberships: [PAR, SUL] }), '/?empresa=c-outra&q=abc&periodo=2026-09')
+
+    expect(text('company')).toBe('c-par')
+    await waitFor(() => expect(searchParams().get('empresa')).toBe('c-par'))
+    expect(searchParams().get('q')).toBe('abc')
+    expect(searchParams().get('periodo')).toBe('2026-09')
+    expect(notify.warning).toHaveBeenCalledTimes(1)
+    expect(notify.warning).toHaveBeenCalledWith(
+      'Empresa indisponível',
+      'Você não tem acesso a essa empresa; mostrando Pagana PAR.',
+    )
+  })
+
+  it('storage com a segunda e URL sem empresa: usa a segunda e a URL recebe empresa', async () => {
+    localStorage.setItem(COMPANY_STORAGE_KEY, 'c-sul')
+
+    renderContext(user({ memberships: [PAR, SUL] }))
+
+    expect(text('company')).toBe('c-sul')
+    await waitFor(() => expect(searchParams().get('empresa')).toBe('c-sul'))
+    expect(notify.warning).not.toHaveBeenCalled()
+  })
+
+  it('storage com empresa que não é mais permitida: ignora sem avisar', () => {
+    localStorage.setItem(COMPANY_STORAGE_KEY, 'c-antiga')
+
+    renderContext(user({ memberships: [PAR, SUL] }))
+
+    expect(text('company')).toBe('c-par')
+    expect(notify.warning).not.toHaveBeenCalled()
+  })
+
+  it('localStorage lançando: não quebra e usa URL / primeira', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('indisponível')
+    })
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('indisponível')
+    })
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new Error('indisponível')
+    })
+
+    const { unmount } = renderContext(user({ memberships: [PAR, SUL] }), '/?empresa=c-sul')
+    expect(text('company')).toBe('c-sul')
+    unmount()
+
+    renderContext(user({ memberships: [PAR, SUL] }))
+    expect(text('company')).toBe('c-par')
+
+    act(() => current.setCompanyId('c-sul'))
+    await waitFor(() => expect(text('company')).toBe('c-sul'))
+  })
+
+  it('Pagana sem vínculo: all-allowed, empresas do catálogo e "Todas as empresas" por padrão', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company('c-a', 'Alfa'), company('c-b', 'Beta')],
+      total: 2,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderContext(user({ pagana: true, memberships: [] }))
+
+    expect(text('mode')).toBe('all-allowed')
+    await waitFor(() => expect(text('companies')).toBe('c-a,c-b'))
+    expect(text('company')).toBe('null')
+    expect(searchParams().has('empresa')).toBe(false)
+    expect(text('units')).toBe('')
+    expect(listCompanyUnits).not.toHaveBeenCalled()
+
+    act(() => current.setCompanyId('c-b'))
+    await waitFor(() => expect(text('company')).toBe('c-b'))
+
+    // Voltar para "Todas as empresas".
+    act(() => current.setCompanyId(null))
+    await waitFor(() => expect(text('company')).toBe('null'))
+    expect(searchParams().has('empresa')).toBe(false)
+  })
+
+  it('Pagana sem vínculo com ?empresa fora do catálogo: volta para "Todas" e avisa', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company('c-a', 'Alfa')],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderContext(user({ pagana: true, memberships: [] }), '/?empresa=c-x')
+
+    await waitFor(() => expect(searchParams().has('empresa')).toBe(false))
+    expect(text('company')).toBe('null')
+    expect(notify.warning).toHaveBeenCalledWith(
+      'Empresa indisponível',
+      'Você não tem acesso a essa empresa; mostrando Todas as empresas.',
+    )
+  })
+
+  it('establishmentId presente: modo establishment, sem empresas', () => {
+    renderContext(user({ establishmentId: 'e-1', memberships: [] }))
+
+    expect(text('mode')).toBe('establishment')
+    expect(text('companies')).toBe('')
+    expect(text('company')).toBe('null')
+  })
+
+  it('não-Pagana sem vínculo (nem deveria chegar aqui): fixed sem empresa, sem quebrar', () => {
+    renderContext(user({ memberships: [] }))
+
+    expect(text('mode')).toBe('fixed')
+    expect(text('company')).toBe('null')
+    expect(text('companies')).toBe('')
+  })
+
+  it('sem usuário: fixed sem empresa, sem quebrar', () => {
+    renderContext(null)
+
+    expect(text('mode')).toBe('fixed')
+    expect(text('company')).toBe('null')
+  })
+
+  it('setCompanyId limpa sala, grava storage e invalida as consultas (exceto auth/health/permissions)', async () => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+
+    renderContext(user({ memberships: [PAR, SUL] }), '/?empresa=c-par&sala=u-1&sala=u-2&q=x')
+    expect(text('unit-ids')).toBe('u-1,u-2')
+
+    act(() => current.setCompanyId('c-sul'))
+
+    await waitFor(() => expect(text('company')).toBe('c-sul'))
+    expect(searchParams().getAll('sala')).toEqual([])
+    expect(searchParams().get('q')).toBe('x')
+    expect(localStorage.getItem(COMPANY_STORAGE_KEY)).toBe('c-sul')
+    expect(invalidate).toHaveBeenCalledTimes(1)
+
+    const { predicate } = invalidate.mock.calls[0][0] as unknown as {
+      predicate: (q: { queryKey: unknown[] }) => boolean
+    }
+    expect(predicate({ queryKey: ['vouchers', 'list'] })).toBe(true)
+    expect(predicate({ queryKey: ['auth'] })).toBe(false)
+    expect(predicate({ queryKey: ['health', 'readiness'] })).toBe(false)
+    expect(predicate({ queryKey: ['permissions', 'list'] })).toBe(false)
+  })
+
+  it('setCompanyId para a mesma empresa não invalida nada', () => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+
+    renderContext(user({ memberships: [PAR, SUL] }), '/?empresa=c-par')
+    act(() => current.setCompanyId('c-par'))
+
+    expect(invalidate).not.toHaveBeenCalled()
+  })
+})
+
+describe('WorkContextProvider: salas', () => {
+  it('vínculo com salas nomeadas: usa as do vínculo, sem chamar a API', () => {
+    renderContext(user())
+
+    expect(text('units')).toBe('u-1,u-2')
+    expect(listCompanyUnits).not.toHaveBeenCalled()
+  })
+
+  it('vínculo allUnits: busca as salas ativas da empresa', async () => {
+    vi.mocked(listCompanyUnits).mockResolvedValue({
+      items: [unit('u-a', 'Sala A'), unit('u-b', 'Sala B')],
+      total: 2,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderContext(user({ memberships: [{ ...PAR, allUnits: true, units: [] }] }))
+
+    await waitFor(() => expect(text('units')).toBe('u-a,u-b'))
+    expect(listCompanyUnits).toHaveBeenCalledWith(
+      'c-par',
+      expect.objectContaining({ active: true }),
+    )
+  })
+
+  it('?sala repetido vira unitIds; setUnitIds reescreve só as salas', async () => {
+    renderContext(user(), '/?sala=u-1&periodo=2026-09')
+
+    expect(text('unit-ids')).toBe('u-1')
+
+    act(() => current.setUnitIds(['u-1', 'u-2']))
+    await waitFor(() => expect(text('unit-ids')).toBe('u-1,u-2'))
+    expect(searchParams().getAll('sala')).toEqual(['u-1', 'u-2'])
+    expect(searchParams().get('periodo')).toBe('2026-09')
+
+    act(() => current.setUnitIds([]))
+    await waitFor(() => expect(text('unit-ids')).toBe(''))
+    expect(searchParams().has('sala')).toBe(false)
+  })
+
+  it('?sala que não é da empresa atual fica de fora', () => {
+    renderContext(user(), '/?sala=u-9&sala=u-2')
+
+    expect(text('unit-ids')).toBe('u-2')
+  })
+})
+
+describe('WorkContextProvider: período', () => {
+  it('?periodo=2026-09 é aceito', () => {
+    renderContext(user(), '/?periodo=2026-09')
+
+    expect(text('period')).toBe('2026-09')
+  })
+
+  it('?periodo=2026-13 é removido da URL', async () => {
+    renderContext(user(), '/?periodo=2026-13&q=abc')
+
+    expect(text('period')).toBe('null')
+    await waitFor(() => expect(searchParams().has('periodo')).toBe(false))
+    expect(searchParams().get('q')).toBe('abc')
+  })
+
+  it('setPeriod grava e limpa ?periodo', async () => {
+    renderContext(user())
+
+    act(() => current.setPeriod('2026-03'))
+    await waitFor(() => expect(text('period')).toBe('2026-03'))
+    expect(searchParams().get('periodo')).toBe('2026-03')
+
+    act(() => current.setPeriod(null))
+    await waitFor(() => expect(text('period')).toBe('null'))
+    expect(searchParams().has('periodo')).toBe(false)
+  })
+})
+
+describe('contextSupportFor', () => {
+  it('vouchers e relatórios filtram por período; empresa e sala ainda em lugar nenhum', () => {
+    expect(contextSupportFor('/vouchers')).toEqual({ company: false, unit: false, period: true })
+    expect(contextSupportFor('/relatorios')).toEqual({ company: false, unit: false, period: true })
+    expect(contextSupportFor('/relatorios/')).toEqual({ company: false, unit: false, period: true })
+  })
+
+  it('o resto não suporta nada', () => {
+    for (const path of ['/', '/consultar', '/parceiros', '/brindes/pj', '/vouchersx']) {
+      expect(contextSupportFor(path)).toEqual({ company: false, unit: false, period: false })
+    }
+  })
+})

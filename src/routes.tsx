@@ -1,7 +1,9 @@
-import { Routes, Route, Navigate, Outlet } from 'react-router-dom'
+import { Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { LoginVoucher } from './pages/LoginVoucher'
 import { Dashboard } from './pages/Dashboard'
 import { DefaultLayout } from './components/@core/DefaultLayout'
+import { RedirectTo } from './components/@core/RedirectTo'
+import { Home } from './pages/Home'
 import { Partners } from './pages/Partners'
 import { PartnerDetails } from './pages/PartnerDetails'
 import { Vouchers } from './pages/Vouchers'
@@ -17,7 +19,7 @@ import { NoActiveMembership } from './features/auth/components/NoActiveMembershi
 
 import { usePermission } from './features/auth/hooks/use-permission'
 import type { PermissionRequirement } from './features/auth/permissions/permission-requirement'
-import { ROUTE_PERMISSIONS } from './features/auth/permissions/route-permissions'
+import { loginRedirectTarget } from './features/auth/login-redirect'
 
 function PermissionsCatalogStatus({ error = false }: { error?: boolean }) {
   return (
@@ -39,11 +41,13 @@ function PermissionsCatalogStatus({ error = false }: { error?: boolean }) {
 function ProtectedRoute() {
   const { isAuthenticated, isInitializing, noActiveMembership } = useAuth()
   const { isPermissionsCatalogLoading, hasPermissionsCatalogError } = usePermission()
+  const location = useLocation()
 
   if (isInitializing) return null
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />
+    // Guarda a página pedida: depois do login, o usuário volta para ela.
+    return <Navigate to="/login" replace state={{ from: location }} />
   }
 
   // Sessão válida, mas sem vínculo: nenhuma rota do app funciona. Uma tela
@@ -58,28 +62,11 @@ function ProtectedRoute() {
   return <Outlet />
 }
 
-function getFirstAllowedRoute(can: (requirement: PermissionRequirement) => boolean): string {
-  return ROUTE_PERMISSIONS.find((entry) => can(entry.requirement))?.path ?? '/login'
-}
-
-function SmartHomeRedirect() {
-  const { can } = usePermission()
-  const target = getFirstAllowedRoute(can)
-  return <Navigate to={target} replace />
-}
-
-function RequirePermission({
-  requirement,
-  redirectTo,
-}: {
-  requirement: PermissionRequirement
-  redirectTo?: string
-}) {
+function RequirePermission({ requirement }: { requirement: PermissionRequirement }) {
   const { can } = usePermission()
 
   if (!can(requirement)) {
-    const fallback = redirectTo ?? getFirstAllowedRoute(can)
-    return <Navigate to={fallback} replace />
+    return <Navigate to="/" replace />
   }
 
   return <Outlet />
@@ -87,15 +74,14 @@ function RequirePermission({
 
 function LoginRoute() {
   const { isAuthenticated, isInitializing } = useAuth()
-  const { can, isPermissionsCatalogLoading, hasPermissionsCatalogError } = usePermission()
+  const { isPermissionsCatalogLoading, hasPermissionsCatalogError } = usePermission()
+  const location = useLocation()
 
   if (isInitializing) return null
   if (isAuthenticated) {
     if (isPermissionsCatalogLoading) return <PermissionsCatalogStatus />
     if (hasPermissionsCatalogError) return <PermissionsCatalogStatus error />
-    const target = getFirstAllowedRoute(can)
-    if (target === '/login') return <PermissionsCatalogStatus />
-    return <Navigate to={target} replace />
+    return <Navigate to={loginRedirectTarget(location.state)} replace />
   }
 
   return <LoginVoucher />
@@ -110,17 +96,33 @@ export function MainRoutes() {
       {/* Rotas protegidas */}
       <Route element={<ProtectedRoute />}>
         <Route path="/" element={<DefaultLayout />}>
-          <Route index element={<SmartHomeRedirect />} />
+          <Route index element={<Home />} />
+
+          {/* Vouchers */}
           <Route element={<RequirePermission requirement="canReadQrCodeAndCode" />}>
             <Route path="vouchers" element={<Vouchers />} />
           </Route>
-
-          {/* Dashboard */}
-          <Route element={<RequirePermission requirement="canViewMonthlyHistory" />}>
-            <Route path="dashboard" element={<Dashboard />} />
+          <Route element={<RequirePermission requirement="canValidateVouchers" />}>
+            <Route path="consultar" element={<Verification />} />
           </Route>
 
-          {/* Master Data */}
+          {/* Brindes (PP-100): uma página por preset. O `key` por rota faz a
+              troca entre elas remontar a lista com estado novo. */}
+          <Route element={<RequirePermission requirement="canManageMasterData" />}>
+            <Route path="brindes/pj" element={<BrindesPj key="pj" />} />
+            <Route path="brindes/casais" element={<BrindesCasais key="casais" />} />
+            <Route
+              path="brindes/funcionarios"
+              element={<BrindesFuncionarios key="funcionarios" />}
+            />
+          </Route>
+
+          {/* Parceiros. `parceiros/beneficios` vem antes de `parceiros/:partnerId`
+              (o ranking do router já prefere o segmento estático; a ordem deixa
+              isso explícito para quem lê). */}
+          <Route element={<RequirePermission requirement="canManageMasterData" />}>
+            <Route path="parceiros/beneficios" element={<Benefits />} />
+          </Route>
           <Route
             element={
               <RequirePermission
@@ -134,34 +136,33 @@ export function MainRoutes() {
               />
             }
           >
-            <Route path="partners" element={<Partners />} />
-            <Route path="partners/:partnerId" element={<PartnerDetails />} />
-          </Route>
-          <Route element={<RequirePermission requirement="canManageMasterData" />}>
-            {/* Brindes (PP-100): uma página por preset. O `key` por rota
-                faz a troca entre elas remontar a lista com estado novo. */}
-            <Route path="brindes/pj" element={<BrindesPj key="pj" />} />
-            <Route path="brindes/casais" element={<BrindesCasais key="casais" />} />
-            <Route
-              path="brindes/funcionarios"
-              element={<BrindesFuncionarios key="funcionarios" />}
-            />
-            <Route path="beneficiaries" element={<Navigate to="/brindes/casais" replace />} />
-            <Route path="benefits" element={<Benefits />} />
+            <Route path="parceiros" element={<Partners />} />
+            <Route path="parceiros/:partnerId" element={<PartnerDetails />} />
           </Route>
 
-          {/* Users */}
+          {/* Relatórios */}
+          <Route element={<RequirePermission requirement="canViewMonthlyHistory" />}>
+            <Route path="relatorios" element={<Dashboard />} />
+          </Route>
+
+          {/* Administração */}
           <Route element={<RequirePermission requirement="canManageUsers" />}>
-            <Route path="users" element={<Users />} />
-            <Route path="users/:userId/edit" element={<UserCreatePage />} />
-            <Route path="create" element={<UserCreatePage />} />
-            <Route path="createuser" element={<UserCreatePage />} />
+            <Route path="usuarios" element={<Users />} />
+            <Route path="usuarios/novo" element={<UserCreatePage />} />
+            <Route path="usuarios/:userId" element={<UserCreatePage />} />
           </Route>
 
-          {/* Verification */}
-          <Route element={<RequirePermission requirement="canValidateVouchers" />}>
-            <Route path="verification" element={<Verification />} />
-          </Route>
+          {/* Caminhos antigos: redirecionam mantendo query e hash. */}
+          <Route path="dashboard" element={<RedirectTo to="/" />} />
+          <Route path="partners" element={<RedirectTo to="/parceiros" />} />
+          <Route path="partners/:partnerId" element={<RedirectTo to="/parceiros/:partnerId" />} />
+          <Route path="benefits" element={<RedirectTo to="/parceiros/beneficios" />} />
+          <Route path="beneficiaries" element={<RedirectTo to="/brindes/casais" />} />
+          <Route path="verification" element={<RedirectTo to="/consultar" />} />
+          <Route path="users" element={<RedirectTo to="/usuarios" />} />
+          <Route path="users/:userId/edit" element={<RedirectTo to="/usuarios/:userId" />} />
+          <Route path="create" element={<RedirectTo to="/usuarios/novo" />} />
+          <Route path="createuser" element={<RedirectTo to="/usuarios/novo" />} />
         </Route>
       </Route>
 

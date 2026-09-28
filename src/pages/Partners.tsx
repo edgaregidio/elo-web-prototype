@@ -144,7 +144,7 @@ export function Partners() {
 
   const handleViewDetails = useCallback(
     (partnerId: string) => {
-      navigate(`/partners/${partnerId}`)
+      navigate(`/parceiros/${partnerId}`)
     },
     [navigate],
   )

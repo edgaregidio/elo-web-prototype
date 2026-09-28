@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from '../../routes'
@@ -13,7 +13,7 @@ vi.mock('../../features/beneficiaries/api/beneficiaries-api', () => ({
   updateBeneficiary: vi.fn(),
 }))
 
-// Destino do usuário sem canManageMasterData (/vouchers): nada de rede.
+// Vouchers é visível para a conta sem canManageMasterData: nada de rede.
 vi.mock('../../features/vouchers/api/vouchers-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../features/vouchers/api/vouchers-api')>()
   return {
@@ -35,11 +35,11 @@ function renderApp(path: string, user: User) {
   return renderWithProviders(<MainRoutes />, { user, route: path })
 }
 
-// Conta central: só emite e consulta voucher, não mexe em cadastro. Com a
-// PP-51, /vouchers exige canReadQrCodeAndCode — sem ela, Vouchers não seria o
-// destino padrão desta conta.
+// Conta central: só emite e consulta voucher, não mexe em cadastro.
 const semMasterData = () =>
   paganaUser({ pagana: false, permissions: ['canIssueVouchers', 'canReadQrCodeAndCode'] })
+
+const menu = () => screen.getByRole('navigation', { name: 'Menu principal' })
 
 describe('rotas de Brindes (PP-100)', () => {
   afterEach(() => {
@@ -68,23 +68,32 @@ describe('rotas de Brindes (PP-100)', () => {
 
   it('sem canManageMasterData: não vê os itens de menu e a URL redireciona', async () => {
     renderApp('/brindes/pj', semMasterData())
-    // Cai no destino padrão da conta (Vouchers), não na lista de PJ.
-    expect(await screen.findByText('Vouchers', { selector: 'span' })).toBeInTheDocument()
-    await waitFor(() =>
-      expect(
-        screen.queryByRole('heading', { level: 1, name: /^Prestadores PJ/ }),
-      ).not.toBeInTheDocument(),
-    )
-    for (const label of ['Brindes · PJ', 'Brindes · Casais', 'Brindes · Funcionários']) {
-      expect(screen.queryByText(label)).not.toBeInTheDocument()
+    // Sem permissão, a rota cai em Início, não na lista de PJ.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { level: 1, name: /^Prestadores PJ/ }),
+    ).not.toBeInTheDocument()
+    // Nem o grupo Brindes no menu, nem link algum para as páginas de Brindes.
+    expect(within(menu()).queryByRole('button', { name: /Brindes/ })).not.toBeInTheDocument()
+    for (const path of ['/brindes/pj', '/brindes/casais', '/brindes/funcionarios']) {
+      expect(document.querySelector(`a[href="${path}"]`)).toBeNull()
     }
     expect(listBeneficiaries).not.toHaveBeenCalled()
   })
 
   it('menu mostra os três itens de Brindes e não mostra "Beneficiários"', async () => {
     renderApp('/brindes/casais', paganaUser())
-    for (const label of ['Brindes · PJ', 'Brindes · Casais', 'Brindes · Funcionários']) {
-      expect(await screen.findByText(label)).toBeInTheDocument()
+    await screen.findByRole('heading', { level: 1, name: /^Casais/ })
+    expect(within(menu()).getByRole('button', { name: /Brindes/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+    for (const [label, path] of [
+      ['PJ', '/brindes/pj'],
+      ['Casais', '/brindes/casais'],
+      ['Funcionários', '/brindes/funcionarios'],
+    ]) {
+      expect(within(menu()).getByRole('link', { name: label })).toHaveAttribute('href', path)
     }
     expect(screen.queryByText('Beneficiários')).not.toBeInTheDocument()
   })
@@ -94,7 +103,7 @@ describe('rotas de Brindes (PP-100)', () => {
     renderApp('/brindes/casais', paganaUser())
     await screen.findByRole('heading', { level: 1, name: /^Casais/ })
 
-    await user.click(screen.getByText('Brindes · Funcionários'))
+    await user.click(within(menu()).getByRole('link', { name: 'Funcionários' }))
     expect(
       await screen.findByRole('heading', { level: 1, name: /^Funcionários/ }),
     ).toBeInTheDocument()
@@ -112,7 +121,7 @@ describe('rotas de Brindes (PP-100)', () => {
     const busca = await screen.findByPlaceholderText('Pesquisar por nome, e-mail ou telefone...')
     expect(busca).toHaveValue('padaria')
 
-    await user.click(screen.getByText('Brindes · Funcionários'))
+    await user.click(within(menu()).getByRole('link', { name: 'Funcionários' }))
     await screen.findByRole('heading', { level: 1, name: /^Funcionários/ })
     expect(screen.getByPlaceholderText('Pesquisar por nome, e-mail ou telefone...')).toHaveValue('')
   })

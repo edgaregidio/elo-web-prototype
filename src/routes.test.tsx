@@ -1,0 +1,346 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter, useLocation, type Location } from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MainRoutes } from './routes'
+import { AuthContext } from './features/auth/context/auth-context'
+import type { User } from './features/auth/types/auth.types'
+import {
+  PERMISSION_FLAGS,
+  type PermissionFlag,
+} from './features/auth/permissions/permissions.catalog'
+import {
+  canUseRequirement,
+  type PermissionRequirement,
+  type RemotePermissionDefinition,
+} from './features/auth/permissions/permission-requirement'
+
+// Nenhuma página bate rede: toda chamada fica pendente para sempre, e as
+// páginas mostram o cabeçalho enquanto carregam.
+vi.mock('./lib/api/api-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./lib/api/api-client')>()
+  return { ...actual, apiRequest: vi.fn(() => new Promise(() => {})) }
+})
+
+vi.mock('./components/@core/CustomToast', () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
+
+const ALL_FLAGS: PermissionFlag[] = [...PERMISSION_FLAGS]
+
+const permState: { flags: PermissionFlag[]; catalogLoading: boolean } = {
+  flags: ALL_FLAGS,
+  catalogLoading: false,
+}
+
+const CATALOG = new Map<PermissionFlag, RemotePermissionDefinition>(
+  PERMISSION_FLAGS.map((name) => [
+    name,
+    { name, scope: 'gav', exposesMonetaryTotals: false, description: '' },
+  ]),
+)
+
+vi.mock('./features/auth/hooks/use-permission', () => ({
+  usePermission: () => {
+    const user = { permissions: permState.flags, pagana: true }
+    return {
+      user: null,
+      isPagana: true,
+      permissions: permState.flags,
+      hasPermission: (flag: PermissionFlag) => permState.flags.includes(flag),
+      hasAnyPermission: (flags: PermissionFlag[]) => flags.some((f) => permState.flags.includes(f)),
+      hasAllPermissions: (flags: PermissionFlag[]) =>
+        flags.every((f) => permState.flags.includes(f)),
+      hasCapability: () => false,
+      can: (requirement: PermissionRequirement) =>
+        !permState.catalogLoading && canUseRequirement(requirement, user, CATALOG),
+      canViewMonetaryTotals: false,
+      isPermissionsCatalogLoading: permState.catalogLoading,
+      hasPermissionsCatalogError: false,
+    }
+  },
+}))
+
+const TEST_USER: User = {
+  id: 'u-test',
+  tenant: 'gav',
+  establishmentId: null,
+  permissions: ALL_FLAGS,
+  pagana: true,
+}
+
+/** Auth de mentira com estado: `login` autentica de verdade para as rotas. */
+function FakeAuthProvider({
+  initialUser,
+  children,
+}: {
+  initialUser: User | null
+  children: ReactNode
+}) {
+  const [user, setUser] = useState<User | null>(initialUser)
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        isAuthenticated: !!user,
+        isInitializing: false,
+        isLoggingIn: false,
+        loginError: null,
+        noActiveMembership: false,
+        login: async () => {
+          setUser(TEST_USER)
+        },
+        logout: () => setUser(null),
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  )
+}
+
+/** Reports every location the router commits, so tests can read the URL. */
+function LocationProbe({ onLocation }: { onLocation: (location: Location) => void }) {
+  const location = useLocation()
+  useEffect(() => onLocation(location), [location, onLocation])
+  return null
+}
+
+function renderAt(
+  path: string | { pathname: string; state?: unknown },
+  { authenticated = true }: { authenticated?: boolean } = {},
+) {
+  let current: Location | undefined
+  const onLocation = (location: Location) => {
+    current = location
+  }
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  const tree = () => (
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[path]}>
+        <FakeAuthProvider initialUser={authenticated ? TEST_USER : null}>
+          <MainRoutes />
+          <LocationProbe onLocation={onLocation} />
+        </FakeAuthProvider>
+      </MemoryRouter>
+    </QueryClientProvider>
+  )
+  const result = render(tree())
+  return {
+    ...result,
+    /** Re-renderiza a árvore (ex.: depois de mudar `permState`). */
+    refresh: () => result.rerender(tree()),
+    location: () => {
+      if (!current) throw new Error('LocationProbe não montou')
+      return current
+    },
+  }
+}
+
+async function entrar() {
+  const user = userEvent.setup()
+  await user.type(await screen.findByLabelText('E-mail'), 'gav.central@example.com')
+  await user.type(screen.getByLabelText('Senha'), '12345678')
+  await user.click(screen.getByRole('button', { name: /entrar no sistema/i }))
+}
+
+afterEach(() => {
+  permState.flags = ALL_FLAGS
+  permState.catalogLoading = false
+  vi.clearAllMocks()
+})
+
+describe('rotas em pt-BR (PP-98)', () => {
+  it.each([
+    ['/dashboard', '/'],
+    ['/partners', '/parceiros'],
+    ['/partners/abc', '/parceiros/abc'],
+    ['/benefits', '/parceiros/beneficios'],
+    ['/beneficiaries', '/brindes/casais'],
+    ['/verification', '/consultar'],
+    ['/users', '/usuarios'],
+    ['/users/u1/edit', '/usuarios/u1'],
+    ['/create', '/usuarios/novo'],
+    ['/createuser', '/usuarios/novo'],
+  ])('%s redireciona para %s', async (from, to) => {
+    const { location } = renderAt(from)
+    await waitFor(() => expect(location().pathname).toBe(to))
+  })
+
+  it('preserva a query', async () => {
+    const { location } = renderAt('/partners?q=x&page=2')
+    await waitFor(() =>
+      expect(location().pathname + location().search).toBe('/parceiros?q=x&page=2'),
+    )
+  })
+
+  it('preserva a query e o hash num redirect com parâmetro', async () => {
+    const { location } = renderAt('/users/u1/edit?aba=perfil#dados')
+    await waitFor(() =>
+      expect(location().pathname + location().search + location().hash).toBe(
+        '/usuarios/u1?aba=perfil#dados',
+      ),
+    )
+  })
+
+  it('/ abre Início com atalhos para as páginas visíveis, sem atalho para /', async () => {
+    renderAt('/')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+    const atalhos = screen.getByRole('navigation', { name: 'Atalhos' })
+    const hrefs = Array.from(atalhos.querySelectorAll('a')).map((a) => a.getAttribute('href'))
+    expect(hrefs).toEqual([
+      '/vouchers',
+      '/consultar',
+      '/brindes/pj',
+      '/brindes/casais',
+      '/brindes/funcionarios',
+      '/parceiros',
+      '/parceiros/beneficios',
+      '/relatorios',
+      '/usuarios',
+    ])
+  })
+
+  it('Início só mostra atalhos das páginas que a conta pode abrir', async () => {
+    permState.flags = ['canReadQrCodeAndCode']
+    renderAt('/')
+    await screen.findByRole('heading', { level: 1, name: 'Início' })
+    const atalhos = screen.getByRole('navigation', { name: 'Atalhos' })
+    const hrefs = Array.from(atalhos.querySelectorAll('a')).map((a) => a.getAttribute('href'))
+    expect(hrefs).toEqual(['/vouchers'])
+  })
+
+  it('/parceiros/beneficios abre Benefícios, não o detalhe do parceiro', async () => {
+    const { location } = renderAt('/parceiros/beneficios')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Benefícios' }),
+    ).toBeInTheDocument()
+    expect(location().pathname).toBe('/parceiros/beneficios')
+  })
+
+  it('/parceiros abre a lista de parceiros', async () => {
+    renderAt('/parceiros')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Parceiros Credenciados' }),
+    ).toBeInTheDocument()
+  })
+
+  it('/consultar abre a Verificação', async () => {
+    renderAt('/consultar')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Verificação' }),
+    ).toBeInTheDocument()
+  })
+
+  it('/relatorios abre o Dashboard', async () => {
+    const { location } = renderAt('/relatorios')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
+    expect(location().pathname).toBe('/relatorios')
+  })
+
+  it('/usuarios abre a lista de usuários', async () => {
+    renderAt('/usuarios')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Usuários' })).toBeInTheDocument()
+  })
+
+  it('/usuarios/novo abre UserCreatePage em modo de criação', async () => {
+    const { location } = renderAt('/usuarios/novo')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Novo Usuário' }),
+    ).toBeInTheDocument()
+    expect(location().pathname).toBe('/usuarios/novo')
+  })
+
+  it('/usuarios/:id abre UserCreatePage em modo de edição', async () => {
+    renderAt('/usuarios/u1')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Editar Usuário' }),
+    ).toBeInTheDocument()
+  })
+
+  it('rota sem permissão redireciona para /', async () => {
+    permState.flags = ALL_FLAGS.filter((flag) => flag !== 'canManageUsers')
+    const { location } = renderAt('/usuarios')
+    await waitFor(() => expect(location().pathname).toBe('/'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Usuários' })).not.toBeInTheDocument()
+  })
+
+  it('rota desconhecida vai para /login quando não autenticado', async () => {
+    const { location } = renderAt('/nao-existe', { authenticated: false })
+    await waitFor(() => expect(location().pathname).toBe('/login'))
+  })
+})
+
+describe('login volta para a página pedida (PP-98)', () => {
+  it('não autenticado em /parceiros → /login e, após login, volta para /parceiros', async () => {
+    const { location } = renderAt('/parceiros?q=x', { authenticated: false })
+    await waitFor(() => expect(location().pathname).toBe('/login'))
+    expect((location().state as { from?: Location } | null)?.from?.pathname).toBe('/parceiros')
+
+    await entrar()
+
+    await waitFor(() =>
+      expect(location().pathname + location().search).toBe('/parceiros?q=x'),
+    )
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Parceiros Credenciados' }),
+    ).toBeInTheDocument()
+  })
+
+  it('login sem from vai para /', async () => {
+    const { location } = renderAt('/login', { authenticated: false })
+
+    await entrar()
+
+    await waitFor(() => expect(location().pathname).toBe('/'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+  })
+
+  it('from=/login é ignorado', async () => {
+    const { location } = renderAt(
+      { pathname: '/login', state: { from: { pathname: '/login', search: '', hash: '' } } },
+      { authenticated: false },
+    )
+
+    await entrar()
+
+    await waitFor(() => expect(location().pathname).toBe('/'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+  })
+
+  it('já autenticado em /login vai para o from', async () => {
+    const { location } = renderAt({
+      pathname: '/login',
+      state: { from: { pathname: '/relatorios', search: '?de=2026-01', hash: '' } },
+    })
+    await waitFor(() =>
+      expect(location().pathname + location().search).toBe('/relatorios?de=2026-01'),
+    )
+  })
+
+  it('com o catálogo de permissões carregando, a página pedida espera o catálogo', async () => {
+    permState.catalogLoading = true
+    const { location, refresh } = renderAt('/parceiros', { authenticated: false })
+    await waitFor(() => expect(location().pathname).toBe('/login'))
+
+    await entrar()
+
+    expect(await screen.findByText('Carregando permissões')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { level: 1, name: 'Parceiros Credenciados' }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Início' })).not.toBeInTheDocument()
+
+    permState.catalogLoading = false
+    refresh()
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Parceiros Credenciados' }),
+    ).toBeInTheDocument()
+    expect(location().pathname).toBe('/parceiros')
+  })
+})

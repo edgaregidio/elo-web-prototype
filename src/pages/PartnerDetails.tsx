@@ -125,7 +125,7 @@ export function PartnerDetails() {
     onSuccess: async (updated) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.all })
       notify.success(updated.active ? 'Parceiro ativado' : 'Parceiro desativado')
-      navigate('/partners', { replace: true })
+      navigate('/parceiros', { replace: true })
     },
     onError: (err) =>
       notify.error(
@@ -331,7 +331,7 @@ export function PartnerDetails() {
   }
 
   if (establishmentQuery.error instanceof ApiError && establishmentQuery.error.status === 404) {
-    return <Navigate to="/partners" replace />
+    return <Navigate to="/parceiros" replace />
   }
 
   if (establishmentQuery.isError || !establishmentQuery.data) {
@@ -410,7 +410,7 @@ export function PartnerDetails() {
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
       <header className="flex flex-col gap-6">
         <Link
-          to="/partners"
+          to="/parceiros"
           className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary transition-colors"
         >
           <ArrowLeft size={16} />

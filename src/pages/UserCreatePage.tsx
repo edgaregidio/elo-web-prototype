@@ -95,7 +95,7 @@ export default function UserCreatePage() {
       queryClient.setQueryData(queryKeys.users.detail(userId!), updated)
       await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() })
       notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
-      navigate('/users')
+      navigate('/usuarios')
     },
     onError: (err) => {
       notify.error(
@@ -114,7 +114,7 @@ export default function UserCreatePage() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() })
       notify.success('Usuário criado', 'O novo usuário foi cadastrado com sucesso.')
-      navigate('/users')
+      navigate('/usuarios')
     },
     onError: (err) => {
       notify.error(
@@ -244,7 +244,7 @@ export default function UserCreatePage() {
     <div className="mx-auto max-w-7xl">
       <div className="mb-6">
         <Link
-          to="/users"
+          to="/usuarios"
           className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary transition-colors"
         >
           <ArrowLeft size={16} />

@@ -1,12 +1,14 @@
 import React, { useState } from 'react'
 import { ArrowRight, Eye, EyeOff, KeyRound, Mail } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
+import { loginRedirectTarget } from '../features/auth/login-redirect'
 import { ApiError } from '../lib/api/api-error'
 
 export function LoginVoucher() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { login, isLoggingIn } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -22,7 +24,7 @@ export function LoginVoucher() {
       })
 
       notify.success('Acesso autorizado!', 'Bem-vindo ao portal Voucher.')
-      navigate('/dashboard', { replace: true })
+      navigate(loginRedirectTarget(location.state), { replace: true })
     } catch (error) {
       const description =
         error instanceof ApiError && error.isUnauthorized

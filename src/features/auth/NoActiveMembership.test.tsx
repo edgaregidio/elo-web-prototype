@@ -66,7 +66,9 @@ function renderApp() {
   })
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/login']}>
+      {/* Abre direto /vouchers: sem sessão vai para /login e, depois do
+          login, volta para /vouchers — a página que dispara o GET /vouchers. */}
+      <MemoryRouter initialEntries={['/vouchers']}>
         <AuthProvider>
           <MainRoutes />
         </AuthProvider>
@@ -77,7 +79,7 @@ function renderApp() {
 
 async function entrar() {
   const user = userEvent.setup()
-  await user.type(screen.getByLabelText('E-mail'), 'gav.central@example.com')
+  await user.type(await screen.findByLabelText('E-mail'), 'gav.central@example.com')
   await user.type(screen.getByLabelText('Senha'), '12345678')
   await user.click(screen.getByRole('button', { name: /entrar no sistema/i }))
   return user

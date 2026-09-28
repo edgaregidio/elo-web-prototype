@@ -153,6 +153,35 @@ describe('Navbar', () => {
       expect(await screen.findByTestId('location')).toHaveTextContent('/login')
     })
 
+    it('ArrowDown/ArrowUp movem o foco entre os itens do menu, com wrap-around', async () => {
+      renderNavbar()
+      const { user } = await openAccountMenu()
+
+      const menu = screen.getByRole('menu', { name: 'Menu da conta' })
+      const [themeItem, logoutItem] = within(menu).getAllByRole('menuitem')
+
+      expect(themeItem).toHaveFocus()
+
+      await user.keyboard('{ArrowDown}')
+      expect(logoutItem).toHaveFocus()
+
+      await user.keyboard('{ArrowDown}')
+      expect(themeItem).toHaveFocus()
+
+      await user.keyboard('{ArrowUp}')
+      expect(logoutItem).toHaveFocus()
+    })
+
+    it('Tab fecha o menu', async () => {
+      renderNavbar()
+      const { user } = await openAccountMenu()
+
+      expect(screen.getByRole('menu', { name: 'Menu da conta' })).toBeInTheDocument()
+      await user.keyboard('{Tab}')
+
+      expect(screen.queryByRole('menu', { name: 'Menu da conta' })).not.toBeInTheDocument()
+    })
+
     it('"Cancelar" fecha a confirmação sem encerrar a sessão', async () => {
       renderNavbar()
       const { user } = await openAccountMenu()

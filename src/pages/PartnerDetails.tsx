@@ -326,8 +326,18 @@ export function PartnerDetails() {
     })
   }, [statementsQuery.data])
 
+  const partnerDetailsBreadcrumb = [
+    { label: 'Início', to: '/' },
+    { label: 'Parceiros', to: '/parceiros' },
+  ]
+
   if (establishmentQuery.isPending) {
-    return <p className="p-10 text-center font-bold text-text-muted">Carregando parceiro...</p>
+    return (
+      <div className="flex flex-col gap-8">
+        <PageHeader breadcrumb={partnerDetailsBreadcrumb} title="Parceiro" />
+        <p className="p-10 text-center font-bold text-text-muted">Carregando parceiro...</p>
+      </div>
+    )
   }
 
   if (establishmentQuery.error instanceof ApiError && establishmentQuery.error.status === 404) {
@@ -336,14 +346,17 @@ export function PartnerDetails() {
 
   if (establishmentQuery.isError || !establishmentQuery.data) {
     return (
-      <div className="p-10 text-center">
-        <p className="font-bold text-red-500">Não foi possível carregar o parceiro.</p>
-        <button
-          onClick={() => void establishmentQuery.refetch()}
-          className="mt-3 font-black text-primary"
-        >
-          Tentar novamente
-        </button>
+      <div className="flex flex-col gap-8">
+        <PageHeader breadcrumb={partnerDetailsBreadcrumb} title="Parceiro" />
+        <div className="p-10 text-center">
+          <p className="font-bold text-red-500">Não foi possível carregar o parceiro.</p>
+          <button
+            onClick={() => void establishmentQuery.refetch()}
+            className="mt-3 font-black text-primary"
+          >
+            Tentar novamente
+          </button>
+        </div>
       </div>
     )
   }

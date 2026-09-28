@@ -8,6 +8,7 @@ import type {
   StatementListItem,
 } from '../features/statements/types/statement.types'
 import { listStatements, transitionStatement } from '../features/statements/api/statements-api'
+import { getEstablishment } from '../features/establishments/api/establishments-api'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
 
@@ -117,6 +118,34 @@ describe('PartnerDetails', () => {
       '/parceiros',
     )
     expect(within(trilha).getByText('LUGANO')).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('mostra o cabeçalho (Início › Parceiros › Parceiro) enquanto carrega (PP-98)', () => {
+    vi.mocked(listStatements).mockResolvedValue(page([]))
+    vi.mocked(getEstablishment).mockImplementationOnce(() => new Promise(() => {}))
+
+    renderPage()
+
+    expect(screen.getByRole('heading', { name: 'Parceiro' })).toBeInTheDocument()
+    const trilha = screen.getByRole('navigation', { name: 'Trilha' })
+    expect(within(trilha).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
+    expect(within(trilha).getByText('Parceiros')).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByText('Carregando parceiro...')).toBeInTheDocument()
+  })
+
+  it('mostra o cabeçalho (Início › Parceiros › Parceiro) quando falha ao carregar (PP-98)', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([]))
+    vi.mocked(getEstablishment).mockRejectedValueOnce(new Error('falha de rede'))
+
+    renderPage()
+
+    expect(
+      await screen.findByText('Não foi possível carregar o parceiro.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Parceiro' })).toBeInTheDocument()
+    const trilha = screen.getByRole('navigation', { name: 'Trilha' })
+    expect(within(trilha).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
+    expect(within(trilha).getByText('Parceiros')).toHaveAttribute('aria-current', 'page')
   })
 
   it('"Confirmar pagamento" chama PATCH MARK_PAID e o "Paga" vem da API recarregada', async () => {

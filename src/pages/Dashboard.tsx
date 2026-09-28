@@ -299,7 +299,7 @@ export function Dashboard() {
               </button>
 
               {showCalendar && (
-                <div className="absolute top-full left-0 mt-3 bg-card border border-border shadow-2xl rounded-[32px] p-6 w-[320px] animate-in slide-in-from-top-2 duration-300 z-30">
+                <div className="absolute top-full left-0 sm:left-auto sm:right-0 mt-3 bg-card border border-border shadow-2xl rounded-[32px] p-6 w-[320px] animate-in slide-in-from-top-2 duration-300 z-30">
                   <div className="flex justify-between items-center mb-6">
                     <button
                       type="button"

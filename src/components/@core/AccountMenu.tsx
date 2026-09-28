@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AlertCircle, LogOut, Moon, Sun } from 'lucide-react'
 import { useAuth } from '../../features/auth/context/use-auth'
@@ -78,6 +78,26 @@ export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
     return () => document.removeEventListener('mousedown', onPointerDown)
   }, [isOpen])
 
+  // ArrowDown/ArrowUp movem o foco entre os `menuitem`s (o que `role="menu"`
+  // promete); Tab fecha o menu em vez de deixá-lo aberto atrás do foco, que
+  // segue seu curso normal para o próximo elemento focável da página.
+  const handleMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Tab') {
+      setIsOpen(false)
+      return
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    event.preventDefault()
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [],
+    )
+    if (items.length === 0) return
+    const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement)
+    const delta = event.key === 'ArrowDown' ? 1 : -1
+    const nextIndex = (currentIndex + delta + items.length) % items.length
+    items[nextIndex]?.focus()
+  }
+
   const closeLogoutConfirmToTrigger = useCallback(() => {
     setShowLogoutConfirm(false)
     triggerRef.current?.focus()
@@ -120,6 +140,7 @@ export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
           ref={menuRef}
           role="menu"
           aria-label="Menu da conta"
+          onKeyDown={handleMenuKeyDown}
           className="absolute right-0 mt-2 w-64 rounded-2xl border border-border bg-card p-1.5 shadow-xl z-50"
         >
           <div className="px-3 py-2 mb-1 border-b border-border flex flex-col items-start gap-0.5">

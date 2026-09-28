@@ -127,16 +127,14 @@ function SidebarNavGroup({
             {entry.label}
           </span>
         </span>
-        {!isRetracted && (
-          <ChevronDown
-            size={16}
-            className={`flex-shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
-          />
-        )}
+        <ChevronDown
+          size={16}
+          className={`flex-shrink-0 transition-transform ${isRetracted ? 'lg:hidden' : ''} ${open ? 'rotate-180' : ''}`}
+        />
       </button>
 
-      {!isRetracted && open && (
-        <div className="flex flex-col gap-1">
+      {open && (
+        <div className={`flex flex-col gap-1 ${isRetracted ? 'lg:hidden' : ''}`}>
           {entry.children.map((child) => (
             <SidebarNavLeaf
               key={child.to}

@@ -215,4 +215,18 @@ describe('SidebarLeft', () => {
 
     expect(toggleRetract).toHaveBeenCalledTimes(1)
   })
+
+  // `isRetracted` é estado só de desktop (o botão que o alterna some no
+  // mobile), mas não é resetado ao encolher a viewport. Retração escondia o
+  // grupo inteiro (chevron + filhos) em qualquer largura; a classe deve ser
+  // `lg:`-scoped para que o drawer mobile continue mostrando os filhos de um
+  // grupo aberto mesmo com `isRetracted=true`.
+  it('retraído + drawer mobile: grupo aberto continua mostrando seus filhos', () => {
+    renderSidebar({ path: '/vouchers', isOpen: true, isRetracted: true })
+
+    const group = screen.getByRole('button', { name: /Vouchers/ })
+    expect(group).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('link', { name: 'Vouchers' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Consultar' })).toBeInTheDocument()
+  })
 })

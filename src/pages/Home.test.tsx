@@ -1,0 +1,325 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Home } from './Home'
+import { getDashboardSummary } from '../features/dashboard/api/get-dashboard-summary'
+import { listStatements } from '../features/statements/api/statements-api'
+import { listVouchers } from '../features/vouchers/api/vouchers-api'
+import type { User } from '../features/auth/types/auth.types'
+import type { Voucher } from '../features/vouchers/types/voucher.types'
+
+// Mesmo padrão de mock de `usePermission` da SidebarLeft.test.tsx (Task 1):
+// controla `can` por uma lista de flags mutável entre testes.
+let currentFlags: string[] = []
+let currentUser: User | null = null
+let currentCanViewMonetaryTotals = false
+
+vi.mock('../features/auth/hooks/use-permission', () => ({
+  usePermission: () => ({
+    user: currentUser,
+    isPagana: Boolean(currentUser?.pagana),
+    hasPermission: (flag: string) => currentFlags.includes(flag),
+    hasAnyPermission: (flags: string[]) => flags.some((f) => currentFlags.includes(f)),
+    hasAllPermissions: (flags: string[]) => flags.every((f) => currentFlags.includes(f)),
+    hasCapability: () => false,
+    canViewMonetaryTotals: currentCanViewMonetaryTotals,
+    can: (requirement: unknown) => {
+      const flags = currentFlags
+      if (typeof requirement === 'string') return flags.includes(requirement)
+      if (requirement && typeof requirement === 'object' && 'any' in requirement) {
+        return (requirement as { any: string[] }).any.some((f) => flags.includes(f))
+      }
+      if (requirement && typeof requirement === 'object' && 'all' in requirement) {
+        return (requirement as { all: string[] }).all.every((f) => flags.includes(f))
+      }
+      return false
+    },
+    isPermissionsCatalogLoading: false,
+    hasPermissionsCatalogError: false,
+  }),
+}))
+
+// O Início só usa `period` do contexto de trabalho; mockar o hook direto
+// evita montar o `WorkContextProvider` inteiro (empresas/salas) só para isso.
+vi.mock('../features/context/use-work-context', () => ({
+  useWorkContext: () => ({
+    mode: 'fixed',
+    companies: [],
+    companyId: null,
+    setCompanyId: vi.fn(),
+    units: [],
+    unitsLoading: false,
+    unitIds: [],
+    setUnitIds: vi.fn(),
+    period: null,
+    setPeriod: vi.fn(),
+    supports: { company: true, unit: true, period: true },
+  }),
+}))
+
+vi.mock('../features/dashboard/api/get-dashboard-summary', () => ({
+  getDashboardSummary: vi.fn(() =>
+    Promise.resolve({ range: { from: '2026-09', to: '2026-09' }, establishments: [] }),
+  ),
+}))
+
+vi.mock('../features/statements/api/statements-api', () => ({
+  listStatements: vi.fn(() => Promise.resolve({ items: [], total: 0, limit: 1, offset: 0 })),
+}))
+
+vi.mock('../features/vouchers/api/vouchers-api', () => ({
+  listVouchers: vi.fn(() => Promise.resolve({ items: [], total: 0, limit: 10, offset: 0 })),
+}))
+
+vi.mock('../components/@core/CustomToast', () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
+
+// O modal em si já tem cobertura própria (IssueVoucherModal.test.tsx); aqui
+// só precisamos confirmar que o bloco Operacional o abre.
+vi.mock('../features/vouchers/components/IssueVoucherModal', () => ({
+  IssueVoucherModal: () => <div role="dialog">Modal de emissão</div>,
+}))
+
+function centralUser(overrides: Partial<User> = {}): User {
+  return {
+    id: 'u1',
+    tenant: 'gav',
+    establishmentId: null,
+    permissions: [],
+    pagana: false,
+    ...overrides,
+  }
+}
+
+function voucher(overrides: Partial<Voucher> = {}): Voucher {
+  return {
+    id: 'v1',
+    code: 'ABC123',
+    status: 'AVAILABLE',
+    valueSnapshotCents: 10000,
+    issuedAt: '2026-09-01T00:00:00.000Z',
+    expiresAt: '2026-10-01T00:00:00.000Z',
+    beneficiaryName: 'Maria',
+    ...overrides,
+  }
+}
+
+function renderHome() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <Home />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+beforeEach(() => {
+  currentFlags = []
+  currentUser = centralUser()
+  currentCanViewMonetaryTotals = false
+  // Cada teste parte do mesmo padrão "vazio, sem erro" — os testes que
+  // precisam de outra resposta a sobrescrevem localmente. `mockResolvedValue`
+  // troca a implementação inteira, então um `mockImplementation` deixado por
+  // um teste anterior nunca vaza para o próximo.
+  vi.mocked(getDashboardSummary).mockResolvedValue({
+    range: { from: '2026-09', to: '2026-09' },
+    establishments: [],
+  })
+  vi.mocked(listStatements).mockResolvedValue({ items: [], total: 0, limit: 1, offset: 0 })
+  vi.mocked(listVouchers).mockResolvedValue({ items: [], total: 0, limit: 10, offset: 0 })
+})
+
+afterEach(() => {
+  vi.clearAllMocks()
+})
+
+describe('Home — Início por perfil (PP-98)', () => {
+  it('canManageUsers: mostra só o bloco Administrativo', async () => {
+    currentFlags = ['canManageUsers']
+    renderHome()
+
+    expect(
+      await screen.findByRole('heading', { name: 'Administrativo' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Financeiro' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Operacional' })).not.toBeInTheDocument()
+    await waitFor(() => expect(getDashboardSummary).toHaveBeenCalled())
+  })
+
+  it('canReviewStatements sem canIssueVouchers: mostra só o bloco Financeiro', async () => {
+    currentFlags = ['canReviewStatements']
+    renderHome()
+
+    expect(await screen.findByRole('heading', { name: 'Financeiro' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Administrativo' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Operacional' })).not.toBeInTheDocument()
+    await waitFor(() => expect(listStatements).toHaveBeenCalled())
+  })
+
+  it('canIssueVouchers: mostra só o bloco Operacional (Financeiro some, mesmo com canReviewStatements)', async () => {
+    currentFlags = ['canIssueVouchers', 'canReviewStatements']
+    renderHome()
+
+    expect(await screen.findByRole('heading', { name: 'Operacional' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Financeiro' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Administrativo' })).not.toBeInTheDocument()
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+  })
+
+  it('Admin + Operacional: mostra os dois blocos, na ordem Administrativo → Operacional', async () => {
+    currentFlags = ['canManageUsers', 'canIssueVouchers']
+    renderHome()
+
+    const admin = await screen.findByRole('heading', { name: 'Administrativo' })
+    const operations = await screen.findByRole('heading', { name: 'Operacional' })
+    expect(admin).toBeInTheDocument()
+    expect(operations).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Financeiro' })).not.toBeInTheDocument()
+
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    expect(headings.indexOf('Administrativo')).toBeLessThan(headings.indexOf('Operacional'))
+  })
+
+  it('sem nenhum perfil aplicável, mostra os atalhos do menu (placeholder)', () => {
+    currentFlags = []
+    renderHome()
+
+    expect(screen.getByRole('navigation', { name: 'Atalhos' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Administrativo' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Financeiro' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Operacional' })).not.toBeInTheDocument()
+  })
+
+  it('erro em um bloco não derruba os outros', async () => {
+    currentFlags = ['canManageUsers', 'canIssueVouchers']
+    vi.mocked(getDashboardSummary).mockRejectedValueOnce(new Error('falhou'))
+    vi.mocked(listVouchers).mockResolvedValueOnce({
+      items: [voucher()],
+      total: 1,
+      limit: 10,
+      offset: 0,
+    })
+    renderHome()
+
+    // Bloco Administrativo mostra o erro com "Tentar de novo"...
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
+    expect(screen.getByRole('alert')).toHaveTextContent(/não foi possível carregar o resumo/i)
+    expect(screen.getByRole('button', { name: /tentar de novo/i })).toBeInTheDocument()
+
+    // ...enquanto o Operacional segue mostrando seus dados normalmente.
+    expect(await screen.findByText('ABC123')).toBeInTheDocument()
+  })
+
+  it('sem canViewMonetaryTotals, o resumo do Administrativo não mostra "R$"', async () => {
+    currentFlags = ['canManageUsers']
+    currentCanViewMonetaryTotals = false
+    vi.mocked(getDashboardSummary).mockResolvedValueOnce({
+      range: { from: '2026-09', to: '2026-09' },
+      establishments: [
+        {
+          establishment: { id: 'e1', name: 'Estabelecimento 1' },
+          active: true,
+          issuedCount: 5,
+          consumedCount: 2,
+          expiredCount: 1,
+          usageRate: 40,
+          exceptionRate: 0,
+          lastConsumptionAt: null,
+          statements: [{ period: '2026-09', status: 'PAID', totalDueCents: 5000 }],
+        },
+      ],
+    })
+    renderHome()
+
+    const admin = await screen.findByRole('heading', { name: 'Administrativo' })
+    const section = admin.closest('section') as HTMLElement
+    await waitFor(() => expect(within(section).getByText('5')).toBeInTheDocument())
+    expect(within(section).queryByText(/R\$/)).not.toBeInTheDocument()
+  })
+
+  it('com canViewMonetaryTotals, o resumo mostra o repasse em "R$"', async () => {
+    currentFlags = ['canManageUsers']
+    currentCanViewMonetaryTotals = true
+    vi.mocked(getDashboardSummary).mockResolvedValueOnce({
+      range: { from: '2026-09', to: '2026-09' },
+      establishments: [
+        {
+          establishment: { id: 'e1', name: 'Estabelecimento 1' },
+          active: true,
+          issuedCount: 5,
+          consumedCount: 2,
+          expiredCount: 1,
+          usageRate: 40,
+          exceptionRate: 0,
+          lastConsumptionAt: null,
+          statements: [{ period: '2026-09', status: 'PAID', totalDueCents: 5000 }],
+        },
+      ],
+    })
+    renderHome()
+
+    const admin = await screen.findByRole('heading', { name: 'Administrativo' })
+    const section = admin.closest('section') as HTMLElement
+    await waitFor(() => expect(within(section).getByText(/R\$/)).toBeInTheDocument())
+  })
+
+  it('Operacional: canIssueVouchers com estabelecimento não abre o botão "Emitir voucher"', async () => {
+    currentFlags = ['canIssueVouchers']
+    currentUser = centralUser({ establishmentId: 'est-1', permissions: ['canIssueVouchers'] })
+    renderHome()
+
+    await screen.findByRole('heading', { name: 'Operacional' })
+    expect(screen.queryByRole('button', { name: /emitir voucher/i })).not.toBeInTheDocument()
+  })
+
+  it('Operacional: clicar em "Emitir voucher" abre o IssueVoucherModal', async () => {
+    const user = userEvent.setup()
+    currentFlags = ['canIssueVouchers']
+    currentUser = centralUser({ establishmentId: null, permissions: ['canIssueVouchers'] })
+    renderHome()
+
+    const button = await screen.findByRole('button', { name: /emitir voucher/i })
+    await user.click(button)
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('Operacional: sem vouchers, mostra a mensagem de vazio', async () => {
+    currentFlags = ['canIssueVouchers']
+    renderHome()
+
+    expect(await screen.findByText('Nenhum voucher emitido ainda.')).toBeInTheDocument()
+  })
+
+  it('Financeiro: mostra a contagem por status com rótulo pt-BR', async () => {
+    currentFlags = ['canReviewStatements']
+    vi.mocked(listStatements).mockImplementation((params = {}) =>
+      Promise.resolve({
+        items: [],
+        total: params.status === 'PAID' ? 3 : 0,
+        limit: 1,
+        offset: 0,
+      }),
+    )
+    renderHome()
+
+    const heading = await screen.findByRole('heading', { name: 'Financeiro' })
+    const section = heading.closest('section') as HTMLElement
+    await waitFor(() => expect(within(section).getByText('Pago')).toBeInTheDocument())
+    expect(within(section).getByText('3')).toBeInTheDocument()
+  })
+
+  it('Financeiro: sem nenhum extrato, mostra a mensagem de vazio', async () => {
+    currentFlags = ['canReviewStatements']
+    renderHome()
+
+    expect(await screen.findByText('Nenhum extrato encontrado.')).toBeInTheDocument()
+  })
+})

@@ -54,7 +54,7 @@ export const queryKeys = {
   },
   statements: {
     all: ['statements'] as const,
-    list: (params?: { establishment?: string; period?: string; status?: string }) =>
+    list: (params?: { establishment?: string; period?: string; status?: string; limit?: number }) =>
       [...queryKeys.statements.all, 'list', params] as const,
     detail: (id: string) => [...queryKeys.statements.all, 'detail', id] as const,
   },

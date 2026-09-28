@@ -6,7 +6,7 @@ import { PageHeader } from '../components/@core/PageHeader'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
-import { StatusBadge, type BadgeTone } from '../components/list/StatusBadge'
+import { StatusBadge } from '../components/list/StatusBadge'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { useWorkContext } from '../features/context/use-work-context'
 import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.types'
@@ -24,21 +24,12 @@ import type { ListVouchersParams } from '../features/vouchers/api/vouchers-api'
 import { canIssueDirectly as canIssueDirectlyFor } from '../features/vouchers/can-issue-directly'
 import { IssueVoucherModal } from '../features/vouchers/components/IssueVoucherModal'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
+import { VOUCHER_STATUS_BADGE } from '../features/vouchers/voucher-status-badge'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { formatDate } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
-
-const VOUCHER_STATUS_BADGE: Record<string, { tone: BadgeTone; label: string }> = {
-  ISSUED: { tone: 'green', label: 'Disponível' },
-  AVAILABLE: { tone: 'green', label: 'Disponível' },
-  VALIDATED: { tone: 'amber', label: 'Consumido' },
-  CONSUMED: { tone: 'amber', label: 'Consumido' },
-  EXPIRED: { tone: 'red', label: 'Expirado' },
-  CANCELLED: { tone: 'red', label: 'Bloqueado' },
-  BLOCKED: { tone: 'red', label: 'Bloqueado' },
-}
 
 interface VoucherRowActionsProps {
   voucher: Voucher

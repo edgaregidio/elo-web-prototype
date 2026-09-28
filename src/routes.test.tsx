@@ -190,6 +190,15 @@ describe('rotas em pt-BR (PP-98)', () => {
   })
 
   it('/ abre Início com atalhos para as páginas visíveis, sem atalho para /', async () => {
+    // Sem `canManageUsers`/`canReviewStatements`/`canIssueVouchers`: nenhum
+    // bloco por perfil (PP-98, Home.test.tsx) se aplica, então o Início cai
+    // no placeholder de atalhos — o que este teste verifica.
+    const PROFILE_BLOCK_FLAGS: PermissionFlag[] = [
+      'canManageUsers',
+      'canReviewStatements',
+      'canIssueVouchers',
+    ]
+    permState.flags = ALL_FLAGS.filter((flag) => !PROFILE_BLOCK_FLAGS.includes(flag))
     renderAt('/')
     expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
     const atalhos = screen.getByRole('navigation', { name: 'Atalhos' })
@@ -203,8 +212,15 @@ describe('rotas em pt-BR (PP-98)', () => {
       '/parceiros',
       '/parceiros/beneficios',
       '/relatorios',
-      '/usuarios',
     ])
+  })
+
+  it('/ com canManageUsers e canIssueVouchers mostra os blocos Administrativo e Operacional, não os atalhos (PP-98)', async () => {
+    renderAt('/')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Administrativo' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Operacional' })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Atalhos' })).not.toBeInTheDocument()
   })
 
   it('Início só mostra atalhos das páginas que a conta pode abrir', async () => {

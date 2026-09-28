@@ -4,7 +4,8 @@
  *
  * Only an in-app path is accepted: it must start with exactly one `/`.
  * `//host`, `/\host` (browsers read both as another origin), absolute URLs,
- * non-strings and `/login` itself all fall back to `/`.
+ * pathnames carrying a raw tab/newline/carriage return, non-strings and
+ * `/login` itself all fall back to `/`.
  */
 export function loginRedirectTarget(state: unknown): string {
   const from = (state as { from?: unknown } | null | undefined)?.from
@@ -17,5 +18,10 @@ export function loginRedirectTarget(state: unknown): string {
 }
 
 function isInAppPath(pathname: string): boolean {
-  return pathname.startsWith('/') && !pathname.startsWith('//') && !pathname.startsWith('/\\')
+  return (
+    pathname.startsWith('/') &&
+    !pathname.startsWith('//') &&
+    !pathname.startsWith('/\\') &&
+    !/[\t\n\r]/.test(pathname)
+  )
 }

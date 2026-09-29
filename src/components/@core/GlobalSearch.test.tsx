@@ -340,22 +340,57 @@ describe('GlobalSearch', () => {
     expect(searchSlot).toHaveAttribute('data-expanded', 'true')
   })
 
-  it('Ctrl+K com o campo já aberto foca na hora, sem esperar nenhum commit', async () => {
+  it('Ctrl+K com o campo já aberto e com texto foca SÍNCRONO, sem passar pelo caminho adiado', async () => {
     const user = userEvent.setup()
-    const { container } = renderGlobalSearch()
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
+    // Um botão irmão pro foco ir pra algum lugar que não seja o campo, sem
+    // passar por `input.blur()` direto — chamar `.blur()` no elemento é só
+    // outra forma de disparar o MESMO evento `blur` que o clique dispararia,
+    // então o que importa aqui é o campo TER TEXTO quando perde o foco: com
+    // `trimmed !== ''`, o `onBlur` (GlobalSearch.tsx) não recolhe (só recolhe
+    // com o campo vazio) — diferente da versão anterior deste teste, que
+    // desfocava um campo VAZIO e por isso recolhia sozinha antes do Ctrl+K
+    // (achado da Re-review 2: aquele teste testava sem querer o caminho
+    // adiado, não o imediato).
+    const { container } = render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/']}>
+          <GlobalSearch />
+          <button type="button">Outro campo</button>
+          <LocationProbe />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
     const input = screen.getByRole('combobox', { name: 'Buscar' })
     const searchSlot = container.querySelector('[data-slot="search"]') as HTMLElement
 
-    // Abre o campo por outro caminho (foco direto) antes de testar o Ctrl+K.
     await user.click(input)
+    await user.type(input, 'a')
+    await user.click(screen.getByRole('button', { name: 'Outro campo' }))
+
+    // Expandido e sem foco no campo — exatamente o estado de partida que o
+    // ramo imediato de `expandAndFocus` (`if (isFieldOpen) { ...focus... }`)
+    // precisa encontrar pra este teste valer alguma coisa.
     expect(searchSlot).toHaveAttribute('data-expanded', 'true')
-    input.blur()
+    expect(input).not.toHaveFocus()
 
     const focusOrder = spyOnFocusOrder(input, searchSlot)
     const event = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })
-    act(() => {
-      window.dispatchEvent(event)
-    })
+
+    // O ramo imediato não chama `setState` nenhum — só `inputRef.current
+    // ?.focus()` e retorna. Por isso não há commit nenhum pra esperar: o
+    // `.focus()` roda SÍNCRONO dentro do próprio `dispatchEvent` (que também é
+    // síncrono para eventos comuns do DOM). Conferir logo depois do dispatch,
+    // sem nenhum `await` no meio, é o que prova essa sincronia — se o código
+    // regredisse pro caminho adiado (`focusOnOpenRef` + `useLayoutEffect`),
+    // `setIsFieldOpen(true)` seria chamado com o MESMO valor que já está lá
+    // (`true`), o React descartaria a atualização sem re-renderizar (bail-out
+    // por `Object.is`), o efeito de layout correspondente NUNCA rodaria de
+    // novo, e o campo simplesmente não focaria — é a falha que a próxima
+    // seção do fix report reproduz manualmente.
+    window.dispatchEvent(event)
 
     expect(focusOrder).toEqual(['true'])
     expect(input).toHaveFocus()

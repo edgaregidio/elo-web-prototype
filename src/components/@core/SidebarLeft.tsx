@@ -1,38 +1,16 @@
 import { useState } from 'react'
-import { Link, matchPath, useLocation, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import { withCompany } from '../../features/context/with-company'
 import { type NavEntry, type NavGroup, type NavLeaf, visibleNav } from './nav-items'
+import { mostSpecificActiveTo } from './nav-active'
 
 interface SidebarLeftProps {
   isOpen: boolean
   isRetracted: boolean
   toggleMobile: () => void
   toggleRetract: () => void
-}
-
-function isActivePath(to: string, pathname: string): boolean {
-  return matchPath({ path: to, end: to === '/' }, pathname) !== null
-}
-
-/**
- * The single, most specific active leaf for the current path. Several leaves
- * can prefix-match the same pathname (e.g. a leaf `/parceiros` and a deeper
- * route under it both matching `/parceiros/abc`); only the longest `to`
- * wins, so exactly one leaf (if any) is ever active.
- */
-function mostSpecificActiveTo(items: readonly NavEntry[], pathname: string): string | undefined {
-  let best: string | undefined
-  for (const entry of items) {
-    const leaves = entry.kind === 'leaf' ? [entry] : entry.children
-    for (const leaf of leaves) {
-      if (isActivePath(leaf.to, pathname) && (!best || leaf.to.length > best.length)) {
-        best = leaf.to
-      }
-    }
-  }
-  return best
 }
 
 function groupContainsLeaf(group: NavGroup, activeTo: string | undefined): boolean {

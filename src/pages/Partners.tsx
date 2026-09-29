@@ -1,7 +1,6 @@
-import { useCallback, useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, Eye, Play, Plus, Power, X } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { AlertCircle, Play, Plus, Power, X } from 'lucide-react'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { Can } from '../features/auth/components/Can'
 import { notify } from '../components/@core/CustomToast'
@@ -36,7 +35,6 @@ const emptyForm: CreateEstablishmentInput = {
 }
 
 export function Partners() {
-  const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { isPagana } = usePermission()
   const [showCreate, setShowCreate] = useState(false)
@@ -143,11 +141,12 @@ export function Partners() {
     })
   }
 
-  const handleViewDetails = useCallback(
-    (partnerId: string) => {
-      navigate(`/parceiros/${partnerId}`)
-    },
-    [navigate],
+  // Coluna opcional (PP-101): só aparece quando ao menos uma linha traz
+  // `benefitsCount` (a API às vezes já embute a contagem no establishment).
+  // O dado vem pronto na lista -- nunca uma chamada a /benefits por linha.
+  const showBenefitsColumn = useMemo(
+    () => (establishmentsQuery.data?.items ?? []).some((item) => typeof item.benefitsCount === 'number'),
+    [establishmentsQuery.data],
   )
 
   const columns = useMemo<ColumnDef<Establishment, unknown>[]>(
@@ -190,21 +189,25 @@ export function Partners() {
           />
         ),
       },
+      ...(showBenefitsColumn
+        ? [
+            {
+              id: 'benefits',
+              header: 'Benefícios',
+              cell: ({ row }: { row: { original: Establishment } }) => (
+                <span className="text-sm font-bold text-text-base">
+                  {row.original.benefitsCount ?? '—'}
+                </span>
+              ),
+            } satisfies ColumnDef<Establishment, unknown>,
+          ]
+        : []),
       {
         id: 'actions',
         header: 'Ações',
         meta: { align: 'right' },
         cell: ({ row }) => (
           <div className="inline-flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => handleViewDetails(row.original.id)}
-              title="Ver detalhes do parceiro"
-              aria-label="Ver detalhes do parceiro"
-              className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
-            >
-              <Eye size={18} />
-            </button>
             <Can perform="canManageMasterData" capability="establishmentWrites" requirePagana>
               <button
                 type="button"
@@ -224,7 +227,7 @@ export function Partners() {
         ),
       },
     ],
-    [handleViewDetails],
+    [showBenefitsColumn],
   )
 
   return (
@@ -322,6 +325,7 @@ export function Partners() {
         isError={establishmentsQuery.isError}
         onRetry={() => void establishmentsQuery.refetch()}
         emptyMessage="Nenhum parceiro encontrado."
+        getRowHref={(partner) => `/parceiros/${partner.id}`}
       />
 
       {/* Modal Criar Parceiro */}

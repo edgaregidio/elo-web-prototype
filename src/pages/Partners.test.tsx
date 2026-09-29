@@ -6,9 +6,16 @@ import type { Establishment } from '../features/establishments/types/establishme
 import {
   createEstablishment,
   deactivateEstablishment,
+  listEstablishments,
 } from '../features/establishments/api/establishments-api'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
+
+const navigateMock = vi.fn()
+vi.mock('react-router-dom', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react-router-dom')>()
+  return { ...actual, useNavigate: () => navigateMock }
+})
 
 const establishment: Establishment = {
   id: 'establishment-1',
@@ -136,5 +143,107 @@ describe('Partners', () => {
       ),
     )
     expect(notify.success).not.toHaveBeenCalled()
+  })
+})
+
+describe('Partners: linha abre o parceiro (PP-101)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('a linha do parceiro é um link para /parceiros/:id', async () => {
+    renderWithProviders(<Partners />, { user: paganaUser() })
+
+    fireEvent.click(await screen.findByText(establishment.name))
+    expect(navigateMock).toHaveBeenCalledWith('/parceiros/establishment-1')
+  })
+
+  it('não mostra mais o botão "Ver detalhes do parceiro"', async () => {
+    renderWithProviders(<Partners />, { user: paganaUser() })
+
+    expect(await screen.findByText(establishment.name)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /ver detalhes do parceiro/i })).toBeNull()
+  })
+
+  it('desativar continua funcionando (clique no botão não navega)', async () => {
+    renderWithProviders(<Partners />, {
+      user: paganaUser({ capabilities: withCapabilities('establishmentWrites') }),
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: /desativar parceiro/i }))
+    expect(await screen.findByRole('button', { name: 'Confirmar' })).toBeInTheDocument()
+    expect(navigateMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('Partners: filtros na URL (PP-101)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('abre com active=true enviado à API por padrão', async () => {
+    renderWithProviders(<Partners />, { user: paganaUser() })
+
+    await waitFor(() =>
+      expect(listEstablishments).toHaveBeenCalledWith(expect.objectContaining({ active: 'true' })),
+    )
+  })
+
+  it('?city=Gramado na URL é enviado à API e sobrevive na tela', async () => {
+    renderWithProviders(<Partners />, { user: paganaUser(), route: '/parceiros?city=Gramado' })
+
+    await waitFor(() =>
+      expect(listEstablishments).toHaveBeenCalledWith(
+        expect.objectContaining({ city: 'Gramado' }),
+      ),
+    )
+    // O filtro não é limpo por render/refetch subsequentes.
+    expect(await screen.findByText(establishment.name)).toBeInTheDocument()
+    expect(listEstablishments).toHaveBeenLastCalledWith(
+      expect.objectContaining({ city: 'Gramado' }),
+    )
+  })
+})
+
+describe('Partners: coluna "Benefícios" opcional (PP-101)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('some quando nenhuma linha traz benefitsCount numérico', async () => {
+    vi.mocked(listEstablishments).mockResolvedValueOnce({
+      items: [establishment],
+      total: 1,
+      limit: 10,
+      offset: 0,
+    })
+
+    renderWithProviders(<Partners />, { user: paganaUser() })
+
+    expect(await screen.findByText(establishment.name)).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Benefícios' })).toBeNull()
+  })
+
+  it('aparece quando ao menos uma linha traz benefitsCount numérico', async () => {
+    const withBenefits: Establishment = {
+      ...establishment,
+      id: 'establishment-2',
+      name: 'Pousada Beta',
+      benefitsCount: 3,
+    }
+    vi.mocked(listEstablishments).mockResolvedValueOnce({
+      items: [establishment, withBenefits],
+      total: 2,
+      limit: 10,
+      offset: 0,
+    })
+
+    renderWithProviders(<Partners />, { user: paganaUser() })
+
+    expect(await screen.findByText(withBenefits.name)).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Benefícios' })).toBeInTheDocument()
+    expect(screen.getByText('3')).toBeInTheDocument()
+    // Sem chamada por linha ao catálogo de benefícios: o dado já vem no establishment.
+    expect(listEstablishments).toHaveBeenCalledTimes(1)
   })
 })

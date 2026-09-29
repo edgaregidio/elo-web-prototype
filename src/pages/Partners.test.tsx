@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
 import { Partners } from './Partners'
@@ -8,6 +8,7 @@ import {
   deactivateEstablishment,
   listEstablishments,
 } from '../features/establishments/api/establishments-api'
+import { listBenefits } from '../features/benefits/api/benefits-api'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
 
@@ -42,6 +43,15 @@ vi.mock('../features/establishments/api/establishments-api', () => ({
   createEstablishment: vi.fn(),
   updateEstablishment: vi.fn(),
   deactivateEstablishment: vi.fn(),
+}))
+
+// A coluna "Benefícios" opcional lê `benefitsCount` do próprio establishment
+// (PP-101); este mock garante que nenhum teste da página bate em /benefits.
+vi.mock('../features/benefits/api/benefits-api', () => ({
+  listBenefits: vi.fn(),
+  getBenefit: vi.fn(),
+  createBenefit: vi.fn(),
+  updateBenefit: vi.fn(),
 }))
 
 vi.mock('../components/@core/CustomToast', () => ({
@@ -151,10 +161,19 @@ describe('Partners: linha abre o parceiro (PP-101)', () => {
     vi.clearAllMocks()
   })
 
-  it('a linha do parceiro é um link para /parceiros/:id', async () => {
+  it('a primeira célula da linha é um <a href> de verdade para /parceiros/:id', async () => {
     renderWithProviders(<Partners />, { user: paganaUser() })
 
-    fireEvent.click(await screen.findByText(establishment.name))
+    const link = await screen.findByRole('link', { name: new RegExp(establishment.name) })
+    expect(link).toHaveAttribute('href', '/parceiros/establishment-1')
+  })
+
+  it('clicar em outra célula da linha (fora do link) também navega para /parceiros/:id', async () => {
+    renderWithProviders(<Partners />, { user: paganaUser() })
+
+    // "Cidade" não é a primeira coluna (o link mora em "Parceiro"), então
+    // este clique passa pelo handler de linha do DataTable, não pelo Link.
+    fireEvent.click(await screen.findByText(establishment.city))
     expect(navigateMock).toHaveBeenCalledWith('/parceiros/establishment-1')
   })
 
@@ -203,6 +222,23 @@ describe('Partners: filtros na URL (PP-101)', () => {
       expect.objectContaining({ city: 'Gramado' }),
     )
   })
+
+  it('?segment=RESTAURANT na URL é enviado à API e sobrevive na tela', async () => {
+    renderWithProviders(<Partners />, {
+      user: paganaUser(),
+      route: '/parceiros?segment=RESTAURANT',
+    })
+
+    await waitFor(() =>
+      expect(listEstablishments).toHaveBeenCalledWith(
+        expect.objectContaining({ segment: 'RESTAURANT' }),
+      ),
+    )
+    expect(await screen.findByText(establishment.name)).toBeInTheDocument()
+    expect(listEstablishments).toHaveBeenLastCalledWith(
+      expect.objectContaining({ segment: 'RESTAURANT' }),
+    )
+  })
 })
 
 describe('Partners: coluna "Benefícios" opcional (PP-101)', () => {
@@ -222,6 +258,7 @@ describe('Partners: coluna "Benefícios" opcional (PP-101)', () => {
 
     expect(await screen.findByText(establishment.name)).toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: 'Benefícios' })).toBeNull()
+    expect(listBenefits).not.toHaveBeenCalled()
   })
 
   it('aparece quando ao menos uma linha traz benefitsCount numérico', async () => {
@@ -241,9 +278,19 @@ describe('Partners: coluna "Benefícios" opcional (PP-101)', () => {
     renderWithProviders(<Partners />, { user: paganaUser() })
 
     expect(await screen.findByText(withBenefits.name)).toBeInTheDocument()
-    expect(screen.getByRole('columnheader', { name: 'Benefícios' })).toBeInTheDocument()
-    expect(screen.getByText('3')).toBeInTheDocument()
+    const headerCell = screen.getByRole('columnheader', { name: 'Benefícios' })
+    expect(headerCell).toBeInTheDocument()
+
+    // Escopado à linha da Pousada Beta e à posição da coluna Benefícios (a
+    // mesma coluna do cabeçalho), não a um "3" solto em qualquer lugar da
+    // tela.
+    const row = screen.getByText(withBenefits.name).closest('tr')!
+    const headerIndex = Array.from(headerCell.parentElement!.children).indexOf(headerCell)
+    const benefitsCell = row.children[headerIndex]
+    expect(within(benefitsCell as HTMLElement).getByText('3')).toBeInTheDocument()
+
     // Sem chamada por linha ao catálogo de benefícios: o dado já vem no establishment.
     expect(listEstablishments).toHaveBeenCalledTimes(1)
+    expect(listBenefits).not.toHaveBeenCalled()
   })
 })

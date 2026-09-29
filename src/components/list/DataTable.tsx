@@ -5,7 +5,7 @@ import {
   useLegacyTable as useReactTable,
   type LegacyColumnDef as ColumnDef,
 } from '@tanstack/react-table/legacy'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import type { ListState } from '../../hooks/use-list-state'
 import { PaginationControl } from '../common/PaginationControl'
 import { usePermission } from '../../features/auth/hooks/use-permission'
@@ -14,12 +14,30 @@ import { withCompany } from '../../features/context/with-company'
 
 // Interactive descendants a row-link/row-click must ignore: their own
 // handler runs instead of the row's (e.g. the "desativar" button inside a
-// Partners row) and the row itself never navigates.
-const INTERACTIVE_SELECTOR = 'button,a,input,select,textarea,[role=menuitem],[role=checkbox]'
+// Partners row, or the row's own `<Link>` cell — see `getRowHref`) and the
+// row itself never navigates. Widened in the PP-101 review to also cover a
+// `<label>` wrapping a checkbox/radio, other common ARIA widgets, and an
+// explicit opt-out (`data-row-ignore`) for anything else a column wants to
+// shield from the row click.
+const INTERACTIVE_SELECTOR =
+  'button,a,input,select,textarea,label,summary,[contenteditable],[role=menuitem],' +
+  '[role=checkbox],[role=switch],[role=button],[role=menu],[role=dialog],[role=option],' +
+  '[role=tab],[data-row-ignore]'
 
 function isInteractiveTarget(event: { target: EventTarget | null }): boolean {
   const target = event.target as Element | null
   return target?.closest(INTERACTIVE_SELECTOR) != null
+}
+
+/**
+ * True when there is a non-collapsed text selection anchored inside `row`
+ * (PP-101 review): releasing a text-selection drag fires a `click`, which
+ * must not also navigate the row away.
+ */
+function hasSelectionInside(row: Element): boolean {
+  const selection = window.getSelection?.()
+  if (!selection || selection.isCollapsed) return false
+  return selection.anchorNode != null && row.contains(selection.anchorNode)
 }
 
 // NOTE: `@tanstack/react-table` is on v9 in this repo (see package.json),
@@ -54,15 +72,31 @@ export interface DataTableProps<T extends RowData> {
   onRetry(): void
   emptyMessage: string
   minWidth?: string
-  /** Row click handler when rows are not a link (no `getRowHref`). */
+  /**
+   * Row click handler when rows are not a link (no `getRowHref`). Mouse
+   * only: in this mode the row is not keyboard-focusable (use `getRowHref`
+   * when keyboard access is needed).
+   */
   onRowClick?: (row: T) => void
   /**
-   * Turns each row into a real link to `getRowHref(row)`: `role="link"`,
-   * keyboard-focusable, Enter/click navigate in-app, Ctrl/Cmd+click and
-   * middle-click open a new tab. `?empresa=` from the current URL is kept
-   * (PP-101, same pattern as SidebarLeft's `withCompany`).
+   * Renders a real react-router `<Link>` to `getRowHref(row)` inside one
+   * cell of the row — the first (left-most) visible column by default, or
+   * `rowLinkColumnId` when given. The `<tr>` itself keeps plain table
+   * semantics (no `role`/`tabIndex` — PP-101 review, I1/I2): the Link
+   * supplies native Enter, Ctrl/Cmd/Shift/middle-click, "open in new tab",
+   * status-bar URL and focus ring for free. A mouse click anywhere else in
+   * the row also navigates in-app (Ctrl/Cmd/middle-click there open a new
+   * tab too, mirroring the Link), so the whole row still feels clickable;
+   * clicks that land on the Link itself are left to the Link (no double
+   * navigation). `?empresa=` from the current URL is kept on every
+   * generated href (same pattern as SidebarLeft's `withCompany`).
    */
   getRowHref?: (row: T) => string
+  /**
+   * Column hosting the `<Link>` cell when `getRowHref` is set. Defaults to
+   * the first visible column.
+   */
+  rowLinkColumnId?: string
 }
 
 export function DataTable<T extends RowData>({
@@ -77,6 +111,7 @@ export function DataTable<T extends RowData>({
   minWidth = 'min-w-[900px]',
   onRowClick,
   getRowHref,
+  rowLinkColumnId,
 }: DataTableProps<T>) {
   const { can } = usePermission()
   const navigate = useNavigate()
@@ -85,7 +120,15 @@ export function DataTable<T extends RowData>({
   const isLinkRow = Boolean(getRowHref)
   const isClickableRow = isLinkRow || Boolean(onRowClick)
 
-  const activateRow = (original: T, event: { ctrlKey: boolean; metaKey: boolean }) => {
+  // Mouse-only (I2): the row is no longer a keyboard target once the Link
+  // cell carries that responsibility, so there is no keydown handler here.
+  const handleRowClick = (original: T) => (event: React.MouseEvent<HTMLTableRowElement>) => {
+    const row = event.currentTarget
+    // Portals render outside the DOM subtree React's event target implies;
+    // treat anything not really inside this row as not ours (I3).
+    if (!row.contains(event.target as Node)) return
+    if (isInteractiveTarget(event)) return
+    if (hasSelectionInside(row)) return
     if (getRowHref) {
       const href = withCompany(getRowHref(original), companyId)
       if (event.ctrlKey || event.metaKey) {
@@ -98,24 +141,24 @@ export function DataTable<T extends RowData>({
     onRowClick?.(original)
   }
 
-  const handleRowClick = (original: T) => (event: React.MouseEvent<HTMLTableRowElement>) => {
-    if (isInteractiveTarget(event)) return
-    activateRow(original, event)
-  }
-
   const handleRowAuxClick = (original: T) => (event: React.MouseEvent<HTMLTableRowElement>) => {
-    if (event.button !== 1) return
+    if (event.button !== 1 || !getRowHref) return
+    const row = event.currentTarget
+    if (!row.contains(event.target as Node)) return
     if (isInteractiveTarget(event)) return
-    if (!getRowHref) return
-    const href = withCompany(getRowHref(original), companyId)
-    window.open(href, '_blank', 'noopener')
+    window.open(withCompany(getRowHref(original), companyId), '_blank', 'noopener')
   }
 
-  const handleRowKeyDown = (original: T) => (event: React.KeyboardEvent<HTMLTableRowElement>) => {
-    if (event.key !== 'Enter') return
+  // Middle-click's default action is autoscroll; without preventing it here
+  // the browser starts autoscroll an instant before `auxclick` opens the tab.
+  const handleRowMouseDown = (event: React.MouseEvent<HTMLTableRowElement>) => {
+    if (event.button !== 1 || !getRowHref) return
+    const row = event.currentTarget
+    if (!row.contains(event.target as Node)) return
     if (isInteractiveTarget(event)) return
-    activateRow(original, event)
+    event.preventDefault()
   }
+
   const allowedColumns = columns.filter((column) => {
     const meta = column.meta as ColumnMeta | undefined
     return !meta?.requires || can(meta.requires)
@@ -203,25 +246,34 @@ export function DataTable<T extends RowData>({
                   : table.getRowModel().rows.map((row) => (
                       <tr
                         key={row.id}
-                        role={isLinkRow ? 'link' : undefined}
-                        tabIndex={isLinkRow ? 0 : undefined}
                         onClick={isClickableRow ? handleRowClick(row.original) : undefined}
                         onAuxClick={isLinkRow ? handleRowAuxClick(row.original) : undefined}
-                        onKeyDown={isClickableRow ? handleRowKeyDown(row.original) : undefined}
+                        onMouseDown={isLinkRow ? handleRowMouseDown : undefined}
                         className={`hover:bg-primary/5 transition-colors ${
-                          isLinkRow
-                            ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset'
-                            : ''
+                          isClickableRow ? 'cursor-pointer' : ''
                         }`}
                       >
-                        {row.getVisibleCells().map((cell) => {
+                        {row.getVisibleCells().map((cell, index) => {
                           const meta = cell.column.columnDef.meta as ColumnMeta | undefined
+                          const content = flexRender(cell.column.columnDef.cell, cell.getContext())
+                          const isLinkCell =
+                            getRowHref &&
+                            (rowLinkColumnId ? cell.column.id === rowLinkColumnId : index === 0)
                           return (
                             <td
                               key={cell.id}
                               className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''}`}
                             >
-                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                              {isLinkCell && getRowHref ? (
+                                <Link
+                                  to={withCompany(getRowHref(row.original), companyId)}
+                                  className="block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
+                                >
+                                  {content}
+                                </Link>
+                              ) : (
+                                content
+                              )}
                             </td>
                           )
                         })}

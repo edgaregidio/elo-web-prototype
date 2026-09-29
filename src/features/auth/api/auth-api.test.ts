@@ -26,11 +26,11 @@ describe('auth-api (PP-45)', () => {
     expect(isPasswordChangeRequired({ accessToken: 'a', refreshToken: 'r' })).toBe(false)
   })
 
-  it('requestPasswordResetApi é público e normaliza o login', () => {
+  it('requestPasswordResetApi é público e só apara o login (mantém a caixa)', () => {
     void requestPasswordResetApi('  Op@X.com ')
     expect(apiRequest).toHaveBeenCalledWith('/auth/password-reset/request', {
       method: 'POST',
-      body: { login: 'op@x.com' },
+      body: { login: 'Op@X.com' },
       skipAuth: true,
     })
   })

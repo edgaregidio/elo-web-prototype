@@ -57,13 +57,13 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     expect(await screen.findByRole('heading', { name: 'Esqueci minha senha' })).toBeInTheDocument()
   })
 
-  it('envia o e-mail normalizado e mostra a mensagem neutra', async () => {
+  it('envia o e-mail só aparado (mantém a caixa) e mostra a mensagem neutra', async () => {
     const user = userEvent.setup()
     renderAt('/esqueci-senha')
     await user.type(await screen.findByLabelText('E-mail'), '  Op@X.com ')
     await user.click(screen.getByRole('button', { name: 'Enviar link' }))
     expect(await screen.findByText(NEUTRAL)).toBeInTheDocument()
-    expect(requests).toEqual([{ login: 'op@x.com' }])
+    expect(requests).toEqual([{ login: 'Op@X.com' }])
   })
 
   it('4xx da API mostra a mesma mensagem neutra', async () => {

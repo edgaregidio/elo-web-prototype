@@ -45,11 +45,16 @@ export async function getMeApi(): Promise<User> {
   return apiRequest<User>('/auth/me')
 }
 
-/** PP-40. Público; a API responde sempre o mesmo 202 (anti-enumeração). */
+/**
+ * PP-40. Público; a API responde sempre o mesmo 202 (anti-enumeração).
+ * Só `trim()`: a caixa fica como o usuário digitou. A API tenta primeiro o
+ * login exato e só depois cai para a comparação sem caixa; normalizar aqui
+ * faria dois logins que diferem só na caixa caírem na conta errada.
+ */
 export async function requestPasswordResetApi(login: string): Promise<{ message: string }> {
   return apiRequest<{ message: string }>('/auth/password-reset/request', {
     method: 'POST',
-    body: { login: login.trim().toLowerCase() },
+    body: { login: login.trim() },
     skipAuth: true,
   })
 }

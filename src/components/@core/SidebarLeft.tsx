@@ -18,9 +18,9 @@ function isActivePath(to: string, pathname: string): boolean {
 
 /**
  * The single, most specific active leaf for the current path. Several leaves
- * can prefix-match the same pathname (e.g. "Parceiros" `/parceiros` and
- * "Benefícios" `/parceiros/beneficios` both match `/parceiros/beneficios`);
- * only the longest `to` wins, so exactly one leaf (if any) is ever active.
+ * can prefix-match the same pathname (e.g. a leaf `/parceiros` and a deeper
+ * route under it both matching `/parceiros/abc`); only the longest `to`
+ * wins, so exactly one leaf (if any) is ever active.
  */
 function mostSpecificActiveTo(items: readonly NavEntry[], pathname: string): string | undefined {
   let best: string | undefined

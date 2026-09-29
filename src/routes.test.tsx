@@ -161,7 +161,11 @@ describe('rotas em pt-BR (PP-98)', () => {
     ['/dashboard', '/'],
     ['/partners', '/parceiros'],
     ['/partners/abc', '/parceiros/abc'],
-    ['/benefits', '/parceiros/beneficios'],
+    // "Benefícios" saiu do menu e da rota (PP-101, decisão do dono do
+    // produto): tanto o caminho antigo em inglês quanto o novo em pt-BR
+    // caem na lista de parceiros.
+    ['/benefits', '/parceiros'],
+    ['/parceiros/beneficios', '/parceiros'],
     ['/beneficiaries', '/brindes/casais'],
     ['/verification', '/consultar'],
     ['/users', '/usuarios'],
@@ -210,7 +214,6 @@ describe('rotas em pt-BR (PP-98)', () => {
       '/brindes/casais',
       '/brindes/funcionarios',
       '/parceiros',
-      '/parceiros/beneficios',
       '/relatorios',
     ])
   })
@@ -230,14 +233,6 @@ describe('rotas em pt-BR (PP-98)', () => {
     const atalhos = screen.getByRole('navigation', { name: 'Atalhos' })
     const hrefs = Array.from(atalhos.querySelectorAll('a')).map((a) => a.getAttribute('href'))
     expect(hrefs).toEqual(['/vouchers'])
-  })
-
-  it('/parceiros/beneficios abre Benefícios, não o detalhe do parceiro', async () => {
-    const { location } = renderAt('/parceiros/beneficios')
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Benefícios' }),
-    ).toBeInTheDocument()
-    expect(location().pathname).toBe('/parceiros/beneficios')
   })
 
   it('/parceiros abre a lista de parceiros', async () => {
@@ -334,16 +329,6 @@ describe('PageHeader: trilha e título por página (PP-98)', () => {
     expect(within(trilha()).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
     expect(within(trilha()).getByText('Parceiros')).toHaveAttribute('aria-current', 'page')
     expect(within(trilha()).queryByRole('link', { name: 'Parceiros' })).not.toBeInTheDocument()
-  })
-
-  it('/parceiros/beneficios mostra Início › Parceiros › Benefícios', async () => {
-    renderAt('/parceiros/beneficios')
-    await screen.findByRole('heading', { level: 1, name: 'Benefícios' })
-    expect(within(trilha()).getByRole('link', { name: 'Parceiros' })).toHaveAttribute(
-      'href',
-      '/parceiros',
-    )
-    expect(within(trilha()).getByText('Benefícios')).toHaveAttribute('aria-current', 'page')
   })
 
   it('/relatorios mostra Início › Relatórios (atual)', async () => {

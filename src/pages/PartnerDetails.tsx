@@ -79,7 +79,7 @@ type MonthlyStatement = {
 }
 
 export function PartnerDetails() {
-  const { canViewMonetaryTotals } = usePermission()
+  const { canViewMonetaryTotals, can } = usePermission()
   const { partnerId = '' } = useParams<{ partnerId: string }>()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -326,9 +326,13 @@ export function PartnerDetails() {
     })
   }, [statementsQuery.data])
 
+  // A lista de parceiros exige canManageMasterData (PP-101); sem a
+  // permissão o crumb fica só texto, mesmo padrão do "Vouchers" em
+  // Verification.tsx (PP-98).
+  const canOpenPartnersList = can('canManageMasterData')
   const partnerDetailsBreadcrumb = [
     { label: 'Início', to: '/' },
-    { label: 'Parceiros', to: '/parceiros' },
+    { label: 'Parceiros', to: canOpenPartnersList ? '/parceiros' : undefined },
   ]
 
   if (establishmentQuery.isPending) {
@@ -434,7 +438,7 @@ export function PartnerDetails() {
                 <PageHeader
                   breadcrumb={[
                     { label: 'Início', to: '/' },
-                    { label: 'Parceiros', to: '/parceiros' },
+                    { label: 'Parceiros', to: canOpenPartnersList ? '/parceiros' : undefined },
                     { label: establishment.name },
                   ]}
                   title={establishment.name}

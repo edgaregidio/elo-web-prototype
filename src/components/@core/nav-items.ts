@@ -91,18 +91,16 @@ export const NAV_ITEMS: readonly NavEntry[] = [
     label: 'Parceiros',
     icon: Store,
     children: [
+      // "Benefícios" saiu do menu (PP-101, decisão do dono do produto): a
+      // tela ainda existe (src/pages/Benefits.tsx, PP-102 remove) mas não é
+      // mais roteada. GET /establishments exige canManageMasterData no
+      // nível da classe na API — a lista de parceiros segue a mesma regra
+      // aqui, em vez do PARTNERS_READ mais amplo que a tela de detalhe usa.
       {
         kind: 'leaf',
         label: 'Parceiros',
         to: '/parceiros',
         icon: Store,
-        requirement: PARTNERS_READ,
-      },
-      {
-        kind: 'leaf',
-        label: 'Benefícios',
-        to: '/parceiros/beneficios',
-        icon: Gift,
         requirement: 'canManageMasterData',
       },
     ],

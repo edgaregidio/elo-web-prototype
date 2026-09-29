@@ -120,6 +120,21 @@ describe('PartnerDetails', () => {
     expect(within(trilha).getByText('LUGANO')).toHaveAttribute('aria-current', 'page')
   })
 
+  it('sem canManageMasterData: "Parceiros" na trilha não é link (PP-101)', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([]))
+
+    renderWithProviders(<PartnerDetails />, {
+      user: paganaUser({
+        permissions: ['canViewPartnerStatementPage'],
+      }),
+    })
+
+    await screen.findByRole('heading', { name: 'LUGANO' })
+    const trilha = screen.getByRole('navigation', { name: 'Trilha' })
+    expect(within(trilha).getByText('Parceiros').tagName).toBe('SPAN')
+    expect(within(trilha).queryByRole('link', { name: 'Parceiros' })).not.toBeInTheDocument()
+  })
+
   it('mostra o cabeçalho (Início › Parceiros › Parceiro) enquanto carrega (PP-98)', () => {
     vi.mocked(listStatements).mockResolvedValue(page([]))
     vi.mocked(getEstablishment).mockImplementationOnce(() => new Promise(() => {}))

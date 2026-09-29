@@ -11,7 +11,6 @@ import { Users } from './pages/Users'
 import { BrindesPj } from './pages/brindes/BrindesPj'
 import { BrindesCasais } from './pages/brindes/BrindesCasais'
 import { BrindesFuncionarios } from './pages/brindes/BrindesFuncionarios'
-import { Benefits } from './pages/Benefits'
 import { Verification } from './pages/Verification'
 import UserCreatePage from './pages/UserCreatePage'
 import { useAuth } from './features/auth/context/use-auth'
@@ -118,14 +117,16 @@ export function MainRoutes() {
             />
           </Route>
 
-          {/* Parceiros. `parceiros/beneficios` vem antes de `parceiros/:partnerId`
-              (o ranking do router já prefere o segmento estático; a ordem deixa
-              isso explícito para quem lê). */}
+          {/* Parceiros. A lista (GET /establishments) exige canManageMasterData
+              na API; o detalhe segue com PARTNERS_READ (mais amplo), pois é
+              onde contas de parceiro veem o próprio extrato (PP-51).
+              "Benefícios" saiu do menu e da rota (PP-101, decisão do dono do
+              produto): o caminho antigo cai na lista de parceiros. */}
           <Route element={<RequirePermission requirement="canManageMasterData" />}>
-            <Route path="parceiros/beneficios" element={<Benefits />} />
-          </Route>
-          <Route element={<RequirePermission requirement={PARTNERS_READ} />}>
             <Route path="parceiros" element={<Partners />} />
+          </Route>
+          <Route path="parceiros/beneficios" element={<RedirectTo to="/parceiros" />} />
+          <Route element={<RequirePermission requirement={PARTNERS_READ} />}>
             <Route path="parceiros/:partnerId" element={<PartnerDetails />} />
           </Route>
 
@@ -145,7 +146,7 @@ export function MainRoutes() {
           <Route path="dashboard" element={<RedirectTo to="/" />} />
           <Route path="partners" element={<RedirectTo to="/parceiros" />} />
           <Route path="partners/:partnerId" element={<RedirectTo to="/parceiros/:partnerId" />} />
-          <Route path="benefits" element={<RedirectTo to="/parceiros/beneficios" />} />
+          <Route path="benefits" element={<RedirectTo to="/parceiros" />} />
           <Route path="beneficiaries" element={<RedirectTo to="/brindes/casais" />} />
           <Route path="verification" element={<RedirectTo to="/consultar" />} />
           <Route path="users" element={<RedirectTo to="/usuarios" />} />

@@ -141,7 +141,7 @@ describe('GlobalSearch', () => {
     listBeneficiaries.mockReset().mockResolvedValue(pageResult([]))
   })
 
-  it('código de 6 caracteres + Enter busca o voucher e navega para /vouchers?q=<CODE>', async () => {
+  it('código de 6 caracteres + Enter busca o voucher e navega para /vouchers?q=<CODE>&status=ALL', async () => {
     const user = userEvent.setup()
     getVoucher.mockResolvedValue(voucherFixture({ code: '8583G2' }))
     renderGlobalSearch()
@@ -150,8 +150,10 @@ describe('GlobalSearch', () => {
     await user.type(input, '8583g2{Enter}')
 
     await waitFor(() => expect(getVoucher).toHaveBeenCalledWith('8583G2'))
+    // I1: status=ALL (o sentinela da aba "Todos" de Vouchers) — sem ele a
+    // lista abre em Disponível e um voucher consumido parece não existir.
     await waitFor(() =>
-      expect(screen.getByTestId('location')).toHaveTextContent('/vouchers?q=8583G2'),
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/vouchers\?q=8583G2&status=ALL$/),
     )
   })
 
@@ -327,6 +329,21 @@ describe('GlobalSearch', () => {
     )
   })
 
+  it('clicar num voucher encontrado por texto leva a /vouchers?q=<CODE>&status=ALL (I1)', async () => {
+    const user = userEvent.setup()
+    listVouchers.mockResolvedValue(
+      pageResult([voucherFixture({ code: 'CARA01', status: 'CONSUMED' })]),
+    )
+    renderGlobalSearch()
+
+    await user.type(screen.getByRole('combobox', { name: 'Buscar' }), 'carauba')
+    await user.click(await screen.findByText('CARA01'))
+
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/vouchers\?q=CARA01&status=ALL$/),
+    )
+  })
+
   it('navegar para um resultado recolhe o campo no celular', async () => {
     const user = userEvent.setup()
     listVouchers.mockResolvedValue(pageResult([voucherFixture({ code: 'CARA01' })]))
@@ -481,7 +498,9 @@ describe('GlobalSearch', () => {
     await user.type(input, '8583g2{Enter}')
 
     await waitFor(() =>
-      expect(screen.getByTestId('location')).toHaveTextContent('/vouchers?q=8583G2&empresa=c1'),
+      expect(screen.getByTestId('location')).toHaveTextContent(
+        '/vouchers?q=8583G2&status=ALL&empresa=c1',
+      ),
     )
   })
 })

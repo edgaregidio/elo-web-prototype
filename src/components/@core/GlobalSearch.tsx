@@ -44,13 +44,22 @@ const GROUP_LABELS: Record<ResultGroupKey, string> = {
   beneficiaries: 'Beneficiários',
 }
 
+/**
+ * Destino de um voucher encontrado: a listagem filtrada pelo código, na aba
+ * "Todos" (`status=ALL`, o sentinela da UI de Vouchers). Sem ele a lista abre
+ * em Disponível e um voucher consumido/expirado parece não existir (I1).
+ */
+function voucherDestination(code: string): string {
+  return `/vouchers?q=${encodeURIComponent(code)}&status=ALL`
+}
+
 function voucherItem(voucher: Voucher): ResultItem {
   return {
     id: `vouchers-${voucher.id}`,
     group: 'vouchers',
     label: voucher.code,
     sublabel: voucher.beneficiary?.name ?? voucher.beneficiaryName ?? undefined,
-    to: `/vouchers?q=${encodeURIComponent(voucher.code)}`,
+    to: voucherDestination(voucher.code),
   }
 }
 
@@ -219,7 +228,7 @@ export function GlobalSearch() {
     setCodeMessage(null)
     try {
       await getVoucher(code)
-      goTo(`/vouchers?q=${encodeURIComponent(code)}`)
+      goTo(voucherDestination(code))
     } catch (err) {
       setIsOpen(true)
       setCodeMessage(

@@ -509,3 +509,22 @@ describe('menu e guardas de rota concordam por perfil (PP-98)', () => {
     }
   }
 })
+
+describe('/parceiros/:partnerId segue PARTNERS_READ, independente de /parceiros (PP-101 review, I5)', () => {
+  // canViewPartnerStatementPage e canReviewStatements bastam para
+  // PARTNERS_READ (o detalhe do parceiro), mas nenhum dos dois é
+  // canManageMasterData (a lista, PP-101) — o extrato de um parceiro
+  // continua acessível a essas contas mesmo sem a lista.
+  it.each([['canViewPartnerStatementPage'], ['canReviewStatements']])(
+    'com %s: /parceiros/abc renderiza normalmente, /parceiros redireciona para /',
+    async (flag) => {
+      permState.flags = [flag as PermissionFlag]
+
+      const detail = renderAt('/parceiros/abc')
+      await waitFor(() => expect(detail.location().pathname).toBe('/parceiros/abc'))
+
+      const list = renderAt('/parceiros')
+      await waitFor(() => expect(list.location().pathname).toBe('/'))
+    },
+  )
+})

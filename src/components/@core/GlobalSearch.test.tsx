@@ -446,10 +446,16 @@ describe('GlobalSearch', () => {
     const input = screen.getByRole('combobox', { name: 'Buscar' })
     expect(searchSlot).not.toHaveClass('flex-1')
 
-    await user.click(screen.getByRole('button', { name: 'Buscar' }))
+    const toggle = screen.getByRole('button', { name: 'Buscar' })
+    expect(toggle).toHaveClass('inline-flex')
+    await user.click(toggle)
 
     expect(searchSlot).toHaveClass('flex-1', 'min-w-0', 'sm:flex-none')
     expect(input.parentElement).toHaveClass('w-full', 'sm:w-52')
+    // O botão recolhido some de verdade: `hidden` sem `inline-flex` junto
+    // (com as duas, o Tailwind v4 deixava o botão visível sobre o campo).
+    expect(toggle).toHaveClass('hidden')
+    expect(toggle).not.toHaveClass('inline-flex')
   })
 
   it('avisa o cabeçalho quando expande e quando recolhe (onExpandedChange)', async () => {

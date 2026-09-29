@@ -374,9 +374,13 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
         type="button"
         aria-label="Buscar"
         onClick={expandAndFocus}
-        className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border
-          border-border text-text-muted transition-colors hover:text-primary sm:hidden
-          ${isFieldOpen ? 'hidden' : ''}`}
+        // `hidden` e `inline-flex` são mutuamente exclusivos aqui: com as duas
+        // classes juntas o Tailwind v4 deixa `inline-flex` vencer e o botão
+        // continuava visível, empilhado sobre o campo expandido (visto só no
+        // navegador de verdade a 360 px; o jsdom não aplica o CSS).
+        className={`${isFieldOpen ? 'hidden' : 'inline-flex'} h-10 w-10 items-center
+          justify-center rounded-xl border border-border text-text-muted transition-colors
+          hover:text-primary sm:hidden`}
       >
         <Search aria-hidden="true" size={18} />
       </button>

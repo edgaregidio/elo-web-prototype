@@ -37,7 +37,9 @@ function isInteractiveTarget(event: { target: EventTarget | null }): boolean {
 function hasSelectionInside(row: Element): boolean {
   const selection = window.getSelection?.()
   if (!selection || selection.isCollapsed) return false
-  return selection.anchorNode != null && row.contains(selection.anchorNode)
+  // Uma ponta basta: o arraste pode começar fora da linha e terminar nela.
+  const inside = (node: Node | null) => node != null && row.contains(node)
+  return inside(selection.anchorNode) || inside(selection.focusNode)
 }
 
 // NOTE: `@tanstack/react-table` is on v9 in this repo (see package.json),

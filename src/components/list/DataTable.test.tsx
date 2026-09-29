@@ -204,11 +204,26 @@ function LinkHarness(props: {
   )
 }
 
-function OnlyClickHarness() {
+const onInnerButton = vi.fn()
+
+const COLUMNS_WITH_BUTTON: ColumnDef<Row, unknown>[] = [
+  ...COLUMNS,
+  {
+    id: 'actions',
+    header: 'Ações',
+    cell: () => (
+      <button type="button" onClick={onInnerButton}>
+        Ação
+      </button>
+    ),
+  },
+]
+
+function OnlyClickHarness(props: { withButton?: boolean } = {}) {
   const list = useListState({ filters: [], defaultSort: 'name' })
   return (
     <DataTable
-      columns={COLUMNS}
+      columns={props.withButton ? COLUMNS_WITH_BUTTON : COLUMNS}
       data={[{ id: '1', name: 'Maria' }]}
       total={1}
       list={list}
@@ -424,6 +439,13 @@ describe('DataTable: navegação por linha (PP-101, revisão)', () => {
       mount(<OnlyClickHarness />)
       fireEvent.click(screen.getByText('Maria').closest('tr')!)
       expect(onRowClick).toHaveBeenCalledWith({ id: '1', name: 'Maria' })
+    })
+
+    it('click num botão interno roda o botão e não chama onRowClick', () => {
+      mount(<OnlyClickHarness withButton />)
+      fireEvent.click(screen.getByRole('button', { name: 'Ação' }))
+      expect(onInnerButton).toHaveBeenCalledTimes(1)
+      expect(onRowClick).not.toHaveBeenCalled()
     })
 
     it('Enter na linha não chama onRowClick (sem handler de teclado nesse modo)', () => {

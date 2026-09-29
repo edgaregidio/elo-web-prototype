@@ -46,8 +46,25 @@ export function useListState(config: UseListStateConfig): ListState {
   })
 
   // Local echo of `q` so typing is immediate; the URL follows debounced.
-  const [searchInput, setSearchInput] = useState(searchParams.get('q') ?? '')
+  const urlQ = searchParams.get('q') ?? ''
+  const [searchInput, setSearchInput] = useState(urlQ)
   const debouncedSearch = useDebouncedValue(searchInput.trim())
+
+  /**
+   * Follow `q` changes that come from outside this hook (C1, PP-98): the
+   * global search navigates to the SAME route with a new `?q=` (e.g. from
+   * /vouchers to /vouchers?q=8583G2), the page does not remount, and the
+   * local echo would otherwise keep the old text and write it back over the
+   * URL. Our own writes always set `q` to `debouncedSearch`, so a new URL `q`
+   * that differs from it came from elsewhere and replaces the local text.
+   * Adjusted during render (the "previous value in state" pattern) rather
+   * than in an effect, so there is no frame showing the stale text.
+   */
+  const [lastSeenUrlQ, setLastSeenUrlQ] = useState(urlQ)
+  if (urlQ !== lastSeenUrlQ) {
+    setLastSeenUrlQ(urlQ)
+    if (urlQ !== debouncedSearch) setSearchInput(urlQ)
+  }
 
   /**
    * Tracks the params our own writes intend to produce. React Router's
@@ -76,17 +93,28 @@ export function useListState(config: UseListStateConfig): ListState {
     [setSearchParams],
   )
 
+  /**
+   * The debounced text the effect below last acted on. `update` changes
+   * identity whenever react-router's `setSearchParams` does (on every
+   * location change), so the effect also re-runs on navigation; this ref
+   * makes it act only when the DEBOUNCED TEXT itself changed. An outside
+   * navigation that brings a new `q` must not be answered by writing the
+   * (still-debouncing) old text back (C1).
+   */
+  const handledSearchRef = useRef<string | null>(null)
   useEffect(() => {
-    // Only write (and drop `page`) when the search actually changed — on
-    // mount, `debouncedSearch` already equals the URL's `q`, and writing
-    // unconditionally here would silently reset a deep-linked `page`.
-    const currentQ = searchParams.get('q') ?? ''
+    if (handledSearchRef.current === debouncedSearch) return
+    handledSearchRef.current = debouncedSearch
+    // Only write (and drop `page`) when the search actually differs from the
+    // URL — on mount `debouncedSearch` already equals the URL's `q`, and
+    // writing unconditionally would silently reset a deep-linked `page`.
+    const currentQ = searchParamsRef.current.get('q') ?? ''
     if (currentQ === debouncedSearch) return
     update((next) => {
       if (debouncedSearch) next.set('q', debouncedSearch)
       else next.delete('q')
     })
-  }, [debouncedSearch, searchParams, update])
+  }, [debouncedSearch, update])
 
   const filters = useMemo(() => {
     const resolved: Record<string, string> = {}
@@ -155,10 +183,14 @@ export function useListState(config: UseListStateConfig): ListState {
       offset: (page - 1) * limit,
       ...filters,
     }
-    if (debouncedSearch) params.search = debouncedSearch
+    // The URL's `q` (not the debounced echo) drives the query, so an outside
+    // navigation to `?q=X` queries X at once instead of after the debounce.
+    // Typing still reaches it debounced, because the URL follows debounced.
+    const search = urlQ.trim()
+    if (search) params.search = search
     if (sort) params.sort = sort
     return params
-  }, [limit, page, filters, debouncedSearch, sort])
+  }, [limit, page, filters, urlQ, sort])
 
   return {
     searchInput,

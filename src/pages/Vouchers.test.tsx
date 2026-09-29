@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/renderWithProviders'
 import { ContextBar } from '../features/context/ContextBar'
@@ -800,3 +800,52 @@ describe('Vouchers — PageHeader (PP-98)', () => {
     expect(within(trilha).getByText('Vouchers')).toHaveAttribute('aria-current', 'page')
   })
 })
+
+// C1 (PP-98 PR3): a busca global navega para a própria /vouchers com um `q`
+// novo. A página não remonta — o campo e a consulta precisam seguir a URL.
+describe('Vouchers — navegação externa com ?q novo na mesma rota (C1)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('de /vouchers?q=AAA para /vouchers?q=BBB: campo mostra BBB e a lista busca BBB', async () => {
+    function GoTo() {
+      const navigate = useNavigate()
+      return (
+        <button type="button" onClick={() => navigate('/vouchers?q=BBB')}>
+          ir
+        </button>
+      )
+    }
+    function LocationSearch() {
+      return <output data-testid="location-search">{useLocation().search}</output>
+    }
+
+    renderVouchers(
+      <>
+        <GoTo />
+        <LocationSearch />
+        <Vouchers />
+      </>,
+      { user: central([]), route: '/vouchers?q=AAA' },
+    )
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenCalledWith(expect.objectContaining({ search: 'AAA' })),
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'ir' }))
+
+    const input = screen.getByPlaceholderText(/Pesquisar por código/)
+    await waitFor(() => expect(input).toHaveValue('BBB'))
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'BBB' })),
+    )
+    // Depois do debounce a URL continua com q=BBB (não é reescrita com AAA).
+    await new Promise((resolve) => setTimeout(resolve, 450))
+    expect(new URLSearchParams(screen.getByTestId('location-search').textContent!).get('q')).toBe(
+      'BBB',
+    )
+    expect(input).toHaveValue('BBB')
+  })
+})
+

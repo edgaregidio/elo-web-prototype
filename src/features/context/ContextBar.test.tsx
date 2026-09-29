@@ -125,8 +125,23 @@ describe('ContextBar — seletor de período', () => {
     expect(screen.getByLabelText('Período')).not.toBeDisabled()
   })
 
-  it('ausente em telas sem suporte a período (ex.: início)', () => {
+  it('ausente em telas sem suporte a período (ex.: parceiros)', () => {
+    renderContextBar(user({ memberships: [PAR] }), '/parceiros')
+
+    expect(screen.queryByLabelText('Período')).not.toBeInTheDocument()
+  })
+
+  // I3 (decisão do dono, PP-98 PR3): o resumo Administrativo do Início usa o
+  // período do contexto ou o mês atual, então o cabeçalho mostra o seletor
+  // em "/" — com o mês atual por padrão, como em Relatórios.
+  it('no Início ("/") mostra o período, com o mês atual por padrão', () => {
     renderContextBar(user({ memberships: [PAR] }), '/')
+
+    expect(screen.getByLabelText('Período')).toHaveValue(currentPeriod())
+  })
+
+  it('"/" casa só a raiz exata: /usuarios continua sem período', () => {
+    renderContextBar(user({ memberships: [PAR] }), '/usuarios')
 
     expect(screen.queryByLabelText('Período')).not.toBeInTheDocument()
   })

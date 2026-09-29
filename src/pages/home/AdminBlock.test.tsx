@@ -1,0 +1,58 @@
+import { screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { renderWithProviders } from '../../test/renderWithProviders'
+import type { User } from '../../features/auth/types/auth.types'
+import { ContextBar } from '../../features/context/ContextBar'
+import { WorkContextProvider } from '../../features/context/WorkContextProvider'
+import { getDashboardSummary } from '../../features/dashboard/api/get-dashboard-summary'
+import { AdminBlock } from './AdminBlock'
+
+vi.mock('../../features/dashboard/api/get-dashboard-summary', () => ({
+  getDashboardSummary: vi.fn(() =>
+    Promise.resolve({ range: { from: '2026-08', to: '2026-08' }, establishments: [] }),
+  ),
+}))
+
+vi.mock('../../features/companies/api/companies-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../features/companies/api/companies-api')>()
+  return { ...actual, listCompanies: vi.fn(), listCompanyUnits: vi.fn() }
+})
+
+const admin: User = {
+  id: 'u1',
+  tenant: 'gav',
+  establishmentId: null,
+  permissions: ['canManageUsers', 'canViewMonthlyHistory'],
+  pagana: false,
+  memberships: [
+    { company: { id: 'c-par', name: 'PORTO ALTO RESORT' }, allUnits: false, units: [] },
+  ],
+}
+
+// I3 (decisão do dono, PP-98 PR3): com o seletor de período no cabeçalho do
+// Início, o resumo Administrativo segue o `?periodo=` da URL — o shell real
+// (WorkContextProvider + ContextBar), sem mockar o contexto.
+describe('AdminBlock — período do cabeçalho (I3)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+  })
+
+  it('/?periodo=2026-08: o cabeçalho mostra 2026-08 e o resumo pede from=to=2026-08', async () => {
+    renderWithProviders(
+      <WorkContextProvider>
+        <ContextBar />
+        <AdminBlock />
+      </WorkContextProvider>,
+      { user: admin, route: '/?periodo=2026-08' },
+    )
+
+    expect(screen.getByLabelText('Período')).toHaveValue('2026-08')
+    await waitFor(() =>
+      expect(getDashboardSummary).toHaveBeenCalledWith({ from: '2026-08', to: '2026-08' }),
+    )
+    expect(getDashboardSummary).not.toHaveBeenCalledWith(
+      expect.not.objectContaining({ from: '2026-08' }),
+    )
+  })
+})

@@ -583,8 +583,18 @@ describe('contextSupportFor', () => {
     })
   })
 
+  // I3 (decisão do dono, PP-98 PR3): o resumo do Início segue o período.
+  it('"/" (Início, só a raiz exata) suporta período com mês atual por padrão', () => {
+    expect(contextSupportFor('/')).toEqual({
+      company: false,
+      unit: false,
+      period: true,
+      periodDefaultsToCurrentMonth: true,
+    })
+  })
+
   it('o resto não suporta nada', () => {
-    for (const path of ['/', '/consultar', '/parceiros', '/brindes/pj', '/vouchersx']) {
+    for (const path of ['/consultar', '/parceiros', '/brindes/pj', '/vouchersx', '/usuarios']) {
       expect(contextSupportFor(path)).toEqual({
         company: false,
         unit: false,

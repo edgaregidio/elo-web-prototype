@@ -98,6 +98,26 @@ function LocationProbe() {
   return <div data-testid="location">{location.pathname + location.search}</div>
 }
 
+/**
+ * Espiona `element.focus()` e devolve um array que recebe, a cada chamada, o
+ * valor de `data-expanded` do `searchSlot` NO MOMENTO do `.focus()` — não
+ * depois. É o que torna o teste de foco significativo: o jsdom nunca aplica
+ * `display:none` de verdade (a classe Tailwind é só uma string pra ele), então
+ * `toHaveFocus()` sozinho passaria mesmo se o `.focus()` rodasse cedo demais,
+ * antes do commit que tira o campo do `hidden` — exatamente o bug da rodada
+ * anterior. Registrando o estado no instante da chamada, o teste prova a
+ * ORDEM (expandir primeiro, focar depois), não só o resultado final.
+ */
+function spyOnFocusOrder(element: HTMLElement, searchSlot: HTMLElement): string[] {
+  const seenExpandedAtFocus: string[] = []
+  const originalFocus = element.focus.bind(element)
+  element.focus = (...args: Parameters<typeof element.focus>) => {
+    seenExpandedAtFocus.push(searchSlot.getAttribute('data-expanded') ?? '')
+    return originalFocus(...args)
+  }
+  return seenExpandedAtFocus
+}
+
 function renderGlobalSearch(route = '/') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -283,10 +303,27 @@ describe('GlobalSearch', () => {
     )
   })
 
-  it('Ctrl+K foca o campo de busca e expande o campo recolhido', async () => {
+  it('navegar para um resultado recolhe o campo no celular', async () => {
+    const user = userEvent.setup()
+    listVouchers.mockResolvedValue(pageResult([voucherFixture({ code: 'CARA01' })]))
+    const { container } = renderGlobalSearch()
+    const searchSlot = container.querySelector('[data-slot="search"]') as HTMLElement
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    await user.type(input, 'carauba')
+    await screen.findByText('CARA01')
+    expect(searchSlot).toHaveAttribute('data-expanded', 'true')
+
+    await user.click(screen.getByText('CARA01'))
+
+    expect(searchSlot).toHaveAttribute('data-expanded', 'false')
+  })
+
+  it('Ctrl+K só foca o campo DEPOIS do estado expandido commitado (não antes, como um navegador de verdade exige)', async () => {
     const { container } = renderGlobalSearch()
     const input = screen.getByRole('combobox', { name: 'Buscar' })
     const searchSlot = container.querySelector('[data-slot="search"]') as HTMLElement
+    const focusOrder = spyOnFocusOrder(input, searchSlot)
     expect(input).not.toHaveFocus()
     expect(searchSlot).toHaveAttribute('data-expanded', 'false')
 
@@ -295,21 +332,49 @@ describe('GlobalSearch', () => {
       window.dispatchEvent(event)
     })
 
+    // A única chamada a `.focus()` viu `data-expanded="true"` — prova que o
+    // commit que revela o campo (o que um navegador de verdade precisa pra
+    // aceitar o foco) já tinha acontecido quando `.focus()` rodou.
+    expect(focusOrder).toEqual(['true'])
     expect(input).toHaveFocus()
     expect(searchSlot).toHaveAttribute('data-expanded', 'true')
   })
 
-  it('abaixo de sm o campo aparece recolhido num botão "Buscar"; clicar expande e foca o campo', async () => {
+  it('Ctrl+K com o campo já aberto foca na hora, sem esperar nenhum commit', async () => {
+    const user = userEvent.setup()
+    const { container } = renderGlobalSearch()
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    const searchSlot = container.querySelector('[data-slot="search"]') as HTMLElement
+
+    // Abre o campo por outro caminho (foco direto) antes de testar o Ctrl+K.
+    await user.click(input)
+    expect(searchSlot).toHaveAttribute('data-expanded', 'true')
+    input.blur()
+
+    const focusOrder = spyOnFocusOrder(input, searchSlot)
+    const event = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })
+    act(() => {
+      window.dispatchEvent(event)
+    })
+
+    expect(focusOrder).toEqual(['true'])
+    expect(input).toHaveFocus()
+  })
+
+  it('abaixo de sm o campo aparece recolhido num botão "Buscar"; clicar expande e SÓ ENTÃO foca', async () => {
     const user = userEvent.setup()
     const { container } = renderGlobalSearch()
     const searchSlot = container.querySelector('[data-slot="search"]') as HTMLElement
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    const focusOrder = spyOnFocusOrder(input, searchSlot)
     expect(searchSlot).toHaveAttribute('data-expanded', 'false')
 
     const toggle = screen.getByRole('button', { name: 'Buscar' })
     await user.click(toggle)
 
+    expect(focusOrder).toEqual(['true'])
     expect(searchSlot).toHaveAttribute('data-expanded', 'true')
-    expect(screen.getByRole('combobox', { name: 'Buscar' })).toHaveFocus()
+    expect(input).toHaveFocus()
   })
 
   it('blur com o campo vazio recolhe; blur com texto digitado mantém expandido', async () => {

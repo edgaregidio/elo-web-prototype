@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueries, type UseQueryResult } from '@tanstack/react-query'
 import { Loader2, Search } from 'lucide-react'
@@ -131,6 +139,11 @@ export function GlobalSearch() {
 
   const inputRef = useRef<HTMLInputElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
+  // Sinaliza pro `useLayoutEffect` abaixo "quando `isFieldOpen` virar true,
+  // foca" — só quando a abertura veio de uma ação explícita de expandir
+  // (botão recolhido ou Ctrl+K), nunca um re-render qualquer que também
+  // deixe `isFieldOpen` true (fix round 2).
+  const focusOnOpenRef = useRef(false)
 
   const trimmed = query.trim()
   const isCodeShaped = CODE_RE.test(trimmed)
@@ -193,6 +206,9 @@ export function GlobalSearch() {
     setIsOpen(false)
     setQuery('')
     setActiveIndex(-1)
+    // Recolhe o campo no celular depois de navegar (fix round 2) — sem
+    // isso ele ficava visualmente expandido na tela de destino.
+    setIsFieldOpen(false)
   }
 
   const runCodeLookup = async (code: string) => {
@@ -214,10 +230,38 @@ export function GlobalSearch() {
     }
   }
 
-  const expandAndFocus = () => {
+  /**
+   * Expande o campo recolhido (celular) e foca — usado pelo botão de ícone e
+   * pelo Ctrl/Cmd+K. NÃO foca direto aqui: logo depois de `setIsFieldOpen(true)`
+   * o wrapper do campo ainda carrega a classe `hidden` (`display:none`) do
+   * render anterior — o React só troca pra `flex` no commit seguinte, que
+   * ainda não aconteceu neste ponto síncrono do handler. Focar um elemento
+   * `display:none` é um no-op em navegador de verdade (o jsdom não reforça
+   * essa regra, por isso o bug passou pelos testes da rodada anterior). Por
+   * isso o foco de verdade sai daqui e vai pro `useLayoutEffect` abaixo, que
+   * só roda DEPOIS do commit que tira o `hidden` (fix round 2). Quando o
+   * campo já está aberto (sm+, ou já expandido no celular), focar aqui é
+   * seguro porque não há transição de `display` nenhuma pra esperar.
+   */
+  const expandAndFocus = useCallback(() => {
+    if (isFieldOpen) {
+      inputRef.current?.focus()
+      return
+    }
+    focusOnOpenRef.current = true
     setIsFieldOpen(true)
-    inputRef.current?.focus()
-  }
+  }, [isFieldOpen])
+
+  // Só foca depois que `isFieldOpen` vira true POR UMA AÇÃO DE EXPANDIR
+  // (`focusOnOpenRef`) — nunca por, digamos, o próprio campo ganhando foco
+  // por outro caminho (`onFocus` também seta `isFieldOpen`), o que re-focaria
+  // um elemento que já está focado sem necessidade.
+  useLayoutEffect(() => {
+    if (isFieldOpen && focusOnOpenRef.current) {
+      focusOnOpenRef.current = false
+      inputRef.current?.focus()
+    }
+  }, [isFieldOpen])
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Escape') {
@@ -255,21 +299,20 @@ export function GlobalSearch() {
   }
 
   // Ctrl/Cmd+K foca o campo de qualquer lugar da tela (spec §3.2); no
-  // celular também expande o campo recolhido (fix round 1, item 2). Chama
-  // `setIsFieldOpen`/`inputRef.current.focus()` direto (não `expandAndFocus`)
-  // para o efeito não precisar de `expandAndFocus` na lista de dependências —
-  // os dois são estáveis entre renders.
+  // celular também expande o campo recolhido (fix round 1, item 2), pelo
+  // mesmo `expandAndFocus` do botão de ícone — com campo já aberto, foca na
+  // hora; recolhido, marca a intenção e deixa o `useLayoutEffect` focar
+  // depois do commit que revela o campo (fix round 2).
   useEffect(() => {
     const onWindowKeyDown = (event: globalThis.KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        setIsFieldOpen(true)
-        inputRef.current?.focus()
+        expandAndFocus()
       }
     }
     window.addEventListener('keydown', onWindowKeyDown)
     return () => window.removeEventListener('keydown', onWindowKeyDown)
-  }, [])
+  }, [expandAndFocus])
 
   // Clique fora fecha o painel, sem limpar o texto digitado.
   useEffect(() => {

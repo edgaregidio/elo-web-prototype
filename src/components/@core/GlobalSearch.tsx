@@ -21,7 +21,6 @@ import { listBeneficiaries } from '../../features/beneficiaries/api/beneficiarie
 import { companyProfileOf, type Beneficiary } from '../../features/beneficiaries/types/beneficiary.types'
 import { ApiError } from '../../lib/api/api-error'
 import { queryKeys } from '../../lib/query/query-keys'
-import { PARTNERS_READ } from './nav-items'
 
 /** 6 caracteres alfanuméricos — o formato do código do voucher (spec §3.2). */
 const CODE_RE = /^[A-Z0-9]{6}$/i
@@ -124,7 +123,10 @@ export function GlobalSearch() {
   const companyId = searchParams.get('empresa')
   const { can } = usePermission()
   const canVouchers = can('canReadQrCodeAndCode')
-  const canPartners = can(PARTNERS_READ)
+  // O backend guarda TODO /establishments com `canManageMasterData` (no nível
+  // da classe do controller). O menu/rota Parceiros usam `PARTNERS_READ`,
+  // mais amplo; a busca segue o backend para nunca gerar 403 (C2, PP-98).
+  const canPartners = can('canManageMasterData')
   const canBeneficiaries = can('canManageMasterData')
 
   const [query, setQuery] = useState('')

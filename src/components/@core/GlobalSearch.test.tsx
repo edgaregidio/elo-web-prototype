@@ -10,7 +10,7 @@ import type { Establishment } from '../../features/establishments/types/establis
 import type { Beneficiary } from '../../features/beneficiaries/types/beneficiary.types'
 
 // Cobre todos os três grupos por padrão (`canManageMasterData` libera
-// parceiros — via `PARTNERS_READ` — e beneficiários); testes de permissão
+// parceiros e beneficiários, como o backend exige); testes de permissão
 // restrita sobrescrevem.
 let currentFlags: string[] = ['canReadQrCodeAndCode', 'canManageMasterData']
 
@@ -237,6 +237,30 @@ describe('GlobalSearch', () => {
     expect(listVouchers).not.toHaveBeenCalled()
     expect(listEstablishments).not.toHaveBeenCalled()
     expect(listBeneficiaries).not.toHaveBeenCalled()
+  })
+
+  // C2 (PP-98 PR3): o backend protege TODO /establishments com
+  // canManageMasterData (guard no nível da classe do controller). Financeiro
+  // (canReviewStatements + canViewPartnerStatementPage) e parceiro admin
+  // enxergam a área Parceiros no menu, mas a busca não pode chamar a API.
+  it.each([
+    ['Financeiro', ['canReadQrCodeAndCode', 'canReviewStatements', 'canViewPartnerStatementPage']],
+    ['parceiro admin', ['canReadQrCodeAndCode', 'canViewPartnerStatementPage']],
+  ])('%s sem canManageMasterData: listEstablishments nunca é chamado', async (_, flags) => {
+    currentFlags = flags
+    const user = userEvent.setup()
+    listVouchers.mockResolvedValue(pageResult([voucherFixture({ code: 'CARA01' })]))
+    renderGlobalSearch()
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    await user.type(input, 'carauba')
+
+    expect(await screen.findByText('CARA01')).toBeInTheDocument()
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400))
+    })
+    expect(listEstablishments).not.toHaveBeenCalled()
+    expect(screen.queryByRole('group', { name: 'Parceiros' })).not.toBeInTheDocument()
   })
 
   it('1 caractere: nenhuma chamada é feita', async () => {

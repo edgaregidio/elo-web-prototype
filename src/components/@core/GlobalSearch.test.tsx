@@ -147,6 +147,37 @@ describe('GlobalSearch', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/inicio')
   })
 
+  it('sem canReadQrCodeAndCode, um código de 6 caracteres vira busca livre (não chama getVoucher, sem dica)', async () => {
+    currentFlags = ['canManageMasterData']
+    const user = userEvent.setup()
+    listEstablishments.mockResolvedValue(pageResult([establishmentFixture({ name: 'Bar 8583G2' })]))
+    renderGlobalSearch()
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    await user.type(input, '8583g2')
+
+    await waitFor(() =>
+      expect(listEstablishments).toHaveBeenCalledWith({ search: '8583g2', limit: 5 }),
+    )
+    expect(listBeneficiaries).toHaveBeenCalledWith({ search: '8583g2', limit: 5 })
+    expect(getVoucher).not.toHaveBeenCalled()
+    expect(screen.queryByText(/Pressione Enter para abrir o voucher/)).not.toBeInTheDocument()
+  })
+
+  it('aria-controls só aparece quando a listbox está montada', async () => {
+    const user = userEvent.setup()
+    listVouchers.mockResolvedValue(pageResult([voucherFixture({ code: 'CARA01' })]))
+    renderGlobalSearch()
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    expect(input).not.toHaveAttribute('aria-controls')
+
+    await user.type(input, 'carauba')
+    await screen.findByText('CARA01')
+
+    expect(input).toHaveAttribute('aria-controls', 'global-search-listbox')
+  })
+
   it('texto "carauba" busca vouchers, parceiros e beneficiários em paralelo com limit 5', async () => {
     const user = userEvent.setup()
     listVouchers.mockResolvedValue(pageResult([voucherFixture({ code: 'CARA01' })]))
@@ -217,6 +248,20 @@ describe('GlobalSearch', () => {
     expect(screen.getByText('CARA01')).toBeInTheDocument()
   })
 
+  it('erro 403 (ApiError) no grupo Parceiros também mostra só "Falha ao buscar", sem vazar detalhes, e Vouchers segue', async () => {
+    const user = userEvent.setup()
+    listVouchers.mockResolvedValue(pageResult([voucherFixture({ code: 'CARA01' })]))
+    listEstablishments.mockRejectedValue(new ApiError({ message: 'forbidden', status: 403 }))
+    renderGlobalSearch()
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    await user.type(input, 'carauba')
+
+    expect(await screen.findByText('Falha ao buscar')).toBeInTheDocument()
+    expect(screen.queryByText('forbidden')).not.toBeInTheDocument()
+    expect(screen.getByText('CARA01')).toBeInTheDocument()
+  })
+
   it('setas + Enter navegam para o segundo resultado', async () => {
     const user = userEvent.setup()
     listVouchers.mockResolvedValue(pageResult([voucherFixture({ id: 'v1', code: 'CARA01' })]))
@@ -238,10 +283,12 @@ describe('GlobalSearch', () => {
     )
   })
 
-  it('Ctrl+K foca o campo de busca', async () => {
-    renderGlobalSearch()
+  it('Ctrl+K foca o campo de busca e expande o campo recolhido', async () => {
+    const { container } = renderGlobalSearch()
     const input = screen.getByRole('combobox', { name: 'Buscar' })
+    const searchSlot = container.querySelector('[data-slot="search"]') as HTMLElement
     expect(input).not.toHaveFocus()
+    expect(searchSlot).toHaveAttribute('data-expanded', 'false')
 
     const event = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })
     act(() => {
@@ -249,12 +296,43 @@ describe('GlobalSearch', () => {
     })
 
     expect(input).toHaveFocus()
+    expect(searchSlot).toHaveAttribute('data-expanded', 'true')
   })
 
-  it('Escape limpa o texto e fecha o painel', async () => {
+  it('abaixo de sm o campo aparece recolhido num botão "Buscar"; clicar expande e foca o campo', async () => {
+    const user = userEvent.setup()
+    const { container } = renderGlobalSearch()
+    const searchSlot = container.querySelector('[data-slot="search"]') as HTMLElement
+    expect(searchSlot).toHaveAttribute('data-expanded', 'false')
+
+    const toggle = screen.getByRole('button', { name: 'Buscar' })
+    await user.click(toggle)
+
+    expect(searchSlot).toHaveAttribute('data-expanded', 'true')
+    expect(screen.getByRole('combobox', { name: 'Buscar' })).toHaveFocus()
+  })
+
+  it('blur com o campo vazio recolhe; blur com texto digitado mantém expandido', async () => {
+    const user = userEvent.setup()
+    const { container } = renderGlobalSearch()
+    const searchSlot = container.querySelector('[data-slot="search"]') as HTMLElement
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+
+    await user.click(input)
+    expect(searchSlot).toHaveAttribute('data-expanded', 'true')
+    await user.tab()
+    expect(searchSlot).toHaveAttribute('data-expanded', 'false')
+
+    await user.click(input)
+    await user.type(input, 'a')
+    await user.tab()
+    expect(searchSlot).toHaveAttribute('data-expanded', 'true')
+  })
+
+  it('Escape limpa o texto, fecha o painel e recolhe o campo', async () => {
     const user = userEvent.setup()
     listVouchers.mockResolvedValue(pageResult([voucherFixture({ code: 'CARA01' })]))
-    renderGlobalSearch()
+    const { container } = renderGlobalSearch()
 
     const input = screen.getByRole('combobox', { name: 'Buscar' })
     await user.type(input, 'carauba')
@@ -264,6 +342,10 @@ describe('GlobalSearch', () => {
 
     expect(input).toHaveValue('')
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(container.querySelector('[data-slot="search"]')).toHaveAttribute(
+      'data-expanded',
+      'false',
+    )
   })
 
   it('preserva ?empresa= ao navegar para o voucher pelo código', async () => {

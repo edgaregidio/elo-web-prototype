@@ -121,6 +121,10 @@ export function GlobalSearch() {
 
   const [query, setQuery] = useState('')
   const [isOpen, setIsOpen] = useState(false)
+  // Abaixo do breakpoint sm o campo fica recolhido num botão de ícone; em
+  // sm+ o campo inline sempre aparece (a classe `sm:flex` do wrapper cobre
+  // isso), então este estado só importa no celular (fix round 1, item 2).
+  const [isFieldOpen, setIsFieldOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
   const [codeMessage, setCodeMessage] = useState<string | null>(null)
   const [isLookingUpCode, setIsLookingUpCode] = useState(false)
@@ -129,7 +133,13 @@ export function GlobalSearch() {
   const containerRef = useRef<HTMLDivElement>(null)
 
   const trimmed = query.trim()
-  const isCode = CODE_RE.test(trimmed)
+  const isCodeShaped = CODE_RE.test(trimmed)
+  // Sem `canReadQrCodeAndCode` um texto de 6 caracteres alfanuméricos não
+  // conta como código: vira busca livre normal em vez de silenciosamente não
+  // fazer nada (fix round 1, item 1) — sem isso um usuário sem essa
+  // permissão perdia a busca de Parceiros/Beneficiários para qualquer texto
+  // com essa forma.
+  const isCode = isCodeShaped && canVouchers
   const searchEligible = !isCode && trimmed.length >= 2
   const debounced = useDebouncedValue(searchEligible ? trimmed : '', SEARCH_DEBOUNCE_MS)
 
@@ -204,6 +214,11 @@ export function GlobalSearch() {
     }
   }
 
+  const expandAndFocus = () => {
+    setIsFieldOpen(true)
+    inputRef.current?.focus()
+  }
+
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault()
@@ -211,6 +226,7 @@ export function GlobalSearch() {
       setIsOpen(false)
       setActiveIndex(-1)
       setCodeMessage(null)
+      setIsFieldOpen(false)
       return
     }
     if (event.key === 'ArrowDown') {
@@ -238,11 +254,16 @@ export function GlobalSearch() {
     }
   }
 
-  // Ctrl/Cmd+K foca o campo de qualquer lugar da tela (spec §3.2).
+  // Ctrl/Cmd+K foca o campo de qualquer lugar da tela (spec §3.2); no
+  // celular também expande o campo recolhido (fix round 1, item 2). Chama
+  // `setIsFieldOpen`/`inputRef.current.focus()` direto (não `expandAndFocus`)
+  // para o efeito não precisar de `expandAndFocus` na lista de dependências —
+  // os dois são estáveis entre renders.
   useEffect(() => {
     const onWindowKeyDown = (event: globalThis.KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
+        setIsFieldOpen(true)
         inputRef.current?.focus()
       }
     }
@@ -264,8 +285,29 @@ export function GlobalSearch() {
   const activeItemId = activeIndex >= 0 ? flatItems[activeIndex]?.id : undefined
 
   return (
-    <div ref={containerRef} data-slot="search" className="relative w-36 sm:w-52 md:w-64">
-      <div className="relative flex items-center">
+    <div
+      ref={containerRef}
+      data-slot="search"
+      data-expanded={isFieldOpen}
+      className="relative"
+    >
+      {/* Abaixo de sm o campo fica recolhido neste botão; em sm+ ele nunca
+          aparece (`sm:hidden`) porque o campo já vem inline. */}
+      <button
+        type="button"
+        aria-label="Buscar"
+        onClick={expandAndFocus}
+        className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border
+          border-border text-text-muted transition-colors hover:text-primary sm:hidden
+          ${isFieldOpen ? 'hidden' : ''}`}
+      >
+        <Search aria-hidden="true" size={18} />
+      </button>
+
+      <div
+        className={`relative items-center ${isFieldOpen ? 'flex' : 'hidden'} w-36 sm:flex
+          sm:w-52 md:w-64`}
+      >
         <Search
           aria-hidden="true"
           size={16}
@@ -278,13 +320,19 @@ export function GlobalSearch() {
           aria-label="Buscar"
           aria-expanded={showPanel}
           aria-haspopup="listbox"
-          aria-controls={LISTBOX_ID}
+          aria-controls={showPanel ? LISTBOX_ID : undefined}
           aria-autocomplete="list"
           aria-activedescendant={activeItemId}
           placeholder="Buscar (Ctrl+K)"
           value={query}
           onChange={(event) => handleQueryChange(event.target.value)}
-          onFocus={() => setIsOpen(true)}
+          onFocus={() => {
+            setIsOpen(true)
+            setIsFieldOpen(true)
+          }}
+          onBlur={() => {
+            if (trimmed === '') setIsFieldOpen(false)
+          }}
           onKeyDown={handleKeyDown}
           className="h-10 w-full rounded-xl border border-border bg-input pl-9 pr-3 text-sm
             text-text-base outline-none transition-colors focus:border-primary"

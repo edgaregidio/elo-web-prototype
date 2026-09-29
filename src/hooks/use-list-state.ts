@@ -9,6 +9,8 @@ export interface UseListStateConfig {
   defaults?: Record<string, string>
   /** Filter names excluded from chips/activeFilterCount (quick filters). */
   quickFilters?: readonly string[]
+  /** Filter names that should be ignored entirely (e.g., hidden by permissions). */
+  hiddenFilters?: readonly string[]
   defaultSort?: string
   defaultLimit?: number // 10
 }
@@ -30,7 +32,7 @@ export interface ListState {
 }
 
 export function useListState(config: UseListStateConfig): ListState {
-  const { filters: filterNames, defaults = {}, quickFilters = [] } = config
+  const { filters: filterNames, defaults = {}, quickFilters = [], hiddenFilters = [] } = config
   const defaultLimit = config.defaultLimit ?? 10
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -91,6 +93,7 @@ export function useListState(config: UseListStateConfig): ListState {
   const filters = useMemo(() => {
     const resolved: Record<string, string> = {}
     for (const name of filterNames) {
+      if (hiddenFilters.includes(name)) continue
       const value = searchParams.get(name) ?? defaults[name]
       if (value) resolved[name] = value
     }
@@ -121,6 +124,7 @@ export function useListState(config: UseListStateConfig): ListState {
 
   const activeFilterCount = filterNames.filter(
     (name) =>
+      !hiddenFilters.includes(name) &&
       !quickFilters.includes(name) &&
       searchParams.get(name) &&
       searchParams.get(name) !== defaults[name],

@@ -304,7 +304,31 @@ describe('IssueVoucherModal', () => {
     expect(onClose).toHaveBeenCalledTimes(2)
   })
 
-  it('bloqueia emissão para PJ sem canGenerateCorporateGifts', async () => {
+  it('bloqueia emissão para PJ sem canGenerateCorporateGifts (para não-Pagana)', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+      {
+        user: {
+          id: 'u-1',
+          name: 'Central',
+          email: 'x@y.com',
+          profile: { classification: 'UNKNOWN', phone: null, avatarUrl: null },
+          permissions: ['canIssueVouchers'],
+          memberships: UM_VINCULO,
+          establishmentId: null,
+          role: null,
+          createdAt: '',
+          updatedAt: '',
+        },
+      },
+    )
+
+    await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+    expect(botaoEmitir()).toBeDisabled()
+  })
+
+  it('permite emissão para PJ sem canGenerateCorporateGifts se for conta Pagana', async () => {
     const user = userEvent.setup()
     renderWithProviders(
       <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
@@ -312,6 +336,6 @@ describe('IssueVoucherModal', () => {
     )
 
     await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
-    expect(botaoEmitir()).toBeDisabled()
+    expect(botaoEmitir()).toBeEnabled()
   })
 })

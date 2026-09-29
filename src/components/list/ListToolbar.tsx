@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Search, SlidersHorizontal, X } from 'lucide-react'
 import type { ListState } from '../../hooks/use-list-state'
@@ -47,26 +47,9 @@ export function ListToolbar({
   advancedFields = [],
 }: ListToolbarProps) {
   const { can } = usePermission()
-  const { filters, setFilter } = list
   const visibleAdvancedFields = advancedFields.filter(
     (field) => !field.requires || can(field.requires),
   )
-  const hiddenAdvancedFieldsKey = useMemo(
-    () =>
-      advancedFields
-        .filter((field) => field.requires && !can(field.requires))
-        .map((field) => field.name)
-        .join(','),
-    [advancedFields, can],
-  )
-
-  // A deep link must not keep applying a filter the current user cannot see
-  // or clear. Remove it before the toolbar renders chips or its filter panel.
-  useEffect(() => {
-    for (const name of hiddenAdvancedFieldsKey.split(',').filter(Boolean)) {
-      if (filters[name] !== undefined) setFilter(name, null)
-    }
-  }, [filters, hiddenAdvancedFieldsKey, setFilter])
   const [panelOpen, setPanelOpen] = useState(false)
   const [draft, setDraft] = useState<Record<string, string>>({})
 

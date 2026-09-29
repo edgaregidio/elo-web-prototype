@@ -152,8 +152,10 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
   const { can } = usePermission()
   const canVouchers = can('canReadQrCodeAndCode')
   // O backend guarda TODO /establishments com `canManageMasterData` (no nível
-  // da classe do controller). O menu/rota Parceiros usam `PARTNERS_READ`,
-  // mais amplo; a busca segue o backend para nunca gerar 403 (C2, PP-98).
+  // da classe do controller); a busca segue o backend para nunca gerar 403
+  // (C2, PP-98). Desde a PP-101 o menu/rota da lista de Parceiros exigem a
+  // mesma permissão (só o detalhe `/parceiros/:id` segue com PARTNERS_READ,
+  // mais amplo, para contas de parceiro verem o próprio extrato).
   const canPartners = can('canManageMasterData')
   const canBeneficiaries = can('canManageMasterData')
 

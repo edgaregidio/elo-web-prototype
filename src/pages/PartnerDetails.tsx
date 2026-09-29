@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
   Ban,
@@ -39,6 +39,7 @@ import { PaginationControl } from '../components/common/PaginationControl'
 import { StatusBadge } from '../components/list/StatusBadge'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
+import { withCompany } from '../features/context/with-company'
 
 import {
   getStatementDetail,
@@ -82,7 +83,14 @@ export function PartnerDetails() {
   const { canViewMonetaryTotals, can } = usePermission()
   const { partnerId = '' } = useParams<{ partnerId: string }>()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const companyId = searchParams.get('empresa')
   const queryClient = useQueryClient()
+  // A lista de parceiros exige canManageMasterData (PP-101); contas sem a
+  // permissão (ex.: Financeiro, parceiro) voltam para o Início em vez de
+  // um /parceiros que a rota vai redirecionar de qualquer forma.
+  const canOpenPartnersList = can('canManageMasterData')
+  const partnersListDestination = withCompany(canOpenPartnersList ? '/parceiros' : '/', companyId)
   const [isEditing, setIsEditing] = useState(false)
   const [showStatusModal, setShowStatusModal] = useState(false)
   const [establishmentDraft, setEstablishmentDraft] = useState<UpdateEstablishmentInput>({})
@@ -125,7 +133,7 @@ export function PartnerDetails() {
     onSuccess: async (updated) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.all })
       notify.success(updated.active ? 'Parceiro ativado' : 'Parceiro desativado')
-      navigate('/parceiros', { replace: true })
+      navigate(partnersListDestination, { replace: true })
     },
     onError: (err) =>
       notify.error(
@@ -326,10 +334,8 @@ export function PartnerDetails() {
     })
   }, [statementsQuery.data])
 
-  // A lista de parceiros exige canManageMasterData (PP-101); sem a
-  // permissão o crumb fica só texto, mesmo padrão do "Vouchers" em
-  // Verification.tsx (PP-98).
-  const canOpenPartnersList = can('canManageMasterData')
+  // Sem canManageMasterData o crumb fica só texto, mesmo padrão do
+  // "Vouchers" em Verification.tsx (PP-98).
   const partnerDetailsBreadcrumb = [
     { label: 'Início', to: '/' },
     { label: 'Parceiros', to: canOpenPartnersList ? '/parceiros' : undefined },
@@ -345,7 +351,7 @@ export function PartnerDetails() {
   }
 
   if (establishmentQuery.error instanceof ApiError && establishmentQuery.error.status === 404) {
-    return <Navigate to="/parceiros" replace />
+    return <Navigate to={partnersListDestination} replace />
   }
 
   if (establishmentQuery.isError || !establishmentQuery.data) {

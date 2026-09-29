@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Menu as MenuIcon, RefreshCw } from 'lucide-react'
 import { AccountMenu } from './AccountMenu'
+import { GlobalSearch } from './GlobalSearch'
 import { ContextBar } from '../../features/context/ContextBar'
 
 interface NavbarProps {
@@ -38,14 +39,15 @@ export function Navbar({ toggleMobile, theme, toggleTheme }: NavbarProps) {
           <MenuIcon size={24} />
         </button>
 
-        {/* Contexto de trabalho (empresa/sala/período — PR 2); a busca
-            global entra aqui na PR 3. */}
+        {/* Contexto de trabalho (empresa/sala/período — PR 2). */}
         <div data-slot="context" className="flex-1 min-w-0">
           <ContextBar />
         </div>
       </div>
 
       <div className="flex items-center gap-3 md:gap-6">
+        <GlobalSearch />
+
         {/* Botão de Refresh para recarregar as requisições ativas da tela atual */}
         <button
           type="button"

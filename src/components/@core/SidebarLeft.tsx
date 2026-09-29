@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, matchPath, useLocation, useSearchParams } from 'react-router-dom'
 import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { usePermission } from '../../features/auth/hooks/use-permission'
+import { withCompany } from '../../features/context/with-company'
 import { type NavEntry, type NavGroup, type NavLeaf, visibleNav } from './nav-items'
 
 interface SidebarLeftProps {
@@ -13,15 +14,6 @@ interface SidebarLeftProps {
 
 function isActivePath(to: string, pathname: string): boolean {
   return matchPath({ path: to, end: to === '/' }, pathname) !== null
-}
-
-/**
- * `to` com `?empresa=` preservado, para trocar de tela sem perder a empresa
- * do contexto de trabalho (PP-98). `null`/ausente: `to` sai como está.
- */
-function withCompany(to: string, companyId: string | null): string {
-  if (!companyId) return to
-  return `${to}?empresa=${encodeURIComponent(companyId)}`
 }
 
 /**

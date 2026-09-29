@@ -6,6 +6,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Navbar } from './Navbar'
 import { WorkContextProvider } from '../../features/context/WorkContextProvider'
 import type { User } from '../../features/auth/types/auth.types'
+import { PERMISSION_FLAGS } from '../../features/auth/permissions/permissions.catalog'
+import type { RemotePermissionDefinition } from '../../features/auth/permissions/permission-requirement'
+import { queryKeys } from '../../lib/query/query-keys'
 
 function userWithName(name: string): User {
   return {
@@ -42,8 +45,28 @@ function renderNavbar({
   route: string
 }> = {}) {
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    defaultOptions: {
+      queries: {
+        retry: false,
+        refetchOnMount: false,
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
+      },
+      mutations: { retry: false },
+    },
   })
+  // O GlobalSearch do cabeçalho (PP-98) chama `usePermission().can(...)`, que
+  // depende do catálogo de permissões; pré-carregado aqui para o teste não
+  // bater rede de verdade.
+  queryClient.setQueryData<RemotePermissionDefinition[]>(
+    queryKeys.permissions.list(),
+    PERMISSION_FLAGS.map((name) => ({
+      name,
+      scope: 'gav',
+      exposesMonetaryTotals: false,
+      description: '',
+    })),
+  )
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[route]}>

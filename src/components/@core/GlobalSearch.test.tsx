@@ -1,0 +1,281 @@
+import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter, useLocation } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { GlobalSearch } from './GlobalSearch'
+import { ApiError } from '../../lib/api/api-error'
+import type { Voucher } from '../../features/vouchers/types/voucher.types'
+import type { Establishment } from '../../features/establishments/types/establishment.types'
+import type { Beneficiary } from '../../features/beneficiaries/types/beneficiary.types'
+
+// Cobre todos os três grupos por padrão (`canManageMasterData` libera
+// parceiros — via `PARTNERS_READ` — e beneficiários); testes de permissão
+// restrita sobrescrevem.
+let currentFlags: string[] = ['canReadQrCodeAndCode', 'canManageMasterData']
+
+function canFromFlags(requirement: unknown): boolean {
+  const flags = currentFlags
+  if (typeof requirement === 'string') return flags.includes(requirement)
+  if (requirement && typeof requirement === 'object' && 'any' in requirement) {
+    return (requirement as { any: string[] }).any.some((f) => flags.includes(f))
+  }
+  if (requirement && typeof requirement === 'object' && 'all' in requirement) {
+    return (requirement as { all: string[] }).all.every((f) => flags.includes(f))
+  }
+  return false
+}
+
+vi.mock('../../features/auth/hooks/use-permission', () => ({
+  usePermission: () => ({ can: (requirement: unknown) => canFromFlags(requirement) }),
+}))
+
+const getVoucher = vi.fn()
+const listVouchers = vi.fn()
+vi.mock('../../features/vouchers/api/vouchers-api', () => ({
+  getVoucher: (...args: unknown[]) => getVoucher(...args),
+  listVouchers: (...args: unknown[]) => listVouchers(...args),
+}))
+
+const listEstablishments = vi.fn()
+vi.mock('../../features/establishments/api/establishments-api', () => ({
+  listEstablishments: (...args: unknown[]) => listEstablishments(...args),
+}))
+
+const listBeneficiaries = vi.fn()
+vi.mock('../../features/beneficiaries/api/beneficiaries-api', () => ({
+  listBeneficiaries: (...args: unknown[]) => listBeneficiaries(...args),
+}))
+
+function voucherFixture(overrides: Partial<Voucher> = {}): Voucher {
+  return {
+    id: 'v1',
+    code: 'ABC123',
+    status: 'ISSUED',
+    valueSnapshotCents: 1000,
+    issuedAt: '2026-01-01T00:00:00Z',
+    expiresAt: '2026-02-01T00:00:00Z',
+    ...overrides,
+  }
+}
+
+function establishmentFixture(overrides: Partial<Establishment> = {}): Establishment {
+  return {
+    id: 'e1',
+    name: 'Bar Carauba',
+    document: '12345678900',
+    city: 'Goiânia',
+    segment: 'Bar',
+    active: true,
+    invoicePaymentTermDays: null,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+    ...overrides,
+  }
+}
+
+function beneficiaryFixture(overrides: Partial<Beneficiary> = {}): Beneficiary {
+  return {
+    id: 'b1',
+    kind: 'COUPLE',
+    name: 'Carauba Casal',
+    phone: null,
+    email: null,
+    source: 'INTERNAL',
+    sync: { status: null, requestedAt: null, error: null },
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+    ...overrides,
+  }
+}
+
+function pageResult<T>(items: T[]) {
+  return { items, total: items.length, limit: 5, offset: 0 }
+}
+
+function LocationProbe() {
+  const location = useLocation()
+  return <div data-testid="location">{location.pathname + location.search}</div>
+}
+
+function renderGlobalSearch(route = '/') {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[route]}>
+        <GlobalSearch />
+        <LocationProbe />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+describe('GlobalSearch', () => {
+  beforeEach(() => {
+    currentFlags = ['canReadQrCodeAndCode', 'canManageMasterData']
+    getVoucher.mockReset()
+    listVouchers.mockReset().mockResolvedValue(pageResult([]))
+    listEstablishments.mockReset().mockResolvedValue(pageResult([]))
+    listBeneficiaries.mockReset().mockResolvedValue(pageResult([]))
+  })
+
+  it('código de 6 caracteres + Enter busca o voucher e navega para /vouchers?q=<CODE>', async () => {
+    const user = userEvent.setup()
+    getVoucher.mockResolvedValue(voucherFixture({ code: '8583G2' }))
+    renderGlobalSearch()
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    await user.type(input, '8583g2{Enter}')
+
+    await waitFor(() => expect(getVoucher).toHaveBeenCalledWith('8583G2'))
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent('/vouchers?q=8583G2'),
+    )
+  })
+
+  it('código sem correspondência (404) mostra "Nenhum voucher com esse código" e não navega', async () => {
+    const user = userEvent.setup()
+    getVoucher.mockRejectedValue(new ApiError({ message: 'not found', status: 404 }))
+    renderGlobalSearch('/inicio')
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    await user.type(input, '8583g2{Enter}')
+
+    expect(await screen.findByText('Nenhum voucher com esse código')).toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent('/inicio')
+  })
+
+  it('texto "carauba" busca vouchers, parceiros e beneficiários em paralelo com limit 5', async () => {
+    const user = userEvent.setup()
+    listVouchers.mockResolvedValue(pageResult([voucherFixture({ code: 'CARA01' })]))
+    listEstablishments.mockResolvedValue(pageResult([establishmentFixture({ name: 'Bar Carauba' })]))
+    listBeneficiaries.mockResolvedValue(pageResult([beneficiaryFixture({ name: 'Carauba Casal' })]))
+    renderGlobalSearch()
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    await user.type(input, 'carauba')
+
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenCalledWith({ search: 'carauba', limit: 5 }),
+    )
+    expect(listEstablishments).toHaveBeenCalledWith({ search: 'carauba', limit: 5 })
+    expect(listBeneficiaries).toHaveBeenCalledWith({ search: 'carauba', limit: 5 })
+
+    expect(await screen.findByText('CARA01')).toBeInTheDocument()
+    expect(screen.getByText('Bar Carauba')).toBeInTheDocument()
+    expect(screen.getByText('Carauba Casal')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Vouchers' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Parceiros' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Beneficiários' })).toBeInTheDocument()
+  })
+
+  it('usuário só com canValidateVouchers: nenhuma das três chamadas acontece', async () => {
+    currentFlags = ['canValidateVouchers']
+    const user = userEvent.setup()
+    renderGlobalSearch()
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    await user.type(input, 'carauba')
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400))
+    })
+
+    expect(listVouchers).not.toHaveBeenCalled()
+    expect(listEstablishments).not.toHaveBeenCalled()
+    expect(listBeneficiaries).not.toHaveBeenCalled()
+  })
+
+  it('1 caractere: nenhuma chamada é feita', async () => {
+    const user = userEvent.setup()
+    renderGlobalSearch()
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    await user.type(input, 'a')
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400))
+    })
+
+    expect(listVouchers).not.toHaveBeenCalled()
+    expect(listEstablishments).not.toHaveBeenCalled()
+    expect(listBeneficiaries).not.toHaveBeenCalled()
+  })
+
+  it('erro no grupo Parceiros mostra "Falha ao buscar" e não derruba os outros grupos', async () => {
+    const user = userEvent.setup()
+    listVouchers.mockResolvedValue(pageResult([voucherFixture({ code: 'CARA01' })]))
+    listEstablishments.mockRejectedValue(new Error('boom'))
+    renderGlobalSearch()
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    await user.type(input, 'carauba')
+
+    expect(await screen.findByText('Falha ao buscar')).toBeInTheDocument()
+    expect(screen.getByText('CARA01')).toBeInTheDocument()
+  })
+
+  it('setas + Enter navegam para o segundo resultado', async () => {
+    const user = userEvent.setup()
+    listVouchers.mockResolvedValue(pageResult([voucherFixture({ id: 'v1', code: 'CARA01' })]))
+    listEstablishments.mockResolvedValue(
+      pageResult([establishmentFixture({ id: 'e9', name: 'Bar Carauba' })]),
+    )
+    renderGlobalSearch()
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    await user.type(input, 'carauba')
+
+    await screen.findByText('CARA01')
+    await screen.findByText('Bar Carauba')
+
+    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}')
+
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent('/parceiros/e9'),
+    )
+  })
+
+  it('Ctrl+K foca o campo de busca', async () => {
+    renderGlobalSearch()
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    expect(input).not.toHaveFocus()
+
+    const event = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })
+    act(() => {
+      window.dispatchEvent(event)
+    })
+
+    expect(input).toHaveFocus()
+  })
+
+  it('Escape limpa o texto e fecha o painel', async () => {
+    const user = userEvent.setup()
+    listVouchers.mockResolvedValue(pageResult([voucherFixture({ code: 'CARA01' })]))
+    renderGlobalSearch()
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    await user.type(input, 'carauba')
+    await screen.findByText('CARA01')
+
+    await user.keyboard('{Escape}')
+
+    expect(input).toHaveValue('')
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+  })
+
+  it('preserva ?empresa= ao navegar para o voucher pelo código', async () => {
+    const user = userEvent.setup()
+    getVoucher.mockResolvedValue(voucherFixture({ code: '8583G2' }))
+    renderGlobalSearch('/inicio?empresa=c1')
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    await user.type(input, '8583g2{Enter}')
+
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent('/vouchers?q=8583G2&empresa=c1'),
+    )
+  })
+})

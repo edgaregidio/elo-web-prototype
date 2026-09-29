@@ -256,9 +256,7 @@ describe('GlobalSearch', () => {
 
       await user.type(screen.getByRole('combobox', { name: 'Buscar' }), `${text}{Enter}`)
 
-      await waitFor(() =>
-        expect(listVouchers).toHaveBeenCalledWith({ search: text, limit: 5 }),
-      )
+      await waitFor(() => expect(listVouchers).toHaveBeenCalledWith({ search: text, limit: 5 }))
       expect(screen.queryByText(/Pressione Enter para abrir o voucher/)).not.toBeInTheDocument()
       expect(getVoucher).not.toHaveBeenCalled()
     },
@@ -281,16 +279,16 @@ describe('GlobalSearch', () => {
   it('texto "carauba" busca vouchers, parceiros e beneficiários em paralelo com limit 5', async () => {
     const user = userEvent.setup()
     listVouchers.mockResolvedValue(pageResult([voucherFixture({ code: 'CARA01' })]))
-    listEstablishments.mockResolvedValue(pageResult([establishmentFixture({ name: 'Bar Carauba' })]))
+    listEstablishments.mockResolvedValue(
+      pageResult([establishmentFixture({ name: 'Bar Carauba' })]),
+    )
     listBeneficiaries.mockResolvedValue(pageResult([beneficiaryFixture({ name: 'Carauba Casal' })]))
     renderGlobalSearch()
 
     const input = screen.getByRole('combobox', { name: 'Buscar' })
     await user.type(input, 'carauba')
 
-    await waitFor(() =>
-      expect(listVouchers).toHaveBeenCalledWith({ search: 'carauba', limit: 5 }),
-    )
+    await waitFor(() => expect(listVouchers).toHaveBeenCalledWith({ search: 'carauba', limit: 5 }))
     expect(listEstablishments).toHaveBeenCalledWith({ search: 'carauba', limit: 5 })
     expect(listBeneficiaries).toHaveBeenCalledWith({ search: 'carauba', limit: 5 })
 
@@ -402,9 +400,7 @@ describe('GlobalSearch', () => {
 
     await user.keyboard('{ArrowDown}{ArrowDown}{Enter}')
 
-    await waitFor(() =>
-      expect(screen.getByTestId('location')).toHaveTextContent('/parceiros/e9'),
-    )
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/parceiros/e9'))
   })
 
   it('clicar num voucher encontrado por texto leva a /vouchers?q=<CODE>&status=ALL (I1)', async () => {
@@ -420,6 +416,58 @@ describe('GlobalSearch', () => {
     await waitFor(() =>
       expect(screen.getByTestId('location')).toHaveTextContent(/^\/vouchers\?q=CARA01&status=ALL$/),
     )
+  })
+
+  // I2 (PP-98 PR3): abaixo de sm o painel se ancora nas bordas da tela
+  // (fixed, 1rem de cada lado, logo abaixo do cabeçalho h-20) em vez de na
+  // borda direita do campo, que deixava 58 px dele fora da tela a 360 px.
+  it('painel de resultados: fixo nas bordas da tela no celular, ancorado no campo em sm+', async () => {
+    const user = userEvent.setup()
+    renderGlobalSearch()
+
+    await user.type(screen.getByRole('combobox', { name: 'Buscar' }), 'ca')
+    const listbox = await screen.findByRole('listbox')
+
+    expect(listbox).toHaveClass('fixed', 'left-4', 'right-4', 'top-20')
+    expect(listbox).toHaveClass(
+      'sm:absolute',
+      'sm:left-auto',
+      'sm:right-0',
+      'sm:top-auto',
+      'sm:w-80',
+    )
+    expect(listbox).not.toHaveClass('w-72')
+  })
+
+  it('expandido, o campo ocupa a largura disponível no celular (flex-1 / w-full)', async () => {
+    const user = userEvent.setup()
+    const { container } = renderGlobalSearch()
+    const searchSlot = container.querySelector('[data-slot="search"]') as HTMLElement
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    expect(searchSlot).not.toHaveClass('flex-1')
+
+    await user.click(screen.getByRole('button', { name: 'Buscar' }))
+
+    expect(searchSlot).toHaveClass('flex-1', 'min-w-0', 'sm:flex-none')
+    expect(input.parentElement).toHaveClass('w-full', 'sm:w-52')
+  })
+
+  it('avisa o cabeçalho quando expande e quando recolhe (onExpandedChange)', async () => {
+    const user = userEvent.setup()
+    const onExpandedChange = vi.fn()
+    const queryClient = new QueryClient()
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <GlobalSearch onExpandedChange={onExpandedChange} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Buscar' }))
+    expect(onExpandedChange).toHaveBeenLastCalledWith(true)
+    await user.keyboard('{Escape}')
+    expect(onExpandedChange).toHaveBeenLastCalledWith(false)
   })
 
   it('navegar para um resultado recolhe o campo no celular', async () => {

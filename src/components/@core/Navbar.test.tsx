@@ -116,6 +116,29 @@ describe('Navbar', () => {
     expect(container.querySelector('[data-slot="context"]')).toBeInTheDocument()
   })
 
+  // I2 (PP-98 PR3): no celular, a busca expandida ocupa a linha do cabeçalho
+  // e o ContextBar se esconde (em vez de ser espremido a 0 px) até ela
+  // recolher. Em sm+ nada muda (`sm:block`).
+  it('busca expandida no celular esconde o ContextBar; recolher mostra de novo', async () => {
+    const user = userEvent.setup()
+    const { container } = renderNavbar()
+    const context = container.querySelector('[data-slot="context"]') as HTMLElement
+    const search = container.querySelector('[data-slot="search"]') as HTMLElement
+    expect(context).not.toHaveClass('hidden')
+
+    await user.click(screen.getByRole('button', { name: 'Buscar' }))
+
+    expect(search).toHaveAttribute('data-expanded', 'true')
+    expect(context).toHaveClass('hidden', 'sm:block')
+    expect(search).toHaveClass('flex-1')
+
+    await user.keyboard('{Escape}')
+
+    expect(search).toHaveAttribute('data-expanded', 'false')
+    expect(context).not.toHaveClass('hidden')
+    expect(search).not.toHaveClass('flex-1')
+  })
+
   it('"Atualizar dados da tela" continua', () => {
     renderNavbar()
     expect(screen.getByTitle('Atualizar dados da tela')).toBeInTheDocument()

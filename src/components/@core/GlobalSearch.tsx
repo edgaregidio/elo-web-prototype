@@ -18,7 +18,10 @@ import type { Voucher } from '../../features/vouchers/types/voucher.types'
 import { listEstablishments } from '../../features/establishments/api/establishments-api'
 import type { Establishment } from '../../features/establishments/types/establishment.types'
 import { listBeneficiaries } from '../../features/beneficiaries/api/beneficiaries-api'
-import { companyProfileOf, type Beneficiary } from '../../features/beneficiaries/types/beneficiary.types'
+import {
+  companyProfileOf,
+  type Beneficiary,
+} from '../../features/beneficiaries/types/beneficiary.types'
 import { ApiError } from '../../lib/api/api-error'
 import { queryKeys } from '../../lib/query/query-keys'
 
@@ -133,7 +136,16 @@ function groupFrom<T>(
  * com forma de código de voucher ainda ganha o atalho: Enter (sem resultado
  * destacado) abre o voucher direto, e num 404 os grupos seguem na tela.
  */
-export function GlobalSearch() {
+interface GlobalSearchProps {
+  /**
+   * Avisa quando o campo expande/recolhe no celular, para o cabeçalho dar a
+   * linha inteira à busca e esconder o ContextBar enquanto ela está aberta
+   * (I2, PP-98). Em sm+ o campo está sempre visível e o aviso não muda nada.
+   */
+  onExpandedChange?: (expanded: boolean) => void
+}
+
+export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const companyId = searchParams.get('empresa')
@@ -279,6 +291,10 @@ export function GlobalSearch() {
     }
   }, [isFieldOpen])
 
+  useEffect(() => {
+    onExpandedChange?.(isFieldOpen)
+  }, [isFieldOpen, onExpandedChange])
+
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault()
@@ -350,7 +366,7 @@ export function GlobalSearch() {
       ref={containerRef}
       data-slot="search"
       data-expanded={isFieldOpen}
-      className="relative"
+      className={`relative ${isFieldOpen ? 'flex-1 min-w-0 sm:flex-none' : ''}`}
     >
       {/* Abaixo de sm o campo fica recolhido neste botão; em sm+ ele nunca
           aparece (`sm:hidden`) porque o campo já vem inline. */}
@@ -366,7 +382,7 @@ export function GlobalSearch() {
       </button>
 
       <div
-        className={`relative items-center ${isFieldOpen ? 'flex' : 'hidden'} w-36 sm:flex
+        className={`relative items-center ${isFieldOpen ? 'flex w-full' : 'hidden'} sm:flex
           sm:w-52 md:w-64`}
       >
         <Search
@@ -408,12 +424,17 @@ export function GlobalSearch() {
       </div>
 
       {showPanel && (
+        // Abaixo de sm o painel se ancora nas bordas da tela, logo abaixo do
+        // cabeçalho (h-20), e não na borda direita do campo — a 360 px isso
+        // deixava parte dele fora da tela (I2, PP-98). Em sm+ volta a ficar
+        // preso ao campo.
         <ul
           id={LISTBOX_ID}
           role="listbox"
           aria-label="Resultados da busca"
-          className="absolute right-0 z-50 mt-1 max-h-80 w-72 overflow-y-auto rounded-xl
-            border border-border bg-card p-2 shadow-lg sm:w-80"
+          className="fixed left-4 right-4 top-20 z-50 mt-1 max-h-80 overflow-y-auto rounded-xl
+            border border-border bg-card p-2 shadow-lg sm:absolute sm:left-auto sm:right-0
+            sm:top-auto sm:w-80"
         >
           {isCode && (
             <li role="presentation" className="px-2 py-2 text-sm font-bold text-text-muted">

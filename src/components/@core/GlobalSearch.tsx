@@ -22,8 +22,14 @@ import { companyProfileOf, type Beneficiary } from '../../features/beneficiaries
 import { ApiError } from '../../lib/api/api-error'
 import { queryKeys } from '../../lib/query/query-keys'
 
-/** 6 caracteres alfanuméricos — o formato do código do voucher (spec §3.2). */
-const CODE_RE = /^[A-Z0-9]{6}$/i
+/**
+ * Alfabeto real do código do voucher — espelha `VOUCHER_CODE_ALPHABET` de
+ * apps/voucher-api/src/voucher/voucher-code.ts (sem I, O, 0 e 1, que se
+ * confundem). Nomes como RAQUEL ainda cabem nele, por isso texto com forma
+ * de código NÃO desliga a busca por nome (I5, PP-98).
+ */
+const VOUCHER_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const CODE_RE = new RegExp(`^[${VOUCHER_CODE_ALPHABET}]{6}$`, 'i')
 const SEARCH_DEBOUNCE_MS = 300
 const SEARCH_LIMIT = 5
 const LISTBOX_ID = 'global-search-listbox'
@@ -121,10 +127,11 @@ function groupFrom<T>(
 }
 
 /**
- * Busca global do cabeçalho (spec §3.2): um código de 6 caracteres no Enter
- * abre o voucher direto; texto livre busca vouchers, parceiros e
- * beneficiários em paralelo, só nas chamadas que a permissão do usuário
- * libera. Um erro num grupo não derruba os outros.
+ * Busca global do cabeçalho (spec §3.2): todo texto com 2+ caracteres busca
+ * vouchers, parceiros e beneficiários em paralelo, só nas chamadas que a
+ * permissão do usuário libera; um erro num grupo não derruba os outros. Texto
+ * com forma de código de voucher ainda ganha o atalho: Enter (sem resultado
+ * destacado) abre o voucher direto, e num 404 os grupos seguem na tela.
  */
 export function GlobalSearch() {
   const navigate = useNavigate()
@@ -158,13 +165,11 @@ export function GlobalSearch() {
 
   const trimmed = query.trim()
   const isCodeShaped = CODE_RE.test(trimmed)
-  // Sem `canReadQrCodeAndCode` um texto de 6 caracteres alfanuméricos não
-  // conta como código: vira busca livre normal em vez de silenciosamente não
-  // fazer nada (fix round 1, item 1) — sem isso um usuário sem essa
-  // permissão perdia a busca de Parceiros/Beneficiários para qualquer texto
-  // com essa forma.
+  // Só quem pode ler voucher ganha o atalho do código (dica + Enter abre o
+  // voucher). A busca por nome/grupo roda SEMPRE, também para texto com
+  // forma de código: um nome como RAQUEL cabe no alfabeto (I5, PP-98).
   const isCode = isCodeShaped && canVouchers
-  const searchEligible = !isCode && trimmed.length >= 2
+  const searchEligible = trimmed.length >= 2
   const debounced = useDebouncedValue(searchEligible ? trimmed : '', SEARCH_DEBOUNCE_MS)
 
   const searchParamsFor = (search: string) => ({ search, limit: SEARCH_LIMIT })
@@ -300,12 +305,14 @@ export function GlobalSearch() {
     }
     if (event.key === 'Enter') {
       event.preventDefault()
-      if (isCode) {
-        void runCodeLookup(trimmed.toUpperCase())
+      // Um resultado destacado pelas setas vence; senão, texto com forma de
+      // código tenta abrir o voucher (num 404 os grupos seguem na tela).
+      const active = activeIndex >= 0 ? flatItems[activeIndex] : undefined
+      if (active) {
+        goTo(active.to)
         return
       }
-      const active = activeIndex >= 0 ? flatItems[activeIndex] : undefined
-      if (active) goTo(active.to)
+      if (isCode) void runCodeLookup(trimmed.toUpperCase())
     }
   }
 
@@ -408,15 +415,12 @@ export function GlobalSearch() {
           className="absolute right-0 z-50 mt-1 max-h-80 w-72 overflow-y-auto rounded-xl
             border border-border bg-card p-2 shadow-lg sm:w-80"
         >
-          {codeMessage ? (
+          {isCode && (
             <li role="presentation" className="px-2 py-2 text-sm font-bold text-text-muted">
-              {codeMessage}
+              {codeMessage ?? `Pressione Enter para abrir o voucher ${trimmed.toUpperCase()}`}
             </li>
-          ) : isCode ? (
-            <li role="presentation" className="px-2 py-2 text-sm font-bold text-text-muted">
-              Pressione Enter para abrir o voucher {trimmed.toUpperCase()}
-            </li>
-          ) : !searchEligible ? (
+          )}
+          {!searchEligible ? (
             <li role="presentation" className="px-2 py-2 text-sm font-bold text-text-muted">
               Digite ao menos 2 caracteres
             </li>

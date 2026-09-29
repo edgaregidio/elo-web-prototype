@@ -186,6 +186,84 @@ describe('GlobalSearch', () => {
     expect(screen.queryByText(/Pressione Enter para abrir o voucher/)).not.toBeInTheDocument()
   })
 
+  // I5 (PP-98 PR3): o alfabeto real do código é
+  // 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' (sem I, O, 0, 1). Um nome como
+  // RAQUEL cabe nele, então texto com forma de código TAMBÉM roda a busca
+  // por nome — o Enter tenta o voucher, e um 404 não é beco sem saída.
+  it('texto com forma de código (RAQUEL) mostra a dica do Enter E roda a busca por nome', async () => {
+    const user = userEvent.setup()
+    listBeneficiaries.mockResolvedValue(pageResult([beneficiaryFixture({ name: 'Raquel Souza' })]))
+    renderGlobalSearch()
+
+    await user.type(screen.getByRole('combobox', { name: 'Buscar' }), 'raquel')
+
+    expect(screen.getByText('Pressione Enter para abrir o voucher RAQUEL')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(listBeneficiaries).toHaveBeenCalledWith({ search: 'raquel', limit: 5 }),
+    )
+    expect(listVouchers).toHaveBeenCalledWith({ search: 'raquel', limit: 5 })
+    expect(listEstablishments).toHaveBeenCalledWith({ search: 'raquel', limit: 5 })
+    expect(await screen.findByText('Raquel Souza')).toBeInTheDocument()
+    expect(getVoucher).not.toHaveBeenCalled()
+  })
+
+  it('Enter em RAQUEL tenta o voucher; no 404 os resultados por nome continuam na tela e clicáveis', async () => {
+    const user = userEvent.setup()
+    getVoucher.mockRejectedValue(new ApiError({ message: 'not found', status: 404 }))
+    listBeneficiaries.mockResolvedValue(
+      pageResult([beneficiaryFixture({ id: 'b7', name: 'Raquel Souza' })]),
+    )
+    renderGlobalSearch('/inicio')
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    await user.type(input, 'raquel')
+    await screen.findByText('Raquel Souza')
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => expect(getVoucher).toHaveBeenCalledWith('RAQUEL'))
+    expect(await screen.findByText('Nenhum voucher com esse código')).toBeInTheDocument()
+    expect(screen.getByText('Raquel Souza')).toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent('/inicio')
+
+    await user.click(screen.getByText('Raquel Souza'))
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent('/brindes/casais?q=Raquel'),
+    )
+  })
+
+  it('com um resultado destacado, Enter em texto com forma de código abre o resultado, não o voucher', async () => {
+    const user = userEvent.setup()
+    listBeneficiaries.mockResolvedValue(
+      pageResult([beneficiaryFixture({ id: 'b7', name: 'Raquel Souza' })]),
+    )
+    renderGlobalSearch()
+
+    await user.type(screen.getByRole('combobox', { name: 'Buscar' }), 'raquel')
+    await screen.findByText('Raquel Souza')
+    await user.keyboard('{ArrowDown}{Enter}')
+
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent('/brindes/casais?q=Raquel'),
+    )
+    expect(getVoucher).not.toHaveBeenCalled()
+  })
+
+  it.each(['SILVIO', 'MARIO1', 'AB0CD1'])(
+    '%s tem letra fora do alfabeto do código (I, O, 0, 1): sem dica e Enter não chama getVoucher',
+    async (text) => {
+      const user = userEvent.setup()
+      renderGlobalSearch()
+
+      await user.type(screen.getByRole('combobox', { name: 'Buscar' }), `${text}{Enter}`)
+
+      await waitFor(() =>
+        expect(listVouchers).toHaveBeenCalledWith({ search: text, limit: 5 }),
+      )
+      expect(screen.queryByText(/Pressione Enter para abrir o voucher/)).not.toBeInTheDocument()
+      expect(getVoucher).not.toHaveBeenCalled()
+    },
+  )
+
   it('aria-controls só aparece quando a listbox está montada', async () => {
     const user = userEvent.setup()
     listVouchers.mockResolvedValue(pageResult([voucherFixture({ code: 'CARA01' })]))

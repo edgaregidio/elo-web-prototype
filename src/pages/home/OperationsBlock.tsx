@@ -19,19 +19,14 @@ const VOUCHERS_QUERY_PARAMS = { sort: '-issuedAt', limit: 10 }
 /**
  * Bloco Operacional do Início (PP-98): botão "Emitir voucher" (regra
  * `canIssueDirectly`, o mesmo `IssueVoucherModal` de Vouchers/Beneficiários)
- * + os últimos 10 vouchers emitidos, com link para a listagem completa.
+ * + os últimos 10 vouchers emitidos, com link para a listagem completa. A
+ * lista só aparece com `canReadQrCodeAndCode`, a permissão que GET /vouchers
+ * exige (I4); o botão segue só a regra de emissão.
  */
 export function OperationsBlock() {
   const { user, can } = usePermission()
   const canIssue = canIssueDirectly(user, can('canIssueVouchers'))
   const [showIssueModal, setShowIssueModal] = useState(false)
-
-  const vouchersQuery = useQuery({
-    queryKey: queryKeys.vouchers.list(VOUCHERS_QUERY_PARAMS),
-    queryFn: () => listVouchers(VOUCHERS_QUERY_PARAMS),
-  })
-
-  const vouchers = vouchersQuery.data?.items ?? []
 
   const handleVoucherIssued = (voucher: Voucher, beneficiary: Beneficiary) => {
     notify.success(
@@ -61,91 +56,7 @@ export function OperationsBlock() {
         )}
       </header>
 
-      <div>
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-[10px] font-black uppercase tracking-widest text-text-muted">
-            Últimos vouchers
-          </h3>
-          <Link
-            to="/vouchers"
-            className="text-xs font-black text-primary hover:text-primary-hover"
-          >
-            Ver todos
-          </Link>
-        </div>
-
-        {vouchersQuery.isPending && (
-          <p role="status" className="text-sm font-bold text-text-muted">
-            Carregando vouchers...
-          </p>
-        )}
-
-        {vouchersQuery.isError && (
-          <div role="alert" className="flex flex-wrap items-center gap-3">
-            <span className="text-sm font-bold text-red-500">
-              Não foi possível carregar os últimos vouchers.
-            </span>
-            <button
-              type="button"
-              onClick={() => void vouchersQuery.refetch()}
-              className="inline-flex items-center gap-1 text-sm font-black text-primary cursor-pointer"
-            >
-              <RefreshCw size={14} /> Tentar de novo
-            </button>
-          </div>
-        )}
-
-        {vouchersQuery.isSuccess && vouchers.length === 0 && (
-          <p className="text-sm font-bold text-text-muted">Nenhum voucher emitido ainda.</p>
-        )}
-
-        {vouchersQuery.isSuccess && vouchers.length > 0 && (
-          <div className="overflow-x-auto rounded-2xl border border-border">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-border bg-page/60">
-                  <th className="p-3 text-[10px] font-black uppercase tracking-widest text-text-muted">
-                    Código
-                  </th>
-                  <th className="p-3 text-[10px] font-black uppercase tracking-widest text-text-muted">
-                    Status
-                  </th>
-                  <th className="p-3 text-[10px] font-black uppercase tracking-widest text-text-muted">
-                    Beneficiário
-                  </th>
-                  <th className="p-3 text-[10px] font-black uppercase tracking-widest text-text-muted">
-                    Emitido em
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {vouchers.map((voucher) => {
-                  const badge = VOUCHER_STATUS_BADGE[voucher.status] ?? {
-                    tone: 'slate' as const,
-                    label: voucher.status,
-                  }
-                  return (
-                    <tr key={voucher.id} className="border-b border-border last:border-none">
-                      <td className="p-3 font-mono text-xs font-black text-text-base">
-                        {voucher.code || voucher.id.slice(0, 8)}
-                      </td>
-                      <td className="p-3">
-                        <StatusBadge tone={badge.tone} label={badge.label} />
-                      </td>
-                      <td className="p-3 text-xs font-bold text-text-base">
-                        {voucher.beneficiary?.name ?? voucher.beneficiaryName ?? '—'}
-                      </td>
-                      <td className="p-3 text-xs font-medium text-text-muted">
-                        {formatDate(voucher.issuedAt)}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      {can('canReadQrCodeAndCode') && <LatestVouchers />}
 
       {showIssueModal && (
         <IssueVoucherModal
@@ -154,5 +65,99 @@ export function OperationsBlock() {
         />
       )}
     </section>
+  )
+}
+
+function LatestVouchers() {
+  const vouchersQuery = useQuery({
+    queryKey: queryKeys.vouchers.list(VOUCHERS_QUERY_PARAMS),
+    queryFn: () => listVouchers(VOUCHERS_QUERY_PARAMS),
+  })
+
+  const vouchers = vouchersQuery.data?.items ?? []
+
+  return (
+    <div>
+      <div className="mb-3 flex items-center justify-between">
+        <h3 className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+          Últimos vouchers
+        </h3>
+        <Link to="/vouchers" className="text-xs font-black text-primary hover:text-primary-hover">
+          Ver todos
+        </Link>
+      </div>
+
+      {vouchersQuery.isPending && (
+        <p role="status" className="text-sm font-bold text-text-muted">
+          Carregando vouchers...
+        </p>
+      )}
+
+      {vouchersQuery.isError && (
+        <div role="alert" className="flex flex-wrap items-center gap-3">
+          <span className="text-sm font-bold text-red-500">
+            Não foi possível carregar os últimos vouchers.
+          </span>
+          <button
+            type="button"
+            onClick={() => void vouchersQuery.refetch()}
+            className="inline-flex items-center gap-1 text-sm font-black text-primary cursor-pointer"
+          >
+            <RefreshCw size={14} /> Tentar de novo
+          </button>
+        </div>
+      )}
+
+      {vouchersQuery.isSuccess && vouchers.length === 0 && (
+        <p className="text-sm font-bold text-text-muted">Nenhum voucher emitido ainda.</p>
+      )}
+
+      {vouchersQuery.isSuccess && vouchers.length > 0 && (
+        <div className="overflow-x-auto rounded-2xl border border-border">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-border bg-page/60">
+                <th className="p-3 text-[10px] font-black uppercase tracking-widest text-text-muted">
+                  Código
+                </th>
+                <th className="p-3 text-[10px] font-black uppercase tracking-widest text-text-muted">
+                  Status
+                </th>
+                <th className="p-3 text-[10px] font-black uppercase tracking-widest text-text-muted">
+                  Beneficiário
+                </th>
+                <th className="p-3 text-[10px] font-black uppercase tracking-widest text-text-muted">
+                  Emitido em
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {vouchers.map((voucher) => {
+                const badge = VOUCHER_STATUS_BADGE[voucher.status] ?? {
+                  tone: 'slate' as const,
+                  label: voucher.status,
+                }
+                return (
+                  <tr key={voucher.id} className="border-b border-border last:border-none">
+                    <td className="p-3 font-mono text-xs font-black text-text-base">
+                      {voucher.code || voucher.id.slice(0, 8)}
+                    </td>
+                    <td className="p-3">
+                      <StatusBadge tone={badge.tone} label={badge.label} />
+                    </td>
+                    <td className="p-3 text-xs font-bold text-text-base">
+                      {voucher.beneficiary?.name ?? voucher.beneficiaryName ?? '—'}
+                    </td>
+                    <td className="p-3 text-xs font-medium text-text-muted">
+                      {formatDate(voucher.issuedAt)}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   )
 }

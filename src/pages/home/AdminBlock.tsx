@@ -18,12 +18,11 @@ const ADMIN_AREAS = ['Administração', 'Relatórios', 'Brindes']
  * Bloco Administrativo do Início (PP-98): atalhos para as folhas visíveis de
  * Administração/Relatórios/Brindes + o resumo do mês do Dashboard, com os
  * mesmos totais de contagem — o monetário só aparece com
- * `canViewMonetaryTotals` (PP-51).
+ * `canViewMonetaryTotals` (PP-51). O resumo só aparece com
+ * `canViewMonthlyHistory`, a permissão que GET /dashboard/summary exige (I4).
  */
 export function AdminBlock() {
-  const { can, canViewMonetaryTotals } = usePermission()
-  const { period } = useWorkContext()
-  const effectivePeriod = period ?? currentPeriod()
+  const { can } = usePermission()
 
   const shortcuts: NavLeaf[] = useMemo(() => {
     return visibleNav(can).flatMap((entry) => {
@@ -31,6 +30,44 @@ export function AdminBlock() {
       return ADMIN_AREAS.includes(entry.label) ? entry.children : []
     })
   }, [can])
+
+  return (
+    <section className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-6 shadow-sm">
+      <header className="flex items-center gap-3">
+        <Settings className="text-primary" size={20} />
+        <h2 className="font-black text-lg text-text-base uppercase tracking-tighter">
+          Administrativo
+        </h2>
+      </header>
+
+      {shortcuts.length > 0 && (
+        <nav aria-label="Atalhos administrativos">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {shortcuts.map(({ to, label, icon: Icon }) => (
+              <li key={to}>
+                <Link
+                  to={to}
+                  className="flex items-center gap-3 rounded-2xl border border-border bg-page/40 p-4 text-sm font-bold text-text-base transition-colors hover:border-primary hover:text-primary"
+                >
+                  <Icon size={18} className="flex-shrink-0 text-primary" />
+                  <span>{label}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+
+      {can('canViewMonthlyHistory') && <MonthlySummary />}
+    </section>
+  )
+}
+
+/** Resumo do mês: o período do cabeçalho, ou o mês atual quando não há um. */
+function MonthlySummary() {
+  const { canViewMonetaryTotals } = usePermission()
+  const { period } = useWorkContext()
+  const effectivePeriod = period ?? currentPeriod()
 
   // Mesmo contrato do Dashboard (PP-98): `from`/`to` são o mesmo mês
   // (`DashboardQueryDto` só aceita `YYYY-MM`), o período do contexto ou o
@@ -62,111 +99,84 @@ export function AdminBlock() {
   const isEmpty = summaryQuery.isSuccess && (summaryQuery.data?.establishments.length ?? 0) === 0
 
   return (
-    <section className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-6 shadow-sm">
-      <header className="flex items-center gap-3">
-        <Settings className="text-primary" size={20} />
-        <h2 className="font-black text-lg text-text-base uppercase tracking-tighter">
-          Administrativo
-        </h2>
-      </header>
+    <div>
+      <h3 className="mb-3 text-[10px] font-black uppercase tracking-widest text-text-muted">
+        Resumo de {effectivePeriod}
+      </h3>
 
-      {shortcuts.length > 0 && (
-        <nav aria-label="Atalhos administrativos">
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {shortcuts.map(({ to, label, icon: Icon }) => (
-              <li key={to}>
-                <Link
-                  to={to}
-                  className="flex items-center gap-3 rounded-2xl border border-border bg-page/40 p-4 text-sm font-bold text-text-base transition-colors hover:border-primary hover:text-primary"
-                >
-                  <Icon size={18} className="flex-shrink-0 text-primary" />
-                  <span>{label}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
+      {summaryQuery.isPending && (
+        <p role="status" className="text-sm font-bold text-text-muted">
+          Carregando resumo do mês...
+        </p>
       )}
 
-      <div>
-        <h3 className="mb-3 text-[10px] font-black uppercase tracking-widest text-text-muted">
-          Resumo de {effectivePeriod}
-        </h3>
+      {summaryQuery.isError && (
+        <div role="alert" className="flex flex-wrap items-center gap-3">
+          <span className="text-sm font-bold text-red-500">
+            Não foi possível carregar o resumo do mês.
+          </span>
+          <button
+            type="button"
+            onClick={() => void summaryQuery.refetch()}
+            className="inline-flex items-center gap-1 text-sm font-black text-primary cursor-pointer"
+          >
+            <RefreshCw size={14} /> Tentar de novo
+          </button>
+        </div>
+      )}
 
-        {summaryQuery.isPending && (
-          <p role="status" className="text-sm font-bold text-text-muted">
-            Carregando resumo do mês...
-          </p>
-        )}
+      {summaryQuery.isSuccess && isEmpty && (
+        <p className="text-sm font-bold text-text-muted">
+          Nenhum dado disponível para este período.
+        </p>
+      )}
 
-        {summaryQuery.isError && (
-          <div role="alert" className="flex flex-wrap items-center gap-3">
-            <span className="text-sm font-bold text-red-500">
-              Não foi possível carregar o resumo do mês.
-            </span>
-            <button
-              type="button"
-              onClick={() => void summaryQuery.refetch()}
-              className="inline-flex items-center gap-1 text-sm font-black text-primary cursor-pointer"
-            >
-              <RefreshCw size={14} /> Tentar de novo
-            </button>
+      {summaryQuery.isSuccess && !isEmpty && (
+        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div>
+            <dt className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+              Estabelecimentos
+            </dt>
+            <dd className="text-xl font-black text-text-base">
+              {totals.establishmentCount.toLocaleString('pt-BR')}
+            </dd>
           </div>
-        )}
-
-        {summaryQuery.isSuccess && isEmpty && (
-          <p className="text-sm font-bold text-text-muted">
-            Nenhum dado disponível para este período.
-          </p>
-        )}
-
-        {summaryQuery.isSuccess && !isEmpty && (
-          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div>
+            <dt className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+              Vouchers Emitidos
+            </dt>
+            <dd className="text-xl font-black text-text-base">
+              {totals.issuedCount.toLocaleString('pt-BR')}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+              Vouchers Consumidos
+            </dt>
+            <dd className="text-xl font-black text-text-base">
+              {totals.consumedCount.toLocaleString('pt-BR')}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+              Vouchers Expirados
+            </dt>
+            <dd className="text-xl font-black text-text-base">
+              {totals.expiredCount.toLocaleString('pt-BR')}
+            </dd>
+          </div>
+          {canViewMonetaryTotals && (
             <div>
               <dt className="text-[10px] font-black uppercase tracking-widest text-text-muted">
-                Estabelecimentos
+                Repasse do mês
               </dt>
-              <dd className="text-xl font-black text-text-base">
-                {totals.establishmentCount.toLocaleString('pt-BR')}
+              <dd className="text-xl font-black text-primary">
+                {formatCentsBRL(totals.totalDueCents)}
               </dd>
             </div>
-            <div>
-              <dt className="text-[10px] font-black uppercase tracking-widest text-text-muted">
-                Vouchers Emitidos
-              </dt>
-              <dd className="text-xl font-black text-text-base">
-                {totals.issuedCount.toLocaleString('pt-BR')}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[10px] font-black uppercase tracking-widest text-text-muted">
-                Vouchers Consumidos
-              </dt>
-              <dd className="text-xl font-black text-text-base">
-                {totals.consumedCount.toLocaleString('pt-BR')}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[10px] font-black uppercase tracking-widest text-text-muted">
-                Vouchers Expirados
-              </dt>
-              <dd className="text-xl font-black text-text-base">
-                {totals.expiredCount.toLocaleString('pt-BR')}
-              </dd>
-            </div>
-            {canViewMonetaryTotals && (
-              <div>
-                <dt className="text-[10px] font-black uppercase tracking-widest text-text-muted">
-                  Repasse do mês
-                </dt>
-                <dd className="text-xl font-black text-primary">
-                  {formatCentsBRL(totals.totalDueCents)}
-                </dd>
-              </div>
-            )}
-          </dl>
-        )}
-      </div>
-    </section>
+          )}
+        </dl>
+      )}
+    </div>
   )
 }

@@ -142,12 +142,10 @@ afterEach(() => {
 
 describe('Home — Início por perfil (PP-98)', () => {
   it('canManageUsers: mostra só o bloco Administrativo', async () => {
-    currentFlags = ['canManageUsers']
+    currentFlags = ['canManageUsers', 'canViewMonthlyHistory']
     renderHome()
 
-    expect(
-      await screen.findByRole('heading', { name: 'Administrativo' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Administrativo' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Financeiro' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Operacional' })).not.toBeInTheDocument()
     await waitFor(() => expect(getDashboardSummary).toHaveBeenCalled())
@@ -164,7 +162,7 @@ describe('Home — Início por perfil (PP-98)', () => {
   })
 
   it('canIssueVouchers: mostra só o bloco Operacional (Financeiro some, mesmo com canReviewStatements)', async () => {
-    currentFlags = ['canIssueVouchers', 'canReviewStatements']
+    currentFlags = ['canIssueVouchers', 'canReadQrCodeAndCode', 'canReviewStatements']
     renderHome()
 
     expect(await screen.findByRole('heading', { name: 'Operacional' })).toBeInTheDocument()
@@ -174,7 +172,12 @@ describe('Home — Início por perfil (PP-98)', () => {
   })
 
   it('Admin + Operacional: mostra os dois blocos, na ordem Administrativo → Operacional', async () => {
-    currentFlags = ['canManageUsers', 'canIssueVouchers']
+    currentFlags = [
+      'canManageUsers',
+      'canViewMonthlyHistory',
+      'canIssueVouchers',
+      'canReadQrCodeAndCode',
+    ]
     renderHome()
 
     const admin = await screen.findByRole('heading', { name: 'Administrativo' })
@@ -198,7 +201,12 @@ describe('Home — Início por perfil (PP-98)', () => {
   })
 
   it('erro em um bloco não derruba os outros', async () => {
-    currentFlags = ['canManageUsers', 'canIssueVouchers']
+    currentFlags = [
+      'canManageUsers',
+      'canViewMonthlyHistory',
+      'canIssueVouchers',
+      'canReadQrCodeAndCode',
+    ]
     vi.mocked(getDashboardSummary).mockRejectedValueOnce(new Error('falhou'))
     vi.mocked(listVouchers).mockResolvedValueOnce({
       items: [voucher()],
@@ -218,7 +226,7 @@ describe('Home — Início por perfil (PP-98)', () => {
   })
 
   it('sem canViewMonetaryTotals, o resumo do Administrativo não mostra "R$"', async () => {
-    currentFlags = ['canManageUsers']
+    currentFlags = ['canManageUsers', 'canViewMonthlyHistory']
     currentCanViewMonetaryTotals = false
     vi.mocked(getDashboardSummary).mockResolvedValueOnce({
       range: { from: '2026-09', to: '2026-09' },
@@ -245,7 +253,7 @@ describe('Home — Início por perfil (PP-98)', () => {
   })
 
   it('com canViewMonetaryTotals, o resumo mostra o repasse em "R$"', async () => {
-    currentFlags = ['canManageUsers']
+    currentFlags = ['canManageUsers', 'canViewMonthlyHistory']
     currentCanViewMonetaryTotals = true
     vi.mocked(getDashboardSummary).mockResolvedValueOnce({
       range: { from: '2026-09', to: '2026-09' },
@@ -292,7 +300,7 @@ describe('Home — Início por perfil (PP-98)', () => {
   })
 
   it('Operacional: sem vouchers, mostra a mensagem de vazio', async () => {
-    currentFlags = ['canIssueVouchers']
+    currentFlags = ['canIssueVouchers', 'canReadQrCodeAndCode']
     renderHome()
 
     expect(await screen.findByText('Nenhum voucher emitido ainda.')).toBeInTheDocument()
@@ -321,5 +329,56 @@ describe('Home — Início por perfil (PP-98)', () => {
     renderHome()
 
     expect(await screen.findByText('Nenhum extrato encontrado.')).toBeInTheDocument()
+  })
+
+  // I4 (PP-98 PR3): cada seção só aparece com a MESMA permissão que o backend
+  // exige da chamada dela — GET /dashboard/summary pede canViewMonthlyHistory
+  // e GET /vouchers pede canReadQrCodeAndCode. Com os bundles semeados isso
+  // coincide, mas concessões por usuário (PP-48) separam as flags.
+  describe('seções gated como as chamadas (I4)', () => {
+    it('canManageUsers sem canViewMonthlyHistory: bloco e atalhos aparecem, resumo não (sem chamada)', async () => {
+      currentFlags = ['canManageUsers']
+      renderHome()
+
+      const admin = await screen.findByRole('heading', { name: 'Administrativo' })
+      const section = admin.closest('section') as HTMLElement
+      expect(
+        within(section).getByRole('navigation', { name: 'Atalhos administrativos' }),
+      ).toBeInTheDocument()
+      expect(within(section).queryByText(/^Resumo de/)).not.toBeInTheDocument()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(getDashboardSummary).not.toHaveBeenCalled()
+    })
+
+    it('canManageUsers com canViewMonthlyHistory: resumo aparece e é buscado', async () => {
+      currentFlags = ['canManageUsers', 'canViewMonthlyHistory']
+      renderHome()
+
+      const admin = await screen.findByRole('heading', { name: 'Administrativo' })
+      const section = admin.closest('section') as HTMLElement
+      expect(within(section).getByText(/^Resumo de/)).toBeInTheDocument()
+      await waitFor(() => expect(getDashboardSummary).toHaveBeenCalled())
+    })
+
+    it('canIssueVouchers sem canReadQrCodeAndCode: "Emitir voucher" fica, "Últimos vouchers" some (sem chamada)', async () => {
+      currentFlags = ['canIssueVouchers']
+      currentUser = centralUser({ establishmentId: null, permissions: ['canIssueVouchers'] })
+      renderHome()
+
+      await screen.findByRole('heading', { name: 'Operacional' })
+      expect(screen.getByRole('button', { name: /emitir voucher/i })).toBeInTheDocument()
+      expect(screen.queryByText('Últimos vouchers')).not.toBeInTheDocument()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(listVouchers).not.toHaveBeenCalled()
+    })
+
+    it('canIssueVouchers com canReadQrCodeAndCode: "Últimos vouchers" aparece e é buscado', async () => {
+      currentFlags = ['canIssueVouchers', 'canReadQrCodeAndCode']
+      renderHome()
+
+      await screen.findByRole('heading', { name: 'Operacional' })
+      expect(screen.getByText('Últimos vouchers')).toBeInTheDocument()
+      await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    })
   })
 })

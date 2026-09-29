@@ -90,7 +90,7 @@ describe('ContextBar — seletor de empresa', () => {
     expect(screen.queryByText('PORTO ALTO RESORT')).not.toBeInTheDocument()
   })
 
-  it("'all-allowed' (Pagana sem vínculo) tem \"Todas as empresas\" nas opções", async () => {
+  it('\'all-allowed\' (Pagana sem vínculo) tem "Todas as empresas" nas opções', async () => {
     vi.mocked(listCompanies).mockResolvedValue({
       items: [{ id: 'c-a', name: 'Alfa' } as never],
       total: 1,
@@ -115,6 +115,40 @@ describe('ContextBar — seletor de sala', () => {
 
     const sala = screen.getByRole('button', { name: 'Filtro de sala em breve' })
     expect(sala).toBeDisabled()
+  })
+
+  // Residual do re-review da PR3 (PP-98): a 360 px os três seletores
+  // empilhados vazavam do cabeçalho h-20. O aviso (que não filtra nada) some
+  // abaixo de sm — `hidden sm:inline-flex`, SEM o `inline-flex` base, que no
+  // Tailwind v4 venceria o `hidden` (o jsdom não aplica CSS, então o teste
+  // trava o conjunto de classes).
+  it('o aviso "Filtro de sala em breve" some abaixo de sm e volta em sm+', () => {
+    renderContextBar(user({ memberships: [PAR, SUL] }), '/vouchers')
+
+    const sala = screen.getByRole('button', { name: 'Filtro de sala em breve' })
+    expect(sala).toHaveClass('hidden', 'sm:inline-flex')
+    expect(sala).not.toHaveClass('inline-flex')
+  })
+})
+
+describe('ContextBar — cabeçalho a 360 px (residual PR3)', () => {
+  it('seletor de empresa trunca numa linha dentro do slot (min-w-0/max-w-full + truncate)', () => {
+    renderContextBar(user({ memberships: [PAR, SUL] }), '/vouchers')
+
+    const empresa = screen.getByRole('button', { name: 'Empresa' })
+    expect(empresa).toHaveClass('max-w-full', 'px-2', 'sm:px-3')
+    expect(empresa).not.toHaveClass('px-3')
+    expect(empresa.parentElement).toHaveClass('min-w-0', 'max-w-full')
+    expect(empresa.querySelector('.truncate')).toHaveClass('min-w-0')
+  })
+
+  it('período fica compacto abaixo de sm: padding menor e ícone só em sm+', () => {
+    renderContextBar(user({ memberships: [PAR] }), '/vouchers')
+
+    const label = screen.getByLabelText('Período').closest('label') as HTMLElement
+    expect(label).toHaveClass('px-2', 'sm:px-3', 'max-w-full')
+    expect(label).not.toHaveClass('px-3')
+    expect(label.querySelector('svg')).toHaveClass('hidden', 'sm:block')
   })
 })
 

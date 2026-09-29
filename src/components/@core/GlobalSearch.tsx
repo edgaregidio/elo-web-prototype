@@ -428,9 +428,13 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
       </div>
 
       {showPanel && (
-        // Abaixo de sm o painel se ancora nas bordas da tela, logo abaixo do
-        // cabeçalho (h-20), e não na borda direita do campo — a 360 px isso
-        // deixava parte dele fora da tela (I2, PP-98). Em sm+ volta a ficar
+        // Abaixo de sm o painel ocupa a largura do cabeçalho (1rem de cada lado)
+        // e começa logo abaixo dele (top-20 = altura do nav), em vez de se
+        // prender à borda direita do campo — a 360 px isso deixava parte dele
+        // fora da tela (I2, PP-98). O `fixed` aqui é relativo ao <nav>, não à
+        // tela: o `backdrop-blur` do nav cria um containing block para
+        // descendentes fixed. No celular o nav é largura total e fica no topo
+        // (sticky), então o resultado medido é o mesmo. Em sm+ volta a ficar
         // preso ao campo.
         <ul
           id={LISTBOX_ID}

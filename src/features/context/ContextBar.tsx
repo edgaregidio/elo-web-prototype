@@ -8,6 +8,21 @@ const TRIGGER_CLASS =
   'text-xs font-bold text-text-base outline-none transition-colors hover:border-primary/40 ' +
   'cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-border'
 
+/**
+ * O aviso desabilitado "Filtro de sala em breve" não filtra nada até a
+ * PP-105; abaixo de sm ele some para o cabeçalho caber em 360 px. `hidden` e
+ * `sm:inline-flex` sem o `inline-flex` base, que no Tailwind v4 venceria o
+ * `hidden`.
+ */
+const UNIT_PLACEHOLDER_CLASS = TRIGGER_CLASS.replace(/^inline-flex /, 'hidden sm:inline-flex ')
+
+/**
+ * Empresa (seletor) e período: padding menor abaixo de sm, para caberem ao
+ * lado da busca a 360 px. Troca o `px-3` em vez de somar outra classe de
+ * padding, que no Tailwind v4 disputaria a ordem com ela.
+ */
+const COMPACT_TRIGGER_CLASS = TRIGGER_CLASS.replace(' px-3 ', ' px-2 sm:px-3 ')
+
 const OPTIONS_CLASS =
   'z-50 mt-1 max-h-60 w-max min-w-[12rem] overflow-y-auto rounded-xl border border-border ' +
   'bg-card p-1 shadow-lg outline-none'
@@ -41,16 +56,17 @@ function CompanySelector() {
     )
   }
 
-  const options =
-    mode === 'all-allowed' ? [ALL_COMPANIES_OPTION, ...companies] : companies
+  const options = mode === 'all-allowed' ? [ALL_COMPANIES_OPTION, ...companies] : companies
   const selected = options.find((option) => option.id === companyId)
 
   return (
     <Listbox value={companyId} onChange={setCompanyId}>
-      <div className="relative">
-        <ListboxButton aria-label="Empresa" className={TRIGGER_CLASS}>
+      {/* `min-w-0 max-w-full` até o texto: no celular o nome trunca numa linha
+          dentro do slot do contexto, em vez de passar por cima da busca. */}
+      <div className="relative min-w-0 max-w-full">
+        <ListboxButton aria-label="Empresa" className={`${COMPACT_TRIGGER_CLASS} max-w-full`}>
           <Building2 size={14} aria-hidden="true" className="shrink-0" />
-          <span className="max-w-[10rem] truncate">{selected?.name ?? 'Empresa'}</span>
+          <span className="min-w-0 max-w-[10rem] truncate">{selected?.name ?? 'Empresa'}</span>
           <ChevronDown size={14} aria-hidden="true" className="shrink-0" />
         </ListboxButton>
         <ListboxOptions anchor="bottom start" className={OPTIONS_CLASS}>
@@ -80,7 +96,7 @@ function UnitSelector() {
         type="button"
         disabled
         title="Filtro de sala em breve"
-        className={TRIGGER_CLASS}
+        className={UNIT_PLACEHOLDER_CLASS}
       >
         <Store size={14} aria-hidden="true" className="shrink-0" />
         <span className="whitespace-nowrap">Filtro de sala em breve</span>
@@ -131,8 +147,11 @@ function PeriodSelector() {
   const displayValue = period ?? (supports.periodDefaultsToCurrentMonth ? currentPeriod() : '')
 
   return (
-    <label className={`${TRIGGER_CLASS} cursor-text`}>
-      <Calendar size={14} aria-hidden="true" className="shrink-0" />
+    // Abaixo de sm o campo fica mais compacto (sem o ícone, padding menor) para
+    // caber ao lado da busca a 360 px; o próprio seletor de mês já mostra o
+    // ícone de calendário do navegador.
+    <label className={`${COMPACT_TRIGGER_CLASS} max-w-full cursor-text`}>
+      <Calendar size={14} aria-hidden="true" className="hidden shrink-0 sm:block" />
       <span className="sr-only">Período</span>
       <input
         type="month"
@@ -147,9 +166,13 @@ function PeriodSelector() {
 
 /**
  * Os três seletores do contexto de trabalho (empresa, sala, período) no
- * slot reservado do `Navbar`. `flex-wrap` é a resposta a telas estreitas:
- * em vez de um botão compacto com painel próprio, os seletores que não
- * cabem numa linha caem para a seguinte, sem quebrar a altura do cabeçalho.
+ * slot reservado do `Navbar`. `flex-wrap` deixa os seletores que não cabem
+ * numa linha caírem para a seguinte — mas o cabeçalho tem altura fixa (h-20),
+ * então só cabem DUAS linhas (medido a 360 px: empresa + período ocupam
+ * ~76 px de 80). Com os três seletores empilhados o conteúdo vazava do
+ * cabeçalho; por isso, abaixo de sm, o aviso desabilitado de sala some, a
+ * empresa trunca numa linha e os gatilhos ficam mais compactos. Um seletor a
+ * mais no celular precisa de outro desenho (ex.: botão compacto com painel).
  */
 export function ContextBar() {
   return (

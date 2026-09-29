@@ -139,6 +139,15 @@ describe('Navbar', () => {
     expect(search).not.toHaveClass('flex-1')
   })
 
+  // Residual do re-review da PR3: espaçamento menor só abaixo de sm, para o
+  // contexto caber ao lado da busca a 360 px; sm+ mantém o de antes.
+  it('espaçamento do cabeçalho é compacto abaixo de sm e o de sempre em sm+', () => {
+    const { container } = renderNavbar()
+    const nav = container.querySelector('nav') as HTMLElement
+    expect(nav).toHaveClass('px-4', 'sm:px-6', 'md:px-10', 'gap-2', 'sm:gap-3')
+    expect(nav).not.toHaveClass('px-6')
+  })
+
   it('"Atualizar dados da tela" continua', () => {
     renderNavbar()
     expect(screen.getByTitle('Atualizar dados da tela')).toBeInTheDocument()

@@ -178,7 +178,7 @@ describe('UserPasswordActions (PP-46)', () => {
     ['Exigir nova senha no próximo login', 'Confirmar', requirePasswordChange],
     ['Gerar senha temporária (2 h)', 'Gerar', issueTemporaryPassword],
   ])('com a requisição em voo (%s) Cancelar, Esc e backdrop não fecham', async (open, confirm, api) => {
-    vi.mocked(api).mockReturnValueOnce(new Promise(() => {}))
+    vi.mocked(api as () => Promise<unknown>).mockReturnValueOnce(new Promise(() => {}))
     renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
     fireEvent.click(screen.getByRole('button', { name: open }))
     fireEvent.click(screen.getByRole('button', { name: confirm }))

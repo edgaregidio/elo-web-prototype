@@ -25,8 +25,10 @@ test('consultar código (teste.central)', async ({ page }) => {
 
   await test.step('o recibo mostra o código, sem erro', async () => {
     await expect(page.getByText('Código Voucher')).toBeVisible({ timeout: 20_000 })
-    // O input guarda o código como `value`, não como texto: este match é o recibo.
-    await expect(page.getByText(CODE, { exact: true })).toBeVisible()
+    // O input guarda o código como `value`, não como texto. No recibo o código
+    // aparece duas vezes (sob "Código Voucher" e no rodapé do código de
+    // barras): a primeira ocorrência é a de "Código Voucher".
+    await expect(page.getByText(CODE, { exact: true }).first()).toBeVisible()
     await expect(page.getByText('Código não encontrado no sistema GAV.')).toHaveCount(0)
   })
 })

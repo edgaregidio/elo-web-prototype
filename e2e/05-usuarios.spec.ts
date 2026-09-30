@@ -1,5 +1,5 @@
-import { expect, test, type Page, type Request } from '@playwright/test'
-import { login, USERS } from './helpers'
+import { expect, test } from '@playwright/test'
+import { login, trackWrites, USERS } from './helpers'
 
 // Seletores lidos de:
 // - src/pages/Users.tsx: título "Usuários", trilha Início › Administração ›
@@ -8,18 +8,6 @@ import { login, USERS } from './helpers'
 // - src/pages/UserCreatePage.tsx: título "Novo usuário", seção "Dados do
 //   Usuário", botão "Salvar" (NUNCA clicado); a trilha tem link "Usuários".
 // Sem salvar: o teste falha se o app mandar qualquer escrita à API.
-
-/** Escritas feitas pelo app (fetch/xhr), fora da renovação de sessão. */
-function trackWrites(page: Page): Request[] {
-  const writes: Request[] = []
-  page.on('request', (request) => {
-    const isApiCall = ['fetch', 'xhr'].includes(request.resourceType())
-    if (isApiCall && request.method() !== 'GET' && !/\/auth\//.test(request.url())) {
-      writes.push(request)
-    }
-  })
-  return writes
-}
 
 test('usuários: lista e formulário, sem salvar (teste.central)', async ({ page }) => {
   await test.step('login', async () => {

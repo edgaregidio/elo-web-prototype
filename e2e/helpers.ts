@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Page, type Request } from '@playwright/test'
 
 /** Lê a senha do ambiente; o e2e nunca a tem escrita no código. */
 export function e2ePassword(): string {
@@ -18,4 +18,20 @@ export async function login(page: Page, email: string): Promise<void> {
   await page.getByLabel('Senha').fill(e2ePassword())
   await page.getByRole('button', { name: /ENTRAR NO SISTEMA/ }).click()
   await expect(page).not.toHaveURL(/\/login/)
+}
+
+/**
+ * Registra as escritas (POST/PUT/PATCH/DELETE via fetch/xhr) que o app manda
+ * a partir daqui, fora da renovação de sessão (`/auth/`). Os fluxos só
+ * leitura assertam que a lista termina vazia.
+ */
+export function trackWrites(page: Page): Request[] {
+  const writes: Request[] = []
+  page.on('request', (request) => {
+    const isApiCall = ['fetch', 'xhr'].includes(request.resourceType())
+    if (isApiCall && request.method() !== 'GET' && !/\/auth\//.test(request.url())) {
+      writes.push(request)
+    }
+  })
+  return writes
 }

@@ -48,7 +48,11 @@ test('emitir voucher PJ e reenviar e-mail (teste.central)', async ({ page }) => 
     // Vínculo em mais de uma empresa (teste.central tem 7): o modal pede a
     // empresa que carimba o voucher. Qualquer uma serve para o fluxo.
     const company = page.getByRole('combobox', { name: 'Empresa emissora' })
-    if (await company.isVisible()) {
+    const needsCompany = await company
+      .waitFor({ state: 'visible', timeout: 5_000 })
+      .then(() => true)
+      .catch(() => false)
+    if (needsCompany) {
       await company.click()
       await page.getByRole('option').first().click()
       await expect(company).not.toHaveValue('')

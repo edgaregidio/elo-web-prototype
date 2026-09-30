@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
 import { PartnerFinancialTab } from './PartnerFinancialTab'
@@ -22,7 +23,12 @@ let monetary = true
 vi.mock('../../auth/hooks/use-permissions-catalog', () => ({
   usePermissionsCatalog: () => ({
     data: [
-      { name: 'canManageMasterData', scope: 'gav', exposesMonetaryTotals: monetary, description: '' },
+      {
+        name: 'canManageMasterData',
+        scope: 'gav',
+        exposesMonetaryTotals: monetary,
+        description: '',
+      },
     ],
     isPending: false,
     isError: false,
@@ -50,11 +56,31 @@ const ALL = [
 ]
 const page = (items: StatementListItem[]) => ({ items, total: items.length, limit: 200, offset: 0 })
 
+function Probe() {
+  const { search } = useLocation()
+  return <div data-testid="search">{search}</div>
+}
+
 function render(route = '/parceiros/p1/financeiro') {
-  return renderWithProviders(<PartnerFinancialTab partnerId="p1" />, {
-    user: paganaUser({ permissions: ['canManageMasterData'] }),
-    route,
-  })
+  return renderWithProviders(
+    <>
+      <PartnerFinancialTab partnerId="p1" />
+      <Probe />
+    </>,
+    {
+      user: paganaUser({ permissions: ['canManageMasterData'] }),
+      route,
+    },
+  )
+}
+
+function detailMock() {
+  vi.mocked(getStatementDetail).mockResolvedValue({
+    ...ALL[1],
+    consumedTotalCents: 1,
+    exceptionsTotalCents: 0,
+    attachment: null,
+  } as StatementDetail)
 }
 
 afterEach(() => {
@@ -99,15 +125,20 @@ describe('PartnerFinancialTab', () => {
     render()
     await screen.findByText('09/2026')
     const yearSelect = screen.getByLabelText('Ano')
-    expect(within(yearSelect).getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'Todos',
-      '2026',
-      '2025',
-    ])
+    expect(
+      within(yearSelect)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Todos', '2026', '2025'])
     await userEvent.selectOptions(yearSelect, '2025')
+    await waitFor(() => expect(screen.getByTestId('search').textContent).toContain('ano=2025'))
     await waitFor(() =>
       expect(listStatements).toHaveBeenCalledWith(
-        expect.objectContaining({ establishment: 'p1', periodFrom: '2025-01', periodTo: '2025-12' }),
+        expect.objectContaining({
+          establishment: 'p1',
+          periodFrom: '2025-01',
+          periodTo: '2025-12',
+        }),
       ),
     )
     await waitFor(() => expect(screen.queryByText('09/2026')).toBeNull())
@@ -116,6 +147,7 @@ describe('PartnerFinancialTab', () => {
     expect(within(screen.getByLabelText('Ano')).getAllByRole('option')).toHaveLength(3)
 
     await userEvent.selectOptions(screen.getByLabelText('Status'), 'PAID')
+    await waitFor(() => expect(screen.getByTestId('search').textContent).toContain('status=PAID'))
     await waitFor(() =>
       expect(listStatements).toHaveBeenCalledWith(
         expect.objectContaining({ periodFrom: '2025-01', status: 'PAID' }),
@@ -175,5 +207,90 @@ describe('PartnerFinancialTab', () => {
     vi.mocked(listStatements).mockResolvedValue(page([]))
     render()
     expect(await screen.findByText('Nenhum extrato encontrado.')).toBeTruthy()
+  })
+
+  it('botão do período abre o popover uma única vez (sem disparo duplo com a linha)', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([ALL[1]]))
+    detailMock()
+    render()
+    fireEvent.click(await screen.findByRole('button', { name: 'Abrir extrato 09/2026' }))
+    await screen.findByText(/FAT-2026-09/)
+    expect(getStatementDetail).toHaveBeenCalledTimes(1)
+  })
+
+  it('clicar em outra célula da linha também abre o popover', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([ALL[1]]))
+    detailMock()
+    render()
+    await screen.findByText('09/2026')
+    fireEvent.click(within(screen.getAllByRole('row')[1]).getByText('Enviado'))
+    await waitFor(() => expect(getStatementDetail).toHaveBeenCalledTimes(1))
+  })
+
+  it('teclado: foco no botão e Enter abre o popover', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([ALL[1]]))
+    detailMock()
+    render()
+    const button = await screen.findByRole('button', { name: 'Abrir extrato 09/2026' })
+    button.focus()
+    await userEvent.keyboard('{Enter}')
+    await screen.findByText(/FAT-2026-09/)
+    expect(getStatementDetail).toHaveBeenCalledTimes(1)
+  })
+
+  it('ano inválido na URL é ignorado', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page(ALL))
+    render('/parceiros/p1/financeiro?ano=abc')
+    await screen.findByText('09/2026')
+    for (const [args] of vi.mocked(listStatements).mock.calls) {
+      expect(args).not.toHaveProperty('periodFrom')
+    }
+  })
+
+  it('status inválido na URL é ignorado', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page(ALL))
+    render('/parceiros/p1/financeiro?status=FOO')
+    await screen.findByText('09/2026')
+    for (const [args] of vi.mocked(listStatements).mock.calls) {
+      expect(args).not.toHaveProperty('status')
+    }
+  })
+
+  it('carrega todas as páginas (230 extratos em 2 chamadas) e pagina no cliente', async () => {
+    const many = Array.from({ length: 230 }, (_, i) =>
+      st({
+        id: `m${i}`,
+        period: `${2000 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`,
+      }),
+    )
+    vi.mocked(listStatements).mockImplementation(async (p) => ({
+      items: many.slice(p?.offset ?? 0, (p?.offset ?? 0) + (p?.limit ?? 0)),
+      total: 230,
+      limit: p?.limit ?? 0,
+      offset: p?.offset ?? 0,
+    }))
+    render('/parceiros/p1/financeiro?limit=50&page=5')
+    await screen.findAllByRole('row')
+    await waitFor(() => expect(vi.mocked(listStatements).mock.calls.length).toBe(2))
+    expect(vi.mocked(listStatements).mock.calls.map(([p]) => p?.offset)).toEqual([0, 200])
+    // desc: ordem inversa; a página 5 (limit 50) tem os 30 mais antigos
+    await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(31))
+    expect(screen.queryByText(/Mostrando os/)).toBeNull()
+  })
+
+  it('teto de 1000: carrega 1000 e avisa', async () => {
+    vi.mocked(listStatements).mockImplementation(async (p) => ({
+      items: Array.from({ length: p?.limit ?? 0 }, (_, i) =>
+        st({ id: `x${(p?.offset ?? 0) + i}` }),
+      ),
+      total: 1500,
+      limit: p?.limit ?? 0,
+      offset: p?.offset ?? 0,
+    }))
+    render()
+    expect(await screen.findByText('Mostrando os 1000 de 1500 extratos.')).toBeTruthy()
+    expect(vi.mocked(listStatements).mock.calls.map(([p]) => p?.offset)).toEqual([
+      0, 200, 400, 600, 800,
+    ])
   })
 })

@@ -11,6 +11,7 @@ import { listStatements } from '../../statements/api/statements-api'
 import {
   STATEMENT_STATUSES,
   STATEMENT_STATUS_LABELS,
+  type ListStatementsParams,
   type StatementListItem,
   type StatementStatus,
 } from '../../statements/types/statement.types'
@@ -19,6 +20,22 @@ import { StatementFlowModals } from '../statement-flow/StatementFlow'
 import { useStatementFlow } from '../statement-flow/use-statement-flow'
 
 const STATEMENTS_LIMIT = 200
+const STATEMENTS_CAP = 1000
+
+type LoadedStatements = { items: StatementListItem[]; total: number }
+
+/** Pagina `listStatements` (mesmos filtros) até trazer tudo, com teto de segurança. */
+async function fetchAllStatements(params: ListStatementsParams): Promise<LoadedStatements> {
+  const items: StatementListItem[] = []
+  let total = 0
+  while (items.length < STATEMENTS_CAP) {
+    const res = await listStatements({ ...params, limit: STATEMENTS_LIMIT, offset: items.length })
+    total = res.total
+    items.push(...res.items)
+    if (res.items.length === 0 || items.length >= total) break
+  }
+  return { items, total }
+}
 
 const STATUS_TONE: Record<StatementStatus, BadgeTone> = {
   OPEN: 'slate',
@@ -44,26 +61,29 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
   const { canViewMonetaryTotals } = usePermission()
   const flow = useStatementFlow({ establishmentId: partnerId })
   const list = useListState({ filters: ['ano', 'status'] })
-  const year = list.filters.ano
-  const status = list.filters.status
+  // Valores inválidos vindos da URL são ignorados (nada de `abc-01` na API).
+  const year = /^\d{4}$/.test(list.filters.ano ?? '') ? list.filters.ano : undefined
+  const status = STATEMENT_STATUSES.includes(list.filters.status as StatementStatus)
+    ? (list.filters.status as StatementStatus)
+    : undefined
 
   // Sem filtros esta é a mesma consulta (mesma chave) que alimenta as opções
   // de ano: os anos vêm dos períodos que o parceiro realmente tem.
-  const allParams = { establishment: partnerId, limit: STATEMENTS_LIMIT }
+  const allParams = { establishment: partnerId }
   const allQuery = useQuery({
     queryKey: queryKeys.statements.list(allParams),
-    queryFn: () => listStatements(allParams),
+    queryFn: () => fetchAllStatements(allParams),
   })
 
   const params = {
     ...allParams,
     ...(year ? { periodFrom: `${year}-01`, periodTo: `${year}-12` } : {}),
-    ...(status ? { status: status as StatementStatus } : {}),
+    ...(status ? { status } : {}),
   }
   const filtered = Boolean(year || status)
   const listQuery = useQuery({
     queryKey: queryKeys.statements.list(params),
-    queryFn: () => listStatements(params),
+    queryFn: () => fetchAllStatements(params),
     enabled: filtered,
   })
   const query = filtered ? listQuery : allQuery
@@ -86,9 +106,14 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
         id: 'period',
         header: 'Período',
         cell: ({ row }) => (
-          <span className="text-sm font-bold text-text-base">
+          <button
+            type="button"
+            aria-label={`Abrir extrato ${formatPeriod(row.original.period)}`}
+            onClick={() => void flow.openStatement(toMonthlyStatement(row.original))}
+            className="text-sm font-bold text-text-base hover:text-primary cursor-pointer"
+          >
             {formatPeriod(row.original.period)}
-          </span>
+          </button>
         ),
       },
       {
@@ -117,7 +142,9 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
               id: 'total',
               header: 'Total',
               cell: ({ row }) => (
-                <span className="text-sm font-bold">{formatCentsBRL(row.original.totalDueCents)}</span>
+                <span className="text-sm font-bold">
+                  {formatCentsBRL(row.original.totalDueCents)}
+                </span>
               ),
             } satisfies ColumnDef<StatementListItem, unknown>,
           ]
@@ -139,7 +166,7 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
         ),
       },
     ],
-    [canViewMonetaryTotals],
+    [canViewMonetaryTotals, flow.openStatement],
   )
 
   if (query.error instanceof ApiError && query.error.isForbidden) {
@@ -192,6 +219,12 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
         emptyMessage="Nenhum extrato encontrado."
         onRowClick={(row) => void flow.openStatement(toMonthlyStatement(row))}
       />
+
+      {query.data && query.data.items.length < query.data.total && (
+        <p className="text-xs font-bold text-text-muted">
+          Mostrando os {query.data.items.length} de {query.data.total} extratos.
+        </p>
+      )}
 
       <StatementFlowModals flow={flow} />
     </div>

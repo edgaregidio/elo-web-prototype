@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { DataTable, type ColumnDef } from '../../../components/list/DataTable'
 import { StatusBadge, type BadgeTone } from '../../../components/list/StatusBadge'
@@ -60,6 +60,12 @@ function formatPeriod(period: string): string {
 export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
   const { canViewMonetaryTotals } = usePermission()
   const flow = useStatementFlow({ establishmentId: partnerId })
+  // `openStatement` muda a cada render; a ref mantém as colunas estáveis (senão
+  // o react-table remonta as células e o foco do teclado se perde).
+  const openRef = useRef(flow.openStatement)
+  useEffect(() => {
+    openRef.current = flow.openStatement
+  })
   const list = useListState({ filters: ['ano', 'status'] })
   // Valores inválidos vindos da URL são ignorados (nada de `abc-01` na API).
   const year = /^\d{4}$/.test(list.filters.ano ?? '') ? list.filters.ano : undefined
@@ -109,7 +115,7 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
           <button
             type="button"
             aria-label={`Abrir extrato ${formatPeriod(row.original.period)}`}
-            onClick={() => void flow.openStatement(toMonthlyStatement(row.original))}
+            onClick={() => void openRef.current(toMonthlyStatement(row.original))}
             className="text-sm font-bold text-text-base hover:text-primary cursor-pointer"
           >
             {formatPeriod(row.original.period)}
@@ -166,7 +172,7 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
         ),
       },
     ],
-    [canViewMonetaryTotals, flow.openStatement],
+    [canViewMonetaryTotals],
   )
 
   if (query.error instanceof ApiError && query.error.isForbidden) {

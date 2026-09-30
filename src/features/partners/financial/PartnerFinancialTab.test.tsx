@@ -238,6 +238,20 @@ describe('PartnerFinancialTab', () => {
     expect(getStatementDetail).toHaveBeenCalledTimes(1)
   })
 
+  it('o foco continua no botão do período depois de abrir e fechar o popover', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([ALL[1]]))
+    detailMock()
+    render()
+    const button = await screen.findByRole('button', { name: 'Abrir extrato 09/2026' })
+    button.focus()
+    await userEvent.keyboard('{Enter}')
+    await screen.findByText(/FAT-2026-09/)
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByText(/FAT-2026-09/)).toBeNull())
+    expect(document.activeElement).toBe(button)
+    expect(button.isConnected).toBe(true)
+  })
+
   it('ano inválido na URL é ignorado', async () => {
     vi.mocked(listStatements).mockResolvedValue(page(ALL))
     render('/parceiros/p1/financeiro?ano=abc')

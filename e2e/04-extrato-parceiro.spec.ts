@@ -10,8 +10,22 @@ import { login, trackWrites, USERS } from './helpers'
 // SÓ LEITURA: nenhum clique em Aprovar/Rejeitar/Pagar/Anexar. O teste também
 // falha se o app mandar qualquer escrita (POST/PUT/PATCH/DELETE) à API.
 const MAX_PARTNERS_TO_TRY = 10
+/** Espera por "Mais opções" em cada parceiro antes de passar ao próximo. */
+const STATEMENTS_WAIT_MS = 10_000
+/** Orçamento de navegação por parceiro (goto + cabeçalho "Extrato mensal"). */
+const NAVIGATION_BUDGET_MS = 10_000
+/** Login, lista de parceiros, detalhe do extrato e folga. */
+const FIXED_BUDGET_MS = 60_000
 
 test('extrato do parceiro, só leitura (teste.central)', async ({ page }) => {
+  // Pior caso: todos os MAX_PARTNERS_TO_TRY parceiros sem extrato, cada um
+  // custando navegação + espera por "Mais opções" (10 × 20 s = 200 s), mais o
+  // fixo (60 s) = 260 s. O timeout global de 60 s (playwright.config.ts)
+  // trocaria a mensagem clara "nenhum dos primeiros..." por um timeout genérico.
+  test.setTimeout(
+    FIXED_BUDGET_MS + MAX_PARTNERS_TO_TRY * (NAVIGATION_BUDGET_MS + STATEMENTS_WAIT_MS),
+  )
+
   await test.step('login', async () => {
     await login(page, USERS.central)
   })
@@ -41,10 +55,10 @@ test('extrato do parceiro, só leitura (teste.central)', async ({ page }) => {
     for (const href of partnerHrefs.slice(0, MAX_PARTNERS_TO_TRY)) {
       await page.goto(href)
       await expect(page.getByRole('heading', { name: 'Extrato mensal' })).toBeVisible({
-        timeout: 20_000,
+        timeout: NAVIGATION_BUDGET_MS,
       })
       try {
-        await moreOptions.first().waitFor({ state: 'visible', timeout: 10_000 })
+        await moreOptions.first().waitFor({ state: 'visible', timeout: STATEMENTS_WAIT_MS })
         found = true
         break
       } catch {

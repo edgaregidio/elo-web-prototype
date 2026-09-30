@@ -1,0 +1,179 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
+import { PartnerFinancialTab } from './PartnerFinancialTab'
+import { ApiError } from '../../../lib/api/api-error'
+import { getStatementDetail, listStatements } from '../../statements/api/statements-api'
+import type { StatementDetail, StatementListItem } from '../../statements/types/statement.types'
+
+vi.mock('../../statements/api/statements-api', () => ({
+  listStatements: vi.fn(),
+  getStatementDetail: vi.fn(),
+  transitionStatement: vi.fn(),
+}))
+vi.mock('../../establishments/api/establishments-api', () => ({
+  getEstablishment: vi.fn(() =>
+    Promise.resolve({ id: 'p1', name: 'LUGANO', invoicePaymentTermDays: 30 }),
+  ),
+}))
+
+let monetary = true
+vi.mock('../../auth/hooks/use-permissions-catalog', () => ({
+  usePermissionsCatalog: () => ({
+    data: [
+      { name: 'canManageMasterData', scope: 'gav', exposesMonetaryTotals: monetary, description: '' },
+    ],
+    isPending: false,
+    isError: false,
+  }),
+}))
+
+function st(over: Partial<StatementListItem>): StatementListItem {
+  return {
+    id: 's',
+    establishmentId: 'p1',
+    period: '2026-09',
+    status: 'SUBMITTED',
+    consumedCount: 3,
+    exceptionsApprovedCount: 1,
+    totalDueCents: 123456,
+    statusChangedAt: '2026-09-15T12:00:00.000Z',
+    ...over,
+  }
+}
+
+const ALL = [
+  st({ id: 'a', period: '2025-11', status: 'PAID', attachment: { key: 'k', present: true } }),
+  st({ id: 'b', period: '2026-09', status: 'SUBMITTED' }),
+  st({ id: 'c', period: '2026-08', status: 'PAID' }),
+]
+const page = (items: StatementListItem[]) => ({ items, total: items.length, limit: 200, offset: 0 })
+
+function render(route = '/parceiros/p1/financeiro') {
+  return renderWithProviders(<PartnerFinancialTab partnerId="p1" />, {
+    user: paganaUser({ permissions: ['canManageMasterData'] }),
+    route,
+  })
+}
+
+afterEach(() => {
+  vi.mocked(listStatements).mockReset()
+  vi.mocked(getStatementDetail).mockReset()
+  monetary = true
+})
+
+describe('PartnerFinancialTab', () => {
+  it('lista por período desc, com total só para quem vê totais', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page(ALL))
+    render()
+    const rows = await screen.findAllByRole('row')
+    const body = rows.slice(1).map((r) => r.textContent ?? '')
+    expect(body[0]).toContain('09/2026')
+    expect(body[1]).toContain('08/2026')
+    expect(body[2]).toContain('11/2025')
+    expect(body[0]).toContain('Enviado')
+    expect(screen.getAllByText(/1\.234,56/).length).toBeGreaterThan(0)
+  })
+
+  it('oculta a coluna total sem permissão monetária', async () => {
+    monetary = false
+    vi.mocked(listStatements).mockResolvedValue(page(ALL))
+    render()
+    await screen.findByText('09/2026')
+    expect(screen.queryByRole('columnheader', { name: 'Total' })).toBeNull()
+    expect(screen.queryByText(/1\.234,56/)).toBeNull()
+  })
+
+  it('filtro de ano e status escreve na URL e refaz a consulta; anos vêm dos dados', async () => {
+    vi.mocked(listStatements).mockImplementation(async (p) =>
+      page(
+        ALL.filter(
+          (s) =>
+            (!p?.periodFrom || s.period >= p.periodFrom) &&
+            (!p?.periodTo || s.period <= p.periodTo) &&
+            (!p?.status || s.status === p.status),
+        ),
+      ),
+    )
+    render()
+    await screen.findByText('09/2026')
+    const yearSelect = screen.getByLabelText('Ano')
+    expect(within(yearSelect).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Todos',
+      '2026',
+      '2025',
+    ])
+    await userEvent.selectOptions(yearSelect, '2025')
+    await waitFor(() =>
+      expect(listStatements).toHaveBeenCalledWith(
+        expect.objectContaining({ establishment: 'p1', periodFrom: '2025-01', periodTo: '2025-12' }),
+      ),
+    )
+    await waitFor(() => expect(screen.queryByText('09/2026')).toBeNull())
+    expect(screen.getByText('11/2025')).toBeTruthy()
+    // anos continuam todos disponíveis
+    expect(within(screen.getByLabelText('Ano')).getAllByRole('option')).toHaveLength(3)
+
+    await userEvent.selectOptions(screen.getByLabelText('Status'), 'PAID')
+    await waitFor(() =>
+      expect(listStatements).toHaveBeenCalledWith(
+        expect.objectContaining({ periodFrom: '2025-01', status: 'PAID' }),
+      ),
+    )
+  })
+
+  it('lê ano da URL', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([ALL[0]]))
+    render('/parceiros/p1/financeiro?ano=2025&status=PAID')
+    await screen.findByText('11/2025')
+    expect(listStatements).toHaveBeenCalledWith(
+      expect.objectContaining({ periodFrom: '2025-01', periodTo: '2025-12', status: 'PAID' }),
+    )
+  })
+
+  it('NF mostra Sim/Não', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([ALL[0], ALL[1]]))
+    render()
+    await screen.findByText('09/2026')
+    const [sep, nov] = screen.getAllByRole('row').slice(1)
+    expect(within(sep).getByText('Não')).toBeTruthy()
+    expect(within(nov).getByText('Sim')).toBeTruthy()
+  })
+
+  it('clicar na linha abre o popover, buscando o detalhe uma vez', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([ALL[1]]))
+    vi.mocked(getStatementDetail).mockResolvedValue({
+      ...ALL[1],
+      consumedTotalCents: 1,
+      exceptionsTotalCents: 0,
+      attachment: null,
+    } as StatementDetail)
+    render()
+    fireEvent.click(await screen.findByText('09/2026'))
+    await waitFor(() => expect(getStatementDetail).toHaveBeenCalledTimes(1))
+    expect(getStatementDetail).toHaveBeenCalledWith('b')
+    await screen.findByText(/FAT-2026-09/)
+  })
+
+  it('403 mostra a mensagem de bloco sem permissão', async () => {
+    vi.mocked(listStatements).mockRejectedValue(new ApiError({ message: 'x', status: 403 }))
+    render()
+    expect(await screen.findByText('Sem permissão para ver este bloco.')).toBeTruthy()
+  })
+
+  it('erro genérico mostra a mensagem da tabela e tenta de novo', async () => {
+    vi.mocked(listStatements).mockRejectedValueOnce(new ApiError({ message: 'x', status: 500 }))
+    vi.mocked(listStatements).mockResolvedValue(page(ALL))
+    render()
+    expect(await screen.findByText('Não foi possível carregar a lista.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }))
+    await screen.findByText('09/2026')
+  })
+
+  it('vazio mostra a mensagem', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([]))
+    render()
+    expect(await screen.findByText('Nenhum extrato encontrado.')).toBeTruthy()
+  })
+})

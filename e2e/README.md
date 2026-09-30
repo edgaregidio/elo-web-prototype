@@ -16,10 +16,12 @@ Na primeira vez em uma máquina: `npx playwright install chromium`.
 ## Pré-requisitos
 
 - Beneficiário PJ "E2E Pagana" cadastrado em staging.
+- O e-mail cadastrado no "E2E Pagana" tem de ser uma caixa que o time controla: o fluxo 2 envia um e-mail de verdade a cada execução.
 - No GitHub, `E2E_PASSWORD` como secret e `E2E_BASE_URL` como variável.
 
 ## Observações
 
 - Um worker só, sem paralelismo: staging é compartilhado.
+- O fluxo 2 (emissão) roda sem retry de propósito, mesmo na CI: cada tentativa emite um voucher real.
 - O vitest exclui `e2e/**` e o `tsc -b` não inclui esta pasta; para checar tipos: `npx tsc -p e2e/tsconfig.json --noEmit`.
 - Relatórios em `playwright-report/` e `test-results/` (ignorados pelo git).

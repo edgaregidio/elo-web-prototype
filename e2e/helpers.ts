@@ -17,7 +17,7 @@ export async function login(page: Page, email: string): Promise<void> {
   await page.getByLabel('E-mail').fill(email)
   await page.getByLabel('Senha').fill(e2ePassword())
   await page.getByRole('button', { name: /ENTRAR NO SISTEMA/ }).click()
-  await expect(page).not.toHaveURL(/\/login/)
+  await expect(page).not.toHaveURL(/\/login/, { timeout: 15_000 })
 }
 
 /**

@@ -20,7 +20,7 @@ jobs:
   e2e:
     runs-on: codebuild-gha-default-${{ github.run_id }}-${{ github.run_attempt }}
     environment: elo-staging
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -52,12 +52,19 @@ jobs:
           if-no-files-found: ignore
 
       # Só a execução agendada abre issue: um disparo manual já tem alguém
-      # olhando o resultado.
+      # olhando o resultado. Título fixo: se já houver uma issue aberta, a
+      # falha nova vira comentário nela, em vez de uma issue por dia.
       - name: abrir issue em falha
         if: failure() && github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          gh issue create \
-            --title "e2e diário falhou ($(date -u +%F))" \
-            --body "O workflow e2e falhou contra staging. Execução: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} — o trace está no artefato playwright-report."
+          title="e2e diário falhou"
+          body="O workflow e2e falhou contra staging em $(date -u +%F). Execução: $RUN_URL — o trace está no artefato playwright-report."
+          open_issue=$(gh issue list --state open --search "in:title $title" --json number --jq '.[0].number // empty')
+          if [ -n "$open_issue" ]; then
+            gh issue comment "$open_issue" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

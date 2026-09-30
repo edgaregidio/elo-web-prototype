@@ -1,0 +1,32 @@
+import { expect, test } from '@playwright/test'
+import { login, USERS } from './helpers'
+
+// Seletores lidos de src/pages/Verification.tsx (rota /consultar em
+// src/routes.tsx): título "Consultar voucher", campo com placeholder
+// "CÓDIGO BRINDE", botão "ESCANEAR", recibo com "Código Voucher" e, no erro,
+// "Código não encontrado no sistema GAV.".
+// 8583G2: voucher de casal já emitido em staging (brief de escopo, 15/09).
+const CODE = '8583G2'
+
+test('consultar código (teste.central)', async ({ page }) => {
+  await test.step('login', async () => {
+    await login(page, USERS.central)
+  })
+
+  await test.step('abrir Consultar', async () => {
+    await page.goto('/consultar')
+    await expect(page.getByRole('heading', { level: 1, name: 'Consultar voucher' })).toBeVisible()
+  })
+
+  await test.step(`consultar ${CODE}`, async () => {
+    await page.getByPlaceholder('CÓDIGO BRINDE').fill(CODE)
+    await page.getByRole('button', { name: 'ESCANEAR' }).click()
+  })
+
+  await test.step('o recibo mostra o código, sem erro', async () => {
+    await expect(page.getByText('Código Voucher')).toBeVisible({ timeout: 20_000 })
+    // O input guarda o código como `value`, não como texto: este match é o recibo.
+    await expect(page.getByText(CODE, { exact: true })).toBeVisible()
+    await expect(page.getByText('Código não encontrado no sistema GAV.')).toHaveCount(0)
+  })
+})

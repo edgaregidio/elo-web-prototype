@@ -906,9 +906,13 @@ describe('BeneficiaryList', () => {
         route: '/brindes/pj?classification=EMPLOYEE',
       })
       await screen.findByText(companyNoEmailBeneficiary.name)
-      expect(
-        screen.queryByRole('button', { name: 'Remover filtro Classificação' }),
-      ).not.toBeInTheDocument()
+      // O chip existe por um instante (o router aplica a limpeza da URL numa
+      // transição) e some quando o effect remove o parâmetro.
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('button', { name: 'Remover filtro Classificação' }),
+        ).not.toBeInTheDocument(),
+      )
       expect(screen.queryByText(/Classificação: /)).not.toBeInTheDocument()
       expect(screen.queryByText('EMPLOYEE')).not.toBeInTheDocument()
     })

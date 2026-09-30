@@ -218,9 +218,9 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
     defaultSort: 'name',
   })
 
-  // Um `?classification=` fora do que o preset permite (ex.: EMPLOYEE em PJ)
-  // já é ignorado pela consulta (`queryParamsFor`); aqui ele também some da
-  // toolbar — nada de chip para um filtro que não está valendo — e da URL.
+  // Um `?classification=` fora do que o preset permite já é ignorado pela
+  // consulta (`queryParamsFor`); aqui ele só sai da URL, o que também tira o
+  // chip da toolbar.
   const urlClassification = list.filters.classification
   const invalidUrlClassification =
     urlClassification !== undefined &&
@@ -229,11 +229,6 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
   useEffect(() => {
     if (invalidUrlClassification) setFilter('classification', null)
   }, [invalidUrlClassification, setFilter])
-  const toolbarList = useMemo(() => {
-    if (!invalidUrlClassification) return list
-    const { classification: _invalid, ...filters } = list.filters
-    return { ...list, filters, activeFilterCount: Math.max(0, list.activeFilterCount - 1) }
-  }, [list, invalidUrlClassification])
 
   const params = queryParamsFor(preset, list.queryParams as ListBeneficiariesParams)
   const beneficiariesQuery = useQuery({
@@ -698,7 +693,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       </div>
 
       <ListToolbar
-        list={toolbarList}
+        list={list}
         searchPlaceholder="Pesquisar por nome, e-mail ou telefone..."
         advancedFields={
           preset.classificationFilter

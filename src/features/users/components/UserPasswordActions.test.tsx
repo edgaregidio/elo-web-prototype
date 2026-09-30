@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import { createTestQueryClient, paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
@@ -79,6 +79,23 @@ describe('UserPasswordActions (PP-46)', () => {
       { user: admin() },
     )
     expect(screen.getByText('Senha temporária expirada')).toBeInTheDocument()
+  })
+
+  it('o badge vira "expirada" quando a validade passa, sem remontar', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      const expiresAt = new Date(Date.now() + 60_000).toISOString()
+      renderWithProviders(<UserPasswordActions user={target({ temporaryPasswordExpiresAt: expiresAt })} />, {
+        user: admin(),
+      })
+      expect(screen.getByText(/Senha temporária válida até/)).toBeInTheDocument()
+      act(() => {
+        vi.advanceTimersByTime(61_000)
+      })
+      expect(screen.getByText('Senha temporária expirada')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('exigir nova senha pede confirmação, chama a API e avisa', async () => {

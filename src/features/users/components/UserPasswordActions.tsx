@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { KeyRound, Timer } from 'lucide-react'
 import { usePermission } from '../../auth/hooks/use-permission'
@@ -41,14 +41,24 @@ async function copyPassword(password: string) {
 const hourOf = (iso: string) =>
   new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 
+/** Maior atraso que `setTimeout` aceita (2^31 - 1 ms, ~24,8 dias). */
+const MAX_TIMEOUT_MS = 2 ** 31 - 1
+
 /**
- * `Date.now()` é impuro e não pode ser lido direto no corpo do componente
- * (regra de pureza do React). O inicializador preguiçoso do `useState` é o
- * ponto aceito para essa leitura única: roda uma vez, na montagem, e nunca
- * de novo — diferente de lê-lo a cada render.
+ * "Agora" que se atualiza sozinho quando `expiresAt` é ultrapassado. Um único
+ * `setTimeout` até a validade; o `setState` só roda no callback do timer (a
+ * regra `react-hooks/set-state-in-effect` proíbe fazê-lo no corpo do effect).
+ * Reagenda quando `expiresAt` muda (ex.: nova senha temporária).
  */
-function useNow(): number {
-  const [now] = useState(() => Date.now())
+function useNow(expiresAt: string | null | undefined): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!expiresAt) return
+    const remaining = new Date(expiresAt).getTime() - Date.now()
+    if (remaining <= 0) return
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(remaining, MAX_TIMEOUT_MS))
+    return () => clearTimeout(timer)
+  }, [expiresAt])
   return now
 }
 
@@ -66,7 +76,7 @@ export function UserPasswordActions({ user }: { user: User }) {
   const { user: currentUser, hasPermission } = usePermission()
   const queryClient = useQueryClient()
   const [dialog, setDialog] = useState<DialogState>(null)
-  const now = useNow()
+  const now = useNow(user.temporaryPasswordExpiresAt)
   const canViewAudit = hasPermission('canViewAudit')
   const isSelf = currentUser?.id === user.id
 

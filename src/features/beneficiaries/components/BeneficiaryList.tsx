@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Edit, MoreHorizontal, Plus, QrCode, X } from 'lucide-react'
 import { usePermission } from '../../auth/hooks/use-permission'
@@ -96,11 +106,6 @@ const CLASSIFICATION_BADGES = {
   EMPLOYEE: { tone: 'slate', label: CLASSIFICATION_LABELS.EMPLOYEE },
 } as const
 
-/** Nome da lista para onde a reclassificação manda a linha. */
-function destinationTitleOf(to: CompanyClassification): string {
-  return to === 'EMPLOYEE' ? 'Funcionários' : 'Prestadores PJ'
-}
-
 /**
  * Quem pode ter editor nesta linha, e atrás de qual kill switch.
  *
@@ -127,11 +132,66 @@ function editPolicyOf(beneficiary: Beneficiary): {
   return { editavel: beneficiary.source === 'TSE', gate: 'coupleWriteThrough' }
 }
 
+/** Altura usada quando o menu ainda não pôde ser medido (1 item + padding). */
+const ROW_MENU_FALLBACK_HEIGHT_PX = 56
+const ROW_MENU_GAP_PX = 4
+const ROW_MENU_VIEWPORT_MARGIN_PX = 8
+
+/**
+ * Onde por o menu fixo: embaixo do gatilho; se não couber, em cima; e nunca
+ * fora da janela (mesmo que não caiba em nenhum dos lados).
+ */
+function rowMenuTopFor(triggerTop: number, triggerBottom: number, menuHeight: number): number {
+  const below = triggerBottom + ROW_MENU_GAP_PX
+  const fitsBelow = below + menuHeight + ROW_MENU_VIEWPORT_MARGIN_PX <= window.innerHeight
+  const top = fitsBelow ? below : triggerTop - ROW_MENU_GAP_PX - menuHeight
+  const max = window.innerHeight - menuHeight - ROW_MENU_VIEWPORT_MARGIN_PX
+  return Math.max(ROW_MENU_VIEWPORT_MARGIN_PX, Math.min(top, max))
+}
+
+/**
+ * Id da linha com o menu aberto, lido só pelos gatilhos. Fica em contexto (e
+ * não nas deps de `columns`) para abrir/fechar o menu re-renderizar apenas o
+ * `aria-expanded` dos gatilhos, sem recriar as colunas da tabela.
+ */
+const OpenRowMenuIdContext = createContext<string | null>(null)
+
+function RowMenuTrigger({
+  beneficiary,
+  onToggle,
+}: {
+  beneficiary: Beneficiary
+  onToggle: (beneficiary: Beneficiary, trigger: HTMLElement) => void
+}) {
+  const openId = useContext(OpenRowMenuIdContext)
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation()
+        onToggle(beneficiary, e.currentTarget)
+      }}
+      title="Mais ações"
+      aria-label="Mais ações"
+      data-row-menu-trigger={beneficiary.id}
+      aria-haspopup="menu"
+      aria-expanded={openId === beneficiary.id}
+      className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+    >
+      <MoreHorizontal size={18} />
+    </button>
+  )
+}
+
 export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
   const emptyForm = emptyFormFor(preset)
   const queryClient = useQueryClient()
   const { user, isPagana, hasPermission } = usePermission()
   const canIssue = canIssueDirectly(user, hasPermission('canIssueVouchers'))
+  // Booleano estável: `hasPermission` é uma função nova a cada render (PP-51) e,
+  // nas deps do memo das colunas, as recriaria sempre — o que desfaz o ganho de
+  // o menu da linha não reconstruir a tabela ao abrir/fechar.
+  const canGenerateCorporateGifts = hasPermission('canGenerateCorporateGifts')
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingBeneficiary, setEditingBeneficiary] = useState<Beneficiary | null>(null)
   const [issuingBeneficiary, setIssuingBeneficiary] = useState<Beneficiary | null>(null)
@@ -141,9 +201,12 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
   // `overflow-x-auto`, que cortaria um menu absoluto nas últimas linhas.
   const [rowMenu, setRowMenu] = useState<{
     beneficiary: Beneficiary
-    top: number
+    triggerTop: number
+    triggerBottom: number
     right: number
   } | null>(null)
+  // `top` do menu, calculado depois de montar (para medir a altura real).
+  const [rowMenuTop, setRowMenuTop] = useState(0)
   const [reclassifying, setReclassifying] = useState<Beneficiary | null>(null)
 
   useEscapeKey(() => {
@@ -151,6 +214,19 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
     setEditingBeneficiary(null)
   }, showCreateModal || !!editingBeneficiary)
 
+  const toggleRowMenu = useCallback((beneficiary: Beneficiary, trigger: HTMLElement) => {
+    const rect = trigger.getBoundingClientRect()
+    setRowMenu((atual) =>
+      atual?.beneficiary.id === beneficiary.id
+        ? null
+        : {
+            beneficiary,
+            triggerTop: rect.top,
+            triggerBottom: rect.bottom,
+            right: window.innerWidth - rect.right,
+          },
+    )
+  }, [])
   const closeRowMenu = useCallback(() => setRowMenu(null), [])
   const rowMenuRef = useRef<HTMLDivElement>(null)
   const rowMenuItemRef = useRef<HTMLButtonElement>(null)
@@ -163,6 +239,11 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
     setRowMenu(null)
   }, [rowMenu])
   useEscapeKey(closeRowMenuToTrigger, !!rowMenu)
+  useLayoutEffect(() => {
+    if (!rowMenu) return
+    const height = rowMenuRef.current?.offsetHeight || ROW_MENU_FALLBACK_HEIGHT_PX
+    setRowMenuTop(rowMenuTopFor(rowMenu.triggerTop, rowMenu.triggerBottom, height))
+  }, [rowMenu])
   // O menu flutua fora da linha no DOM, então o Tab não chegaria nele a
   // partir do gatilho: ao abrir, o foco vai para o item; ao fechar pelo
   // teclado, volta para o gatilho.
@@ -227,9 +308,9 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
     defaultSort: 'name',
   })
 
-  // Um `?classification=` fora do que o preset permite (ex.: EMPLOYEE em PJ)
-  // já é ignorado pela consulta (`queryParamsFor`); aqui ele também some da
-  // toolbar — nada de chip para um filtro que não está valendo — e da URL.
+  // Um `?classification=` fora do que o preset permite já é ignorado pela
+  // consulta (`queryParamsFor`); aqui ele só sai da URL, o que também tira o
+  // chip da toolbar.
   const urlClassification = list.filters.classification
   const invalidUrlClassification =
     urlClassification !== undefined &&
@@ -238,11 +319,6 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
   useEffect(() => {
     if (invalidUrlClassification) setFilter('classification', null)
   }, [invalidUrlClassification, setFilter])
-  const toolbarList = useMemo(() => {
-    if (!invalidUrlClassification) return list
-    const { classification: _invalid, ...filters } = list.filters
-    return { ...list, filters, activeFilterCount: Math.max(0, list.activeFilterCount - 1) }
-  }, [list, invalidUrlClassification])
 
   const params = queryParamsFor(preset, list.queryParams as ListBeneficiariesParams)
   const beneficiariesQuery = useQuery({
@@ -288,7 +364,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
     onSuccess: async (_data, beneficiary) => {
       notify.success(
         'Classificação atualizada',
-        `${beneficiary.name} agora está em ${destinationTitleOf(reclassifyTarget!.to)}.`,
+        `${beneficiary.name} agora está em ${reclassifyTarget!.destinationTitle}.`,
       )
       // A linha vai sumir desta lista: o foco não pode ficar num gatilho que
       // deixa de existir.
@@ -530,7 +606,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       },
       document: {
         id: 'document',
-        header: preset.id === 'pj' ? 'CNPJ' : 'Documento',
+        header: preset.documentHeader,
         cell: ({ row }) => (
           <span className="text-sm font-semibold text-text-muted">
             {companyProfileOf(row.original)?.document ?? '—'}
@@ -606,7 +682,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                     modal abriria travado, sem ter o que escolher. */}
               {canIssue &&
                 (isPagana || beneficiary.kind === 'COMPANY') &&
-                (beneficiary.kind !== 'COMPANY' || hasPermission('canGenerateCorporateGifts')) && (
+                (beneficiary.kind !== 'COMPANY' || canGenerateCorporateGifts) && (
                   <button
                     type="button"
                     onClick={(e) => {
@@ -642,30 +718,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                   sem exigir Pagana — classificação é dado do Elo, não do TSE. */}
               {preset.reclassify && beneficiary.kind === 'COMPANY' && (
                 <Can perform="canManageMasterData">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      const rect = e.currentTarget.getBoundingClientRect()
-                      setRowMenu((atual) =>
-                        atual?.beneficiary.id === beneficiary.id
-                          ? null
-                          : {
-                              beneficiary,
-                              top: rect.bottom + 4,
-                              right: window.innerWidth - rect.right,
-                            },
-                      )
-                    }}
-                    title="Mais ações"
-                    aria-label="Mais ações"
-                    data-row-menu-trigger={beneficiary.id}
-                    aria-haspopup="menu"
-                    aria-expanded={rowMenu?.beneficiary.id === beneficiary.id}
-                    className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
-                  >
-                    <MoreHorizontal size={18} />
-                  </button>
+                  <RowMenuTrigger beneficiary={beneficiary} onToggle={toggleRowMenu} />
                 </Can>
               )}
             </div>
@@ -674,7 +727,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       },
     }
     return preset.columns.map((id) => all[id])
-  }, [handleOpenEdit, canIssue, isPagana, hasPermission, preset, rowMenu])
+  }, [handleOpenEdit, canIssue, canGenerateCorporateGifts, isPagana, preset, toggleRowMenu])
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
@@ -690,7 +743,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         subtitle={preset.subtitle}
         titleRef={headingRef}
         badges={
-          preset.id === 'casais' && <StatusBadge tone="slate" label="Sincronizado do TSE" />
+          preset.badge && <StatusBadge tone="slate" label={preset.badge} />
         }
         primaryAction={
           preset.create && (
@@ -708,7 +761,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       />
 
       <ListToolbar
-        list={toolbarList}
+        list={list}
         searchPlaceholder="Pesquisar por nome, e-mail ou telefone..."
         advancedFields={
           preset.classificationFilter
@@ -717,26 +770,28 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                   type: 'select',
                   name: 'classification',
                   label: 'Classificação',
-                  options: [
-                    { value: 'PARTNER', label: 'Parceiro' },
-                    { value: 'UNKNOWN', label: 'A classificar' },
-                  ],
+                  options: preset.classificationFilter.map((c) => ({
+                    value: c,
+                    label: CLASSIFICATION_LABELS[c],
+                  })),
                 },
               ]
             : undefined
         }
       />
 
-      <DataTable
-        columns={columns}
-        data={beneficiariesList}
-        total={total ?? 0}
-        list={list}
-        isPending={beneficiariesQuery.isPending}
-        isError={beneficiariesQuery.isError}
-        onRetry={() => void beneficiariesQuery.refetch()}
-        emptyMessage={preset.emptyMessage}
-      />
+      <OpenRowMenuIdContext.Provider value={rowMenu?.beneficiary.id ?? null}>
+        <DataTable
+          columns={columns}
+          data={beneficiariesList}
+          total={total ?? 0}
+          list={list}
+          isPending={beneficiariesQuery.isPending}
+          isError={beneficiariesQuery.isError}
+          onRetry={() => void beneficiariesQuery.refetch()}
+          emptyMessage={preset.emptyMessage}
+        />
+      </OpenRowMenuIdContext.Provider>
 
       {/* Modal de Emissão de Voucher (QR Code) — o mesmo de "Novo Voucher" */}
       {issuingBeneficiary && (
@@ -752,7 +807,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
           ref={rowMenuRef}
           role="menu"
           aria-label="Mais ações"
-          style={{ top: rowMenu.top, right: rowMenu.right }}
+          style={{ top: rowMenuTop, right: rowMenu.right }}
           className="fixed z-50 min-w-56 rounded-2xl border border-border bg-card p-1.5 shadow-xl"
         >
           <button
@@ -792,7 +847,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
             </h2>
             <p className="text-sm text-text-muted">
               Confirmar a reclassificação de <strong>{reclassifying.name}</strong>? Ele sai desta
-              lista e passa para {destinationTitleOf(preset.reclassify.to)}.
+              lista e passa para {preset.reclassify.destinationTitle}.
             </p>
             <div className="flex justify-end gap-3 pt-6">
               <button

@@ -15,6 +15,10 @@ import { login, USERS } from './helpers'
 // pré-requisito do ambiente e nunca é criado por este teste.
 const BENEFICIARY = 'E2E Pagana'
 
+// Sem retry neste arquivo: cada execução emite um voucher real e envia um
+// e-mail de verdade; repetir na CI (retries: 1 na config) emitiria outro.
+test.describe.configure({ retries: 0 })
+
 test('emitir voucher PJ e reenviar e-mail (teste.central)', async ({ page }) => {
   await test.step('login', async () => {
     await login(page, USERS.central)

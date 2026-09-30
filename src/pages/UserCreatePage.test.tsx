@@ -1,7 +1,13 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
-import { Route, Routes } from 'react-router-dom'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { Link, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
+import {
+  createTestQueryClient,
+  paganaUser,
+  renderWithProviders,
+  withCapabilities,
+} from '../test/renderWithProviders'
+import { queryKeys } from '../lib/query/query-keys'
 import UserCreatePage from './UserCreatePage'
 import { createUser, getUser } from '../features/users/api/users-api'
 import { ApiError } from '../lib/api/api-error'
@@ -135,5 +141,62 @@ describe('UserCreatePage — senha e acesso (PP-46)', () => {
       },
     )
     expect(await screen.findByText('Senha e acesso')).toBeInTheDocument()
+  })
+})
+
+describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  const serverUser = (id: string, name: string) => ({
+    id,
+    login: `${id}@gav.com.br`,
+    name,
+    email: `${id}@gav.com.br`,
+    roleId: 'role-central',
+    role: 'GAV CENTRAL',
+    permissions: [],
+    establishmentId: null,
+    active: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  })
+
+  it('mantém o que foi digitado quando o cache do usuário é atualizado; reidrata ao trocar de userId', async () => {
+    vi.mocked(getUser).mockImplementation((id: string) =>
+      Promise.resolve(serverUser(id, id === 'u-1' ? 'Nome do servidor' : 'Outro usuário')),
+    )
+    const queryClient = createTestQueryClient()
+    renderWithProviders(
+      <>
+        <Link to="/users/u-2/edit">trocar</Link>
+        <Routes>
+          <Route path="/users/:userId/edit" element={<UserCreatePage />} />
+        </Routes>
+      </>,
+      {
+        user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
+        initialEntries: ['/users/u-1/edit'],
+        queryClient,
+      },
+    )
+
+    const nameInput = await screen.findByDisplayValue('Nome do servidor')
+    fireEvent.change(nameInput, { target: { value: 'Nome digitado' } })
+
+    // Como faz UserPasswordActions ao gerar uma senha temporária.
+    await act(async () => {
+      queryClient.setQueryData(queryKeys.users.detail('u-1'), {
+        ...serverUser('u-1', 'Nome do servidor'),
+        mustChangePassword: true,
+      })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail('u-1') })
+      // O React Query notifica os observers em um timer; deixa-o correr.
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+
+    expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue('Nome digitado')
+
+    fireEvent.click(screen.getByText('trocar'))
+    expect(await screen.findByDisplayValue('Outro usuário')).toBeInTheDocument()
   })
 })

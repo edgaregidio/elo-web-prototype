@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, X } from 'lucide-react'
@@ -65,6 +65,9 @@ export default function UserCreatePage() {
   const isEditing = Boolean(userId)
   const [form, setForm] = useState<UserFormState>(() => createEmptyUserForm())
   const [submitAttempted, setSubmitAttempted] = useState(false)
+  // userId já hidratado no formulário: refetch/atualização de cache do mesmo
+  // usuário (ex.: ações de senha) não pode apagar o que o operador digitou.
+  const hydratedFor = useRef<string | null>(null)
 
   const { user: currentUser, hasPermission, isPagana: isCurrentUserPagana } = usePermission()
   const canManageMasterData = hasPermission('canManageMasterData')
@@ -138,6 +141,7 @@ export default function UserCreatePage() {
 
   useEffect(() => {
     if (!userId) {
+      hydratedFor.current = null
       const defaultPartnerId = !canManageMasterData
         ? (currentUser?.establishment?.id ?? currentUser?.establishmentId ?? '')
         : ''
@@ -149,7 +153,8 @@ export default function UserCreatePage() {
       return
     }
 
-    if (userQuery.data) {
+    if (userQuery.data && hydratedFor.current !== userId) {
+      hydratedFor.current = userId
       const fetchedUser = userQuery.data
       const extractedRoleId =
         fetchedUser.roleId ??

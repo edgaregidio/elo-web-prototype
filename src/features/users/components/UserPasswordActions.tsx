@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { KeyRound, Timer } from 'lucide-react'
 import { usePermission } from '../../auth/hooks/use-permission'
@@ -7,9 +7,9 @@ import { getUser, issueTemporaryPassword, requirePasswordChange } from '../api/u
 import { listAudit, type AuditEntry } from '../../audit/api/audit-api'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { notify } from '../../../components/@core/CustomToast'
-import { describeApiError } from '../../../lib/api/describe-api-error'
+import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
 import type { TemporaryPasswordResponse, User } from '../types/user.types'
-import { PasswordDialog } from './PasswordDialog'
+import { Dialog } from '../../../components/common/Dialog'
 
 const PASSWORD_ACTIONS: Record<string, string> = {
   'user.password_change_required': 'Troca de senha exigida',
@@ -17,8 +17,36 @@ const PASSWORD_ACTIONS: Record<string, string> = {
   'user.password_changed': 'Senha alterada pelo usuário',
 }
 
+const TRAIL_SIZE = 5
+const AUDIT_PAGE_SIZE = 50
+const AUDIT_MAX_PAGES = 10
+
+/**
+ * `GET /audit` não filtra por ação: pagina do mais recente para o mais antigo
+ * até juntar `TRAIL_SIZE` entradas de senha, esgotar a lista ou bater o teto
+ * de páginas — a trilha não some quando o usuário tem muita atividade de
+ * outros tipos.
+ */
+async function fetchPasswordTrail(userId: string): Promise<AuditEntry[]> {
+  const found: AuditEntry[] = []
+  for (let pageIndex = 0; pageIndex < AUDIT_MAX_PAGES; pageIndex++) {
+    const { items } = await listAudit({
+      entity: 'User',
+      entityId: userId,
+      limit: AUDIT_PAGE_SIZE,
+      offset: pageIndex * AUDIT_PAGE_SIZE,
+    })
+    for (const entry of items) {
+      if (Object.hasOwn(PASSWORD_ACTIONS, entry.action)) found.push(entry)
+    }
+    if (found.length >= TRAIL_SIZE || items.length < AUDIT_PAGE_SIZE) break
+  }
+  return found.slice(0, TRAIL_SIZE)
+}
+
 const ERRORS = {
   byCode: {
+    ...COMMON_API_ERROR_MESSAGES,
     USER_INACTIVE: 'Ative a conta antes de gerar uma senha temporária.',
     CANNOT_RESET_OWN_PASSWORD: 'Para trocar a sua própria senha, use Minha conta.',
   },
@@ -29,21 +57,40 @@ const ERRORS = {
   fallback: 'Não foi possível concluir a ação de senha.',
 }
 
+async function copyPassword(password: string) {
+  try {
+    await navigator.clipboard.writeText(password)
+    notify.success('Senha copiada', 'A senha temporária foi copiada para a área de transferência.')
+  } catch {
+    notify.error('Erro ao copiar', 'Não foi possível copiar a senha. Copie manualmente antes de fechar.')
+  }
+}
+
 const hourOf = (iso: string) =>
   new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 
+/** Maior atraso que `setTimeout` aceita (2^31 - 1 ms, ~24,8 dias). */
+const MAX_TIMEOUT_MS = 2 ** 31 - 1
+
 /**
- * `Date.now()` é impuro e não pode ser lido direto no corpo do componente
- * (regra de pureza do React). O inicializador preguiçoso do `useState` é o
- * ponto aceito para essa leitura única: roda uma vez, na montagem, e nunca
- * de novo — diferente de lê-lo a cada render.
+ * "Agora" que se atualiza sozinho quando `expiresAt` é ultrapassado. Um único
+ * `setTimeout` até a validade; o `setState` só roda no callback do timer (a
+ * regra `react-hooks/set-state-in-effect` proíbe fazê-lo no corpo do effect).
+ * Reagenda quando `expiresAt` muda (ex.: nova senha temporária).
  */
-function useNow(): number {
-  const [now] = useState(() => Date.now())
+function useNow(expiresAt: string | null | undefined): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!expiresAt) return
+    const remaining = new Date(expiresAt).getTime() - Date.now()
+    if (remaining <= 0) return
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(remaining, MAX_TIMEOUT_MS))
+    return () => clearTimeout(timer)
+  }, [expiresAt])
   return now
 }
 
-type Dialog = 'confirmReset' | 'confirmTemporary' | { result: TemporaryPasswordResponse } | null
+type DialogState = 'confirmReset' | 'confirmTemporary' | { result: TemporaryPasswordResponse } | null
 
 const buttonBase =
   'flex cursor-pointer items-center gap-2 rounded-2xl px-5 py-3 text-sm font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50'
@@ -56,16 +103,19 @@ const buttonBase =
 export function UserPasswordActions({ user }: { user: User }) {
   const { user: currentUser, hasPermission } = usePermission()
   const queryClient = useQueryClient()
-  const [dialog, setDialog] = useState<Dialog>(null)
-  const now = useNow()
+  const [dialog, setDialog] = useState<DialogState>(null)
+  const now = useNow(user.temporaryPasswordExpiresAt)
   const canViewAudit = hasPermission('canViewAudit')
   const isSelf = currentUser?.id === user.id
 
   const trail = useQuery({
     queryKey: queryKeys.audit.forEntity('User', user.id),
-    queryFn: () => listAudit({ entity: 'User', entityId: user.id, limit: 20 }),
+    queryFn: () => fetchPasswordTrail(user.id),
     enabled: canViewAudit && !isSelf && hasPermission('canManageUsers'),
   })
+
+  const passwordEntries = trail.data ?? []
+  const actorNames = useActorNames(passwordEntries, user)
 
   const onError = (err: unknown) => {
     setDialog(null)
@@ -126,9 +176,6 @@ export function UserPasswordActions({ user }: { user: User }) {
 
   const expiresAt = user.temporaryPasswordExpiresAt
   const temporaryValid = expiresAt ? new Date(expiresAt).getTime() > now : false
-  const passwordEntries = (trail.data?.items ?? [])
-    .filter((entry) => entry.action in PASSWORD_ACTIONS)
-    .slice(0, 5)
 
   return (
     <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
@@ -168,45 +215,47 @@ export function UserPasswordActions({ user }: { user: User }) {
       {canViewAudit && passwordEntries.length > 0 && (
         <ul className="mt-6 space-y-2 text-sm">
           {passwordEntries.map((entry) => (
-            <AuditRow key={entry.id} entry={entry} />
+            <AuditRow key={entry.id} entry={entry} who={actorNames.get(entry.actorUserId ?? '') ?? 'Administrador'} />
           ))}
         </ul>
       )}
 
       {dialog === 'confirmReset' && (
-        <PasswordDialog
+        <Dialog
           title="Exigir nova senha"
+          dismissible={!reset.isPending}
           onClose={() => setDialog(null)}
           actions={
             <>
-              <button type="button" className={`${buttonBase} border border-border`} onClick={() => setDialog(null)}>Cancelar</button>
+              <button type="button" className={`${buttonBase} border border-border`} disabled={reset.isPending} onClick={() => setDialog(null)}>Cancelar</button>
               <button type="button" className={`${buttonBase} bg-primary text-white`} disabled={reset.isPending} onClick={() => reset.mutate()}>Confirmar</button>
             </>
           }
         >
           O usuário continuará entrando com a senha atual e será obrigado a criar uma nova. As
           sessões abertas dele serão encerradas.
-        </PasswordDialog>
+        </Dialog>
       )}
 
       {dialog === 'confirmTemporary' && (
-        <PasswordDialog
+        <Dialog
           title="Gerar senha temporária"
+          dismissible={!temporary.isPending}
           onClose={() => setDialog(null)}
           actions={
             <>
-              <button type="button" className={`${buttonBase} border border-border`} onClick={() => setDialog(null)}>Cancelar</button>
+              <button type="button" className={`${buttonBase} border border-border`} disabled={temporary.isPending} onClick={() => setDialog(null)}>Cancelar</button>
               <button type="button" className={`${buttonBase} bg-primary text-white`} disabled={temporary.isPending} onClick={() => temporary.mutate()}>Gerar</button>
             </>
           }
         >
           A senha atual deixa de funcionar agora. A nova vale por 2 horas, e no primeiro login o
           usuário terá de criar a própria.
-        </PasswordDialog>
+        </Dialog>
       )}
 
       {typeof dialog === 'object' && dialog !== null && (
-        <PasswordDialog
+        <Dialog
           title="Senha temporária gerada"
           dismissible={false}
           onClose={() => setDialog(null)}
@@ -215,7 +264,7 @@ export function UserPasswordActions({ user }: { user: User }) {
               <button
                 type="button"
                 className={`${buttonBase} border border-border`}
-                onClick={() => void navigator.clipboard.writeText(dialog.result.temporaryPassword)}
+                onClick={() => void copyPassword(dialog.result.temporaryPassword)}
               >
                 Copiar
               </button>
@@ -240,20 +289,42 @@ export function UserPasswordActions({ user }: { user: User }) {
             {dialog.result.temporaryPassword}
           </p>
           <p className="font-bold">Esta senha não será mostrada de novo.</p>
-        </PasswordDialog>
+        </Dialog>
       )}
     </section>
   )
 }
 
-function AuditRow({ entry }: { entry: AuditEntry }) {
-  const actor = useQuery({
-    queryKey: queryKeys.users.detail(entry.actorUserId ?? ''),
-    queryFn: () => getUser(entry.actorUserId!),
-    enabled: Boolean(entry.actorUserId),
-    retry: false,
+/**
+ * Resolve UMA vez os autores distintos das entradas exibidas (em vez de uma
+ * consulta por linha). O usuário-alvo — autor de `user.password_changed` —
+ * vem da prop, sem requisição (e sem refetch da chave que o formulário usa).
+ */
+function useActorNames(entries: AuditEntry[], target: User): Map<string, string> {
+  const actorIds = [
+    ...new Set(
+      entries
+        .map((entry) => entry.actorUserId)
+        .filter((id): id is string => Boolean(id) && id !== target.id),
+    ),
+  ]
+  const results = useQueries({
+    queries: actorIds.map((id) => ({
+      queryKey: queryKeys.users.detail(id),
+      queryFn: () => getUser(id),
+      retry: false,
+    })),
   })
-  const who = actor.data?.name ?? actor.data?.login ?? 'Administrador'
+  const names = new Map<string, string>()
+  names.set(target.id, target.name ?? target.login)
+  actorIds.forEach((id, index) => {
+    const actor = results[index]?.data
+    if (actor) names.set(id, actor.name ?? actor.login)
+  })
+  return names
+}
+
+function AuditRow({ entry, who }: { entry: AuditEntry; who: string }) {
   return (
     <li className="flex justify-between gap-4 text-text-muted">
       <span className="font-bold text-text-base">{PASSWORD_ACTIONS[entry.action]}</span>

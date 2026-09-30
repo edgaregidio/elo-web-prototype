@@ -79,8 +79,9 @@ export function usePartnerOverview(partnerId: string, now: Date) {
   const summary = useQuery({
     queryKey: queryKeys.dashboard.summary(from, to),
     queryFn: () => getDashboardSummary({ from, to }),
+    // Resposta sem corpo ou sem `establishments` vira "—", não erro do bloco.
     select: (data) =>
-      data.establishments.find((e) => e.establishment.id === partnerId) ?? null,
+      data?.establishments?.find((e) => e.establishment.id === partnerId) ?? null,
   })
 
   return { periodStatements, consumed, aging, pendencies, summary }

@@ -11,6 +11,7 @@ import { NAV_ITEMS, visibleNav } from './components/@core/nav-items'
 import type { usePermission } from './features/auth/hooks/use-permission'
 import { AuthContext } from './features/auth/context/auth-context'
 import type { User } from './features/auth/types/auth.types'
+import type { Establishment } from './features/establishments/types/establishment.types'
 import {
   PERMISSION_FLAGS,
   type PermissionFlag,
@@ -554,20 +555,20 @@ describe('/parceiros/:partnerId tem uma rota por aba (PP-102)', () => {
 
   it('com o parceiro carregado: /usuarios sem canManageUsers volta para a Visão geral', async () => {
     permState.flags = ['canReviewStatements']
+    const est: Establishment = {
+      id: 'abc',
+      name: 'LUGANO',
+      document: '12.345.678/0001-00',
+      city: 'Gramado - RS',
+      segment: 'RESTAURANT',
+      active: true,
+      invoicePaymentTermDays: 30,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    }
+    // `apiRequest<T>` é genérico: o cast fica só na fronteira do mock.
     vi.mocked(apiRequest).mockImplementation((path: string) =>
-      path === '/establishments/abc'
-        ? Promise.resolve({
-            id: 'abc',
-            name: 'LUGANO',
-            document: '12.345.678/0001-00',
-            city: 'Gramado - RS',
-            segment: 'RESTAURANT',
-            active: true,
-            invoicePaymentTermDays: 30,
-            createdAt: '2026-01-01T00:00:00.000Z',
-            updatedAt: '2026-01-01T00:00:00.000Z',
-          } as never)
-        : new Promise(() => {}),
+      path === '/establishments/abc' ? Promise.resolve(est as never) : new Promise(() => {}),
     )
 
     const { location } = renderAt('/parceiros/abc/usuarios?empresa=c1')

@@ -5,7 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
 import { PartnerFinancialTab } from './PartnerFinancialTab'
 import { ApiError } from '../../../lib/api/api-error'
-import { getStatementDetail, listStatements } from '../../statements/api/statements-api'
+import {
+  getStatementDetail,
+  listStatements,
+  transitionStatement,
+} from '../../statements/api/statements-api'
 import type { StatementDetail, StatementListItem } from '../../statements/types/statement.types'
 
 vi.mock('../../statements/api/statements-api', () => ({
@@ -27,6 +31,13 @@ vi.mock('../../auth/hooks/use-permissions-catalog', () => ({
         name: 'canManageMasterData',
         scope: 'gav',
         exposesMonetaryTotals: monetary,
+        description: '',
+      },
+      // Só o teste do fluxo de pagamento dá esta permissão ao usuário.
+      {
+        name: 'canReviewStatements',
+        scope: 'gav',
+        exposesMonetaryTotals: false,
         description: '',
       },
     ],
@@ -86,6 +97,7 @@ function detailMock() {
 afterEach(() => {
   vi.mocked(listStatements).mockReset()
   vi.mocked(getStatementDetail).mockReset()
+  vi.mocked(transitionStatement).mockReset()
   monetary = true
 })
 
@@ -306,5 +318,45 @@ describe('PartnerFinancialTab', () => {
     expect(vi.mocked(listStatements).mock.calls.map(([p]) => p?.offset)).toEqual([
       0, 200, 400, 600, 800,
     ])
+  })
+
+  it('linha → popover → Confirmar Pagamento → modal: PATCH MARK_PAID e recarrega a lista', async () => {
+    const approved = st({ id: 'b', period: '2026-09', status: 'APPROVED' })
+    vi.mocked(listStatements).mockResolvedValue(page([approved]))
+    vi.mocked(getStatementDetail).mockResolvedValue({
+      ...approved,
+      consumedTotalCents: 1,
+      exceptionsTotalCents: 0,
+      attachment: null,
+    } as StatementDetail)
+    vi.mocked(transitionStatement).mockResolvedValue({
+      ...approved,
+      status: 'PAID',
+    } as unknown as StatementDetail)
+    renderWithProviders(<PartnerFinancialTab partnerId="p1" />, {
+      user: paganaUser({ permissions: ['canManageMasterData', 'canReviewStatements'] }),
+      route: '/parceiros/p1/financeiro',
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Abrir extrato 09/2026' }))
+    await waitFor(() => expect(getStatementDetail).toHaveBeenCalledWith('b'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar Pagamento' }))
+    const heading = await screen.findByRole('heading', { name: 'Confirmar pagamento?' })
+    const modal = heading.closest('div') as HTMLElement
+    const callsBefore = vi.mocked(listStatements).mock.calls.length
+    fireEvent.click(within(modal).getByRole('button', { name: 'Confirmar pagamento' }))
+
+    await waitFor(() =>
+      expect(transitionStatement).toHaveBeenCalledWith('b', {
+        action: 'MARK_PAID',
+        reason: undefined,
+      }),
+    )
+    await waitFor(() =>
+      expect(vi.mocked(listStatements).mock.calls.length).toBeGreaterThan(callsBefore),
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'Confirmar pagamento?' })).toBeNull(),
+    )
   })
 })

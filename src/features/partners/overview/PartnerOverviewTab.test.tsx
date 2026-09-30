@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../../test/renderWithProviders'
@@ -326,5 +326,23 @@ describe('PartnerOverviewTab', () => {
     render()
     await waitFor(() => expect(card('Uso / exceções').textContent).toContain('—'))
     expect(card('Uso / exceções').textContent).not.toMatch(/\d/)
+  })
+
+  it('Uso/exceções: resposta sem `establishments` (ou `null`) mostra "—", sem erro', async () => {
+    // Enquanto carrega o bloco já mostra "—"; espera a consulta assentar
+    // antes de conferir que ela não virou erro.
+    const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    for (const body of [{ range: { from: '2026-09', to: '2026-09' } }, null]) {
+      setup()
+      vi.mocked(getDashboardSummary).mockResolvedValue(body as never)
+      const { unmount } = render()
+      await waitFor(() => expect(getDashboardSummary).toHaveBeenCalled())
+      await settle()
+      const c = card('Uso / exceções')
+      expect(within(c).queryByRole('alert')).toBeNull()
+      expect(c.textContent).toContain('—')
+      unmount()
+      vi.mocked(getDashboardSummary).mockClear()
+    }
   })
 })

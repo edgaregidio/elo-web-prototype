@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -122,6 +123,23 @@ function editPolicyOf(beneficiary: Beneficiary): {
   return { editavel: beneficiary.source === 'TSE', gate: 'coupleWriteThrough' }
 }
 
+/** Altura usada quando o menu ainda não pôde ser medido (1 item + padding). */
+const ROW_MENU_FALLBACK_HEIGHT_PX = 56
+const ROW_MENU_GAP_PX = 4
+const ROW_MENU_VIEWPORT_MARGIN_PX = 8
+
+/**
+ * Onde por o menu fixo: embaixo do gatilho; se não couber, em cima; e nunca
+ * fora da janela (mesmo que não caiba em nenhum dos lados).
+ */
+function rowMenuTopFor(triggerTop: number, triggerBottom: number, menuHeight: number): number {
+  const below = triggerBottom + ROW_MENU_GAP_PX
+  const fitsBelow = below + menuHeight + ROW_MENU_VIEWPORT_MARGIN_PX <= window.innerHeight
+  const top = fitsBelow ? below : triggerTop - ROW_MENU_GAP_PX - menuHeight
+  const max = window.innerHeight - menuHeight - ROW_MENU_VIEWPORT_MARGIN_PX
+  return Math.max(ROW_MENU_VIEWPORT_MARGIN_PX, Math.min(top, max))
+}
+
 /**
  * Id da linha com o menu aberto, lido só pelos gatilhos. Fica em contexto (e
  * não nas deps de `columns`) para abrir/fechar o menu re-renderizar apenas o
@@ -170,9 +188,12 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
   // `overflow-x-auto`, que cortaria um menu absoluto nas últimas linhas.
   const [rowMenu, setRowMenu] = useState<{
     beneficiary: Beneficiary
-    top: number
+    triggerTop: number
+    triggerBottom: number
     right: number
   } | null>(null)
+  // `top` do menu, calculado depois de montar (para medir a altura real).
+  const [rowMenuTop, setRowMenuTop] = useState(0)
   const [reclassifying, setReclassifying] = useState<Beneficiary | null>(null)
 
   useEscapeKey(() => {
@@ -185,7 +206,12 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
     setRowMenu((atual) =>
       atual?.beneficiary.id === beneficiary.id
         ? null
-        : { beneficiary, top: rect.bottom + 4, right: window.innerWidth - rect.right },
+        : {
+            beneficiary,
+            triggerTop: rect.top,
+            triggerBottom: rect.bottom,
+            right: window.innerWidth - rect.right,
+          },
     )
   }, [])
   const closeRowMenu = useCallback(() => setRowMenu(null), [])
@@ -200,6 +226,11 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
     setRowMenu(null)
   }, [rowMenu])
   useEscapeKey(closeRowMenuToTrigger, !!rowMenu)
+  useLayoutEffect(() => {
+    if (!rowMenu) return
+    const height = rowMenuRef.current?.offsetHeight || ROW_MENU_FALLBACK_HEIGHT_PX
+    setRowMenuTop(rowMenuTopFor(rowMenu.triggerTop, rowMenu.triggerBottom, height))
+  }, [rowMenu])
   // O menu flutua fora da linha no DOM, então o Tab não chegaria nele a
   // partir do gatilho: ao abrir, o foco vai para o item; ao fechar pelo
   // teclado, volta para o gatilho.
@@ -762,7 +793,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
           ref={rowMenuRef}
           role="menu"
           aria-label="Mais ações"
-          style={{ top: rowMenu.top, right: rowMenu.right }}
+          style={{ top: rowMenuTop, right: rowMenu.right }}
           className="fixed z-50 min-w-56 rounded-2xl border border-border bg-card p-1.5 shadow-xl"
         >
           <button

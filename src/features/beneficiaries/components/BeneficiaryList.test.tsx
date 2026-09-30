@@ -1699,6 +1699,58 @@ describe('BeneficiaryList', () => {
   })
 
   describe('comportamento vindo do preset (PP-100)', () => {
+    describe('posição do menu da linha', () => {
+      const alturaOriginal = window.innerHeight
+
+      afterEach(() => {
+        Object.defineProperty(window, 'innerHeight', { value: alturaOriginal, configurable: true })
+        vi.restoreAllMocks()
+      })
+
+      async function abrirMenuComGatilhoEm(
+        rect: { top: number; bottom: number },
+        innerHeight: number,
+      ) {
+        Object.defineProperty(window, 'innerHeight', { value: innerHeight, configurable: true })
+        const user = userEvent.setup()
+        renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+          user: paganaUser(),
+        })
+        const linha = (await screen.findByText('Mercearia do Zé')).closest('tr')
+        if (!linha) throw new Error('linha da tabela não encontrada')
+        const gatilho = within(linha).getByRole('button', { name: 'Mais ações' })
+        vi.spyOn(gatilho, 'getBoundingClientRect').mockReturnValue({
+          ...rect,
+          left: 700,
+          right: 730,
+          width: 30,
+          height: rect.bottom - rect.top,
+          x: 700,
+          y: rect.top,
+          toJSON: () => ({}),
+        })
+        await user.click(gatilho)
+        return screen.getByRole('menu')
+      }
+
+      it('perto do rodapé o menu abre acima do gatilho', async () => {
+        const menu = await abrirMenuComGatilhoEm({ top: 260, bottom: 290 }, 300)
+        const top = parseFloat(menu.style.top)
+        expect(top).toBeLessThan(260)
+        expect(top).toBeGreaterThanOrEqual(0)
+      })
+
+      it('com espaço embaixo o menu abre abaixo do gatilho, como antes', async () => {
+        const menu = await abrirMenuComGatilhoEm({ top: 100, bottom: 130 }, 800)
+        expect(parseFloat(menu.style.top)).toBe(134)
+      })
+
+      it('nunca sai da janela, mesmo quando não cabe em cima nem embaixo', async () => {
+        const menu = await abrirMenuComGatilhoEm({ top: 10, bottom: 40 }, 60)
+        expect(parseFloat(menu.style.top)).toBeGreaterThanOrEqual(0)
+      })
+    })
+
     it('abrir e fechar o menu da linha não recria as colunas da tabela', async () => {
       const user = userEvent.setup()
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {

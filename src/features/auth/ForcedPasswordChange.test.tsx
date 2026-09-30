@@ -120,10 +120,25 @@ describe('/trocar-senha (PP-45)', () => {
     renderApp()
     const user = await entrar()
     await screen.findByRole('heading', { name: 'Defina uma nova senha' })
+    // Diferente da senha do login (a checagem local não pega), mas a API
+    // recusa — ex.: igual à senha anterior guardada no servidor.
+    await user.type(screen.getByLabelText('Nova senha'), 'outra-senha-1')
+    await user.type(screen.getByLabelText('Confirmar nova senha'), 'outra-senha-1')
+    await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
+    expect(await screen.findByText('A nova senha precisa ser diferente da atual.')).toBeInTheDocument()
+  })
+
+  it('digitar de novo a senha do login dá erro local, sem requisição', async () => {
+    const change = vi.fn(() => HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-novo' }))
+    server.use(http.post('*/auth/change-password', change))
+    renderApp()
+    const user = await entrar()
+    await screen.findByRole('heading', { name: 'Defina uma nova senha' })
     await user.type(screen.getByLabelText('Nova senha'), 'senha-atual')
     await user.type(screen.getByLabelText('Confirmar nova senha'), 'senha-atual')
     await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
-    expect(await screen.findByText('A nova senha precisa ser diferente da atual.')).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('A nova senha precisa ser diferente da atual.')
+    expect(change).not.toHaveBeenCalled()
   })
 
   it.each([400, 422])('%i de validação sem código mostra a mensagem da API no campo', async (status) => {

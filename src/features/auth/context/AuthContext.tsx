@@ -269,6 +269,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const cancelPasswordChange = useCallback(() => setPending(null), [])
 
+  const isSameAsCurrent = useCallback(
+    (password: string) => pending !== null && password === pending.currentPassword,
+    [pending],
+  )
+
   const changeOwnPassword = useCallback(
     async (input: ChangePasswordInput) => {
       // Chamada autenticada normal: access token vencido (sessão ociosa em
@@ -306,6 +311,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         pendingPasswordChange: pending ? { reason: pending.reason } : null,
         completePasswordChange,
         cancelPasswordChange,
+        isSameAsCurrent,
         changeOwnPassword,
         sessionNotice,
         clearSessionNotice,

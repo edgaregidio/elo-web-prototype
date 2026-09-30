@@ -19,10 +19,12 @@ const SUBTITLE = {
  * Troca obrigatória (PP-45). Só abre com troca pendente (ver
  * `ForcedPasswordChangeRoute`). A senha atual não é pedida: é a que o usuário
  * acabou de digitar no login, guardada em memória pelo `AuthProvider`. A regra
- * "diferente da atual" é conferida pela API (`PASSWORD_UNCHANGED`).
+ * "diferente da atual" é conferida aqui via `isSameAsCurrent` (sem a senha sair
+ * do provider) e, de novo, pela API (`PASSWORD_UNCHANGED`).
  */
 export function ForcedPasswordChangePage() {
-  const { pendingPasswordChange, completePasswordChange, cancelPasswordChange } = useAuth()
+  const { pendingPasswordChange, completePasswordChange, cancelPasswordChange, isSameAsCurrent } =
+    useAuth()
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
@@ -32,8 +34,10 @@ export function ForcedPasswordChangePage() {
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    // Sem a senha atual aqui, a checagem "diferente da atual" fica com a API.
-    const localError = validateNewPassword({ currentPassword: '', newPassword, confirmPassword })
+    // A senha atual não chega à página: o provider responde se é a mesma.
+    const localError =
+      validateNewPassword({ currentPassword: '', newPassword, confirmPassword }) ??
+      (isSameAsCurrent(newPassword) ? PASSWORD_MESSAGES.unchanged : null)
     if (localError) {
       setFieldError(localError)
       return

@@ -68,6 +68,9 @@ function Probe() {
       <div data-testid="pending">{auth.pendingPasswordChange?.reason ?? 'none'}</div>
       <div data-testid="notice">{auth.sessionNotice ?? ''}</div>
       <div data-testid="error">{lastError}</div>
+      <div data-testid="profile">
+        {`${auth.user?.name ?? '-'}|${auth.user?.role ?? '-'}|${(auth.user?.permissions ?? []).join(',')}`}
+      </div>
       <button onClick={() => void auth.login({ login: 'marcada@example.com', password: 'temp-1234' })}>login marcada</button>
       <button onClick={() => void auth.login({ login: 'normal@example.com', password: 'senha-123' })}>login normal</button>
       <button
@@ -154,6 +157,32 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     await waitFor(() => expect(getTokens()?.refreshToken).toBe('r-novo'))
     expect(lastChangeAuth).toBe(`Bearer ${ACCESS}`)
     expect(screen.getByTestId('status')).toHaveTextContent('auth')
+  })
+
+  it('changeOwnPassword mantém nome, papel e permissões do perfil e não chama /auth/me de novo', async () => {
+    let meCalls = 0
+    server.use(
+      http.get('*/auth/me', () => {
+        meCalls += 1
+        return HttpResponse.json({
+          id: 'user-123',
+          name: 'Ana Admin',
+          role: 'GAV_ADMIN',
+          login: 'ana@gav.com.br',
+          permissions: ['canManageUsers'],
+        })
+      }),
+    )
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('profile')).toHaveTextContent('Ana Admin|GAV_ADMIN|canManageUsers'))
+    expect(meCalls).toBe(1)
+
+    await act(async () => screen.getByText('trocar propria').click())
+    await waitFor(() => expect(getTokens()?.refreshToken).toBe('r-novo'))
+
+    expect(screen.getByTestId('profile')).toHaveTextContent('Ana Admin|GAV_ADMIN|canManageUsers')
+    expect(meCalls).toBe(1)
   })
 
   it('changeOwnPassword com token vencido renova sob o lock compartilhado e conclui', async () => {

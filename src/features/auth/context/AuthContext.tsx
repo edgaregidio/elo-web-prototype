@@ -274,9 +274,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // de sessão, se o refresh for recusado, vem pelo evento de sempre.
       // A API revoga os outros refresh tokens da conta (`tokenVersion`); o par
       // devolvido é a sessão que continua valendo aqui.
-      await startSession(await changePasswordApi(input))
+      const tokens = await changePasswordApi(input)
+      const parsedUser = validateAuthTokens(tokens)
+      if (!parsedUser) throw new Error('Resposta de autenticação inválida')
+      saveTokens(tokens)
+      // Trocar a senha não muda quem o usuário é: nome, papel, permissões e
+      // vínculos continuam os do perfil já carregado (o JWT não traz nome nem
+      // papel, e mesclá-lo apagaria o que veio do /auth/me). Sem `loadProfile`:
+      // o "Senha alterada" não espera uma requisição a mais.
+      setUser((prev) => prev ?? parsedUser)
     },
-    [startSession],
+    [],
   )
 
   const clearSessionNotice = useCallback(() => setSessionNotice(null), [])

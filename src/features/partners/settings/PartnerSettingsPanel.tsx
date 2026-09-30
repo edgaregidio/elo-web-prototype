@@ -19,19 +19,22 @@ import { useEscapeKey } from '../../../hooks/use-escape-key'
 interface PartnerSettingsPanelProps {
   establishment: Establishment
   /**
-   * Chamado depois que a troca de status (desativar ou reativar) dá certo.
-   * A navegação de volta (para /parceiros ou /, mantendo ?empresa=) é de quem
-   * monta o painel; o original navegava nos dois sentidos, e o painel mantém.
+   * Chamado depois que a troca de status (desativar ou reativar) dá certo,
+   * com o status novo (`false` = desativado). Navegar ou não é decisão de
+   * quem monta o painel.
    */
-  onDeactivated?: () => void
+  onStatusChanged?: (nextActive: boolean) => void
 }
 
 /**
  * Card "Detalhes do empreendimento" do parceiro: dados do TSE só leitura,
  * edição do prazo da fatura e desativar/reativar com o modal de status
- * (PP-102, extraído de PartnerDetails sem mudar comportamento).
+ * (PP-102, extraído da antiga página do parceiro sem mudar comportamento).
  */
-export function PartnerSettingsPanel({ establishment, onDeactivated }: PartnerSettingsPanelProps) {
+export function PartnerSettingsPanel({
+  establishment,
+  onStatusChanged,
+}: PartnerSettingsPanelProps) {
   const partnerId = establishment.id
   const queryClient = useQueryClient()
   const [isEditing, setIsEditing] = useState(false)
@@ -67,10 +70,10 @@ export function PartnerSettingsPanel({ establishment, onDeactivated }: PartnerSe
       isCurrentlyActive
         ? deactivateEstablishment(partnerId)
         : updateEstablishment(partnerId, { active: true }),
-    onSuccess: async (updated) => {
+    onSuccess: async (updated, isCurrentlyActive) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.all })
       notify.success(updated.active ? 'Parceiro ativado' : 'Parceiro desativado')
-      onDeactivated?.()
+      onStatusChanged?.(!isCurrentlyActive)
     },
     onError: (err) =>
       notify.error(

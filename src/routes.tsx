@@ -5,7 +5,15 @@ import { DefaultLayout } from './components/@core/DefaultLayout'
 import { RedirectTo } from './components/@core/RedirectTo'
 import { Home } from './pages/Home'
 import { Partners } from './pages/Partners'
-import { PartnerDetails } from './pages/PartnerDetails'
+import {
+  PartnerBenefitsRoute,
+  PartnerFinancialRoute,
+  PartnerOverviewRoute,
+  PartnerPage,
+  PartnerSettingsRoute,
+  PartnerTabFallback,
+  PartnerUsersRoute,
+} from './pages/partner/PartnerPage'
 import { Vouchers } from './pages/Vouchers'
 import { Users } from './pages/Users'
 import { BrindesPj } from './pages/brindes/BrindesPj'
@@ -147,13 +155,22 @@ export function MainRoutes() {
               na API; o detalhe segue com PARTNERS_READ (mais amplo), pois é
               onde contas de parceiro veem o próprio extrato (PP-51).
               "Benefícios" saiu do menu e da rota (PP-101, decisão do dono do
-              produto): o caminho antigo cai na lista de parceiros. */}
+              produto): o caminho antigo cai na lista de parceiros.
+              O detalhe tem uma rota por aba (PP-102); "usuarios" exige
+              canManageUsers dentro da própria aba. */}
           <Route element={<RequirePermission requirement="canManageMasterData" />}>
             <Route path="parceiros" element={<Partners />} />
           </Route>
           <Route path="parceiros/beneficios" element={<RedirectTo to="/parceiros" />} />
           <Route element={<RequirePermission requirement={PARTNERS_READ} />}>
-            <Route path="parceiros/:partnerId" element={<PartnerDetails />} />
+            <Route path="parceiros/:partnerId" element={<PartnerPage />}>
+              <Route index element={<PartnerOverviewRoute />} />
+              <Route path="financeiro" element={<PartnerFinancialRoute />} />
+              <Route path="beneficios" element={<PartnerBenefitsRoute />} />
+              <Route path="usuarios" element={<PartnerUsersRoute />} />
+              <Route path="configuracoes" element={<PartnerSettingsRoute />} />
+              <Route path="*" element={<PartnerTabFallback />} />
+            </Route>
           </Route>
 
           {/* Relatórios */}

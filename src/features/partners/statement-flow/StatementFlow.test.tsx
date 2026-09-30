@@ -62,7 +62,7 @@ function page(items: StatementListItem[]) {
 
 /**
  * Harness mínimo no lugar da tabela: lista os extratos da API e, por linha,
- * os mesmos gatilhos que PartnerDetails tinha ("Confirmar Pagamento" da lista
+ * os mesmos gatilhos que a antiga página do parceiro tinha ("Confirmar Pagamento" da lista
  * mobile, "Pagar" da tabela, "Aprovar", "Rejeitar", "Ver Detalhes").
  */
 function Harness() {

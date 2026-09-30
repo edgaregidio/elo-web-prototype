@@ -44,14 +44,14 @@ function renderPanel({
     permissions: ['canManageMasterData'],
     capabilities: withCapabilities('establishmentWrites'),
   }),
-  onDeactivated = vi.fn(),
+  onStatusChanged = vi.fn(),
   value = establishment,
-}: { user?: User; onDeactivated?: () => void; value?: Establishment } = {}) {
+}: { user?: User; onStatusChanged?: (nextActive: boolean) => void; value?: Establishment } = {}) {
   renderWithProviders(
-    <PartnerSettingsPanel establishment={value} onDeactivated={onDeactivated} />,
+    <PartnerSettingsPanel establishment={value} onStatusChanged={onStatusChanged} />,
     { user },
   )
-  return { onDeactivated }
+  return { onStatusChanged }
 }
 
 function termInput() {
@@ -182,10 +182,10 @@ describe('PartnerSettingsPanel', () => {
     expect(termInput()).toHaveValue(30)
   })
 
-  it('desativar: confirma no modal, chama deactivateEstablishment e onDeactivated', async () => {
+  it('desativar: confirma no modal, chama deactivateEstablishment e onStatusChanged(false)', async () => {
     vi.mocked(deactivateEstablishment).mockResolvedValue({ ...establishment, active: false })
 
-    const { onDeactivated } = renderPanel()
+    const { onStatusChanged } = renderPanel()
 
     fireEvent.click(screen.getByRole('button', { name: /desativar empreendimento/i }))
     expect(
@@ -197,13 +197,13 @@ describe('PartnerSettingsPanel', () => {
 
     await waitFor(() => expect(deactivateEstablishment).toHaveBeenCalledWith('establishment-1'))
     await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Parceiro desativado'))
-    expect(onDeactivated).toHaveBeenCalledTimes(1)
+    expect(onStatusChanged).toHaveBeenCalledExactlyOnceWith(false)
   })
 
-  it('reativar: chama updateEstablishment com active: true', async () => {
+  it('reativar: chama updateEstablishment com active: true e onStatusChanged(true)', async () => {
     vi.mocked(updateEstablishment).mockResolvedValue({ ...establishment, active: true })
 
-    const { onDeactivated } = renderPanel({ value: { ...establishment, active: false } })
+    const { onStatusChanged } = renderPanel({ value: { ...establishment, active: false } })
 
     fireEvent.click(screen.getByRole('button', { name: /ativar empreendimento/i }))
     fireEvent.click(await screen.findByRole('button', { name: 'Ativar' }))
@@ -212,10 +212,10 @@ describe('PartnerSettingsPanel', () => {
       expect(updateEstablishment).toHaveBeenCalledWith('establishment-1', { active: true }),
     )
     await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Parceiro ativado'))
-    expect(onDeactivated).toHaveBeenCalledTimes(1)
+    expect(onStatusChanged).toHaveBeenCalledExactlyOnceWith(true)
   })
 
-  it('falha ao desativar mostra o toast original e não chama onDeactivated', async () => {
+  it('falha ao desativar mostra o toast original e não chama onStatusChanged', async () => {
     vi.mocked(deactivateEstablishment).mockRejectedValue(
       new ApiError({
         message: 'A API respondeu com status 409',
@@ -224,7 +224,7 @@ describe('PartnerSettingsPanel', () => {
       }),
     )
 
-    const { onDeactivated } = renderPanel()
+    const { onStatusChanged } = renderPanel()
 
     fireEvent.click(screen.getByRole('button', { name: /desativar empreendimento/i }))
     fireEvent.click(await screen.findByRole('button', { name: 'Desativar' }))
@@ -235,7 +235,7 @@ describe('PartnerSettingsPanel', () => {
         'Este parceiro é espelhado do TSE: ative ou desative o cadastro no TSE.',
       ),
     )
-    expect(onDeactivated).not.toHaveBeenCalled()
+    expect(onStatusChanged).not.toHaveBeenCalled()
     // O modal continua aberto para nova tentativa ou cancelar.
     expect(screen.getByRole('heading', { name: 'Desativar empreendimento?' })).toBeInTheDocument()
   })

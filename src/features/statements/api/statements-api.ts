@@ -12,8 +12,8 @@ import type {
  * Uma pagina de extratos.
  *
  * Devolvia `StatementListItem[]`, jogando fora o `total` que o backend ja
- * mandava — e como `PartnerDetails` chamava sem `limit`, pegava os 50 do
- * padrao do servidor e truncava em silencio.
+ * mandava — e como a antiga página do parceiro chamava sem `limit`, pegava
+ * os 50 do padrao do servidor e truncava em silencio.
  */
 export async function listStatements(
   params: ListStatementsParams = {},

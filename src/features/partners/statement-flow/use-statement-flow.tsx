@@ -34,7 +34,7 @@ export interface StatementFlow {
 /**
  * Fluxo de uma fatura de parceiro: popover de gestão, aprovar, rejeitar (motivo
  * obrigatório) e confirmar pagamento, todos pelo PATCH /statements/{id}.
- * Extraído de `PartnerDetails` (PP-102) sem mudar textos, permissões nem erros.
+ * Extraído da antiga página do parceiro (PP-102) sem mudar textos, permissões nem erros.
  */
 export function useStatementFlow({ establishmentId }: { establishmentId: string }): StatementFlow {
   const queryClient = useQueryClient()

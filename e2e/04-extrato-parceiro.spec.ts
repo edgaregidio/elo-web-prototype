@@ -4,9 +4,9 @@ import { login, trackWrites, USERS } from './helpers'
 // Seletores lidos de:
 // - src/pages/Partners.tsx + src/components/list/DataTable.tsx: título
 //   "Parceiros"; cada linha leva um <Link> para /parceiros/:id na 1ª coluna.
-// - src/pages/PartnerDetails.tsx: seção "Extrato mensal", botão "Mais opções" por
-//   extrato → "Ver Detalhes" → modal com título "Extrato de <mês>" e botão
-//   "Fechar".
+// - página do parceiro anterior às abas do PP-102: seção "Extrato mensal",
+//   botão "Mais opções" por extrato → "Ver Detalhes" → modal com título
+//   "Extrato de <mês>" e botão "Fechar".
 // SÓ LEITURA: nenhum clique em Aprovar/Rejeitar/Pagar/Anexar. O teste também
 // falha se o app mandar qualquer escrita (POST/PUT/PATCH/DELETE) à API.
 const MAX_PARTNERS_TO_TRY = 10

@@ -20,23 +20,36 @@ export interface BeneficiaryListPreset {
   /** Filtro opcional de classificação (só PJ): valores permitidos. */
   classificationFilter: readonly CompanyClassification[] | null
   create: { label: string; classification: CompanyClassification } | null
-  reclassify: { to: CompanyClassification; label: string } | null
+  /** `destinationTitle`: nome da lista para onde a linha vai (toast e diálogo). */
+  reclassify: { to: CompanyClassification; label: string; destinationTitle: string } | null
+  /** Cabeçalho da coluna `document` ("CNPJ", "Documento"). */
+  documentHeader: string
+  /** Selo ao lado do título da página, se houver. */
+  badge?: string
   /** Título do modal de edição ("Editar PJ", "Editar casal"...). */
   editTitle: string
   /** Texto da tabela vazia. */
   emptyMessage: string
 }
 
+const PJ_TITLE = 'Prestadores PJ'
+const FUNCIONARIOS_TITLE = 'Funcionários'
+
 export const BENEFICIARY_LIST_PRESETS = {
   pj: {
     id: 'pj',
-    title: 'Prestadores PJ',
+    title: PJ_TITLE,
     subtitle: 'Prestadores PJ parceiros e os que ainda não foram classificados.',
     fixed: { kind: 'COMPANY', classification: ['PARTNER', 'UNKNOWN'] },
     columns: ['beneficiary', 'document', 'classification', 'phone', 'sync', 'actions'],
     classificationFilter: ['PARTNER', 'UNKNOWN'],
     create: { label: 'Novo PJ', classification: 'UNKNOWN' },
-    reclassify: { to: 'EMPLOYEE', label: 'Classificar como funcionário' },
+    reclassify: {
+      to: 'EMPLOYEE',
+      label: 'Classificar como funcionário',
+      destinationTitle: FUNCIONARIOS_TITLE,
+    },
+    documentHeader: 'CNPJ',
     editTitle: 'Editar PJ',
     emptyMessage: 'Nenhum PJ encontrado.',
   },
@@ -49,18 +62,25 @@ export const BENEFICIARY_LIST_PRESETS = {
     classificationFilter: null,
     create: null,
     reclassify: null,
+    documentHeader: 'Documento',
+    badge: 'Sincronizado do TSE',
     editTitle: 'Editar casal',
     emptyMessage: 'Nenhum casal encontrado.',
   },
   funcionarios: {
     id: 'funcionarios',
-    title: 'Funcionários',
+    title: FUNCIONARIOS_TITLE,
     subtitle: 'Funcionários da GAV que recebem brinde.',
     fixed: { kind: 'COMPANY', classification: ['EMPLOYEE'] },
     columns: ['beneficiary', 'document', 'sync', 'actions'],
     classificationFilter: null,
     create: { label: 'Novo funcionário', classification: 'EMPLOYEE' },
-    reclassify: { to: 'PARTNER', label: 'Classificar como parceiro' },
+    reclassify: {
+      to: 'PARTNER',
+      label: 'Classificar como parceiro',
+      destinationTitle: PJ_TITLE,
+    },
+    documentHeader: 'Documento',
     editTitle: 'Editar funcionário',
     emptyMessage: 'Nenhum funcionário encontrado.',
   },

@@ -73,10 +73,57 @@ describe('rotas de Brindes (PP-100)', () => {
     expect(within(trilha).getByText(crumb)).toHaveAttribute('aria-current', 'page')
   })
 
-  it('/beneficiaries redireciona para /brindes/casais', async () => {
-    renderApp('/beneficiaries', paganaUser())
-    expect(await screen.findByRole('heading', { level: 1, name: /^Casais/ })).toBeInTheDocument()
-    expect(vi.mocked(listBeneficiaries).mock.calls.at(-1)![0]).toMatchObject({ kind: 'COUPLE' })
+  describe('/beneficiaries legado', () => {
+    it.each([
+      ['/beneficiaries', /^Casais/, { kind: 'COUPLE' }],
+      ['/beneficiaries?kind=COUPLE', /^Casais/, { kind: 'COUPLE' }],
+      [
+        '/beneficiaries?kind=COMPANY&classification=EMPLOYEE',
+        /^Funcionários/,
+        { kind: 'COMPANY', classification: ['EMPLOYEE'] },
+      ],
+      [
+        '/beneficiaries?kind=COMPANY',
+        /^Prestadores PJ/,
+        { kind: 'COMPANY', classification: ['PARTNER', 'UNKNOWN'] },
+      ],
+      [
+        '/beneficiaries?kind=COMPANY&classification=PARTNER',
+        /^Prestadores PJ/,
+        { kind: 'COMPANY', classification: ['PARTNER'] },
+      ],
+      [
+        '/beneficiaries?kind=COMPANY&classification=UNKNOWN',
+        /^Prestadores PJ/,
+        { kind: 'COMPANY', classification: ['UNKNOWN'] },
+      ],
+    ])('%s cai na página certa', async (path, title, preset) => {
+      renderApp(path, paganaUser())
+      expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument()
+      await waitFor(() =>
+        expect(vi.mocked(listBeneficiaries).mock.calls.at(-1)![0]).toMatchObject(preset),
+      )
+    })
+
+    it('preserva a busca (q) e os demais parâmetros da lista', async () => {
+      renderApp(
+        '/beneficiaries?kind=COMPANY&classification=EMPLOYEE&q=padaria&sort=-name&limit=20',
+        paganaUser(),
+      )
+      await screen.findByRole('heading', { level: 1, name: /^Funcionários/ })
+      expect(screen.getByPlaceholderText('Pesquisar por nome, e-mail ou telefone...')).toHaveValue(
+        'padaria',
+      )
+      await waitFor(() =>
+        expect(vi.mocked(listBeneficiaries).mock.calls.at(-1)![0]).toMatchObject({
+          kind: 'COMPANY',
+          classification: ['EMPLOYEE'],
+          search: 'padaria',
+          sort: '-name',
+          limit: 20,
+        }),
+      )
+    })
   })
 
   it('sem canManageMasterData: não vê os itens de menu e a URL redireciona', async () => {

@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../../../lib/api/api-client'
-import { createUser, deactivateUser, getUser, listUsers, updateUser } from './users-api'
+import {
+  createUser,
+  deactivateUser,
+  getUser,
+  grantUserProfile,
+  listUsers,
+  updateUser,
+} from './users-api'
 
 vi.mock('../../../lib/api/api-client', () => ({ apiRequest: vi.fn() }))
 
@@ -42,6 +49,15 @@ describe('usersApi', () => {
     })
     expect(apiRequest).toHaveBeenNthCalledWith(3, '/users/user-id-123', {
       method: 'DELETE',
+    })
+  })
+
+  it('aplica um perfil de permissões a um usuário existente', () => {
+    void grantUserProfile('user-id-123', 'profile-id-456')
+
+    expect(apiRequest).toHaveBeenCalledWith('/users/user-id-123/grants/from-profile', {
+      method: 'POST',
+      body: { profileId: 'profile-id-456' },
     })
   })
 })

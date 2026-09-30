@@ -12,7 +12,7 @@ import {
 } from '../features/establishments/api/establishments-api'
 import { listRoles } from '../features/roles/api/roles-api'
 import { isPartnerRole } from '../features/roles/types/role.types'
-import { createUser, getUser, updateUser } from '../features/users/api/users-api'
+import { createUser, getUser, grantUserProfile, updateUser } from '../features/users/api/users-api'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { notify } from '../components/@core/CustomToast'
@@ -100,7 +100,14 @@ export default function UserCreatePage() {
   const canEditAppAccess = !isEditing || userQuery.data?.appAccessEnabled !== undefined
 
   const updateMutation = useMutation({
-    mutationFn: (input: Parameters<typeof updateUser>[1]) => updateUser(userId!, input),
+    mutationFn: async (input: Parameters<typeof updateUser>[1]) => {
+      const previousRoleId = userQuery.data?.roleId
+      const updated = await updateUser(userId!, input)
+      if (input.roleId && previousRoleId && input.roleId !== previousRoleId) {
+        await grantUserProfile(userId!, input.roleId)
+      }
+      return updated
+    },
     onSuccess: async (updated) => {
       queryClient.setQueryData(queryKeys.users.detail(userId!), updated)
       await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() })
@@ -241,7 +248,7 @@ export default function UserCreatePage() {
 
     const targetEstablishmentId = canManageMasterData
       ? form.partnerId || null
-      : currentUser?.establishment?.id ?? currentUser?.establishmentId ?? null
+      : (currentUser?.establishment?.id ?? currentUser?.establishmentId ?? null)
 
     if (!targetEstablishmentId) {
       notify.error('Erro de validação', 'Não foi possível determinar o parceiro do usuário.')

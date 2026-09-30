@@ -25,7 +25,9 @@ export async function listUsers(params: ListUsersParams = {}): Promise<PageResul
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
 
   const queryStr = searchParams.toString()
-  const response = await apiRequest<PageResult<User> | User[]>(`/users${queryStr ? `?${queryStr}` : ''}`)
+  const response = await apiRequest<PageResult<User> | User[]>(
+    `/users${queryStr ? `?${queryStr}` : ''}`,
+  )
 
   if (!response) {
     return {
@@ -68,6 +70,13 @@ export function updateUser(id: string, input: UpdateUserInput): Promise<User> {
   return apiRequest<User>(`/users/${id}`, {
     method: 'PATCH',
     body: input,
+  })
+}
+
+export function grantUserProfile(id: string, profileId: string) {
+  return apiRequest(`/users/${id}/grants/from-profile`, {
+    method: 'POST',
+    body: { profileId },
   })
 }
 

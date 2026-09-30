@@ -2,14 +2,26 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
 import UserCreatePage from './UserCreatePage'
-import { createUser } from '../features/users/api/users-api'
+import { createUser, getUser, grantUserProfile, updateUser } from '../features/users/api/users-api'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
+
+const routeParams = vi.hoisted(() => ({ userId: undefined as string | undefined }))
+
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
+  return {
+    ...actual,
+    useNavigate: () => vi.fn(),
+    useParams: () => routeParams,
+  }
+})
 
 vi.mock('../features/roles/api/roles-api', () => ({
   listRoles: vi.fn(() =>
     Promise.resolve([
       { id: 'role-operator', name: 'PARTNER_OPERATOR', label: 'Operador de Balcão' },
+      { id: 'role-admin', name: 'PARTNER_ADMIN', label: 'Administrador Parceiro' },
       { id: 'role-central', name: 'GAV_CENTRAL', label: 'GAV Central' },
     ]),
   ),
@@ -19,6 +31,7 @@ vi.mock('../features/users/api/users-api', () => ({
   createUser: vi.fn(),
   updateUser: vi.fn(),
   getUser: vi.fn(),
+  grantUserProfile: vi.fn(),
 }))
 
 vi.mock('../features/establishments/api/establishments-api', () => ({
@@ -47,6 +60,7 @@ async function preencherECriar() {
 
 describe('UserCreatePage — criar', () => {
   afterEach(() => {
+    routeParams.userId = undefined
     vi.clearAllMocks()
   })
 
@@ -162,5 +176,63 @@ describe('UserCreatePage — criar', () => {
       ),
     )
     expect(createUser).not.toHaveBeenCalled()
+  })
+})
+
+describe('UserCreatePage — editar', () => {
+  afterEach(() => {
+    routeParams.userId = undefined
+    vi.clearAllMocks()
+  })
+
+  it('aplica as concessões do novo perfil quando o perfil parceiro muda', async () => {
+    routeParams.userId = 'user-1'
+    vi.mocked(getUser).mockResolvedValueOnce({
+      id: 'user-1',
+      login: 'ana@gav.com.br',
+      name: 'Ana Operadora',
+      email: 'ana@gav.com.br',
+      phone: '+55 11 99999-9999',
+      appAccessEnabled: true,
+      roleId: 'role-operator',
+      role: { id: 'role-operator', name: 'PARTNER_OPERATOR', label: 'Operador de Balcão' },
+      permissions: [],
+      establishmentId: 'est-1',
+      establishment: { id: 'est-1', name: 'Parceiro Um' },
+      active: true,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    })
+    vi.mocked(updateUser).mockResolvedValueOnce({
+      id: 'user-1',
+      login: 'ana@gav.com.br',
+      name: 'Ana Operadora',
+      email: 'ana@gav.com.br',
+      phone: '+55 11 99999-9999',
+      appAccessEnabled: true,
+      roleId: 'role-admin',
+      role: { id: 'role-admin', name: 'PARTNER_ADMIN', label: 'Administrador Parceiro' },
+      permissions: [],
+      establishmentId: 'est-1',
+      establishment: { id: 'est-1', name: 'Parceiro Um' },
+      active: true,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    })
+    vi.mocked(grantUserProfile).mockResolvedValueOnce(undefined)
+
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers', 'canManageMasterData'],
+        capabilities: withCapabilities(),
+      }),
+    })
+
+    await screen.findByText('Operador de Balcão')
+    fireEvent.click(screen.getByText('Administrador Parceiro'))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(grantUserProfile).toHaveBeenCalledWith('user-1', 'role-admin'))
   })
 })

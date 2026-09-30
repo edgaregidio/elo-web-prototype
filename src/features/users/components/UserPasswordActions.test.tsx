@@ -4,7 +4,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { createTestQueryClient, paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
 import { UserPasswordActions } from './UserPasswordActions'
 import { issueTemporaryPassword, requirePasswordChange } from '../api/users-api'
-import { listAudit } from '../../audit/api/audit-api'
+import { listAudit, type AuditEntry } from '../../audit/api/audit-api'
 import { ApiError } from '../../../lib/api/api-error'
 import { notify } from '../../../components/@core/CustomToast'
 import { queryKeys } from '../../../lib/query/query-keys'
@@ -247,6 +247,51 @@ describe('UserPasswordActions (PP-46)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' }))
     fireEvent.click(screen.getByRole('button', { name: 'Gerar' }))
     await waitFor(() => expect(notify.error).toHaveBeenCalledWith('Senha e acesso', message))
+  })
+
+  describe('trilha de senha paginada', () => {
+    const entry = (i: number, action: string): AuditEntry => ({
+      id: `e${i}`,
+      entity: 'User',
+      entityId: 'target-1',
+      action,
+      actorUserId: null,
+      payload: {},
+      occurredAt: '2026-09-24T12:00:00.000Z',
+    })
+    const page = (items: AuditEntry[], offset: number) => ({ items, total: 999, limit: 50, offset })
+    const viewer = () => admin(['canManageUsers', 'canViewAudit'])
+
+    it('acha a entrada de senha atrás de 20+ entradas de outras ações', async () => {
+      vi.mocked(listAudit).mockImplementation(({ offset = 0 }) =>
+        Promise.resolve(
+          offset === 0
+            ? page(Array.from({ length: 50 }, (_, i) => entry(i, 'user.updated')), 0)
+            : page([entry(100, 'user.password_change_required')], offset),
+        ),
+      )
+      renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer() })
+      expect(await screen.findByText('Troca de senha exigida')).toBeInTheDocument()
+      expect(listAudit).toHaveBeenCalledWith(expect.objectContaining({ limit: 50, offset: 50 }))
+    })
+
+    it('respeita o teto de 10 páginas', async () => {
+      vi.mocked(listAudit).mockImplementation(({ offset = 0 }) =>
+        Promise.resolve(page(Array.from({ length: 50 }, (_, i) => entry(offset + i, 'user.updated')), offset)),
+      )
+      renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer() })
+      await waitFor(() => expect(listAudit).toHaveBeenCalledTimes(10))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(listAudit).toHaveBeenCalledTimes(10)
+    })
+
+    it("'constructor' como action não casa com uma ação de senha", async () => {
+      vi.mocked(listAudit).mockResolvedValue(page([entry(1, 'constructor')], 0))
+      renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer() })
+      await waitFor(() => expect(listAudit).toHaveBeenCalled())
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(screen.queryByRole('listitem')).toBeNull()
+    })
   })
 
   it('com canViewAudit mostra a trilha com o autor; sem ela, não consulta', async () => {

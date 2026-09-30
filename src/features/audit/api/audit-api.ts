@@ -15,11 +15,13 @@ export interface ListAuditParams {
   entity: string
   entityId: string
   limit?: number
+  offset?: number
 }
 
 /** `GET /audit` — exige `canViewAudit`. Mais recente primeiro. */
 export function listAudit(params: ListAuditParams): Promise<PageResult<AuditEntry>> {
   const search = new URLSearchParams({ entity: params.entity, entityId: params.entityId })
   if (params.limit !== undefined) search.set('limit', String(params.limit))
+  if (params.offset !== undefined) search.set('offset', String(params.offset))
   return apiRequest<PageResult<AuditEntry>>(`/audit?${search.toString()}`)
 }

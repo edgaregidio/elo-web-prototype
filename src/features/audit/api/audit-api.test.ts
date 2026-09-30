@@ -11,4 +11,9 @@ describe('auditApi', () => {
     void listAudit({ entity: 'User', entityId: 'u-1', limit: 20 })
     expect(apiRequest).toHaveBeenCalledWith('/audit?entity=User&entityId=u-1&limit=20')
   })
+
+  it('envia offset quando informado', () => {
+    void listAudit({ entity: 'User', entityId: 'u-1', limit: 50, offset: 100 })
+    expect(apiRequest).toHaveBeenCalledWith('/audit?entity=User&entityId=u-1&limit=50&offset=100')
+  })
 })

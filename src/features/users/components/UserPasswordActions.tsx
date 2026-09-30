@@ -16,6 +16,33 @@ const PASSWORD_ACTIONS: Record<string, string> = {
   'user.password_changed': 'Senha alterada pelo usuário',
 }
 
+const TRAIL_SIZE = 5
+const AUDIT_PAGE_SIZE = 50
+const AUDIT_MAX_PAGES = 10
+
+/**
+ * `GET /audit` não filtra por ação: pagina do mais recente para o mais antigo
+ * até juntar `TRAIL_SIZE` entradas de senha, esgotar a lista ou bater o teto
+ * de páginas — a trilha não some quando o usuário tem muita atividade de
+ * outros tipos.
+ */
+async function fetchPasswordTrail(userId: string): Promise<AuditEntry[]> {
+  const found: AuditEntry[] = []
+  for (let pageIndex = 0; pageIndex < AUDIT_MAX_PAGES; pageIndex++) {
+    const { items } = await listAudit({
+      entity: 'User',
+      entityId: userId,
+      limit: AUDIT_PAGE_SIZE,
+      offset: pageIndex * AUDIT_PAGE_SIZE,
+    })
+    for (const entry of items) {
+      if (Object.hasOwn(PASSWORD_ACTIONS, entry.action)) found.push(entry)
+    }
+    if (found.length >= TRAIL_SIZE || items.length < AUDIT_PAGE_SIZE) break
+  }
+  return found.slice(0, TRAIL_SIZE)
+}
+
 const ERRORS = {
   byCode: {
     ...COMMON_API_ERROR_MESSAGES,
@@ -82,7 +109,7 @@ export function UserPasswordActions({ user }: { user: User }) {
 
   const trail = useQuery({
     queryKey: queryKeys.audit.forEntity('User', user.id),
-    queryFn: () => listAudit({ entity: 'User', entityId: user.id, limit: 20 }),
+    queryFn: () => fetchPasswordTrail(user.id),
     enabled: canViewAudit && !isSelf && hasPermission('canManageUsers'),
   })
 
@@ -142,9 +169,7 @@ export function UserPasswordActions({ user }: { user: User }) {
 
   const expiresAt = user.temporaryPasswordExpiresAt
   const temporaryValid = expiresAt ? new Date(expiresAt).getTime() > now : false
-  const passwordEntries = (trail.data?.items ?? [])
-    .filter((entry) => entry.action in PASSWORD_ACTIONS)
-    .slice(0, 5)
+  const passwordEntries = trail.data ?? []
 
   return (
     <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">

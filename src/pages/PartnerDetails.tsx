@@ -8,11 +8,8 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
-  Clock,
   Eye,
-  FileCheck,
   FileText,
-  FileUp,
   Gift,
   MapPin,
   MoreVertical,
@@ -34,50 +31,21 @@ import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
 import { PageHeader } from '../components/@core/PageHeader'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
-import { describeStatementTransitionError } from '../features/statements/transition-statement-error'
 import { PaginationControl } from '../components/common/PaginationControl'
 import { StatusBadge } from '../components/list/StatusBadge'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
 import { withCompany } from '../features/context/with-company'
 
+import { getStatementDetail, listStatements } from '../features/statements/api/statements-api'
+import { InvoiceStatus } from '../features/partners/statement-flow/InvoiceStatus'
 import {
-  getStatementDetail,
-  listStatements,
-  transitionStatement,
-} from '../features/statements/api/statements-api'
+  toMonthlyStatement,
+  type MonthlyStatement,
+} from '../features/partners/statement-flow/monthly-statement'
+import { StatementFlowModals } from '../features/partners/statement-flow/StatementFlow'
+import { useStatementFlow } from '../features/partners/statement-flow/use-statement-flow'
 // import { presignUpload, uploadFileToPresignedUrl } from '../features/uploads/api/uploads-api'
-import type {
-  StatementAttachment,
-  StatementStatus,
-  StatementTransitionAction,
-} from '../features/statements/types/statement.types'
-
-const months = [
-  'Janeiro',
-  'Fevereiro',
-  'Março',
-  'Abril',
-  'Maio',
-  'Junho',
-  'Julho',
-  'Agosto',
-  'Setembro',
-  'Outubro',
-  'Novembro',
-  'Dezembro',
-]
-
-type MonthlyStatement = {
-  id: string
-  month: string
-  consumedGifts: number
-  invoiceAmount: number
-  invoiceCode: string
-  status: StatementStatus
-  attachment?: StatementAttachment | null
-  rejectionReason?: string | null
-}
 
 export function PartnerDetails() {
   const { canViewMonetaryTotals, can } = usePermission()
@@ -99,7 +67,6 @@ export function PartnerDetails() {
     queryFn: () => getEstablishment(partnerId),
     enabled: Boolean(partnerId),
   })
-  const [invoiceToConfirm, setInvoiceToConfirm] = useState<MonthlyStatement | null>(null)
 
   const updateMutation = useMutation({
     mutationFn: (input: UpdateEstablishmentInput) => updateEstablishment(partnerId, input),
@@ -171,19 +138,13 @@ export function PartnerDetails() {
     enabled: Boolean(partnerId),
   })
 
-  const [statementToApprove, setStatementToApprove] = useState<MonthlyStatement | null>(null)
-  const [statementToReject, setStatementToReject] = useState<MonthlyStatement | null>(null)
+  // Fluxo da fatura (popover de gestão, aprovar, rejeitar, pagar): PP-102.
+  const statementFlow = useStatementFlow({ establishmentId: partnerId })
   const [statementToAttach, setStatementToAttach] = useState<MonthlyStatement | null>(null)
-  const [activeStatementDetail, setActiveStatementDetail] = useState<MonthlyStatement | null>(null)
   const [popoverOpenId, setPopoverOpenId] = useState<string | null>(null)
-  const [rejectionReasonInput, setRejectionReasonInput] = useState('')
 
   useEscapeKey(() => setShowStatusModal(false), showStatusModal)
-  useEscapeKey(() => setInvoiceToConfirm(null), !!invoiceToConfirm)
-  useEscapeKey(() => setStatementToApprove(null), !!statementToApprove)
-  useEscapeKey(() => setStatementToReject(null), !!statementToReject)
   useEscapeKey(() => setStatementToAttach(null), !!statementToAttach)
-  useEscapeKey(() => setActiveStatementDetail(null), !!activeStatementDetail)
 
   useEffect(() => {
     if (!popoverOpenId) return
@@ -196,63 +157,6 @@ export function PartnerDetails() {
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [popoverOpenId])
-
-  const closeTransitionModals = () => {
-    setInvoiceToConfirm(null)
-    setStatementToApprove(null)
-    setStatementToReject(null)
-    setRejectionReasonInput('')
-  }
-
-  const transitionMutation = useMutation({
-    mutationFn: ({
-      id,
-      action,
-      reason,
-    }: {
-      id: string
-      action: StatementTransitionAction
-      reason?: string
-    }) => transitionStatement(id, { action, reason }),
-    onSuccess: async (_, variables) => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
-      closeTransitionModals()
-
-      const labels: Record<StatementTransitionAction, string> = {
-        SUBMIT: 'Fatura submetida para análise',
-        START_REVIEW: 'Análise iniciada',
-        APPROVE: 'Fatura aprovada',
-        REJECT: 'Fatura devolvida/rejeitada',
-        MARK_PAID: 'Fatura marcada como paga',
-      }
-      notify.success(labels[variables.action] ?? 'Status da fatura atualizado')
-    },
-    onError: async (err, variables) => {
-      // `err.message` aqui era a frase interna do client ("A API respondeu
-      // com status 409"); os códigos desta rota dizem qual movimento foi
-      // recusado e por quê — ver `describeStatementTransitionError`.
-      const { title, description } = describeStatementTransitionError(err)
-      notify.error(title, description)
-      // Transição ilegal (409) ou fatura sumida (404): a linha na tela está
-      // velha (ex.: já paga em outra aba). Recarrega e fecha os modais DESTA
-      // fatura, para o status voltar a ser o da API em vez de seguir
-      // oferecendo uma ação que o servidor recusa. Nos demais erros o modal
-      // fica aberto.
-      const isStaleRow =
-        err instanceof ApiError &&
-        (err.code === 'STATEMENT_ILLEGAL_TRANSITION' || err.status === 404)
-      if (!isStaleRow) return
-      await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
-      const closeIfSame = (current: MonthlyStatement | null) =>
-        current?.id === variables.id ? null : current
-      setInvoiceToConfirm(closeIfSame)
-      setStatementToApprove(closeIfSame)
-      setActiveStatementDetail(closeIfSame)
-      setStatementToReject(closeIfSame)
-      // REJECT só sai do modal de rejeição: o motivo digitado era desta fatura.
-      if (variables.action === 'REJECT') setRejectionReasonInput('')
-    },
-  })
 
   // const [selectedFile, setSelectedFile] = useState<File | null>(null)
   // const [isUploading, setIsUploading] = useState(false)
@@ -316,22 +220,7 @@ export function PartnerDetails() {
   const monthlyStatements = useMemo<MonthlyStatement[]>(() => {
     if (!statementsQuery.data) return []
 
-    return statementsQuery.data.items.map((stmt) => {
-      const [, monthNum] = stmt.period.split('-')
-      const monthIndex = parseInt(monthNum, 10) - 1
-      const monthName = months[monthIndex] ?? stmt.period
-
-      return {
-        id: stmt.id,
-        month: monthName,
-        consumedGifts: stmt.consumedCount,
-        invoiceAmount: stmt.totalDueCents / 100,
-        invoiceCode: `FAT-${stmt.period}`,
-        status: stmt.status,
-        attachment: stmt.attachment,
-        rejectionReason: stmt.reason ?? stmt.rejectionReason,
-      }
-    })
+    return statementsQuery.data.items.map(toMonthlyStatement)
   }, [statementsQuery.data])
 
   // Sem canManageMasterData o crumb fica só texto, mesmo padrão do
@@ -403,12 +292,6 @@ export function PartnerDetails() {
 
   const totalUsed = monthlyStatements.reduce((acc, item) => acc + item.consumedGifts, 0)
   const totalRevenue = monthlyStatements.reduce((acc, item) => acc + item.invoiceAmount, 0)
-  // O "pago" é sempre o status da API (PATCH /statements/{id} MARK_PAID):
-  // nada de marcar só no estado local, senão recarregar a página desfaz.
-  const handleConfirmPayment = () => {
-    if (!invoiceToConfirm) return
-    transitionMutation.mutate({ id: invoiceToConfirm.id, action: 'MARK_PAID' })
-  }
 
   const stats = [
     {
@@ -721,13 +604,8 @@ export function PartnerDetails() {
                         <Can requirement="canReviewStatements">
                           <button
                             type="button"
-                            disabled={transitionMutation.isPending}
-                            onClick={() =>
-                              transitionMutation.mutate({
-                                id: statement.id,
-                                action: 'START_REVIEW',
-                              })
-                            }
+                            disabled={statementFlow.isTransitionPending}
+                            onClick={() => statementFlow.startReview(statement)}
                             className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-primary text-white px-4 py-3 text-xs font-black uppercase tracking-widest hover:bg-primary-hover transition-all cursor-pointer shadow-sm"
                           >
                             <Play size={15} /> Iniciar Análise
@@ -740,8 +618,8 @@ export function PartnerDetails() {
                           <>
                             <button
                               type="button"
-                              disabled={transitionMutation.isPending}
-                              onClick={() => setStatementToApprove(statement)}
+                              disabled={statementFlow.isTransitionPending}
+                              onClick={() => statementFlow.openApprove(statement)}
                               title="Aprovar Fatura"
                               className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl border border-border p-3 text-text-muted hover:border-green-500 hover:text-green-500 transition-colors cursor-pointer"
                             >
@@ -750,11 +628,8 @@ export function PartnerDetails() {
                             </button>
                             <button
                               type="button"
-                              disabled={transitionMutation.isPending}
-                              onClick={() => {
-                                setStatementToReject(statement)
-                                setRejectionReasonInput('')
-                              }}
+                              disabled={statementFlow.isTransitionPending}
+                              onClick={() => statementFlow.openReject(statement)}
                               title="Rejeitar Fatura"
                               className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl border border-border p-3 text-text-muted hover:border-red-500 hover:text-red-500 transition-colors cursor-pointer"
                             >
@@ -769,7 +644,7 @@ export function PartnerDetails() {
                         <Can requirement="canReviewStatements">
                           <button
                             type="button"
-                            onClick={() => setInvoiceToConfirm(statement)}
+                            onClick={() => statementFlow.openConfirmPayment(statement)}
                             className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-green-600 text-white px-4 py-3 text-xs font-black uppercase tracking-widest hover:bg-green-700 transition-all cursor-pointer shadow-sm"
                           >
                             <Check size={15} /> Confirmar Pagamento
@@ -836,23 +711,7 @@ export function PartnerDetails() {
                             type="button"
                             onClick={async () => {
                               setPopoverOpenId(null)
-                              try {
-                                const detail = await getStatementDetail(statement.id)
-                                const [, monthNum] = detail.period.split('-')
-                                const monthIndex = parseInt(monthNum, 10) - 1
-                                setActiveStatementDetail({
-                                  id: detail.id,
-                                  month: months[monthIndex] ?? detail.period,
-                                  consumedGifts: detail.consumedCount,
-                                  invoiceAmount: detail.totalDueCents / 100,
-                                  invoiceCode: `FAT-${detail.period}`,
-                                  status: detail.status,
-                                  attachment: detail.attachment,
-                                  rejectionReason: detail.reason ?? detail.rejectionReason,
-                                })
-                              } catch {
-                                setActiveStatementDetail(statement)
-                              }
+                              await statementFlow.openStatement(statement)
                             }}
                             className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold text-text-base hover:bg-page transition-colors w-full text-left cursor-pointer"
                           >
@@ -984,13 +843,8 @@ export function PartnerDetails() {
                               <Can requirement="canReviewStatements">
                                 <button
                                   type="button"
-                                  disabled={transitionMutation.isPending}
-                                  onClick={() =>
-                                    transitionMutation.mutate({
-                                      id: statement.id,
-                                      action: 'START_REVIEW',
-                                    })
-                                  }
+                                  disabled={statementFlow.isTransitionPending}
+                                  onClick={() => statementFlow.startReview(statement)}
                                   title="Iniciar análise da fatura"
                                   className="inline-flex items-center gap-1.5 rounded-xl bg-primary text-white px-3.5 py-2 text-[10px] font-black uppercase hover:bg-primary-hover transition-all cursor-pointer shadow-sm"
                                 >
@@ -1004,8 +858,8 @@ export function PartnerDetails() {
                                 <>
                                   <button
                                     type="button"
-                                    disabled={transitionMutation.isPending}
-                                    onClick={() => setStatementToApprove(statement)}
+                                    disabled={statementFlow.isTransitionPending}
+                                    onClick={() => statementFlow.openApprove(statement)}
                                     title="Aprovar Fatura"
                                     className="rounded-xl border border-border p-2 text-text-muted hover:border-green-500 hover:text-green-500 transition-colors cursor-pointer"
                                   >
@@ -1013,11 +867,8 @@ export function PartnerDetails() {
                                   </button>
                                   <button
                                     type="button"
-                                    disabled={transitionMutation.isPending}
-                                    onClick={() => {
-                                      setStatementToReject(statement)
-                                      setRejectionReasonInput('')
-                                    }}
+                                    disabled={statementFlow.isTransitionPending}
+                                    onClick={() => statementFlow.openReject(statement)}
                                     title="Rejeitar Fatura"
                                     className="rounded-xl border border-border p-2 text-text-muted hover:border-red-500 hover:text-red-500 transition-colors cursor-pointer"
                                   >
@@ -1031,7 +882,7 @@ export function PartnerDetails() {
                               <Can requirement="canReviewStatements">
                                 <button
                                   type="button"
-                                  onClick={() => setInvoiceToConfirm(statement)}
+                                  onClick={() => statementFlow.openConfirmPayment(statement)}
                                   title="Confirmar pagamento"
                                   className="inline-flex items-center gap-1.5 rounded-xl bg-green-600 text-white px-3.5 py-2 text-[10px] font-black uppercase hover:bg-green-700 transition-all cursor-pointer shadow-sm"
                                 >
@@ -1101,23 +952,7 @@ export function PartnerDetails() {
                                   type="button"
                                   onClick={async () => {
                                     setPopoverOpenId(null)
-                                    try {
-                                      const detail = await getStatementDetail(statement.id)
-                                      const [, monthNum] = detail.period.split('-')
-                                      const monthIndex = parseInt(monthNum, 10) - 1
-                                      setActiveStatementDetail({
-                                        id: detail.id,
-                                        month: months[monthIndex] ?? detail.period,
-                                        consumedGifts: detail.consumedCount,
-                                        invoiceAmount: detail.totalDueCents / 100,
-                                        invoiceCode: `FAT-${detail.period}`,
-                                        status: detail.status,
-                                        attachment: detail.attachment,
-                                        rejectionReason: detail.reason ?? detail.rejectionReason,
-                                      })
-                                    } catch {
-                                      setActiveStatementDetail(statement)
-                                    }
+                                    await statementFlow.openStatement(statement)
                                   }}
                                   className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold text-text-base hover:bg-page transition-colors w-full text-left cursor-pointer"
                                 >
@@ -1211,202 +1046,6 @@ export function PartnerDetails() {
           </div>
         )}
       </Can>
-
-      {invoiceToConfirm && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-card border border-border rounded-[32px] p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-start justify-between gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                <FileText size={22} />
-              </div>
-              <button
-                onClick={() => setInvoiceToConfirm(null)}
-                className="text-text-muted hover:text-primary transition-colors p-2"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <h3 className="text-2xl font-black tracking-tighter text-text-base mt-5">
-              Confirmar pagamento?
-            </h3>
-            <p className="text-sm text-text-muted font-medium mt-2 leading-relaxed">
-              Confirme que a GAV Resorts realizou o repasse da fatura de{' '}
-              <strong className="text-text-base">{invoiceToConfirm.month}</strong> para o
-              estabelecimento <strong className="text-text-base">{establishment.name}</strong>.
-            </p>
-
-            <div className="rounded-3xl bg-page/50 border border-border/50 p-4 mt-5 space-y-3">
-              <div className="flex justify-between gap-4 text-sm">
-                <span className="font-bold text-text-muted">Fatura</span>
-                <span className="font-black text-text-base">{invoiceToConfirm.invoiceCode}</span>
-              </div>
-              <div className="flex justify-between gap-4 text-sm">
-                <span className="font-bold text-text-muted">Brindes consumidos</span>
-                <span className="font-black text-text-base">{invoiceToConfirm.consumedGifts}</span>
-              </div>
-              <div className="flex justify-between gap-4 text-sm">
-                <span className="font-bold text-text-muted">Valor</span>
-                <span className="font-black text-primary">
-                  {invoiceToConfirm.invoiceAmount.toLocaleString('pt-BR', {
-                    style: 'currency',
-                    currency: 'BRL',
-                  })}
-                </span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-6">
-              <button
-                onClick={() => setInvoiceToConfirm(null)}
-                className="cursor-pointer rounded-2xl border border-border bg-page/60 px-5 py-3 text-xs font-black uppercase tracking-widest text-text-base hover:border-primary/50 transition-all"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={transitionMutation.isPending}
-                onClick={handleConfirmPayment}
-                className="cursor-pointer rounded-2xl bg-primary px-5 py-3 text-xs font-black uppercase tracking-widest text-white hover:bg-primary-hover transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {transitionMutation.isPending ? 'Processando...' : 'Confirmar pagamento'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal de Confirmação de Aprovação de Fatura (GAV) */}
-      {statementToApprove && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-card border border-border rounded-[32px] p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-start justify-between gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-green-500/10 text-green-500 flex items-center justify-center shrink-0">
-                <CheckCircle2 size={24} />
-              </div>
-              <button
-                type="button"
-                onClick={() => setStatementToApprove(null)}
-                className="text-text-muted hover:text-primary transition-colors p-2 cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <h3 className="text-2xl font-black tracking-tighter text-text-base mt-5">
-              Aprovar Fatura?
-            </h3>
-            <p className="text-sm text-text-muted font-medium mt-2 leading-relaxed">
-              Confirma a aprovação da fatura referente ao extrato de{' '}
-              <strong className="text-text-base">{statementToApprove.month}</strong> (
-              {statementToApprove.invoiceCode})? O status da fatura será alterado para{' '}
-              <strong className="text-emerald-600 font-bold">Aprovado</strong>.
-            </p>
-
-            <div className="rounded-2xl bg-page/50 border border-border/50 p-4 mt-4">
-              <div className="flex justify-between gap-4 text-sm">
-                <span className="font-bold text-text-muted">Valor da Fatura:</span>
-                <span className="font-black text-primary">
-                  {statementToApprove.invoiceAmount.toLocaleString('pt-BR', {
-                    style: 'currency',
-                    currency: 'BRL',
-                  })}
-                </span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-6">
-              <button
-                type="button"
-                onClick={() => setStatementToApprove(null)}
-                className="cursor-pointer rounded-2xl border border-border px-5 py-3 text-xs font-black uppercase tracking-widest text-text-base hover:bg-page transition-all"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={transitionMutation.isPending}
-                onClick={() => {
-                  transitionMutation.mutate({
-                    id: statementToApprove.id,
-                    action: 'APPROVE',
-                  })
-                }}
-                className="cursor-pointer rounded-2xl bg-green-600 px-5 py-3 text-xs font-black uppercase tracking-widest text-white hover:bg-green-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {transitionMutation.isPending ? 'Aprovando...' : 'Confirmar Aprovação'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal de Rejeição de Fatura (GAV) */}
-      {statementToReject && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-card border border-border rounded-[32px] p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-start justify-between gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-red-500/10 text-red-500 flex items-center justify-center shrink-0">
-                <Ban size={22} />
-              </div>
-              <button
-                onClick={() => setStatementToReject(null)}
-                className="text-text-muted hover:text-primary transition-colors p-2"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <h3 className="text-2xl font-black tracking-tighter text-text-base mt-5">
-              Rejeitar Fatura?
-            </h3>
-            <p className="text-sm text-text-muted font-medium mt-2 leading-relaxed">
-              Informe o motivo da rejeição. A fatura retornará para o status{' '}
-              <strong className="text-text-base">REJECTED</strong> para que o parceiro possa
-              reenviar o documento corrigido.
-            </p>
-
-            <div className="mt-4">
-              <label className="mb-2 block text-xs font-black uppercase text-text-muted">
-                Motivo da Rejeição (obrigatório)
-              </label>
-              <textarea
-                rows={3}
-                value={rejectionReasonInput}
-                onChange={(e) => setRejectionReasonInput(e.target.value)}
-                placeholder="Ex: Nota fiscal ilegível — reenvie o documento digitalizado."
-                className="w-full rounded-2xl border border-border bg-page p-4 text-sm text-text-base outline-none focus:border-primary transition-all resize-none"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-6">
-              <button
-                type="button"
-                onClick={() => setStatementToReject(null)}
-                className="cursor-pointer rounded-2xl border border-border px-5 py-3 text-xs font-black uppercase tracking-widest text-text-base hover:bg-page transition-all"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={!rejectionReasonInput.trim() || transitionMutation.isPending}
-                onClick={() => {
-                  if (rejectionReasonInput.trim()) {
-                    transitionMutation.mutate({
-                      id: statementToReject.id,
-                      action: 'REJECT',
-                      reason: rejectionReasonInput.trim(),
-                    })
-                  }
-                }}
-                className="cursor-pointer rounded-2xl bg-red-600 px-5 py-3 text-xs font-black uppercase tracking-widest text-white hover:bg-red-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {transitionMutation.isPending ? 'Enviando...' : 'Rejeitar Fatura'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Modal de Anexo de Nota Fiscal (Parceiro / Operador) */}
       {/* {statementToAttach && (
@@ -1507,268 +1146,7 @@ export function PartnerDetails() {
         </div>
       )} */}
 
-      {/* Popover / Modal de Gestão da Fatura e Ciclo de Vida */}
-      {activeStatementDetail && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-md p-4 animate-in fade-in duration-200"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setActiveStatementDetail(null)
-          }}
-        >
-          <div className="w-full max-w-lg bg-card border border-border/80 rounded-3xl p-6 sm:p-7 shadow-2xl overflow-y-auto max-h-[90vh] flex flex-col justify-between animate-in zoom-in-95 duration-200">
-            <div>
-              {/* Header do Popover */}
-              <div className="flex items-center justify-between gap-4 pb-4 border-b border-border/60">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-black uppercase tracking-widest text-primary bg-primary/10 px-2.5 py-1 rounded-lg">
-                      {activeStatementDetail.invoiceCode}
-                    </span>
-                    <InvoiceStatus status={activeStatementDetail.status} />
-                  </div>
-                  <h3 className="text-xl font-black tracking-tighter text-text-base mt-2">
-                    Extrato de {activeStatementDetail.month}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveStatementDetail(null)}
-                  className="size-9 rounded-xl bg-page border border-border flex items-center justify-center text-text-muted hover:text-text-base hover:border-primary/50 transition-all cursor-pointer"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              {/* Stepper de Progresso do Ciclo de Vida */}
-              <div className="py-5 border-b border-border/60">
-                <p className="text-[11px] font-black uppercase tracking-widest text-text-muted mb-3">
-                  Progresso da Fatura
-                </p>
-                <div className="grid grid-cols-4 gap-2 relative">
-                  {[
-                    {
-                      label: 'Nota Fiscal',
-                      icon: <FileUp size={15} />,
-                      active: Boolean(activeStatementDetail.attachment?.present),
-                    },
-                    {
-                      label: 'Submetido',
-                      icon: <Clock size={15} />,
-                      active:
-                        activeStatementDetail.status === 'SUBMITTED' ||
-                        activeStatementDetail.status === 'IN_REVIEW' ||
-                        activeStatementDetail.status === 'APPROVED' ||
-                        activeStatementDetail.status === 'PAID',
-                    },
-                    {
-                      label: 'Aprovado',
-                      icon: <FileCheck size={15} />,
-                      active:
-                        activeStatementDetail.status === 'APPROVED' ||
-                        activeStatementDetail.status === 'PAID',
-                    },
-                    {
-                      label: 'Pago',
-                      icon: <CheckCircle2 size={15} />,
-                      active: activeStatementDetail.status === 'PAID',
-                    },
-                  ].map((step, idx) => (
-                    <div key={idx} className="flex flex-col items-center text-center gap-1.5">
-                      <div
-                        className={`size-9 rounded-xl flex items-center justify-center transition-all ${
-                          step.active
-                            ? 'bg-primary text-white shadow-md shadow-primary/20 scale-105'
-                            : 'bg-page border border-border text-text-muted'
-                        }`}
-                      >
-                        {step.icon}
-                      </div>
-                      <span
-                        className={`text-[10px] font-bold uppercase tracking-tight ${step.active ? 'text-text-base' : 'text-text-muted'}`}
-                      >
-                        {step.label}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Informações da Fatura */}
-              <div className="grid grid-cols-2 gap-3 py-5">
-                <div className="rounded-2xl bg-page/50 border border-border/50 p-3.5">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
-                    Brindes Consumidos
-                  </p>
-                  <p className="text-lg font-black text-text-base mt-0.5">
-                    {activeStatementDetail.consumedGifts.toLocaleString('pt-BR')}
-                  </p>
-                </div>
-
-                <div className="rounded-2xl bg-page/50 border border-border/50 p-3.5">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
-                    Valor a Repassar
-                  </p>
-                  <p className="text-lg font-black text-primary mt-0.5">
-                    {activeStatementDetail.invoiceAmount.toLocaleString('pt-BR', {
-                      style: 'currency',
-                      currency: 'BRL',
-                    })}
-                  </p>
-                </div>
-              </div>
-
-              {/* Alerta de Rejeição */}
-              {activeStatementDetail.rejectionReason && (
-                <div className="rounded-2xl bg-red-500/10 border border-red-500/20 p-3.5 mb-5">
-                  <p className="text-xs font-black uppercase text-red-500 flex items-center gap-1.5">
-                    <Ban size={14} /> Devolvido para Correção
-                  </p>
-                  <p className="text-xs font-medium text-red-600 dark:text-red-400 mt-1">
-                    {activeStatementDetail.rejectionReason}
-                  </p>
-                </div>
-              )}
-
-              {/* Bloco do Documento / Nota Fiscal */}
-              <div className="rounded-2xl border border-border/70 bg-page/40 p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="size-9 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
-                      <FileText size={18} />
-                    </div>
-                    <div>
-                      <h4 className="text-xs font-black uppercase text-text-base">
-                        Documento Fiscal (NF)
-                      </h4>
-                      <p className="text-[11px] font-medium text-text-muted">
-                        {activeStatementDetail.attachment?.present
-                          ? 'Nota fiscal anexada com sucesso'
-                          : 'Pendente de envio'}
-                      </p>
-                    </div>
-                  </div>
-
-                  {
-                    activeStatementDetail.attachment?.present ? (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (activeStatementDetail.attachment?.url) {
-                            window.open(activeStatementDetail.attachment.url, '_blank')
-                            return
-                          }
-                          try {
-                            const detail = await getStatementDetail(activeStatementDetail.id)
-                            if (detail.attachment?.url) {
-                              window.open(detail.attachment.url, '_blank')
-                            } else {
-                              notify.error(
-                                'Documento indisponível',
-                                'A URL pré-assinada não foi retornada.',
-                              )
-                            }
-                          } catch {
-                            notify.error('Erro ao obter documento da fatura')
-                          }
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-black uppercase text-white hover:bg-primary-hover transition-all shadow-sm cursor-pointer"
-                      >
-                        <Eye size={14} /> Abrir NF
-                      </button>
-                    ) : null
-                    /*
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setStatementToAttach(activeStatementDetail)
-                        setActiveStatementDetail(null)
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 text-white px-3.5 py-2 text-xs font-black uppercase hover:bg-amber-600 transition-all cursor-pointer"
-                    >
-                      <FileUp size={14} /> Anexar NF
-                    </button>
-                    */
-                  }
-                </div>
-              </div>
-            </div>
-
-            {/* Rodapé com Ações do Ciclo */}
-            <div className="pt-5 border-t border-border/60 mt-5 flex flex-wrap gap-2.5">
-              {activeStatementDetail.status === 'SUBMITTED' && (
-                <Can requirement="canReviewStatements">
-                  <button
-                    type="button"
-                    disabled={transitionMutation.isPending}
-                    onClick={async () => {
-                      await transitionMutation.mutateAsync({
-                        id: activeStatementDetail.id,
-                        action: 'START_REVIEW',
-                      })
-                      setActiveStatementDetail(null)
-                    }}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-black uppercase text-white hover:bg-primary-hover transition-all cursor-pointer shadow-md shadow-primary/20"
-                  >
-                    <Play size={15} /> Iniciar Análise da GAV
-                  </button>
-                </Can>
-              )}
-
-              {activeStatementDetail.status === 'IN_REVIEW' && (
-                <Can requirement="canReviewStatements">
-                  <div className="grid grid-cols-2 gap-2.5 w-full">
-                    <button
-                      type="button"
-                      disabled={transitionMutation.isPending}
-                      onClick={() => {
-                        setStatementToApprove(activeStatementDetail)
-                        setActiveStatementDetail(null)
-                      }}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-2.5 text-xs font-black uppercase text-white hover:bg-green-700 transition-all cursor-pointer shadow-md shadow-green-600/20"
-                    >
-                      <Check size={15} /> Aprovar Fatura
-                    </button>
-                    <button
-                      type="button"
-                      disabled={transitionMutation.isPending}
-                      onClick={() => {
-                        setStatementToReject(activeStatementDetail)
-                        setActiveStatementDetail(null)
-                      }}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-black uppercase text-white hover:bg-red-700 transition-all cursor-pointer shadow-md shadow-red-600/20"
-                    >
-                      <Ban size={15} /> Rejeitar Fatura
-                    </button>
-                  </div>
-                </Can>
-              )}
-
-              {activeStatementDetail.status === 'APPROVED' && (
-                <Can requirement="canReviewStatements">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setInvoiceToConfirm(activeStatementDetail)
-                      setActiveStatementDetail(null)
-                    }}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-2.5 text-xs font-black uppercase text-white hover:bg-green-700 transition-all cursor-pointer shadow-md shadow-green-600/20"
-                  >
-                    <Check size={15} /> Confirmar Pagamento
-                  </button>
-                </Can>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setActiveStatementDetail(null)}
-                className="w-full rounded-xl border border-border px-4 py-2.5 text-xs font-black uppercase text-text-muted hover:text-text-base hover:bg-page transition-all cursor-pointer"
-              >
-                Fechar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <StatementFlowModals flow={statementFlow} />
     </div>
   )
 }
@@ -1793,50 +1171,5 @@ function MiniMetric({ label, value }: { label: string; value: string }) {
       <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">{label}</p>
       <p className="text-sm font-black text-text-base mt-1">{value}</p>
     </div>
-  )
-}
-
-function InvoiceStatus({ status }: { status: StatementStatus }) {
-  let label: string
-  let colorClass: string
-
-  switch (status) {
-    case 'PAID':
-      label = 'Pago'
-      colorClass = 'bg-green-500/10 text-green-500'
-      break
-    case 'APPROVED':
-      label = 'Aprovado'
-      colorClass = 'bg-emerald-500/10 text-emerald-600'
-      break
-    case 'SUBMITTED':
-    case 'IN_REVIEW':
-      label = 'Em Análise'
-      colorClass = 'bg-blue-500/10 text-blue-500'
-      break
-    case 'REJECTED':
-      label = 'Rejeitado'
-      colorClass = 'bg-red-500/10 text-red-500'
-      break
-    case 'PENDING_ATTACHMENT':
-      label = 'Pendente NF'
-      colorClass = 'bg-amber-500/10 text-amber-500'
-      break
-    case 'OPEN':
-      label = 'Em Aberto'
-      colorClass = 'bg-slate-500/10 text-slate-500'
-      break
-    default:
-      label = 'Fatura fechada'
-      colorClass = 'bg-orange-500/10 text-orange-500'
-      break
-  }
-
-  return (
-    <span
-      className={`inline-flex items-center justify-center rounded-lg px-3 py-1.5 text-[10px] font-black uppercase tracking-widest ${colorClass}`}
-    >
-      {label}
-    </span>
   )
 }

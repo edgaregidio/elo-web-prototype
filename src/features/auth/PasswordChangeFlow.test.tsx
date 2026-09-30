@@ -6,7 +6,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './context/use-auth'
 import { clearTokens, getTokens, saveTokens } from './storage/token-storage'
-import { AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, apiRequest } from '../../lib/api/api-client'
+import {
+  AUTH_PASSWORD_CHANGE_REQUIRED_EVENT,
+  AUTH_SESSION_EXPIRED_EVENT,
+  apiRequest,
+} from '../../lib/api/api-client'
 
 const ACCESS =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature'
@@ -138,6 +142,17 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
 
     await act(async () => screen.getByText('trocar').click())
     expect(changeCalls).toBe(1)
+  })
+
+  it('fim de sessão por expiração também limpa o pendente', async () => {
+    renderProbe()
+    await act(async () => screen.getByText('login marcada').click())
+    await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'))
+    await act(async () => {
+      window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT))
+    })
+    expect(screen.getByTestId('pending')).toHaveTextContent('none')
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
   })
 
   it('cancelPasswordChange limpa o pendente sem sessão', async () => {

@@ -90,6 +90,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [pending, setPending] = useState<PendingPasswordChange | null>(null)
   const [sessionNotice, setSessionNotice] = useState<string | null>(null)
 
+  /**
+   * O ÚNICO teardown de sessão do provider: logout, sessão expirada, conta
+   * marcada pelo administrador e troca obrigatória que não subiu passam todos
+   * por aqui, para nenhum deles esquecer um pedaço (tokens, cache, pendente).
+   */
+  const endSession = useCallback(() => {
+    clearTokens()
+    queryClient.clear()
+    setUser(null)
+    setNoActiveMembership(false)
+    setPending(null)
+  }, [])
+
   // Busca o perfil completo via /auth/me (sem precisar de canManageUsers) e
   // funde com o que já veio do token. Falha de perfil não derruba a sessão.
   const loadProfile = useCallback(async (isActive: () => boolean) => {
@@ -145,10 +158,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // a próxima requisição renova pelo ciclo normal.
           const storedUser = getUserFromToken(storedTokens.accessToken)
           if (active && storedUser) setUser(storedUser)
+        } else if (active) {
+          endSession()
         } else {
           clearTokens()
-          queryClient.clear()
-          if (active) setUser(null)
         }
       } finally {
         if (active) setIsInitializing(false)
@@ -159,17 +172,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false
     }
-  }, [loadProfile])
+  }, [loadProfile, endSession])
 
   useEffect(() => {
-    const expireSession = () => {
-      queryClient.clear()
-      setUser(null)
-      setNoActiveMembership(false)
-    }
-    window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, expireSession)
-    return () => window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, expireSession)
-  }, [])
+    window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, endSession)
+    return () => window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, endSession)
+  }, [endSession])
 
   useEffect(() => {
     const blockSession = () => {
@@ -184,17 +192,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const requirePasswordChange = () => {
-      clearTokens()
-      queryClient.clear()
-      setUser(null)
-      setNoActiveMembership(false)
-      setPending(null)
+      endSession()
       setSessionNotice(PASSWORD_MESSAGES.adminRequired)
     }
     window.addEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, requirePasswordChange)
     return () =>
       window.removeEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, requirePasswordChange)
-  }, [])
+  }, [endSession])
 
   // Mesmo caminho para toda resposta que É uma sessão: login normal, troca
   // obrigatória concluída e troca voluntária (que devolve um par novo).
@@ -256,13 +260,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         await startSession(tokens)
       } catch (error) {
-        clearTokens()
-        queryClient.clear()
-        setUser(null)
+        endSession()
         throw new PasswordAlreadyChangedError({ cause: error })
       }
     },
-    [pending, startSession],
+    [pending, startSession, endSession],
   )
 
   const cancelPasswordChange = useCallback(() => setPending(null), [])
@@ -289,13 +291,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const clearSessionNotice = useCallback(() => setSessionNotice(null), [])
 
-  const logout = useCallback(() => {
-    clearTokens()
-    queryClient.clear()
-    setUser(null)
-    setNoActiveMembership(false)
-    setPending(null)
-  }, [])
+  const logout = endSession
 
   return (
     <AuthContext.Provider

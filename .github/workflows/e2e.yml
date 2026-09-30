@@ -1,0 +1,63 @@
+# E2E contra staging. Fora do verify.yml de propósito: staging é compartilhado
+# e o e2e emite voucher de verdade, então não roda a cada PR — só sob demanda
+# e uma vez por dia.
+name: e2e
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 10 * * *' # 10:00 UTC, 07:00 em Brasília
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: e2e-staging
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    runs-on: codebuild-gha-default-${{ github.run_id }}-${{ github.run_attempt }}
+    environment: elo-staging
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: instalar o chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: e2e
+        run: npm run test:e2e
+        env:
+          E2E_BASE_URL: ${{ vars.E2E_BASE_URL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+
+      - name: anexar relatório e traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      # Só a execução agendada abre issue: um disparo manual já tem alguém
+      # olhando o resultado.
+      - name: abrir issue em falha
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create \
+            --title "e2e diário falhou ($(date -u +%F))" \
+            --body "O workflow e2e falhou contra staging. Execução: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} — o trace está no artefato playwright-report."

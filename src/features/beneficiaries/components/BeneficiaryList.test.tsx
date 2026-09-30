@@ -8,7 +8,11 @@ import {
 } from '../../../test/renderWithProviders'
 import type { Membership, User } from '../../auth/types/auth.types'
 import { BeneficiaryList } from './BeneficiaryList'
-import { BENEFICIARY_LIST_PRESETS, queryParamsFor } from './beneficiary-list-presets'
+import {
+  BENEFICIARY_LIST_PRESETS,
+  queryParamsFor,
+  type BeneficiaryListPreset,
+} from './beneficiary-list-presets'
 import type { Beneficiary } from '../types/beneficiary.types'
 import type { Benefit } from '../../benefits/types/benefit.types'
 import type { Voucher } from '../../vouchers/types/voucher.types'
@@ -233,6 +237,19 @@ function mockUmaSalaAtivaNoCatalogo() {
 // A página não monta o <Toaster/> do sonner nestes testes, então
 // `notify.*` é mockado direto — o jeito de verificar "disparou o toast" sem
 // depender de portal nenhum estar de pé.
+// Espia o `columns` que a lista entrega à tabela (identidade a cada render).
+const columnsSeen = vi.hoisted(() => [] as unknown[])
+vi.mock('../../../components/list/DataTable', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../components/list/DataTable')>()
+  return {
+    ...actual,
+    DataTable: (props: { columns: unknown }) => {
+      columnsSeen.push(props.columns)
+      return actual.DataTable(props as never)
+    },
+  }
+})
+
 vi.mock('../../../components/@core/CustomToast', () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
@@ -916,9 +933,13 @@ describe('BeneficiaryList', () => {
         route: '/brindes/pj?classification=EMPLOYEE',
       })
       await screen.findByText(companyNoEmailBeneficiary.name)
-      expect(
-        screen.queryByRole('button', { name: 'Remover filtro Classificação' }),
-      ).not.toBeInTheDocument()
+      // O chip existe por um instante (o router aplica a limpeza da URL numa
+      // transição) e some quando o effect remove o parâmetro.
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('button', { name: 'Remover filtro Classificação' }),
+        ).not.toBeInTheDocument(),
+      )
       expect(screen.queryByText(/Classificação: /)).not.toBeInTheDocument()
       expect(screen.queryByText('EMPLOYEE')).not.toBeInTheDocument()
     })
@@ -1692,6 +1713,139 @@ describe('BeneficiaryList', () => {
     it('não compartilha o array do preset com a consulta', () => {
       const params = queryParamsFor(pj, {})
       expect(params.classification).not.toBe(pj.fixed.classification)
+    })
+  })
+
+  describe('comportamento vindo do preset (PP-100)', () => {
+    describe('posição do menu da linha', () => {
+      const alturaOriginal = window.innerHeight
+
+      afterEach(() => {
+        Object.defineProperty(window, 'innerHeight', { value: alturaOriginal, configurable: true })
+        vi.restoreAllMocks()
+      })
+
+      async function abrirMenuComGatilhoEm(
+        rect: { top: number; bottom: number },
+        innerHeight: number,
+      ) {
+        Object.defineProperty(window, 'innerHeight', { value: innerHeight, configurable: true })
+        const user = userEvent.setup()
+        renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+          user: paganaUser(),
+        })
+        const linha = (await screen.findByText('Mercearia do Zé')).closest('tr')
+        if (!linha) throw new Error('linha da tabela não encontrada')
+        const gatilho = within(linha).getByRole('button', { name: 'Mais ações' })
+        vi.spyOn(gatilho, 'getBoundingClientRect').mockReturnValue({
+          ...rect,
+          left: 700,
+          right: 730,
+          width: 30,
+          height: rect.bottom - rect.top,
+          x: 700,
+          y: rect.top,
+          toJSON: () => ({}),
+        })
+        await user.click(gatilho)
+        return screen.getByRole('menu')
+      }
+
+      it('perto do rodapé o menu abre acima do gatilho', async () => {
+        const menu = await abrirMenuComGatilhoEm({ top: 260, bottom: 290 }, 300)
+        const top = parseFloat(menu.style.top)
+        expect(top).toBeLessThan(260)
+        expect(top).toBeGreaterThanOrEqual(0)
+      })
+
+      it('com espaço embaixo o menu abre abaixo do gatilho, como antes', async () => {
+        const menu = await abrirMenuComGatilhoEm({ top: 100, bottom: 130 }, 800)
+        expect(parseFloat(menu.style.top)).toBe(134)
+      })
+
+      it('nunca sai da janela, mesmo quando não cabe em cima nem embaixo', async () => {
+        const menu = await abrirMenuComGatilhoEm({ top: 10, bottom: 40 }, 60)
+        expect(parseFloat(menu.style.top)).toBeGreaterThanOrEqual(0)
+      })
+    })
+
+    it('abrir e fechar o menu da linha não recria as colunas da tabela', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+      const linha = (await screen.findByText('Mercearia do Zé')).closest('tr')
+      if (!linha) throw new Error('linha da tabela não encontrada')
+      const gatilho = within(linha).getByRole('button', { name: 'Mais ações' })
+      expect(gatilho).toHaveAttribute('aria-expanded', 'false')
+
+      const antes = columnsSeen.length
+      const inicial = columnsSeen.at(-1)
+      await user.click(gatilho)
+      expect(gatilho).toHaveAttribute('aria-expanded', 'true')
+      await user.keyboard('{Escape}')
+      await waitFor(() => expect(gatilho).toHaveAttribute('aria-expanded', 'false'))
+
+      // A tabela renderizou de novo, mas sempre com as MESMAS colunas.
+      expect(columnsSeen.length).toBeGreaterThan(antes)
+      expect(new Set(columnsSeen.slice(antes)).size).toBe(1)
+      expect(columnsSeen.at(-1)).toBe(inicial)
+    })
+
+    it('toast e diálogo da reclassificação seguem o título de destino do preset', async () => {
+      const user = userEvent.setup()
+      vi.mocked(updateBeneficiary).mockResolvedValueOnce(companyNoEmailBeneficiary)
+      const preset: BeneficiaryListPreset = {
+        ...BENEFICIARY_LIST_PRESETS.pj,
+        reclassify: {
+          ...BENEFICIARY_LIST_PRESETS.pj.reclassify,
+          destinationTitle: 'Equipe interna',
+        },
+      }
+      renderWithProviders(<BeneficiaryList preset={preset} />, { user: paganaUser() })
+
+      const linha = (await screen.findByText('Mercearia do Zé')).closest('tr')
+      if (!linha) throw new Error('linha da tabela não encontrada')
+      await user.click(within(linha).getByRole('button', { name: 'Mais ações' }))
+      await user.click(screen.getByRole('menuitem', { name: 'Classificar como funcionário' }))
+      expect(screen.getByRole('dialog')).toHaveTextContent('passa para Equipe interna')
+
+      await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+      await waitFor(() =>
+        expect(notify.success).toHaveBeenCalledWith(
+          'Classificação atualizada',
+          'Mercearia do Zé agora está em Equipe interna.',
+        ),
+      )
+    })
+
+    it('cabeçalho do documento e selo do título vêm do preset', async () => {
+      const preset: BeneficiaryListPreset = {
+        ...BENEFICIARY_LIST_PRESETS.pj,
+        documentHeader: 'Registro',
+        badge: 'Selo de teste',
+      }
+      renderWithProviders(<BeneficiaryList preset={preset} />, { user: paganaUser() })
+      await screen.findByText(companyNoEmailBeneficiary.name)
+      expect(screen.getByRole('columnheader', { name: 'Registro' })).toBeInTheDocument()
+      expect(screen.getByText('Selo de teste')).toBeInTheDocument()
+      expect(screen.queryByText('CNPJ')).not.toBeInTheDocument()
+    })
+
+    it('as opções do filtro de classificação derivam do preset', async () => {
+      const user = userEvent.setup()
+      const preset: BeneficiaryListPreset = {
+        ...BENEFICIARY_LIST_PRESETS.pj,
+        classificationFilter: ['PARTNER', 'UNKNOWN', 'EMPLOYEE'],
+      }
+      renderWithProviders(<BeneficiaryList preset={preset} />, { user: paganaUser() })
+      await screen.findByText(companyNoEmailBeneficiary.name)
+
+      await user.click(screen.getByRole('button', { name: 'Filtros' }))
+      await user.click(screen.getByLabelText('Classificação'))
+      expect(await screen.findByRole('option', { name: 'Parceiro' })).toBeInTheDocument()
+      expect(screen.getByRole('option', { name: 'A classificar' })).toBeInTheDocument()
+      expect(screen.getByRole('option', { name: 'Funcionário' })).toBeInTheDocument()
     })
   })
 })

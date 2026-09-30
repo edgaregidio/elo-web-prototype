@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { KeyRound, Timer } from 'lucide-react'
 import { usePermission } from '../../auth/hooks/use-permission'
 import { getUser, issueTemporaryPassword, requirePasswordChange } from '../api/users-api'
@@ -113,6 +113,9 @@ export function UserPasswordActions({ user }: { user: User }) {
     enabled: canViewAudit && !isSelf && hasPermission('canManageUsers'),
   })
 
+  const passwordEntries = trail.data ?? []
+  const actorNames = useActorNames(passwordEntries, user)
+
   const onError = (err: unknown) => {
     setDialog(null)
     notify.error('Senha e acesso', describeApiError(err, ERRORS))
@@ -169,7 +172,6 @@ export function UserPasswordActions({ user }: { user: User }) {
 
   const expiresAt = user.temporaryPasswordExpiresAt
   const temporaryValid = expiresAt ? new Date(expiresAt).getTime() > now : false
-  const passwordEntries = trail.data ?? []
 
   return (
     <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
@@ -209,7 +211,7 @@ export function UserPasswordActions({ user }: { user: User }) {
       {canViewAudit && passwordEntries.length > 0 && (
         <ul className="mt-6 space-y-2 text-sm">
           {passwordEntries.map((entry) => (
-            <AuditRow key={entry.id} entry={entry} />
+            <AuditRow key={entry.id} entry={entry} who={actorNames.get(entry.actorUserId ?? '') ?? 'Administrador'} />
           ))}
         </ul>
       )}
@@ -289,14 +291,36 @@ export function UserPasswordActions({ user }: { user: User }) {
   )
 }
 
-function AuditRow({ entry }: { entry: AuditEntry }) {
-  const actor = useQuery({
-    queryKey: queryKeys.users.detail(entry.actorUserId ?? ''),
-    queryFn: () => getUser(entry.actorUserId!),
-    enabled: Boolean(entry.actorUserId),
-    retry: false,
+/**
+ * Resolve UMA vez os autores distintos das entradas exibidas (em vez de uma
+ * consulta por linha). O usuário-alvo — autor de `user.password_changed` —
+ * vem da prop, sem requisição (e sem refetch da chave que o formulário usa).
+ */
+function useActorNames(entries: AuditEntry[], target: User): Map<string, string> {
+  const actorIds = [
+    ...new Set(
+      entries
+        .map((entry) => entry.actorUserId)
+        .filter((id): id is string => Boolean(id) && id !== target.id),
+    ),
+  ]
+  const results = useQueries({
+    queries: actorIds.map((id) => ({
+      queryKey: queryKeys.users.detail(id),
+      queryFn: () => getUser(id),
+      retry: false,
+    })),
   })
-  const who = actor.data?.name ?? actor.data?.login ?? 'Administrador'
+  const names = new Map<string, string>()
+  names.set(target.id, target.name ?? target.login)
+  actorIds.forEach((id, index) => {
+    const actor = results[index]?.data
+    if (actor) names.set(id, actor.name ?? actor.login)
+  })
+  return names
+}
+
+function AuditRow({ entry, who }: { entry: AuditEntry; who: string }) {
   return (
     <li className="flex justify-between gap-4 text-text-muted">
       <span className="font-bold text-text-base">{PASSWORD_ACTIONS[entry.action]}</span>

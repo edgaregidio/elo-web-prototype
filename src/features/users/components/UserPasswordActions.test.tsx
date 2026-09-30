@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import { createTestQueryClient, paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
 import { UserPasswordActions } from './UserPasswordActions'
-import { issueTemporaryPassword, requirePasswordChange } from '../api/users-api'
+import { getUser, issueTemporaryPassword, requirePasswordChange } from '../api/users-api'
 import { listAudit, type AuditEntry } from '../../audit/api/audit-api'
 import { ApiError } from '../../../lib/api/api-error'
 import { notify } from '../../../components/@core/CustomToast'
@@ -291,6 +291,46 @@ describe('UserPasswordActions (PP-46)', () => {
       await waitFor(() => expect(listAudit).toHaveBeenCalled())
       await new Promise((resolve) => setTimeout(resolve, 20))
       expect(screen.queryByRole('listitem')).toBeNull()
+    })
+  })
+
+  describe('nomes dos autores', () => {
+    const row = (id: string, actorUserId: string | null, action = 'user.temporary_password_issued'): AuditEntry => ({
+      id,
+      entity: 'User',
+      entityId: 'target-1',
+      action,
+      actorUserId,
+      payload: {},
+      occurredAt: '2026-09-24T12:00:00.000Z',
+    })
+
+    it('3 entradas do mesmo autor fazem uma única requisição GET /users/{id}', async () => {
+      vi.mocked(getUser).mockClear()
+      vi.mocked(listAudit).mockResolvedValue({
+        items: [row('a1', 'admin-2'), row('a2', 'admin-2'), row('a3', 'admin-2')],
+        total: 3, limit: 50, offset: 0,
+      })
+      renderWithProviders(<UserPasswordActions user={target()} />, {
+        user: admin(['canManageUsers', 'canViewAudit']),
+      })
+      expect(await screen.findAllByText(/Ana Admin/)).toHaveLength(3)
+      expect(getUser).toHaveBeenCalledTimes(1)
+      expect(getUser).toHaveBeenCalledWith('admin-2')
+    })
+
+    it('quando o autor é o próprio usuário-alvo, não faz requisição e usa o nome da prop', async () => {
+      vi.mocked(getUser).mockClear()
+      vi.mocked(listAudit).mockResolvedValue({
+        items: [row('a1', 'target-1', 'user.password_changed')],
+        total: 1, limit: 50, offset: 0,
+      })
+      renderWithProviders(<UserPasswordActions user={target()} />, {
+        user: admin(['canManageUsers', 'canViewAudit']),
+      })
+      expect(await screen.findByText('Senha alterada pelo usuário')).toBeInTheDocument()
+      expect(screen.getByText(/Operador/)).toBeInTheDocument()
+      expect(getUser).not.toHaveBeenCalled()
     })
   })
 

@@ -1,5 +1,4 @@
 import React, { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
 import { PASSWORD_MESSAGES, validateNewPassword } from '../features/auth/password-rules'
@@ -10,8 +9,7 @@ const inputClass =
 
 /** Troca voluntária da própria senha (PP-45). Todo perfil tem acesso. */
 export function AccountPage() {
-  const { changeOwnPassword, logout } = useAuth()
-  const navigate = useNavigate()
+  const { changeOwnPassword } = useAuth()
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -41,11 +39,10 @@ export function AccountPage() {
       } else if (error instanceof ApiError && error.code === 'PASSWORD_UNCHANGED') {
         setFieldError(PASSWORD_MESSAGES.unchanged)
       } else if (error instanceof ApiError && error.isUnauthorized) {
-        // 401 sem código: o access token venceu. A troca usa `skipAuth` (ver
-        // `changePasswordApi`), então não há refresh automático aqui.
+        // 401 sem código chega aqui só depois de o refresh compartilhado do
+        // api-client ter sido recusado: ele já limpou os tokens e disparou o
+        // fim de sessão (a rota protegida manda ao login). Resta o aviso.
         notify.error('Alterar senha', PASSWORD_MESSAGES.sessionExpired)
-        logout()
-        navigate('/login', { replace: true })
       } else {
         notify.error('Alterar senha', 'Não foi possível alterar a senha. Tente novamente em instantes.')
       }

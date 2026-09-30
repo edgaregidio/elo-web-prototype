@@ -18,17 +18,28 @@ export async function loginApi(credentials: LoginCredentials): Promise<LoginResp
 }
 
 /**
- * Sempre `skipAuth` + bearer explícito: o token pode ser o RESTRITO (troca
- * obrigatória) ou o da sessão (troca voluntária). Em nenhum dos dois casos um
- * 401 deve disparar o ciclo de refresh — `CURRENT_PASSWORD_INVALID` é erro de
- * campo, não sessão vencida.
+ * Troca VOLUNTÁRIA (`/conta`): chamada autenticada normal. O access token
+ * vencido é renovado pelo ciclo compartilhado do `api-client`; um 401 com
+ * `code` (`CURRENT_PASSWORD_INVALID`) não entra nesse ciclo e chega à tela.
  */
-export async function changePasswordApi(body: ChangePasswordInput, bearer: string): Promise<AuthTokens> {
+export async function changePasswordApi(body: ChangePasswordInput): Promise<AuthTokens> {
+  return apiRequest<AuthTokens>('/auth/change-password', { method: 'POST', body })
+}
+
+/**
+ * Troca OBRIGATÓRIA (`/trocar-senha`): `skipAuth` + o token RESTRITO como
+ * bearer explícito. Ele não renova — um 401 aqui é a troca expirada, nunca
+ * motivo para chamar `/auth/refresh`.
+ */
+export async function changePasswordWithRestrictedTokenApi(
+  body: ChangePasswordInput,
+  restrictedToken: string,
+): Promise<AuthTokens> {
   return apiRequest<AuthTokens>('/auth/change-password', {
     method: 'POST',
     body,
     skipAuth: true,
-    headers: { Authorization: `Bearer ${bearer}` },
+    headers: { Authorization: `Bearer ${restrictedToken}` },
   })
 }
 

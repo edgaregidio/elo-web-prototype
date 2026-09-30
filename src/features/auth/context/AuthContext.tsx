@@ -1,5 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { changePasswordApi, getMeApi, loginApi, refreshTokenApi } from '../api/auth-api'
+import {
+  changePasswordApi,
+  changePasswordWithRestrictedTokenApi,
+  getMeApi,
+  loginApi,
+  refreshTokenApi,
+} from '../api/auth-api'
 import {
   AUTH_NO_ACTIVE_MEMBERSHIP_EVENT,
   AUTH_PASSWORD_CHANGE_REQUIRED_EVENT,
@@ -8,7 +14,6 @@ import {
 import {
   clearTokens,
   getTokens,
-  isTokenExpired,
   saveTokens,
   validateAuthTokens,
 } from '../storage/token-storage'
@@ -229,7 +234,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const completePasswordChange = useCallback(
     async (newPassword: string, confirmPassword: string) => {
       if (!pending) throw new Error('Nenhuma troca de senha pendente')
-      const tokens = await changePasswordApi(
+      const tokens = await changePasswordWithRestrictedTokenApi(
         { currentPassword: pending.currentPassword, newPassword, confirmPassword },
         pending.passwordChangeToken,
       )
@@ -243,34 +248,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const changeOwnPassword = useCallback(
     async (input: ChangePasswordInput) => {
-      const tokens = getTokens()
-      if (!tokens) throw new Error('Sessão ausente')
-
-      // /conta não faz nenhuma chamada de API: um usuário parado ali além dos
-      // 15 min do access token chegaria aqui com ele vencido, mesmo com o
-      // refresh token (dias de validade) ainda bom. Sem isto, a troca usaria
-      // `skipAuth` e um 401 do access token vencido seria lido como sessão
-      // morta — derrubando uma sessão que o refresh salvaria.
-      let bearer = tokens.accessToken
-      if (isTokenExpired(bearer)) {
-        try {
-          const refreshed = await refreshTokenApi({ refreshToken: tokens.refreshToken })
-          saveTokens(refreshed)
-          bearer = refreshed.accessToken
-        } catch (error) {
-          // Refresh token também não vale mais: mesma limpeza do `logout()`.
-          clearTokens()
-          queryClient.clear()
-          setUser(null)
-          setNoActiveMembership(false)
-          setPending(null)
-          throw error
-        }
-      }
-
+      // Chamada autenticada normal: access token vencido (sessão ociosa em
+      // /conta) é renovado pelo refresh compartilhado do api-client, e o fim
+      // de sessão, se o refresh for recusado, vem pelo evento de sempre.
       // A API revoga os outros refresh tokens da conta (`tokenVersion`); o par
       // devolvido é a sessão que continua valendo aqui.
-      await startSession(await changePasswordApi(input, bearer))
+      await startSession(await changePasswordApi(input))
     },
     [startSession],
   )

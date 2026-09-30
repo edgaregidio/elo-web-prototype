@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../../../lib/api/api-client'
-import { changePasswordApi } from './auth-api'
+import { changePasswordApi, changePasswordWithRestrictedTokenApi } from './auth-api'
 import { isPasswordChangeRequired } from '../types/auth.types'
 
 vi.mock('../../../lib/api/api-client', () => ({ apiRequest: vi.fn() }))
@@ -8,9 +8,15 @@ vi.mock('../../../lib/api/api-client', () => ({ apiRequest: vi.fn() }))
 describe('auth-api (PP-45)', () => {
   beforeEach(() => vi.mocked(apiRequest).mockReset())
 
-  it('changePasswordApi manda o bearer explícito e pula o ciclo de refresh', () => {
+  it('changePasswordApi (troca voluntária) é uma chamada autenticada normal, com refresh compartilhado', () => {
     const body = { currentPassword: 'a', newPassword: 'b', confirmPassword: 'b' }
-    void changePasswordApi(body, 'token-x')
+    void changePasswordApi(body)
+    expect(apiRequest).toHaveBeenCalledWith('/auth/change-password', { method: 'POST', body })
+  })
+
+  it('changePasswordWithRestrictedTokenApi manda o token restrito explícito e pula o ciclo de refresh', () => {
+    const body = { currentPassword: 'a', newPassword: 'b', confirmPassword: 'b' }
+    void changePasswordWithRestrictedTokenApi(body, 'token-x')
     expect(apiRequest).toHaveBeenCalledWith('/auth/change-password', {
       method: 'POST',
       body,

@@ -5,10 +5,14 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './context/use-auth'
 import { clearTokens, getTokens, saveTokens } from './storage/token-storage'
-import { AUTH_PASSWORD_CHANGE_REQUIRED_EVENT } from '../../lib/api/api-client'
+import { AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, apiRequest } from '../../lib/api/api-client'
 
 const ACCESS =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature'
+
+// Mesmo token vencido de AuthIntegration.test.tsx (exp no passado).
+const EXPIRED =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJpYXQiOjEwMDAwMDAwMDAsImV4cCI6MTAwMDAwMDAxMH0.signature'
 
 let lastChangeAuth: string | null = null
 let lastChangeBody: unknown = null
@@ -97,6 +101,44 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
     await act(async () => screen.getByText('trocar propria').click())
     await waitFor(() => expect(getTokens()?.refreshToken).toBe('r-novo'))
+    expect(lastChangeAuth).toBe(`Bearer ${ACCESS}`)
+    expect(screen.getByTestId('status')).toHaveTextContent('auth')
+  })
+
+  it('changeOwnPassword com token vencido renova sob o lock compartilhado e conclui', async () => {
+    let refreshCount = 0
+    server.use(
+      http.post('*/auth/refresh', async () => {
+        refreshCount += 1
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        return HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-renovado' })
+      }),
+      http.post('*/auth/change-password', async ({ request }) => {
+        if (request.headers.get('Authorization') !== `Bearer ${ACCESS}`) {
+          return HttpResponse.json({ statusCode: 401, message: 'Invalid or expired token' }, { status: 401 })
+        }
+        lastChangeAuth = request.headers.get('Authorization')
+        return HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-novo' })
+      }),
+      http.get('*/vouchers', ({ request }) =>
+        request.headers.get('Authorization') === `Bearer ${ACCESS}`
+          ? HttpResponse.json({ items: [] })
+          : HttpResponse.json({ statusCode: 401, message: 'Invalid or expired token' }, { status: 401 }),
+      ),
+    )
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    // Sessão ociosa: o access token guardado venceu, o refresh token não.
+    saveTokens({ accessToken: EXPIRED, refreshToken: 'r1' })
+
+    await act(async () => {
+      screen.getByText('trocar propria').click()
+      await apiRequest('/vouchers')
+    })
+
+    await waitFor(() => expect(getTokens()?.refreshToken).toBe('r-novo'))
+    expect(refreshCount).toBe(1)
     expect(lastChangeAuth).toBe(`Bearer ${ACCESS}`)
     expect(screen.getByTestId('status')).toHaveTextContent('auth')
   })

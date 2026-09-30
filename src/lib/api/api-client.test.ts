@@ -1,12 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, apiRequest } from './api-client'
+import {
+  AUTH_PASSWORD_CHANGE_REQUIRED_EVENT,
+  AUTH_SESSION_EXPIRED_EVENT,
+  apiRequest,
+} from './api-client'
 import { ApiError } from './api-error'
+import { clearTokens } from '../../features/auth/storage/token-storage'
+
+// Estado do storage controlável por teste: `null` (padrão) = sem sessão.
+const storage = vi.hoisted(() => ({
+  tokens: null as { accessToken: string; refreshToken: string } | null,
+}))
 
 vi.mock('../../features/auth/storage/token-storage', () => ({
-  getTokens: () => null,
-  saveTokens: vi.fn(),
-  clearTokens: vi.fn(),
-  validateAuthTokens: () => false,
+  getTokens: () => storage.tokens,
+  saveTokens: vi.fn((tokens: { accessToken: string; refreshToken: string }) => {
+    storage.tokens = tokens
+  }),
+  clearTokens: vi.fn(() => {
+    storage.tokens = null
+  }),
+  validateAuthTokens: (tokens: { accessToken?: unknown }) =>
+    typeof tokens?.accessToken === 'string' ? { id: 'u' } : null,
 }))
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -137,5 +152,126 @@ describe('apiRequest — evento de troca de senha obrigatória (PP-45)', () => {
 
     expect(listener).not.toHaveBeenCalled()
     window.removeEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, listener)
+  })
+})
+
+describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
+  const refreshCalls = () =>
+    vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/auth/refresh'))
+  const authOf = (init: RequestInit | undefined) =>
+    (init?.headers as Record<string, string> | undefined)?.Authorization
+
+  let sessionExpired: ReturnType<typeof vi.fn<(event: Event) => void>>
+  let passwordChangeRequired: ReturnType<typeof vi.fn<(event: Event) => void>>
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn())
+    storage.tokens = { accessToken: 'a-vencido', refreshToken: 'r1' }
+    sessionExpired = vi.fn<(event: Event) => void>()
+    passwordChangeRequired = vi.fn<(event: Event) => void>()
+    window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, sessionExpired)
+    window.addEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, passwordChangeRequired)
+  })
+
+  afterEach(() => {
+    window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, sessionExpired)
+    window.removeEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, passwordChangeRequired)
+    vi.unstubAllGlobals()
+    vi.mocked(clearTokens).mockClear()
+    storage.tokens = null
+  })
+
+  it('401 com `code` de domínio não dispara refresh: é erro da tela, não sessão vencida', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      jsonResponse(401, { code: 'CURRENT_PASSWORD_INVALID', message: 'x' }),
+    )
+
+    await expect(apiRequest('/auth/change-password', { method: 'POST', body: {} })).rejects.toMatchObject({
+      status: 401,
+      code: 'CURRENT_PASSWORD_INVALID',
+    })
+
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(refreshCalls()).toHaveLength(0)
+    expect(clearTokens).not.toHaveBeenCalled()
+    expect(sessionExpired).not.toHaveBeenCalled()
+    expect(storage.tokens?.refreshToken).toBe('r1')
+  })
+
+  it('401 sem `code` (guard de JWT) renova e repete com o token novo', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(401, { statusCode: 401, message: 'Invalid or expired token' }))
+      .mockResolvedValueOnce(jsonResponse(200, { accessToken: 'a2', refreshToken: 'r2' }))
+      .mockResolvedValueOnce(jsonResponse(200, { ok: true }))
+
+    await expect(apiRequest('/vouchers')).resolves.toEqual({ ok: true })
+
+    expect(refreshCalls()).toHaveLength(1)
+    expect(authOf(vi.mocked(fetch).mock.calls[2][1])).toBe('Bearer a2')
+    expect(storage.tokens).toEqual({ accessToken: 'a2', refreshToken: 'r2' })
+  })
+
+  it('401 com `code` na repetição pós-refresh devolve o erro de domínio sem derrubar a sessão', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(401, { statusCode: 401, message: 'expired' }))
+      .mockResolvedValueOnce(jsonResponse(200, { accessToken: 'a2', refreshToken: 'r2' }))
+      .mockResolvedValueOnce(jsonResponse(401, { code: 'CURRENT_PASSWORD_INVALID', message: 'x' }))
+
+    await expect(apiRequest('/auth/change-password', { method: 'POST', body: {} })).rejects.toMatchObject({
+      code: 'CURRENT_PASSWORD_INVALID',
+    })
+    expect(sessionExpired).not.toHaveBeenCalled()
+    expect(storage.tokens?.refreshToken).toBe('r2')
+  })
+
+  it('duas requisições simultâneas com token vencido fazem um único POST /auth/refresh', async () => {
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/auth/refresh')) {
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        return jsonResponse(200, { accessToken: 'a2', refreshToken: 'r2' })
+      }
+      return authOf(init) === 'Bearer a2'
+        ? jsonResponse(200, { url: String(url) })
+        : jsonResponse(401, { statusCode: 401, message: 'expired' })
+    })
+
+    const [first, second] = await Promise.all([apiRequest('/vouchers'), apiRequest('/users')])
+
+    expect(first).toMatchObject({ url: expect.stringContaining('/vouchers') })
+    expect(second).toMatchObject({ url: expect.stringContaining('/users') })
+    expect(refreshCalls()).toHaveLength(1)
+  })
+
+  it.each([
+    ['503', () => jsonResponse(503, { message: 'indisponível' })],
+    ['erro de rede', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('refresh que falha por %s relança e MANTÉM a sessão', async (_label, refreshResponse) => {
+    vi.mocked(fetch).mockImplementation((url) =>
+      String(url).endsWith('/auth/refresh')
+        ? (refreshResponse() as Promise<Response>)
+        : Promise.resolve(jsonResponse(401, { statusCode: 401, message: 'expired' })),
+    )
+
+    await expect(apiRequest('/vouchers', { skipHealthNotification: true })).rejects.toBeInstanceOf(ApiError)
+
+    expect(clearTokens).not.toHaveBeenCalled()
+    expect(sessionExpired).not.toHaveBeenCalled()
+    expect(storage.tokens).toEqual({ accessToken: 'a-vencido', refreshToken: 'r1' })
+  })
+
+  it('refresh 401 encerra a sessão com o evento genérico de sessão expirada', async () => {
+    vi.mocked(fetch).mockImplementation((url) =>
+      Promise.resolve(
+        String(url).endsWith('/auth/refresh')
+          ? jsonResponse(401, { statusCode: 401, message: 'Token has been revoked' })
+          : jsonResponse(401, { statusCode: 401, message: 'expired' }),
+      ),
+    )
+
+    await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 401 })
+
+    expect(storage.tokens).toBeNull()
+    expect(sessionExpired).toHaveBeenCalledTimes(1)
+    expect(passwordChangeRequired).not.toHaveBeenCalled()
   })
 })

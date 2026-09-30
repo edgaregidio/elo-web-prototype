@@ -1,5 +1,5 @@
 import { env } from '../../../config/env'
-import { ApiError } from './api-error'
+import { ApiError, readApiErrorBody } from './api-error'
 import { reportApiUnavailable } from './api-events'
 import {
   getTokens,
@@ -22,23 +22,12 @@ export const AUTH_NO_ACTIVE_MEMBERSHIP_EVENT = 'pagana:auth-no-active-membership
  */
 export const AUTH_PASSWORD_CHANGE_REQUIRED_EVENT = 'pagana:auth-password-change-required'
 
-let isRefreshing = false
-let failedQueue: Array<{
-  resolve: (token: string) => void
-  reject: (error: unknown) => void
-}> = []
-
-function processQueue(error: unknown, token: string | null = null) {
-  for (const promise of failedQueue) {
-    if (error) {
-      promise.reject(error)
-    } else if (token) {
-      promise.resolve(token)
-    }
-  }
-
-  failedQueue = []
-}
+/**
+ * O refresh em voo, compartilhado (single-flight): quem precisar de um access
+ * token novo enquanto um refresh já está em andamento espera ESTE, em vez de
+ * gastar o refresh token uma segunda vez.
+ */
+let refreshInFlight: Promise<string> | null = null
 
 function reportSessionExpired() {
   window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT))
@@ -112,6 +101,8 @@ async function executeRefresh(): Promise<string> {
       skipAuth: true,
     })
   } catch (error) {
+    // Só 401/403 dizem que a sessão acabou. Rede, timeout e 5xx relançam e
+    // MANTÊM os tokens: o refresh token pode continuar valendo.
     if (error instanceof ApiError && (error.isUnauthorized || error.isForbidden)) {
       clearTokens()
       reportSessionExpired()
@@ -132,6 +123,28 @@ async function executeRefresh(): Promise<string> {
 
   saveTokens(newTokens)
   return newTokens.accessToken
+}
+
+/**
+ * Renova o access token sob o lock compartilhado: chamadas simultâneas fazem
+ * UM único `POST /auth/refresh`. É a única porta de renovação do app — nenhum
+ * outro caminho deve chamar `/auth/refresh` por conta própria.
+ */
+export function refreshAccessToken(): Promise<string> {
+  refreshInFlight ??= executeRefresh().finally(() => {
+    refreshInFlight = null
+  })
+  return refreshInFlight
+}
+
+/**
+ * Um 401 com `code` de domínio (`CURRENT_PASSWORD_INVALID`,
+ * `TEMPORARY_PASSWORD_EXPIRED`) é resposta da operação, não sessão vencida:
+ * o guard de JWT do voucher-api responde 401 SEM `code` (corpo padrão do
+ * Nest). Só esse entra no ciclo de refresh.
+ */
+function isSessionUnauthorized(responseBody: unknown): boolean {
+  return readApiErrorBody(responseBody).code === undefined
 }
 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
@@ -175,7 +188,12 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
     const responseBody = await parseResponseBody(response)
 
-    if (response.status === 401 && !skipAuth && path !== '/auth/refresh') {
+    if (
+      response.status === 401 &&
+      !skipAuth &&
+      path !== '/auth/refresh' &&
+      isSessionUnauthorized(responseBody)
+    ) {
       if (authRetryAttempted) {
         clearTokens()
         reportSessionExpired()
@@ -186,41 +204,15 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
         })
       }
 
-      if (isRefreshing) {
-        return new Promise<string>((resolve, reject) => {
-          failedQueue.push({ resolve, reject })
-        }).then((newAccessToken) => {
-          return apiRequest<T>(path, {
-            ...options,
-            authRetryAttempted: true,
-            headers: {
-              ...customHeaders,
-              Authorization: `Bearer ${newAccessToken}`,
-            },
-          })
-        })
-      }
-
-      isRefreshing = true
-
-      try {
-        const newAccessToken = await executeRefresh()
-        processQueue(null, newAccessToken)
-
-        return await apiRequest<T>(path, {
-          ...options,
-          authRetryAttempted: true,
-          headers: {
-            ...customHeaders,
-            Authorization: `Bearer ${newAccessToken}`,
-          },
-        })
-      } catch (refreshError) {
-        processQueue(refreshError, null)
-        throw refreshError
-      } finally {
-        isRefreshing = false
-      }
+      const newAccessToken = await refreshAccessToken()
+      return await apiRequest<T>(path, {
+        ...options,
+        authRetryAttempted: true,
+        headers: {
+          ...customHeaders,
+          Authorization: `Bearer ${newAccessToken}`,
+        },
+      })
     }
 
     if (!response.ok) {

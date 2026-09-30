@@ -164,6 +164,29 @@ describe('/trocar-senha (PP-45)', () => {
     expect(await screen.findByRole('heading', { name: 'Vouchers' })).toBeInTheDocument()
   })
 
+  it('troca aceita mas sessão que não sobe avisa que a senha JÁ foi alterada e volta ao login', async () => {
+    server.use(
+      http.post('*/auth/change-password', () =>
+        HttpResponse.json({ accessToken: 'nao-e-jwt', refreshToken: 'r-novo' }),
+      ),
+    )
+    renderApp()
+    const user = await entrar()
+    await screen.findByRole('heading', { name: 'Defina uma nova senha' })
+    await user.type(screen.getByLabelText('Nova senha'), 'nova-senha-1')
+    await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
+    await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Troca de senha',
+        'Sua senha já foi alterada, mas não foi possível entrar. Entre com a nova senha.',
+      ),
+    )
+    expect(notify.error).toHaveBeenCalledTimes(1)
+    expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
+    expect(getTokens()).toBeNull()
+  })
+
   it('401 genérico do /auth/change-password expira a troca e volta ao login', async () => {
     server.use(http.post('*/auth/change-password', () => new HttpResponse(null, { status: 401 })))
     renderApp()

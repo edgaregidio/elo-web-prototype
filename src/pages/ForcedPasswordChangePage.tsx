@@ -2,7 +2,12 @@ import React, { useState } from 'react'
 import { KeyRound } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
-import { PASSWORD_MESSAGES, apiValidationMessage, validateNewPassword } from '../features/auth/password-rules'
+import {
+  PASSWORD_MESSAGES,
+  PasswordAlreadyChangedError,
+  apiValidationMessage,
+  validateNewPassword,
+} from '../features/auth/password-rules'
 import { ApiError } from '../lib/api/api-error'
 
 const SUBTITLE = {
@@ -41,7 +46,10 @@ export function ForcedPasswordChangePage() {
     } catch (error) {
       setSaving(false)
       const validationMessage = apiValidationMessage(error)
-      if (validationMessage) {
+      if (error instanceof PasswordAlreadyChangedError) {
+        // O pendente já foi limpo pelo provider: a rota volta ao login.
+        notify.error('Troca de senha', PASSWORD_MESSAGES.alreadyChanged)
+      } else if (validationMessage) {
         setFieldError(validationMessage)
       } else if (error instanceof ApiError && error.code === 'PASSWORD_CONFIRMATION_MISMATCH') {
         setFieldError(PASSWORD_MESSAGES.mismatch)

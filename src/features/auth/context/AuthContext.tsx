@@ -29,7 +29,7 @@ import {
 } from '../types/auth.types'
 import { AuthContext } from './auth-context'
 import { queryClient } from '../../../lib/query/query-client'
-import { PASSWORD_MESSAGES } from '../password-rules'
+import { PASSWORD_MESSAGES, PasswordAlreadyChangedError } from '../password-rules'
 
 /**
  * A troca obrigatória pendente. Vive SÓ neste `useState`: nunca storage, nunca
@@ -250,8 +250,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         { currentPassword: pending.currentPassword, newPassword, confirmPassword },
         pending.passwordChangeToken,
       )
-      await startSession(tokens)
+      // A troca foi aceita: a senha guardada em `pending` já não vale. Limpar
+      // AGORA garante que nenhuma nova tentativa a reenvie.
       setPending(null)
+      try {
+        await startSession(tokens)
+      } catch (error) {
+        clearTokens()
+        queryClient.clear()
+        setUser(null)
+        throw new PasswordAlreadyChangedError({ cause: error })
+      }
     },
     [pending, startSession],
   )

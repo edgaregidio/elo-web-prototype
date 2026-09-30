@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -60,14 +61,26 @@ afterAll(() => server.close())
 
 function Probe() {
   const auth = useAuth()
+  const [lastError, setLastError] = useState('')
   return (
     <div>
       <div data-testid="status">{auth.isAuthenticated ? 'auth' : 'guest'}</div>
       <div data-testid="pending">{auth.pendingPasswordChange?.reason ?? 'none'}</div>
       <div data-testid="notice">{auth.sessionNotice ?? ''}</div>
+      <div data-testid="error">{lastError}</div>
       <button onClick={() => void auth.login({ login: 'marcada@example.com', password: 'temp-1234' })}>login marcada</button>
       <button onClick={() => void auth.login({ login: 'normal@example.com', password: 'senha-123' })}>login normal</button>
-      <button onClick={() => void auth.completePasswordChange('nova-senha-1', 'nova-senha-1')}>trocar</button>
+      <button
+        onClick={() =>
+          auth
+            .completePasswordChange('nova-senha-1', 'nova-senha-1')
+            .catch((error: unknown) =>
+              setLastError(error instanceof Error ? error.name : String(error)),
+            )
+        }
+      >
+        trocar
+      </button>
       <button onClick={auth.cancelPasswordChange}>sair</button>
       <button onClick={() => void auth.changeOwnPassword({ currentPassword: 'atual-123', newPassword: 'nova-senha-2', confirmPassword: 'nova-senha-2' })}>trocar propria</button>
     </div>
@@ -98,6 +111,30 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(lastChangeBody).toEqual({ currentPassword: 'temp-1234', newPassword: 'nova-senha-1', confirmPassword: 'nova-senha-1' })
     expect(screen.getByTestId('pending')).toHaveTextContent('none')
     expect(getTokens()?.refreshToken).toBe('r-novo')
+  })
+
+  it('troca aceita pela API mas sessão que não sobe: pendente limpo, erro próprio e retry não reenvia a senha antiga', async () => {
+    let changeCalls = 0
+    server.use(
+      http.post('*/auth/change-password', () => {
+        changeCalls += 1
+        // Par que não passa em `validateAuthTokens`: `startSession` lança.
+        return HttpResponse.json({ accessToken: 'nao-e-jwt', refreshToken: 'r-novo' })
+      }),
+    )
+    renderProbe()
+    await act(async () => screen.getByText('login marcada').click())
+    await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'))
+
+    await act(async () => screen.getByText('trocar').click())
+    await waitFor(() => expect(screen.getByTestId('error')).toHaveTextContent('PasswordAlreadyChangedError'))
+    expect(screen.getByTestId('pending')).toHaveTextContent('none')
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    expect(getTokens()).toBeNull()
+
+    await act(async () => screen.getByText('trocar').click())
+    expect(changeCalls).toBe(1)
   })
 
   it('cancelPasswordChange limpa o pendente sem sessão', async () => {

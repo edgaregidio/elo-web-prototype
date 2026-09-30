@@ -11,7 +11,20 @@ export const PASSWORD_MESSAGES = {
   temporaryExpired: 'Sua senha temporária expirou. Peça uma nova ao administrador.',
   adminRequired: 'Seu administrador pediu uma nova senha. Entre novamente.',
   sessionExpired: 'Sua sessão expirou. Entre novamente.',
+  alreadyChanged: 'Sua senha já foi alterada, mas não foi possível entrar. Entre com a nova senha.',
 } as const
+
+/**
+ * A API ACEITOU a troca obrigatória, mas a sessão devolvida não subiu. A senha
+ * antiga não vale mais: quem recebe isto manda ao login com
+ * `PASSWORD_MESSAGES.alreadyChanged`, nunca com "sessão expirada".
+ */
+export class PasswordAlreadyChangedError extends Error {
+  constructor(options?: { cause?: unknown }) {
+    super(PASSWORD_MESSAGES.alreadyChanged, options)
+    this.name = 'PasswordAlreadyChangedError'
+  }
+}
 
 /**
  * Recusa de validação da API (400/422 SEM `code` de domínio — o

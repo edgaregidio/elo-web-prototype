@@ -21,7 +21,13 @@ export async function listStatements(
   const searchParams = new URLSearchParams()
   if (params.establishment) searchParams.set('establishment', params.establishment)
   if (params.period) searchParams.set('period', params.period)
-  if (params.status) searchParams.set('status', params.status)
+  if (params.periodFrom) searchParams.set('periodFrom', params.periodFrom)
+  if (params.periodTo) searchParams.set('periodTo', params.periodTo)
+  if (Array.isArray(params.status)) {
+    for (const status of params.status) searchParams.append('status', status)
+  } else if (params.status) {
+    searchParams.set('status', params.status)
+  }
   if (params.limit !== undefined) searchParams.set('limit', String(params.limit))
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
 

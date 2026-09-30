@@ -49,3 +49,10 @@ export interface Voucher {
   establishmentName?: string | null
   establishmentId?: string | null
 }
+
+/** Agregados da listagem inteira (todas as páginas), quando a API os devolve. */
+export interface VoucherListTotals {
+  count: number
+  valueCents: number
+  quantitativeCount: number
+}

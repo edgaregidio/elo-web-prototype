@@ -22,6 +22,33 @@ describe('vouchersApi', () => {
     expect(apiRequest).toHaveBeenCalledWith('/vouchers?beneficiaryKind=COMPANY')
   })
 
+  it('repassa totals quando presentes, e devolve undefined quando ausentes', async () => {
+    const totals = { count: 3, valueCents: 45000, quantitativeCount: 1 }
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      items: [],
+      total: 3,
+      limit: 1,
+      offset: 0,
+      totals,
+    })
+    await expect(listVouchers({ limit: 1 })).resolves.toEqual({
+      items: [],
+      total: 3,
+      limit: 1,
+      offset: 0,
+      totals,
+    })
+
+    vi.mocked(apiRequest).mockResolvedValueOnce({ items: [], total: 3, limit: 1, offset: 0 })
+    const semTotals = await listVouchers({ limit: 1 })
+    expect(semTotals.totals).toBeUndefined()
+
+    vi.mocked(apiRequest).mockResolvedValueOnce([])
+    const cru = await listVouchers()
+    expect(cru.items).toEqual([])
+    expect(cru.totals).toBeUndefined()
+  })
+
   it('mapeia as rotas de consulta de vouchers', () => {
     void listVouchers()
     void listVouchers({ status: 'AVAILABLE', period: '2026-03', sort: '-issuedAt' })

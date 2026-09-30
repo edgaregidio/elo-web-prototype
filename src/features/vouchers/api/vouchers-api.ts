@@ -1,7 +1,7 @@
 import { apiRequest } from '../../../lib/api/api-client'
 import type { PageResult } from '../../../types/pagination.types'
 import type { BeneficiaryKind } from '../../beneficiaries/types/beneficiary.types'
-import type { Voucher } from '../types/voucher.types'
+import type { Voucher, VoucherListTotals } from '../types/voucher.types'
 
 export interface IssueVoucherInput {
   beneficiaryId: string
@@ -37,7 +37,10 @@ export interface ListVouchersParams {
   offset?: number
 }
 
-export async function listVouchers(params: ListVouchersParams = {}): Promise<PageResult<Voucher>> {
+/** `totals` é opcional: só vem quando o backend os calcula (PP-58). */
+export type VoucherPage = PageResult<Voucher> & { totals?: VoucherListTotals }
+
+export async function listVouchers(params: ListVouchersParams = {}): Promise<VoucherPage> {
   const searchParams = new URLSearchParams()
   if (params.establishment) searchParams.set('establishment', params.establishment)
   if (params.status) searchParams.set('status', params.status)
@@ -53,7 +56,7 @@ export async function listVouchers(params: ListVouchersParams = {}): Promise<Pag
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
 
   const queryStr = searchParams.toString()
-  const response = await apiRequest<PageResult<Voucher> | Voucher[]>(
+  const response = await apiRequest<VoucherPage | Voucher[]>(
     `/vouchers${queryStr ? `?${queryStr}` : ''}`,
   )
 
@@ -80,6 +83,7 @@ export async function listVouchers(params: ListVouchersParams = {}): Promise<Pag
     total: response.total ?? 0,
     limit: response.limit ?? params.limit ?? 50,
     offset: response.offset ?? params.offset ?? 0,
+    ...(response.totals ? { totals: response.totals } : {}),
   }
 }
 

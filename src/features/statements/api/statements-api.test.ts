@@ -23,6 +23,22 @@ describe('statementsApi', () => {
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/statements/stmt-123')
   })
 
+  it('monta intervalo de período e múltiplos status', () => {
+    void listStatements({ establishment: 'e1', periodFrom: '2026-07', periodTo: '2026-09' })
+    void listStatements({ status: ['PENDING_ATTACHMENT', 'REJECTED'] })
+    void listStatements({ status: 'APPROVED' })
+
+    expect(apiRequest).toHaveBeenNthCalledWith(
+      1,
+      '/statements?establishment=e1&periodFrom=2026-07&periodTo=2026-09',
+    )
+    expect(apiRequest).toHaveBeenNthCalledWith(
+      2,
+      '/statements?status=PENDING_ATTACHMENT&status=REJECTED',
+    )
+    expect(apiRequest).toHaveBeenNthCalledWith(3, '/statements?status=APPROVED')
+  })
+
   it('mapeia transição de status e anexo de notas fiscais', () => {
     void transitionStatement('stmt-123', { action: 'MARK_PAID' })
     void attachStatementDocument('stmt-123', { key: 'uploads/nf.pdf' })

@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
-import { PASSWORD_MESSAGES, validateNewPassword } from '../features/auth/password-rules'
+import { PASSWORD_MESSAGES, apiValidationMessage, validateNewPassword } from '../features/auth/password-rules'
 import { ApiError } from '../lib/api/api-error'
 
 const inputClass =
@@ -32,7 +32,10 @@ export function AccountPage() {
       setNewPassword('')
       setConfirmPassword('')
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'CURRENT_PASSWORD_INVALID') {
+      const validationMessage = apiValidationMessage(error)
+      if (validationMessage) {
+        setFieldError(validationMessage)
+      } else if (error instanceof ApiError && error.code === 'CURRENT_PASSWORD_INVALID') {
         setFieldError(PASSWORD_MESSAGES.currentInvalid)
       } else if (error instanceof ApiError && error.code === 'PASSWORD_CONFIRMATION_MISMATCH') {
         setFieldError(PASSWORD_MESSAGES.mismatch)

@@ -1,3 +1,5 @@
+import { ApiError } from '../../lib/api/api-error'
+
 export const PASSWORD_MIN_LENGTH = 8
 
 export const PASSWORD_MESSAGES = {
@@ -10,6 +12,23 @@ export const PASSWORD_MESSAGES = {
   adminRequired: 'Seu administrador pediu uma nova senha. Entre novamente.',
   sessionExpired: 'Sua sessão expirou. Entre novamente.',
 } as const
+
+/**
+ * Recusa de validação da API (400/422 SEM `code` de domínio — o
+ * ValidationPipe do Nest) que a checagem local não previu: a mensagem do
+ * servidor vai para o campo, em vez de um toast genérico que a descarta.
+ */
+export function apiValidationMessage(error: unknown): string | null {
+  if (
+    error instanceof ApiError &&
+    (error.status === 400 || error.status === 422) &&
+    !error.code &&
+    error.serverMessage
+  ) {
+    return error.serverMessage
+  }
+  return null
+}
 
 /** Mesma regra da API (`ChangePasswordDto`), checada antes da chamada. */
 export function validateNewPassword(input: {

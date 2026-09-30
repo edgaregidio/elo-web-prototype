@@ -72,6 +72,23 @@ describe('/conta (PP-45)', () => {
     expect(screen.getByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
   })
 
+  it.each([400, 422])('%i de validação sem código mostra a mensagem da API no campo', async (status) => {
+    server.use(
+      http.post('*/auth/change-password', () =>
+        HttpResponse.json(
+          { statusCode: status, message: ['newPassword must be shorter than or equal to 72 characters'], error: 'x' },
+          { status },
+        ),
+      ),
+    )
+    renderConta()
+    await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'newPassword must be shorter than or equal to 72 characters',
+    )
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
   it('sucesso grava o par novo e avisa', async () => {
     server.use(
       http.post('*/auth/change-password', () => HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-novo' })),

@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { KeyRound } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
-import { PASSWORD_MESSAGES, validateNewPassword } from '../features/auth/password-rules'
+import { PASSWORD_MESSAGES, apiValidationMessage, validateNewPassword } from '../features/auth/password-rules'
 import { ApiError } from '../lib/api/api-error'
 
 const SUBTITLE = {
@@ -40,7 +40,10 @@ export function ForcedPasswordChangePage() {
       notify.success('Senha alterada!')
     } catch (error) {
       setSaving(false)
-      if (error instanceof ApiError && error.code === 'PASSWORD_CONFIRMATION_MISMATCH') {
+      const validationMessage = apiValidationMessage(error)
+      if (validationMessage) {
+        setFieldError(validationMessage)
+      } else if (error instanceof ApiError && error.code === 'PASSWORD_CONFIRMATION_MISMATCH') {
         setFieldError(PASSWORD_MESSAGES.mismatch)
       } else if (error instanceof ApiError && error.code === 'PASSWORD_UNCHANGED') {
         setFieldError(PASSWORD_MESSAGES.unchanged)

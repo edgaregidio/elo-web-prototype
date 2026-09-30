@@ -126,6 +126,27 @@ describe('/trocar-senha (PP-45)', () => {
     expect(await screen.findByText('A nova senha precisa ser diferente da atual.')).toBeInTheDocument()
   })
 
+  it.each([400, 422])('%i de validação sem código mostra a mensagem da API no campo', async (status) => {
+    server.use(
+      http.post('*/auth/change-password', () =>
+        HttpResponse.json(
+          { statusCode: status, message: ['newPassword must be shorter than or equal to 72 characters'], error: 'x' },
+          { status },
+        ),
+      ),
+    )
+    renderApp()
+    const user = await entrar()
+    await screen.findByRole('heading', { name: 'Defina uma nova senha' })
+    await user.type(screen.getByLabelText('Nova senha'), 'nova-senha-1')
+    await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
+    await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'newPassword must be shorter than or equal to 72 characters',
+    )
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
   it('troca bem-sucedida entra no painel', async () => {
     renderApp()
     const user = await entrar()

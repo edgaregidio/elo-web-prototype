@@ -1,0 +1,87 @@
+import { useQuery } from '@tanstack/react-query'
+import { listStatements } from '../../statements/api/statements-api'
+import { listVouchers } from '../../vouchers/api/vouchers-api'
+import { getDashboardSummary } from '../../dashboard/api/get-dashboard-summary'
+import { queryKeys } from '../../../lib/query/query-keys'
+import { useWorkContext } from '../../context/use-work-context'
+import { currentPeriod } from '../../context/current-period'
+import { usePermission } from '../../auth/hooks/use-permission'
+import {
+  agingBuckets,
+  buildPendencies,
+  periodRange,
+  sumPendingPaymentCents,
+  sumRepasseCents,
+} from '../partner-kpis'
+import type { StatementStatus } from '../../statements/types/statement.types'
+
+const PENDENCY_STATUSES: StatementStatus[] = ['PENDING_ATTACHMENT', 'REJECTED', 'IN_REVIEW']
+/** Extratos ainda não pagos, base do aging (a idade conta desde o fechamento). */
+const UNPAID_STATUSES: StatementStatus[] = [
+  'CLOSED',
+  'PENDING_ATTACHMENT',
+  'SUBMITTED',
+  'IN_REVIEW',
+  'APPROVED',
+  'REJECTED',
+]
+const STATEMENTS_LIMIT = 200
+
+/**
+ * Uma `useQuery` por bloco: um 403 ou erro num bloco não derruba os demais.
+ * Os blocos de repasse e pendentes compartilham a mesma consulta (mesma
+ * chave, uma só requisição).
+ */
+export function usePartnerOverview(partnerId: string, now: Date) {
+  const { period } = useWorkContext()
+  const { canViewMonetaryTotals } = usePermission()
+  const effective = period ?? currentPeriod()
+  const { from, to } = periodRange(period, effective)
+
+  const periodParams = { establishment: partnerId, periodFrom: from, periodTo: to, limit: STATEMENTS_LIMIT }
+  const periodStatements = useQuery({
+    queryKey: queryKeys.statements.list(periodParams),
+    queryFn: () => listStatements(periodParams),
+    enabled: canViewMonetaryTotals,
+    select: (page) => ({
+      repasseCents: sumRepasseCents(page.items),
+      pendingCents: sumPendingPaymentCents(page.items),
+    }),
+  })
+
+  const voucherParams = {
+    establishment: partnerId,
+    period: effective,
+    status: 'CONSUMED',
+    limit: 1,
+  }
+  const consumed = useQuery({
+    queryKey: queryKeys.vouchers.totals(voucherParams),
+    queryFn: () => listVouchers(voucherParams),
+  })
+
+  const unpaidParams = { establishment: partnerId, status: UNPAID_STATUSES, limit: STATEMENTS_LIMIT }
+  const aging = useQuery({
+    queryKey: queryKeys.statements.list(unpaidParams),
+    queryFn: () => listStatements(unpaidParams),
+    select: (page) => agingBuckets(page.items, now),
+  })
+
+  const pendencyParams = { establishment: partnerId, status: PENDENCY_STATUSES, limit: STATEMENTS_LIMIT }
+  const pendencies = useQuery({
+    queryKey: queryKeys.statements.list(pendencyParams),
+    queryFn: () => listStatements(pendencyParams),
+    select: (page) => buildPendencies(page.items, now),
+  })
+
+  // O endpoint não tem filtro por estabelecimento (PP-105): baixa o resumo de
+  // todos e filtra aqui por `establishmentId === partnerId`.
+  const summary = useQuery({
+    queryKey: queryKeys.dashboard.summary(from, to),
+    queryFn: () => getDashboardSummary({ from, to }),
+    select: (data) =>
+      data.establishments.find((e) => e.establishment.id === partnerId) ?? null,
+  })
+
+  return { periodStatements, consumed, aging, pendencies, summary }
+}

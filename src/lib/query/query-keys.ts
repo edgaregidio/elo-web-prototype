@@ -31,6 +31,10 @@ export const queryKeys = {
     all: ['vouchers'] as const,
     list: (params?: Record<string, unknown>) =>
       [...queryKeys.vouchers.all, 'list', params] as const,
+    // Consumidos do parceiro (com `totals` opcional, PP-58): chave própria
+    // para não colidir com a lista comum de vouchers.
+    totals: (params?: Record<string, unknown>) =>
+      [...queryKeys.vouchers.all, 'totals', params] as const,
     detail: (idOrCode: string) => [...queryKeys.vouchers.all, 'detail', idOrCode] as const,
   },
   beneficiaries: {
@@ -54,8 +58,18 @@ export const queryKeys = {
   },
   statements: {
     all: ['statements'] as const,
-    list: (params?: { establishment?: string; period?: string; status?: string; limit?: number }) =>
-      [...queryKeys.statements.all, 'list', params] as const,
+    // Todo filtro entra na chave (intervalo, status como lista, offset...):
+    // consultas com filtros diferentes nunca compartilham cache.
+    list: (params?: {
+      establishment?: string
+      period?: string
+      periodFrom?: string
+      periodTo?: string
+      status?: string | string[]
+      limit?: number
+      offset?: number
+      [extra: string]: unknown
+    }) => [...queryKeys.statements.all, 'list', params] as const,
     detail: (id: string) => [...queryKeys.statements.all, 'detail', id] as const,
   },
 } as const

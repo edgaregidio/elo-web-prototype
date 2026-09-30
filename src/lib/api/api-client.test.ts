@@ -274,4 +274,20 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     expect(sessionExpired).toHaveBeenCalledTimes(1)
     expect(passwordChangeRequired).not.toHaveBeenCalled()
   })
+
+  it('refresh 403 PASSWORD_CHANGE_REQUIRED encerra a sessão com o aviso do administrador', async () => {
+    vi.mocked(fetch).mockImplementation((url) =>
+      Promise.resolve(
+        String(url).endsWith('/auth/refresh')
+          ? jsonResponse(403, { code: 'PASSWORD_CHANGE_REQUIRED', message: 'x' })
+          : jsonResponse(401, { statusCode: 401, message: 'expired' }),
+      ),
+    )
+
+    await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 403 })
+
+    expect(storage.tokens).toBeNull()
+    expect(passwordChangeRequired).toHaveBeenCalledTimes(1)
+    expect(sessionExpired).not.toHaveBeenCalled()
+  })
 })

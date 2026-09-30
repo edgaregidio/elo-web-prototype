@@ -103,7 +103,14 @@ async function executeRefresh(): Promise<string> {
   } catch (error) {
     // Só 401/403 dizem que a sessão acabou. Rede, timeout e 5xx relançam e
     // MANTÊM os tokens: o refresh token pode continuar valendo.
-    if (error instanceof ApiError && (error.isUnauthorized || error.isForbidden)) {
+    if (error instanceof ApiError && error.isPasswordChangeRequired) {
+      // O administrador marcou a conta: a sessão acaba com o aviso próprio
+      // ("Seu administrador pediu uma nova senha"), não com o genérico de
+      // sessão expirada — o `/auth/refresh` usa `skipAuth`, então o
+      // `apiRequest` interno não dispara esse evento sozinho (PP-45).
+      clearTokens()
+      reportPasswordChangeRequired()
+    } else if (error instanceof ApiError && (error.isUnauthorized || error.isForbidden)) {
       clearTokens()
       reportSessionExpired()
     }

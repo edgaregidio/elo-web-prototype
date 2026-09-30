@@ -168,6 +168,21 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(getTokens()).toEqual({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
   })
 
+  it('reload com token vencido e refresh 403 PASSWORD_CHANGE_REQUIRED vai ao login com o aviso do administrador', async () => {
+    server.use(
+      http.post('*/auth/refresh', () =>
+        HttpResponse.json({ code: 'PASSWORD_CHANGE_REQUIRED', message: 'x' }, { status: 403 }),
+      ),
+    )
+    saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() =>
+      expect(screen.getByTestId('notice')).toHaveTextContent('Seu administrador pediu uma nova senha. Entre novamente.'),
+    )
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(getTokens()).toBeNull()
+  })
+
   it('reload com token vencido: restoreSession e uma requisição simultânea fazem um único refresh', async () => {
     let refreshCount = 0
     server.use(

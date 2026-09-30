@@ -6,7 +6,6 @@ import {
   issueVoucher,
   listVouchers,
   sendVoucherEmail,
-  validateVoucher,
 } from './vouchers-api'
 
 vi.mock('../../../lib/api/api-client', () => ({
@@ -34,16 +33,6 @@ describe('vouchersApi', () => {
       '/vouchers?status=AVAILABLE&period=2026-03&sort=-issuedAt',
     )
     expect(apiRequest).toHaveBeenNthCalledWith(3, '/vouchers/K7M2QX')
-  })
-
-  it('mapeia a rota de validação de voucher', () => {
-    const input = { voucherCode: 'K7M2QX' }
-    void validateVoucher(input)
-
-    expect(apiRequest).toHaveBeenCalledWith('/verifications', {
-      method: 'POST',
-      body: input,
-    })
   })
 
   it('leva empresa emissora e sala de vendas no corpo da emissão, e só quando informadas', () => {

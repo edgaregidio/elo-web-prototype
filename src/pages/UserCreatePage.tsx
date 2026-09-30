@@ -5,8 +5,6 @@ import { Check, X } from 'lucide-react'
 import { PageHeader } from '../components/@core/PageHeader'
 import { RoleCard } from '../components/common/users/RoleCard'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
-// import { PermissionSwitch } from '../components/common/users/PermissionSwitch'
-// import { MOCK_USER_PERMISSIONS } from '../mocks/userPermissionsMock'
 import {
   getEstablishment,
   listEstablishments,
@@ -429,29 +427,6 @@ export default function UserCreatePage() {
             </div>
           )}
         </div>
-
-        {/* 
-        ========================================================================
-        PERMISSÕES DO USUÁRIO (COMENTADO A PEDIDO DA DEMANDA)
-        ========================================================================
-        <div className="rounded-3xl border border-border bg-card p-8 shadow-sm transition-all">
-          <h2 className="mb-6 text-lg font-black uppercase tracking-tighter text-text-base">
-            Permissões Extras
-          </h2>
-
-          <div className="space-y-4">
-            {MOCK_USER_PERMISSIONS.map((permission) => (
-              <PermissionSwitch
-                key={permission.value}
-                label={permission.label}
-                checked={true}
-                readOnly={true}
-              />
-            ))}
-          </div>
-        </div>
-        ========================================================================
-        */}
 
         {isEditing && (
           <div className="rounded-3xl border border-border bg-card p-8 shadow-sm">

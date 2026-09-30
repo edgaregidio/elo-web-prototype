@@ -49,14 +49,3 @@ export interface Voucher {
   establishmentName?: string | null
   establishmentId?: string | null
 }
-
-export interface VerificationRequestInput {
-  voucherCode: string
-  idempotencyKey?: string
-}
-
-export interface VerificationResult {
-  voucherId: string
-  status: VoucherStatus
-  validatedAt: string
-}

@@ -157,6 +157,61 @@ describe('UserPasswordActions (PP-46)', () => {
     setQueryData.mockRestore()
   })
 
+  it.each([
+    ['Exigir nova senha no próximo login', 'Confirmar', requirePasswordChange],
+    ['Gerar senha temporária (2 h)', 'Gerar', issueTemporaryPassword],
+  ])('com a requisição em voo (%s) Cancelar, Esc e backdrop não fecham', async (open, confirm, api) => {
+    vi.mocked(api).mockReturnValueOnce(new Promise(() => {}))
+    renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
+    fireEvent.click(screen.getByRole('button', { name: open }))
+    fireEvent.click(screen.getByRole('button', { name: confirm }))
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled())
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.click(screen.getByTestId('dialog-backdrop'))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  const gerarSenha = async () => {
+    vi.mocked(issueTemporaryPassword).mockResolvedValueOnce({
+      temporaryPassword: TEMP,
+      expiresAt: new Date(Date.now() + 7200_000).toISOString(),
+    })
+    renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar' }))
+    await screen.findByText(TEMP)
+  }
+
+  it('copiar com sucesso avisa com toast', async () => {
+    await gerarSenha()
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar' }))
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Senha copiada', expect.any(String)))
+  })
+
+  it('copiar que falha avisa com toast de erro e mantém o modal aberto', async () => {
+    await gerarSenha()
+    Object.assign(navigator, { clipboard: { writeText: vi.fn(() => Promise.reject(new Error('negado'))) } })
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao copiar',
+        'Não foi possível copiar a senha. Copie manualmente antes de fechar.',
+      ),
+    )
+    expect(screen.getByText(TEMP)).toBeInTheDocument()
+  })
+
+  it('403 com código comum (SUPERADMIN_REQUIRED) mostra a mensagem específica', async () => {
+    vi.mocked(issueTemporaryPassword).mockRejectedValueOnce(apiError(403, 'SUPERADMIN_REQUIRED'))
+    renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith('Senha e acesso', 'Esta ação exige um superadmin Pagana.'),
+    )
+  })
+
   it('conta inativa: temporária desabilitada com a dica; exigir continua disponível', () => {
     renderWithProviders(<UserPasswordActions user={target({ active: false })} />, { user: admin() })
     const temp = screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' })

@@ -6,7 +6,7 @@ import { getUser, issueTemporaryPassword, requirePasswordChange } from '../api/u
 import { listAudit, type AuditEntry } from '../../audit/api/audit-api'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { notify } from '../../../components/@core/CustomToast'
-import { describeApiError } from '../../../lib/api/describe-api-error'
+import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
 import type { TemporaryPasswordResponse, User } from '../types/user.types'
 import { Dialog } from '../../../components/common/Dialog'
 
@@ -18,6 +18,7 @@ const PASSWORD_ACTIONS: Record<string, string> = {
 
 const ERRORS = {
   byCode: {
+    ...COMMON_API_ERROR_MESSAGES,
     USER_INACTIVE: 'Ative a conta antes de gerar uma senha temporária.',
     CANNOT_RESET_OWN_PASSWORD: 'Para trocar a sua própria senha, use Minha conta.',
   },
@@ -26,6 +27,15 @@ const ERRORS = {
     404: 'Este usuário não existe mais ou está fora do seu escopo.',
   },
   fallback: 'Não foi possível concluir a ação de senha.',
+}
+
+async function copyPassword(password: string) {
+  try {
+    await navigator.clipboard.writeText(password)
+    notify.success('Senha copiada', 'A senha temporária foi copiada para a área de transferência.')
+  } catch {
+    notify.error('Erro ao copiar', 'Não foi possível copiar a senha. Copie manualmente antes de fechar.')
+  }
 }
 
 const hourOf = (iso: string) =>
@@ -172,10 +182,11 @@ export function UserPasswordActions({ user }: { user: User }) {
       {dialog === 'confirmReset' && (
         <Dialog
           title="Exigir nova senha"
+          dismissible={!reset.isPending}
           onClose={() => setDialog(null)}
           actions={
             <>
-              <button type="button" className={`${buttonBase} border border-border`} onClick={() => setDialog(null)}>Cancelar</button>
+              <button type="button" className={`${buttonBase} border border-border`} disabled={reset.isPending} onClick={() => setDialog(null)}>Cancelar</button>
               <button type="button" className={`${buttonBase} bg-primary text-white`} disabled={reset.isPending} onClick={() => reset.mutate()}>Confirmar</button>
             </>
           }
@@ -188,10 +199,11 @@ export function UserPasswordActions({ user }: { user: User }) {
       {dialog === 'confirmTemporary' && (
         <Dialog
           title="Gerar senha temporária"
+          dismissible={!temporary.isPending}
           onClose={() => setDialog(null)}
           actions={
             <>
-              <button type="button" className={`${buttonBase} border border-border`} onClick={() => setDialog(null)}>Cancelar</button>
+              <button type="button" className={`${buttonBase} border border-border`} disabled={temporary.isPending} onClick={() => setDialog(null)}>Cancelar</button>
               <button type="button" className={`${buttonBase} bg-primary text-white`} disabled={temporary.isPending} onClick={() => temporary.mutate()}>Gerar</button>
             </>
           }
@@ -211,7 +223,7 @@ export function UserPasswordActions({ user }: { user: User }) {
               <button
                 type="button"
                 className={`${buttonBase} border border-border`}
-                onClick={() => void navigator.clipboard.writeText(dialog.result.temporaryPassword)}
+                onClick={() => void copyPassword(dialog.result.temporaryPassword)}
               >
                 Copiar
               </button>

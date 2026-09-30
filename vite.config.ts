@@ -30,7 +30,7 @@ export default defineConfig(({ mode }) => {
       // Extends Vitest's own defaults (node_modules, .git) instead of
       // replacing them — only adding `.claude/**` so stray local worktree
       // checkouts under .claude/worktrees/* aren't swept into the suite.
-      exclude: [...configDefaults.exclude, '.claude/**'],
+      exclude: [...configDefaults.exclude, '.claude/**', 'e2e/**'],
       // localStorage fix: see src/test/setup.ts — a Node-version-independent
       // polyfill guard, not a CLI flag here (Node's own native webstorage
       // global behaves inconsistently across Node versions; see that file's

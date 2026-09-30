@@ -37,3 +37,7 @@ temp/
 *.tfstate
 *.tfstate.*
 *.tfplan
+
+# Playwright
+test-results/
+playwright-report/

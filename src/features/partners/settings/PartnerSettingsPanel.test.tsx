@@ -198,6 +198,7 @@ describe('PartnerSettingsPanel', () => {
     await waitFor(() => expect(deactivateEstablishment).toHaveBeenCalledWith('establishment-1'))
     await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Parceiro desativado'))
     expect(onStatusChanged).toHaveBeenCalledExactlyOnceWith(false)
+    expect(screen.queryByRole('heading', { name: 'Desativar empreendimento?' })).toBeNull()
   })
 
   it('reativar: chama updateEstablishment com active: true e onStatusChanged(true)', async () => {
@@ -213,6 +214,7 @@ describe('PartnerSettingsPanel', () => {
     )
     await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Parceiro ativado'))
     expect(onStatusChanged).toHaveBeenCalledExactlyOnceWith(true)
+    expect(screen.queryByRole('heading', { name: 'Ativar empreendimento?' })).toBeNull()
   })
 
   it('falha ao desativar mostra o toast original e não chama onStatusChanged', async () => {

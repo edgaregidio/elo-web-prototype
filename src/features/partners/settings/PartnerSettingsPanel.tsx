@@ -73,6 +73,9 @@ export function PartnerSettingsPanel({
     onSuccess: async (updated, isCurrentlyActive) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.all })
       notify.success(updated.active ? 'Parceiro ativado' : 'Parceiro desativado')
+      // Fecha antes: quem reativa continua na página, e o modal aberto viraria
+      // "Desativar empreendimento?" assim que o parceiro recarregasse ativo.
+      setShowStatusModal(false)
       onStatusChanged?.(!isCurrentlyActive)
     },
     onError: (err) =>

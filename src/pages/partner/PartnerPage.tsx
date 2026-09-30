@@ -172,7 +172,7 @@ export function PartnerPage() {
           <div>
             <p className="text-sm font-black text-red-500">Inativo no TSE</p>
             <p className="mt-0.5 text-xs font-semibold text-text-muted">
-              O parceiro não recebe novos brindes, mas o histórico financeiro continua disponível.
+              O histórico financeiro continua disponível.
             </p>
           </div>
         </div>

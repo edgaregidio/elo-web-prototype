@@ -417,8 +417,10 @@ describe('PartnerPage', () => {
       expect(probe.location().search).toBe('?empresa=c1')
     })
 
-    it('reativar o parceiro: fica na aba Configurações', async () => {
-      vi.mocked(getEstablishment).mockResolvedValue({ ...establishment, active: false })
+    it('reativar o parceiro: fica na aba Configurações, com o modal fechado', async () => {
+      vi.mocked(getEstablishment)
+        .mockResolvedValueOnce({ ...establishment, active: false })
+        .mockResolvedValue({ ...establishment, active: true })
       vi.mocked(updateEstablishment).mockResolvedValue({ ...establishment, active: true })
 
       const probe = renderPartner({
@@ -434,6 +436,10 @@ describe('PartnerPage', () => {
       )
       // O refetch do parceiro (invalidado pelo painel) já volta ativo.
       await waitFor(() => expect(getEstablishment).toHaveBeenCalledTimes(2))
+      expect(await screen.findByText('Ativo')).toBeInTheDocument()
+      // O modal não pode reaparecer como "Desativar empreendimento?".
+      expect(screen.queryByRole('heading', { name: /empreendimento\?/ })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Desativar' })).toBeNull()
       expect(probe.location().pathname).toBe('/parceiros/establishment-1/configuracoes')
       expect(probe.location().search).toBe('?empresa=c1')
     })

@@ -381,4 +381,59 @@ describe('PartnerDetails', () => {
       expect(screen.queryByRole('heading', { name: 'Rejeitar Fatura?' })).toBeNull(),
     )
   })
+
+  it('Aprovar: confirma na modal e chama transitionStatement com APPROVE', async () => {
+    const inReview: StatementListItem = { ...approved, status: 'IN_REVIEW' }
+    vi.mocked(listStatements).mockResolvedValue(page([inReview]))
+    vi.mocked(transitionStatement).mockResolvedValue({} as StatementDetail)
+
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Aprovar' }))
+    const heading = await screen.findByRole('heading', { name: 'Aprovar Fatura?' })
+    const modal = heading.closest('div') as HTMLElement
+    // Só abrir a modal não aprova nada.
+    expect(transitionStatement).not.toHaveBeenCalled()
+    fireEvent.click(within(modal).getByRole('button', { name: 'Confirmar Aprovação' }))
+
+    await waitFor(() =>
+      expect(transitionStatement).toHaveBeenCalledWith('statement-1', {
+        action: 'APPROVE',
+        reason: undefined,
+      }),
+    )
+  })
+
+  it('Rejeitar exige motivo: sem texto o botão fica desabilitado; com motivo envia REJECT', async () => {
+    const inReview: StatementListItem = { ...approved, status: 'IN_REVIEW' }
+    vi.mocked(listStatements).mockResolvedValue(page([inReview]))
+    vi.mocked(transitionStatement).mockResolvedValue({} as StatementDetail)
+
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Rejeitar' }))
+    const heading = await screen.findByRole('heading', { name: 'Rejeitar Fatura?' })
+    const modal = heading.closest('div') as HTMLElement
+    const confirm = within(modal).getByRole('button', { name: 'Rejeitar Fatura' })
+
+    expect(confirm).toBeDisabled()
+    fireEvent.click(confirm)
+    // Só espaços também não conta como motivo.
+    fireEvent.change(within(modal).getByRole('textbox'), { target: { value: '   ' } })
+    expect(confirm).toBeDisabled()
+    expect(transitionStatement).not.toHaveBeenCalled()
+
+    fireEvent.change(within(modal).getByRole('textbox'), {
+      target: { value: 'Valor divergente' },
+    })
+    expect(confirm).toBeEnabled()
+    fireEvent.click(confirm)
+
+    await waitFor(() =>
+      expect(transitionStatement).toHaveBeenCalledWith('statement-1', {
+        action: 'REJECT',
+        reason: 'Valor divergente',
+      }),
+    )
+  })
 })

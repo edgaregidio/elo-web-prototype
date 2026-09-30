@@ -17,18 +17,19 @@ import { login, trackWrites, USERS } from './helpers'
 const MAX_PARTNERS_TO_TRY = 10
 /** Espera por "Abrir extrato" em cada parceiro antes de passar ao próximo. */
 const STATEMENTS_WAIT_MS = 10_000
-/** Orçamento de navegação por parceiro (goto + aba Financeiro). */
+/** Cada espera de navegação por parceiro (aba visível; URL do Financeiro). */
 const NAVIGATION_BUDGET_MS = 10_000
 /** Login, lista de parceiros, detalhe do extrato e folga. */
 const FIXED_BUDGET_MS = 60_000
 
 test('extrato do parceiro, só leitura (teste.central)', async ({ page }) => {
   // Pior caso: todos os MAX_PARTNERS_TO_TRY parceiros sem extrato, cada um
-  // custando navegação + espera por "Abrir extrato" (10 × 20 s = 200 s), mais o
-  // fixo (60 s) = 260 s. O timeout global de 60 s (playwright.config.ts)
-  // trocaria a mensagem clara "nenhum dos primeiros..." por um timeout genérico.
+  // custando aba visível (10 s) + URL do Financeiro (10 s) + espera por
+  // "Abrir extrato" (10 s): 10 × 30 s = 300 s, mais o fixo (60 s) = 360 s.
+  // O timeout global de 60 s (playwright.config.ts) trocaria a mensagem clara
+  // "nenhum dos primeiros..." por um timeout genérico.
   test.setTimeout(
-    FIXED_BUDGET_MS + MAX_PARTNERS_TO_TRY * (NAVIGATION_BUDGET_MS + STATEMENTS_WAIT_MS),
+    FIXED_BUDGET_MS + MAX_PARTNERS_TO_TRY * (2 * NAVIGATION_BUDGET_MS + STATEMENTS_WAIT_MS),
   )
 
   await test.step('login', async () => {

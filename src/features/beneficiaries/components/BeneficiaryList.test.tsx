@@ -8,7 +8,11 @@ import {
 } from '../../../test/renderWithProviders'
 import type { Membership, User } from '../../auth/types/auth.types'
 import { BeneficiaryList } from './BeneficiaryList'
-import { BENEFICIARY_LIST_PRESETS, queryParamsFor } from './beneficiary-list-presets'
+import {
+  BENEFICIARY_LIST_PRESETS,
+  queryParamsFor,
+  type BeneficiaryListPreset,
+} from './beneficiary-list-presets'
 import type { Beneficiary } from '../types/beneficiary.types'
 import type { Benefit } from '../../benefits/types/benefit.types'
 import type { Voucher } from '../../vouchers/types/voucher.types'
@@ -1678,6 +1682,24 @@ describe('BeneficiaryList', () => {
     it('não compartilha o array do preset com a consulta', () => {
       const params = queryParamsFor(pj, {})
       expect(params.classification).not.toBe(pj.fixed.classification)
+    })
+  })
+
+  describe('comportamento vindo do preset (PP-100)', () => {
+    it('as opções do filtro de classificação derivam do preset', async () => {
+      const user = userEvent.setup()
+      const preset: BeneficiaryListPreset = {
+        ...BENEFICIARY_LIST_PRESETS.pj,
+        classificationFilter: ['PARTNER', 'UNKNOWN', 'EMPLOYEE'],
+      }
+      renderWithProviders(<BeneficiaryList preset={preset} />, { user: paganaUser() })
+      await screen.findByText(companyNoEmailBeneficiary.name)
+
+      await user.click(screen.getByRole('button', { name: 'Filtros' }))
+      await user.click(screen.getByLabelText('Classificação'))
+      expect(await screen.findByRole('option', { name: 'Parceiro' })).toBeInTheDocument()
+      expect(screen.getByRole('option', { name: 'A classificar' })).toBeInTheDocument()
+      expect(screen.getByRole('option', { name: 'Funcionário' })).toBeInTheDocument()
     })
   })
 })

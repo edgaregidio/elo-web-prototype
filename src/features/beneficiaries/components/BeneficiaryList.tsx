@@ -702,10 +702,10 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                   type: 'select',
                   name: 'classification',
                   label: 'Classificação',
-                  options: [
-                    { value: 'PARTNER', label: 'Parceiro' },
-                    { value: 'UNKNOWN', label: 'A classificar' },
-                  ],
+                  options: preset.classificationFilter.map((c) => ({
+                    value: c,
+                    label: CLASSIFICATION_LABELS[c],
+                  })),
                 },
               ]
             : undefined

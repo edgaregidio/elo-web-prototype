@@ -79,6 +79,13 @@ export function updateUser(id: string, input: UpdateUserInput): Promise<User> {
   })
 }
 
+export function grantUserProfile(id: string, profileId: string) {
+  return apiRequest(`/users/${id}/grants/from-profile`, {
+    method: 'POST',
+    body: { profileId },
+  })
+}
+
 export function deactivateUser(id: string): Promise<User> {
   return apiRequest<User>(`/users/${id}`, {
     method: 'DELETE',

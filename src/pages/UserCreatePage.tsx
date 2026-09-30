@@ -239,7 +239,7 @@ export default function UserCreatePage() {
     const validators: Record<RequiredField, boolean> = {
       partnerId: canManageMasterData && !form.partnerId,
       name: !form.name.trim(),
-      email: !isValidEmail(form.email),
+      email: !isEditing && !isValidEmail(form.email),
     }
 
     return validators[field]
@@ -266,8 +266,11 @@ export default function UserCreatePage() {
       return
     }
 
-    if (!form.name.trim() || !isValidEmail(form.email)) {
-      notify.error('Erro de validação', 'Informe nome e e-mail válidos.')
+    if (!form.name.trim() || (!isEditing && !isValidEmail(form.email))) {
+      notify.error(
+        'Erro de validação',
+        isEditing ? 'Informe um nome válido.' : 'Informe nome e e-mail válidos.',
+      )
       return
     }
 
@@ -298,7 +301,6 @@ export default function UserCreatePage() {
       const isChangingSelfWithoutPermission = isEditingSelf && !canManageMasterData
       updateMutation.mutate({
         name: form.name.trim() || null,
-        email: form.email.trim() || null,
         roleId: form.roleId,
         ...(!isChangingSelfWithoutPermission && { establishmentId: targetEstablishmentId }),
         ...(canEditPhone && { phone: form.phone.trim() || null }),
@@ -431,18 +433,27 @@ export default function UserCreatePage() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-bold text-text-base">E-mail</label>
+              <label htmlFor="user-email" className="mb-2 block text-sm font-bold text-text-base">
+                E-mail
+              </label>
 
               <input
+                id="user-email"
                 type="email"
                 value={form.email}
+                readOnly={isEditing}
+                disabled={isEditing}
                 onChange={(e) =>
                   setForm({
                     ...form,
                     email: e.target.value,
                   })
                 }
-                className={inputClassName('email')}
+                className={
+                  isEditing
+                    ? 'h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-text-muted outline-none cursor-not-allowed'
+                    : inputClassName('email')
+                }
                 placeholder="Digite o e-mail"
               />
             </div>

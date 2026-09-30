@@ -118,6 +118,20 @@ describe('buildPendencies', () => {
   })
 
   it.each([
+    [null, 7, false],
+    [undefined, 7, false],
+    [null, 8, true],
+    [undefined, 8, true],
+  ])('PENDING_ATTACHMENT sem closedAt (%s), statusChangedAt há %i dias -> entra=%s', (closedAt, days, enters) => {
+    const r = buildPendencies(
+      [st({ status: 'PENDING_ATTACHMENT', closedAt, statusChangedAt: daysAgo(days) })],
+      now,
+    )
+    expect(r).toHaveLength(enters ? 1 : 0)
+    if (enters) expect(r[0]).toMatchObject({ kind: 'PENDING_ATTACHMENT', days })
+  })
+
+  it.each([
     [7, false],
     [8, true],
   ])('IN_REVIEW há %i dias -> entra=%s', (days, enters) => {
@@ -135,6 +149,8 @@ describe('buildPendencies', () => {
       ],
       now,
     )
+    // `days` vem de statusChangedAt (0), não de closedAt
+    expect(r.every((p) => p.days === 0)).toBe(true)
     expect(r.map((p) => [p.statementId, p.reason])).toEqual([
       ['a', 'R1'],
       ['b', 'R2'],
@@ -145,7 +161,7 @@ describe('buildPendencies', () => {
   it('ordena por dias desc e ignora APPROVED/PAID', () => {
     const r = buildPendencies(
       [
-        st({ id: 'x', status: 'REJECTED', statusChangedAt: daysAgo(2) }),
+        st({ id: 'x', status: 'REJECTED', statusChangedAt: daysAgo(2), closedAt: daysAgo(40) }),
         st({ id: 'y', status: 'IN_REVIEW', statusChangedAt: daysAgo(20) }),
         st({ id: 'z', status: 'PENDING_ATTACHMENT', closedAt: daysAgo(10) }),
         st({ id: 'p', status: 'APPROVED', statusChangedAt: daysAgo(50), closedAt: daysAgo(50) }),
@@ -155,5 +171,6 @@ describe('buildPendencies', () => {
     )
     expect(r.map((p) => p.statementId)).toEqual(['y', 'z', 'x'])
     expect(r[0]).toMatchObject({ period: '2026-08', kind: 'IN_REVIEW', days: 20 })
+    expect(r[2]).toMatchObject({ kind: 'REJECTED', days: 2 })
   })
 })

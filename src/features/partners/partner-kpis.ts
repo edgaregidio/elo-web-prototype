@@ -30,7 +30,7 @@ export function periodRange(period: string | null, fallback: string): { from: st
   return { from: p, to: p }
 }
 
-/** Dias inteiros entre `from` e `now`; nunca negativo. */
+/** Dias inteiros entre `from` e `now`; nunca negativo. Data inválida resulta em 0. */
 export function diffInDays(from: string, now: Date): number {
   const diff = Math.floor((now.getTime() - new Date(from).getTime()) / DAY_MS)
   return Number.isFinite(diff) ? Math.max(0, diff) : 0
@@ -53,7 +53,8 @@ export function agingBuckets(statements: StatementListItem[], now: Date): AgingB
     counts: { upTo30: 0, from31to60: 0, over60: 0 },
   }
   for (const s of statements) {
-    // Sem `closedAt` o extrato ainda não fechou: não há idade a medir.
+    // Sem `closedAt` o extrato ainda não fechou: não há idade a medir. (Diferente
+    // de buildPendencies, que usa `statusChangedAt` como fallback.)
     if (s.status === 'PAID' || !s.closedAt) continue
     const days = diffInDays(s.closedAt, now)
     const key = days <= 30 ? 'upTo30' : days <= 60 ? 'from31to60' : 'over60'
@@ -67,9 +68,9 @@ export function buildPendencies(statements: StatementListItem[], now: Date): Pen
   const out: Pendency[] = []
   for (const s of statements) {
     if (s.status === 'PENDING_ATTACHMENT') {
-      // Idade conta desde o fechamento; sem `closedAt` não dá para medir.
-      if (!s.closedAt) continue
-      const days = diffInDays(s.closedAt, now)
+      // Idade conta desde o fechamento; sem `closedAt`, usa `statusChangedAt`
+      // para não esconder uma pendência devida pelo parceiro.
+      const days = diffInDays(s.closedAt ?? s.statusChangedAt, now)
       if (days > PENDENCY_DAYS_THRESHOLD) {
         out.push({ statementId: s.id, period: s.period, kind: 'PENDING_ATTACHMENT', days, reason: null })
       }

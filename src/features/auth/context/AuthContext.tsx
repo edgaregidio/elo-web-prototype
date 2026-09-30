@@ -4,16 +4,18 @@ import {
   changePasswordWithRestrictedTokenApi,
   getMeApi,
   loginApi,
-  refreshTokenApi,
 } from '../api/auth-api'
 import {
   AUTH_NO_ACTIVE_MEMBERSHIP_EVENT,
   AUTH_PASSWORD_CHANGE_REQUIRED_EVENT,
   AUTH_SESSION_EXPIRED_EVENT,
+  refreshAccessToken,
 } from '../../../lib/api/api-client'
+import { ApiError } from '../../../lib/api/api-error'
 import {
   clearTokens,
   getTokens,
+  getUserFromToken,
   saveTokens,
   validateAuthTokens,
 } from '../storage/token-storage'
@@ -124,20 +126,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       try {
-        const refreshedTokens = await refreshTokenApi({
-          refreshToken: storedTokens.refreshToken,
-        })
-        const refreshedUser = validateAuthTokens(refreshedTokens)
+        // Refresh sob o lock compartilhado do api-client: uma requisição que
+        // já esteja renovando o mesmo token não gasta o refresh token de novo.
+        // Ele próprio grava o par novo e, num 401/403, limpa os tokens e
+        // dispara o evento de fim de sessão.
+        await refreshAccessToken()
+        const refreshedTokens = getTokens()
+        const refreshedUser = refreshedTokens ? validateAuthTokens(refreshedTokens) : null
         if (!refreshedUser) throw new Error('Resposta de autenticação inválida')
 
-        saveTokens(refreshedTokens)
         if (active) setUser(refreshedUser)
 
         await loadProfile(isActive)
-      } catch {
-        clearTokens()
-        queryClient.clear()
-        if (active) setUser(null)
+      } catch (error) {
+        if (error instanceof ApiError && (error.isNetworkError || error.isServerError)) {
+          // Rede/timeout/5xx não dizem nada da sessão: o refresh token pode
+          // continuar valendo. Mantém os tokens e o usuário do token guardado;
+          // a próxima requisição renova pelo ciclo normal.
+          const storedUser = getUserFromToken(storedTokens.accessToken)
+          if (active && storedUser) setUser(storedUser)
+        } else {
+          clearTokens()
+          queryClient.clear()
+          if (active) setUser(null)
+        }
       } finally {
         if (active) setIsInitializing(false)
       }

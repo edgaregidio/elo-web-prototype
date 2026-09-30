@@ -4,7 +4,6 @@ import type {
   ChangePasswordInput,
   LoginCredentials,
   LoginResponse,
-  RefreshTokenCredentials,
   User,
 } from '../types/auth.types'
 
@@ -43,14 +42,8 @@ export async function changePasswordWithRestrictedTokenApi(
   })
 }
 
-export async function refreshTokenApi(credentials: RefreshTokenCredentials): Promise<AuthTokens> {
-  return apiRequest<AuthTokens>('/auth/refresh', {
-    method: 'POST',
-    body: credentials,
-    skipHealthNotification: false,
-    skipAuth: true,
-  })
-}
+// Sem `refreshTokenApi`: a renovação só acontece por `refreshAccessToken()` do
+// api-client, sob o lock compartilhado (single-flight).
 
 export async function getMeApi(): Promise<User> {
   return apiRequest<User>('/auth/me')

@@ -14,6 +14,20 @@ const ACCESS =
 const EXPIRED =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJpYXQiOjEwMDAwMDAwMDAsImV4cCI6MTAwMDAwMDAxMH0.signature'
 
+// Vencido, mas com todas as claims (inclui `tokenVersion`): um token real de
+// sessão ociosa, que o provider consegue ler sem validar a expiração.
+const EXPIRED_COMPLETE = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
+  JSON.stringify({
+    sub: 'user-123',
+    tenant: 'gav',
+    establishmentId: null,
+    permissions: [],
+    tokenVersion: 0,
+    iat: 1000000000,
+    exp: 1000000010,
+  }),
+).replace(/=+$/, '')}.signature`
+
 let lastChangeAuth: string | null = null
 let lastChangeBody: unknown = null
 
@@ -141,6 +155,42 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(refreshCount).toBe(1)
     expect(lastChangeAuth).toBe(`Bearer ${ACCESS}`)
     expect(screen.getByTestId('status')).toHaveTextContent('auth')
+  })
+
+  it.each([
+    ['503', () => new HttpResponse(null, { status: 503 })],
+    ['erro de rede', () => HttpResponse.error()],
+  ])('reload com token vencido e refresh falhando por %s MANTÉM a sessão', async (_label, refreshResponse) => {
+    server.use(http.post('*/auth/refresh', refreshResponse))
+    saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    expect(getTokens()).toEqual({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
+  })
+
+  it('reload com token vencido: restoreSession e uma requisição simultânea fazem um único refresh', async () => {
+    let refreshCount = 0
+    server.use(
+      http.post('*/auth/refresh', async () => {
+        refreshCount += 1
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        return HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-renovado' })
+      }),
+      http.get('*/vouchers', ({ request }) =>
+        request.headers.get('Authorization') === `Bearer ${ACCESS}`
+          ? HttpResponse.json({ items: [] })
+          : HttpResponse.json({ statusCode: 401, message: 'Invalid or expired token' }, { status: 401 }),
+      ),
+    )
+    saveTokens({ accessToken: EXPIRED, refreshToken: 'r1' })
+    const pendingRequest = apiRequest('/vouchers')
+    renderProbe()
+    await act(async () => {
+      await pendingRequest
+    })
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    expect(refreshCount).toBe(1)
+    expect(getTokens()?.refreshToken).toBe('r-renovado')
   })
 
   it('login normal depois de um pendente limpa o pendente (não coexiste com sessão real)', async () => {

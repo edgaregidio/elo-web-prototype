@@ -1686,6 +1686,46 @@ describe('BeneficiaryList', () => {
   })
 
   describe('comportamento vindo do preset (PP-100)', () => {
+    it('toast e diálogo da reclassificação seguem o título de destino do preset', async () => {
+      const user = userEvent.setup()
+      vi.mocked(updateBeneficiary).mockResolvedValueOnce(companyNoEmailBeneficiary)
+      const preset: BeneficiaryListPreset = {
+        ...BENEFICIARY_LIST_PRESETS.pj,
+        reclassify: {
+          ...BENEFICIARY_LIST_PRESETS.pj.reclassify,
+          destinationTitle: 'Equipe interna',
+        },
+      }
+      renderWithProviders(<BeneficiaryList preset={preset} />, { user: paganaUser() })
+
+      const linha = (await screen.findByText('Mercearia do Zé')).closest('tr')
+      if (!linha) throw new Error('linha da tabela não encontrada')
+      await user.click(within(linha).getByRole('button', { name: 'Mais ações' }))
+      await user.click(screen.getByRole('menuitem', { name: 'Classificar como funcionário' }))
+      expect(screen.getByRole('dialog')).toHaveTextContent('passa para Equipe interna')
+
+      await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+      await waitFor(() =>
+        expect(notify.success).toHaveBeenCalledWith(
+          'Classificação atualizada',
+          'Mercearia do Zé agora está em Equipe interna.',
+        ),
+      )
+    })
+
+    it('cabeçalho do documento e selo do título vêm do preset', async () => {
+      const preset: BeneficiaryListPreset = {
+        ...BENEFICIARY_LIST_PRESETS.pj,
+        documentHeader: 'Registro',
+        badge: 'Selo de teste',
+      }
+      renderWithProviders(<BeneficiaryList preset={preset} />, { user: paganaUser() })
+      await screen.findByText(companyNoEmailBeneficiary.name)
+      expect(screen.getByRole('columnheader', { name: 'Registro' })).toBeInTheDocument()
+      expect(screen.getByText('Selo de teste')).toBeInTheDocument()
+      expect(screen.queryByText('CNPJ')).not.toBeInTheDocument()
+    })
+
     it('as opções do filtro de classificação derivam do preset', async () => {
       const user = userEvent.setup()
       const preset: BeneficiaryListPreset = {

@@ -87,11 +87,6 @@ const CLASSIFICATION_BADGES = {
   EMPLOYEE: { tone: 'slate', label: CLASSIFICATION_LABELS.EMPLOYEE },
 } as const
 
-/** Nome da lista para onde a reclassificação manda a linha. */
-function destinationTitleOf(to: CompanyClassification): string {
-  return to === 'EMPLOYEE' ? 'Funcionários' : 'Prestadores PJ'
-}
-
 /**
  * Quem pode ter editor nesta linha, e atrás de qual kill switch.
  *
@@ -274,7 +269,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
     onSuccess: async (_data, beneficiary) => {
       notify.success(
         'Classificação atualizada',
-        `${beneficiary.name} agora está em ${destinationTitleOf(reclassifyTarget!.to)}.`,
+        `${beneficiary.name} agora está em ${reclassifyTarget!.destinationTitle}.`,
       )
       // A linha vai sumir desta lista: o foco não pode ficar num gatilho que
       // deixa de existir.
@@ -516,7 +511,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       },
       document: {
         id: 'document',
-        header: preset.id === 'pj' ? 'CNPJ' : 'Documento',
+        header: preset.documentHeader,
         cell: ({ row }) => (
           <span className="text-sm font-semibold text-text-muted">
             {companyProfileOf(row.original)?.document ?? '—'}
@@ -674,7 +669,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                 ? preset.title
                 : `${preset.title} (${total.toLocaleString('pt-BR')})`}
             </h1>
-            {preset.id === 'casais' && <StatusBadge tone="slate" label="Sincronizado do TSE" />}
+            {preset.badge && <StatusBadge tone="slate" label={preset.badge} />}
           </div>
           <p className="text-sm md:text-base text-text-muted font-medium mt-1">{preset.subtitle}</p>
         </div>
@@ -777,7 +772,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
             </h2>
             <p className="text-sm text-text-muted">
               Confirmar a reclassificação de <strong>{reclassifying.name}</strong>? Ele sai desta
-              lista e passa para {destinationTitleOf(preset.reclassify.to)}.
+              lista e passa para {preset.reclassify.destinationTitle}.
             </p>
             <div className="flex justify-end gap-3 pt-6">
               <button

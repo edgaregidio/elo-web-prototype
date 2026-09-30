@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate, Outlet } from 'react-router-dom'
+import { Routes, Route, Navigate, Outlet, useSearchParams } from 'react-router-dom'
 import { LoginVoucher } from './pages/LoginVoucher'
 import { Dashboard } from './pages/Dashboard'
 import { DefaultLayout } from './components/@core/DefaultLayout'
@@ -48,6 +48,32 @@ function SmartHomeRedirect() {
   const { hasPermission } = usePermission()
   const target = getFirstAllowedRoute(hasPermission)
   return <Navigate to={target} replace />
+}
+
+/**
+ * `/beneficiaries` era a lista única; hoje `kind`/`classification` são do
+ * preset de cada página de brindes. Um link antigo cai na página que o filtro
+ * dele descreveria, levando o resto da query (busca, ordenação, página...).
+ * `classification` só segue adiante em /brindes/pj, e só como o filtro
+ * opcional dele (PARTNER ou UNKNOWN); nas demais páginas o preset já a fixa.
+ */
+function LegacyBeneficiariesRedirect() {
+  const [searchParams] = useSearchParams()
+  const kind = searchParams.get('kind')
+  const classification = searchParams.get('classification')
+
+  let path = '/brindes/casais'
+  if (kind === 'COMPANY')
+    path = classification === 'EMPLOYEE' ? '/brindes/funcionarios' : '/brindes/pj'
+
+  const next = new URLSearchParams(searchParams)
+  next.delete('kind')
+  next.delete('classification')
+  if (path === '/brindes/pj' && (classification === 'PARTNER' || classification === 'UNKNOWN')) {
+    next.set('classification', classification)
+  }
+  const search = next.toString()
+  return <Navigate to={search ? `${path}?${search}` : path} replace />
 }
 
 function RequirePermission({
@@ -108,7 +134,7 @@ export function MainRoutes() {
               path="brindes/funcionarios"
               element={<BrindesFuncionarios key="funcionarios" />}
             />
-            <Route path="beneficiaries" element={<Navigate to="/brindes/casais" replace />} />
+            <Route path="beneficiaries" element={<LegacyBeneficiariesRedirect />} />
             <Route path="benefits" element={<Benefits />} />
           </Route>
 

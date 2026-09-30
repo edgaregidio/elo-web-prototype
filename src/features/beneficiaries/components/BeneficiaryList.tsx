@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Edit, MoreHorizontal, Plus, QrCode, X } from 'lucide-react'
 import { usePermission } from '../../auth/hooks/use-permission'
@@ -113,6 +122,40 @@ function editPolicyOf(beneficiary: Beneficiary): {
   return { editavel: beneficiary.source === 'TSE', gate: 'coupleWriteThrough' }
 }
 
+/**
+ * Id da linha com o menu aberto, lido só pelos gatilhos. Fica em contexto (e
+ * não nas deps de `columns`) para abrir/fechar o menu re-renderizar apenas o
+ * `aria-expanded` dos gatilhos, sem recriar as colunas da tabela.
+ */
+const OpenRowMenuIdContext = createContext<string | null>(null)
+
+function RowMenuTrigger({
+  beneficiary,
+  onToggle,
+}: {
+  beneficiary: Beneficiary
+  onToggle: (beneficiary: Beneficiary, trigger: HTMLElement) => void
+}) {
+  const openId = useContext(OpenRowMenuIdContext)
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation()
+        onToggle(beneficiary, e.currentTarget)
+      }}
+      title="Mais ações"
+      aria-label="Mais ações"
+      data-row-menu-trigger={beneficiary.id}
+      aria-haspopup="menu"
+      aria-expanded={openId === beneficiary.id}
+      className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+    >
+      <MoreHorizontal size={18} />
+    </button>
+  )
+}
+
 export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
   const emptyForm = emptyFormFor(preset)
   const queryClient = useQueryClient()
@@ -137,6 +180,14 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
     setEditingBeneficiary(null)
   }, showCreateModal || !!editingBeneficiary)
 
+  const toggleRowMenu = useCallback((beneficiary: Beneficiary, trigger: HTMLElement) => {
+    const rect = trigger.getBoundingClientRect()
+    setRowMenu((atual) =>
+      atual?.beneficiary.id === beneficiary.id
+        ? null
+        : { beneficiary, top: rect.bottom + 4, right: window.innerWidth - rect.right },
+    )
+  }, [])
   const closeRowMenu = useCallback(() => setRowMenu(null), [])
   const rowMenuRef = useRef<HTMLDivElement>(null)
   const rowMenuItemRef = useRef<HTMLButtonElement>(null)
@@ -621,30 +672,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                   sem exigir Pagana — classificação é dado do Elo, não do TSE. */}
               {preset.reclassify && beneficiary.kind === 'COMPANY' && (
                 <Can perform="canManageMasterData">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      const rect = e.currentTarget.getBoundingClientRect()
-                      setRowMenu((atual) =>
-                        atual?.beneficiary.id === beneficiary.id
-                          ? null
-                          : {
-                              beneficiary,
-                              top: rect.bottom + 4,
-                              right: window.innerWidth - rect.right,
-                            },
-                      )
-                    }}
-                    title="Mais ações"
-                    aria-label="Mais ações"
-                    data-row-menu-trigger={beneficiary.id}
-                    aria-haspopup="menu"
-                    aria-expanded={rowMenu?.beneficiary.id === beneficiary.id}
-                    className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
-                  >
-                    <MoreHorizontal size={18} />
-                  </button>
+                  <RowMenuTrigger beneficiary={beneficiary} onToggle={toggleRowMenu} />
                 </Can>
               )}
             </div>
@@ -653,7 +681,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       },
     }
     return preset.columns.map((id) => all[id])
-  }, [handleOpenEdit, canIssue, isPagana, preset, rowMenu])
+  }, [handleOpenEdit, canIssue, isPagana, preset, toggleRowMenu])
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
@@ -707,16 +735,18 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         }
       />
 
-      <DataTable
-        columns={columns}
-        data={beneficiariesList}
-        total={total ?? 0}
-        list={list}
-        isPending={beneficiariesQuery.isPending}
-        isError={beneficiariesQuery.isError}
-        onRetry={() => void beneficiariesQuery.refetch()}
-        emptyMessage={preset.emptyMessage}
-      />
+      <OpenRowMenuIdContext.Provider value={rowMenu?.beneficiary.id ?? null}>
+        <DataTable
+          columns={columns}
+          data={beneficiariesList}
+          total={total ?? 0}
+          list={list}
+          isPending={beneficiariesQuery.isPending}
+          isError={beneficiariesQuery.isError}
+          onRetry={() => void beneficiariesQuery.refetch()}
+          emptyMessage={preset.emptyMessage}
+        />
+      </OpenRowMenuIdContext.Provider>
 
       {/* Modal de Emissão de Voucher (QR Code) — o mesmo de "Novo Voucher" */}
       {issuingBeneficiary && (

@@ -230,6 +230,19 @@ function mockUmaSalaAtivaNoCatalogo() {
 // A página não monta o <Toaster/> do sonner nestes testes, então
 // `notify.*` é mockado direto — o jeito de verificar "disparou o toast" sem
 // depender de portal nenhum estar de pé.
+// Espia o `columns` que a lista entrega à tabela (identidade a cada render).
+const columnsSeen = vi.hoisted(() => [] as unknown[])
+vi.mock('../../../components/list/DataTable', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../components/list/DataTable')>()
+  return {
+    ...actual,
+    DataTable: (props: { columns: unknown }) => {
+      columnsSeen.push(props.columns)
+      return actual.DataTable(props as never)
+    },
+  }
+})
+
 vi.mock('../../../components/@core/CustomToast', () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
@@ -1686,6 +1699,29 @@ describe('BeneficiaryList', () => {
   })
 
   describe('comportamento vindo do preset (PP-100)', () => {
+    it('abrir e fechar o menu da linha não recria as colunas da tabela', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+      const linha = (await screen.findByText('Mercearia do Zé')).closest('tr')
+      if (!linha) throw new Error('linha da tabela não encontrada')
+      const gatilho = within(linha).getByRole('button', { name: 'Mais ações' })
+      expect(gatilho).toHaveAttribute('aria-expanded', 'false')
+
+      const antes = columnsSeen.length
+      const inicial = columnsSeen.at(-1)
+      await user.click(gatilho)
+      expect(gatilho).toHaveAttribute('aria-expanded', 'true')
+      await user.keyboard('{Escape}')
+      await waitFor(() => expect(gatilho).toHaveAttribute('aria-expanded', 'false'))
+
+      // A tabela renderizou de novo, mas sempre com as MESMAS colunas.
+      expect(columnsSeen.length).toBeGreaterThan(antes)
+      expect(new Set(columnsSeen.slice(antes)).size).toBe(1)
+      expect(columnsSeen.at(-1)).toBe(inicial)
+    })
+
     it('toast e diálogo da reclassificação seguem o título de destino do preset', async () => {
       const user = userEvent.setup()
       vi.mocked(updateBeneficiary).mockResolvedValueOnce(companyNoEmailBeneficiary)

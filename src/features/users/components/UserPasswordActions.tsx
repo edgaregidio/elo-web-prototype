@@ -8,7 +8,7 @@ import { queryKeys } from '../../../lib/query/query-keys'
 import { notify } from '../../../components/@core/CustomToast'
 import { describeApiError } from '../../../lib/api/describe-api-error'
 import type { TemporaryPasswordResponse, User } from '../types/user.types'
-import { PasswordDialog } from './PasswordDialog'
+import { Dialog } from '../../../components/common/Dialog'
 
 const PASSWORD_ACTIONS: Record<string, string> = {
   'user.password_change_required': 'Troca de senha exigida',
@@ -42,7 +42,7 @@ function useNow(): number {
   return now
 }
 
-type Dialog = 'confirmReset' | 'confirmTemporary' | { result: TemporaryPasswordResponse } | null
+type DialogState = 'confirmReset' | 'confirmTemporary' | { result: TemporaryPasswordResponse } | null
 
 const buttonBase =
   'flex cursor-pointer items-center gap-2 rounded-2xl px-5 py-3 text-sm font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50'
@@ -55,7 +55,7 @@ const buttonBase =
 export function UserPasswordActions({ user }: { user: User }) {
   const { user: currentUser, hasPermission } = usePermission()
   const queryClient = useQueryClient()
-  const [dialog, setDialog] = useState<Dialog>(null)
+  const [dialog, setDialog] = useState<DialogState>(null)
   const now = useNow()
   const canViewAudit = hasPermission('canViewAudit')
   const isSelf = currentUser?.id === user.id
@@ -170,7 +170,7 @@ export function UserPasswordActions({ user }: { user: User }) {
       )}
 
       {dialog === 'confirmReset' && (
-        <PasswordDialog
+        <Dialog
           title="Exigir nova senha"
           onClose={() => setDialog(null)}
           actions={
@@ -182,11 +182,11 @@ export function UserPasswordActions({ user }: { user: User }) {
         >
           O usuário continuará entrando com a senha atual e será obrigado a criar uma nova. As
           sessões abertas dele serão encerradas.
-        </PasswordDialog>
+        </Dialog>
       )}
 
       {dialog === 'confirmTemporary' && (
-        <PasswordDialog
+        <Dialog
           title="Gerar senha temporária"
           onClose={() => setDialog(null)}
           actions={
@@ -198,11 +198,11 @@ export function UserPasswordActions({ user }: { user: User }) {
         >
           A senha atual deixa de funcionar agora. A nova vale por 2 horas, e no primeiro login o
           usuário terá de criar a própria.
-        </PasswordDialog>
+        </Dialog>
       )}
 
       {typeof dialog === 'object' && dialog !== null && (
-        <PasswordDialog
+        <Dialog
           title="Senha temporária gerada"
           dismissible={false}
           onClose={() => setDialog(null)}
@@ -236,7 +236,7 @@ export function UserPasswordActions({ user }: { user: User }) {
             {dialog.result.temporaryPassword}
           </p>
           <p className="font-bold">Esta senha não será mostrada de novo.</p>
-        </PasswordDialog>
+        </Dialog>
       )}
     </section>
   )

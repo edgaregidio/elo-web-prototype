@@ -1,33 +1,38 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { useEscapeKey } from '../../../hooks/use-escape-key'
+import { useEscapeKey } from '../../hooks/use-escape-key'
 
-interface PasswordDialogProps {
+interface DialogProps {
   title: string
   children: ReactNode
   actions: ReactNode
   onClose: () => void
-  /** Falso no modal que mostra a senha: um clique fora não pode descartá-la. */
+  /** Falso quando um clique fora ou Esc não podem descartar o conteúdo (ex.: segredo exibido uma vez, requisição em voo). */
   dismissible?: boolean
 }
 
 const FOCUSABLE = 'button:not([disabled]), [href], input, [tabindex]:not([tabindex="-1"])'
 
 /**
- * Modal das ações de senha: `role="dialog"`, foco preso no Tab, `Esc` fecha
- * quando `dismissible`. O primeiro elemento focável recebe o foco ao abrir.
+ * Modal genérico: `role="dialog"`, foco preso no Tab, `Esc` e clique no fundo
+ * fecham quando `dismissible`. O primeiro elemento focável recebe o foco ao
+ * abrir e, ao fechar, o foco volta ao elemento que o tinha antes.
  */
-export function PasswordDialog({
+export function Dialog({
   title,
   children,
   actions,
   onClose,
   dismissible = true,
-}: PasswordDialogProps) {
+}: DialogProps) {
   const panel = useRef<HTMLDivElement>(null)
   useEscapeKey(onClose, dismissible)
 
   useEffect(() => {
+    const previouslyFocused = document.activeElement as HTMLElement | null
     panel.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
+    return () => {
+      if (previouslyFocused && document.contains(previouslyFocused)) previouslyFocused.focus()
+    }
   }, [])
 
   const trapTab = (event: React.KeyboardEvent) => {
@@ -48,7 +53,7 @@ export function PasswordDialog({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
-        data-testid="password-dialog-backdrop"
+        data-testid="dialog-backdrop"
         className="absolute inset-0 bg-black/60 backdrop-blur-sm"
         onClick={dismissible ? onClose : undefined}
       />

@@ -138,7 +138,7 @@ describe('UserPasswordActions (PP-46)', () => {
     }
 
     // O backdrop do resultado NÃO fecha.
-    fireEvent.click(screen.getByTestId('password-dialog-backdrop'))
+    fireEvent.click(screen.getByTestId('dialog-backdrop'))
     expect(screen.getByText(TEMP)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Fechar' }))

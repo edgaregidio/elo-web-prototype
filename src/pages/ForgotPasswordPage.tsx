@@ -8,9 +8,21 @@ const NEUTRAL = 'Se o e-mail estiver cadastrado, você receberá um link válido
 const NETWORK = 'Sem resposta do servidor. Verifique sua conexão e tente novamente.'
 
 /**
+ * 4xx em que a API NÃO processou o pedido (nenhum e-mail sai), não importa a
+ * conta: mostrar a mensagem neutra aqui seria dizer "link enviado" sem envio
+ * e tirar o formulário de quem precisa tentar de novo. Não revela nada — vale
+ * igual para qualquer e-mail.
+ */
+const NOT_PROCESSED: Partial<Record<number, string>> = {
+  408: 'O pedido não foi processado. Tente novamente.',
+  429: 'Muitos pedidos seguidos. Aguarde alguns minutos e tente novamente.',
+}
+
+/**
  * Pedido de redefinição (PP-45 parte 2 / PP-40). Nunca revela se a conta
- * existe: 202 e 4xx mostram a mesma mensagem. Só falha de rede/servidor é
- * diferente, porque aí o pedido pode nem ter chegado.
+ * existe: 202 e os 4xx que dependem da conta mostram a mesma mensagem. Falha
+ * de rede/servidor e os 4xx de pedido não processado (`NOT_PROCESSED`) são
+ * diferentes, porque aí nenhum e-mail saiu e o usuário precisa tentar de novo.
  */
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
@@ -30,7 +42,10 @@ export function ForgotPasswordPage() {
       await requestPasswordResetApi(email)
       setSent(true)
     } catch (err) {
-      if (err instanceof ApiError && err.status !== undefined && err.status < 500) {
+      const notProcessed = err instanceof ApiError && err.status !== undefined ? NOT_PROCESSED[err.status] : undefined
+      if (notProcessed) {
+        setError(notProcessed)
+      } else if (err instanceof ApiError && err.status !== undefined && err.status < 500) {
         setSent(true)
       } else {
         setError(NETWORK)

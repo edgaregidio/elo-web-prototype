@@ -227,7 +227,7 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
   // desativadas; senão, as do próprio vínculo.
   const unitsFromApi = companyId !== null && unitsComeFromApi(mode === 'all-allowed', membership)
 
-  const supports = useMemo(() => contextSupportFor(pathname), [pathname])
+  const supports = useMemo(() => contextSupportFor(pathname, can), [pathname, can])
   // Só busca as salas onde a tela filtra por sala: até a PP-105 nenhuma
   // filtra, e a consulta seria um pedido desperdiçado em toda página.
   const fetchUnits = unitsFromApi && supports.unit

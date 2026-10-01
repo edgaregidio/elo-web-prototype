@@ -16,8 +16,8 @@ vi.mock('./context-support', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./context-support')>()
   return {
     ...actual,
-    contextSupportFor: (pathname: string) => {
-      const real = actual.contextSupportFor(pathname)
+    contextSupportFor: (...args: Parameters<typeof actual.contextSupportFor>) => {
+      const real = actual.contextSupportFor(...args)
       return support.company ? { ...real, company: true } : real
     },
   }
@@ -225,11 +225,21 @@ describe('ContextBar — seletor de período', () => {
 
   // I3 (decisão do dono, PP-98 PR3): o resumo Administrativo do Início usa o
   // período do contexto ou o mês atual, então o cabeçalho mostra o seletor
-  // em "/" — com o mês atual por padrão, como em Relatórios.
-  it('no Início ("/") mostra o período, com o mês atual por padrão', () => {
-    renderContextBar(user({ memberships: [PAR] }), '/')
+  // em "/" — com o mês atual por padrão, como em Relatórios. Só para quem vê
+  // o resumo: o resto do Início ignora o período (achado da PR #87).
+  it('no Início ("/") mostra o período, com o mês atual por padrão, para quem vê o resumo', () => {
+    renderContextBar(
+      user({ memberships: [PAR], permissions: ['canManageUsers', 'canViewMonthlyHistory'] }),
+      '/',
+    )
 
     expect(screen.getByLabelText('Período')).toHaveValue(currentPeriod())
+  })
+
+  it('no Início ("/") sem o resumo do mês, o período não aparece (nada ali o aplicaria)', () => {
+    renderContextBar(user({ memberships: [PAR], permissions: ['canReviewStatements'] }), '/')
+
+    expect(screen.queryByLabelText('Período')).not.toBeInTheDocument()
   })
 
   it('"/" casa só a raiz exata: /usuarios continua sem período', () => {

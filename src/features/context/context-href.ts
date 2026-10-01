@@ -1,3 +1,4 @@
+import type { PermissionRequirement } from '../auth/permissions/permission-requirement'
 import { contextSupportFor } from './context-support'
 import type { WorkContext } from './use-work-context'
 
@@ -6,13 +7,15 @@ import type { WorkContext } from './use-work-context'
  * sempre, e o período e as salas só se a tela de destino filtra por eles —
  * levar `?periodo=` para uma tela que não o usa seria um filtro fantasma.
  * Lê o contexto do `WorkContextProvider`, nunca a query crua, para não
- * repassar um `?empresa` ainda não validado ou já recusado.
+ * repassar um `?empresa` ainda não validado ou já recusado. `can` decide as
+ * telas cujo suporte depende de permissão (ver `contextSupportFor`).
  */
 export function contextHref(
   to: string,
   context: Pick<WorkContext, 'companyId' | 'period' | 'unitIds'>,
+  can?: (requirement: PermissionRequirement) => boolean,
 ): string {
-  const support = contextSupportFor(to)
+  const support = contextSupportFor(to, can)
   const params = new URLSearchParams()
   if (context.companyId) params.set('empresa', context.companyId)
   if (support.period && context.period) params.set('periodo', context.period)

@@ -70,10 +70,13 @@ function SidebarNavLeaf({
 }) {
   const active = entry.to === activeTo
   const Icon = entry.icon
+  // Algumas telas só filtram por período para certos perfis (o Início, para
+  // quem vê o resumo do mês): `contextHref` decide com as permissões.
+  const { can } = usePermission()
 
   return (
     <Link
-      to={contextHref(entry.to, linkContext)}
+      to={contextHref(entry.to, linkContext, can)}
       onClick={onNavigate}
       title={isRetracted ? entry.label : undefined}
       aria-current={active ? 'page' : undefined}

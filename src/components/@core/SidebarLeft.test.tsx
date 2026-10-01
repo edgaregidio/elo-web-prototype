@@ -276,12 +276,20 @@ describe('SidebarLeft', () => {
       'href',
       '/vouchers?empresa=c2&periodo=2026-03',
     )
-    // Início filtra por período (resumo Administrativo, PP-98 PR3 I3), mas
-    // não por sala (até a PP-105, nenhuma tela filtra por sala).
+    // Início filtra por período (resumo Administrativo, PP-98 PR3 I3, que
+    // estas permissões veem), mas não por sala (até a PP-105, nenhuma tela filtra por sala).
     expect(screen.getByRole('link', { name: 'Início' })).toHaveAttribute(
       'href',
       '/?empresa=c2&periodo=2026-03',
     )
+  })
+
+  it('Início só leva o período para quem vê o resumo do mês (o resto do Início o ignora)', () => {
+    currentFlags = ADMIN_FLAGS.filter((flag) => flag !== 'canManageUsers')
+    workContext.value = { companyId: 'c2', period: '2026-03', unitIds: [] }
+    renderSidebar({ path: '/vouchers?empresa=c2&periodo=2026-03' })
+
+    expect(screen.getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/?empresa=c2')
   })
 
   it('retraído + drawer mobile: grupo aberto continua mostrando seus filhos', () => {

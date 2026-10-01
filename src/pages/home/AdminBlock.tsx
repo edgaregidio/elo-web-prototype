@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { RefreshCw, Settings } from 'lucide-react'
 import { type NavLeaf, visibleNav } from '../../components/@core/nav-items'
 import { usePermission } from '../../features/auth/hooks/use-permission'
+import { HOME_MONTHLY_SUMMARY_REQUIREMENT } from '../../features/context/context-support'
 import { currentPeriod } from '../../features/context/current-period'
 import { useWorkContext } from '../../features/context/use-work-context'
 import { getDashboardSummary } from '../../features/dashboard/api/get-dashboard-summary'
@@ -58,7 +59,9 @@ export function AdminBlock() {
         </nav>
       )}
 
-      {can('canViewMonthlyHistory') && <MonthlySummary />}
+      {/* A mesma regra que liga o período do cabeçalho no Início: só o resumo
+          o aplica, então só quem o vê ganha o seletor. */}
+      {can(HOME_MONTHLY_SUMMARY_REQUIREMENT) && <MonthlySummary />}
     </section>
   )
 }

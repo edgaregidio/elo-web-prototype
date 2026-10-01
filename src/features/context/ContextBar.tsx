@@ -1,29 +1,39 @@
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from '@headlessui/react'
+import clsx from 'clsx'
 import { Building2, Calendar, ChevronDown, Store } from 'lucide-react'
 import { useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { currentPeriod, isValidPeriod } from './current-period'
 import { useWorkContext } from './use-work-context'
 
-const TRIGGER_CLASS =
-  'inline-flex items-center gap-1.5 rounded-xl border border-border bg-card/50 px-3 py-2 ' +
+/**
+ * Os gatilhos do cabeçalho em três partes — exibição, padding e o resto —
+ * para as variantes trocarem uma parte inteira em vez de editar a string.
+ * Trocar (não somar) importa: no Tailwind v4 duas classes da mesma
+ * propriedade disputam pela ordem do CSS gerado, não pela ordem no atributo.
+ */
+const TRIGGER_DISPLAY = 'inline-flex'
+const TRIGGER_PADDING = 'px-3'
+const TRIGGER_BASE =
+  'items-center gap-1.5 rounded-xl border border-border bg-card/50 py-2 ' +
   'text-xs font-bold text-text-base outline-none transition-colors hover:border-primary/40 ' +
   'cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-border'
+
+const TRIGGER_CLASS = clsx(TRIGGER_DISPLAY, TRIGGER_PADDING, TRIGGER_BASE)
 
 /**
  * O aviso desabilitado "Filtro de sala em breve" não filtra nada até a
  * PP-105; abaixo de sm ele some para o cabeçalho caber em 360 px. `hidden` e
- * `sm:inline-flex` sem o `inline-flex` base, que no Tailwind v4 venceria o
- * `hidden`.
+ * `sm:inline-flex` no lugar do `inline-flex` base, que no Tailwind v4
+ * venceria o `hidden`.
  */
-const UNIT_PLACEHOLDER_CLASS = TRIGGER_CLASS.replace(/^inline-flex /, 'hidden sm:inline-flex ')
+const UNIT_PLACEHOLDER_CLASS = clsx('hidden sm:inline-flex', TRIGGER_PADDING, TRIGGER_BASE)
 
 /**
  * Empresa (seletor) e período: padding menor abaixo de sm, para caberem ao
- * lado da busca a 360 px. Troca o `px-3` em vez de somar outra classe de
- * padding, que no Tailwind v4 disputaria a ordem com ela.
+ * lado da busca a 360 px — no lugar do `px-3`, não somado a ele.
  */
-const COMPACT_TRIGGER_CLASS = TRIGGER_CLASS.replace(' px-3 ', ' px-2 sm:px-3 ')
+const COMPACT_TRIGGER_CLASS = clsx(TRIGGER_DISPLAY, 'px-2 sm:px-3', TRIGGER_BASE)
 
 const OPTIONS_CLASS =
   'z-50 mt-1 max-h-60 w-max min-w-[12rem] overflow-y-auto rounded-xl border border-border ' +
@@ -88,7 +98,7 @@ function CompanySelector() {
           disabled
           aria-label="Empresa"
           title="Filtro de empresa em breve"
-          className={`${COMPACT_TRIGGER_CLASS} max-w-full`}
+          className={clsx(COMPACT_TRIGGER_CLASS, 'max-w-full')}
         >
           <Building2 size={14} aria-hidden="true" className="shrink-0" />
           <span className="min-w-0 max-w-[10rem] truncate">{selected?.name ?? 'Empresa'}</span>
@@ -102,7 +112,7 @@ function CompanySelector() {
       {/* `min-w-0 max-w-full` até o texto: no celular o nome trunca numa linha
           dentro do slot do contexto, em vez de passar por cima da busca. */}
       <div className="relative min-w-0 max-w-full">
-        <ListboxButton aria-label="Empresa" className={`${COMPACT_TRIGGER_CLASS} max-w-full`}>
+        <ListboxButton aria-label="Empresa" className={clsx(COMPACT_TRIGGER_CLASS, 'max-w-full')}>
           <Building2 size={14} aria-hidden="true" className="shrink-0" />
           <span className="min-w-0 max-w-[10rem] truncate">{selected?.name ?? 'Empresa'}</span>
           <ChevronDown size={14} aria-hidden="true" className="shrink-0" />
@@ -220,7 +230,7 @@ function PeriodSelector() {
     // Abaixo de sm o campo fica mais compacto (sem o ícone, padding menor) para
     // caber ao lado da busca a 360 px; o próprio seletor de mês já mostra o
     // ícone de calendário do navegador.
-    <label className={`${COMPACT_TRIGGER_CLASS} max-w-full cursor-text`}>
+    <label className={clsx(COMPACT_TRIGGER_CLASS, 'max-w-full cursor-text')}>
       <Calendar size={14} aria-hidden="true" className="hidden shrink-0 sm:block" />
       <span className="sr-only">Período</span>
       <input

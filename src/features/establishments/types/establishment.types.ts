@@ -8,8 +8,6 @@ export interface Establishment {
   invoicePaymentTermDays: number | null
   createdAt: string
   updatedAt: string
-  /** Only present when the API includes it; drives the optional "Benefícios" column (PP-101). */
-  benefitsCount?: number
 }
 
 export interface CreateEstablishmentInput {

@@ -199,4 +199,44 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     fireEvent.click(screen.getByText('trocar'))
     expect(await screen.findByDisplayValue('Outro usuário')).toBeInTheDocument()
   })
+
+  const renderEdit = (queryClient = createTestQueryClient()) =>
+    renderWithProviders(
+      <Routes>
+        <Route path="/users/:userId/edit" element={<UserCreatePage />} />
+      </Routes>,
+      {
+        user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
+        initialEntries: ['/users/u-1/edit'],
+        queryClient,
+      },
+    )
+
+  it('não hidrata a partir de um cache antigo: o formulário recebe a versão buscada do servidor', async () => {
+    // Ex.: `useActorNames` semeou users.detail(u-1) antes de outro admin
+    // renomear o usuário.
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.users.detail('u-1'), serverUser('u-1', 'Nome antigo'))
+    vi.mocked(getUser).mockResolvedValue(serverUser('u-1', 'Nome novo'))
+    renderEdit(queryClient)
+
+    expect(await screen.findByDisplayValue('Nome novo')).toBeInTheDocument()
+    expect(getUser).toHaveBeenCalledWith('u-1')
+    expect(screen.queryByDisplayValue('Nome antigo')).toBeNull()
+  })
+
+  it('formulário intocado reidrata quando chega uma versão mais nova do servidor', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
+    const queryClient = createTestQueryClient()
+    renderEdit(queryClient)
+    await screen.findByDisplayValue('Nome do servidor')
+
+    vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Renomeado por outro admin'))
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail('u-1') })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+
+    expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue('Renomeado por outro admin')
+  })
 })

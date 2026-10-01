@@ -58,5 +58,8 @@ export const queryKeys = {
     all: ['audit'] as const,
     forEntity: (entity: string, entityId: string) =>
       [...queryKeys.audit.all, entity, entityId] as const,
+    /** Só as entradas de senha de um usuário (PP-46) — invalidada pelo prefixo `forEntity`. */
+    passwordTrail: (userId: string) =>
+      [...queryKeys.audit.forEntity('User', userId), 'password-trail'] as const,
   },
 } as const

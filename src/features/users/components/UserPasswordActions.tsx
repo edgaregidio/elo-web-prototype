@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { KeyRound, Timer } from 'lucide-react'
@@ -7,6 +7,7 @@ import { getUser, issueTemporaryPassword, requirePasswordChange } from '../api/u
 import { listAudit, type AuditEntry } from '../../audit/api/audit-api'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { notify } from '../../../components/@core/CustomToast'
+import { ApiError } from '../../../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
 import type { TemporaryPasswordResponse, User } from '../types/user.types'
 import { Dialog } from '../../../components/common/Dialog'
@@ -18,17 +19,21 @@ const PASSWORD_ACTIONS: Record<string, string> = {
 }
 
 const TRAIL_SIZE = 5
-const AUDIT_PAGE_SIZE = 50
-const AUDIT_MAX_PAGES = 10
+/** Máximo que `GET /audit` aceita em `limit`. */
+const AUDIT_PAGE_SIZE = 200
+const AUDIT_MAX_PAGES = 3
 
 /**
  * `GET /audit` não filtra por ação: pagina do mais recente para o mais antigo
  * até juntar `TRAIL_SIZE` entradas de senha, esgotar a lista ou bater o teto
  * de páginas — a trilha não some quando o usuário tem muita atividade de
- * outros tipos.
+ * outros tipos. A paginação é por `offset` sobre uma lista que cresce: uma
+ * entrada nova entre duas requisições empurra a última da página anterior
+ * para a seguinte, então as páginas são mescladas por `id`.
+ * (O filtro por ação, que acabaria com a paginação, é do voucher-api.)
  */
 async function fetchPasswordTrail(userId: string): Promise<AuditEntry[]> {
-  const found: AuditEntry[] = []
+  const found = new Map<string, AuditEntry>()
   for (let pageIndex = 0; pageIndex < AUDIT_MAX_PAGES; pageIndex++) {
     const { items } = await listAudit({
       entity: 'User',
@@ -37,11 +42,13 @@ async function fetchPasswordTrail(userId: string): Promise<AuditEntry[]> {
       offset: pageIndex * AUDIT_PAGE_SIZE,
     })
     for (const entry of items) {
-      if (Object.hasOwn(PASSWORD_ACTIONS, entry.action)) found.push(entry)
+      if (Object.hasOwn(PASSWORD_ACTIONS, entry.action) && !found.has(entry.id)) {
+        found.set(entry.id, entry)
+      }
     }
-    if (found.length >= TRAIL_SIZE || items.length < AUDIT_PAGE_SIZE) break
+    if (found.size >= TRAIL_SIZE || items.length < AUDIT_PAGE_SIZE) break
   }
-  return found.slice(0, TRAIL_SIZE)
+  return [...found.values()].slice(0, TRAIL_SIZE)
 }
 
 const ERRORS = {
@@ -73,22 +80,37 @@ const hourOf = (iso: string) =>
 const MAX_TIMEOUT_MS = 2 ** 31 - 1
 
 /**
- * "Agora" que se atualiza sozinho quando `expiresAt` é ultrapassado. Um único
- * `setTimeout` até a validade; o `setState` só roda no callback do timer (a
- * regra `react-hooks/set-state-in-effect` proíbe fazê-lo no corpo do effect).
- * Reagenda quando `expiresAt` muda (ex.: nova senha temporária).
+ * "Agora" que se atualiza sozinho quando `expiresAt` é ultrapassado. O
+ * `setState` só roda no callback de um `setTimeout` (a regra
+ * `react-hooks/set-state-in-effect` proíbe fazê-lo no corpo do effect):
+ * - validade já vencida quando chega (ex.: refetch no foco da janela): timer
+ *   de 0 ms, para o `now` deixar de ser o da montagem;
+ * - timer que dispara antes da hora (ou acima do teto do `setTimeout`):
+ *   reagenda enquanto `Date.now()` < validade.
+ * Reagenda do zero quando `expiresAt` muda (ex.: nova senha temporária).
  */
 function useNow(expiresAt: string | null | undefined): number {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (!expiresAt) return
-    const remaining = new Date(expiresAt).getTime() - Date.now()
-    if (remaining <= 0) return
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(remaining, MAX_TIMEOUT_MS))
+    const expiresMs = new Date(expiresAt).getTime()
+    let timer: ReturnType<typeof setTimeout>
+    const schedule = () => {
+      const remaining = Math.max(expiresMs - Date.now(), 0)
+      timer = setTimeout(tick, Math.min(remaining, MAX_TIMEOUT_MS))
+    }
+    const tick = () => {
+      const current = Date.now()
+      setNow(current)
+      if (current < expiresMs) schedule()
+    }
+    schedule()
     return () => clearTimeout(timer)
   }, [expiresAt])
   return now
 }
+
+const PAGANA_ONLY_HINT = 'Só um operador Pagana administra a senha desta conta'
 
 type DialogState = 'confirmReset' | 'confirmTemporary' | { result: TemporaryPasswordResponse } | null
 
@@ -101,7 +123,7 @@ const buttonBase =
  * temporária que aparece UMA vez — só no estado deste componente.
  */
 export function UserPasswordActions({ user }: { user: User }) {
-  const { user: currentUser, hasPermission } = usePermission()
+  const { user: currentUser, hasPermission, isPagana } = usePermission()
   const queryClient = useQueryClient()
   const [dialog, setDialog] = useState<DialogState>(null)
   const now = useNow(user.temporaryPasswordExpiresAt)
@@ -109,17 +131,23 @@ export function UserPasswordActions({ user }: { user: User }) {
   const isSelf = currentUser?.id === user.id
 
   const trail = useQuery({
-    queryKey: queryKeys.audit.forEntity('User', user.id),
+    queryKey: queryKeys.audit.passwordTrail(user.id),
     queryFn: () => fetchPasswordTrail(user.id),
     enabled: canViewAudit && !isSelf && hasPermission('canManageUsers'),
   })
 
   const passwordEntries = trail.data ?? []
-  const actorNames = useActorNames(passwordEntries, user)
+  const authorOf = useActorNames(passwordEntries, user)
 
   const onError = (err: unknown) => {
     setDialog(null)
     notify.error('Senha e acesso', describeApiError(err, ERRORS))
+    // 409 (USER_INACTIVE) e 404 dizem que o cache está desatualizado (conta
+    // desativada ou removida por outro admin): revalida para a tela refletir
+    // o estado real (ex.: "Ative a conta primeiro").
+    if (err instanceof ApiError && (err.status === 409 || err.status === 404)) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(user.id) })
+    }
   }
 
   const reset = useMutation({
@@ -133,6 +161,16 @@ export function UserPasswordActions({ user }: { user: User }) {
     onError,
   })
 
+  // Se a página sair com o "Gerar" em voo, o `onSuccess` ainda roda (callback
+  // da mutation) e precisa saber que não há mais modal para mostrar a senha.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
   const temporary = useMutation({
     mutationFn: () => issueTemporaryPassword(user.id),
     // TanStack v5 mantém `mutation.state.data` na mutation cache enquanto
@@ -141,6 +179,17 @@ export function UserPasswordActions({ user }: { user: User }) {
     // enquanto-montado; `gcTime: 0` garante que nada sobra após o unmount.
     gcTime: 0,
     onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.audit.forEntity('User', user.id) })
+      if (!mounted.current) {
+        // A página saiu com o "Gerar" em voo: a senha antiga já foi trocada e
+        // a nova não tem onde aparecer (e não vai para lugar nenhum).
+        void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(user.id) })
+        notify.warning(
+          'Senha temporária não exibida',
+          'Uma senha temporária foi gerada depois que você saiu da página e não pôde ser mostrada. A senha anterior não vale mais. Gere outra.',
+        )
+        return
+      }
       // Só a VALIDADE vai para o cache; a senha fica no estado do modal.
       // (Forma não-funcional: um updater de função nunca deve carregar a
       // senha em closure, nem que seja de passagem, para uma inspeção do
@@ -154,11 +203,26 @@ export function UserPasswordActions({ user }: { user: User }) {
           temporaryPasswordExpiresAt: result.expiresAt,
         })
       }
-      void queryClient.invalidateQueries({ queryKey: queryKeys.audit.forEntity('User', user.id) })
       setDialog({ result })
     },
     onError,
   })
+
+  // Sair da página com o "Gerar" em voo perde a senha nova (a antiga já não
+  // vale). O app usa <BrowserRouter> (não um data router), então `useBlocker`
+  // não está disponível para segurar a navegação interna: fica o
+  // `beforeunload` para fechar/recarregar a aba e, se a página sair mesmo
+  // assim, o aviso no `onSuccess` da mutation.
+  useEffect(() => {
+    if (!temporary.isPending) return
+    const confirmLeave = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      // Navegadores antigos só pedem confirmação com `returnValue` preenchido.
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', confirmLeave)
+    return () => window.removeEventListener('beforeunload', confirmLeave)
+  }, [temporary.isPending])
 
   if (!hasPermission('canManageUsers')) return null
 
@@ -175,6 +239,10 @@ export function UserPasswordActions({ user }: { user: User }) {
   }
 
   const expiresAt = user.temporaryPasswordExpiresAt
+  // A API recusa (403) as duas ações sobre uma conta Pagana vindas de quem
+  // não é Pagana: nem oferece o botão.
+  const paganaOnly = Boolean(user.pagana) && !isPagana
+  const paganaHint = paganaOnly ? PAGANA_ONLY_HINT : undefined
   const temporaryValid = expiresAt ? new Date(expiresAt).getTime() > now : false
 
   return (
@@ -197,6 +265,8 @@ export function UserPasswordActions({ user }: { user: User }) {
         <button
           type="button"
           onClick={() => setDialog('confirmReset')}
+          disabled={paganaOnly}
+          title={paganaHint}
           className={`${buttonBase} bg-primary text-white hover:bg-primary-hover`}
         >
           <KeyRound size={16} /> Exigir nova senha no próximo login
@@ -204,8 +274,8 @@ export function UserPasswordActions({ user }: { user: User }) {
         <button
           type="button"
           onClick={() => setDialog('confirmTemporary')}
-          disabled={!user.active}
-          title={user.active ? undefined : 'Ative a conta primeiro'}
+          disabled={paganaOnly || !user.active}
+          title={paganaHint ?? (user.active ? undefined : 'Ative a conta primeiro')}
           className={`${buttonBase} border border-border text-text-base hover:bg-border/40`}
         >
           <Timer size={16} /> Gerar senha temporária (2 h)
@@ -215,7 +285,7 @@ export function UserPasswordActions({ user }: { user: User }) {
       {canViewAudit && passwordEntries.length > 0 && (
         <ul className="mt-6 space-y-2 text-sm">
           {passwordEntries.map((entry) => (
-            <AuditRow key={entry.id} entry={entry} who={actorNames.get(entry.actorUserId ?? '') ?? 'Administrador'} />
+            <AuditRow key={entry.id} entry={entry} who={authorOf(entry.actorUserId)} />
           ))}
         </ul>
       )}
@@ -295,12 +365,25 @@ export function UserPasswordActions({ user }: { user: User }) {
   )
 }
 
+/** Autor de uma entrada sem `actorUserId`: ação do próprio sistema. */
+const SYSTEM_AUTHOR = 'Sistema'
+/** Autor cujo `GET /users/{id}` falhou (404/403: removido ou fora do escopo). */
+const UNKNOWN_AUTHOR = 'Usuário desconhecido'
+/** Autor ainda carregando. */
+const PENDING_AUTHOR = '…'
+
 /**
  * Resolve UMA vez os autores distintos das entradas exibidas (em vez de uma
  * consulta por linha). O usuário-alvo — autor de `user.password_changed` —
  * vem da prop, sem requisição (e sem refetch da chave que o formulário usa).
+ * Devolve o rótulo de cada `actorUserId`: nome, "Sistema" (null), um marcador
+ * neutro enquanto carrega ou "Usuário desconhecido" se a leitura falhou —
+ * nunca um "Administrador" inventado.
  */
-function useActorNames(entries: AuditEntry[], target: User): Map<string, string> {
+function useActorNames(
+  entries: AuditEntry[],
+  target: User,
+): (actorUserId: string | null) => string {
   const actorIds = [
     ...new Set(
       entries
@@ -315,13 +398,15 @@ function useActorNames(entries: AuditEntry[], target: User): Map<string, string>
       retry: false,
     })),
   })
-  const names = new Map<string, string>()
-  names.set(target.id, target.name ?? target.login)
+  const labels = new Map<string, string>()
+  labels.set(target.id, target.name ?? target.login)
   actorIds.forEach((id, index) => {
-    const actor = results[index]?.data
-    if (actor) names.set(id, actor.name ?? actor.login)
+    const result = results[index]
+    if (result?.data) labels.set(id, result.data.name ?? result.data.login)
+    else if (result?.isError) labels.set(id, UNKNOWN_AUTHOR)
   })
-  return names
+  return (actorUserId) =>
+    actorUserId === null ? SYSTEM_AUTHOR : (labels.get(actorUserId) ?? PENDING_AUTHOR)
 }
 
 function AuditRow({ entry, who }: { entry: AuditEntry; who: string }) {

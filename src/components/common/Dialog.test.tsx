@@ -36,6 +36,89 @@ describe('Dialog', () => {
     expect(last).toHaveFocus()
   })
 
+  it('sem nada focável (botões desabilitados), foca o painel e o Tab não vaza', () => {
+    render(
+      <>
+        <button type="button">Atrás do modal</button>
+        <Dialog
+          title="t"
+          actions={
+            <>
+              <button type="button" disabled>
+                Cancelar
+              </button>
+              <button type="button" disabled>
+                Gerar
+              </button>
+            </>
+          }
+          onClose={vi.fn()}
+        >
+          x
+        </Dialog>
+      </>,
+    )
+    const panel = screen.getByRole('dialog')
+    expect(panel).toHaveFocus()
+    expect(fireEvent.keyDown(panel, { key: 'Tab' })).toBe(false)
+    expect(panel).toHaveFocus()
+  })
+
+  it('botões desabilitados com o diálogo aberto (foco saiu do painel): Tab volta ao painel', () => {
+    function Host({ pending }: { pending: boolean }) {
+      return (
+        <>
+          <button type="button">Atrás do modal</button>
+          <Dialog
+            title="t"
+            actions={
+              <button type="button" disabled={pending}>
+                Gerar
+              </button>
+            }
+            onClose={vi.fn()}
+          >
+            x
+          </Dialog>
+        </>
+      )
+    }
+    const { rerender } = render(<Host pending={false} />)
+    expect(screen.getByRole('button', { name: 'Gerar' })).toHaveFocus()
+    rerender(<Host pending />)
+    // No navegador, o botão focado que fica desabilitado perde o foco (vai
+    // para o body) — o jsdom não reproduz isso; simula o foco fora do painel.
+    const outside = screen.getByRole('button', { name: 'Atrás do modal' })
+    outside.focus()
+
+    expect(fireEvent.keyDown(outside, { key: 'Tab' })).toBe(false)
+    expect(screen.getByRole('dialog')).toHaveFocus()
+  })
+
+  it('pula input desabilitado e considera select/textarea focáveis', () => {
+    render(
+      <Dialog
+        title="t"
+        actions={<button type="button">Ok</button>}
+        onClose={vi.fn()}
+      >
+        <input aria-label="desabilitado" disabled />
+        <textarea aria-label="nota" />
+        <select aria-label="opção">
+          <option>a</option>
+        </select>
+      </Dialog>,
+    )
+    const textarea = screen.getByRole('textbox', { name: 'nota' })
+    const ok = screen.getByRole('button', { name: 'Ok' })
+    expect(textarea).toHaveFocus()
+    ok.focus()
+    fireEvent.keyDown(ok, { key: 'Tab' })
+    expect(textarea).toHaveFocus()
+    fireEvent.keyDown(textarea, { key: 'Tab', shiftKey: true })
+    expect(ok).toHaveFocus()
+  })
+
   it('Esc e backdrop fecham só se dismissible', () => {
     const onClose = vi.fn()
     const { rerender } = render(

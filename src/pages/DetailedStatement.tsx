@@ -1,4 +1,4 @@
-import { Fragment, useMemo } from 'react'
+import { Fragment, useEffect, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Download } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
@@ -29,6 +29,23 @@ const STATUS_OPTIONS = [
 
 const TH_CLASS = 'px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted'
 const TD_CLASS = 'px-6 py-4 text-sm text-text-base'
+
+/**
+ * `yyyy-mm` do mês ANTERIOR ao de `reference` — o padrão da tela.
+ *
+ * Duplicada de propósito: a versão compartilhada só existe em
+ * `features/statements/monthly-closing.ts`, que a PP-73 introduz DEPOIS desta
+ * branch na pilha (`feat/pp-73-fechamento-mensal-web` nasce de cima desta).
+ * Esta branch precisa compilar e testar sozinha, então a função pequena e pura
+ * vem duplicada em vez de criar uma dependência pra frente na pilha; quando a
+ * PP-73 entrar na ancestralidade (merge), dá pra trocar por aquele import.
+ */
+function previousMonth(reference: Date = new Date()): string {
+  const year = reference.getFullYear()
+  const month = reference.getMonth() // 0-based, então este já É o mês anterior
+  const target = month === 0 ? new Date(year - 1, 11, 1) : new Date(year, month - 1, 1)
+  return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}`
+}
 
 /** `yyyy-mm-dd` em fuso local, a partir de um ISO — a chave do agrupamento por dia (task 5.7). */
 function dayKey(iso: string): string {
@@ -135,6 +152,25 @@ export function DetailedStatement() {
     defaultSort: 'consumedAt',
     defaultLimit: 20,
   })
+
+  /**
+   * Spec, critério de aceite: abre com os CONSUMIDOS do mês anterior. Grava o
+   * default UMA VEZ na própria URL, em vez de usar `defaults` do
+   * `useListState` — que funde "ausente" com "valor padrão" (mesmo `name` pra
+   * `searchParams.get(name) ?? defaults[name]` e pra `setFilter`'s guarda de
+   * remoção). Com `defaults`, limpar Status/Período no painel — ou no chip —
+   * não escreve nada na URL pra remover, e o filtro volta sozinho ao default:
+   * um X que não limpa nada. Gravando o valor de verdade na primeira
+   * renderização sem período/status na URL, limpar depois volta a significar
+   * "todos os status"/"todo período", como em qualquer outro filtro daqui.
+   */
+  useEffect(() => {
+    if (!list.filters.status) list.setFilter('status', 'CONSUMED')
+    if (!list.filters.period) list.setFilter('period', previousMonth())
+    // Só no mount: list.filters mudar depois (o usuário limpando de propósito)
+    // não deve reacionar o default.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Record aberto, como em `Vouchers.tsx`: `queryKeys.*.list` indexa por
   // string e um tipo fechado não satisfaz essa assinatura. O tipo do

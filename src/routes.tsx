@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate, Outlet } from 'react-router-dom'
+import { Routes, Route, Navigate, Outlet, useParams } from 'react-router-dom'
 import { LoginVoucher } from './pages/LoginVoucher'
 import { Dashboard } from './pages/Dashboard'
 import { DefaultLayout } from './components/@core/DefaultLayout'
@@ -126,7 +126,7 @@ export function MainRoutes() {
             <Route path="vouchers" element={<Vouchers />} />
           </Route>
           <Route
-            path="perfis"
+            path="profiles"
             element={
               <RequirePagana>
                 <Profiles />
@@ -134,7 +134,7 @@ export function MainRoutes() {
             }
           />
           <Route
-            path="perfis/novo"
+            path="profiles/new"
             element={
               <RequirePagana>
                 <ProfileForm />
@@ -142,13 +142,16 @@ export function MainRoutes() {
             }
           />
           <Route
-            path="perfis/:id"
+            path="profiles/:id"
             element={
               <RequirePagana>
                 <ProfileForm />
               </RequirePagana>
             }
           />
+          <Route path="perfis" element={<Navigate to="/profiles" replace />} />
+          <Route path="perfis/novo" element={<Navigate to="/profiles/new" replace />} />
+          <Route path="perfis/:id" element={<LegacyProfileRedirect />} />
 
           {/* Dashboard */}
           <Route element={<RequirePermission permission="canViewMonthlyHistory" />}>
@@ -194,4 +197,9 @@ export function MainRoutes() {
 function RequirePagana({ children }: { children: React.ReactNode }) {
   const { isPagana } = usePermission()
   return isPagana ? children : <Navigate to="/" replace />
+}
+
+function LegacyProfileRedirect() {
+  const { id } = useParams()
+  return <Navigate to={`/profiles/${id}`} replace />
 }

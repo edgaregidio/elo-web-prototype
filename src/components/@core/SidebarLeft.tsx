@@ -55,7 +55,7 @@ export function SidebarLeft({
       path: '/dashboard',
       permission: 'canViewMonthlyHistory',
     },
-    ...(isPagana ? [{ icon: <Settings size={20} />, label: 'Perfis', path: '/perfis' }] : []),
+    ...(isPagana ? [{ icon: <Settings size={20} />, label: 'Perfis', path: '/profiles' }] : []),
     { icon: <Users size={20} />, label: 'Usuários', path: '/users', permission: 'canManageUsers' },
     {
       icon: <Store size={20} />,

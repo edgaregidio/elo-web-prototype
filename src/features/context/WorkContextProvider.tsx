@@ -5,6 +5,7 @@ import { useLocation, useSearchParams } from 'react-router-dom'
 import { notify } from '../../components/@core/CustomToast'
 import { queryKeys } from '../../lib/query/query-keys'
 import { useAuth } from '../auth/context/use-auth'
+import { usePermission } from '../auth/hooks/use-permission'
 import type { Membership } from '../auth/types/auth.types'
 import {
   COMPANY_UNITS_PAGE_SIZE,
@@ -117,6 +118,7 @@ function sameIds(a: string[], b: string[]): boolean {
 
 export function WorkContextProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
+  const { can, isPermissionsCatalogLoading } = usePermission()
   const queryClient = useQueryClient()
   const { pathname } = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -124,12 +126,17 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
   const memberships = user?.memberships ?? NO_MEMBERSHIPS
   const mode = modeFor(user?.establishmentId, user?.pagana === true, memberships)
 
+  // `GET /companies` exige `canViewCompanyStructure`: sem ela, o pedido só
+  // daria 403 em toda página. A Pagana sem vínculo e sem essa permissão fica
+  // sem seletor — só "Todas as empresas", com as opções conhecidas (vazias).
+  const canListCompanies = can('canViewCompanyStructure')
+
   // Uma página só: com mais de 200 empresas, as de fora seriam recusadas
   // como sem acesso. TODO(PP-105): paginar/buscar quando o catálogo crescer.
   const catalogQuery = useQuery({
     queryKey: queryKeys.companies.list({ limit: COMPANY_UNITS_PAGE_SIZE }),
     queryFn: () => listCompanies({ limit: COMPANY_UNITS_PAGE_SIZE }),
-    enabled: mode === 'all-allowed',
+    enabled: mode === 'all-allowed' && canListCompanies,
     staleTime: 5 * 60_000,
   })
 
@@ -145,7 +152,11 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
   // invalida e refaz esta consulta) joga `isSuccess` para `false` mesmo com
   // o catálogo anterior ainda em `data` — e derrubaria a empresa validada
   // para "Todas as empresas" até o próximo refetch dar certo.
-  const optionsKnown = mode !== 'all-allowed' || catalogQuery.data !== undefined
+  // Sem a permissão (e com o catálogo de permissões já carregado para dizer
+  // isso), as opções são conhecidas: nenhuma empresa além de "Todas".
+  const optionsKnown =
+    mode !== 'all-allowed' ||
+    (canListCompanies ? catalogQuery.data !== undefined : !isPermissionsCatalogLoading)
   const companyFromUrl = searchParams.get(COMPANY_PARAM) || null
 
   // Última empresa validada nesta sessão (aba/carregamento): sobrevive a uma

@@ -51,6 +51,16 @@ const SUL: Membership = {
   units: [{ id: 'u-9', name: 'Sala Sul' }],
 }
 
+/** Pagana sem vínculo, com a permissão que `GET /companies` exige. */
+function paganaSemVinculo(overrides: Partial<User> = {}): User {
+  return user({
+    pagana: true,
+    memberships: [],
+    permissions: ['canViewCompanyStructure'],
+    ...overrides,
+  })
+}
+
 function user(overrides: Partial<User> = {}): User {
   return {
     id: 'u1',
@@ -235,7 +245,7 @@ describe('WorkContextProvider: modo e empresa', () => {
       offset: 0,
     })
 
-    renderContext(user({ pagana: true, memberships: [] }))
+    renderContext(paganaSemVinculo())
 
     expect(text('mode')).toBe('all-allowed')
     await waitFor(() => expect(text('companies')).toBe('c-a,c-b'))
@@ -267,7 +277,7 @@ describe('WorkContextProvider: modo e empresa', () => {
       })
       .mockRejectedValueOnce(new Error('falhou'))
 
-    renderContext(user({ pagana: true, memberships: [] }))
+    renderContext(paganaSemVinculo())
     await waitFor(() => expect(text('companies')).toBe('c-a,c-b'))
 
     act(() => current.setCompanyId('c-b'))
@@ -290,7 +300,7 @@ describe('WorkContextProvider: modo e empresa', () => {
       offset: 0,
     })
 
-    renderContext(user({ pagana: true, memberships: [] }), '/?empresa=c-x')
+    renderContext(paganaSemVinculo(), '/?empresa=c-x')
 
     await waitFor(() => expect(searchParams().has('empresa')).toBe(false))
     expect(text('company')).toBe('null')
@@ -304,7 +314,7 @@ describe('WorkContextProvider: modo e empresa', () => {
     localStorage.setItem(COMPANY_STORAGE_KEY, 'c-a')
     vi.mocked(listCompanies).mockReturnValue(new Promise(() => {}))
 
-    renderContext(user({ pagana: true, memberships: [] }), '/?empresa=c-a&sala=u-1')
+    renderContext(paganaSemVinculo(), '/?empresa=c-a&sala=u-1')
 
     expect(text('company')).toBe('null')
     await waitFor(() => expect(listCompanies).toHaveBeenCalled())
@@ -320,7 +330,7 @@ describe('WorkContextProvider: modo e empresa', () => {
     localStorage.setItem(COMPANY_STORAGE_KEY, 'c-a')
     vi.mocked(listCompanies).mockRejectedValue(new Error('falhou'))
 
-    renderContext(user({ pagana: true, memberships: [] }), '/?empresa=c-a')
+    renderContext(paganaSemVinculo(), '/?empresa=c-a')
 
     await waitFor(() => expect(listCompanies).toHaveBeenCalled())
     await act(async () => {})
@@ -328,6 +338,21 @@ describe('WorkContextProvider: modo e empresa', () => {
     expect(text('companies')).toBe('')
     expect(listCompanyUnits).not.toHaveBeenCalled()
     expect(history.every((h) => h.company === null)).toBe(true)
+  })
+
+  it('Pagana sem vínculo e sem canViewCompanyStructure: não pede o catálogo, só "Todas", e recusa ?empresa', async () => {
+    renderContext(paganaSemVinculo({ permissions: [] }), '/?empresa=c-a&q=x')
+
+    expect(text('mode')).toBe('all-allowed')
+    await waitFor(() => expect(searchParams().has('empresa')).toBe(false))
+    expect(searchParams().get('q')).toBe('x')
+    expect(text('company')).toBe('null')
+    expect(text('companies')).toBe('')
+    expect(listCompanies).not.toHaveBeenCalled()
+    expect(notify.warning).toHaveBeenCalledWith(
+      'Empresa indisponível',
+      'Você não tem acesso a essa empresa; mostrando Todas as empresas.',
+    )
   })
 
   it('Pagana, catálogo carregado com ?empresa válido: vale a empresa e busca as salas dela', async () => {
@@ -345,7 +370,7 @@ describe('WorkContextProvider: modo e empresa', () => {
       offset: 0,
     })
 
-    renderContext(user({ pagana: true, memberships: [] }), '/?empresa=c-b')
+    renderContext(paganaSemVinculo(), '/?empresa=c-b')
 
     await waitFor(() => expect(text('company')).toBe('c-b'))
     await waitFor(() => expect(text('units')).toBe('u-b'))
@@ -362,10 +387,7 @@ describe('WorkContextProvider: modo e empresa', () => {
       offset: 0,
     })
 
-    renderContext(
-      user({ pagana: true, memberships: [] }),
-      `/?empresa=${encodeURIComponent('../x')}`,
-    )
+    renderContext(paganaSemVinculo(), `/?empresa=${encodeURIComponent('../x')}`)
 
     await waitFor(() => expect(searchParams().has('empresa')).toBe(false))
     expect(text('company')).toBe('null')
@@ -382,7 +404,7 @@ describe('WorkContextProvider: modo e empresa', () => {
       offset: 0,
     })
 
-    renderContext(user({ pagana: true, memberships: [] }), '/?empresa=c-x')
+    renderContext(paganaSemVinculo(), '/?empresa=c-x')
 
     await waitFor(() => expect(searchParams().get('empresa')).toBe('c-a'))
     expect(text('company')).toBe('c-a')
@@ -469,7 +491,7 @@ describe('WorkContextProvider: modo e empresa', () => {
       offset: 0,
     })
 
-    renderContext(user({ pagana: true, memberships: [] }))
+    renderContext(paganaSemVinculo())
     await waitFor(() => expect(text('companies')).toBe('c-a,c-b'))
 
     act(() => current.setCompanyId('c-b'))

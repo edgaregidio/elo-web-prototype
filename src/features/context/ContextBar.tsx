@@ -41,6 +41,21 @@ function CompanySelector() {
     )
   }
 
+  // Pagana sem vínculo sem catálogo (sem `canViewCompanyStructure`, ou o
+  // catálogo ainda carregando/com erro): não há o que escolher além de
+  // "Todas as empresas", então só o nome, como no modo `fixed`.
+  if (mode === 'all-allowed' && companies.length === 0) {
+    return (
+      <span
+        className="inline-flex min-w-0 items-center gap-1.5 px-1 text-xs font-bold text-text-muted"
+        title={ALL_COMPANIES_OPTION.name}
+      >
+        <Building2 size={14} aria-hidden="true" className="shrink-0" />
+        <span className="truncate">{ALL_COMPANIES_OPTION.name}</span>
+      </span>
+    )
+  }
+
   const options =
     mode === 'all-allowed' ? [ALL_COMPANIES_OPTION, ...companies] : companies
   const selected = options.find((option) => option.id === companyId)

@@ -24,6 +24,16 @@ const SUL: Membership = {
   units: [],
 }
 
+/** Pagana sem vínculo, com a permissão que `GET /companies` exige. */
+function paganaSemVinculo(overrides: Partial<User> = {}): User {
+  return user({
+    pagana: true,
+    memberships: [],
+    permissions: ['canViewCompanyStructure'],
+    ...overrides,
+  })
+}
+
 function user(overrides: Partial<User> = {}): User {
   return {
     id: 'u1',
@@ -98,13 +108,23 @@ describe('ContextBar — seletor de empresa', () => {
       offset: 0,
     })
     const contextUser = userEvent.setup()
-    renderContextBar(user({ pagana: true, memberships: [] }))
+    renderContextBar(paganaSemVinculo())
 
     const trigger = await screen.findByRole('button', { name: 'Empresa' })
     await contextUser.click(trigger)
 
     expect(await screen.findByRole('option', { name: 'Todas as empresas' })).toBeInTheDocument()
     expect(await screen.findByRole('option', { name: 'Alfa' })).toBeInTheDocument()
+  })
+})
+
+describe('ContextBar — seletor de empresa sem catálogo', () => {
+  it('Pagana sem vínculo e sem canViewCompanyStructure: só "Todas as empresas", sem seletor', () => {
+    renderContextBar(paganaSemVinculo({ permissions: [] }))
+
+    expect(screen.queryByRole('button', { name: 'Empresa' })).not.toBeInTheDocument()
+    expect(screen.getByText('Todas as empresas')).toBeInTheDocument()
+    expect(listCompanies).not.toHaveBeenCalled()
   })
 })
 

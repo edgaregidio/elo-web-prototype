@@ -170,7 +170,7 @@ describe('GavUserPage — editar', () => {
     fireEvent.change(screen.getByLabelText('Perfil para aplicar'), {
       target: { value: 'role-gav' },
     })
-    const applyButton = screen.getByRole('button', { name: 'Aplicar perfil' })
+    const applyButton = screen.getByRole('button', { name: 'Conceder perfil' })
     await waitFor(() => expect(applyButton).not.toBeDisabled())
     fireEvent.click(applyButton)
     await waitFor(() =>
@@ -180,7 +180,7 @@ describe('GavUserPage — editar', () => {
     fireEvent.change(screen.getByLabelText('Permissão para adicionar'), {
       target: { value: 'canManageUsers' },
     })
-    const addButton = screen.getByRole('button', { name: 'Adicionar permissão' })
+    const addButton = screen.getByRole('button', { name: 'Conceder permissão' })
     await waitFor(() => expect(addButton).not.toBeDisabled())
     fireEvent.click(addButton)
     await waitFor(() =>
@@ -229,7 +229,7 @@ describe('GavUserPage — editar', () => {
       target: { value: '2026-10-15T14:30' },
     })
 
-    const applyButton = screen.getByRole('button', { name: 'Aplicar perfil' })
+    const applyButton = screen.getByRole('button', { name: 'Conceder perfil' })
     fireEvent.click(applyButton)
 
     await waitFor(() =>
@@ -297,7 +297,7 @@ describe('GavUserPage — editar', () => {
     })
 
     fireEvent.click(await screen.findByRole('button', { name: 'Remover Empresa Um' }))
-    fireEvent.change(screen.getByLabelText('IDs de cidades explícitas'), {
+    fireEvent.change(screen.getByLabelText('IDs de cidades explícitas (fallback técnico)'), {
       target: { value: '' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))

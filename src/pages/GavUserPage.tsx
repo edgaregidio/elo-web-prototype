@@ -112,6 +112,17 @@ export default function GavUserPage() {
       (citiesQuery.data ?? []).map((city) => [city.id, `${city.name} - ${city.uf}`]),
     )
   }, [citiesQuery.data])
+  const availableCities = useMemo(() => {
+    const byId = new Map<string, { id: string; label: string }>()
+    for (const unit of unitsQuery.data?.items ?? []) {
+      if (!unit.city) continue
+      byId.set(unit.city.id, {
+        id: unit.city.id,
+        label: `${unit.city.name} - ${unit.city.uf}`,
+      })
+    }
+    return [...byId.values()].sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'))
+  }, [unitsQuery.data])
   const grantsQuery = useQuery({
     queryKey: ['users', userId, 'grants'],
     queryFn: () => listUserGrants(userId!),
@@ -140,9 +151,7 @@ export default function GavUserPage() {
 
   useEffect(() => {
     if (!membershipsQuery.data) return
-    setLoadedMembershipCompanyIds(
-      membershipsQuery.data.map((membership) => membership.companyId),
-    )
+    setLoadedMembershipCompanyIds(membershipsQuery.data.map((membership) => membership.companyId))
     setMemberships(
       membershipsQuery.data.map((membership) => ({
         company: { id: membership.companyId, name: membership.companyName, acronym: null },
@@ -161,14 +170,12 @@ export default function GavUserPage() {
     const removedCompanyIds = loadedMembershipCompanyIds.filter(
       (companyId) => !currentCompanyIds.has(companyId),
     )
-    await Promise.all(
-      [
-        ...memberships.map((membership) =>
-          setUserMembership(id, membership.company.id, membership.unitIds),
-        ),
-        ...removedCompanyIds.map((companyId) => removeUserMembership(id, companyId)),
-      ],
-    )
+    await Promise.all([
+      ...memberships.map((membership) =>
+        setUserMembership(id, membership.company.id, membership.unitIds),
+      ),
+      ...removedCompanyIds.map((companyId) => removeUserMembership(id, companyId)),
+    ])
     await setUserCities(id, cityIds)
   }
 
@@ -329,6 +336,11 @@ export default function GavUserPage() {
     )
   }
 
+  function addExplicitCity(cityId: string) {
+    if (!cityId) return
+    setCityIds((current) => (current.includes(cityId) ? current : [...current, cityId]))
+  }
+
   const invalid =
     !name.trim() ||
     (canEditEmail && !isEmail(email)) ||
@@ -357,7 +369,7 @@ export default function GavUserPage() {
           setAttempted(true)
           if (!invalid) writeMutation.mutate()
         }}
-        className="space-y-6"
+        className="space-y-6 overflow-hidde"
       >
         <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
           <h2 className="mb-5 text-lg font-black uppercase tracking-tighter">Dados</h2>
@@ -418,16 +430,48 @@ export default function GavUserPage() {
             </p>
           )}
         </section>
+        <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
+          <div className="mb-5">
+            <h2 className="text-lg font-black uppercase tracking-tighter">Perfil de origem</h2>
+            <p className="mt-1 text-sm font-medium text-text-muted">
+              Define o perfil registrado na conta. As concessões efetivas ficam logo abaixo.
+            </p>
+          </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            {profiles.map((role) => (
+              <RoleCard
+                key={role.id}
+                title={role.label ?? role.name}
+                label={role.name}
+                description={role.description}
+                selected={role.id === roleId}
+                onClick={() => setRoleId(role.id)}
+              />
+            ))}
+          </div>
+        </section>
         {editing && (
           <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
-            <h2 className="text-lg font-black uppercase tracking-tighter">Permissões</h2>
-            <p className="mt-1 text-sm text-text-muted">
-              Concessões efetivas, inclusive as expiradas.
-            </p>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h2 className="text-lg font-black uppercase tracking-tighter">
+                  Permissões concedidas
+                </h2>
+                <p className="mt-1 text-sm font-medium text-text-muted">
+                  O perfil acima é só a origem. O acesso real vem das concessões abaixo.
+                </p>
+              </div>
+              <span className="w-fit rounded-full bg-primary/10 px-3 py-1.5 text-xs font-black text-primary">
+                {grantsQuery.data?.filter((grant) => grant.effective).length ?? 0} ativas
+              </span>
+            </div>
             <div className="mt-5 grid gap-4 lg:grid-cols-2">
               <div className="flex flex-col justify-between rounded-2xl border border-border bg-input/25 p-5">
                 <div>
-                  <h3 className="text-sm font-black text-text-base">Aplicar perfil</h3>
+                  <h3 className="text-sm font-black text-text-base">Conceder por perfil</h3>
+                  <p className="mt-1 text-xs font-medium text-text-muted">
+                    Cria ou atualiza uma concessão para cada permissão do perfil selecionado.
+                  </p>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
                     <label className="block text-xs font-bold text-text-muted">
                       Perfil
@@ -467,14 +511,17 @@ export default function GavUserPage() {
                     onClick={() => grantProfileMutation.mutate()}
                     className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    <Plus size={16} /> Aplicar perfil
+                    <Plus size={16} /> Conceder perfil
                   </button>
                 </div>
               </div>
 
               <div className="flex flex-col justify-between rounded-2xl border border-border bg-input/25 p-5">
                 <div>
-                  <h3 className="text-sm font-black text-text-base">Adicionar permissão</h3>
+                  <h3 className="text-sm font-black text-text-base">Conceder permissão avulsa</h3>
+                  <p className="mt-1 text-xs font-medium text-text-muted">
+                    Use quando o acesso não deve seguir exatamente um perfil-template.
+                  </p>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
                     <label className="block text-xs font-bold text-text-muted">
                       Permissão
@@ -516,32 +563,59 @@ export default function GavUserPage() {
                     onClick={() => grantPermissionMutation.mutate()}
                     className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    <Plus size={16} /> Adicionar permissão
+                    <Plus size={16} /> Conceder permissão
                   </button>
                 </div>
               </div>
             </div>
-            <div className="mt-4 space-y-2">
+            <div className="mt-6">
+              <h3 className="text-sm font-black uppercase tracking-tight text-text-base">
+                Histórico de concessões
+              </h3>
+              <p className="mt-1 text-xs font-medium text-text-muted">
+                Linhas expiradas continuam aparecendo para auditoria.
+              </p>
+            </div>
+            <div className="mt-3 space-y-2">
               {grantsQuery.data?.map((grant) => {
                 const expired = grant.expiresAt && new Date(grant.expiresAt) <= new Date()
                 const presentation = PERMISSION_PRESENTATION[grant.permission]
                 return (
                   <div
                     key={grant.permission}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border px-4 py-3 text-sm"
+                    className={`grid gap-3 rounded-xl border px-4 py-3 text-sm md:grid-cols-[minmax(0,1fr)_auto_auto_auto] md:items-center ${
+                      !grant.effective || expired
+                        ? 'border-border bg-input/20 opacity-75'
+                        : 'border-primary/30 bg-primary/[0.03]'
+                    }`}
                   >
                     <div className="min-w-0 flex-1">
                       <strong className="block text-text-base">{presentation.label}</strong>
-                      <span className="mt-1 inline-flex rounded bg-page px-1.5 py-0.5 text-[10px] font-bold text-text-muted">
-                        {PERMISSION_CHANNEL_LABEL[grant.channel]}
-                      </span>
+                      <div className="mt-1 flex flex-wrap gap-2">
+                        <span className="inline-flex rounded bg-page px-1.5 py-0.5 text-[10px] font-bold text-text-muted">
+                          {PERMISSION_CHANNEL_LABEL[grant.channel]}
+                        </span>
+                        <span className="inline-flex rounded bg-page px-1.5 py-0.5 text-[10px] font-bold text-text-muted">
+                          {grant.grantedVia ?? 'Individual'}
+                        </span>
+                      </div>
                     </div>
-                    <span>{grant.grantedVia ?? 'individual'}</span>
-                    <span className={expired ? 'text-text-muted' : ''}>
+                    <span
+                      className={`w-fit rounded-full px-2.5 py-1 text-xs font-black ${
+                        !grant.effective || expired
+                          ? 'bg-border text-text-muted'
+                          : 'bg-green-100 text-green-700'
+                      }`}
+                    >
+                      {!grant.effective || expired ? 'Expirada' : 'Ativa'}
+                    </span>
+                    <span className="text-xs font-bold text-text-muted">
                       {!grant.effective || expired
-                        ? 'Expirada'
+                        ? grant.expiresAt
+                          ? `Expirou em ${new Date(grant.expiresAt).toLocaleDateString('pt-BR')}`
+                          : 'Sem vigência ativa'
                         : grant.expiresAt
-                          ? new Date(grant.expiresAt).toLocaleDateString('pt-BR')
+                          ? `Até ${new Date(grant.expiresAt).toLocaleDateString('pt-BR')}`
                           : 'Sem prazo'}
                     </span>
                     {isPagana && (
@@ -559,26 +633,13 @@ export default function GavUserPage() {
                 )
               })}
               {grantsQuery.isSuccess && grantsQuery.data.length === 0 && (
-                <p className="text-sm text-text-muted">Nenhuma concessão registrada.</p>
+                <div className="rounded-xl border border-dashed border-border px-4 py-6 text-sm font-medium text-text-muted">
+                  Nenhuma concessão registrada. Aplique um perfil ou adicione uma permissão avulsa.
+                </div>
               )}
             </div>
           </section>
         )}
-        <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
-          <h2 className="mb-5 text-lg font-black uppercase tracking-tighter">Perfil de origem</h2>
-          <div className="grid gap-4 md:grid-cols-3">
-            {profiles.map((role) => (
-              <RoleCard
-                key={role.id}
-                title={role.label ?? role.name}
-                label={role.name}
-                description={role.description}
-                selected={role.id === roleId}
-                onClick={() => setRoleId(role.id)}
-              />
-            ))}
-          </div>
-        </section>
         <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
           <h2 className="text-lg font-black uppercase tracking-tighter">Vínculos e cidades</h2>
           {!canManageStructure ? (
@@ -590,6 +651,7 @@ export default function GavUserPage() {
             <>
               <div className="mt-4 flex gap-3">
                 <select
+                  aria-label="Empresa do vínculo"
                   value={companyId}
                   onChange={(event) => setCompanyId(event.target.value)}
                   className="h-11 flex-1 rounded-xl border border-border bg-input px-3"
@@ -636,17 +698,56 @@ export default function GavUserPage() {
                     >
                       Escolher salas específicas
                     </button>
-                    {unitsForCompanyId === membership.company.id &&
-                      unitsQuery.data?.items.map((unit) => (
-                        <label key={unit.id} className="mt-3 flex items-center gap-2 text-sm">
-                          <input
-                            type="checkbox"
-                            checked={membership.unitIds.includes(unit.id)}
-                            onChange={() => toggleUnit(membership.company, unit.id)}
-                          />
-                          {unit.name}
-                        </label>
-                      ))}
+                    {unitsForCompanyId === membership.company.id && (
+                      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                        {unitsQuery.data?.items.map((unit) => {
+                          const selected = membership.unitIds.includes(unit.id)
+                          return (
+                            <label
+                              key={unit.id}
+                              className={`group flex min-w-0 items-start gap-3 rounded-xl border p-3 transition-all ${
+                                selected
+                                  ? 'border-primary bg-primary/5'
+                                  : 'border-border bg-input/25 hover:border-primary/40'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={selected}
+                                onChange={() => toggleUnit(membership.company, unit.id)}
+                                className="peer sr-only"
+                              />
+                              <span
+                                aria-hidden="true"
+                                className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border-2 text-white transition-all peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20 ${
+                                  selected
+                                    ? 'border-primary bg-primary'
+                                    : 'border-border bg-card group-hover:border-primary/60'
+                                }`}
+                              >
+                                <Check
+                                  size={13}
+                                  strokeWidth={3}
+                                  className={`transition-transform ${
+                                    selected ? 'scale-100' : 'scale-0'
+                                  }`}
+                                />
+                              </span>
+                              <span className="min-w-0">
+                                <span className="block truncate text-sm font-bold text-text-base">
+                                  {unit.name}
+                                </span>
+                                <span className="block truncate text-xs font-medium text-text-muted">
+                                  {unit.city
+                                    ? `${unit.city.name} - ${unit.city.uf}`
+                                    : 'Cidade não resolvida'}
+                                </span>
+                              </span>
+                            </label>
+                          )
+                        })}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -692,8 +793,26 @@ export default function GavUserPage() {
                   </div>
                 )}
 
+                {availableCities.length > 0 && (
+                  <label className="mt-4 block text-xs font-bold text-text-muted">
+                    Adicionar cidade das salas exibidas
+                    <select
+                      value=""
+                      onChange={(event) => addExplicitCity(event.target.value)}
+                      className="mt-2 h-11 w-full rounded-xl border border-border bg-card px-3 text-sm font-normal text-text-base"
+                    >
+                      <option value="">Selecione uma cidade</option>
+                      {availableCities.map((city) => (
+                        <option key={city.id} value={city.id} disabled={cityIds.includes(city.id)}>
+                          {city.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
                 <label className="mt-4 block text-xs font-bold text-text-muted">
-                  IDs de cidades explícitas
+                  IDs de cidades explícitas (fallback técnico)
                   <input
                     value={cityIds.join(',')}
                     onChange={(event) =>

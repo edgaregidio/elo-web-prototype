@@ -24,27 +24,41 @@ vi.mock('../../establishments/api/establishments-api', () => ({
 }))
 
 let monetary = true
-vi.mock('../../auth/hooks/use-permissions-catalog', () => ({
-  usePermissionsCatalog: () => ({
-    data: [
-      {
-        name: 'canManageMasterData',
-        scope: 'gav',
-        exposesMonetaryTotals: monetary,
-        description: '',
-      },
-      // Só o teste do fluxo de pagamento dá esta permissão ao usuário.
-      {
-        name: 'canReviewStatements',
-        scope: 'gav',
-        exposesMonetaryTotals: false,
-        description: '',
-      },
-    ],
-    isPending: false,
-    isError: false,
-  }),
-}))
+vi.mock('../../auth/hooks/use-permissions-catalog', () => {
+  // O hook devolve o catálogo já montado (`select: toCatalog`): a lista e o
+  // índice por nome. Uma referência por valor de `monetary`, estável entre
+  // renders como a do TanStack.
+  const cache = new Map<boolean, unknown>()
+  const catalogFor = (exposes: boolean) => {
+    if (!cache.has(exposes)) {
+      const definitions = [
+        {
+          name: 'canManageMasterData',
+          scope: 'gav',
+          exposesMonetaryTotals: exposes,
+          description: '',
+        },
+        // Só o teste do fluxo de pagamento dá esta permissão ao usuário.
+        {
+          name: 'canReviewStatements',
+          scope: 'gav',
+          exposesMonetaryTotals: false,
+          description: '',
+        },
+      ]
+      cache.set(exposes, { definitions, byName: new Map(definitions.map((d) => [d.name, d])) })
+    }
+    return cache.get(exposes)
+  }
+  return {
+    usePermissionsCatalog: () => ({
+      data: catalogFor(monetary),
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    }),
+  }
+})
 
 function st(over: Partial<StatementListItem>): StatementListItem {
   return {

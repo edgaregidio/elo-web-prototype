@@ -10,15 +10,34 @@ import type { Benefit } from '../../benefits/types/benefit.types'
 vi.mock('../../benefits/api/benefits-api', () => ({ listBenefits: vi.fn() }))
 
 let monetary = true
-vi.mock('../../auth/hooks/use-permissions-catalog', () => ({
-  usePermissionsCatalog: () => ({
-    data: [
-      { name: 'canManageMasterData', scope: 'gav', exposesMonetaryTotals: monetary, description: '' },
-    ],
-    isPending: false,
-    isError: false,
-  }),
-}))
+vi.mock('../../auth/hooks/use-permissions-catalog', () => {
+  // O hook devolve o catálogo já montado (`select: toCatalog`): a lista e o
+  // índice por nome. Uma referência por valor de `monetary`, estável entre
+  // renders como a do TanStack.
+  const cache = new Map<boolean, unknown>()
+  const catalogFor = (exposes: boolean) => {
+    if (!cache.has(exposes)) {
+      const definitions = [
+        {
+          name: 'canManageMasterData',
+          scope: 'gav',
+          exposesMonetaryTotals: exposes,
+          description: '',
+        },
+      ]
+      cache.set(exposes, { definitions, byName: new Map(definitions.map((d) => [d.name, d])) })
+    }
+    return cache.get(exposes)
+  }
+  return {
+    usePermissionsCatalog: () => ({
+      data: catalogFor(monetary),
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    }),
+  }
+})
 
 function benefit(over: Partial<Benefit>): Benefit {
   return {
@@ -49,7 +68,10 @@ afterEach(() => {
 describe('PartnerBenefitsTab', () => {
   it('título usa o total da API e lista valor e validade', async () => {
     vi.mocked(listBenefits).mockResolvedValue(
-      page([benefit({ id: 'a', name: 'Corte', valueTierCents: 5000, defaultValidityDays: 30 })], 42),
+      page(
+        [benefit({ id: 'a', name: 'Corte', valueTierCents: 5000, defaultValidityDays: 30 })],
+        42,
+      ),
     )
     render()
     expect(await screen.findByText('Benefícios (42)')).toBeTruthy()

@@ -17,20 +17,34 @@ vi.mock('../../vouchers/api/vouchers-api', () => ({ listVouchers: vi.fn() }))
 vi.mock('../../dashboard/api/get-dashboard-summary', () => ({ getDashboardSummary: vi.fn() }))
 
 let monetary = true
-vi.mock('../../auth/hooks/use-permissions-catalog', () => ({
-  usePermissionsCatalog: () => ({
-    data: [
-      {
-        name: 'canViewMonthlyHistory',
-        scope: 'gav',
-        exposesMonetaryTotals: monetary,
-        description: '',
-      },
-    ],
-    isPending: false,
-    isError: false,
-  }),
-}))
+vi.mock('../../auth/hooks/use-permissions-catalog', () => {
+  // O hook devolve o catálogo já montado (`select: toCatalog`): a lista e o
+  // índice por nome. Uma referência por valor de `monetary`, estável entre
+  // renders como a do TanStack.
+  const cache = new Map<boolean, unknown>()
+  const catalogFor = (exposes: boolean) => {
+    if (!cache.has(exposes)) {
+      const definitions = [
+        {
+          name: 'canViewMonthlyHistory',
+          scope: 'gav',
+          exposesMonetaryTotals: exposes,
+          description: '',
+        },
+      ]
+      cache.set(exposes, { definitions, byName: new Map(definitions.map((d) => [d.name, d])) })
+    }
+    return cache.get(exposes)
+  }
+  return {
+    usePermissionsCatalog: () => ({
+      data: catalogFor(monetary),
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    }),
+  }
+})
 
 const NOW = new Date('2026-09-30T12:00:00.000Z')
 const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000).toISOString()
@@ -81,14 +95,20 @@ function card(title: string): HTMLElement {
   return screen.getByRole('region', { name: title })
 }
 
-function setup(opts: {
-  periodStatements?: StatementListItem[]
-  unpaid?: StatementListItem[]
-  pendencies?: StatementListItem[]
-  vouchers?: Awaited<ReturnType<typeof listVouchers>>
-} = {}) {
+function setup(
+  opts: {
+    periodStatements?: StatementListItem[]
+    unpaid?: StatementListItem[]
+    pendencies?: StatementListItem[]
+    vouchers?: Awaited<ReturnType<typeof listVouchers>>
+  } = {},
+) {
   vi.mocked(listStatements).mockImplementation(async (params) => {
-    if (Array.isArray(params?.status) && params.status.includes('PENDING_ATTACHMENT') && params.status.length === 3)
+    if (
+      Array.isArray(params?.status) &&
+      params.status.includes('PENDING_ATTACHMENT') &&
+      params.status.length === 3
+    )
       return page(opts.pendencies ?? [])
     if (Array.isArray(params?.status)) return page(opts.unpaid ?? [])
     return page(opts.periodStatements ?? [])
@@ -110,7 +130,10 @@ describe('PartnerOverviewTab', () => {
 
   it('Repasse do período soma os extratos do período e formata em BRL', async () => {
     setup({
-      periodStatements: [st({ id: 'a', totalDueCents: 10000 }), st({ id: 'b', totalDueCents: 5050 })],
+      periodStatements: [
+        st({ id: 'a', totalDueCents: 10000 }),
+        st({ id: 'b', totalDueCents: 5050 }),
+      ],
     })
     render()
     await waitFor(() =>
@@ -136,7 +159,12 @@ describe('PartnerOverviewTab', () => {
     await waitFor(() => expect(c).toHaveTextContent('12'))
     await waitFor(() => expect(norm(c.textContent ?? '')).toContain('R$ 2.400,00'))
     expect(listVouchers).toHaveBeenCalledWith(
-      expect.objectContaining({ establishment: 'p1', period: '2026-09', status: 'CONSUMED', limit: 1 }),
+      expect.objectContaining({
+        establishment: 'p1',
+        period: '2026-09',
+        status: 'CONSUMED',
+        limit: 1,
+      }),
     )
   })
 
@@ -289,7 +317,9 @@ describe('PartnerOverviewTab', () => {
     setup({ periodStatements: [st({ totalDueCents: 100 })] })
     vi.mocked(listVouchers).mockRejectedValue(new ApiError({ message: 'x', status: 403 }))
     render()
-    expect(await within(card('Consumidos')).findByText('Sem permissão para ver este bloco.')).toBeInTheDocument()
+    expect(
+      await within(card('Consumidos')).findByText('Sem permissão para ver este bloco.'),
+    ).toBeInTheDocument()
     await waitFor(() =>
       expect(norm(card('Repasse do período').textContent ?? '')).toContain('R$ 1,00'),
     )
@@ -312,8 +342,28 @@ describe('PartnerOverviewTab', () => {
     vi.mocked(getDashboardSummary).mockResolvedValue({
       range: { from: '2026-09', to: '2026-09' },
       establishments: [
-        { establishment: { id: 'p2', name: 'Outro' }, active: true, issuedCount: 1, consumedCount: 1, expiredCount: 0, usageRate: 99, exceptionRate: 88, lastConsumptionAt: null, statements: [] },
-        { establishment: { id: 'p1', name: 'Este' }, active: true, issuedCount: 10, consumedCount: 6, expiredCount: 0, usageRate: 60, exceptionRate: 5, lastConsumptionAt: null, statements: [] },
+        {
+          establishment: { id: 'p2', name: 'Outro' },
+          active: true,
+          issuedCount: 1,
+          consumedCount: 1,
+          expiredCount: 0,
+          usageRate: 99,
+          exceptionRate: 88,
+          lastConsumptionAt: null,
+          statements: [],
+        },
+        {
+          establishment: { id: 'p1', name: 'Este' },
+          active: true,
+          issuedCount: 10,
+          consumedCount: 6,
+          expiredCount: 0,
+          usageRate: 60,
+          exceptionRate: 5,
+          lastConsumptionAt: null,
+          statements: [],
+        },
       ],
     })
     const { unmount } = render()
@@ -322,7 +372,10 @@ describe('PartnerOverviewTab', () => {
     expect(c).toHaveTextContent('5')
     expect(c).not.toHaveTextContent('99')
     unmount()
-    vi.mocked(getDashboardSummary).mockResolvedValue({ range: { from: '2026-09', to: '2026-09' }, establishments: [] })
+    vi.mocked(getDashboardSummary).mockResolvedValue({
+      range: { from: '2026-09', to: '2026-09' },
+      establishments: [],
+    })
     render()
     await waitFor(() => expect(card('Uso / exceções').textContent).toContain('—'))
     expect(card('Uso / exceções').textContent).not.toMatch(/\d/)

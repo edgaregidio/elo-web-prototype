@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { useDebouncedValue } from './use-debounced-value'
 
 export interface UseListStateConfig {
   /** Advanced/quick filter param names this page serializes to the URL. */
   filters: readonly string[]
+  /** Filter names persisted in the URL but excluded from filters/query/chips. */
+  hiddenFilters?: readonly string[]
   /** Params whose ABSENCE means this default (e.g. { status: 'AVAILABLE' }). */
   defaults?: Record<string, string>
   /** Filter names excluded from chips/activeFilterCount (quick filters). */
@@ -30,9 +32,22 @@ export interface ListState {
 }
 
 export function useListState(config: UseListStateConfig): ListState {
-  const { filters: filterNames, defaults = {}, quickFilters = [] } = config
+  const { filters: filterNames, defaults = {}, quickFilters = [], hiddenFilters = [] } = config
   const defaultLimit = config.defaultLimit ?? 10
+  const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
+  const storageKey = `list-state:${location.pathname}`
+  const managedFilterKey = filterNames.join('\0')
+  const managedParamNames = useMemo(
+    () => ['q', 'sort', 'page', 'limit', ...filterNames],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [managedFilterKey],
+  )
+  const effectiveSearchParams = useMemo(() => {
+    if (hasManagedParams(searchParams, managedParamNames)) return searchParams
+    const saved = readStoredListState(storageKey)
+    return saved ? new URLSearchParams(saved) : searchParams
+  }, [managedParamNames, searchParams, storageKey])
 
   /**
    * Latest config, read inside callbacks instead of closing over
@@ -46,8 +61,10 @@ export function useListState(config: UseListStateConfig): ListState {
   })
 
   // Local echo of `q` so typing is immediate; the URL follows debounced.
-  const [searchInput, setSearchInput] = useState(searchParams.get('q') ?? '')
+  const [searchInput, setSearchInput] = useState(effectiveSearchParams.get('q') ?? '')
   const debouncedSearch = useDebouncedValue(searchInput.trim())
+  const restoreAttemptedRef = useRef(false)
+  const restoringSavedSearchRef = useRef<string | null>(null)
 
   /**
    * Tracks the params our own writes intend to produce. React Router's
@@ -61,8 +78,41 @@ export function useListState(config: UseListStateConfig): ListState {
    */
   const searchParamsRef = useRef(searchParams)
   useEffect(() => {
-    searchParamsRef.current = searchParams
-  })
+    searchParamsRef.current = effectiveSearchParams
+  }, [effectiveSearchParams])
+
+  useEffect(() => {
+    restoreAttemptedRef.current = false
+    restoringSavedSearchRef.current = null
+  }, [storageKey])
+
+  useEffect(() => {
+    if (restoreAttemptedRef.current) return
+    restoreAttemptedRef.current = true
+    if (hasManagedParams(searchParams, managedParamNames)) return
+
+    const saved = readStoredListState(storageKey)
+    if (!saved) return
+
+    const next = new URLSearchParams(saved)
+    restoringSavedSearchRef.current = next.toString()
+    searchParamsRef.current = next
+    setSearchParams(next, { replace: true })
+  }, [managedParamNames, searchParams, setSearchParams, storageKey])
+
+  useEffect(() => {
+    if (!restoreAttemptedRef.current) return
+    const current = searchParams.toString()
+    const restoring = restoringSavedSearchRef.current
+    if (restoring && current !== restoring) return
+    restoringSavedSearchRef.current = null
+
+    if (hasManagedParams(searchParams, managedParamNames)) {
+      writeStoredListState(storageKey, current)
+    } else {
+      removeStoredListState(storageKey)
+    }
+  }, [managedParamNames, searchParams, storageKey])
 
   /** Every write goes through here: mutate a copy, drop `page` unless kept. */
   const update = useCallback(
@@ -80,23 +130,24 @@ export function useListState(config: UseListStateConfig): ListState {
     // Only write (and drop `page`) when the search actually changed — on
     // mount, `debouncedSearch` already equals the URL's `q`, and writing
     // unconditionally here would silently reset a deep-linked `page`.
-    const currentQ = searchParams.get('q') ?? ''
+    const currentQ = effectiveSearchParams.get('q') ?? ''
     if (currentQ === debouncedSearch) return
     update((next) => {
       if (debouncedSearch) next.set('q', debouncedSearch)
       else next.delete('q')
     })
-  }, [debouncedSearch, searchParams, update])
+  }, [debouncedSearch, effectiveSearchParams, update])
 
   const filters = useMemo(() => {
     const resolved: Record<string, string> = {}
     for (const name of filterNames) {
-      const value = searchParams.get(name) ?? defaults[name]
+      if (hiddenFilters.includes(name)) continue
+      const value = effectiveSearchParams.get(name) ?? defaults[name]
       if (value) resolved[name] = value
     }
     return resolved
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams])
+  }, [effectiveSearchParams])
 
   const setFilter = useCallback(
     (name: string, value: string | null) => {
@@ -121,12 +172,13 @@ export function useListState(config: UseListStateConfig): ListState {
 
   const activeFilterCount = filterNames.filter(
     (name) =>
+      !hiddenFilters.includes(name) &&
       !quickFilters.includes(name) &&
-      searchParams.get(name) &&
-      searchParams.get(name) !== defaults[name],
+      effectiveSearchParams.get(name) &&
+      effectiveSearchParams.get(name) !== defaults[name],
   ).length
 
-  const sort = searchParams.get('sort') ?? config.defaultSort
+  const sort = effectiveSearchParams.get('sort') ?? config.defaultSort
   const toggleSort = useCallback(
     (key: string) => {
       update((next) => {
@@ -137,13 +189,13 @@ export function useListState(config: UseListStateConfig): ListState {
     [update, config.defaultSort],
   )
 
-  const page = Math.max(1, Number(searchParams.get('page') ?? '1') || 1)
+  const page = Math.max(1, Number(effectiveSearchParams.get('page') ?? '1') || 1)
   const setPage = useCallback(
     (value: number) => update((next) => next.set('page', String(value)), true),
     [update],
   )
 
-  const limit = Number(searchParams.get('limit') ?? String(defaultLimit)) || defaultLimit
+  const limit = Number(effectiveSearchParams.get('limit') ?? String(defaultLimit)) || defaultLimit
   const setLimit = useCallback(
     (value: number) => update((next) => next.set('limit', String(value))),
     [update],
@@ -174,5 +226,36 @@ export function useListState(config: UseListStateConfig): ListState {
     limit,
     setLimit,
     queryParams,
+  }
+}
+
+function hasManagedParams(
+  searchParams: URLSearchParams,
+  managedParamNames: readonly string[],
+): boolean {
+  return managedParamNames.some((name) => searchParams.has(name))
+}
+
+function readStoredListState(storageKey: string): string | null {
+  try {
+    return window.sessionStorage.getItem(storageKey)
+  } catch {
+    return null
+  }
+}
+
+function writeStoredListState(storageKey: string, value: string): void {
+  try {
+    window.sessionStorage.setItem(storageKey, value)
+  } catch {
+    // Ignore storage failures; URL state remains the source of truth.
+  }
+}
+
+function removeStoredListState(storageKey: string): void {
+  try {
+    window.sessionStorage.removeItem(storageKey)
+  } catch {
+    // Ignore storage failures; URL state remains the source of truth.
   }
 }

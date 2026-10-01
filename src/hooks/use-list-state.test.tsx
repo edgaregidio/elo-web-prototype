@@ -25,7 +25,10 @@ const CONFIG = {
 
 describe('useListState', () => {
   beforeEach(() => vi.useFakeTimers())
-  afterEach(() => vi.useRealTimers())
+  afterEach(() => {
+    window.sessionStorage.clear()
+    vi.useRealTimers()
+  })
 
   it('starts from defaults with page 1 and default sort', () => {
     const { result } = renderHook(() => useListState(CONFIG), { wrapper })
@@ -121,5 +124,62 @@ describe('useListState', () => {
 
     expect(result.current.setFilter).toBe(firstSetFilter)
     expect(result.current.clearAdvancedFilters).toBe(firstClearAdvancedFilters)
+  })
+
+  it('saves the managed query string in sessionStorage when filters change', async () => {
+    const { result } = renderHook(() => useListState(CONFIG), { wrapper })
+
+    act(() => result.current.setFilter('establishment', 'abc-123'))
+
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBe('establishment=abc-123')
+  })
+
+  it('restores sessionStorage state when the list URL arrives clean', async () => {
+    window.sessionStorage.setItem(
+      'list-state:/vouchers',
+      'q=maria&status=CONSUMED&establishment=abc-123&page=3&limit=20&sort=code',
+    )
+
+    const { result } = renderHook(() => useListState(CONFIG), { wrapper })
+
+    expect(result.current.searchInput).toBe('maria')
+    expect(result.current.filters).toMatchObject({
+      status: 'CONSUMED',
+      establishment: 'abc-123',
+    })
+    expect(result.current.page).toBe(3)
+    expect(result.current.limit).toBe(20)
+    expect(result.current.sort).toBe('code')
+    expect(result.current.queryParams).toMatchObject({
+      search: 'maria',
+      status: 'CONSUMED',
+      establishment: 'abc-123',
+      limit: 20,
+      offset: 40,
+      sort: 'code',
+    })
+  })
+
+  it('keeps explicit URL params ahead of stale sessionStorage state', async () => {
+    window.sessionStorage.setItem(
+      'list-state:/vouchers',
+      'q=old&status=CONSUMED&establishment=old-establishment&page=4',
+    )
+
+    const { result } = renderHook(() => useListState(CONFIG), {
+      wrapper: wrapperWithEntry('/vouchers?q=new&establishment=new-establishment&page=2'),
+    })
+
+    act(() => vi.advanceTimersByTime(350))
+
+    expect(result.current.searchInput).toBe('new')
+    expect(result.current.filters).toMatchObject({
+      status: 'AVAILABLE',
+      establishment: 'new-establishment',
+    })
+    expect(result.current.page).toBe(2)
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBe(
+      'q=new&establishment=new-establishment&page=2',
+    )
   })
 })

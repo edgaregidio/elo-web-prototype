@@ -18,7 +18,11 @@ export function AccountPage() {
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const localError = validateNewPassword({ currentPassword, newPassword, confirmPassword })
+    const localError = validateNewPassword({
+      newPassword,
+      confirmPassword,
+      isSameAsCurrent: (password) => password === currentPassword,
+    })
     if (localError) {
       setFieldError(localError)
       return

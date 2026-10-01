@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { PASSWORD_MESSAGES, validateNewPassword } from './password-rules'
 
 describe('validateNewPassword', () => {
-  const base = { currentPassword: 'senha-atual', newPassword: 'nova-senha-1', confirmPassword: 'nova-senha-1' }
+  const base = {
+    newPassword: 'nova-senha-1',
+    confirmPassword: 'nova-senha-1',
+    isSameAsCurrent: (password: string) => password === 'senha-atual',
+  }
 
   it('aceita uma senha válida', () => {
     expect(validateNewPassword(base)).toBeNull()
@@ -20,6 +24,22 @@ describe('validateNewPassword', () => {
     expect(
       validateNewPassword({ ...base, newPassword: 'senha-atual', confirmPassword: 'senha-atual' }),
     ).toBe(PASSWORD_MESSAGES.unchanged)
+  })
+
+  it('a regra "diferente da atual" é do predicado de quem chama', () => {
+    const isSameAsCurrent = (password: string) => password === 'nova-senha-1'
+    expect(validateNewPassword({ ...base, isSameAsCurrent })).toBe(PASSWORD_MESSAGES.unchanged)
+    expect(validateNewPassword({ ...base, isSameAsCurrent: () => false })).toBeNull()
+  })
+
+  it('tamanho e confirmação são conferidos antes da senha atual', () => {
+    const isSameAsCurrent = () => true
+    expect(validateNewPassword({ newPassword: 'abc', confirmPassword: 'abc', isSameAsCurrent })).toBe(
+      PASSWORD_MESSAGES.tooShort,
+    )
+    expect(validateNewPassword({ ...base, confirmPassword: 'outra-senha', isSameAsCurrent })).toBe(
+      PASSWORD_MESSAGES.mismatch,
+    )
   })
 
   it('os textos são os da spec', () => {

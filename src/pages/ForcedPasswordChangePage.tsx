@@ -35,9 +35,7 @@ export function ForcedPasswordChangePage() {
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     // A senha atual não chega à página: o provider responde se é a mesma.
-    const localError =
-      validateNewPassword({ currentPassword: '', newPassword, confirmPassword }) ??
-      (isSameAsCurrent(newPassword) ? PASSWORD_MESSAGES.unchanged : null)
+    const localError = validateNewPassword({ newPassword, confirmPassword, isSameAsCurrent })
     if (localError) {
       setFieldError(localError)
       return

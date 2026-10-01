@@ -42,14 +42,18 @@ export function apiValidationMessage(error: unknown): string | null {
   return null
 }
 
-/** Mesma regra da API (`ChangePasswordDto`), checada antes da chamada. */
+/**
+ * Mesma regra da API (`ChangePasswordDto`), checada antes da chamada. Quem
+ * sabe a senha atual é cada tela: `/conta` compara com o campo digitado,
+ * `/trocar-senha` pergunta ao provider (a senha não sai dele).
+ */
 export function validateNewPassword(input: {
-  currentPassword: string
   newPassword: string
   confirmPassword: string
+  isSameAsCurrent: (password: string) => boolean
 }): string | null {
   if (input.newPassword.length < PASSWORD_MIN_LENGTH) return PASSWORD_MESSAGES.tooShort
   if (input.newPassword !== input.confirmPassword) return PASSWORD_MESSAGES.mismatch
-  if (input.newPassword === input.currentPassword) return PASSWORD_MESSAGES.unchanged
+  if (input.isSameAsCurrent(input.newPassword)) return PASSWORD_MESSAGES.unchanged
   return null
 }

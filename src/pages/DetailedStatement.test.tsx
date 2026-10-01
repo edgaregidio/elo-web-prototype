@@ -10,6 +10,19 @@ import type { ListVouchersResult } from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
 
+/**
+ * Mesma conta de `DetailedStatement.tsx` (não exportada de lá: um page file só
+ * pode exportar componente, senão o Fast Refresh do projeto reclama). Ver o
+ * comentário ao lado da função na tela sobre por que ela está duplicada em vez
+ * de vir de `features/statements/monthly-closing.ts`.
+ */
+function previousMonth(reference = new Date()): string {
+  const year = reference.getFullYear()
+  const month = reference.getMonth()
+  const target = month === 0 ? new Date(year - 1, 11, 1) : new Date(year, month - 1, 1)
+  return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}`
+}
+
 vi.mock('../features/vouchers/api/vouchers-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../features/vouchers/api/vouchers-api')>()
   return {
@@ -197,6 +210,46 @@ describe('DetailedStatement — filtros no endereço (5.4)', () => {
     await user.click(screen.getByRole('button', { name: /aplicar/i }))
 
     await waitFor(() => expect(ultimoRecorte()).toMatchObject({ beneficiaryKind: 'COMPANY' }))
+  })
+})
+
+describe('DetailedStatement — recorte padrão ao abrir (5.4b)', () => {
+  it('sem nada no endereço, pede os CONSUMIDOS do mês anterior', async () => {
+    mockListVouchers.mockResolvedValue(page([]))
+    renderTela()
+
+    await waitFor(() =>
+      expect(ultimoRecorte()).toMatchObject({ status: 'CONSUMED', period: previousMonth() }),
+    )
+  })
+
+  it('um filtro explícito no endereço vence o padrão', async () => {
+    mockListVouchers.mockResolvedValue(page([]))
+    renderTela({ url: '/financeiro/detalhado?status=VALIDATED&period=2026-01' })
+
+    await waitFor(() =>
+      expect(ultimoRecorte()).toMatchObject({ status: 'VALIDATED', period: '2026-01' }),
+    )
+  })
+})
+
+describe('DetailedStatement — limpar o filtro depois do default (5.4c)', () => {
+  it('limpar Status depois do default aplicado remove o filtro de verdade, não reaplica CONSUMED', async () => {
+    const user = userEvent.setup()
+    mockListVouchers.mockResolvedValue(page([]))
+    renderTela()
+
+    await waitFor(() => expect(ultimoRecorte()).toMatchObject({ status: 'CONSUMED' }))
+
+    await user.click(screen.getByRole('button', { name: /filtros/i }))
+    // O X ao lado do combobox de Status — único campo já selecionado quando o
+    // painel abre (o default gravado na URL no mount).
+    await user.click(screen.getByRole('button', { name: /limpar seleção/i }))
+    await user.click(screen.getByRole('button', { name: /aplicar/i }))
+
+    await waitFor(() => expect(ultimoRecorte().status).toBeUndefined())
+    // O período, que ninguém tocou, continua no default.
+    expect(ultimoRecorte().period).toBe(previousMonth())
   })
 })
 

@@ -348,7 +348,7 @@ export default function GavUserPage() {
     (!editing && password.length < 8)
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 pb-10">
+    <div className="mx-auto max-w-6xl w-full min-w-0 space-y-6 pb-10">
       <Link
         to="/users"
         className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary"
@@ -369,9 +369,9 @@ export default function GavUserPage() {
           setAttempted(true)
           if (!invalid) writeMutation.mutate()
         }}
-        className="space-y-6 overflow-hidde"
+        className="space-y-6 w-full min-w-0"
       >
-        <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
+        <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
           <h2 className="mb-5 text-lg font-black uppercase tracking-tighter">Dados</h2>
           <div className="grid gap-5 md:grid-cols-2">
             <label className="text-sm font-bold">
@@ -398,8 +398,8 @@ export default function GavUserPage() {
               />
             </label>
             {editing && (
-              <p className="text-sm text-text-muted">
-                Login (imutável): <strong>{userQuery.data?.login ?? '...'}</strong>
+              <p className="text-sm text-text-muted md:col-span-2">
+                Login (imutável): <strong className="break-all">{userQuery.data?.login ?? '...'}</strong>
               </p>
             )}
             <label className="text-sm font-bold">
@@ -430,7 +430,7 @@ export default function GavUserPage() {
             </p>
           )}
         </section>
-        <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
+        <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
           <div className="mb-5">
             <h2 className="text-lg font-black uppercase tracking-tighter">Perfil de origem</h2>
             <p className="mt-1 text-sm font-medium text-text-muted">
@@ -451,7 +451,7 @@ export default function GavUserPage() {
           </div>
         </section>
         {editing && (
-          <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
+          <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <h2 className="text-lg font-black uppercase tracking-tighter">
@@ -640,7 +640,7 @@ export default function GavUserPage() {
             </div>
           </section>
         )}
-        <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
+        <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
           <h2 className="text-lg font-black uppercase tracking-tighter">Vínculos e cidades</h2>
           {!canManageStructure ? (
             <p className="mt-3 text-sm text-text-muted">
@@ -649,12 +649,12 @@ export default function GavUserPage() {
             </p>
           ) : (
             <>
-              <div className="mt-4 flex gap-3">
+              <div className="mt-4 flex flex-col sm:flex-row gap-3 min-w-0">
                 <select
                   aria-label="Empresa do vínculo"
                   value={companyId}
                   onChange={(event) => setCompanyId(event.target.value)}
-                  className="h-11 flex-1 rounded-xl border border-border bg-input px-3"
+                  className="h-11 flex-1 min-w-0 rounded-xl border border-border bg-input px-3 text-sm"
                 >
                   <option value="">Selecione uma empresa</option>
                   {companiesQuery.data?.items.map((company) => (
@@ -666,19 +666,20 @@ export default function GavUserPage() {
                 <button
                   type="button"
                   onClick={addCompany}
-                  className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 font-bold text-white"
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 h-11 font-bold text-white"
                 >
                   <Plus size={16} /> Adicionar
                 </button>
               </div>
               <div className="mt-5 space-y-4">
                 {memberships.map((membership) => (
-                  <div key={membership.company.id} className="rounded-2xl border border-border p-4">
-                    <div className="flex justify-between">
-                      <strong>{membership.company.name}</strong>
+                  <div key={membership.company.id} className="rounded-2xl border border-border p-4 min-w-0">
+                    <div className="flex items-center justify-between gap-3 min-w-0">
+                      <strong className="min-w-0 truncate">{membership.company.name}</strong>
                       <button
                         type="button"
                         aria-label={`Remover ${membership.company.name}`}
+                        className="shrink-0 text-text-muted hover:text-red-600"
                         onClick={() =>
                           setMemberships((current) =>
                             current.filter((item) => item.company.id !== membership.company.id),
@@ -832,8 +833,8 @@ export default function GavUserPage() {
           )}
         </section>
         {editing && (
-          <section className="flex items-center justify-between rounded-3xl border border-border bg-card p-8 shadow-sm">
-            <div>
+          <section className="flex items-center justify-between gap-4 rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
+            <div className="min-w-0">
               <h2 className="text-lg font-black uppercase tracking-tighter">Situação</h2>
               <p className="text-sm text-text-muted">
                 Desativar impede novos logins, sem apagar dados.
@@ -843,12 +844,20 @@ export default function GavUserPage() {
               type="button"
               aria-label="Alternar situação"
               onClick={() => setActive((value) => !value)}
-              className={`relative h-8 w-14 rounded-full ${active ? 'bg-primary' : 'bg-border'}`}
+              className={`relative h-8 w-14 shrink-0 rounded-full transition-colors ${
+                active ? 'bg-primary' : 'bg-border'
+              }`}
             >
               <span
-                className={`absolute top-1 h-6 w-6 rounded-full bg-white transition-transform ${active ? 'translate-x-1' : '-translate-x-6'}`}
+                className={`absolute top-1 left-1 flex h-6 w-6 items-center justify-center rounded-full bg-white transition-transform ${
+                  active ? 'translate-x-6' : 'translate-x-0'
+                }`}
               >
-                {active ? <Check size={14} className="m-1.5" /> : <X size={14} className="m-1.5" />}
+                {active ? (
+                  <Check size={14} className="text-primary" />
+                ) : (
+                  <X size={14} className="text-text-muted" />
+                )}
               </span>
             </button>
           </section>

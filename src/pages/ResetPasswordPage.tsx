@@ -1,8 +1,9 @@
 import React, { useRef, useState } from 'react'
-import { KeyRound } from 'lucide-react'
+import { useMutation } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { confirmPasswordResetApi } from '../features/auth/api/auth-api'
+import { NewPasswordFields } from '../features/auth/components/NewPasswordFields'
 import { PASSWORD_MESSAGES, validateNewPassword } from '../features/auth/password-rules'
 import { ApiError } from '../lib/api/api-error'
 
@@ -17,30 +18,20 @@ export function ResetPasswordPage() {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [tokenInvalid, setTokenInvalid] = useState(false)
-  const [saving, setSaving] = useState(false)
-  // Guarda síncrona: dois cliques no mesmo tick não esperam o re-render.
+  // Guarda síncrona: o `isPending` só chega no próximo render (o TanStack
+  // notifica em lote), e dois submits no mesmo tick não podem esperar por ele.
   const inFlight = useRef(false)
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (inFlight.current) return
-    // Sem sessão não há senha atual a comparar: a regra "diferente da atual" fica com a API.
-    const localError = validateNewPassword({ newPassword, confirmPassword, isSameAsCurrent: () => false })
-    if (localError) {
-      setFieldError(localError)
-      return
-    }
-    setFieldError(null)
-    inFlight.current = true
-    setSaving(true)
-    try {
-      await confirmPasswordResetApi({ token, newPassword, confirmPassword })
+  const confirm = useMutation({
+    mutationFn: confirmPasswordResetApi,
+    onSuccess: () => {
       setNewPassword('')
       setConfirmPassword('')
       notify.success('Senha redefinida', 'Entre com a nova senha.')
       // Sem logout: a rota só abre sem sessão (`PasswordResetRoute`).
       navigate('/login', { replace: true })
-    } catch (error) {
+    },
+    onError: (error) => {
       if (error instanceof ApiError && error.isPasswordResetTokenInvalid) {
         setTokenInvalid(true)
       } else if (error instanceof ApiError && error.code === 'PASSWORD_CONFIRMATION_MISMATCH') {
@@ -53,47 +44,67 @@ export function ResetPasswordPage() {
       } else {
         notify.error('Redefinir senha', 'Não foi possível salvar a senha. Tente novamente em instantes.')
       }
-    } finally {
+    },
+    onSettled: () => {
       inFlight.current = false
-      setSaving(false)
+    },
+  })
+
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (inFlight.current) return
+    // Sem sessão não há senha atual a comparar: a regra "diferente da atual" fica com a API.
+    const localError = validateNewPassword({
+      newPassword,
+      confirmPassword,
+      isSameAsCurrent: () => false,
+    })
+    if (localError) {
+      setFieldError(localError)
+      return
     }
+    setFieldError(null)
+    inFlight.current = true
+    confirm.mutate({ token, newPassword, confirmPassword })
   }
 
   return (
     <div className="min-h-screen w-full flex items-center justify-center bg-page p-8">
       <div className="w-full max-w-[400px] flex flex-col gap-8">
         <header>
-          <h1 className="text-4xl font-bold tracking-tighter text-text-base mb-2">Crie uma nova senha</h1>
+          <h1 className="text-4xl font-bold tracking-tighter text-text-base mb-2">
+            Crie uma nova senha
+          </h1>
         </header>
         {tokenInvalid ? (
           <div role="alert" className="flex flex-col gap-4">
             <p className="font-semibold text-text-base">Este link expirou ou já foi usado.</p>
-            <Link to="/esqueci-senha" className="font-bold text-primary hover:underline">Pedir um novo link</Link>
+            <Link to="/esqueci-senha" className="font-bold text-primary hover:underline">
+              Pedir um novo link
+            </Link>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-            <label htmlFor="reset-new" className="text-[11px] font-bold uppercase tracking-[3px] text-primary">Nova senha</label>
-            <div className="flex items-center border-b-2 border-border focus-within:border-primary pb-4 -mt-4">
-              <KeyRound size={20} className="text-text-muted mr-4" />
-              <input id="reset-new" type="password" autoComplete="new-password" value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full text-lg outline-none bg-transparent text-text-base font-semibold" />
-            </div>
-            <label htmlFor="reset-confirm" className="text-[11px] font-bold uppercase tracking-[3px] text-primary">Confirmar nova senha</label>
-            <div className="flex items-center border-b-2 border-border focus-within:border-primary pb-4 -mt-4">
-              <KeyRound size={20} className="text-text-muted mr-4" />
-              <input id="reset-confirm" type="password" autoComplete="new-password" value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="w-full text-lg outline-none bg-transparent text-text-base font-semibold" />
-            </div>
-            {fieldError && <p role="alert" className="text-sm font-semibold text-red-500">{fieldError}</p>}
-            <button type="submit" disabled={saving}
-              className="w-full bg-primary hover:bg-primary-hover disabled:opacity-60 text-white h-16 rounded-xl font-bold text-lg">
+            <NewPasswordFields
+              idPrefix="reset"
+              newPassword={newPassword}
+              confirmPassword={confirmPassword}
+              onNewPasswordChange={setNewPassword}
+              onConfirmPasswordChange={setConfirmPassword}
+              error={fieldError}
+            />
+            <button
+              type="submit"
+              disabled={confirm.isPending}
+              className="w-full bg-primary hover:bg-primary-hover disabled:opacity-60 text-white h-16 rounded-xl font-bold text-lg"
+            >
               Salvar nova senha
             </button>
           </form>
         )}
-        <Link to="/login" className="self-center text-sm font-bold text-text-muted hover:text-primary">Voltar ao login</Link>
+        <Link to="/login" className="self-center text-sm font-bold text-text-muted hover:text-primary">
+          Voltar ao login
+        </Link>
       </div>
     </div>
   )

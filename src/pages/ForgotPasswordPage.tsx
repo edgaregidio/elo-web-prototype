@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react'
 import { Mail } from 'lucide-react'
+import { useMutation } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { requestPasswordResetApi } from '../features/auth/api/auth-api'
 import { ApiError } from '../lib/api/api-error'
@@ -29,21 +30,16 @@ export function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [sending, setSending] = useState(false)
-  // Guarda síncrona: dois cliques no mesmo tick não esperam o re-render.
+  // Guarda síncrona: o `isPending` só chega no próximo render (o TanStack
+  // notifica em lote), e dois submits no mesmo tick não podem esperar por ele.
   const inFlight = useRef(false)
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (inFlight.current) return
-    inFlight.current = true
-    setSending(true)
-    setError(null)
-    try {
-      await requestPasswordResetApi(email)
-      setSent(true)
-    } catch (err) {
-      const notProcessed = err instanceof ApiError && err.status !== undefined ? NOT_PROCESSED[err.status] : undefined
+  const request = useMutation({
+    mutationFn: requestPasswordResetApi,
+    onSuccess: () => setSent(true),
+    onError: (err) => {
+      const status = err instanceof ApiError ? err.status : undefined
+      const notProcessed = status !== undefined ? NOT_PROCESSED[status] : undefined
       if (notProcessed) {
         setError(notProcessed)
       } else if (err instanceof ApiError && err.isServerError) {
@@ -53,10 +49,18 @@ export function ForgotPasswordPage() {
       } else {
         setError(NETWORK)
       }
-    } finally {
+    },
+    onSettled: () => {
       inFlight.current = false
-      setSending(false)
-    }
+    },
+  })
+
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (inFlight.current) return
+    inFlight.current = true
+    setError(null)
+    request.mutate(email)
   }
 
   return (
@@ -94,7 +98,7 @@ export function ForgotPasswordPage() {
             )}
             <button
               type="submit"
-              disabled={sending}
+              disabled={request.isPending}
               className="w-full bg-primary hover:bg-primary-hover disabled:opacity-60 text-white h-16 rounded-xl font-bold text-lg"
             >
               Enviar link

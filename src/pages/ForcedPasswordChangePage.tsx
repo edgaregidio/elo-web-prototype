@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
-import { KeyRound } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
+import { NewPasswordFields } from '../features/auth/components/NewPasswordFields'
 import { useAuth } from '../features/auth/context/use-auth'
 import {
   PASSWORD_MESSAGES,
@@ -76,41 +76,14 @@ export function ForcedPasswordChangePage() {
           <p className="text-text-muted font-medium">{SUBTITLE[pendingPasswordChange.reason]}</p>
         </header>
 
-        <label htmlFor="forced-new" className="text-[11px] font-bold uppercase tracking-[3px] text-primary">
-          Nova senha
-        </label>
-        <div className="flex items-center border-b-2 border-border focus-within:border-primary pb-4 -mt-6">
-          <KeyRound size={20} className="text-text-muted mr-4" />
-          <input
-            id="forced-new"
-            type="password"
-            autoComplete="new-password"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            className="w-full text-lg outline-none bg-transparent text-text-base font-semibold"
-          />
-        </div>
-
-        <label htmlFor="forced-confirm" className="text-[11px] font-bold uppercase tracking-[3px] text-primary">
-          Confirmar nova senha
-        </label>
-        <div className="flex items-center border-b-2 border-border focus-within:border-primary pb-4 -mt-6">
-          <KeyRound size={20} className="text-text-muted mr-4" />
-          <input
-            id="forced-confirm"
-            type="password"
-            autoComplete="new-password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            className="w-full text-lg outline-none bg-transparent text-text-base font-semibold"
-          />
-        </div>
-
-        {fieldError && (
-          <p role="alert" className="text-sm font-semibold text-red-500">
-            {fieldError}
-          </p>
-        )}
+        <NewPasswordFields
+          idPrefix="forced"
+          newPassword={newPassword}
+          confirmPassword={confirmPassword}
+          onNewPasswordChange={setNewPassword}
+          onConfirmPasswordChange={setConfirmPassword}
+          error={fieldError}
+        />
 
         <button
           type="submit"

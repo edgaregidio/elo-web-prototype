@@ -6,6 +6,7 @@ import { getUser, issueTemporaryPassword, requirePasswordChange } from '../api/u
 import { listAudit, type AuditEntry } from '../../audit/api/audit-api'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { notify } from '../../../components/@core/CustomToast'
+import { ApiError } from '../../../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
 import type { TemporaryPasswordResponse, User } from '../types/user.types'
 import { Dialog } from '../../../components/common/Dialog'
@@ -140,6 +141,12 @@ export function UserPasswordActions({ user }: { user: User }) {
   const onError = (err: unknown) => {
     setDialog(null)
     notify.error('Senha e acesso', describeApiError(err, ERRORS))
+    // 409 (USER_INACTIVE) e 404 dizem que o cache está desatualizado (conta
+    // desativada ou removida por outro admin): revalida para a tela refletir
+    // o estado real (ex.: "Ative a conta primeiro").
+    if (err instanceof ApiError && (err.status === 409 || err.status === 404)) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(user.id) })
+    }
   }
 
   const reset = useMutation({

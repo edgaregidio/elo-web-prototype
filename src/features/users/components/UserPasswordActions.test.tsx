@@ -289,6 +289,32 @@ describe('UserPasswordActions (PP-46)', () => {
     expect(screen.getByRole('button', { name: 'Exigir nova senha no próximo login' })).toBeEnabled()
   })
 
+  it.each([
+    ['Gerar senha temporária (2 h)', 'Gerar', issueTemporaryPassword, apiError(409, 'USER_INACTIVE')],
+    ['Gerar senha temporária (2 h)', 'Gerar', issueTemporaryPassword, apiError(404)],
+    ['Exigir nova senha no próximo login', 'Confirmar', requirePasswordChange, apiError(404)],
+  ])('recusa que revela estado desatualizado (%s → %#) revalida o usuário', async (open, confirm, api, err) => {
+    vi.mocked(api as () => Promise<unknown>).mockRejectedValueOnce(err)
+    const queryClient = createTestQueryClient()
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    renderWithProviders(<UserPasswordActions user={target()} />, { user: admin(), queryClient })
+    fireEvent.click(screen.getByRole('button', { name: open }))
+    fireEvent.click(screen.getByRole('button', { name: confirm }))
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.users.detail('target-1') })
+  })
+
+  it('recusa 403 não revalida o usuário', async () => {
+    vi.mocked(issueTemporaryPassword).mockRejectedValueOnce(apiError(403))
+    const queryClient = createTestQueryClient()
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    renderWithProviders(<UserPasswordActions user={target()} />, { user: admin(), queryClient })
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar' }))
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    expect(invalidate).not.toHaveBeenCalled()
+  })
+
   it('conta Pagana vista por admin não Pagana: as duas ações desabilitadas com a dica', () => {
     renderWithProviders(<UserPasswordActions user={target({ pagana: true })} />, {
       user: paganaUser({ id: 'admin-1', pagana: false, permissions: ['canManageUsers'] }),

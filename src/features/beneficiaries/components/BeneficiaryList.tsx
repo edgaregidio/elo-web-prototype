@@ -86,10 +86,22 @@ const CLASSIFICATION_LABELS: Record<CompanyClassification, string> = {
   UNKNOWN: 'A classificar',
 }
 
-const CLASSIFICATION_OPTIONS = COMPANY_CLASSIFICATIONS.map((c) => ({
-  value: c,
-  label: CLASSIFICATION_LABELS[c],
-}))
+/**
+ * Classificações que o formulário (criar e editar) oferece: só as do preset.
+ * Uma de fora tiraria a linha desta lista sem os cuidados do
+ * "Classificar como …" (voltar a página, toast com a lista de destino); esse
+ * é o caminho para mudar de lista. A `current` entra só se um dado fora do
+ * preset chegou aqui, para o campo não aparecer vazio.
+ */
+function classificationOptionsFor(
+  preset: BeneficiaryListPreset,
+  current: CompanyClassification,
+) {
+  const allowed: readonly CompanyClassification[] =
+    preset.fixed.classification ?? COMPANY_CLASSIFICATIONS
+  const values = allowed.includes(current) ? allowed : [...allowed, current]
+  return values.map((c) => ({ value: c, label: CLASSIFICATION_LABELS[c] }))
+}
 
 const CLASSIFICATION_BADGES = {
   UNKNOWN: { tone: 'amber', label: CLASSIFICATION_LABELS.UNKNOWN },
@@ -941,7 +953,10 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                             },
                           })
                         }
-                        options={CLASSIFICATION_OPTIONS}
+                        options={classificationOptionsFor(
+                          preset,
+                          form.companyProfile?.classification ?? 'UNKNOWN',
+                        )}
                       />
                     </div>
 
@@ -1110,7 +1125,8 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
 
                   {/* Só o perfil PJ: pela web não se cria casal (PP-100) e
                       mandar o perfil do outro tipo é 400 no backend. A
-                      classificação vem do preset, mas continua editável. */}
+                      classificação vem do preset e só troca entre as classes
+                      dele (`classificationOptionsFor`). */}
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="mb-2 block text-sm font-bold text-text-base">
@@ -1150,7 +1166,10 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                             },
                           })
                         }
-                        options={CLASSIFICATION_OPTIONS}
+                        options={classificationOptionsFor(
+                          preset,
+                          form.companyProfile?.classification ?? 'UNKNOWN',
+                        )}
                       />
                     </div>
                   </div>

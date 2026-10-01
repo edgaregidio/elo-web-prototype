@@ -1200,8 +1200,68 @@ describe('BeneficiaryList', () => {
       await user.click(combo)
       expect(await screen.findByRole('option', { name: 'A classificar' })).toBeInTheDocument()
       expect(screen.getByRole('option', { name: 'Parceiro' })).toBeInTheDocument()
-      expect(screen.getByRole('option', { name: 'Funcionário' })).toBeInTheDocument()
       expect(screen.queryByRole('option', { name: 'Não informado' })).not.toBeInTheDocument()
+    })
+
+    // Uma classificação de fora do preset tiraria a linha desta lista sem os
+    // cuidados do "Classificar como …" (voltar a página, toast com o destino):
+    // o formulário só oferece as classes do preset.
+    it('editor de PJ não oferece "Funcionário"', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+      await abrirEditor(companyConflictBeneficiary.name)
+      const form = screen.getByRole('button', { name: 'Salvar' }).closest('form')
+      if (!form) throw new Error('formulário não encontrado')
+      await user.click(within(form).getByDisplayValue('A classificar'))
+      expect(await screen.findByRole('option', { name: 'Parceiro' })).toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'Funcionário' })).not.toBeInTheDocument()
+    })
+
+    it('editor de funcionário só oferece "Funcionário"', async () => {
+      const user = userEvent.setup()
+      listaSo(employeeBeneficiary)
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.funcionarios} />, {
+        user: paganaUser(),
+      })
+      await abrirEditor(employeeBeneficiary.name)
+      const form = screen.getByRole('button', { name: 'Salvar' }).closest('form')
+      if (!form) throw new Error('formulário não encontrado')
+      await user.click(within(form).getByDisplayValue('Funcionário'))
+      expect(await screen.findByRole('option', { name: 'Funcionário' })).toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'Parceiro' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'A classificar' })).not.toBeInTheDocument()
+    })
+
+    it('"Novo PJ" oferece só Parceiro / A classificar', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser({ capabilities: withCapabilities('beneficiaryWrites') }),
+      })
+      await screen.findByText(companyNoEmailBeneficiary.name)
+      fireEvent.click(screen.getByRole('button', { name: /novo pj/i }))
+      const form = (await screen.findByRole('button', { name: 'Salvar' })).closest('form')
+      if (!form) throw new Error('formulário não encontrado')
+      await user.click(within(form).getByDisplayValue('A classificar'))
+      expect(await screen.findByRole('option', { name: 'Parceiro' })).toBeInTheDocument()
+      expect(screen.getByRole('option', { name: 'A classificar' })).toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'Funcionário' })).not.toBeInTheDocument()
+    })
+
+    it('"Novo funcionário" oferece só "Funcionário"', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.funcionarios} />, {
+        user: paganaUser({ capabilities: withCapabilities('beneficiaryWrites') }),
+      })
+      await screen.findByText(companyNoEmailBeneficiary.name)
+      fireEvent.click(screen.getByRole('button', { name: /novo funcionário/i }))
+      const form = (await screen.findByRole('button', { name: 'Salvar' })).closest('form')
+      if (!form) throw new Error('formulário não encontrado')
+      await user.click(within(form).getByDisplayValue('Funcionário'))
+      expect(await screen.findByRole('option', { name: 'Funcionário' })).toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'Parceiro' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'A classificar' })).not.toBeInTheDocument()
     })
 
     it('"Novo funcionário" pré-preenche "Funcionário"', async () => {

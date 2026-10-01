@@ -1,5 +1,6 @@
 import type {
   BatchStatementAction,
+  BilledTo,
   StatementListItem,
   StatementStatus,
 } from './types/statement.types'
@@ -145,6 +146,17 @@ export function availabilityFor(
 }
 
 /**
+ * O que a verificação de bloqueio de aprovação precisa saber sobre um
+ * extrato — nunca o objeto inteiro. `StatementListItem` (MonthlyClosing) e
+ * `ApprovalCandidate` (BatchConfirmDialog, usado também por PartnerDetails)
+ * satisfazem este tipo igual, estruturalmente.
+ */
+export interface ApprovalBlockerInput {
+  hasAttachment?: boolean
+  billedTo?: BilledTo | null
+}
+
+/**
  * O que impede a APROVAÇÃO de um extrato, além do status.
  *
  * Duas conferências que o servidor NÃO faz — ele aprova um extrato sem nota
@@ -153,7 +165,7 @@ export function availabilityFor(
  * as carrega: aprovar libera pagamento, e pagar sem saber para qual CNPJ ou sem
  * a nota é o erro que não tem volta.
  */
-export function approvalBlockersFor(item: StatementListItem): string[] {
+export function approvalBlockersFor(item: ApprovalBlockerInput): string[] {
   const blockers: string[] = []
   // `=== false`, nunca `!item.hasAttachment`: o campo é opcional no tipo
   // porque um cliente velho pode estar lendo uma resposta sem ele, e tratar

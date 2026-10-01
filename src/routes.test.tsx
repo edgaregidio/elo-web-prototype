@@ -175,7 +175,7 @@ afterEach(() => {
 
 describe('rotas em pt-BR (PP-98)', () => {
   it.each([
-    ['/dashboard', '/'],
+    ['/dashboard', '/relatorios'],
     ['/partners', '/parceiros'],
     ['/partners/abc', '/parceiros/abc'],
     ['/benefits', '/parceiros/beneficios'],

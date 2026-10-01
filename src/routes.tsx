@@ -231,7 +231,7 @@ export function MainRoutes() {
           </Route>
 
           {/* Caminhos antigos: redirecionam mantendo query e hash. */}
-          <Route path="dashboard" element={<RedirectTo to="/" />} />
+          <Route path="dashboard" element={<RedirectTo to="/relatorios" />} />
           <Route path="partners" element={<RedirectTo to="/parceiros" />} />
           <Route path="partners/:partnerId" element={<RedirectTo to="/parceiros/:partnerId" />} />
           <Route path="benefits" element={<RedirectTo to="/parceiros/beneficios" />} />

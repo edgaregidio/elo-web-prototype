@@ -19,7 +19,7 @@ const OPTION_CLASS =
 const ALL_COMPANIES_OPTION = { id: null as string | null, name: 'Todas as empresas' }
 
 function CompanySelector() {
-  const { mode, companies, companyId, setCompanyId } = useWorkContext()
+  const { mode, companies, companyId, setCompanyId, supports } = useWorkContext()
 
   // Estabelecimento: não há empresa para escolher nem para nomear (o
   // contexto não carrega o nome do estabelecimento).
@@ -59,6 +59,23 @@ function CompanySelector() {
   const options =
     mode === 'all-allowed' ? [ALL_COMPANIES_OPTION, ...companies] : companies
   const selected = options.find((option) => option.id === companyId)
+
+  // Nenhuma API aceita empresa até a PP-105: mostra a empresa atual, mas
+  // desabilitado (como a sala), para não fingir que filtra.
+  if (!supports.company) {
+    return (
+      <button
+        type="button"
+        disabled
+        aria-label="Empresa"
+        title="Filtro de empresa em breve"
+        className={TRIGGER_CLASS}
+      >
+        <Building2 size={14} aria-hidden="true" className="shrink-0" />
+        <span className="max-w-[10rem] truncate">{selected?.name ?? 'Empresa'}</span>
+      </button>
+    )
+  }
 
   return (
     <Listbox value={companyId} onChange={setCompanyId}>

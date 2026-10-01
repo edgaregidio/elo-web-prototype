@@ -8,6 +8,20 @@ import { ContextBar } from './ContextBar'
 import { currentPeriod } from './current-period'
 import { WorkContextProvider } from './WorkContextProvider'
 
+// Nenhuma tela filtra por empresa até a PP-105 (`supports.company` é sempre
+// `false`): os testes do seletor interativo ligam o suporte aqui.
+const support = vi.hoisted(() => ({ company: false }))
+vi.mock('./context-support', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./context-support')>()
+  return {
+    ...actual,
+    contextSupportFor: (pathname: string) => {
+      const real = actual.contextSupportFor(pathname)
+      return support.company ? { ...real, company: true } : real
+    },
+  }
+})
+
 vi.mock('../companies/api/companies-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../companies/api/companies-api')>()
   return { ...actual, listCompanies: vi.fn(), listCompanyUnits: vi.fn() }
@@ -66,6 +80,7 @@ function renderContextBar(u: User | null, route = '/vouchers') {
 }
 
 beforeEach(() => {
+  support.company = false
   vi.mocked(listCompanies).mockReset()
   vi.mocked(listCompanyUnits).mockReset()
 })
@@ -75,6 +90,10 @@ afterEach(() => {
 })
 
 describe('ContextBar — seletor de empresa', () => {
+  beforeEach(() => {
+    support.company = true
+  })
+
   it("'choice' (mais de um vínculo) mostra o Listbox Empresa com as opções", async () => {
     const contextUser = userEvent.setup()
     renderContextBar(user({ memberships: [PAR, SUL] }))
@@ -115,6 +134,17 @@ describe('ContextBar — seletor de empresa', () => {
 
     expect(await screen.findByRole('option', { name: 'Todas as empresas' })).toBeInTheDocument()
     expect(await screen.findByRole('option', { name: 'Alfa' })).toBeInTheDocument()
+  })
+})
+
+describe('ContextBar — seletor de empresa onde a tela não filtra por empresa', () => {
+  it('mostra a empresa atual, mas desabilitado ("em breve"), sem abrir opções', () => {
+    renderContextBar(user({ memberships: [PAR, SUL] }), '/vouchers?empresa=c-sul')
+
+    const trigger = screen.getByRole('button', { name: 'Empresa' })
+    expect(trigger).toBeDisabled()
+    expect(trigger).toHaveAttribute('title', 'Filtro de empresa em breve')
+    expect(trigger).toHaveTextContent('GAV SUL')
   })
 })
 

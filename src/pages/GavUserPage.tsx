@@ -1,7 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, Plus, Trash2, X } from 'lucide-react'
+import {
+  ArrowLeft,
+  Calendar,
+  Check,
+  Clock,
+  Layers,
+  Monitor,
+  Plus,
+  ShieldAlert,
+  ShieldCheck,
+  Smartphone,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { RoleCard } from '../components/common/users/RoleCard'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { usePermissionsCatalog } from '../features/auth/hooks/use-permissions-catalog'
@@ -25,6 +38,7 @@ import {
   setUserCities,
   setUserMembership,
   type Company,
+  type PermissionGrant,
 } from '../features/users/api/user-access-api'
 import { queryKeys } from '../lib/query/query-keys'
 import { notify } from '../components/@core/CustomToast'
@@ -44,6 +58,55 @@ const USER_WRITE_STATUS_MESSAGES = {
 
 function isEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
+}
+
+function getGrantStatus(grant: PermissionGrant): {
+  status: 'active' | 'inactive' | 'expired'
+  label: string
+  dateText: string
+} {
+  const hasExpireDate = Boolean(grant.expiresAt && !isNaN(new Date(grant.expiresAt).getTime()))
+  const isExpired = hasExpireDate && new Date(grant.expiresAt!) <= new Date()
+
+  if (isExpired) {
+    const formatted = new Date(grant.expiresAt!).toLocaleDateString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    })
+    return {
+      status: 'expired',
+      label: 'Expirada',
+      dateText: `Expirou em ${formatted}`,
+    }
+  }
+
+  if (grant.effective === false) {
+    return {
+      status: 'inactive',
+      label: 'Inativa',
+      dateText: 'Fora do escopo do canal',
+    }
+  }
+
+  if (hasExpireDate) {
+    const formatted = new Date(grant.expiresAt!).toLocaleDateString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    })
+    return {
+      status: 'active',
+      label: 'Ativa',
+      dateText: `Válida até ${formatted}`,
+    }
+  }
+
+  return {
+    status: 'active',
+    label: 'Ativa',
+    dateText: 'Sem prazo de expiração',
+  }
 }
 
 /** Formulário central separado do fluxo parceiro. Vínculos e cidades são
@@ -454,16 +517,25 @@ export default function GavUserPage() {
           <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <h2 className="text-lg font-black uppercase tracking-tighter">
+                <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">
                   Permissões concedidas
                 </h2>
                 <p className="mt-1 text-sm font-medium text-text-muted">
-                  O perfil acima é só a origem. O acesso real vem das concessões abaixo.
+                  O perfil de origem é só o modelo base. As concessões ativas e a vigência real ficam registradas abaixo.
                 </p>
               </div>
-              <span className="w-fit rounded-full bg-primary/10 px-3 py-1.5 text-xs font-black text-primary">
-                {grantsQuery.data?.filter((grant) => grant.effective).length ?? 0} ativas
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1.5 text-xs font-black text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                  <ShieldCheck size={14} />
+                  {grantsQuery.data?.filter((grant) => getGrantStatus(grant).status === 'active').length ?? 0} ativas
+                </span>
+                {(grantsQuery.data?.filter((grant) => getGrantStatus(grant).status !== 'active').length ?? 0) > 0 && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-border/40 px-3 py-1.5 text-xs font-black text-text-muted border border-border/50">
+                    <Clock size={14} />
+                    {grantsQuery.data?.filter((grant) => getGrantStatus(grant).status !== 'active').length} inativas/expiradas
+                  </span>
+                )}
+              </div>
             </div>
             <div className="mt-5 grid gap-4 lg:grid-cols-2">
               <div className="flex flex-col justify-between rounded-2xl border border-border bg-input/25 p-5">
@@ -568,75 +640,145 @@ export default function GavUserPage() {
                 </div>
               </div>
             </div>
-            <div className="mt-6">
-              <h3 className="text-sm font-black uppercase tracking-tight text-text-base">
-                Histórico de concessões
-              </h3>
-              <p className="mt-1 text-xs font-medium text-text-muted">
-                Linhas expiradas continuam aparecendo para auditoria.
-              </p>
-            </div>
-            <div className="mt-3 space-y-2">
-              {grantsQuery.data?.map((grant) => {
-                const expired = grant.expiresAt && new Date(grant.expiresAt) <= new Date()
-                const presentation = PERMISSION_PRESENTATION[grant.permission]
-                return (
-                  <div
-                    key={grant.permission}
-                    className={`grid gap-3 rounded-xl border px-4 py-3 text-sm md:grid-cols-[minmax(0,1fr)_auto_auto_auto] md:items-center ${
-                      !grant.effective || expired
-                        ? 'border-border bg-input/20 opacity-75'
-                        : 'border-primary/30 bg-primary/[0.03]'
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <strong className="block text-text-base">{presentation.label}</strong>
-                      <div className="mt-1 flex flex-wrap gap-2">
-                        <span className="inline-flex rounded bg-page px-1.5 py-0.5 text-[10px] font-bold text-text-muted">
-                          {PERMISSION_CHANNEL_LABEL[grant.channel]}
-                        </span>
-                        <span className="inline-flex rounded bg-page px-1.5 py-0.5 text-[10px] font-bold text-text-muted">
-                          {grant.grantedVia ?? 'Individual'}
-                        </span>
-                      </div>
-                    </div>
-                    <span
-                      className={`w-fit rounded-full px-2.5 py-1 text-xs font-black ${
-                        !grant.effective || expired
-                          ? 'bg-border text-text-muted'
-                          : 'bg-green-100 text-green-700'
+
+            <div className="mt-8">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-black uppercase tracking-tight text-text-base">
+                    Histórico de concessões
+                  </h3>
+                  <p className="mt-0.5 text-xs font-medium text-text-muted">
+                    Vigências vigentes, inativas e históricas registradas para este usuário.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-4 space-y-3">
+                {grantsQuery.data?.map((grant) => {
+                  const { status, label: statusLabel, dateText } = getGrantStatus(grant)
+                  const presentation = PERMISSION_PRESENTATION[grant.permission] ?? {
+                    label: grant.permission,
+                    description: 'Permissão do sistema',
+                    channel: grant.channel ?? 'both',
+                  }
+
+                  return (
+                    <div
+                      key={grant.permission}
+                      className={`group relative flex flex-col gap-4 rounded-2xl border p-4 sm:p-5 transition-all duration-200 min-w-0 md:flex-row md:items-center md:justify-between ${
+                        status === 'active'
+                          ? 'border-emerald-500/20 bg-emerald-500/[0.02] hover:border-emerald-500/40 hover:bg-emerald-500/[0.04]'
+                          : status === 'expired'
+                            ? 'border-amber-500/20 bg-amber-500/[0.02] hover:border-amber-500/40'
+                            : 'border-border/60 bg-input/20 opacity-80 hover:opacity-100'
                       }`}
                     >
-                      {!grant.effective || expired ? 'Expirada' : 'Ativa'}
-                    </span>
-                    <span className="text-xs font-bold text-text-muted">
-                      {!grant.effective || expired
-                        ? grant.expiresAt
-                          ? `Expirou em ${new Date(grant.expiresAt).toLocaleDateString('pt-BR')}`
-                          : 'Sem vigência ativa'
-                        : grant.expiresAt
-                          ? `Até ${new Date(grant.expiresAt).toLocaleDateString('pt-BR')}`
-                          : 'Sem prazo'}
-                    </span>
-                    {isPagana && (
-                      <button
-                        type="button"
-                        aria-label={`Remover ${presentation.label}`}
-                        disabled={revokePermissionMutation.isPending}
-                        onClick={() => revokePermissionMutation.mutate(grant.permission)}
-                        className="rounded-lg border border-border p-2 text-text-muted hover:border-red-300 hover:text-red-600 disabled:opacity-50"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    )}
+                      <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                        <div
+                          className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors ${
+                            status === 'active'
+                              ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                              : status === 'expired'
+                                ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                                : 'bg-border/60 text-text-muted'
+                          }`}
+                        >
+                          {status === 'active' ? (
+                            <ShieldCheck size={18} />
+                          ) : status === 'expired' ? (
+                            <Clock size={18} />
+                          ) : (
+                            <ShieldAlert size={18} />
+                          )}
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h4 className="font-bold text-text-base text-sm sm:text-base truncate">
+                              {presentation.label}
+                            </h4>
+                            <span className="font-mono text-[11px] text-text-muted/80 bg-input/50 px-1.5 py-0.5 rounded border border-border/40 truncate max-w-[180px]">
+                              {grant.permission}
+                            </span>
+                          </div>
+
+                          {presentation.description && (
+                            <p className="mt-1 text-xs text-text-muted line-clamp-1">
+                              {presentation.description}
+                            </p>
+                          )}
+
+                          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border/50">
+                              {grant.channel === 'web' ? (
+                                <Monitor size={12} className="text-blue-500" />
+                              ) : grant.channel === 'app' ? (
+                                <Smartphone size={12} className="text-purple-500" />
+                              ) : (
+                                <Layers size={12} className="text-indigo-500" />
+                              )}
+                              {PERMISSION_CHANNEL_LABEL[grant.channel] ?? grant.channel}
+                            </span>
+
+                            <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border/50">
+                              <Layers size={12} className="text-text-muted/70" />
+                              {grant.grantedVia ? `Perfil: ${grant.grantedVia}` : 'Individual'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-4 pt-3 border-t border-border/40 md:pt-0 md:border-0 md:justify-end shrink-0">
+                        <div className="flex flex-col items-start md:items-end gap-1">
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold ${
+                              status === 'active'
+                                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                                : status === 'expired'
+                                  ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30'
+                                  : 'bg-border/60 text-text-muted border border-border'
+                            }`}
+                          >
+                            <span
+                              className={`size-1.5 rounded-full ${
+                                status === 'active'
+                                  ? 'bg-emerald-500 animate-pulse'
+                                  : status === 'expired'
+                                    ? 'bg-amber-500'
+                                    : 'bg-text-muted/50'
+                              }`}
+                            />
+                            {statusLabel}
+                          </span>
+
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-text-muted">
+                            <Calendar size={12} className="text-text-muted/70" />
+                            {dateText}
+                          </span>
+                        </div>
+
+                        {isPagana && (
+                          <button
+                            type="button"
+                            aria-label={`Remover ${presentation.label}`}
+                            disabled={revokePermissionMutation.isPending}
+                            onClick={() => revokePermissionMutation.mutate(grant.permission)}
+                            className="flex size-9 items-center justify-center rounded-xl border border-border bg-card text-text-muted transition-all hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 disabled:opacity-50 shrink-0"
+                            title={`Remover ${presentation.label}`}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+                {grantsQuery.isSuccess && grantsQuery.data.length === 0 && (
+                  <div className="rounded-xl border border-dashed border-border px-4 py-6 text-sm font-medium text-text-muted text-center">
+                    Nenhuma concessão registrada. Aplique um perfil ou adicione uma permissão avulsa.
                   </div>
-                )
-              })}
-              {grantsQuery.isSuccess && grantsQuery.data.length === 0 && (
-                <div className="rounded-xl border border-dashed border-border px-4 py-6 text-sm font-medium text-text-muted">
-                  Nenhuma concessão registrada. Aplique um perfil ou adicione uma permissão avulsa.
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </section>
         )}

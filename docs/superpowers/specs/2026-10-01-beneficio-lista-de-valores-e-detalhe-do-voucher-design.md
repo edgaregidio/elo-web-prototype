@@ -1,7 +1,7 @@
 # Benefício com lista de valores e tela de detalhe do voucher — Web
 
 **Data:** 2026-10-01
-**Status:** rascunho — parte 1 em revisão pelo dono; parte 2 em desenho
+**Status:** em revisão pelo dono (partes 1 e 2)
 **Spec canônica da parte 1 (três repos):** [`pagana-catalog-apps` — docs/superpowers/specs/2026-10-01-beneficio-com-lista-de-valores-design.md](https://github.com/pagana-platform/pagana-catalog-apps/blob/claude/tse-brinde-valores-216057/docs/superpowers/specs/2026-10-01-beneficio-com-lista-de-valores-design.md), §7
 
 ## Parte 1 — Benefício com lista de valores
@@ -20,7 +20,20 @@ O desenho da Web está na **§7 da spec canônica** e não é repetido aqui. Res
 
 ## Parte 2 — Tela dedicada de detalhe do voucher
 
-Pedido do dono (01/10/2026): melhorar a exibição da informação do voucher numa
-**tela dedicada**, com o máximo de detalhes possíveis sobre ele. Em desenho:
-esta seção é preenchida a partir do levantamento do que a Web mostra hoje e do
-que a API já expõe (ou não) sobre um voucher.
+**Spec canônica (API + Web):** [`pagana-catalog-apps` — docs/superpowers/specs/2026-10-01-tela-de-detalhe-do-voucher-design.md](https://github.com/pagana-platform/pagana-catalog-apps/blob/claude/tse-brinde-valores-216057/docs/superpowers/specs/2026-10-01-tela-de-detalhe-do-voucher-design.md), §4
+
+Decisões do dono (01/10): todos que leem o voucher abrem o detalhe, com seções
+por permissão (recorte no servidor); um endpoint por seção. Resumo da Web:
+
+- Rota `/vouchers/:idOrCode` (usa o `queryKeys.vouchers.detail` já existente);
+  entrada por clique na linha/código em `Vouchers` e `Beneficiaries`
+  (`DataTable` ganha `onRowClick`).
+- Layout no padrão `PartnerDetails`: cabeçalho (código, status, valor oficial,
+  origem; ações PDF e reenviar e-mail por `canIssueVouchers`), cartões
+  Benefício / Beneficiário / Emissão / Consumo, e as seções Linha do tempo,
+  Envios e TSE — cada uma só quando o endpoint responde 200 (403 = ausente).
+- Extrai `InfoRow`/`MiniMetric` de `PartnerDetails` para `components/detail/`;
+  novo `Timeline`.
+- Correções: rótulos `CANCELLED` "Cancelado" ≠ `BLOCKED` "Bloqueado",
+  `VALIDATED` "Reservado"; "Utilizado em" lê `consumedAt`; `TSE_SYNC` em
+  `VoucherOrigin`; remove `validateVoucher` (rota inexistente, sem uso).

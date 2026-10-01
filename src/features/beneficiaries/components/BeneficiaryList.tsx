@@ -222,7 +222,9 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
             beneficiary,
             triggerTop: rect.top,
             triggerBottom: rect.bottom,
-            right: window.innerWidth - rect.right,
+            // `clientWidth`, não `innerWidth`: o `right` de um `fixed` é
+            // medido sem a barra de rolagem vertical.
+            right: document.documentElement.clientWidth - rect.right,
           },
     )
   }, [])

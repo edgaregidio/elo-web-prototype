@@ -1809,6 +1809,27 @@ describe('BeneficiaryList', () => {
         const menu = await abrirMenuComGatilhoEm({ top: 10, bottom: 40 }, 60)
         expect(parseFloat(menu.style.top)).toBeGreaterThanOrEqual(0)
       })
+
+      it('alinha à direita do gatilho sem contar a barra de rolagem', async () => {
+        // Barra clássica de 17px: `innerWidth` a inclui, o `right` de um
+        // `fixed` não.
+        const larguraOriginal = window.innerWidth
+        Object.defineProperty(window, 'innerWidth', { value: 1017, configurable: true })
+        Object.defineProperty(document.documentElement, 'clientWidth', {
+          value: 1000,
+          configurable: true,
+        })
+        try {
+          const menu = await abrirMenuComGatilhoEm({ top: 100, bottom: 130 }, 800)
+          expect(parseFloat(menu.style.right)).toBe(1000 - 730)
+        } finally {
+          Object.defineProperty(window, 'innerWidth', {
+            value: larguraOriginal,
+            configurable: true,
+          })
+          delete (document.documentElement as { clientWidth?: number }).clientWidth
+        }
+      })
     })
 
     it('abrir e fechar o menu da linha não recria as colunas da tabela', async () => {

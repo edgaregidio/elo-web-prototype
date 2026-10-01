@@ -22,15 +22,24 @@ import { usePermission } from './features/auth/hooks/use-permission'
 import type { PermissionFlag } from './features/auth/permissions/permissions.catalog'
 import { getFirstAllowedRoute } from './features/auth/permissions/first-allowed-route'
 
-function ProtectedRoute() {
-  const { isAuthenticated, isInitializing, noActiveMembership, pendingPasswordChange } = useAuth()
+/**
+ * Troca obrigatória pendente: nenhuma rota abre — painel, login ou as páginas
+ * públicas de redefinição — até trocar ou sair. Envolve tudo menos
+ * `/trocar-senha`, que é para onde manda.
+ */
+function PendingPasswordChangeGate() {
+  const { isInitializing, pendingPasswordChange } = useAuth()
 
   if (isInitializing) return null
+  if (pendingPasswordChange) return <Navigate to="/trocar-senha" replace />
 
-  // Troca obrigatória pendente: nenhuma rota do painel abre até trocar ou sair.
-  if (pendingPasswordChange) {
-    return <Navigate to="/trocar-senha" replace />
-  }
+  return <Outlet />
+}
+
+function ProtectedRoute() {
+  const { isAuthenticated, isInitializing, noActiveMembership } = useAuth()
+
+  if (isInitializing) return null
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />
@@ -69,13 +78,10 @@ function RequirePermission({
 }
 
 function LoginRoute() {
-  const { isAuthenticated, isInitializing, pendingPasswordChange } = useAuth()
+  const { isAuthenticated, isInitializing } = useAuth()
   const { hasPermission } = usePermission()
 
   if (isInitializing) return null
-  if (pendingPasswordChange) {
-    return <Navigate to="/trocar-senha" replace />
-  }
   if (isAuthenticated) {
     return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
   }
@@ -84,17 +90,14 @@ function LoginRoute() {
 }
 
 /**
- * Páginas públicas de redefinição (PP-45 parte 2). Com troca obrigatória
- * pendente, a troca vem primeiro — mesma regra de `LoginRoute`. Com sessão
- * aberta, não abrem: o link pode ser de OUTRA conta, e concluir a
+ * Páginas públicas de redefinição (PP-45 parte 2). Com sessão aberta, não abrem: o link pode ser de OUTRA conta, e concluir a
  * redefinição aqui não diria de quem é a sessão em memória (o confirm não
  * devolve o usuário). Quem está logado troca a senha em `/conta`.
  */
 function PasswordResetRoute({ children }: { children: ReactElement }) {
-  const { isAuthenticated, isInitializing, pendingPasswordChange } = useAuth()
+  const { isAuthenticated, isInitializing } = useAuth()
   const { hasPermission } = usePermission()
   if (isInitializing) return null
-  if (pendingPasswordChange) return <Navigate to="/trocar-senha" replace />
   if (isAuthenticated) return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
   return children
 }
@@ -113,50 +116,53 @@ function ForcedPasswordChangeRoute() {
 export function MainRoutes() {
   return (
     <Routes>
-      {/* Rota pública */}
-      <Route path="/login" element={<LoginRoute />} />
-      <Route path="/esqueci-senha" element={<PasswordResetRoute><ForgotPasswordPage /></PasswordResetRoute>} />
-      <Route path="/redefinir-senha/:token" element={<PasswordResetRoute><ResetPasswordPage /></PasswordResetRoute>} />
       <Route path="/trocar-senha" element={<ForcedPasswordChangeRoute />} />
 
-      {/* Rotas protegidas */}
-      <Route element={<ProtectedRoute />}>
-        <Route path="/" element={<DefaultLayout />}>
-          <Route index element={<SmartHomeRedirect />} />
-          <Route path="vouchers" element={<Vouchers />} />
+      <Route element={<PendingPasswordChangeGate />}>
+        {/* Rota pública */}
+        <Route path="/login" element={<LoginRoute />} />
+        <Route path="/esqueci-senha" element={<PasswordResetRoute><ForgotPasswordPage /></PasswordResetRoute>} />
+        <Route path="/redefinir-senha/:token" element={<PasswordResetRoute><ResetPasswordPage /></PasswordResetRoute>} />
 
-          {/* Minha conta — todo perfil troca a própria senha (PP-45) */}
-          <Route path="conta" element={<AccountPage />} />
+        {/* Rotas protegidas */}
+        <Route element={<ProtectedRoute />}>
+          <Route path="/" element={<DefaultLayout />}>
+            <Route index element={<SmartHomeRedirect />} />
+            <Route path="vouchers" element={<Vouchers />} />
 
-          {/* Dashboard */}
-          <Route element={<RequirePermission permission="canViewMonthlyHistory" />}>
-            <Route path="dashboard" element={<Dashboard />} />
-          </Route>
+            {/* Minha conta — todo perfil troca a própria senha (PP-45) */}
+            <Route path="conta" element={<AccountPage />} />
 
-          {/* Master Data */}
-          <Route element={<RequirePermission permission="canManageMasterData" />}>
-            <Route path="partners" element={<Partners />} />
-            <Route path="partners/:partnerId" element={<PartnerDetails />} />
-            <Route path="beneficiaries" element={<Beneficiaries />} />
-            <Route path="benefits" element={<Benefits />} />
-          </Route>
+            {/* Dashboard */}
+            <Route element={<RequirePermission permission="canViewMonthlyHistory" />}>
+              <Route path="dashboard" element={<Dashboard />} />
+            </Route>
 
-          {/* Users */}
-          <Route element={<RequirePermission permission="canManageUsers" />}>
-            <Route path="users" element={<Users />} />
-            <Route path="users/:userId/edit" element={<UserCreatePage />} />
-            <Route path="create" element={<UserCreatePage />} />
-            <Route path="createuser" element={<UserCreatePage />} />
-          </Route>
+            {/* Master Data */}
+            <Route element={<RequirePermission permission="canManageMasterData" />}>
+              <Route path="partners" element={<Partners />} />
+              <Route path="partners/:partnerId" element={<PartnerDetails />} />
+              <Route path="beneficiaries" element={<Beneficiaries />} />
+              <Route path="benefits" element={<Benefits />} />
+            </Route>
 
-          {/* Verification */}
-          <Route element={<RequirePermission permission="canValidateVouchers" />}>
-            <Route path="verification" element={<Verification />} />
+            {/* Users */}
+            <Route element={<RequirePermission permission="canManageUsers" />}>
+              <Route path="users" element={<Users />} />
+              <Route path="users/:userId/edit" element={<UserCreatePage />} />
+              <Route path="create" element={<UserCreatePage />} />
+              <Route path="createuser" element={<UserCreatePage />} />
+            </Route>
+
+            {/* Verification */}
+            <Route element={<RequirePermission permission="canValidateVouchers" />}>
+              <Route path="verification" element={<Verification />} />
+            </Route>
           </Route>
         </Route>
-      </Route>
 
-      <Route path="*" element={<Navigate to="/login" replace />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Route>
     </Routes>
   )
 }

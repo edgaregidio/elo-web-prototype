@@ -248,6 +248,19 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(getTokens()).toEqual({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
   })
 
+  it('reload com refresh falhando por 503 ainda carrega o perfil (nome, papel, permissões)', async () => {
+    server.use(
+      http.post('*/auth/refresh', () => new HttpResponse(null, { status: 503 })),
+      http.get('*/auth/me', () =>
+        HttpResponse.json({ id: 'user-123', name: 'Ana Admin', role: 'GAV_ADMIN', permissions: ['canManageUsers'] }),
+      ),
+    )
+    saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('profile')).toHaveTextContent('Ana Admin|GAV_ADMIN|canManageUsers'))
+    expect(screen.getByTestId('status')).toHaveTextContent('auth')
+  })
+
   it('reload com token vencido e refresh 401 revogado (conta marcada pelo admin) vai ao login com o aviso de sessão', async () => {
     // O que a API responde de fato quando o administrador marca a conta
     // durante a sessão: `bumpTokenVersion` revoga o refresh token, sem `code`.

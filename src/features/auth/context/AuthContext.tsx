@@ -156,9 +156,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (error instanceof ApiError && (error.isNetworkError || error.isServerError)) {
           // Rede/timeout/5xx não dizem nada da sessão: o refresh token pode
           // continuar valendo. Mantém os tokens e o usuário do token guardado;
-          // a próxima requisição renova pelo ciclo normal.
+          // a próxima requisição renova pelo ciclo normal. O perfil (nome,
+          // papel, capabilities, vínculos) não vem no JWT: busca já, sem
+          // esperar — `loadProfile` engole a falha se a API seguir fora.
           const storedUser = getUserFromToken(storedTokens.accessToken)
-          if (active && storedUser) setUser(storedUser)
+          if (active && storedUser) {
+            setUser(storedUser)
+            void loadProfile(isActive)
+          }
         } else if (active) {
           endSession()
         } else {

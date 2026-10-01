@@ -133,7 +133,7 @@ export function UserPasswordActions({ user }: { user: User }) {
   })
 
   const passwordEntries = trail.data ?? []
-  const actorNames = useActorNames(passwordEntries, user)
+  const authorOf = useActorNames(passwordEntries, user)
 
   const onError = (err: unknown) => {
     setDialog(null)
@@ -230,7 +230,7 @@ export function UserPasswordActions({ user }: { user: User }) {
       {canViewAudit && passwordEntries.length > 0 && (
         <ul className="mt-6 space-y-2 text-sm">
           {passwordEntries.map((entry) => (
-            <AuditRow key={entry.id} entry={entry} who={actorNames.get(entry.actorUserId ?? '') ?? 'Administrador'} />
+            <AuditRow key={entry.id} entry={entry} who={authorOf(entry.actorUserId)} />
           ))}
         </ul>
       )}
@@ -310,12 +310,25 @@ export function UserPasswordActions({ user }: { user: User }) {
   )
 }
 
+/** Autor de uma entrada sem `actorUserId`: ação do próprio sistema. */
+const SYSTEM_AUTHOR = 'Sistema'
+/** Autor cujo `GET /users/{id}` falhou (404/403: removido ou fora do escopo). */
+const UNKNOWN_AUTHOR = 'Usuário desconhecido'
+/** Autor ainda carregando. */
+const PENDING_AUTHOR = '…'
+
 /**
  * Resolve UMA vez os autores distintos das entradas exibidas (em vez de uma
  * consulta por linha). O usuário-alvo — autor de `user.password_changed` —
  * vem da prop, sem requisição (e sem refetch da chave que o formulário usa).
+ * Devolve o rótulo de cada `actorUserId`: nome, "Sistema" (null), um marcador
+ * neutro enquanto carrega ou "Usuário desconhecido" se a leitura falhou —
+ * nunca um "Administrador" inventado.
  */
-function useActorNames(entries: AuditEntry[], target: User): Map<string, string> {
+function useActorNames(
+  entries: AuditEntry[],
+  target: User,
+): (actorUserId: string | null) => string {
   const actorIds = [
     ...new Set(
       entries
@@ -330,13 +343,15 @@ function useActorNames(entries: AuditEntry[], target: User): Map<string, string>
       retry: false,
     })),
   })
-  const names = new Map<string, string>()
-  names.set(target.id, target.name ?? target.login)
+  const labels = new Map<string, string>()
+  labels.set(target.id, target.name ?? target.login)
   actorIds.forEach((id, index) => {
-    const actor = results[index]?.data
-    if (actor) names.set(id, actor.name ?? actor.login)
+    const result = results[index]
+    if (result?.data) labels.set(id, result.data.name ?? result.data.login)
+    else if (result?.isError) labels.set(id, UNKNOWN_AUTHOR)
   })
-  return names
+  return (actorUserId) =>
+    actorUserId === null ? SYSTEM_AUTHOR : (labels.get(actorUserId) ?? PENDING_AUTHOR)
 }
 
 function AuditRow({ entry, who }: { entry: AuditEntry; who: string }) {

@@ -389,6 +389,38 @@ describe('UserPasswordActions (PP-46)', () => {
       expect(getUser).toHaveBeenCalledWith('admin-2')
     })
 
+    const trailWith = (...items: AuditEntry[]) =>
+      vi.mocked(listAudit).mockResolvedValue({ items, total: items.length, limit: 200, offset: 0 })
+    const renderViewer = () =>
+      renderWithProviders(<UserPasswordActions user={target()} />, {
+        user: admin(['canManageUsers', 'canViewAudit']),
+      })
+
+    it('actorUserId null (sistema) aparece como "Sistema", sem requisição', async () => {
+      vi.mocked(getUser).mockClear()
+      trailWith(row('a1', null))
+      renderViewer()
+      expect(await screen.findByText(/· Sistema/)).toBeInTheDocument()
+      expect(screen.queryByText(/Administrador/)).toBeNull()
+      expect(getUser).not.toHaveBeenCalled()
+    })
+
+    it('autor ainda carregando mostra um marcador neutro, não "Administrador"', async () => {
+      vi.mocked(getUser).mockReturnValueOnce(new Promise(() => {}))
+      trailWith(row('a1', 'admin-2'))
+      renderViewer()
+      expect(await screen.findByText(/· …/)).toBeInTheDocument()
+      expect(screen.queryByText(/Administrador/)).toBeNull()
+    })
+
+    it.each([404, 403])('autor que não pode ser lido (%i) aparece como "Usuário desconhecido"', async (status) => {
+      vi.mocked(getUser).mockRejectedValueOnce(apiError(status))
+      trailWith(row('a1', 'admin-2'))
+      renderViewer()
+      expect(await screen.findByText(/· Usuário desconhecido/)).toBeInTheDocument()
+      expect(screen.queryByText(/Administrador/)).toBeNull()
+    })
+
     it('quando o autor é o próprio usuário-alvo, não faz requisição e usa o nome da prop', async () => {
       vi.mocked(getUser).mockClear()
       vi.mocked(listAudit).mockResolvedValue({

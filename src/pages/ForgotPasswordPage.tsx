@@ -6,6 +6,7 @@ import { ApiError } from '../lib/api/api-error'
 
 const NEUTRAL = 'Se o e-mail estiver cadastrado, você receberá um link válido por 30 minutos.'
 const NETWORK = 'Sem resposta do servidor. Verifique sua conexão e tente novamente.'
+const SERVER = 'O servidor não conseguiu processar o pedido agora. Tente novamente em instantes.'
 
 /**
  * 4xx em que a API NÃO processou o pedido (nenhum e-mail sai), não importa a
@@ -45,7 +46,9 @@ export function ForgotPasswordPage() {
       const notProcessed = err instanceof ApiError && err.status !== undefined ? NOT_PROCESSED[err.status] : undefined
       if (notProcessed) {
         setError(notProcessed)
-      } else if (err instanceof ApiError && err.status !== undefined && err.status < 500) {
+      } else if (err instanceof ApiError && err.isServerError) {
+        setError(SERVER)
+      } else if (err instanceof ApiError && !err.isNetworkError) {
         setSent(true)
       } else {
         setError(NETWORK)

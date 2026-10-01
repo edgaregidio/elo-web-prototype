@@ -60,6 +60,9 @@ export async function requestPasswordResetApi(login: string): Promise<{ message:
     method: 'POST',
     body: { login: login.trim() },
     skipAuth: true,
+    // A página mostra a falha no próprio formulário (rede ≠ 5xx): o aviso
+    // global de "API fora do ar" seria a mesma mensagem duas vezes.
+    skipHealthNotification: true,
   })
 }
 

@@ -8,9 +8,15 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { MainRoutes } from '../routes'
 import { AuthProvider } from '../features/auth/context/AuthContext'
 import { clearTokens, saveTokens } from '../features/auth/storage/token-storage'
+import { reportApiUnavailable } from '../lib/api/api-events'
 
 vi.mock('../components/@core/CustomToast', () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
+
+vi.mock('../lib/api/api-events', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/api/api-events')>()),
+  reportApiUnavailable: vi.fn(),
 }))
 
 // Mesmo token válido usado em AccountPage.test.tsx (exp em 9999999999).
@@ -31,6 +37,7 @@ afterEach(() => {
   server.resetHandlers()
   clearTokens()
   requests = []
+  vi.clearAllMocks()
 })
 afterAll(() => server.close())
 
@@ -119,6 +126,7 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     await user.click(screen.getByRole('button', { name: 'Enviar link' }))
     expect(await screen.findByText('Sem resposta do servidor. Verifique sua conexão e tente novamente.')).toBeInTheDocument()
     expect(screen.getByLabelText('E-mail')).toHaveValue('a@b.com')
+    expect(reportApiUnavailable).not.toHaveBeenCalled()
   })
 
   it('dois envios no mesmo tick geram um pedido só', async () => {
@@ -143,14 +151,19 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     expect(requests).toHaveLength(1)
   })
 
-  it('5xx da API mostra a mensagem de conexão, não a neutra', async () => {
+  it('5xx da API diz que o servidor falhou (não a conexão nem a neutra) e só na tela', async () => {
     server.use(http.post('*/auth/password-reset/request', () => HttpResponse.json({ message: 'x' }, { status: 500 })))
     const user = userEvent.setup()
     renderAt('/esqueci-senha')
     await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
     await user.click(screen.getByRole('button', { name: 'Enviar link' }))
-    expect(await screen.findByText('Sem resposta do servidor. Verifique sua conexão e tente novamente.')).toBeInTheDocument()
+    expect(
+      await screen.findByText('O servidor não conseguiu processar o pedido agora. Tente novamente em instantes.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Sem resposta do servidor. Verifique sua conexão e tente novamente.')).not.toBeInTheDocument()
     expect(screen.queryByText(NEUTRAL)).not.toBeInTheDocument()
+    expect(screen.getByLabelText('E-mail')).toHaveValue('a@b.com')
+    expect(reportApiUnavailable).not.toHaveBeenCalled()
   })
 
   it('com sessão ativa, não abre: vai ao painel como o /login', async () => {

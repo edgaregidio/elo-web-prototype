@@ -37,12 +37,13 @@ describe('auth-api (PP-45)', () => {
     expect(isPasswordChangeRequired({ accessToken: 'a', refreshToken: 'r' })).toBe(false)
   })
 
-  it('requestPasswordResetApi é público e só apara o login (mantém a caixa)', () => {
+  it('requestPasswordResetApi é público, só apara o login (mantém a caixa) e erra só na tela', () => {
     void requestPasswordResetApi('  Op@X.com ')
     expect(apiRequest).toHaveBeenCalledWith('/auth/password-reset/request', {
       method: 'POST',
       body: { login: 'Op@X.com' },
       skipAuth: true,
+      skipHealthNotification: true,
     })
   })
 

@@ -182,8 +182,17 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
   // (botão recolhido ou Ctrl+K), nunca um re-render qualquer que também
   // deixe `isFieldOpen` true (fix round 2).
   const focusOnOpenRef = useRef(false)
+  // Texto atual (aparado) e trava da consulta do código, lidos DEPOIS do
+  // `await` de `runCodeLookup`: o estado capturado pela closure já estaria
+  // velho, e um segundo Enter no mesmo tick ainda veria `isLookingUpCode`
+  // false.
+  const latestTrimmedRef = useRef('')
+  const lookingUpRef = useRef(false)
 
   const trimmed = query.trim()
+  useEffect(() => {
+    latestTrimmedRef.current = trimmed
+  }, [trimmed])
   const isCodeShaped = CODE_RE.test(trimmed)
   // Só quem pode ler voucher ganha o atalho do código (dica + Enter abre o
   // voucher). A busca por nome/grupo roda SEMPRE, também para texto com
@@ -247,14 +256,24 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
     setIsFieldOpen(false)
   }
 
+  /**
+   * Abre o voucher pelo código. Uma consulta por vez (Enter repetido não
+   * dispara outra nem navega duas vezes), e o resultado só vale se o texto
+   * ainda for o mesmo código: digitando durante a consulta, um 404 atrasado
+   * não aparece sob o texto novo e um sucesso atrasado não navega por cima
+   * da busca nova.
+   */
   const runCodeLookup = async (code: string) => {
-    if (!canVouchers) return
+    if (!canVouchers || lookingUpRef.current) return
+    lookingUpRef.current = true
     setIsLookingUpCode(true)
     setCodeMessage(null)
+    const isStale = () => latestTrimmedRef.current.toUpperCase() !== code
     try {
       await getVoucher(code)
-      goTo(voucherDestination(code))
+      if (!isStale()) goTo(voucherDestination(code))
     } catch (err) {
+      if (isStale()) return
       setIsOpen(true)
       setCodeMessage(
         err instanceof ApiError && err.status === 404
@@ -262,6 +281,7 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
           : 'Falha ao buscar',
       )
     } finally {
+      lookingUpRef.current = false
       setIsLookingUpCode(false)
     }
   }

@@ -180,6 +180,66 @@ describe('GlobalSearch', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/inicio')
   })
 
+  describe('consulta do código em andamento', () => {
+    function deferred<T>() {
+      let resolve!: (value: T) => void
+      let reject!: (reason: unknown) => void
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res
+        reject = rej
+      })
+      return { promise, resolve, reject }
+    }
+
+    it('Enter repetido não dispara uma segunda consulta', async () => {
+      const user = userEvent.setup()
+      const pending = deferred<Voucher>()
+      getVoucher.mockReturnValue(pending.promise)
+      renderGlobalSearch('/inicio')
+
+      const input = screen.getByRole('combobox', { name: 'Buscar' })
+      await user.type(input, '8583g2{Enter}{Enter}')
+      expect(getVoucher).toHaveBeenCalledTimes(1)
+
+      await act(async () => pending.resolve(voucherFixture({ code: '8583G2' })))
+      await waitFor(() =>
+        expect(screen.getByTestId('location')).toHaveTextContent('/vouchers?q=8583G2&status=ALL'),
+      )
+    })
+
+    it('um 404 que chega depois de o texto mudar não aparece sob o texto novo', async () => {
+      const user = userEvent.setup()
+      const pending = deferred<Voucher>()
+      getVoucher.mockReturnValue(pending.promise)
+      renderGlobalSearch('/inicio')
+
+      const input = screen.getByRole('combobox', { name: 'Buscar' })
+      await user.type(input, '8583g2{Enter}')
+      await user.type(input, '{Backspace}3')
+
+      await act(async () => pending.reject(new ApiError({ message: 'not found', status: 404 })))
+
+      expect(screen.queryByText('Nenhum voucher com esse código')).not.toBeInTheDocument()
+      expect(screen.getByText('Pressione Enter para abrir o voucher 8583G3')).toBeInTheDocument()
+    })
+
+    it('um sucesso que chega depois de o texto mudar não navega nem apaga a busca nova', async () => {
+      const user = userEvent.setup()
+      const pending = deferred<Voucher>()
+      getVoucher.mockReturnValue(pending.promise)
+      renderGlobalSearch('/inicio')
+
+      const input = screen.getByRole('combobox', { name: 'Buscar' })
+      await user.type(input, '8583g2{Enter}')
+      await user.type(input, '{Backspace}3')
+
+      await act(async () => pending.resolve(voucherFixture({ code: '8583G2' })))
+
+      expect(screen.getByTestId('location')).toHaveTextContent('/inicio')
+      expect(input).toHaveValue('8583g3')
+    })
+  })
+
   it('sem canReadQrCodeAndCode, um código de 6 caracteres vira busca livre (não chama getVoucher, sem dica)', async () => {
     currentFlags = ['canManageMasterData']
     const user = userEvent.setup()

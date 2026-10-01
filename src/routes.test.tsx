@@ -585,7 +585,10 @@ describe('/parceiros/:partnerId tem uma rota por aba (PP-102)', () => {
   })
 
   it('com o parceiro carregado: /usuarios sem canManageUsers volta para a Visão geral', async () => {
-    permState.flags = ['canReviewStatements']
+    // `canViewCompanyStructure` deixa o `GET /companies` pendente: o
+    // `?empresa=c1` fica na URL sem ser validado nem recusado, e o teste
+    // olha só se o redirecionamento da aba o carrega.
+    permState.flags = ['canReviewStatements', 'canViewCompanyStructure']
     const est: Establishment = {
       id: 'abc',
       name: 'LUGANO',

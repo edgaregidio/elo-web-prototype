@@ -97,6 +97,23 @@ describe('rotas de Brindes (PP-100)', () => {
         /^Prestadores PJ/,
         { kind: 'COMPANY', classification: ['UNKNOWN'] },
       ],
+      // Sem `kind`: o filtro de classificação da lista antiga só casava PJ,
+      // então a presença dele já diz que o link era de PJ.
+      [
+        '/beneficiaries?classification=EMPLOYEE',
+        /^Funcionários/,
+        { kind: 'COMPANY', classification: ['EMPLOYEE'] },
+      ],
+      [
+        '/beneficiaries?classification=PARTNER',
+        /^Prestadores PJ/,
+        { kind: 'COMPANY', classification: ['PARTNER'] },
+      ],
+      [
+        '/beneficiaries?classification=UNKNOWN',
+        /^Prestadores PJ/,
+        { kind: 'COMPANY', classification: ['UNKNOWN'] },
+      ],
     ])('%s cai na página certa', async (path, title, preset) => {
       renderApp(path, paganaUser())
       expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument()

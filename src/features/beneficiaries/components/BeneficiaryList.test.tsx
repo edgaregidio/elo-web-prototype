@@ -944,6 +944,23 @@ describe('BeneficiaryList', () => {
       expect(screen.queryByText('EMPLOYEE')).not.toBeInTheDocument()
     })
 
+    it('limpar a classification fora do preset não muda a página do link', async () => {
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+        route: '/brindes/pj?classification=EMPLOYEE&page=3',
+      })
+      await screen.findByText(companyNoEmailBeneficiary.name)
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('button', { name: 'Remover filtro Classificação' }),
+        ).not.toBeInTheDocument(),
+      )
+      // Toda consulta, antes e depois da limpeza, é da página 3.
+      for (const [p] of vi.mocked(listBeneficiaries).mock.calls) {
+        expect(p).toMatchObject({ offset: 20 })
+      }
+    })
+
     it('kind da URL é ignorado: vale o do preset', async () => {
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.casais} />, {
         user: paganaUser(),
@@ -1218,8 +1235,68 @@ describe('BeneficiaryList', () => {
       await user.click(combo)
       expect(await screen.findByRole('option', { name: 'A classificar' })).toBeInTheDocument()
       expect(screen.getByRole('option', { name: 'Parceiro' })).toBeInTheDocument()
-      expect(screen.getByRole('option', { name: 'Funcionário' })).toBeInTheDocument()
       expect(screen.queryByRole('option', { name: 'Não informado' })).not.toBeInTheDocument()
+    })
+
+    // Uma classificação de fora do preset tiraria a linha desta lista sem os
+    // cuidados do "Classificar como …" (voltar a página, toast com o destino):
+    // o formulário só oferece as classes do preset.
+    it('editor de PJ não oferece "Funcionário"', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+      await abrirEditor(companyConflictBeneficiary.name)
+      const form = screen.getByRole('button', { name: 'Salvar' }).closest('form')
+      if (!form) throw new Error('formulário não encontrado')
+      await user.click(within(form).getByDisplayValue('A classificar'))
+      expect(await screen.findByRole('option', { name: 'Parceiro' })).toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'Funcionário' })).not.toBeInTheDocument()
+    })
+
+    it('editor de funcionário só oferece "Funcionário"', async () => {
+      const user = userEvent.setup()
+      listaSo(employeeBeneficiary)
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.funcionarios} />, {
+        user: paganaUser(),
+      })
+      await abrirEditor(employeeBeneficiary.name)
+      const form = screen.getByRole('button', { name: 'Salvar' }).closest('form')
+      if (!form) throw new Error('formulário não encontrado')
+      await user.click(within(form).getByDisplayValue('Funcionário'))
+      expect(await screen.findByRole('option', { name: 'Funcionário' })).toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'Parceiro' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'A classificar' })).not.toBeInTheDocument()
+    })
+
+    it('"Novo PJ" oferece só Parceiro / A classificar', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser({ capabilities: withCapabilities('beneficiaryWrites') }),
+      })
+      await screen.findByText(companyNoEmailBeneficiary.name)
+      fireEvent.click(screen.getByRole('button', { name: /novo pj/i }))
+      const form = (await screen.findByRole('button', { name: 'Salvar' })).closest('form')
+      if (!form) throw new Error('formulário não encontrado')
+      await user.click(within(form).getByDisplayValue('A classificar'))
+      expect(await screen.findByRole('option', { name: 'Parceiro' })).toBeInTheDocument()
+      expect(screen.getByRole('option', { name: 'A classificar' })).toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'Funcionário' })).not.toBeInTheDocument()
+    })
+
+    it('"Novo funcionário" oferece só "Funcionário"', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.funcionarios} />, {
+        user: paganaUser({ capabilities: withCapabilities('beneficiaryWrites') }),
+      })
+      await screen.findByText(companyNoEmailBeneficiary.name)
+      fireEvent.click(screen.getByRole('button', { name: /novo funcionário/i }))
+      const form = (await screen.findByRole('button', { name: 'Salvar' })).closest('form')
+      if (!form) throw new Error('formulário não encontrado')
+      await user.click(within(form).getByDisplayValue('Funcionário'))
+      expect(await screen.findByRole('option', { name: 'Funcionário' })).toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'Parceiro' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'A classificar' })).not.toBeInTheDocument()
     })
 
     it('"Novo funcionário" pré-preenche "Funcionário"', async () => {
@@ -1766,6 +1843,27 @@ describe('BeneficiaryList', () => {
       it('nunca sai da janela, mesmo quando não cabe em cima nem embaixo', async () => {
         const menu = await abrirMenuComGatilhoEm({ top: 10, bottom: 40 }, 60)
         expect(parseFloat(menu.style.top)).toBeGreaterThanOrEqual(0)
+      })
+
+      it('alinha à direita do gatilho sem contar a barra de rolagem', async () => {
+        // Barra clássica de 17px: `innerWidth` a inclui, o `right` de um
+        // `fixed` não.
+        const larguraOriginal = window.innerWidth
+        Object.defineProperty(window, 'innerWidth', { value: 1017, configurable: true })
+        Object.defineProperty(document.documentElement, 'clientWidth', {
+          value: 1000,
+          configurable: true,
+        })
+        try {
+          const menu = await abrirMenuComGatilhoEm({ top: 100, bottom: 130 }, 800)
+          expect(parseFloat(menu.style.right)).toBe(1000 - 730)
+        } finally {
+          Object.defineProperty(window, 'innerWidth', {
+            value: larguraOriginal,
+            configurable: true,
+          })
+          delete (document.documentElement as { clientWidth?: number }).clientWidth
+        }
       })
     })
 

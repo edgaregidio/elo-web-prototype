@@ -25,9 +25,17 @@ const INTERACTIVE_SELECTOR =
   '[role=checkbox],[role=switch],[role=button],[role=menu],[role=dialog],[role=option],' +
   '[role=tab],[data-row-ignore]'
 
-function isInteractiveTarget(event: { target: EventTarget | null }): boolean {
+/**
+ * True when the event landed on an interactive descendant of `row`. The
+ * `closest` lookup is bounded to the row (PP-101, revisão #88): an ancestor
+ * of the whole table that happens to match the selector (a `role="dialog"`
+ * drawer, a `<label>`, a `data-row-ignore` wrapper...) must not swallow
+ * every row click — and the row itself never counts as its own descendant.
+ */
+function isInteractiveTarget(row: Element, event: { target: EventTarget | null }): boolean {
   const target = event.target as Element | null
-  return target?.closest(INTERACTIVE_SELECTOR) != null
+  const hit = target?.closest(INTERACTIVE_SELECTOR)
+  return hit != null && hit !== row && row.contains(hit)
 }
 
 /**
@@ -130,7 +138,7 @@ export function DataTable<T extends RowData>({
     // Portals render outside the DOM subtree React's event target implies;
     // treat anything not really inside this row as not ours (I3).
     if (!row.contains(event.target as Node)) return
-    if (isInteractiveTarget(event)) return
+    if (isInteractiveTarget(row, event)) return
     if (hasSelectionInside(row)) return
     if (getRowHref) {
       const href = withCompany(getRowHref(original), companyId)
@@ -148,7 +156,7 @@ export function DataTable<T extends RowData>({
     if (event.button !== 1 || !getRowHref) return
     const row = event.currentTarget
     if (!row.contains(event.target as Node)) return
-    if (isInteractiveTarget(event)) return
+    if (isInteractiveTarget(row, event)) return
     window.open(withCompany(getRowHref(original), companyId), '_blank', 'noopener')
   }
 
@@ -158,7 +166,7 @@ export function DataTable<T extends RowData>({
     if (event.button !== 1 || !getRowHref) return
     const row = event.currentTarget
     if (!row.contains(event.target as Node)) return
-    if (isInteractiveTarget(event)) return
+    if (isInteractiveTarget(row, event)) return
     event.preventDefault()
   }
 

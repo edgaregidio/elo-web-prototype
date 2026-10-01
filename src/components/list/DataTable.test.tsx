@@ -408,6 +408,31 @@ describe('DataTable: navegação por linha (PP-101, revisão)', () => {
     })
   })
 
+  describe('guarda de interativos limitada à linha (PP-101, revisão #88)', () => {
+    it('DataTable dentro de um role="dialog": clique numa célula comum ainda navega', () => {
+      mount(
+        <div role="dialog">
+          <LinkHarness data={[{ id: '1', name: 'Maria' }]} />
+        </div>,
+      )
+      fireEvent.click(screen.getByText('Cidade X').closest('td')!)
+      expect(navigateMock).toHaveBeenCalledWith('/parceiros/1')
+    })
+
+    it('DataTable dentro de um data-row-ignore: clique do meio numa célula comum abre nova aba', () => {
+      mount(
+        <div data-row-ignore>
+          <LinkHarness data={[{ id: '1', name: 'Maria' }]} />
+        </div>,
+      )
+      fireEvent(
+        screen.getByText('Cidade X').closest('td')!,
+        new MouseEvent('auxclick', { bubbles: true, button: 1 }),
+      )
+      expect(window.open).toHaveBeenCalledWith('/parceiros/1', '_blank', 'noopener')
+    })
+  })
+
   describe('I4 — seleção de texto não navega', () => {
     it('um click que encerra uma seleção de texto (não colapsada, âncora dentro da linha) não navega', () => {
       mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} />)

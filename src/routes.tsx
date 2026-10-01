@@ -152,14 +152,11 @@ export function MainRoutes() {
           <Route element={<RequirePermission permission="canManageMasterData" />}>
             <Route path="partners" element={<Partners />} />
             <Route path="partners/:partnerId" element={<PartnerDetails />} />
-            {/* Brindes (PP-100): uma página por preset. O `key` por rota
-                faz a troca entre elas remontar a lista com estado novo. */}
-            <Route path="brindes/pj" element={<BrindesPj key="pj" />} />
-            <Route path="brindes/casais" element={<BrindesCasais key="casais" />} />
-            <Route
-              path="brindes/funcionarios"
-              element={<BrindesFuncionarios key="funcionarios" />}
-            />
+            {/* Brindes (PP-100): uma página por preset. São componentes
+                distintos, então trocar entre elas já remonta a lista. */}
+            <Route path="brindes/pj" element={<BrindesPj />} />
+            <Route path="brindes/casais" element={<BrindesCasais />} />
+            <Route path="brindes/funcionarios" element={<BrindesFuncionarios />} />
             <Route path="beneficiaries" element={<LegacyBeneficiariesRedirect />} />
             <Route path="benefits" element={<Benefits />} />
           </Route>

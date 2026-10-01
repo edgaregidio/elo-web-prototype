@@ -177,14 +177,14 @@ function RowMenuTrigger({
 }
 
 export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
-  const emptyForm = emptyFormFor(preset)
+  const emptyForm = useMemo(() => emptyFormFor(preset), [preset])
   const queryClient = useQueryClient()
   const { user, isPagana } = usePermission()
   const canIssue = canIssueDirectly(user)
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingBeneficiary, setEditingBeneficiary] = useState<Beneficiary | null>(null)
   const [issuingBeneficiary, setIssuingBeneficiary] = useState<Beneficiary | null>(null)
-  const [form, setForm] = useState<CreateBeneficiaryInput>(() => emptyFormFor(preset))
+  const [form, setForm] = useState<CreateBeneficiaryInput>(emptyForm)
   // Menu "…" da linha (só PJ/funcionários) e a confirmação de reclassificar.
   // O menu é `fixed` na posição do gatilho porque o DataTable rola em
   // `overflow-x-auto`, que cortaria um menu absoluto nas últimas linhas.
@@ -313,6 +313,8 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
 
   const params = queryParamsFor(preset, list.queryParams as ListBeneficiariesParams)
   const beneficiariesQuery = useQuery({
+    // O spread é só de tipo: `ListBeneficiariesParams` é interface, sem
+    // index signature, e não entra direto como `Record<string, unknown>`.
     queryKey: queryKeys.beneficiaries.list({ ...params }),
     queryFn: () => listBeneficiaries(params),
     // Forma de função: só reagenda enquanto a página CARREGADA tiver alguma

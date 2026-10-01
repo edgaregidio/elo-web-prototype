@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { KeyRound, Timer } from 'lucide-react'
 import { usePermission } from '../../auth/hooks/use-permission'
@@ -160,6 +160,16 @@ export function UserPasswordActions({ user }: { user: User }) {
     onError,
   })
 
+  // Se a página sair com o "Gerar" em voo, o `onSuccess` ainda roda (callback
+  // da mutation) e precisa saber que não há mais modal para mostrar a senha.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
   const temporary = useMutation({
     mutationFn: () => issueTemporaryPassword(user.id),
     // TanStack v5 mantém `mutation.state.data` na mutation cache enquanto
@@ -168,6 +178,17 @@ export function UserPasswordActions({ user }: { user: User }) {
     // enquanto-montado; `gcTime: 0` garante que nada sobra após o unmount.
     gcTime: 0,
     onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.audit.forEntity('User', user.id) })
+      if (!mounted.current) {
+        // A página saiu com o "Gerar" em voo: a senha antiga já foi trocada e
+        // a nova não tem onde aparecer (e não vai para lugar nenhum).
+        void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(user.id) })
+        notify.warning(
+          'Senha temporária não exibida',
+          'Uma senha temporária foi gerada depois que você saiu da página e não pôde ser mostrada. A senha anterior não vale mais. Gere outra.',
+        )
+        return
+      }
       // Só a VALIDADE vai para o cache; a senha fica no estado do modal.
       // (Forma não-funcional: um updater de função nunca deve carregar a
       // senha em closure, nem que seja de passagem, para uma inspeção do
@@ -181,11 +202,26 @@ export function UserPasswordActions({ user }: { user: User }) {
           temporaryPasswordExpiresAt: result.expiresAt,
         })
       }
-      void queryClient.invalidateQueries({ queryKey: queryKeys.audit.forEntity('User', user.id) })
       setDialog({ result })
     },
     onError,
   })
+
+  // Sair da página com o "Gerar" em voo perde a senha nova (a antiga já não
+  // vale). O app usa <BrowserRouter> (não um data router), então `useBlocker`
+  // não está disponível para segurar a navegação interna: fica o
+  // `beforeunload` para fechar/recarregar a aba e, se a página sair mesmo
+  // assim, o aviso no `onSuccess` da mutation.
+  useEffect(() => {
+    if (!temporary.isPending) return
+    const confirmLeave = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      // Navegadores antigos só pedem confirmação com `returnValue` preenchido.
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', confirmLeave)
+    return () => window.removeEventListener('beforeunload', confirmLeave)
+  }, [temporary.isPending])
 
   if (!hasPermission('canManageUsers')) return null
 

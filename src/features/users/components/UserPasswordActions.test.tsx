@@ -241,6 +241,60 @@ describe('UserPasswordActions (PP-46)', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
+  describe('"Gerar" em voo e saída da página', () => {
+    const deferred = () => {
+      let resolve: (value: { temporaryPassword: string; expiresAt: string }) => void = () => {}
+      const promise = new Promise<{ temporaryPassword: string; expiresAt: string }>((r) => {
+        resolve = r
+      })
+      return { promise, resolve }
+    }
+    const beforeUnloadCancelled = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+
+    it('pede confirmação ao fechar/recarregar a aba só enquanto a geração está em voo', async () => {
+      const call = deferred()
+      vi.mocked(issueTemporaryPassword).mockReturnValueOnce(call.promise)
+      renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
+      expect(beforeUnloadCancelled()).toBe(false)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Gerar' }))
+      await waitFor(() => expect(beforeUnloadCancelled()).toBe(true))
+
+      await act(async () => {
+        call.resolve({ temporaryPassword: TEMP, expiresAt: new Date(Date.now() + 7200_000).toISOString() })
+      })
+      await screen.findByText(TEMP)
+      expect(beforeUnloadCancelled()).toBe(false)
+    })
+
+    it('desmontar com a geração em voo avisa que a senha gerada se perdeu', async () => {
+      const call = deferred()
+      vi.mocked(issueTemporaryPassword).mockReturnValueOnce(call.promise)
+      const { unmount } = renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
+      fireEvent.click(screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Gerar' }))
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Gerar' })).toBeDisabled())
+
+      unmount()
+      expect(beforeUnloadCancelled()).toBe(false)
+      await act(async () => {
+        call.resolve({ temporaryPassword: TEMP, expiresAt: new Date(Date.now() + 7200_000).toISOString() })
+      })
+      await waitFor(() =>
+        expect(notify.warning).toHaveBeenCalledWith(
+          'Senha temporária não exibida',
+          expect.stringMatching(/Gere outra/),
+        ),
+      )
+      expect(JSON.stringify(vi.mocked(notify.warning).mock.calls)).not.toContain(TEMP)
+    })
+  })
+
   const gerarSenha = async () => {
     vi.mocked(issueTemporaryPassword).mockResolvedValueOnce({
       temporaryPassword: TEMP,

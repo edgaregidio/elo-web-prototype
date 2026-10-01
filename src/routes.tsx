@@ -85,12 +85,17 @@ function LoginRoute() {
 
 /**
  * Páginas públicas de redefinição (PP-45 parte 2). Com troca obrigatória
- * pendente, a troca vem primeiro — mesma regra de `LoginRoute`.
+ * pendente, a troca vem primeiro — mesma regra de `LoginRoute`. Com sessão
+ * aberta, não abrem: o link pode ser de OUTRA conta, e concluir a
+ * redefinição aqui não diria de quem é a sessão em memória (o confirm não
+ * devolve o usuário). Quem está logado troca a senha em `/conta`.
  */
 function PasswordResetRoute({ children }: { children: ReactElement }) {
-  const { isInitializing, pendingPasswordChange } = useAuth()
+  const { isAuthenticated, isInitializing, pendingPasswordChange } = useAuth()
+  const { hasPermission } = usePermission()
   if (isInitializing) return null
   if (pendingPasswordChange) return <Navigate to="/trocar-senha" replace />
+  if (isAuthenticated) return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
   return children
 }
 

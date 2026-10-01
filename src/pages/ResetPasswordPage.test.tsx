@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -24,6 +24,7 @@ const server = setupServer(
     confirmBody = await request.json()
     return new HttpResponse(null, { status: 204 })
   }),
+  http.get('*/auth/me', () => HttpResponse.json({ id: 'user-123', permissions: [] })),
 )
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }))
@@ -37,6 +38,10 @@ afterEach(() => {
 })
 afterAll(() => server.close())
 
+function LocationProbe() {
+  return <output data-testid="location">{useLocation().pathname}</output>
+}
+
 function renderAt(path: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
@@ -44,6 +49,7 @@ function renderAt(path: string) {
       <MemoryRouter initialEntries={[path]}>
         <AuthProvider>
           <MainRoutes />
+          <LocationProbe />
         </AuthProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -113,13 +119,13 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
     expect(persisted).not.toContain('nova-senha-1')
   })
 
-  it('com uma sessão em memória, sucesso desloga antes de voltar ao login', async () => {
+  it('com sessão ativa, não abre o link: vai ao painel e mantém a sessão (pode ser de outra conta)', async () => {
     saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
     renderAt('/redefinir-senha/t')
-    await preencher('nova-senha-1', 'nova-senha-1')
-    await waitFor(() => expect(confirmBody).not.toBeNull())
-    expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
-    expect(getTokens()).toBeNull()
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/vouchers'))
+    expect(screen.queryByLabelText('Nova senha')).not.toBeInTheDocument()
+    expect(confirmBody).toBeNull()
+    expect(getTokens()).toEqual({ accessToken: ACCESS, refreshToken: 'r1' })
   })
 
   it('dois envios no mesmo tick geram uma confirmação só', async () => {

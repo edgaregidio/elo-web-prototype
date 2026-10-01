@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -34,6 +34,10 @@ afterEach(() => {
 })
 afterAll(() => server.close())
 
+function LocationProbe() {
+  return <output data-testid="location">{useLocation().pathname}</output>
+}
+
 function renderAt(path: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
@@ -41,6 +45,7 @@ function renderAt(path: string) {
       <MemoryRouter initialEntries={[path]}>
         <AuthProvider>
           <MainRoutes />
+          <LocationProbe />
         </AuthProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -133,9 +138,10 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     expect(screen.queryByText(NEUTRAL)).not.toBeInTheDocument()
   })
 
-  it('com sessão ativa, abre normalmente', async () => {
+  it('com sessão ativa, não abre: vai ao painel como o /login', async () => {
     saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
     renderAt('/esqueci-senha')
-    expect(await screen.findByRole('heading', { name: 'Esqueci minha senha' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/vouchers'))
+    expect(screen.queryByRole('heading', { name: 'Esqueci minha senha' })).not.toBeInTheDocument()
   })
 })

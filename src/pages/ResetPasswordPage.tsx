@@ -3,7 +3,6 @@ import { KeyRound } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { confirmPasswordResetApi } from '../features/auth/api/auth-api'
-import { useAuth } from '../features/auth/context/use-auth'
 import { PASSWORD_MESSAGES, validateNewPassword } from '../features/auth/password-rules'
 import { ApiError } from '../lib/api/api-error'
 
@@ -14,7 +13,6 @@ import { ApiError } from '../lib/api/api-error'
 export function ResetPasswordPage() {
   const { token = '' } = useParams()
   const navigate = useNavigate()
-  const { logout } = useAuth()
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
@@ -40,10 +38,7 @@ export function ResetPasswordPage() {
       setNewPassword('')
       setConfirmPassword('')
       notify.success('Senha redefinida', 'Entre com a nova senha.')
-      // A API revoga todos os refresh tokens (tokenVersion); uma sessão em
-      // memória aqui ficaria presa até um refresh falho a derrubar mais
-      // tarde. `logout` limpa tokens, cache e usuário antes de ir ao login.
-      logout()
+      // Sem logout: a rota só abre sem sessão (`PasswordResetRoute`).
       navigate('/login', { replace: true })
     } catch (error) {
       if (error instanceof ApiError && error.isPasswordResetTokenInvalid) {

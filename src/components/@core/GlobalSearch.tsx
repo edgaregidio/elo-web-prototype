@@ -85,14 +85,16 @@ function partnerItem(establishment: Establishment): ResultItem {
 
 /**
  * Destino por tipo de beneficiário (spec §3.2): casal → Casais; PJ
- * classificado como funcionário → Funcionários; demais PJ → PJ. `q` leva o
+ * classificado como funcionário → Funcionários; demais PJ → PJ. Decide pelo
+ * `kind`, não pela presença do perfil: uma PJ legada sem perfil ainda é PJ
+ * (a classificação cai em `UNKNOWN`) e não pode abrir Casais. `q` leva o
  * nome, igual ao que `useListState` das telas de Brindes já lê da URL.
  */
 function beneficiaryDestination(beneficiary: Beneficiary): string {
   const q = encodeURIComponent(beneficiary.name)
-  const companyProfile = companyProfileOf(beneficiary)
-  if (!companyProfile) return `/brindes/casais?q=${q}`
-  if (companyProfile.classification === 'EMPLOYEE') return `/brindes/funcionarios?q=${q}`
+  if (beneficiary.kind === 'COUPLE') return `/brindes/casais?q=${q}`
+  const classification = companyProfileOf(beneficiary)?.classification ?? 'UNKNOWN'
+  if (classification === 'EMPLOYEE') return `/brindes/funcionarios?q=${q}`
   return `/brindes/pj?q=${q}`
 }
 

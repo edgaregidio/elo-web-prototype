@@ -270,6 +270,39 @@ describe('GlobalSearch', () => {
     },
   )
 
+  it.each([
+    ['casal', { kind: 'COUPLE' as const, profile: null }, '/brindes/casais?q=ACME'],
+    [
+      'PJ funcionário',
+      { kind: 'COMPANY' as const, profile: { classification: 'EMPLOYEE' } },
+      '/brindes/funcionarios?q=ACME',
+    ],
+    [
+      'PJ parceiro',
+      { kind: 'COMPANY' as const, profile: { classification: 'PARTNER' } },
+      '/brindes/pj?q=ACME',
+    ],
+    // Linha legada sem perfil: continua PJ (classificação cai em UNKNOWN),
+    // não vai para Casais, onde a lista filtrada não a mostraria.
+    ['PJ legada sem perfil', { kind: 'COMPANY' as const, profile: null }, '/brindes/pj?q=ACME'],
+    ['PJ legada sem a chave profile', { kind: 'COMPANY' as const }, '/brindes/pj?q=ACME'],
+  ])('beneficiário %s abre a tela do seu tipo', async (_label, overrides, destination) => {
+    const user = userEvent.setup()
+    const fixture = beneficiaryFixture({
+      id: 'b9',
+      name: 'ACME',
+      ...overrides,
+    } as Partial<Beneficiary>)
+    if (!('profile' in overrides)) delete (fixture as { profile?: unknown }).profile
+    listBeneficiaries.mockResolvedValue(pageResult([fixture]))
+    renderGlobalSearch()
+
+    await user.type(screen.getByRole('combobox', { name: 'Buscar' }), 'acme')
+    await user.click(await screen.findByText('ACME'))
+
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(destination))
+  })
+
   it('aria-controls só aparece quando a listbox está montada', async () => {
     const user = userEvent.setup()
     listVouchers.mockResolvedValue(pageResult([voucherFixture({ code: 'CARA01' })]))

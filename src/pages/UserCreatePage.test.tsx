@@ -227,6 +227,7 @@ describe('UserCreatePage — editar', () => {
 
     const emailInput = await screen.findByDisplayValue('supervisor.parque@mundolugano.com.br')
     expect(emailInput).toBeDisabled()
+    expect(screen.getByDisplayValue('financeiro2@mundolugano.com.br')).toBeDisabled()
 
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Financeiro Mundo Lugano Atualizado' },
@@ -234,14 +235,11 @@ describe('UserCreatePage — editar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
-    expect(updateUser).toHaveBeenCalledWith(
-      'user-1',
-      expect.not.objectContaining({
-        email: expect.anything(),
-        login: expect.anything(),
-      }),
-    )
-    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual(
+    expect(updateUser).toHaveBeenCalledWith('user-1', expect.any(Object))
+    const payload = vi.mocked(updateUser).mock.calls[0][1]
+    expect(payload).not.toHaveProperty('email')
+    expect(payload).not.toHaveProperty('login')
+    expect(payload).toEqual(
       expect.objectContaining({
         name: 'Financeiro Mundo Lugano Atualizado',
         roleId: 'role-operator',
@@ -253,7 +251,7 @@ describe('UserCreatePage — editar', () => {
     )
   })
 
-  it('permite salvar usuário legado sem e-mail informando contato novo', async () => {
+  it('permite preencher e-mail ausente de usuário legado sem enviar login no PATCH', async () => {
     routerMocks.useParams.mockReturnValue({ userId: 'user-legacy' })
     vi.mocked(getUser).mockResolvedValueOnce(
       loadedPartnerUser('role-operator', {
@@ -283,10 +281,9 @@ describe('UserCreatePage — editar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(updateUser).mock.calls[0][1]).toHaveProperty(
-      'email',
-      'operador.legado@mundolugano.com.br',
-    )
+    const payload = vi.mocked(updateUser).mock.calls[0][1]
+    expect(payload).toHaveProperty('email', 'operador.legado@mundolugano.com.br')
+    expect(payload).not.toHaveProperty('login')
   })
 
   it('salva mudança de perfil sem aplicar concessões implicitamente', async () => {

@@ -104,6 +104,7 @@ export default function UserCreatePage() {
   const selectedRole = roles.find((r) => r.id === form.roleId)
   const savedRoleId = resolveRoleId(userQuery.data)
   const userEstablishmentName = userQuery.data?.establishment?.name
+  const canEditEmail = !isEditing || userQuery.data?.email == null
   const fetchedRoleName =
     typeof userQuery.data?.role === 'object' && userQuery.data.role !== null
       ? userQuery.data.role.name
@@ -251,6 +252,9 @@ export default function UserCreatePage() {
     }`
   }
 
+  const readOnlyInputClassName =
+    'h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed'
+
   function sectionClassName(hasError: boolean) {
     return `rounded-3xl border bg-card p-8 shadow-sm transition-all ${
       submitAttempted && hasError ? 'border-red-200' : 'border-border'
@@ -301,6 +305,7 @@ export default function UserCreatePage() {
       const isChangingSelfWithoutPermission = isEditingSelf && !canManageMasterData
       updateMutation.mutate({
         name: form.name.trim() || null,
+        ...(canEditEmail && { email: form.email.trim() || null }),
         roleId: form.roleId,
         ...(!isChangingSelfWithoutPermission && { establishmentId: targetEstablishmentId }),
         ...(canEditPhone && { phone: form.phone.trim() || null }),
@@ -397,7 +402,7 @@ export default function UserCreatePage() {
                           ? `Estabelecimento do operador (${(currentUser.establishment?.id || currentUser.establishmentId!).slice(0, 8)})`
                           : 'Estabelecimento não informado'))
                   }
-                  className="h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
+                  className={readOnlyInputClassName}
                 />
               ) : (
                 <Combobox
@@ -434,29 +439,35 @@ export default function UserCreatePage() {
 
             <div>
               <label htmlFor="user-email" className="mb-2 block text-sm font-bold text-text-base">
-                E-mail
+                {isEditing ? 'E-mail de contato' : 'E-mail'}
               </label>
 
               <input
                 id="user-email"
                 type="email"
                 value={form.email}
-                readOnly={isEditing}
-                disabled={isEditing}
+                disabled={!canEditEmail}
                 onChange={(e) =>
                   setForm({
                     ...form,
                     email: e.target.value,
                   })
                 }
-                className={
-                  isEditing
-                    ? 'h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-text-muted outline-none cursor-not-allowed'
-                    : inputClassName('email')
-                }
-                placeholder="Digite o e-mail"
+                className={!canEditEmail ? readOnlyInputClassName : inputClassName('email')}
+                placeholder={canEditEmail ? 'Digite o e-mail' : 'Não informado'}
               />
             </div>
+
+            {isEditing && (
+              <div>
+                <label className="mb-2 block text-sm font-bold text-text-base">Login</label>
+                <input
+                  value={userQuery.data?.login ?? ''}
+                  disabled
+                  className={readOnlyInputClassName}
+                />
+              </div>
+            )}
 
             {canEditPhone && (
               <div>

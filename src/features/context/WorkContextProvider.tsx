@@ -190,6 +190,11 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
   const unitsFromApi =
     companyId !== null && (mode === 'all-allowed' || membership?.allUnits === true)
 
+  const supports = useMemo(() => contextSupportFor(pathname), [pathname])
+  // Só busca as salas onde a tela filtra por sala: até a PP-105 nenhuma
+  // filtra, e a consulta seria um pedido desperdiçado em toda página.
+  const fetchUnits = unitsFromApi && supports.unit
+
   const unitsQuery = useQuery({
     queryKey: queryKeys.companies.units(companyId ?? '', {
       active: true,
@@ -197,7 +202,7 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
     }),
     queryFn: () =>
       listCompanyUnits(companyId as string, { active: true, limit: COMPANY_UNITS_PAGE_SIZE }),
-    enabled: unitsFromApi,
+    enabled: fetchUnits,
     staleTime: 5 * 60_000,
   })
 
@@ -207,10 +212,12 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
     }
     return membership?.units.map((u) => ({ id: u.id, name: u.name })) ?? []
   }, [unitsFromApi, unitsQuery.data, membership])
-  const unitsLoading = unitsFromApi && unitsQuery.isPending
+  const unitsLoading = fetchUnits && unitsQuery.isPending
   // Só dá para julgar `?sala` com a empresa validada e as salas dela em mãos
-  // (carregando ou com erro, as salas da URL ficam onde estão).
-  const unitsKnown = optionsKnown && (!unitsFromApi || unitsQuery.isSuccess)
+  // (carregando, com erro ou sem buscar, as salas da URL ficam onde estão).
+  // `data`, não `isSuccess`, pelo mesmo motivo do `optionsKnown`: um refetch
+  // que falha não pode apagar as salas que já estão em `data`.
+  const unitsKnown = optionsKnown && (!unitsFromApi || unitsQuery.data !== undefined)
 
   const { unitIds, unitsNeedCleanup } = useMemo(() => {
     const raw = searchParams.getAll(UNIT_PARAM)
@@ -321,8 +328,6 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
     },
     [setSearchParams],
   )
-
-  const supports = useMemo(() => contextSupportFor(pathname), [pathname])
 
   const value = useMemo<WorkContext>(
     () => ({

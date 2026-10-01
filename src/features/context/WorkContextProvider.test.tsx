@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -17,6 +17,20 @@ import { COMPANY_STORAGE_KEY } from './work-context-storage'
 vi.mock('../companies/api/companies-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../companies/api/companies-api')>()
   return { ...actual, listCompanies: vi.fn(), listCompanyUnits: vi.fn() }
+})
+
+// Nenhuma tela filtra por sala até a PP-105 (`supports.unit` é sempre
+// `false`), então a busca de salas só roda com o suporte ligado aqui.
+const support = vi.hoisted(() => ({ unit: false }))
+vi.mock('./context-support', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./context-support')>()
+  return {
+    ...actual,
+    contextSupportFor: (pathname: string) => {
+      const real = actual.contextSupportFor(pathname)
+      return support.unit ? { ...real, unit: true } : real
+    },
+  }
 })
 
 vi.mock('../../components/@core/CustomToast', () => ({
@@ -60,12 +74,22 @@ function unit(id: string, name: string): BusinessUnit {
 // O último contexto renderizado, para os testes chamarem os setters, e o
 // histórico de (empresa, URL) de cada render, para flagrar estados de passagem.
 let current: WorkContext
+// O QueryClient do render, para os testes forçarem um refetch.
+let client: QueryClient
 let history: { company: string | null; search: string }[] = []
 
-function Probe({ onRender }: { onRender: (ctx: WorkContext, search: string) => void }) {
+function Probe({
+  onRender,
+}: {
+  onRender: (ctx: WorkContext, search: string, queryClient: QueryClient) => void
+}) {
   const ctx = useWorkContext()
   const location = useLocation()
-  useEffect(() => onRender(ctx, location.search), [ctx, location.search, onRender])
+  const queryClient = useQueryClient()
+  useEffect(
+    () => onRender(ctx, location.search, queryClient),
+    [ctx, location.search, queryClient, onRender],
+  )
   return (
     <>
       <output data-testid="mode">{ctx.mode}</output>
@@ -95,8 +119,9 @@ function renderContext(u: User | null, route = '/') {
   return renderWithProviders(
     <WorkContextProvider>
       <Probe
-        onRender={(ctx, search) => {
+        onRender={(ctx, search, queryClient) => {
           current = ctx
+          client = queryClient
           history.push({ company: ctx.companyId, search })
         }}
       />
@@ -110,6 +135,7 @@ const text = (id: string) => screen.getByTestId(id).textContent
 const searchParams = () => new URLSearchParams(text('search') ?? '')
 
 beforeEach(() => {
+  support.unit = false
   history = []
   localStorage.clear()
   vi.mocked(listCompanies).mockReset()
@@ -304,6 +330,7 @@ describe('WorkContextProvider: modo e empresa', () => {
   })
 
   it('Pagana, catálogo carregado com ?empresa válido: vale a empresa e busca as salas dela', async () => {
+    support.unit = true
     vi.mocked(listCompanies).mockResolvedValue({
       items: [company('c-a', 'Alfa'), company('c-b', 'Beta')],
       total: 2,
@@ -458,6 +485,10 @@ describe('WorkContextProvider: modo e empresa', () => {
 })
 
 describe('WorkContextProvider: salas', () => {
+  beforeEach(() => {
+    support.unit = true
+  })
+
   it('vínculo com salas nomeadas: usa as do vínculo, sem chamar a API', () => {
     renderContext(user())
 
@@ -530,6 +561,40 @@ describe('WorkContextProvider: salas', () => {
 
     await waitFor(() => expect(text('unit-ids')).toBe('u-a'))
     await waitFor(() => expect(searchParams().getAll('sala')).toEqual(['u-a']))
+  })
+
+  it('tela sem suporte a sala: não busca as salas e deixa ?sala como está', async () => {
+    support.unit = false
+
+    renderContext(user({ memberships: [{ ...PAR, allUnits: true, units: [] }] }), '/?sala=u-a')
+
+    await act(async () => {})
+    expect(listCompanyUnits).not.toHaveBeenCalled()
+    expect(text('unit-ids')).toBe('')
+    expect(searchParams().getAll('sala')).toEqual(['u-a'])
+  })
+
+  it('refetch das salas que falha mantém as salas já carregadas e o ?sala', async () => {
+    vi.mocked(listCompanyUnits)
+      .mockResolvedValueOnce({ items: [unit('u-a', 'Sala A')], total: 1, limit: 200, offset: 0 })
+      .mockRejectedValueOnce(new Error('falhou'))
+
+    renderContext(user({ memberships: [{ ...PAR, allUnits: true, units: [] }] }), '/?sala=u-a')
+    await waitFor(() => expect(text('unit-ids')).toBe('u-a'))
+
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ['companies', 'units'] })
+    })
+
+    expect(listCompanyUnits).toHaveBeenCalledTimes(2)
+    await waitFor(() =>
+      expect(
+        client.getQueryState(['companies', 'units', 'c-par', { active: true, limit: 200 }])?.status,
+      ).toBe('error'),
+    )
+    await act(async () => {})
+    expect(text('unit-ids')).toBe('u-a')
+    expect(searchParams().getAll('sala')).toEqual(['u-a'])
   })
 })
 

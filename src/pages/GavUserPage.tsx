@@ -107,6 +107,11 @@ export default function GavUserPage() {
     queryFn: () => listUserCities(userId!),
     enabled: editing && canManageStructure,
   })
+  const cityLabelById = useMemo(() => {
+    return Object.fromEntries(
+      (citiesQuery.data ?? []).map((city) => [city.id, `${city.name} - ${city.uf}`]),
+    )
+  }, [citiesQuery.data])
   const grantsQuery = useQuery({
     queryKey: ['users', userId, 'grants'],
     queryFn: () => listUserGrants(userId!),
@@ -645,22 +650,65 @@ export default function GavUserPage() {
                   </div>
                 ))}
               </div>
-              <label className="mt-5 block text-sm font-bold">
-                Cidades (IDs separados por vírgula)
-                <input
-                  value={cityIds.join(',')}
-                  onChange={(event) =>
-                    setCityIds(
-                      event.target.value
-                        .split(',')
-                        .map((id) => id.trim())
-                        .filter(Boolean),
-                    )
-                  }
-                  placeholder="Vazio = cidades das salas vinculadas"
-                  className="mt-2 h-11 w-full rounded-xl border border-border bg-input px-3 font-normal"
-                />
-              </label>
+              <div className="mt-5 rounded-2xl border border-border bg-input/30 p-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <h3 className="text-sm font-black text-text-base">Escopo de cidades</h3>
+                    <p className="mt-1 text-xs font-medium text-text-muted">
+                      {cityIds.length === 0
+                        ? 'Usando as cidades derivadas das salas vinculadas.'
+                        : 'Recorte explícito aplicado para este usuário.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCityIds([])}
+                    className="rounded-xl border border-border px-3 py-2 text-xs font-black text-text-base transition-colors hover:border-primary hover:text-primary"
+                  >
+                    Usar cidades das salas
+                  </button>
+                </div>
+
+                {cityIds.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {cityIds.map((cityId) => (
+                      <span
+                        key={cityId}
+                        className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary"
+                      >
+                        {cityLabelById[cityId] ?? cityId}
+                        <button
+                          type="button"
+                          aria-label={`Remover cidade ${cityLabelById[cityId] ?? cityId}`}
+                          onClick={() =>
+                            setCityIds((current) => current.filter((id) => id !== cityId))
+                          }
+                          className="rounded-full text-primary hover:text-red-600"
+                        >
+                          <X size={12} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <label className="mt-4 block text-xs font-bold text-text-muted">
+                  IDs de cidades explícitas
+                  <input
+                    value={cityIds.join(',')}
+                    onChange={(event) =>
+                      setCityIds(
+                        event.target.value
+                          .split(',')
+                          .map((id) => id.trim())
+                          .filter(Boolean),
+                      )
+                    }
+                    placeholder="Vazio = cidades das salas vinculadas"
+                    className="mt-2 h-11 w-full rounded-xl border border-border bg-card px-3 text-sm font-normal text-text-base"
+                  />
+                </label>
+              </div>
             </>
           )}
         </section>

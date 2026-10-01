@@ -297,7 +297,7 @@ describe('GavUserPage — editar', () => {
     })
 
     fireEvent.click(await screen.findByRole('button', { name: 'Remover Empresa Um' }))
-    fireEvent.change(screen.getByLabelText('Cidades (IDs separados por vírgula)'), {
+    fireEvent.change(screen.getByLabelText('IDs de cidades explícitas'), {
       target: { value: '' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))

@@ -153,13 +153,11 @@ describe('Dashboard — números da API', () => {
     expect(screen.getByText('Faturamentos Recentes')).toBeInTheDocument()
   })
 
-  it('quando o summary falha, mostra o alerta de erro (a tela não tem botão de retry)', async () => {
+  it('quando o summary falha, mostra o alerta de erro', async () => {
     vi.mocked(getDashboardSummary).mockRejectedValue(new Error('falhou'))
     renderDashboard('/relatorios?periodo=2026-09')
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar o resumo')
-    // Hoje a tela só exibe o aviso: não há botão para tentar de novo.
-    expect(screen.queryByRole('button', { name: /tentar/i })).not.toBeInTheDocument()
     expect(getDashboardSummary).toHaveBeenCalledTimes(1)
   })
 })

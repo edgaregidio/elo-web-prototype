@@ -306,6 +306,18 @@ describe('Home — Início por perfil (PP-98)', () => {
     expect(await screen.findByText('Nenhum voucher emitido ainda.')).toBeInTheDocument()
   })
 
+  // "Últimos vouchers" mostra todos os status; sem `status=ALL` a listagem
+  // abriria em Disponível e um voucher consumido visto aqui sumiria lá.
+  it('Operacional: "Ver todos" abre Vouchers na aba Todos (status=ALL)', async () => {
+    currentFlags = ['canIssueVouchers', 'canReadQrCodeAndCode']
+    renderHome()
+
+    expect(await screen.findByRole('link', { name: 'Ver todos' })).toHaveAttribute(
+      'href',
+      '/vouchers?status=ALL',
+    )
+  })
+
   it('Financeiro: mostra a contagem por status com rótulo pt-BR', async () => {
     currentFlags = ['canReviewStatements']
     vi.mocked(listStatements).mockImplementation((params = {}) =>

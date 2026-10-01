@@ -334,13 +334,8 @@ describe('DataTable: navegação por linha (PP-101, revisão)', () => {
     })
 
     it('rowLinkColumnId escolhe outra coluna para hospedar o Link', () => {
-      mount(
-        <LinkHarness data={[{ id: '1', name: 'Maria' }]} rowLinkColumnId="city" />,
-      )
-      expect(screen.getByRole('link', { name: 'Cidade X' })).toHaveAttribute(
-        'href',
-        '/parceiros/1',
-      )
+      mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} rowLinkColumnId="city" />)
+      expect(screen.getByRole('link', { name: 'Cidade X' })).toHaveAttribute('href', '/parceiros/1')
       expect(screen.getByText('Maria').closest('a')).toBeNull()
     })
 
@@ -444,6 +439,18 @@ describe('DataTable: navegação por linha (PP-101, revisão)', () => {
 
       fireEvent.click(td)
       expect(navigateMock).not.toHaveBeenCalled()
+    })
+
+    it('clique do meio que encerra uma seleção de texto na linha também não abre nova aba (mesma guarda do click)', () => {
+      mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} />)
+      const td = screen.getByText('Cidade X').closest('td')!
+      vi.spyOn(window, 'getSelection').mockReturnValue({
+        isCollapsed: false,
+        anchorNode: td.firstChild,
+      } as unknown as Selection)
+
+      fireEvent(td, new MouseEvent('auxclick', { bubbles: true, button: 1 }))
+      expect(window.open).not.toHaveBeenCalled()
     })
 
     it('uma seleção colapsada (sem arrasto de texto) navega normalmente', () => {

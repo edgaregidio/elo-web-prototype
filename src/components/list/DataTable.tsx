@@ -51,6 +51,21 @@ function hasSelectionInside(row: Element): boolean {
   return inside(selection.anchorNode) || inside(selection.focusNode)
 }
 
+/**
+ * The one guard every row handler (click, auxclick, middle mousedown) runs
+ * before acting (PP-101, revisão #88), so they never drift apart:
+ * - portals render outside the DOM subtree React's event target implies;
+ *   anything not really inside this row is not ours (I3);
+ * - an interactive descendant of the row handles its own event;
+ * - releasing a text-selection drag inside the row is not a row activation.
+ */
+function shouldHandleRowEvent(event: React.MouseEvent<HTMLTableRowElement>): boolean {
+  const row = event.currentTarget
+  if (!row.contains(event.target as Node)) return false
+  if (isInteractiveTarget(row, event)) return false
+  return !hasSelectionInside(row)
+}
+
 // NOTE: `@tanstack/react-table` is on v9 in this repo (see package.json),
 // whose native `useTable`/`ColumnDef<TFeatures, TData, TValue>` API is a
 // ground-up rewrite (features registered via `tableFeatures()`, no
@@ -128,45 +143,37 @@ export function DataTable<T extends RowData>({
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const companyId = searchParams.get('empresa')
-  const isLinkRow = Boolean(getRowHref)
-  const isClickableRow = isLinkRow || Boolean(onRowClick)
+  const isClickableRow = Boolean(getRowHref) || Boolean(onRowClick)
+
+  /** `getRowHref(row)` com o `?empresa=` atual — calculado uma vez por linha no render. */
+  const hrefFor = (original: T): string | undefined =>
+    getRowHref ? withCompany(getRowHref(original), companyId) : undefined
 
   // Mouse-only (I2): the row is no longer a keyboard target once the Link
   // cell carries that responsibility, so there is no keydown handler here.
-  const handleRowClick = (original: T) => (event: React.MouseEvent<HTMLTableRowElement>) => {
-    const row = event.currentTarget
-    // Portals render outside the DOM subtree React's event target implies;
-    // treat anything not really inside this row as not ours (I3).
-    if (!row.contains(event.target as Node)) return
-    if (isInteractiveTarget(row, event)) return
-    if (hasSelectionInside(row)) return
-    if (getRowHref) {
-      const href = withCompany(getRowHref(original), companyId)
-      if (event.ctrlKey || event.metaKey) {
-        window.open(href, '_blank', 'noopener')
+  const handleRowClick =
+    (original: T, href: string | undefined) => (event: React.MouseEvent<HTMLTableRowElement>) => {
+      if (!shouldHandleRowEvent(event)) return
+      if (href) {
+        if (event.ctrlKey || event.metaKey) {
+          window.open(href, '_blank', 'noopener')
+          return
+        }
+        navigate(href)
         return
       }
-      navigate(href)
-      return
+      onRowClick?.(original)
     }
-    onRowClick?.(original)
-  }
 
-  const handleRowAuxClick = (original: T) => (event: React.MouseEvent<HTMLTableRowElement>) => {
-    if (event.button !== 1 || !getRowHref) return
-    const row = event.currentTarget
-    if (!row.contains(event.target as Node)) return
-    if (isInteractiveTarget(row, event)) return
-    window.open(withCompany(getRowHref(original), companyId), '_blank', 'noopener')
+  const handleRowAuxClick = (href: string) => (event: React.MouseEvent<HTMLTableRowElement>) => {
+    if (event.button !== 1 || !shouldHandleRowEvent(event)) return
+    window.open(href, '_blank', 'noopener')
   }
 
   // Middle-click's default action is autoscroll; without preventing it here
   // the browser starts autoscroll an instant before `auxclick` opens the tab.
   const handleRowMouseDown = (event: React.MouseEvent<HTMLTableRowElement>) => {
-    if (event.button !== 1 || !getRowHref) return
-    const row = event.currentTarget
-    if (!row.contains(event.target as Node)) return
-    if (isInteractiveTarget(row, event)) return
+    if (event.button !== 1 || !shouldHandleRowEvent(event)) return
     event.preventDefault()
   }
 
@@ -260,42 +267,48 @@ export function DataTable<T extends RowData>({
                         })}
                       </tr>
                     ))
-                  : table.getRowModel().rows.map((row) => (
-                      <tr
-                        key={row.id}
-                        onClick={isClickableRow ? handleRowClick(row.original) : undefined}
-                        onAuxClick={isLinkRow ? handleRowAuxClick(row.original) : undefined}
-                        onMouseDown={isLinkRow ? handleRowMouseDown : undefined}
-                        className={`hover:bg-primary/5 transition-colors ${
-                          isClickableRow ? 'cursor-pointer' : ''
-                        }`}
-                      >
-                        {row.getVisibleCells().map((cell, index) => {
-                          const meta = cell.column.columnDef.meta as ColumnMeta | undefined
-                          const content = flexRender(cell.column.columnDef.cell, cell.getContext())
-                          const isLinkCell =
-                            getRowHref &&
-                            (rowLinkColumnId ? cell.column.id === rowLinkColumnId : index === 0)
-                          return (
-                            <td
-                              key={cell.id}
-                              className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''}`}
-                            >
-                              {isLinkCell && getRowHref ? (
-                                <Link
-                                  to={withCompany(getRowHref(row.original), companyId)}
-                                  className="block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
-                                >
-                                  {content}
-                                </Link>
-                              ) : (
-                                content
-                              )}
-                            </td>
-                          )
-                        })}
-                      </tr>
-                    ))}
+                  : table.getRowModel().rows.map((row) => {
+                      const href = hrefFor(row.original)
+                      return (
+                        <tr
+                          key={row.id}
+                          onClick={isClickableRow ? handleRowClick(row.original, href) : undefined}
+                          onAuxClick={href ? handleRowAuxClick(href) : undefined}
+                          onMouseDown={href ? handleRowMouseDown : undefined}
+                          className={`hover:bg-primary/5 transition-colors ${
+                            isClickableRow ? 'cursor-pointer' : ''
+                          }`}
+                        >
+                          {row.getVisibleCells().map((cell, index) => {
+                            const meta = cell.column.columnDef.meta as ColumnMeta | undefined
+                            const content = flexRender(
+                              cell.column.columnDef.cell,
+                              cell.getContext(),
+                            )
+                            const isLinkCell =
+                              href !== undefined &&
+                              (rowLinkColumnId ? cell.column.id === rowLinkColumnId : index === 0)
+                            return (
+                              <td
+                                key={cell.id}
+                                className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''}`}
+                              >
+                                {isLinkCell && href ? (
+                                  <Link
+                                    to={href}
+                                    className="block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
+                                  >
+                                    {content}
+                                  </Link>
+                                ) : (
+                                  content
+                                )}
+                              </td>
+                            )
+                          })}
+                        </tr>
+                      )
+                    })}
               </tbody>
             </table>
             {!isPending && data.length === 0 && (

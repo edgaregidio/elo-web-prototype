@@ -76,6 +76,21 @@ function shouldNotifyHealth(error: ApiError): boolean {
   return error.isNetworkError || error.isServerError
 }
 
+/**
+ * O par guardado mudou enquanto o refresh estava em voo — a troca voluntária
+ * de senha gravou um par novo (e o `tokenVersion` incrementado faz o refresh
+ * antigo voltar 401), ou houve logout. A resposta do refresh antigo não
+ * decide mais nada: nem apaga, nem sobrescreve, nem anuncia fim de sessão.
+ * Devolve o access token vigente para a requisição seguir com ele; sem
+ * sessão, lança 401 calado. `undefined` = o par não mudou, segue o fluxo.
+ */
+function supersededAccessToken(sentRefreshToken: string): string | undefined {
+  const current = getTokens()
+  if (current?.refreshToken === sentRefreshToken) return undefined
+  if (current?.accessToken) return current.accessToken
+  throw new ApiError({ message: 'Sessão encerrada', status: 401 })
+}
+
 async function executeRefresh(): Promise<string> {
   const tokens = getTokens()
   if (!tokens?.refreshToken) {
@@ -88,14 +103,17 @@ async function executeRefresh(): Promise<string> {
     throw new ApiError({ message: 'Sessão expirada', status: 401 })
   }
 
+  const sentRefreshToken = tokens.refreshToken
   let responseBody: unknown
   try {
     responseBody = await apiRequest<unknown>('/auth/refresh', {
       method: 'POST',
-      body: { refreshToken: tokens.refreshToken },
+      body: { refreshToken: sentRefreshToken },
       skipAuth: true,
     })
   } catch (error) {
+    const superseded = supersededAccessToken(sentRefreshToken)
+    if (superseded !== undefined) return superseded
     // Só 401/403 dizem que a sessão acabou. Rede, timeout e 5xx relançam e
     // MANTÊM os tokens: o refresh token pode continuar valendo.
     // Conta marcada pelo administrador durante a sessão também cai aqui: a API
@@ -107,6 +125,9 @@ async function executeRefresh(): Promise<string> {
     }
     throw error
   }
+
+  const superseded = supersededAccessToken(sentRefreshToken)
+  if (superseded !== undefined) return superseded
 
   const newTokens = responseBody as { accessToken: string; refreshToken: string }
   if (!validateAuthTokens(newTokens)) {

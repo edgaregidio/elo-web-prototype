@@ -230,6 +230,66 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     expect(sessionExpired).toHaveBeenCalledTimes(1)
   })
 
+  describe('par trocado enquanto o refresh estava em voo (troca voluntária de senha)', () => {
+    // Segura a resposta do /auth/refresh até o teste trocar o par guardado.
+    function holdRefresh(refreshResponse: () => Response) {
+      let release!: () => void
+      const released = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      vi.mocked(fetch).mockImplementation(async (url, init) => {
+        if (String(url).endsWith('/auth/refresh')) {
+          await released
+          return refreshResponse()
+        }
+        return authOf(init) === 'Bearer a-novo'
+          ? jsonResponse(200, { ok: true })
+          : jsonResponse(401, { statusCode: 401, message: 'expired' })
+      })
+      return release
+    }
+    const waitForRefreshCall = () =>
+      vi.waitFor(() => expect(refreshCalls()).toHaveLength(1))
+
+    it('refresh antigo recusado (401 revogado) não apaga o par novo e a requisição segue com ele', async () => {
+      const release = holdRefresh(() =>
+        jsonResponse(401, { statusCode: 401, message: 'Token has been revoked' }),
+      )
+      const request = apiRequest('/vouchers')
+      await waitForRefreshCall()
+      storage.tokens = { accessToken: 'a-novo', refreshToken: 'r-novo' }
+      release()
+
+      await expect(request).resolves.toEqual({ ok: true })
+      expect(storage.tokens).toEqual({ accessToken: 'a-novo', refreshToken: 'r-novo' })
+      expect(clearTokens).not.toHaveBeenCalled()
+      expect(sessionExpired).not.toHaveBeenCalled()
+    })
+
+    it('refresh antigo aceito não sobrescreve o par novo', async () => {
+      const release = holdRefresh(() => jsonResponse(200, { accessToken: 'a-velho', refreshToken: 'r-velho' }))
+      const request = apiRequest('/vouchers')
+      await waitForRefreshCall()
+      storage.tokens = { accessToken: 'a-novo', refreshToken: 'r-novo' }
+      release()
+
+      await expect(request).resolves.toEqual({ ok: true })
+      expect(storage.tokens).toEqual({ accessToken: 'a-novo', refreshToken: 'r-novo' })
+    })
+
+    it('logout durante o refresh: a resposta não ressuscita a sessão nem anuncia expiração', async () => {
+      const release = holdRefresh(() => jsonResponse(200, { accessToken: 'a-velho', refreshToken: 'r-velho' }))
+      const request = apiRequest('/vouchers')
+      await waitForRefreshCall()
+      storage.tokens = null
+      release()
+
+      await expect(request).rejects.toMatchObject({ status: 401 })
+      expect(storage.tokens).toBeNull()
+      expect(sessionExpired).not.toHaveBeenCalled()
+    })
+  })
+
   it('401 sem nenhuma sessão guardada (ex.: requisição em voo após o logout) não anuncia sessão expirada', async () => {
     storage.tokens = null
     vi.mocked(fetch).mockResolvedValue(jsonResponse(401, { statusCode: 401, message: 'Unauthorized' }))

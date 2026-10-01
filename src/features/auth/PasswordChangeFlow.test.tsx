@@ -237,6 +237,35 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(screen.getByTestId('status')).toHaveTextContent('auth')
   })
 
+  it('refresh antigo em voo recusado depois da troca voluntária não derruba a sessão nova', async () => {
+    server.use(
+      // O refresh do par antigo chega à API depois da troca: o tokenVersion
+      // já subiu e ele volta 401 revogado.
+      http.post('*/auth/refresh', async () => {
+        await new Promise((resolve) => setTimeout(resolve, 30))
+        return HttpResponse.json({ statusCode: 401, message: 'Token has been revoked' }, { status: 401 })
+      }),
+      http.get('*/vouchers', ({ request }) =>
+        request.headers.get('Authorization') === `Bearer ${ACCESS}` && getTokens()?.refreshToken === 'r-novo'
+          ? HttpResponse.json({ items: [] })
+          : HttpResponse.json({ statusCode: 401, message: 'Invalid or expired token' }, { status: 401 }),
+      ),
+    )
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+
+    await act(async () => {
+      const pendingRequest = apiRequest('/vouchers')
+      screen.getByText('trocar propria').click()
+      await pendingRequest
+    })
+
+    expect(getTokens()?.refreshToken).toBe('r-novo')
+    expect(screen.getByTestId('status')).toHaveTextContent('auth')
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+  })
+
   it.each([
     ['503', () => new HttpResponse(null, { status: 503 })],
     ['erro de rede', () => HttpResponse.error()],

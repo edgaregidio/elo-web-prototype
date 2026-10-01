@@ -46,9 +46,19 @@ import {
   getStatementDetail,
   listStatements,
   transitionStatement,
+  transitionStatementsBatch,
 } from '../features/statements/api/statements-api'
+import {
+  describeBatchItemFailure,
+  describeBatchRequestRefusal,
+} from '../features/statements/batch-transition-error'
+import {
+  BatchConfirmDialog,
+  type ApprovalCandidate,
+} from '../features/statements/components/BatchConfirmDialog'
 // import { presignUpload, uploadFileToPresignedUrl } from '../features/uploads/api/uploads-api'
 import type {
+  BilledTo,
   StatementAttachment,
   StatementStatus,
   StatementTransitionAction,
@@ -78,6 +88,12 @@ type MonthlyStatement = {
   status: StatementStatus
   attachment?: StatementAttachment | null
   rejectionReason?: string | null
+  /** Em centavos — o modal de aprovação soma e formata em cima disto, não de `invoiceAmount`. */
+  totalDueCents: number
+  /** A empresa faturada (PP-66). Bloqueia a aprovação quando ausente. */
+  billedTo?: BilledTo | null
+  /** Espelha `attachment?.present` — é o que `approvalBlockersFor` lê. */
+  hasAttachment?: boolean
 }
 
 export function PartnerDetails() {
@@ -173,10 +189,15 @@ export function PartnerDetails() {
   const [activeStatementDetail, setActiveStatementDetail] = useState<MonthlyStatement | null>(null)
   const [popoverOpenId, setPopoverOpenId] = useState<string | null>(null)
   const [rejectionReasonInput, setRejectionReasonInput] = useState('')
+  // A recusa da requisição de aprovação (senha ausente/errada/bloqueada):
+  // mantém o modal aberto, ao contrário das outras recusas de transição.
+  const [approveRefusal, setApproveRefusal] = useState<string | null>(null)
 
   useEscapeKey(() => setShowStatusModal(false), showStatusModal)
   useEscapeKey(() => setInvoiceToConfirm(null), !!invoiceToConfirm)
-  useEscapeKey(() => setStatementToApprove(null), !!statementToApprove)
+  // Sem binding de Escape aqui: `BatchConfirmDialog` já tem o próprio, e
+  // chama `onCancel` (abaixo) — dois listeners fechando o mesmo modal
+  // divergiriam no dia em que um dos dois ganhasse um efeito colateral extra.
   useEscapeKey(() => setStatementToReject(null), !!statementToReject)
   useEscapeKey(() => setStatementToAttach(null), !!statementToAttach)
   useEscapeKey(() => setActiveStatementDetail(null), !!activeStatementDetail)
@@ -250,6 +271,55 @@ export function PartnerDetails() {
       if (variables.action === 'REJECT') setRejectionReasonInput('')
     },
   })
+
+  const approveMutation = useMutation({
+    mutationFn: transitionStatementsBatch,
+  })
+
+  /** O recorte de `MonthlyStatement` que `BatchConfirmDialog` precisa. */
+  const toApprovalCandidate = (s: MonthlyStatement): ApprovalCandidate => ({
+    id: s.id,
+    establishmentName: establishmentQuery.data?.name ?? s.id,
+    totalDueCents: s.totalDueCents,
+    billedTo: s.billedTo,
+    hasAttachment: s.hasAttachment,
+  })
+
+  /**
+   * A aprovação unitária passa pela MESMA rota de lote do fechamento mensal
+   * (`POST /statements/transitions`, PP-70), com um id só — é o que garante
+   * que esta tela e a tela de fechamento em lote nunca divergem na exigência
+   * de senha e checklist para aprovar.
+   */
+  const runApprove = async (extra: { password?: string }) => {
+    if (!statementToApprove) return
+    setApproveRefusal(null)
+    try {
+      const result = await approveMutation.mutateAsync({
+        statementIds: [statementToApprove.id],
+        action: 'APPROVE',
+        password: extra.password,
+      })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
+      const [item] = result.items
+      if (item?.outcome === 'REFUSED') {
+        notify.error('Fatura não aprovada', describeBatchItemFailure(item))
+        return
+      }
+      setStatementToApprove(null)
+      notify.success('Fatura aprovada')
+    } catch (err) {
+      const described = describeBatchRequestRefusal(err)
+      // A recusa da senha mantém o modal ABERTO e a seleção intacta — fechá-lo
+      // obrigaria a refazer a conferência inteira por um erro de digitação.
+      if (described.password) {
+        setApproveRefusal(described.description)
+      } else {
+        setStatementToApprove(null)
+        notify.error(described.title, described.description)
+      }
+    }
+  }
 
   // const [selectedFile, setSelectedFile] = useState<File | null>(null)
   // const [isUploading, setIsUploading] = useState(false)
@@ -327,6 +397,9 @@ export function PartnerDetails() {
         status: stmt.status,
         attachment: stmt.attachment,
         rejectionReason: stmt.reason ?? stmt.rejectionReason,
+        totalDueCents: stmt.totalDueCents,
+        billedTo: stmt.billedTo,
+        hasAttachment: stmt.hasAttachment,
       }
     })
   }, [statementsQuery.data])
@@ -840,6 +913,9 @@ export function PartnerDetails() {
                                   status: detail.status,
                                   attachment: detail.attachment,
                                   rejectionReason: detail.reason ?? detail.rejectionReason,
+                                  totalDueCents: detail.totalDueCents,
+                                  billedTo: detail.billedTo,
+                                  hasAttachment: detail.attachment?.present,
                                 })
                               } catch {
                                 setActiveStatementDetail(statement)
@@ -1105,6 +1181,9 @@ export function PartnerDetails() {
                                         status: detail.status,
                                         attachment: detail.attachment,
                                         rejectionReason: detail.reason ?? detail.rejectionReason,
+                                        totalDueCents: detail.totalDueCents,
+                                        billedTo: detail.billedTo,
+                                        hasAttachment: detail.attachment?.present,
                                       })
                                     } catch {
                                       setActiveStatementDetail(statement)
@@ -1267,69 +1346,21 @@ export function PartnerDetails() {
         </div>
       )}
 
-      {/* Modal de Confirmação de Aprovação de Fatura (GAV) */}
+      {/* Aprovação de fatura (GAV): mesmo modal e mesma rota do fechamento
+          mensal em lote (PP-73) — checklist de conferência e senha, com um
+          id só. */}
       {statementToApprove && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-card border border-border rounded-[32px] p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-start justify-between gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-green-500/10 text-green-500 flex items-center justify-center shrink-0">
-                <CheckCircle2 size={24} />
-              </div>
-              <button
-                type="button"
-                onClick={() => setStatementToApprove(null)}
-                className="text-text-muted hover:text-primary transition-colors p-2 cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <h3 className="text-2xl font-black tracking-tighter text-text-base mt-5">
-              Aprovar Fatura?
-            </h3>
-            <p className="text-sm text-text-muted font-medium mt-2 leading-relaxed">
-              Confirma a aprovação da fatura referente ao extrato de{' '}
-              <strong className="text-text-base">{statementToApprove.month}</strong> (
-              {statementToApprove.invoiceCode})? O status da fatura será alterado para{' '}
-              <strong className="text-emerald-600 font-bold">Aprovado</strong>.
-            </p>
-
-            <div className="rounded-2xl bg-page/50 border border-border/50 p-4 mt-4">
-              <div className="flex justify-between gap-4 text-sm">
-                <span className="font-bold text-text-muted">Valor da Fatura:</span>
-                <span className="font-black text-primary">
-                  {statementToApprove.invoiceAmount.toLocaleString('pt-BR', {
-                    style: 'currency',
-                    currency: 'BRL',
-                  })}
-                </span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-6">
-              <button
-                type="button"
-                onClick={() => setStatementToApprove(null)}
-                className="cursor-pointer rounded-2xl border border-border px-5 py-3 text-xs font-black uppercase tracking-widest text-text-base hover:bg-page transition-all"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={transitionMutation.isPending}
-                onClick={() => {
-                  transitionMutation.mutate({
-                    id: statementToApprove.id,
-                    action: 'APPROVE',
-                  })
-                }}
-                className="cursor-pointer rounded-2xl bg-green-600 px-5 py-3 text-xs font-black uppercase tracking-widest text-white hover:bg-green-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {transitionMutation.isPending ? 'Aprovando...' : 'Confirmar Aprovação'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <BatchConfirmDialog
+          action="APPROVE"
+          statements={[toApprovalCandidate(statementToApprove)]}
+          refusal={approveRefusal}
+          submitting={approveMutation.isPending}
+          onCancel={() => {
+            setStatementToApprove(null)
+            setApproveRefusal(null)
+          }}
+          onConfirm={(extra) => void runApprove(extra)}
+        />
       )}
 
       {/* Modal de Rejeição de Fatura (GAV) */}

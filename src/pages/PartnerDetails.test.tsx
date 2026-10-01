@@ -1,13 +1,19 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
 import { PartnerDetails } from './PartnerDetails'
 import type { Establishment } from '../features/establishments/types/establishment.types'
 import type {
+  BatchTransitionResult,
   StatementDetail,
   StatementListItem,
 } from '../features/statements/types/statement.types'
-import { listStatements, transitionStatement } from '../features/statements/api/statements-api'
+import {
+  listStatements,
+  transitionStatement,
+  transitionStatementsBatch,
+} from '../features/statements/api/statements-api'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
 
@@ -50,6 +56,7 @@ vi.mock('../features/statements/api/statements-api', () => ({
   listStatements: vi.fn(),
   getStatementDetail: vi.fn(),
   transitionStatement: vi.fn(),
+  transitionStatementsBatch: vi.fn(),
 }))
 
 vi.mock('../components/@core/CustomToast', () => ({
@@ -58,6 +65,11 @@ vi.mock('../components/@core/CustomToast', () => ({
 
 function page(items: StatementListItem[]) {
   return { items, total: items.length, limit: 10, offset: 0 }
+}
+
+function batchResult(items: BatchTransitionResult['items']): BatchTransitionResult {
+  const applied = items.filter((i) => i.outcome === 'APPLIED').length
+  return { items, applied, refused: items.length - applied }
 }
 
 function renderPage() {
@@ -81,6 +93,7 @@ describe('PartnerDetails', () => {
     // Sem sobra de mockResolvedValueOnce/mockRejectedValue entre os testes.
     vi.mocked(listStatements).mockReset()
     vi.mocked(transitionStatement).mockReset()
+    vi.mocked(transitionStatementsBatch).mockReset()
   })
 
   it('mostra só dados reais do estabelecimento, sem contatos inventados', async () => {
@@ -221,5 +234,72 @@ describe('PartnerDetails', () => {
     await waitFor(() =>
       expect(screen.queryByRole('heading', { name: 'Rejeitar Fatura?' })).toBeNull(),
     )
+  })
+
+  describe('aprovação unitária — mesma rota e mesmo modal do fechamento em lote (PP-73)', () => {
+    const inReview: StatementListItem = {
+      ...approved,
+      status: 'IN_REVIEW',
+      billedTo: { companyId: 'co-1', name: 'GAV SPE', cnpj: '11222333000181' },
+      hasAttachment: true,
+    }
+
+    async function openApproveDialog() {
+      vi.mocked(listStatements).mockResolvedValue(page([inReview]))
+      renderPage()
+      fireEvent.click(await screen.findByRole('button', { name: 'Aprovar' }))
+      return screen.findByRole('dialog')
+    }
+
+    it('exige o checklist de conferência e a senha antes de habilitar a confirmação', async () => {
+      const user = userEvent.setup()
+      const dialog = await openApproveDialog()
+
+      const confirm = within(dialog).getByRole('button', { name: 'Aprovar' })
+      expect(confirm).toBeDisabled()
+
+      await user.click(within(dialog).getByRole('checkbox'))
+      expect(confirm).toBeDisabled()
+
+      await user.type(within(dialog).getByLabelText(/sua senha/i), 'minha-senha')
+      expect(confirm).toBeEnabled()
+    })
+
+    it('aprova pela rota de lote (POST /statements/transitions) com um id só', async () => {
+      const user = userEvent.setup()
+      vi.mocked(transitionStatementsBatch).mockResolvedValue(
+        batchResult([{ statementId: 'statement-1', outcome: 'APPLIED' }]),
+      )
+      const dialog = await openApproveDialog()
+
+      await user.click(within(dialog).getByRole('checkbox'))
+      await user.type(within(dialog).getByLabelText(/sua senha/i), 'minha-senha')
+      await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }))
+
+      await waitFor(() => expect(transitionStatementsBatch).toHaveBeenCalled())
+      expect(vi.mocked(transitionStatementsBatch).mock.calls[0][0]).toEqual({
+        statementIds: ['statement-1'],
+        action: 'APPROVE',
+        reason: undefined,
+        password: 'minha-senha',
+      })
+      await waitFor(() => expect(notify.success).toHaveBeenCalled())
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
+    it('senha incorreta: o modal continua aberto e nenhuma fatura é aprovada', async () => {
+      const user = userEvent.setup()
+      vi.mocked(transitionStatementsBatch).mockRejectedValue(
+        new ApiError({ status: 422, code: 'APPROVAL_PASSWORD_INVALID', message: 'bad' }),
+      )
+      const dialog = await openApproveDialog()
+
+      await user.click(within(dialog).getByRole('checkbox'))
+      await user.type(within(dialog).getByLabelText(/sua senha/i), 'errada')
+      await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }))
+
+      expect(await screen.findByText(/nenhum extrato foi aprovado/i)).toBeInTheDocument()
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+    })
   })
 })

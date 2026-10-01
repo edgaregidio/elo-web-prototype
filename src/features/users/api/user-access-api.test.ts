@@ -4,6 +4,7 @@ import {
   listUserCities,
   listUserGrants,
   listUserMemberships,
+  removeUserMembership,
   setUserCities,
   setUserMembership,
 } from './user-access-api'
@@ -16,6 +17,13 @@ describe('user-access-api', () => {
     expect(apiRequest).toHaveBeenCalledWith('/users/user-1/memberships/company-1', {
       method: 'PUT',
       body: { unitIds: ['unit-1', 'unit-2'] },
+    })
+  })
+
+  it('remove o vínculo do usuário com uma empresa', () => {
+    void removeUserMembership('user-1', 'company-1')
+    expect(apiRequest).toHaveBeenCalledWith('/users/user-1/memberships/company-1', {
+      method: 'DELETE',
     })
   })
 

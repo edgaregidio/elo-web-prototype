@@ -5,6 +5,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { GlobalSearch } from './GlobalSearch'
 import { ApiError } from '../../lib/api/api-error'
+import { queryKeys } from '../../lib/query/query-keys'
 import type { Voucher } from '../../features/vouchers/types/voucher.types'
 import type { Establishment } from '../../features/establishments/types/establishment.types'
 import type { Beneficiary } from '../../features/beneficiaries/types/beneficiary.types'
@@ -28,6 +29,13 @@ function canFromFlags(requirement: unknown): boolean {
 
 vi.mock('../../features/auth/hooks/use-permission', () => ({
   usePermission: () => ({ can: (requirement: unknown) => canFromFlags(requirement) }),
+}))
+
+// O contexto de trabalho validado (o provider de verdade vive no
+// DefaultLayout): a busca lê a empresa daqui, nunca da query crua.
+const workContext = vi.hoisted(() => ({ companyId: null as string | null }))
+vi.mock('../../features/context/use-work-context', () => ({
+  useWorkContext: () => ({ companyId: workContext.companyId }),
 }))
 
 const getVoucher = vi.fn()
@@ -118,10 +126,12 @@ function spyOnFocusOrder(element: HTMLElement, searchSlot: HTMLElement): string[
   return seenExpandedAtFocus
 }
 
-function renderGlobalSearch(route = '/') {
-  const queryClient = new QueryClient({
+function renderGlobalSearch(
+  route = '/',
+  queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  })
+  }),
+) {
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[route]}>
@@ -135,6 +145,7 @@ function renderGlobalSearch(route = '/') {
 describe('GlobalSearch', () => {
   beforeEach(() => {
     currentFlags = ['canReadQrCodeAndCode', 'canManageMasterData']
+    workContext.companyId = null
     getVoucher.mockReset()
     listVouchers.mockReset().mockResolvedValue(pageResult([]))
     listEstablishments.mockReset().mockResolvedValue(pageResult([]))
@@ -167,6 +178,66 @@ describe('GlobalSearch', () => {
 
     expect(await screen.findByText('Nenhum voucher com esse código')).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent('/inicio')
+  })
+
+  describe('consulta do código em andamento', () => {
+    function deferred<T>() {
+      let resolve!: (value: T) => void
+      let reject!: (reason: unknown) => void
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res
+        reject = rej
+      })
+      return { promise, resolve, reject }
+    }
+
+    it('Enter repetido não dispara uma segunda consulta', async () => {
+      const user = userEvent.setup()
+      const pending = deferred<Voucher>()
+      getVoucher.mockReturnValue(pending.promise)
+      renderGlobalSearch('/inicio')
+
+      const input = screen.getByRole('combobox', { name: 'Buscar' })
+      await user.type(input, '8583g2{Enter}{Enter}')
+      expect(getVoucher).toHaveBeenCalledTimes(1)
+
+      await act(async () => pending.resolve(voucherFixture({ code: '8583G2' })))
+      await waitFor(() =>
+        expect(screen.getByTestId('location')).toHaveTextContent('/vouchers?q=8583G2&status=ALL'),
+      )
+    })
+
+    it('um 404 que chega depois de o texto mudar não aparece sob o texto novo', async () => {
+      const user = userEvent.setup()
+      const pending = deferred<Voucher>()
+      getVoucher.mockReturnValue(pending.promise)
+      renderGlobalSearch('/inicio')
+
+      const input = screen.getByRole('combobox', { name: 'Buscar' })
+      await user.type(input, '8583g2{Enter}')
+      await user.type(input, '{Backspace}3')
+
+      await act(async () => pending.reject(new ApiError({ message: 'not found', status: 404 })))
+
+      expect(screen.queryByText('Nenhum voucher com esse código')).not.toBeInTheDocument()
+      expect(screen.getByText('Pressione Enter para abrir o voucher 8583G3')).toBeInTheDocument()
+    })
+
+    it('um sucesso que chega depois de o texto mudar não navega nem apaga a busca nova', async () => {
+      const user = userEvent.setup()
+      const pending = deferred<Voucher>()
+      getVoucher.mockReturnValue(pending.promise)
+      renderGlobalSearch('/inicio')
+
+      const input = screen.getByRole('combobox', { name: 'Buscar' })
+      await user.type(input, '8583g2{Enter}')
+      await user.type(input, '{Backspace}3')
+
+      await act(async () => pending.resolve(voucherFixture({ code: '8583G2' })))
+
+      expect(screen.getByTestId('location')).toHaveTextContent('/inicio')
+      expect(input).toHaveValue('8583g3')
+    })
   })
 
   it('sem canReadQrCodeAndCode, um código de 6 caracteres vira busca livre (não chama getVoucher, sem dica)', async () => {
@@ -261,6 +332,39 @@ describe('GlobalSearch', () => {
       expect(getVoucher).not.toHaveBeenCalled()
     },
   )
+
+  it.each([
+    ['casal', { kind: 'COUPLE' as const, profile: null }, '/brindes/casais?q=ACME'],
+    [
+      'PJ funcionário',
+      { kind: 'COMPANY' as const, profile: { classification: 'EMPLOYEE' } },
+      '/brindes/funcionarios?q=ACME',
+    ],
+    [
+      'PJ parceiro',
+      { kind: 'COMPANY' as const, profile: { classification: 'PARTNER' } },
+      '/brindes/pj?q=ACME',
+    ],
+    // Linha legada sem perfil: continua PJ (classificação cai em UNKNOWN),
+    // não vai para Casais, onde a lista filtrada não a mostraria.
+    ['PJ legada sem perfil', { kind: 'COMPANY' as const, profile: null }, '/brindes/pj?q=ACME'],
+    ['PJ legada sem a chave profile', { kind: 'COMPANY' as const }, '/brindes/pj?q=ACME'],
+  ])('beneficiário %s abre a tela do seu tipo', async (_label, overrides, destination) => {
+    const user = userEvent.setup()
+    const fixture = beneficiaryFixture({
+      id: 'b9',
+      name: 'ACME',
+      ...overrides,
+    } as Partial<Beneficiary>)
+    if (!('profile' in overrides)) delete (fixture as { profile?: unknown }).profile
+    listBeneficiaries.mockResolvedValue(pageResult([fixture]))
+    renderGlobalSearch()
+
+    await user.type(screen.getByRole('combobox', { name: 'Buscar' }), 'acme')
+    await user.click(await screen.findByText('ACME'))
+
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(destination))
+  })
 
   it('aria-controls só aparece quando a listbox está montada', async () => {
     const user = userEvent.setup()
@@ -382,6 +486,38 @@ describe('GlobalSearch', () => {
     expect(await screen.findByText('Falha ao buscar')).toBeInTheDocument()
     expect(screen.queryByText('forbidden')).not.toBeInTheDocument()
     expect(screen.getByText('CARA01')).toBeInTheDocument()
+  })
+
+  // Um refetch em segundo plano que falha mantém o `data` em cache: o grupo
+  // mostra "Falha ao buscar", e as setas não podem andar pelos itens que não
+  // estão na tela (nem o Enter abrir um resultado que o usuário não viu).
+  it('setas ignoram os itens de um grupo com erro, mesmo com dados velhos em cache', async () => {
+    const user = userEvent.setup()
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
+    queryClient.setQueryData(
+      queryKeys.establishments.list({ search: 'carauba', limit: 5 }),
+      pageResult([establishmentFixture({ id: 'e9', name: 'Bar Carauba' })]),
+    )
+    listVouchers.mockResolvedValue(pageResult([voucherFixture({ id: 'v1', code: 'CARA01' })]))
+    listEstablishments.mockRejectedValue(new Error('boom'))
+    renderGlobalSearch('/inicio', queryClient)
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    await user.type(input, 'carauba')
+    await screen.findByText('CARA01')
+    expect(await screen.findByText('Falha ao buscar')).toBeInTheDocument()
+    expect(screen.queryByText('Bar Carauba')).not.toBeInTheDocument()
+
+    // Só o voucher é navegável: duas setas voltam a ele, nunca ao parceiro.
+    await user.keyboard('{ArrowDown}{ArrowDown}')
+    expect(input).toHaveAttribute('aria-activedescendant', 'vouchers-v1')
+    await user.keyboard('{Enter}')
+
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent('/vouchers?q=CARA01&status=ALL'),
+    )
   })
 
   it('setas + Enter navegam para o segundo resultado', async () => {
@@ -518,20 +654,13 @@ describe('GlobalSearch', () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     })
-    // Um botão irmão pro foco ir pra algum lugar que não seja o campo, sem
-    // passar por `input.blur()` direto — chamar `.blur()` no elemento é só
-    // outra forma de disparar o MESMO evento `blur` que o clique dispararia,
-    // então o que importa aqui é o campo TER TEXTO quando perde o foco: com
-    // `trimmed !== ''`, o `onBlur` (GlobalSearch.tsx) não recolhe (só recolhe
-    // com o campo vazio) — diferente da versão anterior deste teste, que
-    // desfocava um campo VAZIO e por isso recolhia sozinha antes do Ctrl+K
-    // (achado da Re-review 2: aquele teste testava sem querer o caminho
-    // adiado, não o imediato).
+    // Sair do campo sempre o recolhe (achado da PR #87), então o ramo
+    // imediato de `expandAndFocus` só é alcançado com o campo aberto E focado
+    // (Ctrl+K de novo enquanto digita): nenhum `setState`, só o `.focus()`.
     const { container } = render(
       <QueryClientProvider client={queryClient}>
         <MemoryRouter initialEntries={['/']}>
           <GlobalSearch />
-          <button type="button">Outro campo</button>
           <LocationProbe />
         </MemoryRouter>
       </QueryClientProvider>,
@@ -541,13 +670,10 @@ describe('GlobalSearch', () => {
 
     await user.click(input)
     await user.type(input, 'a')
-    await user.click(screen.getByRole('button', { name: 'Outro campo' }))
 
-    // Expandido e sem foco no campo — exatamente o estado de partida que o
-    // ramo imediato de `expandAndFocus` (`if (isFieldOpen) { ...focus... }`)
-    // precisa encontrar pra este teste valer alguma coisa.
+    // Expandido — o estado de partida que o ramo imediato de
+    // `expandAndFocus` (`if (isFieldOpen) { ...focus... }`) precisa encontrar.
     expect(searchSlot).toHaveAttribute('data-expanded', 'true')
-    expect(input).not.toHaveFocus()
 
     const focusOrder = spyOnFocusOrder(input, searchSlot)
     const event = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })
@@ -585,7 +711,9 @@ describe('GlobalSearch', () => {
     expect(input).toHaveFocus()
   })
 
-  it('blur com o campo vazio recolhe; blur com texto digitado mantém expandido', async () => {
+  // Celular não tem Escape: com texto, o campo ficava expandido depois de
+  // sair dele, e o cabeçalho mantinha o ContextBar escondido.
+  it('blur recolhe o campo com ou sem texto; reabrir restaura o texto digitado', async () => {
     const user = userEvent.setup()
     const { container } = renderGlobalSearch()
     const searchSlot = container.querySelector('[data-slot="search"]') as HTMLElement
@@ -597,9 +725,29 @@ describe('GlobalSearch', () => {
     expect(searchSlot).toHaveAttribute('data-expanded', 'false')
 
     await user.click(input)
-    await user.type(input, 'a')
+    await user.type(input, 'mar')
     await user.tab()
+    expect(searchSlot).toHaveAttribute('data-expanded', 'false')
+
+    await user.click(screen.getByRole('button', { name: 'Buscar' }))
     expect(searchSlot).toHaveAttribute('data-expanded', 'true')
+    expect(input).toHaveValue('mar')
+  })
+
+  it('clique fora fecha o painel e recolhe o campo, mantendo o texto', async () => {
+    const user = userEvent.setup()
+    listVouchers.mockResolvedValue(pageResult([voucherFixture({ code: 'CARA01' })]))
+    const { container } = renderGlobalSearch()
+    const searchSlot = container.querySelector('[data-slot="search"]') as HTMLElement
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+
+    await user.type(input, 'carauba')
+    await screen.findByText('CARA01')
+    await user.click(screen.getByTestId('location'))
+
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(searchSlot).toHaveAttribute('data-expanded', 'false')
+    expect(input).toHaveValue('carauba')
   })
 
   it('Escape limpa o texto, fecha o painel e recolhe o campo', async () => {
@@ -621,8 +769,9 @@ describe('GlobalSearch', () => {
     )
   })
 
-  it('preserva ?empresa= ao navegar para o voucher pelo código', async () => {
+  it('leva a empresa validada do contexto ao navegar para o voucher pelo código', async () => {
     const user = userEvent.setup()
+    workContext.companyId = 'c1'
     getVoucher.mockResolvedValue(voucherFixture({ code: '8583G2' }))
     renderGlobalSearch('/inicio?empresa=c1')
 
@@ -634,5 +783,19 @@ describe('GlobalSearch', () => {
         '/vouchers?q=8583G2&status=ALL&empresa=c1',
       ),
     )
+  })
+
+  it('não repassa um ?empresa cru que o contexto não validou', async () => {
+    const user = userEvent.setup()
+    getVoucher.mockResolvedValue(voucherFixture({ code: '8583G2' }))
+    renderGlobalSearch('/inicio?empresa=intrusa')
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    await user.type(input, '8583g2{Enter}')
+
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent('/vouchers?q=8583G2&status=ALL'),
+    )
+    expect(screen.getByTestId('location')).not.toHaveTextContent('empresa')
   })
 })

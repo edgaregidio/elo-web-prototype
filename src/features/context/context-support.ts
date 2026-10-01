@@ -1,3 +1,14 @@
+import type { PermissionRequirement } from '../auth/permissions/permission-requirement'
+
+/**
+ * Quem vê o resumo do mês do Início (bloco Administrativo + resumo): a única
+ * parte do Início que aplica o período. Fonte única para o `Home`/`AdminBlock`
+ * e para o suporte a período em "/", para os dois nunca divergirem.
+ */
+export const HOME_MONTHLY_SUMMARY_REQUIREMENT: PermissionRequirement = {
+  all: ['canManageUsers', 'canViewMonthlyHistory'],
+}
+
 /** O que a tela atual sabe filtrar — o cabeçalho habilita só esses seletores. */
 export interface ContextSupport {
   company: boolean
@@ -37,16 +48,38 @@ const RELATORIOS_PERIOD: ContextSupport = {
  * resumo Administrativo do Início (`from`/`to`, mês atual por padrão; decisão
  * do dono, PP-98 PR3 I3). A PP-105 acrescenta aqui empresa e sala por tela.
  * `exact` casa só o caminho em si — sem ele, `/` casaria todas as telas.
+ * `requires`: o suporte só vale para quem vê a parte da tela que o aplica —
+ * no Início, só o resumo do mês lê o período; para os demais perfis o campo
+ * mudaria a URL sem mudar nada na tela.
  */
-const SUPPORT_BY_ROUTE: { path: string; support: ContextSupport; exact?: boolean }[] = [
-  { path: '/', support: RELATORIOS_PERIOD, exact: true },
+const SUPPORT_BY_ROUTE: {
+  path: string
+  support: ContextSupport
+  exact?: boolean
+  requires?: PermissionRequirement
+}[] = [
+  {
+    path: '/',
+    support: RELATORIOS_PERIOD,
+    exact: true,
+    requires: HOME_MONTHLY_SUMMARY_REQUIREMENT,
+  },
   { path: '/vouchers', support: PERIOD_ONLY },
   { path: '/relatorios', support: RELATORIOS_PERIOD },
 ]
 
-export function contextSupportFor(pathname: string): ContextSupport {
+/**
+ * `can` (de `usePermission`) decide as rotas com `requires`; sem ele, essas
+ * rotas não suportam nada — na dúvida, não mostrar um filtro que não filtra.
+ */
+export function contextSupportFor(
+  pathname: string,
+  can?: (requirement: PermissionRequirement) => boolean,
+): ContextSupport {
   const match = SUPPORT_BY_ROUTE.find(
     ({ path, exact }) => pathname === path || (!exact && pathname.startsWith(`${path}/`)),
   )
-  return match ? match.support : NOTHING
+  if (!match) return NOTHING
+  if (match.requires && !can?.(match.requires)) return NOTHING
+  return match.support
 }

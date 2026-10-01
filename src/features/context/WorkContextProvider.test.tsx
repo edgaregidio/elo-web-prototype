@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -19,6 +19,20 @@ vi.mock('../companies/api/companies-api', async (importOriginal) => {
   return { ...actual, listCompanies: vi.fn(), listCompanyUnits: vi.fn() }
 })
 
+// Nenhuma tela filtra por sala até a PP-105 (`supports.unit` é sempre
+// `false`), então a busca de salas só roda com o suporte ligado aqui.
+const support = vi.hoisted(() => ({ unit: false }))
+vi.mock('./context-support', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./context-support')>()
+  return {
+    ...actual,
+    contextSupportFor: (...args: Parameters<typeof actual.contextSupportFor>) => {
+      const real = actual.contextSupportFor(...args)
+      return support.unit ? { ...real, unit: true } : real
+    },
+  }
+})
+
 vi.mock('../../components/@core/CustomToast', () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
@@ -35,6 +49,16 @@ const SUL: Membership = {
   company: { id: 'c-sul', name: 'Pagana Sul' },
   allUnits: false,
   units: [{ id: 'u-9', name: 'Sala Sul' }],
+}
+
+/** Pagana sem vínculo, com a permissão que `GET /companies` exige. */
+function paganaSemVinculo(overrides: Partial<User> = {}): User {
+  return user({
+    pagana: true,
+    memberships: [],
+    permissions: ['canViewCompanyStructure'],
+    ...overrides,
+  })
 }
 
 function user(overrides: Partial<User> = {}): User {
@@ -60,12 +84,22 @@ function unit(id: string, name: string): BusinessUnit {
 // O último contexto renderizado, para os testes chamarem os setters, e o
 // histórico de (empresa, URL) de cada render, para flagrar estados de passagem.
 let current: WorkContext
+// O QueryClient do render, para os testes forçarem um refetch.
+let client: QueryClient
 let history: { company: string | null; search: string }[] = []
 
-function Probe({ onRender }: { onRender: (ctx: WorkContext, search: string) => void }) {
+function Probe({
+  onRender,
+}: {
+  onRender: (ctx: WorkContext, search: string, queryClient: QueryClient) => void
+}) {
   const ctx = useWorkContext()
   const location = useLocation()
-  useEffect(() => onRender(ctx, location.search), [ctx, location.search, onRender])
+  const queryClient = useQueryClient()
+  useEffect(
+    () => onRender(ctx, location.search, queryClient),
+    [ctx, location.search, queryClient, onRender],
+  )
   return (
     <>
       <output data-testid="mode">{ctx.mode}</output>
@@ -85,9 +119,17 @@ function Probe({ onRender }: { onRender: (ctx: WorkContext, search: string) => v
 function NavigateAway() {
   const navigate = useNavigate()
   return (
-    <button type="button" onClick={() => navigate('/outra-pagina')}>
-      nav-sem-empresa
-    </button>
+    <>
+      <button type="button" onClick={() => navigate('/outra-pagina')}>
+        nav-sem-empresa
+      </button>
+      <button type="button" onClick={() => navigate(-1)}>
+        voltar
+      </button>
+      <button type="button" onClick={() => navigate(1)}>
+        avançar
+      </button>
+    </>
   )
 }
 
@@ -95,8 +137,9 @@ function renderContext(u: User | null, route = '/') {
   return renderWithProviders(
     <WorkContextProvider>
       <Probe
-        onRender={(ctx, search) => {
+        onRender={(ctx, search, queryClient) => {
           current = ctx
+          client = queryClient
           history.push({ company: ctx.companyId, search })
         }}
       />
@@ -110,6 +153,7 @@ const text = (id: string) => screen.getByTestId(id).textContent
 const searchParams = () => new URLSearchParams(text('search') ?? '')
 
 beforeEach(() => {
+  support.unit = false
   history = []
   localStorage.clear()
   vi.mocked(listCompanies).mockReset()
@@ -209,7 +253,7 @@ describe('WorkContextProvider: modo e empresa', () => {
       offset: 0,
     })
 
-    renderContext(user({ pagana: true, memberships: [] }))
+    renderContext(paganaSemVinculo())
 
     expect(text('mode')).toBe('all-allowed')
     await waitFor(() => expect(text('companies')).toBe('c-a,c-b'))
@@ -221,14 +265,77 @@ describe('WorkContextProvider: modo e empresa', () => {
     act(() => current.setCompanyId('c-b'))
     await waitFor(() => expect(text('company')).toBe('c-b'))
 
-    // Voltar para "Todas as empresas".
+    // Voltar para "Todas as empresas": valor próprio na URL.
     act(() => current.setCompanyId(null))
     await waitFor(() => expect(text('company')).toBe('null'))
-    expect(searchParams().has('empresa')).toBe(false)
+    expect(searchParams().get('empresa')).toBe('todas')
   })
 
-  // T6 (achado do ledger de minors, PR2): toda troca de empresa invalida (e
-  // refaz) o catálogo — um refetch que falhe não pode derrubar a empresa já
+  // Achado da revisão da PR #86: sem valor na URL para "Todas", voltar no
+  // histórico caía numa URL sem ?empresa, lida como a empresa da sessão, e o
+  // efeito reescrevia por cima — o usuário não voltava à visão sem filtro.
+  it('"Todas as empresas" sobrevive a Voltar/Avançar no histórico', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company('c-a', 'Alfa'), company('c-b', 'Beta')],
+      total: 2,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderContext(paganaSemVinculo(), '/?empresa=c-a')
+    await waitFor(() => expect(text('company')).toBe('c-a'))
+
+    act(() => current.setCompanyId(null))
+    await waitFor(() => expect(searchParams().get('empresa')).toBe('todas'))
+    act(() => current.setCompanyId('c-b'))
+    await waitFor(() => expect(text('company')).toBe('c-b'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'voltar' }))
+    await waitFor(() => expect(text('company')).toBe('null'))
+    await act(async () => {})
+    expect(text('company')).toBe('null')
+    expect(searchParams().get('empresa')).toBe('todas')
+
+    fireEvent.click(screen.getByRole('button', { name: 'avançar' }))
+    await waitFor(() => expect(text('company')).toBe('c-b'))
+    expect(searchParams().get('empresa')).toBe('c-b')
+
+    fireEvent.click(screen.getByRole('button', { name: 'voltar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'voltar' }))
+    await waitFor(() => expect(text('company')).toBe('c-a'))
+    expect(searchParams().get('empresa')).toBe('c-a')
+  })
+
+  it('"Todas" escolhida vale numa navegação sem ?empresa, mesmo com outra empresa guardada', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company('c-a', 'Alfa')],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderContext(paganaSemVinculo(), '/?empresa=c-a')
+    await waitFor(() => expect(text('company')).toBe('c-a'))
+    act(() => current.setCompanyId(null))
+    await waitFor(() => expect(searchParams().get('empresa')).toBe('todas'))
+    // Outra aba gravou uma empresa depois.
+    localStorage.setItem(COMPANY_STORAGE_KEY, 'c-a')
+
+    fireEvent.click(screen.getByRole('button', { name: 'nav-sem-empresa' }))
+
+    await waitFor(() => expect(searchParams().get('empresa')).toBe('todas'))
+    expect(text('company')).toBe('null')
+  })
+
+  it('?empresa=todas fora do all-allowed é recusado como qualquer outra empresa', async () => {
+    renderContext(user({ memberships: [PAR, SUL] }), '/?empresa=todas')
+
+    expect(text('company')).toBe('c-par')
+    await waitFor(() => expect(searchParams().get('empresa')).toBe('c-par'))
+  })
+
+  // T6 (achado do ledger de minors, PR2): um refetch do catálogo que falhe
+  // (staleTime vencido, foco na janela) não pode derrubar a empresa já
   // validada para "Todas as empresas" enquanto o catálogo antigo (`data`)
   // continua bom.
   it('catálogo carregado, troca de empresa e o refetch seguinte falha: empresa validada não muda', async () => {
@@ -241,16 +348,17 @@ describe('WorkContextProvider: modo e empresa', () => {
       })
       .mockRejectedValueOnce(new Error('falhou'))
 
-    renderContext(user({ pagana: true, memberships: [] }))
+    renderContext(paganaSemVinculo())
     await waitFor(() => expect(text('companies')).toBe('c-a,c-b'))
 
     act(() => current.setCompanyId('c-b'))
     await waitFor(() => expect(text('company')).toBe('c-b'))
 
-    // setCompanyId invalida 'companies' (não está entre as raízes
-    // independentes de empresa), então o catálogo refaz a consulta — e desta
-    // vez ela falha.
-    await waitFor(() => expect(listCompanies).toHaveBeenCalledTimes(2))
+    // O catálogo refaz a consulta — e desta vez ela falha.
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ['companies', 'list'] })
+    })
+    expect(listCompanies).toHaveBeenCalledTimes(2)
     await act(async () => {})
     expect(text('company')).toBe('c-b')
   })
@@ -263,7 +371,7 @@ describe('WorkContextProvider: modo e empresa', () => {
       offset: 0,
     })
 
-    renderContext(user({ pagana: true, memberships: [] }), '/?empresa=c-x')
+    renderContext(paganaSemVinculo(), '/?empresa=c-x')
 
     await waitFor(() => expect(searchParams().has('empresa')).toBe(false))
     expect(text('company')).toBe('null')
@@ -277,7 +385,7 @@ describe('WorkContextProvider: modo e empresa', () => {
     localStorage.setItem(COMPANY_STORAGE_KEY, 'c-a')
     vi.mocked(listCompanies).mockReturnValue(new Promise(() => {}))
 
-    renderContext(user({ pagana: true, memberships: [] }), '/?empresa=c-a&sala=u-1')
+    renderContext(paganaSemVinculo(), '/?empresa=c-a&sala=u-1')
 
     expect(text('company')).toBe('null')
     await waitFor(() => expect(listCompanies).toHaveBeenCalled())
@@ -293,7 +401,7 @@ describe('WorkContextProvider: modo e empresa', () => {
     localStorage.setItem(COMPANY_STORAGE_KEY, 'c-a')
     vi.mocked(listCompanies).mockRejectedValue(new Error('falhou'))
 
-    renderContext(user({ pagana: true, memberships: [] }), '/?empresa=c-a')
+    renderContext(paganaSemVinculo(), '/?empresa=c-a')
 
     await waitFor(() => expect(listCompanies).toHaveBeenCalled())
     await act(async () => {})
@@ -303,7 +411,23 @@ describe('WorkContextProvider: modo e empresa', () => {
     expect(history.every((h) => h.company === null)).toBe(true)
   })
 
+  it('Pagana sem vínculo e sem canViewCompanyStructure: não pede o catálogo, só "Todas", e recusa ?empresa', async () => {
+    renderContext(paganaSemVinculo({ permissions: [] }), '/?empresa=c-a&q=x')
+
+    expect(text('mode')).toBe('all-allowed')
+    await waitFor(() => expect(searchParams().has('empresa')).toBe(false))
+    expect(searchParams().get('q')).toBe('x')
+    expect(text('company')).toBe('null')
+    expect(text('companies')).toBe('')
+    expect(listCompanies).not.toHaveBeenCalled()
+    expect(notify.warning).toHaveBeenCalledWith(
+      'Empresa indisponível',
+      'Você não tem acesso a essa empresa; mostrando Todas as empresas.',
+    )
+  })
+
   it('Pagana, catálogo carregado com ?empresa válido: vale a empresa e busca as salas dela', async () => {
+    support.unit = true
     vi.mocked(listCompanies).mockResolvedValue({
       items: [company('c-a', 'Alfa'), company('c-b', 'Beta')],
       total: 2,
@@ -317,7 +441,7 @@ describe('WorkContextProvider: modo e empresa', () => {
       offset: 0,
     })
 
-    renderContext(user({ pagana: true, memberships: [] }), '/?empresa=c-b')
+    renderContext(paganaSemVinculo(), '/?empresa=c-b')
 
     await waitFor(() => expect(text('company')).toBe('c-b'))
     await waitFor(() => expect(text('units')).toBe('u-b'))
@@ -334,10 +458,7 @@ describe('WorkContextProvider: modo e empresa', () => {
       offset: 0,
     })
 
-    renderContext(
-      user({ pagana: true, memberships: [] }),
-      `/?empresa=${encodeURIComponent('../x')}`,
-    )
+    renderContext(paganaSemVinculo(), `/?empresa=${encodeURIComponent('../x')}`)
 
     await waitFor(() => expect(searchParams().has('empresa')).toBe(false))
     expect(text('company')).toBe('null')
@@ -354,7 +475,7 @@ describe('WorkContextProvider: modo e empresa', () => {
       offset: 0,
     })
 
-    renderContext(user({ pagana: true, memberships: [] }), '/?empresa=c-x')
+    renderContext(paganaSemVinculo(), '/?empresa=c-x')
 
     await waitFor(() => expect(searchParams().get('empresa')).toBe('c-a'))
     expect(text('company')).toBe('c-a')
@@ -408,7 +529,7 @@ describe('WorkContextProvider: modo e empresa', () => {
     expect(text('company')).toBe('null')
   })
 
-  it('setCompanyId limpa sala, grava storage e invalida as consultas (exceto auth/health/permissions)', async () => {
+  it('setCompanyId limpa sala, grava storage e invalida as consultas (exceto auth/health/permissions/companies)', async () => {
     const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
 
     renderContext(user({ memberships: [PAR, SUL] }), '/?empresa=c-par&sala=u-1&sala=u-2&q=x')
@@ -429,6 +550,26 @@ describe('WorkContextProvider: modo e empresa', () => {
     expect(predicate({ queryKey: ['auth'] })).toBe(false)
     expect(predicate({ queryKey: ['health', 'readiness'] })).toBe(false)
     expect(predicate({ queryKey: ['permissions', 'list'] })).toBe(false)
+    expect(predicate({ queryKey: ['companies', 'list', { limit: 200 }] })).toBe(false)
+    expect(predicate({ queryKey: ['companies', 'units', 'c-par', {}] })).toBe(false)
+  })
+
+  it('trocar de empresa não refaz o catálogo de empresas (nada nele depende da escolha)', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company('c-a', 'Alfa'), company('c-b', 'Beta')],
+      total: 2,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderContext(paganaSemVinculo())
+    await waitFor(() => expect(text('companies')).toBe('c-a,c-b'))
+
+    act(() => current.setCompanyId('c-b'))
+    await waitFor(() => expect(text('company')).toBe('c-b'))
+    await act(async () => {})
+
+    expect(listCompanies).toHaveBeenCalledTimes(1)
   })
 
   it('setCompanyId para a mesma empresa não invalida nada', () => {
@@ -458,6 +599,10 @@ describe('WorkContextProvider: modo e empresa', () => {
 })
 
 describe('WorkContextProvider: salas', () => {
+  beforeEach(() => {
+    support.unit = true
+  })
+
   it('vínculo com salas nomeadas: usa as do vínculo, sem chamar a API', () => {
     renderContext(user())
 
@@ -531,6 +676,57 @@ describe('WorkContextProvider: salas', () => {
     await waitFor(() => expect(text('unit-ids')).toBe('u-a'))
     await waitFor(() => expect(searchParams().getAll('sala')).toEqual(['u-a']))
   })
+
+  // Mesma regra do `useIssueScope`: vínculo que nomeia salas, mas com todas
+  // desativadas (`units` vazio), busca as ativas na API em vez de ficar sem sala.
+  it('vínculo com todas as salas desativadas (units vazio): busca as ativas na API', async () => {
+    vi.mocked(listCompanyUnits).mockResolvedValue({
+      items: [unit('u-a', 'Sala A')],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderContext(user({ memberships: [{ ...PAR, allUnits: false, units: [] }] }), '/?sala=u-a')
+
+    await waitFor(() => expect(text('units')).toBe('u-a'))
+    expect(text('unit-ids')).toBe('u-a')
+    expect(searchParams().getAll('sala')).toEqual(['u-a'])
+  })
+
+  it('tela sem suporte a sala: não busca as salas e deixa ?sala como está', async () => {
+    support.unit = false
+
+    renderContext(user({ memberships: [{ ...PAR, allUnits: true, units: [] }] }), '/?sala=u-a')
+
+    await act(async () => {})
+    expect(listCompanyUnits).not.toHaveBeenCalled()
+    expect(text('unit-ids')).toBe('')
+    expect(searchParams().getAll('sala')).toEqual(['u-a'])
+  })
+
+  it('refetch das salas que falha mantém as salas já carregadas e o ?sala', async () => {
+    vi.mocked(listCompanyUnits)
+      .mockResolvedValueOnce({ items: [unit('u-a', 'Sala A')], total: 1, limit: 200, offset: 0 })
+      .mockRejectedValueOnce(new Error('falhou'))
+
+    renderContext(user({ memberships: [{ ...PAR, allUnits: true, units: [] }] }), '/?sala=u-a')
+    await waitFor(() => expect(text('unit-ids')).toBe('u-a'))
+
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ['companies', 'units'] })
+    })
+
+    expect(listCompanyUnits).toHaveBeenCalledTimes(2)
+    await waitFor(() =>
+      expect(
+        client.getQueryState(['companies', 'units', 'c-par', { active: true, limit: 200 }])?.status,
+      ).toBe('error'),
+    )
+    await act(async () => {})
+    expect(text('unit-ids')).toBe('u-a')
+    expect(searchParams().getAll('sala')).toEqual(['u-a'])
+  })
 })
 
 describe('WorkContextProvider: período', () => {
@@ -546,6 +742,32 @@ describe('WorkContextProvider: período', () => {
     expect(text('period')).toBe('null')
     await waitFor(() => expect(searchParams().has('periodo')).toBe(false))
     expect(searchParams().get('q')).toBe('abc')
+  })
+
+  it('?periodo com ano implausível (0202-03) é removido da URL', async () => {
+    renderContext(user(), '/?periodo=0202-03')
+
+    expect(text('period')).toBe('null')
+    await waitFor(() => expect(searchParams().has('periodo')).toBe(false))
+  })
+
+  it('setPeriod substitui a entrada do histórico em vez de empilhar', async () => {
+    renderContext(user(), '/?periodo=2026-01')
+
+    act(() => current.setPeriod('2026-03'))
+    await waitFor(() => expect(text('period')).toBe('2026-03'))
+
+    // Sem entrada anterior (a de 2026-01 foi substituída), voltar não muda nada.
+    fireEvent.click(screen.getByRole('button', { name: 'voltar' }))
+    await act(async () => {})
+    expect(text('period')).toBe('2026-03')
+  })
+
+  it('setPeriod com ano implausível não grava o valor na URL', async () => {
+    renderContext(user(), '/?periodo=2026-01')
+
+    act(() => current.setPeriod('0002-01'))
+    await waitFor(() => expect(text('period')).toBe('null'))
   })
 
   it('setPeriod grava e limpa ?periodo', async () => {
@@ -583,14 +805,29 @@ describe('contextSupportFor', () => {
     })
   })
 
-  // I3 (decisão do dono, PP-98 PR3): o resumo do Início segue o período.
-  it('"/" (Início, só a raiz exata) suporta período com mês atual por padrão', () => {
-    expect(contextSupportFor('/')).toEqual({
+  // I3 (decisão do dono, PP-98 PR3): o resumo do Início segue o período —
+  // mas só ele usa o período no Início, então o seletor só aparece para quem
+  // vê o resumo (canManageUsers + canViewMonthlyHistory, achado da PR #87).
+  it('"/" (Início, só a raiz exata) suporta período com mês atual por padrão para quem vê o resumo', () => {
+    const can = (r: unknown) =>
+      JSON.stringify(r) === JSON.stringify({ all: ['canManageUsers', 'canViewMonthlyHistory'] })
+    expect(contextSupportFor('/', can)).toEqual({
       company: false,
       unit: false,
       period: true,
       periodDefaultsToCurrentMonth: true,
     })
+  })
+
+  it('"/" sem o resumo do mês (ou sem saber as permissões) não suporta período', () => {
+    const nothing = {
+      company: false,
+      unit: false,
+      period: false,
+      periodDefaultsToCurrentMonth: false,
+    }
+    expect(contextSupportFor('/', () => false)).toEqual(nothing)
+    expect(contextSupportFor('/')).toEqual(nothing)
   })
 
   it('o resto não suporta nada', () => {

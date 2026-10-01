@@ -1,27 +1,34 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { listPermissions } from './permissions-api'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const definition = (name: string) => ({
+  name,
+  scope: 'gav',
+  exposesMonetaryTotals: false,
+  description: '',
+})
 
 describe('listPermissions', () => {
-  it('fails closed when the API sends a flag unknown to this web build', async () => {
+  it('drops flags unknown to this web build instead of failing the whole catalog', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
         new Response(
-          JSON.stringify([
-            {
-              name: 'canInventPermission',
-              scope: 'gav',
-              exposesMonetaryTotals: false,
-              description: '',
-            },
-          ]),
+          JSON.stringify([definition('canInventPermission'), definition('canManageUsers')]),
           { headers: { 'content-type': 'application/json' } },
         ),
       ),
     )
 
-    await expect(listPermissions()).rejects.toThrow('canInventPermission')
+    const permissions = await listPermissions()
+
+    expect(permissions.map((p) => p.name)).toEqual(['canManageUsers'])
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('canInventPermission'))
   })
 })

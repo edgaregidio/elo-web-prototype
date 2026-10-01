@@ -278,13 +278,28 @@ describe('Home — Início por perfil (PP-98)', () => {
     await waitFor(() => expect(within(section).getByText(/R\$/)).toBeInTheDocument())
   })
 
-  it('Operacional: canIssueVouchers com estabelecimento não abre o botão "Emitir voucher"', async () => {
-    currentFlags = ['canIssueVouchers']
-    currentUser = centralUser({ establishmentId: 'est-1', permissions: ['canIssueVouchers'] })
-    renderHome()
+  // Conta de parceiro também carrega canIssueVouchers (D11), mas não emite
+  // pela web: sem botão e sem lista, o Operacional seria só o título — e
+  // ainda esconderia os atalhos e o Financeiro.
+  describe('conta de parceiro (estabelecimento) com canIssueVouchers', () => {
+    it('sem outro bloco: nada de Operacional vazio, os atalhos do menu aparecem', () => {
+      currentFlags = ['canIssueVouchers', 'canReadQrCodeAndCode']
+      currentUser = centralUser({ establishmentId: 'est-1', permissions: currentFlags })
+      renderHome()
 
-    await screen.findByRole('heading', { name: 'Operacional' })
-    expect(screen.queryByRole('button', { name: /emitir voucher/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Operacional' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /emitir voucher/i })).not.toBeInTheDocument()
+      expect(screen.getByRole('navigation', { name: 'Atalhos' })).toBeInTheDocument()
+    })
+
+    it('com canReviewStatements: o Financeiro aparece', async () => {
+      currentFlags = ['canIssueVouchers', 'canReviewStatements']
+      currentUser = centralUser({ establishmentId: 'est-1', permissions: currentFlags })
+      renderHome()
+
+      expect(await screen.findByRole('heading', { name: 'Financeiro' })).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Operacional' })).not.toBeInTheDocument()
+    })
   })
 
   it('Operacional: clicar em "Emitir voucher" abre o IssueVoucherModal', async () => {
@@ -306,6 +321,18 @@ describe('Home — Início por perfil (PP-98)', () => {
     expect(await screen.findByText('Nenhum voucher emitido ainda.')).toBeInTheDocument()
   })
 
+  // "Últimos vouchers" mostra todos os status; sem `status=ALL` a listagem
+  // abriria em Disponível e um voucher consumido visto aqui sumiria lá.
+  it('Operacional: "Ver todos" abre Vouchers na aba Todos (status=ALL)', async () => {
+    currentFlags = ['canIssueVouchers', 'canReadQrCodeAndCode']
+    renderHome()
+
+    expect(await screen.findByRole('link', { name: 'Ver todos' })).toHaveAttribute(
+      'href',
+      '/vouchers?status=ALL',
+    )
+  })
+
   it('Financeiro: mostra a contagem por status com rótulo pt-BR', async () => {
     currentFlags = ['canReviewStatements']
     vi.mocked(listStatements).mockImplementation((params = {}) =>
@@ -322,6 +349,59 @@ describe('Home — Início por perfil (PP-98)', () => {
     const section = heading.closest('section') as HTMLElement
     await waitFor(() => expect(within(section).getByText('Pago')).toBeInTheDocument())
     expect(within(section).getByText('3')).toBeInTheDocument()
+  })
+
+  // Sem tudo-ou-nada: cada status aparece (ou falha) por conta própria.
+  it('Financeiro: um status com falha mostra só o seu erro; os outros aparecem', async () => {
+    const user = userEvent.setup()
+    currentFlags = ['canReviewStatements']
+    vi.mocked(listStatements).mockImplementation((params = {}) =>
+      params.status === 'OPEN'
+        ? Promise.reject(new Error('falhou'))
+        : Promise.resolve({
+            items: [],
+            total: params.status === 'PAID' ? 3 : 0,
+            limit: 1,
+            offset: 0,
+          }),
+    )
+    renderHome()
+
+    const heading = await screen.findByRole('heading', { name: 'Financeiro' })
+    const section = heading.closest('section') as HTMLElement
+    await waitFor(() => expect(within(section).getByText('3')).toBeInTheDocument())
+    const alert = await within(section).findByRole('alert')
+    expect(alert).toHaveTextContent('Falha ao carregar')
+    expect(within(section).getAllByRole('alert')).toHaveLength(1)
+    expect(within(section).queryByText('Nenhum extrato encontrado.')).not.toBeInTheDocument()
+
+    // "Tentar de novo" refaz só o status que falhou.
+    vi.mocked(listStatements).mockClear()
+    vi.mocked(listStatements).mockResolvedValue({ items: [], total: 5, limit: 1, offset: 0 })
+    await user.click(within(section).getByRole('button', { name: 'Tentar de novo: Aberto' }))
+    await waitFor(() => expect(within(section).getByText('5')).toBeInTheDocument())
+    expect(listStatements).toHaveBeenCalledTimes(1)
+    expect(listStatements).toHaveBeenCalledWith({ status: 'OPEN', limit: 1 })
+  })
+
+  it('Financeiro: um status lento não segura os que já chegaram', async () => {
+    currentFlags = ['canReviewStatements']
+    vi.mocked(listStatements).mockImplementation((params = {}) =>
+      params.status === 'OPEN'
+        ? new Promise(() => {})
+        : Promise.resolve({
+            items: [],
+            total: params.status === 'PAID' ? 3 : 0,
+            limit: 1,
+            offset: 0,
+          }),
+    )
+    renderHome()
+
+    const heading = await screen.findByRole('heading', { name: 'Financeiro' })
+    const section = heading.closest('section') as HTMLElement
+    await waitFor(() => expect(within(section).getByText('3')).toBeInTheDocument())
+    expect(within(section).getByRole('status', { name: 'Carregando Aberto' })).toBeInTheDocument()
   })
 
   it('Financeiro: sem nenhum extrato, mostra a mensagem de vazio', async () => {

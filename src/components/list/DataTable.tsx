@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react'
 import { flexRender, type RowData } from '@tanstack/react-table'
 import {
@@ -161,10 +162,16 @@ export function DataTable<T extends RowData>({
     event.preventDefault()
   }
 
-  const allowedColumns = columns.filter((column) => {
-    const meta = column.meta as ColumnMeta | undefined
-    return !meta?.requires || can(meta.requires)
-  })
+  // Memoizado: um array novo a cada render faria o useReactTable refazer o
+  // modelo de colunas (e anularia a memoização das colunas de quem chama).
+  const allowedColumns = useMemo(
+    () =>
+      columns.filter((column) => {
+        const meta = column.meta as ColumnMeta | undefined
+        return !meta?.requires || can(meta.requires)
+      }),
+    [columns, can],
+  )
   const table = useReactTable({
     data,
     columns: allowedColumns,

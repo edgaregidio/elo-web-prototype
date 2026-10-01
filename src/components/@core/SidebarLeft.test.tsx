@@ -41,6 +41,19 @@ vi.mock('../../features/auth/hooks/use-permission', () => ({
   }),
 }))
 
+// O contexto de trabalho validado (o provider de verdade vive no
+// DefaultLayout): os links do menu leem daqui, nunca da query crua.
+const workContext = vi.hoisted(() => ({
+  value: {
+    companyId: null as string | null,
+    period: null as string | null,
+    unitIds: [] as string[],
+  },
+}))
+vi.mock('../../features/context/use-work-context', () => ({
+  useWorkContext: () => workContext.value,
+}))
+
 function LocationProbe() {
   const location = useLocation()
   return <div data-testid="location">{location.pathname}</div>
@@ -85,6 +98,7 @@ function renderSidebar({
 
 beforeEach(() => {
   currentFlags = ADMIN_FLAGS
+  workContext.value = { companyId: null, period: null, unitIds: [] }
 })
 
 describe('SidebarLeft', () => {
@@ -124,10 +138,7 @@ describe('SidebarLeft', () => {
 
     await user.click(screen.getByRole('button', { name: /Brindes/ }))
 
-    expect(screen.getByRole('button', { name: /Brindes/ })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    )
+    expect(screen.getByRole('button', { name: /Brindes/ })).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('/parceiros/abc ativa o item "Parceiros" com aria-current="page"', () => {
@@ -180,7 +191,10 @@ describe('SidebarLeft', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByRole('button', { name: /Brindes/ })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: /Brindes/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
 
     await user.click(screen.getByRole('button', { name: /navegar para \/brindes\/casais/ }))
 
@@ -221,7 +235,8 @@ describe('SidebarLeft', () => {
   // grupo inteiro (chevron + filhos) em qualquer largura; a classe deve ser
   // `lg:`-scoped para que o drawer mobile continue mostrando os filhos de um
   // grupo aberto mesmo com `isRetracted=true`.
-  it('com ?empresa=c2 na URL, os links do menu carregam ?empresa=c2 (PP-98)', () => {
+  it('com a empresa c2 validada no contexto, os links do menu carregam ?empresa=c2 (PP-98)', () => {
+    workContext.value = { companyId: 'c2', period: null, unitIds: [] }
     renderSidebar({ path: '/vouchers?empresa=c2' })
 
     expect(screen.getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/?empresa=c2')
@@ -235,10 +250,35 @@ describe('SidebarLeft', () => {
     )
   })
 
-  it('sem ?empresa na URL, os links do menu não ganham a query', () => {
+  it('sem empresa no contexto, os links do menu não ganham a query', () => {
     renderSidebar({ path: '/' })
 
     expect(screen.getByRole('link', { name: 'Relatórios' })).toHaveAttribute('href', '/relatorios')
+  })
+
+  // Achado da revisão da PR #86: a sidebar repassava o ?empresa cru — ainda
+  // não validado, ou já recusado pelo provider.
+  it('?empresa na URL que o contexto não validou não vai para os links', () => {
+    renderSidebar({ path: '/vouchers?empresa=c-recusada' })
+
+    expect(screen.getByRole('link', { name: 'Relatórios' })).toHaveAttribute('href', '/relatorios')
+  })
+
+  it('o período vai só para as telas que filtram por período (Vouchers, Relatórios)', () => {
+    workContext.value = { companyId: 'c2', period: '2026-03', unitIds: ['u-1'] }
+    renderSidebar({ path: '/vouchers?empresa=c2&periodo=2026-03' })
+
+    expect(screen.getByRole('link', { name: 'Relatórios' })).toHaveAttribute(
+      'href',
+      '/relatorios?empresa=c2&periodo=2026-03',
+    )
+    expect(screen.getByRole('link', { name: 'Vouchers' })).toHaveAttribute(
+      'href',
+      '/vouchers?empresa=c2&periodo=2026-03',
+    )
+    // Início não filtra por período nem por sala (até a PP-105, nenhuma tela
+    // filtra por sala).
+    expect(screen.getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/?empresa=c2')
   })
 
   it('retraído + drawer mobile: grupo aberto continua mostrando seus filhos', () => {

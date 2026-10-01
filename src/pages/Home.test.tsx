@@ -278,13 +278,28 @@ describe('Home — Início por perfil (PP-98)', () => {
     await waitFor(() => expect(within(section).getByText(/R\$/)).toBeInTheDocument())
   })
 
-  it('Operacional: canIssueVouchers com estabelecimento não abre o botão "Emitir voucher"', async () => {
-    currentFlags = ['canIssueVouchers']
-    currentUser = centralUser({ establishmentId: 'est-1', permissions: ['canIssueVouchers'] })
-    renderHome()
+  // Conta de parceiro também carrega canIssueVouchers (D11), mas não emite
+  // pela web: sem botão e sem lista, o Operacional seria só o título — e
+  // ainda esconderia os atalhos e o Financeiro.
+  describe('conta de parceiro (estabelecimento) com canIssueVouchers', () => {
+    it('sem outro bloco: nada de Operacional vazio, os atalhos do menu aparecem', () => {
+      currentFlags = ['canIssueVouchers', 'canReadQrCodeAndCode']
+      currentUser = centralUser({ establishmentId: 'est-1', permissions: currentFlags })
+      renderHome()
 
-    await screen.findByRole('heading', { name: 'Operacional' })
-    expect(screen.queryByRole('button', { name: /emitir voucher/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Operacional' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /emitir voucher/i })).not.toBeInTheDocument()
+      expect(screen.getByRole('navigation', { name: 'Atalhos' })).toBeInTheDocument()
+    })
+
+    it('com canReviewStatements: o Financeiro aparece', async () => {
+      currentFlags = ['canIssueVouchers', 'canReviewStatements']
+      currentUser = centralUser({ establishmentId: 'est-1', permissions: currentFlags })
+      renderHome()
+
+      expect(await screen.findByRole('heading', { name: 'Financeiro' })).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Operacional' })).not.toBeInTheDocument()
+    })
   })
 
   it('Operacional: clicar em "Emitir voucher" abre o IssueVoucherModal', async () => {

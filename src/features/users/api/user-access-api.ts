@@ -15,6 +15,7 @@ export interface BusinessUnit {
   active: boolean | null
   activatable: boolean
   cityId: string | null
+  city: UserCity | null
 }
 
 export interface PermissionGrant {

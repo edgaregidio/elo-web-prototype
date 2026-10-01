@@ -8,12 +8,12 @@ import {
   UserCheck,
   Gift,
   ShieldCheck,
-  Settings,
   LogOut,
   ChevronLeft,
   ChevronRight,
   X,
   AlertCircle,
+  Settings,
 } from 'lucide-react'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { usePermission } from '../../features/auth/hooks/use-permission'
@@ -148,14 +148,14 @@ export function SidebarLeft({
         className={`
         fixed lg:static inset-y-0 left-0 z-50 bg-card border-r border-border py-9 px-6 flex flex-col transition-all duration-300
         ${isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
-        ${isRetracted ? 'lg:w-24' : 'lg:w-72'} 
+        ${isRetracted ? 'lg:w-24' : 'lg:w-72'}
         w-72
       `}
       >
         <button
           onClick={toggleRetract}
           className={`
-            hidden lg:flex absolute -right-3 top-10 w-6 h-6 bg-primary text-white rounded-full items-center justify-center border-2 border-page z-50 
+            hidden lg:flex absolute -right-3 top-10 w-6 h-6 bg-primary text-white rounded-full items-center justify-center border-2 border-page z-50
             hover:scale-110 transition-transform shadow-md cursor-pointer
           `}
         >

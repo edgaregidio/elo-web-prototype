@@ -23,6 +23,10 @@ export const queryKeys = {
     all: ['roles'] as const,
     list: () => [...queryKeys.roles.all, 'list'] as const,
   },
+  permissions: {
+    all: ['permissions'] as const,
+    list: () => [...queryKeys.permissions.all, 'list'] as const,
+  },
   vouchers: {
     all: ['vouchers'] as const,
     list: (params?: Record<string, unknown>) =>

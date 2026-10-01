@@ -18,20 +18,27 @@ vi.mock('../features/dashboard/api/get-dashboard-summary', () => ({
 // O catálogo de permissões vem semeado com `exposesMonetaryTotals: false`; aqui
 // `canViewMonthlyHistory` expõe totais monetários, para a coluna de repasse
 // aparecer em "Faturamentos Recentes".
-vi.mock('../features/auth/hooks/use-permissions-catalog', () => ({
-  usePermissionsCatalog: () => ({
-    data: [
-      {
-        name: 'canViewMonthlyHistory',
-        scope: 'gav',
-        exposesMonetaryTotals: true,
-        description: '',
-      },
-    ],
-    isPending: false,
-    isError: false,
-  }),
-}))
+vi.mock('../features/auth/hooks/use-permissions-catalog', () => {
+  // O hook devolve o catálogo já montado (`select: toCatalog`): a lista e o
+  // índice por nome. Referência estável, como a do TanStack entre renders.
+  const definitions = [
+    {
+      name: 'canViewMonthlyHistory',
+      scope: 'gav',
+      exposesMonetaryTotals: true,
+      description: '',
+    },
+  ]
+  const data = { definitions, byName: new Map(definitions.map((d) => [d.name, d])) }
+  return {
+    usePermissionsCatalog: () => ({
+      data,
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    }),
+  }
+})
 
 function user(): User {
   return {

@@ -141,14 +141,6 @@ export function Partners() {
     })
   }
 
-  // Coluna opcional (PP-101): só aparece quando ao menos uma linha traz
-  // `benefitsCount` (a API às vezes já embute a contagem no establishment).
-  // O dado vem pronto na lista -- nunca uma chamada a /benefits por linha.
-  const showBenefitsColumn = useMemo(
-    () => (establishmentsQuery.data?.items ?? []).some((item) => typeof item.benefitsCount === 'number'),
-    [establishmentsQuery.data],
-  )
-
   const columns = useMemo<ColumnDef<Establishment, unknown>[]>(
     () => [
       {
@@ -189,19 +181,6 @@ export function Partners() {
           />
         ),
       },
-      ...(showBenefitsColumn
-        ? [
-            {
-              id: 'benefits',
-              header: 'Benefícios',
-              cell: ({ row }: { row: { original: Establishment } }) => (
-                <span className="text-sm font-bold text-text-base">
-                  {row.original.benefitsCount ?? '—'}
-                </span>
-              ),
-            } satisfies ColumnDef<Establishment, unknown>,
-          ]
-        : []),
       {
         id: 'actions',
         header: 'Ações',
@@ -227,7 +206,7 @@ export function Partners() {
         ),
       },
     ],
-    [showBenefitsColumn],
+    [],
   )
 
   return (

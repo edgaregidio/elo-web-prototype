@@ -1,15 +1,12 @@
 import { useMemo, type ReactNode } from 'react'
 import { Users, Ticket, HandCoins, CheckCircle2, Percent, Calculator, Store } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
-import { getDashboardSummary } from '../features/dashboard/api/get-dashboard-summary'
+import { useMonthlySummary } from '../features/dashboard/hooks/use-monthly-summary'
 import { recentBillings } from '../features/dashboard/recent-billings'
-import { countEstablishments, inactiveNote } from '../features/dashboard/establishment-count'
+import { inactiveNote } from '../features/dashboard/establishment-count'
+import { summarizeDashboard } from '../features/dashboard/summarize-dashboard'
 import { StatusBadge } from '../components/list/StatusBadge'
 import { formatCentsBRL, formatDateTime } from '../lib/format'
-import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
-import { useWorkContext } from '../features/context/use-work-context'
-import { currentPeriod } from '../features/context/current-period'
 import { PageHeader } from '../components/@core/PageHeader'
 
 export function Dashboard() {
@@ -19,25 +16,17 @@ export function Dashboard() {
 
   // Período do contexto de trabalho (cabeçalho, PP-98): `?periodo=` é a
   // única fonte — sem estado local próprio. Sem período escolhido, o mês
-  // atual mantém o resumo útil ao entrar na tela pela primeira vez.
-  const { period } = useWorkContext()
-  const effectivePeriod = period ?? currentPeriod()
+  // atual mantém o resumo útil ao entrar na tela pela primeira vez. A mesma
+  // consulta do resumo do Início (`useMonthlySummary`).
+  const { summaryQuery } = useMonthlySummary()
 
-  // O backend (`DashboardQueryDto`) só aceita `YYYY-MM`, um mês calendário
-  // inteiro por vez — nunca `YYYY-MM-DD`. `from` e `to` são o mesmo mês.
-  const summaryQuery = useQuery({
-    queryKey: queryKeys.dashboard.summary(effectivePeriod, effectivePeriod),
-    queryFn: () => getDashboardSummary({ from: effectivePeriod, to: effectivePeriod }),
-  })
-
-  const accumulatedRepayment = useMemo(() => {
-    const establishments = summaryQuery.data?.establishments ?? []
-    const totalCents = establishments.reduce((acc, est) => {
-      const estTotal = est.statements.reduce((sum, st) => sum + (st.totalDueCents ?? 0), 0)
-      return acc + estTotal
-    }, 0)
-    return totalCents / 100
-  }, [summaryQuery.data])
+  // Os mesmos totais do resumo do Início: a regra mora em
+  // `features/dashboard/summarize-dashboard`, para as duas telas não divergirem.
+  const summaryTotals = useMemo(
+    () => summarizeDashboard(summaryQuery.data?.establishments ?? []),
+    [summaryQuery.data],
+  )
+  const accumulatedRepayment = summaryTotals.totalDueCents / 100
 
   // Os cinco últimos parceiros a faturar. A regra mora em
   // `features/dashboard/recent-billings` porque é domínio, não tela — e
@@ -46,21 +35,6 @@ export function Dashboard() {
     () => recentBillings(summaryQuery.data?.establishments ?? []),
     [summaryQuery.data],
   )
-
-  const summaryTotals = useMemo(() => {
-    const establishments = summaryQuery.data?.establishments ?? []
-    const issuedCount = establishments.reduce((total, item) => total + item.issuedCount, 0)
-    const consumedCount = establishments.reduce((total, item) => total + item.consumedCount, 0)
-    const expiredCount = establishments.reduce((total, item) => total + item.expiredCount, 0)
-
-    return {
-      establishmentCount: countEstablishments(establishments),
-      issuedCount,
-      consumedCount,
-      expiredCount,
-      usageRate: issuedCount > 0 ? (consumedCount / issuedCount) * 100 : null,
-    }
-  }, [summaryQuery.data])
 
   const summaryValue = (value: string) => (summaryQuery.isPending ? '—' : value)
 

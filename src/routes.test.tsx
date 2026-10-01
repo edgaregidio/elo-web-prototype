@@ -1,10 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, useLocation, type Location } from 'react-router-dom'
+import { MemoryRouter, type Location } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from './routes'
+import { createLocationTracker } from './test/renderWithProviders'
 import { notify } from './components/@core/CustomToast'
 import { NAV_ITEMS, visibleNav } from './components/@core/nav-items'
 import type { usePermission } from './features/auth/hooks/use-permission'
@@ -33,9 +34,16 @@ vi.mock('./components/@core/CustomToast', () => ({
 
 const ALL_FLAGS: PermissionFlag[] = [...PERMISSION_FLAGS]
 
-const permState: { flags: PermissionFlag[]; catalogLoading: boolean } = {
+const permState: {
+  flags: PermissionFlag[]
+  catalogLoading: boolean
+  catalogError: boolean
+  retry: () => void
+} = {
   flags: ALL_FLAGS,
   catalogLoading: false,
+  catalogError: false,
+  retry: vi.fn(),
 }
 
 const CATALOG = new Map<PermissionFlag, RemotePermissionDefinition>(
@@ -49,7 +57,9 @@ vi.mock('./features/auth/hooks/use-permission', () => ({
   usePermission: (): ReturnType<typeof usePermission> => {
     const user = { permissions: permState.flags, pagana: true }
     return {
-      user: null,
+      // Uma conta central (sem estabelecimento), como a do `TEST_USER`: o
+      // Início decide o bloco Operacional pela conta (`canIssueDirectly`).
+      user: { id: 'u-test', tenant: 'gav', establishmentId: null, ...user },
       isPagana: true,
       permissions: permState.flags,
       hasPermission: (flag: PermissionFlag) => permState.flags.includes(flag),
@@ -61,7 +71,8 @@ vi.mock('./features/auth/hooks/use-permission', () => ({
         !permState.catalogLoading && canUseRequirement(requirement, user, CATALOG),
       canViewMonetaryTotals: false,
       isPermissionsCatalogLoading: permState.catalogLoading,
-      hasPermissionsCatalogError: false,
+      hasPermissionsCatalogError: permState.catalogError,
+      retryPermissionsCatalog: permState.retry,
     }
   },
 }))
@@ -77,9 +88,11 @@ const TEST_USER: User = {
 /** Auth de mentira com estado: `login` autentica de verdade para as rotas. */
 function FakeAuthProvider({
   initialUser,
+  noActiveMembership = false,
   children,
 }: {
   initialUser: User | null
+  noActiveMembership?: boolean
   children: ReactNode
 }) {
   const [user, setUser] = useState<User | null>(initialUser)
@@ -91,7 +104,7 @@ function FakeAuthProvider({
         isInitializing: false,
         isLoggingIn: false,
         loginError: null,
-        noActiveMembership: false,
+        noActiveMembership,
         login: async () => {
           setUser(TEST_USER)
         },
@@ -103,30 +116,26 @@ function FakeAuthProvider({
   )
 }
 
-/** Reports every location the router commits, so tests can read the URL. */
-function LocationProbe({ onLocation }: { onLocation: (location: Location) => void }) {
-  const location = useLocation()
-  useEffect(() => onLocation(location), [location, onLocation])
-  return null
-}
-
 function renderAt(
   path: string | { pathname: string; state?: unknown },
-  { authenticated = true }: { authenticated?: boolean } = {},
+  {
+    authenticated = true,
+    noActiveMembership = false,
+  }: { authenticated?: boolean; noActiveMembership?: boolean } = {},
 ) {
-  let current: Location | undefined
-  const onLocation = (location: Location) => {
-    current = location
-  }
+  const tracker = createLocationTracker()
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   const tree = () => (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
-        <FakeAuthProvider initialUser={authenticated ? TEST_USER : null}>
+        <FakeAuthProvider
+          initialUser={authenticated ? TEST_USER : null}
+          noActiveMembership={noActiveMembership}
+        >
           <MainRoutes />
-          <LocationProbe onLocation={onLocation} />
+          {tracker.probe}
         </FakeAuthProvider>
       </MemoryRouter>
     </QueryClientProvider>
@@ -136,10 +145,7 @@ function renderAt(
     ...result,
     /** Re-renderiza a árvore (ex.: depois de mudar `permState`). */
     refresh: () => result.rerender(tree()),
-    location: () => {
-      if (!current) throw new Error('LocationProbe não montou')
-      return current
-    },
+    location: tracker.location,
   }
 }
 
@@ -153,12 +159,13 @@ async function entrar() {
 afterEach(() => {
   permState.flags = ALL_FLAGS
   permState.catalogLoading = false
+  permState.catalogError = false
   vi.clearAllMocks()
 })
 
 describe('rotas em pt-BR (PP-98)', () => {
   it.each([
-    ['/dashboard', '/'],
+    ['/dashboard', '/relatorios'],
     ['/partners', '/parceiros'],
     ['/partners/abc', '/parceiros/abc'],
     // "Benefícios" saiu do menu e da rota (PP-101, decisão do dono do
@@ -441,6 +448,30 @@ describe('login volta para a página pedida (PP-98)', () => {
     await waitFor(() =>
       expect(location().pathname + location().search).toBe('/relatorios?de=2026-01'),
     )
+  })
+
+  it('sessão sem vínculo em /login sai do login para a tela "Conta sem vínculo"', async () => {
+    // Sem vínculo o catálogo nunca chega (403): o login não pode esperar por ele.
+    permState.catalogLoading = true
+    const { location } = renderAt('/login', { noActiveMembership: true })
+    expect(await screen.findByText('Conta sem vínculo')).toBeInTheDocument()
+    expect(location().pathname).toBe('/')
+    expect(screen.queryByText('Carregando permissões')).not.toBeInTheDocument()
+  })
+
+  it('erro no catálogo mostra "Tentar novamente" e "Sair"', async () => {
+    permState.catalogError = true
+    const { location } = renderAt('/parceiros')
+    expect(
+      await screen.findByText('Não foi possível carregar suas permissões'),
+    ).toBeInTheDocument()
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Tentar novamente' }))
+    expect(permState.retry).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByRole('button', { name: 'Sair' }))
+    await waitFor(() => expect(location().pathname).toBe('/login'))
   })
 
   it('com o catálogo de permissões carregando, a página pedida espera o catálogo', async () => {

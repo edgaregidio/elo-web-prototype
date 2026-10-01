@@ -1,13 +1,11 @@
-import { useEffect } from 'react'
 import { fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useLocation } from 'react-router-dom'
 // @tanstack/react-table is on v9 here; DataTable re-exports the v8-shaped
 // `ColumnDef<TData, TValue>` from the official legacy compatibility bridge
 // (see the comment in DataTable.tsx) so column defs stay two-generic.
 import { useListState } from '../../hooks/use-list-state'
 import { DataTable, type ColumnDef } from './DataTable'
-import { renderWithProviders, paganaUser } from '../../test/renderWithProviders'
+import { renderWithLocation, renderWithProviders, paganaUser } from '../../test/renderWithProviders'
 
 const navigateMock = vi.fn()
 vi.mock('react-router-dom', async (importOriginal) => {
@@ -236,43 +234,11 @@ function OnlyClickHarness(props: { withButton?: boolean } = {}) {
   )
 }
 
-/** Reports every location the router commits, mirroring routes.test.tsx's probe. */
-function LocationProbe({
-  onLocation,
-}: {
-  onLocation: (location: { pathname: string; search: string }) => void
-}) {
-  const location = useLocation()
-  useEffect(
-    () => onLocation({ pathname: location.pathname, search: location.search }),
-    [location, onLocation],
-  )
-  return null
-}
-
 /** Like `mount`, but also exposes the router's real, committed location —
  * needed to prove a click on the `<Link>` cell causes real navigation
  * (react-router's own click handling, not DataTable's row handler). */
-function mountTracked(ui: React.ReactElement, route?: string) {
-  let current: { pathname: string; search: string } | undefined
-  const onLocation = (location: { pathname: string; search: string }) => {
-    current = location
-  }
-  const result = renderWithProviders(
-    <>
-      {ui}
-      <LocationProbe onLocation={onLocation} />
-    </>,
-    { user: paganaUser(), route },
-  )
-  return {
-    ...result,
-    location: () => {
-      if (!current) throw new Error('LocationProbe não montou')
-      return current
-    },
-  }
-}
+const mountTracked = (ui: React.ReactElement, route?: string) =>
+  renderWithLocation(ui, { user: paganaUser(), route })
 
 describe('DataTable: navegação por linha (PP-101, revisão)', () => {
   beforeEach(() => {
@@ -334,13 +300,8 @@ describe('DataTable: navegação por linha (PP-101, revisão)', () => {
     })
 
     it('rowLinkColumnId escolhe outra coluna para hospedar o Link', () => {
-      mount(
-        <LinkHarness data={[{ id: '1', name: 'Maria' }]} rowLinkColumnId="city" />,
-      )
-      expect(screen.getByRole('link', { name: 'Cidade X' })).toHaveAttribute(
-        'href',
-        '/parceiros/1',
-      )
+      mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} rowLinkColumnId="city" />)
+      expect(screen.getByRole('link', { name: 'Cidade X' })).toHaveAttribute('href', '/parceiros/1')
       expect(screen.getByText('Maria').closest('a')).toBeNull()
     })
 
@@ -408,6 +369,31 @@ describe('DataTable: navegação por linha (PP-101, revisão)', () => {
     })
   })
 
+  describe('guarda de interativos limitada à linha (PP-101, revisão #88)', () => {
+    it('DataTable dentro de um role="dialog": clique numa célula comum ainda navega', () => {
+      mount(
+        <div role="dialog">
+          <LinkHarness data={[{ id: '1', name: 'Maria' }]} />
+        </div>,
+      )
+      fireEvent.click(screen.getByText('Cidade X').closest('td')!)
+      expect(navigateMock).toHaveBeenCalledWith('/parceiros/1')
+    })
+
+    it('DataTable dentro de um data-row-ignore: clique do meio numa célula comum abre nova aba', () => {
+      mount(
+        <div data-row-ignore>
+          <LinkHarness data={[{ id: '1', name: 'Maria' }]} />
+        </div>,
+      )
+      fireEvent(
+        screen.getByText('Cidade X').closest('td')!,
+        new MouseEvent('auxclick', { bubbles: true, button: 1 }),
+      )
+      expect(window.open).toHaveBeenCalledWith('/parceiros/1', '_blank', 'noopener')
+    })
+  })
+
   describe('I4 — seleção de texto não navega', () => {
     it('um click que encerra uma seleção de texto (não colapsada, âncora dentro da linha) não navega', () => {
       mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} />)
@@ -421,6 +407,18 @@ describe('DataTable: navegação por linha (PP-101, revisão)', () => {
       expect(navigateMock).not.toHaveBeenCalled()
     })
 
+    it('clique do meio que encerra uma seleção de texto na linha também não abre nova aba (mesma guarda do click)', () => {
+      mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} />)
+      const td = screen.getByText('Cidade X').closest('td')!
+      vi.spyOn(window, 'getSelection').mockReturnValue({
+        isCollapsed: false,
+        anchorNode: td.firstChild,
+      } as unknown as Selection)
+
+      fireEvent(td, new MouseEvent('auxclick', { bubbles: true, button: 1 }))
+      expect(window.open).not.toHaveBeenCalled()
+    })
+
     it('uma seleção colapsada (sem arrasto de texto) navega normalmente', () => {
       mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} />)
       const td = screen.getByText('Cidade X').closest('td')!
@@ -431,6 +429,84 @@ describe('DataTable: navegação por linha (PP-101, revisão)', () => {
 
       fireEvent.click(td)
       expect(navigateMock).toHaveBeenCalledWith('/parceiros/1')
+    })
+  })
+
+  describe('escolha da célula do Link (PP-101, revisão #88)', () => {
+    function PickHarness(props: { columns: ColumnDef<Row, unknown>[]; rowLinkColumnId?: string }) {
+      const list = useListState({ filters: [], defaultSort: 'name' })
+      return (
+        <DataTable
+          columns={props.columns}
+          data={[{ id: '1', name: 'Maria' }]}
+          total={1}
+          list={list}
+          isPending={false}
+          isError={false}
+          onRetry={() => {}}
+          emptyMessage="Nenhum registro."
+          getRowHref={(row) => `/parceiros/${row.id}`}
+          rowLinkColumnId={props.rowLinkColumnId}
+        />
+      )
+    }
+
+    it('rowLinkColumnId de uma coluna oculta por permissão: o Link cai na primeira coluna visível e avisa em dev', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const columns: ColumnDef<Row, unknown>[] = [
+        ...COLUMNS,
+        {
+          id: 'audit',
+          header: 'Auditoria',
+          cell: () => 'restrito',
+          meta: { requires: 'canViewAudit' },
+        },
+      ]
+      mount(<PickHarness columns={columns} rowLinkColumnId="audit" />)
+      expect(screen.getByRole('link', { name: 'Maria' })).toHaveAttribute('href', '/parceiros/1')
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('rowLinkColumnId "audit"'))
+    })
+
+    it('primeira coluna marcada como interactive não hospeda o Link (sem checkbox dentro de <a>)', () => {
+      const columns: ColumnDef<Row, unknown>[] = [
+        {
+          id: 'select',
+          header: 'Selecionar',
+          cell: () => <input type="checkbox" aria-label="Selecionar linha" />,
+          meta: { interactive: true },
+        },
+        ...COLUMNS,
+      ]
+      mount(<PickHarness columns={columns} />)
+      expect(screen.getByRole('checkbox').closest('a')).toBeNull()
+      expect(screen.getByRole('link', { name: 'Maria' })).toHaveAttribute('href', '/parceiros/1')
+    })
+  })
+
+  describe('getRowHref + onRowClick juntos: onRowClick roda antes de navegar (PP-101, revisão #88)', () => {
+    it('clique numa célula comum chama onRowClick e depois navega', () => {
+      mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} />)
+      fireEvent.click(screen.getByText('Cidade X').closest('td')!)
+      expect(onRowClick).toHaveBeenCalledWith({ id: '1', name: 'Maria' })
+      expect(navigateMock).toHaveBeenCalledWith('/parceiros/1')
+      expect(onRowClick.mock.invocationCallOrder[0]).toBeLessThan(
+        navigateMock.mock.invocationCallOrder[0],
+      )
+    })
+
+    it('Ctrl+clique e clique do meio também chamam onRowClick antes de abrir a aba', () => {
+      mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} />)
+      const td = screen.getByText('Cidade X').closest('td')!
+      fireEvent.click(td, { ctrlKey: true })
+      fireEvent(td, new MouseEvent('auxclick', { bubbles: true, button: 1 }))
+      expect(onRowClick).toHaveBeenCalledTimes(2)
+      expect(window.open).toHaveBeenCalledTimes(2)
+    })
+
+    it('clique no próprio Link também chama onRowClick (uma vez só)', () => {
+      mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} />)
+      fireEvent.click(screen.getByRole('link', { name: 'Maria' }))
+      expect(onRowClick).toHaveBeenCalledTimes(1)
     })
   })
 

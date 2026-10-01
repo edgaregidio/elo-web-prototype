@@ -7,10 +7,11 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useQueries, type UseQueryResult } from '@tanstack/react-query'
 import { Loader2, Search } from 'lucide-react'
 import { usePermission } from '../../features/auth/hooks/use-permission'
+import { useWorkContext } from '../../features/context/use-work-context'
 import { withCompany } from '../../features/context/with-company'
 import { useDebouncedValue } from '../../hooks/use-debounced-value'
 import { getVoucher, listVouchers } from '../../features/vouchers/api/vouchers-api'
@@ -84,14 +85,16 @@ function partnerItem(establishment: Establishment): ResultItem {
 
 /**
  * Destino por tipo de beneficiário (spec §3.2): casal → Casais; PJ
- * classificado como funcionário → Funcionários; demais PJ → PJ. `q` leva o
+ * classificado como funcionário → Funcionários; demais PJ → PJ. Decide pelo
+ * `kind`, não pela presença do perfil: uma PJ legada sem perfil ainda é PJ
+ * (a classificação cai em `UNKNOWN`) e não pode abrir Casais. `q` leva o
  * nome, igual ao que `useListState` das telas de Brindes já lê da URL.
  */
 function beneficiaryDestination(beneficiary: Beneficiary): string {
   const q = encodeURIComponent(beneficiary.name)
-  const companyProfile = companyProfileOf(beneficiary)
-  if (!companyProfile) return `/brindes/casais?q=${q}`
-  if (companyProfile.classification === 'EMPLOYEE') return `/brindes/funcionarios?q=${q}`
+  if (beneficiary.kind === 'COUPLE') return `/brindes/casais?q=${q}`
+  const classification = companyProfileOf(beneficiary)?.classification ?? 'UNKNOWN'
+  if (classification === 'EMPLOYEE') return `/brindes/funcionarios?q=${q}`
   return `/brindes/pj?q=${q}`
 }
 
@@ -120,12 +123,16 @@ function groupFrom<T>(
   toItem: (raw: T) => ResultItem,
 ): ResultGroup | null {
   if (!allowed) return null
+  // Só o que o render mostra entra em `items` (e daí em `flatItems`, que as
+  // setas percorrem): um refetch que falha mantém o `data` velho em cache,
+  // mas o grupo exibe "Falha ao buscar" — esses itens não estão na tela.
+  const visible = !query.isPending && !query.isError
   return {
     key,
     label: GROUP_LABELS[key],
     isPending: query.isPending,
     isError: query.isError,
-    items: (query.data?.items ?? []).map(toItem),
+    items: visible ? (query.data?.items ?? []).map(toItem) : [],
   }
 }
 
@@ -147,8 +154,9 @@ interface GlobalSearchProps {
 
 export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
-  const companyId = searchParams.get('empresa')
+  // A empresa já validada pelo WorkContextProvider, nunca o `?empresa` cru:
+  // um valor recusado (ou ainda não validado) não pode ir adiante no destino.
+  const { companyId } = useWorkContext()
   const { can } = usePermission()
   const canVouchers = can('canReadQrCodeAndCode')
   // O backend guarda TODO /establishments com `canManageMasterData` (no nível
@@ -176,8 +184,17 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
   // (botão recolhido ou Ctrl+K), nunca um re-render qualquer que também
   // deixe `isFieldOpen` true (fix round 2).
   const focusOnOpenRef = useRef(false)
+  // Texto atual (aparado) e trava da consulta do código, lidos DEPOIS do
+  // `await` de `runCodeLookup`: o estado capturado pela closure já estaria
+  // velho, e um segundo Enter no mesmo tick ainda veria `isLookingUpCode`
+  // false.
+  const latestTrimmedRef = useRef('')
+  const lookingUpRef = useRef(false)
 
   const trimmed = query.trim()
+  useEffect(() => {
+    latestTrimmedRef.current = trimmed
+  }, [trimmed])
   const isCodeShaped = CODE_RE.test(trimmed)
   // Só quem pode ler voucher ganha o atalho do código (dica + Enter abre o
   // voucher). A busca por nome/grupo roda SEMPRE, também para texto com
@@ -241,14 +258,24 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
     setIsFieldOpen(false)
   }
 
+  /**
+   * Abre o voucher pelo código. Uma consulta por vez (Enter repetido não
+   * dispara outra nem navega duas vezes), e o resultado só vale se o texto
+   * ainda for o mesmo código: digitando durante a consulta, um 404 atrasado
+   * não aparece sob o texto novo e um sucesso atrasado não navega por cima
+   * da busca nova.
+   */
   const runCodeLookup = async (code: string) => {
-    if (!canVouchers) return
+    if (!canVouchers || lookingUpRef.current) return
+    lookingUpRef.current = true
     setIsLookingUpCode(true)
     setCodeMessage(null)
+    const isStale = () => latestTrimmedRef.current.toUpperCase() !== code
     try {
       await getVoucher(code)
-      goTo(voucherDestination(code))
+      if (!isStale()) goTo(voucherDestination(code))
     } catch (err) {
+      if (isStale()) return
       setIsOpen(true)
       setCodeMessage(
         err instanceof ApiError && err.status === 404
@@ -256,6 +283,7 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
           : 'Falha ao buscar',
       )
     } finally {
+      lookingUpRef.current = false
       setIsLookingUpCode(false)
     }
   }
@@ -350,12 +378,14 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
     return () => window.removeEventListener('keydown', onWindowKeyDown)
   }, [expandAndFocus])
 
-  // Clique fora fecha o painel, sem limpar o texto digitado.
+  // Clique fora fecha o painel e recolhe o campo no celular, sem limpar o
+  // texto digitado.
   useEffect(() => {
     if (!isOpen) return
     const onPointerDown = (event: MouseEvent) => {
       if (containerRef.current?.contains(event.target as Node)) return
       setIsOpen(false)
+      setIsFieldOpen(false)
     }
     document.addEventListener('mousedown', onPointerDown)
     return () => document.removeEventListener('mousedown', onPointerDown)
@@ -413,9 +443,13 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
             setIsOpen(true)
             setIsFieldOpen(true)
           }}
-          onBlur={() => {
-            if (trimmed === '') setIsFieldOpen(false)
-          }}
+          // Sair do campo sempre recolhe no celular (o texto fica, e reabrir
+          // o restaura): com texto ele ficava expandido e o cabeçalho mantinha
+          // o ContextBar escondido até o usuário apagar tudo à mão — e
+          // celular não tem Escape. Os resultados não roubam o foco
+          // (`onMouseDown` com `preventDefault`), então clicar num deles não
+          // passa por aqui.
+          onBlur={() => setIsFieldOpen(false)}
           onKeyDown={handleKeyDown}
           className="h-10 w-full rounded-xl border border-border bg-input pl-9 pr-3 text-sm
             text-text-base outline-none transition-colors focus:border-primary"

@@ -466,6 +466,57 @@ describe('DataTable: navegação por linha (PP-101, revisão)', () => {
     })
   })
 
+  describe('escolha da célula do Link (PP-101, revisão #88)', () => {
+    function PickHarness(props: { columns: ColumnDef<Row, unknown>[]; rowLinkColumnId?: string }) {
+      const list = useListState({ filters: [], defaultSort: 'name' })
+      return (
+        <DataTable
+          columns={props.columns}
+          data={[{ id: '1', name: 'Maria' }]}
+          total={1}
+          list={list}
+          isPending={false}
+          isError={false}
+          onRetry={() => {}}
+          emptyMessage="Nenhum registro."
+          getRowHref={(row) => `/parceiros/${row.id}`}
+          rowLinkColumnId={props.rowLinkColumnId}
+        />
+      )
+    }
+
+    it('rowLinkColumnId de uma coluna oculta por permissão: o Link cai na primeira coluna visível e avisa em dev', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const columns: ColumnDef<Row, unknown>[] = [
+        ...COLUMNS,
+        {
+          id: 'audit',
+          header: 'Auditoria',
+          cell: () => 'restrito',
+          meta: { requires: 'canViewAudit' },
+        },
+      ]
+      mount(<PickHarness columns={columns} rowLinkColumnId="audit" />)
+      expect(screen.getByRole('link', { name: 'Maria' })).toHaveAttribute('href', '/parceiros/1')
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('rowLinkColumnId "audit"'))
+    })
+
+    it('primeira coluna marcada como interactive não hospeda o Link (sem checkbox dentro de <a>)', () => {
+      const columns: ColumnDef<Row, unknown>[] = [
+        {
+          id: 'select',
+          header: 'Selecionar',
+          cell: () => <input type="checkbox" aria-label="Selecionar linha" />,
+          meta: { interactive: true },
+        },
+        ...COLUMNS,
+      ]
+      mount(<PickHarness columns={columns} />)
+      expect(screen.getByRole('checkbox').closest('a')).toBeNull()
+      expect(screen.getByRole('link', { name: 'Maria' })).toHaveAttribute('href', '/parceiros/1')
+    })
+  })
+
   describe('getRowHref + onRowClick juntos: onRowClick roda antes de navegar (PP-101, revisão #88)', () => {
     it('clique numa célula comum chama onRowClick e depois navega', () => {
       mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} />)

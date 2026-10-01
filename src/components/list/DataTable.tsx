@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react'
 import { flexRender, type RowData } from '@tanstack/react-table'
 import {
@@ -86,6 +86,13 @@ export interface ColumnMeta {
   align?: 'right'
   /** Hides confidential columns from users without this requirement. */
   requires?: PermissionRequirement
+  /**
+   * The cell renders its own interactive content (checkbox, button, link...).
+   * Such a column never hosts the row's `<Link>` (see `getRowHref`): nesting
+   * interactive content inside an `<a>` is invalid HTML and a click on it
+   * would also follow the link.
+   */
+  interactive?: boolean
 }
 
 export interface DataTableProps<T extends RowData> {
@@ -108,8 +115,8 @@ export interface DataTableProps<T extends RowData> {
   onRowClick?: (row: T) => void
   /**
    * Renders a real react-router `<Link>` to `getRowHref(row)` inside one
-   * cell of the row — the first (left-most) visible column by default, or
-   * `rowLinkColumnId` when given. The `<tr>` itself keeps plain table
+   * cell of the row — the first (left-most) visible column not marked
+   * `meta.interactive` by default, or `rowLinkColumnId` when given. The `<tr>` itself keeps plain table
    * semantics (no `role`/`tabIndex` — PP-101 review, I1/I2): the Link
    * supplies native Enter, Ctrl/Cmd/Shift/middle-click, "open in new tab",
    * status-bar URL and focus ring for free. A mouse click anywhere else in
@@ -122,7 +129,11 @@ export interface DataTableProps<T extends RowData> {
   getRowHref?: (row: T) => string
   /**
    * Column hosting the `<Link>` cell when `getRowHref` is set. Defaults to
-   * the first visible column.
+   * the first visible column not marked `meta.interactive`. When the id is
+   * not among the visible columns (e.g. removed by `meta.requires`) or
+   * points to an interactive column, the default is used instead — so the
+   * row never loses its keyboard-reachable Link — and a warning is logged
+   * in development.
    */
   rowLinkColumnId?: string
 }
@@ -200,6 +211,29 @@ export function DataTable<T extends RowData>({
     manualSorting: true,
     manualFiltering: true,
   })
+
+  // Column hosting the row's `<Link>` (PP-101, revisão #88): the requested
+  // one when it is visible and not interactive, else the first visible
+  // non-interactive column — never silently no Link at all.
+  const linkColumn = ((): { id: string | undefined; fallbackFrom: string | undefined } => {
+    if (!getRowHref) return { id: undefined, fallbackFrom: undefined }
+    const visible = table.getVisibleLeafColumns()
+    const isEligible = (column: (typeof visible)[number]) =>
+      !(column.columnDef.meta as ColumnMeta | undefined)?.interactive
+    const requested = rowLinkColumnId
+      ? visible.find((column) => column.id === rowLinkColumnId)
+      : undefined
+    if (requested && isEligible(requested)) return { id: requested.id, fallbackFrom: undefined }
+    return { id: visible.find(isEligible)?.id, fallbackFrom: rowLinkColumnId }
+  })()
+
+  useEffect(() => {
+    if (!import.meta.env.DEV || !linkColumn.fallbackFrom) return
+    console.warn(
+      `DataTable: rowLinkColumnId "${linkColumn.fallbackFrom}" não está entre as colunas ` +
+        `visíveis (ou é interativa); o Link da linha foi para "${linkColumn.id ?? 'nenhuma'}".`,
+    )
+  }, [linkColumn.fallbackFrom, linkColumn.id])
 
   const sortIndicator = (key: string) => {
     if (list.sort === key) return <ChevronUp size={14} />
@@ -284,15 +318,14 @@ export function DataTable<T extends RowData>({
                             isClickableRow ? 'cursor-pointer' : ''
                           }`}
                         >
-                          {row.getVisibleCells().map((cell, index) => {
+                          {row.getVisibleCells().map((cell) => {
                             const meta = cell.column.columnDef.meta as ColumnMeta | undefined
                             const content = flexRender(
                               cell.column.columnDef.cell,
                               cell.getContext(),
                             )
                             const isLinkCell =
-                              href !== undefined &&
-                              (rowLinkColumnId ? cell.column.id === rowLinkColumnId : index === 0)
+                              href !== undefined && cell.column.id === linkColumn.id
                             return (
                               <td
                                 key={cell.id}

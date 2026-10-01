@@ -1,9 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  AUTH_PASSWORD_CHANGE_REQUIRED_EVENT,
-  AUTH_SESSION_EXPIRED_EVENT,
-  apiRequest,
-} from './api-client'
+import { AUTH_SESSION_EXPIRED_EVENT, apiRequest } from './api-client'
 import { ApiError } from './api-error'
 import { clearTokens } from '../../features/auth/storage/token-storage'
 
@@ -119,42 +115,6 @@ describe('apiRequest — erro coded do backend', () => {
   })
 })
 
-describe('apiRequest — evento de troca de senha obrigatória (PP-45)', () => {
-  beforeEach(() => {
-    vi.stubGlobal('fetch', vi.fn())
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
-  it('dispara AUTH_PASSWORD_CHANGE_REQUIRED_EVENT num 403 PASSWORD_CHANGE_REQUIRED autenticado', async () => {
-    const listener = vi.fn()
-    window.addEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, listener)
-    vi.mocked(fetch).mockResolvedValueOnce(
-      jsonResponse(403, { code: 'PASSWORD_CHANGE_REQUIRED', message: 'x' }),
-    )
-
-    await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 403 })
-
-    expect(listener).toHaveBeenCalledTimes(1)
-    window.removeEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, listener)
-  })
-
-  it('não dispara o evento com skipAuth (a troca de senha trata o próprio erro)', async () => {
-    const listener = vi.fn()
-    window.addEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, listener)
-    vi.mocked(fetch).mockResolvedValueOnce(
-      jsonResponse(403, { code: 'PASSWORD_CHANGE_REQUIRED', message: 'x' }),
-    )
-
-    await expect(apiRequest('/vouchers', { skipAuth: true })).rejects.toMatchObject({ status: 403 })
-
-    expect(listener).not.toHaveBeenCalled()
-    window.removeEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, listener)
-  })
-})
-
 describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
   const refreshCalls = () =>
     vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/auth/refresh'))
@@ -162,20 +122,16 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     (init?.headers as Record<string, string> | undefined)?.Authorization
 
   let sessionExpired: ReturnType<typeof vi.fn<(event: Event) => void>>
-  let passwordChangeRequired: ReturnType<typeof vi.fn<(event: Event) => void>>
 
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn())
     storage.tokens = { accessToken: 'a-vencido', refreshToken: 'r1' }
     sessionExpired = vi.fn<(event: Event) => void>()
-    passwordChangeRequired = vi.fn<(event: Event) => void>()
     window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, sessionExpired)
-    window.addEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, passwordChangeRequired)
   })
 
   afterEach(() => {
     window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, sessionExpired)
-    window.removeEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, passwordChangeRequired)
     vi.unstubAllGlobals()
     vi.mocked(clearTokens).mockClear()
     storage.tokens = null
@@ -272,22 +228,15 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
 
     expect(storage.tokens).toBeNull()
     expect(sessionExpired).toHaveBeenCalledTimes(1)
-    expect(passwordChangeRequired).not.toHaveBeenCalled()
   })
 
-  it('refresh 403 PASSWORD_CHANGE_REQUIRED encerra a sessão com o aviso do administrador', async () => {
-    vi.mocked(fetch).mockImplementation((url) =>
-      Promise.resolve(
-        String(url).endsWith('/auth/refresh')
-          ? jsonResponse(403, { code: 'PASSWORD_CHANGE_REQUIRED', message: 'x' })
-          : jsonResponse(401, { statusCode: 401, message: 'expired' }),
-      ),
-    )
+  it('401 sem nenhuma sessão guardada (ex.: requisição em voo após o logout) não anuncia sessão expirada', async () => {
+    storage.tokens = null
+    vi.mocked(fetch).mockResolvedValue(jsonResponse(401, { statusCode: 401, message: 'Unauthorized' }))
 
-    await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 403 })
+    await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 401 })
 
-    expect(storage.tokens).toBeNull()
-    expect(passwordChangeRequired).toHaveBeenCalledTimes(1)
+    expect(refreshCalls()).toHaveLength(0)
     expect(sessionExpired).not.toHaveBeenCalled()
   })
 })

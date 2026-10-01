@@ -16,11 +16,6 @@ export const AUTH_SESSION_EXPIRED_EVENT = 'pagana:auth-session-expired'
  * isso vira evento para o AuthProvider e não um erro tratado lista a lista.
  */
 export const AUTH_NO_ACTIVE_MEMBERSHIP_EVENT = 'pagana:auth-no-active-membership'
-/**
- * Disparado num 403 `PASSWORD_CHANGE_REQUIRED` de requisição autenticada: o
- * administrador marcou a conta e a sessão não serve mais para nada (PP-45).
- */
-export const AUTH_PASSWORD_CHANGE_REQUIRED_EVENT = 'pagana:auth-password-change-required'
 
 /**
  * O refresh em voo, compartilhado (single-flight): quem precisar de um access
@@ -35,10 +30,6 @@ function reportSessionExpired() {
 
 function reportNoActiveMembership() {
   window.dispatchEvent(new Event(AUTH_NO_ACTIVE_MEMBERSHIP_EVENT))
-}
-
-function reportPasswordChangeRequired() {
-  window.dispatchEvent(new Event(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT))
 }
 
 export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
@@ -88,8 +79,12 @@ function shouldNotifyHealth(error: ApiError): boolean {
 async function executeRefresh(): Promise<string> {
   const tokens = getTokens()
   if (!tokens?.refreshToken) {
-    clearTokens()
-    reportSessionExpired()
+    // Sem sessão nenhuma (ex.: requisição em voo depois do logout) não há o
+    // que anunciar: o aviso "sessão expirou" no login seria falso.
+    if (tokens) {
+      clearTokens()
+      reportSessionExpired()
+    }
     throw new ApiError({ message: 'Sessão expirada', status: 401 })
   }
 
@@ -103,14 +98,10 @@ async function executeRefresh(): Promise<string> {
   } catch (error) {
     // Só 401/403 dizem que a sessão acabou. Rede, timeout e 5xx relançam e
     // MANTÊM os tokens: o refresh token pode continuar valendo.
-    if (error instanceof ApiError && error.isPasswordChangeRequired) {
-      // O administrador marcou a conta: a sessão acaba com o aviso próprio
-      // ("Seu administrador pediu uma nova senha"), não com o genérico de
-      // sessão expirada — o `/auth/refresh` usa `skipAuth`, então o
-      // `apiRequest` interno não dispara esse evento sozinho (PP-45).
-      clearTokens()
-      reportPasswordChangeRequired()
-    } else if (error instanceof ApiError && (error.isUnauthorized || error.isForbidden)) {
+    // Conta marcada pelo administrador durante a sessão também cai aqui: a API
+    // só incrementa o `tokenVersion`, e o refresh volta 401 SEM `code` — o
+    // login mostra o aviso genérico de sessão encerrada (PP-45).
+    if (error instanceof ApiError && (error.isUnauthorized || error.isForbidden)) {
       clearTokens()
       reportSessionExpired()
     }
@@ -235,10 +226,6 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
       if (!skipAuth && error.isNoActiveMembership) {
         reportNoActiveMembership()
-      }
-
-      if (!skipAuth && error.isPasswordChangeRequired) {
-        reportPasswordChangeRequired()
       }
 
       throw error

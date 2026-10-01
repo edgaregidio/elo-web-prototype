@@ -51,8 +51,8 @@ export function ForcedPasswordChangePage() {
       setSaving(false)
       const validationMessage = apiValidationMessage(error)
       if (error instanceof PasswordAlreadyChangedError) {
-        // O pendente já foi limpo pelo provider: a rota volta ao login.
-        notify.error('Troca de senha', PASSWORD_MESSAGES.alreadyChanged)
+        // O provider já encerrou a sessão e deixou o aviso no login
+        // (`PASSWORD_MESSAGES.alreadyChanged`): a rota volta para lá sozinha.
       } else if (validationMessage) {
         setFieldError(validationMessage)
       } else if (error instanceof ApiError && error.code === 'PASSWORD_CONFIRMATION_MISMATCH') {

@@ -7,7 +7,6 @@ import {
 } from '../api/auth-api'
 import {
   AUTH_NO_ACTIVE_MEMBERSHIP_EVENT,
-  AUTH_PASSWORD_CHANGE_REQUIRED_EVENT,
   AUTH_SESSION_EXPIRED_EVENT,
   refreshAccessToken,
 } from '../../../lib/api/api-client'
@@ -91,9 +90,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [sessionNotice, setSessionNotice] = useState<string | null>(null)
 
   /**
-   * O ÚNICO teardown de sessão do provider: logout, sessão expirada, conta
-   * marcada pelo administrador e troca obrigatória que não subiu passam todos
-   * por aqui, para nenhum deles esquecer um pedaço (tokens, cache, pendente).
+   * O ÚNICO teardown de sessão do provider: logout, sessão expirada (inclui a
+   * conta marcada pelo administrador, que a API encerra revogando o refresh) e
+   * troca obrigatória que não subiu passam todos por aqui, para nenhum deles
+   * esquecer um pedaço (tokens, cache, pendente). O aviso do login fica com
+   * quem chama: logout voluntário não deixa aviso.
    */
   const endSession = useCallback(() => {
     clearTokens()
@@ -175,8 +176,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [loadProfile, endSession])
 
   useEffect(() => {
-    window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, endSession)
-    return () => window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, endSession)
+    // Sessão encerrada pela API (refresh recusado): o login diz por quê.
+    const expireSession = () => {
+      endSession()
+      setSessionNotice(PASSWORD_MESSAGES.sessionExpired)
+    }
+    window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, expireSession)
+    return () => window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, expireSession)
   }, [endSession])
 
   useEffect(() => {
@@ -189,16 +195,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener(AUTH_NO_ACTIVE_MEMBERSHIP_EVENT, blockSession)
     return () => window.removeEventListener(AUTH_NO_ACTIVE_MEMBERSHIP_EVENT, blockSession)
   }, [])
-
-  useEffect(() => {
-    const requirePasswordChange = () => {
-      endSession()
-      setSessionNotice(PASSWORD_MESSAGES.adminRequired)
-    }
-    window.addEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, requirePasswordChange)
-    return () =>
-      window.removeEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, requirePasswordChange)
-  }, [endSession])
 
   // Mesmo caminho para toda resposta que É uma sessão: login normal, troca
   // obrigatória concluída e troca voluntária (que devolve um par novo).
@@ -261,6 +257,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await startSession(tokens)
       } catch (error) {
         endSession()
+        setSessionNotice(PASSWORD_MESSAGES.alreadyChanged)
         throw new PasswordAlreadyChangedError({ cause: error })
       }
     },

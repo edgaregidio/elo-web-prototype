@@ -30,7 +30,6 @@ describe('validateNewPassword', () => {
       currentInvalid: 'Senha atual incorreta.',
       restrictedExpired: 'Sua sessão para trocar a senha expirou. Entre novamente.',
       temporaryExpired: 'Sua senha temporária expirou. Peça uma nova ao administrador.',
-      adminRequired: 'Seu administrador pediu uma nova senha. Entre novamente.',
       sessionExpired: 'Sua sessão expirou. Entre novamente.',
     })
   })

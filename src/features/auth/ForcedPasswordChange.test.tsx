@@ -191,14 +191,12 @@ describe('/trocar-senha (PP-45)', () => {
     await user.type(screen.getByLabelText('Nova senha'), 'nova-senha-1')
     await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
     await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
-    await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith(
-        'Troca de senha',
-        'Sua senha já foi alterada, mas não foi possível entrar. Entre com a nova senha.',
-      ),
-    )
-    expect(notify.error).toHaveBeenCalledTimes(1)
     expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
+    // O aviso fica no login (persistente), não num toast que some.
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Sua senha já foi alterada, mas não foi possível entrar. Entre com a nova senha.',
+    )
+    expect(notify.error).not.toHaveBeenCalled()
     expect(getTokens()).toBeNull()
   })
 

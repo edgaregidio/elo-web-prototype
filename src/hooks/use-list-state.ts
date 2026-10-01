@@ -17,7 +17,11 @@ export interface ListState {
   searchInput: string
   setSearch(value: string): void
   filters: Record<string, string>
-  setFilter(name: string, value: string | null): void
+  /**
+   * Writes a filter and goes back to page 1, unless `keepPage` (a silent
+   * cleanup that does not change what the query returns).
+   */
+  setFilter(name: string, value: string | null, options?: { keepPage?: boolean }): void
   clearAdvancedFilters(): void
   activeFilterCount: number
   sort: string | undefined
@@ -99,12 +103,12 @@ export function useListState(config: UseListStateConfig): ListState {
   }, [searchParams])
 
   const setFilter = useCallback(
-    (name: string, value: string | null) => {
+    (name: string, value: string | null, options?: { keepPage?: boolean }) => {
       const currentDefaults = configRef.current.defaults ?? {}
       update((next) => {
         if (!value || value === currentDefaults[name]) next.delete(name)
         else next.set(name, value)
-      })
+      }, options?.keepPage)
     },
     [update],
   )

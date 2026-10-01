@@ -86,24 +86,26 @@ function emptyFormFor(preset: BeneficiaryListPreset): CreateBeneficiaryInput {
 }
 
 /**
- * Rótulos das telas de brindes: UNKNOWN é "A classificar" no selo, no filtro
- * e no formulário. O `COMPANY_CLASSIFICATION_LABELS` compartilhado ("Não
- * informado") fica intocado para as outras telas.
+ * Classificações que o formulário (criar e editar) oferece: só as do preset.
+ * Uma de fora tiraria a linha desta lista sem os cuidados do
+ * "Classificar como …" (voltar a página, toast com a lista de destino); esse
+ * é o caminho para mudar de lista. A `current` entra só se um dado fora do
+ * preset chegou aqui, para o campo não aparecer vazio.
  */
-const CLASSIFICATION_LABELS: Record<CompanyClassification, string> = {
-  ...COMPANY_CLASSIFICATION_LABELS,
-  UNKNOWN: 'A classificar',
+function classificationOptionsFor(
+  preset: BeneficiaryListPreset,
+  current: CompanyClassification,
+) {
+  const allowed: readonly CompanyClassification[] =
+    preset.fixed.classification ?? COMPANY_CLASSIFICATIONS
+  const values = allowed.includes(current) ? allowed : [...allowed, current]
+  return values.map((c) => ({ value: c, label: COMPANY_CLASSIFICATION_LABELS[c] }))
 }
 
-const CLASSIFICATION_OPTIONS = COMPANY_CLASSIFICATIONS.map((c) => ({
-  value: c,
-  label: CLASSIFICATION_LABELS[c],
-}))
-
 const CLASSIFICATION_BADGES = {
-  UNKNOWN: { tone: 'amber', label: CLASSIFICATION_LABELS.UNKNOWN },
-  PARTNER: { tone: 'green', label: CLASSIFICATION_LABELS.PARTNER },
-  EMPLOYEE: { tone: 'slate', label: CLASSIFICATION_LABELS.EMPLOYEE },
+  UNKNOWN: { tone: 'amber', label: COMPANY_CLASSIFICATION_LABELS.UNKNOWN },
+  PARTNER: { tone: 'green', label: COMPANY_CLASSIFICATION_LABELS.PARTNER },
+  EMPLOYEE: { tone: 'slate', label: COMPANY_CLASSIFICATION_LABELS.EMPLOYEE },
 } as const
 
 /**
@@ -184,7 +186,7 @@ function RowMenuTrigger({
 }
 
 export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
-  const emptyForm = emptyFormFor(preset)
+  const emptyForm = useMemo(() => emptyFormFor(preset), [preset])
   const queryClient = useQueryClient()
   const { user, isPagana, hasPermission } = usePermission()
   const canIssue = canIssueDirectly(user, hasPermission('canIssueVouchers'))
@@ -195,7 +197,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingBeneficiary, setEditingBeneficiary] = useState<Beneficiary | null>(null)
   const [issuingBeneficiary, setIssuingBeneficiary] = useState<Beneficiary | null>(null)
-  const [form, setForm] = useState<CreateBeneficiaryInput>(() => emptyFormFor(preset))
+  const [form, setForm] = useState<CreateBeneficiaryInput>(emptyForm)
   // Menu "…" da linha (só PJ/funcionários) e a confirmação de reclassificar.
   // O menu é `fixed` na posição do gatilho porque o DataTable rola em
   // `overflow-x-auto`, que cortaria um menu absoluto nas últimas linhas.
@@ -223,7 +225,9 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
             beneficiary,
             triggerTop: rect.top,
             triggerBottom: rect.bottom,
-            right: window.innerWidth - rect.right,
+            // `clientWidth`, não `innerWidth`: o `right` de um `fixed` é
+            // medido sem a barra de rolagem vertical.
+            right: document.documentElement.clientWidth - rect.right,
           },
     )
   }, [])
@@ -310,18 +314,20 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
 
   // Um `?classification=` fora do que o preset permite já é ignorado pela
   // consulta (`queryParamsFor`); aqui ele só sai da URL, o que também tira o
-  // chip da toolbar.
+  // chip da toolbar. Limpeza silenciosa: a página do link fica.
   const urlClassification = list.filters.classification
   const invalidUrlClassification =
     urlClassification !== undefined &&
     !preset.classificationFilter?.some((c) => c === urlClassification)
   const { setFilter } = list
   useEffect(() => {
-    if (invalidUrlClassification) setFilter('classification', null)
+    if (invalidUrlClassification) setFilter('classification', null, { keepPage: true })
   }, [invalidUrlClassification, setFilter])
 
   const params = queryParamsFor(preset, list.queryParams as ListBeneficiariesParams)
   const beneficiariesQuery = useQuery({
+    // O spread é só de tipo: `ListBeneficiariesParams` é interface, sem
+    // index signature, e não entra direto como `Record<string, unknown>`.
     queryKey: queryKeys.beneficiaries.list({ ...params }),
     queryFn: () => listBeneficiaries(params),
     // Forma de função: só reagenda enquanto a página CARREGADA tiver alguma
@@ -772,7 +778,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                   label: 'Classificação',
                   options: preset.classificationFilter.map((c) => ({
                     value: c,
-                    label: CLASSIFICATION_LABELS[c],
+                    label: COMPANY_CLASSIFICATION_LABELS[c],
                   })),
                 },
               ]
@@ -955,7 +961,10 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                             },
                           })
                         }
-                        options={CLASSIFICATION_OPTIONS}
+                        options={classificationOptionsFor(
+                          preset,
+                          form.companyProfile?.classification ?? 'UNKNOWN',
+                        )}
                       />
                     </div>
 
@@ -1124,7 +1133,8 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
 
                   {/* Só o perfil PJ: pela web não se cria casal (PP-100) e
                       mandar o perfil do outro tipo é 400 no backend. A
-                      classificação vem do preset, mas continua editável. */}
+                      classificação vem do preset e só troca entre as classes
+                      dele (`classificationOptionsFor`). */}
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="mb-2 block text-sm font-bold text-text-base">
@@ -1164,7 +1174,10 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                             },
                           })
                         }
-                        options={CLASSIFICATION_OPTIONS}
+                        options={classificationOptionsFor(
+                          preset,
+                          form.companyProfile?.classification ?? 'UNKNOWN',
+                        )}
                       />
                     </div>
                   </div>

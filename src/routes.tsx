@@ -1,4 +1,12 @@
-import { Routes, Route, Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom'
+import {
+  Routes,
+  Route,
+  Navigate,
+  Outlet,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom'
 import { LoginVoucher } from './pages/LoginVoucher'
 import { Dashboard } from './pages/Dashboard'
 import { DefaultLayout } from './components/@core/DefaultLayout'
@@ -27,6 +35,15 @@ import { loginRedirectTarget } from './features/auth/login-redirect'
 import { PARTNERS_READ } from './components/@core/nav-items'
 
 function PermissionsCatalogStatus({ error = false }: { error?: boolean }) {
+  const { logout } = useAuth()
+  const { retryPermissionsCatalog } = usePermission()
+  const navigate = useNavigate()
+
+  const handleLogout = () => {
+    logout()
+    navigate('/login', { replace: true })
+  }
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-page p-6">
       <div className="max-w-md rounded-3xl border border-border bg-card p-8 text-center shadow-sm">
@@ -35,9 +52,27 @@ function PermissionsCatalogStatus({ error = false }: { error?: boolean }) {
         </h1>
         <p className="mt-2 text-sm text-text-muted">
           {error
-            ? 'Atualize a página ou tente novamente em instantes.'
+            ? 'Tente novamente em instantes ou saia e entre de novo.'
             : 'Estamos preparando o acesso seguro à plataforma.'}
         </p>
+        {error && (
+          <div className="mt-6 flex justify-center gap-3">
+            <button
+              type="button"
+              onClick={retryPermissionsCatalog}
+              className="rounded-2xl bg-primary px-5 py-2 text-sm font-bold text-white hover:bg-primary-hover cursor-pointer"
+            >
+              Tentar novamente
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="rounded-2xl border border-border px-5 py-2 text-sm font-bold text-text-base cursor-pointer"
+            >
+              Sair
+            </button>
+          </div>
+        )}
       </div>
     </main>
   )
@@ -126,12 +161,17 @@ function RequirePermission({ requirement }: { requirement: PermissionRequirement
 }
 
 function LoginRoute() {
-  const { isAuthenticated, isInitializing } = useAuth()
+  const { isAuthenticated, isInitializing, noActiveMembership } = useAuth()
   const { isPermissionsCatalogLoading, hasPermissionsCatalogError } = usePermission()
   const location = useLocation()
 
   if (isInitializing) return null
   if (isAuthenticated) {
+    // Sem vínculo o catálogo nunca chega (403 NO_ACTIVE_MEMBERSHIP): sai do
+    // login e deixa o ProtectedRoute mostrar a tela "Conta sem vínculo".
+    if (noActiveMembership) {
+      return <Navigate to={loginRedirectTarget(location.state)} replace />
+    }
     if (isPermissionsCatalogLoading) return <PermissionsCatalogStatus />
     if (hasPermissionsCatalogError) return <PermissionsCatalogStatus error />
     return <Navigate to={loginRedirectTarget(location.state)} replace />

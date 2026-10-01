@@ -33,9 +33,16 @@ vi.mock('./components/@core/CustomToast', () => ({
 
 const ALL_FLAGS: PermissionFlag[] = [...PERMISSION_FLAGS]
 
-const permState: { flags: PermissionFlag[]; catalogLoading: boolean } = {
+const permState: {
+  flags: PermissionFlag[]
+  catalogLoading: boolean
+  catalogError: boolean
+  retry: () => void
+} = {
   flags: ALL_FLAGS,
   catalogLoading: false,
+  catalogError: false,
+  retry: vi.fn(),
 }
 
 const CATALOG = new Map<PermissionFlag, RemotePermissionDefinition>(
@@ -61,7 +68,8 @@ vi.mock('./features/auth/hooks/use-permission', () => ({
         !permState.catalogLoading && canUseRequirement(requirement, user, CATALOG),
       canViewMonetaryTotals: false,
       isPermissionsCatalogLoading: permState.catalogLoading,
-      hasPermissionsCatalogError: false,
+      hasPermissionsCatalogError: permState.catalogError,
+      retryPermissionsCatalog: permState.retry,
     }
   },
 }))
@@ -153,6 +161,7 @@ async function entrar() {
 afterEach(() => {
   permState.flags = ALL_FLAGS
   permState.catalogLoading = false
+  permState.catalogError = false
   vi.clearAllMocks()
 })
 

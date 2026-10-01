@@ -116,15 +116,16 @@ export interface DataTableProps<T extends RowData> {
   /**
    * Renders a real react-router `<Link>` to `getRowHref(row)` inside one
    * cell of the row — the first (left-most) visible column not marked
-   * `meta.interactive` by default, or `rowLinkColumnId` when given. The `<tr>` itself keeps plain table
-   * semantics (no `role`/`tabIndex` — PP-101 review, I1/I2): the Link
-   * supplies native Enter, Ctrl/Cmd/Shift/middle-click, "open in new tab",
-   * status-bar URL and focus ring for free. A mouse click anywhere else in
+   * `meta.interactive` by default, or `rowLinkColumnId` when given. The
+   * `<tr>` itself keeps plain table semantics (no `role`/`tabIndex` —
+   * PP-101 review, I1/I2): the Link supplies native Enter,
+   * Ctrl/Cmd/Shift/middle-click, "open in new tab", status-bar URL and
+   * focus ring for free. A mouse click anywhere else in
    * the row also navigates in-app (Ctrl/Cmd/middle-click there open a new
    * tab too, mirroring the Link), so the whole row still feels clickable;
    * clicks that land on the Link itself are left to the Link (no double
    * navigation). `?empresa=` from the current URL is kept on every
-   * generated href (same pattern as SidebarLeft's `withCompany`).
+   * generated href (`withCompany`; `todas` passes through).
    */
   getRowHref?: (row: T) => string
   /**
@@ -154,6 +155,11 @@ export function DataTable<T extends RowData>({
 }: DataTableProps<T>) {
   const { can } = usePermission()
   const navigate = useNavigate()
+  // Raw `?empresa` (not `useWorkContext()`'s validated company): DataTable
+  // also renders outside a WorkContextProvider (its own tests, Partners and
+  // BeneficiaryList tests), where `useWorkContext()` throws. In the app every
+  // list page sits under DefaultLayout's provider, which keeps the URL in
+  // sync with the validated company.
   const [searchParams] = useSearchParams()
   const companyId = searchParams.get('empresa')
   const isClickableRow = Boolean(getRowHref) || Boolean(onRowClick)

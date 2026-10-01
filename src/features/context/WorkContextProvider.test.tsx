@@ -253,8 +253,8 @@ describe('WorkContextProvider: modo e empresa', () => {
     expect(searchParams().has('empresa')).toBe(false)
   })
 
-  // T6 (achado do ledger de minors, PR2): toda troca de empresa invalida (e
-  // refaz) o catálogo — um refetch que falhe não pode derrubar a empresa já
+  // T6 (achado do ledger de minors, PR2): um refetch do catálogo que falhe
+  // (staleTime vencido, foco na janela) não pode derrubar a empresa já
   // validada para "Todas as empresas" enquanto o catálogo antigo (`data`)
   // continua bom.
   it('catálogo carregado, troca de empresa e o refetch seguinte falha: empresa validada não muda', async () => {
@@ -273,10 +273,11 @@ describe('WorkContextProvider: modo e empresa', () => {
     act(() => current.setCompanyId('c-b'))
     await waitFor(() => expect(text('company')).toBe('c-b'))
 
-    // setCompanyId invalida 'companies' (não está entre as raízes
-    // independentes de empresa), então o catálogo refaz a consulta — e desta
-    // vez ela falha.
-    await waitFor(() => expect(listCompanies).toHaveBeenCalledTimes(2))
+    // O catálogo refaz a consulta — e desta vez ela falha.
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ['companies', 'list'] })
+    })
+    expect(listCompanies).toHaveBeenCalledTimes(2)
     await act(async () => {})
     expect(text('company')).toBe('c-b')
   })
@@ -435,7 +436,7 @@ describe('WorkContextProvider: modo e empresa', () => {
     expect(text('company')).toBe('null')
   })
 
-  it('setCompanyId limpa sala, grava storage e invalida as consultas (exceto auth/health/permissions)', async () => {
+  it('setCompanyId limpa sala, grava storage e invalida as consultas (exceto auth/health/permissions/companies)', async () => {
     const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
 
     renderContext(user({ memberships: [PAR, SUL] }), '/?empresa=c-par&sala=u-1&sala=u-2&q=x')
@@ -456,6 +457,26 @@ describe('WorkContextProvider: modo e empresa', () => {
     expect(predicate({ queryKey: ['auth'] })).toBe(false)
     expect(predicate({ queryKey: ['health', 'readiness'] })).toBe(false)
     expect(predicate({ queryKey: ['permissions', 'list'] })).toBe(false)
+    expect(predicate({ queryKey: ['companies', 'list', { limit: 200 }] })).toBe(false)
+    expect(predicate({ queryKey: ['companies', 'units', 'c-par', {}] })).toBe(false)
+  })
+
+  it('trocar de empresa não refaz o catálogo de empresas (nada nele depende da escolha)', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company('c-a', 'Alfa'), company('c-b', 'Beta')],
+      total: 2,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderContext(user({ pagana: true, memberships: [] }))
+    await waitFor(() => expect(text('companies')).toBe('c-a,c-b'))
+
+    act(() => current.setCompanyId('c-b'))
+    await waitFor(() => expect(text('company')).toBe('c-b'))
+    await act(async () => {})
+
+    expect(listCompanies).toHaveBeenCalledTimes(1)
   })
 
   it('setCompanyId para a mesma empresa não invalida nada', () => {

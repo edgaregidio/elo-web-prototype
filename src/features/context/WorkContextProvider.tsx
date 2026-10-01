@@ -25,7 +25,9 @@ const ALL_COMPANIES_LABEL = 'Todas as empresas'
 
 /**
  * Consultas que não dependem da empresa e sobrevivem à troca: a sessão, a
- * saúde da API e o catálogo de permissões (PP-51).
+ * saúde da API, o catálogo de permissões (PP-51) e a estrutura de empresas
+ * (o catálogo não muda com a escolha, e as salas já trazem o id da empresa
+ * na chave — trocar de empresa só passa a usar outra entrada do cache).
  */
 const COMPANY_INDEPENDENT_ROOTS: readonly string[] = [
   // Nenhuma consulta usa a raiz 'auth' hoje (a sessão vive no AuthContext);
@@ -33,6 +35,7 @@ const COMPANY_INDEPENDENT_ROOTS: readonly string[] = [
   'auth',
   queryKeys.health.all[0],
   queryKeys.permissions.all[0],
+  queryKeys.companies.all[0],
 ]
 
 const NO_MEMBERSHIPS: Membership[] = []

@@ -17,17 +17,21 @@ const PASSWORD_ACTIONS: Record<string, string> = {
 }
 
 const TRAIL_SIZE = 5
-const AUDIT_PAGE_SIZE = 50
-const AUDIT_MAX_PAGES = 10
+/** Máximo que `GET /audit` aceita em `limit`. */
+const AUDIT_PAGE_SIZE = 200
+const AUDIT_MAX_PAGES = 3
 
 /**
  * `GET /audit` não filtra por ação: pagina do mais recente para o mais antigo
  * até juntar `TRAIL_SIZE` entradas de senha, esgotar a lista ou bater o teto
  * de páginas — a trilha não some quando o usuário tem muita atividade de
- * outros tipos.
+ * outros tipos. A paginação é por `offset` sobre uma lista que cresce: uma
+ * entrada nova entre duas requisições empurra a última da página anterior
+ * para a seguinte, então as páginas são mescladas por `id`.
+ * (O filtro por ação, que acabaria com a paginação, é do voucher-api.)
  */
 async function fetchPasswordTrail(userId: string): Promise<AuditEntry[]> {
-  const found: AuditEntry[] = []
+  const found = new Map<string, AuditEntry>()
   for (let pageIndex = 0; pageIndex < AUDIT_MAX_PAGES; pageIndex++) {
     const { items } = await listAudit({
       entity: 'User',
@@ -36,11 +40,13 @@ async function fetchPasswordTrail(userId: string): Promise<AuditEntry[]> {
       offset: pageIndex * AUDIT_PAGE_SIZE,
     })
     for (const entry of items) {
-      if (Object.hasOwn(PASSWORD_ACTIONS, entry.action)) found.push(entry)
+      if (Object.hasOwn(PASSWORD_ACTIONS, entry.action) && !found.has(entry.id)) {
+        found.set(entry.id, entry)
+      }
     }
-    if (found.length >= TRAIL_SIZE || items.length < AUDIT_PAGE_SIZE) break
+    if (found.size >= TRAIL_SIZE || items.length < AUDIT_PAGE_SIZE) break
   }
-  return found.slice(0, TRAIL_SIZE)
+  return [...found.values()].slice(0, TRAIL_SIZE)
 }
 
 const ERRORS = {

@@ -311,30 +311,48 @@ describe('UserPasswordActions (PP-46)', () => {
       payload: {},
       occurredAt: '2026-09-24T12:00:00.000Z',
     })
-    const page = (items: AuditEntry[], offset: number) => ({ items, total: 999, limit: 50, offset })
+    const page = (items: AuditEntry[], offset: number) => ({ items, total: 999, limit: 200, offset })
     const viewer = () => admin(['canManageUsers', 'canViewAudit'])
 
-    it('acha a entrada de senha atrás de 20+ entradas de outras ações', async () => {
+    it('acha a entrada de senha atrás de uma página inteira de outras ações', async () => {
       vi.mocked(listAudit).mockImplementation(({ offset = 0 }) =>
         Promise.resolve(
           offset === 0
-            ? page(Array.from({ length: 50 }, (_, i) => entry(i, 'user.updated')), 0)
-            : page([entry(100, 'user.password_change_required')], offset),
+            ? page(Array.from({ length: 200 }, (_, i) => entry(i, 'user.updated')), 0)
+            : page([entry(1000, 'user.password_change_required')], offset),
         ),
       )
       renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer() })
       expect(await screen.findByText('Troca de senha exigida')).toBeInTheDocument()
-      expect(listAudit).toHaveBeenCalledWith(expect.objectContaining({ limit: 50, offset: 50 }))
+      expect(listAudit).toHaveBeenCalledWith(expect.objectContaining({ limit: 200, offset: 200 }))
     })
 
-    it('respeita o teto de 10 páginas', async () => {
+    it('respeita o teto de 3 páginas de 200 (máximo da API)', async () => {
       vi.mocked(listAudit).mockImplementation(({ offset = 0 }) =>
-        Promise.resolve(page(Array.from({ length: 50 }, (_, i) => entry(offset + i, 'user.updated')), offset)),
+        Promise.resolve(
+          page(Array.from({ length: 200 }, (_, i) => entry(offset + i, 'user.updated')), offset),
+        ),
       )
       renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer() })
-      await waitFor(() => expect(listAudit).toHaveBeenCalledTimes(10))
+      await waitFor(() => expect(listAudit).toHaveBeenCalledTimes(3))
       await new Promise((resolve) => setTimeout(resolve, 20))
-      expect(listAudit).toHaveBeenCalledTimes(10)
+      expect(listAudit).toHaveBeenCalledTimes(3)
+    })
+
+    it('entrada repetida na virada de página (lista cresceu entre requisições) aparece uma vez', async () => {
+      const others = (from: number, n: number) =>
+        Array.from({ length: n }, (_, i) => entry(from + i, 'user.updated'))
+      vi.mocked(listAudit).mockImplementation(({ offset = 0 }) =>
+        Promise.resolve(
+          offset === 0
+            ? page([...others(0, 199), entry(500, 'user.password_change_required')], 0)
+            : // Uma entrada nova no topo empurrou e500 para a página seguinte.
+              page([entry(500, 'user.password_change_required'), ...others(600, 10)], offset),
+        ),
+      )
+      renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer() })
+      await waitFor(() => expect(listAudit).toHaveBeenCalledTimes(2))
+      expect(await screen.findAllByText('Troca de senha exigida')).toHaveLength(1)
     })
 
     it("'constructor' como action não casa com uma ação de senha", async () => {

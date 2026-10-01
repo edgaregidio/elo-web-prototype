@@ -351,6 +351,59 @@ describe('Home — Início por perfil (PP-98)', () => {
     expect(within(section).getByText('3')).toBeInTheDocument()
   })
 
+  // Sem tudo-ou-nada: cada status aparece (ou falha) por conta própria.
+  it('Financeiro: um status com falha mostra só o seu erro; os outros aparecem', async () => {
+    const user = userEvent.setup()
+    currentFlags = ['canReviewStatements']
+    vi.mocked(listStatements).mockImplementation((params = {}) =>
+      params.status === 'OPEN'
+        ? Promise.reject(new Error('falhou'))
+        : Promise.resolve({
+            items: [],
+            total: params.status === 'PAID' ? 3 : 0,
+            limit: 1,
+            offset: 0,
+          }),
+    )
+    renderHome()
+
+    const heading = await screen.findByRole('heading', { name: 'Financeiro' })
+    const section = heading.closest('section') as HTMLElement
+    await waitFor(() => expect(within(section).getByText('3')).toBeInTheDocument())
+    const alert = await within(section).findByRole('alert')
+    expect(alert).toHaveTextContent('Falha ao carregar')
+    expect(within(section).getAllByRole('alert')).toHaveLength(1)
+    expect(within(section).queryByText('Nenhum extrato encontrado.')).not.toBeInTheDocument()
+
+    // "Tentar de novo" refaz só o status que falhou.
+    vi.mocked(listStatements).mockClear()
+    vi.mocked(listStatements).mockResolvedValue({ items: [], total: 5, limit: 1, offset: 0 })
+    await user.click(within(section).getByRole('button', { name: 'Tentar de novo: Aberto' }))
+    await waitFor(() => expect(within(section).getByText('5')).toBeInTheDocument())
+    expect(listStatements).toHaveBeenCalledTimes(1)
+    expect(listStatements).toHaveBeenCalledWith({ status: 'OPEN', limit: 1 })
+  })
+
+  it('Financeiro: um status lento não segura os que já chegaram', async () => {
+    currentFlags = ['canReviewStatements']
+    vi.mocked(listStatements).mockImplementation((params = {}) =>
+      params.status === 'OPEN'
+        ? new Promise(() => {})
+        : Promise.resolve({
+            items: [],
+            total: params.status === 'PAID' ? 3 : 0,
+            limit: 1,
+            offset: 0,
+          }),
+    )
+    renderHome()
+
+    const heading = await screen.findByRole('heading', { name: 'Financeiro' })
+    const section = heading.closest('section') as HTMLElement
+    await waitFor(() => expect(within(section).getByText('3')).toBeInTheDocument())
+    expect(within(section).getByRole('status', { name: 'Carregando Aberto' })).toBeInTheDocument()
+  })
+
   it('Financeiro: sem nenhum extrato, mostra a mensagem de vazio', async () => {
     currentFlags = ['canReviewStatements']
     renderHome()

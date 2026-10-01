@@ -46,8 +46,10 @@ export function ResetPasswordPage() {
       } else if (error instanceof ApiError && error.code === 'PASSWORD_CONFIRMATION_MISMATCH') {
         setFieldError(PASSWORD_MESSAGES.mismatch)
       } else if (error instanceof ApiError && error.status === 400 && !error.code) {
-        // Único 400 sem código no contrato é a validação de tamanho.
-        setFieldError(PASSWORD_MESSAGES.tooShort)
+        // O tamanho da senha já foi checado aqui; um 400 sem código (o
+        // ValidationPipe) sobra para o token mal formado — link cortado ou
+        // adulterado. Para o usuário é o mesmo caso do link inválido.
+        setTokenInvalid(true)
       } else {
         notify.error('Redefinir senha', 'Não foi possível salvar a senha. Tente novamente em instantes.')
       }

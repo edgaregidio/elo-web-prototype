@@ -152,15 +152,17 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
     expect(calls).toBe(1)
   })
 
-  it('400 sem código mapeia para senha curta', async () => {
+  it('400 sem código (token mal formado, link cortado) mostra o link inválido, não senha curta', async () => {
     server.use(
       http.post('*/auth/password-reset/confirm', () =>
-        HttpResponse.json({ message: 'x' }, { status: 400 }),
+        HttpResponse.json({ statusCode: 400, message: ['token must be longer than or equal to 32 characters'] }, { status: 400 }),
       ),
     )
-    renderAt('/redefinir-senha/t')
+    renderAt('/redefinir-senha/cortado')
     await preencher('nova-senha-1', 'nova-senha-1')
-    expect(await screen.findByText('A senha precisa ter pelo menos 8 caracteres.')).toBeInTheDocument()
+    expect(await screen.findByText('Este link expirou ou já foi usado.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Pedir um novo link' })).toHaveAttribute('href', '/esqueci-senha')
+    expect(screen.queryByText('A senha precisa ter pelo menos 8 caracteres.')).not.toBeInTheDocument()
   })
 
   it('400 com código desconhecido cai na mensagem genérica (não senha curta)', async () => {

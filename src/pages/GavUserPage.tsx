@@ -213,9 +213,15 @@ export default function GavUserPage() {
     await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId ?? '') })
   }
 
+  function toIsoExpiresAt(val: string): string | undefined {
+    if (!val.trim()) return undefined
+    const date = new Date(val)
+    return isNaN(date.getTime()) ? undefined : date.toISOString()
+  }
+
   const grantProfileMutation = useMutation({
     mutationFn: () =>
-      grantUserProfile(userId!, profileGrantId, profileGrantExpiresAt || undefined),
+      grantUserProfile(userId!, profileGrantId, toIsoExpiresAt(profileGrantExpiresAt)),
     onSuccess: async () => {
       setProfileGrantExpiresAt('')
       await invalidateGrants()
@@ -237,7 +243,7 @@ export default function GavUserPage() {
     mutationFn: () =>
       grantUserPermissions(userId!, {
         permissions: permissionGrantFlag ? [permissionGrantFlag] : undefined,
-        expiresAt: permissionGrantExpiresAt || undefined,
+        expiresAt: toIsoExpiresAt(permissionGrantExpiresAt),
       }),
     onSuccess: async () => {
       setPermissionGrantFlag('')
@@ -402,73 +408,100 @@ export default function GavUserPage() {
               Concessões efetivas, inclusive as expiradas.
             </p>
             <div className="mt-5 grid gap-4 lg:grid-cols-2">
-              <div className="rounded-2xl border border-border bg-input/25 p-4">
-                <h3 className="text-sm font-black text-text-base">Aplicar perfil</h3>
-                <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto]">
-                  <select
-                    value={profileGrantId}
-                    onChange={(event) => setProfileGrantId(event.target.value)}
-                    className="h-11 rounded-xl border border-border bg-input px-3 text-sm"
-                    aria-label="Perfil para aplicar"
-                  >
-                    <option value="">Selecione um perfil</option>
-                    {profiles.map((profile) => (
-                      <option key={profile.id} value={profile.id}>
-                        {profile.label}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="datetime-local"
-                    value={profileGrantExpiresAt}
-                    onChange={(event) => setProfileGrantExpiresAt(event.target.value)}
-                    className="h-11 rounded-xl border border-border bg-input px-3 text-sm"
-                    aria-label="Expiração do perfil"
-                  />
+              <div className="flex flex-col justify-between rounded-2xl border border-border bg-input/25 p-5">
+                <div>
+                  <h3 className="text-sm font-black text-text-base">Aplicar perfil</h3>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <label className="block text-xs font-bold text-text-muted">
+                      Perfil
+                      <select
+                        value={profileGrantId}
+                        onChange={(event) => setProfileGrantId(event.target.value)}
+                        className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
+                        aria-label="Perfil para aplicar"
+                      >
+                        <option value="">Selecione um perfil</option>
+                        {profiles.map((profile) => (
+                          <option key={profile.id} value={profile.id}>
+                            {profile.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block text-xs font-bold text-text-muted">
+                      Expiração (opcional)
+                      <input
+                        type="datetime-local"
+                        value={profileGrantExpiresAt}
+                        onChange={(event) => setProfileGrantExpiresAt(event.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.preventDefault()
+                        }}
+                        className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
+                        aria-label="Expiração do perfil"
+                      />
+                    </label>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  disabled={!profileGrantId || grantProfileMutation.isPending}
-                  onClick={() => grantProfileMutation.mutate()}
-                  className="mt-3 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
-                >
-                  <Plus size={16} /> Aplicar perfil
-                </button>
+                <div className="mt-4">
+                  <button
+                    type="button"
+                    disabled={!profileGrantId || grantProfileMutation.isPending}
+                    onClick={() => grantProfileMutation.mutate()}
+                    className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <Plus size={16} /> Aplicar perfil
+                  </button>
+                </div>
               </div>
-              <div className="rounded-2xl border border-border bg-input/25 p-4">
-                <h3 className="text-sm font-black text-text-base">Adicionar permissão</h3>
-                <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto]">
-                  <select
-                    value={permissionGrantFlag}
-                    onChange={(event) =>
-                      setPermissionGrantFlag(event.target.value as PermissionFlag | '')
-                    }
-                    className="h-11 rounded-xl border border-border bg-input px-3 text-sm"
-                    aria-label="Permissão para adicionar"
-                  >
-                    <option value="">Selecione uma permissão</option>
-                    {gavPermissions.map((permission) => (
-                      <option key={permission.name} value={permission.name}>
-                        {PERMISSION_PRESENTATION[permission.name].label}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="datetime-local"
-                    value={permissionGrantExpiresAt}
-                    onChange={(event) => setPermissionGrantExpiresAt(event.target.value)}
-                    className="h-11 rounded-xl border border-border bg-input px-3 text-sm"
-                    aria-label="Expiração da permissão"
-                  />
+
+              <div className="flex flex-col justify-between rounded-2xl border border-border bg-input/25 p-5">
+                <div>
+                  <h3 className="text-sm font-black text-text-base">Adicionar permissão</h3>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <label className="block text-xs font-bold text-text-muted">
+                      Permissão
+                      <select
+                        value={permissionGrantFlag}
+                        onChange={(event) =>
+                          setPermissionGrantFlag(event.target.value as PermissionFlag | '')
+                        }
+                        className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
+                        aria-label="Permissão para adicionar"
+                      >
+                        <option value="">Selecione uma permissão</option>
+                        {gavPermissions.map((permission) => (
+                          <option key={permission.name} value={permission.name}>
+                            {PERMISSION_PRESENTATION[permission.name].label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block text-xs font-bold text-text-muted">
+                      Expiração (opcional)
+                      <input
+                        type="datetime-local"
+                        value={permissionGrantExpiresAt}
+                        onChange={(event) => setPermissionGrantExpiresAt(event.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.preventDefault()
+                        }}
+                        className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
+                        aria-label="Expiração da permissão"
+                      />
+                    </label>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  disabled={!permissionGrantFlag || grantPermissionMutation.isPending}
-                  onClick={() => grantPermissionMutation.mutate()}
-                  className="mt-3 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
-                >
-                  <Plus size={16} /> Adicionar permissão
-                </button>
+                <div className="mt-4">
+                  <button
+                    type="button"
+                    disabled={!permissionGrantFlag || grantPermissionMutation.isPending}
+                    onClick={() => grantPermissionMutation.mutate()}
+                    className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <Plus size={16} /> Adicionar permissão
+                  </button>
+                </div>
               </div>
             </div>
             <div className="mt-4 space-y-2">

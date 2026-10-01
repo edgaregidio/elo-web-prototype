@@ -192,4 +192,49 @@ describe('GavUserPage — editar', () => {
       expect(revokeUserPermission).toHaveBeenCalledWith('gav-user-1', 'canManageUsers'),
     )
   })
+
+  it('formata o campo datetime-local em ISO string ao aplicar perfil com data de expiração', async () => {
+    vi.mocked(getUser).mockResolvedValue({
+      id: 'gav-user-1',
+      login: 'financeiro2@gav.com.br',
+      name: 'Financeiro GAV',
+      email: 'supervisor@gav.com.br',
+      phone: null,
+      appAccessEnabled: true,
+      roleId: 'role-gav',
+      role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
+      permissions: [],
+      establishmentId: null,
+      establishment: null,
+      active: true,
+      createdAt: '2026-09-30T00:00:00.000Z',
+      updatedAt: '2026-09-30T00:00:00.000Z',
+    })
+
+    renderWithProviders(<GavUserPage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers'],
+        capabilities: withCapabilities(),
+      }),
+    })
+
+    await screen.findByRole('option', { name: 'Central GAV' })
+    fireEvent.change(screen.getByLabelText('Perfil para aplicar'), {
+      target: { value: 'role-gav' },
+    })
+    fireEvent.change(screen.getByLabelText('Expiração do perfil'), {
+      target: { value: '2026-10-15T14:30' },
+    })
+
+    const applyButton = screen.getByRole('button', { name: 'Aplicar perfil' })
+    fireEvent.click(applyButton)
+
+    await waitFor(() =>
+      expect(grantUserProfile).toHaveBeenCalledWith(
+        'gav-user-1',
+        'role-gav',
+        new Date('2026-10-15T14:30').toISOString(),
+      ),
+    )
+  })
 })

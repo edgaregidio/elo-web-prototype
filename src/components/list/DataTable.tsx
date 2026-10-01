@@ -99,9 +99,11 @@ export interface DataTableProps<T extends RowData> {
   emptyMessage: string
   minWidth?: string
   /**
-   * Row click handler when rows are not a link (no `getRowHref`). Mouse
+   * Row click handler. Without `getRowHref` it is the row's action — mouse
    * only: in this mode the row is not keyboard-focusable (use `getRowHref`
-   * when keyboard access is needed).
+   * when keyboard access is needed). With `getRowHref` it is a notification
+   * (e.g. tracking) called right before the row navigates — on a click
+   * anywhere in the row, Ctrl/Cmd/middle-click, or the Link cell itself.
    */
   onRowClick?: (row: T) => void
   /**
@@ -151,24 +153,27 @@ export function DataTable<T extends RowData>({
 
   // Mouse-only (I2): the row is no longer a keyboard target once the Link
   // cell carries that responsibility, so there is no keydown handler here.
+  // With `getRowHref`, `onRowClick` is an extra notification (e.g. tracking)
+  // that runs BEFORE navigating, on every row activation: a click on any
+  // cell, Ctrl/Cmd/middle-click, and the Link cell itself (PP-101, revisão #88).
   const handleRowClick =
     (original: T, href: string | undefined) => (event: React.MouseEvent<HTMLTableRowElement>) => {
       if (!shouldHandleRowEvent(event)) return
-      if (href) {
-        if (event.ctrlKey || event.metaKey) {
-          window.open(href, '_blank', 'noopener')
-          return
-        }
-        navigate(href)
+      onRowClick?.(original)
+      if (!href) return
+      if (event.ctrlKey || event.metaKey) {
+        window.open(href, '_blank', 'noopener')
         return
       }
-      onRowClick?.(original)
+      navigate(href)
     }
 
-  const handleRowAuxClick = (href: string) => (event: React.MouseEvent<HTMLTableRowElement>) => {
-    if (event.button !== 1 || !shouldHandleRowEvent(event)) return
-    window.open(href, '_blank', 'noopener')
-  }
+  const handleRowAuxClick =
+    (original: T, href: string) => (event: React.MouseEvent<HTMLTableRowElement>) => {
+      if (event.button !== 1 || !shouldHandleRowEvent(event)) return
+      onRowClick?.(original)
+      window.open(href, '_blank', 'noopener')
+    }
 
   // Middle-click's default action is autoscroll; without preventing it here
   // the browser starts autoscroll an instant before `auxclick` opens the tab.
@@ -273,7 +278,7 @@ export function DataTable<T extends RowData>({
                         <tr
                           key={row.id}
                           onClick={isClickableRow ? handleRowClick(row.original, href) : undefined}
-                          onAuxClick={href ? handleRowAuxClick(href) : undefined}
+                          onAuxClick={href ? handleRowAuxClick(row.original, href) : undefined}
                           onMouseDown={href ? handleRowMouseDown : undefined}
                           className={`hover:bg-primary/5 transition-colors ${
                             isClickableRow ? 'cursor-pointer' : ''
@@ -296,6 +301,9 @@ export function DataTable<T extends RowData>({
                                 {isLinkCell && href ? (
                                   <Link
                                     to={href}
+                                    onClick={
+                                      onRowClick ? () => onRowClick(row.original) : undefined
+                                    }
                                     className="block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
                                   >
                                     {content}

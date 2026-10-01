@@ -466,6 +466,33 @@ describe('DataTable: navegação por linha (PP-101, revisão)', () => {
     })
   })
 
+  describe('getRowHref + onRowClick juntos: onRowClick roda antes de navegar (PP-101, revisão #88)', () => {
+    it('clique numa célula comum chama onRowClick e depois navega', () => {
+      mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} />)
+      fireEvent.click(screen.getByText('Cidade X').closest('td')!)
+      expect(onRowClick).toHaveBeenCalledWith({ id: '1', name: 'Maria' })
+      expect(navigateMock).toHaveBeenCalledWith('/parceiros/1')
+      expect(onRowClick.mock.invocationCallOrder[0]).toBeLessThan(
+        navigateMock.mock.invocationCallOrder[0],
+      )
+    })
+
+    it('Ctrl+clique e clique do meio também chamam onRowClick antes de abrir a aba', () => {
+      mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} />)
+      const td = screen.getByText('Cidade X').closest('td')!
+      fireEvent.click(td, { ctrlKey: true })
+      fireEvent(td, new MouseEvent('auxclick', { bubbles: true, button: 1 }))
+      expect(onRowClick).toHaveBeenCalledTimes(2)
+      expect(window.open).toHaveBeenCalledTimes(2)
+    })
+
+    it('clique no próprio Link também chama onRowClick (uma vez só)', () => {
+      mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} />)
+      fireEvent.click(screen.getByRole('link', { name: 'Maria' }))
+      expect(onRowClick).toHaveBeenCalledTimes(1)
+    })
+  })
+
   describe('onRowClick (sem getRowHref): só mouse, sem teclado na linha', () => {
     it('click na linha chama onRowClick', () => {
       mount(<OnlyClickHarness />)

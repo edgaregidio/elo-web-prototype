@@ -7,11 +7,13 @@ import { MonthlyClosing } from './MonthlyClosing'
 import { RequirePermission } from '../routes'
 import { SidebarLeft } from '../components/@core/SidebarLeft'
 import {
+  getStatementDetail,
   listStatements,
   transitionStatementsBatch,
 } from '../features/statements/api/statements-api'
 import type {
   BatchTransitionResult,
+  StatementDetail,
   StatementListItem,
 } from '../features/statements/types/statement.types'
 import { ApiError } from '../lib/api/api-error'
@@ -22,6 +24,7 @@ vi.mock('../features/statements/api/statements-api', async (importOriginal) => {
   return {
     ...actual,
     listStatements: vi.fn(),
+    getStatementDetail: vi.fn(),
     transitionStatementsBatch: vi.fn(),
   }
 })
@@ -31,6 +34,7 @@ vi.mock('../components/@core/CustomToast', () => ({
 }))
 
 const mockList = vi.mocked(listStatements)
+const mockDetail = vi.mocked(getStatementDetail)
 const mockBatch = vi.mocked(transitionStatementsBatch)
 
 /** Quem revisa extratos — a mesma flag que a rota de lote da API exige. */
@@ -318,7 +322,14 @@ describe('MonthlyClosing — o modal de aprovação (3.7, 3.8, 3.9, 3.10)', () =
     return screen.findByRole('dialog')
   }
 
-  it('confirmar só habilita com a declaração de conferência E a senha', async () => {
+  /** As DUAS conferências do checklist — CNPJ e valor, separadas. */
+  async function checkChecklist(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
+    for (const checkbox of within(dialog).getAllByRole('checkbox')) {
+      await user.click(checkbox)
+    }
+  }
+
+  it('confirmar só habilita com as DUAS conferências E a senha', async () => {
     const user = userEvent.setup()
     mockList.mockResolvedValue(page([statement({ id: 'a' })]))
     renderScreen()
@@ -327,10 +338,16 @@ describe('MonthlyClosing — o modal de aprovação (3.7, 3.8, 3.9, 3.10)', () =
     const confirm = within(dialog).getByRole('button', { name: 'Aprovar' })
     expect(confirm).toBeDisabled()
 
-    await user.click(within(dialog).getByRole('checkbox'))
+    const [cnpjCheck, valueCheck] = within(dialog).getAllByRole('checkbox')
+    await user.click(cnpjCheck)
     expect(confirm).toBeDisabled()
 
     await user.type(within(dialog).getByLabelText(/sua senha/i), 'minha-senha')
+    // Só o CNPJ marcado — falta o valor — e ainda assim desabilitado: uma
+    // conferência não substitui a outra.
+    expect(confirm).toBeDisabled()
+
+    await user.click(valueCheck)
     expect(confirm).toBeEnabled()
   })
 
@@ -356,7 +373,7 @@ describe('MonthlyClosing — o modal de aprovação (3.7, 3.8, 3.9, 3.10)', () =
 
     expect(slot('approval-blocked')).toHaveTextContent(/sem CNPJ de faturamento/i)
 
-    await user.click(within(dialog).getByRole('checkbox'))
+    await checkChecklist(user, dialog)
     await user.type(within(dialog).getByLabelText(/sua senha/i), 'minha-senha')
     // Os dois passos feitos e ainda assim impedido: o bloqueio é do extrato,
     // não da conferência.
@@ -381,7 +398,7 @@ describe('MonthlyClosing — o modal de aprovação (3.7, 3.8, 3.9, 3.10)', () =
     renderScreen()
     const dialog = await openApproval(user)
 
-    await user.click(within(dialog).getByRole('checkbox'))
+    await checkChecklist(user, dialog)
     await user.type(within(dialog).getByLabelText(/sua senha/i), 'minha-senha')
     await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }))
 
@@ -472,7 +489,9 @@ describe('MonthlyClosing — a recusa da senha (3.12, 3.13)', () => {
     await select(user, 'Parceiro a')
     await user.click(screen.getByRole('button', { name: 'Aprovar' }))
     const dialog = await screen.findByRole('dialog')
-    await user.click(within(dialog).getByRole('checkbox'))
+    for (const checkbox of within(dialog).getAllByRole('checkbox')) {
+      await user.click(checkbox)
+    }
     await user.type(within(dialog).getByLabelText(/sua senha/i), 'errada')
     await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }))
     return dialog
@@ -574,7 +593,8 @@ describe('MonthlyClosing — aprovar um só reusa a mesma conferência (3.15)', 
     const dialog = await screen.findByRole('dialog')
 
     expect(slot('irreversible-warning')).toBeInTheDocument()
-    expect(within(dialog).getByRole('checkbox')).toBeInTheDocument()
+    // As duas conferências, não uma — igual ao lote.
+    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(2)
     expect(within(dialog).getByLabelText(/sua senha/i)).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Aprovar' })).toBeDisabled()
   })
@@ -587,6 +607,87 @@ describe('MonthlyClosing — o atalho no lugar do painel de NF (3.16)', () => {
 
     const link = await screen.findByRole('link', { name: /abrir/i })
     expect(link).toHaveAttribute('href', '/financeiro/detalhado?establishment=est-a&period=2026-08')
+  })
+})
+
+describe('MonthlyClosing — o cartão "Não fechados"', () => {
+  it('soma OPEN e CLOSED, em destaque, separado das etapas da revisão', async () => {
+    mockList.mockResolvedValue(
+      page([
+        statement({ id: 'a', status: 'OPEN', totalDueCents: 500 }),
+        statement({ id: 'b', status: 'CLOSED', totalDueCents: 300 }),
+        statement({ id: 'c', status: 'IN_REVIEW', totalDueCents: 999 }),
+      ]),
+    )
+    renderScreen()
+
+    // Os cartões já existem zerados antes de a lista chegar — esperar a
+    // LINHA, não o botão, para não ler o resumo no estado de carregamento.
+    await screen.findByText('Parceiro a')
+
+    const card = screen.getByRole('button', { name: /não fechados/i })
+    expect(within(card).getByText('2')).toBeInTheDocument()
+    expect(within(card).getByText(/8,00/)).toBeInTheDocument()
+  })
+
+  it('clicar nele filtra a lista para OPEN e CLOSED juntos', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(
+      page([
+        statement({ id: 'a', status: 'OPEN' }),
+        statement({ id: 'b', status: 'CLOSED' }),
+        statement({ id: 'c', status: 'IN_REVIEW' }),
+      ]),
+    )
+    renderScreen()
+
+    await waitFor(() => expect(screen.getByText('Parceiro c')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: /não fechados/i }))
+
+    await waitFor(() => expect(screen.queryByText('Parceiro c')).not.toBeInTheDocument())
+    expect(screen.getByText('Parceiro a')).toBeInTheDocument()
+    expect(screen.getByText('Parceiro b')).toBeInTheDocument()
+  })
+})
+
+describe('MonthlyClosing — coluna NF', () => {
+  it('sem anexo, mostra "Sem NF" e não tenta abrir nada', async () => {
+    mockList.mockResolvedValue(page([statement({ id: 'a', hasAttachment: false })]))
+    renderScreen()
+
+    expect(await screen.findByText('Sem NF')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /ver nf/i })).not.toBeInTheDocument()
+  })
+
+  it('"Ver NF" busca o detalhe e abre o anexo numa nova aba', async () => {
+    const user = userEvent.setup()
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+    mockList.mockResolvedValue(page([statement({ id: 'a', hasAttachment: true })]))
+    mockDetail.mockResolvedValue({
+      attachment: { key: 'k', present: true, url: 'https://files.example/nf-a.pdf' },
+    } as unknown as StatementDetail)
+    renderScreen()
+
+    await user.click(await screen.findByRole('button', { name: /ver nf/i }))
+
+    await waitFor(() => expect(mockDetail).toHaveBeenCalledWith('a'))
+    expect(openSpy).toHaveBeenCalledWith('https://files.example/nf-a.pdf', '_blank')
+  })
+
+  it('anexo sem URL pré-assinada avisa em vez de abrir uma aba vazia', async () => {
+    const user = userEvent.setup()
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+    const { notify } = await import('../components/@core/CustomToast')
+    mockList.mockResolvedValue(page([statement({ id: 'a', hasAttachment: true })]))
+    mockDetail.mockResolvedValue({
+      attachment: { key: 'k', present: true },
+    } as unknown as StatementDetail)
+    renderScreen()
+
+    await user.click(await screen.findByRole('button', { name: /ver nf/i }))
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    expect(openSpy).not.toHaveBeenCalled()
   })
 })
 

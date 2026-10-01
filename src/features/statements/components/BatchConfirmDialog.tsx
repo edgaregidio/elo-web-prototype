@@ -120,7 +120,11 @@ export function BatchConfirmDialog({
 }) {
   const [password, setPassword] = useState('')
   const [reason, setReason] = useState('')
-  const [checked, setChecked] = useState(false)
+  // Dois checkboxes, e não um só: o ticket pede duas conferências distintas
+  // (CNPJ e valor), e um único "confirmo que conferi os dois" deixaria quem
+  // assina a aprovação declarar ter feito a metade que não fez.
+  const [checkedCnpj, setCheckedCnpj] = useState(false)
+  const [checkedValue, setCheckedValue] = useState(false)
 
   const dialogRef = useFocusTrap(true)
 
@@ -137,7 +141,7 @@ export function BatchConfirmDialog({
     !submitting &&
     statements.length > 0 &&
     blocked.length === 0 &&
-    (!isApprove || (checked && password.trim().length > 0)) &&
+    (!isApprove || (checkedCnpj && checkedValue && password.trim().length > 0)) &&
     (!isReject || reason.trim().length > 0)
 
   return (
@@ -193,10 +197,22 @@ export function BatchConfirmDialog({
             <label className="mt-4 flex items-start gap-3 text-sm text-text-base">
               <input
                 type="checkbox"
-                checked={checked}
-                onChange={(e) => setChecked(e.target.checked)}
+                checked={checkedCnpj}
+                onChange={(e) => setCheckedCnpj(e.target.checked)}
               />
-              <span>Confirmo que conferi, em cada nota, o CNPJ faturado e o valor.</span>
+              <span>
+                Conferi que o CNPJ faturado de cada NF é o CNPJ da GAV configurado para o
+                parceiro.
+              </span>
+            </label>
+
+            <label className="mt-3 flex items-start gap-3 text-sm text-text-base">
+              <input
+                type="checkbox"
+                checked={checkedValue}
+                onChange={(e) => setCheckedValue(e.target.checked)}
+              />
+              <span>Conferi que o valor de cada NF é igual ao total do extrato.</span>
             </label>
 
             <label className="mt-4 flex flex-col gap-1">

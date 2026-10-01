@@ -71,15 +71,34 @@ export function previousMonth(reference: Date = new Date()): string {
   return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}`
 }
 
+/**
+ * Extratos que o fechamento automático NÃO fechou — `OPEN` ou `CLOSED` de um
+ * período que já devia ter virado uma das etapas de revisão. Ao contrário das
+ * etapas em `CLOSING_STAGES`, isto não é um ponto do fluxo: é o sinal de que o
+ * `StatementCloseService` divergiu para aquele parceiro (ver logs) e o mês
+ * ficou com um extrato que ninguém vai revisar sem alguém notar primeiro.
+ */
+export const NOT_CLOSED_STATUSES = [
+  'OPEN',
+  'CLOSED',
+] as const satisfies readonly StatementStatus[]
+
+/** A chave do cartão "Não fechados" no resumo — nunca colide com um `StatementStatus` real. */
+export const NOT_CLOSED_STAGE_KEY = 'NOT_CLOSED'
+
 export interface StageSummary {
-  status: ClosingStage
+  /** `ClosingStage` para as seis etapas; `NOT_CLOSED_STAGE_KEY` para o cartão de divergência. */
+  status: ClosingStage | typeof NOT_CLOSED_STAGE_KEY
   label: string
   count: number
   totalCents: number
+  /** Os status reais que este cartão soma — mais de um só para "Não fechados". */
+  statuses: readonly StatementStatus[]
 }
 
 /**
- * Quantos extratos e quanto dinheiro em cada etapa.
+ * Quantos extratos e quanto dinheiro em cada etapa — e, à frente das seis, o
+ * cartão de "Não fechados".
  *
  * Calculado sobre as linhas CARREGADAS, e a tela diz isso quando elas não são
  * o mês inteiro (o aviso `truncation-warning` em `MonthlyClosing`, que compara
@@ -91,15 +110,29 @@ export interface StageSummary {
  * rótulo continua verdadeiro.
  */
 export function summarizeStages(items: StatementListItem[]): StageSummary[] {
-  return CLOSING_STAGES.map(({ status, label }) => {
+  const notClosedRows = items.filter((item) =>
+    (NOT_CLOSED_STATUSES as readonly StatementStatus[]).includes(item.status),
+  )
+  const notClosedCard: StageSummary = {
+    status: NOT_CLOSED_STAGE_KEY,
+    label: 'Não fechados',
+    statuses: NOT_CLOSED_STATUSES,
+    count: notClosedRows.length,
+    totalCents: notClosedRows.reduce((sum, row) => sum + row.totalDueCents, 0),
+  }
+
+  const stageCards = CLOSING_STAGES.map(({ status, label }) => {
     const rows = items.filter((item) => item.status === status)
     return {
       status,
       label,
+      statuses: [status] as const,
       count: rows.length,
       totalCents: rows.reduce((sum, row) => sum + row.totalDueCents, 0),
     }
   })
+
+  return [notClosedCard, ...stageCards]
 }
 
 export interface ActionAvailability {

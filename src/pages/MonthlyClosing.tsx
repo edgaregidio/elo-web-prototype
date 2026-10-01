@@ -1,15 +1,17 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ExternalLink, FileWarning } from 'lucide-react'
+import { AlertTriangle, ExternalLink, FileCheck, FileWarning } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import {
+  getStatementDetail,
   listStatements,
   transitionStatementsBatch,
 } from '../features/statements/api/statements-api'
 import {
   BATCH_ACTIONS,
   CLOSING_STAGES,
+  NOT_CLOSED_STAGE_KEY,
   STATEMENT_BATCH_LIMIT,
   approvalBlockersFor,
   availabilityFor,
@@ -103,9 +105,14 @@ export function MonthlyClosing() {
   const total = query.data?.total ?? allItems.length
   const truncated = total > allItems.length
   const summary = useMemo(() => summarizeStages(allItems), [allItems])
+  // O card "Não fechados" soma DOIS status (OPEN e CLOSED); os demais somam
+  // um só. Filtrar pelo cartão ativo — não por igualdade de status — é o que
+  // faz os dois caminhos convergirem sem um `if` especial para esse cartão.
+  const activeCard = useMemo(() => summary.find((s) => s.status === stage), [summary, stage])
   const items = useMemo(
-    () => (stage ? allItems.filter((item) => item.status === stage) : allItems),
-    [allItems, stage],
+    () =>
+      activeCard ? allItems.filter((item) => activeCard.statuses.includes(item.status)) : allItems,
+    [allItems, activeCard],
   )
 
   const [selectedIds, setSelectedIds] = useState<string[]>([])
@@ -170,6 +177,26 @@ export function MonthlyClosing() {
   })
 
   const [refusal, setRefusal] = useState<string | null>(null)
+
+  /**
+   * Abre a NF de um extrato em nova aba.
+   *
+   * A lista não carrega a URL assinada (só `hasAttachment`, para não assinar
+   * uma URL por linha que ninguém vai abrir); o detalhe é buscado só no clique,
+   * igual ao mesmo atalho em `PartnerDetails`.
+   */
+  const openAttachment = async (statementId: string) => {
+    try {
+      const detail = await getStatementDetail(statementId)
+      if (detail.attachment?.url) {
+        window.open(detail.attachment.url, '_blank')
+      } else {
+        notify.error('Documento indisponível', 'A URL pré-assinada do documento não foi retornada.')
+      }
+    } catch {
+      notify.error('Erro ao obter documento do extrato')
+    }
+  }
 
   const runBatch = async (input: {
     action: BatchStatementAction
@@ -268,9 +295,14 @@ export function MonthlyClosing() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
         {summary.map((s) => {
           const active = stage === s.status
+          // Em destaque sempre, não só quando há contagem: o cartão existe
+          // para chamar atenção de que o fechamento automático pode ter
+          // divergido, e "fica vermelho só quando dá zero" devolveria o
+          // operador a vigiar um número em vez de confiar na cor.
+          const isNotClosed = s.status === NOT_CLOSED_STAGE_KEY
           return (
             <button
               key={s.status}
@@ -278,14 +310,32 @@ export function MonthlyClosing() {
               aria-pressed={active}
               onClick={() => setParam('stage', active ? null : s.status)}
               className={`rounded-3xl border p-4 text-left transition-colors cursor-pointer ${
-                active ? 'border-primary bg-primary/10' : 'border-border hover:border-primary/60'
+                isNotClosed
+                  ? active
+                    ? 'border-red-500 bg-red-500/10'
+                    : 'border-red-400/50 bg-red-400/5 hover:border-red-500'
+                  : active
+                    ? 'border-primary bg-primary/10'
+                    : 'border-border hover:border-primary/60'
               }`}
             >
-              <span className="block text-[11px] font-black uppercase tracking-widest text-text-muted">
+              <span
+                className={`block text-[11px] font-black uppercase tracking-widest ${
+                  isNotClosed ? 'text-red-600' : 'text-text-muted'
+                }`}
+              >
                 {s.label}
               </span>
-              <span className="block text-2xl font-black text-text-base mt-1">{s.count}</span>
-              <span className="block text-xs font-bold text-text-muted">
+              <span
+                className={`block text-2xl font-black mt-1 ${
+                  isNotClosed ? 'text-red-600' : 'text-text-base'
+                }`}
+              >
+                {s.count}
+              </span>
+              <span
+                className={`block text-xs font-bold ${isNotClosed ? 'text-red-600/80' : 'text-text-muted'}`}
+              >
                 {formatCentsBRL(s.totalCents)}
               </span>
             </button>
@@ -385,6 +435,7 @@ export function MonthlyClosing() {
                   <th className={TH_CLASS}>Etapa</th>
                   <th className={TH_CLASS}>CNPJ faturado</th>
                   <th className={`${TH_CLASS} text-right`}>Total</th>
+                  <th className={TH_CLASS}>NF</th>
                   <th className={TH_CLASS}>Extrato</th>
                 </tr>
               </thead>
@@ -392,7 +443,7 @@ export function MonthlyClosing() {
                 {query.isPending ? (
                   Array.from({ length: 6 }, (_, i) => (
                     <tr key={i} data-slot="skeleton-row">
-                      {Array.from({ length: 6 }, (_c, j) => (
+                      {Array.from({ length: 7 }, (_c, j) => (
                         <td key={j} className="px-5 py-5">
                           <div className="h-4 rounded-lg bg-border/60 animate-pulse" />
                         </td>
@@ -401,7 +452,7 @@ export function MonthlyClosing() {
                   ))
                 ) : items.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-5 py-12 text-center text-sm text-text-muted">
+                    <td colSpan={7} className="px-5 py-12 text-center text-sm text-text-muted">
                       Nenhum extrato neste recorte.
                     </td>
                   </tr>
@@ -439,6 +490,21 @@ export function MonthlyClosing() {
                         </td>
                         <td className={`${TD_CLASS} font-bold text-right`}>
                           {formatCentsBRL(item.totalDueCents)}
+                        </td>
+                        <td className={TD_CLASS}>
+                          {item.hasAttachment === false ? (
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-text-muted">
+                              <FileWarning size={14} aria-hidden="true" /> Sem NF
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => void openAttachment(item.id)}
+                              className="inline-flex items-center gap-1 text-sm font-black text-primary cursor-pointer"
+                            >
+                              <FileCheck size={14} aria-hidden="true" /> Ver NF
+                            </button>
+                          )}
                         </td>
                         <td className={TD_CLASS}>
                           {/*

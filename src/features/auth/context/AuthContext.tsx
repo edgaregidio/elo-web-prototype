@@ -201,14 +201,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener(AUTH_NO_ACTIVE_MEMBERSHIP_EVENT, blockSession)
   }, [])
 
-  // Mesmo caminho para toda resposta que É uma sessão: login normal, troca
-  // obrigatória concluída e troca voluntária (que devolve um par novo).
+  // Abre uma sessão do zero: login normal e troca obrigatória concluída —
+  // ambos rodam sem usuário logado. (A troca voluntária não passa aqui: ela
+  // só grava o par novo e mantém o perfil já carregado.)
   const startSession = useCallback(
     async (tokens: AuthTokens) => {
       const parsedUser = validateAuthTokens(tokens)
       if (!parsedUser) throw new Error('Resposta de autenticação inválida')
       saveTokens(tokens)
-      setUser((prev) => (prev ? { ...prev, ...parsedUser } : parsedUser))
+      setUser(parsedUser)
       await loadProfile(() => true)
     },
     [loadProfile],

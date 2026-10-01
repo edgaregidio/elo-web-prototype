@@ -19,7 +19,12 @@ concurrency:
 jobs:
   e2e:
     runs-on: codebuild-gha-default-${{ github.run_id }}-${{ github.run_attempt }}
-    environment: elo-staging
+    # Environment próprio, NÃO o `elo-staging` do deploy.yml: aquele é a
+    # identidade OIDC do deploy; usá-lo aqui registraria cada execução como um
+    # deploy em staging e herdaria as regras de proteção dele (um revisor
+    # obrigatório deixaria a execução das 07:00 esperando aprovação). Este job
+    # só precisa de E2E_BASE_URL e E2E_PASSWORD, criados neste environment.
+    environment: elo-staging-e2e
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

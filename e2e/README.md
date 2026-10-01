@@ -17,7 +17,7 @@ Na primeira vez em uma máquina: `npx playwright install chromium`.
 
 - Beneficiário PJ "E2E Pagana" cadastrado em staging.
 - O e-mail cadastrado no "E2E Pagana" tem de ser uma caixa que o time controla: o fluxo 2 envia um e-mail de verdade a cada execução.
-- No GitHub, `E2E_PASSWORD` como secret e `E2E_BASE_URL` como variável.
+- No GitHub, no environment **`elo-staging-e2e`** (Settings › Environments; não o `elo-staging`, que é a identidade do deploy): `E2E_PASSWORD` como secret e `E2E_BASE_URL` como variável. Sem eles a execução falha na config. O environment não deve ter revisor obrigatório: a execução agendada ficaria esperando aprovação.
 
 ## Observações
 

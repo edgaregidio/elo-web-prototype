@@ -12,6 +12,10 @@ import { BrindesFuncionarios } from './pages/brindes/BrindesFuncionarios'
 import { Benefits } from './pages/Benefits'
 import { Verification } from './pages/Verification'
 import UserCreatePage from './pages/UserCreatePage'
+import {
+  BENEFICIARY_LIST_PRESETS,
+  type BeneficiaryListPresetId,
+} from './features/beneficiaries/components/beneficiary-list-presets'
 import { useAuth } from './features/auth/context/use-auth'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
 
@@ -50,26 +54,48 @@ function SmartHomeRedirect() {
   return <Navigate to={target} replace />
 }
 
+const BRINDES_PATHS: Record<BeneficiaryListPresetId, string> = {
+  pj: '/brindes/pj',
+  casais: '/brindes/casais',
+  funcionarios: '/brindes/funcionarios',
+}
+
+const presetAllows = (allowed: readonly string[] | null | undefined, value: string) =>
+  allowed?.some((c) => c === value) ?? false
+
+/**
+ * Página de brindes que um link antigo de `/beneficiaries` descreveria. O
+ * filtro de classificação da lista antiga só casava PJ, então ele sozinho
+ * (sem `kind`) também é um link de PJ. Quem é funcionário e quem é PJ vem dos
+ * presets, não de literais repetidos aqui.
+ */
+function legacyPresetFor(kind: string | null, classification: string | null) {
+  const { funcionarios } = BENEFICIARY_LIST_PRESETS
+  const company = kind === 'COMPANY' || (kind === null && !!classification)
+  if (!company) return BENEFICIARY_LIST_PRESETS.casais
+  return classification && presetAllows(funcionarios.fixed.classification, classification)
+    ? funcionarios
+    : BENEFICIARY_LIST_PRESETS.pj
+}
+
 /**
  * `/beneficiaries` era a lista única; hoje `kind`/`classification` são do
  * preset de cada página de brindes. Um link antigo cai na página que o filtro
  * dele descreveria, levando o resto da query (busca, ordenação, página...).
- * `classification` só segue adiante em /brindes/pj, e só como o filtro
- * opcional dele (PARTNER ou UNKNOWN); nas demais páginas o preset já a fixa.
+ * `classification` só segue adiante quando é um valor do filtro opcional do
+ * preset de destino; nas demais páginas o preset já a fixa.
  */
 function LegacyBeneficiariesRedirect() {
   const [searchParams] = useSearchParams()
   const kind = searchParams.get('kind')
   const classification = searchParams.get('classification')
-
-  let path = '/brindes/casais'
-  if (kind === 'COMPANY')
-    path = classification === 'EMPLOYEE' ? '/brindes/funcionarios' : '/brindes/pj'
+  const preset = legacyPresetFor(kind, classification)
+  const path = BRINDES_PATHS[preset.id]
 
   const next = new URLSearchParams(searchParams)
   next.delete('kind')
   next.delete('classification')
-  if (path === '/brindes/pj' && (classification === 'PARTNER' || classification === 'UNKNOWN')) {
+  if (classification && presetAllows(preset.classificationFilter, classification)) {
     next.set('classification', classification)
   }
   const search = next.toString()

@@ -16,14 +16,14 @@ import { OperationsBlock } from './home/OperationsBlock'
 export function Home() {
   const { user, can } = usePermission()
   const showAdmin = can('canManageUsers')
-  // O Operacional só aparece se tiver o que mostrar: o botão de emissão
-  // (`canIssueDirectly`) ou os últimos vouchers (`canReadQrCodeAndCode`).
-  // Conta de parceiro também carrega `canIssueVouchers` (D11), mas não emite
-  // pela web — sem esta regra ela ganhava um card só com o título, que ainda
-  // escondia o Financeiro e os atalhos.
-  const showOperations =
-    !user?.establishmentId &&
-    (canIssueDirectly(user, can('canIssueVouchers')) || can('canReadQrCodeAndCode'))
+  // O Operacional é o perfil de quem emite (`canIssueVouchers`, spec §3.1),
+  // e só aparece se tiver o que mostrar. Conta de parceiro também carrega
+  // `canIssueVouchers` (D11), mas não emite pela web nem vê o bloco — sem
+  // esta regra ela ganhava um card só com o título, que ainda escondia o
+  // Financeiro e os atalhos. Fora dela, quem tem `canIssueVouchers` sempre
+  // tem o botão "Emitir voucher" (`canIssueDirectly`), então o card nunca
+  // fica vazio; `canReadQrCodeAndCode` sozinho não é perfil Operacional.
+  const showOperations = canIssueDirectly(user, can('canIssueVouchers'))
   // Financeiro e Operacional não se repetem: quem vê o Operacional fica com ele.
   const showFinance = can('canReviewStatements') && !showOperations
   const hasProfileBlock = showAdmin || showFinance || showOperations

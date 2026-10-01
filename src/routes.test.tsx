@@ -56,7 +56,9 @@ vi.mock('./features/auth/hooks/use-permission', () => ({
   usePermission: (): ReturnType<typeof usePermission> => {
     const user = { permissions: permState.flags, pagana: true }
     return {
-      user: null,
+      // Uma conta central (sem estabelecimento), como a do `TEST_USER`: o
+      // Início decide o bloco Operacional pela conta (`canIssueDirectly`).
+      user: { id: 'u-test', tenant: 'gav', establishmentId: null, ...user },
       isPagana: true,
       permissions: permState.flags,
       hasPermission: (flag: PermissionFlag) => permState.flags.includes(flag),

@@ -1,6 +1,8 @@
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from '@headlessui/react'
 import { Building2, Calendar, ChevronDown, Store } from 'lucide-react'
-import { currentPeriod } from './current-period'
+import { useState } from 'react'
+import type { KeyboardEvent } from 'react'
+import { currentPeriod, isValidPeriod } from './current-period'
 import { useWorkContext } from './use-work-context'
 
 const TRIGGER_CLASS =
@@ -34,7 +36,7 @@ const OPTION_CLASS =
 const ALL_COMPANIES_OPTION = { id: null as string | null, name: 'Todas as empresas' }
 
 function CompanySelector() {
-  const { mode, companies, companyId, setCompanyId } = useWorkContext()
+  const { mode, companies, companyId, setCompanyId, supports } = useWorkContext()
 
   // Estabelecimento: não há empresa para escolher nem para nomear (o
   // contexto não carrega o nome do estabelecimento).
@@ -56,8 +58,44 @@ function CompanySelector() {
     )
   }
 
+  // Pagana sem vínculo sem catálogo (sem `canViewCompanyStructure`, ou o
+  // catálogo ainda carregando/com erro): não há o que escolher além de
+  // "Todas as empresas", então só o nome, como no modo `fixed`.
+  if (mode === 'all-allowed' && companies.length === 0) {
+    return (
+      <span
+        className="inline-flex min-w-0 items-center gap-1.5 px-1 text-xs font-bold text-text-muted"
+        title={ALL_COMPANIES_OPTION.name}
+      >
+        <Building2 size={14} aria-hidden="true" className="shrink-0" />
+        <span className="truncate">{ALL_COMPANIES_OPTION.name}</span>
+      </span>
+    )
+  }
+
   const options = mode === 'all-allowed' ? [ALL_COMPANIES_OPTION, ...companies] : companies
   const selected = options.find((option) => option.id === companyId)
+
+  // Nenhuma API aceita empresa até a PP-105: mostra a empresa atual, mas
+  // desabilitado (como a sala), para não fingir que filtra.
+  if (!supports.company) {
+    // Mesmo invólucro `min-w-0 max-w-full` do seletor habilitado: a 360 px o
+    // nome trunca numa linha dentro do slot do contexto.
+    return (
+      <div className="min-w-0 max-w-full">
+        <button
+          type="button"
+          disabled
+          aria-label="Empresa"
+          title="Filtro de empresa em breve"
+          className={`${COMPACT_TRIGGER_CLASS} max-w-full`}
+        >
+          <Building2 size={14} aria-hidden="true" className="shrink-0" />
+          <span className="min-w-0 max-w-[10rem] truncate">{selected?.name ?? 'Empresa'}</span>
+        </button>
+      </div>
+    )
+  }
 
   return (
     <Listbox value={companyId} onChange={setCompanyId}>
@@ -138,13 +176,45 @@ function UnitSelector() {
 function PeriodSelector() {
   const { period, setPeriod, supports } = useWorkContext()
 
-  // Sem tela que saiba usar período: some, para não parecer que filtra.
-  if (!supports.period) return null
-
   // Sem `?periodo=` numa tela que ainda assim mostra um mês certo
   // (Relatórios): o campo mostra esse mês, só para exibição — não escreve
   // nada na URL até o usuário de fato escolher um período.
   const displayValue = period ?? (supports.periodDefaultsToCurrentMonth ? currentPeriod() : '')
+
+  // O campo edita um rascunho e só aplica ao sair dele (blur) ou com Enter:
+  // digitando o ano, o `<input type="month">` passa por `0002-03`, `0020-03`,
+  // `0202-03`... e cada um viraria uma navegação e uma consulta. Quando o
+  // período muda por fora (URL, voltar), o rascunho acompanha.
+  const [draft, setDraft] = useState(displayValue)
+  const [syncedValue, setSyncedValue] = useState(displayValue)
+  if (displayValue !== syncedValue) {
+    setSyncedValue(displayValue)
+    setDraft(displayValue)
+  }
+
+  // Sem tela que saiba usar período: some, para não parecer que filtra.
+  if (!supports.period) return null
+
+  const commit = (input: HTMLInputElement) => {
+    const value = input.value
+    if (value === displayValue) return
+    // Vazio de verdade é limpar o filtro; vazio com `badInput` é um mês
+    // pela metade (um segmento apagado), que não deve limpar nada.
+    if (value === '' && !input.validity.badInput) {
+      setPeriod(null)
+      return
+    }
+    if (isValidPeriod(value)) {
+      setPeriod(value)
+      return
+    }
+    // Ano implausível ou mês incompleto: volta ao período em vigor.
+    setDraft(displayValue)
+  }
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') commit(event.currentTarget)
+  }
 
   return (
     // Abaixo de sm o campo fica mais compacto (sem o ícone, padding menor) para
@@ -156,8 +226,10 @@ function PeriodSelector() {
       <input
         type="month"
         aria-label="Período"
-        value={displayValue}
-        onChange={(event) => setPeriod(event.target.value || null)}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={(event) => commit(event.currentTarget)}
+        onKeyDown={handleKeyDown}
         className="w-[7.5rem] cursor-pointer border-none bg-transparent p-0 text-xs font-bold text-text-base outline-none"
       />
     </label>

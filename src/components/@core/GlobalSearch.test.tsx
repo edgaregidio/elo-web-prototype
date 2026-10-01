@@ -30,6 +30,13 @@ vi.mock('../../features/auth/hooks/use-permission', () => ({
   usePermission: () => ({ can: (requirement: unknown) => canFromFlags(requirement) }),
 }))
 
+// O contexto de trabalho validado (o provider de verdade vive no
+// DefaultLayout): a busca lê a empresa daqui, nunca da query crua.
+const workContext = vi.hoisted(() => ({ companyId: null as string | null }))
+vi.mock('../../features/context/use-work-context', () => ({
+  useWorkContext: () => ({ companyId: workContext.companyId }),
+}))
+
 const getVoucher = vi.fn()
 const listVouchers = vi.fn()
 vi.mock('../../features/vouchers/api/vouchers-api', () => ({
@@ -135,6 +142,7 @@ function renderGlobalSearch(route = '/') {
 describe('GlobalSearch', () => {
   beforeEach(() => {
     currentFlags = ['canReadQrCodeAndCode', 'canManageMasterData']
+    workContext.companyId = null
     getVoucher.mockReset()
     listVouchers.mockReset().mockResolvedValue(pageResult([]))
     listEstablishments.mockReset().mockResolvedValue(pageResult([]))
@@ -621,8 +629,9 @@ describe('GlobalSearch', () => {
     )
   })
 
-  it('preserva ?empresa= ao navegar para o voucher pelo código', async () => {
+  it('leva a empresa validada do contexto ao navegar para o voucher pelo código', async () => {
     const user = userEvent.setup()
+    workContext.companyId = 'c1'
     getVoucher.mockResolvedValue(voucherFixture({ code: '8583G2' }))
     renderGlobalSearch('/inicio?empresa=c1')
 
@@ -634,5 +643,19 @@ describe('GlobalSearch', () => {
         '/vouchers?q=8583G2&status=ALL&empresa=c1',
       ),
     )
+  })
+
+  it('não repassa um ?empresa cru que o contexto não validou', async () => {
+    const user = userEvent.setup()
+    getVoucher.mockResolvedValue(voucherFixture({ code: '8583G2' }))
+    renderGlobalSearch('/inicio?empresa=intrusa')
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    await user.type(input, '8583g2{Enter}')
+
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent('/vouchers?q=8583G2&status=ALL'),
+    )
+    expect(screen.getByTestId('location')).not.toHaveTextContent('empresa')
   })
 })

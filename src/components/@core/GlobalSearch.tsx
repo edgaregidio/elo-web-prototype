@@ -7,10 +7,11 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useQueries, type UseQueryResult } from '@tanstack/react-query'
 import { Loader2, Search } from 'lucide-react'
 import { usePermission } from '../../features/auth/hooks/use-permission'
+import { useWorkContext } from '../../features/context/use-work-context'
 import { withCompany } from '../../features/context/with-company'
 import { useDebouncedValue } from '../../hooks/use-debounced-value'
 import { getVoucher, listVouchers } from '../../features/vouchers/api/vouchers-api'
@@ -147,8 +148,9 @@ interface GlobalSearchProps {
 
 export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
-  const companyId = searchParams.get('empresa')
+  // A empresa já validada pelo WorkContextProvider, nunca o `?empresa` cru:
+  // um valor recusado (ou ainda não validado) não pode ir adiante no destino.
+  const { companyId } = useWorkContext()
   const { can } = usePermission()
   const canVouchers = can('canReadQrCodeAndCode')
   // O backend guarda TODO /establishments com `canManageMasterData` (no nível

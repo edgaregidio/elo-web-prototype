@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Search, SlidersHorizontal, X } from 'lucide-react'
 import type { ListState } from '../../hooks/use-list-state'
@@ -46,10 +46,24 @@ export function ListToolbar({
   quickFilters,
   advancedFields = [],
 }: ListToolbarProps) {
-  const { can } = usePermission()
+  const { can, isPermissionsCatalogLoading } = usePermission()
   const visibleAdvancedFields = advancedFields.filter(
     (field) => !field.requires || can(field.requires),
   )
+
+  // Um filtro escondido por permissão não pode continuar aplicado (ex.: vindo
+  // de uma URL compartilhada): o usuário não o vê nem consegue removê-lo.
+  const hiddenActiveFilters = isPermissionsCatalogLoading
+    ? ''
+    : advancedFields
+        .filter((field) => field.requires && !can(field.requires) && list.filters[field.name])
+        .map((field) => field.name)
+        .join(',')
+  const { setFilter } = list
+  useEffect(() => {
+    if (!hiddenActiveFilters) return
+    for (const name of hiddenActiveFilters.split(',')) setFilter(name, null)
+  }, [hiddenActiveFilters, setFilter])
   const [panelOpen, setPanelOpen] = useState(false)
   const [draft, setDraft] = useState<Record<string, string>>({})
 

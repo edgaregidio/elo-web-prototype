@@ -33,9 +33,16 @@ vi.mock('./components/@core/CustomToast', () => ({
 
 const ALL_FLAGS: PermissionFlag[] = [...PERMISSION_FLAGS]
 
-const permState: { flags: PermissionFlag[]; catalogLoading: boolean } = {
+const permState: {
+  flags: PermissionFlag[]
+  catalogLoading: boolean
+  catalogError: boolean
+  retry: () => void
+} = {
   flags: ALL_FLAGS,
   catalogLoading: false,
+  catalogError: false,
+  retry: vi.fn(),
 }
 
 const CATALOG = new Map<PermissionFlag, RemotePermissionDefinition>(
@@ -61,7 +68,8 @@ vi.mock('./features/auth/hooks/use-permission', () => ({
         !permState.catalogLoading && canUseRequirement(requirement, user, CATALOG),
       canViewMonetaryTotals: false,
       isPermissionsCatalogLoading: permState.catalogLoading,
-      hasPermissionsCatalogError: false,
+      hasPermissionsCatalogError: permState.catalogError,
+      retryPermissionsCatalog: permState.retry,
     }
   },
 }))
@@ -77,9 +85,11 @@ const TEST_USER: User = {
 /** Auth de mentira com estado: `login` autentica de verdade para as rotas. */
 function FakeAuthProvider({
   initialUser,
+  noActiveMembership = false,
   children,
 }: {
   initialUser: User | null
+  noActiveMembership?: boolean
   children: ReactNode
 }) {
   const [user, setUser] = useState<User | null>(initialUser)
@@ -91,7 +101,7 @@ function FakeAuthProvider({
         isInitializing: false,
         isLoggingIn: false,
         loginError: null,
-        noActiveMembership: false,
+        noActiveMembership,
         login: async () => {
           setUser(TEST_USER)
         },
@@ -112,7 +122,10 @@ function LocationProbe({ onLocation }: { onLocation: (location: Location) => voi
 
 function renderAt(
   path: string | { pathname: string; state?: unknown },
-  { authenticated = true }: { authenticated?: boolean } = {},
+  {
+    authenticated = true,
+    noActiveMembership = false,
+  }: { authenticated?: boolean; noActiveMembership?: boolean } = {},
 ) {
   let current: Location | undefined
   const onLocation = (location: Location) => {
@@ -124,7 +137,10 @@ function renderAt(
   const tree = () => (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
-        <FakeAuthProvider initialUser={authenticated ? TEST_USER : null}>
+        <FakeAuthProvider
+          initialUser={authenticated ? TEST_USER : null}
+          noActiveMembership={noActiveMembership}
+        >
           <MainRoutes />
           <LocationProbe onLocation={onLocation} />
         </FakeAuthProvider>
@@ -153,12 +169,13 @@ async function entrar() {
 afterEach(() => {
   permState.flags = ALL_FLAGS
   permState.catalogLoading = false
+  permState.catalogError = false
   vi.clearAllMocks()
 })
 
 describe('rotas em pt-BR (PP-98)', () => {
   it.each([
-    ['/dashboard', '/'],
+    ['/dashboard', '/relatorios'],
     ['/partners', '/parceiros'],
     ['/partners/abc', '/parceiros/abc'],
     ['/benefits', '/parceiros/beneficios'],
@@ -456,6 +473,30 @@ describe('login volta para a página pedida (PP-98)', () => {
     await waitFor(() =>
       expect(location().pathname + location().search).toBe('/relatorios?de=2026-01'),
     )
+  })
+
+  it('sessão sem vínculo em /login sai do login para a tela "Conta sem vínculo"', async () => {
+    // Sem vínculo o catálogo nunca chega (403): o login não pode esperar por ele.
+    permState.catalogLoading = true
+    const { location } = renderAt('/login', { noActiveMembership: true })
+    expect(await screen.findByText('Conta sem vínculo')).toBeInTheDocument()
+    expect(location().pathname).toBe('/')
+    expect(screen.queryByText('Carregando permissões')).not.toBeInTheDocument()
+  })
+
+  it('erro no catálogo mostra "Tentar novamente" e "Sair"', async () => {
+    permState.catalogError = true
+    const { location } = renderAt('/parceiros')
+    expect(
+      await screen.findByText('Não foi possível carregar suas permissões'),
+    ).toBeInTheDocument()
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Tentar novamente' }))
+    expect(permState.retry).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByRole('button', { name: 'Sair' }))
+    await waitFor(() => expect(location().pathname).toBe('/login'))
   })
 
   it('com o catálogo de permissões carregando, a página pedida espera o catálogo', async () => {

@@ -22,13 +22,13 @@ export function RoleCard({ title, label, description, selected, onClick }: RoleC
       }`}
     >
       <div className="flex items-start justify-between gap-4">
-        <div>
-          <h3 className="font-bold text-text-base">{label || title}</h3>
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate font-bold text-text-base">{label || title}</h3>
           {label && title !== label && (
-            <p className="text-xs font-mono text-text-muted mt-0.5">{title}</p>
+            <p className="mt-0.5 truncate font-mono text-xs text-text-muted">{title}</p>
           )}
           {description && (
-            <p className="text-xs text-text-muted mt-1.5 line-clamp-2">{description}</p>
+            <p className="mt-1.5 line-clamp-2 break-words text-xs text-text-muted">{description}</p>
           )}
         </div>
 

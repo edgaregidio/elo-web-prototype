@@ -57,10 +57,16 @@ const SIZE_CLASS = { md: 'h-12', sm: 'h-11' } as const
  * layout saltava a cada troca; dentro do grid de filtros isso desalinhava as
  * células vizinhas.
  */
-function inputClass(size: 'md' | 'sm', hasError: boolean): string {
+/**
+ * `pr-16` reserva espaço para os DOIS botões possíveis (limpar + abrir). Sem
+ * `clearable`, só o chevron existe — reservar o mesmo espaço cortava o texto
+ * em caixas estreitas como o seletor de itens-por-página (`w-24`, PaginationControl):
+ * sobravam 16px de área útil para um número de dois dígitos.
+ */
+function inputClass(size: 'md' | 'sm', hasError: boolean, clearable: boolean): string {
   return [
     SIZE_CLASS[size],
-    'w-full rounded-xl border bg-input pl-4 pr-16 text-sm text-text-base',
+    `w-full rounded-xl border bg-input pl-4 ${clearable ? 'pr-16' : 'pr-9'} text-sm text-text-base`,
     'outline-none transition-all disabled:opacity-50',
     hasError ? 'border-red-300 focus:border-red-400' : 'border-border focus:border-primary',
   ].join(' ')
@@ -124,7 +130,7 @@ export function ComboboxView({
           <div className="relative">
             <ComboboxInput
               id={id}
-              className={inputClass(size, hasError)}
+              className={inputClass(size, hasError, clearable)}
               placeholder={placeholder}
               autoComplete="off"
               displayValue={(option: ComboboxOption | null) => option?.label ?? ''}

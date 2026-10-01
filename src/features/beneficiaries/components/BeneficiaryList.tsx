@@ -190,9 +190,8 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
   const queryClient = useQueryClient()
   const { user, isPagana, hasPermission } = usePermission()
   const canIssue = canIssueDirectly(user, hasPermission('canIssueVouchers'))
-  // Booleano estável: `hasPermission` é uma função nova a cada render (PP-51) e,
-  // nas deps do memo das colunas, as recriaria sempre — o que desfaz o ganho de
-  // o menu da linha não reconstruir a tabela ao abrir/fechar.
+  // Booleano nas deps do memo das colunas: só muda quando a permissão muda, e o
+  // menu da linha não reconstrói a tabela ao abrir/fechar.
   const canGenerateCorporateGifts = hasPermission('canGenerateCorporateGifts')
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingBeneficiary, setEditingBeneficiary] = useState<Beneficiary | null>(null)

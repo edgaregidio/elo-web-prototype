@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, X } from 'lucide-react'
 import { RoleCard } from '../components/common/users/RoleCard'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
+import { PASSWORD_MIN_LENGTH } from '../features/auth/password-rules'
 // import { PermissionSwitch } from '../components/common/users/PermissionSwitch'
 // import { MOCK_USER_PERMISSIONS } from '../mocks/userPermissionsMock'
 import {
@@ -65,6 +66,16 @@ export default function UserCreatePage() {
   const isEditing = Boolean(userId)
   const [form, setForm] = useState<UserFormState>(() => createEmptyUserForm())
   const [submitAttempted, setSubmitAttempted] = useState(false)
+  // userId já hidratado no formulário, e se o operador já mexeu nele desde
+  // então. Dados novos do servidor só reidratam um formulário intocado: um
+  // refetch/atualização de cache (ex.: ações de senha) não pode apagar o que
+  // o operador digitou.
+  const hydratedFor = useRef<string | null>(null)
+  const dirty = useRef(false)
+  const editForm: typeof setForm = (update) => {
+    dirty.current = true
+    setForm(update)
+  }
 
   const { user: currentUser, hasPermission, isPagana: isCurrentUserPagana } = usePermission()
   const canManageMasterData = hasPermission('canManageMasterData')
@@ -81,6 +92,11 @@ export default function UserCreatePage() {
     queryKey: queryKeys.users.detail(userId ?? ''),
     queryFn: () => getUser(userId!),
     enabled: isEditing,
+    // O formulário é a base de um PATCH: sempre confirma com o servidor ao
+    // abrir, mesmo com cache "fresco" (ex.: semeado por `useActorNames`), e
+    // só hidrata depois dessa busca (ver o effect abaixo).
+    staleTime: 0,
+    refetchOnMount: 'always',
   })
 
   const selectedRole = roles.find((r) => r.id === form.roleId)
@@ -138,6 +154,8 @@ export default function UserCreatePage() {
 
   useEffect(() => {
     if (!userId) {
+      hydratedFor.current = null
+      dirty.current = false
       const defaultPartnerId = !canManageMasterData
         ? (currentUser?.establishment?.id ?? currentUser?.establishmentId ?? '')
         : ''
@@ -149,27 +167,37 @@ export default function UserCreatePage() {
       return
     }
 
-    if (userQuery.data) {
-      const fetchedUser = userQuery.data
-      const extractedRoleId =
-        fetchedUser.roleId ??
-        (typeof fetchedUser.role === 'object' && fetchedUser.role !== null
-          ? fetchedUser.role.id
-          : typeof fetchedUser.role === 'string'
-            ? fetchedUser.role
-            : '')
+    // Antes da busca desta montagem, `data` pode ser um cache antigo.
+    if (!userQuery.data || !userQuery.isFetchedAfterMount) return
+    // Primeira hidratação deste userId sempre; depois, só se intocado.
+    if (hydratedFor.current === userId && dirty.current) return
+    hydratedFor.current = userId
+    dirty.current = false
+    const fetchedUser = userQuery.data
+    const extractedRoleId =
+      fetchedUser.roleId ??
+      (typeof fetchedUser.role === 'object' && fetchedUser.role !== null
+        ? fetchedUser.role.id
+        : typeof fetchedUser.role === 'string'
+          ? fetchedUser.role
+          : '')
 
-      setForm({
-        partnerId: fetchedUser.establishment?.id ?? fetchedUser.establishmentId ?? '',
-        name: fetchedUser.name ?? fetchedUser.login,
-        email: fetchedUser.email ?? '',
-        roleId: extractedRoleId ?? '',
-        password: '',
-        isPagana: Boolean(fetchedUser.pagana),
-        isActive: fetchedUser.active,
-      })
-    }
-  }, [userId, userQuery.data, canManageMasterData, currentUser?.establishmentId])
+    setForm({
+      partnerId: fetchedUser.establishment?.id ?? fetchedUser.establishmentId ?? '',
+      name: fetchedUser.name ?? fetchedUser.login,
+      email: fetchedUser.email ?? '',
+      roleId: extractedRoleId ?? '',
+      password: '',
+      isPagana: Boolean(fetchedUser.pagana),
+      isActive: fetchedUser.active,
+    })
+  }, [
+    userId,
+    userQuery.data,
+    userQuery.isFetchedAfterMount,
+    canManageMasterData,
+    currentUser?.establishmentId,
+  ])
 
   function hasFieldError(field: RequiredField) {
     if (!submitAttempted) {
@@ -206,8 +234,8 @@ export default function UserCreatePage() {
       return
     }
 
-    if (!isEditing && (!form.password || form.password.length < 8)) {
-      notify.error('Senha obrigatória', 'Informe uma senha válida com no mínimo 8 caracteres.')
+    if (!isEditing && (!form.password || form.password.length < PASSWORD_MIN_LENGTH)) {
+      notify.error('Senha obrigatória', `Informe uma senha válida com no mínimo ${PASSWORD_MIN_LENGTH} caracteres.`)
       return
     }
 
@@ -310,7 +338,7 @@ export default function UserCreatePage() {
                 <Combobox
                   namespace="user-form-establishment"
                   value={form.partnerId || null}
-                  onChange={(value) => setForm({ ...form, partnerId: value ?? '' })}
+                  onChange={(value) => editForm({ ...form, partnerId: value ?? '' })}
                   fetchOptions={(search) =>
                     listEstablishments({ search: search || undefined, limit: PICKER_PAGE_SIZE })
                   }
@@ -329,7 +357,7 @@ export default function UserCreatePage() {
               <input
                 value={form.name}
                 onChange={(e) =>
-                  setForm({
+                  editForm({
                     ...form,
                     name: e.target.value,
                   })
@@ -346,7 +374,7 @@ export default function UserCreatePage() {
                 type="email"
                 value={form.email}
                 onChange={(e) =>
-                  setForm({
+                  editForm({
                     ...form,
                     email: e.target.value,
                   })
@@ -367,17 +395,18 @@ export default function UserCreatePage() {
                   required
                   value={form.password}
                   onChange={(e) =>
-                    setForm({
+                    editForm({
                       ...form,
                       password: e.target.value,
                     })
                   }
                   className={`h-12 w-full rounded-xl border bg-input px-4 text-text-base outline-none transition-all placeholder:text-text-muted/50 focus:border-primary ${
-                    submitAttempted && (!form.password || form.password.length < 8)
+                    submitAttempted &&
+                    (!form.password || form.password.length < PASSWORD_MIN_LENGTH)
                       ? 'border-red-300 focus:border-red-400'
                       : 'border-border'
                   }`}
-                  placeholder="Mínimo 8 caracteres"
+                  placeholder={`Mínimo ${PASSWORD_MIN_LENGTH} caracteres`}
                 />
               </div>
             )}
@@ -392,7 +421,7 @@ export default function UserCreatePage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setForm((prev) => ({ ...prev, isPagana: !prev.isPagana }))}
+                  onClick={() => editForm((prev) => ({ ...prev, isPagana: !prev.isPagana }))}
                   className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors duration-300 cursor-pointer ${
                     form.isPagana ? 'bg-primary' : 'bg-border'
                   }`}
@@ -430,7 +459,7 @@ export default function UserCreatePage() {
                   label={role.label}
                   description={role.description}
                   selected={form.roleId === role.id}
-                  onClick={() => setForm((prev) => ({ ...prev, roleId: role.id }))}
+                  onClick={() => editForm((prev) => ({ ...prev, roleId: role.id }))}
                 />
               ))}
             </div>
@@ -485,7 +514,7 @@ export default function UserCreatePage() {
 
               <button
                 type="button"
-                onClick={() => setForm((prev) => ({ ...prev, isActive: !prev.isActive }))}
+                onClick={() => editForm((prev) => ({ ...prev, isActive: !prev.isActive }))}
                 className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors duration-300 cursor-pointer focus:outline-none ${
                   form.isActive ? 'bg-primary' : 'bg-border'
                 }`}

@@ -26,7 +26,8 @@ export function ResetPasswordPage() {
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (inFlight.current) return
-    const localError = validateNewPassword({ currentPassword: '', newPassword, confirmPassword })
+    // Sem sessão não há senha atual a comparar: a regra "diferente da atual" fica com a API.
+    const localError = validateNewPassword({ newPassword, confirmPassword, isSameAsCurrent: () => false })
     if (localError) {
       setFieldError(localError)
       return

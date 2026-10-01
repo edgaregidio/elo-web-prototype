@@ -19,10 +19,14 @@ export interface AuthContextType {
   pendingPasswordChange: { reason: PasswordChangeReason } | null
   completePasswordChange: (newPassword: string, confirmPassword: string) => Promise<void>
   cancelPasswordChange: () => void
+  /**
+   * A senha informada é a mesma digitada no login da troca pendente? Deixa a
+   * página checar "diferente da atual" sem que a senha saia do provider.
+   */
+  isSameAsCurrent: (password: string) => boolean
   changeOwnPassword: (input: ChangePasswordInput) => Promise<void>
   /** Aviso para a tela de login depois de uma sessão encerrada pelo sistema. */
   sessionNotice: string | null
-  clearSessionNotice: () => void
   logout: () => void
 }
 

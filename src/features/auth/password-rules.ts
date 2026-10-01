@@ -1,24 +1,59 @@
+import { ApiError } from '../../lib/api/api-error'
+
 export const PASSWORD_MIN_LENGTH = 8
 
 export const PASSWORD_MESSAGES = {
-  tooShort: 'A senha precisa ter pelo menos 8 caracteres.',
+  tooShort: `A senha precisa ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres.`,
   mismatch: 'As senhas não conferem.',
   unchanged: 'A nova senha precisa ser diferente da atual.',
   currentInvalid: 'Senha atual incorreta.',
   restrictedExpired: 'Sua sessão para trocar a senha expirou. Entre novamente.',
   temporaryExpired: 'Sua senha temporária expirou. Peça uma nova ao administrador.',
-  adminRequired: 'Seu administrador pediu uma nova senha. Entre novamente.',
   sessionExpired: 'Sua sessão expirou. Entre novamente.',
+  alreadyChanged: 'Sua senha já foi alterada, mas não foi possível entrar. Entre com a nova senha.',
 } as const
 
-/** Mesma regra da API (`ChangePasswordDto`), checada antes da chamada. */
+/**
+ * A API ACEITOU a troca obrigatória, mas a sessão devolvida não subiu. A senha
+ * antiga não vale mais: quem recebe isto manda ao login com
+ * `PASSWORD_MESSAGES.alreadyChanged`, nunca com "sessão expirada".
+ */
+export class PasswordAlreadyChangedError extends Error {
+  constructor(options?: { cause?: unknown }) {
+    super(PASSWORD_MESSAGES.alreadyChanged, options)
+    this.name = 'PasswordAlreadyChangedError'
+  }
+}
+
+/**
+ * Recusa de validação da API (400/422 SEM `code` de domínio — o
+ * ValidationPipe do Nest) que a checagem local não previu: a mensagem do
+ * servidor vai para o campo, em vez de um toast genérico que a descarta.
+ */
+export function apiValidationMessage(error: unknown): string | null {
+  if (
+    error instanceof ApiError &&
+    (error.status === 400 || error.status === 422) &&
+    !error.code &&
+    error.serverMessage
+  ) {
+    return error.serverMessage
+  }
+  return null
+}
+
+/**
+ * Mesma regra da API (`ChangePasswordDto`), checada antes da chamada. Quem
+ * sabe a senha atual é cada tela: `/conta` compara com o campo digitado,
+ * `/trocar-senha` pergunta ao provider (a senha não sai dele).
+ */
 export function validateNewPassword(input: {
-  currentPassword: string
   newPassword: string
   confirmPassword: string
+  isSameAsCurrent: (password: string) => boolean
 }): string | null {
   if (input.newPassword.length < PASSWORD_MIN_LENGTH) return PASSWORD_MESSAGES.tooShort
   if (input.newPassword !== input.confirmPassword) return PASSWORD_MESSAGES.mismatch
-  if (input.newPassword === input.currentPassword) return PASSWORD_MESSAGES.unchanged
+  if (input.isSameAsCurrent(input.newPassword)) return PASSWORD_MESSAGES.unchanged
   return null
 }

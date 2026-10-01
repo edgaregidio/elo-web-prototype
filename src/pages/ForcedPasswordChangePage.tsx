@@ -2,7 +2,12 @@ import React, { useState } from 'react'
 import { KeyRound } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
-import { PASSWORD_MESSAGES, validateNewPassword } from '../features/auth/password-rules'
+import {
+  PASSWORD_MESSAGES,
+  PasswordAlreadyChangedError,
+  apiValidationMessage,
+  validateNewPassword,
+} from '../features/auth/password-rules'
 import { ApiError } from '../lib/api/api-error'
 
 const SUBTITLE = {
@@ -14,10 +19,12 @@ const SUBTITLE = {
  * Troca obrigatória (PP-45). Só abre com troca pendente (ver
  * `ForcedPasswordChangeRoute`). A senha atual não é pedida: é a que o usuário
  * acabou de digitar no login, guardada em memória pelo `AuthProvider`. A regra
- * "diferente da atual" é conferida pela API (`PASSWORD_UNCHANGED`).
+ * "diferente da atual" é conferida aqui via `isSameAsCurrent` (sem a senha sair
+ * do provider) e, de novo, pela API (`PASSWORD_UNCHANGED`).
  */
 export function ForcedPasswordChangePage() {
-  const { pendingPasswordChange, completePasswordChange, cancelPasswordChange } = useAuth()
+  const { pendingPasswordChange, completePasswordChange, cancelPasswordChange, isSameAsCurrent } =
+    useAuth()
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
@@ -27,8 +34,8 @@ export function ForcedPasswordChangePage() {
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    // Sem a senha atual aqui, a checagem "diferente da atual" fica com a API.
-    const localError = validateNewPassword({ currentPassword: '', newPassword, confirmPassword })
+    // A senha atual não chega à página: o provider responde se é a mesma.
+    const localError = validateNewPassword({ newPassword, confirmPassword, isSameAsCurrent })
     if (localError) {
       setFieldError(localError)
       return
@@ -40,14 +47,19 @@ export function ForcedPasswordChangePage() {
       notify.success('Senha alterada!')
     } catch (error) {
       setSaving(false)
-      if (error instanceof ApiError && error.code === 'PASSWORD_CONFIRMATION_MISMATCH') {
+      const validationMessage = apiValidationMessage(error)
+      if (error instanceof PasswordAlreadyChangedError) {
+        // O provider já encerrou a sessão e deixou o aviso no login
+        // (`PASSWORD_MESSAGES.alreadyChanged`): a rota volta para lá sozinha.
+      } else if (validationMessage) {
+        setFieldError(validationMessage)
+      } else if (error instanceof ApiError && error.code === 'PASSWORD_CONFIRMATION_MISMATCH') {
         setFieldError(PASSWORD_MESSAGES.mismatch)
       } else if (error instanceof ApiError && error.code === 'PASSWORD_UNCHANGED') {
         setFieldError(PASSWORD_MESSAGES.unchanged)
-      } else if (error instanceof ApiError && error.isTemporaryPasswordExpired) {
-        cancelPasswordChange()
-        notify.error('Troca de senha', PASSWORD_MESSAGES.temporaryExpired)
       } else if (error instanceof ApiError && error.isUnauthorized) {
+        // Com o token restrito a API não reconfere a validade da temporária:
+        // um 401 aqui é sempre o próprio token restrito vencido/revogado.
         cancelPasswordChange()
         notify.error('Troca de senha', PASSWORD_MESSAGES.restrictedExpired)
       } else {

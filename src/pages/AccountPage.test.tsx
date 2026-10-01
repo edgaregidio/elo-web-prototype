@@ -72,6 +72,23 @@ describe('/conta (PP-45)', () => {
     expect(screen.getByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
   })
 
+  it.each([400, 422])('%i de validação sem código mostra a mensagem da API no campo', async (status) => {
+    server.use(
+      http.post('*/auth/change-password', () =>
+        HttpResponse.json(
+          { statusCode: status, message: ['newPassword must be shorter than or equal to 72 characters'], error: 'x' },
+          { status },
+        ),
+      ),
+    )
+    renderConta()
+    await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'newPassword must be shorter than or equal to 72 characters',
+    )
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
   it('sucesso grava o par novo e avisa', async () => {
     server.use(
       http.post('*/auth/change-password', () => HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-novo' })),
@@ -88,13 +105,20 @@ describe('/conta (PP-45)', () => {
     expect(screen.getByText('A nova senha precisa ser diferente da atual.')).toBeInTheDocument()
   })
 
-  it('401 sem código (sessão vencida) desloga com aviso, sem erro no campo', async () => {
-    server.use(http.post('*/auth/change-password', () => new HttpResponse(null, { status: 401 })))
+  it('401 sem código com refresh recusado desloga com aviso, sem erro no campo', async () => {
+    const refresh = vi.fn(() => new HttpResponse(null, { status: 401 }))
+    server.use(
+      http.post('*/auth/change-password', () => new HttpResponse(null, { status: 401 })),
+      http.post('*/auth/refresh', refresh),
+    )
     renderConta()
     await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
     await waitFor(() => expect(getTokens()).toBeNull())
     expect(notify.error).toHaveBeenCalledWith('Alterar senha', 'Sua sessão expirou. Entre novamente.')
     expect(screen.queryByText('Senha atual incorreta.')).not.toBeInTheDocument()
+    // O 401 sem código passou pelo ciclo de refresh do api-client.
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
   })
 
   it('access token vencido (sessão ociosa) é renovado sozinho antes de trocar a senha', async () => {
@@ -124,7 +148,11 @@ describe('/conta (PP-45)', () => {
   })
 
   it('access token vencido cujo refresh também falha desloga com aviso de sessão expirada', async () => {
-    server.use(http.post('*/auth/refresh', () => new HttpResponse(null, { status: 401 })))
+    server.use(
+      http.post('*/auth/refresh', () => new HttpResponse(null, { status: 401 })),
+      // O guard de JWT recusa o access token vencido: 401 sem `code`.
+      http.post('*/auth/change-password', () => new HttpResponse(null, { status: 401 })),
+    )
     renderConta()
     await screen.findByRole('heading', { name: 'Minha conta' })
     saveTokens({ accessToken: MOCK_EXPIRED_ACCESS_TOKEN, refreshToken: 'r1' })

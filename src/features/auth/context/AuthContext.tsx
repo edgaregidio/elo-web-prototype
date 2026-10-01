@@ -1,14 +1,20 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { changePasswordApi, getMeApi, loginApi, refreshTokenApi } from '../api/auth-api'
+import {
+  changePasswordApi,
+  changePasswordWithRestrictedTokenApi,
+  getMeApi,
+  loginApi,
+} from '../api/auth-api'
 import {
   AUTH_NO_ACTIVE_MEMBERSHIP_EVENT,
-  AUTH_PASSWORD_CHANGE_REQUIRED_EVENT,
   AUTH_SESSION_EXPIRED_EVENT,
+  refreshAccessToken,
 } from '../../../lib/api/api-client'
+import { ApiError } from '../../../lib/api/api-error'
 import {
   clearTokens,
   getTokens,
-  isTokenExpired,
+  getUserFromToken,
   saveTokens,
   validateAuthTokens,
 } from '../storage/token-storage'
@@ -22,7 +28,7 @@ import {
 } from '../types/auth.types'
 import { AuthContext } from './auth-context'
 import { queryClient } from '../../../lib/query/query-client'
-import { PASSWORD_MESSAGES } from '../password-rules'
+import { PASSWORD_MESSAGES, PasswordAlreadyChangedError } from '../password-rules'
 
 /**
  * A troca obrigatória pendente. Vive SÓ neste `useState`: nunca storage, nunca
@@ -83,6 +89,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [pending, setPending] = useState<PendingPasswordChange | null>(null)
   const [sessionNotice, setSessionNotice] = useState<string | null>(null)
 
+  /**
+   * O ÚNICO teardown de sessão do provider: logout, sessão expirada (inclui a
+   * conta marcada pelo administrador, que a API encerra revogando o refresh) e
+   * troca obrigatória que não subiu passam todos por aqui, para nenhum deles
+   * esquecer um pedaço (tokens, cache, pendente). O aviso do login fica com
+   * quem chama: logout voluntário não deixa aviso.
+   */
+  const endSession = useCallback(() => {
+    clearTokens()
+    queryClient.clear()
+    setUser(null)
+    setNoActiveMembership(false)
+    setPending(null)
+  }, [])
+
   // Busca o perfil completo via /auth/me (sem precisar de canManageUsers) e
   // funde com o que já veio do token. Falha de perfil não derruba a sessão.
   const loadProfile = useCallback(async (isActive: () => boolean) => {
@@ -119,20 +140,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       try {
-        const refreshedTokens = await refreshTokenApi({
-          refreshToken: storedTokens.refreshToken,
-        })
-        const refreshedUser = validateAuthTokens(refreshedTokens)
+        // Refresh sob o lock compartilhado do api-client: uma requisição que
+        // já esteja renovando o mesmo token não gasta o refresh token de novo.
+        // Ele próprio grava o par novo e, num 401/403, limpa os tokens e
+        // dispara o evento de fim de sessão.
+        await refreshAccessToken()
+        const refreshedTokens = getTokens()
+        const refreshedUser = refreshedTokens ? validateAuthTokens(refreshedTokens) : null
         if (!refreshedUser) throw new Error('Resposta de autenticação inválida')
 
-        saveTokens(refreshedTokens)
         if (active) setUser(refreshedUser)
 
         await loadProfile(isActive)
-      } catch {
-        clearTokens()
-        queryClient.clear()
-        if (active) setUser(null)
+      } catch (error) {
+        if (error instanceof ApiError && (error.isNetworkError || error.isServerError)) {
+          // Rede/timeout/5xx não dizem nada da sessão: o refresh token pode
+          // continuar valendo. Mantém os tokens e o usuário do token guardado;
+          // a próxima requisição renova pelo ciclo normal. O perfil (nome,
+          // papel, capabilities, vínculos) não vem no JWT: busca já, sem
+          // esperar — `loadProfile` engole a falha se a API seguir fora.
+          const storedUser = getUserFromToken(storedTokens.accessToken)
+          if (active && storedUser) {
+            setUser(storedUser)
+            void loadProfile(isActive)
+          }
+        } else if (active) {
+          endSession()
+        } else {
+          clearTokens()
+        }
       } finally {
         if (active) setIsInitializing(false)
       }
@@ -142,17 +178,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false
     }
-  }, [loadProfile])
+  }, [loadProfile, endSession])
 
   useEffect(() => {
+    // Sessão encerrada pela API (refresh recusado): o login diz por quê.
     const expireSession = () => {
-      queryClient.clear()
-      setUser(null)
-      setNoActiveMembership(false)
+      endSession()
+      setSessionNotice(PASSWORD_MESSAGES.sessionExpired)
     }
     window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, expireSession)
     return () => window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, expireSession)
-  }, [])
+  }, [endSession])
 
   useEffect(() => {
     const blockSession = () => {
@@ -165,28 +201,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener(AUTH_NO_ACTIVE_MEMBERSHIP_EVENT, blockSession)
   }, [])
 
-  useEffect(() => {
-    const requirePasswordChange = () => {
-      clearTokens()
-      queryClient.clear()
-      setUser(null)
-      setNoActiveMembership(false)
-      setPending(null)
-      setSessionNotice(PASSWORD_MESSAGES.adminRequired)
-    }
-    window.addEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, requirePasswordChange)
-    return () =>
-      window.removeEventListener(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT, requirePasswordChange)
-  }, [])
-
-  // Mesmo caminho para toda resposta que É uma sessão: login normal, troca
-  // obrigatória concluída e troca voluntária (que devolve um par novo).
+  // Abre uma sessão do zero: login normal e troca obrigatória concluída —
+  // ambos rodam sem usuário logado. (A troca voluntária não passa aqui: ela
+  // só grava o par novo e mantém o perfil já carregado.)
   const startSession = useCallback(
     async (tokens: AuthTokens) => {
       const parsedUser = validateAuthTokens(tokens)
       if (!parsedUser) throw new Error('Resposta de autenticação inválida')
       saveTokens(tokens)
-      setUser((prev) => (prev ? { ...prev, ...parsedUser } : parsedUser))
+      setUser(parsedUser)
       await loadProfile(() => true)
     },
     [loadProfile],
@@ -229,61 +252,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const completePasswordChange = useCallback(
     async (newPassword: string, confirmPassword: string) => {
       if (!pending) throw new Error('Nenhuma troca de senha pendente')
-      const tokens = await changePasswordApi(
+      const tokens = await changePasswordWithRestrictedTokenApi(
         { currentPassword: pending.currentPassword, newPassword, confirmPassword },
         pending.passwordChangeToken,
       )
-      await startSession(tokens)
+      // A troca foi aceita: a senha guardada em `pending` já não vale. Limpar
+      // AGORA garante que nenhuma nova tentativa a reenvie.
       setPending(null)
+      try {
+        await startSession(tokens)
+      } catch (error) {
+        endSession()
+        setSessionNotice(PASSWORD_MESSAGES.alreadyChanged)
+        throw new PasswordAlreadyChangedError({ cause: error })
+      }
     },
-    [pending, startSession],
+    [pending, startSession, endSession],
   )
 
   const cancelPasswordChange = useCallback(() => setPending(null), [])
 
-  const changeOwnPassword = useCallback(
-    async (input: ChangePasswordInput) => {
-      const tokens = getTokens()
-      if (!tokens) throw new Error('Sessão ausente')
-
-      // /conta não faz nenhuma chamada de API: um usuário parado ali além dos
-      // 15 min do access token chegaria aqui com ele vencido, mesmo com o
-      // refresh token (dias de validade) ainda bom. Sem isto, a troca usaria
-      // `skipAuth` e um 401 do access token vencido seria lido como sessão
-      // morta — derrubando uma sessão que o refresh salvaria.
-      let bearer = tokens.accessToken
-      if (isTokenExpired(bearer)) {
-        try {
-          const refreshed = await refreshTokenApi({ refreshToken: tokens.refreshToken })
-          saveTokens(refreshed)
-          bearer = refreshed.accessToken
-        } catch (error) {
-          // Refresh token também não vale mais: mesma limpeza do `logout()`.
-          clearTokens()
-          queryClient.clear()
-          setUser(null)
-          setNoActiveMembership(false)
-          setPending(null)
-          throw error
-        }
-      }
-
-      // A API revoga os outros refresh tokens da conta (`tokenVersion`); o par
-      // devolvido é a sessão que continua valendo aqui.
-      await startSession(await changePasswordApi(input, bearer))
-    },
-    [startSession],
+  const isSameAsCurrent = useCallback(
+    (password: string) => pending !== null && password === pending.currentPassword,
+    [pending],
   )
 
-  const clearSessionNotice = useCallback(() => setSessionNotice(null), [])
+  const changeOwnPassword = useCallback(
+    async (input: ChangePasswordInput) => {
+      // Chamada autenticada normal: access token vencido (sessão ociosa em
+      // /conta) é renovado pelo refresh compartilhado do api-client, e o fim
+      // de sessão, se o refresh for recusado, vem pelo evento de sempre.
+      // A API revoga os outros refresh tokens da conta (`tokenVersion`); o par
+      // devolvido é a sessão que continua valendo aqui.
+      const tokens = await changePasswordApi(input)
+      const parsedUser = validateAuthTokens(tokens)
+      if (!parsedUser) throw new Error('Resposta de autenticação inválida')
+      saveTokens(tokens)
+      // Trocar a senha não muda quem o usuário é: nome, papel, permissões e
+      // vínculos continuam os do perfil já carregado (o JWT não traz nome nem
+      // papel, e mesclá-lo apagaria o que veio do /auth/me). Sem `loadProfile`:
+      // o "Senha alterada" não espera uma requisição a mais.
+      setUser((prev) => prev ?? parsedUser)
+    },
+    [],
+  )
 
-  const logout = useCallback(() => {
-    clearTokens()
-    queryClient.clear()
-    setUser(null)
-    setNoActiveMembership(false)
-    setPending(null)
-  }, [])
+  const logout = endSession
 
   return (
     <AuthContext.Provider
@@ -298,9 +312,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         pendingPasswordChange: pending ? { reason: pending.reason } : null,
         completePasswordChange,
         cancelPasswordChange,
+        isSameAsCurrent,
         changeOwnPassword,
         sessionNotice,
-        clearSessionNotice,
         logout,
       }}
     >

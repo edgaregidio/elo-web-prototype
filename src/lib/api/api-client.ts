@@ -1,5 +1,5 @@
 import { env } from '../../../config/env'
-import { ApiError } from './api-error'
+import { ApiError, readApiErrorBody } from './api-error'
 import { reportApiUnavailable } from './api-events'
 import {
   getTokens,
@@ -16,29 +16,13 @@ export const AUTH_SESSION_EXPIRED_EVENT = 'pagana:auth-session-expired'
  * isso vira evento para o AuthProvider e não um erro tratado lista a lista.
  */
 export const AUTH_NO_ACTIVE_MEMBERSHIP_EVENT = 'pagana:auth-no-active-membership'
+
 /**
- * Disparado num 403 `PASSWORD_CHANGE_REQUIRED` de requisição autenticada: o
- * administrador marcou a conta e a sessão não serve mais para nada (PP-45).
+ * O refresh em voo, compartilhado (single-flight): quem precisar de um access
+ * token novo enquanto um refresh já está em andamento espera ESTE, em vez de
+ * gastar o refresh token uma segunda vez.
  */
-export const AUTH_PASSWORD_CHANGE_REQUIRED_EVENT = 'pagana:auth-password-change-required'
-
-let isRefreshing = false
-let failedQueue: Array<{
-  resolve: (token: string) => void
-  reject: (error: unknown) => void
-}> = []
-
-function processQueue(error: unknown, token: string | null = null) {
-  for (const promise of failedQueue) {
-    if (error) {
-      promise.reject(error)
-    } else if (token) {
-      promise.resolve(token)
-    }
-  }
-
-  failedQueue = []
-}
+let refreshInFlight: Promise<string> | null = null
 
 function reportSessionExpired() {
   window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT))
@@ -46,10 +30,6 @@ function reportSessionExpired() {
 
 function reportNoActiveMembership() {
   window.dispatchEvent(new Event(AUTH_NO_ACTIVE_MEMBERSHIP_EVENT))
-}
-
-function reportPasswordChangeRequired() {
-  window.dispatchEvent(new Event(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT))
 }
 
 export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
@@ -96,28 +76,58 @@ function shouldNotifyHealth(error: ApiError): boolean {
   return error.isNetworkError || error.isServerError
 }
 
+/**
+ * O par guardado mudou enquanto o refresh estava em voo — a troca voluntária
+ * de senha gravou um par novo (e o `tokenVersion` incrementado faz o refresh
+ * antigo voltar 401), ou houve logout. A resposta do refresh antigo não
+ * decide mais nada: nem apaga, nem sobrescreve, nem anuncia fim de sessão.
+ * Devolve o access token vigente para a requisição seguir com ele; sem
+ * sessão, lança 401 calado. `undefined` = o par não mudou, segue o fluxo.
+ */
+function supersededAccessToken(sentRefreshToken: string): string | undefined {
+  const current = getTokens()
+  if (current?.refreshToken === sentRefreshToken) return undefined
+  if (current?.accessToken) return current.accessToken
+  throw new ApiError({ message: 'Sessão encerrada', status: 401 })
+}
+
 async function executeRefresh(): Promise<string> {
   const tokens = getTokens()
   if (!tokens?.refreshToken) {
-    clearTokens()
-    reportSessionExpired()
+    // Sem sessão nenhuma (ex.: requisição em voo depois do logout) não há o
+    // que anunciar: o aviso "sessão expirou" no login seria falso.
+    if (tokens) {
+      clearTokens()
+      reportSessionExpired()
+    }
     throw new ApiError({ message: 'Sessão expirada', status: 401 })
   }
 
+  const sentRefreshToken = tokens.refreshToken
   let responseBody: unknown
   try {
     responseBody = await apiRequest<unknown>('/auth/refresh', {
       method: 'POST',
-      body: { refreshToken: tokens.refreshToken },
+      body: { refreshToken: sentRefreshToken },
       skipAuth: true,
     })
   } catch (error) {
+    const superseded = supersededAccessToken(sentRefreshToken)
+    if (superseded !== undefined) return superseded
+    // Só 401/403 dizem que a sessão acabou. Rede, timeout e 5xx relançam e
+    // MANTÊM os tokens: o refresh token pode continuar valendo.
+    // Conta marcada pelo administrador durante a sessão também cai aqui: a API
+    // só incrementa o `tokenVersion`, e o refresh volta 401 SEM `code` — o
+    // login mostra o aviso genérico de sessão encerrada (PP-45).
     if (error instanceof ApiError && (error.isUnauthorized || error.isForbidden)) {
       clearTokens()
       reportSessionExpired()
     }
     throw error
   }
+
+  const superseded = supersededAccessToken(sentRefreshToken)
+  if (superseded !== undefined) return superseded
 
   const newTokens = responseBody as { accessToken: string; refreshToken: string }
   if (!validateAuthTokens(newTokens)) {
@@ -132,6 +142,28 @@ async function executeRefresh(): Promise<string> {
 
   saveTokens(newTokens)
   return newTokens.accessToken
+}
+
+/**
+ * Renova o access token sob o lock compartilhado: chamadas simultâneas fazem
+ * UM único `POST /auth/refresh`. É a única porta de renovação do app — nenhum
+ * outro caminho deve chamar `/auth/refresh` por conta própria.
+ */
+export function refreshAccessToken(): Promise<string> {
+  refreshInFlight ??= executeRefresh().finally(() => {
+    refreshInFlight = null
+  })
+  return refreshInFlight
+}
+
+/**
+ * Um 401 com `code` de domínio (`CURRENT_PASSWORD_INVALID`,
+ * `TEMPORARY_PASSWORD_EXPIRED`) é resposta da operação, não sessão vencida:
+ * o guard de JWT do voucher-api responde 401 SEM `code` (corpo padrão do
+ * Nest). Só esse entra no ciclo de refresh.
+ */
+function isSessionUnauthorized(responseBody: unknown): boolean {
+  return readApiErrorBody(responseBody).code === undefined
 }
 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
@@ -175,7 +207,12 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
     const responseBody = await parseResponseBody(response)
 
-    if (response.status === 401 && !skipAuth && path !== '/auth/refresh') {
+    if (
+      response.status === 401 &&
+      !skipAuth &&
+      path !== '/auth/refresh' &&
+      isSessionUnauthorized(responseBody)
+    ) {
       if (authRetryAttempted) {
         clearTokens()
         reportSessionExpired()
@@ -186,41 +223,15 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
         })
       }
 
-      if (isRefreshing) {
-        return new Promise<string>((resolve, reject) => {
-          failedQueue.push({ resolve, reject })
-        }).then((newAccessToken) => {
-          return apiRequest<T>(path, {
-            ...options,
-            authRetryAttempted: true,
-            headers: {
-              ...customHeaders,
-              Authorization: `Bearer ${newAccessToken}`,
-            },
-          })
-        })
-      }
-
-      isRefreshing = true
-
-      try {
-        const newAccessToken = await executeRefresh()
-        processQueue(null, newAccessToken)
-
-        return await apiRequest<T>(path, {
-          ...options,
-          authRetryAttempted: true,
-          headers: {
-            ...customHeaders,
-            Authorization: `Bearer ${newAccessToken}`,
-          },
-        })
-      } catch (refreshError) {
-        processQueue(refreshError, null)
-        throw refreshError
-      } finally {
-        isRefreshing = false
-      }
+      const newAccessToken = await refreshAccessToken()
+      return await apiRequest<T>(path, {
+        ...options,
+        authRetryAttempted: true,
+        headers: {
+          ...customHeaders,
+          Authorization: `Bearer ${newAccessToken}`,
+        },
+      })
     }
 
     if (!response.ok) {
@@ -236,10 +247,6 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
       if (!skipAuth && error.isNoActiveMembership) {
         reportNoActiveMembership()
-      }
-
-      if (!skipAuth && error.isPasswordChangeRequired) {
-        reportPasswordChangeRequired()
       }
 
       throw error

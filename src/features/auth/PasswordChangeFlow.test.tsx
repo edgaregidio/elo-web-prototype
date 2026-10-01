@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -5,10 +6,29 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './context/use-auth'
 import { clearTokens, getTokens, saveTokens } from './storage/token-storage'
-import { AUTH_PASSWORD_CHANGE_REQUIRED_EVENT } from '../../lib/api/api-client'
+import { AUTH_SESSION_EXPIRED_EVENT, apiRequest } from '../../lib/api/api-client'
+import { PASSWORD_MESSAGES } from './password-rules'
 
 const ACCESS =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature'
+
+// Mesmo token vencido de AuthIntegration.test.tsx (exp no passado).
+const EXPIRED =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJpYXQiOjEwMDAwMDAwMDAsImV4cCI6MTAwMDAwMDAxMH0.signature'
+
+// Vencido, mas com todas as claims (inclui `tokenVersion`): um token real de
+// sessão ociosa, que o provider consegue ler sem validar a expiração.
+const EXPIRED_COMPLETE = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
+  JSON.stringify({
+    sub: 'user-123',
+    tenant: 'gav',
+    establishmentId: null,
+    permissions: [],
+    tokenVersion: 0,
+    iat: 1000000000,
+    exp: 1000000010,
+  }),
+).replace(/=+$/, '')}.signature`
 
 let lastChangeAuth: string | null = null
 let lastChangeBody: unknown = null
@@ -42,15 +62,31 @@ afterAll(() => server.close())
 
 function Probe() {
   const auth = useAuth()
+  const [lastError, setLastError] = useState('')
   return (
     <div>
       <div data-testid="status">{auth.isAuthenticated ? 'auth' : 'guest'}</div>
       <div data-testid="pending">{auth.pendingPasswordChange?.reason ?? 'none'}</div>
       <div data-testid="notice">{auth.sessionNotice ?? ''}</div>
+      <div data-testid="error">{lastError}</div>
+      <div data-testid="profile">
+        {`${auth.user?.name ?? '-'}|${auth.user?.role ?? '-'}|${(auth.user?.permissions ?? []).join(',')}`}
+      </div>
       <button onClick={() => void auth.login({ login: 'marcada@example.com', password: 'temp-1234' })}>login marcada</button>
       <button onClick={() => void auth.login({ login: 'normal@example.com', password: 'senha-123' })}>login normal</button>
-      <button onClick={() => void auth.completePasswordChange('nova-senha-1', 'nova-senha-1')}>trocar</button>
+      <button
+        onClick={() =>
+          auth
+            .completePasswordChange('nova-senha-1', 'nova-senha-1')
+            .catch((error: unknown) =>
+              setLastError(error instanceof Error ? error.name : String(error)),
+            )
+        }
+      >
+        trocar
+      </button>
       <button onClick={auth.cancelPasswordChange}>sair</button>
+      <button onClick={auth.logout}>sair da sessão</button>
       <button onClick={() => void auth.changeOwnPassword({ currentPassword: 'atual-123', newPassword: 'nova-senha-2', confirmPassword: 'nova-senha-2' })}>trocar propria</button>
     </div>
   )
@@ -82,6 +118,42 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(getTokens()?.refreshToken).toBe('r-novo')
   })
 
+  it('troca aceita pela API mas sessão que não sobe: pendente limpo, erro próprio e retry não reenvia a senha antiga', async () => {
+    let changeCalls = 0
+    server.use(
+      http.post('*/auth/change-password', () => {
+        changeCalls += 1
+        // Par que não passa em `validateAuthTokens`: `startSession` lança.
+        return HttpResponse.json({ accessToken: 'nao-e-jwt', refreshToken: 'r-novo' })
+      }),
+    )
+    renderProbe()
+    await act(async () => screen.getByText('login marcada').click())
+    await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'))
+
+    await act(async () => screen.getByText('trocar').click())
+    await waitFor(() => expect(screen.getByTestId('error')).toHaveTextContent('PasswordAlreadyChangedError'))
+    expect(screen.getByTestId('pending')).toHaveTextContent('none')
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.alreadyChanged)
+    expect(getTokens()).toBeNull()
+
+    await act(async () => screen.getByText('trocar').click())
+    expect(changeCalls).toBe(1)
+  })
+
+  it('fim de sessão por expiração também limpa o pendente', async () => {
+    renderProbe()
+    await act(async () => screen.getByText('login marcada').click())
+    await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'))
+    await act(async () => {
+      window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT))
+    })
+    expect(screen.getByTestId('pending')).toHaveTextContent('none')
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired)
+  })
+
   it('cancelPasswordChange limpa o pendente sem sessão', async () => {
     renderProbe()
     await act(async () => screen.getByText('login marcada').click())
@@ -101,6 +173,165 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(screen.getByTestId('status')).toHaveTextContent('auth')
   })
 
+  it('changeOwnPassword mantém nome, papel e permissões do perfil e não chama /auth/me de novo', async () => {
+    let meCalls = 0
+    server.use(
+      http.get('*/auth/me', () => {
+        meCalls += 1
+        return HttpResponse.json({
+          id: 'user-123',
+          name: 'Ana Admin',
+          role: 'GAV_ADMIN',
+          login: 'ana@gav.com.br',
+          permissions: ['canManageUsers'],
+        })
+      }),
+    )
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('profile')).toHaveTextContent('Ana Admin|GAV_ADMIN|canManageUsers'))
+    expect(meCalls).toBe(1)
+
+    await act(async () => screen.getByText('trocar propria').click())
+    await waitFor(() => expect(getTokens()?.refreshToken).toBe('r-novo'))
+
+    expect(screen.getByTestId('profile')).toHaveTextContent('Ana Admin|GAV_ADMIN|canManageUsers')
+    expect(meCalls).toBe(1)
+  })
+
+  it('changeOwnPassword com token vencido renova sob o lock compartilhado e conclui', async () => {
+    let refreshCount = 0
+    server.use(
+      http.post('*/auth/refresh', async () => {
+        refreshCount += 1
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        return HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-renovado' })
+      }),
+      http.post('*/auth/change-password', async ({ request }) => {
+        if (request.headers.get('Authorization') !== `Bearer ${ACCESS}`) {
+          return HttpResponse.json({ statusCode: 401, message: 'Invalid or expired token' }, { status: 401 })
+        }
+        lastChangeAuth = request.headers.get('Authorization')
+        return HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-novo' })
+      }),
+      http.get('*/vouchers', ({ request }) =>
+        request.headers.get('Authorization') === `Bearer ${ACCESS}`
+          ? HttpResponse.json({ items: [] })
+          : HttpResponse.json({ statusCode: 401, message: 'Invalid or expired token' }, { status: 401 }),
+      ),
+    )
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    // Sessão ociosa: o access token guardado venceu, o refresh token não.
+    saveTokens({ accessToken: EXPIRED, refreshToken: 'r1' })
+
+    await act(async () => {
+      screen.getByText('trocar propria').click()
+      await apiRequest('/vouchers')
+    })
+
+    await waitFor(() => expect(getTokens()?.refreshToken).toBe('r-novo'))
+    expect(refreshCount).toBe(1)
+    expect(lastChangeAuth).toBe(`Bearer ${ACCESS}`)
+    expect(screen.getByTestId('status')).toHaveTextContent('auth')
+  })
+
+  it('refresh antigo em voo recusado depois da troca voluntária não derruba a sessão nova', async () => {
+    server.use(
+      // O refresh do par antigo chega à API depois da troca: o tokenVersion
+      // já subiu e ele volta 401 revogado.
+      http.post('*/auth/refresh', async () => {
+        await new Promise((resolve) => setTimeout(resolve, 30))
+        return HttpResponse.json({ statusCode: 401, message: 'Token has been revoked' }, { status: 401 })
+      }),
+      http.get('*/vouchers', ({ request }) =>
+        request.headers.get('Authorization') === `Bearer ${ACCESS}` && getTokens()?.refreshToken === 'r-novo'
+          ? HttpResponse.json({ items: [] })
+          : HttpResponse.json({ statusCode: 401, message: 'Invalid or expired token' }, { status: 401 }),
+      ),
+    )
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+
+    await act(async () => {
+      const pendingRequest = apiRequest('/vouchers')
+      screen.getByText('trocar propria').click()
+      await pendingRequest
+    })
+
+    expect(getTokens()?.refreshToken).toBe('r-novo')
+    expect(screen.getByTestId('status')).toHaveTextContent('auth')
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+  })
+
+  it.each([
+    ['503', () => new HttpResponse(null, { status: 503 })],
+    ['erro de rede', () => HttpResponse.error()],
+  ])('reload com token vencido e refresh falhando por %s MANTÉM a sessão', async (_label, refreshResponse) => {
+    server.use(http.post('*/auth/refresh', refreshResponse))
+    saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    expect(getTokens()).toEqual({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
+  })
+
+  it('reload com refresh falhando por 503 ainda carrega o perfil (nome, papel, permissões)', async () => {
+    server.use(
+      http.post('*/auth/refresh', () => new HttpResponse(null, { status: 503 })),
+      http.get('*/auth/me', () =>
+        HttpResponse.json({ id: 'user-123', name: 'Ana Admin', role: 'GAV_ADMIN', permissions: ['canManageUsers'] }),
+      ),
+    )
+    saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('profile')).toHaveTextContent('Ana Admin|GAV_ADMIN|canManageUsers'))
+    expect(screen.getByTestId('status')).toHaveTextContent('auth')
+  })
+
+  it('reload com token vencido e refresh 401 revogado (conta marcada pelo admin) vai ao login com o aviso de sessão', async () => {
+    // O que a API responde de fato quando o administrador marca a conta
+    // durante a sessão: `bumpTokenVersion` revoga o refresh token, sem `code`.
+    server.use(
+      http.post('*/auth/refresh', () =>
+        HttpResponse.json({ statusCode: 401, message: 'Token has been revoked' }, { status: 401 }),
+      ),
+    )
+    saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() =>
+      expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired),
+    )
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(getTokens()).toBeNull()
+  })
+
+  it('reload com token vencido: restoreSession e uma requisição simultânea fazem um único refresh', async () => {
+    let refreshCount = 0
+    server.use(
+      http.post('*/auth/refresh', async () => {
+        refreshCount += 1
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        return HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-renovado' })
+      }),
+      http.get('*/vouchers', ({ request }) =>
+        request.headers.get('Authorization') === `Bearer ${ACCESS}`
+          ? HttpResponse.json({ items: [] })
+          : HttpResponse.json({ statusCode: 401, message: 'Invalid or expired token' }, { status: 401 }),
+      ),
+    )
+    saveTokens({ accessToken: EXPIRED, refreshToken: 'r1' })
+    const pendingRequest = apiRequest('/vouchers')
+    renderProbe()
+    await act(async () => {
+      await pendingRequest
+    })
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    expect(refreshCount).toBe(1)
+    expect(getTokens()?.refreshToken).toBe('r-renovado')
+  })
+
   it('login normal depois de um pendente limpa o pendente (não coexiste com sessão real)', async () => {
     renderProbe()
     await act(async () => screen.getByText('login marcada').click())
@@ -110,15 +341,43 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(screen.getByTestId('pending')).toHaveTextContent('none')
   })
 
-  it('o evento de conta marcada derruba a sessão e deixa o aviso', async () => {
+  it('sessão ativa cujo refresh é revogado no meio do uso cai no login com o aviso de sessão', async () => {
+    server.use(
+      http.post('*/auth/refresh', () =>
+        HttpResponse.json({ statusCode: 401, message: 'Token has been revoked' }, { status: 401 }),
+      ),
+      http.get('*/vouchers', () =>
+        HttpResponse.json({ statusCode: 401, message: 'Invalid or expired token' }, { status: 401 }),
+      ),
+    )
     saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
     renderProbe()
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
     await act(async () => {
-      window.dispatchEvent(new Event(AUTH_PASSWORD_CHANGE_REQUIRED_EVENT))
+      await apiRequest('/vouchers').catch(() => undefined)
     })
     expect(screen.getByTestId('status')).toHaveTextContent('guest')
     expect(getTokens()).toBeNull()
-    expect(screen.getByTestId('notice')).toHaveTextContent('Seu administrador pediu uma nova senha. Entre novamente.')
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired)
+  })
+
+  it('logout voluntário não deixa aviso de sessão', async () => {
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    await act(async () => screen.getByText('sair da sessão').click())
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+  })
+
+  it('login novo apaga o aviso de sessão', async () => {
+    renderProbe()
+    await act(async () => {
+      window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT))
+    })
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired)
+    await act(async () => screen.getByText('login normal').click())
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
   })
 })

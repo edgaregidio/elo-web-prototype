@@ -22,7 +22,6 @@ import {
   Tag,
   X,
 } from 'lucide-react'
-import { MOCK_PARTNERS } from '../mocks/partnersMock'
 import { Can } from '../features/auth/components/Can'
 import { getEstablishment } from '../features/establishments/api/establishments-api'
 import {
@@ -73,7 +72,7 @@ type MonthlyStatement = {
   consumedGifts: number
   invoiceAmount: number
   invoiceCode: string
-  status?: StatementStatus
+  status: StatementStatus
   attachment?: StatementAttachment | null
   rejectionReason?: string | null
 }
@@ -90,20 +89,6 @@ export function PartnerDetails() {
     queryFn: () => getEstablishment(partnerId),
     enabled: Boolean(partnerId),
   })
-  const mockPartner = useMemo(() => {
-    const hash = [...partnerId].reduce((total, character) => total + character.charCodeAt(0), 0)
-    return MOCK_PARTNERS[hash % MOCK_PARTNERS.length]
-  }, [partnerId])
-  const partner = useMemo(() => {
-    if (!mockPartner || !establishmentQuery.data) return undefined
-    return {
-      ...mockPartner,
-      name: establishmentQuery.data.name,
-      city: establishmentQuery.data.city,
-      status: establishmentQuery.data.active ? ('Ativo' as const) : ('Inativo' as const),
-    }
-  }, [establishmentQuery.data, mockPartner])
-  const [paidInvoices, setPaidInvoices] = useState<string[]>([])
   const [invoiceToConfirm, setInvoiceToConfirm] = useState<MonthlyStatement | null>(null)
 
   const updateMutation = useMutation({
@@ -202,6 +187,13 @@ export function PartnerDetails() {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [popoverOpenId])
 
+  const closeTransitionModals = () => {
+    setInvoiceToConfirm(null)
+    setStatementToApprove(null)
+    setStatementToReject(null)
+    setRejectionReasonInput('')
+  }
+
   const transitionMutation = useMutation({
     mutationFn: ({
       id,
@@ -214,10 +206,7 @@ export function PartnerDetails() {
     }) => transitionStatement(id, { action, reason }),
     onSuccess: async (_, variables) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
-      setInvoiceToConfirm(null)
-      setStatementToApprove(null)
-      setStatementToReject(null)
-      setRejectionReasonInput('')
+      closeTransitionModals()
 
       const labels: Record<StatementTransitionAction, string> = {
         SUBMIT: 'Fatura submetida para análise',
@@ -228,12 +217,30 @@ export function PartnerDetails() {
       }
       notify.success(labels[variables.action] ?? 'Status da fatura atualizado')
     },
-    onError: (err) => {
+    onError: async (err, variables) => {
       // `err.message` aqui era a frase interna do client ("A API respondeu
       // com status 409"); os códigos desta rota dizem qual movimento foi
       // recusado e por quê — ver `describeStatementTransitionError`.
       const { title, description } = describeStatementTransitionError(err)
       notify.error(title, description)
+      // Transição ilegal (409) ou fatura sumida (404): a linha na tela está
+      // velha (ex.: já paga em outra aba). Recarrega e fecha os modais DESTA
+      // fatura, para o status voltar a ser o da API em vez de seguir
+      // oferecendo uma ação que o servidor recusa. Nos demais erros o modal
+      // fica aberto.
+      const isStaleRow =
+        err instanceof ApiError &&
+        (err.code === 'STATEMENT_ILLEGAL_TRANSITION' || err.status === 404)
+      if (!isStaleRow) return
+      await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
+      const closeIfSame = (current: MonthlyStatement | null) =>
+        current?.id === variables.id ? null : current
+      setInvoiceToConfirm(closeIfSame)
+      setStatementToApprove(closeIfSame)
+      setActiveStatementDetail(closeIfSame)
+      setStatementToReject(closeIfSame)
+      // REJECT só sai do modal de rejeição: o motivo digitado era desta fatura.
+      if (variables.action === 'REJECT') setRejectionReasonInput('')
     },
   })
 
@@ -325,7 +332,7 @@ export function PartnerDetails() {
     return <Navigate to="/partners" replace />
   }
 
-  if (establishmentQuery.isError || !establishmentQuery.data || !partner) {
+  if (establishmentQuery.isError || !establishmentQuery.data) {
     return (
       <div className="p-10 text-center">
         <p className="font-bold text-red-500">Não foi possível carregar o parceiro.</p>
@@ -339,6 +346,9 @@ export function PartnerDetails() {
     )
   }
 
+  // A página mostra só o que a API de establishments devolve: e-mail,
+  // telefone, site e gestor não têm fonte real ainda (contatos chegam com
+  // PP-103) e por isso não aparecem.
   const establishment = establishmentQuery.data
   const normalizedDraft = {
     invoicePaymentTermDays:
@@ -368,22 +378,11 @@ export function PartnerDetails() {
 
   const totalUsed = monthlyStatements.reduce((acc, item) => acc + item.consumedGifts, 0)
   const totalRevenue = monthlyStatements.reduce((acc, item) => acc + item.invoiceAmount, 0)
-  const selectedInvoiceIsPaid = invoiceToConfirm
-    ? invoiceToConfirm.status === 'PAID' || paidInvoices.includes(invoiceToConfirm.invoiceCode)
-    : false
-
+  // O "pago" é sempre o status da API (PATCH /statements/{id} MARK_PAID):
+  // nada de marcar só no estado local, senão recarregar a página desfaz.
   const handleConfirmPayment = () => {
     if (!invoiceToConfirm) return
-
-    if (invoiceToConfirm.id && !invoiceToConfirm.id.startsWith('mock-')) {
-      transitionMutation.mutate({ id: invoiceToConfirm.id, action: 'MARK_PAID' })
-    } else {
-      setPaidInvoices((current) => {
-        if (current.includes(invoiceToConfirm.invoiceCode)) return current
-        return [...current, invoiceToConfirm.invoiceCode]
-      })
-      setInvoiceToConfirm(null)
-    }
+    transitionMutation.mutate({ id: invoiceToConfirm.id, action: 'MARK_PAID' })
   }
 
   const stats = [
@@ -424,17 +423,17 @@ export function PartnerDetails() {
                 <div className="flex flex-wrap items-center gap-2 mb-2">
                   <span
                     className={`rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-widest ${
-                      partner.status === 'Ativo'
+                      establishment.active
                         ? 'bg-green-500/10 text-green-500'
                         : 'bg-red-500/10 text-red-500'
                     }`}
                   >
-                    {partner.status}
+                    {establishment.active ? 'Ativo' : 'Inativo'}
                   </span>
                 </div>
 
                 <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base leading-none">
-                  {partner.name}
+                  {establishment.name}
                 </h1>
                 <p className="text-sm md:text-base text-text-muted font-medium mt-3 max-w-3xl leading-relaxed">
                   Este painel consolida os brindes consumidos no estabelecimento e as faturas
@@ -517,7 +516,7 @@ export function PartnerDetails() {
                   <InfoRow
                     icon={<MapPin size={16} />}
                     label="Localização"
-                    value={`${partner.city}, Brasil`}
+                    value={`${establishment.city}, Brasil`}
                   />
                   <p className="text-xs text-text-muted">
                     CNPJ, segmento e localização vêm do TSE e só são editáveis por lá.
@@ -590,7 +589,7 @@ export function PartnerDetails() {
                   <InfoRow
                     icon={<MapPin size={16} />}
                     label="Localização"
-                    value={`${partner.city}, Brasil`}
+                    value={`${establishment.city}, Brasil`}
                   />
                   <InfoRow
                     icon={<CalendarDays size={16} />}
@@ -625,10 +624,6 @@ export function PartnerDetails() {
                 estabelecimento.
               </p>
             </div>
-            <div className="inline-flex items-center gap-2 rounded-2xl bg-page/60 border border-border/50 px-4 py-2 text-xs font-black text-primary uppercase tracking-widest w-fit">
-              <CalendarDays size={15} />
-              2026
-            </div>
           </div>
 
           <div className="md:hidden divide-y divide-border/60">
@@ -638,8 +633,7 @@ export function PartnerDetails() {
               </div>
             ) : (
               monthlyStatements.map((statement) => {
-                const isPaid =
-                  statement.status === 'PAID' || paidInvoices.includes(statement.invoiceCode)
+                const isPaid = statement.status === 'PAID'
                 const isPopoverOpen = popoverOpenId === statement.invoiceCode
 
                 return (
@@ -651,7 +645,7 @@ export function PartnerDetails() {
                           {statement.invoiceCode}
                         </p>
                       </div>
-                      <InvoiceStatus isPaid={isPaid} status={statement.status} />
+                      <InvoiceStatus status={statement.status} />
                     </div>
 
                     <div className="mt-4">
@@ -889,8 +883,7 @@ export function PartnerDetails() {
                   </tr>
                 ) : (
                   monthlyStatements.map((statement) => {
-                    const isPaid =
-                      statement.status === 'PAID' || paidInvoices.includes(statement.invoiceCode)
+                    const isPaid = statement.status === 'PAID'
                     const isPopoverOpen = popoverOpenId === statement.invoiceCode
 
                     return (
@@ -927,7 +920,7 @@ export function PartnerDetails() {
                           })}
                         </td>
                         <td className="px-3 lg:px-6 py-5 text-center">
-                          <InvoiceStatus isPaid={isPaid} status={statement.status} />
+                          <InvoiceStatus status={statement.status} />
                         </td>
                         <td className="px-3 lg:px-6 py-5 text-right relative">
                           <div className="inline-flex items-center justify-end gap-2">
@@ -1178,7 +1171,7 @@ export function PartnerDetails() {
         )}
       </Can>
 
-      {invoiceToConfirm && !selectedInvoiceIsPaid && (
+      {invoiceToConfirm && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
           <div className="w-full max-w-md bg-card border border-border rounded-[32px] p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-start justify-between gap-4">
@@ -1199,7 +1192,7 @@ export function PartnerDetails() {
             <p className="text-sm text-text-muted font-medium mt-2 leading-relaxed">
               Confirme que a GAV Resorts realizou o repasse da fatura de{' '}
               <strong className="text-text-base">{invoiceToConfirm.month}</strong> para o
-              estabelecimento <strong className="text-text-base">{partner.name}</strong>.
+              estabelecimento <strong className="text-text-base">{establishment.name}</strong>.
             </p>
 
             <div className="rounded-3xl bg-page/50 border border-border/50 p-4 mt-5 space-y-3">
@@ -1490,10 +1483,7 @@ export function PartnerDetails() {
                     <span className="text-[10px] font-black uppercase tracking-widest text-primary bg-primary/10 px-2.5 py-1 rounded-lg">
                       {activeStatementDetail.invoiceCode}
                     </span>
-                    <InvoiceStatus
-                      isPaid={activeStatementDetail.status === 'PAID'}
-                      status={activeStatementDetail.status}
-                    />
+                    <InvoiceStatus status={activeStatementDetail.status} />
                   </div>
                   <h3 className="text-xl font-black tracking-tighter text-text-base mt-2">
                     Extrato de {activeStatementDetail.month}
@@ -1759,42 +1749,40 @@ function MiniMetric({ label, value }: { label: string; value: string }) {
   )
 }
 
-function InvoiceStatus({ isPaid, status }: { isPaid: boolean; status?: StatementStatus }) {
-  let label = isPaid ? 'Pago' : 'Fatura fechada'
-  let colorClass = isPaid ? 'bg-green-500/10 text-green-500' : 'bg-orange-500/10 text-orange-500'
+function InvoiceStatus({ status }: { status: StatementStatus }) {
+  let label: string
+  let colorClass: string
 
-  if (status) {
-    switch (status) {
-      case 'PAID':
-        label = 'Pago'
-        colorClass = 'bg-green-500/10 text-green-500'
-        break
-      case 'APPROVED':
-        label = 'Aprovado'
-        colorClass = 'bg-emerald-500/10 text-emerald-600'
-        break
-      case 'SUBMITTED':
-      case 'IN_REVIEW':
-        label = 'Em Análise'
-        colorClass = 'bg-blue-500/10 text-blue-500'
-        break
-      case 'REJECTED':
-        label = 'Rejeitado'
-        colorClass = 'bg-red-500/10 text-red-500'
-        break
-      case 'PENDING_ATTACHMENT':
-        label = 'Pendente NF'
-        colorClass = 'bg-amber-500/10 text-amber-500'
-        break
-      case 'OPEN':
-        label = 'Em Aberto'
-        colorClass = 'bg-slate-500/10 text-slate-500'
-        break
-      default:
-        label = 'Fatura fechada'
-        colorClass = 'bg-orange-500/10 text-orange-500'
-        break
-    }
+  switch (status) {
+    case 'PAID':
+      label = 'Pago'
+      colorClass = 'bg-green-500/10 text-green-500'
+      break
+    case 'APPROVED':
+      label = 'Aprovado'
+      colorClass = 'bg-emerald-500/10 text-emerald-600'
+      break
+    case 'SUBMITTED':
+    case 'IN_REVIEW':
+      label = 'Em Análise'
+      colorClass = 'bg-blue-500/10 text-blue-500'
+      break
+    case 'REJECTED':
+      label = 'Rejeitado'
+      colorClass = 'bg-red-500/10 text-red-500'
+      break
+    case 'PENDING_ATTACHMENT':
+      label = 'Pendente NF'
+      colorClass = 'bg-amber-500/10 text-amber-500'
+      break
+    case 'OPEN':
+      label = 'Em Aberto'
+      colorClass = 'bg-slate-500/10 text-slate-500'
+      break
+    default:
+      label = 'Fatura fechada'
+      colorClass = 'bg-orange-500/10 text-orange-500'
+      break
   }
 
   return (

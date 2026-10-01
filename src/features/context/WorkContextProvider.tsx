@@ -11,6 +11,7 @@ import {
   listCompanies,
   listCompanyUnits,
 } from '../companies/api/companies-api'
+import { unitsComeFromApi } from '../companies/lib/units-from-api'
 import { contextSupportFor } from './context-support'
 import { WorkContextContext } from './use-work-context'
 import type { CompanyContextMode, WorkContext, WorkContextOption } from './use-work-context'
@@ -185,10 +186,10 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
   const periodNeedsRemoval = rawPeriod !== null && period === null
 
   const membership = memberships.find((m) => m.company.id === companyId) ?? null
-  // Salas vêm da API quando o vínculo é a empresa inteira ou quando não há
-  // vínculo (Pagana escolhendo do catálogo); senão, as do próprio vínculo.
-  const unitsFromApi =
-    companyId !== null && (mode === 'all-allowed' || membership?.allUnits === true)
+  // Mesma regra da emissão de voucher (`unitsComeFromApi`): da API sem
+  // vínculo, com vínculo da empresa inteira ou com todas as salas do vínculo
+  // desativadas; senão, as do próprio vínculo.
+  const unitsFromApi = companyId !== null && unitsComeFromApi(mode === 'all-allowed', membership)
 
   const supports = useMemo(() => contextSupportFor(pathname), [pathname])
   // Só busca as salas onde a tela filtra por sala: até a PP-105 nenhuma

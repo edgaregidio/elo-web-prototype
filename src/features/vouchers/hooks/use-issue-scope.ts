@@ -9,6 +9,7 @@ import {
   listCompanies,
   listCompanyUnits,
 } from '../../companies/api/companies-api'
+import { unitsComeFromApi } from '../../companies/lib/units-from-api'
 
 export interface UseIssueScopeParams {
   beneficiary: Beneficiary | null
@@ -129,10 +130,7 @@ export function useIssueScope({
   // mas `units` chega vazio — todas foram desativadas. Neste último caso a
   // API ainda deixa a Pagana carimbar qualquer unidade da empresa, então
   // buscar as ativas é o que evita um beco sem select e sem aviso.
-  const unitsFromApi =
-    source === 'catalog' ||
-    resolvedMembership?.allUnits === true ||
-    (resolvedMembership !== null && resolvedMembership.units.length === 0)
+  const unitsFromApi = unitsComeFromApi(source === 'catalog', resolvedMembership)
   const shouldFetchUnits = isCouple && !coupleBlocked && resolvedCompanyId !== null && unitsFromApi
 
   const unitsQuery = useQuery({

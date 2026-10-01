@@ -563,6 +563,23 @@ describe('WorkContextProvider: salas', () => {
     await waitFor(() => expect(searchParams().getAll('sala')).toEqual(['u-a']))
   })
 
+  // Mesma regra do `useIssueScope`: vínculo que nomeia salas, mas com todas
+  // desativadas (`units` vazio), busca as ativas na API em vez de ficar sem sala.
+  it('vínculo com todas as salas desativadas (units vazio): busca as ativas na API', async () => {
+    vi.mocked(listCompanyUnits).mockResolvedValue({
+      items: [unit('u-a', 'Sala A')],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderContext(user({ memberships: [{ ...PAR, allUnits: false, units: [] }] }), '/?sala=u-a')
+
+    await waitFor(() => expect(text('units')).toBe('u-a'))
+    expect(text('unit-ids')).toBe('u-a')
+    expect(searchParams().getAll('sala')).toEqual(['u-a'])
+  })
+
   it('tela sem suporte a sala: não busca as salas e deixa ?sala como está', async () => {
     support.unit = false
 

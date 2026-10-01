@@ -23,5 +23,5 @@ Na primeira vez em uma máquina: `npx playwright install chromium`.
 
 - Um worker só, sem paralelismo: staging é compartilhado.
 - O fluxo 2 (emissão) roda sem retry de propósito, mesmo na CI: cada tentativa emite um voucher real.
-- O vitest exclui `e2e/**` e o `tsc -b` não inclui esta pasta; para checar tipos: `npx tsc -p e2e/tsconfig.json --noEmit`.
+- O vitest exclui `e2e/**` e o `tsc -b` não inclui esta pasta; os tipos são checados no `verify.yml` (toda PR e todo deploy) com `npx tsc -p e2e/tsconfig.json --noEmit`, que também roda localmente.
 - Relatórios em `playwright-report/` e `test-results/` (ignorados pelo git).

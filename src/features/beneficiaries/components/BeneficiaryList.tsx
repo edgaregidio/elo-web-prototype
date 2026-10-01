@@ -77,16 +77,6 @@ function emptyFormFor(preset: BeneficiaryListPreset): CreateBeneficiaryInput {
 }
 
 /**
- * Rótulos das telas de brindes: UNKNOWN é "A classificar" no selo, no filtro
- * e no formulário. O `COMPANY_CLASSIFICATION_LABELS` compartilhado ("Não
- * informado") fica intocado para as outras telas.
- */
-const CLASSIFICATION_LABELS: Record<CompanyClassification, string> = {
-  ...COMPANY_CLASSIFICATION_LABELS,
-  UNKNOWN: 'A classificar',
-}
-
-/**
  * Classificações que o formulário (criar e editar) oferece: só as do preset.
  * Uma de fora tiraria a linha desta lista sem os cuidados do
  * "Classificar como …" (voltar a página, toast com a lista de destino); esse
@@ -100,13 +90,13 @@ function classificationOptionsFor(
   const allowed: readonly CompanyClassification[] =
     preset.fixed.classification ?? COMPANY_CLASSIFICATIONS
   const values = allowed.includes(current) ? allowed : [...allowed, current]
-  return values.map((c) => ({ value: c, label: CLASSIFICATION_LABELS[c] }))
+  return values.map((c) => ({ value: c, label: COMPANY_CLASSIFICATION_LABELS[c] }))
 }
 
 const CLASSIFICATION_BADGES = {
-  UNKNOWN: { tone: 'amber', label: CLASSIFICATION_LABELS.UNKNOWN },
-  PARTNER: { tone: 'green', label: CLASSIFICATION_LABELS.PARTNER },
-  EMPLOYEE: { tone: 'slate', label: CLASSIFICATION_LABELS.EMPLOYEE },
+  UNKNOWN: { tone: 'amber', label: COMPANY_CLASSIFICATION_LABELS.UNKNOWN },
+  PARTNER: { tone: 'green', label: COMPANY_CLASSIFICATION_LABELS.PARTNER },
+  EMPLOYEE: { tone: 'slate', label: COMPANY_CLASSIFICATION_LABELS.EMPLOYEE },
 } as const
 
 /**
@@ -772,7 +762,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                   label: 'Classificação',
                   options: preset.classificationFilter.map((c) => ({
                     value: c,
-                    label: CLASSIFICATION_LABELS[c],
+                    label: COMPANY_CLASSIFICATION_LABELS[c],
                   })),
                 },
               ]

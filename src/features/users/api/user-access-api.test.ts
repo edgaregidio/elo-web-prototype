@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../../../lib/api/api-client'
-import { setUserCities, setUserMembership } from './user-access-api'
+import {
+  listUserCities,
+  listUserGrants,
+  listUserMemberships,
+  setUserCities,
+  setUserMembership,
+} from './user-access-api'
 
 vi.mock('../../../lib/api/api-client', () => ({ apiRequest: vi.fn() }))
 
@@ -19,5 +25,30 @@ describe('user-access-api', () => {
       method: 'PUT',
       body: { cityIds: [] },
     })
+  })
+
+  it('desempacota as páginas das leituras de acesso', async () => {
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      items: [{ permission: 'canManageUsers' }],
+      total: 1,
+      limit: 1,
+      offset: 0,
+    })
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      items: [{ companyId: 'company-1' }],
+      total: 1,
+      limit: 1,
+      offset: 0,
+    })
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      items: [{ id: 'city-1' }],
+      total: 1,
+      limit: 1,
+      offset: 0,
+    })
+
+    await expect(listUserGrants('user-1')).resolves.toEqual([{ permission: 'canManageUsers' }])
+    await expect(listUserMemberships('user-1')).resolves.toEqual([{ companyId: 'company-1' }])
+    await expect(listUserCities('user-1')).resolves.toEqual([{ id: 'city-1' }])
   })
 })

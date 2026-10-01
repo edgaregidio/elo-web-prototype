@@ -4,14 +4,23 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, Plus, Trash2, X } from 'lucide-react'
 import { RoleCard } from '../components/common/users/RoleCard'
 import { usePermission } from '../features/auth/hooks/use-permission'
-import { listRoles } from '../features/roles/api/roles-api'
+import { usePermissionsCatalog } from '../features/auth/hooks/use-permissions-catalog'
+import type { PermissionFlag } from '../features/auth/permissions/permissions.catalog'
+import { listProfiles } from '../features/profiles/api/profiles-api'
+import {
+  PERMISSION_CHANNEL_LABEL,
+  PERMISSION_PRESENTATION,
+} from '../features/profiles/permission-presentation'
 import { createUser, getUser, updateUser } from '../features/users/api/users-api'
 import {
+  grantUserPermissions,
+  grantUserProfile,
   listBusinessUnits,
   listCompanies,
   listUserCities,
   listUserGrants,
   listUserMemberships,
+  revokeUserPermission,
   setUserCities,
   setUserMembership,
   type Company,
@@ -43,7 +52,7 @@ export default function GavUserPage() {
   const editing = Boolean(userId)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { hasPermission } = usePermission()
+  const { hasPermission, isPagana } = usePermission()
   const canManageStructure = hasPermission('canManageCompanyMembers')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -56,14 +65,20 @@ export default function GavUserPage() {
   const [companyId, setCompanyId] = useState('')
   const [unitsForCompanyId, setUnitsForCompanyId] = useState('')
   const [attempted, setAttempted] = useState(false)
+  const [profileGrantId, setProfileGrantId] = useState('')
+  const [profileGrantExpiresAt, setProfileGrantExpiresAt] = useState('')
+  const [permissionGrantFlag, setPermissionGrantFlag] = useState<PermissionFlag | ''>('')
+  const [permissionGrantExpiresAt, setPermissionGrantExpiresAt] = useState('')
 
-  const rolesQuery = useQuery({ queryKey: queryKeys.roles.list(), queryFn: listRoles })
-  const roles = useMemo(
-    () =>
-      (rolesQuery.data ?? []).filter(
-        (role) => role.name !== 'PARTNER_ADMIN' && role.name !== 'PARTNER_OPERATOR',
-      ),
-    [rolesQuery.data],
+  const profilesQuery = useQuery({ queryKey: ['profiles', 'gav'], queryFn: listProfiles })
+  const profiles = useMemo(
+    () => (profilesQuery.data ?? []).filter((profile) => profile.kind === 'gav'),
+    [profilesQuery.data],
+  )
+  const permissionsCatalog = usePermissionsCatalog(true)
+  const gavPermissions = useMemo(
+    () => (permissionsCatalog.data ?? []).filter((permission) => permission.scope === 'gav'),
+    [permissionsCatalog.data],
   )
   const companiesQuery = useQuery({
     queryKey: ['companies', 'for-gav-user'],
@@ -95,10 +110,13 @@ export default function GavUserPage() {
     queryFn: () => listUserGrants(userId!),
     enabled: editing,
   })
+  const canEditEmail = !editing || userQuery.data?.email == null
 
+  // Hydrate editable drafts from remote user/access data.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
-    if (!editing && roles.length && !roleId) setRoleId(roles[0].id)
-  }, [editing, roleId, roles])
+    if (!editing && profiles.length && !roleId) setRoleId(profiles[0].id)
+  }, [editing, roleId, profiles])
 
   useEffect(() => {
     const user = userQuery.data
@@ -106,7 +124,10 @@ export default function GavUserPage() {
     setName(user.name ?? user.login)
     setEmail(user.email ?? '')
     setPhone(user.phone ?? '')
-    setRoleId(user.roleId)
+    // GET /users/:id returns the complete `role` object, not a separate
+    // roleId. Reading the object is what restores the selected central role
+    // when the editor is opened from the user list.
+    setRoleId(typeof user.role === 'string' ? user.role : user.role.id)
     setActive(user.active)
   }, [userQuery.data])
 
@@ -123,6 +144,7 @@ export default function GavUserPage() {
   useEffect(() => {
     if (citiesQuery.data) setCityIds(citiesQuery.data.map((city) => city.id))
   }, [citiesQuery.data])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const saveStructure = async (id: string) => {
     await Promise.all(
@@ -138,7 +160,7 @@ export default function GavUserPage() {
       if (editing) {
         const updated = await updateUser(userId!, {
           name: name.trim(),
-          email: email.trim() || null,
+          ...(canEditEmail && { email: email.trim() || null }),
           phone: phone.trim() || null,
           roleId,
           active,
@@ -172,7 +194,7 @@ export default function GavUserPage() {
           'As alterações foram salvas com sucesso.',
         )
       }
-      navigate(`/usuarios/${user.id}`)
+      navigate(`/users/${user.id}`)
     },
     onError: (error) => {
       notify.error(
@@ -181,6 +203,81 @@ export default function GavUserPage() {
           byCode: COMMON_API_ERROR_MESSAGES,
           byStatus: USER_WRITE_STATUS_MESSAGES,
           fallback: 'Revise os dados e tente novamente.',
+        }),
+      )
+    },
+  })
+
+  const invalidateGrants = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['users', userId, 'grants'] })
+    await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId ?? '') })
+  }
+
+  const grantProfileMutation = useMutation({
+    mutationFn: () =>
+      grantUserProfile(userId!, profileGrantId, profileGrantExpiresAt || undefined),
+    onSuccess: async () => {
+      setProfileGrantExpiresAt('')
+      await invalidateGrants()
+      notify.success('Perfil aplicado', 'As permissões do perfil foram concedidas ao usuário.')
+    },
+    onError: (error) => {
+      notify.error(
+        'Não foi possível aplicar o perfil',
+        describeApiError(error, {
+          byCode: COMMON_API_ERROR_MESSAGES,
+          byStatus: USER_WRITE_STATUS_MESSAGES,
+          fallback: 'Revise o perfil e tente novamente.',
+        }),
+      )
+    },
+  })
+
+  const grantPermissionMutation = useMutation({
+    mutationFn: () =>
+      grantUserPermissions(userId!, {
+        permissions: permissionGrantFlag ? [permissionGrantFlag] : undefined,
+        expiresAt: permissionGrantExpiresAt || undefined,
+      }),
+    onSuccess: async () => {
+      setPermissionGrantFlag('')
+      setPermissionGrantExpiresAt('')
+      await invalidateGrants()
+      notify.success('Permissão adicionada', 'A concessão foi registrada para o usuário.')
+    },
+    onError: (error) => {
+      notify.error(
+        'Não foi possível adicionar a permissão',
+        describeApiError(error, {
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            PERMISSION_PREREQUISITE_MISSING:
+              'Esta permissão depende de outra concessão que ainda não está ativa.',
+          },
+          byStatus: USER_WRITE_STATUS_MESSAGES,
+          fallback: 'Revise a permissão e tente novamente.',
+        }),
+      )
+    },
+  })
+
+  const revokePermissionMutation = useMutation({
+    mutationFn: (permission: PermissionFlag) => revokeUserPermission(userId!, permission),
+    onSuccess: async () => {
+      await invalidateGrants()
+      notify.success('Permissão removida', 'A concessão foi removida do usuário.')
+    },
+    onError: (error) => {
+      notify.error(
+        'Não foi possível remover a permissão',
+        describeApiError(error, {
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            PERMISSION_REQUIRED_BY_GRANTED:
+              'Esta permissão é pré-requisito de outra concessão ativa.',
+          },
+          byStatus: USER_WRITE_STATUS_MESSAGES,
+          fallback: 'Revise a concessão e tente novamente.',
         }),
       )
     },
@@ -209,12 +306,16 @@ export default function GavUserPage() {
     )
   }
 
-  const invalid = !name.trim() || !isEmail(email) || !roleId || (!editing && password.length < 8)
+  const invalid =
+    !name.trim() ||
+    (canEditEmail && !isEmail(email)) ||
+    !roleId ||
+    (!editing && password.length < 8)
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-10">
       <Link
-        to="/usuarios"
+        to="/users"
         className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary"
       >
         <ArrowLeft size={16} /> Voltar para usuários
@@ -251,8 +352,14 @@ export default function GavUserPage() {
               <input
                 type="email"
                 value={email}
+                disabled={!canEditEmail}
                 onChange={(event) => setEmail(event.target.value)}
-                className="mt-2 h-12 w-full rounded-xl border border-border bg-input px-4 font-normal"
+                placeholder={canEditEmail ? undefined : 'Não informado'}
+                className={`mt-2 h-12 w-full rounded-xl border px-4 font-normal ${
+                  canEditEmail
+                    ? 'border-border bg-input'
+                    : 'border-border/50 bg-input/40 text-text-muted cursor-not-allowed'
+                }`}
               />
             </label>
             {editing && (
@@ -294,23 +401,110 @@ export default function GavUserPage() {
             <p className="mt-1 text-sm text-text-muted">
               Concessões efetivas, inclusive as expiradas.
             </p>
+            <div className="mt-5 grid gap-4 lg:grid-cols-2">
+              <div className="rounded-2xl border border-border bg-input/25 p-4">
+                <h3 className="text-sm font-black text-text-base">Aplicar perfil</h3>
+                <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto]">
+                  <select
+                    value={profileGrantId}
+                    onChange={(event) => setProfileGrantId(event.target.value)}
+                    className="h-11 rounded-xl border border-border bg-input px-3 text-sm"
+                    aria-label="Perfil para aplicar"
+                  >
+                    <option value="">Selecione um perfil</option>
+                    {profiles.map((profile) => (
+                      <option key={profile.id} value={profile.id}>
+                        {profile.label}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="datetime-local"
+                    value={profileGrantExpiresAt}
+                    onChange={(event) => setProfileGrantExpiresAt(event.target.value)}
+                    className="h-11 rounded-xl border border-border bg-input px-3 text-sm"
+                    aria-label="Expiração do perfil"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={!profileGrantId || grantProfileMutation.isPending}
+                  onClick={() => grantProfileMutation.mutate()}
+                  className="mt-3 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
+                >
+                  <Plus size={16} /> Aplicar perfil
+                </button>
+              </div>
+              <div className="rounded-2xl border border-border bg-input/25 p-4">
+                <h3 className="text-sm font-black text-text-base">Adicionar permissão</h3>
+                <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto]">
+                  <select
+                    value={permissionGrantFlag}
+                    onChange={(event) =>
+                      setPermissionGrantFlag(event.target.value as PermissionFlag | '')
+                    }
+                    className="h-11 rounded-xl border border-border bg-input px-3 text-sm"
+                    aria-label="Permissão para adicionar"
+                  >
+                    <option value="">Selecione uma permissão</option>
+                    {gavPermissions.map((permission) => (
+                      <option key={permission.name} value={permission.name}>
+                        {PERMISSION_PRESENTATION[permission.name].label}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="datetime-local"
+                    value={permissionGrantExpiresAt}
+                    onChange={(event) => setPermissionGrantExpiresAt(event.target.value)}
+                    className="h-11 rounded-xl border border-border bg-input px-3 text-sm"
+                    aria-label="Expiração da permissão"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={!permissionGrantFlag || grantPermissionMutation.isPending}
+                  onClick={() => grantPermissionMutation.mutate()}
+                  className="mt-3 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
+                >
+                  <Plus size={16} /> Adicionar permissão
+                </button>
+              </div>
+            </div>
             <div className="mt-4 space-y-2">
               {grantsQuery.data?.map((grant) => {
                 const expired = grant.expiresAt && new Date(grant.expiresAt) <= new Date()
+                const presentation = PERMISSION_PRESENTATION[grant.permission]
                 return (
                   <div
                     key={grant.permission}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-4 py-3 text-sm"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border px-4 py-3 text-sm"
                   >
-                    <strong>{grant.permission}</strong>
+                    <div className="min-w-0 flex-1">
+                      <strong className="block text-text-base">{presentation.label}</strong>
+                      <span className="mt-1 inline-flex rounded bg-page px-1.5 py-0.5 text-[10px] font-bold text-text-muted">
+                        {PERMISSION_CHANNEL_LABEL[grant.channel]}
+                      </span>
+                    </div>
                     <span>{grant.grantedVia ?? 'individual'}</span>
                     <span className={expired ? 'text-text-muted' : ''}>
-                      {expired
+                      {!grant.effective || expired
                         ? 'Expirada'
                         : grant.expiresAt
                           ? new Date(grant.expiresAt).toLocaleDateString('pt-BR')
                           : 'Sem prazo'}
                     </span>
+                    {isPagana && (
+                      <button
+                        type="button"
+                        aria-label={`Remover ${presentation.label}`}
+                        disabled={revokePermissionMutation.isPending}
+                        onClick={() => revokePermissionMutation.mutate(grant.permission)}
+                        className="rounded-lg border border-border p-2 text-text-muted hover:border-red-300 hover:text-red-600 disabled:opacity-50"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
                   </div>
                 )
               })}
@@ -323,7 +517,7 @@ export default function GavUserPage() {
         <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
           <h2 className="mb-5 text-lg font-black uppercase tracking-tighter">Perfil de origem</h2>
           <div className="grid gap-4 md:grid-cols-3">
-            {roles.map((role) => (
+            {profiles.map((role) => (
               <RoleCard
                 key={role.id}
                 title={role.label ?? role.name}

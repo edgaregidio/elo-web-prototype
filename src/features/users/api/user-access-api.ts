@@ -19,9 +19,11 @@ export interface BusinessUnit {
 
 export interface PermissionGrant {
   permission: PermissionFlag
+  channel: 'web' | 'app' | 'both'
   expiresAt: string | null
   grantedVia: string | null
   grantedBy: string
+  effective: boolean
 }
 
 export interface UserMembership {
@@ -63,16 +65,16 @@ export function setUserCities(userId: string, cityIds: string[]) {
   return apiRequest(`/users/${userId}/cities`, { method: 'PUT', body: { cityIds } })
 }
 
-export function listUserGrants(userId: string): Promise<PermissionGrant[]> {
-  return apiRequest<PermissionGrant[]>(`/users/${userId}/grants`)
+export async function listUserGrants(userId: string): Promise<PermissionGrant[]> {
+  return (await page<PermissionGrant>(`/users/${userId}/grants`)).items
 }
 
-export function listUserMemberships(userId: string): Promise<UserMembership[]> {
-  return apiRequest<UserMembership[]>(`/users/${userId}/memberships`)
+export async function listUserMemberships(userId: string): Promise<UserMembership[]> {
+  return (await page<UserMembership>(`/users/${userId}/memberships`)).items
 }
 
-export function listUserCities(userId: string): Promise<UserCity[]> {
-  return apiRequest<UserCity[]>(`/users/${userId}/cities`)
+export async function listUserCities(userId: string): Promise<UserCity[]> {
+  return (await page<UserCity>(`/users/${userId}/cities`)).items
 }
 
 export function grantUserProfile(userId: string, profileId: string, expiresAt?: string) {

@@ -55,7 +55,7 @@ export function DefaultLayout({ bare = false }: { bare?: boolean }) {
           />
         )}
 
-        <main className="flex-1 overflow-y-auto p-6 md:p-10">
+        <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-6 md:p-10">
           <div className="max-w-7xl mx-auto">
             <Outlet />
           </div>

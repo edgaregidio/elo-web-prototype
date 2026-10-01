@@ -5,6 +5,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { GlobalSearch } from './GlobalSearch'
 import { ApiError } from '../../lib/api/api-error'
+import { queryKeys } from '../../lib/query/query-keys'
 import type { Voucher } from '../../features/vouchers/types/voucher.types'
 import type { Establishment } from '../../features/establishments/types/establishment.types'
 import type { Beneficiary } from '../../features/beneficiaries/types/beneficiary.types'
@@ -125,10 +126,12 @@ function spyOnFocusOrder(element: HTMLElement, searchSlot: HTMLElement): string[
   return seenExpandedAtFocus
 }
 
-function renderGlobalSearch(route = '/') {
-  const queryClient = new QueryClient({
+function renderGlobalSearch(
+  route = '/',
+  queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  })
+  }),
+) {
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[route]}>
@@ -423,6 +426,38 @@ describe('GlobalSearch', () => {
     expect(await screen.findByText('Falha ao buscar')).toBeInTheDocument()
     expect(screen.queryByText('forbidden')).not.toBeInTheDocument()
     expect(screen.getByText('CARA01')).toBeInTheDocument()
+  })
+
+  // Um refetch em segundo plano que falha mantém o `data` em cache: o grupo
+  // mostra "Falha ao buscar", e as setas não podem andar pelos itens que não
+  // estão na tela (nem o Enter abrir um resultado que o usuário não viu).
+  it('setas ignoram os itens de um grupo com erro, mesmo com dados velhos em cache', async () => {
+    const user = userEvent.setup()
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
+    queryClient.setQueryData(
+      queryKeys.establishments.list({ search: 'carauba', limit: 5 }),
+      pageResult([establishmentFixture({ id: 'e9', name: 'Bar Carauba' })]),
+    )
+    listVouchers.mockResolvedValue(pageResult([voucherFixture({ id: 'v1', code: 'CARA01' })]))
+    listEstablishments.mockRejectedValue(new Error('boom'))
+    renderGlobalSearch('/inicio', queryClient)
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    await user.type(input, 'carauba')
+    await screen.findByText('CARA01')
+    expect(await screen.findByText('Falha ao buscar')).toBeInTheDocument()
+    expect(screen.queryByText('Bar Carauba')).not.toBeInTheDocument()
+
+    // Só o voucher é navegável: duas setas voltam a ele, nunca ao parceiro.
+    await user.keyboard('{ArrowDown}{ArrowDown}')
+    expect(input).toHaveAttribute('aria-activedescendant', 'vouchers-v1')
+    await user.keyboard('{Enter}')
+
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent('/vouchers?q=CARA01&status=ALL'),
+    )
   })
 
   it('setas + Enter navegam para o segundo resultado', async () => {

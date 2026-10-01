@@ -123,12 +123,16 @@ function groupFrom<T>(
   toItem: (raw: T) => ResultItem,
 ): ResultGroup | null {
   if (!allowed) return null
+  // Só o que o render mostra entra em `items` (e daí em `flatItems`, que as
+  // setas percorrem): um refetch que falha mantém o `data` velho em cache,
+  // mas o grupo exibe "Falha ao buscar" — esses itens não estão na tela.
+  const visible = !query.isPending && !query.isError
   return {
     key,
     label: GROUP_LABELS[key],
     isPending: query.isPending,
     isError: query.isError,
-    items: (query.data?.items ?? []).map(toItem),
+    items: visible ? (query.data?.items ?? []).map(toItem) : [],
   }
 }
 

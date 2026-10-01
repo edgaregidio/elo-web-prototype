@@ -1,16 +1,12 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
 import { RefreshCw, Settings } from 'lucide-react'
 import { type NavLeaf, visibleNav } from '../../components/@core/nav-items'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import { HOME_MONTHLY_SUMMARY_REQUIREMENT } from '../../features/context/context-support'
-import { currentPeriod } from '../../features/context/current-period'
-import { useWorkContext } from '../../features/context/use-work-context'
-import { getDashboardSummary } from '../../features/dashboard/api/get-dashboard-summary'
-import { countEstablishments } from '../../features/dashboard/establishment-count'
+import { useMonthlySummary } from '../../features/dashboard/hooks/use-monthly-summary'
+import { summarizeDashboard } from '../../features/dashboard/summarize-dashboard'
 import { formatCentsBRL } from '../../lib/format'
-import { queryKeys } from '../../lib/query/query-keys'
 
 /** As únicas áreas do menu cobertas pelos atalhos deste bloco (spec §3.1). */
 const ADMIN_AREAS = ['Administração', 'Relatórios', 'Brindes']
@@ -66,38 +62,19 @@ export function AdminBlock() {
   )
 }
 
-/** Resumo do mês: o período do cabeçalho, ou o mês atual quando não há um. */
+/**
+ * Resumo do mês: o período do cabeçalho, ou o mês atual quando não há um. A
+ * mesma consulta e os mesmos totais do Dashboard (`useMonthlySummary` +
+ * `summarizeDashboard`), para as duas telas não divergirem.
+ */
 function MonthlySummary() {
   const { canViewMonetaryTotals } = usePermission()
-  const { period } = useWorkContext()
-  const effectivePeriod = period ?? currentPeriod()
+  const { effectivePeriod, summaryQuery } = useMonthlySummary()
 
-  // Mesmo contrato do Dashboard (PP-98): `from`/`to` são o mesmo mês
-  // (`DashboardQueryDto` só aceita `YYYY-MM`), o período do contexto ou o
-  // mês atual quando nada foi escolhido.
-  const summaryQuery = useQuery({
-    queryKey: queryKeys.dashboard.summary(effectivePeriod, effectivePeriod),
-    queryFn: () => getDashboardSummary({ from: effectivePeriod, to: effectivePeriod }),
-  })
-
-  const totals = useMemo(() => {
-    const establishments = summaryQuery.data?.establishments ?? []
-    const issuedCount = establishments.reduce((total, item) => total + item.issuedCount, 0)
-    const consumedCount = establishments.reduce((total, item) => total + item.consumedCount, 0)
-    const expiredCount = establishments.reduce((total, item) => total + item.expiredCount, 0)
-    const totalDueCents = establishments.reduce(
-      (total, item) =>
-        total + item.statements.reduce((sum, statement) => sum + (statement.totalDueCents ?? 0), 0),
-      0,
-    )
-    return {
-      establishmentCount: countEstablishments(establishments).listed,
-      issuedCount,
-      consumedCount,
-      expiredCount,
-      totalDueCents,
-    }
-  }, [summaryQuery.data])
+  const totals = useMemo(
+    () => summarizeDashboard(summaryQuery.data?.establishments ?? []),
+    [summaryQuery.data],
+  )
 
   const isEmpty = summaryQuery.isSuccess && (summaryQuery.data?.establishments.length ?? 0) === 0
 
@@ -141,7 +118,7 @@ function MonthlySummary() {
               Estabelecimentos
             </dt>
             <dd className="text-xl font-black text-text-base">
-              {totals.establishmentCount.toLocaleString('pt-BR')}
+              {totals.establishmentCount.listed.toLocaleString('pt-BR')}
             </dd>
           </div>
           <div>

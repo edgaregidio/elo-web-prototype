@@ -311,14 +311,14 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
 
   // Um `?classification=` fora do que o preset permite já é ignorado pela
   // consulta (`queryParamsFor`); aqui ele só sai da URL, o que também tira o
-  // chip da toolbar.
+  // chip da toolbar. Limpeza silenciosa: a página do link fica.
   const urlClassification = list.filters.classification
   const invalidUrlClassification =
     urlClassification !== undefined &&
     !preset.classificationFilter?.some((c) => c === urlClassification)
   const { setFilter } = list
   useEffect(() => {
-    if (invalidUrlClassification) setFilter('classification', null)
+    if (invalidUrlClassification) setFilter('classification', null, { keepPage: true })
   }, [invalidUrlClassification, setFilter])
 
   const params = queryParamsFor(preset, list.queryParams as ListBeneficiariesParams)

@@ -934,6 +934,23 @@ describe('BeneficiaryList', () => {
       expect(screen.queryByText('EMPLOYEE')).not.toBeInTheDocument()
     })
 
+    it('limpar a classification fora do preset não muda a página do link', async () => {
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+        route: '/brindes/pj?classification=EMPLOYEE&page=3',
+      })
+      await screen.findByText(companyNoEmailBeneficiary.name)
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('button', { name: 'Remover filtro Classificação' }),
+        ).not.toBeInTheDocument(),
+      )
+      // Toda consulta, antes e depois da limpeza, é da página 3.
+      for (const [p] of vi.mocked(listBeneficiaries).mock.calls) {
+        expect(p).toMatchObject({ offset: 20 })
+      }
+    })
+
     it('kind da URL é ignorado: vale o do preset', async () => {
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.casais} />, {
         user: paganaUser(),

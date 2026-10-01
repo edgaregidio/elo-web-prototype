@@ -71,6 +71,18 @@ describe('useListState', () => {
     expect(result.current.filters.status).toBe('CONSUMED') // quick survives
   })
 
+  it('setFilter resets the page unless keepPage is asked for', () => {
+    const { result } = renderHook(() => useListState(CONFIG), {
+      wrapper: wrapperWithEntry('/vouchers?establishment=abc&page=3'),
+    })
+    act(() => result.current.setFilter('establishment', null, { keepPage: true }))
+    expect(result.current.filters.establishment).toBeUndefined()
+    expect(result.current.page).toBe(3)
+
+    act(() => result.current.setFilter('establishment', 'xyz'))
+    expect(result.current.page).toBe(1)
+  })
+
   it('setting a filter back to its default removes it from the URL', () => {
     const { result } = renderHook(() => useListState(CONFIG), { wrapper })
     act(() => result.current.setFilter('status', 'AVAILABLE'))

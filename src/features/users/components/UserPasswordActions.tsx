@@ -130,7 +130,7 @@ export function UserPasswordActions({ user }: { user: User }) {
   const isSelf = currentUser?.id === user.id
 
   const trail = useQuery({
-    queryKey: queryKeys.audit.forEntity('User', user.id),
+    queryKey: queryKeys.audit.passwordTrail(user.id),
     queryFn: () => fetchPasswordTrail(user.id),
     enabled: canViewAudit && !isSelf && hasPermission('canManageUsers'),
   })

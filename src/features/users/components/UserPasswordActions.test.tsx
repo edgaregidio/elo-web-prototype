@@ -452,6 +452,27 @@ describe('UserPasswordActions (PP-46)', () => {
       expect(await screen.findAllByText('Troca de senha exigida')).toHaveLength(1)
     })
 
+    it('guarda a trilha filtrada numa chave própria, sob o prefixo da entidade', async () => {
+      vi.mocked(listAudit).mockResolvedValue(page([entry(1, 'user.password_change_required')], 0))
+      const queryClient = createTestQueryClient()
+      renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer(), queryClient })
+      await screen.findByText('Troca de senha exigida')
+      expect(queryClient.getQueryData([...queryKeys.audit.forEntity('User', 'target-1'), 'password-trail']))
+        .toHaveLength(1)
+      // A chave genérica da entidade fica livre para a lista completa.
+      expect(queryClient.getQueryData(queryKeys.audit.forEntity('User', 'target-1'))).toBeUndefined()
+    })
+
+    it('a invalidação pelo prefixo da entidade recarrega a trilha após exigir nova senha', async () => {
+      vi.mocked(listAudit).mockResolvedValue(page([], 0))
+      vi.mocked(requirePasswordChange).mockResolvedValueOnce(undefined)
+      renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer() })
+      await waitFor(() => expect(listAudit).toHaveBeenCalledTimes(1))
+      fireEvent.click(screen.getByRole('button', { name: 'Exigir nova senha no próximo login' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+      await waitFor(() => expect(listAudit).toHaveBeenCalledTimes(2))
+    })
+
     it("'constructor' como action não casa com uma ação de senha", async () => {
       vi.mocked(listAudit).mockResolvedValue(page([entry(1, 'constructor')], 0))
       renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer() })

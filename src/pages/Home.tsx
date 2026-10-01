@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { type NavLeaf, visibleNav } from '../components/@core/nav-items'
 import { PageHeader } from '../components/@core/PageHeader'
+import { canIssueDirectly } from '../features/vouchers/can-issue-directly'
 import { AdminBlock } from './home/AdminBlock'
 import { FinanceBlock } from './home/FinanceBlock'
 import { OperationsBlock } from './home/OperationsBlock'
@@ -13,10 +14,18 @@ import { OperationsBlock } from './home/OperationsBlock'
  * placeholder original da Task 3) continuam servindo de página inicial.
  */
 export function Home() {
-  const { can } = usePermission()
+  const { user, can } = usePermission()
   const showAdmin = can('canManageUsers')
-  const showFinance = can('canReviewStatements') && !can('canIssueVouchers')
-  const showOperations = can('canIssueVouchers')
+  // O Operacional é o perfil de quem emite (`canIssueVouchers`, spec §3.1),
+  // e só aparece se tiver o que mostrar. Conta de parceiro também carrega
+  // `canIssueVouchers` (D11), mas não emite pela web nem vê o bloco — sem
+  // esta regra ela ganhava um card só com o título, que ainda escondia o
+  // Financeiro e os atalhos. Fora dela, quem tem `canIssueVouchers` sempre
+  // tem o botão "Emitir voucher" (`canIssueDirectly`), então o card nunca
+  // fica vazio; `canReadQrCodeAndCode` sozinho não é perfil Operacional.
+  const showOperations = canIssueDirectly(user, can('canIssueVouchers'))
+  // Financeiro e Operacional não se repetem: quem vê o Operacional fica com ele.
+  const showFinance = can('canReviewStatements') && !showOperations
   const hasProfileBlock = showAdmin || showFinance || showOperations
 
   const shortcuts: NavLeaf[] = visibleNav(can)

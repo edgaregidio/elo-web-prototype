@@ -17,7 +17,7 @@ const VOUCHER = {
 } as unknown as Voucher
 
 function renderVerification() {
-  return renderWithProviders(<Verification />, { user: paganaUser(), route: '/vouchers/consulta' })
+  return renderWithProviders(<Verification />, { user: paganaUser(), route: '/consultar' })
 }
 
 function consult(code: string) {

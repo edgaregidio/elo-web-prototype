@@ -19,7 +19,12 @@ concurrency:
 jobs:
   e2e:
     runs-on: codebuild-gha-default-${{ github.run_id }}-${{ github.run_attempt }}
-    environment: elo-staging
+    # Environment próprio, NÃO o `elo-staging` do deploy.yml: aquele é a
+    # identidade OIDC do deploy; usá-lo aqui registraria cada execução como um
+    # deploy em staging e herdaria as regras de proteção dele (um revisor
+    # obrigatório deixaria a execução das 07:00 esperando aprovação). Este job
+    # só precisa de E2E_BASE_URL e E2E_PASSWORD, criados neste environment.
+    environment: elo-staging-e2e
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -52,19 +57,40 @@ jobs:
           if-no-files-found: ignore
 
       # Só a execução agendada abre issue: um disparo manual já tem alguém
-      # olhando o resultado. Título fixo: se já houver uma issue aberta, a
-      # falha nova vira comentário nela, em vez de uma issue por dia.
+      # olhando o resultado. Título fixo: se já houver uma issue aberta com
+      # EXATAMENTE este título, a falha nova vira comentário nela, em vez de
+      # uma issue por dia. `actions/github-script` fala com a API pelo
+      # `github.token`, sem depender do binário `gh` no runner do CodeBuild.
       - name: abrir issue em falha
         if: failure() && github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          title="e2e diário falhou"
-          body="O workflow e2e falhou contra staging em $(date -u +%F). Execução: $RUN_URL — o trace está no artefato playwright-report."
-          open_issue=$(gh issue list --state open --search "in:title $title" --json number --jq '.[0].number // empty')
-          if [ -n "$open_issue" ]; then
-            gh issue comment "$open_issue" --body "$body"
-          else
-            gh issue create --title "$title" --body "$body"
-          fi
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = 'e2e diário falhou'
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            const today = new Date().toISOString().slice(0, 10)
+            const body = `O workflow e2e falhou contra staging em ${today}. Execução: ${runUrl} — o trace está no artefato playwright-report.`
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 100,
+            })
+            // Igualdade de título, não busca: a busca casaria as palavras em
+            // qualquer ordem. `listForRepo` também traz PRs; elas ficam de fora.
+            const open = issues.find((issue) => !issue.pull_request && issue.title === title)
+            if (open) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: open.number,
+                body,
+              })
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body,
+              })
+            }

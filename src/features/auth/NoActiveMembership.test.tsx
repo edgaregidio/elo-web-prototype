@@ -41,6 +41,7 @@ vi.mock('./hooks/use-permission', () => ({
     can: (requirement: unknown) => requirement === 'canReadQrCodeAndCode',
     isPermissionsCatalogLoading: false,
     hasPermissionsCatalogError: false,
+    retryPermissionsCatalog: () => {},
   }),
 }))
 

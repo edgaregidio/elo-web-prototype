@@ -1,3 +1,4 @@
+import { useEffect, useMemo } from 'react'
 import { ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react'
 import { flexRender, type RowData } from '@tanstack/react-table'
 import {
@@ -24,9 +25,17 @@ const INTERACTIVE_SELECTOR =
   '[role=checkbox],[role=switch],[role=button],[role=menu],[role=dialog],[role=option],' +
   '[role=tab],[data-row-ignore]'
 
-function isInteractiveTarget(event: { target: EventTarget | null }): boolean {
+/**
+ * True when the event landed on an interactive descendant of `row`. The
+ * `closest` lookup is bounded to the row (PP-101, revisão #88): an ancestor
+ * of the whole table that happens to match the selector (a `role="dialog"`
+ * drawer, a `<label>`, a `data-row-ignore` wrapper...) must not swallow
+ * every row click — and the row itself never counts as its own descendant.
+ */
+function isInteractiveTarget(row: Element, event: { target: EventTarget | null }): boolean {
   const target = event.target as Element | null
-  return target?.closest(INTERACTIVE_SELECTOR) != null
+  const hit = target?.closest(INTERACTIVE_SELECTOR)
+  return hit != null && hit !== row && row.contains(hit)
 }
 
 /**
@@ -40,6 +49,21 @@ function hasSelectionInside(row: Element): boolean {
   // Uma ponta basta: o arraste pode começar fora da linha e terminar nela.
   const inside = (node: Node | null) => node != null && row.contains(node)
   return inside(selection.anchorNode) || inside(selection.focusNode)
+}
+
+/**
+ * The one guard every row handler (click, auxclick, middle mousedown) runs
+ * before acting (PP-101, revisão #88), so they never drift apart:
+ * - portals render outside the DOM subtree React's event target implies;
+ *   anything not really inside this row is not ours (I3);
+ * - an interactive descendant of the row handles its own event;
+ * - releasing a text-selection drag inside the row is not a row activation.
+ */
+function shouldHandleRowEvent(event: React.MouseEvent<HTMLTableRowElement>): boolean {
+  const row = event.currentTarget
+  if (!row.contains(event.target as Node)) return false
+  if (isInteractiveTarget(row, event)) return false
+  return !hasSelectionInside(row)
 }
 
 // NOTE: `@tanstack/react-table` is on v9 in this repo (see package.json),
@@ -62,6 +86,13 @@ export interface ColumnMeta {
   align?: 'right'
   /** Hides confidential columns from users without this requirement. */
   requires?: PermissionRequirement
+  /**
+   * The cell renders its own interactive content (checkbox, button, link...).
+   * Such a column never hosts the row's `<Link>` (see `getRowHref`): nesting
+   * interactive content inside an `<a>` is invalid HTML and a click on it
+   * would also follow the link.
+   */
+  interactive?: boolean
 }
 
 export interface DataTableProps<T extends RowData> {
@@ -75,28 +106,35 @@ export interface DataTableProps<T extends RowData> {
   emptyMessage: string
   minWidth?: string
   /**
-   * Row click handler when rows are not a link (no `getRowHref`). Mouse
+   * Row click handler. Without `getRowHref` it is the row's action — mouse
    * only: in this mode the row is not keyboard-focusable (use `getRowHref`
-   * when keyboard access is needed).
+   * when keyboard access is needed). With `getRowHref` it is a notification
+   * (e.g. tracking) called right before the row navigates — on a click
+   * anywhere in the row, Ctrl/Cmd/middle-click, or the Link cell itself.
    */
   onRowClick?: (row: T) => void
   /**
    * Renders a real react-router `<Link>` to `getRowHref(row)` inside one
-   * cell of the row — the first (left-most) visible column by default, or
-   * `rowLinkColumnId` when given. The `<tr>` itself keeps plain table
-   * semantics (no `role`/`tabIndex` — PP-101 review, I1/I2): the Link
-   * supplies native Enter, Ctrl/Cmd/Shift/middle-click, "open in new tab",
-   * status-bar URL and focus ring for free. A mouse click anywhere else in
+   * cell of the row — the first (left-most) visible column not marked
+   * `meta.interactive` by default, or `rowLinkColumnId` when given. The
+   * `<tr>` itself keeps plain table semantics (no `role`/`tabIndex` —
+   * PP-101 review, I1/I2): the Link supplies native Enter,
+   * Ctrl/Cmd/Shift/middle-click, "open in new tab", status-bar URL and
+   * focus ring for free. A mouse click anywhere else in
    * the row also navigates in-app (Ctrl/Cmd/middle-click there open a new
    * tab too, mirroring the Link), so the whole row still feels clickable;
    * clicks that land on the Link itself are left to the Link (no double
    * navigation). `?empresa=` from the current URL is kept on every
-   * generated href (same pattern as SidebarLeft's `withCompany`).
+   * generated href (`withCompany`; `todas` passes through).
    */
   getRowHref?: (row: T) => string
   /**
    * Column hosting the `<Link>` cell when `getRowHref` is set. Defaults to
-   * the first visible column.
+   * the first visible column not marked `meta.interactive`. When the id is
+   * not among the visible columns (e.g. removed by `meta.requires`) or
+   * points to an interactive column, the default is used instead — so the
+   * row never loses its keyboard-reachable Link — and a warning is logged
+   * in development.
    */
   rowLinkColumnId?: string
 }
@@ -117,54 +155,60 @@ export function DataTable<T extends RowData>({
 }: DataTableProps<T>) {
   const { can } = usePermission()
   const navigate = useNavigate()
+  // Raw `?empresa` (not `useWorkContext()`'s validated company): DataTable
+  // also renders outside a WorkContextProvider (its own tests, Partners and
+  // BeneficiaryList tests), where `useWorkContext()` throws. In the app every
+  // list page sits under DefaultLayout's provider, which keeps the URL in
+  // sync with the validated company.
   const [searchParams] = useSearchParams()
   const companyId = searchParams.get('empresa')
-  const isLinkRow = Boolean(getRowHref)
-  const isClickableRow = isLinkRow || Boolean(onRowClick)
+  const isClickableRow = Boolean(getRowHref) || Boolean(onRowClick)
+
+  /** `getRowHref(row)` com o `?empresa=` atual — calculado uma vez por linha no render. */
+  const hrefFor = (original: T): string | undefined =>
+    getRowHref ? withCompany(getRowHref(original), companyId) : undefined
 
   // Mouse-only (I2): the row is no longer a keyboard target once the Link
   // cell carries that responsibility, so there is no keydown handler here.
-  const handleRowClick = (original: T) => (event: React.MouseEvent<HTMLTableRowElement>) => {
-    const row = event.currentTarget
-    // Portals render outside the DOM subtree React's event target implies;
-    // treat anything not really inside this row as not ours (I3).
-    if (!row.contains(event.target as Node)) return
-    if (isInteractiveTarget(event)) return
-    if (hasSelectionInside(row)) return
-    if (getRowHref) {
-      const href = withCompany(getRowHref(original), companyId)
+  // With `getRowHref`, `onRowClick` is an extra notification (e.g. tracking)
+  // that runs BEFORE navigating, on every row activation: a click on any
+  // cell, Ctrl/Cmd/middle-click, and the Link cell itself (PP-101, revisão #88).
+  const handleRowClick =
+    (original: T, href: string | undefined) => (event: React.MouseEvent<HTMLTableRowElement>) => {
+      if (!shouldHandleRowEvent(event)) return
+      onRowClick?.(original)
+      if (!href) return
       if (event.ctrlKey || event.metaKey) {
         window.open(href, '_blank', 'noopener')
         return
       }
       navigate(href)
-      return
     }
-    onRowClick?.(original)
-  }
 
-  const handleRowAuxClick = (original: T) => (event: React.MouseEvent<HTMLTableRowElement>) => {
-    if (event.button !== 1 || !getRowHref) return
-    const row = event.currentTarget
-    if (!row.contains(event.target as Node)) return
-    if (isInteractiveTarget(event)) return
-    window.open(withCompany(getRowHref(original), companyId), '_blank', 'noopener')
-  }
+  const handleRowAuxClick =
+    (original: T, href: string) => (event: React.MouseEvent<HTMLTableRowElement>) => {
+      if (event.button !== 1 || !shouldHandleRowEvent(event)) return
+      onRowClick?.(original)
+      window.open(href, '_blank', 'noopener')
+    }
 
   // Middle-click's default action is autoscroll; without preventing it here
   // the browser starts autoscroll an instant before `auxclick` opens the tab.
   const handleRowMouseDown = (event: React.MouseEvent<HTMLTableRowElement>) => {
-    if (event.button !== 1 || !getRowHref) return
-    const row = event.currentTarget
-    if (!row.contains(event.target as Node)) return
-    if (isInteractiveTarget(event)) return
+    if (event.button !== 1 || !shouldHandleRowEvent(event)) return
     event.preventDefault()
   }
 
-  const allowedColumns = columns.filter((column) => {
-    const meta = column.meta as ColumnMeta | undefined
-    return !meta?.requires || can(meta.requires)
-  })
+  // Memoizado: um array novo a cada render faria o useReactTable refazer o
+  // modelo de colunas (e anularia a memoização das colunas de quem chama).
+  const allowedColumns = useMemo(
+    () =>
+      columns.filter((column) => {
+        const meta = column.meta as ColumnMeta | undefined
+        return !meta?.requires || can(meta.requires)
+      }),
+    [columns, can],
+  )
   const table = useReactTable({
     data,
     columns: allowedColumns,
@@ -173,6 +217,29 @@ export function DataTable<T extends RowData>({
     manualSorting: true,
     manualFiltering: true,
   })
+
+  // Column hosting the row's `<Link>` (PP-101, revisão #88): the requested
+  // one when it is visible and not interactive, else the first visible
+  // non-interactive column — never silently no Link at all.
+  const linkColumn = ((): { id: string | undefined; fallbackFrom: string | undefined } => {
+    if (!getRowHref) return { id: undefined, fallbackFrom: undefined }
+    const visible = table.getVisibleLeafColumns()
+    const isEligible = (column: (typeof visible)[number]) =>
+      !(column.columnDef.meta as ColumnMeta | undefined)?.interactive
+    const requested = rowLinkColumnId
+      ? visible.find((column) => column.id === rowLinkColumnId)
+      : undefined
+    if (requested && isEligible(requested)) return { id: requested.id, fallbackFrom: undefined }
+    return { id: visible.find(isEligible)?.id, fallbackFrom: rowLinkColumnId }
+  })()
+
+  useEffect(() => {
+    if (!import.meta.env.DEV || !linkColumn.fallbackFrom) return
+    console.warn(
+      `DataTable: rowLinkColumnId "${linkColumn.fallbackFrom}" não está entre as colunas ` +
+        `visíveis (ou é interativa); o Link da linha foi para "${linkColumn.id ?? 'nenhuma'}".`,
+    )
+  }, [linkColumn.fallbackFrom, linkColumn.id])
 
   const sortIndicator = (key: string) => {
     if (list.sort === key) return <ChevronUp size={14} />
@@ -245,42 +312,50 @@ export function DataTable<T extends RowData>({
                         })}
                       </tr>
                     ))
-                  : table.getRowModel().rows.map((row) => (
-                      <tr
-                        key={row.id}
-                        onClick={isClickableRow ? handleRowClick(row.original) : undefined}
-                        onAuxClick={isLinkRow ? handleRowAuxClick(row.original) : undefined}
-                        onMouseDown={isLinkRow ? handleRowMouseDown : undefined}
-                        className={`hover:bg-primary/5 transition-colors ${
-                          isClickableRow ? 'cursor-pointer' : ''
-                        }`}
-                      >
-                        {row.getVisibleCells().map((cell, index) => {
-                          const meta = cell.column.columnDef.meta as ColumnMeta | undefined
-                          const content = flexRender(cell.column.columnDef.cell, cell.getContext())
-                          const isLinkCell =
-                            getRowHref &&
-                            (rowLinkColumnId ? cell.column.id === rowLinkColumnId : index === 0)
-                          return (
-                            <td
-                              key={cell.id}
-                              className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''}`}
-                            >
-                              {isLinkCell && getRowHref ? (
-                                <Link
-                                  to={withCompany(getRowHref(row.original), companyId)}
-                                  className="block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
-                                >
-                                  {content}
-                                </Link>
-                              ) : (
-                                content
-                              )}
-                            </td>
-                          )
-                        })}
-                      </tr>
-                    ))}
+                  : table.getRowModel().rows.map((row) => {
+                      const href = hrefFor(row.original)
+                      return (
+                        <tr
+                          key={row.id}
+                          onClick={isClickableRow ? handleRowClick(row.original, href) : undefined}
+                          onAuxClick={href ? handleRowAuxClick(row.original, href) : undefined}
+                          onMouseDown={href ? handleRowMouseDown : undefined}
+                          className={`hover:bg-primary/5 transition-colors ${
+                            isClickableRow ? 'cursor-pointer' : ''
+                          }`}
+                        >
+                          {row.getVisibleCells().map((cell) => {
+                            const meta = cell.column.columnDef.meta as ColumnMeta | undefined
+                            const content = flexRender(
+                              cell.column.columnDef.cell,
+                              cell.getContext(),
+                            )
+                            const isLinkCell =
+                              href !== undefined && cell.column.id === linkColumn.id
+                            return (
+                              <td
+                                key={cell.id}
+                                className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''}`}
+                              >
+                                {isLinkCell && href ? (
+                                  <Link
+                                    to={href}
+                                    onClick={
+                                      onRowClick ? () => onRowClick(row.original) : undefined
+                                    }
+                                    className="block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
+                                  >
+                                    {content}
+                                  </Link>
+                                ) : (
+                                  content
+                                )}
+                              </td>
+                            )
+                          })}
+                        </tr>
+                      )
+                    })}
               </tbody>
             </table>
             {!isPending && data.length === 0 && (

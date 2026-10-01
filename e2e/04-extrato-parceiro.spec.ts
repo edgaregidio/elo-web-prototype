@@ -59,20 +59,23 @@ test('extrato do parceiro, só leitura (teste.central)', async ({ page }) => {
     let found = false
     for (const href of partnerHrefs.slice(0, MAX_PARTNERS_TO_TRY)) {
       await page.goto(href)
-      const financeTab = page
-        .getByRole('navigation', { name: 'Abas do parceiro' })
-        .getByRole('link', { name: 'Financeiro' })
-      await expect(financeTab).toBeVisible({ timeout: NAVIGATION_BUDGET_MS })
-      await financeTab.click()
-      await expect(page).toHaveURL(/\/parceiros\/[^/?]+\/financeiro/, {
-        timeout: NAVIGATION_BUDGET_MS,
-      })
       try {
+        // Dentro do `try`: um parceiro lento, desativado (404) ou com tela de
+        // erro também passa ao próximo, em vez de derrubar a busca inteira.
+        const financeTab = page
+          .getByRole('navigation', { name: 'Abas do parceiro' })
+          .getByRole('link', { name: 'Financeiro' })
+        await financeTab.waitFor({ state: 'visible', timeout: NAVIGATION_BUDGET_MS })
+        await financeTab.click()
+        await page.waitForURL(/\/parceiros\/[^/?]+\/financeiro/, {
+          timeout: NAVIGATION_BUDGET_MS,
+        })
         await openStatement.first().waitFor({ state: 'visible', timeout: STATEMENTS_WAIT_MS })
         found = true
         break
       } catch {
-        // Sem extrato neste parceiro (ou não carregou a tempo): tenta o próximo.
+        // Sem a aba, sem extrato neste parceiro, ou não carregou a tempo:
+        // tenta o próximo.
       }
     }
     expect(

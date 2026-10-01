@@ -18,20 +18,27 @@ vi.mock('../features/dashboard/api/get-dashboard-summary', () => ({
 // O catálogo de permissões vem semeado com `exposesMonetaryTotals: false`; aqui
 // `canViewMonthlyHistory` expõe totais monetários, para a coluna de repasse
 // aparecer em "Faturamentos Recentes".
-vi.mock('../features/auth/hooks/use-permissions-catalog', () => ({
-  usePermissionsCatalog: () => ({
-    data: [
-      {
-        name: 'canViewMonthlyHistory',
-        scope: 'gav',
-        exposesMonetaryTotals: true,
-        description: '',
-      },
-    ],
-    isPending: false,
-    isError: false,
-  }),
-}))
+vi.mock('../features/auth/hooks/use-permissions-catalog', () => {
+  // O hook devolve o catálogo já montado (`select: toCatalog`): a lista e o
+  // índice por nome. Referência estável, como a do TanStack entre renders.
+  const definitions = [
+    {
+      name: 'canViewMonthlyHistory',
+      scope: 'gav',
+      exposesMonetaryTotals: true,
+      description: '',
+    },
+  ]
+  const data = { definitions, byName: new Map(definitions.map((d) => [d.name, d])) }
+  return {
+    usePermissionsCatalog: () => ({
+      data,
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    }),
+  }
+})
 
 function user(): User {
   return {
@@ -146,13 +153,11 @@ describe('Dashboard — números da API', () => {
     expect(screen.getByText('Faturamentos Recentes')).toBeInTheDocument()
   })
 
-  it('quando o summary falha, mostra o alerta de erro (a tela não tem botão de retry)', async () => {
+  it('quando o summary falha, mostra o alerta de erro', async () => {
     vi.mocked(getDashboardSummary).mockRejectedValue(new Error('falhou'))
     renderDashboard('/relatorios?periodo=2026-09')
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar o resumo')
-    // Hoje a tela só exibe o aviso: não há botão para tentar de novo.
-    expect(screen.queryByRole('button', { name: /tentar/i })).not.toBeInTheDocument()
     expect(getDashboardSummary).toHaveBeenCalledTimes(1)
   })
 })

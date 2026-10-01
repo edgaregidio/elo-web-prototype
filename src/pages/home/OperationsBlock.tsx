@@ -82,7 +82,12 @@ function LatestVouchers() {
         <h3 className="text-[10px] font-black uppercase tracking-widest text-text-muted">
           Últimos vouchers
         </h3>
-        <Link to="/vouchers" className="text-xs font-black text-primary hover:text-primary-hover">
+        {/* `status=ALL` (a aba "Todos" de Vouchers): a lista acima tem todos os
+            status, e sem ele a listagem abriria em Disponível. */}
+        <Link
+          to="/vouchers?status=ALL"
+          className="text-xs font-black text-primary hover:text-primary-hover"
+        >
           Ver todos
         </Link>
       </div>

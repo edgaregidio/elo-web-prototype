@@ -35,14 +35,21 @@ test('emitir voucher PJ e reenviar e-mail (teste.central)', async ({ page }) => 
     const field = page.getByRole('combobox', { name: 'Beneficiário', exact: true })
     await field.click()
     await field.fill(BENEFICIARY)
-    const option = page.getByRole('option', { name: new RegExp(BENEFICIARY) }).first()
+    // Nome EXATO, e sem `.first()`: um "E2E Pagana Ltda" listado antes
+    // receberia um voucher de verdade. O nome acessível da opção junta o rótulo
+    // com a dica do tipo (PF/PJ), então a igualdade vai no texto do rótulo.
+    // Duas opções com o mesmo nome fazem o clique falhar (strict mode), e o
+    // teste se recusa a emitir.
+    const option = page
+      .getByRole('option')
+      .filter({ has: page.getByText(BENEFICIARY, { exact: true }) })
     await expect(
       option,
       `Beneficiário PJ "${BENEFICIARY}" não encontrado no ambiente. Ele é pré-requisito do e2e ` +
         '(cadastre-o em Brindes › PJ); este teste não o cria.',
     ).toBeVisible({ timeout: 15_000 })
     await option.click()
-    await expect(field).toHaveValue(new RegExp(BENEFICIARY))
+    await expect(field).toHaveValue(BENEFICIARY)
   })
 
   await test.step('escolher empresa emissora (se pedida) e um benefício', async () => {

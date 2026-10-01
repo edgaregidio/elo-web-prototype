@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { usePermission } from '../../features/auth/hooks/use-permission'
-import { withCompany } from '../../features/context/with-company'
+import { contextHref } from '../../features/context/context-href'
+import { useWorkContext } from '../../features/context/use-work-context'
+import type { WorkContext } from '../../features/context/use-work-context'
 import { type NavEntry, type NavGroup, type NavLeaf, visibleNav } from './nav-items'
 import { mostSpecificActiveTo } from './nav-active'
 
@@ -12,6 +14,9 @@ interface SidebarLeftProps {
   toggleMobile: () => void
   toggleRetract: () => void
 }
+
+/** O que os links do menu carregam do contexto de trabalho (PP-98). */
+type LinkContext = Pick<WorkContext, 'companyId' | 'period' | 'unitIds'>
 
 function groupContainsLeaf(group: NavGroup, activeTo: string | undefined): boolean {
   return activeTo !== undefined && group.children.some((child) => child.to === activeTo)
@@ -32,21 +37,24 @@ function SidebarNavLeaf({
   isRetracted,
   indent,
   onNavigate,
-  companyId,
+  linkContext,
 }: {
   entry: NavLeaf
   activeTo: string | undefined
   isRetracted: boolean
   indent?: boolean
   onNavigate: () => void
-  companyId: string | null
+  linkContext: LinkContext
 }) {
   const active = entry.to === activeTo
   const Icon = entry.icon
+  // Algumas telas só filtram por período para certos perfis (o Início, para
+  // quem vê o resumo do mês): `contextHref` decide com as permissões.
+  const { can } = usePermission()
 
   return (
     <Link
-      to={withCompany(entry.to, companyId)}
+      to={contextHref(entry.to, linkContext, can)}
       onClick={onNavigate}
       title={isRetracted ? entry.label : undefined}
       aria-current={active ? 'page' : undefined}
@@ -77,7 +85,7 @@ function SidebarNavGroup({
   open,
   onHeaderClick,
   onNavigate,
-  companyId,
+  linkContext,
 }: {
   entry: NavGroup
   activeTo: string | undefined
@@ -85,7 +93,7 @@ function SidebarNavGroup({
   open: boolean
   onHeaderClick: () => void
   onNavigate: () => void
-  companyId: string | null
+  linkContext: LinkContext
 }) {
   const Icon = entry.icon
   const active = groupContainsLeaf(entry, activeTo)
@@ -126,7 +134,7 @@ function SidebarNavGroup({
               isRetracted={isRetracted}
               indent
               onNavigate={onNavigate}
-              companyId={companyId}
+              linkContext={linkContext}
             />
           ))}
         </div>
@@ -142,8 +150,9 @@ export function SidebarLeft({
   toggleRetract,
 }: SidebarLeftProps) {
   const location = useLocation()
-  const [searchParams] = useSearchParams()
-  const companyId = searchParams.get('empresa')
+  // O contexto já validado pelo provider, nunca a query crua: um `?empresa`
+  // recusado (ou ainda não validado) não pode ir adiante nos links.
+  const linkContext: LinkContext = useWorkContext()
   const { can } = usePermission()
   const items = visibleNav(can)
   const activeTo = mostSpecificActiveTo(items, location.pathname)
@@ -250,7 +259,7 @@ export function SidebarLeft({
                 activeTo={activeTo}
                 isRetracted={isRetracted}
                 onNavigate={handleNavigate}
-                companyId={companyId}
+                linkContext={linkContext}
               />
             ) : (
               <SidebarNavGroup
@@ -261,7 +270,7 @@ export function SidebarLeft({
                 open={openGroups.has(entry.label)}
                 onHeaderClick={() => handleGroupHeaderClick(entry.label)}
                 onNavigate={handleNavigate}
-                companyId={companyId}
+                linkContext={linkContext}
               />
             ),
           )}

@@ -289,6 +289,23 @@ describe('UserPasswordActions (PP-46)', () => {
     expect(screen.getByRole('button', { name: 'Exigir nova senha no próximo login' })).toBeEnabled()
   })
 
+  it('conta Pagana vista por admin não Pagana: as duas ações desabilitadas com a dica', () => {
+    renderWithProviders(<UserPasswordActions user={target({ pagana: true })} />, {
+      user: paganaUser({ id: 'admin-1', pagana: false, permissions: ['canManageUsers'] }),
+    })
+    for (const name of ['Exigir nova senha no próximo login', 'Gerar senha temporária (2 h)']) {
+      const button = screen.getByRole('button', { name })
+      expect(button).toBeDisabled()
+      expect(button).toHaveAttribute('title', 'Só um operador Pagana administra a senha desta conta')
+    }
+  })
+
+  it('conta Pagana vista por admin Pagana: ações disponíveis', () => {
+    renderWithProviders(<UserPasswordActions user={target({ pagana: true })} />, { user: admin() })
+    expect(screen.getByRole('button', { name: 'Exigir nova senha no próximo login' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' })).toBeEnabled()
+  })
+
   it.each([
     [apiError(403), 'Você não pode administrar a senha desta conta.'],
     [apiError(409, 'USER_INACTIVE'), 'Ative a conta antes de gerar uma senha temporária.'],

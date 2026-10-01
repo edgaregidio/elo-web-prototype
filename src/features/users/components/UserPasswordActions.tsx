@@ -108,6 +108,8 @@ function useNow(expiresAt: string | null | undefined): number {
   return now
 }
 
+const PAGANA_ONLY_HINT = 'Só um operador Pagana administra a senha desta conta'
+
 type DialogState = 'confirmReset' | 'confirmTemporary' | { result: TemporaryPasswordResponse } | null
 
 const buttonBase =
@@ -119,7 +121,7 @@ const buttonBase =
  * temporária que aparece UMA vez — só no estado deste componente.
  */
 export function UserPasswordActions({ user }: { user: User }) {
-  const { user: currentUser, hasPermission } = usePermission()
+  const { user: currentUser, hasPermission, isPagana } = usePermission()
   const queryClient = useQueryClient()
   const [dialog, setDialog] = useState<DialogState>(null)
   const now = useNow(user.temporaryPasswordExpiresAt)
@@ -190,6 +192,10 @@ export function UserPasswordActions({ user }: { user: User }) {
   }
 
   const expiresAt = user.temporaryPasswordExpiresAt
+  // A API recusa (403) as duas ações sobre uma conta Pagana vindas de quem
+  // não é Pagana: nem oferece o botão.
+  const paganaOnly = Boolean(user.pagana) && !isPagana
+  const paganaHint = paganaOnly ? PAGANA_ONLY_HINT : undefined
   const temporaryValid = expiresAt ? new Date(expiresAt).getTime() > now : false
 
   return (
@@ -212,6 +218,8 @@ export function UserPasswordActions({ user }: { user: User }) {
         <button
           type="button"
           onClick={() => setDialog('confirmReset')}
+          disabled={paganaOnly}
+          title={paganaHint}
           className={`${buttonBase} bg-primary text-white hover:bg-primary-hover`}
         >
           <KeyRound size={16} /> Exigir nova senha no próximo login
@@ -219,8 +227,8 @@ export function UserPasswordActions({ user }: { user: User }) {
         <button
           type="button"
           onClick={() => setDialog('confirmTemporary')}
-          disabled={!user.active}
-          title={user.active ? undefined : 'Ative a conta primeiro'}
+          disabled={paganaOnly || !user.active}
+          title={paganaHint ?? (user.active ? undefined : 'Ative a conta primeiro')}
           className={`${buttonBase} border border-border text-text-base hover:bg-border/40`}
         >
           <Timer size={16} /> Gerar senha temporária (2 h)

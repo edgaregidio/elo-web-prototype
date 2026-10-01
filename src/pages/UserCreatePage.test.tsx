@@ -185,41 +185,31 @@ describe('UserCreatePage — editar', () => {
     vi.clearAllMocks()
   })
 
-  it('aplica as concessões do novo perfil quando o perfil parceiro muda', async () => {
+  function loadedPartnerUser(roleId = 'role-operator') {
+    const roleName = roleId === 'role-admin' ? 'PARTNER_ADMIN' : 'PARTNER_OPERATOR'
+    const roleLabel = roleId === 'role-admin' ? 'Administrador Parceiro' : 'Operador de Balcão'
+    return {
+      id: 'user-1',
+      login: 'ana@gav.com.br',
+      name: 'Ana Operadora',
+      email: 'ana@gav.com.br',
+      phone: '+55 11 99999-9999',
+      appAccessEnabled: true,
+      roleId,
+      role: { id: roleId, name: roleName, label: roleLabel },
+      permissions: [],
+      establishmentId: 'est-1',
+      establishment: { id: 'est-1', name: 'Parceiro Um' },
+      active: true,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    }
+  }
+
+  it('salva mudança de perfil sem aplicar concessões implicitamente', async () => {
     routeParams.userId = 'user-1'
-    vi.mocked(getUser).mockResolvedValueOnce({
-      id: 'user-1',
-      login: 'ana@gav.com.br',
-      name: 'Ana Operadora',
-      email: 'ana@gav.com.br',
-      phone: '+55 11 99999-9999',
-      appAccessEnabled: true,
-      roleId: 'role-operator',
-      role: { id: 'role-operator', name: 'PARTNER_OPERATOR', label: 'Operador de Balcão' },
-      permissions: [],
-      establishmentId: 'est-1',
-      establishment: { id: 'est-1', name: 'Parceiro Um' },
-      active: true,
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:00.000Z',
-    })
-    vi.mocked(updateUser).mockResolvedValueOnce({
-      id: 'user-1',
-      login: 'ana@gav.com.br',
-      name: 'Ana Operadora',
-      email: 'ana@gav.com.br',
-      phone: '+55 11 99999-9999',
-      appAccessEnabled: true,
-      roleId: 'role-admin',
-      role: { id: 'role-admin', name: 'PARTNER_ADMIN', label: 'Administrador Parceiro' },
-      permissions: [],
-      establishmentId: 'est-1',
-      establishment: { id: 'est-1', name: 'Parceiro Um' },
-      active: true,
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:00.000Z',
-    })
-    vi.mocked(grantUserProfile).mockResolvedValueOnce(undefined)
+    vi.mocked(getUser).mockResolvedValueOnce(loadedPartnerUser('role-operator'))
+    vi.mocked(updateUser).mockResolvedValueOnce(loadedPartnerUser('role-admin'))
 
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({
@@ -230,9 +220,123 @@ describe('UserCreatePage — editar', () => {
 
     await screen.findByText('Operador de Balcão')
     fireEvent.click(screen.getByText('Administrador Parceiro'))
+    expect(
+      screen.getByRole('button', { name: 'Aplicar concessões do perfil salvo' }),
+    ).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(grantUserProfile).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith(
+        'Usuário atualizado',
+        expect.stringMatching(/concessões do perfil/i),
+      ),
+    )
+  })
+
+  it('aplica concessões do perfil salvo por ação explícita', async () => {
+    routeParams.userId = 'user-1'
+    vi.mocked(getUser).mockResolvedValueOnce(loadedPartnerUser('role-admin'))
+    vi.mocked(grantUserProfile).mockResolvedValueOnce([
+      {
+        id: 'grant-1',
+        permission: 'canValidateVouchers',
+        expiresAt: null,
+        grantedVia: 'PARTNER_ADMIN',
+        grantedBy: 'actor-1',
+      },
+    ])
+
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers', 'canManageMasterData'],
+        capabilities: withCapabilities(),
+      }),
+    })
+
+    const applyButton = await screen.findByRole('button', {
+      name: 'Aplicar concessões do perfil salvo',
+    })
+    fireEvent.click(applyButton)
+
     await waitFor(() => expect(grantUserProfile).toHaveBeenCalledWith('user-1', 'role-admin'))
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith(
+        'Concessões aplicadas',
+        expect.stringMatching(/perfil salvo/i),
+      ),
+    )
+  })
+
+  it('mostra erro próprio quando a aplicação de concessões falha', async () => {
+    routeParams.userId = 'user-1'
+    vi.mocked(getUser).mockResolvedValueOnce(loadedPartnerUser('role-admin'))
+    vi.mocked(grantUserProfile).mockRejectedValueOnce(
+      new ApiError({ message: 'A API respondeu com status 403', status: 403 }),
+    )
+
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers', 'canManageMasterData'],
+        capabilities: withCapabilities(),
+      }),
+    })
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Aplicar concessões do perfil salvo' }),
+    )
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao aplicar concessões',
+        expect.stringMatching(/permissão/i),
+      ),
+    )
+    expect(updateUser).not.toHaveBeenCalled()
+  })
+
+  it('não aplica concessões quando o perfil fica inalterado', async () => {
+    routeParams.userId = 'user-1'
+    vi.mocked(getUser).mockResolvedValueOnce(loadedPartnerUser('role-operator'))
+    vi.mocked(updateUser).mockResolvedValueOnce(loadedPartnerUser('role-operator'))
+
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers', 'canManageMasterData'],
+        capabilities: withCapabilities(),
+      }),
+    })
+
+    await screen.findByText('Operador de Balcão')
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(grantUserProfile).not.toHaveBeenCalled()
+    expect(notify.warning).not.toHaveBeenCalled()
+  })
+
+  it('bloqueia mudança do próprio perfil antes de salvar', async () => {
+    routeParams.userId = 'user-1'
+    vi.mocked(getUser).mockResolvedValueOnce(loadedPartnerUser('role-operator'))
+
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        id: 'user-1',
+        permissions: ['canManageUsers', 'canManageMasterData'],
+        capabilities: withCapabilities(),
+      }),
+    })
+
+    await screen.findByText('Operador de Balcão')
+    fireEvent.click(screen.getByText('Administrador Parceiro'))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    expect(updateUser).not.toHaveBeenCalled()
+    expect(grantUserProfile).not.toHaveBeenCalled()
+    expect(notify.error).toHaveBeenCalledWith(
+      'Alteração bloqueada',
+      expect.stringMatching(/próprio perfil/i),
+    )
   })
 })

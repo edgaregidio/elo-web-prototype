@@ -44,3 +44,11 @@ export interface UpdateUserInput {
   establishmentId?: string | null
   active?: boolean
 }
+
+export interface PermissionGrant {
+  id: string
+  permission: string
+  expiresAt: string | null
+  grantedVia: string | null
+  grantedBy: string | null
+}

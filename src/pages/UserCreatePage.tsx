@@ -31,8 +31,22 @@ interface UserFormState {
   isActive: boolean
 }
 
+type LoadedUser = NonNullable<Awaited<ReturnType<typeof getUser>>>
+
 function isValidEmail(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+}
+
+function resolveRoleId(user: Pick<LoadedUser, 'roleId' | 'role'> | undefined): string {
+  if (!user) return ''
+  return (
+    user.roleId ??
+    (typeof user.role === 'object' && user.role !== null
+      ? user.role.id
+      : typeof user.role === 'string'
+        ? user.role
+        : '')
+  )
 }
 
 function createEmptyUserForm(): UserFormState {
@@ -88,6 +102,7 @@ export default function UserCreatePage() {
   })
 
   const selectedRole = roles.find((r) => r.id === form.roleId)
+  const savedRoleId = resolveRoleId(userQuery.data)
   const userEstablishmentName = userQuery.data?.establishment?.name
   const fetchedRoleName =
     typeof userQuery.data?.role === 'object' && userQuery.data.role !== null
@@ -98,19 +113,23 @@ export default function UserCreatePage() {
   )
   const canEditPhone = !isEditing || userQuery.data?.phone !== undefined
   const canEditAppAccess = !isEditing || userQuery.data?.appAccessEnabled !== undefined
+  const hasUnsavedRoleChange = Boolean(isEditing && savedRoleId && form.roleId !== savedRoleId)
+  const canApplySavedProfileGrants = Boolean(isEditing && userId && savedRoleId)
 
   const updateMutation = useMutation({
-    mutationFn: async (input: Parameters<typeof updateUser>[1]) => {
-      const previousRoleId = userQuery.data?.roleId
-      const updated = await updateUser(userId!, input)
-      if (input.roleId && previousRoleId && input.roleId !== previousRoleId) {
-        await grantUserProfile(userId!, input.roleId)
-      }
-      return updated
-    },
-    onSuccess: async (updated) => {
+    mutationFn: (input: Parameters<typeof updateUser>[1]) => updateUser(userId!, input),
+    onSuccess: async (updated, input) => {
+      const roleChanged = Boolean(input.roleId && savedRoleId && input.roleId !== savedRoleId)
       queryClient.setQueryData(queryKeys.users.detail(userId!), updated)
       await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() })
+      if (roleChanged) {
+        await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId!) })
+        notify.warning(
+          'Usuário atualizado',
+          'O perfil foi salvo. As concessões do perfil devem ser aplicadas em uma ação separada.',
+        )
+        return
+      }
       notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
       navigate('/users')
     },
@@ -121,6 +140,28 @@ export default function UserCreatePage() {
           byCode: COMMON_API_ERROR_MESSAGES,
           byStatus: USER_WRITE_STATUS_MESSAGES,
           fallback: 'Não foi possível atualizar os dados do usuário.',
+        }),
+      )
+    },
+  })
+
+  const grantProfileMutation = useMutation({
+    mutationFn: () => grantUserProfile(userId!, savedRoleId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId!) })
+      notify.success(
+        'Concessões aplicadas',
+        'As concessões do perfil salvo foram aplicadas ao usuário.',
+      )
+    },
+    onError: (err) => {
+      notify.error(
+        'Erro ao aplicar concessões',
+        describeApiError(err, {
+          byCode: COMMON_API_ERROR_MESSAGES,
+          byStatus: USER_WRITE_STATUS_MESSAGES,
+          fallback:
+            'Os dados do usuário permanecem salvos, mas as concessões do perfil não foram aplicadas.',
         }),
       )
     },
@@ -169,13 +210,7 @@ export default function UserCreatePage() {
 
     if (userQuery.data) {
       const fetchedUser = userQuery.data
-      const extractedRoleId =
-        fetchedUser.roleId ??
-        (typeof fetchedUser.role === 'object' && fetchedUser.role !== null
-          ? fetchedUser.role.id
-          : typeof fetchedUser.role === 'string'
-            ? fetchedUser.role
-            : '')
+      const extractedRoleId = resolveRoleId(fetchedUser)
 
       setForm({
         partnerId: fetchedUser.establishment?.id ?? fetchedUser.establishmentId ?? '',
@@ -256,6 +291,10 @@ export default function UserCreatePage() {
     }
 
     if (isEditing && userId) {
+      if (isEditingSelf && form.roleId !== savedRoleId) {
+        notify.error('Alteração bloqueada', 'Não altere o próprio perfil de acesso nesta tela.')
+        return
+      }
       const isChangingSelfWithoutPermission = isEditingSelf && !canManageMasterData
       updateMutation.mutate({
         name: form.name.trim() || null,
@@ -526,6 +565,39 @@ export default function UserCreatePage() {
               )}
             </div>
           )}
+
+          {isEditing && savedRoleId && (
+            <div className="mt-6 rounded-2xl border border-border bg-input/40 p-5">
+              <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                <div>
+                  <h3 className="text-sm font-black text-text-base">Concessões do perfil salvo</h3>
+                  <p className="mt-1 text-sm text-text-muted">
+                    Alterar o perfil não remove permissões antigas automaticamente.
+                  </p>
+                  {hasUnsavedRoleChange && (
+                    <p className="mt-2 text-xs font-bold text-amber-600">
+                      Salve o novo perfil antes de aplicar as concessões dele.
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => grantProfileMutation.mutate()}
+                  disabled={
+                    !canApplySavedProfileGrants ||
+                    hasUnsavedRoleChange ||
+                    updateMutation.isPending ||
+                    grantProfileMutation.isPending
+                  }
+                  className="rounded-xl border border-primary px-4 py-3 text-sm font-black text-primary transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:border-border disabled:text-text-muted"
+                >
+                  {grantProfileMutation.isPending
+                    ? 'Aplicando...'
+                    : 'Aplicar concessões do perfil salvo'}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* 
@@ -600,9 +672,10 @@ export default function UserCreatePage() {
         <div className="flex justify-end pt-2">
           <button
             type="submit"
-            className="flex cursor-pointer items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-8 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
+            disabled={updateMutation.isPending || createMutation.isPending}
+            className="flex cursor-pointer items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-8 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Salvar
+            {updateMutation.isPending || createMutation.isPending ? 'Salvando...' : 'Salvar'}
           </button>
         </div>
       </form>

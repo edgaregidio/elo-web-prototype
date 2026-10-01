@@ -66,6 +66,22 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     expect(requests).toEqual([{ login: 'Op@X.com' }])
   })
 
+  it('o login manda o mesmo login do pedido de reset: só aparado, sem mudar a caixa', async () => {
+    const logins: unknown[] = []
+    server.use(
+      http.post('*/auth/login', async ({ request }) => {
+        logins.push(((await request.json()) as { login: string }).login)
+        return HttpResponse.json({ message: 'x' }, { status: 401 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderAt('/login')
+    await user.type(await screen.findByLabelText('E-mail'), '  Op@X.com ')
+    await user.type(screen.getByLabelText('Senha'), 'senha-123')
+    await user.click(screen.getByRole('button', { name: /entrar no sistema/i }))
+    await waitFor(() => expect(logins).toEqual(['Op@X.com']))
+  })
+
   it('4xx da API mostra a mesma mensagem neutra', async () => {
     server.use(http.post('*/auth/password-reset/request', () => HttpResponse.json({ message: 'x' }, { status: 404 })))
     const user = userEvent.setup()

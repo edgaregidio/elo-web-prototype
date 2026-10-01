@@ -17,8 +17,10 @@ export function LoginVoucher() {
 
     // O aviso de sessão encerrada some sozinho: `login()` o limpa ao começar.
     try {
+      // Só `trim()`, igual ao pedido de reset: a API tenta primeiro o login
+      // exato; baixar a caixa aqui faria `Op@X.com` entrar em `op@x.com`.
       const outcome = await login({
-        login: email.trim().toLowerCase(),
+        login: email.trim(),
         password,
       })
 

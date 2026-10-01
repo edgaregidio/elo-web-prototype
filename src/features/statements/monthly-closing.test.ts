@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BATCH_ACTIONS,
   CLOSING_STAGES,
+  NOT_CLOSED_STAGE_KEY,
   STATEMENT_BATCH_LIMIT,
   approvalBlockersFor,
   availabilityFor,
@@ -57,9 +58,10 @@ describe('summarizeStages', () => {
 
     const summary = summarizeStages(rows)
 
-    // Toda etapa aparece, com zero quando não há nada: um resumo que some
-    // muda de largura a cada mês e o operador perde a referência visual.
-    expect(summary).toHaveLength(CLOSING_STAGES.length)
+    // Toda etapa aparece, com zero quando não há nada — e o cartão de "Não
+    // fechados" na frente delas: um resumo que some muda de largura a cada
+    // mês e o operador perde a referência visual.
+    expect(summary).toHaveLength(CLOSING_STAGES.length + 1)
     expect(summary.find((s) => s.status === 'IN_REVIEW')).toMatchObject({
       count: 2,
       totalCents: 3500,
@@ -74,10 +76,26 @@ describe('summarizeStages', () => {
     })
   })
 
-  it('não resume OPEN nem CLOSED — não são etapas da revisão', () => {
+  it('não resume OPEN nem CLOSED como etapa — ficam no cartão à parte', () => {
     const statuses = CLOSING_STAGES.map((s) => s.status)
     expect(statuses).not.toContain('OPEN')
     expect(statuses).not.toContain('CLOSED')
+  })
+
+  it('"Não fechados" soma OPEN e CLOSED do período — o fechamento que divergiu', () => {
+    const rows = [
+      statement({ id: 'a', status: 'OPEN', totalDueCents: 500 }),
+      statement({ id: 'b', status: 'CLOSED', totalDueCents: 300 }),
+      statement({ id: 'c', status: 'IN_REVIEW', totalDueCents: 999 }),
+    ]
+
+    const summary = summarizeStages(rows)
+    const notClosed = summary.find((s) => s.status === NOT_CLOSED_STAGE_KEY)
+
+    expect(notClosed).toMatchObject({ label: 'Não fechados', count: 2, totalCents: 800 })
+    expect(notClosed?.statuses).toEqual(['OPEN', 'CLOSED'])
+    // É o primeiro cartão: em destaque, na frente das etapas do fluxo.
+    expect(summary[0].status).toBe(NOT_CLOSED_STAGE_KEY)
   })
 })
 

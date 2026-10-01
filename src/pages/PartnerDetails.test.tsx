@@ -251,14 +251,22 @@ describe('PartnerDetails', () => {
       return screen.findByRole('dialog')
     }
 
-    it('exige o checklist de conferência e a senha antes de habilitar a confirmação', async () => {
+    /** As DUAS conferências do checklist — CNPJ e valor, separadas. */
+    async function checkChecklist(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
+      for (const checkbox of within(dialog).getAllByRole('checkbox')) {
+        await user.click(checkbox)
+      }
+    }
+
+    it('exige as duas conferências do checklist e a senha antes de habilitar a confirmação', async () => {
       const user = userEvent.setup()
       const dialog = await openApproveDialog()
 
       const confirm = within(dialog).getByRole('button', { name: 'Aprovar' })
       expect(confirm).toBeDisabled()
+      expect(within(dialog).getAllByRole('checkbox')).toHaveLength(2)
 
-      await user.click(within(dialog).getByRole('checkbox'))
+      await checkChecklist(user, dialog)
       expect(confirm).toBeDisabled()
 
       await user.type(within(dialog).getByLabelText(/sua senha/i), 'minha-senha')
@@ -272,7 +280,7 @@ describe('PartnerDetails', () => {
       )
       const dialog = await openApproveDialog()
 
-      await user.click(within(dialog).getByRole('checkbox'))
+      await checkChecklist(user, dialog)
       await user.type(within(dialog).getByLabelText(/sua senha/i), 'minha-senha')
       await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }))
 
@@ -294,7 +302,7 @@ describe('PartnerDetails', () => {
       )
       const dialog = await openApproveDialog()
 
-      await user.click(within(dialog).getByRole('checkbox'))
+      await checkChecklist(user, dialog)
       await user.type(within(dialog).getByLabelText(/sua senha/i), 'errada')
       await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }))
 

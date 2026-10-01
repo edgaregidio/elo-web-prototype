@@ -1,8 +1,11 @@
-import { useEffect } from 'react'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useLocation } from 'react-router-dom'
-import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
+import {
+  paganaUser,
+  renderWithLocation,
+  renderWithProviders,
+  withCapabilities,
+} from '../test/renderWithProviders'
 import { PartnerDetails } from './PartnerDetails'
 import type { Establishment } from '../features/establishments/types/establishment.types'
 import type {
@@ -83,20 +86,6 @@ async function openConfirmModal(entry: 'mobile' | 'desktop' = 'mobile') {
   return heading.closest('div') as HTMLElement
 }
 
-/** Reports every location the router commits, mirroring routes.test.tsx's probe. */
-function LocationProbe({
-  onLocation,
-}: {
-  onLocation: (location: { pathname: string; search: string }) => void
-}) {
-  const location = useLocation()
-  useEffect(
-    () => onLocation({ pathname: location.pathname, search: location.search }),
-    [location, onLocation],
-  )
-  return null
-}
-
 function renderPageTracked({
   permissions,
   route,
@@ -106,27 +95,10 @@ function renderPageTracked({
   route?: string
   capabilities?: ReturnType<typeof paganaUser>['capabilities']
 }) {
-  let current: { pathname: string; search: string } | undefined
-  const onLocation = (location: { pathname: string; search: string }) => {
-    current = location
-  }
-  const result = renderWithProviders(
-    <>
-      <PartnerDetails />
-      <LocationProbe onLocation={onLocation} />
-    </>,
-    {
-      user: paganaUser({ permissions, ...(capabilities ? { capabilities } : {}) }),
-      route,
-    },
-  )
-  return {
-    ...result,
-    location: () => {
-      if (!current) throw new Error('LocationProbe não montou')
-      return current
-    },
-  }
+  return renderWithLocation(<PartnerDetails />, {
+    user: paganaUser({ permissions, ...(capabilities ? { capabilities } : {}) }),
+    route,
+  })
 }
 
 describe('PartnerDetails', () => {

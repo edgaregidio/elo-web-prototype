@@ -1,13 +1,11 @@
-import { useEffect } from 'react'
 import { fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useLocation } from 'react-router-dom'
 // @tanstack/react-table is on v9 here; DataTable re-exports the v8-shaped
 // `ColumnDef<TData, TValue>` from the official legacy compatibility bridge
 // (see the comment in DataTable.tsx) so column defs stay two-generic.
 import { useListState } from '../../hooks/use-list-state'
 import { DataTable, type ColumnDef } from './DataTable'
-import { renderWithProviders, paganaUser } from '../../test/renderWithProviders'
+import { renderWithLocation, renderWithProviders, paganaUser } from '../../test/renderWithProviders'
 
 const navigateMock = vi.fn()
 vi.mock('react-router-dom', async (importOriginal) => {
@@ -236,43 +234,11 @@ function OnlyClickHarness(props: { withButton?: boolean } = {}) {
   )
 }
 
-/** Reports every location the router commits, mirroring routes.test.tsx's probe. */
-function LocationProbe({
-  onLocation,
-}: {
-  onLocation: (location: { pathname: string; search: string }) => void
-}) {
-  const location = useLocation()
-  useEffect(
-    () => onLocation({ pathname: location.pathname, search: location.search }),
-    [location, onLocation],
-  )
-  return null
-}
-
 /** Like `mount`, but also exposes the router's real, committed location —
  * needed to prove a click on the `<Link>` cell causes real navigation
  * (react-router's own click handling, not DataTable's row handler). */
-function mountTracked(ui: React.ReactElement, route?: string) {
-  let current: { pathname: string; search: string } | undefined
-  const onLocation = (location: { pathname: string; search: string }) => {
-    current = location
-  }
-  const result = renderWithProviders(
-    <>
-      {ui}
-      <LocationProbe onLocation={onLocation} />
-    </>,
-    { user: paganaUser(), route },
-  )
-  return {
-    ...result,
-    location: () => {
-      if (!current) throw new Error('LocationProbe não montou')
-      return current
-    },
-  }
-}
+const mountTracked = (ui: React.ReactElement, route?: string) =>
+  renderWithLocation(ui, { user: paganaUser(), route })
 
 describe('DataTable: navegação por linha (PP-101, revisão)', () => {
   beforeEach(() => {

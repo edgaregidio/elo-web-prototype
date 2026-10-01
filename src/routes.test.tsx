@@ -1,10 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, useLocation, type Location } from 'react-router-dom'
+import { MemoryRouter, type Location } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from './routes'
+import { createLocationTracker } from './test/renderWithProviders'
 import { notify } from './components/@core/CustomToast'
 import { NAV_ITEMS, visibleNav } from './components/@core/nav-items'
 import type { usePermission } from './features/auth/hooks/use-permission'
@@ -115,13 +116,6 @@ function FakeAuthProvider({
   )
 }
 
-/** Reports every location the router commits, so tests can read the URL. */
-function LocationProbe({ onLocation }: { onLocation: (location: Location) => void }) {
-  const location = useLocation()
-  useEffect(() => onLocation(location), [location, onLocation])
-  return null
-}
-
 function renderAt(
   path: string | { pathname: string; state?: unknown },
   {
@@ -129,10 +123,7 @@ function renderAt(
     noActiveMembership = false,
   }: { authenticated?: boolean; noActiveMembership?: boolean } = {},
 ) {
-  let current: Location | undefined
-  const onLocation = (location: Location) => {
-    current = location
-  }
+  const tracker = createLocationTracker()
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -144,7 +135,7 @@ function renderAt(
           noActiveMembership={noActiveMembership}
         >
           <MainRoutes />
-          <LocationProbe onLocation={onLocation} />
+          {tracker.probe}
         </FakeAuthProvider>
       </MemoryRouter>
     </QueryClientProvider>
@@ -154,10 +145,7 @@ function renderAt(
     ...result,
     /** Re-renderiza a árvore (ex.: depois de mudar `permState`). */
     refresh: () => result.rerender(tree()),
-    location: () => {
-      if (!current) throw new Error('LocationProbe não montou')
-      return current
-    },
+    location: tracker.location,
   }
 }
 

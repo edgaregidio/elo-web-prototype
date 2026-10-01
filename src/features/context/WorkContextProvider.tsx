@@ -14,6 +14,7 @@ import {
 } from '../companies/api/companies-api'
 import { unitsComeFromApi } from '../companies/lib/units-from-api'
 import { contextSupportFor } from './context-support'
+import { isValidPeriod } from './current-period'
 import { WorkContextContext } from './use-work-context'
 import type { CompanyContextMode, WorkContext, WorkContextOption } from './use-work-context'
 import { readStoredCompany, writeStoredCompany } from './work-context-storage'
@@ -21,7 +22,6 @@ import { readStoredCompany, writeStoredCompany } from './work-context-storage'
 const COMPANY_PARAM = 'empresa'
 const UNIT_PARAM = 'sala'
 const PERIOD_PARAM = 'periodo'
-const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/
 const ALL_COMPANIES_LABEL = 'Todas as empresas'
 /**
  * `?empresa=todas`: a escolha explícita de "Todas as empresas" (Pagana sem
@@ -218,7 +218,7 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
   }
 
   const rawPeriod = searchParams.get(PERIOD_PARAM)
-  const period = rawPeriod !== null && PERIOD_PATTERN.test(rawPeriod) ? rawPeriod : null
+  const period = isValidPeriod(rawPeriod) ? rawPeriod : null
   const periodNeedsRemoval = rawPeriod !== null && period === null
 
   const membership = memberships.find((m) => m.company.id === companyId) ?? null
@@ -351,15 +351,20 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
     [setSearchParams],
   )
 
+  // `replace`: ajustar o período é refinar a mesma tela, não uma navegação
+  // nova — cada mês tentado não vira uma entrada no histórico.
   const setPeriod = useCallback(
     (p: string | null) => {
-      setSearchParams((prev) => {
-        const next = new URLSearchParams(prev)
-        if (p !== null && PERIOD_PATTERN.test(p)) next.set(PERIOD_PARAM, p)
-        else next.delete(PERIOD_PARAM)
-        next.delete('page')
-        return next
-      })
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          if (isValidPeriod(p)) next.set(PERIOD_PARAM, p)
+          else next.delete(PERIOD_PARAM)
+          next.delete('page')
+          return next
+        },
+        { replace: true },
+      )
     },
     [setSearchParams],
   )

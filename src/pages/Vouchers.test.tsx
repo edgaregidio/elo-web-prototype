@@ -780,6 +780,8 @@ describe('Vouchers — período do contexto de trabalho (PP-98)', () => {
 
     const input = screen.getByLabelText('Período')
     fireEvent.change(input, { target: { value: '2026-02' } })
+    // O campo só aplica o período ao sair dele (ou com Enter).
+    fireEvent.blur(input)
 
     await waitFor(() =>
       expect(listVouchers).toHaveBeenCalledWith(

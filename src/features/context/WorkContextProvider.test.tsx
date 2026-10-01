@@ -744,6 +744,32 @@ describe('WorkContextProvider: período', () => {
     expect(searchParams().get('q')).toBe('abc')
   })
 
+  it('?periodo com ano implausível (0202-03) é removido da URL', async () => {
+    renderContext(user(), '/?periodo=0202-03')
+
+    expect(text('period')).toBe('null')
+    await waitFor(() => expect(searchParams().has('periodo')).toBe(false))
+  })
+
+  it('setPeriod substitui a entrada do histórico em vez de empilhar', async () => {
+    renderContext(user(), '/?periodo=2026-01')
+
+    act(() => current.setPeriod('2026-03'))
+    await waitFor(() => expect(text('period')).toBe('2026-03'))
+
+    // Sem entrada anterior (a de 2026-01 foi substituída), voltar não muda nada.
+    fireEvent.click(screen.getByRole('button', { name: 'voltar' }))
+    await act(async () => {})
+    expect(text('period')).toBe('2026-03')
+  })
+
+  it('setPeriod com ano implausível não grava o valor na URL', async () => {
+    renderContext(user(), '/?periodo=2026-01')
+
+    act(() => current.setPeriod('0002-01'))
+    await waitFor(() => expect(text('period')).toBe('null'))
+  })
+
   it('setPeriod grava e limpa ?periodo', async () => {
     renderContext(user())
 

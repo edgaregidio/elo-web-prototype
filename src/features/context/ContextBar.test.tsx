@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../test/renderWithProviders'
 import type { Membership, User } from '../auth/types/auth.types'
@@ -70,10 +71,17 @@ function establishmentUser(): User {
   }
 }
 
+function SearchProbe() {
+  return <output data-testid="search">{useLocation().search}</output>
+}
+
+const urlParams = () => new URLSearchParams(screen.getByTestId('search').textContent ?? '')
+
 function renderContextBar(u: User | null, route = '/vouchers') {
   return renderWithProviders(
     <WorkContextProvider>
       <ContextBar />
+      <SearchProbe />
     </WorkContextProvider>,
     { user: u, route },
   )
@@ -181,13 +189,66 @@ describe('ContextBar — seletor de período', () => {
     expect(screen.queryByLabelText('Período')).not.toBeInTheDocument()
   })
 
-  it('mudar o campo chama setPeriod e reflete de volta no valor exibido', async () => {
+  it('mudar o campo e sair dele aplica o período na URL e reflete no valor exibido', async () => {
     renderContextBar(user({ memberships: [PAR] }), '/vouchers')
 
     const input = screen.getByLabelText('Período')
     fireEvent.change(input, { target: { value: '2026-09' } })
+    expect(urlParams().has('periodo')).toBe(false)
+    fireEvent.blur(input)
 
-    await waitFor(() => expect(input).toHaveValue('2026-09'))
+    await waitFor(() => expect(urlParams().get('periodo')).toBe('2026-09'))
+    expect(input).toHaveValue('2026-09')
+  })
+
+  // Achado da revisão da PR #86: digitando o ano, o campo passa por 0002,
+  // 0020, 0202 antes de 2026 — cada valor intermediário navegava e consultava.
+  it('anos intermediários da digitação não navegam; Enter aplica o valor final', async () => {
+    renderContextBar(user({ memberships: [PAR] }), '/vouchers?periodo=2025-01&page=3')
+
+    const input = screen.getByLabelText('Período')
+    for (const value of ['0002-03', '0020-03', '0202-03', '2026-03']) {
+      fireEvent.change(input, { target: { value } })
+    }
+    expect(urlParams().get('periodo')).toBe('2025-01')
+    expect(urlParams().get('page')).toBe('3')
+
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    await waitFor(() => expect(urlParams().get('periodo')).toBe('2026-03'))
+    expect(urlParams().has('page')).toBe(false)
+  })
+
+  it('ano implausível ao sair do campo não navega e volta ao período em vigor', async () => {
+    renderContextBar(user({ memberships: [PAR] }), '/vouchers?periodo=2025-01')
+
+    const input = screen.getByLabelText('Período')
+    fireEvent.change(input, { target: { value: '0202-03' } })
+    fireEvent.blur(input)
+
+    await waitFor(() => expect(input).toHaveValue('2025-01'))
+    expect(urlParams().get('periodo')).toBe('2025-01')
+  })
+
+  it('em /relatorios, um rascunho vazio não volta o campo para o mês atual antes de sair dele', () => {
+    renderContextBar(user({ memberships: [PAR] }), '/relatorios?periodo=2025-01')
+
+    const input = screen.getByLabelText('Período')
+    fireEvent.change(input, { target: { value: '' } })
+
+    expect(input).toHaveValue('')
+    expect(urlParams().get('periodo')).toBe('2025-01')
+  })
+
+  it('apagar o campo inteiro e sair dele limpa o período', async () => {
+    renderContextBar(user({ memberships: [PAR] }), '/vouchers?periodo=2025-01')
+
+    const input = screen.getByLabelText('Período')
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.blur(input)
+
+    await waitFor(() => expect(urlParams().has('periodo')).toBe(false))
+    expect(input).toHaveValue('')
   })
 
   // T7 (achado da revisão da PR2): em /vouchers, sem período o campo fica

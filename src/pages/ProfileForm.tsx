@@ -58,7 +58,7 @@ export function ProfileForm() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['profiles'] })
       notify.success('Perfil salvo')
-      navigate('/perfis')
+      navigate('/profiles')
     },
     onError: () => notify.error('Não foi possível salvar o perfil'),
   })
@@ -67,7 +67,7 @@ export function ProfileForm() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['profiles'] })
       notify.success('Perfil arquivado')
-      navigate('/perfis')
+      navigate('/profiles')
     },
     onError: (error) =>
       notify.error(
@@ -90,7 +90,7 @@ export function ProfileForm() {
     <main className="mx-auto min-w-0 w-full max-w-7xl overflow-x-hidden">
       <div className="mb-6">
         <Link
-          to="/perfis"
+          to="/profiles"
           className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted transition-colors hover:text-primary"
         >
           <ArrowLeft size={16} /> Voltar para perfis

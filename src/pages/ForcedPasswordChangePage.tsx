@@ -59,10 +59,9 @@ export function ForcedPasswordChangePage() {
         setFieldError(PASSWORD_MESSAGES.mismatch)
       } else if (error instanceof ApiError && error.code === 'PASSWORD_UNCHANGED') {
         setFieldError(PASSWORD_MESSAGES.unchanged)
-      } else if (error instanceof ApiError && error.isTemporaryPasswordExpired) {
-        cancelPasswordChange()
-        notify.error('Troca de senha', PASSWORD_MESSAGES.temporaryExpired)
       } else if (error instanceof ApiError && error.isUnauthorized) {
+        // Com o token restrito a API não reconfere a validade da temporária:
+        // um 401 aqui é sempre o próprio token restrito vencido/revogado.
         cancelPasswordChange()
         notify.error('Troca de senha', PASSWORD_MESSAGES.restrictedExpired)
       } else {

@@ -217,27 +217,6 @@ describe('/trocar-senha (PP-45)', () => {
     expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
   })
 
-  it('TEMPORARY_PASSWORD_EXPIRED do /auth/change-password mostra mensagem própria e volta ao login', async () => {
-    server.use(
-      http.post('*/auth/change-password', () =>
-        HttpResponse.json({ code: 'TEMPORARY_PASSWORD_EXPIRED', message: 'x' }, { status: 401 }),
-      ),
-    )
-    renderApp()
-    const user = await entrar()
-    await screen.findByRole('heading', { name: 'Defina uma nova senha' })
-    await user.type(screen.getByLabelText('Nova senha'), 'nova-senha-1')
-    await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
-    await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
-    await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith(
-        'Troca de senha',
-        'Sua senha temporária expirou. Peça uma nova ao administrador.',
-      ),
-    )
-    expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
-  })
-
   it('"Sair" limpa o pendente e volta ao login', async () => {
     renderApp()
     const user = await entrar()

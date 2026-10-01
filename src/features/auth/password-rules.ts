@@ -3,7 +3,7 @@ import { ApiError } from '../../lib/api/api-error'
 export const PASSWORD_MIN_LENGTH = 8
 
 export const PASSWORD_MESSAGES = {
-  tooShort: 'A senha precisa ter pelo menos 8 caracteres.',
+  tooShort: `A senha precisa ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres.`,
   mismatch: 'As senhas não conferem.',
   unchanged: 'A nova senha precisa ser diferente da atual.',
   currentInvalid: 'Senha atual incorreta.',

@@ -61,6 +61,12 @@ export function setUserMembership(userId: string, companyId: string, unitIds: st
   })
 }
 
+export function removeUserMembership(userId: string, companyId: string) {
+  return apiRequest<void>(`/users/${userId}/memberships/${companyId}`, {
+    method: 'DELETE',
+  })
+}
+
 export function setUserCities(userId: string, cityIds: string[]) {
   return apiRequest(`/users/${userId}/cities`, { method: 'PUT', body: { cityIds } })
 }

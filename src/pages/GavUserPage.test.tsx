@@ -7,7 +7,9 @@ import {
   grantUserPermissions,
   grantUserProfile,
   listUserGrants,
+  removeUserMembership,
   revokeUserPermission,
+  setUserCities,
 } from '../features/users/api/user-access-api'
 
 const routerMocks = vi.hoisted(() => ({
@@ -54,6 +56,7 @@ vi.mock('../features/users/api/user-access-api', () => ({
   listUserCities: vi.fn(() => Promise.resolve([])),
   listUserGrants: vi.fn(() => Promise.resolve([])),
   listUserMemberships: vi.fn(() => Promise.resolve([])),
+  removeUserMembership: vi.fn(() => Promise.resolve()),
   revokeUserPermission: vi.fn(() => Promise.resolve()),
   setUserCities: vi.fn(),
   setUserMembership: vi.fn(),
@@ -236,5 +239,70 @@ describe('GavUserPage — editar', () => {
         new Date('2026-10-15T14:30').toISOString(),
       ),
     )
+  })
+
+  it('salva limpeza de cidades e remoção de vínculo do usuário', async () => {
+    vi.mocked(getUser).mockResolvedValue({
+      id: 'gav-user-1',
+      login: 'financeiro2@gav.com.br',
+      name: 'Financeiro GAV',
+      email: 'supervisor@gav.com.br',
+      phone: null,
+      appAccessEnabled: true,
+      roleId: 'role-gav',
+      role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
+      permissions: [],
+      establishmentId: null,
+      establishment: null,
+      active: true,
+      createdAt: '2026-09-30T00:00:00.000Z',
+      updatedAt: '2026-09-30T00:00:00.000Z',
+    })
+    const accessApi = await import('../features/users/api/user-access-api')
+    vi.mocked(accessApi.listUserMemberships).mockResolvedValue([
+      {
+        companyId: 'company-1',
+        companyName: 'Empresa Um',
+        allUnits: true,
+        unitIds: [],
+        active: true,
+      },
+    ])
+    vi.mocked(accessApi.listUserCities).mockResolvedValue([
+      { id: 'city-1', name: 'Goiânia', uf: 'GO' },
+    ])
+    vi.mocked(updateUser).mockResolvedValue({
+      id: 'gav-user-1',
+      login: 'financeiro2@gav.com.br',
+      name: 'Financeiro GAV',
+      email: 'supervisor@gav.com.br',
+      phone: null,
+      appAccessEnabled: true,
+      roleId: 'role-gav',
+      role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
+      permissions: [],
+      establishmentId: null,
+      establishment: null,
+      active: true,
+      createdAt: '2026-09-30T00:00:00.000Z',
+      updatedAt: '2026-09-30T00:00:00.000Z',
+    })
+
+    renderWithProviders(<GavUserPage />, {
+      user: paganaUser({
+        pagana: true,
+        permissions: ['canManageUsers', 'canManageCompanyMembers'],
+        capabilities: withCapabilities(),
+      }),
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remover Empresa Um' }))
+    fireEvent.change(screen.getByLabelText('Cidades (IDs separados por vírgula)'), {
+      target: { value: '' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+
+    await waitFor(() => expect(removeUserMembership).toHaveBeenCalledWith('gav-user-1', 'company-1'))
+    await waitFor(() => expect(setUserCities).toHaveBeenCalledWith('gav-user-1', []))
   })
 })

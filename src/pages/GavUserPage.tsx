@@ -20,6 +20,7 @@ import {
   listUserCities,
   listUserGrants,
   listUserMemberships,
+  removeUserMembership,
   revokeUserPermission,
   setUserCities,
   setUserMembership,
@@ -62,6 +63,7 @@ export default function GavUserPage() {
   const [active, setActive] = useState(true)
   const [memberships, setMemberships] = useState<MembershipDraft[]>([])
   const [cityIds, setCityIds] = useState<string[]>([])
+  const [loadedMembershipCompanyIds, setLoadedMembershipCompanyIds] = useState<string[]>([])
   const [companyId, setCompanyId] = useState('')
   const [unitsForCompanyId, setUnitsForCompanyId] = useState('')
   const [attempted, setAttempted] = useState(false)
@@ -133,6 +135,9 @@ export default function GavUserPage() {
 
   useEffect(() => {
     if (!membershipsQuery.data) return
+    setLoadedMembershipCompanyIds(
+      membershipsQuery.data.map((membership) => membership.companyId),
+    )
     setMemberships(
       membershipsQuery.data.map((membership) => ({
         company: { id: membership.companyId, name: membership.companyName, acronym: null },
@@ -147,12 +152,19 @@ export default function GavUserPage() {
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const saveStructure = async (id: string) => {
-    await Promise.all(
-      memberships.map((membership) =>
-        setUserMembership(id, membership.company.id, membership.unitIds),
-      ),
+    const currentCompanyIds = new Set(memberships.map((membership) => membership.company.id))
+    const removedCompanyIds = loadedMembershipCompanyIds.filter(
+      (companyId) => !currentCompanyIds.has(companyId),
     )
-    if (cityIds.length) await setUserCities(id, cityIds)
+    await Promise.all(
+      [
+        ...memberships.map((membership) =>
+          setUserMembership(id, membership.company.id, membership.unitIds),
+        ),
+        ...removedCompanyIds.map((companyId) => removeUserMembership(id, companyId)),
+      ],
+    )
+    await setUserCities(id, cityIds)
   }
 
   const writeMutation = useMutation({

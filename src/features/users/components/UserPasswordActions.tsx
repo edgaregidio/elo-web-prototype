@@ -72,18 +72,31 @@ const hourOf = (iso: string) =>
 const MAX_TIMEOUT_MS = 2 ** 31 - 1
 
 /**
- * "Agora" que se atualiza sozinho quando `expiresAt` é ultrapassado. Um único
- * `setTimeout` até a validade; o `setState` só roda no callback do timer (a
- * regra `react-hooks/set-state-in-effect` proíbe fazê-lo no corpo do effect).
- * Reagenda quando `expiresAt` muda (ex.: nova senha temporária).
+ * "Agora" que se atualiza sozinho quando `expiresAt` é ultrapassado. O
+ * `setState` só roda no callback de um `setTimeout` (a regra
+ * `react-hooks/set-state-in-effect` proíbe fazê-lo no corpo do effect):
+ * - validade já vencida quando chega (ex.: refetch no foco da janela): timer
+ *   de 0 ms, para o `now` deixar de ser o da montagem;
+ * - timer que dispara antes da hora (ou acima do teto do `setTimeout`):
+ *   reagenda enquanto `Date.now()` < validade.
+ * Reagenda do zero quando `expiresAt` muda (ex.: nova senha temporária).
  */
 function useNow(expiresAt: string | null | undefined): number {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (!expiresAt) return
-    const remaining = new Date(expiresAt).getTime() - Date.now()
-    if (remaining <= 0) return
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(remaining, MAX_TIMEOUT_MS))
+    const expiresMs = new Date(expiresAt).getTime()
+    let timer: ReturnType<typeof setTimeout>
+    const schedule = () => {
+      const remaining = Math.max(expiresMs - Date.now(), 0)
+      timer = setTimeout(tick, Math.min(remaining, MAX_TIMEOUT_MS))
+    }
+    const tick = () => {
+      const current = Date.now()
+      setNow(current)
+      if (current < expiresMs) schedule()
+    }
+    schedule()
     return () => clearTimeout(timer)
   }, [expiresAt])
   return now

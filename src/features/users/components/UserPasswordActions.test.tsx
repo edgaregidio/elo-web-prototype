@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
@@ -91,6 +92,57 @@ describe('UserPasswordActions (PP-46)', () => {
       expect(screen.getByText(/Senha temporária válida até/)).toBeInTheDocument()
       act(() => {
         vi.advanceTimersByTime(61_000)
+      })
+      expect(screen.getByText('Senha temporária expirada')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('validade que chega já vencida (refetch) mostra "expirada", sem esperar um timer longo', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      const mountedAt = Date.now()
+      let setUser: (user: User) => void = () => {}
+      function Harness() {
+        const [user, set] = useState(() => target())
+        setUser = set
+        return <UserPasswordActions user={user} />
+      }
+      renderWithProviders(<Harness />, { user: admin() })
+      // A página fica aberta 2 h; o refetch (foco da janela) traz uma
+      // validade que já passou, mas é posterior ao "agora" da montagem.
+      act(() => {
+        vi.setSystemTime(mountedAt + 2 * 3600_000)
+      })
+      act(() => {
+        setUser(target({ temporaryPasswordExpiresAt: new Date(mountedAt + 3600_000).toISOString() }))
+      })
+      act(() => {
+        vi.advanceTimersByTime(0)
+      })
+      expect(screen.queryByText(/Senha temporária válida até/)).toBeNull()
+      expect(screen.getByText('Senha temporária expirada')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('timer que dispara alguns ms antes da validade reagenda e o badge vira "expirada"', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      const start = Date.now()
+      const expiresAt = new Date(start + 60_000).toISOString()
+      renderWithProviders(<UserPasswordActions user={target({ temporaryPasswordExpiresAt: expiresAt })} />, {
+        user: admin(),
+      })
+      // Relógio 10 ms atrás dos timers: o callback roda com Date.now() < validade.
+      vi.setSystemTime(start - 10)
+      act(() => {
+        vi.advanceTimersByTime(60_000)
+      })
+      act(() => {
+        vi.advanceTimersByTime(10)
       })
       expect(screen.getByText('Senha temporária expirada')).toBeInTheDocument()
     } finally {

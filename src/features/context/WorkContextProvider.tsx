@@ -23,6 +23,13 @@ const UNIT_PARAM = 'sala'
 const PERIOD_PARAM = 'periodo'
 const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/
 const ALL_COMPANIES_LABEL = 'Todas as empresas'
+/**
+ * `?empresa=todas`: a escolha explícita de "Todas as empresas" (Pagana sem
+ * vínculo). Sem um valor próprio na URL, voltar no histórico até essa escolha
+ * caía numa URL sem `?empresa`, lida como "a empresa da sessão" — e o usuário
+ * não conseguia voltar para a visão sem filtro.
+ */
+const ALL_COMPANIES_PARAM = 'todas'
 
 /**
  * Consultas que não dependem da empresa e sobrevivem à troca: a sessão, a
@@ -66,20 +73,24 @@ interface CompanyResolution {
 }
 
 /**
- * A URL é a fonte da verdade; sem `?empresa`, vale a empresa já validada
- * nesta sessão (navegação sem `?empresa` — breadcrumb, atalho da Início,
- * `navigate()`, redirecionamento de permissão), depois a última escolha
- * guardada e, sem nenhuma das duas, o padrão — a primeira empresa, ou "Todas
- * as empresas" (`null`) para a Pagana sem vínculo. Um `?empresa` recusado cai
- * no mesmo caminho (sessão/guardada válida → padrão), para a URL ser
- * corrigida uma vez só e o aviso nomear o que de fato aparece.
+ * A URL é a fonte da verdade (`?empresa=todas` é "Todas as empresas"); sem
+ * `?empresa`, vale a escolha já validada nesta sessão (navegação sem
+ * `?empresa` — breadcrumb, atalho da Início, `navigate()`, redirecionamento
+ * de permissão), depois a última escolha guardada e, sem nenhuma das duas, o
+ * padrão — a primeira empresa, ou "Todas as empresas" (`null`) para a Pagana
+ * sem vínculo. Um `?empresa` recusado cai no mesmo caminho (sessão/guardada
+ * válida → padrão), para a URL ser corrigida uma vez só e o aviso nomear o
+ * que de fato aparece.
+ *
+ * `sessionCompany`: `undefined` = nenhuma escolha nesta sessão; `null` =
+ * escolheu "Todas as empresas".
  */
 function resolveCompany(
   mode: CompanyContextMode,
   companies: WorkContextOption[],
   optionsKnown: boolean,
   fromUrl: string | null,
-  sessionCompany: string | null,
+  sessionCompany: string | null | undefined,
 ): CompanyResolution {
   if (mode === 'establishment') return { companyId: null, rejected: false }
 
@@ -93,21 +104,30 @@ function resolveCompany(
   // Sem opção nenhuma (não Pagana sem vínculo): nada a resolver.
   if (!allowsAll && companies.length === 0) return { companyId: null, rejected: false }
 
+  if (allowsAll && fromUrl === ALL_COMPANIES_PARAM) return { companyId: null, rejected: false }
+
   const isAllowed = (id: string) => companies.some((c) => c.id === id)
   if (fromUrl !== null && isAllowed(fromUrl)) return { companyId: fromUrl, rejected: false }
 
-  const stored = readStoredCompany()
-  const fallback =
-    sessionCompany !== null && isAllowed(sessionCompany)
+  // "Todas" escolhida nesta sessão vale mais que a guardada (que outra aba
+  // pode ter reescrito); fora do `all-allowed`, `null` não é escolha válida.
+  const explicitAll = allowsAll && sessionCompany === null
+  const sessionChoice =
+    sessionCompany !== null && sessionCompany !== undefined && isAllowed(sessionCompany)
       ? sessionCompany
-      : stored !== null && isAllowed(stored)
-        ? stored
-        : null
+      : null
+  const stored = readStoredCompany()
+  const fallback = explicitAll
+    ? null
+    : (sessionChoice ?? (stored !== null && isAllowed(stored) ? stored : null))
   const defaultId = allowsAll ? null : companies[0].id
   const companyId = fallback ?? defaultId
   const rejected = fromUrl !== null
-  // Sem `?empresa` e caindo em "Todas as empresas", a URL já está certa.
-  const urlFix = rejected || companyId !== null ? companyId : undefined
+  // Sem `?empresa` e caindo em "Todas as empresas" por padrão, a URL já está
+  // certa; uma escolha (empresa ou "Todas" explícita) vai para a URL, para o
+  // histórico guardar cada entrada com o seu valor.
+  const urlFix =
+    companyId !== null ? companyId : explicitAll ? ALL_COMPANIES_PARAM : rejected ? null : undefined
   return { companyId, urlFix, rejected }
 }
 
@@ -148,8 +168,8 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
     return memberships.map((m) => ({ id: m.company.id, name: m.company.name }))
   }, [mode, catalogQuery.data, memberships])
 
-  // `data`, não `isSuccess`: um refetch que falha (toda troca de empresa
-  // invalida e refaz esta consulta) joga `isSuccess` para `false` mesmo com
+  // `data`, não `isSuccess`: um refetch que falha (staleTime vencido, foco
+  // na janela) joga `isSuccess` para `false` mesmo com
   // o catálogo anterior ainda em `data` — e derrubaria a empresa validada
   // para "Todas as empresas" até o próximo refetch dar certo.
   // Sem a permissão (e com o catálogo de permissões já carregado para dizer
@@ -164,12 +184,12 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
   // `navigate()`, redirecionamento de permissão) sem cair para o localStorage,
   // que pode estar desatualizado. Um `?empresa` na URL sempre vale mais.
   // Só é atualizada por uma validação de verdade — um `?empresa` que bateu
-  // com as opções, ou uma escolha explícita via `setCompanyId` (que grava
-  // mesmo `null`, a escolha de "Todas as empresas") — nunca por um resultado
-  // de fallback (guardada/padrão), que não é uma decisão desta sessão. Estado
-  // (não ref): o valor entra na resolução durante a renderização, e um ref
-  // não pode ser lido aí.
-  const [sessionCompany, setSessionCompany] = useState<string | null>(null)
+  // com as opções (inclusive `?empresa=todas`), ou uma escolha explícita via
+  // `setCompanyId` (que grava `null` para "Todas as empresas") — nunca por
+  // um resultado de fallback (guardada/padrão), que não é uma decisão desta
+  // sessão. `undefined` = nenhuma escolha ainda. Estado (não ref): o valor
+  // entra na resolução durante a renderização, e um ref não pode ser lido aí.
+  const [sessionCompany, setSessionCompany] = useState<string | null | undefined>(undefined)
   const resolution = useMemo(
     () => resolveCompany(mode, companies, optionsKnown, companyFromUrl, sessionCompany),
     [mode, companies, optionsKnown, companyFromUrl, sessionCompany],
@@ -190,7 +210,9 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
   const [urlCompanySeen, setUrlCompanySeen] = useState<string | null>(null)
   if (optionsKnown && companyFromUrl !== urlCompanySeen) {
     setUrlCompanySeen(companyFromUrl)
-    if (companyFromUrl !== null && companies.some((c) => c.id === companyFromUrl)) {
+    if (mode === 'all-allowed' && companyFromUrl === ALL_COMPANIES_PARAM) {
+      setSessionCompany(null)
+    } else if (companyFromUrl !== null && companies.some((c) => c.id === companyFromUrl)) {
       setSessionCompany(companyFromUrl)
     }
   }
@@ -296,14 +318,12 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
       const allowed = id === null ? mode === 'all-allowed' : companies.some((c) => c.id === id)
       if (!allowed) return
       // Escolha explícita nesta sessão — inclusive `null` ("Todas as
-      // empresas"), que de outro modo não teria como ficar registrada aqui
-      // (não existe `?empresa=` para "Todas").
+      // empresas", `?empresa=todas` na URL).
       setSessionCompany(id)
       writeStoredCompany(id)
       setSearchParams((prev) => {
         const next = new URLSearchParams(prev)
-        if (id) next.set(COMPANY_PARAM, id)
-        else next.delete(COMPANY_PARAM)
+        next.set(COMPANY_PARAM, id ?? ALL_COMPANIES_PARAM)
         // Sala pertence à empresa: trocar uma invalida a outra.
         next.delete(UNIT_PARAM)
         // Como os filtros de lista de antes: o resultado muda, então a

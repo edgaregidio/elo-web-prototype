@@ -119,9 +119,17 @@ function Probe({
 function NavigateAway() {
   const navigate = useNavigate()
   return (
-    <button type="button" onClick={() => navigate('/outra-pagina')}>
-      nav-sem-empresa
-    </button>
+    <>
+      <button type="button" onClick={() => navigate('/outra-pagina')}>
+        nav-sem-empresa
+      </button>
+      <button type="button" onClick={() => navigate(-1)}>
+        voltar
+      </button>
+      <button type="button" onClick={() => navigate(1)}>
+        avançar
+      </button>
+    </>
   )
 }
 
@@ -257,10 +265,73 @@ describe('WorkContextProvider: modo e empresa', () => {
     act(() => current.setCompanyId('c-b'))
     await waitFor(() => expect(text('company')).toBe('c-b'))
 
-    // Voltar para "Todas as empresas".
+    // Voltar para "Todas as empresas": valor próprio na URL.
     act(() => current.setCompanyId(null))
     await waitFor(() => expect(text('company')).toBe('null'))
-    expect(searchParams().has('empresa')).toBe(false)
+    expect(searchParams().get('empresa')).toBe('todas')
+  })
+
+  // Achado da revisão da PR #86: sem valor na URL para "Todas", voltar no
+  // histórico caía numa URL sem ?empresa, lida como a empresa da sessão, e o
+  // efeito reescrevia por cima — o usuário não voltava à visão sem filtro.
+  it('"Todas as empresas" sobrevive a Voltar/Avançar no histórico', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company('c-a', 'Alfa'), company('c-b', 'Beta')],
+      total: 2,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderContext(paganaSemVinculo(), '/?empresa=c-a')
+    await waitFor(() => expect(text('company')).toBe('c-a'))
+
+    act(() => current.setCompanyId(null))
+    await waitFor(() => expect(searchParams().get('empresa')).toBe('todas'))
+    act(() => current.setCompanyId('c-b'))
+    await waitFor(() => expect(text('company')).toBe('c-b'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'voltar' }))
+    await waitFor(() => expect(text('company')).toBe('null'))
+    await act(async () => {})
+    expect(text('company')).toBe('null')
+    expect(searchParams().get('empresa')).toBe('todas')
+
+    fireEvent.click(screen.getByRole('button', { name: 'avançar' }))
+    await waitFor(() => expect(text('company')).toBe('c-b'))
+    expect(searchParams().get('empresa')).toBe('c-b')
+
+    fireEvent.click(screen.getByRole('button', { name: 'voltar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'voltar' }))
+    await waitFor(() => expect(text('company')).toBe('c-a'))
+    expect(searchParams().get('empresa')).toBe('c-a')
+  })
+
+  it('"Todas" escolhida vale numa navegação sem ?empresa, mesmo com outra empresa guardada', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company('c-a', 'Alfa')],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderContext(paganaSemVinculo(), '/?empresa=c-a')
+    await waitFor(() => expect(text('company')).toBe('c-a'))
+    act(() => current.setCompanyId(null))
+    await waitFor(() => expect(searchParams().get('empresa')).toBe('todas'))
+    // Outra aba gravou uma empresa depois.
+    localStorage.setItem(COMPANY_STORAGE_KEY, 'c-a')
+
+    fireEvent.click(screen.getByRole('button', { name: 'nav-sem-empresa' }))
+
+    await waitFor(() => expect(searchParams().get('empresa')).toBe('todas'))
+    expect(text('company')).toBe('null')
+  })
+
+  it('?empresa=todas fora do all-allowed é recusado como qualquer outra empresa', async () => {
+    renderContext(user({ memberships: [PAR, SUL] }), '/?empresa=todas')
+
+    expect(text('company')).toBe('c-par')
+    await waitFor(() => expect(searchParams().get('empresa')).toBe('c-par'))
   })
 
   // T6 (achado do ledger de minors, PR2): um refetch do catálogo que falhe

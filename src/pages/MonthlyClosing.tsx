@@ -3,6 +3,12 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, ExternalLink, FileCheck, FileWarning } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
+import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
+import { StatusBadge, type BadgeTone } from '../components/list/StatusBadge'
+import {
+  getEstablishment,
+  listEstablishments,
+} from '../features/establishments/api/establishments-api'
 import {
   getStatementDetail,
   listStatements,
@@ -16,6 +22,7 @@ import {
   approvalBlockersFor,
   availabilityFor,
   formatCnpj,
+  formatDaysSince,
   previousMonth,
   summarizeStages,
 } from '../features/statements/monthly-closing'
@@ -31,10 +38,44 @@ import type {
   BatchStatementAction,
   BatchTransitionItem,
   StatementListItem,
+  StatementStatus,
 } from '../features/statements/types/statement.types'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { formatCentsBRL } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
+
+/**
+ * A cor do `StatusBadge` da coluna Status — OPEN/CLOSED em vermelho, igual ao
+ * cartão "Não fechados".
+ */
+function statusTone(status: StatementStatus): BadgeTone {
+  switch (status) {
+    case 'PAID':
+    case 'APPROVED':
+      return 'green'
+    case 'REJECTED':
+    case 'OPEN':
+    case 'CLOSED':
+      return 'red'
+    case 'PENDING_ATTACHMENT':
+      return 'amber'
+    default:
+      return 'slate'
+  }
+}
+
+/**
+ * O rótulo da linha. `CLOSING_STAGES` não cobre `OPEN`/`CLOSED` — não são
+ * etapas do fluxo — mas a linha ainda precisa de um texto legível quando o
+ * operador chega nelas pelo cartão "Não fechados".
+ */
+function statusLabel(status: StatementStatus): string {
+  const stage = CLOSING_STAGES.find((s) => s.status === status)
+  if (stage) return stage.label
+  if (status === 'OPEN') return 'Em aberto'
+  if (status === 'CLOSED') return 'Fechado'
+  return status
+}
 
 const TH_CLASS = 'px-5 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted'
 const TD_CLASS = 'px-5 py-4 text-sm text-text-base'
@@ -74,6 +115,7 @@ export function MonthlyClosing() {
   // escriturado e não tem o que aprovar.
   const period = searchParams.get('period') ?? previousMonth()
   const stage = searchParams.get('stage') ?? ''
+  const establishment = searchParams.get('establishment')
 
   const setParam = useCallback(
     (name: string, value: string | null) => {
@@ -85,7 +127,10 @@ export function MonthlyClosing() {
     [searchParams, setSearchParams],
   )
 
-  const listParams = useMemo(() => ({ period, limit: PAGE_SIZE }), [period])
+  const listParams = useMemo(
+    () => ({ period, limit: PAGE_SIZE, establishment: establishment ?? undefined }),
+    [period, establishment],
+  )
   const query = useQuery({
     queryKey: queryKeys.statements.list(listParams),
     queryFn: () => listStatements(listParams),
@@ -119,18 +164,19 @@ export function MonthlyClosing() {
   const [pending, setPending] = useState<PendingAction>(null)
   const [results, setResults] = useState<BatchTransitionItem[] | null>(null)
 
-  // A seleção não sobrevive à troca de mês: os ids do mês anterior não existem
-  // no novo recorte, e um lote montado sobre eles pediria extratos que o
-  // operador não está mais vendo.
+  // A seleção não sobrevive à troca de mês OU de parceiro: os ids do recorte
+  // anterior não existem no novo, e um lote montado sobre eles pediria
+  // extratos que o operador não está mais vendo.
   //
   // Ajustado DURANTE a renderização e não num efeito. O reset tem de valer
-  // também quando o mês muda pelo endereço — voltar no histórico, colar um
-  // link — e não só pelo seletor, então prendê-lo ao `onChange` deixaria o
+  // também quando o filtro muda pelo endereço — voltar no histórico, colar um
+  // link — e não só pelos seletores, então prendê-lo ao `onChange` deixaria o
   // caminho de trás sem reset. Um efeito faria o mesmo trabalho uma
   // renderização depois, com a lista nova já pintada sobre a seleção velha.
-  const [selectionPeriod, setSelectionPeriod] = useState(period)
-  if (selectionPeriod !== period) {
-    setSelectionPeriod(period)
+  const selectionKey = `${period}:${establishment ?? ''}`
+  const [lastSelectionKey, setLastSelectionKey] = useState(selectionKey)
+  if (lastSelectionKey !== selectionKey) {
+    setLastSelectionKey(selectionKey)
     setSelectedIds([])
     setResults(null)
   }
@@ -266,18 +312,39 @@ export function MonthlyClosing() {
           </p>
         </div>
 
-        <label className="flex flex-col gap-1">
-          <span className="text-[11px] font-black uppercase tracking-widest text-text-muted">
-            Mês
-          </span>
-          <input
-            type="month"
-            aria-label="Mês"
-            value={period}
-            onChange={(e) => setParam('period', e.target.value || null)}
-            className="rounded-2xl border border-border bg-card px-4 py-3 text-sm font-bold text-text-base"
-          />
-        </label>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+              Mês
+            </span>
+            <input
+              type="month"
+              aria-label="Mês"
+              value={period}
+              onChange={(e) => setParam('period', e.target.value || null)}
+              className="rounded-2xl border border-border bg-card px-4 py-3 text-sm font-bold text-text-base"
+            />
+          </label>
+
+          <label className="flex flex-col gap-1 w-56">
+            <span className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+              Parceiro
+            </span>
+            <Combobox
+              namespace="monthly-closing-establishment"
+              value={establishment}
+              onChange={(id) => setParam('establishment', id)}
+              fetchOptions={(search) =>
+                listEstablishments({ search: search || undefined, limit: PICKER_PAGE_SIZE })
+              }
+              fetchById={getEstablishment}
+              getId={(e) => e.id}
+              getLabel={(e) => e.name}
+              placeholder="Todos os parceiros"
+              size="sm"
+            />
+          </label>
+        </div>
       </div>
 
       {truncated && (
@@ -432,10 +499,12 @@ export function MonthlyClosing() {
                     />
                   </th>
                   <th className={TH_CLASS}>Parceiro</th>
-                  <th className={TH_CLASS}>Etapa</th>
-                  <th className={TH_CLASS}>CNPJ faturado</th>
+                  <th className={TH_CLASS}>Status</th>
+                  <th className={`${TH_CLASS} text-right`}>Consumidos</th>
                   <th className={`${TH_CLASS} text-right`}>Total</th>
                   <th className={TH_CLASS}>NF</th>
+                  <th className={TH_CLASS}>Parado há</th>
+                  <th className={TH_CLASS}>CNPJ faturado</th>
                   <th className={TH_CLASS}>Extrato</th>
                 </tr>
               </thead>
@@ -443,7 +512,7 @@ export function MonthlyClosing() {
                 {query.isPending ? (
                   Array.from({ length: 6 }, (_, i) => (
                     <tr key={i} data-slot="skeleton-row">
-                      {Array.from({ length: 7 }, (_c, j) => (
+                      {Array.from({ length: 9 }, (_c, j) => (
                         <td key={j} className="px-5 py-5">
                           <div className="h-4 rounded-lg bg-border/60 animate-pulse" />
                         </td>
@@ -452,7 +521,7 @@ export function MonthlyClosing() {
                   ))
                 ) : items.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-5 py-12 text-center text-sm text-text-muted">
+                    <td colSpan={9} className="px-5 py-12 text-center text-sm text-text-muted">
                       Nenhum extrato neste recorte.
                     </td>
                   </tr>
@@ -481,13 +550,13 @@ export function MonthlyClosing() {
                             </span>
                           )}
                         </td>
-                        <td className={`${TD_CLASS} text-text-muted`}>
-                          {CLOSING_STAGES.find((s) => s.status === item.status)?.label ??
-                            item.status}
+                        <td className={TD_CLASS}>
+                          <StatusBadge
+                            tone={statusTone(item.status)}
+                            label={statusLabel(item.status)}
+                          />
                         </td>
-                        <td className={`${TD_CLASS} font-mono text-xs`}>
-                          {item.billedTo ? formatCnpj(item.billedTo.cnpj) : '—'}
-                        </td>
+                        <td className={`${TD_CLASS} text-right`}>{item.consumedCount}</td>
                         <td className={`${TD_CLASS} font-bold text-right`}>
                           {formatCentsBRL(item.totalDueCents)}
                         </td>
@@ -505,6 +574,12 @@ export function MonthlyClosing() {
                               <FileCheck size={14} aria-hidden="true" /> Ver NF
                             </button>
                           )}
+                        </td>
+                        <td className={`${TD_CLASS} text-text-muted`}>
+                          {formatDaysSince(item.statusChangedAt)}
+                        </td>
+                        <td className={`${TD_CLASS} font-mono text-xs`}>
+                          {item.billedTo ? formatCnpj(item.billedTo.cnpj) : '—'}
                         </td>
                         <td className={TD_CLASS}>
                           {/*

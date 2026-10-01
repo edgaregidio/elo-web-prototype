@@ -27,10 +27,10 @@ export const STATEMENT_BATCH_LIMIT = 100
  */
 export const CLOSING_STAGES = [
   { status: 'PENDING_ATTACHMENT', label: 'Aguardando NF' },
-  { status: 'SUBMITTED', label: 'Enviados' },
+  { status: 'REJECTED', label: 'Rejeitados — aguardando nova NF' },
+  { status: 'SUBMITTED', label: 'NF recebida' },
   { status: 'IN_REVIEW', label: 'Em análise' },
   { status: 'APPROVED', label: 'Aprovados' },
-  { status: 'REJECTED', label: 'Rejeitados' },
   { status: 'PAID', label: 'Pagos' },
 ] as const satisfies readonly { status: StatementStatus; label: string }[]
 
@@ -215,6 +215,24 @@ export function approvalBlockersFor(item: ApprovalBlockerInput): string[] {
     blockers.push('sem CNPJ de faturamento')
   }
   return blockers
+}
+
+/**
+ * "Parado há" — dias inteiros desde `statusChangedAt` até agora.
+ *
+ * `now` é parâmetro, não `new Date()` direto no corpo, para o teste fixar o
+ * relógio sem mexer em `Date` global.
+ */
+export function daysSince(iso: string, now: Date = new Date()): number {
+  const diffMs = now.getTime() - new Date(iso).getTime()
+  return Math.max(0, Math.floor(diffMs / (24 * 60 * 60 * 1000)))
+}
+
+/** O texto de "Parado há" — "hoje" no dia da própria mudança, nunca "há 0 dias". */
+export function formatDaysSince(iso: string, now: Date = new Date()): string {
+  const days = daysSince(iso, now)
+  if (days === 0) return 'hoje'
+  return `há ${days} dia${days === 1 ? '' : 's'}`
 }
 
 /** Formata um CNPJ cru (`11222333000181`) — a API nunca o envia formatado. */

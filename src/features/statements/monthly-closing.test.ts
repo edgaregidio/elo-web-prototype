@@ -6,7 +6,9 @@ import {
   STATEMENT_BATCH_LIMIT,
   approvalBlockersFor,
   availabilityFor,
+  daysSince,
   formatCnpj,
+  formatDaysSince,
   previousMonth,
   summarizeStages,
 } from './monthly-closing'
@@ -168,6 +170,27 @@ describe('approvalBlockersFor', () => {
       'sem nota fiscal',
       'sem CNPJ de faturamento',
     ])
+  })
+})
+
+describe('daysSince / formatDaysSince', () => {
+  const now = new Date(2026, 8, 10, 12, 0, 0)
+
+  it('conta dias inteiros desde o ISO até agora', () => {
+    expect(daysSince('2026-09-07T12:00:00.000Z', now)).toBe(3)
+  })
+
+  it('nunca fica negativo — um relógio adiantado não vira "parado há -2 dias"', () => {
+    expect(daysSince('2026-09-15T12:00:00.000Z', now)).toBe(0)
+  })
+
+  it('"hoje" no dia da própria mudança, nunca "há 0 dias"', () => {
+    expect(formatDaysSince('2026-09-10T08:00:00.000Z', now)).toBe('hoje')
+  })
+
+  it('singular para um dia, plural para o resto', () => {
+    expect(formatDaysSince('2026-09-09T12:00:00.000Z', now)).toBe('há 1 dia')
+    expect(formatDaysSince('2026-09-07T12:00:00.000Z', now)).toBe('há 3 dias')
   })
 })
 

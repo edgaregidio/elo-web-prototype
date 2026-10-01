@@ -29,6 +29,20 @@ vi.mock('../features/statements/api/statements-api', async (importOriginal) => {
   }
 })
 
+// Para o Combobox de parceiro: resolver um `?establishment=` da URL (sem ir à
+// rede de verdade) e oferecer uma opção para quem abre o picker e busca.
+vi.mock('../features/establishments/api/establishments-api', () => ({
+  listEstablishments: vi.fn(() =>
+    Promise.resolve({
+      items: [{ id: 'est-a', name: 'Parceiro a', city: 'Goiânia' }],
+      total: 1,
+      limit: 20,
+      offset: 0,
+    }),
+  ),
+  getEstablishment: vi.fn(() => Promise.resolve({ id: 'est-a', name: 'Parceiro a', city: 'Goiânia' })),
+}))
+
 vi.mock('../components/@core/CustomToast', () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
@@ -185,6 +199,42 @@ describe('MonthlyClosing — o mês (3.3)', () => {
     await waitFor(() =>
       expect(mockList).toHaveBeenCalledWith(expect.objectContaining({ period: '2026-05' })),
     )
+  })
+})
+
+describe('MonthlyClosing — filtro de parceiro', () => {
+  it('reabrir com um parceiro no endereço reproduz aquele filtro', async () => {
+    renderScreen('/financeiro/fechamento?period=2026-08&establishment=est-a')
+
+    await waitFor(() => expect(mockList).toHaveBeenCalled())
+    expect(mockList.mock.calls[0][0]).toMatchObject({ establishment: 'est-a' })
+    // O Combobox resolve o id da URL para o nome, via `getEstablishment`.
+    await waitFor(() => expect(screen.getByRole('combobox')).toHaveValue('Parceiro a'))
+  })
+
+  it('sem parceiro no endereço, a lista não filtra por estabelecimento', async () => {
+    renderScreen('/financeiro/fechamento?period=2026-08')
+
+    await waitFor(() => expect(mockList).toHaveBeenCalled())
+    expect(mockList.mock.calls[0][0]).toMatchObject({ establishment: undefined })
+  })
+
+  it('escolher um parceiro escreve no endereço e limpa a seleção', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a' })]))
+    renderScreen()
+
+    await select(user, 'Parceiro a')
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Parceiro a' })).toBeChecked()
+
+    await user.click(screen.getByRole('combobox'))
+    await user.click(await screen.findByRole('option', { name: /Parceiro a/ }))
+
+    await waitFor(() =>
+      expect(mockList).toHaveBeenCalledWith(expect.objectContaining({ establishment: 'est-a' })),
+    )
+    // Troca de recorte: a seleção anterior não sobrevive à lista nova.
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Parceiro a' })).not.toBeChecked()
   })
 })
 
@@ -362,7 +412,8 @@ describe('MonthlyClosing — o modal de aprovação (3.7, 3.8, 3.9, 3.10)', () =
     // Regex: o CNPJ divide o mesmo elemento com o valor, então a comparação
     // exata por `textContent` não casa.
     expect(within(dialog).getByText(/11\.222\.333\/0001-81/)).toBeInTheDocument()
-    expect(slot('irreversible-warning')).toHaveTextContent(/não pode ser desfeito/i)
+    expect(slot('irreversible-warning')).toHaveTextContent(/zeev/i)
+    expect(slot('irreversible-warning')).toHaveTextContent(/não pode ser desfeita/i)
   })
 
   it('um extrato sem CNPJ de faturamento é sinalizado e impede a confirmação', async () => {
@@ -688,6 +739,42 @@ describe('MonthlyClosing — coluna NF', () => {
 
     await waitFor(() => expect(notify.error).toHaveBeenCalled())
     expect(openSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe('MonthlyClosing — colunas Status, Consumidos e Parado há', () => {
+  it('Status usa o StatusBadge compartilhado com o rótulo da etapa', async () => {
+    mockList.mockResolvedValue(page([statement({ id: 'a', status: 'APPROVED' })]))
+    renderScreen()
+
+    const row = (await screen.findByText('Parceiro a')).closest('tr') as HTMLElement
+    expect(within(row).getByText('Aprovados')).toBeInTheDocument()
+  })
+
+  it('OPEN e CLOSED mostram um rótulo amigável na linha, não o status cru', async () => {
+    mockList.mockResolvedValue(page([statement({ id: 'a', status: 'OPEN' })]))
+    renderScreen()
+
+    const row = (await screen.findByText('Parceiro a')).closest('tr') as HTMLElement
+    expect(within(row).getByText('Em aberto')).toBeInTheDocument()
+    expect(within(row).queryByText('OPEN')).not.toBeInTheDocument()
+  })
+
+  it('Consumidos e Parado há vêm da linha, não do resumo', async () => {
+    mockList.mockResolvedValue(
+      page([
+        statement({
+          id: 'a',
+          consumedCount: 7,
+          statusChangedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
+        }),
+      ]),
+    )
+    renderScreen()
+
+    const row = (await screen.findByText('Parceiro a')).closest('tr') as HTMLElement
+    expect(within(row).getByText('7')).toBeInTheDocument()
+    expect(within(row).getByText(/há 3 dias/)).toBeInTheDocument()
   })
 })
 

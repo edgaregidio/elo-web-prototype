@@ -64,7 +64,6 @@ export function renderWithProviders(ui: ReactElement, options?: RenderWithProvid
             isSameAsCurrent: () => false,
             changeOwnPassword: async () => {},
             sessionNotice: null,
-            clearSessionNotice: () => {},
             logout: () => {},
           }}
         >

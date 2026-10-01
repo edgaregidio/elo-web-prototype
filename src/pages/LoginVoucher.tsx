@@ -6,7 +6,7 @@ import { PASSWORD_MESSAGES } from '../features/auth/password-rules'
 import { ApiError } from '../lib/api/api-error'
 
 export function LoginVoucher() {
-  const { login, isLoggingIn, sessionNotice, clearSessionNotice } = useAuth()
+  const { login, isLoggingIn, sessionNotice } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -14,7 +14,7 @@ export function LoginVoucher() {
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
 
-    clearSessionNotice()
+    // O aviso de sessão encerrada some sozinho: `login()` o limpa ao começar.
     try {
       const outcome = await login({
         login: email.trim().toLowerCase(),

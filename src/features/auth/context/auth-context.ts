@@ -27,7 +27,6 @@ export interface AuthContextType {
   changeOwnPassword: (input: ChangePasswordInput) => Promise<void>
   /** Aviso para a tela de login depois de uma sessão encerrada pelo sistema. */
   sessionNotice: string | null
-  clearSessionNotice: () => void
   logout: () => void
 }
 

@@ -297,8 +297,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [],
   )
 
-  const clearSessionNotice = useCallback(() => setSessionNotice(null), [])
-
   const logout = endSession
 
   return (
@@ -317,7 +315,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isSameAsCurrent,
         changeOwnPassword,
         sessionNotice,
-        clearSessionNotice,
         logout,
       }}
     >

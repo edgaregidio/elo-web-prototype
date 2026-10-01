@@ -654,20 +654,13 @@ describe('GlobalSearch', () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     })
-    // Um botão irmão pro foco ir pra algum lugar que não seja o campo, sem
-    // passar por `input.blur()` direto — chamar `.blur()` no elemento é só
-    // outra forma de disparar o MESMO evento `blur` que o clique dispararia,
-    // então o que importa aqui é o campo TER TEXTO quando perde o foco: com
-    // `trimmed !== ''`, o `onBlur` (GlobalSearch.tsx) não recolhe (só recolhe
-    // com o campo vazio) — diferente da versão anterior deste teste, que
-    // desfocava um campo VAZIO e por isso recolhia sozinha antes do Ctrl+K
-    // (achado da Re-review 2: aquele teste testava sem querer o caminho
-    // adiado, não o imediato).
+    // Sair do campo sempre o recolhe (achado da PR #87), então o ramo
+    // imediato de `expandAndFocus` só é alcançado com o campo aberto E focado
+    // (Ctrl+K de novo enquanto digita): nenhum `setState`, só o `.focus()`.
     const { container } = render(
       <QueryClientProvider client={queryClient}>
         <MemoryRouter initialEntries={['/']}>
           <GlobalSearch />
-          <button type="button">Outro campo</button>
           <LocationProbe />
         </MemoryRouter>
       </QueryClientProvider>,
@@ -677,13 +670,10 @@ describe('GlobalSearch', () => {
 
     await user.click(input)
     await user.type(input, 'a')
-    await user.click(screen.getByRole('button', { name: 'Outro campo' }))
 
-    // Expandido e sem foco no campo — exatamente o estado de partida que o
-    // ramo imediato de `expandAndFocus` (`if (isFieldOpen) { ...focus... }`)
-    // precisa encontrar pra este teste valer alguma coisa.
+    // Expandido — o estado de partida que o ramo imediato de
+    // `expandAndFocus` (`if (isFieldOpen) { ...focus... }`) precisa encontrar.
     expect(searchSlot).toHaveAttribute('data-expanded', 'true')
-    expect(input).not.toHaveFocus()
 
     const focusOrder = spyOnFocusOrder(input, searchSlot)
     const event = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })
@@ -721,7 +711,9 @@ describe('GlobalSearch', () => {
     expect(input).toHaveFocus()
   })
 
-  it('blur com o campo vazio recolhe; blur com texto digitado mantém expandido', async () => {
+  // Celular não tem Escape: com texto, o campo ficava expandido depois de
+  // sair dele, e o cabeçalho mantinha o ContextBar escondido.
+  it('blur recolhe o campo com ou sem texto; reabrir restaura o texto digitado', async () => {
     const user = userEvent.setup()
     const { container } = renderGlobalSearch()
     const searchSlot = container.querySelector('[data-slot="search"]') as HTMLElement
@@ -733,9 +725,29 @@ describe('GlobalSearch', () => {
     expect(searchSlot).toHaveAttribute('data-expanded', 'false')
 
     await user.click(input)
-    await user.type(input, 'a')
+    await user.type(input, 'mar')
     await user.tab()
+    expect(searchSlot).toHaveAttribute('data-expanded', 'false')
+
+    await user.click(screen.getByRole('button', { name: 'Buscar' }))
     expect(searchSlot).toHaveAttribute('data-expanded', 'true')
+    expect(input).toHaveValue('mar')
+  })
+
+  it('clique fora fecha o painel e recolhe o campo, mantendo o texto', async () => {
+    const user = userEvent.setup()
+    listVouchers.mockResolvedValue(pageResult([voucherFixture({ code: 'CARA01' })]))
+    const { container } = renderGlobalSearch()
+    const searchSlot = container.querySelector('[data-slot="search"]') as HTMLElement
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+
+    await user.type(input, 'carauba')
+    await screen.findByText('CARA01')
+    await user.click(screen.getByTestId('location'))
+
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(searchSlot).toHaveAttribute('data-expanded', 'false')
+    expect(input).toHaveValue('carauba')
   })
 
   it('Escape limpa o texto, fecha o painel e recolhe o campo', async () => {

@@ -376,12 +376,14 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
     return () => window.removeEventListener('keydown', onWindowKeyDown)
   }, [expandAndFocus])
 
-  // Clique fora fecha o painel, sem limpar o texto digitado.
+  // Clique fora fecha o painel e recolhe o campo no celular, sem limpar o
+  // texto digitado.
   useEffect(() => {
     if (!isOpen) return
     const onPointerDown = (event: MouseEvent) => {
       if (containerRef.current?.contains(event.target as Node)) return
       setIsOpen(false)
+      setIsFieldOpen(false)
     }
     document.addEventListener('mousedown', onPointerDown)
     return () => document.removeEventListener('mousedown', onPointerDown)
@@ -439,9 +441,13 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
             setIsOpen(true)
             setIsFieldOpen(true)
           }}
-          onBlur={() => {
-            if (trimmed === '') setIsFieldOpen(false)
-          }}
+          // Sair do campo sempre recolhe no celular (o texto fica, e reabrir
+          // o restaura): com texto ele ficava expandido e o cabeçalho mantinha
+          // o ContextBar escondido até o usuário apagar tudo à mão — e
+          // celular não tem Escape. Os resultados não roubam o foco
+          // (`onMouseDown` com `preventDefault`), então clicar num deles não
+          // passa por aqui.
+          onBlur={() => setIsFieldOpen(false)}
           onKeyDown={handleKeyDown}
           className="h-10 w-full rounded-xl border border-border bg-input pl-9 pr-3 text-sm
             text-text-base outline-none transition-colors focus:border-primary"

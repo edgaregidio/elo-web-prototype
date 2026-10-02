@@ -27,21 +27,19 @@ import { useListState } from '../hooks/use-list-state'
 
 interface VoucherRowActionsProps {
   voucher: Voucher
-  isPagana: boolean
   canIssueVouchers: boolean
   onSendEmail: (voucher: Voucher) => void
 }
 
 function VoucherRowActions({
   voucher,
-  isPagana,
   canIssueVouchers,
   onSendEmail,
 }: VoucherRowActionsProps) {
   const renderable = voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
   return (
     <div className="inline-flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-      {isPagana && (
+      {canIssueVouchers && (
         <button
           type="button"
           onClick={async () => {
@@ -105,7 +103,7 @@ function VoucherRowActions({
 }
 
 export function Vouchers() {
-  const { user, isPagana, hasPermission } = usePermission()
+  const { user, hasPermission } = usePermission()
   const canIssueVouchers = hasPermission('canIssueVouchers')
   const navigate = useNavigate()
   const canIssueDirectly = canIssueDirectlyFor(user)
@@ -287,7 +285,6 @@ export function Vouchers() {
         cell: ({ row }) => (
           <VoucherRowActions
             voucher={row.original}
-            isPagana={isPagana}
             canIssueVouchers={canIssueVouchers}
             onSendEmail={(voucher) => {
               setEmailModalVoucher(voucher)
@@ -296,7 +293,7 @@ export function Vouchers() {
         ),
       },
     ],
-    [copiedCodeId, canIssueVouchers, isPagana],
+    [copiedCodeId, canIssueVouchers],
   )
 
   return (

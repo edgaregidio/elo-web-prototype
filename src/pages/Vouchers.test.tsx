@@ -750,3 +750,34 @@ describe('Vouchers — navegação para o detalhe', () => {
     expect(await screen.findByText('DETALHE')).toBeInTheDocument()
   })
 })
+
+describe('Vouchers — PDF na lista', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  const pdfButton = () => screen.queryByLabelText('Baixar ticket em PDF (Pagana)')
+
+  it('o PDF segue canIssueVouchers (como a API), não isPagana', async () => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    const semFlag = { ...pagana(UMA_SALA), permissions: [] as User['permissions'] }
+    const { unmount } = renderWithProviders(<Vouchers />, { user: semFlag })
+    await screen.findByText('K7M2QX')
+    expect(pdfButton()).toBeNull()
+    unmount()
+
+    const comFlag: User = {
+      ...semFlag,
+      pagana: false,
+      permissions: ['canIssueVouchers'],
+    }
+    renderWithProviders(<Vouchers />, { user: comFlag })
+    await screen.findByText('K7M2QX')
+    expect(pdfButton()).not.toBeNull()
+  })
+})

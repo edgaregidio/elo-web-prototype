@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Disclosure, DisclosureButton, DisclosurePanel } from '@headlessui/react'
 import { ChevronDown, Edit, Info, Plus, X } from 'lucide-react'
@@ -106,20 +106,27 @@ function ReadOnlyField({ label, value, noteId }: { label: string; value: string;
 export function Benefits() {
   const queryClient = useQueryClient()
   const { isPagana, hasPermission } = usePermission()
-  // Dois portões, cada um igual ao da rota que o botão chama (benefits.controller):
+  // Dois portões (benefits.controller):
   //  - CRIAR (POST, `@TseOwnedWrite('benefitWrites')`): Pagana + capability
   //    benefitWrites + canManageMasterData — o <Can> do botão "Novo Benefício".
   //    Reativação: docs/tech-debt/2026-09-03-escrita-local-de-master-data-desligada.md
-  //  - EDITAR (PATCH, sem `@TseOwnedWrite` nem gate de capability; a classe só
-  //    exige canManageMasterData): SÓ a permissão. O PATCH aceita apenas
-  //    `eligibleKinds`, o único campo do Elo (decisão do dono, 02/10/2026).
-  const canEditBenefits = hasPermission('canManageMasterData')
+  //  - EDITAR (PATCH, sem `@TseOwnedWrite` nem gate de capability; aceita só
+  //    `eligibleKinds`): Pagana + canManageMasterData, SEM benefitWrites. A
+  //    rota só exige a permissão, mas `Benefit` não tem tenant e o update não
+  //    filtra por tenant: um GAV central de um tenant editaria a elegibilidade
+  //    de benefício de outro. Por isso o Pagana fica, como em main (a decisão do
+  //    dono, 02/10/2026, foi "a edição volta a funcionar", não "quem edita").
+  const canEditBenefits = isPagana && hasPermission('canManageMasterData')
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingBenefit, setEditingBenefit] = useState<Benefit | null>(null)
   const [form, setForm] = useState<BenefitFormData>(emptyForm)
   // Texto digitado no campo de valores e ainda não adicionado à lista.
   const [valueDraft, setValueDraft] = useState('')
   const tseNoteId = useId()
+  // Uma abertura do modal = um número. O sucesso de um PATCH só fecha e limpa
+  // o modal se ele ainda é a abertura que salvou: Editar A → Salvar → Cancelar
+  // → abrir Novo (ou A de novo) não pode ser fechado pelo 200 atrasado de A.
+  const modalOpening = useRef(0)
 
   useEscapeKey(() => {
     setShowCreateModal(false)
@@ -151,15 +158,25 @@ export function Benefits() {
     },
   })
 
-  // Edição = SÓ elegibilidade (decisão do dono, 02/10/2026): nome, valores,
-  // estabelecimento e validade são do TSE e a API os recusa com 409
-  // TSE_OWNED_RESOURCE_READ_ONLY. O corpo é exatamente `{ eligibleKinds }`.
+  // Edição = SÓ elegibilidade (decisão do dono, 02/10/2026): a API recusa
+  // nome, valores, estabelecimento e validade com 409
+  // TSE_OWNED_RESOURCE_READ_ONLY para qualquer benefício. O corpo é
+  // exatamente `{ eligibleKinds }`.
   const updateMutation = useMutation({
-    mutationFn: ({ id, eligibleKinds }: { id: string; eligibleKinds: BeneficiaryKind[] }) =>
-      updateBenefit(id, { eligibleKinds }),
-    onSuccess: async () => {
+    mutationFn: ({
+      id,
+      eligibleKinds,
+    }: {
+      id: string
+      eligibleKinds: BeneficiaryKind[]
+      opening: number
+    }) => updateBenefit(id, { eligibleKinds }),
+    onSuccess: async (_data, variables) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.benefits.all })
       notify.success('Benefício atualizado', 'As alterações foram salvas.')
+      // Toast e invalidação valem sempre (a edição aconteceu); fechar e
+      // limpar só se o modal ainda é a abertura que salvou.
+      if (variables.opening !== modalOpening.current) return
       // O modal abre com `showCreateModal` também na edição (handleOpenEdit):
       // sem desligá-lo, ele continuaria aberto como "Novo Benefício" vazio.
       setShowCreateModal(false)
@@ -185,37 +202,47 @@ export function Benefits() {
       notify.error('Acesso restrito', 'Apenas usuários Pagana podem cadastrar benefícios.')
       return
     }
+    modalOpening.current += 1
     setForm(emptyForm)
     setValueDraft('')
     setEditingBenefit(null)
     setShowCreateModal(true)
   }
 
-  const handleOpenEdit = useCallback((benefit: Benefit) => {
-    setEditingBenefit(benefit)
-    setForm({
-      name: benefit.name,
-      valueOptionsCents: valueOptionsOf(benefit),
-      establishmentId: benefit.establishment?.id ?? benefit.establishmentId ?? '',
-      defaultValidityDays: benefit.defaultValidityDays?.toString() ?? '',
-      // Resposta sem o campo = benefício anterior à regra: vale o padrão
-      // permissivo do backend, não uma lista vazia (que não emitiria a
-      // ninguém).
-      eligibleKinds:
-        benefit.eligibleKinds && benefit.eligibleKinds.length > 0
-          ? benefit.eligibleKinds
-          : [...BENEFICIARY_KINDS],
-    })
-    setValueDraft('')
-    setShowCreateModal(true)
-  }, [])
+  const handleOpenEdit = useCallback(
+    (benefit: Benefit) => {
+      if (!isPagana) return
+      modalOpening.current += 1
+      setEditingBenefit(benefit)
+      setForm({
+        name: benefit.name,
+        valueOptionsCents: valueOptionsOf(benefit),
+        establishmentId: benefit.establishment?.id ?? benefit.establishmentId ?? '',
+        defaultValidityDays: benefit.defaultValidityDays?.toString() ?? '',
+        // Resposta sem o campo = benefício anterior à regra: vale o padrão
+        // permissivo do backend, não uma lista vazia (que não emitiria a
+        // ninguém).
+        eligibleKinds:
+          benefit.eligibleKinds && benefit.eligibleKinds.length > 0
+            ? benefit.eligibleKinds
+            : [...BENEFICIARY_KINDS],
+      })
+      setValueDraft('')
+      setShowCreateModal(true)
+    },
+    [isPagana],
+  )
 
   const handleSubmitForm = (e: FormEvent) => {
     e.preventDefault()
 
     if (editingBenefit) {
+      if (!isPagana) {
+        notify.error('Acesso restrito', 'Apenas usuários Pagana podem salvar benefícios.')
+        return
+      }
       // Só a elegibilidade é editável; as regras de nome/valores/estabelecimento
-      // são da criação e não se aplicam a campos do TSE, somente leitura aqui.
+      // são da criação e não se aplicam aos campos somente leitura daqui.
       if (form.eligibleKinds.length === 0) {
         notify.error(
           'Selecione ao menos um tipo',
@@ -223,15 +250,17 @@ export function Benefits() {
         )
         return
       }
-      updateMutation.mutate({ id: editingBenefit.id, eligibleKinds: form.eligibleKinds })
+      updateMutation.mutate({
+        id: editingBenefit.id,
+        eligibleKinds: form.eligibleKinds,
+        opening: modalOpening.current,
+      })
       return
     }
 
-    // Criar é só para Pagana (o <Can> do botão já exige; isto é defesa).
-    if (!isPagana) {
-      notify.error('Acesso restrito', 'Apenas usuários Pagana podem salvar benefícios.')
-      return
-    }
+    // Criar: sem checagem de Pagana aqui. O formulário de criação só abre por
+    // `handleOpenCreate`, atrás de <Can requirePagana> (e que confere Pagana
+    // ele mesmo); uma terceira checagem no submit era inalcançável e sem teste.
     if (!form.name.trim()) {
       notify.error('Nome obrigatório', 'Informe o nome do benefício.')
       return
@@ -345,8 +374,9 @@ export function Benefits() {
             // Editar abre o mesmo modal em modo edição: só a elegibilidade é
             // editável (o PATCH leva só `eligibleKinds`); nome, valores,
             // estabelecimento e validade aparecem somente leitura. A coluna
-            // só existe com `canEditBenefits` (acima), por isso não há <Can>
-            // aqui: duas expressões que precisam concordar seriam o defeito.
+            // só existe com `canEditBenefits` (Pagana + canManageMasterData),
+            // por isso não há <Can> aqui: duas expressões que precisam
+            // concordar seriam o defeito.
             <div className="inline-flex items-center gap-2">
               <button
                 type="button"

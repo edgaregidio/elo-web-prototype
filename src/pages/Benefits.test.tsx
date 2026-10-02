@@ -83,18 +83,17 @@ describe('Benefits', () => {
     expect(screen.queryByRole('button', { name: /editar benefício/i })).toBeNull()
   })
 
-  it('não-Pagana com canManageMasterData: Editar aparece e salva (a rota não exige Pagana)', async () => {
-    vi.mocked(updateBenefit).mockResolvedValueOnce(benefit)
+  // `Benefit` não tem tenant e o update não filtra por tenant: um GAV central
+  // de um tenant editaria a elegibilidade de benefício de outro. Editar exige
+  // Pagana, como em main (a decisão do dono foi "a edição volta a funcionar",
+  // não "quem edita").
+  it('GAV central não-Pagana com canManageMasterData NÃO vê Editar (nem Criar)', async () => {
     renderWithProviders(<Benefits />, {
-      user: paganaUser({ pagana: false, capabilities: withCapabilities() }),
+      user: paganaUser({ pagana: false, capabilities: withCapabilities('benefitWrites') }),
     })
-    fireEvent.click(await screen.findByRole('button', { name: /editar benefício/i }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Salvar' }))
-    await waitFor(() => expect(updateBenefit).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(updateBenefit).mock.calls[0][1]).toStrictEqual({
-      eligibleKinds: ['COUPLE', 'COMPANY'],
-    })
-    expect(notify.error).not.toHaveBeenCalled()
+    expect(await screen.findByText(benefit.name)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /editar benefício/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /novo benefício/i })).toBeNull()
   })
 
   it('editar e salvar com sucesso fecha o diálogo (não vira "Novo Benefício")', async () => {
@@ -178,6 +177,9 @@ describe('Benefits', () => {
         expect.stringMatching(/edição local está desligada/i),
       ),
     )
+    // Erro não fecha o modal: o usuário pode corrigir e tentar de novo.
+    expect(screen.getByRole('heading', { name: 'Editar Benefício' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeInTheDocument()
   })
 
   it('editar: 422 VALUE_OPTIONS_INVALID aponta a lista de valores', async () => {
@@ -196,6 +198,8 @@ describe('Benefits', () => {
         expect.stringMatching(/valor/i),
       ),
     )
+    expect(screen.getByRole('heading', { name: 'Editar Benefício' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeInTheDocument()
   })
 
   it('a coluna Valor mostra a lista inteira', async () => {
@@ -216,9 +220,9 @@ describe('Benefits', () => {
     expect(campo).toHaveAccessibleName('Valores possíveis (R$)')
   })
 
-  // Decisão do dono (02/10): a edição envia SÓ `eligibleKinds`. Nome, lista de
-  // valores, estabelecimento e validade são do TSE; a API recusa qualquer um
-  // deles com 409 TSE_OWNED_RESOURCE_READ_ONLY (assertOnlyEloOwnedFields).
+  // Decisão do dono (02/10): a edição envia SÓ `eligibleKinds`. A API recusa
+  // nome, lista de valores, estabelecimento e validade com 409
+  // TSE_OWNED_RESOURCE_READ_ONLY para QUALQUER benefício (assertOnlyEloOwnedFields).
   it('editar: o PATCH leva exatamente { eligibleKinds }', async () => {
     vi.mocked(updateBenefit).mockResolvedValueOnce(benefit)
     renderWithProviders(<Benefits />, {
@@ -268,7 +272,7 @@ describe('Benefits', () => {
     expect(screen.queryByPlaceholderText('Buscar estabelecimento...')).toBeNull()
   })
 
-  it('editar: benefício sem valores nem estabelecimento ainda salva a elegibilidade (sem validação de campos do TSE)', async () => {
+  it('editar: benefício sem valores nem estabelecimento ainda salva a elegibilidade (sem validar campos não editáveis)', async () => {
     const { listBenefits } = await import('../features/benefits/api/benefits-api')
     vi.mocked(listBenefits).mockResolvedValueOnce({
       items: [{ ...benefit, valueOptionsCents: [], establishment: null, establishmentId: null }],
@@ -396,5 +400,60 @@ describe('Benefits', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(updateBenefit).toHaveBeenCalledTimes(1))
     expect(notify.error).not.toHaveBeenCalledWith('Valor não adicionado', expect.anything())
+  })
+
+  describe('sucesso atrasado de uma edição antiga', () => {
+    const editarPendente = () => {
+      let resolver: (b: Benefit) => void = () => undefined
+      vi.mocked(updateBenefit).mockImplementationOnce(
+        () => new Promise((resolve) => (resolver = resolve)),
+      )
+      return (b: Benefit) => resolver(b)
+    }
+    const salvarECancelar = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: /editar benefício/i }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Salvar' }))
+      await waitFor(() => expect(updateBenefit).toHaveBeenCalledTimes(1))
+      fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+      expect(screen.queryByRole('heading', { name: 'Editar Benefício' })).toBeNull()
+    }
+
+    it('editar A → Salvar → Cancelar → Novo e digitar → o 200 de A não fecha nem esvazia o Novo', async () => {
+      const resolverA = editarPendente()
+      renderWithProviders(<Benefits />, {
+        user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
+      })
+      await salvarECancelar()
+      fireEvent.click(screen.getByRole('button', { name: /novo benefício/i }))
+      const nome = await screen.findByPlaceholderText(/Ex: Jantar para Casal/)
+      fireEvent.change(nome, { target: { value: 'Brinde em digitação' } })
+
+      resolverA(benefit)
+      await waitFor(() =>
+        expect(notify.success).toHaveBeenCalledWith('Benefício atualizado', expect.anything()),
+      )
+      expect(screen.getByRole('heading', { name: 'Novo Benefício' })).toBeInTheDocument()
+      expect(screen.getByPlaceholderText(/Ex: Jantar para Casal/)).toHaveValue(
+        'Brinde em digitação',
+      )
+    })
+
+    it('editar A → Salvar → Cancelar → editar A de novo → o 200 antigo não fecha a nova abertura', async () => {
+      const resolverA = editarPendente()
+      renderWithProviders(<Benefits />, {
+        user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
+      })
+      await salvarECancelar()
+      fireEvent.click(screen.getByRole('button', { name: /editar benefício/i }))
+      fireEvent.click(await screen.findByRole('button', { name: '✓ PJ' }))
+
+      resolverA(benefit)
+      await waitFor(() =>
+        expect(notify.success).toHaveBeenCalledWith('Benefício atualizado', expect.anything()),
+      )
+      expect(screen.getByRole('heading', { name: 'Editar Benefício' })).toBeInTheDocument()
+      // A escolha feita na nova abertura continua lá (PJ desmarcado).
+      expect(screen.getByRole('button', { name: 'PJ' })).toBeInTheDocument()
+    })
   })
 })

@@ -70,7 +70,7 @@ export function VoucherTimeline({ timeline }: { timeline: VoucherTimelineData })
                 </p>
                 {superseded && (
                   <p className="text-xs font-medium text-text-muted">
-                    Não é o consumo vigente: uma leitura anterior no aparelho ficou com ele.
+                    Não é o consumo vigente: um consumo registrado antes (e sincronizado depois) ficou com ele.
                   </p>
                 )}
                 <p className="text-xs text-text-muted font-medium">

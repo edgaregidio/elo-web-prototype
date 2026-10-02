@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Mail, X } from 'lucide-react'
 import { notify } from '../../../components/@core/CustomToast'
@@ -39,12 +39,15 @@ function defaultRecipientLabel(beneficiary: Voucher['beneficiary']): string {
 /**
  * O placeholder do e-mail alternativo acompanha o destinatário padrão: sem
  * e-mail cadastrado, "deixe em branco" contradiria "Nenhum e-mail cadastrado"
- * (a API recusaria com BENEFICIARY_HAS_NO_EMAIL).
+ * (a API recusaria com BENEFICIARY_HAS_NO_EMAIL); não divulgado, não dá para
+ * prometer que existe um cadastrado.
  */
 function overridePlaceholder(beneficiary: Voucher['beneficiary']): string {
   return recipientState(beneficiary) === 'none'
     ? 'Informe um e-mail'
-    : 'Deixe em branco para usar o e-mail cadastrado'
+    : recipientState(beneficiary) === 'undisclosed'
+      ? 'Deixe em branco para usar o e-mail cadastrado, se houver'
+      : 'Deixe em branco para usar o e-mail cadastrado'
 }
 
 /** Envio do ticket por e-mail — o mesmo modal na lista e na página de detalhe. */
@@ -57,6 +60,12 @@ export function SendVoucherEmailModal({
 }) {
   const queryClient = useQueryClient()
   const [overrideEmail, setOverrideEmail] = useState('')
+  const inputId = useId()
+  // Sem e-mail cadastrado, o campo deixa de ser alternativo: sem ele a API
+  // recusa (BENEFICIARY_HAS_NO_EMAIL), então o rótulo não diz "opcional" e o
+  // envio só habilita com algo digitado.
+  const required = recipientState(voucher.beneficiary) === 'none'
+  const missingRequired = required && overrideEmail.trim() === ''
   useEscapeKey(onClose)
 
   const sendEmailMutation = useMutation({
@@ -96,7 +105,7 @@ export function SendVoucherEmailModal({
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (sendEmailMutation.isPending) return
+          if (sendEmailMutation.isPending || missingRequired) return
           // Só o e-mail DIGITADO vai como `email` (override). Mandar o cadastrado
           // aqui gravaria o envio como REQUEST_OVERRIDE sem ninguém pedir e
           // fixaria um endereço que a API já resolve sozinha pelo beneficiário.
@@ -122,6 +131,7 @@ export function SendVoucherEmailModal({
           <button
             type="button"
             onClick={() => onClose()}
+            aria-label="Fechar"
             className="p-2 text-text-muted hover:text-text-base rounded-xl hover:bg-input transition-colors cursor-pointer"
           >
             <X size={18} />
@@ -130,9 +140,9 @@ export function SendVoucherEmailModal({
 
         <div className="space-y-3">
           <div>
-            <label className="block text-xs font-bold text-text-muted mb-1 uppercase tracking-wider">
+            <p className="block text-xs font-bold text-text-muted mb-1 uppercase tracking-wider">
               Beneficiário
-            </label>
+            </p>
             <p className="text-sm font-bold text-text-base">
               {voucher.beneficiary?.name ?? voucher.beneficiaryName ?? '—'}
             </p>
@@ -148,11 +158,16 @@ export function SendVoucherEmailModal({
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-text-muted mb-1 uppercase tracking-wider">
-              E-mail alternativo (opcional)
+            <label
+              htmlFor={inputId}
+              className="block text-xs font-bold text-text-muted mb-1 uppercase tracking-wider"
+            >
+              {required ? 'E-mail do destinatário' : 'E-mail alternativo (opcional)'}
             </label>
             <input
+              id={inputId}
               type="email"
+              required={required}
               value={overrideEmail}
               onChange={(e) => setOverrideEmail(e.target.value)}
               placeholder={overridePlaceholder(voucher.beneficiary)}
@@ -174,8 +189,8 @@ export function SendVoucherEmailModal({
           </button>
           <button
             type="submit"
-            disabled={sendEmailMutation.isPending}
-            className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-black transition-colors flex items-center gap-2 cursor-pointer shadow-lg shadow-primary/20"
+            disabled={sendEmailMutation.isPending || missingRequired}
+            className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-black transition-colors flex items-center gap-2 cursor-pointer shadow-lg shadow-primary/20 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {sendEmailMutation.isPending ? 'Enviando...' : 'Confirmar Envio'}
           </button>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import {
@@ -39,6 +39,7 @@ import { VoucherTseCard } from '../features/vouchers/components/VoucherTseCard'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
 import { METHOD_LABELS, describeActor } from '../features/vouchers/timeline-labels'
 import { VOUCHER_ORIGIN_LABELS, VOUCHER_STATUS_BADGE } from '../features/vouchers/voucher-status'
+import type { TimelineItem } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
 import { formatCentsBRL, formatDate, formatDateTime } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
@@ -87,12 +88,44 @@ function OptionalCard<T>({
   return <DetailCard title={title}>{children(section.data)}</DetailCard>
 }
 
+const latest = (items: TimelineItem[]): TimelineItem | undefined =>
+  [...items].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))[0]
+
+/**
+ * O item da linha do tempo que descreve o consumo VIGENTE (operador, método,
+ * conexão). Não é simplesmente o CONSUMED mais recente: numa reatribuição
+ * (ADR-0011) a timeline traz dois CONSUMED — o substituído, vindo da auditoria
+ * `voucher.consumed` com occurredAt = hora do envelope (mais tardia), e o
+ * vencedor, vindo do ValidationEvent com occurredAt = hora do aparelho, que é
+ * exatamente o `consumedAt` do voucher. Ordem:
+ *  1. o CONSUMED no mesmo instante de `consumedAt` (o vencedor);
+ *  2. senão, o CONSUMPTION_REATTRIBUTED mais recente, que carrega operador,
+ *     método e conexão de quem passou a ser o consumidor (o CONSUMED vencedor
+ *     pode ter ficado fora da janela de 500 eventos);
+ *  3. senão, o último CONSUMED (o caso comum: um só consumo, cujo item de
+ *     auditoria tem occurredAt do envelope, não do aparelho).
+ */
+function currentConsumption(
+  events: TimelineItem[],
+  consumedAt: string | null | undefined,
+): TimelineItem | undefined {
+  const consumed = events.filter((e) => e.kind === 'CONSUMED')
+  const at = consumedAt ? Date.parse(consumedAt) : NaN
+  return (
+    consumed.find((e) => Date.parse(e.occurredAt) === at) ??
+    latest(events.filter((e) => e.kind === 'CONSUMPTION_REATTRIBUTED')) ??
+    latest(consumed)
+  )
+}
+
 export function VoucherDetails() {
   const { idOrCode = '' } = useParams<{ idOrCode: string }>()
   const { hasPermission } = usePermission()
   const canIssue = hasPermission('canIssueVouchers')
   const [emailModal, setEmailModal] = useState(false)
   const [copied, setCopied] = useState(false)
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(copiedTimer.current), [])
 
   const voucherQuery = useQuery({
     queryKey: queryKeys.vouchers.detail(idOrCode),
@@ -171,17 +204,19 @@ export function VoucherDetails() {
   // Timeline truncada sem o ISSUED: a emissão ficou fora dos 500 eventos mais
   // recentes — diz isso em vez de sumir com o campo.
   const issuedOutOfWindow = timeline.status === 'ready' && timeline.data.truncated && !issuedEvent
-  const consumedEvent = events
-    .filter((e) => e.kind === 'CONSUMED')
-    .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))[0]
-  const origin = v.origin ? VOUCHER_ORIGIN_LABELS[v.origin] : '—'
+  const consumedEvent = currentConsumption(events, v.consumedAt)
+  // Origem que esta Web ainda não conhece aparece crua, não em branco.
+  const origin = v.origin ? (VOUCHER_ORIGIN_LABELS[v.origin] ?? v.origin) : '—'
+  // A lista do benefício pode ter mudado depois da emissão.
+  const valueOutOfOptions = options.length > 0 && !options.includes(v.valueSnapshotCents)
 
   const handleCopyCode = async () => {
     try {
       await navigator.clipboard.writeText(v.code)
       setCopied(true)
       notify.success('Código copiado!', `O voucher ${v.code} foi copiado.`)
-      setTimeout(() => setCopied(false), 2000)
+      clearTimeout(copiedTimer.current)
+      copiedTimer.current = setTimeout(() => setCopied(false), 2000)
     } catch {
       notify.error('Erro ao copiar', 'Não foi possível copiar o código do voucher.')
     }
@@ -310,6 +345,11 @@ export function VoucherDetails() {
                     />
                   ))}
                 </div>
+                {valueOutOfOptions && (
+                  <p className="mt-2 text-[11px] font-medium text-text-muted">
+                    Valor do voucher (fora da lista atual): {formatCentsBRL(v.valueSnapshotCents)}
+                  </p>
+                )}
               </div>
             )}
           </DetailCard>

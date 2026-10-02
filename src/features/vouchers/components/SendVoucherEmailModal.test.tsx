@@ -1,4 +1,5 @@
 import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../../test/renderWithProviders'
 import { SendVoucherEmailModal } from './SendVoucherEmailModal'
@@ -13,58 +14,82 @@ const base: Voucher = {
   valueSnapshotCents: 10000,
 } as Voucher
 
+/** O campo pelo nome acessível — o rótulo muda com o estado do destinatário. */
+function campo() {
+  return screen.getByLabelText(/^E-mail (alternativo \(opcional\)|do destinatário)$/)
+}
+
 function placeholder() {
-  return document.querySelector('input[type="email"]')?.getAttribute('placeholder')
+  return campo().getAttribute('placeholder')
 }
 
 function destinatario() {
   return screen.getByText('Destinatário padrão').parentElement?.textContent ?? ''
 }
 
+function render(beneficiary: Voucher['beneficiary']) {
+  renderWithProviders(
+    <SendVoucherEmailModal voucher={{ ...base, beneficiary }} onClose={vi.fn()} />,
+  )
+}
+
+const enviar = () => screen.getByRole('button', { name: 'Confirmar Envio' })
+
 describe('SendVoucherEmailModal — destinatário padrão', () => {
   it('sem a chave email (como vem da lista) NÃO afirma que não há e-mail', () => {
-    renderWithProviders(
-      <SendVoucherEmailModal
-        voucher={{ ...base, beneficiary: { id: 'b-1', name: 'Fulano' } }}
-        onClose={vi.fn()}
-      />,
-    )
+    render({ id: 'b-1', name: 'Fulano' })
     expect(destinatario()).not.toContain('Nenhum e-mail cadastrado')
     expect(destinatario()).toContain('O e-mail cadastrado, se houver')
-    expect(placeholder()).toBe('Deixe em branco para usar o e-mail cadastrado')
+    expect(placeholder()).toBe('Deixe em branco para usar o e-mail cadastrado, se houver')
+    expect(screen.getByLabelText('E-mail alternativo (opcional)')).toBe(campo())
+    expect(enviar()).toBeEnabled()
+  })
+
+  it('sem beneficiário nenhum também é "não divulgado", não "sem e-mail"', () => {
+    render(undefined)
+    expect(destinatario()).toContain('O e-mail cadastrado, se houver')
+    expect(destinatario()).not.toContain('Nenhum e-mail cadastrado')
+    expect(placeholder()).toBe('Deixe em branco para usar o e-mail cadastrado, se houver')
+    expect(enviar()).toBeEnabled()
   })
 
   it('com email: null afirma que não há e-mail cadastrado', () => {
-    renderWithProviders(
-      <SendVoucherEmailModal
-        voucher={{ ...base, beneficiary: { id: 'b-1', name: 'Fulano', email: null } }}
-        onClose={vi.fn()}
-      />,
-    )
+    render({ id: 'b-1', name: 'Fulano', email: null })
     expect(destinatario()).toContain('Nenhum e-mail cadastrado')
     expect(placeholder()).toBe('Informe um e-mail')
   })
 
-  it('com email vazio também afirma que não há e-mail cadastrado', () => {
-    renderWithProviders(
-      <SendVoucherEmailModal
-        voucher={{ ...base, beneficiary: { id: 'b-1', name: 'Fulano', email: '  ' } }}
-        onClose={vi.fn()}
-      />,
-    )
+  it('com email só de espaços também afirma que não há e-mail cadastrado', () => {
+    render({ id: 'b-1', name: 'Fulano', email: '   ' })
     expect(destinatario()).toContain('Nenhum e-mail cadastrado')
     expect(placeholder()).toBe('Informe um e-mail')
+  })
+
+  it('sem e-mail cadastrado o campo é obrigatório: rótulo sem "opcional" e enviar desabilitado até digitar', async () => {
+    render({ id: 'b-1', name: 'Fulano', email: null })
+    expect(screen.queryByText(/opcional/i)).toBeNull()
+    const input = screen.getByLabelText('E-mail do destinatário')
+    expect(enviar()).toBeDisabled()
+    await userEvent.type(input, '   ')
+    expect(enviar()).toBeDisabled()
+    await userEvent.type(input, 'f@example.com')
+    expect(enviar()).toBeEnabled()
   })
 
   it('com email mostra o endereço', () => {
-    renderWithProviders(
-      <SendVoucherEmailModal
-        voucher={{ ...base, beneficiary: { id: 'b-1', name: 'Fulano', email: 'f@example.com' } }}
-        onClose={vi.fn()}
-      />,
-    )
+    render({ id: 'b-1', name: 'Fulano', email: 'f@example.com' })
     expect(destinatario()).toContain('f@example.com')
     expect(destinatario()).not.toContain('Nenhum e-mail cadastrado')
     expect(placeholder()).toBe('Deixe em branco para usar o e-mail cadastrado')
+    expect(screen.getByLabelText('E-mail alternativo (opcional)')).toBe(campo())
+    expect(enviar()).toBeEnabled()
+  })
+})
+
+describe('SendVoucherEmailModal — acessibilidade', () => {
+  it('o X tem nome acessível "Fechar" e "Beneficiário" não é rótulo de controle', () => {
+    render({ id: 'b-1', name: 'Fulano', email: 'f@example.com' })
+    expect(screen.getByRole('button', { name: 'Fechar' })).toBeInTheDocument()
+    expect(screen.getByText('Beneficiário').tagName).not.toBe('LABEL')
   })
 })

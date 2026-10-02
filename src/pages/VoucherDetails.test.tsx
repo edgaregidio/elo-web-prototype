@@ -363,7 +363,7 @@ describe('VoucherDetails', () => {
     await screen.findByRole('heading', { name: 'K7M2QX' })
     await userEvent.click(screen.getByRole('button', { name: /reenviar e-mail/i }))
     await userEvent.type(
-      await screen.findByPlaceholderText(/Deixe em branco/),
+      await screen.findByLabelText('E-mail alternativo (opcional)'),
       '  outro@example.com ',
     )
     await userEvent.click(screen.getByRole('button', { name: 'Confirmar Envio' }))
@@ -373,5 +373,145 @@ describe('VoucherDetails', () => {
       voucherId: 'v-1',
       email: 'outro@example.com',
     })
+  })
+  describe('consumo: operador/método/conexão do consumo VIGENTE', () => {
+    // Reatribuição (ADR-0011): a leitura online consumiu primeiro no servidor
+    // (auditoria `voucher.consumed`, occurredAt = hora do envelope, mais
+    // tardia); o offline sincronizado depois aconteceu ANTES no aparelho e
+    // vence. A timeline traz os dois CONSUMED e o CONSUMPTION_REATTRIBUTED.
+    const DEVICE = '2026-09-10T09:00:00.000Z'
+    const superseded = {
+      ...ITEM,
+      kind: 'CONSUMED' as const,
+      occurredAt: '2026-09-10T09:05:00.000Z',
+      actor: { id: 'u-online', name: 'Carla Online' },
+      method: 'CODE' as const,
+      offline: false,
+    }
+    const winner = {
+      ...ITEM,
+      kind: 'CONSUMED' as const,
+      occurredAt: DEVICE,
+      actor: { id: 'u-offline', name: 'Davi Offline' },
+      method: 'QR' as const,
+      offline: true,
+    }
+    const reattributed = {
+      ...ITEM,
+      kind: 'CONSUMPTION_REATTRIBUTED' as const,
+      occurredAt: '2026-09-10T11:00:00.000Z',
+      actor: { id: 'u-offline', name: 'Davi Offline' },
+      method: 'QR' as const,
+      offline: true,
+    }
+    const consumed = { ...VOUCHER, status: 'CONSUMED' as const, consumedAt: DEVICE }
+    const campo = (label: string) => screen.getByText(label).parentElement?.textContent ?? ''
+
+    it('sem reatribuição usa o único CONSUMED', async () => {
+      vi.mocked(getVoucher).mockResolvedValue({ ...consumed, consumedAt: superseded.occurredAt })
+      vi.mocked(getVoucherTimeline).mockResolvedValue({
+        truncated: false,
+        items: [ITEM, superseded],
+      })
+      renderPage()
+      await screen.findByText('Operador')
+      expect(campo('Operador')).toContain('Carla Online')
+      expect(campo('Método')).toContain('Código')
+      expect(campo('Conexão')).toContain('Online')
+    })
+
+    it('com reatribuição, o offline anterior que venceu manda — não o substituído mais tardio', async () => {
+      vi.mocked(getVoucher).mockResolvedValue(consumed)
+      vi.mocked(getVoucherTimeline).mockResolvedValue({
+        truncated: false,
+        items: [ITEM, winner, superseded, reattributed],
+      })
+      renderPage()
+      await screen.findByText('Operador')
+      expect(campo('Operador')).toContain('Davi Offline')
+      expect(campo('Operador')).not.toContain('Carla Online')
+      expect(campo('Método')).toContain('QR Code')
+      expect(campo('Conexão')).toContain('Offline')
+    })
+
+    it('reatribuição com a auditoria atrasada (sem CONSUMPTION_REATTRIBUTED ainda): o CONSUMED no instante de consumedAt vence', async () => {
+      vi.mocked(getVoucher).mockResolvedValue(consumed)
+      vi.mocked(getVoucherTimeline).mockResolvedValue({
+        truncated: false,
+        items: [ITEM, winner, superseded],
+      })
+      renderPage()
+      await screen.findByText('Operador')
+      expect(campo('Operador')).toContain('Davi Offline')
+      expect(campo('Conexão')).toContain('Offline')
+    })
+
+    it('reatribuição com o CONSUMED vencedor fora da janela (truncada): usa o CONSUMPTION_REATTRIBUTED', async () => {
+      vi.mocked(getVoucher).mockResolvedValue(consumed)
+      vi.mocked(getVoucherTimeline).mockResolvedValue({
+        truncated: true,
+        items: [superseded, reattributed],
+      })
+      renderPage()
+      await screen.findByText('Operador')
+      expect(campo('Operador')).toContain('Davi Offline')
+      expect(campo('Método')).toContain('QR Code')
+      expect(campo('Conexão')).toContain('Offline')
+    })
+
+    it('consumedAt sem item correspondente e sem reatribuição: cai no último CONSUMED', async () => {
+      vi.mocked(getVoucher).mockResolvedValue({
+        ...consumed,
+        consumedAt: '2026-09-01T00:00:00.000Z',
+      })
+      vi.mocked(getVoucherTimeline).mockResolvedValue({ truncated: true, items: [superseded] })
+      renderPage()
+      await screen.findByText('Operador')
+      expect(campo('Operador')).toContain('Carla Online')
+    })
+  })
+
+  it('origem desconhecida aparece crua em vez de sumir', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({
+      ...VOUCHER,
+      origin: 'FUTURA' as unknown as Voucher['origin'],
+    })
+    renderPage()
+    await screen.findByRole('heading', { name: 'K7M2QX' })
+    expect(screen.getByText('Origem').parentElement?.textContent).toContain('FUTURA')
+  })
+
+  it('valor do voucher fora da lista atual do benefício aparece numa nota própria', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, valueSnapshotCents: 12000 })
+    renderPage()
+    await screen.findByRole('heading', { name: 'K7M2QX' })
+    expect(screen.queryByText('Deste voucher')).toBeNull()
+    const nota = screen.getByText(/Valor do voucher \(fora da lista atual\)/)
+    expect(plain(nota.textContent ?? '')).toBe('Valor do voucher (fora da lista atual): R$ 120,00')
+  })
+
+  it('valor dentro da lista não mostra a nota de fora da lista', async () => {
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    renderPage()
+    await screen.findByText('Deste voucher')
+    expect(screen.queryByText(/fora da lista atual/)).toBeNull()
+  })
+
+  it('desmontar logo após copiar limpa o timer do ícone de "copiado"', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    const { unmount } = renderPage()
+    await screen.findByRole('heading', { name: 'K7M2QX' })
+    const set = vi.spyOn(globalThis, 'setTimeout')
+    const clear = vi.spyOn(globalThis, 'clearTimeout')
+    await userEvent.click(screen.getByRole('button', { name: 'Copiar código' }))
+    await waitFor(() => expect(set.mock.calls.some((c) => c[1] === 2000)).toBe(true))
+    const idx = set.mock.calls.findIndex((c) => c[1] === 2000)
+    const timer = set.mock.results[idx].value as unknown
+    unmount()
+    expect(clear.mock.calls.some((c) => c[0] === timer)).toBe(true)
+    set.mockRestore()
+    clear.mockRestore()
   })
 })

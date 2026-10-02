@@ -636,7 +636,9 @@ const VOUCHER_DISPONIVEL: Voucher = {
   code: 'K7M2QX',
   status: 'AVAILABLE',
   benefit: { id: BENEFICIO.id, name: BENEFICIO.name, valueOptionsCents: [15000] },
-  beneficiary: { id: CASAL.id, name: CASAL.name, email: null },
+  // Como a lista entrega: sem a chave `email` (não divulgado). Com `email: null`
+  // o modal exigiria um e-mail digitado antes de enviar.
+  beneficiary: { id: CASAL.id, name: CASAL.name },
   establishment: { id: 'est-1', name: 'LAGOA DO PARAISO', city: 'Jijoca' },
   valueSnapshotCents: 15000,
   issuedAt: '2026-01-01T00:00:00.000Z',

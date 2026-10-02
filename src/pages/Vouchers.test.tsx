@@ -756,7 +756,7 @@ describe('Vouchers — PDF na lista', () => {
     vi.clearAllMocks()
   })
 
-  const pdfButton = () => screen.queryByLabelText('Baixar ticket em PDF (Pagana)')
+  const pdfButton = () => screen.queryByLabelText('Baixar ticket em PDF')
 
   it('o PDF segue canIssueVouchers (como a API), não isPagana', async () => {
     vi.mocked(listVouchers).mockResolvedValue({

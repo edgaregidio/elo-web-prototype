@@ -56,12 +56,12 @@ function VoucherRowActions({
           disabled={!renderable}
           title={
             renderable
-              ? 'Baixar ticket em PDF (Pagana)'
+              ? 'Baixar ticket em PDF'
               : 'PDF disponível somente para status emitido/disponível'
           }
           aria-label={
             renderable
-              ? 'Baixar ticket em PDF (Pagana)'
+              ? 'Baixar ticket em PDF'
               : 'PDF disponível somente para status emitido/disponível'
           }
           className={`rounded-xl border p-2 transition-colors cursor-pointer ${

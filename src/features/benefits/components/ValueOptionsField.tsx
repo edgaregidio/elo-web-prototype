@@ -30,7 +30,10 @@ export function ValueOptionsField({ value, onChange, onDraftChange }: ValueOptio
       return
     }
     if (cents === null) {
-      notify.error('Valor inválido', 'Informe um valor maior que R$ 0,00.')
+      notify.error(
+        'Formato inválido',
+        'Digite só números, como 50,00 (sem "R$" nem letras), com valor maior que zero.',
+      )
       return
     }
     if (value.includes(cents)) {

@@ -181,7 +181,7 @@ describe('VoucherDetails', () => {
     vi.mocked(getVoucherTimeline).mockResolvedValue({ items: [ITEM], truncated: true })
     renderPage()
 
-    expect(await screen.findByText(/Mostrando os 500 primeiros eventos/)).toBeInTheDocument()
+    expect(await screen.findByText(/Mostrando os 500 eventos mais recentes/)).toBeInTheDocument()
     expect(screen.getByText('Emitido')).toBeInTheDocument()
   })
 

@@ -21,6 +21,8 @@ const REASON_LABELS: Record<string, string> = {
   TSE_REVERSED: 'estornado no TSE',
   TSE_INVALIDATED: 'invalidado no TSE',
   TSE_DELETED: 'removido no TSE',
+  // `voucher.reverted` leva `reason: 'TTL_EXPIRED'` (a reserva venceu e o voucher voltou a disponível).
+  TTL_EXPIRED: 'a reserva expirou',
 }
 
 /** Os valores de `ValidationOutcome` da API. `SUCCESS` não aparece: é o caso normal. */

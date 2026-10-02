@@ -524,7 +524,7 @@ export interface VoucherTseInfo { state: TseState; source: { system: string; sou
 ```tsx
   it('mostra as três seções quando os três endpoints respondem 200', async () => { /* mocks resolvem; asserir headings "Linha do tempo", "Envios", "TSE" e um item por seção */ })
   it('esconde a seção cujo endpoint responde 403, sem erro na tela', async () => { /* getVoucherNotifications rejeita 403 → não há "Envios" nem mensagem de erro */ })
-  it('avisa quando a linha do tempo está truncada', async () => { /* truncated: true → texto "Mostrando os 500 primeiros eventos" */ })
+  it('avisa quando a linha do tempo está truncada', async () => { /* truncated: true → texto "Mostrando os 500 eventos mais recentes" (a API corta no INÍCIO e devolve os mais recentes) */ })
 ```
 
 - [ ] **Step 2: Run tests to verify they fail**
@@ -543,7 +543,7 @@ export function useOptionalSection<T>(queryKey: readonly unknown[], queryFn: () 
 }
 ```
 
-`VoucherTimeline.tsx`: `<ol>` vertical; por item: ícone por `kind` (lucide: Ticket, Eye, Clock, CheckCircle2, RefreshCw, Undo2, CalendarX, Ban, AlertCircle), `formatDateTime(occurredAt)`, rótulo de `timeline-labels`, `actor?.name ?? actor?.id`, `method`, `offline && 'offline'`, `<details>` com `JSON.stringify(details)` quando houver; rodapé "Mostrando os 500 primeiros eventos" se `truncated`.
+`VoucherTimeline.tsx`: `<ol>` vertical; por item: ícone por `kind` (lucide: Ticket, Eye, Clock, CheckCircle2, RefreshCw, Undo2, CalendarX, Ban, AlertCircle), `formatDateTime(occurredAt)`, rótulo de `timeline-labels`, `actor?.name ?? actor?.id`, `method`, `offline && 'offline'`, `<details>` com `JSON.stringify(details)` quando houver; rodapé "Mostrando os 500 eventos mais recentes" se `truncated` (a API corta no INÍCIO).
 
 `VoucherNotificationsTable.tsx`: tabela canal / template / destinatário / status (`StatusBadge`, tom por status) / data / erro (`detail`).
 

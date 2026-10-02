@@ -49,4 +49,16 @@ describe('ValueOptionsField', () => {
       'O valor máximo é R$ 21.474.836,47.',
     )
   })
+  it('valor colado com "R$" é formato inválido, não "zero" (a mensagem não engana)', async () => {
+    vi.mocked(notify.error).mockClear()
+    const onChange = vi.fn()
+    render(<ValueOptionsField value={[]} onChange={onChange} />)
+    await userEvent.type(screen.getByLabelText('Novo valor (R$)'), 'R$ 50,00')
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar valor' }))
+    expect(onChange).not.toHaveBeenCalled()
+    expect(notify.error).toHaveBeenCalledWith(
+      'Formato inválido',
+      expect.stringContaining('Digite só números'),
+    )
+  })
 })

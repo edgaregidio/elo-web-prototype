@@ -68,6 +68,11 @@ describe('timeline-labels', () => {
   ])('reason %s', (reason, texto) => {
     expect(describeTimelineItem(item('CANCELLED', { reason }))).toBe(`Cancelado — ${texto}`)
   })
+  it('REVERTED mostra o motivo em português, não o código cru TTL_EXPIRED', () => {
+    expect(describeTimelineItem(item('REVERTED', { reason: 'TTL_EXPIRED' }))).toBe(
+      'Revertido — a reserva expirou',
+    )
+  })
   it('código desconhecido aparece cru e kind desconhecido não quebra', () => {
     expect(describeTimelineItem(item('REJECTED', { outcome: 'NOVO_CODIGO' }))).toBe(
       'Recusado — NOVO_CODIGO',

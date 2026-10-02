@@ -73,7 +73,7 @@ export function VoucherTimeline({ timeline }: { timeline: VoucherTimelineData })
       </ol>
       {timeline.truncated && (
         <p className="mt-3 text-xs font-bold text-amber-600">
-          Mostrando os 500 primeiros eventos; há mais registros além destes.
+          Mostrando os 500 eventos mais recentes; há registros anteriores a estes.
         </p>
       )}
     </div>

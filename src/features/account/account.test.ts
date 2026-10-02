@@ -45,6 +45,20 @@ describe('describeEntry', () => {
     expect(text).toBe('Consumo de voucher — K7M2QX · Maria Silva')
   })
 
+  it('acrescenta o benefício ao lado do beneficiário, quando o voucher o resolve', () => {
+    const text = describeEntry(
+      entry({
+        voucher: {
+          id: 'v',
+          code: 'K7M2QX',
+          beneficiaryName: 'Maria Silva',
+          benefitName: 'Vale alimentação',
+        },
+      }),
+    )
+    expect(text).toBe('Consumo de voucher — K7M2QX · Maria Silva · Vale alimentação')
+  })
+
   it('cai para o tipo sozinho quando o voucher não resolve, sem inventar código', () => {
     expect(describeEntry(entry({ voucher: { id: 'v' } }))).toBe('Consumo de voucher')
   })
@@ -65,6 +79,22 @@ describe('describeEntry', () => {
       }),
     )
     expect(text).toBe('Pagamento de extrato — período 2026-05')
+  })
+
+  it('acrescenta a empresa faturada ao pagamento, quando o extrato a congelou', () => {
+    const text = describeEntry(
+      entry({
+        kind: 'STATEMENT_PAID',
+        direction: 'DEBIT',
+        statement: {
+          id: 's',
+          period: '2026-05',
+          status: 'PAID',
+          billedCompanyName: 'UAU Comércio Ltda',
+        },
+      }),
+    )
+    expect(text).toBe('Pagamento de extrato — período 2026-05 · UAU Comércio Ltda')
   })
 
   it('descreve o ajuste pela justificativa', () => {

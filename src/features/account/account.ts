@@ -68,8 +68,9 @@ export const DIRECTION_LABELS: Record<AccountDirection, string> = {
 }
 
 /**
- * A linha da conta em uma frase, pela ORIGEM dela: o voucher com código e
- * beneficiário, a exceção, o extrato quitado ou a justificativa do ajuste.
+ * A linha da conta em uma frase, pela ORIGEM dela: o voucher com código,
+ * beneficiário e benefício, a exceção, o extrato quitado (com a empresa
+ * faturada, quando o fechamento a congelou) ou a justificativa do ajuste.
  *
  * Quando a referência não resolve (a API devolve o id sem `code`), cai para o
  * tipo sozinho em vez de inventar um código — a linha continua legível e o valor,
@@ -84,9 +85,8 @@ export function describeEntry(entry: AccountEntry): string {
     case 'VOUCHER_CONSUMPTION_REVERSED': {
       const voucher = entry.voucher
       if (voucher?.code) {
-        detail = voucher.beneficiaryName
-          ? `${voucher.code} · ${voucher.beneficiaryName}`
-          : voucher.code
+        const parts = [voucher.beneficiaryName, voucher.benefitName].filter(Boolean)
+        detail = parts.length ? `${voucher.code} · ${parts.join(' · ')}` : voucher.code
       }
       break
     }
@@ -94,9 +94,16 @@ export function describeEntry(entry: AccountEntry): string {
     case 'EXCEPTION_CORRECTION':
       detail = entry.exception?.protocolCode ? `protocolo ${entry.exception.protocolCode}` : null
       break
-    case 'STATEMENT_PAID':
-      detail = entry.statement ? `período ${entry.statement.period}` : null
+    case 'STATEMENT_PAID': {
+      const statement = entry.statement
+      if (statement) {
+        const parts = [`período ${statement.period}`, statement.billedCompanyName].filter(
+          Boolean,
+        )
+        detail = parts.join(' · ')
+      }
       break
+    }
     case 'MANUAL_ADJUSTMENT':
       detail = entry.note
       break

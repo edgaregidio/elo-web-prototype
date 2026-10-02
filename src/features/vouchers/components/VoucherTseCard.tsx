@@ -53,7 +53,11 @@ export function VoucherTseCard({ info }: { info: VoucherTseInfo }) {
   const cLabel = c ? settlementLabel('Baixa', c) : null
   return (
     <div className="space-y-3">
-      <StatusBadge tone={TONES[info.state]} label={TSE_STATE_LABELS[info.state]} />
+      {/* Estado que esta Web ainda não conhece: rótulo cru, tom neutro. */}
+      <StatusBadge
+        tone={TONES[info.state] ?? 'slate'}
+        label={TSE_STATE_LABELS[info.state] ?? info.state}
+      />
       <div className="grid grid-cols-2 gap-2">
         {info.source && (
           <MiniMetric

@@ -31,11 +31,7 @@ interface VoucherRowActionsProps {
   onSendEmail: (voucher: Voucher) => void
 }
 
-function VoucherRowActions({
-  voucher,
-  canIssueVouchers,
-  onSendEmail,
-}: VoucherRowActionsProps) {
+function VoucherRowActions({ voucher, canIssueVouchers, onSendEmail }: VoucherRowActionsProps) {
   const renderable = voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
   return (
     <div className="inline-flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
@@ -220,7 +216,9 @@ export function Vouchers() {
                 </p>
                 {consumed ? (
                   <p className="text-xs font-bold text-green-600">
-                    Utilizado em: {formatDate(v.consumedAt)}
+                    {/* CONSUMED sem data: o espelhado do TSE que nasceu baixado
+                        (sem consume()); "—" pareceria dado faltando. */}
+                    Utilizado em: {v.consumedAt ? formatDate(v.consumedAt) : 'Não registrado'}
                   </p>
                 ) : (
                   <p className="text-xs font-medium text-text-muted">

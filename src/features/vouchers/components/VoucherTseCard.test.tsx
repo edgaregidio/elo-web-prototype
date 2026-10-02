@@ -166,3 +166,12 @@ describe('VoucherTseCard — baixa', () => {
     expect(has('Baixa concluída')).toBe(false)
   })
 })
+
+describe('VoucherTseCard — estado desconhecido', () => {
+  it('estado futuro: rótulo cru e tom neutro (sem badge vazio nem "undefined" na classe)', () => {
+    renderCard('FUTURO' as TseState, {})
+    const badge = screen.getByText('FUTURO')
+    expect(badge.className).not.toMatch(/undefined/)
+    expect(badge.className).toMatch(/slate/)
+  })
+})

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Mail, X } from 'lucide-react'
 import { notify } from '../../../components/@core/CustomToast'
@@ -70,6 +70,18 @@ export function SendVoucherEmailModal({
   const required = recipientState(voucher.beneficiary) === 'none'
   const missingRequired = required && overrideEmail.trim() === ''
   useEscapeKey(onClose)
+  // O `onSuccess` abaixo é da mutation, não do componente: roda depois do 202
+  // mesmo com esta instância já fechada (Cancelar/X/Esc durante o envio). Aí
+  // `onClose` fecharia o modal que a página abriu DEPOIS (outro voucher, na
+  // lista; ou outra abertura). Só fecha se esta instância ainda está montada.
+  // O efeito reativa a flag no re-mount do StrictMode.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   const sendEmailMutation = useMutation({
     mutationFn: sendVoucherEmail,
@@ -86,8 +98,10 @@ export function SendVoucherEmailModal({
       void queryClient.invalidateQueries({
         queryKey: queryKeys.vouchers.notifications(voucher.id),
       })
+      // O toast, a recarga e o `onSent` valem mesmo com a instância fechada:
+      // o envio aconteceu. Só o fechamento é desta instância.
       onSent?.()
-      onClose()
+      if (mounted.current) onClose()
     },
     onError: (err) => {
       notify.error(

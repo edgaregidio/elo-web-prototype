@@ -670,6 +670,41 @@ describe('Vouchers — envio de e-mail', () => {
     renderWithProviders(<Vouchers />, { user: pagana(UMA_SALA) })
   }
 
+  it('A pendente → Cancelar → B aberto e digitado → o 202 de A NÃO fecha o modal de B (e o toast de A aparece)', async () => {
+    const B: Voucher = { ...VOUCHER_DISPONIVEL, id: 'voucher-2', code: 'B2B2B2' }
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL, B],
+      total: 2,
+      limit: 50,
+      offset: 0,
+    })
+    let resolverA: (v: { notificationId: string }) => void = () => undefined
+    vi.mocked(sendVoucherEmail).mockImplementationOnce(
+      () => new Promise((resolve) => (resolverA = resolve)),
+    )
+    renderWithProviders(<Vouchers />, { user: pagana(UMA_SALA) })
+
+    await confirmarEnvioDeEmail() // A, pendente
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByText('Enviar Voucher por E-mail')).toBeNull()
+
+    const linhaB = (await screen.findByText('B2B2B2')).closest('tr') as HTMLElement
+    fireEvent.click(within(linhaB).getByLabelText('Enviar ticket do voucher por e-mail'))
+    const campo = await screen.findByLabelText('E-mail alternativo (opcional)')
+    await userEvent.type(campo, 'b@example.com')
+
+    resolverA({ notificationId: 'nA' })
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith(
+        'Envio solicitado',
+        expect.stringContaining('K7M2QX'),
+      ),
+    )
+    expect(screen.getByText('Enviar Voucher por E-mail')).toBeInTheDocument()
+    expect(screen.getByLabelText('E-mail alternativo (opcional)')).toHaveValue('b@example.com')
+    expect(sendVoucherEmail).toHaveBeenCalledTimes(1)
+  })
+
   it('422 BENEFICIARY_HAS_NO_EMAIL pede um e-mail alternativo e mantém o modal aberto', async () => {
     vi.mocked(sendVoucherEmail).mockRejectedValueOnce(
       new ApiError({
@@ -838,5 +873,31 @@ describe('Vouchers — PDF na lista', () => {
     renderWithProviders(<Vouchers />, { user: comFlag })
     await screen.findByText('K7M2QX')
     expect(pdfButton()).not.toBeNull()
+  })
+})
+
+describe('Vouchers — "Utilizado em"', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  const listar = (v: Partial<Voucher>) => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [{ ...VOUCHER_DISPONIVEL, ...v }],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderWithProviders(<Vouchers />, { user: pagana(UMA_SALA) })
+  }
+
+  it('CONSUMED sem consumedAt (espelhado do TSE já baixado) mostra "Não registrado", não "—"', async () => {
+    listar({ status: 'CONSUMED', origin: 'TSE_SYNC', consumedAt: null })
+    expect(await screen.findByText(/Utilizado em:/)).toHaveTextContent(
+      'Utilizado em: Não registrado',
+    )
+  })
+
+  it('CONSUMED com consumedAt mostra a data', async () => {
+    listar({ status: 'CONSUMED', consumedAt: '2026-01-15T12:00:00.000Z' })
+    expect(await screen.findByText(/Utilizado em:/)).toHaveTextContent('Utilizado em: 15/01/2026')
   })
 })

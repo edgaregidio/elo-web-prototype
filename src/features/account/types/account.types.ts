@@ -39,6 +39,7 @@ export interface AccountEntryVoucher {
   /** Ausente quando o voucher não foi encontrado: a linha sai sem detalhe, não com erro. */
   code?: string
   beneficiaryName?: string
+  benefitName?: string
 }
 
 export interface AccountEntryException {
@@ -50,6 +51,8 @@ export interface AccountEntryStatement {
   id: string
   period: string
   status: string
+  /** A empresa da GAV contra a qual o extrato foi faturado, congelada no fechamento (ADR-0026). */
+  billedCompanyName?: string
 }
 
 export interface AccountEntry {

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ExternalLink, FileCheck, FileWarning } from 'lucide-react'
+import { AlertTriangle, ExternalLink, FileCheck, FileWarning, X } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge, type BadgeTone } from '../components/list/StatusBadge'
@@ -9,11 +9,7 @@ import {
   getEstablishment,
   listEstablishments,
 } from '../features/establishments/api/establishments-api'
-import {
-  getStatementDetail,
-  listStatements,
-  transitionStatementsBatch,
-} from '../features/statements/api/statements-api'
+import { listStatements, transitionStatementsBatch } from '../features/statements/api/statements-api'
 import {
   BATCH_ACTIONS,
   CLOSING_STAGES,
@@ -34,15 +30,18 @@ import {
   BatchConfirmDialog,
   type ApprovalCandidate,
 } from '../features/statements/components/BatchConfirmDialog'
+import { StatementInvoicePanel } from '../features/statements/components/StatementInvoicePanel'
 import type {
   BatchStatementAction,
   BatchTransitionItem,
+  StatementDetail,
   StatementListItem,
   StatementStatus,
 } from '../features/statements/types/statement.types'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { formatCentsBRL } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
+import type { PageResult } from '../types/pagination.types'
 
 /**
  * A cor do `StatusBadge` da coluna Status — OPEN/CLOSED em vermelho, igual ao
@@ -229,24 +228,39 @@ export function MonthlyClosing() {
 
   const [refusal, setRefusal] = useState<string | null>(null)
 
+  // O extrato cujo painel de NF está aberto (PP-67 embutido, PP-73). `null`
+  // quando nenhum está — um id, não o item inteiro, para que o painel sempre
+  // leia o `item` mais recente de `byId` (abaixo), já atualizado por
+  // `handleNfChanged` ou por um refetch.
+  const [nfRowId, setNfRowId] = useState<string | null>(null)
+
   /**
-   * Abre a NF de um extrato em nova aba.
-   *
-   * A lista não carrega a URL assinada (só `hasAttachment`, para não assinar
-   * uma URL por linha que ninguém vai abrir); o detalhe é buscado só no clique,
-   * igual ao mesmo atalho em `PartnerDetails`.
+   * Funde a resposta de uma ação do painel de NF de volta no cache da lista,
+   * para a linha e o resumo refletirem na hora — sem esperar o refetch que a
+   * invalidação do próprio painel já dispara em paralelo.
    */
-  const openAttachment = async (statementId: string) => {
-    try {
-      const detail = await getStatementDetail(statementId)
-      if (detail.attachment?.url) {
-        window.open(detail.attachment.url, '_blank')
-      } else {
-        notify.error('Documento indisponível', 'A URL pré-assinada do documento não foi retornada.')
-      }
-    } catch {
-      notify.error('Erro ao obter documento do extrato')
-    }
+  const handleNfChanged = (detail: StatementDetail) => {
+    queryClient.setQueryData<PageResult<StatementListItem>>(
+      queryKeys.statements.list(listParams),
+      (prev) =>
+        prev && {
+          ...prev,
+          items: prev.items.map((it) =>
+            it.id === detail.id
+              ? {
+                  ...it,
+                  status: detail.status,
+                  attachment: detail.attachment,
+                  hasAttachment: detail.attachment?.present,
+                  totalDueCents: detail.totalDueCents,
+                  billedTo: detail.billedTo,
+                  rejectionReason: detail.reason ?? detail.rejectionReason,
+                  statusChangedAt: detail.statusChangedAt,
+                }
+              : it,
+          ),
+        },
+    )
   }
 
   const runBatch = async (input: {
@@ -304,6 +318,8 @@ export function MonthlyClosing() {
         fallback: 'Não foi possível carregar os extratos do mês.',
       })
     : null
+
+  const nfRow = nfRowId ? (byId.get(nfRowId) ?? null) : null
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
@@ -566,19 +582,21 @@ export function MonthlyClosing() {
                           {formatCentsBRL(item.totalDueCents)}
                         </td>
                         <td className={TD_CLASS}>
-                          {item.hasAttachment === false ? (
-                            <span className="inline-flex items-center gap-1 text-xs font-bold text-text-muted">
-                              <FileWarning size={14} aria-hidden="true" /> Sem NF
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => void openAttachment(item.id)}
-                              className="inline-flex items-center gap-1 text-sm font-black text-primary cursor-pointer"
-                            >
-                              <FileCheck size={14} aria-hidden="true" /> Ver NF
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => setNfRowId(item.id)}
+                            className="inline-flex items-center gap-1 text-sm font-black text-primary cursor-pointer"
+                          >
+                            {item.hasAttachment === false ? (
+                              <>
+                                <FileWarning size={14} aria-hidden="true" /> Sem NF
+                              </>
+                            ) : (
+                              <>
+                                <FileCheck size={14} aria-hidden="true" /> Ver NF
+                              </>
+                            )}
+                          </button>
                         </td>
                         <td className={`${TD_CLASS} text-text-muted`}>
                           {formatDaysSince(item.statusChangedAt)}
@@ -587,12 +605,7 @@ export function MonthlyClosing() {
                           {item.billedTo ? formatCnpj(item.billedTo.cnpj) : '—'}
                         </td>
                         <td className={TD_CLASS}>
-                          {/*
-                            O atalho no lugar do painel de NF embutido (PP-67,
-                            bloqueado). Levar à página do extrato é o fallback
-                            que o próprio ticket prevê, e é honesto: a tela não
-                            finge ter o que não tem.
-                          */}
+                          {/* Atalho pra página de extrato, separado do painel de NF. */}
                           <Link
                             to={`/financeiro/detalhado?establishment=${item.establishmentId}&period=${item.period}`}
                             className="inline-flex items-center gap-1 text-sm font-black text-primary"
@@ -627,6 +640,48 @@ export function MonthlyClosing() {
             void runBatch({ ...extra, action: pending.action, ids: pending.ids })
           }
         />
+      )}
+
+      {/* Painel lateral de NF (PP-67 embutido, PP-73) — mais atrás que os
+          modais do próprio `StatementInvoicePanel` (z-[100]), então um clique
+          num deles nunca alcança o backdrop daqui. */}
+      {nfRow && (
+        <div
+          className="fixed inset-0 z-40 flex justify-end bg-black/50 animate-in fade-in duration-150"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setNfRowId(null)
+          }}
+        >
+          <div className="h-full w-full max-w-md overflow-y-auto bg-card border-l border-border p-6 shadow-2xl animate-in slide-in-from-right-8 duration-200">
+            <div className="flex items-start justify-between gap-4 mb-5">
+              <div>
+                <h3 className="text-lg font-black tracking-tight text-text-base">
+                  {nfRow.establishment?.name ?? 'Extrato'}
+                </h3>
+                <p className="text-sm text-text-muted font-medium">{nfRow.period}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNfRowId(null)}
+                aria-label="Fechar"
+                className="size-9 rounded-xl bg-page border border-border flex items-center justify-center text-text-muted hover:text-text-base transition-colors cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <StatementInvoicePanel
+              statement={{
+                id: nfRow.id,
+                status: nfRow.status,
+                attachment: nfRow.attachment ?? null,
+              }}
+              establishmentName={nfRow.establishment?.name}
+              period={nfRow.period}
+              onChanged={handleNfChanged}
+            />
+          </div>
+        </div>
       )}
     </div>
   )

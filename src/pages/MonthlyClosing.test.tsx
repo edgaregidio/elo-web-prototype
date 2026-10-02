@@ -7,8 +7,10 @@ import { MonthlyClosing } from './MonthlyClosing'
 import { RequirePermission } from '../routes'
 import { SidebarLeft } from '../components/@core/SidebarLeft'
 import {
+  attachStatementDocument,
   getStatementDetail,
   listStatements,
+  transitionStatement,
   transitionStatementsBatch,
 } from '../features/statements/api/statements-api'
 import type {
@@ -18,6 +20,7 @@ import type {
 } from '../features/statements/types/statement.types'
 import { ApiError } from '../lib/api/api-error'
 import { STATEMENT_BATCH_LIMIT } from '../features/statements/monthly-closing'
+import { presignUpload, uploadFileToPresignedUrl } from '../features/uploads/api/uploads-api'
 
 vi.mock('../features/statements/api/statements-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../features/statements/api/statements-api')>()
@@ -26,6 +29,17 @@ vi.mock('../features/statements/api/statements-api', async (importOriginal) => {
     listStatements: vi.fn(),
     getStatementDetail: vi.fn(),
     transitionStatementsBatch: vi.fn(),
+    attachStatementDocument: vi.fn(),
+    transitionStatement: vi.fn(),
+  }
+})
+
+vi.mock('../features/uploads/api/uploads-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../features/uploads/api/uploads-api')>()
+  return {
+    ...actual,
+    presignUpload: vi.fn(),
+    uploadFileToPresignedUrl: vi.fn(),
   }
 })
 
@@ -653,7 +667,7 @@ describe('MonthlyClosing — aprovar um só reusa a mesma conferência (3.15)', 
   })
 })
 
-describe('MonthlyClosing — o atalho no lugar do painel de NF (3.16)', () => {
+describe('MonthlyClosing — atalho para a página do extrato', () => {
   it('leva ao extrato detalhado daquele parceiro e mês', async () => {
     mockList.mockResolvedValue(page([statement({ id: 'a', period: '2026-08' })]))
     renderScreen()
@@ -703,44 +717,121 @@ describe('MonthlyClosing — o cartão "Não fechados"', () => {
   })
 })
 
-describe('MonthlyClosing — coluna NF', () => {
-  it('sem anexo, mostra "Sem NF" e não tenta abrir nada', async () => {
-    mockList.mockResolvedValue(page([statement({ id: 'a', hasAttachment: false })]))
+describe('MonthlyClosing — coluna NF abre o painel lateral (PP-67 embutido)', () => {
+  it('sem anexo, "Sem NF" ainda assim abre o painel — é como se envia a NF', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(
+      page([
+        statement({
+          id: 'a',
+          status: 'PENDING_ATTACHMENT',
+          hasAttachment: false,
+          attachment: null,
+        }),
+      ]),
+    )
     renderScreen()
 
-    expect(await screen.findByText('Sem NF')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /ver nf/i })).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: /sem nf/i }))
+
+    // "Aguardando NF" também é o rótulo do cartão de resumo; o botão "Enviar
+    // NF" só existe dentro do painel, então ele sozinho já prova que abriu.
+    expect(screen.getByText('Nota fiscal')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /enviar nf/i })).toBeInTheDocument()
   })
 
-  it('"Ver NF" busca o detalhe e abre o anexo numa nova aba', async () => {
+  it('"Ver NF" na linha abre o painel; "Ver NF" DENTRO do painel busca o detalhe e abre o anexo', async () => {
     const user = userEvent.setup()
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
-    mockList.mockResolvedValue(page([statement({ id: 'a', hasAttachment: true })]))
+    mockList.mockResolvedValue(
+      page([
+        statement({
+          id: 'a',
+          status: 'SUBMITTED',
+          hasAttachment: true,
+          attachment: { key: 'k', present: true },
+        }),
+      ]),
+    )
     mockDetail.mockResolvedValue({
+      id: 'a',
       attachment: { key: 'k', present: true, url: 'https://files.example/nf-a.pdf' },
     } as unknown as StatementDetail)
     renderScreen()
 
     await user.click(await screen.findByRole('button', { name: /ver nf/i }))
+    // Dentro do painel há um segundo botão "Ver NF" — o da linha só abre o
+    // painel, quem busca o detalhe e abre a aba é o do painel.
+    const panelViewButton = (await screen.findAllByRole('button', { name: /ver nf/i }))[1]
+    await user.click(panelViewButton)
 
     await waitFor(() => expect(mockDetail).toHaveBeenCalledWith('a'))
     expect(openSpy).toHaveBeenCalledWith('https://files.example/nf-a.pdf', '_blank')
   })
 
-  it('anexo sem URL pré-assinada avisa em vez de abrir uma aba vazia', async () => {
+  it('fecha o painel pelo botão "Fechar"', async () => {
     const user = userEvent.setup()
-    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
-    const { notify } = await import('../components/@core/CustomToast')
-    mockList.mockResolvedValue(page([statement({ id: 'a', hasAttachment: true })]))
-    mockDetail.mockResolvedValue({
-      attachment: { key: 'k', present: true },
-    } as unknown as StatementDetail)
+    mockList.mockResolvedValue(
+      page([
+        statement({
+          id: 'a',
+          status: 'SUBMITTED',
+          hasAttachment: true,
+          attachment: { key: 'k', present: true },
+        }),
+      ]),
+    )
     renderScreen()
 
     await user.click(await screen.findByRole('button', { name: /ver nf/i }))
+    // "Nota fiscal" é o título do painel — único na tela, ao contrário de "NF
+    // recebida", que também aparece no cartão do resumo e no badge da linha.
+    expect(screen.getByText('Nota fiscal')).toBeInTheDocument()
 
-    await waitFor(() => expect(notify.error).toHaveBeenCalled())
-    expect(openSpy).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Fechar' }))
+    expect(screen.queryByText('Nota fiscal')).not.toBeInTheDocument()
+  })
+
+  it('envia a NF de um extrato "Aguardando NF" pelo painel, sem sair da tela', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(
+      page([statement({ id: 'a', status: 'PENDING_ATTACHMENT', hasAttachment: false, attachment: null })]),
+    )
+    vi.mocked(presignUpload).mockResolvedValue({
+      key: 'key-1',
+      url: 'https://s3.example/put',
+      expiresAt: '2026-01-01T00:00:00Z',
+    })
+    vi.mocked(uploadFileToPresignedUrl).mockResolvedValue(undefined)
+    vi.mocked(attachStatementDocument).mockResolvedValue({
+      id: 'a',
+      status: 'PENDING_ATTACHMENT',
+    } as unknown as StatementDetail)
+    vi.mocked(transitionStatement).mockResolvedValue({
+      id: 'a',
+      status: 'SUBMITTED',
+      attachment: { key: 'key-1', present: true },
+      totalDueCents: 10_000,
+    } as unknown as StatementDetail)
+    renderScreen()
+
+    await user.click(await screen.findByRole('button', { name: /sem nf/i }))
+    await user.click(screen.getByRole('button', { name: /enviar nf/i }))
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    const file = new File([new Uint8Array(1)], 'nf.pdf', { type: 'application/pdf' })
+    await user.upload(input, file)
+    await user.click(screen.getByRole('button', { name: 'Enviar' }))
+
+    await waitFor(() => expect(transitionStatement).toHaveBeenCalledWith('a', { action: 'SUBMIT' }))
+
+    // A LINHA por trás do painel já reflete o novo status, sem esperar o
+    // refetch — é o que `handleNfChanged` funde no cache da lista. "Parceiro
+    // a" também aparece no cabeçalho do painel, então a linha é isolada pelo
+    // `<tr>` mais próximo.
+    await waitFor(() => {
+      const row = screen.getAllByText('Parceiro a').find((el) => el.closest('tr'))?.closest('tr')
+      expect(within(row as HTMLElement).getByText('NF recebida')).toBeInTheDocument()
+    })
   })
 })
 

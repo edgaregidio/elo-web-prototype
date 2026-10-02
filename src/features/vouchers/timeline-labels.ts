@@ -19,22 +19,26 @@ export const TIMELINE_KIND_LABELS: Record<TimelineKind, string> = {
 
 const REASON_LABELS: Record<string, string> = {
   TSE_REVERSED: 'estornado no TSE',
+  TSE_INVALIDATED: 'invalidado no TSE',
+  TSE_DELETED: 'removido no TSE',
 }
 
+/** Os valores de `ValidationOutcome` da API. `SUCCESS` não aparece: é o caso normal. */
 const OUTCOME_LABELS: Record<string, string> = {
-  EXPIRED: 'expirado',
-  NOT_FOUND: 'não encontrado',
   ALREADY_CONSUMED: 'já consumido',
-  CANCELLED: 'cancelado',
+  EXPIRED: 'expirado',
+  WRONG_ESTABLISHMENT: 'estabelecimento incorreto',
+  UNKNOWN_CODE: 'código desconhecido',
   BLOCKED: 'bloqueado',
 }
 
-/** O rótulo do evento, com o motivo/resultado quando o cadastro o conhece. */
+/** O rótulo do evento, com o motivo/resultado quando há algo a dizer. Código desconhecido aparece cru. */
 export function describeTimelineItem(item: TimelineItem): string {
-  const label = TIMELINE_KIND_LABELS[item.kind]
+  const label = TIMELINE_KIND_LABELS[item.kind] ?? item.kind
+  const outcome = item.outcome && item.outcome !== 'SUCCESS' ? item.outcome : null
   const detail =
     (item.reason && (REASON_LABELS[item.reason] ?? item.reason)) ||
-    (item.outcome && (OUTCOME_LABELS[item.outcome] ?? item.outcome)) ||
+    (outcome && (OUTCOME_LABELS[outcome] ?? outcome)) ||
     null
   return detail ? `${label} — ${detail}` : label
 }

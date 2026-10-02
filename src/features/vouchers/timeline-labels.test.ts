@@ -47,4 +47,31 @@ describe('timeline-labels', () => {
   it('sem detalhe usa só o rótulo', () => {
     expect(describeTimelineItem(item('ISSUED'))).toBe('Emitido')
   })
+
+  it('SUCCESS não vira sufixo', () => {
+    expect(describeTimelineItem(item('READ', { outcome: 'SUCCESS' }))).toBe('Lido')
+    expect(describeTimelineItem(item('CONSUMED', { outcome: 'SUCCESS' }))).toBe('Consumido')
+  })
+  it.each([
+    ['ALREADY_CONSUMED', 'já consumido'],
+    ['EXPIRED', 'expirado'],
+    ['WRONG_ESTABLISHMENT', 'estabelecimento incorreto'],
+    ['UNKNOWN_CODE', 'código desconhecido'],
+    ['BLOCKED', 'bloqueado'],
+  ])('outcome %s', (outcome, texto) => {
+    expect(describeTimelineItem(item('REJECTED', { outcome }))).toBe(`Recusado — ${texto}`)
+  })
+  it.each([
+    ['TSE_REVERSED', 'estornado no TSE'],
+    ['TSE_INVALIDATED', 'invalidado no TSE'],
+    ['TSE_DELETED', 'removido no TSE'],
+  ])('reason %s', (reason, texto) => {
+    expect(describeTimelineItem(item('CANCELLED', { reason }))).toBe(`Cancelado — ${texto}`)
+  })
+  it('código desconhecido aparece cru e kind desconhecido não quebra', () => {
+    expect(describeTimelineItem(item('REJECTED', { outcome: 'NOVO_CODIGO' }))).toBe(
+      'Recusado — NOVO_CODIGO',
+    )
+    expect(describeTimelineItem(item('FUTURO' as TimelineKind))).toBe('FUTURO')
+  })
 })

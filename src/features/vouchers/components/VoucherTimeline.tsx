@@ -4,6 +4,7 @@ import {
   CalendarX,
   CheckCircle2,
   Clock,
+  CircleDot,
   Eye,
   RefreshCw,
   Ticket,
@@ -34,7 +35,7 @@ export function VoucherTimeline({ timeline }: { timeline: VoucherTimelineData })
       )}
       <ol className="space-y-3">
         {timeline.items.map((item, i) => {
-          const Icon = ICONS[item.kind]
+          const Icon = ICONS[item.kind] ?? CircleDot
           const who = item.actor?.name ?? item.actor?.id
           return (
             <li

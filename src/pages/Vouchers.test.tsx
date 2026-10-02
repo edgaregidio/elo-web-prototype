@@ -9,7 +9,12 @@ import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.ty
 import type { Benefit } from '../features/benefits/types/benefit.types'
 import { listBeneficiaries } from '../features/beneficiaries/api/beneficiaries-api'
 import { listCompanies, listCompanyUnits } from '../features/companies/api/companies-api'
-import { issueVoucher, listVouchers, sendVoucherEmail } from '../features/vouchers/api/vouchers-api'
+import {
+  downloadVoucherPdf,
+  issueVoucher,
+  listVouchers,
+  sendVoucherEmail,
+} from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
@@ -748,6 +753,58 @@ describe('Vouchers — navegação para o detalhe', () => {
     fireEvent.click(linha)
 
     expect(await screen.findByText('DETALHE')).toBeInTheDocument()
+  })
+})
+
+describe('Vouchers — ações da linha não abrem o detalhe', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  function renderComRotas() {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderWithProviders(
+      <Routes>
+        <Route path="/vouchers" element={<Vouchers />} />
+        <Route path="/vouchers/:idOrCode" element={<p>DETALHE</p>} />
+      </Routes>,
+      { user: pagana(UMA_SALA), initialEntries: ['/vouchers'] },
+    )
+  }
+
+  async function linha() {
+    const tr = (await screen.findByText('K7M2QX')).closest('tr')
+    if (!tr) throw new Error('linha da tabela não encontrada')
+    return tr
+  }
+
+  it('Copiar código copia e fica na lista', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    renderComRotas()
+    fireEvent.click(within(await linha()).getByRole('button', { name: 'Copiar código' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('K7M2QX'))
+    expect(screen.queryByText('DETALHE')).toBeNull()
+  })
+
+  it('PDF baixa e fica na lista', async () => {
+    vi.mocked(downloadVoucherPdf).mockResolvedValue(undefined)
+    renderComRotas()
+    fireEvent.click(within(await linha()).getByLabelText('Baixar ticket em PDF'))
+    await waitFor(() => expect(downloadVoucherPdf).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText('DETALHE')).toBeNull()
+  })
+
+  it('E-mail abre o modal e fica na lista', async () => {
+    renderComRotas()
+    fireEvent.click(within(await linha()).getByLabelText('Enviar ticket do voucher por e-mail'))
+    expect(await screen.findByText('Enviar Voucher por E-mail')).toBeInTheDocument()
+    expect(screen.queryByText('DETALHE')).toBeNull()
   })
 })
 

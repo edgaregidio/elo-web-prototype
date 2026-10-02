@@ -61,4 +61,23 @@ describe('ValueOptionsField', () => {
       expect.stringContaining('Digite só números'),
     )
   })
+
+  it('o erro aparece junto ao campo (role="alert"), ligado ao input, e some ao redigitar', async () => {
+    vi.mocked(notify.error).mockClear()
+    render(<ValueOptionsField value={[5000]} onChange={vi.fn()} />)
+    const input = screen.getByLabelText('Novo valor (R$)')
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    await userEvent.type(input, '50')
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar valor' }))
+    const alerta = screen.getByRole('alert')
+    expect(alerta).toHaveTextContent('Esse valor já está na lista.')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(input).toHaveAttribute('aria-describedby', alerta.id)
+    expect(notify.error).toHaveBeenCalledWith('Valor repetido', 'Esse valor já está na lista.')
+
+    await userEvent.type(input, '1')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(input).not.toHaveAttribute('aria-invalid', 'true')
+  })
 })

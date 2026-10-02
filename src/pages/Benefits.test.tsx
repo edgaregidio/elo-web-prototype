@@ -152,6 +152,15 @@ describe('Benefits', () => {
     expect(cell).toBeInTheDocument()
   })
 
+  it('o rótulo "Valores possíveis (R$)" está ligado ao campo de valor', async () => {
+    renderWithProviders(<Benefits />, {
+      user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /editar benefício/i }))
+    const campo = await screen.findByLabelText('Valores possíveis (R$)')
+    expect(campo).toBe(screen.getByLabelText('Novo valor (R$)'))
+  })
+
   it('editar: o PATCH leva a lista de valores do formulário', async () => {
     vi.mocked(updateBenefit).mockResolvedValueOnce(benefit)
 

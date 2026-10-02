@@ -9,7 +9,9 @@ export type OptionalSection<T> =
 
 /**
  * Uma seção que só alguns perfis veem: 403 vira "ausente" (`hidden`), não erro.
- * Outros erros viram `error`, com `retry`.
+ * 404 também vira `hidden`: o voucher já carregou, então 404 numa seção quer
+ * dizer que ele saiu do escopo do perfil (ou a seção não existe para ele) —
+ * "Tentar novamente" não mudaria nada. Outros erros viram `error`, com `retry`.
  */
 export function useOptionalSection<T>(
   queryKey: readonly unknown[],
@@ -18,7 +20,9 @@ export function useOptionalSection<T>(
 ): OptionalSection<T> {
   const q = useQuery({ queryKey, queryFn, enabled, retry: false })
   const retry = () => void q.refetch()
-  if (q.error instanceof ApiError && q.error.status === 403) return { status: 'hidden', retry }
+  if (q.error instanceof ApiError && (q.error.status === 403 || q.error.status === 404)) {
+    return { status: 'hidden', retry }
+  }
   if (q.isError) return { status: 'error', retry }
   if (q.isPending) return { status: 'loading', retry }
   return { status: 'ready', data: q.data as T, retry }

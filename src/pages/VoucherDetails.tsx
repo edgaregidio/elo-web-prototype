@@ -52,7 +52,7 @@ export function DetailCard({ title, children }: { title: string; children: React
   )
 }
 
-/** Cartão de uma seção opcional: 403 some, erro avisa com "Tentar novamente". */
+/** Cartão de uma seção opcional: 403/404 some, erro avisa com "Tentar novamente". */
 function OptionalCard<T>({
   title,
   section,
@@ -134,6 +134,17 @@ export function VoucherDetails() {
       </div>
     )
   }
+  if (voucherQuery.error instanceof ApiError && voucherQuery.error.status === 403) {
+    // Repetir a chamada não muda a permissão: sem "Tentar novamente".
+    return (
+      <div className="p-10 text-center">
+        <p className="font-bold text-text-base">Você está sem permissão para ver este voucher.</p>
+        <Link to="/vouchers" className="mt-3 inline-block font-black text-primary">
+          Voltar para vouchers
+        </Link>
+      </div>
+    )
+  }
   if (voucherQuery.isError || !voucherQuery.data) {
     return (
       <div className="p-10 text-center">
@@ -157,6 +168,9 @@ export function VoucherDetails() {
   // (403/erro/carregando), esses campos não aparecem.
   const events = timeline.status === 'ready' ? timeline.data.items : []
   const issuedEvent = events.find((e) => e.kind === 'ISSUED')
+  // Timeline truncada sem o ISSUED: a emissão ficou fora dos 500 eventos mais
+  // recentes — diz isso em vez de sumir com o campo.
+  const issuedOutOfWindow = timeline.status === 'ready' && timeline.data.truncated && !issuedEvent
   const consumedEvent = events
     .filter((e) => e.kind === 'CONSUMED')
     .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))[0]
@@ -342,6 +356,14 @@ export function VoucherDetails() {
                   label="Emitido por"
                   value={describeActor(issuedEvent.actor).text}
                 />
+              )}
+              {issuedOutOfWindow && (
+                <div>
+                  <InfoRow icon={<UserIcon size={16} />} label="Emitido por" value="—" />
+                  <p className="mt-1 text-[11px] text-text-muted">
+                    A emissão está fora da janela dos 500 eventos mais recentes da linha do tempo.
+                  </p>
+                </div>
               )}
               <InfoRow
                 icon={<CalendarDays size={16} />}

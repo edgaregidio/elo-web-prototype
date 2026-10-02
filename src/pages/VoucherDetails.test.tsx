@@ -77,8 +77,15 @@ describe('VoucherDetails', () => {
     expect(screen.getByText('SALINAS PREMIUM RESORT')).toBeInTheDocument()
     expect(screen.getByText('2026-10')).toBeInTheDocument()
     // lista do benefício, com o valor oficial destacado
-    expect(screen.getByText(/R\$.50,00/)).toBeInTheDocument()
-    expect(screen.getByText(/R\$.150,00/)).toBeInTheDocument()
+    const deste = screen.getByText('Deste voucher').parentElement as HTMLElement
+    expect(plain(deste.textContent ?? '')).toBe('Deste voucherR$ 100,00')
+    expect(deste).toHaveClass('border-primary')
+    const opcoes = screen.getAllByText('Opção').map((el) => el.parentElement as HTMLElement)
+    expect(opcoes.map((el) => plain(el.textContent ?? ''))).toEqual([
+      'OpçãoR$ 50,00',
+      'OpçãoR$ 150,00',
+    ])
+    for (const el of opcoes) expect(el).not.toHaveClass('border-primary')
     expect(screen.getByRole('button', { name: /PDF/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /e-mail/i })).toBeInTheDocument()
     expect(plain(document.body.textContent ?? '')).toContain('Ainda não consumido')
@@ -108,6 +115,18 @@ describe('VoucherDetails', () => {
     renderPage()
     expect(await screen.findByRole('button', { name: /tentar novamente/i })).toBeInTheDocument()
     expect(screen.queryByText('Voucher não encontrado.')).toBeNull()
+  })
+
+  it('403 no voucher diz que falta permissão, sem "Tentar novamente" inútil', async () => {
+    vi.mocked(getVoucher).mockRejectedValue(new ApiError({ message: 'x', status: 403 }))
+    renderPage()
+    expect(await screen.findByText(/sem permissão para ver este voucher/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /tentar novamente/i })).toBeNull()
+    expect(screen.queryByText('Não foi possível carregar o voucher.')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Voltar para vouchers' })).toHaveAttribute(
+      'href',
+      '/vouchers',
+    )
   })
 
   it('sem canIssueVouchers não há reenvio de e-mail', async () => {
@@ -185,6 +204,76 @@ describe('VoucherDetails', () => {
     expect(screen.getByText('Emitido')).toBeInTheDocument()
   })
 
+  it('truncada e sem o evento de emissão: "Emitido por" mostra "—" e explica a janela', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'CONSUMED' })
+    vi.mocked(getVoucherTimeline).mockResolvedValue({
+      truncated: true,
+      items: [{ ...ITEM, kind: 'CONSUMED', actor: { id: 'u2', name: 'Bruno Caixa' } }],
+    })
+    renderPage()
+
+    const rotulo = await screen.findByText('Emitido por')
+    const linha = rotulo.parentElement as HTMLElement
+    expect(linha.textContent).toContain('—')
+    expect(linha.textContent).not.toContain('Bruno Caixa')
+    expect(screen.getByText(/fora da janela dos 500 eventos mais recentes/i)).toBeInTheDocument()
+  })
+
+  it('sem truncar e sem o evento de emissão: não inventa "Emitido por"', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'CONSUMED' })
+    vi.mocked(getVoucherTimeline).mockResolvedValue({
+      truncated: false,
+      items: [{ ...ITEM, kind: 'CONSUMED' }],
+    })
+    renderPage()
+    await screen.findByText('Operador')
+    expect(screen.queryByText('Emitido por')).toBeNull()
+    expect(screen.queryByText(/fora da janela/i)).toBeNull()
+  })
+
+  it('seção com erro (500) não derruba o resto e "Tentar novamente" chama o endpoint de novo', async () => {
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    vi.mocked(getVoucherTimeline).mockRejectedValue(new ApiError({ message: 'x', status: 500 }))
+    vi.mocked(getVoucherNotifications).mockResolvedValue([])
+    vi.mocked(getVoucherTse).mockResolvedValue({
+      state: 'WRITTEN',
+      source: null,
+      issuanceWrite: null,
+      consumptionWriteback: null,
+    })
+    renderPage()
+
+    expect(await screen.findByText('Não foi possível carregar esta seção.')).toBeInTheDocument()
+    // o resto da página segue de pé
+    expect(screen.getByRole('heading', { name: 'K7M2QX' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Linha do tempo' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Envios' })).toBeInTheDocument()
+    expect(await screen.findByText('Gravado no TSE')).toBeInTheDocument()
+    expect(getVoucherTimeline).toHaveBeenCalledTimes(1)
+
+    vi.mocked(getVoucherTimeline).mockResolvedValue({ items: [ITEM], truncated: false })
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }))
+
+    await waitFor(() => expect(getVoucherTimeline).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('Emitido')).toBeInTheDocument()
+    expect(screen.queryByText('Não foi possível carregar esta seção.')).toBeNull()
+  })
+
+  it('seção que responde 404 some (voucher saiu do escopo), sem erro na tela', async () => {
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    vi.mocked(getVoucherTimeline).mockResolvedValue({ items: [ITEM], truncated: false })
+    vi.mocked(getVoucherNotifications).mockRejectedValue(
+      new ApiError({ message: 'x', status: 404 }),
+    )
+    renderPage()
+
+    await screen.findByText('Emitido')
+    await waitFor(() => expect(getVoucherNotifications).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Envios' })).toBeNull())
+    expect(screen.queryByText(/Não foi possível carregar esta seção/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /tentar novamente/i })).toBeNull()
+  })
+
   it('copia o código pelo botão do cabeçalho', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
@@ -243,5 +332,46 @@ describe('VoucherDetails', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Confirmar Envio' }))
 
     await waitFor(() => expect(getVoucherNotifications).toHaveBeenCalledTimes(2))
+  })
+
+  it('confirmar sem digitar NÃO manda o e-mail cadastrado como override', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'AVAILABLE' })
+    vi.mocked(sendVoucherEmail).mockResolvedValue({ notificationId: 'n9' })
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'K7M2QX' })
+    await userEvent.click(screen.getByRole('button', { name: /reenviar e-mail/i }))
+    // o cadastrado aparece como destinatário padrão
+    expect(await screen.findByText('Destinatário padrão')).toBeInTheDocument()
+    expect(screen.getByText('Destinatário padrão').parentElement?.textContent).toContain(
+      'p@example.com',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar Envio' }))
+
+    await waitFor(() => expect(sendVoucherEmail).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(sendVoucherEmail).mock.calls[0][0]).toStrictEqual({
+      voucherId: 'v-1',
+      email: undefined,
+    })
+  })
+
+  it('com e-mail alternativo digitado, manda o digitado (aparado)', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'AVAILABLE' })
+    vi.mocked(sendVoucherEmail).mockResolvedValue({ notificationId: 'n9' })
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'K7M2QX' })
+    await userEvent.click(screen.getByRole('button', { name: /reenviar e-mail/i }))
+    await userEvent.type(
+      await screen.findByPlaceholderText(/Deixe em branco/),
+      '  outro@example.com ',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar Envio' }))
+
+    await waitFor(() => expect(sendVoucherEmail).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(sendVoucherEmail).mock.calls[0][0]).toStrictEqual({
+      voucherId: 'v-1',
+      email: 'outro@example.com',
+    })
   })
 })

@@ -58,12 +58,12 @@ export function SendVoucherEmailModal({
         onSubmit={(e) => {
           e.preventDefault()
           if (sendEmailMutation.isPending) return
-          const trimmedEmail = overrideEmail.trim()
-          const targetEmail = (trimmedEmail || voucher.beneficiary?.email || '').trim()
-
+          // Só o e-mail DIGITADO vai como `email` (override). Mandar o cadastrado
+          // aqui gravaria o envio como REQUEST_OVERRIDE sem ninguém pedir e
+          // fixaria um endereço que a API já resolve sozinha pelo beneficiário.
           sendEmailMutation.mutate({
             voucherId: voucher.id,
-            email: targetEmail || undefined,
+            email: overrideEmail.trim() || undefined,
           })
         }}
         className="w-full max-w-md bg-card border border-border rounded-3xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95"
@@ -96,6 +96,15 @@ export function SendVoucherEmailModal({
             </label>
             <p className="text-sm font-bold text-text-base">
               {voucher.beneficiary?.name ?? voucher.beneficiaryName ?? '—'}
+            </p>
+          </div>
+
+          <div>
+            <p className="block text-xs font-bold text-text-muted mb-1 uppercase tracking-wider">
+              Destinatário padrão
+            </p>
+            <p className="text-sm font-bold text-text-base">
+              {voucher.beneficiary?.email ?? 'Nenhum e-mail cadastrado'}
             </p>
           </div>
 

@@ -4,6 +4,10 @@ import { notify } from '../../../components/@core/CustomToast'
 import { formatCentsBRL } from '../../../lib/format'
 import { exceedsMaxValue, parseBrlToCents } from '../parse-value-input'
 
+/** `id` do campo de digitação — o `<label htmlFor>` de quem usa o componente aponta para ele. */
+export const VALUE_OPTION_DRAFT_ID = 'value-option-draft'
+const VALUE_OPTION_ERROR_ID = 'value-option-draft-error'
+
 interface ValueOptionsFieldProps {
   value: number[]
   onChange: (cents: number[]) => void
@@ -18,26 +22,34 @@ interface ValueOptionsFieldProps {
  */
 export function ValueOptionsField({ value, onChange, onDraftChange }: ValueOptionsFieldProps) {
   const [draft, setDraftState] = useState('')
+  // A mesma mensagem do toast, também junto ao campo: o toast some sozinho e
+  // não é lido por leitor de tela ligado ao input.
+  const [error, setError] = useState<string | null>(null)
   const setDraft = (next: string) => {
     setDraftState(next)
+    setError(null)
     onDraftChange?.(next)
+  }
+  const fail = (title: string, message: string) => {
+    notify.error(title, message)
+    setError(message)
   }
 
   const add = () => {
     const cents = parseBrlToCents(draft)
     if (cents === null && exceedsMaxValue(draft)) {
-      notify.error('Valor muito alto', 'O valor máximo é R$ 21.474.836,47.')
+      fail('Valor muito alto', 'O valor máximo é R$ 21.474.836,47.')
       return
     }
     if (cents === null) {
-      notify.error(
+      fail(
         'Formato inválido',
         'Digite só números, como 50,00 (sem "R$" nem letras), com valor maior que zero.',
       )
       return
     }
     if (value.includes(cents)) {
-      notify.error('Valor repetido', 'Esse valor já está na lista.')
+      fail('Valor repetido', 'Esse valor já está na lista.')
       return
     }
     onChange([...value, cents].sort((a, b) => a - b))
@@ -48,7 +60,7 @@ export function ValueOptionsField({ value, onChange, onDraftChange }: ValueOptio
     <div className="flex flex-col gap-3">
       <div className="flex gap-2">
         <input
-          id="value-option-draft"
+          id={VALUE_OPTION_DRAFT_ID}
           type="text"
           inputMode="decimal"
           value={draft}
@@ -61,6 +73,8 @@ export function ValueOptionsField({ value, onChange, onDraftChange }: ValueOptio
           }}
           placeholder="50,00"
           aria-label="Novo valor (R$)"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? VALUE_OPTION_ERROR_ID : undefined}
           className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
         />
         <button
@@ -71,6 +85,11 @@ export function ValueOptionsField({ value, onChange, onDraftChange }: ValueOptio
           Adicionar valor
         </button>
       </div>
+      {error && (
+        <p id={VALUE_OPTION_ERROR_ID} role="alert" className="text-xs font-semibold text-red-500">
+          {error}
+        </p>
+      )}
       {value.length > 0 && (
         <ul className="flex flex-wrap gap-2">
           {value.map((c) => (

@@ -293,7 +293,7 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
           </div>
 
           {needsValue && (
-            <fieldset role="radiogroup" aria-label="Valor do voucher">
+            <fieldset role="radiogroup">
               <legend className="mb-2 block text-sm font-bold text-text-base">
                 Valor do voucher
               </legend>
@@ -301,7 +301,7 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
                 {options.map((c) => (
                   <label
                     key={c}
-                    className={`cursor-pointer rounded-xl border px-4 py-2 text-sm font-bold ${
+                    className={`cursor-pointer rounded-xl border px-4 py-2 text-sm font-bold has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2 ${
                       valueCents === c
                         ? 'border-primary text-primary'
                         : 'border-border text-text-muted'

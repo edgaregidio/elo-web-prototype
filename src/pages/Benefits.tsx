@@ -19,7 +19,10 @@ import {
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
-import { ValueOptionsField } from '../features/benefits/components/ValueOptionsField'
+import {
+  VALUE_OPTION_DRAFT_ID,
+  ValueOptionsField,
+} from '../features/benefits/components/ValueOptionsField'
 import { formatValueOptions, valueOptionsOf } from '../features/benefits/value-options'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
@@ -539,7 +542,10 @@ export function Benefits() {
               </div>
 
               <div>
-                <label className="mb-2 block text-sm font-bold text-text-base">
+                <label
+                  htmlFor={VALUE_OPTION_DRAFT_ID}
+                  className="mb-2 block text-sm font-bold text-text-base"
+                >
                   Valores possíveis (R$)
                 </label>
                 <ValueOptionsField

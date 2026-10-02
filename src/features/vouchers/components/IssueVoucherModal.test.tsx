@@ -229,6 +229,19 @@ describe('IssueVoucherModal', () => {
       })
     })
 
+    it('cada opção de valor tem foco visível (o radio é sr-only)', async () => {
+      const user = userEvent.setup()
+      renderFixo()
+
+      await escolherOpcao(user, 'Selecione o Benefício', /SALINAS PREMIUM/)
+      const group = screen.getByRole('radiogroup', { name: 'Valor do voucher' })
+      expect(group).not.toHaveAttribute('aria-label')
+      for (const radio of within(group).getAllByRole('radio')) {
+        expect(radio).toHaveClass('sr-only')
+        expect(radio.closest('label')).toHaveClass('has-[:focus-visible]:ring-2')
+      }
+    })
+
     it('trocar de benefício limpa o valor escolhido', async () => {
       const user = userEvent.setup()
       renderFixo()

@@ -21,6 +21,16 @@ describe('useOptionalSection', () => {
     )
     await waitFor(() => expect(result.current.status).toBe('hidden'))
   })
+  it('404 vira hidden (o voucher saiu do escopo do perfil)', async () => {
+    const { result } = renderHook(
+      () =>
+        useOptionalSection(['a404'], () =>
+          Promise.reject(new ApiError({ message: 'x', status: 404 })),
+        ),
+      { wrapper },
+    )
+    await waitFor(() => expect(result.current.status).toBe('hidden'))
+  })
   it('outros erros viram error', async () => {
     const { result } = renderHook(
       () =>

@@ -19,7 +19,20 @@ import { StatusBadge } from '../components/list/StatusBadge'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
 import { valueOptionsOf } from '../features/benefits/value-options'
-import { downloadVoucherPdf, getVoucher } from '../features/vouchers/api/vouchers-api'
+import {
+  downloadVoucherPdf,
+  getVoucher,
+  getVoucherNotifications,
+  getVoucherTimeline,
+  getVoucherTse,
+} from '../features/vouchers/api/vouchers-api'
+import {
+  useOptionalSection,
+  type OptionalSection,
+} from '../features/vouchers/hooks/use-optional-section'
+import { VoucherNotificationsTable } from '../features/vouchers/components/VoucherNotificationsTable'
+import { VoucherTimeline } from '../features/vouchers/components/VoucherTimeline'
+import { VoucherTseCard } from '../features/vouchers/components/VoucherTseCard'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
 import { VOUCHER_ORIGIN_LABELS, VOUCHER_STATUS_BADGE } from '../features/vouchers/voucher-status'
 import { ApiError } from '../lib/api/api-error'
@@ -35,6 +48,41 @@ export function DetailCard({ title, children }: { title: string; children: React
   )
 }
 
+/** Cartão de uma seção opcional: 403 some, erro avisa com "Tentar novamente". */
+function OptionalCard<T>({
+  title,
+  section,
+  children,
+}: {
+  title: string
+  section: OptionalSection<T>
+  children: (data: T) => ReactNode
+}) {
+  if (section.status === 'hidden') return null
+  if (section.status === 'loading') {
+    return (
+      <DetailCard title={title}>
+        <p className="text-sm font-medium text-text-muted">Carregando...</p>
+      </DetailCard>
+    )
+  }
+  if (section.status === 'error') {
+    return (
+      <DetailCard title={title}>
+        <p className="text-sm font-bold text-red-500">Não foi possível carregar esta seção.</p>
+        <button
+          type="button"
+          onClick={section.retry}
+          className="text-sm font-black text-primary cursor-pointer"
+        >
+          Tentar novamente
+        </button>
+      </DetailCard>
+    )
+  }
+  return <DetailCard title={title}>{children(section.data)}</DetailCard>
+}
+
 export function VoucherDetails() {
   const { idOrCode = '' } = useParams<{ idOrCode: string }>()
   const { hasPermission } = usePermission()
@@ -46,6 +94,24 @@ export function VoucherDetails() {
     queryFn: () => getVoucher(idOrCode),
     enabled: Boolean(idOrCode),
   })
+
+  const voucherId = voucherQuery.data?.id ?? ''
+  const hasVoucher = Boolean(voucherQuery.data)
+  const timeline = useOptionalSection(
+    queryKeys.vouchers.timeline(voucherId),
+    () => getVoucherTimeline(voucherId),
+    hasVoucher,
+  )
+  const notifications = useOptionalSection(
+    queryKeys.vouchers.notifications(voucherId),
+    () => getVoucherNotifications(voucherId),
+    hasVoucher,
+  )
+  const tse = useOptionalSection(
+    queryKeys.vouchers.tse(voucherId),
+    () => getVoucherTse(voucherId),
+    hasVoucher,
+  )
 
   if (voucherQuery.isPending) {
     return <p className="p-10 text-center font-bold text-text-muted">Carregando voucher...</p>
@@ -253,7 +319,15 @@ export function VoucherDetails() {
               />
             </div>
           </DetailCard>
-          {/* Task 6 pendura as seções aqui */}
+          <OptionalCard title="Linha do tempo" section={timeline}>
+            {(data) => <VoucherTimeline timeline={data} />}
+          </OptionalCard>
+          <OptionalCard title="Envios" section={notifications}>
+            {(data) => <VoucherNotificationsTable items={data} />}
+          </OptionalCard>
+          <OptionalCard title="TSE" section={tse}>
+            {(data) => <VoucherTseCard info={data} />}
+          </OptionalCard>
         </div>
       </section>
 

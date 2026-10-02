@@ -57,3 +57,70 @@ export interface Voucher {
   establishmentName?: string | null
   establishmentId?: string | null
 }
+
+export type TimelineKind =
+  | 'ISSUED'
+  | 'READ'
+  | 'RESERVED'
+  | 'CONSUMED'
+  | 'CONSUMPTION_REATTRIBUTED'
+  | 'REVERTED'
+  | 'EXPIRED'
+  | 'CANCELLED'
+  | 'REJECTED'
+
+export interface TimelineItem {
+  kind: TimelineKind
+  occurredAt: string
+  recordedAt: string | null
+  actor: { id: string; name: string | null } | null
+  establishmentId: string | null
+  method: 'QR' | 'CODE' | 'MANUAL' | null
+  offline: boolean | null
+  outcome: string | null
+  reason: string | null
+  details: Record<string, unknown> | null
+}
+
+export interface VoucherTimeline {
+  items: TimelineItem[]
+  /** Há mais eventos do que os 500 devolvidos. */
+  truncated: boolean
+}
+
+export type NotificationStatus = 'SENT' | 'FAILED' | 'SKIPPED_NO_CONTACT' | 'SKIPPED_DISABLED'
+
+export interface VoucherNotification {
+  id: string
+  notificationId: string
+  channel: 'EMAIL' | 'WHATSAPP'
+  template: string
+  recipient: string
+  recipientSource: string | null
+  status: NotificationStatus
+  detail: string | null
+  providerRef: string | null
+  attemptedAt: string
+  requestedBy: { id: string; name: string | null } | null
+}
+
+export type TseState = 'MIRRORED' | 'WRITTEN' | 'PENDING' | 'SKIPPED' | 'FAILED' | 'NOT_APPLICABLE'
+
+export interface VoucherTseInfo {
+  state: TseState
+  source: { system: string; sourceId: string; syncVersion: number } | null
+  issuanceWrite: {
+    requestedAt: string
+    settledAt: string | null
+    applied: boolean | null
+    tseId: string | null
+    error: string | null
+    skippedReason: string | null
+  } | null
+  consumptionWriteback: {
+    requestedAt: string
+    settledAt: string | null
+    applied: boolean | null
+    error: string | null
+  } | null
+}

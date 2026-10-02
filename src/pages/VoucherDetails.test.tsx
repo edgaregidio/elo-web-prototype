@@ -1,14 +1,22 @@
 import { screen } from '@testing-library/react'
 import { Route, Routes } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
 import { VoucherDetails } from './VoucherDetails'
-import { getVoucher } from '../features/vouchers/api/vouchers-api'
+import {
+  getVoucher,
+  getVoucherNotifications,
+  getVoucherTimeline,
+  getVoucherTse,
+} from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
 
 vi.mock('../features/vouchers/api/vouchers-api', () => ({
   getVoucher: vi.fn(),
+  getVoucherTimeline: vi.fn(),
+  getVoucherNotifications: vi.fn(),
+  getVoucherTse: vi.fn(),
   downloadVoucherPdf: vi.fn(),
   sendVoucherEmail: vi.fn(),
 }))
@@ -46,8 +54,15 @@ function renderPage(
   )
 }
 
+const forbidden = () => Promise.reject(new ApiError({ message: 'x', status: 403 }))
+
 describe('VoucherDetails', () => {
-  afterEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.mocked(getVoucherTimeline).mockImplementation(forbidden)
+    vi.mocked(getVoucherNotifications).mockImplementation(forbidden)
+    vi.mocked(getVoucherTse).mockImplementation(forbidden)
+  })
+  afterEach(() => vi.resetAllMocks())
 
   it('mostra cabeçalho, cartões e ações conforme permissão', async () => {
     vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
@@ -91,5 +106,73 @@ describe('VoucherDetails', () => {
     renderPage(paganaUser({ permissions: [] }))
     await screen.findByRole('heading', { name: 'K7M2QX' })
     expect(screen.queryByRole('button', { name: /e-mail/i })).toBeNull()
+  })
+
+  const ITEM = {
+    kind: 'ISSUED' as const,
+    occurredAt: '2026-09-01T10:00:00.000Z',
+    recordedAt: null,
+    actor: { id: 'u1', name: 'Ana' },
+    establishmentId: null,
+    method: null,
+    offline: null,
+    outcome: null,
+    reason: null,
+    details: null,
+  }
+
+  it('mostra as três seções quando os três endpoints respondem 200', async () => {
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    vi.mocked(getVoucherTimeline).mockResolvedValue({ items: [ITEM], truncated: false })
+    vi.mocked(getVoucherNotifications).mockResolvedValue([
+      {
+        id: 'n1',
+        notificationId: 'nn1',
+        channel: 'EMAIL',
+        template: 'voucher-issued',
+        recipient: 'p@example.com',
+        recipientSource: null,
+        status: 'SENT',
+        detail: null,
+        providerRef: null,
+        attemptedAt: '2026-09-01T10:01:00.000Z',
+        requestedBy: null,
+      },
+    ])
+    vi.mocked(getVoucherTse).mockResolvedValue({
+      state: 'WRITTEN',
+      source: null,
+      issuanceWrite: null,
+      consumptionWriteback: null,
+    })
+    renderPage()
+
+    expect(await screen.findByRole('heading', { name: 'Linha do tempo' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Envios' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'TSE' })).toBeInTheDocument()
+    expect(await screen.findByText('Emitido')).toBeInTheDocument()
+    expect(await screen.findByText('voucher-issued')).toBeInTheDocument()
+    expect(await screen.findByText('Gravado no TSE')).toBeInTheDocument()
+  })
+
+  it('esconde a seção cujo endpoint responde 403, sem erro na tela', async () => {
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    vi.mocked(getVoucherTimeline).mockResolvedValue({ items: [ITEM], truncated: false })
+    renderPage()
+
+    expect(await screen.findByRole('heading', { name: 'Linha do tempo' })).toBeInTheDocument()
+    await screen.findByText('Emitido')
+    expect(screen.queryByRole('heading', { name: 'Envios' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'TSE' })).toBeNull()
+    expect(screen.queryByText(/Não foi possível carregar esta seção/)).toBeNull()
+  })
+
+  it('avisa quando a linha do tempo está truncada', async () => {
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    vi.mocked(getVoucherTimeline).mockResolvedValue({ items: [ITEM], truncated: true })
+    renderPage()
+
+    expect(await screen.findByText(/Mostrando os 500 primeiros eventos/)).toBeInTheDocument()
+    expect(screen.getByText('Emitido')).toBeInTheDocument()
   })
 })

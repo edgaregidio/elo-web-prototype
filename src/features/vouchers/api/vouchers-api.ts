@@ -1,7 +1,12 @@
 import { apiRequest } from '../../../lib/api/api-client'
 import type { PageResult } from '../../../types/pagination.types'
 import type { BeneficiaryKind } from '../../beneficiaries/types/beneficiary.types'
-import type { Voucher } from '../types/voucher.types'
+import type {
+  Voucher,
+  VoucherNotification,
+  VoucherTimeline,
+  VoucherTseInfo,
+} from '../types/voucher.types'
 
 export interface IssueVoucherInput {
   beneficiaryId: string
@@ -90,6 +95,19 @@ export async function listVouchers(params: ListVouchersParams = {}): Promise<Pag
 
 export function getVoucher(idOrCode: string): Promise<Voucher> {
   return apiRequest<Voucher>(`/vouchers/${idOrCode}`)
+}
+
+/** 403 = o usuário não vê a seção; 404 = voucher fora do escopo. */
+export function getVoucherTimeline(id: string): Promise<VoucherTimeline> {
+  return apiRequest<VoucherTimeline>(`/vouchers/${id}/timeline`)
+}
+
+export function getVoucherNotifications(id: string): Promise<VoucherNotification[]> {
+  return apiRequest<VoucherNotification[]>(`/vouchers/${id}/notifications`)
+}
+
+export function getVoucherTse(id: string): Promise<VoucherTseInfo> {
+  return apiRequest<VoucherTseInfo>(`/vouchers/${id}/tse`)
 }
 
 export function issueVoucher(input: IssueVoucherInput): Promise<Voucher> {

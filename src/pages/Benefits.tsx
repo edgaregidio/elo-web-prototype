@@ -168,7 +168,6 @@ export function Benefits() {
     setForm(emptyForm)
     setValueDraft('')
     setEditingBenefit(null)
-    setValueDraft('')
     setShowCreateModal(true)
   }
 
@@ -321,7 +320,7 @@ export function Benefits() {
           const benefit = row.original
           return (
             // Editar some por completo: o formulário desta tela envia name,
-            // valueTierCents, establishmentId e defaultValidityDays junto com
+            // valueOptionsCents, establishmentId e defaultValidityDays junto com
             // eligibleKinds, e os quatro primeiros são do TSE — o PATCH
             // resultante levaria um 409. Estreitar o formulário para só
             // eligibleKinds é redesenho fora do escopo desta unidade.

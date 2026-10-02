@@ -78,10 +78,35 @@ describe('VoucherTseCard — emissão', () => {
     expect(has('Emissão não aplicada')).toBe(false)
   })
 
-  it('liquidada sem `applied` (resposta antiga): "Emissão encerrada", sem afirmar resultado', () => {
+  it('liquidada sem `applied` e sem erro: "Emissão encerrada", sem afirmar resultado', () => {
     renderCard('PENDING', { issuanceWrite: write({ settledAt: SET }) })
     expect(has('Emissão encerrada')).toBe(true)
     expect(has('Emissão concluída')).toBe(false)
+  })
+
+  it('PERDIDA (404 no gav-tse: settledAt + applied null + error) → FAILED, "encerrada" e o erro', () => {
+    // settleLostGiftWrite: liquida sem `applied` ("liquidado sem saber").
+    renderCard('FAILED', {
+      issuanceWrite: write({ settledAt: SET, error: 'gav-tse não conhece o comando (404)' }),
+    })
+    expect(has('Falhou')).toBe(true)
+    expect(has('Emissão encerrada')).toBe(true)
+    expect(has('Erro na emissão')).toBe(true)
+    expect(has('Emissão concluída')).toBe(false)
+    expect(has('Emissão não aplicada')).toBe(false)
+  })
+
+  it('succeeded sem tseId (applied true + error) → WRITTEN: "concluída com aviso" e o aviso, não "Erro"', () => {
+    // settleGiftWrite: grava `error` e mantém applied:true; deriveTseState = WRITTEN.
+    renderCard('WRITTEN', {
+      issuanceWrite: write({ settledAt: SET, applied: true, error: 'concluiu sem tseId' }),
+    })
+    expect(has('Gravado no TSE')).toBe(true)
+    expect(has('Emissão concluída com aviso')).toBe(true)
+    expect(has('Aviso na emissão')).toBe(true)
+    expect(screen.getByText('concluiu sem tseId')).toBeInTheDocument()
+    expect(has('Emissão concluída')).toBe(false)
+    expect(has('Erro na emissão')).toBe(false)
   })
 })
 
@@ -104,6 +129,17 @@ describe('VoucherTseCard — baixa', () => {
   it('aberta: só "Baixa solicitada"', () => {
     renderCard('MIRRORED', { consumptionWriteback: writeback({}) })
     expect(has('Baixa solicitada')).toBe(true)
+    expect(has('Baixa concluída')).toBe(false)
+    expect(has('Baixa não aplicada')).toBe(false)
+  })
+
+  it('PERDIDA (404: settledAt + applied null + error): "Baixa encerrada" e o erro', () => {
+    // settleLost: `applied` fica nulo — não se sabe se a baixa chegou ao TSE.
+    renderCard('MIRRORED', {
+      consumptionWriteback: writeback({ settledAt: SET, error: 'desfecho perdido (404)' }),
+    })
+    expect(has('Baixa encerrada')).toBe(true)
+    expect(has('Erro na baixa')).toBe(true)
     expect(has('Baixa concluída')).toBe(false)
     expect(has('Baixa não aplicada')).toBe(false)
   })

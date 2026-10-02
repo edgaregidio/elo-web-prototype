@@ -1,6 +1,6 @@
-import { screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes } from 'react-router-dom'
+import { Link, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
 import { VoucherDetails } from './VoucherDetails'
@@ -633,28 +633,70 @@ describe('VoucherDetails', () => {
     await waitFor(() => expect(getVoucherNotifications).toHaveBeenCalledTimes(2))
   })
 
-  it('reenviar agenda mais duas recargas de Envios (4 s e 12 s): o log é gravado depois do 202', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    try {
-      vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'AVAILABLE' })
-      vi.mocked(getVoucherNotifications).mockResolvedValue([])
-      vi.mocked(sendVoucherEmail).mockResolvedValue({ notificationId: 'n9' })
-      renderPage()
-      await screen.findByRole('heading', { name: 'Envios' })
-      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-      await user.click(screen.getByRole('button', { name: /reenviar e-mail/i }))
-      await user.click(await screen.findByRole('button', { name: 'Confirmar Envio' }))
-      await waitFor(() => expect(getVoucherNotifications).toHaveBeenCalledTimes(2))
+  it('reenviar agenda mais duas recargas de Envios, exatamente em 4 s e 12 s após o 202', async () => {
+    // Determinístico: tudo que depende de tempo roda com timers falsos SEM
+    // `shouldAdvanceTime` — o relógio só anda quando o teste manda. A página
+    // carrega e o modal abre com timers reais; só o envio em diante é falso.
+    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'AVAILABLE' })
+    vi.mocked(getVoucherNotifications).mockResolvedValue([])
+    vi.mocked(sendVoucherEmail).mockResolvedValue({ notificationId: 'n9' })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Envios' })
+    await userEvent.click(screen.getByRole('button', { name: /reenviar e-mail/i }))
+    const confirmar = await screen.findByRole('button', { name: 'Confirmar Envio' })
+    expect(getVoucherNotifications).toHaveBeenCalledTimes(1)
 
-      await vi.advanceTimersByTimeAsync(4000)
-      await waitFor(() => expect(getVoucherNotifications).toHaveBeenCalledTimes(3))
-      await vi.advanceTimersByTimeAsync(8000)
-      await waitFor(() => expect(getVoucherNotifications).toHaveBeenCalledTimes(4))
-      await vi.advanceTimersByTimeAsync(60000)
+    vi.useFakeTimers()
+    try {
+      const avancar = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+      fireEvent.click(confirmar)
+      await avancar(0) // resolve o 202 e a recarga imediata
+      expect(getVoucherNotifications).toHaveBeenCalledTimes(2)
+      await avancar(3999)
+      expect(getVoucherNotifications).toHaveBeenCalledTimes(2)
+      await avancar(1)
+      expect(getVoucherNotifications).toHaveBeenCalledTimes(3)
+      await avancar(7999)
+      expect(getVoucherNotifications).toHaveBeenCalledTimes(3)
+      await avancar(1)
+      expect(getVoucherNotifications).toHaveBeenCalledTimes(4)
+      await avancar(60000)
       expect(getVoucherNotifications).toHaveBeenCalledTimes(4)
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('trocar de voucher (mesmo componente) fecha o modal de e-mail aberto', async () => {
+    vi.mocked(getVoucher).mockImplementation(async (idOrCode) =>
+      idOrCode === 'B2B2B2'
+        ? { ...VOUCHER, id: 'v-2', code: 'B2B2B2', status: 'AVAILABLE' }
+        : { ...VOUCHER, status: 'AVAILABLE' },
+    )
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="/vouchers/:idOrCode"
+          element={
+            <>
+              <VoucherDetails />
+              <Link to="/vouchers/B2B2B2">ir para B</Link>
+            </>
+          }
+        />
+      </Routes>,
+      {
+        user: paganaUser({ permissions: ['canIssueVouchers'] }),
+        initialEntries: ['/vouchers/K7M2QX'],
+      },
+    )
+    await screen.findByRole('heading', { name: 'K7M2QX' })
+    await userEvent.click(screen.getByRole('button', { name: /reenviar e-mail/i }))
+    expect(await screen.findByRole('button', { name: 'Confirmar Envio' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('link', { name: 'ir para B' }))
+    await screen.findByRole('heading', { name: 'B2B2B2' })
+    expect(screen.queryByRole('button', { name: 'Confirmar Envio' })).toBeNull()
+    expect(screen.queryByText('Enviar Voucher por E-mail')).toBeNull()
   })
 
   it('confirmar sem digitar NÃO manda o e-mail cadastrado como override', async () => {

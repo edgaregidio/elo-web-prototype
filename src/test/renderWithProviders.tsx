@@ -7,10 +7,16 @@ import type { CapabilityName, User } from '../features/auth/types/auth.types'
 
 // Cada chamada ganha um QueryClient novo, com retry e refetch desligados —
 // um teste de página nunca deve bater rede nem esperar um retry de verdade.
+// O relógio das queries é explícito: `staleTime: 0` (toda invalidação
+// refaz a busca de uma query ativa, sem depender de quanto tempo passou) e
+// `gcTime: Infinity` (nenhum timer de coleta pendente, que com timers falsos
+// dispararia num avanço de relógio e mudaria o que o teste conta).
 function createTestQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
+        staleTime: 0,
+        gcTime: Infinity,
         retry: false,
         refetchOnMount: false,
         refetchOnWindowFocus: false,

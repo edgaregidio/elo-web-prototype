@@ -97,6 +97,9 @@ function OptionalCard<T>({
 const latest = (items: TimelineItem[]): TimelineItem | undefined =>
   [...items].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))[0]
 
+/** Recargas de "Envios" depois de um reenvio (ms após o 202). */
+const NOTIFICATIONS_RECHECK_MS = [4000, 12000] as const
+
 /**
  * O item da linha do tempo que descreve o consumo VIGENTE (operador, método,
  * conexão). Não é simplesmente o CONSUMED mais recente: numa reatribuição
@@ -117,9 +120,6 @@ const latest = (items: TimelineItem[]): TimelineItem | undefined =>
  * Item sem o campo (API anterior a ele) conta como não substituído
  * (`isSuperseded`), que é o comportamento de antes.
  */
-/** Recargas de "Envios" depois de um reenvio (ms após o 202). */
-const NOTIFICATIONS_RECHECK_MS = [4000, 12000] as const
-
 function currentConsumption(events: TimelineItem[]): TimelineItem | undefined {
   return (
     latest(events.filter((e) => e.kind === 'CONSUMED' && !isSuperseded(e))) ??
@@ -131,7 +131,10 @@ export function VoucherDetails() {
   const { idOrCode = '' } = useParams<{ idOrCode: string }>()
   const { hasPermission } = usePermission()
   const canIssue = hasPermission('canIssueVouchers')
-  const [emailModal, setEmailModal] = useState(false)
+  // O modal é do voucher em que foi aberto: guardar o id (e não um booleano)
+  // faz trocar de voucher com o componente reaproveitado (voltar/avançar)
+  // fechá-lo, sem efeito para "resetar" estado.
+  const [emailModalFor, setEmailModalFor] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const unrecordedNoteId = useId()
@@ -341,7 +344,7 @@ export function VoucherDetails() {
                 <button
                   type="button"
                   disabled={!renderable}
-                  onClick={() => setEmailModal(true)}
+                  onClick={() => setEmailModalFor(v.id)}
                   title={
                     renderable
                       ? 'Reenviar ticket por e-mail'
@@ -546,12 +549,18 @@ export function VoucherDetails() {
         </div>
       </section>
 
-      {emailModal && (
+      {emailModalFor === v.id && (
         <SendVoucherEmailModal
           voucher={v}
-          onClose={() => setEmailModal(false)}
+          onClose={() => setEmailModalFor(null)}
           onSent={() =>
-            scheduleInvalidation(queryKeys.vouchers.notifications(v.id), NOTIFICATIONS_RECHECK_MS)
+            // `v.id` do envio: se o 202 chegar com a página já em outro
+            // voucher (ou desmontada), o hook recusa o agendamento.
+            scheduleInvalidation(
+              queryKeys.vouchers.notifications(v.id),
+              NOTIFICATIONS_RECHECK_MS,
+              v.id,
+            )
           }
         />
       )}

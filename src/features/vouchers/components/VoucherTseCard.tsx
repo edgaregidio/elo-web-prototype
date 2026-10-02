@@ -13,23 +13,36 @@ const TONES: Record<TseState, BadgeTone> = {
   NOT_APPLICABLE: 'slate',
 }
 
-type Settlement = { settledAt: string | null; applied: boolean | null }
+type Settlement = { settledAt: string | null; applied: boolean | null; error: string | null }
 
 /**
  * O rótulo da liquidação de um comando ao TSE, por `applied` — não só por
- * `settledAt`. Liquidar não é aplicar: o gav-tse responde `applied: false`
- * sem erro quando não havia o que mudar (ex.: a baixa de um brinde que o TSE
- * já tinha baixado, disparada pelo próprio reflexo `consumeFromTse`). Na
- * emissão, liquidada sem aplicar é o que `deriveTseState` chama de FAILED, e
- * o rótulo acompanha o badge. Sem `settledAt`: só "solicitada" (pendente).
- * `applied` ausente numa liquidação (resposta antiga) não afirma resultado.
+ * `settledAt`. Liquidar não é aplicar:
+ *  - `applied: true` → "concluída"; com `error` junto, "concluída com aviso"
+ *    (o `succeeded` sem `tseId` de `settleGiftWrite`: o brinde pode existir no
+ *    TSE, mas não foi vinculado — o badge segue WRITTEN, e o texto do aviso
+ *    aparece como "Aviso", não "Erro", ao lado);
+ *  - `applied: false` → "não aplicada": o gav-tse respondeu sem mudar nada
+ *    (ex.: a baixa de um brinde que o TSE já tinha baixado, disparada pelo
+ *    próprio reflexo `consumeFromTse`); na emissão é o FAILED de
+ *    `deriveTseState`;
+ *  - `applied: null` com `settledAt` → "encerrada", sem afirmar resultado.
+ *    NÃO é resposta antiga: é o que o backend grava hoje para um comando que
+ *    o gav-tse não conhece (404) — `settleLostGiftWrite`/`settleLost` em
+ *    `tse-writeback-sweep.service.ts` liquidam com `error` e sem `applied`
+ *    ("liquidado sem saber"). O erro aparece ao lado explicando.
+ * Sem `settledAt`: só "solicitada" (pendente).
  */
 function settlementLabel(what: 'Emissão' | 'Baixa', s: Settlement): string | null {
   if (!s.settledAt) return null
-  if (s.applied === true) return `${what} concluída`
+  if (s.applied === true) return s.error ? `${what} concluída com aviso` : `${what} concluída`
   if (s.applied === false) return `${what} não aplicada`
   return `${what} encerrada`
 }
+
+/** Erro de um comando aplicado é um aviso (o efeito aconteceu); senão, erro. */
+const errorLabel = (what: 'emissão' | 'baixa', s: { applied: boolean | null }) =>
+  s.applied === true ? `Aviso na ${what}` : `Erro na ${what}`
 
 export function VoucherTseCard({ info }: { info: VoucherTseInfo }) {
   const w = info.issuanceWrite
@@ -53,13 +66,13 @@ export function VoucherTseCard({ info }: { info: VoucherTseInfo }) {
         {w?.settledAt && wLabel && (
           <MiniMetric label={wLabel} value={formatDateTime(w.settledAt)} />
         )}
-        {w?.error && <MiniMetric label="Erro na emissão" value={w.error} />}
+        {w?.error && <MiniMetric label={errorLabel('emissão', w)} value={w.error} />}
         {w?.skippedReason && <MiniMetric label="Emissão não enviada" value={w.skippedReason} />}
         {c && <MiniMetric label="Baixa solicitada" value={formatDateTime(c.requestedAt)} />}
         {c?.settledAt && cLabel && (
           <MiniMetric label={cLabel} value={formatDateTime(c.settledAt)} />
         )}
-        {c?.error && <MiniMetric label="Erro na baixa" value={c.error} />}
+        {c?.error && <MiniMetric label={errorLabel('baixa', c)} value={c.error} />}
       </div>
     </div>
   )

@@ -206,18 +206,29 @@ export function VoucherDetails() {
   // o campo — sem atribuir a falta a uma janela de N eventos.
   const issuedMissing = timeline.status === 'ready' && timeline.data.truncated && !issuedEvent
   const consumedEvent = currentConsumption(events)
+  // Consumido pelo STATUS: o brinde espelhado do TSE já baixado nasce
+  // CONSUMED direto, sem `consume()`, com `consumedAt`/`consumedPeriod` null.
+  const isConsumed = v.status === 'CONSUMED' || Boolean(v.consumedAt)
+  const fromTse = v.origin === 'TSE_SYNC'
   // Voucher consumido sem nenhum item de consumo na linha do tempo: o brinde
   // espelhado do TSE já baixado (nenhum consumo foi registrado aqui) ou, numa
-  // lista truncada, uma linha legada cujo consumo ficou fora da janela.
-  // Operador/Método/Conexão aparecem como ausência explícita, com o porquê.
-  const consumptionUnrecorded =
-    timeline.status === 'ready' &&
-    !consumedEvent &&
-    (v.status === 'CONSUMED' || Boolean(v.consumedAt))
+  // lista truncada, uma linha legada (sem `consumingEventId`) cujo consumo
+  // ficou fora da janela. Operador/Método/Conexão aparecem como ausência
+  // explícita, com o porquê. Para TSE_SYNC a nota é sempre "nenhum consumo
+  // registrado": ali o registro não existe, truncada ou não.
+  const consumptionUnrecorded = timeline.status === 'ready' && !consumedEvent && isConsumed
   const consumptionUnrecordedNote =
-    timeline.status === 'ready' && timeline.data.truncated
+    timeline.status === 'ready' && timeline.data.truncated && !fromTse
       ? 'O registro deste consumo não veio na linha do tempo (lista parcial).'
-      : 'Nenhum consumo foi registrado nesta plataforma para este voucher (por exemplo, já baixado no TSE quando chegou aqui).'
+      : fromTse
+        ? 'Nenhum consumo foi registrado nesta plataforma para este voucher (por exemplo, já baixado no TSE quando chegou aqui).'
+        : 'Nenhum consumo foi registrado nesta plataforma para este voucher.'
+  // Baixa feita no TSE e refletida aqui (`consumeFromTse`, para o espelhado e
+  // para o write-through INTERNAL): CONSUMED sem ator e `method: 'MANUAL'`.
+  // Todo consumo de balcão leva o operador do token, então a assinatura é
+  // única. A API manda `offline: false`, que aqui não quer dizer "online".
+  const tseBaixa =
+    consumedEvent?.kind === 'CONSUMED' && !consumedEvent.actor && consumedEvent.method === 'MANUAL'
   // Origem que esta Web ainda não conhece aparece crua, não em branco.
   const origin = v.origin ? (VOUCHER_ORIGIN_LABELS[v.origin] ?? v.origin) : '—'
   // A lista do benefício pode ter mudado depois da emissão.
@@ -431,7 +442,13 @@ export function VoucherDetails() {
               <InfoRow
                 icon={<CalendarDays size={16} />}
                 label="Consumido em"
-                value={v.consumedAt ? formatDateTime(v.consumedAt) : 'Ainda não consumido'}
+                value={
+                  v.consumedAt
+                    ? formatDateTime(v.consumedAt)
+                    : isConsumed
+                      ? 'Não registrado'
+                      : 'Ainda não consumido'
+                }
               />
               <InfoRow
                 icon={<Building2 size={16} />}
@@ -445,25 +462,37 @@ export function VoucherDetails() {
                 label="Período"
                 value={v.consumedPeriod ?? '—'}
               />
-              {consumedEvent?.actor && (
+              {consumedEvent && (
                 <InfoRow
                   icon={<UserIcon size={16} />}
                   label="Operador"
-                  value={describeActor(consumedEvent.actor).text}
+                  value={
+                    consumedEvent.actor ? describeActor(consumedEvent.actor).text : 'Não registrado'
+                  }
                 />
               )}
               {consumedEvent?.method && (
                 <InfoRow
                   icon={<Ticket size={16} />}
                   label="Método"
-                  value={METHOD_LABELS[consumedEvent.method] ?? consumedEvent.method}
+                  value={
+                    tseBaixa
+                      ? 'Baixa no TSE'
+                      : (METHOD_LABELS[consumedEvent.method] ?? consumedEvent.method)
+                  }
                 />
               )}
               {consumedEvent && consumedEvent.offline !== null && (
                 <InfoRow
                   icon={<Clock size={16} />}
                   label="Conexão"
-                  value={consumedEvent.offline ? 'Offline' : 'Online'}
+                  value={
+                    tseBaixa
+                      ? 'Não se aplica (baixa no TSE)'
+                      : consumedEvent.offline
+                        ? 'Offline'
+                        : 'Online'
+                  }
                 />
               )}
               {consumptionUnrecorded && (

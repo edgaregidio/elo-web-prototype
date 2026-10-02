@@ -1,4 +1,5 @@
 import { apiRequest } from '../../../lib/api/api-client'
+import { ApiError } from '../../../lib/api/api-error'
 import type { PageResult } from '../../../types/pagination.types'
 import type { BeneficiaryKind } from '../../beneficiaries/types/beneficiary.types'
 import type {
@@ -93,21 +94,35 @@ export async function listVouchers(params: ListVouchersParams = {}): Promise<Pag
   }
 }
 
-export function getVoucher(idOrCode: string): Promise<Voucher> {
-  return apiRequest<Voucher>(`/vouchers/${idOrCode}`)
+/**
+ * `/vouchers/<id>` com o id/código codificado como UM segmento: "/", "?" e
+ * "#" não escapam da rota. "." e ".." não têm codificação que os salve (o
+ * URL trata `%2e` como ponto e resolveria o segmento), então são recusados
+ * como 404 — nenhum voucher tem esse id ou código. Lança: quem chama é
+ * `async` (ou usa dentro de um), e o erro vira rejeição da promise.
+ */
+function voucherPath(idOrCode: string, suffix = ''): string {
+  if (idOrCode === '.' || idOrCode === '..') {
+    throw new ApiError({ message: 'Voucher não encontrado.', status: 404 })
+  }
+  return `/vouchers/${encodeURIComponent(idOrCode)}${suffix}`
+}
+
+export async function getVoucher(idOrCode: string): Promise<Voucher> {
+  return apiRequest<Voucher>(voucherPath(idOrCode))
 }
 
 /** 403 = o usuário não vê a seção; 404 = voucher fora do escopo. */
-export function getVoucherTimeline(id: string): Promise<VoucherTimeline> {
-  return apiRequest<VoucherTimeline>(`/vouchers/${id}/timeline`)
+export async function getVoucherTimeline(id: string): Promise<VoucherTimeline> {
+  return apiRequest<VoucherTimeline>(voucherPath(id, '/timeline'))
 }
 
-export function getVoucherNotifications(id: string): Promise<VoucherNotification[]> {
-  return apiRequest<VoucherNotification[]>(`/vouchers/${id}/notifications`)
+export async function getVoucherNotifications(id: string): Promise<VoucherNotification[]> {
+  return apiRequest<VoucherNotification[]>(voucherPath(id, '/notifications'))
 }
 
-export function getVoucherTse(id: string): Promise<VoucherTseInfo> {
-  return apiRequest<VoucherTseInfo>(`/vouchers/${id}/tse`)
+export async function getVoucherTse(id: string): Promise<VoucherTseInfo> {
+  return apiRequest<VoucherTseInfo>(voucherPath(id, '/tse'))
 }
 
 export function issueVoucher(input: IssueVoucherInput): Promise<Voucher> {
@@ -129,18 +144,21 @@ export interface SendVoucherEmailResponse {
   notificationId: string
 }
 
-export function sendVoucherEmail(input: SendVoucherEmailInput): Promise<SendVoucherEmailResponse> {
-  return apiRequest<SendVoucherEmailResponse>(`/vouchers/${input.voucherId}/send-email`, {
+export async function sendVoucherEmail(
+  input: SendVoucherEmailInput,
+): Promise<SendVoucherEmailResponse> {
+  return apiRequest<SendVoucherEmailResponse>(voucherPath(input.voucherId, '/send-email'), {
     method: 'POST',
     body: input.email ? { email: input.email } : {},
   })
 }
 
 export async function downloadVoucherPdf(voucherId: string, filename?: string): Promise<void> {
+  const path = voucherPath(voucherId, '/pdf')
   const tokens = (await import('../../auth/storage/token-storage')).getTokens()
   const { createRequestUrl } = await import('../../../lib/api/api-client')
 
-  const response = await fetch(createRequestUrl(`/vouchers/${voucherId}/pdf`), {
+  const response = await fetch(createRequestUrl(path), {
     headers: {
       Accept: 'application/pdf',
       ...(tokens?.accessToken && { Authorization: `Bearer ${tokens.accessToken}` }),

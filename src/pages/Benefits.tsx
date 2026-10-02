@@ -93,6 +93,8 @@ export function Benefits() {
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingBenefit, setEditingBenefit] = useState<Benefit | null>(null)
   const [form, setForm] = useState<BenefitFormData>(emptyForm)
+  // Texto digitado em "Novo valor" e ainda não adicionado à lista.
+  const [valueDraft, setValueDraft] = useState('')
 
   useEscapeKey(() => {
     setShowCreateModal(false)
@@ -113,6 +115,7 @@ export function Benefits() {
       notify.success('Benefício cadastrado', 'O benefício foi criado com sucesso.')
       setShowCreateModal(false)
       setForm(emptyForm)
+      setValueDraft('')
     },
     onError: (err) => {
       const { title, description } = describeBenefitWriteError(err, {
@@ -142,6 +145,7 @@ export function Benefits() {
       notify.success('Benefício atualizado', 'As alterações foram salvas.')
       setEditingBenefit(null)
       setForm(emptyForm)
+      setValueDraft('')
     },
     onError: (err) => {
       const { title, description } = describeBenefitWriteError(err, {
@@ -162,7 +166,9 @@ export function Benefits() {
       return
     }
     setForm(emptyForm)
+    setValueDraft('')
     setEditingBenefit(null)
+    setValueDraft('')
     setShowCreateModal(true)
   }
 
@@ -183,6 +189,7 @@ export function Benefits() {
             ? benefit.eligibleKinds
             : [...BENEFICIARY_KINDS],
       })
+      setValueDraft('')
       setShowCreateModal(true)
     },
     [isPagana],
@@ -196,6 +203,14 @@ export function Benefits() {
     }
     if (!form.name.trim()) {
       notify.error('Nome obrigatório', 'Informe o nome do benefício.')
+      return
+    }
+
+    if (valueDraft.trim() !== '') {
+      notify.error(
+        'Valor não adicionado',
+        'Clique em "Adicionar valor" para incluir o valor digitado, ou apague-o.',
+      )
       return
     }
 
@@ -377,11 +392,11 @@ export function Benefits() {
                   />
                 </DisclosureButton>
                 <DisclosurePanel className="mt-2 max-w-2xl rounded-xl border border-border bg-input p-4 text-sm text-text-muted leading-relaxed">
-                  No TSE, o tipo de brinde não diz para quem ele serve. Quem define se o
-                  voucher é de casal ou de PJ é o <strong>brinde emitido</strong> — o
-                  beneficiário escolhido na hora da emissão. Por isso todo benefício
-                  sincronizado do TSE chega válido para os dois. Restringir um benefício a
-                  um único tipo é uma decisão feita aqui no Elo, por benefício.
+                  No TSE, o tipo de brinde não diz para quem ele serve. Quem define se o voucher é
+                  de casal ou de PJ é o <strong>brinde emitido</strong> — o beneficiário escolhido
+                  na hora da emissão. Por isso todo benefício sincronizado do TSE chega válido para
+                  os dois. Restringir um benefício a um único tipo é uma decisão feita aqui no Elo,
+                  por benefício.
                 </DisclosurePanel>
               </div>
             )}
@@ -531,6 +546,7 @@ export function Benefits() {
                 <ValueOptionsField
                   value={form.valueOptionsCents}
                   onChange={(v) => setForm({ ...form, valueOptionsCents: v })}
+                  onDraftChange={setValueDraft}
                 />
               </div>
 

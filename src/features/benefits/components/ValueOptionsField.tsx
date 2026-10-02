@@ -7,6 +7,8 @@ import { parseBrlToCents } from '../parse-value-input'
 interface ValueOptionsFieldProps {
   value: number[]
   onChange: (cents: number[]) => void
+  /** O texto digitado e ainda não adicionado — o formulário recusa o Salvar com ele pendente. */
+  onDraftChange?: (draft: string) => void
 }
 
 /**
@@ -14,8 +16,12 @@ interface ValueOptionsFieldProps {
  * zero e repetido ANTES do POST — a API também recusa (`VALUE_OPTIONS_INVALID`),
  * mas a mensagem daqui diz qual dos dois foi.
  */
-export function ValueOptionsField({ value, onChange }: ValueOptionsFieldProps) {
-  const [draft, setDraft] = useState('')
+export function ValueOptionsField({ value, onChange, onDraftChange }: ValueOptionsFieldProps) {
+  const [draft, setDraftState] = useState('')
+  const setDraft = (next: string) => {
+    setDraftState(next)
+    onDraftChange?.(next)
+  }
 
   const add = () => {
     const cents = parseBrlToCents(draft)

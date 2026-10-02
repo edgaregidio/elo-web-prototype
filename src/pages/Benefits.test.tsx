@@ -190,4 +190,24 @@ describe('Benefits', () => {
     )
     expect(createBenefit).not.toHaveBeenCalled()
   })
+
+  it('editar: rascunho de valor não adicionado recusa o Salvar', async () => {
+    renderWithProviders(<Benefits />, {
+      user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: /editar benefício/i }))
+    fireEvent.change(await screen.findByLabelText('Novo valor (R$)'), {
+      target: { value: '75,00' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Valor não adicionado',
+        expect.stringContaining('Adicionar valor'),
+      ),
+    )
+    expect(updateBenefit).not.toHaveBeenCalled()
+  })
 })

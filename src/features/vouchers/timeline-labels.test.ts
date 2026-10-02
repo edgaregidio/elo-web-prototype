@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { TIMELINE_KIND_LABELS, describeActor, describeTimelineItem } from './timeline-labels'
+import {
+  TIMELINE_KIND_LABELS,
+  describeActor,
+  describeTimelineItem,
+  isSuperseded,
+} from './timeline-labels'
 import type { TimelineItem, TimelineKind } from './types/voucher.types'
 
 const base = {
@@ -12,6 +17,7 @@ const base = {
   outcome: null,
   reason: null,
   details: null,
+  superseded: false,
 }
 const item = (kind: TimelineKind, extra: Partial<TimelineItem> = {}): TimelineItem => ({
   ...base,
@@ -78,6 +84,23 @@ describe('timeline-labels', () => {
       'Recusado — NOVO_CODIGO',
     )
     expect(describeTimelineItem(item('FUTURO' as TimelineKind))).toBe('FUTURO')
+  })
+})
+
+describe('consumo substituído (ADR-0011)', () => {
+  it('CONSUMED com superseded: true lê "Consumo substituído"; o vigente segue "Consumido"', () => {
+    expect(describeTimelineItem(item('CONSUMED', { superseded: true }))).toBe('Consumo substituído')
+    expect(describeTimelineItem(item('CONSUMED', { superseded: false }))).toBe('Consumido')
+  })
+  it('só CONSUMED pode ser substituído: a marca em outro kind não muda o rótulo', () => {
+    expect(isSuperseded(item('REJECTED', { superseded: true }))).toBe(false)
+    expect(describeTimelineItem(item('REJECTED', { superseded: true }))).toBe('Recusado')
+  })
+  it('API antiga, item sem o campo: tratado como não substituído', () => {
+    const { superseded: _omit, ...semCampo } = item('CONSUMED')
+    const antigo = semCampo as unknown as TimelineItem
+    expect(isSuperseded(antigo)).toBe(false)
+    expect(describeTimelineItem(antigo)).toBe('Consumido')
   })
 })
 

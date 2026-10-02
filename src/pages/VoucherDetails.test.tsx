@@ -147,6 +147,7 @@ describe('VoucherDetails', () => {
     outcome: null,
     reason: null,
     details: null,
+    superseded: false,
   }
 
   it('mostra as três seções quando os três endpoints respondem 200', async () => {
@@ -375,10 +376,10 @@ describe('VoucherDetails', () => {
     })
   })
   describe('consumo: operador/método/conexão do consumo VIGENTE', () => {
-    // Reatribuição (ADR-0011): a leitura online consumiu primeiro no servidor
-    // (auditoria `voucher.consumed`, occurredAt = hora do envelope, mais
-    // tardia); o offline sincronizado depois aconteceu ANTES no aparelho e
-    // vence. A timeline traz os dois CONSUMED e o CONSUMPTION_REATTRIBUTED.
+    // Reatribuição (ADR-0011): a leitura online consumiu primeiro no servidor;
+    // o offline sincronizado depois aconteceu ANTES no aparelho e vence. A
+    // timeline traz os dois CONSUMED (occurredAt sempre no relógio do aparelho)
+    // e a API marca o deslocado — o posterior — com `superseded: true`.
     const DEVICE = '2026-09-10T09:00:00.000Z'
     const superseded = {
       ...ITEM,
@@ -387,6 +388,7 @@ describe('VoucherDetails', () => {
       actor: { id: 'u-online', name: 'Carla Online' },
       method: 'CODE' as const,
       offline: false,
+      superseded: true,
     }
     const winner = {
       ...ITEM,
@@ -406,21 +408,28 @@ describe('VoucherDetails', () => {
     }
     const consumed = { ...VOUCHER, status: 'CONSUMED' as const, consumedAt: DEVICE }
     const campo = (label: string) => screen.getByText(label).parentElement?.textContent ?? ''
+    // Itens da linha do tempo (<li>) cujo rótulo é exatamente `rotulo` — o
+    // status do voucher também pode dizer "Consumido" fora da lista.
+    const itensDaLinha = (rotulo: string) =>
+      screen
+        .queryAllByText(rotulo)
+        .map((el) => el.closest('li'))
+        .filter((li): li is HTMLLIElement => li !== null)
 
-    it('sem reatribuição usa o único CONSUMED', async () => {
-      vi.mocked(getVoucher).mockResolvedValue({ ...consumed, consumedAt: superseded.occurredAt })
-      vi.mocked(getVoucherTimeline).mockResolvedValue({
-        truncated: false,
-        items: [ITEM, superseded],
-      })
+    it('sem reatribuição usa o único CONSUMED e não rotula nada como substituído', async () => {
+      const unico = { ...superseded, superseded: false }
+      vi.mocked(getVoucher).mockResolvedValue({ ...consumed, consumedAt: unico.occurredAt })
+      vi.mocked(getVoucherTimeline).mockResolvedValue({ truncated: false, items: [ITEM, unico] })
       renderPage()
       await screen.findByText('Operador')
       expect(campo('Operador')).toContain('Carla Online')
       expect(campo('Método')).toContain('Código')
       expect(campo('Conexão')).toContain('Online')
+      expect(itensDaLinha('Consumo substituído')).toHaveLength(0)
+      expect(itensDaLinha('Consumido')).toHaveLength(1)
     })
 
-    it('com reatribuição, o offline anterior que venceu manda — não o substituído mais tardio', async () => {
+    it('com reatribuição, o vencedor offline anterior manda e o substituído aparece rotulado', async () => {
       vi.mocked(getVoucher).mockResolvedValue(consumed)
       vi.mocked(getVoucherTimeline).mockResolvedValue({
         truncated: false,
@@ -432,9 +441,18 @@ describe('VoucherDetails', () => {
       expect(campo('Operador')).not.toContain('Carla Online')
       expect(campo('Método')).toContain('QR Code')
       expect(campo('Conexão')).toContain('Offline')
+      // Na linha do tempo: o vencedor segue "Consumido"; o deslocado ganha
+      // rótulo próprio em texto (não só cor), no item da Carla.
+      const rotulados = itensDaLinha('Consumo substituído')
+      expect(rotulados).toHaveLength(1)
+      expect(rotulados[0].textContent).toContain('Carla Online')
+      expect(rotulados[0].textContent).toMatch(/não é o consumo vigente/i)
+      const vigentes = itensDaLinha('Consumido')
+      expect(vigentes).toHaveLength(1)
+      expect(vigentes[0].textContent).toContain('Davi Offline')
     })
 
-    it('reatribuição com a auditoria atrasada (sem CONSUMPTION_REATTRIBUTED ainda): o CONSUMED no instante de consumedAt vence', async () => {
+    it('reatribuição sem o CONSUMPTION_REATTRIBUTED ainda: o CONSUMED não substituído vence', async () => {
       vi.mocked(getVoucher).mockResolvedValue(consumed)
       vi.mocked(getVoucherTimeline).mockResolvedValue({
         truncated: false,
@@ -446,7 +464,23 @@ describe('VoucherDetails', () => {
       expect(campo('Conexão')).toContain('Offline')
     })
 
-    it('reatribuição com o CONSUMED vencedor fora da janela (truncada): usa o CONSUMPTION_REATTRIBUTED', async () => {
+    it('dois CONSUMED não substituídos (não deveria): o de maior occurredAt', async () => {
+      const posterior = {
+        ...winner,
+        occurredAt: '2026-09-10T10:00:00.000Z',
+        actor: { id: 'u3', name: 'Eva Posterior' },
+      }
+      vi.mocked(getVoucher).mockResolvedValue(consumed)
+      vi.mocked(getVoucherTimeline).mockResolvedValue({
+        truncated: false,
+        items: [ITEM, winner, posterior],
+      })
+      renderPage()
+      await screen.findByText('Operador')
+      expect(campo('Operador')).toContain('Eva Posterior')
+    })
+
+    it('truncada, com o vigente fora da janela: usa o CONSUMPTION_REATTRIBUTED', async () => {
       vi.mocked(getVoucher).mockResolvedValue(consumed)
       vi.mocked(getVoucherTimeline).mockResolvedValue({
         truncated: true,
@@ -459,15 +493,33 @@ describe('VoucherDetails', () => {
       expect(campo('Conexão')).toContain('Offline')
     })
 
-    it('consumedAt sem item correspondente e sem reatribuição: cai no último CONSUMED', async () => {
-      vi.mocked(getVoucher).mockResolvedValue({
-        ...consumed,
-        consumedAt: '2026-09-01T00:00:00.000Z',
-      })
+    it('truncada, sem vigente e sem reatribuição na janela: cai no último CONSUMED', async () => {
+      vi.mocked(getVoucher).mockResolvedValue(consumed)
       vi.mocked(getVoucherTimeline).mockResolvedValue({ truncated: true, items: [superseded] })
       renderPage()
       await screen.findByText('Operador')
       expect(campo('Operador')).toContain('Carla Online')
+    })
+
+    it('API antiga, sem o campo `superseded`: conta como não substituído e não quebra', async () => {
+      // Compatibilidade defensiva: o item sem o campo é tratado como
+      // `superseded: false` — o CONSUMED dele é o vigente, mesmo havendo um
+      // CONSUMPTION_REATTRIBUTED, e nada é rotulado como substituído.
+      const semCampo = <T extends { superseded: boolean }>(item: T) => {
+        const { superseded: _omit, ...rest } = item
+        return rest as unknown as T
+      }
+      const antigo = semCampo({ ...superseded, superseded: false })
+      vi.mocked(getVoucher).mockResolvedValue(consumed)
+      vi.mocked(getVoucherTimeline).mockResolvedValue({
+        truncated: false,
+        items: [semCampo(ITEM), antigo, semCampo(reattributed)],
+      })
+      renderPage()
+      await screen.findByText('Operador')
+      expect(campo('Operador')).toContain('Carla Online')
+      expect(itensDaLinha('Consumo substituído')).toHaveLength(0)
+      expect(itensDaLinha('Consumido')).toHaveLength(1)
     })
   })
 

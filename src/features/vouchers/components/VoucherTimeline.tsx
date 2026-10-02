@@ -7,12 +7,18 @@ import {
   CircleDot,
   Eye,
   RefreshCw,
+  Replace,
   Ticket,
   Undo2,
   type LucideIcon,
 } from 'lucide-react'
 import { formatDateTime } from '../../../lib/format'
-import { METHOD_LABELS, describeActor, describeTimelineItem } from '../timeline-labels'
+import {
+  METHOD_LABELS,
+  describeActor,
+  describeTimelineItem,
+  isSuperseded,
+} from '../timeline-labels'
 import type { TimelineKind, VoucherTimeline as VoucherTimelineData } from '../types/voucher.types'
 
 const ICONS: Record<TimelineKind, LucideIcon> = {
@@ -35,18 +41,38 @@ export function VoucherTimeline({ timeline }: { timeline: VoucherTimelineData })
       )}
       <ol className="space-y-3">
         {timeline.items.map((item, i) => {
-          const Icon = ICONS[item.kind] ?? CircleDot
+          // O CONSUMED deslocado por reatribuição: rótulo próprio ("Consumo
+          // substituído", que é o que diferencia para leitor de tela), ícone
+          // próprio e tom apagado — a cor só reforça o texto.
+          const superseded = isSuperseded(item)
+          const Icon = superseded ? Replace : (ICONS[item.kind] ?? CircleDot)
           const who = item.actor ? describeActor(item.actor) : null
           return (
             <li
               key={`${item.occurredAt}-${i}`}
-              className="flex gap-3 rounded-2xl border border-border/50 bg-page/50 p-3"
+              data-superseded={superseded || undefined}
+              className={`flex gap-3 rounded-2xl border p-3 ${
+                superseded
+                  ? 'border-dashed border-border bg-page/20'
+                  : 'border-border/50 bg-page/50'
+              }`}
             >
-              <div className="w-9 h-9 shrink-0 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-                <Icon size={16} />
+              <div
+                className={`w-9 h-9 shrink-0 rounded-xl flex items-center justify-center ${
+                  superseded ? 'bg-text-muted/10 text-text-muted' : 'bg-primary/10 text-primary'
+                }`}
+              >
+                <Icon size={16} aria-hidden="true" />
               </div>
               <div className="min-w-0 text-sm">
-                <p className="font-bold text-text-base">{describeTimelineItem(item)}</p>
+                <p className={`font-bold ${superseded ? 'text-text-muted' : 'text-text-base'}`}>
+                  {describeTimelineItem(item)}
+                </p>
+                {superseded && (
+                  <p className="text-xs font-medium text-text-muted">
+                    Não é o consumo vigente: uma leitura anterior no aparelho ficou com ele.
+                  </p>
+                )}
                 <p className="text-xs text-text-muted font-medium">
                   {formatDateTime(item.occurredAt)}
                   {who && (

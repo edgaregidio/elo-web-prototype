@@ -11,6 +11,7 @@ const BASE = {
   outcome: null,
   reason: null,
   details: null,
+  superseded: false,
 }
 
 describe('VoucherTimeline', () => {
@@ -48,11 +49,40 @@ describe('VoucherTimeline', () => {
               outcome: null,
               reason: null,
               details: null,
+              superseded: false,
             },
           ],
         }}
       />,
     )
     expect(screen.getByText('FUTURO')).toBeInTheDocument()
+  })
+
+  it('CONSUMED substituído tem rótulo e explicação em texto, distinto do vigente', () => {
+    render(
+      <VoucherTimeline
+        timeline={{
+          truncated: false,
+          items: [
+            { ...BASE, kind: 'CONSUMED', actor: { id: 'a', name: 'Davi' }, method: 'QR' },
+            {
+              ...BASE,
+              kind: 'CONSUMED',
+              occurredAt: '2026-10-01T10:05:00.000Z',
+              actor: { id: 'b', name: 'Carla' },
+              method: 'CODE',
+              superseded: true,
+            },
+          ],
+        }}
+      />,
+    )
+    const [vigente, substituido] = screen.getAllByRole('listitem')
+    expect(vigente.textContent).toContain('Consumido')
+    expect(vigente.textContent).not.toMatch(/substituído|não é o consumo vigente/i)
+    expect(vigente).not.toHaveAttribute('data-superseded')
+    expect(substituido.textContent).toContain('Consumo substituído')
+    expect(substituido.textContent).toMatch(/não é o consumo vigente/i)
+    expect(substituido).toHaveAttribute('data-superseded', 'true')
   })
 })

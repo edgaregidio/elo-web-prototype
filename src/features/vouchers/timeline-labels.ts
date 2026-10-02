@@ -34,9 +34,23 @@ const OUTCOME_LABELS: Record<string, string> = {
   BLOCKED: 'bloqueado',
 }
 
+/** Rótulo do CONSUMED deslocado por uma reatribuição (ADR-0011), distinto do consumo vigente. */
+export const SUPERSEDED_CONSUMED_LABEL = 'Consumo substituído'
+
+/**
+ * Só `superseded === true` conta como substituído. Compatibilidade defensiva:
+ * a API anterior ao campo não o manda, e o item sem ele é tratado como
+ * `superseded: false` (o comportamento de antes), sem quebrar.
+ */
+export function isSuperseded(item: TimelineItem): boolean {
+  return item.kind === 'CONSUMED' && item.superseded === true
+}
+
 /** O rótulo do evento, com o motivo/resultado quando há algo a dizer. Código desconhecido aparece cru. */
 export function describeTimelineItem(item: TimelineItem): string {
-  const label = TIMELINE_KIND_LABELS[item.kind] ?? item.kind
+  const label = isSuperseded(item)
+    ? SUPERSEDED_CONSUMED_LABEL
+    : (TIMELINE_KIND_LABELS[item.kind] ?? item.kind)
   const outcome = item.outcome && item.outcome !== 'SUCCESS' ? item.outcome : null
   const detail =
     (item.reason && (REASON_LABELS[item.reason] ?? item.reason)) ||

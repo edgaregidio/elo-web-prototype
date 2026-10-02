@@ -37,7 +37,7 @@ import { VoucherNotificationsTable } from '../features/vouchers/components/Vouch
 import { VoucherTimeline } from '../features/vouchers/components/VoucherTimeline'
 import { VoucherTseCard } from '../features/vouchers/components/VoucherTseCard'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
-import { METHOD_LABELS, describeActor } from '../features/vouchers/timeline-labels'
+import { METHOD_LABELS, describeActor, isSuperseded } from '../features/vouchers/timeline-labels'
 import { VOUCHER_ORIGIN_LABELS, VOUCHER_STATUS_BADGE } from '../features/vouchers/voucher-status'
 import type { TimelineItem } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
@@ -94,25 +94,22 @@ const latest = (items: TimelineItem[]): TimelineItem | undefined =>
 /**
  * O item da linha do tempo que descreve o consumo VIGENTE (operador, método,
  * conexão). Não é simplesmente o CONSUMED mais recente: numa reatribuição
- * (ADR-0011) a timeline traz dois CONSUMED — o substituído, vindo da auditoria
- * `voucher.consumed` com occurredAt = hora do envelope (mais tardia), e o
- * vencedor, vindo do ValidationEvent com occurredAt = hora do aparelho, que é
- * exatamente o `consumedAt` do voucher. Ordem:
- *  1. o CONSUMED no mesmo instante de `consumedAt` (o vencedor);
- *  2. senão, o CONSUMPTION_REATTRIBUTED mais recente, que carrega operador,
- *     método e conexão de quem passou a ser o consumidor (o CONSUMED vencedor
- *     pode ter ficado fora da janela de 500 eventos);
- *  3. senão, o último CONSUMED (o caso comum: um só consumo, cujo item de
- *     auditoria tem occurredAt do envelope, não do aparelho).
+ * (ADR-0011) a timeline traz dois CONSUMED, e a API marca o deslocado com
+ * `superseded: true` (o vencedor costuma ser o MAIS ANTIGO, uma leitura
+ * offline anterior no aparelho). Ordem:
+ *  1. o CONSUMED não substituído (havendo mais de um — não deveria —, o de
+ *     maior occurredAt);
+ *  2. senão (timeline truncada deixou o vigente fora da janela de 500), o
+ *     CONSUMPTION_REATTRIBUTED mais recente, que carrega operador, método e
+ *     conexão de quem passou a ser o consumidor;
+ *  3. senão, o último CONSUMED, mesmo substituído.
+ * Item sem o campo (API anterior a ele) conta como não substituído
+ * (`isSuperseded`), que é o comportamento de antes.
  */
-function currentConsumption(
-  events: TimelineItem[],
-  consumedAt: string | null | undefined,
-): TimelineItem | undefined {
+function currentConsumption(events: TimelineItem[]): TimelineItem | undefined {
   const consumed = events.filter((e) => e.kind === 'CONSUMED')
-  const at = consumedAt ? Date.parse(consumedAt) : NaN
   return (
-    consumed.find((e) => Date.parse(e.occurredAt) === at) ??
+    latest(consumed.filter((e) => !isSuperseded(e))) ??
     latest(events.filter((e) => e.kind === 'CONSUMPTION_REATTRIBUTED')) ??
     latest(consumed)
   )
@@ -204,7 +201,7 @@ export function VoucherDetails() {
   // Timeline truncada sem o ISSUED: a emissão ficou fora dos 500 eventos mais
   // recentes — diz isso em vez de sumir com o campo.
   const issuedOutOfWindow = timeline.status === 'ready' && timeline.data.truncated && !issuedEvent
-  const consumedEvent = currentConsumption(events, v.consumedAt)
+  const consumedEvent = currentConsumption(events)
   // Origem que esta Web ainda não conhece aparece crua, não em branco.
   const origin = v.origin ? (VOUCHER_ORIGIN_LABELS[v.origin] ?? v.origin) : '—'
   // A lista do benefício pode ter mudado depois da emissão.

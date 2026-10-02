@@ -80,6 +80,14 @@ export interface TimelineItem {
   outcome: string | null
   reason: string | null
   details: Record<string, unknown> | null
+  /**
+   * True só no CONSUMED cujo consumo foi substituído por uma reatribuição
+   * (ADR-0011): o lado deslocado, mantido para o registro. O consumo vigente é
+   * o CONSUMED com `superseded: false`. False em todos os outros itens.
+   * Obrigatório no contrato; a API anterior não mandava o campo, e a Web trata
+   * a ausência como `false` (ver `isSuperseded`).
+   */
+  superseded: boolean
 }
 
 export interface VoucherTimeline {

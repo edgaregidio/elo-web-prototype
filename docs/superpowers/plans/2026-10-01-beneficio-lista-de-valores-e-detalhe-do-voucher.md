@@ -518,7 +518,7 @@ export function VoucherDetails() {
 
 ```ts
 export type TimelineKind = 'ISSUED'|'READ'|'RESERVED'|'CONSUMED'|'CONSUMPTION_REATTRIBUTED'|'REVERTED'|'EXPIRED'|'CANCELLED'|'REJECTED'
-export interface TimelineItem { kind: TimelineKind; occurredAt: string; recordedAt: string | null; actor: { id: string; name: string | null } | null; establishmentId: string | null; method: 'QR'|'CODE'|'MANUAL'|null; offline: boolean | null; outcome: string | null; reason: string | null; details: Record<string, unknown> | null }
+export interface TimelineItem { kind: TimelineKind; occurredAt: string; recordedAt: string | null; actor: { id: string; name: string | null } | null; establishmentId: string | null; method: 'QR'|'CODE'|'MANUAL'|null; offline: boolean | null; outcome: string | null; reason: string | null; details: Record<string, unknown> | null; superseded: boolean }
 export interface VoucherTimeline { items: TimelineItem[]; truncated: boolean }
 export interface VoucherNotification { id: string; notificationId: string; channel: 'EMAIL'|'WHATSAPP'; template: string; recipient: string; recipientSource: string | null; status: 'SENT'|'FAILED'|'SKIPPED_NO_CONTACT'|'SKIPPED_DISABLED'; detail: string | null; providerRef: string | null; attemptedAt: string; requestedBy: { id: string; name: string | null } | null }
 export type TseState = 'MIRRORED'|'WRITTEN'|'PENDING'|'SKIPPED'|'FAILED'|'NOT_APPLICABLE'
@@ -557,6 +557,11 @@ export function useOptionalSection<T>(queryKey: readonly unknown[], queryFn: () 
 ```
 
 `VoucherTimeline.tsx`: `<ol>` vertical; por item: ícone por `kind` (lucide: Ticket, Eye, Clock, CheckCircle2, RefreshCw, Undo2, CalendarX, Ban, AlertCircle), `formatDateTime(occurredAt)`, rótulo de `timeline-labels`, `actor?.name ?? actor?.id`, `method`, `offline && 'offline'`, `<details>` com `JSON.stringify(details)` quando houver; rodapé "Mostrando os 500 eventos mais recentes" se `truncated` (a API corta no INÍCIO).
+
+**Contrato do consumo vigente (catalog-apps PR #381, commit 01ec5941; spec §3.2 da API, ADR-0011).** Cada item da timeline traz `superseded: boolean`, `true` só no CONSUMED cujo consumo foi substituído por uma reatribuição (o deslocado, mantido para o registro); `false` em todos os outros. `occurredAt` de CONSUMED/REJECTED é sempre o relógio do aparelho, então o vencedor de uma reatribuição (leitura offline anterior) costuma ser o CONSUMED MAIS ANTIGO — "o último CONSUMED" não é o vigente.
+- Operador/Método/Conexão do detalhe (`currentConsumption` em `VoucherDetails.tsx`): (1) o CONSUMED com `superseded` ≠ `true` (se houver mais de um — não deveria —, o de maior `occurredAt`); (2) sem ele na janela (timeline truncada), o CONSUMPTION_REATTRIBUTED mais recente; (3) por fim, o último CONSUMED, mesmo substituído. Não usa mais `consumedAt` para casar o item.
+- Na linha do tempo, o CONSUMED com `superseded: true` lê "Consumo substituído" (`SUPERSEDED_CONSUMED_LABEL` em `timeline-labels.ts`), com a frase "Não é o consumo vigente…" em texto, ícone próprio e tom apagado (a cor só reforça o texto); o vigente segue "Consumido".
+- Compatibilidade defensiva: a API anterior ao campo não o manda; `isSuperseded(item)` só considera `superseded === true` (e só em CONSUMED), então o item sem o campo conta como não substituído — o comportamento de antes, sem quebrar. O tipo declara o campo como obrigatório, espelhando o DTO.
 
 `VoucherNotificationsTable.tsx`: tabela canal / template / destinatário / status (`StatusBadge`, tom por status) / data / erro (`detail`).
 

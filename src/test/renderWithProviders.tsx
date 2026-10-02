@@ -33,6 +33,13 @@ interface RenderWithProvidersOptions {
   user?: User | null
   /** Entradas do MemoryRouter — para páginas que leem parâmetros de rota. */
   initialEntries?: string[]
+  /**
+   * Monta sob <StrictMode> NA RAIZ (`reactStrictMode` do Testing Library),
+   * como `main.tsx` faz. Um <StrictMode> aninhado dentro dos providers NÃO
+   * repete efeitos (montar → desmontar → montar) aqui: conferido com um
+   * efeito que registra setup/cleanup.
+   */
+  strictMode?: boolean
 }
 
 export function renderWithProviders(ui: ReactElement, options?: RenderWithProvidersOptions) {
@@ -58,6 +65,7 @@ export function renderWithProviders(ui: ReactElement, options?: RenderWithProvid
         </AuthContext.Provider>
       </MemoryRouter>
     </QueryClientProvider>,
+    { reactStrictMode: options?.strictMode },
   )
 }
 

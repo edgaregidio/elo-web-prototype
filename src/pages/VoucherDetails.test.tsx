@@ -810,6 +810,48 @@ describe('VoucherDetails', () => {
     })
   })
 
+  it('fechado ANTES do 202: o toast aparece e Envios do mesmo voucher recarrega em 4 s e 12 s', async () => {
+    // `onSent` não depende da instância estar montada: o envio aconteceu.
+    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'AVAILABLE' })
+    vi.mocked(getVoucherNotifications).mockResolvedValue([])
+    let resolver: (v: { notificationId: string }) => void = () => undefined
+    vi.mocked(sendVoucherEmail).mockImplementationOnce(
+      () => new Promise((resolve) => (resolver = resolve)),
+    )
+    const sucesso = vi.spyOn(notify, 'success').mockImplementation(() => undefined as never)
+    renderPage()
+    await screen.findByRole('heading', { name: 'Envios' })
+    await userEvent.click(screen.getByRole('button', { name: /reenviar e-mail/i }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirmar Envio' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByRole('heading', { name: 'Enviar Voucher por E-mail' })).toBeNull()
+    expect(getVoucherNotifications).toHaveBeenCalledTimes(1)
+
+    vi.useFakeTimers()
+    try {
+      const avancar = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+      await act(async () => {
+        resolver({ notificationId: 'n-fechado' })
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(sucesso).toHaveBeenCalledWith('Envio solicitado', expect.stringContaining('K7M2QX'))
+      expect(getVoucherNotifications).toHaveBeenCalledTimes(2) // recarga imediata
+      await avancar(3999)
+      expect(getVoucherNotifications).toHaveBeenCalledTimes(2)
+      await avancar(1)
+      expect(getVoucherNotifications).toHaveBeenCalledTimes(3)
+      await avancar(7999)
+      expect(getVoucherNotifications).toHaveBeenCalledTimes(3)
+      await avancar(1)
+      expect(getVoucherNotifications).toHaveBeenCalledTimes(4)
+      await avancar(60000)
+      expect(getVoucherNotifications).toHaveBeenCalledTimes(4)
+    } finally {
+      vi.useRealTimers()
+      sucesso.mockRestore()
+    }
+  })
+
   it('confirmar sem digitar NÃO manda o e-mail cadastrado como override', async () => {
     vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'AVAILABLE' })
     vi.mocked(sendVoucherEmail).mockResolvedValue({ notificationId: 'n9' })

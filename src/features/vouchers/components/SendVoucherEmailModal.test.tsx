@@ -120,3 +120,26 @@ describe('SendVoucherEmailModal — sucesso', () => {
     success.mockRestore()
   })
 })
+
+describe('SendVoucherEmailModal — StrictMode', () => {
+  it('sob <StrictMode> na raiz (efeitos montam, desmontam e remontam) o sucesso ainda fecha o modal', async () => {
+    // O StrictMode roda o cleanup do efeito e o efeito de novo: sem religar
+    // `mounted` no efeito, a flag ficaria false e o modal nunca fecharia em dev.
+    const { sendVoucherEmail } = await import('../api/vouchers-api')
+    const { notify } = await import('../../../components/@core/CustomToast')
+    const success = vi.spyOn(notify, 'success').mockImplementation(() => undefined as never)
+    vi.mocked(sendVoucherEmail).mockResolvedValue({ notificationId: 'n-strict' })
+    const onClose = vi.fn()
+    renderWithProviders(
+      <SendVoucherEmailModal
+        voucher={{ ...base, beneficiary: { id: 'b', name: 'F', email: 'f@example.com' } }}
+        onClose={onClose}
+      />,
+      { strictMode: true },
+    )
+    await userEvent.click(enviar())
+    await vi.waitFor(() => expect(success).toHaveBeenCalled())
+    expect(onClose).toHaveBeenCalledTimes(1)
+    success.mockRestore()
+  })
+})

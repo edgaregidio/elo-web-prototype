@@ -220,19 +220,19 @@ export function VoucherDetails() {
   // espelhado do TSE já baixado (nenhum consumo foi registrado aqui) ou, numa
   // lista truncada, uma linha legada (sem `consumingEventId`) cujo consumo
   // ficou fora da janela. Operador/Método/Conexão aparecem como ausência
-  // explícita, com o porquê. Para TSE_SYNC a nota é sempre "nenhum consumo
-  // registrado": ali o registro não existe, truncada ou não.
+  // explícita, com o porquê.
   const consumptionUnrecorded = timeline.status === 'ready' && !consumedEvent && isConsumed
   // Sem registro de consumo AQUI só o espelhado que nasceu baixado (TSE_SYNC
   // sem `consumedAt`). Com `consumedAt`, o consumo foi registrado (balcão ou
-  // `consumeFromTse`) e só faltou na lista.
+  // `consumeFromTse`) e só faltou na lista — dizer "nenhum consumo" ao lado
+  // da data seria contradição, truncada ou não.
   const neverRecordedHere = fromTse && !v.consumedAt
-  const consumptionUnrecordedNote =
-    timeline.status === 'ready' && timeline.data.truncated && !neverRecordedHere
-      ? 'O registro deste consumo não veio na linha do tempo (lista parcial).'
-      : neverRecordedHere
-        ? 'Nenhum consumo foi registrado nesta plataforma para este voucher (por exemplo, já baixado no TSE quando chegou aqui).'
-        : 'Nenhum consumo foi registrado nesta plataforma para este voucher.'
+  const truncatedTimeline = timeline.status === 'ready' && timeline.data.truncated
+  const consumptionUnrecordedNote = neverRecordedHere
+    ? 'Nenhum consumo foi registrado nesta plataforma para este voucher (por exemplo, já baixado no TSE quando chegou aqui).'
+    : v.consumedAt || truncatedTimeline
+      ? `O registro deste consumo não veio na linha do tempo${truncatedTimeline ? ' (lista parcial)' : ''}.`
+      : 'Nenhum consumo foi registrado nesta plataforma para este voucher.'
   // Baixa feita no TSE (`consumeFromTse`, para o espelhado e para o
   // write-through INTERNAL): regra e contrato em `isTseBaixa`. A API manda
   // `offline: false`, que aqui não quer dizer "online".

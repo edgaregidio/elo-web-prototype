@@ -402,17 +402,21 @@ describe('VoucherDetails', () => {
       expect(screen.queryByText(/já baixado no TSE/)).toBeNull()
     })
 
-    it('TSE_SYNC com consumedAt, sem truncar e sem o item: nota genérica, sem o exemplo do TSE', async () => {
-      vi.mocked(getVoucher).mockResolvedValue({
-        ...espelhado,
-        consumedAt: '2026-09-20T10:00:00.000Z',
+    for (const origin of ['TSE_SYNC', 'INTERNAL'] as const) {
+      it(`${origin} com consumedAt, sem truncar e sem o item: o registro não veio (não "nenhum consumo")`, async () => {
+        vi.mocked(getVoucher).mockResolvedValue({
+          ...espelhado,
+          origin,
+          consumedAt: '2026-09-20T10:00:00.000Z',
+        })
+        vi.mocked(getVoucherTimeline).mockResolvedValue({ truncated: false, items: [ITEM, recusa] })
+        renderPage()
+        await screen.findByText('Operador')
+        const nota = screen.getByText(/O registro deste consumo não veio na linha do tempo/)
+        expect(nota.textContent).not.toMatch(/TSE|lista parcial/)
+        expect(screen.queryByText(/Nenhum consumo foi registrado/)).toBeNull()
       })
-      vi.mocked(getVoucherTimeline).mockResolvedValue({ truncated: false, items: [ITEM, recusa] })
-      renderPage()
-      await screen.findByText('Operador')
-      const nota = screen.getByText(/Nenhum consumo foi registrado nesta plataforma/)
-      expect(nota.textContent).not.toMatch(/TSE/)
-    })
+    }
 
     it('a nota descreve as linhas Operador/Método/Conexão (aria-describedby)', async () => {
       vi.mocked(getVoucher).mockResolvedValue(espelhado)
@@ -424,6 +428,10 @@ describe('VoucherDetails', () => {
       for (const label of ['Operador', 'Método', 'Conexão']) {
         const linha = screen.getByText(label).closest('[aria-describedby]')
         expect(linha?.getAttribute('aria-describedby')).toBe(nota.id)
+        // Anunciável: grupo com nome (o rótulo) e descrição (a nota).
+        expect(
+          screen.getByRole('group', { name: label, description: nota.textContent ?? '' }),
+        ).toBe(linha)
       }
       // Fora da ausência, nenhuma outra linha aponta para a nota.
       const consumidoEm = screen.getByText('Consumido em').closest('[aria-describedby]')
@@ -458,6 +466,15 @@ describe('VoucherDetails', () => {
   })
 
   describe('baixa feita no TSE (CONSUMED sem ator, MANUAL)', () => {
+    // O ÚNICO item CONSUMED vigente da linha do tempo, pelo atributo estável
+    // `data-kind` (e sem `data-superseded`) — não pelo primeiro texto achado.
+    const consumoVigenteNaLinha = () => {
+      const itens = screen
+        .getAllByRole('listitem')
+        .filter((li) => li.dataset.kind === 'CONSUMED' && li.dataset.superseded === undefined)
+      expect(itens).toHaveLength(1)
+      return itens[0]
+    }
     const campo = (label: string) => screen.getByText(label).parentElement?.textContent ?? ''
     // `consumeFromTse`: CONSUMED de sistema — sem ator, method MANUAL,
     // offline false. Vale para o espelhado e para o write-through (INTERNAL).
@@ -477,7 +494,18 @@ describe('VoucherDetails', () => {
           status: 'CONSUMED',
           consumedAt: baixa.occurredAt,
         })
-        vi.mocked(getVoucherTimeline).mockResolvedValue({ truncated: false, items: [ITEM, baixa] })
+        // Um CONSUMED substituído de balcão (MANUAL, com operador) ANTES do
+        // vigente: o seletor não pode pegá-lo.
+        const substituido = {
+          ...baixa,
+          occurredAt: '2026-09-19T10:00:00.000Z',
+          actor: { id: 'u8', name: 'Hugo Substituído' },
+          superseded: true,
+        }
+        vi.mocked(getVoucherTimeline).mockResolvedValue({
+          truncated: false,
+          items: [ITEM, substituido, baixa],
+        })
         renderPage()
         await screen.findByText('Operador')
         expect(campo('Operador')).toContain('Não registrado')
@@ -486,12 +514,9 @@ describe('VoucherDetails', () => {
         expect(campo('Conexão')).toContain('Não se aplica')
         expect(campo('Conexão')).not.toContain('Online')
         // O item da linha do tempo concorda com o cartão.
-        const item = screen
-          .getAllByText('Consumido')
-          .map((el) => el.closest('li'))
-          .find((li): li is HTMLLIElement => li !== null)
-        expect(item?.textContent).toContain('Baixa no TSE')
-        expect(item?.textContent).not.toContain('Manual')
+        const item = consumoVigenteNaLinha()
+        expect(item.textContent).toContain('Baixa no TSE')
+        expect(item.textContent).not.toContain('Manual')
       })
     }
 
@@ -510,12 +535,9 @@ describe('VoucherDetails', () => {
       expect(campo('Operador')).toContain('Gil Balcão')
       expect(campo('Método')).toContain('Manual')
       expect(campo('Conexão')).toContain('Online')
-      const item = screen
-        .getAllByText('Consumido')
-        .map((el) => el.closest('li'))
-        .find((li): li is HTMLLIElement => li !== null)
-      expect(item?.textContent).toContain('Manual')
-      expect(item?.textContent).not.toContain('Baixa no TSE')
+      const item = consumoVigenteNaLinha()
+      expect(item.textContent).toContain('Manual')
+      expect(item.textContent).not.toContain('Baixa no TSE')
     })
 
     it('CONSUMED sem ator e não MANUAL: Operador "Não registrado", método e conexão como vieram', async () => {

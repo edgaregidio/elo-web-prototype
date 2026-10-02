@@ -50,6 +50,7 @@ export function VoucherTimeline({ timeline }: { timeline: VoucherTimelineData })
           return (
             <li
               key={`${item.occurredAt}-${i}`}
+              data-kind={item.kind}
               data-superseded={superseded || undefined}
               className={`flex gap-3 rounded-2xl border p-3 ${
                 superseded

@@ -78,10 +78,24 @@ describe('VoucherTseCard — emissão', () => {
     expect(has('Emissão não aplicada')).toBe(false)
   })
 
-  it('liquidada sem `applied` e sem erro: "Emissão encerrada", sem afirmar resultado', () => {
-    renderCard('PENDING', { issuanceWrite: write({ settledAt: SET }) })
+  it('liquidada sem `applied` e sem erro (dead terminal) → FAILED: "Falhou" + "Emissão encerrada"', () => {
+    // API atual (voucher-tse-info.ts, 9d1b4693): linha liquidada nunca é
+    // PENDING — `settledAt` sem `applied` e sem `error` deriva FAILED.
+    renderCard('FAILED', { issuanceWrite: write({ settledAt: SET }) })
+    expect(has('Falhou')).toBe(true)
     expect(has('Emissão encerrada')).toBe(true)
+    expect(has('Pendente')).toBe(false)
     expect(has('Emissão concluída')).toBe(false)
+  })
+
+  it('API ANTIGA: a mesma linha vinha PENDING → "Pendente" + "encerrada" (limitação da ordem de deploy)', () => {
+    // Antes de 9d1b4693 o `deriveTseState` devolvia PENDING para liquidada
+    // com `applied` e `error` nulos. A Web só repete o `state` da API, então,
+    // contra a API antiga, o badge e o rótulo se contradizem. Some quando a
+    // API nova sobe (ordem de deploy: API antes da Web).
+    renderCard('PENDING', { issuanceWrite: write({ settledAt: SET }) })
+    expect(has('Pendente')).toBe(true)
+    expect(has('Emissão encerrada')).toBe(true)
   })
 
   it('PERDIDA (404 no gav-tse: settledAt + applied null + error) → FAILED, "encerrada" e o erro', () => {

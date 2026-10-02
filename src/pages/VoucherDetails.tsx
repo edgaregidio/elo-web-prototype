@@ -131,10 +131,17 @@ export function VoucherDetails() {
   const { idOrCode = '' } = useParams<{ idOrCode: string }>()
   const { hasPermission } = usePermission()
   const canIssue = hasPermission('canIssueVouchers')
-  // O modal é do voucher em que foi aberto: guardar o id (e não um booleano)
-  // faz trocar de voucher com o componente reaproveitado (voltar/avançar)
-  // fechá-lo, sem efeito para "resetar" estado.
+  // O modal é do voucher em que foi aberto (id, não booleano). Trocar de
+  // voucher com o componente reaproveitado (link, voltar/avançar) ZERA o
+  // estado — ajustado durante o render, comparando com o `idOrCode` anterior,
+  // sem efeito nem render extra em cascata. Sem zerar, A→B→A reabriria o
+  // modal de A sozinho.
   const [emailModalFor, setEmailModalFor] = useState<string | null>(null)
+  const [modalRoute, setModalRoute] = useState(idOrCode)
+  if (modalRoute !== idOrCode) {
+    setModalRoute(idOrCode)
+    setEmailModalFor(null)
+  }
   const [copied, setCopied] = useState(false)
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const unrecordedNoteId = useId()
@@ -552,7 +559,10 @@ export function VoucherDetails() {
       {emailModalFor === v.id && (
         <SendVoucherEmailModal
           voucher={v}
-          onClose={() => setEmailModalFor(null)}
+          // Só fecha se o modal aberto ainda é o deste voucher: o onSuccess
+          // da mutation de A roda depois do 202 mesmo com a página já em B, e
+          // não pode fechar (e perder o texto de) um modal aberto em B.
+          onClose={() => setEmailModalFor((cur) => (cur === v.id ? null : cur))}
           onSent={() =>
             // `v.id` do envio: se o 202 chegar com a página já em outro
             // voucher (ou desmontada), o hook recusa o agendamento.

@@ -13,6 +13,7 @@ import {
 } from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
+import { notify } from '../components/@core/CustomToast'
 
 vi.mock('../features/vouchers/api/vouchers-api', () => ({
   getVoucher: vi.fn(),
@@ -667,36 +668,81 @@ describe('VoucherDetails', () => {
     }
   })
 
-  it('trocar de voucher (mesmo componente) fecha o modal de e-mail aberto', async () => {
-    vi.mocked(getVoucher).mockImplementation(async (idOrCode) =>
-      idOrCode === 'B2B2B2'
-        ? { ...VOUCHER, id: 'v-2', code: 'B2B2B2', status: 'AVAILABLE' }
-        : { ...VOUCHER, status: 'AVAILABLE' },
-    )
-    renderWithProviders(
-      <Routes>
-        <Route
-          path="/vouchers/:idOrCode"
-          element={
-            <>
-              <VoucherDetails />
-              <Link to="/vouchers/B2B2B2">ir para B</Link>
-            </>
-          }
-        />
-      </Routes>,
-      {
-        user: paganaUser({ permissions: ['canIssueVouchers'] }),
-        initialEntries: ['/vouchers/K7M2QX'],
-      },
-    )
-    await screen.findByRole('heading', { name: 'K7M2QX' })
-    await userEvent.click(screen.getByRole('button', { name: /reenviar e-mail/i }))
-    expect(await screen.findByRole('button', { name: 'Confirmar Envio' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('link', { name: 'ir para B' }))
-    await screen.findByRole('heading', { name: 'B2B2B2' })
-    expect(screen.queryByRole('button', { name: 'Confirmar Envio' })).toBeNull()
-    expect(screen.queryByText('Enviar Voucher por E-mail')).toBeNull()
+  describe('modal de e-mail e troca de voucher (componente reaproveitado)', () => {
+    const B = { ...VOUCHER, id: 'v-2', code: 'B2B2B2', status: 'AVAILABLE' as const }
+    const renderAB = () => {
+      vi.mocked(getVoucher).mockImplementation(async (idOrCode) =>
+        idOrCode === 'B2B2B2' ? B : { ...VOUCHER, status: 'AVAILABLE' },
+      )
+      renderWithProviders(
+        <Routes>
+          <Route
+            path="/vouchers/:idOrCode"
+            element={
+              <>
+                <VoucherDetails />
+                <Link to="/vouchers/B2B2B2">ir para B</Link>
+                <Link to="/vouchers/K7M2QX">ir para A</Link>
+              </>
+            }
+          />
+        </Routes>,
+        {
+          user: paganaUser({ permissions: ['canIssueVouchers'] }),
+          initialEntries: ['/vouchers/K7M2QX'],
+        },
+      )
+    }
+    const modalAberto = () => screen.queryByRole('button', { name: 'Confirmar Envio' })
+
+    it('A→B fecha o modal aberto em A', async () => {
+      renderAB()
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+      await userEvent.click(screen.getByRole('button', { name: /reenviar e-mail/i }))
+      expect(await screen.findByRole('button', { name: 'Confirmar Envio' })).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('link', { name: 'ir para B' }))
+      await screen.findByRole('heading', { name: 'B2B2B2' })
+      expect(modalAberto()).toBeNull()
+      expect(screen.queryByText('Enviar Voucher por E-mail')).toBeNull()
+    })
+
+    it('A→B→A: o modal de A NÃO reabre sozinho ao voltar', async () => {
+      renderAB()
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+      await userEvent.click(screen.getByRole('button', { name: /reenviar e-mail/i }))
+      await screen.findByRole('button', { name: 'Confirmar Envio' })
+      await userEvent.click(screen.getByRole('link', { name: 'ir para B' }))
+      await screen.findByRole('heading', { name: 'B2B2B2' })
+      await userEvent.click(screen.getByRole('link', { name: 'ir para A' }))
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+      expect(modalAberto()).toBeNull()
+    })
+
+    it('o 202 de A chegando depois de abrir o modal em B NÃO fecha o modal de B', async () => {
+      let resolverA: (v: { notificationId: string }) => void = () => undefined
+      vi.mocked(sendVoucherEmail).mockImplementationOnce(
+        () => new Promise((resolve) => (resolverA = resolve)),
+      )
+      renderAB()
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+      await userEvent.click(screen.getByRole('button', { name: /reenviar e-mail/i }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Confirmar Envio' }))
+      expect(sendVoucherEmail).toHaveBeenCalledTimes(1) // envio de A pendente
+
+      await userEvent.click(screen.getByRole('link', { name: 'ir para B' }))
+      await screen.findByRole('heading', { name: 'B2B2B2' })
+      await userEvent.click(screen.getByRole('button', { name: /reenviar e-mail/i }))
+      const campo = await screen.findByLabelText('E-mail alternativo (opcional)')
+      await userEvent.type(campo, 'b@example.com')
+
+      const sucesso = vi.spyOn(notify, 'success').mockImplementation(() => undefined as never)
+      await act(async () => resolverA({ notificationId: 'nA' }))
+      // O onSuccess de A rodou (toast), com o modal de B aberto.
+      await waitFor(() => expect(sucesso).toHaveBeenCalled())
+
+      expect(modalAberto()).toBeInTheDocument()
+      expect(screen.getByLabelText('E-mail alternativo (opcional)')).toHaveValue('b@example.com')
+    })
   })
 
   it('confirmar sem digitar NÃO manda o e-mail cadastrado como override', async () => {

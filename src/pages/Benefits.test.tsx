@@ -308,6 +308,45 @@ describe('Benefits', () => {
     expect(updateBenefit).not.toHaveBeenCalled()
   })
 
+  it('criar: erro do POST (422) mantém o modal aberto com o que foi digitado', async () => {
+    const { listEstablishments, getEstablishment } =
+      await import('../features/establishments/api/establishments-api')
+    const est = { id: 'establishment-9', name: 'Bistrô Novo' }
+    vi.mocked(listEstablishments).mockResolvedValue({
+      items: [est],
+      total: 1,
+      limit: 20,
+      offset: 0,
+    } as never)
+    vi.mocked(getEstablishment).mockResolvedValue(est as never)
+    vi.mocked(createBenefit).mockRejectedValueOnce(apiError(422, 'VALUE_OPTIONS_INVALID'))
+    renderWithProviders(<Benefits />, {
+      user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /novo benefício/i }))
+    fireEvent.change(await screen.findByPlaceholderText(/Ex: Jantar para Casal/), {
+      target: { value: 'Brinde com erro' },
+    })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Valores possíveis (R$)' }), {
+      target: { value: '75,00' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar valor' }))
+    const user = userEvent.setup()
+    await user.click(screen.getByPlaceholderText('Buscar estabelecimento...'))
+    await user.click(await screen.findByRole('option', { name: 'Bistrô Novo' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(createBenefit).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith('Lista de valores inválida', expect.anything()),
+    )
+    // Erro não fecha o modal nem limpa o formulário: o usuário corrige e tenta de novo.
+    expect(screen.getByRole('heading', { name: 'Novo Benefício' })).toBeInTheDocument()
+    expect(screen.getByPlaceholderText(/Ex: Jantar para Casal/)).toHaveValue('Brinde com erro')
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeInTheDocument()
+  })
+
   it('criar: o POST continua levando nome, lista de valores, estabelecimento, validade e elegibilidade', async () => {
     const { listEstablishments, getEstablishment } =
       await import('../features/establishments/api/establishments-api')

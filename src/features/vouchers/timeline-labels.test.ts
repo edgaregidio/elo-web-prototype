@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TIMELINE_KIND_LABELS, describeTimelineItem } from './timeline-labels'
+import { TIMELINE_KIND_LABELS, describeActor, describeTimelineItem } from './timeline-labels'
 import type { TimelineItem, TimelineKind } from './types/voucher.types'
 
 const base = {
@@ -73,5 +73,17 @@ describe('timeline-labels', () => {
       'Recusado — NOVO_CODIGO',
     )
     expect(describeTimelineItem(item('FUTURO' as TimelineKind))).toBe('FUTURO')
+  })
+})
+
+describe('describeActor', () => {
+  it('nome em branco ou ausente vira "Usuário não identificado", com o id no title', () => {
+    for (const name of [null, '', '   ']) {
+      expect(describeActor({ id: 'u1', name })).toEqual({
+        text: 'Usuário não identificado',
+        title: 'u1',
+      })
+    }
+    expect(describeActor({ id: 'u1', name: 'Ana' })).toEqual({ text: 'Ana' })
   })
 })

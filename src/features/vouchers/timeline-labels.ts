@@ -66,5 +66,6 @@ export function describeActor(actor: { id: string; name: string | null }): {
   text: string
   title?: string
 } {
-  return actor.name ? { text: actor.name } : { text: 'Usuário não identificado', title: actor.id }
+  const name = actor.name?.trim()
+  return name ? { text: name } : { text: 'Usuário não identificado', title: actor.id }
 }

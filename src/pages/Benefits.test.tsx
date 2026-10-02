@@ -346,6 +346,10 @@ describe('Benefits', () => {
       defaultValidityDays: 15,
       eligibleKinds: ['COUPLE', 'COMPANY'],
     })
+    // Sucesso da criação na mesma abertura fecha o modal normalmente.
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'Novo Benefício' })).toBeNull(),
+    )
   })
 
   it('criar sem nenhum valor é recusado antes do POST', async () => {
@@ -454,6 +458,86 @@ describe('Benefits', () => {
       expect(screen.getByRole('heading', { name: 'Editar Benefício' })).toBeInTheDocument()
       // A escolha feita na nova abertura continua lá (PJ desmarcado).
       expect(screen.getByRole('button', { name: 'PJ' })).toBeInTheDocument()
+    })
+  })
+
+  describe('sucesso atrasado de uma criação antiga', () => {
+    const criarPendente = () => {
+      let resolver: (b: Benefit) => void = () => undefined
+      vi.mocked(createBenefit).mockImplementationOnce(
+        () => new Promise((resolve) => (resolver = resolve)),
+      )
+      return (b: Benefit) => resolver(b)
+    }
+    // Novo → preencher → Salvar (POST pendente) → Cancelar.
+    const criarECancelar = async () => {
+      const { listEstablishments, getEstablishment } =
+        await import('../features/establishments/api/establishments-api')
+      const est = { id: 'establishment-9', name: 'Bistrô Novo' }
+      vi.mocked(listEstablishments).mockResolvedValue({
+        items: [est],
+        total: 1,
+        limit: 20,
+        offset: 0,
+      } as never)
+      vi.mocked(getEstablishment).mockResolvedValue(est as never)
+      const user = userEvent.setup()
+      fireEvent.click(await screen.findByRole('button', { name: /novo benefício/i }))
+      fireEvent.change(await screen.findByPlaceholderText(/Ex: Jantar para Casal/), {
+        target: { value: 'Brinde antigo' },
+      })
+      fireEvent.change(screen.getByRole('textbox', { name: 'Valores possíveis (R$)' }), {
+        target: { value: '75,00' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Adicionar valor' }))
+      await user.click(screen.getByPlaceholderText('Buscar estabelecimento...'))
+      await user.click(await screen.findByRole('option', { name: 'Bistrô Novo' }))
+      await user.click(screen.getByRole('button', { name: 'Salvar' }))
+      await waitFor(() => expect(createBenefit).toHaveBeenCalledTimes(1))
+      fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+      expect(screen.queryByRole('heading', { name: 'Novo Benefício' })).toBeNull()
+    }
+
+    it('Novo → Salvar → Cancelar → Editar A e desmarcar PJ → o 200 do POST não re-marca PJ em A', async () => {
+      const resolverPost = criarPendente()
+      vi.mocked(updateBenefit).mockResolvedValueOnce(benefit)
+      renderWithProviders(<Benefits />, {
+        user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
+      })
+      await criarECancelar()
+      fireEvent.click(await screen.findByRole('button', { name: /editar benefício/i }))
+      fireEvent.click(await screen.findByRole('button', { name: '✓ PJ' }))
+
+      resolverPost(benefit)
+      await waitFor(() =>
+        expect(notify.success).toHaveBeenCalledWith('Benefício cadastrado', expect.anything()),
+      )
+      expect(screen.getByRole('heading', { name: 'Editar Benefício' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'PJ' })).toBeInTheDocument() // continua desmarcado
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+      await waitFor(() => expect(updateBenefit).toHaveBeenCalledTimes(1))
+      expect(vi.mocked(updateBenefit).mock.calls[0][1]).toStrictEqual({ eligibleKinds: ['COUPLE'] })
+    })
+
+    it('Novo → Salvar → Cancelar → Novo e digitar → o 200 antigo não fecha nem esvazia', async () => {
+      const resolverPost = criarPendente()
+      renderWithProviders(<Benefits />, {
+        user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
+      })
+      await criarECancelar()
+      fireEvent.click(screen.getByRole('button', { name: /novo benefício/i }))
+      fireEvent.change(await screen.findByPlaceholderText(/Ex: Jantar para Casal/), {
+        target: { value: 'Brinde novo em digitação' },
+      })
+
+      resolverPost(benefit)
+      await waitFor(() =>
+        expect(notify.success).toHaveBeenCalledWith('Benefício cadastrado', expect.anything()),
+      )
+      expect(screen.getByRole('heading', { name: 'Novo Benefício' })).toBeInTheDocument()
+      expect(screen.getByPlaceholderText(/Ex: Jantar para Casal/)).toHaveValue(
+        'Brinde novo em digitação',
+      )
     })
   })
 })

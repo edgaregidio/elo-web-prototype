@@ -11,7 +11,7 @@ import { StatusBadge } from '../components/list/StatusBadge'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { createBenefit, listBenefits, updateBenefit } from '../features/benefits/api/benefits-api'
 import type { ListBenefitsParams } from '../features/benefits/api/benefits-api'
-import type { Benefit } from '../features/benefits/types/benefit.types'
+import type { Benefit, CreateBenefitInput } from '../features/benefits/types/benefit.types'
 import {
   getEstablishment,
   listEstablishments,
@@ -141,10 +141,17 @@ export function Benefits() {
   })
 
   const createMutation = useMutation({
-    mutationFn: createBenefit,
-    onSuccess: async () => {
+    // `opening` fica na Web: o POST leva só o corpo do benefício.
+    mutationFn: ({ opening: _opening, ...input }: CreateBenefitInput & { opening: number }) =>
+      createBenefit(input),
+    onSuccess: async (_data, variables) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.benefits.all })
       notify.success('Benefício cadastrado', 'O benefício foi criado com sucesso.')
+      // Mesmo guard da edição: toast e invalidação sempre; fechar e limpar só
+      // se o modal ainda é a abertura que salvou. Sem isso, o 200 de um POST
+      // antigo esvaziaria um Editar aberto depois (re-marcando tipos que o
+      // usuário desmarcou) ou um Novo em digitação.
+      if (variables.opening !== modalOpening.current) return
       setShowCreateModal(false)
       setForm(emptyForm)
       setValueDraft('')
@@ -209,38 +216,35 @@ export function Benefits() {
     setShowCreateModal(true)
   }
 
-  const handleOpenEdit = useCallback(
-    (benefit: Benefit) => {
-      if (!isPagana) return
-      modalOpening.current += 1
-      setEditingBenefit(benefit)
-      setForm({
-        name: benefit.name,
-        valueOptionsCents: valueOptionsOf(benefit),
-        establishmentId: benefit.establishment?.id ?? benefit.establishmentId ?? '',
-        defaultValidityDays: benefit.defaultValidityDays?.toString() ?? '',
-        // Resposta sem o campo = benefício anterior à regra: vale o padrão
-        // permissivo do backend, não uma lista vazia (que não emitiria a
-        // ninguém).
-        eligibleKinds:
-          benefit.eligibleKinds && benefit.eligibleKinds.length > 0
-            ? benefit.eligibleKinds
-            : [...BENEFICIARY_KINDS],
-      })
-      setValueDraft('')
-      setShowCreateModal(true)
-    },
-    [isPagana],
-  )
+  const handleOpenEdit = useCallback((benefit: Benefit) => {
+    // Sem checagem de Pagana aqui: o único chamador é o botão da coluna
+    // "Ações", que só existe com `canEditBenefits` (Pagana +
+    // canManageMasterData) — esse é o portão.
+    modalOpening.current += 1
+    setEditingBenefit(benefit)
+    setForm({
+      name: benefit.name,
+      valueOptionsCents: valueOptionsOf(benefit),
+      establishmentId: benefit.establishment?.id ?? benefit.establishmentId ?? '',
+      defaultValidityDays: benefit.defaultValidityDays?.toString() ?? '',
+      // Resposta sem o campo = benefício anterior à regra: vale o padrão
+      // permissivo do backend, não uma lista vazia (que não emitiria a
+      // ninguém).
+      eligibleKinds:
+        benefit.eligibleKinds && benefit.eligibleKinds.length > 0
+          ? benefit.eligibleKinds
+          : [...BENEFICIARY_KINDS],
+    })
+    setValueDraft('')
+    setShowCreateModal(true)
+  }, [])
 
   const handleSubmitForm = (e: FormEvent) => {
     e.preventDefault()
 
     if (editingBenefit) {
-      if (!isPagana) {
-        notify.error('Acesso restrito', 'Apenas usuários Pagana podem salvar benefícios.')
-        return
-      }
+      // O portão da edição é `canEditBenefits` (a coluna de ações e o único
+      // caminho para `handleOpenEdit`); não há checagem de Pagana repetida aqui.
       // Só a elegibilidade é editável; as regras de nome/valores/estabelecimento
       // são da criação e não se aplicam aos campos somente leitura daqui.
       if (form.eligibleKinds.length === 0) {
@@ -309,6 +313,7 @@ export function Benefits() {
       establishmentId,
       defaultValidityDays,
       eligibleKinds: form.eligibleKinds,
+      opening: modalOpening.current,
     })
   }
 

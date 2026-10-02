@@ -162,7 +162,12 @@ describe('Benefits', () => {
     expect(campo).toHaveAccessibleName('Valores possíveis (R$)')
   })
 
-  it('editar: o PATCH leva a lista de valores do formulário', async () => {
+  // Prova o payload que a WEB envia, com a API mockada. LIMITAÇÃO CONHECIDA:
+  // a API real recusa esse PATCH com 409 TSE_OWNED_RESOURCE_READ_ONLY, porque
+  // name/valueOptionsCents/establishmentId/defaultValidityDays são campos do
+  // TSE (assertOnlyEloOwnedFields); só eligibleKinds é editável. Pendente de
+  // decisão do dono — este teste não afirma que a edição funciona de ponta a ponta.
+  it('editar: o payload que a Web envia leva a lista de valores do formulário (a API hoje recusa campos do TSE com 409)', async () => {
     vi.mocked(updateBenefit).mockResolvedValueOnce(benefit)
 
     renderWithProviders(<Benefits />, {

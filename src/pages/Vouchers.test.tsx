@@ -719,7 +719,7 @@ describe('Vouchers — envio de e-mail', () => {
 
     await waitFor(() =>
       expect(notify.success).toHaveBeenCalledWith(
-        'E-mail enfileirado!',
+        'Envio solicitado',
         expect.stringContaining('K7M2QX'),
       ),
     )

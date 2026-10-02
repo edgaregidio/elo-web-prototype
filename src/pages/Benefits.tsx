@@ -320,10 +320,15 @@ export function Benefits() {
         cell: ({ row }) => {
           const benefit = row.original
           return (
-            // Editar some por completo: o formulário desta tela envia name,
-            // valueOptionsCents, establishmentId e defaultValidityDays junto com
-            // eligibleKinds, e os quatro primeiros são do TSE — o PATCH
-            // resultante levaria um 409. Estreitar o formulário para só
+            // LIMITAÇÃO CONHECIDA (pendente de decisão do dono): o botão Editar
+            // abaixo É renderizado, mas o PATCH do formulário leva name,
+            // valueOptionsCents, establishmentId e defaultValidityDays junto
+            // com eligibleKinds, e a API recusa os quatro primeiros com 409
+            // TSE_OWNED_RESOURCE_READ_ONLY para QUALQUER benefício
+            // (catalog.service.ts → assertOnlyEloOwnedFields, antes de ler
+            // eligibleKinds, o único campo editável). Ou seja, salvar a edição
+            // hoje falha. Fica escondido em produção só porque a capability
+            // benefitWrites está desligada lá. Estreitar o formulário para só
             // eligibleKinds é redesenho fora do escopo desta unidade.
             //
             // Sem <Can> aqui de propósito: a coluna já só existe quando

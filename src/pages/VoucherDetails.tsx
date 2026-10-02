@@ -37,6 +37,7 @@ import { VoucherNotificationsTable } from '../features/vouchers/components/Vouch
 import { VoucherTimeline } from '../features/vouchers/components/VoucherTimeline'
 import { VoucherTseCard } from '../features/vouchers/components/VoucherTseCard'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
+import { useScheduledInvalidation } from '../features/vouchers/hooks/use-scheduled-invalidation'
 import {
   describeActor,
   describeConsumptionMethod,
@@ -109,16 +110,20 @@ const latest = (items: TimelineItem[]): TimelineItem | undefined =>
  *     vigente mesmo numa lista truncada; ele só falta numa linha legada (sem
  *     `consumingEventId`) cuja validação ficou fora da janela, ou numa API
  *     anterior a essa regra;
- *  3. senão, o último CONSUMED, mesmo substituído.
+ *  3. senão, nenhum: um CONSUMED substituído NUNCA é o vigente. A linha do
+ *     tempo o rotula "Consumo substituído"; mostrar o operador dele no cartão
+ *     seria contradizê-la. Sem item, o cartão cai na ausência explícita
+ *     (`consumptionUnrecorded`), com a nota de lista parcial.
  * Item sem o campo (API anterior a ele) conta como não substituído
  * (`isSuperseded`), que é o comportamento de antes.
  */
+/** Recargas de "Envios" depois de um reenvio (ms após o 202). */
+const NOTIFICATIONS_RECHECK_MS = [4000, 12000] as const
+
 function currentConsumption(events: TimelineItem[]): TimelineItem | undefined {
-  const consumed = events.filter((e) => e.kind === 'CONSUMED')
   return (
-    latest(consumed.filter((e) => !isSuperseded(e))) ??
-    latest(events.filter((e) => e.kind === 'CONSUMPTION_REATTRIBUTED')) ??
-    latest(consumed)
+    latest(events.filter((e) => e.kind === 'CONSUMED' && !isSuperseded(e))) ??
+    latest(events.filter((e) => e.kind === 'CONSUMPTION_REATTRIBUTED'))
   )
 }
 
@@ -139,6 +144,9 @@ export function VoucherDetails() {
   })
 
   const voucherId = voucherQuery.data?.id ?? ''
+  // O 202 do reenvio chega antes do registro em "Envios" (gravado pelo
+  // worker): duas recargas atrasadas, canceladas ao sair ou trocar de voucher.
+  const scheduleInvalidation = useScheduledInvalidation(voucherId)
   const hasVoucher = Boolean(voucherQuery.data)
   const timeline = useOptionalSection(
     queryKeys.vouchers.timeline(voucherId),
@@ -538,7 +546,15 @@ export function VoucherDetails() {
         </div>
       </section>
 
-      {emailModal && <SendVoucherEmailModal voucher={v} onClose={() => setEmailModal(false)} />}
+      {emailModal && (
+        <SendVoucherEmailModal
+          voucher={v}
+          onClose={() => setEmailModal(false)}
+          onSent={() =>
+            scheduleInvalidation(queryKeys.vouchers.notifications(v.id), NOTIFICATIONS_RECHECK_MS)
+          }
+        />
+      )}
     </div>
   )
 }

@@ -54,9 +54,12 @@ function overridePlaceholder(beneficiary: Voucher['beneficiary']): string {
 export function SendVoucherEmailModal({
   voucher,
   onClose,
+  onSent,
 }: {
   voucher: Voucher
   onClose: () => void
+  /** Chamado após o 202, antes de fechar — quem mostra "Envios" agenda as recargas. */
+  onSent?: () => void
 }) {
   const queryClient = useQueryClient()
   const [overrideEmail, setOverrideEmail] = useState('')
@@ -72,11 +75,18 @@ export function SendVoucherEmailModal({
     mutationFn: sendVoucherEmail,
     onSuccess: (_data, variables) => {
       const codeOrId = voucher?.code || variables.voucherId.slice(0, 8)
-      notify.success('E-mail enfileirado!', `O voucher ${codeOrId} foi enfileirado para envio.`)
-      // A seção "Envios" do detalhe passa a mostrar o novo envio sem recarregar.
+      // A rota é 202: o envio foi aceito, não feito. O registro em "Envios"
+      // é gravado pelo worker depois — daí "em instantes", e não "enviado".
+      notify.success(
+        'Envio solicitado',
+        `O envio do voucher ${codeOrId} foi solicitado e aparece em "Envios" (no detalhe do voucher) em instantes.`,
+      )
+      // Recarga imediata (barata; às vezes o worker já gravou). As atrasadas
+      // ficam com quem mostra a seção (`onSent`), porque este modal desmonta.
       void queryClient.invalidateQueries({
         queryKey: queryKeys.vouchers.notifications(voucher.id),
       })
+      onSent?.()
       onClose()
     },
     onError: (err) => {

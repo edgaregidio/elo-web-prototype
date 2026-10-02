@@ -37,6 +37,10 @@ O que quebra se a ordem for invertida (Web nova contra a API de `main`, conferid
 
 Por isso o portão é o deploy da API, não um teste da Web.
 
+**Rollout parcial (Web nova, API velha):** as seções Linha do tempo, Envios e TSE tratam 404 como "ausente" e somem em silêncio, exatamente como no 403 de quem não tem permissão. Com a API ainda sem as rotas `/timeline`, `/notifications` e `/tse`, o detalhe aparece sem essas seções e isso PARECE falta de permissão. Antes de investigar perfil/grant, confirme a versão da API do ambiente.
+
+**Limitação conhecida (edição de benefício, pré-existente em `main`):** o PATCH do formulário envia `name`, `valueOptionsCents`, `establishmentId` e `defaultValidityDays` junto com `eligibleKinds`, e a API recusa os quatro primeiros com 409 `TSE_OWNED_RESOURCE_READ_ONLY` para qualquer benefício (`assertOnlyEloOwnedFields` em `catalog.service.ts`, antes de ler `eligibleKinds`). O formulário NÃO é bloqueado: o botão Editar aparece quando há `benefitWrites` + `canManageMasterData` + Pagana, e salvar falha. Em produção não aparece porque `benefitWrites` está desligada. O teste `Benefits.test.tsx` prova só o payload enviado pela Web. Pendente de decisão do dono.
+
 ## Review Focus
 
 1. Benefício antigo na resposta sem `valueOptionsCents` (API ainda não deployada, ou cache): `isIssuable` e `formatValueOptions` caem para `valueTierCents` em vez de quebrar. Teste na Task 2.
@@ -422,7 +426,7 @@ Estado: `const [pickedBenefit, setPickedBenefit] = useState<Benefit | null>(null
 **Files:**
 - Create: `src/components/detail/InfoRow.tsx`, `src/components/detail/MiniMetric.tsx` (movidos de `PartnerDetails.tsx:1729-1750`; `PartnerDetails` passa a importá-los)
 - Create: `src/pages/VoucherDetails.tsx`, `src/pages/VoucherDetails.test.tsx`
-- Modify: `src/routes.tsx:91` (rota), `src/components/list/DataTable.tsx` (`onRowClick?: (row: T) => void`), `src/pages/Vouchers.tsx` (navegação), `src/pages/Beneficiaries.tsx` (se listar vouchers, idem)
+- Modify: `src/routes.tsx:91` (rota), `src/components/list/DataTable.tsx` (`onRowClick?: (row: T) => void`), `src/pages/Vouchers.tsx` (navegação). `Beneficiaries.tsx` não lista vouchers e não ganhou navegação (conferido na implementação).
 - Modify: `src/features/vouchers/types/voucher.types.ts` (`issuerCompany`, `salesUnit`, `consumedPeriod`), `src/features/vouchers/api/vouchers-api.ts` (`getVoucher` já existe)
 
 **Interfaces:**
@@ -442,7 +446,7 @@ Estado: `const [pickedBenefit, setPickedBenefit] = useState<Benefit | null>(null
     expect(screen.getByRole('button', { name: /PDF/ })).toBeInTheDocument()
   })
 
-  it('404 → volta para a lista; erro → tentar novamente', async () => { /* como PartnerDetails.test, se existir; senão asserir o texto */ })
+  it('404 → "Voucher não encontrado." com link para a lista; erro → tentar novamente', async () => { /* como implementado: a página fica, não redireciona */ })
 
   it('parceiro sem canIssueVouchers não vê PDF nem reenvio', async () => { /* user sem a flag */ })
 ```
@@ -466,7 +470,8 @@ export function VoucherDetails() {
   const [emailModal, setEmailModal] = useState(false)
 
   if (voucherQuery.isPending) return <p className="p-10 text-center font-bold text-text-muted">Carregando voucher...</p>
-  if (voucherQuery.error instanceof ApiError && voucherQuery.error.status === 404) return <Navigate to="/vouchers" replace />
+  // Como implementado: 404 NÃO redireciona; mostra "Voucher não encontrado." com link "Voltar para vouchers".
+  if (voucherQuery.error instanceof ApiError && voucherQuery.error.status === 404) return (/* "Voucher não encontrado." + <Link to="/vouchers"> */)
   if (voucherQuery.isError || !voucherQuery.data) return (/* bloco de erro igual ao de PartnerDetails */)
 
   const v = voucherQuery.data
@@ -488,7 +493,7 @@ export function VoucherDetails() {
         </div>
         <div className="xl:col-span-2 flex flex-col gap-6">
           <Card title="Emissão"> origem; issuerCompany.name; salesUnit?.name ?? '—'; formatDateTime(issuedAt); validade formatDate(expiresAt) </Card>
-          <Card title="Consumo"> formatDateTime(consumedAt) ?? 'Ainda não consumido'; establishment.name; consumedPeriod (link para `/financeiro?...` quando canSeeStatement — usar a rota de extrato existente no router) </Card>
+          <Card title="Consumo"> formatDateTime(consumedAt) ?? 'Ainda não consumido'; establishment.name; consumedPeriod em TEXTO, sem link (como implementado: não há rota de extrato por período no router desta Web; o link da spec fica para quando ela existir) </Card>
           {/* Task 6 pendura as seções aqui */}
         </div>
       </section>
@@ -524,11 +529,11 @@ export interface VoucherNotification { id: string; notificationId: string; chann
 export type TseState = 'MIRRORED'|'WRITTEN'|'PENDING'|'SKIPPED'|'FAILED'|'NOT_APPLICABLE'
 export interface VoucherTseInfo { state: TseState; source: { system: string; sourceId: string; syncVersion: number } | null; issuanceWrite: { requestedAt: string; settledAt: string | null; applied: boolean | null; tseId: string | null; error: string | null; skippedReason: string | null } | null; consumptionWriteback: { requestedAt: string; settledAt: string | null; applied: boolean | null; error: string | null } | null }
 ```
-`useOptionalSection<T>(key, fetcher)` → `{ status: 'loading' | 'hidden' | 'error' | 'ready'; data?: T; retry() }` — 403 vira `hidden`, outros erros `error`. `TIMELINE_KIND_LABELS`, `TSE_STATE_LABELS`, `NOTIFICATION_STATUS_LABELS` em pt-BR.
+`useOptionalSection<T>(key, fetcher)` → `{ status: 'loading' | 'hidden' | 'error' | 'ready'; data?: T; retry() }` — 403 e 404 viram `hidden` (404 = voucher fora do escopo do perfil, ou rota ausente numa API velha), outros erros `error`. `TIMELINE_KIND_LABELS`, `TSE_STATE_LABELS`, `NOTIFICATION_STATUS_LABELS` em pt-BR.
 
 - [ ] **Step 1: Write the failing tests**
 
-`use-optional-section.test.ts`: fetcher que rejeita com `ApiError({ status: 403 })` → `hidden`; com 500 → `error`; resolve → `ready` com data.
+`use-optional-section.test.ts`: fetcher que rejeita com `ApiError({ status: 403 })` ou `404` → `hidden`; com 500 → `error`; resolve → `ready` com data.
 
 `timeline-labels.test.ts`: cada `TimelineKind` tem rótulo; `CANCELLED` com `reason: 'TSE_REVERSED'` lê "Cancelado — estornado no TSE"; `REJECTED` com `outcome: 'EXPIRED'` lê "Recusado — expirado".
 
@@ -550,7 +555,7 @@ export interface VoucherTseInfo { state: TseState; source: { system: string; sou
 export function useOptionalSection<T>(queryKey: readonly unknown[], queryFn: () => Promise<T>, enabled = true) {
   const q = useQuery({ queryKey, queryFn, enabled, retry: false })
   if (q.isPending && enabled) return { status: 'loading' as const, retry: q.refetch }
-  if (q.error instanceof ApiError && q.error.status === 403) return { status: 'hidden' as const, retry: q.refetch }
+  if (q.error instanceof ApiError && (q.error.status === 403 || q.error.status === 404)) return { status: 'hidden' as const, retry: q.refetch }
   if (q.isError) return { status: 'error' as const, retry: q.refetch }
   return { status: 'ready' as const, data: q.data as T, retry: q.refetch }
 }
@@ -571,6 +576,8 @@ export function useOptionalSection<T>(queryKey: readonly unknown[], queryFn: () 
   - Os itens da linha do tempo levam `data-kind` (e `data-superseded` no substituído), atributos estáveis para os testes acharem o consumo vigente sem depender do primeiro texto "Consumido".
   - Nunca usa o ator de outro item (READ/REJECTED) como operador. Com a timeline em 403/404 (seção some) ou erro, nenhuma dessas linhas aparece: só com `ready`.
 - Baixa feita no TSE e refletida aqui (`consumeFromTse`, tanto para o espelhado AVAILABLE baixado depois quanto para o voucher INTERNAL do write-through com link): o CONSUMED vem sem ator, `method: 'MANUAL'` e `offline: false`. Todo consumo de balcão grava o operador do token (`process-validation.service.ts`, `actorUserId: claims.sub`) e `consumeFromTse` é o único outro criador de `CONSUME`, então a assinatura "CONSUMED sem ator + MANUAL" identifica a baixa no TSE, sem depender da origem. Nesse caso: Operador "Não registrado", Método "Baixa no TSE", Conexão "Não se aplica (baixa no TSE)"; o item da linha do tempo lê "Consumido · Baixa no TSE". A regra é UMA função, `isTseBaixa` em `timeline-labels.ts`, com `describeConsumptionMethod` usada pelo cartão e pelo item (não há segunda cópia). Contrato do backend de que ela depende, citado no comentário da função e sem teste que o garanta deste lado: `process-validation.service.ts:199-210` grava `actorUserId: claims.sub` em todo consumo de balcão; `consumeFromTse` (`sync-issue-voucher.service.ts`) grava MANUAL sem ator; `restrictForPartner` (`voucher-timeline.ts`) só anonimiza ISSUED/REVERTED/EXPIRED/CANCELLED, então o CONSUMED chega ao parceiro com ator. Se um desses mudar, a Web passa a rotular consumo de balcão como baixa no TSE. Em qualquer CONSUMED vigente sem ator, Operador mostra "Não registrado" em vez de sumir; método e conexão de um CONSUMED sem ator que não é MANUAL aparecem como vieram.
+- `currentConsumption` NÃO cai mais para um CONSUMED `superseded: true`: se a lista truncada só traz o substituído (linha legada sem `consumingEventId` cujo vencedor caiu da janela), não há consumo vigente na lista e o cartão mostra a ausência explícita com a nota "lista parcial", em vez de apresentar como vigente o operador que a linha do tempo rotula "Consumo substituído".
+- Reenvio de e-mail: a rota é 202 e o `NotificationLog` é gravado depois pelo worker. O toast diz "Envio solicitado … aparece em "Envios" … em instantes"; o modal faz a recarga imediata e chama `onSent`, e o detalhe agenda mais duas invalidações de `notifications(voucher.id)` em 4 s e 12 s (`useScheduledInvalidation`, timers no componente da página porque o modal desmonta; cancelados ao desmontar, ao trocar de voucher ou ao reagendar). Escolhido em vez de `refetchInterval`: não precisa decidir quando "a linha nova chegou" e termina sozinho.
 - Caminhos da API (`vouchers-api.ts`, `voucherPath`): id/código vai com `encodeURIComponent` (detalhe, timeline, envios, TSE, reenvio, PDF). "." e ".." não têm codificação que os proteja (o URL resolve `%2e` como ponto), então são recusados como 404 sem chamar a API.
 
 **Contrato do consumo vigente (catalog-apps PR #381, commit 01ec5941; spec §3.2 da API, ADR-0011).** Cada item da timeline traz `superseded: boolean`, `true` só no CONSUMED cujo consumo foi substituído por uma reatribuição (o deslocado, mantido para o registro); `false` em todos os outros. `occurredAt` de CONSUMED/REJECTED é sempre o relógio do aparelho, então o vencedor de uma reatribuição (leitura offline anterior) costuma ser o CONSUMED MAIS ANTIGO — "o último CONSUMED" não é o vigente.
@@ -580,7 +587,7 @@ export function useOptionalSection<T>(queryKey: readonly unknown[], queryFn: () 
 
 `VoucherNotificationsTable.tsx`: tabela canal / template / destinatário / status (`StatusBadge`, tom por status) / data / erro (`detail`).
 
-`VoucherTseCard.tsx`: `StatusBadge` com `TSE_STATE_LABELS[state]`; `MiniMetric`s com id do brinde, datas, erro.
+`VoucherTseCard.tsx`: `StatusBadge` com `TSE_STATE_LABELS[state]`; `MiniMetric`s com id do brinde, datas, erro. O rótulo da liquidação depende de `applied`, não só de `settledAt` (`settlementLabel`): `settledAt` + `applied: true` → "Emissão/Baixa concluída"; `settledAt` + `applied: false` → "… não aplicada" (na emissão é o FAILED de `deriveTseState`; na baixa é o no-op que o gav-tse responde quando o TSE já tinha baixado, disparado pelo `consumeFromTse`); `settledAt` com `applied` null (resposta antiga) → "… encerrada", sem afirmar resultado; sem `settledAt` → só "… solicitada". Emissão SKIPPED (liquidada, não aplicada, com `skippedReason`) mostra só "Emissão não enviada".
 
 `VoucherDetails.tsx`: três `useOptionalSection` (`enabled: !!v`); renderizar cada `<Card>` só em `ready` (em `error`, um aviso curto com "Tentar novamente"; em `hidden`, nada).
 

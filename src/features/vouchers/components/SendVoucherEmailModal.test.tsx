@@ -93,3 +93,30 @@ describe('SendVoucherEmailModal — acessibilidade', () => {
     expect(screen.getByText('Beneficiário').tagName).not.toBe('LABEL')
   })
 })
+
+describe('SendVoucherEmailModal — sucesso', () => {
+  it('o toast diz que o envio foi SOLICITADO e aparece em "Envios" em instantes; avisa onSent', async () => {
+    const { sendVoucherEmail } = await import('../api/vouchers-api')
+    const { notify } = await import('../../../components/@core/CustomToast')
+    const success = vi.spyOn(notify, 'success').mockImplementation(() => undefined as never)
+    vi.mocked(sendVoucherEmail).mockResolvedValue({ notificationId: 'n9' })
+    const onSent = vi.fn()
+    const onClose = vi.fn()
+    renderWithProviders(
+      <SendVoucherEmailModal
+        voucher={{ ...base, beneficiary: { id: 'b', name: 'F', email: 'f@example.com' } }}
+        onClose={onClose}
+        onSent={onSent}
+      />,
+    )
+    await userEvent.click(enviar())
+    await vi.waitFor(() => expect(onSent).toHaveBeenCalledTimes(1))
+    const [title, description] = success.mock.calls[0]
+    expect(title).toMatch(/solicitado/i)
+    expect(description).toMatch(/Envios/)
+    expect(description).toMatch(/em instantes/)
+    expect(`${title} ${description}`).not.toMatch(/enfileirad/i)
+    expect(onClose).toHaveBeenCalled()
+    success.mockRestore()
+  })
+})

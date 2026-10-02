@@ -40,7 +40,8 @@ const VOUCHER: Voucher = {
   issuedAt: '2026-09-01T10:00:00.000Z',
   expiresAt: '2026-12-01T10:00:00.000Z',
   consumedAt: null,
-  consumedPeriod: '2026-10',
+  // VALIDATED (reservado) ainda não tem período de extrato: só o consumo dá um.
+  consumedPeriod: null,
 }
 
 function renderPage(
@@ -67,15 +68,21 @@ describe('VoucherDetails', () => {
   afterEach(() => vi.resetAllMocks())
 
   it('mostra cabeçalho, cartões e ações conforme permissão', async () => {
-    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    // Estado possível na API: consumido, com data e período do extrato.
+    vi.mocked(getVoucher).mockResolvedValue({
+      ...VOUCHER,
+      status: 'CONSUMED',
+      consumedAt: '2026-10-05T15:00:00.000Z',
+      consumedPeriod: '2026-10',
+    })
     renderPage()
 
     expect(await screen.findByRole('heading', { name: 'K7M2QX' })).toBeInTheDocument()
-    expect(screen.getByText('Reservado')).toBeInTheDocument()
+    expect(screen.getByText('Consumido')).toBeInTheDocument()
     expect(getVoucher).toHaveBeenCalledWith('K7M2QX')
     expect(screen.getByText(/^R\$.100,00$/, { selector: 'p' })).toBeInTheDocument()
     expect(screen.getByText('SALINAS PREMIUM RESORT')).toBeInTheDocument()
-    expect(screen.getByText('2026-10')).toBeInTheDocument()
+    expect(screen.getByText('Período').parentElement?.textContent).toContain('2026-10')
     // lista do benefício, com o valor oficial destacado
     const deste = screen.getByText('Deste voucher').parentElement as HTMLElement
     expect(plain(deste.textContent ?? '')).toBe('Deste voucherR$ 100,00')
@@ -88,7 +95,20 @@ describe('VoucherDetails', () => {
     for (const el of opcoes) expect(el).not.toHaveClass('border-primary')
     expect(screen.getByRole('button', { name: /PDF/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /e-mail/i })).toBeInTheDocument()
-    expect(plain(document.body.textContent ?? '')).toContain('Ainda não consumido')
+    expect(screen.getByText('Consumido em').parentElement?.textContent).not.toContain(
+      'Ainda não consumido',
+    )
+  })
+
+  it('reservado (VALIDATED): rótulo "Reservado", ainda não consumido e sem período', async () => {
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'K7M2QX' })).toBeInTheDocument()
+    expect(screen.getByText('Reservado')).toBeInTheDocument()
+    expect(screen.getByText('Consumido em').parentElement?.textContent).toContain(
+      'Ainda não consumido',
+    )
+    expect(screen.getByText('Período').parentElement?.textContent).toContain('—')
   })
 
   it('resolve também por id', async () => {
@@ -613,6 +633,30 @@ describe('VoucherDetails', () => {
     await waitFor(() => expect(getVoucherNotifications).toHaveBeenCalledTimes(2))
   })
 
+  it('reenviar agenda mais duas recargas de Envios (4 s e 12 s): o log é gravado depois do 202', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'AVAILABLE' })
+      vi.mocked(getVoucherNotifications).mockResolvedValue([])
+      vi.mocked(sendVoucherEmail).mockResolvedValue({ notificationId: 'n9' })
+      renderPage()
+      await screen.findByRole('heading', { name: 'Envios' })
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      await user.click(screen.getByRole('button', { name: /reenviar e-mail/i }))
+      await user.click(await screen.findByRole('button', { name: 'Confirmar Envio' }))
+      await waitFor(() => expect(getVoucherNotifications).toHaveBeenCalledTimes(2))
+
+      await vi.advanceTimersByTimeAsync(4000)
+      await waitFor(() => expect(getVoucherNotifications).toHaveBeenCalledTimes(3))
+      await vi.advanceTimersByTimeAsync(8000)
+      await waitFor(() => expect(getVoucherNotifications).toHaveBeenCalledTimes(4))
+      await vi.advanceTimersByTimeAsync(60000)
+      expect(getVoucherNotifications).toHaveBeenCalledTimes(4)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('confirmar sem digitar NÃO manda o e-mail cadastrado como override', async () => {
     vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'AVAILABLE' })
     vi.mocked(sendVoucherEmail).mockResolvedValue({ notificationId: 'n9' })
@@ -771,12 +815,20 @@ describe('VoucherDetails', () => {
       expect(campo('Conexão')).toContain('Offline')
     })
 
-    it('truncada, sem vigente e sem reatribuição na janela: cai no último CONSUMED', async () => {
+    it('truncada só com o CONSUMED substituído: não o mostra como vigente', async () => {
+      // Linha legada (sem consumingEventId) cujo vencedor caiu da janela: a
+      // linha do tempo rotula o item como "Consumo substituído", então o
+      // cartão não pode apresentar o operador dele como o do consumo.
       vi.mocked(getVoucher).mockResolvedValue(consumed)
       vi.mocked(getVoucherTimeline).mockResolvedValue({ truncated: true, items: [superseded] })
       renderPage()
       await screen.findByText('Operador')
-      expect(campo('Operador')).toContain('Carla Online')
+      expect(campo('Operador')).not.toContain('Carla Online')
+      expect(campo('Operador')).toContain('Não registrado')
+      expect(campo('Método')).not.toContain('Código')
+      expect(campo('Conexão')).not.toContain('Online')
+      expect(screen.getByText(/não veio na linha do tempo \(lista parcial\)/)).toBeInTheDocument()
+      expect(itensDaLinha('Consumo substituído')).toHaveLength(1)
     })
 
     it('API antiga, sem o campo `superseded`: conta como não substituído e não quebra', async () => {

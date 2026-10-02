@@ -33,6 +33,12 @@ export interface Voucher {
   beneficiary?: BeneficiarySummary
   establishment?: EstablishmentSummary | null
   valueSnapshotCents: number
+  /** A empresa que emitiu (carimbo). */
+  issuerCompany?: { id: string; name: string }
+  /** A sala de vendas (só voucher de casal). */
+  salesUnit?: { id: string; name: string } | null
+  /** Mês de competência do consumo (`AAAA-MM`). */
+  consumedPeriod?: string | null
   issuedAt: string
   expiresAt: string
   validatedAt?: string | null

@@ -25,6 +25,8 @@ function createTestQueryClient() {
 
 interface RenderWithProvidersOptions {
   user?: User | null
+  /** Entradas do MemoryRouter — para páginas que leem parâmetros de rota. */
+  initialEntries?: string[]
 }
 
 export function renderWithProviders(ui: ReactElement, options?: RenderWithProvidersOptions) {
@@ -33,7 +35,7 @@ export function renderWithProviders(ui: ReactElement, options?: RenderWithProvid
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={options?.initialEntries}>
         <AuthContext.Provider
           value={{
             user,

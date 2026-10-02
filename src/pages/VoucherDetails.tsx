@@ -1,0 +1,263 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Link, Navigate, useParams } from 'react-router-dom'
+import {
+  ArrowLeft,
+  Building2,
+  CalendarDays,
+  FileText,
+  Gift,
+  Mail,
+  Ticket,
+  User as UserIcon,
+} from 'lucide-react'
+import type { ReactNode } from 'react'
+import { notify } from '../components/@core/CustomToast'
+import { InfoRow } from '../components/detail/InfoRow'
+import { MiniMetric } from '../components/detail/MiniMetric'
+import { StatusBadge } from '../components/list/StatusBadge'
+import { usePermission } from '../features/auth/hooks/use-permission'
+import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
+import { valueOptionsOf } from '../features/benefits/value-options'
+import { downloadVoucherPdf, getVoucher } from '../features/vouchers/api/vouchers-api'
+import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
+import { VOUCHER_ORIGIN_LABELS, VOUCHER_STATUS_BADGE } from '../features/vouchers/voucher-status'
+import { ApiError } from '../lib/api/api-error'
+import { formatCentsBRL, formatDate, formatDateTime } from '../lib/format'
+import { queryKeys } from '../lib/query/query-keys'
+
+export function DetailCard({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
+      <h2 className="text-lg font-black tracking-tighter text-text-base">{title}</h2>
+      <div className="mt-4 space-y-3">{children}</div>
+    </div>
+  )
+}
+
+export function VoucherDetails() {
+  const { idOrCode = '' } = useParams<{ idOrCode: string }>()
+  const { hasPermission } = usePermission()
+  const canIssue = hasPermission('canIssueVouchers')
+  const [emailModal, setEmailModal] = useState(false)
+
+  const voucherQuery = useQuery({
+    queryKey: queryKeys.vouchers.detail(idOrCode),
+    queryFn: () => getVoucher(idOrCode),
+    enabled: Boolean(idOrCode),
+  })
+
+  if (voucherQuery.isPending) {
+    return <p className="p-10 text-center font-bold text-text-muted">Carregando voucher...</p>
+  }
+  if (voucherQuery.error instanceof ApiError && voucherQuery.error.status === 404) {
+    return <Navigate to="/vouchers" replace />
+  }
+  if (voucherQuery.isError || !voucherQuery.data) {
+    return (
+      <div className="p-10 text-center">
+        <p className="font-bold text-red-500">Não foi possível carregar o voucher.</p>
+        <button
+          type="button"
+          onClick={() => void voucherQuery.refetch()}
+          className="mt-3 font-black text-primary cursor-pointer"
+        >
+          Tentar novamente
+        </button>
+      </div>
+    )
+  }
+
+  const v = voucherQuery.data
+  const badge = VOUCHER_STATUS_BADGE[v.status] ?? { tone: 'slate' as const, label: v.status }
+  const options = v.benefit ? valueOptionsOf(v.benefit) : []
+  const renderable = v.status === 'ISSUED' || v.status === 'AVAILABLE'
+  const origin = v.origin ? VOUCHER_ORIGIN_LABELS[v.origin] : '—'
+
+  const handlePdf = async () => {
+    try {
+      await downloadVoucherPdf(v.id, `voucher-${v.code || v.id.slice(0, 8)}.pdf`)
+      notify.success('Download concluído', 'PDF gerado com sucesso.')
+    } catch (err) {
+      notify.error('Erro no PDF', err instanceof Error ? err.message : 'Falha ao baixar o PDF.')
+    }
+  }
+
+  const actionClass = (enabled: boolean) =>
+    `inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-black transition-colors ${
+      enabled
+        ? 'border-border text-text-muted hover:border-primary hover:text-primary cursor-pointer'
+        : 'border-border/40 text-text-muted/40 cursor-not-allowed'
+    }`
+
+  return (
+    <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
+      <header className="flex flex-col gap-6">
+        <Link
+          to="/vouchers"
+          className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary transition-colors"
+        >
+          <ArrowLeft size={16} />
+          Voltar para vouchers
+        </Link>
+
+        <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[36px] p-5 md:p-8 shadow-sm overflow-hidden relative">
+          <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="flex items-start gap-4 md:gap-5 min-w-0">
+              <div className="w-16 h-16 md:w-20 md:h-20 shrink-0 bg-primary rounded-[24px] flex items-center justify-center text-white shadow-xl">
+                <Ticket className="w-8 h-8 md:w-10 md:h-10" />
+              </div>
+              <div className="min-w-0">
+                <div className="mb-2">
+                  <StatusBadge tone={badge.tone} label={badge.label} />
+                </div>
+                <h1 className="text-3xl md:text-4xl font-black tracking-tighter font-mono text-text-base leading-none">
+                  {v.code}
+                </h1>
+                <p className="text-sm text-text-muted font-medium mt-3">
+                  Valor oficial:{' '}
+                  <span className="font-black text-text-base">
+                    {formatCentsBRL(v.valueSnapshotCents)}
+                  </span>
+                  {' · '}Origem: {origin}
+                </p>
+              </div>
+            </div>
+
+            {canIssue && (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={!renderable}
+                  onClick={() => void handlePdf()}
+                  title={
+                    renderable
+                      ? 'Baixar ticket em PDF'
+                      : 'PDF disponível somente para status emitido/disponível'
+                  }
+                  className={actionClass(renderable)}
+                >
+                  <FileText size={16} /> Baixar PDF
+                </button>
+                <button
+                  type="button"
+                  disabled={!renderable}
+                  onClick={() => setEmailModal(true)}
+                  title={
+                    renderable
+                      ? 'Reenviar ticket por e-mail'
+                      : 'Apenas vouchers disponíveis/emitidos podem ser enviados'
+                  }
+                  className={actionClass(renderable)}
+                >
+                  <Mail size={16} /> Reenviar e-mail
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <section className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div className="xl:col-span-1 flex flex-col gap-6">
+          <DetailCard title="Benefício">
+            <InfoRow
+              icon={<Gift size={16} />}
+              label="Benefício"
+              value={v.benefit?.name ?? v.benefitName ?? '—'}
+            />
+            <InfoRow
+              icon={<Building2 size={16} />}
+              label="Estabelecimento"
+              value={v.establishment?.name ?? v.establishmentName ?? '—'}
+            />
+            {options.length > 0 && (
+              <div>
+                <p className="mb-2 text-[10px] font-black uppercase tracking-widest text-text-muted">
+                  Valores do benefício
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {options.map((c) => (
+                    <MiniMetric
+                      key={c}
+                      label={c === v.valueSnapshotCents ? 'Deste voucher' : 'Opção'}
+                      value={formatCentsBRL(c)}
+                      highlight={c === v.valueSnapshotCents}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </DetailCard>
+
+          <DetailCard title="Beneficiário">
+            <InfoRow
+              icon={<UserIcon size={16} />}
+              label="Nome"
+              value={v.beneficiary?.name ?? v.beneficiaryName ?? '—'}
+            />
+            <InfoRow
+              icon={<UserIcon size={16} />}
+              label="Tipo"
+              value={v.beneficiaryKind ? BENEFICIARY_KIND_LABELS[v.beneficiaryKind] : '—'}
+            />
+            {v.beneficiary?.email && (
+              <InfoRow icon={<Mail size={16} />} label="E-mail" value={v.beneficiary.email} />
+            )}
+          </DetailCard>
+        </div>
+
+        <div className="xl:col-span-2 flex flex-col gap-6">
+          <DetailCard title="Emissão">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <InfoRow icon={<Ticket size={16} />} label="Origem" value={origin} />
+              <InfoRow
+                icon={<Building2 size={16} />}
+                label="Empresa emissora"
+                value={v.issuerCompany?.name ?? '—'}
+              />
+              <InfoRow
+                icon={<Building2 size={16} />}
+                label="Sala de vendas"
+                value={v.salesUnit?.name ?? '—'}
+              />
+              <InfoRow
+                icon={<CalendarDays size={16} />}
+                label="Emitido em"
+                value={formatDateTime(v.issuedAt)}
+              />
+              <InfoRow
+                icon={<CalendarDays size={16} />}
+                label="Validade"
+                value={formatDate(v.expiresAt)}
+              />
+            </div>
+          </DetailCard>
+
+          <DetailCard title="Consumo">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <InfoRow
+                icon={<CalendarDays size={16} />}
+                label="Consumido em"
+                value={v.consumedAt ? formatDateTime(v.consumedAt) : 'Ainda não consumido'}
+              />
+              <InfoRow
+                icon={<Building2 size={16} />}
+                label="Estabelecimento"
+                value={v.establishment?.name ?? '—'}
+              />
+              <InfoRow
+                icon={<CalendarDays size={16} />}
+                label="Período"
+                value={v.consumedPeriod ?? '—'}
+              />
+            </div>
+          </DetailCard>
+          {/* Task 6 pendura as seções aqui */}
+        </div>
+      </section>
+
+      {emailModal && <SendVoucherEmailModal voucher={v} onClose={() => setEmailModal(false)} />}
+    </div>
+  )
+}

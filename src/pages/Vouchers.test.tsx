@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/renderWithProviders'
 import { Vouchers } from './Vouchers'
@@ -719,5 +720,33 @@ describe('Vouchers — envio de e-mail', () => {
     await waitFor(() =>
       expect(screen.queryByText('Enviar Voucher por E-mail')).not.toBeInTheDocument(),
     )
+  })
+})
+
+describe('Vouchers — navegação para o detalhe', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('clicar na linha abre /vouchers/<id>', async () => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderWithProviders(
+      <Routes>
+        <Route path="/vouchers" element={<Vouchers />} />
+        <Route path="/vouchers/:idOrCode" element={<p>DETALHE</p>} />
+      </Routes>,
+      { user: pagana(UMA_SALA), initialEntries: ['/vouchers'] },
+    )
+
+    const linha = (await screen.findByText('K7M2QX')).closest('tr')
+    if (!linha) throw new Error('linha da tabela não encontrada')
+    fireEvent.click(linha)
+
+    expect(await screen.findByText('DETALHE')).toBeInTheDocument()
   })
 })

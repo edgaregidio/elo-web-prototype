@@ -32,6 +32,8 @@ export interface CreateUserInput {
   email?: string | null
   establishmentId?: string | null
   pagana?: boolean
+  /** Marca a senha acima como temporária já na criação (PP-204). Opcional. */
+  temporaryPassword?: boolean
 }
 
 export interface UpdateUserInput {
@@ -48,4 +50,8 @@ export interface UpdateUserInput {
 export interface TemporaryPasswordResponse {
   temporaryPassword: string
   expiresAt: string
+}
+
+export interface PasswordGeneratorResponse {
+  password: string
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, X } from 'lucide-react'
+import { ArrowLeft, Check, Eye, EyeOff, Sparkles, X } from 'lucide-react'
 import { RoleCard } from '../components/common/users/RoleCard'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 // import { PermissionSwitch } from '../components/common/users/PermissionSwitch'
@@ -11,7 +11,12 @@ import {
   listEstablishments,
 } from '../features/establishments/api/establishments-api'
 import { listRoles } from '../features/roles/api/roles-api'
-import { createUser, getUser, updateUser } from '../features/users/api/users-api'
+import {
+  createUser,
+  generateCandidatePassword,
+  getUser,
+  updateUser,
+} from '../features/users/api/users-api'
 import { UserPasswordActions } from '../features/users/components/UserPasswordActions'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
@@ -26,6 +31,8 @@ interface UserFormState {
   email: string
   roleId: string
   password: string
+  /** Opcional — marca a senha acima como temporária já na criação (PP-204). */
+  temporaryPassword: boolean
   isPagana: boolean
   isActive: boolean
 }
@@ -41,6 +48,7 @@ function createEmptyUserForm(): UserFormState {
     email: '',
     roleId: '',
     password: '',
+    temporaryPassword: false,
     isPagana: false,
     isActive: true,
   }
@@ -65,6 +73,7 @@ export default function UserCreatePage() {
   const isEditing = Boolean(userId)
   const [form, setForm] = useState<UserFormState>(() => createEmptyUserForm())
   const [submitAttempted, setSubmitAttempted] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
   // userId já hidratado no formulário, e se o operador já mexeu nele desde
   // então. Dados novos do servidor só reidratam um formulário intocado: um
   // refetch/atualização de cache (ex.: ações de senha) não pode apagar o que
@@ -127,9 +136,17 @@ export default function UserCreatePage() {
 
   const createMutation = useMutation({
     mutationFn: createUser,
-    onSuccess: async () => {
+    onSuccess: async (created, variables) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() })
       notify.success('Usuário criado', 'O novo usuário foi cadastrado com sucesso.')
+      // Com senha temporária, segue para a tela de edição: `UserPasswordActions`
+      // já mostra o selo de validade a partir dos dados que o próprio POST
+      // devolveu, sem precisar de um GET extra.
+      if (variables.temporaryPassword) {
+        queryClient.setQueryData(queryKeys.users.detail(created.id), created)
+        navigate(`/users/${created.id}/edit`)
+        return
+      }
       navigate('/users')
     },
     onError: (err) => {
@@ -139,6 +156,23 @@ export default function UserCreatePage() {
           byCode: COMMON_API_ERROR_MESSAGES,
           byStatus: USER_WRITE_STATUS_MESSAGES,
           fallback: 'Não foi possível criar o usuário.',
+        }),
+      )
+    },
+  })
+
+  const generatePasswordMutation = useMutation({
+    mutationFn: generateCandidatePassword,
+    onSuccess: (result) => {
+      editForm((prev) => ({ ...prev, password: result.password, temporaryPassword: true }))
+      setShowPassword(true)
+    },
+    onError: (err) => {
+      notify.error(
+        'Erro ao gerar senha',
+        describeApiError(err, {
+          byCode: COMMON_API_ERROR_MESSAGES,
+          fallback: 'Não foi possível gerar uma senha.',
         }),
       )
     },
@@ -187,6 +221,7 @@ export default function UserCreatePage() {
       email: fetchedUser.email ?? '',
       roleId: extractedRoleId ?? '',
       password: '',
+      temporaryPassword: false,
       isPagana: Boolean(fetchedUser.pagana),
       isActive: fetchedUser.active,
     })
@@ -264,6 +299,7 @@ export default function UserCreatePage() {
       name: form.name.trim() || null,
       email: form.email.trim() || null,
       establishmentId: targetEstablishmentId,
+      temporaryPassword: form.temporaryPassword,
       ...(isCurrentUserPagana && { pagana: form.isPagana }),
     })
   }
@@ -384,28 +420,63 @@ export default function UserCreatePage() {
             </div>
 
             {!isEditing && (
-              <div>
-                <label className="mb-2 block text-sm font-bold text-text-base">
-                  Senha de Acesso
-                </label>
+              <div className="md:col-span-2">
+                <div className="mb-2 flex items-center justify-between">
+                  <label className="block text-sm font-bold text-text-base">Senha de Acesso</label>
+                  <button
+                    type="button"
+                    onClick={() => generatePasswordMutation.mutate()}
+                    disabled={generatePasswordMutation.isPending}
+                    className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-primary hover:text-primary-hover transition-colors disabled:opacity-60 cursor-pointer"
+                  >
+                    <Sparkles size={14} />
+                    {generatePasswordMutation.isPending ? 'Gerando...' : 'Gerar senha'}
+                  </button>
+                </div>
 
-                <input
-                  type="password"
-                  required
-                  value={form.password}
-                  onChange={(e) =>
-                    editForm({
-                      ...form,
-                      password: e.target.value,
-                    })
-                  }
-                  className={`h-12 w-full rounded-xl border bg-input px-4 text-text-base outline-none transition-all placeholder:text-text-muted/50 focus:border-primary ${
-                    submitAttempted && (!form.password || form.password.length < 8)
-                      ? 'border-red-300 focus:border-red-400'
-                      : 'border-border'
-                  }`}
-                  placeholder="Mínimo 8 caracteres"
-                />
+                <div className="flex items-center h-12 rounded-xl border bg-input px-4 focus-within:border-primary transition-all">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={form.password}
+                    onChange={(e) =>
+                      editForm({
+                        ...form,
+                        password: e.target.value,
+                      })
+                    }
+                    className={`h-full w-full bg-transparent text-text-base outline-none placeholder:text-text-muted/50 ${
+                      submitAttempted && (!form.password || form.password.length < 8)
+                        ? 'text-red-500'
+                        : ''
+                    }`}
+                    placeholder="Mínimo 8 caracteres"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((isVisible) => !isVisible)}
+                    aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                    aria-pressed={showPassword}
+                    className="ml-3 text-text-muted hover:text-primary transition-colors cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
+
+                <label className="mt-3 flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.temporaryPassword}
+                    onChange={(e) =>
+                      editForm((prev) => ({ ...prev, temporaryPassword: e.target.checked }))
+                    }
+                    className="mt-0.5 h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                  />
+                  <span className="text-xs text-text-muted">
+                    <span className="font-bold text-text-base">Marcar como senha temporária</span>{' '}
+                    — o usuário precisará trocá-la no primeiro acesso; vale por 2 horas.
+                  </span>
+                </label>
               </div>
             )}
 

@@ -9,7 +9,7 @@ import {
 } from '../test/renderWithProviders'
 import { queryKeys } from '../lib/query/query-keys'
 import UserCreatePage from './UserCreatePage'
-import { createUser, getUser } from '../features/users/api/users-api'
+import { createUser, generateCandidatePassword, getUser } from '../features/users/api/users-api'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
 
@@ -25,6 +25,7 @@ vi.mock('../features/users/api/users-api', () => ({
   getUser: vi.fn(),
   requirePasswordChange: vi.fn(),
   issueTemporaryPassword: vi.fn(),
+  generateCandidatePassword: vi.fn(),
 }))
 
 vi.mock('../features/audit/api/audit-api', () => ({
@@ -111,6 +112,145 @@ describe('UserCreatePage — criar', () => {
         expect.stringMatching(/permissão/i),
       ),
     )
+  })
+})
+
+describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  function renderCreate() {
+    return renderWithProviders(
+      <Routes>
+        <Route path="/users" element={<div>Lista de usuários</div>} />
+        <Route path="/users/create" element={<UserCreatePage />} />
+        <Route path="/users/:userId/edit" element={<UserCreatePage />} />
+      </Routes>,
+      {
+        user: paganaUser({
+          permissions: ['canManageMasterData', 'canManageUsers'],
+          capabilities: withCapabilities(),
+        }),
+        initialEntries: ['/users/create'],
+      },
+    )
+  }
+
+  it('o checkbox começa desmarcado e a senha some por padrão', async () => {
+    renderCreate()
+    await screen.findByText('GAV Central')
+
+    const checkbox = screen.getByRole('checkbox') as HTMLInputElement
+    expect(checkbox.checked).toBe(false)
+    expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveAttribute(
+      'type',
+      'password',
+    )
+  })
+
+  it('"Gerar senha" preenche o campo, marca o checkbox sozinho e revela a senha', async () => {
+    vi.mocked(generateCandidatePassword).mockResolvedValue({ password: 'Xk9-gerada-Pw2' })
+    renderCreate()
+    await screen.findByText('GAV Central')
+
+    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('Xk9-gerada-Pw2'),
+    )
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true)
+    expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveAttribute('type', 'text')
+  })
+
+  it('o checkbox fica destravado: marcar sozinho não impede desmarcar depois', async () => {
+    vi.mocked(generateCandidatePassword).mockResolvedValue({ password: 'Xk9-gerada-Pw2' })
+    renderCreate()
+    await screen.findByText('GAV Central')
+
+    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    await waitFor(() => expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true))
+
+    fireEvent.click(screen.getByRole('checkbox'))
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('o botão de olho alterna a visibilidade da senha', async () => {
+    renderCreate()
+    await screen.findByText('GAV Central')
+
+    const input = screen.getByPlaceholderText('Mínimo 8 caracteres')
+    expect(input).toHaveAttribute('type', 'password')
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar senha' }))
+    expect(input).toHaveAttribute('type', 'text')
+    fireEvent.click(screen.getByRole('button', { name: 'Ocultar senha' }))
+    expect(input).toHaveAttribute('type', 'password')
+  })
+
+  it('sem marcar o checkbox, cria sem temporaryPassword e vai para a lista', async () => {
+    vi.mocked(createUser).mockResolvedValue({
+      id: 'u-plain',
+      login: 'ana@gav.com.br',
+      name: 'Ana Operadora',
+      email: 'ana@gav.com.br',
+      roleId: 'role-central',
+      role: 'GAV CENTRAL',
+      permissions: [],
+      establishmentId: null,
+      active: true,
+      mustChangePassword: false,
+      temporaryPasswordExpiresAt: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    })
+    renderCreate()
+    await preencherECriar()
+
+    expect(createUser).toHaveBeenCalledWith(
+      expect.objectContaining({ temporaryPassword: false }),
+      expect.anything(),
+    )
+    expect(await screen.findByText('Lista de usuários')).toBeInTheDocument()
+  })
+
+  it('marcando o checkbox, cria com temporaryPassword: true e vai para a tela de edição mostrando o selo', async () => {
+    const created = {
+      id: 'u-temp',
+      login: 'ana@gav.com.br',
+      name: 'Ana Operadora',
+      email: 'ana@gav.com.br',
+      roleId: 'role-central',
+      role: 'GAV CENTRAL',
+      permissions: [],
+      establishmentId: null,
+      active: true,
+      mustChangePassword: true,
+      temporaryPasswordExpiresAt: '2026-01-01T02:00:00.000Z',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    }
+    vi.mocked(createUser).mockResolvedValue(created)
+    vi.mocked(getUser).mockResolvedValue(created)
+    renderCreate()
+    await screen.findByText('GAV Central')
+
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+      target: { value: 'Ana Operadora' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
+      target: { value: 'ana@gav.com.br' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+      target: { value: 'senha-forte-123' },
+    })
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() =>
+      expect(createUser).toHaveBeenCalledWith(
+        expect.objectContaining({ temporaryPassword: true }),
+        expect.anything(),
+      ),
+    )
+    expect(await screen.findByText('Troca de senha pendente')).toBeInTheDocument()
   })
 })
 

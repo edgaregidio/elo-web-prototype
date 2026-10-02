@@ -85,4 +85,52 @@ describe('VoucherTimeline', () => {
     expect(substituido.textContent).toMatch(/não é o consumo vigente/i)
     expect(substituido).toHaveAttribute('data-superseded', 'true')
   })
+
+  it('truncada: aviso de lista parcial sem prometer 500 nem dizer que só falta o que é anterior', () => {
+    render(
+      <VoucherTimeline
+        timeline={{
+          truncated: true,
+          items: [{ ...BASE, kind: 'ISSUED', actor: null, method: null }],
+        }}
+      />,
+    )
+    const aviso = screen.getByText(/Lista parcial/)
+    expect(aviso.textContent).toMatch(/eventos mais recentes/)
+    expect(aviso.textContent).toMatch(/marcos do voucher \(emissão, expiração, cancelamento\)/)
+    expect(aviso.textContent).toMatch(/consumo vigente/)
+    expect(aviso.textContent).not.toMatch(/500/)
+    expect(aviso.textContent).not.toMatch(/anteriores a estes/)
+  })
+
+  it('sem truncar: nenhum aviso de lista parcial', () => {
+    render(
+      <VoucherTimeline
+        timeline={{
+          truncated: false,
+          items: [{ ...BASE, kind: 'ISSUED', actor: null, method: null }],
+        }}
+      />,
+    )
+    expect(screen.queryByText(/Lista parcial/)).toBeNull()
+  })
+
+  it('mantém a ordem da API, mesmo com marcos mais antigos que os outros itens', () => {
+    // Lista truncada: a janela recente vem com os marcos fixados (ISSUED e o
+    // consumo vigente, bem mais antigos) onde a API os pôs. A Web não reordena.
+    const items = [
+      { ...BASE, kind: 'READ' as const, occurredAt: '2026-10-01T12:00:00.000Z' },
+      { ...BASE, kind: 'ISSUED' as const, occurredAt: '2026-01-01T10:00:00.000Z' },
+      { ...BASE, kind: 'REJECTED' as const, occurredAt: '2026-10-01T13:00:00.000Z' },
+      { ...BASE, kind: 'CONSUMED' as const, occurredAt: '2026-02-01T10:00:00.000Z' },
+    ].map((i) => ({ ...i, actor: null, method: null }))
+    render(<VoucherTimeline timeline={{ truncated: true, items }} />)
+    const rotulos = screen
+      .getAllByRole('listitem')
+      .map((li) => li.querySelector('p')?.textContent ?? '')
+    expect(rotulos[0]).toMatch(/^Lido/)
+    expect(rotulos[1]).toMatch(/^Emitido/)
+    expect(rotulos[2]).toMatch(/^Recusad/)
+    expect(rotulos[3]).toMatch(/^Consumido/)
+  })
 })

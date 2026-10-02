@@ -98,9 +98,15 @@ export function VoucherTimeline({ timeline }: { timeline: VoucherTimelineData })
           )
         })}
       </ol>
+      {/* `truncated`: a API devolve uma janela dos eventos mais recentes MAIS os
+          marcos (emissão, expiração, cancelamento) e o consumo vigente, onde
+          caírem — no máximo 500 itens, muitas vezes bem menos. O aviso não
+          promete número nem diz que tudo o que falta é mais antigo que tudo o
+          que veio. A ordem é a da API; esta lista não reordena. */}
       {timeline.truncated && (
         <p className="mt-3 text-xs font-bold text-amber-600">
-          Mostrando os 500 eventos mais recentes; há registros anteriores a estes.
+          Lista parcial: mostrando os eventos mais recentes, os marcos do voucher (emissão,
+          expiração, cancelamento) e o consumo vigente; há registros anteriores omitidos.
         </p>
       )}
     </div>

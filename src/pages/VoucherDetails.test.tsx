@@ -201,11 +201,13 @@ describe('VoucherDetails', () => {
     vi.mocked(getVoucherTimeline).mockResolvedValue({ items: [ITEM], truncated: true })
     renderPage()
 
-    expect(await screen.findByText(/Mostrando os 500 eventos mais recentes/)).toBeInTheDocument()
+    const aviso = await screen.findByText(/Lista parcial/)
+    expect(aviso.textContent).not.toMatch(/500/)
     expect(screen.getByText('Emitido')).toBeInTheDocument()
   })
 
-  it('truncada e sem o evento de emissão: "Emitido por" mostra "—" e explica a janela', async () => {
+  // A API atual mantém o ISSUED mesmo truncada; isto cobre uma API anterior.
+  it('truncada e sem o evento de emissão (API antiga): "Emitido por" mostra "—" sem citar janela de 500', async () => {
     vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'CONSUMED' })
     vi.mocked(getVoucherTimeline).mockResolvedValue({
       truncated: true,
@@ -217,7 +219,28 @@ describe('VoucherDetails', () => {
     const linha = rotulo.parentElement as HTMLElement
     expect(linha.textContent).toContain('—')
     expect(linha.textContent).not.toContain('Bruno Caixa')
-    expect(screen.getByText(/fora da janela dos 500 eventos mais recentes/i)).toBeInTheDocument()
+    const nota = screen.getByText(/O evento de emissão não veio na linha do tempo/)
+    expect(nota.textContent).not.toMatch(/500|janela/)
+  })
+
+  it('truncada com o ISSUED (mantido pela API): "Emitido por" mostra o emissor, sem nota', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'CONSUMED' })
+    vi.mocked(getVoucherTimeline).mockResolvedValue({
+      truncated: true,
+      items: [
+        {
+          ...ITEM,
+          kind: 'READ',
+          occurredAt: '2026-11-01T10:00:00.000Z',
+          actor: { id: 'u9', name: 'Zé Leitura' },
+        },
+        ITEM,
+      ],
+    })
+    renderPage()
+    const rotulo = await screen.findByText('Emitido por')
+    expect(rotulo.parentElement?.textContent).toContain('Ana')
+    expect(screen.queryByText(/O evento de emissão não veio/)).toBeNull()
   })
 
   it('sem truncar e sem o evento de emissão: não inventa "Emitido por"', async () => {
@@ -309,6 +332,60 @@ describe('VoucherDetails', () => {
     expect(screen.getByText('QR Code')).toBeInTheDocument()
     expect(screen.getByText('Offline')).toBeInTheDocument()
     expect(screen.getByText('Emitido por').parentElement?.textContent).toContain('Ana')
+  })
+
+  describe('voucher consumido sem item de consumo na linha do tempo', () => {
+    const campo = (label: string) => screen.getByText(label).parentElement?.textContent ?? ''
+    const espelhado = {
+      ...VOUCHER,
+      origin: 'TSE_SYNC' as const,
+      status: 'CONSUMED' as const,
+      consumedAt: '2026-09-20T10:00:00.000Z',
+    }
+    // Um REJECTED de outro operador na lista: não pode virar "Operador".
+    const recusa = {
+      ...ITEM,
+      kind: 'REJECTED' as const,
+      occurredAt: '2026-09-21T10:00:00.000Z',
+      actor: { id: 'u7', name: 'Rui Recusa' },
+      method: 'CODE' as const,
+      offline: false,
+    }
+
+    it('espelhado do TSE já baixado: Operador/Método/Conexão "Não registrado" e o porquê', async () => {
+      vi.mocked(getVoucher).mockResolvedValue(espelhado)
+      vi.mocked(getVoucherTimeline).mockResolvedValue({ truncated: false, items: [ITEM, recusa] })
+      renderPage()
+      await screen.findByText('Operador')
+      expect(campo('Operador')).toContain('Não registrado')
+      expect(campo('Operador')).not.toContain('Rui Recusa')
+      expect(campo('Método')).toContain('Não registrado')
+      expect(campo('Conexão')).toContain('Não registrada')
+      expect(screen.getByText(/Nenhum consumo foi registrado nesta plataforma/)).toBeInTheDocument()
+      expect(screen.getByText('Consumido em').parentElement?.textContent).not.toContain(
+        'Ainda não consumido',
+      )
+    })
+
+    it('truncada sem o consumo: mesma ausência explícita, atribuída à lista parcial', async () => {
+      vi.mocked(getVoucher).mockResolvedValue(espelhado)
+      vi.mocked(getVoucherTimeline).mockResolvedValue({ truncated: true, items: [ITEM, recusa] })
+      renderPage()
+      await screen.findByText('Operador')
+      expect(campo('Operador')).toContain('Não registrado')
+      expect(screen.getByText(/não veio na linha do tempo \(lista parcial\)/)).toBeInTheDocument()
+      expect(screen.queryByText(/Nenhum consumo foi registrado/)).toBeNull()
+    })
+
+    it('voucher não consumido: nenhuma linha de consumo', async () => {
+      vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'AVAILABLE' })
+      vi.mocked(getVoucherTimeline).mockResolvedValue({ truncated: false, items: [ITEM, recusa] })
+      renderPage()
+      await screen.findByText('Emitido por')
+      expect(screen.queryByText('Operador')).toBeNull()
+      expect(screen.queryByText('Método')).toBeNull()
+      expect(screen.queryByText('Conexão')).toBeNull()
+    })
   })
 
   it('sem a linha do tempo (403) não mostra operador, método nem conexão', async () => {

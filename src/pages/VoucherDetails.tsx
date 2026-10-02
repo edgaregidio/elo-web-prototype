@@ -99,9 +99,11 @@ const latest = (items: TimelineItem[]): TimelineItem | undefined =>
  * offline anterior no aparelho). Ordem:
  *  1. o CONSUMED não substituído (havendo mais de um — não deveria —, o de
  *     maior occurredAt);
- *  2. senão (timeline truncada deixou o vigente fora da janela de 500), o
- *     CONSUMPTION_REATTRIBUTED mais recente, que carrega operador, método e
- *     conexão de quem passou a ser o consumidor;
+ *  2. senão, o CONSUMPTION_REATTRIBUTED mais recente, que carrega operador,
+ *     método e conexão de quem passou a ser o consumidor. A API fixa o
+ *     vigente mesmo numa lista truncada; ele só falta numa linha legada (sem
+ *     `consumingEventId`) cuja validação ficou fora da janela, ou numa API
+ *     anterior a essa regra;
  *  3. senão, o último CONSUMED, mesmo substituído.
  * Item sem o campo (API anterior a ele) conta como não substituído
  * (`isSuperseded`), que é o comportamento de antes.
@@ -198,10 +200,24 @@ export function VoucherDetails() {
   // (403/erro/carregando), esses campos não aparecem.
   const events = timeline.status === 'ready' ? timeline.data.items : []
   const issuedEvent = events.find((e) => e.kind === 'ISSUED')
-  // Timeline truncada sem o ISSUED: a emissão ficou fora dos 500 eventos mais
-  // recentes — diz isso em vez de sumir com o campo.
-  const issuedOutOfWindow = timeline.status === 'ready' && timeline.data.truncated && !issuedEvent
+  // A API mantém o ISSUED mesmo numa lista truncada. Faltar nela só acontece
+  // com uma API anterior a essa regra (ou um voucher sem o evento de emissão
+  // registrado): defensivamente, diz que o evento não veio em vez de sumir com
+  // o campo — sem atribuir a falta a uma janela de N eventos.
+  const issuedMissing = timeline.status === 'ready' && timeline.data.truncated && !issuedEvent
   const consumedEvent = currentConsumption(events)
+  // Voucher consumido sem nenhum item de consumo na linha do tempo: o brinde
+  // espelhado do TSE já baixado (nenhum consumo foi registrado aqui) ou, numa
+  // lista truncada, uma linha legada cujo consumo ficou fora da janela.
+  // Operador/Método/Conexão aparecem como ausência explícita, com o porquê.
+  const consumptionUnrecorded =
+    timeline.status === 'ready' &&
+    !consumedEvent &&
+    (v.status === 'CONSUMED' || Boolean(v.consumedAt))
+  const consumptionUnrecordedNote =
+    timeline.status === 'ready' && timeline.data.truncated
+      ? 'O registro deste consumo não veio na linha do tempo (lista parcial).'
+      : 'Nenhum consumo foi registrado nesta plataforma para este voucher (por exemplo, já baixado no TSE quando chegou aqui).'
   // Origem que esta Web ainda não conhece aparece crua, não em branco.
   const origin = v.origin ? (VOUCHER_ORIGIN_LABELS[v.origin] ?? v.origin) : '—'
   // A lista do benefício pode ter mudado depois da emissão.
@@ -394,11 +410,11 @@ export function VoucherDetails() {
                   value={describeActor(issuedEvent.actor).text}
                 />
               )}
-              {issuedOutOfWindow && (
+              {issuedMissing && (
                 <div>
                   <InfoRow icon={<UserIcon size={16} />} label="Emitido por" value="—" />
                   <p className="mt-1 text-[11px] text-text-muted">
-                    A emissão está fora da janela dos 500 eventos mais recentes da linha do tempo.
+                    O evento de emissão não veio na linha do tempo.
                   </p>
                 </div>
               )}
@@ -449,6 +465,16 @@ export function VoucherDetails() {
                   label="Conexão"
                   value={consumedEvent.offline ? 'Offline' : 'Online'}
                 />
+              )}
+              {consumptionUnrecorded && (
+                <>
+                  <InfoRow icon={<UserIcon size={16} />} label="Operador" value="Não registrado" />
+                  <InfoRow icon={<Ticket size={16} />} label="Método" value="Não registrado" />
+                  <InfoRow icon={<Clock size={16} />} label="Conexão" value="Não registrada" />
+                  <p className="sm:col-span-2 text-[11px] text-text-muted">
+                    {consumptionUnrecordedNote}
+                  </p>
+                </>
               )}
             </div>
           </DetailCard>

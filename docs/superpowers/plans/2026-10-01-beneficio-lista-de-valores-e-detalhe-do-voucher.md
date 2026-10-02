@@ -43,7 +43,7 @@ Por isso o portão é o deploy da API, não um teste da Web.
 2. Seletor de valor com benefício de vários valores e o operador troca de benefício depois de escolher: `valueCents` é limpo, o botão volta a ficar desabilitado. Teste na Task 4.
 3. Formulário de benefício: o operador digita `50,00` duas vezes ou `0`: a lista rejeita repetido/zero ANTES do POST com mensagem clara. Teste na Task 3.
 4. Página de detalhe por CÓDIGO (`/vouchers/K7M2QX`) e por id: as duas resolvem (a API aceita ambos); `queryKeys.vouchers.detail(idOrCode)` não colide. Teste na Task 5.
-5. `/timeline` com `truncated: true`: a página avisa que há mais de 500 eventos, sem esconder os que vieram. Teste na Task 6.
+5. `/timeline` com `truncated: true`: a página avisa que a lista é parcial (eventos recentes + marcos + consumo vigente), sem prometer número de itens e sem esconder os que vieram. Teste na Task 6.
 
 ---
 
@@ -537,7 +537,7 @@ export interface VoucherTseInfo { state: TseState; source: { system: string; sou
 ```tsx
   it('mostra as três seções quando os três endpoints respondem 200', async () => { /* mocks resolvem; asserir headings "Linha do tempo", "Envios", "TSE" e um item por seção */ })
   it('esconde a seção cujo endpoint responde 403, sem erro na tela', async () => { /* getVoucherNotifications rejeita 403 → não há "Envios" nem mensagem de erro */ })
-  it('avisa quando a linha do tempo está truncada', async () => { /* truncated: true → texto "Mostrando os 500 eventos mais recentes" (a API corta no INÍCIO e devolve os mais recentes) */ })
+  it('avisa quando a linha do tempo está truncada', async () => { /* truncated: true → aviso "Lista parcial: …" que não cita 500 (ver contrato do truncamento abaixo) */ })
 ```
 
 - [ ] **Step 2: Run tests to verify they fail**
@@ -556,10 +556,17 @@ export function useOptionalSection<T>(queryKey: readonly unknown[], queryFn: () 
 }
 ```
 
-`VoucherTimeline.tsx`: `<ol>` vertical; por item: ícone por `kind` (lucide: Ticket, Eye, Clock, CheckCircle2, RefreshCw, Undo2, CalendarX, Ban, AlertCircle), `formatDateTime(occurredAt)`, rótulo de `timeline-labels`, `actor?.name ?? actor?.id`, `method`, `offline && 'offline'`, `<details>` com `JSON.stringify(details)` quando houver; rodapé "Mostrando os 500 eventos mais recentes" se `truncated` (a API corta no INÍCIO).
+`VoucherTimeline.tsx`: `<ol>` vertical; por item: ícone por `kind` (lucide: Ticket, Eye, Clock, CheckCircle2, RefreshCw, Undo2, CalendarX, Ban, AlertCircle), `formatDateTime(occurredAt)`, rótulo de `timeline-labels`, `actor?.name ?? actor?.id`, `method`, `offline && 'offline'`, `<details>` com `JSON.stringify(details)` quando houver; rodapé "Lista parcial: mostrando os eventos mais recentes, os marcos do voucher (emissão, expiração, cancelamento) e o consumo vigente; há registros anteriores omitidos." se `truncated`. A lista é renderizada na ordem da API, sem reordenar.
+
+**Contrato do truncamento (catalog-apps PR #381, commit 83cbd61c; spec §3.2 da API).** Os campos não mudaram (`{ items, truncated }`), o significado sim:
+- `truncated: true` = a lista PODE estar incompleta (mais de 500 itens, ou uma fonte — auditoria ou validações — bateu o teto de leitura). A lista é então a janela mais recente, sem buracos dentro dela, MAIS os itens fixados onde caírem: ISSUED, EXPIRED, CANCELLED e o consumo vigente (CONSUMED com `superseded: false`). No máximo 500 itens e possivelmente bem menos: a Web não supõe 500 em texto nenhum.
+- Os marcos fixados podem ser bem mais antigos que o resto; a ordem exibida é a da API (por `occurredAt`, empates em ordem fixa por `kind`), e a Web não reordena (teste em `VoucherTimeline.test.tsx`).
+- `occurredAt` de READ/RESERVED/CONSUMED/REJECTED é o relógio do aparelho LIMITADO ao recebimento no servidor (`recordedAt`): relógio adiantado aparece como `recordedAt`; atrasado aparece como veio. Por isso o consumo vigente se decide por `superseded`, nunca pela posição.
+- "Emitido por": como o ISSUED é sempre mantido, o "—" com a nota "O evento de emissão não veio na linha do tempo." (só com `truncated: true` e sem ISSUED) é defesa para API anterior; não cita janela de 500. Sem truncar e sem ISSUED, o campo não aparece (não inventa emissor).
+- Voucher consumido (`status: 'CONSUMED'` ou `consumedAt`) sem item de consumo na timeline pronta (`consumptionUnrecorded` em `VoucherDetails.tsx`): o brinde espelhado do TSE já baixado não tem CONSUMED (nenhum consumo foi registrado aqui); numa lista truncada, a linha legada pode ter o consumo fora da janela. Operador/Método/Conexão aparecem como "Não registrado/registrada", com nota: sem truncar, "Nenhum consumo foi registrado nesta plataforma para este voucher (…já baixado no TSE…)"; truncada, "O registro deste consumo não veio na linha do tempo (lista parcial)." Nunca usa o ator de outro item (READ/REJECTED) como operador.
 
 **Contrato do consumo vigente (catalog-apps PR #381, commit 01ec5941; spec §3.2 da API, ADR-0011).** Cada item da timeline traz `superseded: boolean`, `true` só no CONSUMED cujo consumo foi substituído por uma reatribuição (o deslocado, mantido para o registro); `false` em todos os outros. `occurredAt` de CONSUMED/REJECTED é sempre o relógio do aparelho, então o vencedor de uma reatribuição (leitura offline anterior) costuma ser o CONSUMED MAIS ANTIGO — "o último CONSUMED" não é o vigente.
-- Operador/Método/Conexão do detalhe (`currentConsumption` em `VoucherDetails.tsx`): (1) o CONSUMED com `superseded` ≠ `true` (se houver mais de um — não deveria —, o de maior `occurredAt`); (2) sem ele na janela (timeline truncada), o CONSUMPTION_REATTRIBUTED mais recente; (3) por fim, o último CONSUMED, mesmo substituído. Não usa mais `consumedAt` para casar o item.
+- Operador/Método/Conexão do detalhe (`currentConsumption` em `VoucherDetails.tsx`): (1) o CONSUMED com `superseded` ≠ `true` (se houver mais de um — não deveria —, o de maior `occurredAt`); (2) sem ele (API anterior à fixação do vigente, ou linha legada sem `consumingEventId`), o CONSUMPTION_REATTRIBUTED mais recente; (3) por fim, o último CONSUMED, mesmo substituído. Não usa mais `consumedAt` para casar o item.
 - Na linha do tempo, o CONSUMED com `superseded: true` lê "Consumo substituído" (`SUPERSEDED_CONSUMED_LABEL` em `timeline-labels.ts`), com a frase "Não é o consumo vigente…" em texto, ícone próprio e tom apagado (a cor só reforça o texto); o vigente segue "Consumido".
 - Compatibilidade defensiva: a API anterior ao campo não o manda; `isSuperseded(item)` só considera `superseded === true` (e só em CONSUMED), então o item sem o campo conta como não substituído — o comportamento de antes, sem quebrar. O tipo declara o campo como obrigatório, espelhando o DTO.
 

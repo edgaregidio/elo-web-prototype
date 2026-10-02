@@ -124,5 +124,8 @@ export async function downloadAccountExport(
   document.body.appendChild(a)
   a.click()
   a.remove()
-  window.URL.revokeObjectURL(url)
+  // Revoga no próximo tick: revogar no mesmo tick do click() corre risco de
+  // invalidar a blob URL antes do navegador terminar de iniciar o download
+  // (principalmente no Firefox).
+  setTimeout(() => window.URL.revokeObjectURL(url), 0)
 }

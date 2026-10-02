@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { QrCode, Ticket, X } from 'lucide-react'
 import { notify } from '../../../components/@core/CustomToast'
 import { Combobox, PICKER_PAGE_SIZE } from '../../../components/common/Combobox'
+import { formatCentsBRL } from '../../../lib/format'
 import { useEscapeKey } from '../../../hooks/use-escape-key'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { usePermission } from '../../auth/hooks/use-permission'
@@ -11,6 +12,7 @@ import type { Beneficiary } from '../../beneficiaries/types/beneficiary.types'
 import { BENEFICIARY_KIND_LABELS } from '../../beneficiaries/types/beneficiary.types'
 import { getBenefit, listBenefits } from '../../benefits/api/benefits-api'
 import { isIssuable } from '../../benefits/is-issuable'
+import { formatValueRange, valueOptionsOf } from '../../benefits/value-options'
 import type { Benefit } from '../../benefits/types/benefit.types'
 import { issueVoucher } from '../api/vouchers-api'
 import { useIssueScope } from '../hooks/use-issue-scope'
@@ -34,10 +36,7 @@ export interface IssueVoucherModalProps {
 }
 
 function benefitLabel(benefit: Benefit): string {
-  const priceStr = ((benefit.valueTierCents ?? 0) / 100).toLocaleString('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  })
+  const priceStr = formatValueRange(valueOptionsOf(benefit))
   return (
     benefit.displayLabel ||
     (benefit.establishment?.name
@@ -62,6 +61,8 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
   const { user, isPagana } = usePermission()
   const [pickedBeneficiary, setPickedBeneficiary] = useState<Beneficiary | null>(null)
   const [benefitId, setBenefitId] = useState('')
+  const [pickedBenefit, setPickedBenefit] = useState<Benefit | null>(null)
+  const [valueCents, setValueCents] = useState<number | null>(null)
 
   const beneficiary = fixedBeneficiary ?? pickedBeneficiary
   const scope = useIssueScope({
@@ -85,14 +86,26 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
     },
   })
 
-  const canSubmit = !!beneficiary && !!benefitId && scope.isReady && !mutation.isPending
+  // Vários valores possíveis: o operador escolhe, sem pré-seleção (spec 2026-10-01
+  // §7.2). Com um só, a API deduz e o POST não leva `valueCents`.
+  const options = pickedBenefit ? valueOptionsOf(pickedBenefit) : []
+  const needsValue = options.length > 1
+
+  const canSubmit =
+    !!beneficiary &&
+    !!benefitId &&
+    scope.isReady &&
+    !mutation.isPending &&
+    (!needsValue || valueCents !== null)
 
   const handleSubmit = () => {
     if (!beneficiary || !benefitId || !scope.isReady) return
+    if (needsValue && valueCents === null) return
     mutation.mutate({
       beneficiaryId: beneficiary.id,
       benefitId,
       origin: 'MANUAL_EXCEPTION',
+      ...(needsValue && valueCents !== null ? { valueCents } : {}),
       ...scope.payload,
     })
   }
@@ -251,7 +264,14 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
               id="issue-benefit"
               namespace="issue-benefit"
               value={benefitId || null}
-              onChange={(value) => setBenefitId(value ?? '')}
+              onChange={(value) => {
+                setBenefitId(value ?? '')
+                if (!value) setPickedBenefit(null)
+                // Trocar (ou limpar) o benefício invalida o valor escolhido: ele
+                // pertencia à lista do anterior.
+                setValueCents(null)
+              }}
+              onSelectItem={setPickedBenefit}
               disabled={!beneficiary}
               fetchOptions={async (search) => {
                 const res = await listBenefits({
@@ -271,6 +291,44 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
               emptyMessage="Nenhum benefício encontrado."
             />
           </div>
+
+          {needsValue && (
+            <fieldset role="radiogroup" aria-label="Valor do voucher">
+              <legend className="mb-2 block text-sm font-bold text-text-base">
+                Valor do voucher
+              </legend>
+              <div className="flex flex-wrap gap-2">
+                {options.map((c) => (
+                  <label
+                    key={c}
+                    className={`cursor-pointer rounded-xl border px-4 py-2 text-sm font-bold ${
+                      valueCents === c
+                        ? 'border-primary text-primary'
+                        : 'border-border text-text-muted'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="issue-value"
+                      className="sr-only"
+                      value={c}
+                      checked={valueCents === c}
+                      onChange={() => setValueCents(c)}
+                    />
+                    {formatCentsBRL(c)}
+                  </label>
+                ))}
+              </div>
+              <p className="mt-1 text-[11px] text-text-muted">
+                Este benefício tem mais de um valor possível; escolha o que vale para este voucher.
+              </p>
+            </fieldset>
+          )}
+          {pickedBenefit && options.length === 1 && (
+            <p className="text-xs font-semibold text-text-muted">
+              Valor do voucher: {formatCentsBRL(options[0])}
+            </p>
+          )}
 
           <div className="flex justify-end gap-3 pt-2">
             <button

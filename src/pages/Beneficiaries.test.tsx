@@ -90,7 +90,7 @@ const companyNoEmailBeneficiary = beneficiary({
 const issuableBenefit: Benefit = {
   id: 'benefit-1',
   name: 'Jantar Executivo',
-  valueTierCents: 5000,
+  valueOptionsCents: [5000],
   establishment: { id: 'est-1', name: 'Restaurante Central' },
   establishmentId: 'est-1',
   defaultValidityDays: 30,

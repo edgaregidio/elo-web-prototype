@@ -43,7 +43,7 @@ const PJ: Beneficiary = {
 const BENEFICIO: Benefit = {
   id: 'benefit-1',
   name: 'CARAUBA BEACH',
-  valueTierCents: 15000,
+  valueOptionsCents: [15000],
   establishment: { id: 'est-1', name: 'LAGOA DO PARAISO', city: 'Jijoca' },
   defaultValidityDays: 30,
   createdAt: '2026-01-01T00:00:00.000Z',
@@ -629,7 +629,7 @@ const VOUCHER_DISPONIVEL: Voucher = {
   id: 'voucher-1',
   code: 'K7M2QX',
   status: 'AVAILABLE',
-  benefit: { id: BENEFICIO.id, name: BENEFICIO.name, valueTierCents: 15000 },
+  benefit: { id: BENEFICIO.id, name: BENEFICIO.name, valueOptionsCents: [15000] },
   beneficiary: { id: CASAL.id, name: CASAL.name, email: null },
   establishment: { id: 'est-1', name: 'LAGOA DO PARAISO', city: 'Jijoca' },
   valueSnapshotCents: 15000,

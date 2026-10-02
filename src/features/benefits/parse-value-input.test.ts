@@ -13,4 +13,24 @@ describe('parseBrlToCents', () => {
     expect(parseBrlToCents('abc')).toBeNull()
     expect(parseBrlToCents('')).toBeNull()
   })
+
+  it('milhar com ponto e decimal com vírgula', () => {
+    expect(parseBrlToCents('1.000,00')).toBe(100000)
+    expect(parseBrlToCents('1.000')).toBe(100000)
+    expect(parseBrlToCents('1.234,56')).toBe(123456)
+    expect(parseBrlToCents('0,5')).toBe(50)
+    expect(parseBrlToCents('1.500')).toBe(150000)
+    expect(parseBrlToCents('1.5')).toBe(150)
+    expect(parseBrlToCents('1,5')).toBe(150)
+  })
+
+  it('formatos ambíguos ou inválidos → null', () => {
+    expect(parseBrlToCents('1,500.50')).toBeNull()
+    expect(parseBrlToCents('1e3')).toBeNull()
+    expect(parseBrlToCents('50abc')).toBeNull()
+    expect(parseBrlToCents('0,004')).toBeNull()
+    expect(parseBrlToCents('0,00')).toBeNull()
+    expect(parseBrlToCents('12.34.56')).toBeNull()
+    expect(parseBrlToCents('-5')).toBeNull()
+  })
 })

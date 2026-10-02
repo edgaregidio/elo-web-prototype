@@ -26,7 +26,7 @@ export interface Voucher {
   id: string
   code: string
   status: VoucherStatus
-  origin?: 'INTERNAL' | 'MANUAL_EXCEPTION' | 'CORPORATE' | string
+  origin?: 'INTERNAL' | 'MANUAL_EXCEPTION' | 'CORPORATE' | 'TSE_SYNC'
   benefit?: BenefitSummary
   beneficiary?: BeneficiarySummary
   establishment?: EstablishmentSummary | null
@@ -48,15 +48,4 @@ export interface Voucher {
   beneficiaryName?: string | null
   establishmentName?: string | null
   establishmentId?: string | null
-}
-
-export interface VerificationRequestInput {
-  voucherCode: string
-  idempotencyKey?: string
-}
-
-export interface VerificationResult {
-  voucherId: string
-  status: VoucherStatus
-  validatedAt: string
 }

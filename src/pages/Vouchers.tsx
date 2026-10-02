@@ -5,7 +5,7 @@ import { notify } from '../components/@core/CustomToast'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
-import { StatusBadge, type BadgeTone } from '../components/list/StatusBadge'
+import { StatusBadge } from '../components/list/StatusBadge'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.types'
 import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
@@ -22,21 +22,12 @@ import type { ListVouchersParams } from '../features/vouchers/api/vouchers-api'
 import { canIssueDirectly as canIssueDirectlyFor } from '../features/vouchers/can-issue-directly'
 import { IssueVoucherModal } from '../features/vouchers/components/IssueVoucherModal'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
+import { VOUCHER_STATUS_BADGE, isConsumedStatus } from '../features/vouchers/voucher-status'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { formatDate } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
-
-const VOUCHER_STATUS_BADGE: Record<string, { tone: BadgeTone; label: string }> = {
-  ISSUED: { tone: 'green', label: 'Disponível' },
-  AVAILABLE: { tone: 'green', label: 'Disponível' },
-  VALIDATED: { tone: 'amber', label: 'Consumido' },
-  CONSUMED: { tone: 'amber', label: 'Consumido' },
-  EXPIRED: { tone: 'red', label: 'Expirado' },
-  CANCELLED: { tone: 'red', label: 'Bloqueado' },
-  BLOCKED: { tone: 'red', label: 'Bloqueado' },
-}
 
 interface VoucherRowActionsProps {
   voucher: Voucher
@@ -229,7 +220,7 @@ export function Vouchers() {
         cell: ({ row }) => {
           const v = row.original
           const code = v.code || v.id.slice(0, 8)
-          const consumed = v.status === 'VALIDATED' || v.status === 'CONSUMED'
+          const consumed = isConsumedStatus(v.status)
           return (
             <div className="flex items-center gap-3">
               <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
@@ -257,7 +248,7 @@ export function Vouchers() {
                 </p>
                 {consumed ? (
                   <p className="text-xs font-bold text-green-600">
-                    Utilizado em: {formatDate(v.validatedAt)}
+                    Utilizado em: {formatDate(v.consumedAt)}
                   </p>
                 ) : (
                   <p className="text-xs font-medium text-text-muted">

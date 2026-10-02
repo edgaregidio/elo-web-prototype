@@ -213,12 +213,12 @@ describe('VoucherDetails', () => {
     })
     renderPage()
 
-    expect((await screen.findAllByText('Bruno Caixa')).length).toBeGreaterThan(0)
-    expect(screen.getByText('Operador')).toBeInTheDocument()
+    expect(await screen.findByText('Operador')).toBeInTheDocument()
+    expect(screen.getByText('Operador').parentElement?.textContent).toContain('Bruno Caixa')
     expect(screen.getByText('Método')).toBeInTheDocument()
+    expect(screen.getByText('QR Code')).toBeInTheDocument()
     expect(screen.getByText('Offline')).toBeInTheDocument()
-    expect(screen.getByText('Emitido por')).toBeInTheDocument()
-    expect(screen.getAllByText('Ana').length).toBeGreaterThan(0)
+    expect(screen.getByText('Emitido por').parentElement?.textContent).toContain('Ana')
   })
 
   it('sem a linha do tempo (403) não mostra operador, método nem conexão', async () => {

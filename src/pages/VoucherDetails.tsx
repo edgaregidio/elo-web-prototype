@@ -131,16 +131,19 @@ export function VoucherDetails() {
   const { idOrCode = '' } = useParams<{ idOrCode: string }>()
   const { hasPermission } = usePermission()
   const canIssue = hasPermission('canIssueVouchers')
-  // O modal é do voucher em que foi aberto (id, não booleano). Trocar de
-  // voucher com o componente reaproveitado (link, voltar/avançar) ZERA o
-  // estado — ajustado durante o render, comparando com o `idOrCode` anterior,
-  // sem efeito nem render extra em cascata. Sem zerar, A→B→A reabriria o
-  // modal de A sozinho.
-  const [emailModalFor, setEmailModalFor] = useState<string | null>(null)
+  // O modal é de UMA abertura: `{ id, nonce }`, com nonce novo a cada
+  // abertura. O onSuccess da mutation roda depois do 202 mesmo com a
+  // instância que enviou já fechada (Cancelar/X/Esc, ou A→B→A), e não pode
+  // fechar uma instância aberta depois — nem do mesmo voucher. Trocar de
+  // voucher com o componente reaproveitado ZERA o estado (ajuste durante o
+  // render, comparando com o `idOrCode` anterior, sem efeito): A→B→A não
+  // reabre o modal sozinho.
+  const [emailModal, setEmailModal] = useState<{ id: string; nonce: number } | null>(null)
+  const modalNonce = useRef(0)
   const [modalRoute, setModalRoute] = useState(idOrCode)
   if (modalRoute !== idOrCode) {
     setModalRoute(idOrCode)
-    setEmailModalFor(null)
+    setEmailModal(null)
   }
   const [copied, setCopied] = useState(false)
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -157,6 +160,8 @@ export function VoucherDetails() {
   // O 202 do reenvio chega antes do registro em "Envios" (gravado pelo
   // worker): duas recargas atrasadas, canceladas ao sair ou trocar de voucher.
   const scheduleInvalidation = useScheduledInvalidation(voucherId)
+  const closeEmailModal = (nonce: number) => () =>
+    setEmailModal((cur) => (cur?.nonce === nonce ? null : cur))
   const hasVoucher = Boolean(voucherQuery.data)
   const timeline = useOptionalSection(
     queryKeys.vouchers.timeline(voucherId),
@@ -351,7 +356,10 @@ export function VoucherDetails() {
                 <button
                   type="button"
                   disabled={!renderable}
-                  onClick={() => setEmailModalFor(v.id)}
+                  onClick={() => {
+                    modalNonce.current += 1
+                    setEmailModal({ id: v.id, nonce: modalNonce.current })
+                  }}
                   title={
                     renderable
                       ? 'Reenviar ticket por e-mail'
@@ -556,16 +564,21 @@ export function VoucherDetails() {
         </div>
       </section>
 
-      {emailModalFor === v.id && (
+      {emailModal?.id === v.id && (
         <SendVoucherEmailModal
+          // Uma instância por abertura: o formulário nasce vazio e a
+          // mutation é desta abertura.
+          key={emailModal.nonce}
           voucher={v}
-          // Só fecha se o modal aberto ainda é o deste voucher: o onSuccess
-          // da mutation de A roda depois do 202 mesmo com a página já em B, e
-          // não pode fechar (e perder o texto de) um modal aberto em B.
-          onClose={() => setEmailModalFor((cur) => (cur === v.id ? null : cur))}
+          // Fecha só a abertura que originou a chamada: o fechamento manual
+          // vem da instância atual (mesmo nonce); o do onSuccess de uma
+          // instância antiga traz o nonce dela e é ignorado.
+          onClose={closeEmailModal(emailModal.nonce)}
           onSent={() =>
-            // `v.id` do envio: se o 202 chegar com a página já em outro
-            // voucher (ou desmontada), o hook recusa o agendamento.
+            // Agenda pelo VOUCHER, não pela abertura: o envio aconteceu e
+            // "Envios" de A deve recarregar mesmo que o modal já tenha sido
+            // fechado. Se o 202 chegar com a página em outro voucher (ou
+            // desmontada), o hook recusa (`forScope`).
             scheduleInvalidation(
               queryKeys.vouchers.notifications(v.id),
               NOTIFICATIONS_RECHECK_MS,

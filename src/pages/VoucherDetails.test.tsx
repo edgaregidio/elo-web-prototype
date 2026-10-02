@@ -693,7 +693,8 @@ describe('VoucherDetails', () => {
         },
       )
     }
-    const modalAberto = () => screen.queryByRole('button', { name: 'Confirmar Envio' })
+    // Pelo título: com o envio pendente o botão vira "Enviando...".
+    const modalAberto = () => screen.queryByRole('heading', { name: 'Enviar Voucher por E-mail' })
 
     it('A→B fecha o modal aberto em A', async () => {
       renderAB()
@@ -716,6 +717,70 @@ describe('VoucherDetails', () => {
       await userEvent.click(screen.getByRole('link', { name: 'ir para A' }))
       await screen.findByRole('heading', { name: 'K7M2QX' })
       expect(modalAberto()).toBeNull()
+    })
+
+    // Envio de A fica pendente; o teste resolve o 202 quando quiser.
+    const envioPendente = () => {
+      let resolver: (v: { notificationId: string }) => void = () => undefined
+      vi.mocked(sendVoucherEmail).mockImplementationOnce(
+        () => new Promise((resolve) => (resolver = resolve)),
+      )
+      return (v: { notificationId: string }) => resolver(v)
+    }
+    const resolverEsperandoToast = async (resolver: (v: { notificationId: string }) => void) => {
+      const sucesso = vi.spyOn(notify, 'success').mockImplementation(() => undefined as never)
+      await act(async () => resolver({ notificationId: 'n-antigo' }))
+      await waitFor(() => expect(sucesso).toHaveBeenCalled())
+    }
+
+    it('envio de A pendente → fecha → reabre em A e digita → o 202 antigo NÃO fecha o modal novo', async () => {
+      const resolverA = envioPendente()
+      renderAB()
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+      await userEvent.click(screen.getByRole('button', { name: /reenviar e-mail/i }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Confirmar Envio' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+      expect(modalAberto()).toBeNull()
+
+      await userEvent.click(screen.getByRole('button', { name: /reenviar e-mail/i }))
+      const campo = await screen.findByLabelText('E-mail alternativo (opcional)')
+      expect(campo).toHaveValue('') // instância nova
+      await userEvent.type(campo, 'novo@example.com')
+
+      await resolverEsperandoToast(resolverA)
+      expect(modalAberto()).toBeInTheDocument()
+      expect(screen.getByLabelText('E-mail alternativo (opcional)')).toHaveValue('novo@example.com')
+    })
+
+    it('envio de A pendente → A→B→A → reabre e digita → o 202 antigo NÃO fecha o modal novo', async () => {
+      const resolverA = envioPendente()
+      renderAB()
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+      await userEvent.click(screen.getByRole('button', { name: /reenviar e-mail/i }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Confirmar Envio' }))
+      await userEvent.click(screen.getByRole('link', { name: 'ir para B' }))
+      await screen.findByRole('heading', { name: 'B2B2B2' })
+      await userEvent.click(screen.getByRole('link', { name: 'ir para A' }))
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+
+      await userEvent.click(screen.getByRole('button', { name: /reenviar e-mail/i }))
+      const campo = await screen.findByLabelText('E-mail alternativo (opcional)')
+      await userEvent.type(campo, 'novo@example.com')
+
+      await resolverEsperandoToast(resolverA)
+      expect(modalAberto()).toBeInTheDocument()
+      expect(screen.getByLabelText('E-mail alternativo (opcional)')).toHaveValue('novo@example.com')
+    })
+
+    it('o sucesso do envio da instância ATUAL fecha o modal normalmente', async () => {
+      const resolverA = envioPendente()
+      renderAB()
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+      await userEvent.click(screen.getByRole('button', { name: /reenviar e-mail/i }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Confirmar Envio' }))
+      expect(modalAberto()).toBeInTheDocument()
+      await resolverEsperandoToast(resolverA)
+      await waitFor(() => expect(modalAberto()).toBeNull())
     })
 
     it('o 202 de A chegando depois de abrir o modal em B NÃO fecha o modal de B', async () => {

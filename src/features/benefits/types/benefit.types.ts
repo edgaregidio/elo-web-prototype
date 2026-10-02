@@ -1,3 +1,11 @@
+/*
+ * Ordem de deploy: API antes da Web (rollout elo-api → gav-tse → web).
+ * `CreateBenefitInput`/`UpdateBenefitInput.valueOptionsCents`, o sortKey
+ * 'valueOptionsCents' (pages/Benefits.tsx) e o `valueCents` da emissão só
+ * existem na API da lista de valores. Invertido: sort e criação dão 400; a
+ * edição e o `valueCents` são descartados em silêncio pelo whitelist da API.
+ * Sem fallback de escrita, de propósito — ver o plano de 2026-10-01.
+ */
 import type { BeneficiaryKind } from '../../beneficiaries/types/beneficiary.types'
 
 export interface EstablishmentSummary {

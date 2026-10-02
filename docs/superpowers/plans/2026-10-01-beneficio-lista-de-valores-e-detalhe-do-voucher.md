@@ -24,6 +24,19 @@
 - Páginas não têm teste de unidade de regra: regra de domínio vai para módulo próprio com `.test.ts`.
 - Gate por task: `npm run lint && npm test && npm run build`.
 
+## Ordem de deploy: API antes da Web
+
+Rollout: **elo-api (voucher-api da branch `tse-brinde-valores`) → gav-tse → web**. Esta Web só vai para um ambiente depois que a API dele já serve a lista de valores. Não há fallback de escrita na Web — é proposital: a leitura tolera resposta antiga (`valueOptionsOf` cai para `valueTierCents`), a escrita não.
+
+O que quebra se a ordem for invertida (Web nova contra a API de `main`, conferido no código da API):
+
+- Ordenar benefícios por valor: `sort=valueOptionsCents` não está na lista permitida → **400**.
+- Criar benefício: o POST manda `valueOptionsCents` sem `valueTierCents` → **400** (campo obrigatório ausente).
+- Editar benefício: o `ValidationPipe` global é `whitelist: true` sem `forbidNonWhitelisted`, então `valueOptionsCents` é **descartado em silêncio** — responde 200 e o valor não muda.
+- Emitir: `valueCents` também é descartado em silêncio — o voucher sai com o `valueTierCents` do benefício, ignorando a escolha do operador.
+
+Por isso o portão é o deploy da API, não um teste da Web.
+
 ## Review Focus
 
 1. Benefício antigo na resposta sem `valueOptionsCents` (API ainda não deployada, ou cache): `isIssuable` e `formatValueOptions` caem para `valueTierCents` em vez de quebrar. Teste na Task 2.

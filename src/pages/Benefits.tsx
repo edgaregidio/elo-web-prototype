@@ -286,6 +286,7 @@ export function Benefits() {
       {
         id: 'value',
         header: 'Valor',
+        // Exige a API da lista de valores (400 na API antiga) — ver benefit.types.ts.
         meta: { sortKey: 'valueOptionsCents' },
         cell: ({ row }) => (
           <span className="text-sm font-bold text-text-base">

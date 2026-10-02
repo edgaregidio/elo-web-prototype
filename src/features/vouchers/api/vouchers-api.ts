@@ -19,6 +19,11 @@ export interface IssueVoucherInput {
    * deduz; com mais de uma e sem este campo, 422 `SALES_UNIT_REQUIRED`.
    */
   salesUnitId?: string
+  /**
+   * O valor escolhido entre `valueOptionsCents` do benefício. Obrigatório
+   * quando há vários (422 `VOUCHER_VALUE_REQUIRED`); com um só, omitir.
+   */
+  valueCents?: number
 }
 
 export interface ListVouchersParams {

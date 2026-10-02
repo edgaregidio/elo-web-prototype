@@ -6,8 +6,10 @@ export type VoucherStatus =
 export interface BenefitSummary {
   id: string
   name: string
-  /** `null` = sem valor próprio — ver `Benefit.valueTierCents`. */
-  valueTierCents: number | null
+  /** Lista de valores do benefício — ver `Benefit.valueOptionsCents`. */
+  valueOptionsCents?: number[]
+  /** @deprecated Use `valueOptionsCents`. */
+  valueTierCents?: number | null
 }
 
 export interface BeneficiarySummary {

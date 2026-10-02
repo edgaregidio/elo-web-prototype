@@ -18,11 +18,11 @@ describe('benefitsApi', () => {
   it('mapeia criação e atualização de benefícios', () => {
     const createInput = {
       name: 'Vale Refeição 50',
-      valueTierCents: 5000,
+      valueOptionsCents: [5000, 10000],
       establishmentId: 'est-123',
       defaultValidityDays: 7,
     }
-    const updateInput = { valueTierCents: 6000 }
+    const updateInput = { valueOptionsCents: [6000] }
 
     void createBenefit(createInput)
     void updateBenefit('benefit-id-123', updateInput)

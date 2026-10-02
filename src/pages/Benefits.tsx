@@ -133,7 +133,7 @@ export function Benefits() {
 
       return updateBenefit(id, {
         name: input.name?.trim() || undefined,
-        valueTierCents: cents && !isNaN(cents) ? cents : undefined,
+        valueOptionsCents: cents && !isNaN(cents) ? [cents] : undefined,
         establishmentId: input.establishmentId === '' ? null : input.establishmentId,
         defaultValidityDays: validity && !isNaN(validity) ? validity : undefined,
         eligibleKinds: input.eligibleKinds,
@@ -245,7 +245,7 @@ export function Benefits() {
     } else {
       createMutation.mutate({
         name: form.name.trim(),
-        valueTierCents,
+        valueOptionsCents: [valueTierCents],
         establishmentId,
         defaultValidityDays,
         eligibleKinds: form.eligibleKinds,

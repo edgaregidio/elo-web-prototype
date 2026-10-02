@@ -58,3 +58,13 @@ export const NOTIFICATION_STATUS_LABELS: Record<NotificationStatus, string> = {
   SKIPPED_NO_CONTACT: 'Sem contato',
   SKIPPED_DISABLED: 'Envio desligado',
 }
+
+export const METHOD_LABELS = { QR: 'QR Code', CODE: 'Código', MANUAL: 'Manual' } as const
+
+/** O ator para exibição: sem nome, não mostra o UUID cru — ele vai no `title`, para suporte. */
+export function describeActor(actor: { id: string; name: string | null }): {
+  text: string
+  title?: string
+} {
+  return actor.name ? { text: actor.name } : { text: 'Usuário não identificado', title: actor.id }
+}

@@ -37,12 +37,11 @@ import { VoucherNotificationsTable } from '../features/vouchers/components/Vouch
 import { VoucherTimeline } from '../features/vouchers/components/VoucherTimeline'
 import { VoucherTseCard } from '../features/vouchers/components/VoucherTseCard'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
+import { METHOD_LABELS, describeActor } from '../features/vouchers/timeline-labels'
 import { VOUCHER_ORIGIN_LABELS, VOUCHER_STATUS_BADGE } from '../features/vouchers/voucher-status'
 import { ApiError } from '../lib/api/api-error'
 import { formatCentsBRL, formatDate, formatDateTime } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
-
-const CONSUME_METHOD_LABELS = { QR: 'QR Code', CODE: 'Código', MANUAL: 'Manual' } as const
 
 export function DetailCard({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -341,7 +340,7 @@ export function VoucherDetails() {
                 <InfoRow
                   icon={<UserIcon size={16} />}
                   label="Emitido por"
-                  value={issuedEvent.actor.name ?? issuedEvent.actor.id}
+                  value={describeActor(issuedEvent.actor).text}
                 />
               )}
               <InfoRow
@@ -375,14 +374,14 @@ export function VoucherDetails() {
                 <InfoRow
                   icon={<UserIcon size={16} />}
                   label="Operador"
-                  value={consumedEvent.actor.name ?? consumedEvent.actor.id}
+                  value={describeActor(consumedEvent.actor).text}
                 />
               )}
               {consumedEvent?.method && (
                 <InfoRow
                   icon={<Ticket size={16} />}
                   label="Método"
-                  value={CONSUME_METHOD_LABELS[consumedEvent.method]}
+                  value={METHOD_LABELS[consumedEvent.method] ?? consumedEvent.method}
                 />
               )}
               {consumedEvent && consumedEvent.offline !== null && (

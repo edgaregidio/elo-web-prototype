@@ -12,7 +12,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { formatDateTime } from '../../../lib/format'
-import { describeTimelineItem } from '../timeline-labels'
+import { METHOD_LABELS, describeActor, describeTimelineItem } from '../timeline-labels'
 import type { TimelineKind, VoucherTimeline as VoucherTimelineData } from '../types/voucher.types'
 
 const ICONS: Record<TimelineKind, LucideIcon> = {
@@ -36,7 +36,7 @@ export function VoucherTimeline({ timeline }: { timeline: VoucherTimelineData })
       <ol className="space-y-3">
         {timeline.items.map((item, i) => {
           const Icon = ICONS[item.kind] ?? CircleDot
-          const who = item.actor?.name ?? item.actor?.id
+          const who = item.actor ? describeActor(item.actor) : null
           return (
             <li
               key={`${item.occurredAt}-${i}`}
@@ -49,8 +49,13 @@ export function VoucherTimeline({ timeline }: { timeline: VoucherTimelineData })
                 <p className="font-bold text-text-base">{describeTimelineItem(item)}</p>
                 <p className="text-xs text-text-muted font-medium">
                   {formatDateTime(item.occurredAt)}
-                  {who ? ` · ${who}` : ''}
-                  {item.method ? ` · ${item.method}` : ''}
+                  {who && (
+                    <>
+                      {' · '}
+                      <span title={who.title}>{who.text}</span>
+                    </>
+                  )}
+                  {item.method ? ` · ${METHOD_LABELS[item.method] ?? item.method}` : ''}
                   {item.offline ? ' · offline' : ''}
                 </p>
                 {item.details && (

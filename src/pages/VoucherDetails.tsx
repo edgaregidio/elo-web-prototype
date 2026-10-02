@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import {
@@ -37,7 +37,12 @@ import { VoucherNotificationsTable } from '../features/vouchers/components/Vouch
 import { VoucherTimeline } from '../features/vouchers/components/VoucherTimeline'
 import { VoucherTseCard } from '../features/vouchers/components/VoucherTseCard'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
-import { METHOD_LABELS, describeActor, isSuperseded } from '../features/vouchers/timeline-labels'
+import {
+  describeActor,
+  describeConsumptionMethod,
+  isSuperseded,
+  isTseBaixa,
+} from '../features/vouchers/timeline-labels'
 import { VOUCHER_ORIGIN_LABELS, VOUCHER_STATUS_BADGE } from '../features/vouchers/voucher-status'
 import type { TimelineItem } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
@@ -124,6 +129,7 @@ export function VoucherDetails() {
   const [emailModal, setEmailModal] = useState(false)
   const [copied, setCopied] = useState(false)
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const unrecordedNoteId = useId()
   useEffect(() => () => clearTimeout(copiedTimer.current), [])
 
   const voucherQuery = useQuery({
@@ -217,18 +223,20 @@ export function VoucherDetails() {
   // explícita, com o porquê. Para TSE_SYNC a nota é sempre "nenhum consumo
   // registrado": ali o registro não existe, truncada ou não.
   const consumptionUnrecorded = timeline.status === 'ready' && !consumedEvent && isConsumed
+  // Sem registro de consumo AQUI só o espelhado que nasceu baixado (TSE_SYNC
+  // sem `consumedAt`). Com `consumedAt`, o consumo foi registrado (balcão ou
+  // `consumeFromTse`) e só faltou na lista.
+  const neverRecordedHere = fromTse && !v.consumedAt
   const consumptionUnrecordedNote =
-    timeline.status === 'ready' && timeline.data.truncated && !fromTse
+    timeline.status === 'ready' && timeline.data.truncated && !neverRecordedHere
       ? 'O registro deste consumo não veio na linha do tempo (lista parcial).'
-      : fromTse
+      : neverRecordedHere
         ? 'Nenhum consumo foi registrado nesta plataforma para este voucher (por exemplo, já baixado no TSE quando chegou aqui).'
         : 'Nenhum consumo foi registrado nesta plataforma para este voucher.'
-  // Baixa feita no TSE e refletida aqui (`consumeFromTse`, para o espelhado e
-  // para o write-through INTERNAL): CONSUMED sem ator e `method: 'MANUAL'`.
-  // Todo consumo de balcão leva o operador do token, então a assinatura é
-  // única. A API manda `offline: false`, que aqui não quer dizer "online".
-  const tseBaixa =
-    consumedEvent?.kind === 'CONSUMED' && !consumedEvent.actor && consumedEvent.method === 'MANUAL'
+  // Baixa feita no TSE (`consumeFromTse`, para o espelhado e para o
+  // write-through INTERNAL): regra e contrato em `isTseBaixa`. A API manda
+  // `offline: false`, que aqui não quer dizer "online".
+  const tseBaixa = consumedEvent ? isTseBaixa(consumedEvent) : false
   // Origem que esta Web ainda não conhece aparece crua, não em branco.
   const origin = v.origin ? (VOUCHER_ORIGIN_LABELS[v.origin] ?? v.origin) : '—'
   // A lista do benefício pode ter mudado depois da emissão.
@@ -475,11 +483,7 @@ export function VoucherDetails() {
                 <InfoRow
                   icon={<Ticket size={16} />}
                   label="Método"
-                  value={
-                    tseBaixa
-                      ? 'Baixa no TSE'
-                      : (METHOD_LABELS[consumedEvent.method] ?? consumedEvent.method)
-                  }
+                  value={describeConsumptionMethod(consumedEvent) ?? consumedEvent.method}
                 />
               )}
               {consumedEvent && consumedEvent.offline !== null && (
@@ -497,10 +501,25 @@ export function VoucherDetails() {
               )}
               {consumptionUnrecorded && (
                 <>
-                  <InfoRow icon={<UserIcon size={16} />} label="Operador" value="Não registrado" />
-                  <InfoRow icon={<Ticket size={16} />} label="Método" value="Não registrado" />
-                  <InfoRow icon={<Clock size={16} />} label="Conexão" value="Não registrada" />
-                  <p className="sm:col-span-2 text-[11px] text-text-muted">
+                  <InfoRow
+                    icon={<UserIcon size={16} />}
+                    label="Operador"
+                    value="Não registrado"
+                    describedBy={unrecordedNoteId}
+                  />
+                  <InfoRow
+                    icon={<Ticket size={16} />}
+                    label="Método"
+                    value="Não registrado"
+                    describedBy={unrecordedNoteId}
+                  />
+                  <InfoRow
+                    icon={<Clock size={16} />}
+                    label="Conexão"
+                    value="Não registrada"
+                    describedBy={unrecordedNoteId}
+                  />
+                  <p id={unrecordedNoteId} className="sm:col-span-2 text-[11px] text-text-muted">
                     {consumptionUnrecordedNote}
                   </p>
                 </>

@@ -14,8 +14,8 @@ import {
 } from 'lucide-react'
 import { formatDateTime } from '../../../lib/format'
 import {
-  METHOD_LABELS,
   describeActor,
+  describeConsumptionMethod,
   describeTimelineItem,
   isSuperseded,
 } from '../timeline-labels'
@@ -82,7 +82,7 @@ export function VoucherTimeline({ timeline }: { timeline: VoucherTimelineData })
                       <span title={who.title}>{who.text}</span>
                     </>
                   )}
-                  {item.method ? ` · ${METHOD_LABELS[item.method] ?? item.method}` : ''}
+                  {item.method ? ` · ${describeConsumptionMethod(item)}` : ''}
                   {item.offline ? ' · offline' : ''}
                 </p>
                 {item.details && (

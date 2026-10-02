@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   TIMELINE_KIND_LABELS,
   describeActor,
+  describeConsumptionMethod,
   describeTimelineItem,
   isSuperseded,
+  isTseBaixa,
 } from './timeline-labels'
 import type { TimelineItem, TimelineKind } from './types/voucher.types'
 
@@ -113,5 +115,35 @@ describe('describeActor', () => {
       })
     }
     expect(describeActor({ id: 'u1', name: 'Ana' })).toEqual({ text: 'Ana' })
+  })
+})
+
+describe('isTseBaixa / describeConsumptionMethod', () => {
+  const consumed = { ...base, kind: 'CONSUMED', superseded: false } as TimelineItem
+  it('CONSUMED sem ator e MANUAL é baixa no TSE', () => {
+    const item = { ...consumed, method: 'MANUAL' } as TimelineItem
+    expect(isTseBaixa(item)).toBe(true)
+    expect(describeConsumptionMethod(item)).toBe('Baixa no TSE')
+  })
+  it('MANUAL com operador é balcão', () => {
+    const item = { ...consumed, method: 'MANUAL', actor: { id: 'u', name: 'Gil' } } as TimelineItem
+    expect(isTseBaixa(item)).toBe(false)
+    expect(describeConsumptionMethod(item)).toBe('Manual')
+  })
+  it('sem ator mas QR não é baixa no TSE', () => {
+    const item = { ...consumed, method: 'QR' } as TimelineItem
+    expect(isTseBaixa(item)).toBe(false)
+    expect(describeConsumptionMethod(item)).toBe('QR Code')
+  })
+  it('outro kind sem ator e MANUAL não é baixa no TSE', () => {
+    const item = { ...consumed, kind: 'REJECTED', method: 'MANUAL' } as TimelineItem
+    expect(isTseBaixa(item)).toBe(false)
+    expect(describeConsumptionMethod(item)).toBe('Manual')
+  })
+  it('sem método: null; método desconhecido aparece cru', () => {
+    expect(describeConsumptionMethod(consumed)).toBeNull()
+    expect(
+      describeConsumptionMethod({ ...consumed, method: 'NFC' } as unknown as TimelineItem),
+    ).toBe('NFC')
   })
 })

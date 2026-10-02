@@ -133,4 +133,23 @@ describe('VoucherTimeline', () => {
     expect(rotulos[2]).toMatch(/^Recusad/)
     expect(rotulos[3]).toMatch(/^Consumido/)
   })
+
+  it('CONSUMED sem ator e MANUAL lê "Baixa no TSE"; MANUAL com operador segue "Manual"', () => {
+    render(
+      <VoucherTimeline
+        timeline={{
+          truncated: false,
+          items: [
+            { ...BASE, kind: 'CONSUMED', actor: null, method: 'MANUAL', offline: false },
+            { ...BASE, kind: 'CONSUMED', actor: { id: 'g', name: 'Gil' }, method: 'MANUAL' },
+          ],
+        }}
+      />,
+    )
+    const [baixa, balcao] = screen.getAllByRole('listitem')
+    expect(baixa.textContent).toContain('Baixa no TSE')
+    expect(baixa.textContent).not.toContain('Manual')
+    expect(balcao.textContent).toContain('Manual')
+    expect(balcao.textContent).not.toContain('Baixa no TSE')
+  })
 })

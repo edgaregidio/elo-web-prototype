@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseBrlToCents } from './parse-value-input'
+import { MAX_VALUE_CENTS, exceedsMaxValue, parseBrlToCents } from './parse-value-input'
 
 describe('parseBrlToCents', () => {
   it('vírgula e ponto decimais, inteiro, espaços', () => {
@@ -32,5 +32,26 @@ describe('parseBrlToCents', () => {
     expect(parseBrlToCents('0,00')).toBeNull()
     expect(parseBrlToCents('12.34.56')).toBeNull()
     expect(parseBrlToCents('-5')).toBeNull()
+  })
+
+  it('zero à esquerda no milhar → null; centavos pequenos seguem valendo', () => {
+    for (const t of ['0.050', '0.001', '000.000,01', '01.500']) {
+      expect(parseBrlToCents(t)).toBeNull()
+    }
+    expect(parseBrlToCents('0.05')).toBe(5)
+    expect(parseBrlToCents('0,05')).toBe(5)
+    expect(parseBrlToCents('1.500')).toBe(150000)
+    expect(parseBrlToCents('10.000,50')).toBe(1000050)
+  })
+
+  it('teto do int do Postgres', () => {
+    expect(MAX_VALUE_CENTS).toBe(2_147_483_647)
+    expect(parseBrlToCents('21.474.836,47')).toBe(2_147_483_647)
+    expect(parseBrlToCents('21.474.836,48')).toBeNull()
+    expect(parseBrlToCents('100.000.000,00')).toBeNull()
+    expect(exceedsMaxValue('21.474.836,48')).toBe(true)
+    expect(exceedsMaxValue('100.000.000,00')).toBe(true)
+    expect(exceedsMaxValue('21.474.836,47')).toBe(false)
+    expect(exceedsMaxValue('abc')).toBe(false)
   })
 })

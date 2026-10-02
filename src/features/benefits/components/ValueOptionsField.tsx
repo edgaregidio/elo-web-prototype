@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { X } from 'lucide-react'
 import { notify } from '../../../components/@core/CustomToast'
 import { formatCentsBRL } from '../../../lib/format'
-import { parseBrlToCents } from '../parse-value-input'
+import { exceedsMaxValue, parseBrlToCents } from '../parse-value-input'
 
 interface ValueOptionsFieldProps {
   value: number[]
@@ -25,6 +25,10 @@ export function ValueOptionsField({ value, onChange, onDraftChange }: ValueOptio
 
   const add = () => {
     const cents = parseBrlToCents(draft)
+    if (cents === null && exceedsMaxValue(draft)) {
+      notify.error('Valor muito alto', 'O valor máximo é R$ 21.474.836,47.')
+      return
+    }
     if (cents === null) {
       notify.error('Valor inválido', 'Informe um valor maior que R$ 0,00.')
       return

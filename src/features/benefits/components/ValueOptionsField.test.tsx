@@ -36,4 +36,17 @@ describe('ValueOptionsField', () => {
     await userEvent.click(screen.getByRole('button', { name: /^Remover R\$.50,00$/ }))
     expect(onChange).toHaveBeenLastCalledWith([10000])
   })
+
+  it('valor acima do teto: mensagem própria, lista intacta', async () => {
+    vi.mocked(notify.error).mockClear()
+    const onChange = vi.fn()
+    render(<ValueOptionsField value={[]} onChange={onChange} />)
+    await userEvent.type(screen.getByLabelText('Novo valor (R$)'), '100.000.000,00')
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar valor' }))
+    expect(onChange).not.toHaveBeenCalled()
+    expect(notify.error).toHaveBeenCalledWith(
+      'Valor muito alto',
+      'O valor máximo é R$ 21.474.836,47.',
+    )
+  })
 })

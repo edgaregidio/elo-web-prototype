@@ -1,17 +1,13 @@
 /*
  * Ordem de deploy: API antes da Web (rollout elo-api → gav-tse → web).
- * `CreateBenefitInput`/`UpdateBenefitInput.valueOptionsCents`, o sortKey
- * 'valueOptionsCents' (pages/Benefits.tsx) e o `valueCents` da emissão só
- * existem na API da lista de valores. Dois cenários, que não se confundem:
- *  - API ANTIGA (ordem invertida, Web nova antes da API): sort e criação dão
- *    400; na edição e na emissão o whitelist do ValidationPipe remove o campo
- *    desconhecido (`valueOptionsCents`, `valueCents`) e a API responde 200
- *    sem mudar nada — descarte silencioso.
- *  - API NOVA: `UpdateBenefitDto` declara `valueOptionsCents`, mas
- *    `CatalogService.update` → `assertOnlyEloOwnedFields('BENEFIT', …)`
- *    responde 409 TSE_OWNED_RESOURCE_READ_ONLY para QUALQUER benefício
- *    (nome, valores, estabelecimento e validade são do TSE). Editar esses
- *    campos não funciona: limitação conhecida, pendente de decisão do dono.
+ * `CreateBenefitInput.valueOptionsCents`, o sortKey 'valueOptionsCents'
+ * (pages/Benefits.tsx) e o `valueCents` da emissão só existem na API da lista
+ * de valores. Contra a API ANTIGA (ordem invertida): sort e criação dão 400; o
+ * `valueCents` da emissão é removido pelo whitelist do ValidationPipe e a API
+ * responde 200 sem considerá-lo (descarte silencioso).
+ *
+ * Edição: só `eligibleKinds` (ver `UpdateBenefitInput`). Os demais campos são
+ * do TSE e aparecem somente leitura no formulário de edição.
  * Sem fallback de escrita, de propósito — ver o plano de 2026-10-01.
  */
 import type { BeneficiaryKind } from '../../beneficiaries/types/beneficiary.types'
@@ -62,10 +58,12 @@ export interface CreateBenefitInput {
   defaultValidityDays?: number | null
 }
 
+/**
+ * Edição = SÓ elegibilidade (decisão do dono, 02/10/2026). Nome, lista de
+ * valores, estabelecimento e validade são do TSE: a API recusa qualquer um
+ * deles com 409 TSE_OWNED_RESOURCE_READ_ONLY (`assertOnlyEloOwnedFields`,
+ * ELO_OWNED_FIELDS.BENEFIT = ['eligibleKinds']). O tipo não deixa enviá-los.
+ */
 export interface UpdateBenefitInput {
-  name?: string
-  valueOptionsCents?: number[]
-  eligibleKinds?: BeneficiaryKind[]
-  establishmentId?: string | null
-  defaultValidityDays?: number | null
+  eligibleKinds: BeneficiaryKind[]
 }

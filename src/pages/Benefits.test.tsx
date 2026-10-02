@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
 import { Benefits } from './Benefits'
@@ -152,41 +153,137 @@ describe('Benefits', () => {
     expect(cell).toBeInTheDocument()
   })
 
-  it('o rótulo "Valores possíveis (R$)" está ligado ao campo de valor', async () => {
+  it('o rótulo "Valores possíveis (R$)" está ligado ao campo de valor (criação)', async () => {
     renderWithProviders(<Benefits />, {
       user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
     })
-    fireEvent.click(await screen.findByRole('button', { name: /editar benefício/i }))
+    fireEvent.click(screen.getByRole('button', { name: /novo benefício/i }))
     // Nome acessível, não só associação: um aria-label no input venceria o <label>.
     const campo = await screen.findByRole('textbox', { name: 'Valores possíveis (R$)' })
     expect(campo).toHaveAccessibleName('Valores possíveis (R$)')
   })
 
-  // Prova o payload que a WEB envia, com a API mockada. LIMITAÇÃO CONHECIDA:
-  // a API real recusa esse PATCH com 409 TSE_OWNED_RESOURCE_READ_ONLY, porque
-  // name/valueOptionsCents/establishmentId/defaultValidityDays são campos do
-  // TSE (assertOnlyEloOwnedFields); só eligibleKinds é editável. Pendente de
-  // decisão do dono — este teste não afirma que a edição funciona de ponta a ponta.
-  it('editar: o payload que a Web envia leva a lista de valores do formulário (a API hoje recusa campos do TSE com 409)', async () => {
+  // Decisão do dono (02/10): a edição envia SÓ `eligibleKinds`. Nome, lista de
+  // valores, estabelecimento e validade são do TSE; a API recusa qualquer um
+  // deles com 409 TSE_OWNED_RESOURCE_READ_ONLY (assertOnlyEloOwnedFields).
+  it('editar: o PATCH leva exatamente { eligibleKinds }', async () => {
     vi.mocked(updateBenefit).mockResolvedValueOnce(benefit)
-
     renderWithProviders(<Benefits />, {
       user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
     })
 
     fireEvent.click(await screen.findByRole('button', { name: /editar benefício/i }))
-    fireEvent.change(await screen.findByRole('textbox', { name: 'Valores possíveis (R$)' }), {
+    // Desmarca PJ: sobra só Casal.
+    fireEvent.click(await screen.findByRole('button', { name: '✓ PJ' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(updateBenefit).toHaveBeenCalledTimes(1))
+    const [id, body] = vi.mocked(updateBenefit).mock.calls[0]
+    expect(id).toBe('benefit-1')
+    expect(body).toStrictEqual({ eligibleKinds: ['COUPLE'] })
+  })
+
+  it('editar: nome, valores, estabelecimento e validade aparecem somente leitura, "Definido no TSE"', async () => {
+    renderWithProviders(<Benefits />, {
+      user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /editar benefício/i }))
+
+    const nota = await screen.findByText(/Definido no TSE/)
+    const campos = {
+      'Nome do Benefício / Brinde': 'Jantar para Casal',
+      'Valores possíveis (R$)': 'R$ 50,00 · R$ 100,00',
+      Estabelecimento: 'Restaurante Sabor Caipira',
+      'Validade Padrão (em dias)': '30',
+    }
+    for (const [label, valor] of Object.entries(campos)) {
+      const campo = screen.getByRole('textbox', { name: label })
+      expect(campo).toHaveAttribute('readonly')
+      expect(campo).toHaveAttribute('aria-readonly', 'true')
+      expect(campo.getAttribute('aria-describedby')).toBe(nota.id)
+      expect((campo as HTMLInputElement).value.replaceAll(String.fromCharCode(160), ' ')).toBe(
+        valor,
+      )
+    }
+    // Sem o editor da lista: nada de "Adicionar valor" nem de busca de estabelecimento.
+    expect(screen.queryByRole('button', { name: 'Adicionar valor' })).toBeNull()
+    expect(screen.queryByPlaceholderText('Buscar estabelecimento...')).toBeNull()
+  })
+
+  it('editar: benefício sem valores nem estabelecimento ainda salva a elegibilidade (sem validação de campos do TSE)', async () => {
+    const { listBenefits } = await import('../features/benefits/api/benefits-api')
+    vi.mocked(listBenefits).mockResolvedValueOnce({
+      items: [{ ...benefit, valueOptionsCents: [], establishment: null, establishmentId: null }],
+      total: 1,
+      limit: 10,
+      offset: 0,
+    })
+    vi.mocked(updateBenefit).mockResolvedValueOnce(benefit)
+    renderWithProviders(<Benefits />, {
+      user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /editar benefício/i }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(updateBenefit).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateBenefit).mock.calls[0][1]).toStrictEqual({
+      eligibleKinds: ['COUPLE', 'COMPANY'],
+    })
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('editar: sem nenhum tipo elegível continua recusado antes do PATCH', async () => {
+    renderWithProviders(<Benefits />, {
+      user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /editar benefício/i }))
+    fireEvent.click(await screen.findByRole('button', { name: '✓ Casal' }))
+    fireEvent.click(screen.getByRole('button', { name: '✓ PJ' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith('Selecione ao menos um tipo', expect.anything()),
+    )
+    expect(updateBenefit).not.toHaveBeenCalled()
+  })
+
+  it('criar: o POST continua levando nome, lista de valores, estabelecimento, validade e elegibilidade', async () => {
+    const { listEstablishments, getEstablishment } =
+      await import('../features/establishments/api/establishments-api')
+    const est = { id: 'establishment-9', name: 'Bistrô Novo' }
+    vi.mocked(listEstablishments).mockResolvedValue({
+      items: [est],
+      total: 1,
+      limit: 20,
+      offset: 0,
+    } as never)
+    vi.mocked(getEstablishment).mockResolvedValue(est as never)
+    vi.mocked(createBenefit).mockResolvedValueOnce(benefit)
+    renderWithProviders(<Benefits />, {
+      user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /novo benefício/i }))
+    fireEvent.change(await screen.findByPlaceholderText(/Ex: Jantar para Casal/), {
+      target: { value: 'Brinde novo' },
+    })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Valores possíveis (R$)' }), {
       target: { value: '75,00' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Adicionar valor' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    fireEvent.change(screen.getByPlaceholderText(/Ex: 7/), { target: { value: '15' } })
+    const user = userEvent.setup()
+    await user.click(screen.getByPlaceholderText('Buscar estabelecimento...'))
+    await user.click(await screen.findByRole('option', { name: 'Bistrô Novo' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar' }))
 
-    await waitFor(() =>
-      expect(updateBenefit).toHaveBeenCalledWith(
-        'benefit-1',
-        expect.objectContaining({ valueOptionsCents: [5000, 7500, 10000] }),
-      ),
-    )
+    await waitFor(() => expect(createBenefit).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(createBenefit).mock.calls[0][0]).toStrictEqual({
+      name: 'Brinde novo',
+      valueOptionsCents: [7500],
+      establishmentId: 'establishment-9',
+      defaultValidityDays: 15,
+      eligibleKinds: ['COUPLE', 'COMPANY'],
+    })
   })
 
   it('criar sem nenhum valor é recusado antes do POST', async () => {
@@ -206,13 +303,16 @@ describe('Benefits', () => {
     expect(createBenefit).not.toHaveBeenCalled()
   })
 
-  it('editar: rascunho de valor não adicionado recusa o Salvar', async () => {
+  it('criar: rascunho de valor não adicionado recusa o Salvar', async () => {
     renderWithProviders(<Benefits />, {
       user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
     })
 
-    fireEvent.click(await screen.findByRole('button', { name: /editar benefício/i }))
-    fireEvent.change(await screen.findByRole('textbox', { name: 'Valores possíveis (R$)' }), {
+    fireEvent.click(screen.getByRole('button', { name: /novo benefício/i }))
+    fireEvent.change(await screen.findByPlaceholderText(/Ex: Jantar para Casal/), {
+      target: { value: 'Brinde novo' },
+    })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Valores possíveis (R$)' }), {
       target: { value: '75,00' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
@@ -223,6 +323,20 @@ describe('Benefits', () => {
         expect.stringContaining('Adicionar valor'),
       ),
     )
-    expect(updateBenefit).not.toHaveBeenCalled()
+    expect(createBenefit).not.toHaveBeenCalled()
+  })
+
+  it('editar: não há campo de rascunho de valor, então nada bloqueia o Salvar', async () => {
+    vi.mocked(updateBenefit).mockResolvedValueOnce(benefit)
+    renderWithProviders(<Benefits />, {
+      user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /editar benefício/i }))
+    expect(await screen.findByRole('textbox', { name: 'Valores possíveis (R$)' })).toHaveAttribute(
+      'readonly',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateBenefit).toHaveBeenCalledTimes(1))
+    expect(notify.error).not.toHaveBeenCalledWith('Valor não adicionado', expect.anything())
   })
 })

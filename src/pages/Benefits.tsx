@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useId, useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Disclosure, DisclosureButton, DisclosurePanel } from '@headlessui/react'
 import { ChevronDown, Edit, Info, Plus, X } from 'lucide-react'
@@ -78,6 +78,30 @@ function describeBenefitWriteError(
   }
 }
 
+/**
+ * Campo do TSE no modo edição: somente leitura (focável, `readOnly` +
+ * `aria-readonly`), descrito pela nota "Definido no TSE".
+ */
+function ReadOnlyField({ label, value, noteId }: { label: string; value: string; noteId: string }) {
+  const id = useId()
+  return (
+    <div>
+      <label htmlFor={id} className="mb-2 block text-sm font-bold text-text-base">
+        {label}
+      </label>
+      <input
+        id={id}
+        type="text"
+        value={value}
+        readOnly
+        aria-readonly="true"
+        aria-describedby={noteId}
+        className="h-12 w-full cursor-default rounded-xl border border-border bg-input/50 px-4 text-text-muted outline-none"
+      />
+    </div>
+  )
+}
+
 export function Benefits() {
   const queryClient = useQueryClient()
   const { isPagana, hasCapability, hasPermission } = usePermission()
@@ -95,6 +119,7 @@ export function Benefits() {
   const [form, setForm] = useState<BenefitFormData>(emptyForm)
   // Texto digitado no campo de valores e ainda não adicionado à lista.
   const [valueDraft, setValueDraft] = useState('')
+  const tseNoteId = useId()
 
   useEscapeKey(() => {
     setShowCreateModal(false)
@@ -126,20 +151,12 @@ export function Benefits() {
     },
   })
 
+  // Edição = SÓ elegibilidade (decisão do dono, 02/10/2026): nome, valores,
+  // estabelecimento e validade são do TSE e a API os recusa com 409
+  // TSE_OWNED_RESOURCE_READ_ONLY. O corpo é exatamente `{ eligibleKinds }`.
   const updateMutation = useMutation({
-    mutationFn: ({ id, input }: { id: string; input: Partial<BenefitFormData> }) => {
-      const validity = input.defaultValidityDays
-        ? parseInt(input.defaultValidityDays, 10)
-        : undefined
-
-      return updateBenefit(id, {
-        name: input.name?.trim() || undefined,
-        valueOptionsCents: input.valueOptionsCents,
-        establishmentId: input.establishmentId === '' ? null : input.establishmentId,
-        defaultValidityDays: validity && !isNaN(validity) ? validity : undefined,
-        eligibleKinds: input.eligibleKinds,
-      })
-    },
+    mutationFn: ({ id, eligibleKinds }: { id: string; eligibleKinds: BeneficiaryKind[] }) =>
+      updateBenefit(id, { eligibleKinds }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.benefits.all })
       notify.success('Benefício atualizado', 'As alterações foram salvas.')
@@ -200,6 +217,20 @@ export function Benefits() {
       notify.error('Acesso restrito', 'Apenas usuários Pagana podem salvar benefícios.')
       return
     }
+
+    if (editingBenefit) {
+      // Só a elegibilidade é editável; as regras de nome/valores/estabelecimento
+      // são da criação e não se aplicam a campos do TSE, somente leitura aqui.
+      if (form.eligibleKinds.length === 0) {
+        notify.error(
+          'Selecione ao menos um tipo',
+          'Um benefício sem nenhum tipo elegível não pode ser emitido para ninguém.',
+        )
+        return
+      }
+      updateMutation.mutate({ id: editingBenefit.id, eligibleKinds: form.eligibleKinds })
+      return
+    }
     if (!form.name.trim()) {
       notify.error('Nome obrigatório', 'Informe o nome do benefício.')
       return
@@ -242,23 +273,13 @@ export function Benefits() {
       return
     }
 
-    if (editingBenefit) {
-      updateMutation.mutate({
-        id: editingBenefit.id,
-        input: {
-          ...form,
-          establishmentId,
-        },
-      })
-    } else {
-      createMutation.mutate({
-        name: form.name.trim(),
-        valueOptionsCents: form.valueOptionsCents,
-        establishmentId,
-        defaultValidityDays,
-        eligibleKinds: form.eligibleKinds,
-      })
-    }
+    createMutation.mutate({
+      name: form.name.trim(),
+      valueOptionsCents: form.valueOptionsCents,
+      establishmentId,
+      defaultValidityDays,
+      eligibleKinds: form.eligibleKinds,
+    })
   }
 
   const columns = useMemo<ColumnDef<Benefit, unknown>[]>(() => {
@@ -320,16 +341,9 @@ export function Benefits() {
         cell: ({ row }) => {
           const benefit = row.original
           return (
-            // LIMITAÇÃO CONHECIDA (pendente de decisão do dono): o botão Editar
-            // abaixo É renderizado, mas o PATCH do formulário leva name,
-            // valueOptionsCents, establishmentId e defaultValidityDays junto
-            // com eligibleKinds, e a API recusa os quatro primeiros com 409
-            // TSE_OWNED_RESOURCE_READ_ONLY para QUALQUER benefício
-            // (catalog.service.ts → assertOnlyEloOwnedFields, antes de ler
-            // eligibleKinds, o único campo editável). Ou seja, salvar a edição
-            // hoje falha. Fica escondido em produção só porque a capability
-            // benefitWrites está desligada lá. Estreitar o formulário para só
-            // eligibleKinds é redesenho fora do escopo desta unidade.
+            // Editar abre o mesmo modal em modo edição: só a elegibilidade é
+            // editável (o PATCH leva só `eligibleKinds`); nome, valores,
+            // estabelecimento e validade são do TSE e aparecem somente leitura.
             //
             // Sem <Can> aqui de propósito: a coluna já só existe quando
             // `canManageBenefits` é true (acima), e essas mesmas três
@@ -491,18 +505,36 @@ export function Benefits() {
             </div>
 
             <form onSubmit={handleSubmitForm} className="space-y-4">
-              <div>
-                <label className="mb-2 block text-sm font-bold text-text-base">
-                  Nome do Benefício / Brinde
-                </label>
-                <input
-                  type="text"
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="Ex: Jantar para Casal, Vale Refeição 50"
-                  className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+              {editingBenefit && (
+                <p
+                  id={tseNoteId}
+                  className="rounded-xl border border-border bg-input/50 px-4 py-3 text-xs font-medium text-text-muted"
+                >
+                  Definido no TSE: nome, valores, estabelecimento e validade não são editáveis aqui.
+                  Só os tipos para os quais o benefício pode ser emitido.
+                </p>
+              )}
+
+              {editingBenefit ? (
+                <ReadOnlyField
+                  label="Nome do Benefício / Brinde"
+                  value={editingBenefit.name}
+                  noteId={tseNoteId}
                 />
-              </div>
+              ) : (
+                <div>
+                  <label className="mb-2 block text-sm font-bold text-text-base">
+                    Nome do Benefício / Brinde
+                  </label>
+                  <input
+                    type="text"
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    placeholder="Ex: Jantar para Casal, Vale Refeição 50"
+                    className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                  />
+                </div>
+              )}
 
               {/* A regra que o backend passa a aplicar na emissão interna.
                   Sem esta tela ela existe mas ninguém consegue configurá-la,
@@ -544,50 +576,74 @@ export function Benefits() {
                 </p>
               </div>
 
-              <div>
-                <ValueOptionsField
-                  label="Valores possíveis (R$)"
-                  value={form.valueOptionsCents}
-                  onChange={(v) => setForm({ ...form, valueOptionsCents: v })}
-                  onDraftChange={setValueDraft}
-                />
-              </div>
+              {editingBenefit ? (
+                <>
+                  <ReadOnlyField
+                    label="Valores possíveis (R$)"
+                    value={formatValueOptions(valueOptionsOf(editingBenefit)) || '—'}
+                    noteId={tseNoteId}
+                  />
+                  <ReadOnlyField
+                    label="Estabelecimento"
+                    value={
+                      editingBenefit.establishment?.name ?? editingBenefit.establishmentId ?? '—'
+                    }
+                    noteId={tseNoteId}
+                  />
+                  <ReadOnlyField
+                    label="Validade Padrão (em dias)"
+                    value={editingBenefit.defaultValidityDays?.toString() ?? 'Padrão do sistema'}
+                    noteId={tseNoteId}
+                  />
+                </>
+              ) : (
+                <>
+                  <div>
+                    <ValueOptionsField
+                      label="Valores possíveis (R$)"
+                      value={form.valueOptionsCents}
+                      onChange={(v) => setForm({ ...form, valueOptionsCents: v })}
+                      onDraftChange={setValueDraft}
+                    />
+                  </div>
 
-              <div>
-                <label className="mb-2 block text-sm font-bold text-text-base">
-                  Estabelecimento
-                </label>
-                <Combobox
-                  namespace="benefit-form-establishment"
-                  value={form.establishmentId || null}
-                  onChange={(value) => setForm({ ...form, establishmentId: value ?? '' })}
-                  fetchOptions={async (search) => {
-                    const res = await listEstablishments({
-                      search: search || undefined,
-                      limit: PICKER_PAGE_SIZE,
-                    })
-                    return res
-                  }}
-                  fetchById={getEstablishment}
-                  getId={(e) => e.id}
-                  getLabel={(e) => e.name}
-                  placeholder="Buscar estabelecimento..."
-                />
-              </div>
+                  <div>
+                    <label className="mb-2 block text-sm font-bold text-text-base">
+                      Estabelecimento
+                    </label>
+                    <Combobox
+                      namespace="benefit-form-establishment"
+                      value={form.establishmentId || null}
+                      onChange={(value) => setForm({ ...form, establishmentId: value ?? '' })}
+                      fetchOptions={async (search) => {
+                        const res = await listEstablishments({
+                          search: search || undefined,
+                          limit: PICKER_PAGE_SIZE,
+                        })
+                        return res
+                      }}
+                      fetchById={getEstablishment}
+                      getId={(e) => e.id}
+                      getLabel={(e) => e.name}
+                      placeholder="Buscar estabelecimento..."
+                    />
+                  </div>
 
-              <div>
-                <label className="mb-2 block text-sm font-bold text-text-base">
-                  Validade Padrão (em dias)
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  value={form.defaultValidityDays}
-                  onChange={(e) => setForm({ ...form, defaultValidityDays: e.target.value })}
-                  placeholder="Ex: 7 (deixe vazio para padrão do sistema)"
-                  className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                />
-              </div>
+                  <div>
+                    <label className="mb-2 block text-sm font-bold text-text-base">
+                      Validade Padrão (em dias)
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={form.defaultValidityDays}
+                      onChange={(e) => setForm({ ...form, defaultValidityDays: e.target.value })}
+                      placeholder="Ex: 7 (deixe vazio para padrão do sistema)"
+                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                    />
+                  </div>
+                </>
+              )}
 
               <div className="flex justify-end gap-3 pt-4">
                 <button

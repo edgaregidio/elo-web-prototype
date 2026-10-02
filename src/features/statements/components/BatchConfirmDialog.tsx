@@ -178,8 +178,10 @@ export function BatchConfirmDialog({
               className="mt-4 flex gap-2 rounded-2xl border border-red-400/60 bg-red-400/10 p-3 text-sm font-bold text-text-base"
             >
               <AlertTriangle size={18} className="shrink-0 text-red-500" aria-hidden="true" />
-              A aprovação envia o extrato para pagamento no Zeev e{' '}
-              <strong>não pode ser desfeita</strong>.
+              <span>
+                A aprovação envia o extrato para pagamento no Zeev e{' '}
+                <strong>não pode ser desfeita</strong>.
+              </span>
             </p>
 
             {blocked.length > 0 && (

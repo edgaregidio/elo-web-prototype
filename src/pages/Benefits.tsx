@@ -19,7 +19,8 @@ import {
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
-import { formatCentsBRL } from '../lib/format'
+import { ValueOptionsField } from '../features/benefits/components/ValueOptionsField'
+import { formatValueOptions, valueOptionsOf } from '../features/benefits/value-options'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
 import {
@@ -30,7 +31,7 @@ import {
 
 interface BenefitFormData {
   name: string
-  valueTierCents: string
+  valueOptionsCents: number[]
   establishmentId: string
   defaultValidityDays: string
   /** Para quais tipos de beneficiário este benefício pode ser emitido. */
@@ -39,7 +40,7 @@ interface BenefitFormData {
 
 const emptyForm: BenefitFormData = {
   name: '',
-  valueTierCents: '',
+  valueOptionsCents: [],
   establishmentId: '',
   defaultValidityDays: '',
   // Permissivo por padrão, como o backend: um benefício novo serve aos dois
@@ -49,7 +50,7 @@ const emptyForm: BenefitFormData = {
 
 /**
  * POST e PATCH de benefício recusam pelos MESMOS motivos (benefits.controller):
- * 422 `VALUE_TIER_NOT_POSITIVE`, 409 `TSE_OWNED_RESOURCE_READ_ONLY`, 400 por
+ * 422 `VALUE_OPTIONS_INVALID`, 409 `TSE_OWNED_RESOURCE_READ_ONLY`, 400 por
  * corpo/establishmentId desconhecido. Uma tradução para os dois — e por
  * código, não "qualquer 422 é valor inválido".
  */
@@ -57,10 +58,10 @@ function describeBenefitWriteError(
   err: unknown,
   op: { titulo: string; fallback: string },
 ): { title: string; description: string } {
-  if (err instanceof ApiError && err.code === 'VALUE_TIER_NOT_POSITIVE') {
+  if (err instanceof ApiError && err.code === 'VALUE_OPTIONS_INVALID') {
     return {
-      title: 'Valor inválido',
-      description: 'O valor do benefício deve ser maior que R$ 0,00.',
+      title: 'Lista de valores inválida',
+      description: 'Informe ao menos um valor maior que R$ 0,00.',
     }
   }
   return {
@@ -92,6 +93,8 @@ export function Benefits() {
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingBenefit, setEditingBenefit] = useState<Benefit | null>(null)
   const [form, setForm] = useState<BenefitFormData>(emptyForm)
+  // Texto digitado em "Novo valor" e ainda não adicionado à lista.
+  const [valueDraft, setValueDraft] = useState('')
 
   useEscapeKey(() => {
     setShowCreateModal(false)
@@ -112,6 +115,7 @@ export function Benefits() {
       notify.success('Benefício cadastrado', 'O benefício foi criado com sucesso.')
       setShowCreateModal(false)
       setForm(emptyForm)
+      setValueDraft('')
     },
     onError: (err) => {
       const { title, description } = describeBenefitWriteError(err, {
@@ -124,16 +128,13 @@ export function Benefits() {
 
   const updateMutation = useMutation({
     mutationFn: ({ id, input }: { id: string; input: Partial<BenefitFormData> }) => {
-      const cents = input.valueTierCents
-        ? Math.round(parseFloat(input.valueTierCents.replace(',', '.')) * 100)
-        : undefined
       const validity = input.defaultValidityDays
         ? parseInt(input.defaultValidityDays, 10)
         : undefined
 
       return updateBenefit(id, {
         name: input.name?.trim() || undefined,
-        valueTierCents: cents && !isNaN(cents) ? cents : undefined,
+        valueOptionsCents: input.valueOptionsCents,
         establishmentId: input.establishmentId === '' ? null : input.establishmentId,
         defaultValidityDays: validity && !isNaN(validity) ? validity : undefined,
         eligibleKinds: input.eligibleKinds,
@@ -144,6 +145,7 @@ export function Benefits() {
       notify.success('Benefício atualizado', 'As alterações foram salvas.')
       setEditingBenefit(null)
       setForm(emptyForm)
+      setValueDraft('')
     },
     onError: (err) => {
       const { title, description } = describeBenefitWriteError(err, {
@@ -164,6 +166,7 @@ export function Benefits() {
       return
     }
     setForm(emptyForm)
+    setValueDraft('')
     setEditingBenefit(null)
     setShowCreateModal(true)
   }
@@ -174,12 +177,7 @@ export function Benefits() {
       setEditingBenefit(benefit)
       setForm({
         name: benefit.name,
-        // Campo vazio, não "0,00": abrir a edição com um zero convida a salvá-lo,
-        // e o POST/PATCH recusa valor não positivo com `VALUE_TIER_NOT_POSITIVE`.
-        valueTierCents:
-          benefit.valueTierCents === null || benefit.valueTierCents === undefined
-            ? ''
-            : (benefit.valueTierCents / 100).toFixed(2).replace('.', ','),
+        valueOptionsCents: valueOptionsOf(benefit),
         establishmentId: benefit.establishment?.id ?? benefit.establishmentId ?? '',
         defaultValidityDays: benefit.defaultValidityDays?.toString() ?? '',
         // Resposta sem o campo = benefício anterior à regra: vale o padrão
@@ -190,6 +188,7 @@ export function Benefits() {
             ? benefit.eligibleKinds
             : [...BENEFICIARY_KINDS],
       })
+      setValueDraft('')
       setShowCreateModal(true)
     },
     [isPagana],
@@ -206,13 +205,22 @@ export function Benefits() {
       return
     }
 
-    const valueNumber = parseFloat(form.valueTierCents.replace(',', '.'))
-    if (isNaN(valueNumber) || valueNumber <= 0) {
-      notify.error('Valor inválido', 'Informe um valor maior que R$ 0,00.')
+    if (valueDraft.trim() !== '') {
+      notify.error(
+        'Valor não adicionado',
+        'Clique em "Adicionar valor" para incluir o valor digitado, ou apague-o.',
+      )
       return
     }
 
-    const valueTierCents = Math.round(valueNumber * 100)
+    if (form.valueOptionsCents.length === 0) {
+      notify.error(
+        'Informe ao menos um valor',
+        'O benefício precisa de pelo menos um valor possível.',
+      )
+      return
+    }
+
     const defaultValidityDays = form.defaultValidityDays
       ? parseInt(form.defaultValidityDays, 10)
       : undefined
@@ -245,7 +253,7 @@ export function Benefits() {
     } else {
       createMutation.mutate({
         name: form.name.trim(),
-        valueTierCents,
+        valueOptionsCents: form.valueOptionsCents,
         establishmentId,
         defaultValidityDays,
         eligibleKinds: form.eligibleKinds,
@@ -278,10 +286,10 @@ export function Benefits() {
       {
         id: 'value',
         header: 'Valor',
-        meta: { sortKey: 'valueTierCents' },
+        meta: { sortKey: 'valueOptionsCents' },
         cell: ({ row }) => (
           <span className="text-sm font-bold text-text-base">
-            {formatCentsBRL(row.original.valueTierCents)}
+            {formatValueOptions(valueOptionsOf(row.original))}
           </span>
         ),
       },
@@ -312,7 +320,7 @@ export function Benefits() {
           const benefit = row.original
           return (
             // Editar some por completo: o formulário desta tela envia name,
-            // valueTierCents, establishmentId e defaultValidityDays junto com
+            // valueOptionsCents, establishmentId e defaultValidityDays junto com
             // eligibleKinds, e os quatro primeiros são do TSE — o PATCH
             // resultante levaria um 409. Estreitar o formulário para só
             // eligibleKinds é redesenho fora do escopo desta unidade.
@@ -383,11 +391,11 @@ export function Benefits() {
                   />
                 </DisclosureButton>
                 <DisclosurePanel className="mt-2 max-w-2xl rounded-xl border border-border bg-input p-4 text-sm text-text-muted leading-relaxed">
-                  No TSE, o tipo de brinde não diz para quem ele serve. Quem define se o
-                  voucher é de casal ou de PJ é o <strong>brinde emitido</strong> — o
-                  beneficiário escolhido na hora da emissão. Por isso todo benefício
-                  sincronizado do TSE chega válido para os dois. Restringir um benefício a
-                  um único tipo é uma decisão feita aqui no Elo, por benefício.
+                  No TSE, o tipo de brinde não diz para quem ele serve. Quem define se o voucher é
+                  de casal ou de PJ é o <strong>brinde emitido</strong> — o beneficiário escolhido
+                  na hora da emissão. Por isso todo benefício sincronizado do TSE chega válido para
+                  os dois. Restringir um benefício a um único tipo é uma decisão feita aqui no Elo,
+                  por benefício.
                 </DisclosurePanel>
               </div>
             )}
@@ -532,14 +540,12 @@ export function Benefits() {
 
               <div>
                 <label className="mb-2 block text-sm font-bold text-text-base">
-                  Valor de Face (R$)
+                  Valores possíveis (R$)
                 </label>
-                <input
-                  type="text"
-                  value={form.valueTierCents}
-                  onChange={(e) => setForm({ ...form, valueTierCents: e.target.value })}
-                  placeholder="50,00"
-                  className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                <ValueOptionsField
+                  value={form.valueOptionsCents}
+                  onChange={(v) => setForm({ ...form, valueOptionsCents: v })}
+                  onDraftChange={setValueDraft}
                 />
               </div>
 

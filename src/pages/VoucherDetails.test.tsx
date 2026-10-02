@@ -1,0 +1,247 @@
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Route, Routes } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
+import { VoucherDetails } from './VoucherDetails'
+import {
+  getVoucher,
+  getVoucherNotifications,
+  getVoucherTimeline,
+  getVoucherTse,
+  sendVoucherEmail,
+} from '../features/vouchers/api/vouchers-api'
+import type { Voucher } from '../features/vouchers/types/voucher.types'
+import { ApiError } from '../lib/api/api-error'
+
+vi.mock('../features/vouchers/api/vouchers-api', () => ({
+  getVoucher: vi.fn(),
+  getVoucherTimeline: vi.fn(),
+  getVoucherNotifications: vi.fn(),
+  getVoucherTse: vi.fn(),
+  downloadVoucherPdf: vi.fn(),
+  sendVoucherEmail: vi.fn(),
+}))
+
+const plain = (s: string) => s.replaceAll(String.fromCharCode(160), ' ')
+
+const VOUCHER: Voucher = {
+  id: 'v-1',
+  code: 'K7M2QX',
+  status: 'VALIDATED',
+  origin: 'INTERNAL',
+  benefit: { id: 'b-1', name: 'Jantar', valueOptionsCents: [5000, 10000, 15000] },
+  beneficiary: { id: 'ben-1', name: 'Padaria Bela Vista', email: 'p@example.com' },
+  beneficiaryKind: 'COMPANY',
+  establishment: { id: 'e-1', name: 'LAGOA DO PARAISO', city: 'Jijoca' },
+  issuerCompany: { id: 'c-1', name: 'SALINAS PREMIUM RESORT' },
+  salesUnit: null,
+  valueSnapshotCents: 10000,
+  issuedAt: '2026-09-01T10:00:00.000Z',
+  expiresAt: '2026-12-01T10:00:00.000Z',
+  consumedAt: null,
+  consumedPeriod: '2026-10',
+}
+
+function renderPage(
+  user = paganaUser({ permissions: ['canIssueVouchers'] }),
+  path = '/vouchers/K7M2QX',
+) {
+  return renderWithProviders(
+    <Routes>
+      <Route path="/vouchers/:idOrCode" element={<VoucherDetails />} />
+      <Route path="/vouchers" element={<p>LISTA</p>} />
+    </Routes>,
+    { user, initialEntries: [path] },
+  )
+}
+
+const forbidden = () => Promise.reject(new ApiError({ message: 'x', status: 403 }))
+
+describe('VoucherDetails', () => {
+  beforeEach(() => {
+    vi.mocked(getVoucherTimeline).mockImplementation(forbidden)
+    vi.mocked(getVoucherNotifications).mockImplementation(forbidden)
+    vi.mocked(getVoucherTse).mockImplementation(forbidden)
+  })
+  afterEach(() => vi.resetAllMocks())
+
+  it('mostra cabeçalho, cartões e ações conforme permissão', async () => {
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    renderPage()
+
+    expect(await screen.findByRole('heading', { name: 'K7M2QX' })).toBeInTheDocument()
+    expect(screen.getByText('Reservado')).toBeInTheDocument()
+    expect(getVoucher).toHaveBeenCalledWith('K7M2QX')
+    expect(screen.getByText(/^R\$.100,00$/, { selector: 'p' })).toBeInTheDocument()
+    expect(screen.getByText('SALINAS PREMIUM RESORT')).toBeInTheDocument()
+    expect(screen.getByText('2026-10')).toBeInTheDocument()
+    // lista do benefício, com o valor oficial destacado
+    expect(screen.getByText(/R\$.50,00/)).toBeInTheDocument()
+    expect(screen.getByText(/R\$.150,00/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /PDF/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /e-mail/i })).toBeInTheDocument()
+    expect(plain(document.body.textContent ?? '')).toContain('Ainda não consumido')
+  })
+
+  it('resolve também por id', async () => {
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    renderPage(undefined, '/vouchers/v-1')
+    await screen.findByRole('heading', { name: 'K7M2QX' })
+    expect(getVoucher).toHaveBeenCalledWith('v-1')
+  })
+
+  it('404 mostra "Voucher não encontrado" com link de volta, sem redirecionar', async () => {
+    vi.mocked(getVoucher).mockRejectedValue(new ApiError({ message: 'x', status: 404 }))
+    renderPage()
+    expect(await screen.findByText('Voucher não encontrado.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Voltar para vouchers' })).toHaveAttribute(
+      'href',
+      '/vouchers',
+    )
+    expect(screen.queryByText('LISTA')).toBeNull()
+    expect(screen.queryByRole('button', { name: /tentar novamente/i })).toBeNull()
+  })
+
+  it('erro genérico oferece tentar novamente, sem dizer que não existe', async () => {
+    vi.mocked(getVoucher).mockRejectedValue(new ApiError({ message: 'x', status: 500 }))
+    renderPage()
+    expect(await screen.findByRole('button', { name: /tentar novamente/i })).toBeInTheDocument()
+    expect(screen.queryByText('Voucher não encontrado.')).toBeNull()
+  })
+
+  it('sem canIssueVouchers não há reenvio de e-mail', async () => {
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    renderPage(paganaUser({ permissions: [] }))
+    await screen.findByRole('heading', { name: 'K7M2QX' })
+    expect(screen.queryByRole('button', { name: /e-mail/i })).toBeNull()
+  })
+
+  const ITEM = {
+    kind: 'ISSUED' as const,
+    occurredAt: '2026-09-01T10:00:00.000Z',
+    recordedAt: null,
+    actor: { id: 'u1', name: 'Ana' },
+    establishmentId: null,
+    method: null,
+    offline: null,
+    outcome: null,
+    reason: null,
+    details: null,
+  }
+
+  it('mostra as três seções quando os três endpoints respondem 200', async () => {
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    vi.mocked(getVoucherTimeline).mockResolvedValue({ items: [ITEM], truncated: false })
+    vi.mocked(getVoucherNotifications).mockResolvedValue([
+      {
+        id: 'n1',
+        notificationId: 'nn1',
+        channel: 'EMAIL',
+        template: 'voucher-issued',
+        recipient: 'p@example.com',
+        recipientSource: null,
+        status: 'SENT',
+        detail: null,
+        providerRef: null,
+        attemptedAt: '2026-09-01T10:01:00.000Z',
+        requestedBy: null,
+      },
+    ])
+    vi.mocked(getVoucherTse).mockResolvedValue({
+      state: 'WRITTEN',
+      source: null,
+      issuanceWrite: null,
+      consumptionWriteback: null,
+    })
+    renderPage()
+
+    expect(await screen.findByRole('heading', { name: 'Linha do tempo' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Envios' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'TSE' })).toBeInTheDocument()
+    expect(await screen.findByText('Emitido')).toBeInTheDocument()
+    expect(await screen.findByText('voucher-issued')).toBeInTheDocument()
+    expect(await screen.findByText('Gravado no TSE')).toBeInTheDocument()
+  })
+
+  it('esconde a seção cujo endpoint responde 403, sem erro na tela', async () => {
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    vi.mocked(getVoucherTimeline).mockResolvedValue({ items: [ITEM], truncated: false })
+    renderPage()
+
+    expect(await screen.findByRole('heading', { name: 'Linha do tempo' })).toBeInTheDocument()
+    await screen.findByText('Emitido')
+    expect(screen.queryByRole('heading', { name: 'Envios' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'TSE' })).toBeNull()
+    expect(screen.queryByText(/Não foi possível carregar esta seção/)).toBeNull()
+  })
+
+  it('avisa quando a linha do tempo está truncada', async () => {
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    vi.mocked(getVoucherTimeline).mockResolvedValue({ items: [ITEM], truncated: true })
+    renderPage()
+
+    expect(await screen.findByText(/Mostrando os 500 primeiros eventos/)).toBeInTheDocument()
+    expect(screen.getByText('Emitido')).toBeInTheDocument()
+  })
+
+  it('copia o código pelo botão do cabeçalho', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    renderPage()
+    await screen.findByRole('heading', { name: 'K7M2QX' })
+    await userEvent.click(screen.getByRole('button', { name: 'Copiar código' }))
+    expect(writeText).toHaveBeenCalledWith('K7M2QX')
+  })
+
+  it('operador, método, conexão e "emitido por" vêm da linha do tempo, quando disponível', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'CONSUMED' })
+    vi.mocked(getVoucherTimeline).mockResolvedValue({
+      truncated: false,
+      items: [
+        ITEM,
+        {
+          ...ITEM,
+          kind: 'CONSUMED',
+          occurredAt: '2026-09-10T10:00:00.000Z',
+          actor: { id: 'u2', name: 'Bruno Caixa' },
+          method: 'QR',
+          offline: true,
+        },
+      ],
+    })
+    renderPage()
+
+    expect(await screen.findByText('Operador')).toBeInTheDocument()
+    expect(screen.getByText('Operador').parentElement?.textContent).toContain('Bruno Caixa')
+    expect(screen.getByText('Método')).toBeInTheDocument()
+    expect(screen.getByText('QR Code')).toBeInTheDocument()
+    expect(screen.getByText('Offline')).toBeInTheDocument()
+    expect(screen.getByText('Emitido por').parentElement?.textContent).toContain('Ana')
+  })
+
+  it('sem a linha do tempo (403) não mostra operador, método nem conexão', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'CONSUMED' })
+    renderPage()
+    await screen.findByRole('heading', { name: 'K7M2QX' })
+    expect(screen.queryByText('Operador')).toBeNull()
+    expect(screen.queryByText('Método')).toBeNull()
+    expect(screen.queryByText('Conexão')).toBeNull()
+    expect(screen.queryByText('Emitido por')).toBeNull()
+  })
+
+  it('reenviar o e-mail recarrega a seção Envios', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'AVAILABLE' })
+    vi.mocked(getVoucherNotifications).mockResolvedValue([])
+    vi.mocked(sendVoucherEmail).mockResolvedValue({ notificationId: 'n9' })
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'Envios' })
+    expect(getVoucherNotifications).toHaveBeenCalledTimes(1)
+    await userEvent.click(screen.getByRole('button', { name: /reenviar e-mail/i }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirmar Envio' }))
+
+    await waitFor(() => expect(getVoucherNotifications).toHaveBeenCalledTimes(2))
+  })
+})

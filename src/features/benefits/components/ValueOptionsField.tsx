@@ -1,0 +1,93 @@
+import { useState } from 'react'
+import { X } from 'lucide-react'
+import { notify } from '../../../components/@core/CustomToast'
+import { formatCentsBRL } from '../../../lib/format'
+import { exceedsMaxValue, parseBrlToCents } from '../parse-value-input'
+
+interface ValueOptionsFieldProps {
+  value: number[]
+  onChange: (cents: number[]) => void
+  /** O texto digitado e ainda não adicionado — o formulário recusa o Salvar com ele pendente. */
+  onDraftChange?: (draft: string) => void
+}
+
+/**
+ * A lista de valores possíveis do benefício (spec 2026-10-01 §7.1). Recusa
+ * zero e repetido ANTES do POST — a API também recusa (`VALUE_OPTIONS_INVALID`),
+ * mas a mensagem daqui diz qual dos dois foi.
+ */
+export function ValueOptionsField({ value, onChange, onDraftChange }: ValueOptionsFieldProps) {
+  const [draft, setDraftState] = useState('')
+  const setDraft = (next: string) => {
+    setDraftState(next)
+    onDraftChange?.(next)
+  }
+
+  const add = () => {
+    const cents = parseBrlToCents(draft)
+    if (cents === null && exceedsMaxValue(draft)) {
+      notify.error('Valor muito alto', 'O valor máximo é R$ 21.474.836,47.')
+      return
+    }
+    if (cents === null) {
+      notify.error('Valor inválido', 'Informe um valor maior que R$ 0,00.')
+      return
+    }
+    if (value.includes(cents)) {
+      notify.error('Valor repetido', 'Esse valor já está na lista.')
+      return
+    }
+    onChange([...value, cents].sort((a, b) => a - b))
+    setDraft('')
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex gap-2">
+        <input
+          id="value-option-draft"
+          type="text"
+          inputMode="decimal"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              add()
+            }
+          }}
+          placeholder="50,00"
+          aria-label="Novo valor (R$)"
+          className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+        />
+        <button
+          type="button"
+          onClick={add}
+          className="h-12 shrink-0 rounded-xl border border-border px-4 text-sm font-bold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer"
+        >
+          Adicionar valor
+        </button>
+      </div>
+      {value.length > 0 && (
+        <ul className="flex flex-wrap gap-2">
+          {value.map((c) => (
+            <li
+              key={c}
+              className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-1.5 text-sm font-bold text-text-base"
+            >
+              {formatCentsBRL(c)}
+              <button
+                type="button"
+                onClick={() => onChange(value.filter((v) => v !== c))}
+                aria-label={`Remover ${formatCentsBRL(c)}`}
+                className="text-text-muted hover:text-red-600 cursor-pointer"
+              >
+                <X size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}

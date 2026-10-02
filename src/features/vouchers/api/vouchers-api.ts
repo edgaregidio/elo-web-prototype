@@ -1,7 +1,12 @@
 import { apiRequest } from '../../../lib/api/api-client'
 import type { PageResult } from '../../../types/pagination.types'
 import type { BeneficiaryKind } from '../../beneficiaries/types/beneficiary.types'
-import type { VerificationRequestInput, VerificationResult, Voucher } from '../types/voucher.types'
+import type {
+  Voucher,
+  VoucherNotification,
+  VoucherTimeline,
+  VoucherTseInfo,
+} from '../types/voucher.types'
 
 export interface IssueVoucherInput {
   beneficiaryId: string
@@ -19,6 +24,11 @@ export interface IssueVoucherInput {
    * deduz; com mais de uma e sem este campo, 422 `SALES_UNIT_REQUIRED`.
    */
   salesUnitId?: string
+  /**
+   * O valor escolhido entre `valueOptionsCents` do benefício. Obrigatório
+   * quando há vários (422 `VOUCHER_VALUE_REQUIRED`); com um só, omitir.
+   */
+  valueCents?: number
 }
 
 export interface ListVouchersParams {
@@ -87,11 +97,17 @@ export function getVoucher(idOrCode: string): Promise<Voucher> {
   return apiRequest<Voucher>(`/vouchers/${idOrCode}`)
 }
 
-export function validateVoucher(input: VerificationRequestInput): Promise<VerificationResult> {
-  return apiRequest<VerificationResult>('/verifications', {
-    method: 'POST',
-    body: input,
-  })
+/** 403 = o usuário não vê a seção; 404 = voucher fora do escopo. */
+export function getVoucherTimeline(id: string): Promise<VoucherTimeline> {
+  return apiRequest<VoucherTimeline>(`/vouchers/${id}/timeline`)
+}
+
+export function getVoucherNotifications(id: string): Promise<VoucherNotification[]> {
+  return apiRequest<VoucherNotification[]>(`/vouchers/${id}/notifications`)
+}
+
+export function getVoucherTse(id: string): Promise<VoucherTseInfo> {
+  return apiRequest<VoucherTseInfo>(`/vouchers/${id}/tse`)
 }
 
 export function issueVoucher(input: IssueVoucherInput): Promise<Voucher> {

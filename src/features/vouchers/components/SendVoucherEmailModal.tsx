@@ -1,0 +1,138 @@
+import { useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Mail, X } from 'lucide-react'
+import { notify } from '../../../components/@core/CustomToast'
+import { useEscapeKey } from '../../../hooks/use-escape-key'
+import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
+import { queryKeys } from '../../../lib/query/query-keys'
+import { sendVoucherEmail } from '../api/vouchers-api'
+import type { Voucher } from '../types/voucher.types'
+
+/** Envio do ticket por e-mail — o mesmo modal na lista e na página de detalhe. */
+export function SendVoucherEmailModal({
+  voucher,
+  onClose,
+}: {
+  voucher: Voucher
+  onClose: () => void
+}) {
+  const queryClient = useQueryClient()
+  const [overrideEmail, setOverrideEmail] = useState('')
+  useEscapeKey(onClose)
+
+  const sendEmailMutation = useMutation({
+    mutationFn: sendVoucherEmail,
+    onSuccess: (_data, variables) => {
+      const codeOrId = voucher?.code || variables.voucherId.slice(0, 8)
+      notify.success('E-mail enfileirado!', `O voucher ${codeOrId} foi enfileirado para envio.`)
+      // A seção "Envios" do detalhe passa a mostrar o novo envio sem recarregar.
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.vouchers.notifications(voucher.id),
+      })
+      onClose()
+    },
+    onError: (err) => {
+      notify.error(
+        'Erro no envio',
+        describeApiError(err, {
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            BENEFICIARY_HAS_NO_EMAIL:
+              'O beneficiário não possui e-mail cadastrado. Informe um e-mail alternativo.',
+            VOUCHER_NOT_RENDERABLE:
+              'Este voucher não está em um status que permite envio (somente ISSUED ou AVAILABLE).',
+          },
+          byStatus: {
+            403: 'Seu usuário não tem permissão para enviar este voucher.',
+            404: 'Este voucher não existe mais. Atualize a lista.',
+          },
+          fallback: 'Não foi possível enviar o e-mail do voucher.',
+        }),
+      )
+    },
+  })
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (sendEmailMutation.isPending) return
+          const trimmedEmail = overrideEmail.trim()
+          const targetEmail = (trimmedEmail || voucher.beneficiary?.email || '').trim()
+
+          sendEmailMutation.mutate({
+            voucherId: voucher.id,
+            email: targetEmail || undefined,
+          })
+        }}
+        className="w-full max-w-md bg-card border border-border rounded-3xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95"
+      >
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="size-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+              <Mail size={20} />
+            </div>
+            <div>
+              <h3 className="font-black text-lg text-text-base">Enviar Voucher por E-mail</h3>
+              <p className="text-xs text-text-muted font-medium">
+                Código: <span className="font-mono font-bold text-primary">{voucher.code}</span>
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onClose()}
+            className="p-2 text-text-muted hover:text-text-base rounded-xl hover:bg-input transition-colors cursor-pointer"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="space-y-3">
+          <div>
+            <label className="block text-xs font-bold text-text-muted mb-1 uppercase tracking-wider">
+              Beneficiário
+            </label>
+            <p className="text-sm font-bold text-text-base">
+              {voucher.beneficiary?.name ?? voucher.beneficiaryName ?? '—'}
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-text-muted mb-1 uppercase tracking-wider">
+              E-mail alternativo (opcional)
+            </label>
+            <input
+              type="email"
+              value={overrideEmail}
+              onChange={(e) => setOverrideEmail(e.target.value)}
+              placeholder="Deixe em branco para usar o e-mail cadastrado"
+              className="w-full bg-input border border-border rounded-xl py-3 px-4 outline-none focus:border-primary text-sm text-text-base placeholder:text-text-muted/40"
+            />
+            <p className="text-[11px] text-text-muted mt-1">
+              Se informado, o ticket será enviado temporariamente para este endereço.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => onClose()}
+            className="px-5 py-2.5 rounded-xl border border-border text-sm font-bold text-text-muted hover:bg-input transition-colors cursor-pointer"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            disabled={sendEmailMutation.isPending}
+            className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-black transition-colors flex items-center gap-2 cursor-pointer shadow-lg shadow-primary/20"
+          >
+            {sendEmailMutation.isPending ? 'Enviando...' : 'Confirmar Envio'}
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}

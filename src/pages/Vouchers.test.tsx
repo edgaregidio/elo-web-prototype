@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/renderWithProviders'
 import { Vouchers } from './Vouchers'
@@ -43,7 +44,7 @@ const PJ: Beneficiary = {
 const BENEFICIO: Benefit = {
   id: 'benefit-1',
   name: 'CARAUBA BEACH',
-  valueTierCents: 15000,
+  valueOptionsCents: [15000],
   establishment: { id: 'est-1', name: 'LAGOA DO PARAISO', city: 'Jijoca' },
   defaultValidityDays: 30,
   createdAt: '2026-01-01T00:00:00.000Z',
@@ -629,7 +630,7 @@ const VOUCHER_DISPONIVEL: Voucher = {
   id: 'voucher-1',
   code: 'K7M2QX',
   status: 'AVAILABLE',
-  benefit: { id: BENEFICIO.id, name: BENEFICIO.name, valueTierCents: 15000 },
+  benefit: { id: BENEFICIO.id, name: BENEFICIO.name, valueOptionsCents: [15000] },
   beneficiary: { id: CASAL.id, name: CASAL.name, email: null },
   establishment: { id: 'est-1', name: 'LAGOA DO PARAISO', city: 'Jijoca' },
   valueSnapshotCents: 15000,
@@ -719,5 +720,64 @@ describe('Vouchers — envio de e-mail', () => {
     await waitFor(() =>
       expect(screen.queryByText('Enviar Voucher por E-mail')).not.toBeInTheDocument(),
     )
+  })
+})
+
+describe('Vouchers — navegação para o detalhe', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('clicar na linha abre /vouchers/<id>', async () => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderWithProviders(
+      <Routes>
+        <Route path="/vouchers" element={<Vouchers />} />
+        <Route path="/vouchers/:idOrCode" element={<p>DETALHE</p>} />
+      </Routes>,
+      { user: pagana(UMA_SALA), initialEntries: ['/vouchers'] },
+    )
+
+    const linha = (await screen.findByText('K7M2QX')).closest('tr')
+    if (!linha) throw new Error('linha da tabela não encontrada')
+    fireEvent.click(linha)
+
+    expect(await screen.findByText('DETALHE')).toBeInTheDocument()
+  })
+})
+
+describe('Vouchers — PDF na lista', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  const pdfButton = () => screen.queryByLabelText('Baixar ticket em PDF (Pagana)')
+
+  it('o PDF segue canIssueVouchers (como a API), não isPagana', async () => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    const semFlag = { ...pagana(UMA_SALA), permissions: [] as User['permissions'] }
+    const { unmount } = renderWithProviders(<Vouchers />, { user: semFlag })
+    await screen.findByText('K7M2QX')
+    expect(pdfButton()).toBeNull()
+    unmount()
+
+    const comFlag: User = {
+      ...semFlag,
+      pagana: false,
+      permissions: ['canIssueVouchers'],
+    }
+    renderWithProviders(<Vouchers />, { user: comFlag })
+    await screen.findByText('K7M2QX')
+    expect(pdfButton()).not.toBeNull()
   })
 })

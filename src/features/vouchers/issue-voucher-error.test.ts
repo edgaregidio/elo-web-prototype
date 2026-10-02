@@ -32,7 +32,6 @@ describe('describeIssueVoucherError', () => {
   })
 
   it.each([
-    ['BENEFIT_NOT_PRICED', /sem valor/i],
     ['ESTABLISHMENT_DEACTIVATED', /desativado/i],
     ['STRUCTURE_MISMATCH', /unidade.*empresa/i],
     ['FORBIDDEN_STRUCTURE', /vínculo/i],
@@ -47,6 +46,8 @@ describe('describeIssueVoucherError', () => {
   it.each([
     ['SALES_UNIT_REQUIRED', 'Sala de vendas obrigatória', /mais de uma sala de vendas/],
     ['ISSUER_COMPANY_REQUIRED', 'Empresa emissora obrigatória', /mais de uma empresa/],
+    ['VOUCHER_VALUE_REQUIRED', 'Escolha o valor', /mais de um valor/],
+    ['VOUCHER_VALUE_NOT_ALLOWED', 'Valor fora da lista', /Escolha um dos valores/],
   ])('%s vira "%s"', (code, title, pattern) => {
     const result = describeIssueVoucherError(apiError(422, code), 'COUPLE')
 

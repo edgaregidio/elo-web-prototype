@@ -1,0 +1,411 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Link, useParams } from 'react-router-dom'
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  Building2,
+  CalendarDays,
+  Clock,
+  FileText,
+  Gift,
+  Mail,
+  Ticket,
+  User as UserIcon,
+} from 'lucide-react'
+import type { ReactNode } from 'react'
+import { notify } from '../components/@core/CustomToast'
+import { InfoRow } from '../components/detail/InfoRow'
+import { MiniMetric } from '../components/detail/MiniMetric'
+import { StatusBadge } from '../components/list/StatusBadge'
+import { usePermission } from '../features/auth/hooks/use-permission'
+import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
+import { valueOptionsOf } from '../features/benefits/value-options'
+import {
+  downloadVoucherPdf,
+  getVoucher,
+  getVoucherNotifications,
+  getVoucherTimeline,
+  getVoucherTse,
+} from '../features/vouchers/api/vouchers-api'
+import {
+  useOptionalSection,
+  type OptionalSection,
+} from '../features/vouchers/hooks/use-optional-section'
+import { VoucherNotificationsTable } from '../features/vouchers/components/VoucherNotificationsTable'
+import { VoucherTimeline } from '../features/vouchers/components/VoucherTimeline'
+import { VoucherTseCard } from '../features/vouchers/components/VoucherTseCard'
+import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
+import { METHOD_LABELS, describeActor } from '../features/vouchers/timeline-labels'
+import { VOUCHER_ORIGIN_LABELS, VOUCHER_STATUS_BADGE } from '../features/vouchers/voucher-status'
+import { ApiError } from '../lib/api/api-error'
+import { formatCentsBRL, formatDate, formatDateTime } from '../lib/format'
+import { queryKeys } from '../lib/query/query-keys'
+
+export function DetailCard({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
+      <h2 className="text-lg font-black tracking-tighter text-text-base">{title}</h2>
+      <div className="mt-4 space-y-3">{children}</div>
+    </div>
+  )
+}
+
+/** Cartão de uma seção opcional: 403 some, erro avisa com "Tentar novamente". */
+function OptionalCard<T>({
+  title,
+  section,
+  children,
+}: {
+  title: string
+  section: OptionalSection<T>
+  children: (data: T) => ReactNode
+}) {
+  if (section.status === 'hidden') return null
+  if (section.status === 'loading') {
+    return (
+      <DetailCard title={title}>
+        <p className="text-sm font-medium text-text-muted">Carregando...</p>
+      </DetailCard>
+    )
+  }
+  if (section.status === 'error') {
+    return (
+      <DetailCard title={title}>
+        <p className="text-sm font-bold text-red-500">Não foi possível carregar esta seção.</p>
+        <button
+          type="button"
+          onClick={section.retry}
+          className="text-sm font-black text-primary cursor-pointer"
+        >
+          Tentar novamente
+        </button>
+      </DetailCard>
+    )
+  }
+  return <DetailCard title={title}>{children(section.data)}</DetailCard>
+}
+
+export function VoucherDetails() {
+  const { idOrCode = '' } = useParams<{ idOrCode: string }>()
+  const { hasPermission } = usePermission()
+  const canIssue = hasPermission('canIssueVouchers')
+  const [emailModal, setEmailModal] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  const voucherQuery = useQuery({
+    queryKey: queryKeys.vouchers.detail(idOrCode),
+    queryFn: () => getVoucher(idOrCode),
+    enabled: Boolean(idOrCode),
+  })
+
+  const voucherId = voucherQuery.data?.id ?? ''
+  const hasVoucher = Boolean(voucherQuery.data)
+  const timeline = useOptionalSection(
+    queryKeys.vouchers.timeline(voucherId),
+    () => getVoucherTimeline(voucherId),
+    hasVoucher,
+  )
+  const notifications = useOptionalSection(
+    queryKeys.vouchers.notifications(voucherId),
+    () => getVoucherNotifications(voucherId),
+    hasVoucher,
+  )
+  const tse = useOptionalSection(
+    queryKeys.vouchers.tse(voucherId),
+    () => getVoucherTse(voucherId),
+    hasVoucher,
+  )
+
+  if (voucherQuery.isPending) {
+    return <p className="p-10 text-center font-bold text-text-muted">Carregando voucher...</p>
+  }
+  if (voucherQuery.error instanceof ApiError && voucherQuery.error.status === 404) {
+    return (
+      <div className="p-10 text-center">
+        <p className="font-bold text-text-base">Voucher não encontrado.</p>
+        <p className="mt-1 text-sm text-text-muted">
+          Ele não existe ou está fora do escopo do seu acesso.
+        </p>
+        <Link to="/vouchers" className="mt-3 inline-block font-black text-primary">
+          Voltar para vouchers
+        </Link>
+      </div>
+    )
+  }
+  if (voucherQuery.isError || !voucherQuery.data) {
+    return (
+      <div className="p-10 text-center">
+        <p className="font-bold text-red-500">Não foi possível carregar o voucher.</p>
+        <button
+          type="button"
+          onClick={() => void voucherQuery.refetch()}
+          className="mt-3 font-black text-primary cursor-pointer"
+        >
+          Tentar novamente
+        </button>
+      </div>
+    )
+  }
+
+  const v = voucherQuery.data
+  const badge = VOUCHER_STATUS_BADGE[v.status] ?? { tone: 'slate' as const, label: v.status }
+  const options = v.benefit ? valueOptionsOf(v.benefit) : []
+  const renderable = v.status === 'ISSUED' || v.status === 'AVAILABLE'
+  // Operador, método e online/offline vêm da linha do tempo; sem a seção
+  // (403/erro/carregando), esses campos não aparecem.
+  const events = timeline.status === 'ready' ? timeline.data.items : []
+  const issuedEvent = events.find((e) => e.kind === 'ISSUED')
+  const consumedEvent = events
+    .filter((e) => e.kind === 'CONSUMED')
+    .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))[0]
+  const origin = v.origin ? VOUCHER_ORIGIN_LABELS[v.origin] : '—'
+
+  const handleCopyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(v.code)
+      setCopied(true)
+      notify.success('Código copiado!', `O voucher ${v.code} foi copiado.`)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      notify.error('Erro ao copiar', 'Não foi possível copiar o código do voucher.')
+    }
+  }
+
+  const handlePdf = async () => {
+    try {
+      await downloadVoucherPdf(v.id, `voucher-${v.code || v.id.slice(0, 8)}.pdf`)
+      notify.success('Download concluído', 'PDF gerado com sucesso.')
+    } catch (err) {
+      notify.error('Erro no PDF', err instanceof Error ? err.message : 'Falha ao baixar o PDF.')
+    }
+  }
+
+  const actionClass = (enabled: boolean) =>
+    `inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-black transition-colors ${
+      enabled
+        ? 'border-border text-text-muted hover:border-primary hover:text-primary cursor-pointer'
+        : 'border-border/40 text-text-muted/40 cursor-not-allowed'
+    }`
+
+  return (
+    <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
+      <header className="flex flex-col gap-6">
+        <Link
+          to="/vouchers"
+          className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary transition-colors"
+        >
+          <ArrowLeft size={16} />
+          Voltar para vouchers
+        </Link>
+
+        <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[36px] p-5 md:p-8 shadow-sm overflow-hidden relative">
+          <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="flex items-start gap-4 md:gap-5 min-w-0">
+              <div className="w-16 h-16 md:w-20 md:h-20 shrink-0 bg-primary rounded-[24px] flex items-center justify-center text-white shadow-xl">
+                <Ticket className="w-8 h-8 md:w-10 md:h-10" />
+              </div>
+              <div className="min-w-0">
+                <div className="mb-2">
+                  <StatusBadge tone={badge.tone} label={badge.label} />
+                </div>
+                <div className="flex items-center gap-2">
+                  <h1 className="text-3xl md:text-4xl font-black tracking-tighter font-mono text-text-base leading-none">
+                    {v.code}
+                  </h1>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyCode()}
+                    title="Copiar código"
+                    aria-label="Copiar código"
+                    className="p-1 hover:bg-input rounded-lg transition-colors text-text-muted hover:text-text-base cursor-pointer"
+                  >
+                    {copied ? <Check size={18} className="text-green-500" /> : <Copy size={18} />}
+                  </button>
+                </div>
+                <p className="text-sm text-text-muted font-medium mt-3">
+                  Valor oficial:{' '}
+                  <span className="font-black text-text-base">
+                    {formatCentsBRL(v.valueSnapshotCents)}
+                  </span>
+                  {' · '}Origem: {origin}
+                </p>
+              </div>
+            </div>
+
+            {canIssue && (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={!renderable}
+                  onClick={() => void handlePdf()}
+                  title={
+                    renderable
+                      ? 'Baixar ticket em PDF'
+                      : 'PDF disponível somente para status emitido/disponível'
+                  }
+                  className={actionClass(renderable)}
+                >
+                  <FileText size={16} /> Baixar PDF
+                </button>
+                <button
+                  type="button"
+                  disabled={!renderable}
+                  onClick={() => setEmailModal(true)}
+                  title={
+                    renderable
+                      ? 'Reenviar ticket por e-mail'
+                      : 'Apenas vouchers disponíveis/emitidos podem ser enviados'
+                  }
+                  className={actionClass(renderable)}
+                >
+                  <Mail size={16} /> Reenviar e-mail
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <section className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div className="xl:col-span-1 flex flex-col gap-6">
+          <DetailCard title="Benefício">
+            <InfoRow
+              icon={<Gift size={16} />}
+              label="Benefício"
+              value={v.benefit?.name ?? v.benefitName ?? '—'}
+            />
+            <InfoRow
+              icon={<Building2 size={16} />}
+              label="Estabelecimento"
+              value={v.establishment?.name ?? v.establishmentName ?? '—'}
+            />
+            {options.length > 0 && (
+              <div>
+                <p className="mb-2 text-[10px] font-black uppercase tracking-widest text-text-muted">
+                  Valores do benefício
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {options.map((c) => (
+                    <MiniMetric
+                      key={c}
+                      label={c === v.valueSnapshotCents ? 'Deste voucher' : 'Opção'}
+                      value={formatCentsBRL(c)}
+                      highlight={c === v.valueSnapshotCents}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </DetailCard>
+
+          <DetailCard title="Beneficiário">
+            <InfoRow
+              icon={<UserIcon size={16} />}
+              label="Nome"
+              value={v.beneficiary?.name ?? v.beneficiaryName ?? '—'}
+            />
+            <InfoRow
+              icon={<UserIcon size={16} />}
+              label="Tipo"
+              value={v.beneficiaryKind ? BENEFICIARY_KIND_LABELS[v.beneficiaryKind] : '—'}
+            />
+            {v.beneficiary?.email && (
+              <InfoRow icon={<Mail size={16} />} label="E-mail" value={v.beneficiary.email} />
+            )}
+          </DetailCard>
+        </div>
+
+        <div className="xl:col-span-2 flex flex-col gap-6">
+          <DetailCard title="Emissão">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <InfoRow icon={<Ticket size={16} />} label="Origem" value={origin} />
+              <InfoRow
+                icon={<Building2 size={16} />}
+                label="Empresa emissora"
+                value={v.issuerCompany?.name ?? '—'}
+              />
+              <InfoRow
+                icon={<Building2 size={16} />}
+                label="Sala de vendas"
+                value={v.salesUnit?.name ?? '—'}
+              />
+              <InfoRow
+                icon={<CalendarDays size={16} />}
+                label="Emitido em"
+                value={formatDateTime(v.issuedAt)}
+              />
+              {issuedEvent?.actor && (
+                <InfoRow
+                  icon={<UserIcon size={16} />}
+                  label="Emitido por"
+                  value={describeActor(issuedEvent.actor).text}
+                />
+              )}
+              <InfoRow
+                icon={<CalendarDays size={16} />}
+                label="Validade"
+                value={formatDate(v.expiresAt)}
+              />
+            </div>
+          </DetailCard>
+
+          <DetailCard title="Consumo">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <InfoRow
+                icon={<CalendarDays size={16} />}
+                label="Consumido em"
+                value={v.consumedAt ? formatDateTime(v.consumedAt) : 'Ainda não consumido'}
+              />
+              <InfoRow
+                icon={<Building2 size={16} />}
+                label="Estabelecimento"
+                value={v.establishment?.name ?? '—'}
+              />
+              {/* O período não leva ao extrato: não há rota de extrato por período
+                  no router desta Web (spec §4.2 prevê o link). */}
+              <InfoRow
+                icon={<CalendarDays size={16} />}
+                label="Período"
+                value={v.consumedPeriod ?? '—'}
+              />
+              {consumedEvent?.actor && (
+                <InfoRow
+                  icon={<UserIcon size={16} />}
+                  label="Operador"
+                  value={describeActor(consumedEvent.actor).text}
+                />
+              )}
+              {consumedEvent?.method && (
+                <InfoRow
+                  icon={<Ticket size={16} />}
+                  label="Método"
+                  value={METHOD_LABELS[consumedEvent.method] ?? consumedEvent.method}
+                />
+              )}
+              {consumedEvent && consumedEvent.offline !== null && (
+                <InfoRow
+                  icon={<Clock size={16} />}
+                  label="Conexão"
+                  value={consumedEvent.offline ? 'Offline' : 'Online'}
+                />
+              )}
+            </div>
+          </DetailCard>
+          <OptionalCard title="Linha do tempo" section={timeline}>
+            {(data) => <VoucherTimeline timeline={data} />}
+          </OptionalCard>
+          <OptionalCard title="Envios" section={notifications}>
+            {(data) => <VoucherNotificationsTable items={data} />}
+          </OptionalCard>
+          <OptionalCard title="TSE" section={tse}>
+            {(data) => <VoucherTseCard info={data} />}
+          </OptionalCard>
+        </div>
+      </section>
+
+      {emailModal && <SendVoucherEmailModal voucher={v} onClose={() => setEmailModal(false)} />}
+    </div>
+  )
+}

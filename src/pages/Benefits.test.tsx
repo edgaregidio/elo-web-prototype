@@ -3,14 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
 import { Benefits } from './Benefits'
 import type { Benefit } from '../features/benefits/types/benefit.types'
-import { updateBenefit } from '../features/benefits/api/benefits-api'
+import { createBenefit, updateBenefit } from '../features/benefits/api/benefits-api'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
 
 const benefit: Benefit = {
   id: 'benefit-1',
   name: 'Jantar para Casal',
-  valueTierCents: 5000,
+  valueOptionsCents: [5000, 10000],
   establishment: { id: 'establishment-1', name: 'Restaurante Sabor Caipira' },
   establishmentId: 'establishment-1',
   defaultValidityDays: 30,
@@ -126,8 +126,8 @@ describe('Benefits', () => {
     )
   })
 
-  it('editar: 422 VALUE_TIER_NOT_POSITIVE aponta o valor', async () => {
-    vi.mocked(updateBenefit).mockRejectedValueOnce(apiError(422, 'VALUE_TIER_NOT_POSITIVE'))
+  it('editar: 422 VALUE_OPTIONS_INVALID aponta a lista de valores', async () => {
+    vi.mocked(updateBenefit).mockRejectedValueOnce(apiError(422, 'VALUE_OPTIONS_INVALID'))
 
     renderWithProviders(<Benefits />, {
       user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
@@ -137,7 +137,77 @@ describe('Benefits', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Salvar' }))
 
     await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith('Valor inválido', expect.stringMatching(/valor/i)),
+      expect(notify.error).toHaveBeenCalledWith(
+        'Lista de valores inválida',
+        expect.stringMatching(/valor/i),
+      ),
     )
+  })
+
+  it('a coluna Valor mostra a lista inteira', async () => {
+    renderWithProviders(<Benefits />, {
+      user: paganaUser({ capabilities: withCapabilities() }),
+    })
+    const cell = await screen.findByText(/R\$.50,00 · R\$.100,00/)
+    expect(cell).toBeInTheDocument()
+  })
+
+  it('editar: o PATCH leva a lista de valores do formulário', async () => {
+    vi.mocked(updateBenefit).mockResolvedValueOnce(benefit)
+
+    renderWithProviders(<Benefits />, {
+      user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: /editar benefício/i }))
+    fireEvent.change(await screen.findByLabelText('Novo valor (R$)'), {
+      target: { value: '75,00' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar valor' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() =>
+      expect(updateBenefit).toHaveBeenCalledWith(
+        'benefit-1',
+        expect.objectContaining({ valueOptionsCents: [5000, 7500, 10000] }),
+      ),
+    )
+  })
+
+  it('criar sem nenhum valor é recusado antes do POST', async () => {
+    renderWithProviders(<Benefits />, {
+      user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /novo benefício/i }))
+    fireEvent.change(await screen.findByPlaceholderText(/Ex: Jantar para Casal/), {
+      target: { value: 'Brinde novo' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith('Informe ao menos um valor', expect.anything()),
+    )
+    expect(createBenefit).not.toHaveBeenCalled()
+  })
+
+  it('editar: rascunho de valor não adicionado recusa o Salvar', async () => {
+    renderWithProviders(<Benefits />, {
+      user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: /editar benefício/i }))
+    fireEvent.change(await screen.findByLabelText('Novo valor (R$)'), {
+      target: { value: '75,00' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Valor não adicionado',
+        expect.stringContaining('Adicionar valor'),
+      ),
+    )
+    expect(updateBenefit).not.toHaveBeenCalled()
   })
 })

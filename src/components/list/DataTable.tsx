@@ -36,6 +36,8 @@ export interface DataTableProps<T extends RowData> {
   isPending: boolean
   isError: boolean
   onRetry(): void
+  /** Torna a linha clicável (a navegação para o detalhe). */
+  onRowClick?: (row: T) => void
   emptyMessage: string
   minWidth?: string
 }
@@ -48,6 +50,7 @@ export function DataTable<T extends RowData>({
   isPending,
   isError,
   onRetry,
+  onRowClick,
   emptyMessage,
   minWidth = 'min-w-[900px]',
 }: DataTableProps<T>) {
@@ -132,7 +135,13 @@ export function DataTable<T extends RowData>({
                       </tr>
                     ))
                   : table.getRowModel().rows.map((row) => (
-                      <tr key={row.id} className="hover:bg-primary/5 transition-colors">
+                      <tr
+                        key={row.id}
+                        onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+                        className={`hover:bg-primary/5 transition-colors ${
+                          onRowClick ? 'cursor-pointer' : ''
+                        }`}
+                      >
                         {row.getVisibleCells().map((cell) => {
                           const meta = cell.column.columnDef.meta as ColumnMeta | undefined
                           return (

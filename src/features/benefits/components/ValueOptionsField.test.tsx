@@ -8,11 +8,34 @@ vi.mock('../../../components/@core/CustomToast', () => ({
   notify: { error: vi.fn(), success: vi.fn() },
 }))
 
+const LABEL = 'Valores possíveis (R$)'
+// Pelo NOME ACESSÍVEL (o que o leitor de tela anuncia), não só pelo `<label>`:
+// um `aria-label` no input passaria em getByLabelText e esconderia o rótulo.
+const campo = () => screen.getByRole('textbox', { name: LABEL })
+
 describe('ValueOptionsField', () => {
+  it('o nome acessível do campo é o rótulo visível', () => {
+    render(<ValueOptionsField label={LABEL} value={[]} onChange={vi.fn()} />)
+    expect(campo()).toHaveAccessibleName(LABEL)
+    expect(campo().id).toBe(screen.getByText(LABEL).getAttribute('for'))
+  })
+
+  it('duas instâncias não colidem no id (o rótulo de cada uma aponta para o próprio campo)', () => {
+    render(
+      <>
+        <ValueOptionsField label="A" value={[]} onChange={vi.fn()} />
+        <ValueOptionsField label="B" value={[]} onChange={vi.fn()} />
+      </>,
+    )
+    const a = screen.getByRole('textbox', { name: 'A' })
+    const b = screen.getByRole('textbox', { name: 'B' })
+    expect(a).not.toBe(b)
+  })
+
   it('adiciona em ordem crescente', async () => {
     const onChange = vi.fn()
-    render(<ValueOptionsField value={[10000]} onChange={onChange} />)
-    await userEvent.type(screen.getByLabelText('Novo valor (R$)'), '50,00')
+    render(<ValueOptionsField label={LABEL} value={[10000]} onChange={onChange} />)
+    await userEvent.type(campo(), '50,00')
     await userEvent.click(screen.getByRole('button', { name: 'Adicionar valor' }))
     expect(onChange).toHaveBeenLastCalledWith([5000, 10000])
   })
@@ -20,11 +43,11 @@ describe('ValueOptionsField', () => {
   it('recusa repetido e zero sem alterar a lista', async () => {
     vi.mocked(notify.error).mockClear()
     const onChange = vi.fn()
-    render(<ValueOptionsField value={[5000]} onChange={onChange} />)
-    await userEvent.type(screen.getByLabelText('Novo valor (R$)'), '50')
+    render(<ValueOptionsField label={LABEL} value={[5000]} onChange={onChange} />)
+    await userEvent.type(campo(), '50')
     await userEvent.click(screen.getByRole('button', { name: 'Adicionar valor' }))
-    await userEvent.clear(screen.getByLabelText('Novo valor (R$)'))
-    await userEvent.type(screen.getByLabelText('Novo valor (R$)'), '0')
+    await userEvent.clear(campo())
+    await userEvent.type(campo(), '0')
     await userEvent.click(screen.getByRole('button', { name: 'Adicionar valor' }))
     expect(onChange).not.toHaveBeenCalled()
     expect(notify.error).toHaveBeenCalledTimes(2)
@@ -32,7 +55,7 @@ describe('ValueOptionsField', () => {
 
   it('remove um valor', async () => {
     const onChange = vi.fn()
-    render(<ValueOptionsField value={[5000, 10000]} onChange={onChange} />)
+    render(<ValueOptionsField label={LABEL} value={[5000, 10000]} onChange={onChange} />)
     await userEvent.click(screen.getByRole('button', { name: /^Remover R\$.50,00$/ }))
     expect(onChange).toHaveBeenLastCalledWith([10000])
   })
@@ -40,8 +63,8 @@ describe('ValueOptionsField', () => {
   it('valor acima do teto: mensagem própria, lista intacta', async () => {
     vi.mocked(notify.error).mockClear()
     const onChange = vi.fn()
-    render(<ValueOptionsField value={[]} onChange={onChange} />)
-    await userEvent.type(screen.getByLabelText('Novo valor (R$)'), '100.000.000,00')
+    render(<ValueOptionsField label={LABEL} value={[]} onChange={onChange} />)
+    await userEvent.type(campo(), '100.000.000,00')
     await userEvent.click(screen.getByRole('button', { name: 'Adicionar valor' }))
     expect(onChange).not.toHaveBeenCalled()
     expect(notify.error).toHaveBeenCalledWith(
@@ -52,8 +75,8 @@ describe('ValueOptionsField', () => {
   it('valor colado com "R$" é formato inválido, não "zero" (a mensagem não engana)', async () => {
     vi.mocked(notify.error).mockClear()
     const onChange = vi.fn()
-    render(<ValueOptionsField value={[]} onChange={onChange} />)
-    await userEvent.type(screen.getByLabelText('Novo valor (R$)'), 'R$ 50,00')
+    render(<ValueOptionsField label={LABEL} value={[]} onChange={onChange} />)
+    await userEvent.type(campo(), 'R$ 50,00')
     await userEvent.click(screen.getByRole('button', { name: 'Adicionar valor' }))
     expect(onChange).not.toHaveBeenCalled()
     expect(notify.error).toHaveBeenCalledWith(
@@ -64,8 +87,8 @@ describe('ValueOptionsField', () => {
 
   it('o erro aparece junto ao campo (role="alert"), ligado ao input, e some ao redigitar', async () => {
     vi.mocked(notify.error).mockClear()
-    render(<ValueOptionsField value={[5000]} onChange={vi.fn()} />)
-    const input = screen.getByLabelText('Novo valor (R$)')
+    render(<ValueOptionsField label={LABEL} value={[5000]} onChange={vi.fn()} />)
+    const input = campo()
     expect(screen.queryByRole('alert')).toBeNull()
 
     await userEvent.type(input, '50')

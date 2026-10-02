@@ -12,6 +12,12 @@ export type OptionalSection<T> =
  * 404 também vira `hidden`: o voucher já carregou, então 404 numa seção quer
  * dizer que ele saiu do escopo do perfil (ou a seção não existe para ele) —
  * "Tentar novamente" não mudaria nada. Outros erros viram `error`, com `retry`.
+ *
+ * Atenção: o 404 de seção esconde EM SILÊNCIO — sem aviso na tela nem no
+ * console. Isso cobre tanto o voucher fora do escopo do perfil quanto a rota
+ * da seção AUSENTE num rollout Web-novo/API-velha (a seção some até a API
+ * subir). É intencional: nos dois casos não há nada que o usuário possa fazer.
+ * Se uma seção "sumiu" sem motivo aparente, confira primeiro a versão da API.
  */
 export function useOptionalSection<T>(
   queryKey: readonly unknown[],

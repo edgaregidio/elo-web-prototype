@@ -8,6 +8,20 @@ import { queryKeys } from '../../../lib/query/query-keys'
 import { sendVoucherEmail } from '../api/vouchers-api'
 import type { Voucher } from '../types/voucher.types'
 
+/**
+ * O que mostrar em "Destinatário padrão". A chave `email` só vem no
+ * GET /vouchers/{idOrCode} para quem pode ver o contato (Pagana/GAV com
+ * canIssueVouchers); a lista e os outros perfis nunca a recebem. Chave
+ * AUSENTE é "não divulgado", não "sem e-mail" — afirmar que não existe seria
+ * falso. Só `null`/vazio diz que o beneficiário não tem e-mail.
+ */
+function defaultRecipientLabel(beneficiary: Voucher['beneficiary']): string {
+  const email = beneficiary?.email
+  if (email === undefined) return 'O e-mail cadastrado do beneficiário'
+  if (email === null || email.trim() === '') return 'Nenhum e-mail cadastrado'
+  return email
+}
+
 /** Envio do ticket por e-mail — o mesmo modal na lista e na página de detalhe. */
 export function SendVoucherEmailModal({
   voucher,
@@ -104,7 +118,7 @@ export function SendVoucherEmailModal({
               Destinatário padrão
             </p>
             <p className="text-sm font-bold text-text-base">
-              {voucher.beneficiary?.email ?? 'Nenhum e-mail cadastrado'}
+              {defaultRecipientLabel(voucher.beneficiary)}
             </p>
           </div>
 

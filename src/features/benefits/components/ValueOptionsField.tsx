@@ -1,14 +1,16 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { X } from 'lucide-react'
 import { notify } from '../../../components/@core/CustomToast'
 import { formatCentsBRL } from '../../../lib/format'
 import { exceedsMaxValue, parseBrlToCents } from '../parse-value-input'
 
-/** `id` do campo de digitação — o `<label htmlFor>` de quem usa o componente aponta para ele. */
-export const VALUE_OPTION_DRAFT_ID = 'value-option-draft'
-const VALUE_OPTION_ERROR_ID = 'value-option-draft-error'
-
 interface ValueOptionsFieldProps {
+  /**
+   * O rótulo visível do campo de digitação. O componente renderiza o `<label>`
+   * ligado ao input por um `id` de `useId` — sem `aria-label` no input, que
+   * teria precedência e esconderia este texto do leitor de tela.
+   */
+  label: string
   value: number[]
   onChange: (cents: number[]) => void
   /** O texto digitado e ainda não adicionado — o formulário recusa o Salvar com ele pendente. */
@@ -20,7 +22,14 @@ interface ValueOptionsFieldProps {
  * zero e repetido ANTES do POST — a API também recusa (`VALUE_OPTIONS_INVALID`),
  * mas a mensagem daqui diz qual dos dois foi.
  */
-export function ValueOptionsField({ value, onChange, onDraftChange }: ValueOptionsFieldProps) {
+export function ValueOptionsField({
+  label,
+  value,
+  onChange,
+  onDraftChange,
+}: ValueOptionsFieldProps) {
+  const draftId = useId()
+  const errorId = `${draftId}-error`
   const [draft, setDraftState] = useState('')
   // A mesma mensagem do toast, também junto ao campo: o toast some sozinho e
   // não é lido por leitor de tela ligado ao input.
@@ -58,9 +67,12 @@ export function ValueOptionsField({ value, onChange, onDraftChange }: ValueOptio
 
   return (
     <div className="flex flex-col gap-3">
+      <label htmlFor={draftId} className="-mb-1 block text-sm font-bold text-text-base">
+        {label}
+      </label>
       <div className="flex gap-2">
         <input
-          id={VALUE_OPTION_DRAFT_ID}
+          id={draftId}
           type="text"
           inputMode="decimal"
           value={draft}
@@ -72,9 +84,8 @@ export function ValueOptionsField({ value, onChange, onDraftChange }: ValueOptio
             }
           }}
           placeholder="50,00"
-          aria-label="Novo valor (R$)"
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? VALUE_OPTION_ERROR_ID : undefined}
+          aria-describedby={error ? errorId : undefined}
           className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
         />
         <button
@@ -86,7 +97,7 @@ export function ValueOptionsField({ value, onChange, onDraftChange }: ValueOptio
         </button>
       </div>
       {error && (
-        <p id={VALUE_OPTION_ERROR_ID} role="alert" className="text-xs font-semibold text-red-500">
+        <p id={errorId} role="alert" className="text-xs font-semibold text-red-500">
           {error}
         </p>
       )}

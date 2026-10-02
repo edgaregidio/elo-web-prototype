@@ -157,8 +157,9 @@ describe('Benefits', () => {
       user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
     })
     fireEvent.click(await screen.findByRole('button', { name: /editar benefício/i }))
-    const campo = await screen.findByLabelText('Valores possíveis (R$)')
-    expect(campo).toBe(screen.getByLabelText('Novo valor (R$)'))
+    // Nome acessível, não só associação: um aria-label no input venceria o <label>.
+    const campo = await screen.findByRole('textbox', { name: 'Valores possíveis (R$)' })
+    expect(campo).toHaveAccessibleName('Valores possíveis (R$)')
   })
 
   it('editar: o PATCH leva a lista de valores do formulário', async () => {
@@ -169,7 +170,7 @@ describe('Benefits', () => {
     })
 
     fireEvent.click(await screen.findByRole('button', { name: /editar benefício/i }))
-    fireEvent.change(await screen.findByLabelText('Novo valor (R$)'), {
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Valores possíveis (R$)' }), {
       target: { value: '75,00' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Adicionar valor' }))
@@ -206,7 +207,7 @@ describe('Benefits', () => {
     })
 
     fireEvent.click(await screen.findByRole('button', { name: /editar benefício/i }))
-    fireEvent.change(await screen.findByLabelText('Novo valor (R$)'), {
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Valores possíveis (R$)' }), {
       target: { value: '75,00' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))

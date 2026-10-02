@@ -19,10 +19,7 @@ import {
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
-import {
-  VALUE_OPTION_DRAFT_ID,
-  ValueOptionsField,
-} from '../features/benefits/components/ValueOptionsField'
+import { ValueOptionsField } from '../features/benefits/components/ValueOptionsField'
 import { formatValueOptions, valueOptionsOf } from '../features/benefits/value-options'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
@@ -96,7 +93,7 @@ export function Benefits() {
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingBenefit, setEditingBenefit] = useState<Benefit | null>(null)
   const [form, setForm] = useState<BenefitFormData>(emptyForm)
-  // Texto digitado em "Novo valor" e ainda não adicionado à lista.
+  // Texto digitado no campo de valores e ainda não adicionado à lista.
   const [valueDraft, setValueDraft] = useState('')
 
   useEscapeKey(() => {
@@ -542,13 +539,8 @@ export function Benefits() {
               </div>
 
               <div>
-                <label
-                  htmlFor={VALUE_OPTION_DRAFT_ID}
-                  className="mb-2 block text-sm font-bold text-text-base"
-                >
-                  Valores possíveis (R$)
-                </label>
                 <ValueOptionsField
+                  label="Valores possíveis (R$)"
                   value={form.valueOptionsCents}
                   onChange={(v) => setForm({ ...form, valueOptionsCents: v })}
                   onDraftChange={setValueDraft}

@@ -1,4 +1,5 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
@@ -8,6 +9,7 @@ import {
   getVoucherNotifications,
   getVoucherTimeline,
   getVoucherTse,
+  sendVoucherEmail,
 } from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
@@ -89,16 +91,23 @@ describe('VoucherDetails', () => {
     expect(getVoucher).toHaveBeenCalledWith('v-1')
   })
 
-  it('404 volta para a lista', async () => {
+  it('404 mostra "Voucher não encontrado" com link de volta, sem redirecionar', async () => {
     vi.mocked(getVoucher).mockRejectedValue(new ApiError({ message: 'x', status: 404 }))
     renderPage()
-    expect(await screen.findByText('LISTA')).toBeInTheDocument()
+    expect(await screen.findByText('Voucher não encontrado.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Voltar para vouchers' })).toHaveAttribute(
+      'href',
+      '/vouchers',
+    )
+    expect(screen.queryByText('LISTA')).toBeNull()
+    expect(screen.queryByRole('button', { name: /tentar novamente/i })).toBeNull()
   })
 
-  it('erro oferece tentar novamente', async () => {
+  it('erro genérico oferece tentar novamente, sem dizer que não existe', async () => {
     vi.mocked(getVoucher).mockRejectedValue(new ApiError({ message: 'x', status: 500 }))
     renderPage()
     expect(await screen.findByRole('button', { name: /tentar novamente/i })).toBeInTheDocument()
+    expect(screen.queryByText('Voucher não encontrado.')).toBeNull()
   })
 
   it('sem canIssueVouchers não há reenvio de e-mail', async () => {
@@ -174,5 +183,64 @@ describe('VoucherDetails', () => {
 
     expect(await screen.findByText(/Mostrando os 500 primeiros eventos/)).toBeInTheDocument()
     expect(screen.getByText('Emitido')).toBeInTheDocument()
+  })
+
+  it('copia o código pelo botão do cabeçalho', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    renderPage()
+    await screen.findByRole('heading', { name: 'K7M2QX' })
+    await userEvent.click(screen.getByRole('button', { name: 'Copiar código' }))
+    expect(writeText).toHaveBeenCalledWith('K7M2QX')
+  })
+
+  it('operador, método, conexão e "emitido por" vêm da linha do tempo, quando disponível', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'CONSUMED' })
+    vi.mocked(getVoucherTimeline).mockResolvedValue({
+      truncated: false,
+      items: [
+        ITEM,
+        {
+          ...ITEM,
+          kind: 'CONSUMED',
+          occurredAt: '2026-09-10T10:00:00.000Z',
+          actor: { id: 'u2', name: 'Bruno Caixa' },
+          method: 'QR',
+          offline: true,
+        },
+      ],
+    })
+    renderPage()
+
+    expect(await screen.findByText('Bruno Caixa')).toBeInTheDocument()
+    expect(screen.getByText('QR Code')).toBeInTheDocument()
+    expect(screen.getByText('Offline')).toBeInTheDocument()
+    expect(screen.getByText('Emitido por')).toBeInTheDocument()
+    expect(screen.getByText('Ana')).toBeInTheDocument()
+  })
+
+  it('sem a linha do tempo (403) não mostra operador, método nem conexão', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'CONSUMED' })
+    renderPage()
+    await screen.findByRole('heading', { name: 'K7M2QX' })
+    expect(screen.queryByText('Operador')).toBeNull()
+    expect(screen.queryByText('Método')).toBeNull()
+    expect(screen.queryByText('Conexão')).toBeNull()
+    expect(screen.queryByText('Emitido por')).toBeNull()
+  })
+
+  it('reenviar o e-mail recarrega a seção Envios', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'AVAILABLE' })
+    vi.mocked(getVoucherNotifications).mockResolvedValue([])
+    vi.mocked(sendVoucherEmail).mockResolvedValue({ notificationId: 'n9' })
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'Envios' })
+    expect(getVoucherNotifications).toHaveBeenCalledTimes(1)
+    await userEvent.click(screen.getByRole('button', { name: /reenviar e-mail/i }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirmar Envio' }))
+
+    await waitFor(() => expect(getVoucherNotifications).toHaveBeenCalledTimes(2))
   })
 })

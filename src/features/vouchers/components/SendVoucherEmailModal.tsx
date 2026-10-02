@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Mail, X } from 'lucide-react'
 import { notify } from '../../../components/@core/CustomToast'
 import { useEscapeKey } from '../../../hooks/use-escape-key'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
+import { queryKeys } from '../../../lib/query/query-keys'
 import { sendVoucherEmail } from '../api/vouchers-api'
 import type { Voucher } from '../types/voucher.types'
 
@@ -15,6 +16,7 @@ export function SendVoucherEmailModal({
   voucher: Voucher
   onClose: () => void
 }) {
+  const queryClient = useQueryClient()
   const [overrideEmail, setOverrideEmail] = useState('')
   useEscapeKey(onClose)
 
@@ -23,6 +25,10 @@ export function SendVoucherEmailModal({
     onSuccess: (_data, variables) => {
       const codeOrId = voucher?.code || variables.voucherId.slice(0, 8)
       notify.success('E-mail enfileirado!', `O voucher ${codeOrId} foi enfileirado para envio.`)
+      // A seção "Envios" do detalhe passa a mostrar o novo envio sem recarregar.
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.vouchers.notifications(voucher.id),
+      })
       onClose()
     },
     onError: (err) => {

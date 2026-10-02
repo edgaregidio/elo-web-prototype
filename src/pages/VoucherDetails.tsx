@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
+  Check,
+  Copy,
   Building2,
   CalendarDays,
+  Clock,
   FileText,
   Gift,
   Mail,
@@ -38,6 +41,8 @@ import { VOUCHER_ORIGIN_LABELS, VOUCHER_STATUS_BADGE } from '../features/voucher
 import { ApiError } from '../lib/api/api-error'
 import { formatCentsBRL, formatDate, formatDateTime } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
+
+const CONSUME_METHOD_LABELS = { QR: 'QR Code', CODE: 'Código', MANUAL: 'Manual' } as const
 
 export function DetailCard({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -88,6 +93,7 @@ export function VoucherDetails() {
   const { hasPermission } = usePermission()
   const canIssue = hasPermission('canIssueVouchers')
   const [emailModal, setEmailModal] = useState(false)
+  const [copied, setCopied] = useState(false)
 
   const voucherQuery = useQuery({
     queryKey: queryKeys.vouchers.detail(idOrCode),
@@ -117,7 +123,17 @@ export function VoucherDetails() {
     return <p className="p-10 text-center font-bold text-text-muted">Carregando voucher...</p>
   }
   if (voucherQuery.error instanceof ApiError && voucherQuery.error.status === 404) {
-    return <Navigate to="/vouchers" replace />
+    return (
+      <div className="p-10 text-center">
+        <p className="font-bold text-text-base">Voucher não encontrado.</p>
+        <p className="mt-1 text-sm text-text-muted">
+          Ele não existe ou está fora do escopo do seu acesso.
+        </p>
+        <Link to="/vouchers" className="mt-3 inline-block font-black text-primary">
+          Voltar para vouchers
+        </Link>
+      </div>
+    )
   }
   if (voucherQuery.isError || !voucherQuery.data) {
     return (
@@ -138,7 +154,25 @@ export function VoucherDetails() {
   const badge = VOUCHER_STATUS_BADGE[v.status] ?? { tone: 'slate' as const, label: v.status }
   const options = v.benefit ? valueOptionsOf(v.benefit) : []
   const renderable = v.status === 'ISSUED' || v.status === 'AVAILABLE'
+  // Operador, método e online/offline vêm da linha do tempo; sem a seção
+  // (403/erro/carregando), esses campos não aparecem.
+  const events = timeline.status === 'ready' ? timeline.data.items : []
+  const issuedEvent = events.find((e) => e.kind === 'ISSUED')
+  const consumedEvent = events
+    .filter((e) => e.kind === 'CONSUMED')
+    .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))[0]
   const origin = v.origin ? VOUCHER_ORIGIN_LABELS[v.origin] : '—'
+
+  const handleCopyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(v.code)
+      setCopied(true)
+      notify.success('Código copiado!', `O voucher ${v.code} foi copiado.`)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      notify.error('Erro ao copiar', 'Não foi possível copiar o código do voucher.')
+    }
+  }
 
   const handlePdf = async () => {
     try {
@@ -177,9 +211,20 @@ export function VoucherDetails() {
                 <div className="mb-2">
                   <StatusBadge tone={badge.tone} label={badge.label} />
                 </div>
-                <h1 className="text-3xl md:text-4xl font-black tracking-tighter font-mono text-text-base leading-none">
-                  {v.code}
-                </h1>
+                <div className="flex items-center gap-2">
+                  <h1 className="text-3xl md:text-4xl font-black tracking-tighter font-mono text-text-base leading-none">
+                    {v.code}
+                  </h1>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyCode()}
+                    title="Copiar código"
+                    aria-label="Copiar código"
+                    className="p-1 hover:bg-input rounded-lg transition-colors text-text-muted hover:text-text-base cursor-pointer"
+                  >
+                    {copied ? <Check size={18} className="text-green-500" /> : <Copy size={18} />}
+                  </button>
+                </div>
                 <p className="text-sm text-text-muted font-medium mt-3">
                   Valor oficial:{' '}
                   <span className="font-black text-text-base">
@@ -292,6 +337,13 @@ export function VoucherDetails() {
                 label="Emitido em"
                 value={formatDateTime(v.issuedAt)}
               />
+              {issuedEvent?.actor && (
+                <InfoRow
+                  icon={<UserIcon size={16} />}
+                  label="Emitido por"
+                  value={issuedEvent.actor.name ?? issuedEvent.actor.id}
+                />
+              )}
               <InfoRow
                 icon={<CalendarDays size={16} />}
                 label="Validade"
@@ -312,11 +364,34 @@ export function VoucherDetails() {
                 label="Estabelecimento"
                 value={v.establishment?.name ?? '—'}
               />
+              {/* O período não leva ao extrato: não há rota de extrato por período
+                  no router desta Web (spec §4.2 prevê o link). */}
               <InfoRow
                 icon={<CalendarDays size={16} />}
                 label="Período"
                 value={v.consumedPeriod ?? '—'}
               />
+              {consumedEvent?.actor && (
+                <InfoRow
+                  icon={<UserIcon size={16} />}
+                  label="Operador"
+                  value={consumedEvent.actor.name ?? consumedEvent.actor.id}
+                />
+              )}
+              {consumedEvent?.method && (
+                <InfoRow
+                  icon={<Ticket size={16} />}
+                  label="Método"
+                  value={CONSUME_METHOD_LABELS[consumedEvent.method]}
+                />
+              )}
+              {consumedEvent && consumedEvent.offline !== null && (
+                <InfoRow
+                  icon={<Clock size={16} />}
+                  label="Conexão"
+                  value={consumedEvent.offline ? 'Offline' : 'Online'}
+                />
+              )}
             </div>
           </DetailCard>
           <OptionalCard title="Linha do tempo" section={timeline}>

@@ -22,6 +22,10 @@ describe('benefitsApi', () => {
       establishmentId: 'est-123',
       defaultValidityDays: 7,
     }
+    // Só o MAPEAMENTO da rota (método, caminho e corpo). Não diz que a edição
+    // funciona: a API antiga descarta `valueOptionsCents` em silêncio (200 sem
+    // mudar) e a API nova recusa com 409 TSE_OWNED_RESOURCE_READ_ONLY, para
+    // qualquer benefício — ver benefit.types.ts.
     const updateInput = { valueOptionsCents: [6000] }
 
     void createBenefit(createInput)

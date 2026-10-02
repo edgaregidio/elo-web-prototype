@@ -2,8 +2,16 @@
  * Ordem de deploy: API antes da Web (rollout elo-api → gav-tse → web).
  * `CreateBenefitInput`/`UpdateBenefitInput.valueOptionsCents`, o sortKey
  * 'valueOptionsCents' (pages/Benefits.tsx) e o `valueCents` da emissão só
- * existem na API da lista de valores. Invertido: sort e criação dão 400; a
- * edição e o `valueCents` são descartados em silêncio pelo whitelist da API.
+ * existem na API da lista de valores. Dois cenários, que não se confundem:
+ *  - API ANTIGA (ordem invertida, Web nova antes da API): sort e criação dão
+ *    400; na edição e na emissão o whitelist do ValidationPipe remove o campo
+ *    desconhecido (`valueOptionsCents`, `valueCents`) e a API responde 200
+ *    sem mudar nada — descarte silencioso.
+ *  - API NOVA: `UpdateBenefitDto` declara `valueOptionsCents`, mas
+ *    `CatalogService.update` → `assertOnlyEloOwnedFields('BENEFIT', …)`
+ *    responde 409 TSE_OWNED_RESOURCE_READ_ONLY para QUALQUER benefício
+ *    (nome, valores, estabelecimento e validade são do TSE). Editar esses
+ *    campos não funciona: limitação conhecida, pendente de decisão do dono.
  * Sem fallback de escrita, de propósito — ver o plano de 2026-10-01.
  */
 import type { BeneficiaryKind } from '../../beneficiaries/types/beneficiary.types'

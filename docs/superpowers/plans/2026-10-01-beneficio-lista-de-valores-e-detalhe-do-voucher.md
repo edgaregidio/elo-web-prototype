@@ -32,14 +32,14 @@ O que quebra se a ordem for invertida (Web nova contra a API de `main`, conferid
 
 - Ordenar benefícios por valor: `sort=valueOptionsCents` não está na lista permitida → **400**.
 - Criar benefício: o POST manda `valueOptionsCents` sem `valueTierCents` → **400** (campo obrigatório ausente).
-- Editar benefício: o `ValidationPipe` global é `whitelist: true` sem `forbidNonWhitelisted`, então `valueOptionsCents` é **descartado em silêncio** — responde 200 e o valor não muda.
+- Editar benefício: o `ValidationPipe` global é `whitelist: true` sem `forbidNonWhitelisted`, então, na API ANTIGA, `valueOptionsCents` (campo que ela não conhece) é **descartado em silêncio** — responde 200 e o valor não muda. Isso é só do cenário invertido: na API NOVA o campo é declarado (`UpdateBenefitDto extends PartialType(CreateBenefitDto)`) e a edição leva **409** `TSE_OWNED_RESOURCE_READ_ONLY` (ver "Limitação conhecida" abaixo).
 - Emitir: `valueCents` também é descartado em silêncio — o voucher sai com o `valueTierCents` do benefício, ignorando a escolha do operador.
 
 Por isso o portão é o deploy da API, não um teste da Web.
 
 **Rollout parcial (Web nova, API velha):** as seções Linha do tempo, Envios e TSE tratam 404 como "ausente" e somem em silêncio, exatamente como no 403 de quem não tem permissão. Com a API ainda sem as rotas `/timeline`, `/notifications` e `/tse`, o detalhe aparece sem essas seções e isso PARECE falta de permissão. Antes de investigar perfil/grant, confirme a versão da API do ambiente.
 
-**Limitação conhecida (edição de benefício, pré-existente em `main`):** o PATCH do formulário envia `name`, `valueOptionsCents`, `establishmentId` e `defaultValidityDays` junto com `eligibleKinds`, e a API recusa os quatro primeiros com 409 `TSE_OWNED_RESOURCE_READ_ONLY` para qualquer benefício (`assertOnlyEloOwnedFields` em `catalog.service.ts`, antes de ler `eligibleKinds`). O formulário NÃO é bloqueado: o botão Editar aparece quando há `benefitWrites` + `canManageMasterData` + Pagana, e salvar falha. Em produção não aparece porque `benefitWrites` está desligada. O teste `Benefits.test.tsx` prova só o payload enviado pela Web. Pendente de decisão do dono.
+**Limitação conhecida (edição de benefício contra a API NOVA, pré-existente em `main`):** o PATCH do formulário envia `name`, `valueOptionsCents`, `establishmentId` e `defaultValidityDays` junto com `eligibleKinds`, e a API recusa os quatro primeiros com 409 `TSE_OWNED_RESOURCE_READ_ONLY` para qualquer benefício (`CatalogService.update` em `catalog.service.ts` chama `assertOnlyEloOwnedFields` de `identity/tse-ownership.ts` antes de ler `eligibleKinds`). Não confundir com o descarte silencioso, que é da API ANTIGA. O formulário NÃO é bloqueado: o botão Editar aparece quando há `benefitWrites` + `canManageMasterData` + Pagana, e salvar falha. Em produção não aparece porque `benefitWrites` está desligada. O teste `Benefits.test.tsx` prova só o payload enviado pela Web. Pendente de decisão do dono.
 
 ## Review Focus
 

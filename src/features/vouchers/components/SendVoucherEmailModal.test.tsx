@@ -13,6 +13,10 @@ const base: Voucher = {
   valueSnapshotCents: 10000,
 } as Voucher
 
+function placeholder() {
+  return document.querySelector('input[type="email"]')?.getAttribute('placeholder')
+}
+
 function destinatario() {
   return screen.getByText('Destinatário padrão').parentElement?.textContent ?? ''
 }
@@ -26,7 +30,8 @@ describe('SendVoucherEmailModal — destinatário padrão', () => {
       />,
     )
     expect(destinatario()).not.toContain('Nenhum e-mail cadastrado')
-    expect(destinatario()).toContain('O e-mail cadastrado do beneficiário')
+    expect(destinatario()).toContain('O e-mail cadastrado, se houver')
+    expect(placeholder()).toBe('Deixe em branco para usar o e-mail cadastrado')
   })
 
   it('com email: null afirma que não há e-mail cadastrado', () => {
@@ -37,6 +42,7 @@ describe('SendVoucherEmailModal — destinatário padrão', () => {
       />,
     )
     expect(destinatario()).toContain('Nenhum e-mail cadastrado')
+    expect(placeholder()).toBe('Informe um e-mail')
   })
 
   it('com email vazio também afirma que não há e-mail cadastrado', () => {
@@ -47,6 +53,7 @@ describe('SendVoucherEmailModal — destinatário padrão', () => {
       />,
     )
     expect(destinatario()).toContain('Nenhum e-mail cadastrado')
+    expect(placeholder()).toBe('Informe um e-mail')
   })
 
   it('com email mostra o endereço', () => {
@@ -58,5 +65,6 @@ describe('SendVoucherEmailModal — destinatário padrão', () => {
     )
     expect(destinatario()).toContain('f@example.com')
     expect(destinatario()).not.toContain('Nenhum e-mail cadastrado')
+    expect(placeholder()).toBe('Deixe em branco para usar o e-mail cadastrado')
   })
 })

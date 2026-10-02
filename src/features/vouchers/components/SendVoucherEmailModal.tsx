@@ -15,11 +15,36 @@ import type { Voucher } from '../types/voucher.types'
  * AUSENTE é "não divulgado", não "sem e-mail" — afirmar que não existe seria
  * falso. Só `null`/vazio diz que o beneficiário não tem e-mail.
  */
-function defaultRecipientLabel(beneficiary: Voucher['beneficiary']): string {
+type RecipientState = 'undisclosed' | 'none' | 'known'
+
+function recipientState(beneficiary: Voucher['beneficiary']): RecipientState {
   const email = beneficiary?.email
-  if (email === undefined) return 'O e-mail cadastrado do beneficiário'
-  if (email === null || email.trim() === '') return 'Nenhum e-mail cadastrado'
-  return email
+  if (email === undefined) return 'undisclosed'
+  if (email === null || email.trim() === '') return 'none'
+  return 'known'
+}
+
+function defaultRecipientLabel(beneficiary: Voucher['beneficiary']): string {
+  switch (recipientState(beneficiary)) {
+    // Não sabemos se existe — não dá para afirmar nem negar.
+    case 'undisclosed':
+      return 'O e-mail cadastrado, se houver'
+    case 'none':
+      return 'Nenhum e-mail cadastrado'
+    case 'known':
+      return beneficiary?.email ?? ''
+  }
+}
+
+/**
+ * O placeholder do e-mail alternativo acompanha o destinatário padrão: sem
+ * e-mail cadastrado, "deixe em branco" contradiria "Nenhum e-mail cadastrado"
+ * (a API recusaria com BENEFICIARY_HAS_NO_EMAIL).
+ */
+function overridePlaceholder(beneficiary: Voucher['beneficiary']): string {
+  return recipientState(beneficiary) === 'none'
+    ? 'Informe um e-mail'
+    : 'Deixe em branco para usar o e-mail cadastrado'
 }
 
 /** Envio do ticket por e-mail — o mesmo modal na lista e na página de detalhe. */
@@ -130,7 +155,7 @@ export function SendVoucherEmailModal({
               type="email"
               value={overrideEmail}
               onChange={(e) => setOverrideEmail(e.target.value)}
-              placeholder="Deixe em branco para usar o e-mail cadastrado"
+              placeholder={overridePlaceholder(voucher.beneficiary)}
               className="w-full bg-input border border-border rounded-xl py-3 px-4 outline-none focus:border-primary text-sm text-text-base placeholder:text-text-muted/40"
             />
             <p className="text-[11px] text-text-muted mt-1">

@@ -30,6 +30,13 @@ describe('ValueOptionsField', () => {
     const a = screen.getByRole('textbox', { name: 'A' })
     const b = screen.getByRole('textbox', { name: 'B' })
     expect(a).not.toBe(b)
+    expect(a.id).toBeTruthy()
+    expect(b.id).toBeTruthy()
+    expect(a.id).not.toBe(b.id)
+    const labelA = screen.getByText('A', { selector: 'label' })
+    const labelB = screen.getByText('B', { selector: 'label' })
+    expect(labelA).toHaveAttribute('for', a.id)
+    expect(labelB).toHaveAttribute('for', b.id)
   })
 
   it('adiciona em ordem crescente', async () => {

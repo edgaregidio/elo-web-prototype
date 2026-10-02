@@ -56,14 +56,63 @@ describe('Benefits', () => {
     expect(screen.getByText(/brinde emitido/i)).toBeVisible()
   })
 
-  it('hides create and edit when the capability is off', async () => {
+  // Criar continua atrás de `benefitWrites` (o POST tem @TseOwnedWrite); Editar
+  // depende só da permissão que o PATCH exige (canManageMasterData), porque
+  // o PATCH não tem gate de capability e só aceita `eligibleKinds`.
+  it('sem benefitWrites: esconde Criar, mas Editar aparece e salva só a elegibilidade', async () => {
+    vi.mocked(updateBenefit).mockResolvedValueOnce(benefit)
     renderWithProviders(<Benefits />, {
       user: paganaUser({ capabilities: withCapabilities() }),
     })
 
     expect(await screen.findByText(benefit.name)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /novo benefício/i })).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: /editar benefício/i }))
+    fireEvent.click(await screen.findByRole('button', { name: '✓ PJ' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateBenefit).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateBenefit).mock.calls[0][1]).toStrictEqual({ eligibleKinds: ['COUPLE'] })
+  })
+
+  it('sem canManageMasterData: nem Criar nem Editar', async () => {
+    renderWithProviders(<Benefits />, {
+      user: paganaUser({ permissions: [], capabilities: withCapabilities('benefitWrites') }),
+    })
+    expect(await screen.findByText(benefit.name)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /novo benefício/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /editar benefício/i })).toBeNull()
+  })
+
+  it('não-Pagana com canManageMasterData: Editar aparece e salva (a rota não exige Pagana)', async () => {
+    vi.mocked(updateBenefit).mockResolvedValueOnce(benefit)
+    renderWithProviders(<Benefits />, {
+      user: paganaUser({ pagana: false, capabilities: withCapabilities() }),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /editar benefício/i }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateBenefit).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateBenefit).mock.calls[0][1]).toStrictEqual({
+      eligibleKinds: ['COUPLE', 'COMPANY'],
+    })
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('editar e salvar com sucesso fecha o diálogo (não vira "Novo Benefício")', async () => {
+    vi.mocked(updateBenefit).mockResolvedValueOnce(benefit)
+    renderWithProviders(<Benefits />, {
+      user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /editar benefício/i }))
+    expect(await screen.findByRole('heading', { name: 'Editar Benefício' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith('Benefício atualizado', expect.anything()),
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'Editar Benefício' })).toBeNull(),
+    )
+    expect(screen.queryByRole('heading', { name: 'Novo Benefício' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Salvar' })).toBeNull()
   })
 
   it('shows create and edit when the capability is on', async () => {
@@ -106,6 +155,10 @@ describe('Benefits', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+    // clearAllMocks não esvazia as filas de `mockResolvedValueOnce`: um teste
+    // que falha antes de consumir a dele contaminaria o próximo.
+    vi.mocked(updateBenefit).mockReset()
+    vi.mocked(createBenefit).mockReset()
   })
 
   it('editar: 409 TSE_OWNED_RESOURCE_READ_ONLY explica que a edição local está desligada', async () => {
@@ -183,13 +236,18 @@ describe('Benefits', () => {
     expect(body).toStrictEqual({ eligibleKinds: ['COUPLE'] })
   })
 
-  it('editar: nome, valores, estabelecimento e validade aparecem somente leitura, "Definido no TSE"', async () => {
+  it('editar: nome, valores, estabelecimento e validade aparecem somente leitura, com a nota', async () => {
     renderWithProviders(<Benefits />, {
       user: paganaUser({ capabilities: withCapabilities('benefitWrites') }),
     })
     fireEvent.click(await screen.findByRole('button', { name: /editar benefício/i }))
 
-    const nota = await screen.findByText(/Definido no TSE/)
+    // Texto neutro: a API recusa esses campos para QUALQUER benefício, também
+    // os criados na plataforma, então "definido no TSE" seria falso.
+    const nota = await screen.findByText(
+      'Nome, valores, estabelecimento e validade não são editáveis aqui; só a elegibilidade.',
+    )
+    expect(nota.textContent).not.toMatch(/TSE/)
     const campos = {
       'Nome do Benefício / Brinde': 'Jantar para Casal',
       'Valores possíveis (R$)': 'R$ 50,00 · R$ 100,00',

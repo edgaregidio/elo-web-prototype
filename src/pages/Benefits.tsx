@@ -79,8 +79,9 @@ function describeBenefitWriteError(
 }
 
 /**
- * Campo do TSE no modo edição: somente leitura (focável, `readOnly` +
- * `aria-readonly`), descrito pela nota "Definido no TSE".
+ * Campo não editável no modo edição: somente leitura (focável, `readOnly` +
+ * `aria-readonly`), descrito pela nota da edição. A API recusa esses campos
+ * para QUALQUER benefício (não só os vindos do TSE).
  */
 function ReadOnlyField({ label, value, noteId }: { label: string; value: string; noteId: string }) {
   const id = useId()
@@ -104,16 +105,15 @@ function ReadOnlyField({ label, value, noteId }: { label: string; value: string;
 
 export function Benefits() {
   const queryClient = useQueryClient()
-  const { isPagana, hasCapability, hasPermission } = usePermission()
-  // Fonte única para a visibilidade dos controles de edição: as MESMAS três
-  // condições que <Can perform="canManageMasterData" capability="benefitWrites"
-  // requirePagana> aplicaria, calculadas uma vez só aqui. Decide tanto se a
-  // coluna "Ações" existe quanto se os botões dentro dela aparecem -- por
-  // isso os botões não usam <Can> de novo lá embaixo: duas expressões que
-  // precisam concordar são o defeito, não a correção dele.
-  // Reativação: docs/tech-debt/2026-09-03-escrita-local-de-master-data-desligada.md
-  const canManageBenefits =
-    isPagana && hasCapability('benefitWrites') && hasPermission('canManageMasterData')
+  const { isPagana, hasPermission } = usePermission()
+  // Dois portões, cada um igual ao da rota que o botão chama (benefits.controller):
+  //  - CRIAR (POST, `@TseOwnedWrite('benefitWrites')`): Pagana + capability
+  //    benefitWrites + canManageMasterData — o <Can> do botão "Novo Benefício".
+  //    Reativação: docs/tech-debt/2026-09-03-escrita-local-de-master-data-desligada.md
+  //  - EDITAR (PATCH, sem `@TseOwnedWrite` nem gate de capability; a classe só
+  //    exige canManageMasterData): SÓ a permissão. O PATCH aceita apenas
+  //    `eligibleKinds`, o único campo do Elo (decisão do dono, 02/10/2026).
+  const canEditBenefits = hasPermission('canManageMasterData')
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingBenefit, setEditingBenefit] = useState<Benefit | null>(null)
   const [form, setForm] = useState<BenefitFormData>(emptyForm)
@@ -160,6 +160,9 @@ export function Benefits() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.benefits.all })
       notify.success('Benefício atualizado', 'As alterações foram salvas.')
+      // O modal abre com `showCreateModal` também na edição (handleOpenEdit):
+      // sem desligá-lo, ele continuaria aberto como "Novo Benefício" vazio.
+      setShowCreateModal(false)
       setEditingBenefit(null)
       setForm(emptyForm)
       setValueDraft('')
@@ -188,35 +191,27 @@ export function Benefits() {
     setShowCreateModal(true)
   }
 
-  const handleOpenEdit = useCallback(
-    (benefit: Benefit) => {
-      if (!isPagana) return
-      setEditingBenefit(benefit)
-      setForm({
-        name: benefit.name,
-        valueOptionsCents: valueOptionsOf(benefit),
-        establishmentId: benefit.establishment?.id ?? benefit.establishmentId ?? '',
-        defaultValidityDays: benefit.defaultValidityDays?.toString() ?? '',
-        // Resposta sem o campo = benefício anterior à regra: vale o padrão
-        // permissivo do backend, não uma lista vazia (que não emitiria a
-        // ninguém).
-        eligibleKinds:
-          benefit.eligibleKinds && benefit.eligibleKinds.length > 0
-            ? benefit.eligibleKinds
-            : [...BENEFICIARY_KINDS],
-      })
-      setValueDraft('')
-      setShowCreateModal(true)
-    },
-    [isPagana],
-  )
+  const handleOpenEdit = useCallback((benefit: Benefit) => {
+    setEditingBenefit(benefit)
+    setForm({
+      name: benefit.name,
+      valueOptionsCents: valueOptionsOf(benefit),
+      establishmentId: benefit.establishment?.id ?? benefit.establishmentId ?? '',
+      defaultValidityDays: benefit.defaultValidityDays?.toString() ?? '',
+      // Resposta sem o campo = benefício anterior à regra: vale o padrão
+      // permissivo do backend, não uma lista vazia (que não emitiria a
+      // ninguém).
+      eligibleKinds:
+        benefit.eligibleKinds && benefit.eligibleKinds.length > 0
+          ? benefit.eligibleKinds
+          : [...BENEFICIARY_KINDS],
+    })
+    setValueDraft('')
+    setShowCreateModal(true)
+  }, [])
 
   const handleSubmitForm = (e: FormEvent) => {
     e.preventDefault()
-    if (!isPagana) {
-      notify.error('Acesso restrito', 'Apenas usuários Pagana podem salvar benefícios.')
-      return
-    }
 
     if (editingBenefit) {
       // Só a elegibilidade é editável; as regras de nome/valores/estabelecimento
@@ -229,6 +224,12 @@ export function Benefits() {
         return
       }
       updateMutation.mutate({ id: editingBenefit.id, eligibleKinds: form.eligibleKinds })
+      return
+    }
+
+    // Criar é só para Pagana (o <Can> do botão já exige; isto é defesa).
+    if (!isPagana) {
+      notify.error('Acesso restrito', 'Apenas usuários Pagana podem salvar benefícios.')
       return
     }
     if (!form.name.trim()) {
@@ -333,7 +334,7 @@ export function Benefits() {
       },
     ]
 
-    if (canManageBenefits) {
+    if (canEditBenefits) {
       base.push({
         id: 'actions',
         header: 'Ações',
@@ -343,14 +344,9 @@ export function Benefits() {
           return (
             // Editar abre o mesmo modal em modo edição: só a elegibilidade é
             // editável (o PATCH leva só `eligibleKinds`); nome, valores,
-            // estabelecimento e validade são do TSE e aparecem somente leitura.
-            //
-            // Sem <Can> aqui de propósito: a coluna já só existe quando
-            // `canManageBenefits` é true (acima), e essas mesmas três
-            // condições são as de <Can perform="canManageMasterData"
-            // capability="benefitWrites" requirePagana>. Repeti-las num
-            // segundo <Can> criaria duas expressões que precisam concordar --
-            // exatamente o defeito que este comentário existe para evitar.
+            // estabelecimento e validade aparecem somente leitura. A coluna
+            // só existe com `canEditBenefits` (acima), por isso não há <Can>
+            // aqui: duas expressões que precisam concordar seriam o defeito.
             <div className="inline-flex items-center gap-2">
               <button
                 type="button"
@@ -375,7 +371,7 @@ export function Benefits() {
     }
 
     return base
-  }, [canManageBenefits, handleOpenEdit])
+  }, [canEditBenefits, handleOpenEdit])
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
@@ -510,8 +506,8 @@ export function Benefits() {
                   id={tseNoteId}
                   className="rounded-xl border border-border bg-input/50 px-4 py-3 text-xs font-medium text-text-muted"
                 >
-                  Definido no TSE: nome, valores, estabelecimento e validade não são editáveis aqui.
-                  Só os tipos para os quais o benefício pode ser emitido.
+                  Nome, valores, estabelecimento e validade não são editáveis aqui; só a
+                  elegibilidade.
                 </p>
               )}
 

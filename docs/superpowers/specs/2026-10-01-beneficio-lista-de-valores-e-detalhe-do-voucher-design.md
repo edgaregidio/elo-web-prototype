@@ -10,7 +10,7 @@ O desenho da Web está na **§7 da spec canônica** e não é repetido aqui. Res
 
 - Tipos: `Benefit.valueOptionsCents: number[]`; `IssueVoucherInput.valueCents?`.
 - Catálogo (`pages/Benefits.tsx`): coluna "Valor" mostra a lista
-  (`R$ 50,00 · R$ 100,00 · R$ 150,00`); formulário com lista editável (ao menos um valor, cada um maior que zero, sem repetidos). **Edição = só elegibilidade; demais campos do TSE** (decisão do dono, 02/10/2026): na edição o PATCH envia só `eligibleKinds`, e nome, lista de valores, estabelecimento e validade aparecem somente leitura com a nota "Definido no TSE" (a API recusa esses campos com 409 `TSE_OWNED_RESOURCE_READ_ONLY`). A lista editável vale só na criação.
+  (`R$ 50,00 · R$ 100,00 · R$ 150,00`); formulário com lista editável (ao menos um valor, cada um maior que zero, sem repetidos). **Edição = só elegibilidade** (decisão do dono, 02/10/2026): na edição o PATCH envia só `eligibleKinds`, e nome, lista de valores, estabelecimento e validade aparecem somente leitura com a nota "Nome, valores, estabelecimento e validade não são editáveis aqui; só a elegibilidade." (a API recusa esses campos com 409 `TSE_OWNED_RESOURCE_READ_ONLY` para qualquer benefício). O botão Editar depende só de `canManageMasterData` (o PATCH não tem gate de capability); criar continua atrás de `benefitWrites`. A lista editável vale só na criação.
 - Emissão (`IssueVoucherModal`): 1 valor → sem seletor, sem `valueCents`;
   vários → seletor obrigatório, sem pré-seleção, limpo ao trocar de benefício.
   `isIssuable` exige lista não vazia.

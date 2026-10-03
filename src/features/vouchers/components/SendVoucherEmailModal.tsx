@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Mail, X } from 'lucide-react'
 import { notify } from '../../../components/@core/CustomToast'
@@ -70,18 +70,6 @@ export function SendVoucherEmailModal({
   const required = recipientState(voucher.beneficiary) === 'none'
   const missingRequired = required && overrideEmail.trim() === ''
   useEscapeKey(onClose)
-  // O `onSuccess` abaixo é da mutation, não do componente: roda depois do 202
-  // mesmo com esta instância já fechada (Cancelar/X/Esc durante o envio). Aí
-  // `onClose` fecharia o modal que a página abriu DEPOIS (outro voucher, na
-  // lista; ou outra abertura). Só fecha se esta instância ainda está montada.
-  // O efeito reativa a flag no re-mount do StrictMode.
-  const mounted = useRef(true)
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
 
   const sendEmailMutation = useMutation({
     mutationFn: sendVoucherEmail,
@@ -99,9 +87,8 @@ export function SendVoucherEmailModal({
         queryKey: queryKeys.vouchers.notifications(voucher.id),
       })
       // O toast, a recarga e o `onSent` valem mesmo com a instância fechada:
-      // o envio aconteceu. Só o fechamento é desta instância.
+      // o envio aconteceu. O fechamento é desta instância e fica no `mutate`.
       onSent?.()
-      if (mounted.current) onClose()
     },
     onError: (err) => {
       notify.error(
@@ -133,10 +120,18 @@ export function SendVoucherEmailModal({
           // Só o e-mail DIGITADO vai como `email` (override). Mandar o cadastrado
           // aqui gravaria o envio como REQUEST_OVERRIDE sem ninguém pedir e
           // fixaria um endereço que a API já resolve sozinha pelo beneficiário.
-          sendEmailMutation.mutate({
-            voucherId: voucher.id,
-            email: overrideEmail.trim() || undefined,
-          })
+          sendEmailMutation.mutate(
+            {
+              voucherId: voucher.id,
+              email: overrideEmail.trim() || undefined,
+            },
+            // Callback do `mutate`, não do `useMutation`: o TanStack Query v5
+            // só o chama com o observer ainda inscrito, ou seja, com esta
+            // instância montada. Fechada antes do 202 (Cancelar/X/Esc, ou a
+            // página já abriu outro modal), ela não fecha o modal de outra
+            // abertura. O StrictMode reinscreve o observer no re-mount.
+            { onSuccess: () => onClose() },
+          )
         }}
         className="w-full max-w-md bg-card border border-border rounded-3xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95"
       >

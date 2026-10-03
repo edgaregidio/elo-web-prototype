@@ -123,8 +123,8 @@ describe('SendVoucherEmailModal — sucesso', () => {
 
 describe('SendVoucherEmailModal — StrictMode', () => {
   it('sob <StrictMode> na raiz (efeitos montam, desmontam e remontam) o sucesso ainda fecha o modal', async () => {
-    // O StrictMode roda o cleanup do efeito e o efeito de novo: sem religar
-    // `mounted` no efeito, a flag ficaria false e o modal nunca fecharia em dev.
+    // O StrictMode desinscreve e reinscreve tudo no mount: o fechamento (callback
+    // do `mutate`, que só roda com o observer inscrito) tem de sobreviver a isso.
     const { sendVoucherEmail } = await import('../api/vouchers-api')
     const { notify } = await import('../../../components/@core/CustomToast')
     const success = vi.spyOn(notify, 'success').mockImplementation(() => undefined as never)

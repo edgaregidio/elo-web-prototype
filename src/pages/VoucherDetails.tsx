@@ -23,7 +23,6 @@ import { usePermission } from '../features/auth/hooks/use-permission'
 import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
 import { valueOptionsOf } from '../features/benefits/value-options'
 import {
-  downloadVoucherPdf,
   getVoucher,
   getVoucherNotifications,
   getVoucherTimeline,
@@ -44,7 +43,12 @@ import {
   isSuperseded,
   isTseBaixa,
 } from '../features/vouchers/timeline-labels'
-import { VOUCHER_ORIGIN_LABELS, VOUCHER_STATUS_BADGE } from '../features/vouchers/voucher-status'
+import { downloadVoucherTicket } from '../features/vouchers/download-voucher-ticket'
+import {
+  VOUCHER_ORIGIN_LABELS,
+  VOUCHER_STATUS_BADGE,
+  isRenderableStatus,
+} from '../features/vouchers/voucher-status'
 import type { TimelineItem } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
 import { formatCentsBRL, formatDate, formatDateTime } from '../lib/format'
@@ -95,7 +99,7 @@ function OptionalCard<T>({
 }
 
 const latest = (items: TimelineItem[]): TimelineItem | undefined =>
-  [...items].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))[0]
+  [...items].sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt))[0]
 
 /** Recargas de "Envios" depois de um reenvio (ms após o 202). */
 const NOTIFICATIONS_RECHECK_MS = [4000, 12000] as const
@@ -132,9 +136,10 @@ export function VoucherDetails() {
   const { hasPermission } = usePermission()
   const canIssue = hasPermission('canIssueVouchers')
   // O modal é de UMA abertura: `{ id, nonce }`, com nonce novo a cada
-  // abertura. O onSuccess da mutation roda depois do 202 mesmo com a
-  // instância que enviou já fechada (Cancelar/X/Esc, ou A→B→A), e não pode
-  // fechar uma instância aberta depois — nem do mesmo voucher. Trocar de
+  // abertura — o nonce é a `key`, então cada abertura é uma instância nova
+  // (formulário vazio, mutation própria). Uma instância fechada antes do 202
+  // não chama `onClose` (o fechamento é callback do `mutate`, que o TanStack
+  // Query v5 só roda com a instância montada). Trocar de
   // voucher com o componente reaproveitado ZERA o estado (ajuste durante o
   // render, comparando com o `idOrCode` anterior, sem efeito): A→B→A não
   // reabre o modal sozinho.
@@ -160,8 +165,6 @@ export function VoucherDetails() {
   // O 202 do reenvio chega antes do registro em "Envios" (gravado pelo
   // worker): duas recargas atrasadas, canceladas ao sair ou trocar de voucher.
   const scheduleInvalidation = useScheduledInvalidation(voucherId)
-  const closeEmailModal = (nonce: number) => () =>
-    setEmailModal((cur) => (cur?.nonce === nonce ? null : cur))
   const hasVoucher = Boolean(voucherQuery.data)
   const timeline = useOptionalSection(
     queryKeys.vouchers.timeline(voucherId),
@@ -224,7 +227,7 @@ export function VoucherDetails() {
   const v = voucherQuery.data
   const badge = VOUCHER_STATUS_BADGE[v.status] ?? { tone: 'slate' as const, label: v.status }
   const options = v.benefit ? valueOptionsOf(v.benefit) : []
-  const renderable = v.status === 'ISSUED' || v.status === 'AVAILABLE'
+  const renderable = isRenderableStatus(v.status)
   // Operador, método e online/offline vêm da linha do tempo; sem a seção
   // (403/erro/carregando), esses campos não aparecem.
   const events = timeline.status === 'ready' ? timeline.data.items : []
@@ -274,15 +277,6 @@ export function VoucherDetails() {
       copiedTimer.current = setTimeout(() => setCopied(false), 2000)
     } catch {
       notify.error('Erro ao copiar', 'Não foi possível copiar o código do voucher.')
-    }
-  }
-
-  const handlePdf = async () => {
-    try {
-      await downloadVoucherPdf(v.id, `voucher-${v.code || v.id.slice(0, 8)}.pdf`)
-      notify.success('Download concluído', 'PDF gerado com sucesso.')
-    } catch (err) {
-      notify.error('Erro no PDF', err instanceof Error ? err.message : 'Falha ao baixar o PDF.')
     }
   }
 
@@ -343,7 +337,7 @@ export function VoucherDetails() {
                 <button
                   type="button"
                   disabled={!renderable}
-                  onClick={() => void handlePdf()}
+                  onClick={() => void downloadVoucherTicket(v)}
                   title={
                     renderable
                       ? 'Baixar ticket em PDF'
@@ -512,7 +506,7 @@ export function VoucherDetails() {
                   value={describeConsumptionMethod(consumedEvent) ?? consumedEvent.method}
                 />
               )}
-              {consumedEvent && consumedEvent.offline !== null && (
+              {consumedEvent && consumedEvent.offline != null && (
                 <InfoRow
                   icon={<Clock size={16} />}
                   label="Conexão"
@@ -570,10 +564,7 @@ export function VoucherDetails() {
           // mutation é desta abertura.
           key={emailModal.nonce}
           voucher={v}
-          // Fecha só a abertura que originou a chamada: o fechamento manual
-          // vem da instância atual (mesmo nonce); o do onSuccess de uma
-          // instância antiga traz o nonce dela e é ignorado.
-          onClose={closeEmailModal(emailModal.nonce)}
+          onClose={() => setEmailModal(null)}
           onSent={() =>
             // Agenda pelo VOUCHER, não pela abertura: o envio aconteceu e
             // "Envios" de A deve recarregar mesmo que o modal já tenha sido

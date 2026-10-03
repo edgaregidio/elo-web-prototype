@@ -16,6 +16,14 @@ export function isConsumedStatus(status: VoucherStatus): boolean {
   return status === 'CONSUMED'
 }
 
+/**
+ * Só emitido/disponível tem ticket: PDF e envio por e-mail. A API recusa os
+ * outros com `VOUCHER_NOT_RENDERABLE`.
+ */
+export function isRenderableStatus(status: VoucherStatus): boolean {
+  return status === 'ISSUED' || status === 'AVAILABLE'
+}
+
 export const VOUCHER_ORIGIN_LABELS = {
   INTERNAL: 'Plataforma',
   MANUAL_EXCEPTION: 'Exceção manual',

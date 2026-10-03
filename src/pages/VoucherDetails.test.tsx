@@ -997,6 +997,57 @@ describe('VoucherDetails', () => {
       expect(campo('Operador')).toContain('Eva Posterior')
     })
 
+    it('mais recente é cronológico, não por texto: offset e precisão diferentes', async () => {
+      // 08:00-03:00 é 11:00Z — depois de 10:00:00.000Z, embora "08" < "10"
+      // no texto. E 10:00:00.500Z é depois de 10:00:00Z, embora "." < "Z".
+      const comOffset = {
+        ...winner,
+        occurredAt: '2026-09-10T08:00:00-03:00',
+        actor: { id: 'u-off', name: 'Ivo Offset' },
+      }
+      const emZ = {
+        ...winner,
+        occurredAt: '2026-09-10T10:00:00.000Z',
+        actor: { id: 'u-z', name: 'Zeca Zulu' },
+      }
+      vi.mocked(getVoucher).mockResolvedValue(consumed)
+      vi.mocked(getVoucherTimeline).mockResolvedValue({
+        truncated: false,
+        items: [ITEM, emZ, comOffset],
+      })
+      const { unmount } = renderPage()
+      await screen.findByText('Operador')
+      expect(campo('Operador')).toContain('Ivo Offset')
+      unmount()
+
+      const semMs = { ...emZ, occurredAt: '2026-09-10T10:00:00Z' }
+      const comMs = {
+        ...winner,
+        occurredAt: '2026-09-10T10:00:00.500Z',
+        actor: { id: 'u-ms', name: 'Mia Milissegundo' },
+      }
+      vi.mocked(getVoucherTimeline).mockResolvedValue({
+        truncated: false,
+        items: [ITEM, comMs, semMs],
+      })
+      renderPage()
+      await screen.findByText('Operador')
+      expect(campo('Operador')).toContain('Mia Milissegundo')
+    })
+
+    it('item sem o campo `offline` (API anterior): não afirma "Online"', async () => {
+      const { offline: _omit, ...semOffline } = winner
+      vi.mocked(getVoucher).mockResolvedValue(consumed)
+      vi.mocked(getVoucherTimeline).mockResolvedValue({
+        truncated: false,
+        items: [ITEM, semOffline as unknown as typeof winner],
+      })
+      renderPage()
+      await screen.findByText('Operador')
+      expect(campo('Operador')).toContain('Davi Offline')
+      expect(screen.queryByText('Conexão')).toBeNull()
+    })
+
     it('truncada, com o vigente fora da janela: usa o CONSUMPTION_REATTRIBUTED', async () => {
       vi.mocked(getVoucher).mockResolvedValue(consumed)
       vi.mocked(getVoucherTimeline).mockResolvedValue({

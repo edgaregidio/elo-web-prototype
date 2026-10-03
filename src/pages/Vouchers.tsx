@@ -14,13 +14,18 @@ import {
   getEstablishment,
   listEstablishments,
 } from '../features/establishments/api/establishments-api'
-import { downloadVoucherPdf, listVouchers } from '../features/vouchers/api/vouchers-api'
+import { listVouchers } from '../features/vouchers/api/vouchers-api'
+import { downloadVoucherTicket } from '../features/vouchers/download-voucher-ticket'
 import type { ListVouchersParams } from '../features/vouchers/api/vouchers-api'
 import { canIssueDirectly as canIssueDirectlyFor } from '../features/vouchers/can-issue-directly'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
 import { IssueVoucherModal } from '../features/vouchers/components/IssueVoucherModal'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
-import { VOUCHER_STATUS_BADGE, isConsumedStatus } from '../features/vouchers/voucher-status'
+import {
+  VOUCHER_STATUS_BADGE,
+  isConsumedStatus,
+  isRenderableStatus,
+} from '../features/vouchers/voucher-status'
 import { formatDate } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useListState } from '../hooks/use-list-state'
@@ -32,23 +37,13 @@ interface VoucherRowActionsProps {
 }
 
 function VoucherRowActions({ voucher, canIssueVouchers, onSendEmail }: VoucherRowActionsProps) {
-  const renderable = voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
+  const renderable = isRenderableStatus(voucher.status)
   return (
     <div className="inline-flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
       {canIssueVouchers && (
         <button
           type="button"
-          onClick={async () => {
-            try {
-              await downloadVoucherPdf(
-                voucher.id,
-                `voucher-${voucher.code || voucher.id.slice(0, 8)}.pdf`,
-              )
-              notify.success('Download concluído', 'PDF gerado com sucesso.')
-            } catch (err: any) {
-              notify.error('Erro no PDF', err?.message || 'Falha ao baixar o PDF.')
-            }
-          }}
+          onClick={() => void downloadVoucherTicket(voucher)}
           disabled={!renderable}
           title={
             renderable

@@ -32,6 +32,9 @@ describe('describeIssueVoucherError', () => {
   })
 
   it.each([
+    // A API em produção ainda o emite até o rollout da lista (PP-217); sai do
+    // dicionário no PP-218, junto com o `valueTierCents` deprecated.
+    ['BENEFIT_NOT_PRICED', /sem valor/i],
     ['ESTABLISHMENT_DEACTIVATED', /desativado/i],
     ['STRUCTURE_MISMATCH', /unidade.*empresa/i],
     ['FORBIDDEN_STRUCTURE', /vínculo/i],

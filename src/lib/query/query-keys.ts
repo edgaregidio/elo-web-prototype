@@ -28,6 +28,9 @@ export const queryKeys = {
     list: (params?: Record<string, unknown>) =>
       [...queryKeys.vouchers.all, 'list', params] as const,
     detail: (idOrCode: string) => [...queryKeys.vouchers.all, 'detail', idOrCode] as const,
+    timeline: (id: string) => [...queryKeys.vouchers.all, 'timeline', id] as const,
+    notifications: (id: string) => [...queryKeys.vouchers.all, 'notifications', id] as const,
+    tse: (id: string) => [...queryKeys.vouchers.all, 'tse', id] as const,
   },
   beneficiaries: {
     all: ['beneficiaries'] as const,

@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react'
 import { ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react'
 import { flexRender, type RowData } from '@tanstack/react-table'
 import {
@@ -26,6 +27,17 @@ export interface ColumnMeta {
   sortKey?: string
   /** Right-aligns both the header and body cell (e.g. a trailing actions column). */
   align?: 'right'
+}
+
+/**
+ * Só o clique simples "abre" a linha. Terminar uma seleção de texto (copiar o
+ * nome) também dispara `click` no `mouseup`; Ctrl/Cmd/Shift+clique e o botão
+ * do meio são de "abrir em outra aba", que a linha não sabe fazer — para isso
+ * existe o link dentro da linha.
+ */
+function isOpenRowClick(e: MouseEvent): boolean {
+  if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return false
+  return !window.getSelection()?.toString()
 }
 
 export interface DataTableProps<T extends RowData> {
@@ -137,7 +149,13 @@ export function DataTable<T extends RowData>({
                   : table.getRowModel().rows.map((row) => (
                       <tr
                         key={row.id}
-                        onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+                        onClick={
+                          onRowClick
+                            ? (e) => {
+                                if (isOpenRowClick(e)) onRowClick(row.original)
+                              }
+                            : undefined
+                        }
                         className={`hover:bg-primary/5 transition-colors ${
                           onRowClick ? 'cursor-pointer' : ''
                         }`}

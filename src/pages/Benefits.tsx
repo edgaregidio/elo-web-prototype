@@ -53,6 +53,10 @@ const emptyForm: BenefitFormData = {
  * 422 `VALUE_OPTIONS_INVALID`, 409 `TSE_OWNED_RESOURCE_READ_ONLY`, 400 por
  * corpo/establishmentId desconhecido. Uma tradução para os dois — e por
  * código, não "qualquer 422 é valor inválido".
+ *
+ * `VALUE_OPTIONS_INVALID` só cobre lista vazia e item ≤ 0 (`assertValueOptions`
+ * no catalog.service): repetido a API deduplica e aceita, e acima do teto é
+ * 400 do DTO. Por isso a frase fala só de "ao menos um valor maior que zero".
  */
 function describeBenefitWriteError(
   err: unknown,
@@ -611,7 +615,7 @@ export function Benefits() {
                 <>
                   <ReadOnlyField
                     label="Valores possíveis (R$)"
-                    value={formatValueOptions(valueOptionsOf(editingBenefit)) || '—'}
+                    value={formatValueOptions(valueOptionsOf(editingBenefit))}
                     noteId={tseNoteId}
                   />
                   <ReadOnlyField

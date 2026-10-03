@@ -9,10 +9,6 @@ export function valueOptionsOf(
   return b.valueTierCents != null ? [b.valueTierCents] : []
 }
 
-export function isSingleValue(cents: number[]): boolean {
-  return cents.length === 1
-}
-
 export function formatValueOptions(cents: number[]): string {
   return cents.length === 0 ? '—' : cents.map((c) => formatCentsBRL(c)).join(' · ')
 }

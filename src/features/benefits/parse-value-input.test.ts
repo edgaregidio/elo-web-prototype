@@ -54,4 +54,13 @@ describe('parseBrlToCents', () => {
     expect(exceedsMaxValue('21.474.836,47')).toBe(false)
     expect(exceedsMaxValue('abc')).toBe(false)
   })
+
+  it('bem formado, mas além do inteiro seguro do JS: "muito alto", não "inválido"', () => {
+    for (const text of ['99999999999999999', '999.999.999.999.999.999,99', '99999999999999999,5']) {
+      expect(parseBrlToCents(text)).toBeNull()
+      expect(exceedsMaxValue(text)).toBe(true)
+    }
+    expect(exceedsMaxValue('1e30')).toBe(false)
+    expect(exceedsMaxValue('0')).toBe(false)
+  })
 })

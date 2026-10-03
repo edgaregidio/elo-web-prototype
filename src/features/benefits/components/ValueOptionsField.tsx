@@ -19,8 +19,10 @@ interface ValueOptionsFieldProps {
 
 /**
  * A lista de valores possíveis do benefício (spec 2026-10-01 §7.1). Recusa
- * zero e repetido ANTES do POST — a API também recusa (`VALUE_OPTIONS_INVALID`),
- * mas a mensagem daqui diz qual dos dois foi.
+ * zero, repetido e acima do teto ANTES do POST, cada um com a sua mensagem. A
+ * API responde de outro jeito a cada um: lista vazia ou item ≤ 0 é 422
+ * `VALUE_OPTIONS_INVALID`; repetido ela aceita e deduplica; acima de
+ * `MAX_VALUE_CENTS` (ou não inteiro) é 400 do DTO.
  */
 export function ValueOptionsField({
   label,

@@ -31,7 +31,7 @@ type Settlement = { settledAt: string | null; applied: boolean | null; error: st
  *    o gav-tse não conhece (404) — `settleLostGiftWrite`/`settleLost` em
  *    `tse-writeback-sweep.service.ts` liquidam com `error` e sem `applied`
  *    ("liquidado sem saber"). O erro aparece ao lado explicando.
- * Sem `settledAt`: só "solicitada" (pendente).
+ * Sem `settledAt`: só "solicitada" (pendente) — rótulo `null`, sem linha de liquidação.
  */
 function settlementLabel(what: 'Emissão' | 'Baixa', s: Settlement): string | null {
   if (!s.settledAt) return null
@@ -67,15 +67,11 @@ export function VoucherTseCard({ info }: { info: VoucherTseInfo }) {
         )}
         {w?.tseId && <MiniMetric label="Brinde no TSE" value={w.tseId} />}
         {w && <MiniMetric label="Emissão solicitada" value={formatDateTime(w.requestedAt)} />}
-        {w?.settledAt && wLabel && (
-          <MiniMetric label={wLabel} value={formatDateTime(w.settledAt)} />
-        )}
+        {w && wLabel && <MiniMetric label={wLabel} value={formatDateTime(w.settledAt)} />}
         {w?.error && <MiniMetric label={errorLabel('emissão', w)} value={w.error} />}
         {w?.skippedReason && <MiniMetric label="Emissão não enviada" value={w.skippedReason} />}
         {c && <MiniMetric label="Baixa solicitada" value={formatDateTime(c.requestedAt)} />}
-        {c?.settledAt && cLabel && (
-          <MiniMetric label={cLabel} value={formatDateTime(c.settledAt)} />
-        )}
+        {c && cLabel && <MiniMetric label={cLabel} value={formatDateTime(c.settledAt)} />}
         {c?.error && <MiniMetric label={errorLabel('baixa', c)} value={c.error} />}
       </div>
     </div>

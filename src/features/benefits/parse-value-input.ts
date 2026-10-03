@@ -5,13 +5,19 @@ const PLAIN = /^\d+([.,]\d{1,2})?$/
 /** O maior valor que cabe no `int[]` do Postgres: R$ 21.474.836,47. */
 export const MAX_VALUE_CENTS = 2_147_483_647
 
+/**
+ * Centavos de um texto bem formado, sem teto; `null` só para formato inválido
+ * ou zero. Bem formado mas além do inteiro seguro do JS vira `Infinity`: é
+ * "muito alto", não "inválido".
+ */
 function parseUncapped(text: string): number | null {
   const t = text.trim()
   const thousands = WITH_THOUSANDS.test(t)
   if (!thousands && !PLAIN.test(t)) return null
   const [intRaw, decRaw = ''] = thousands ? t.replace(/\./g, '').split(',') : t.split(/[.,]/)
   const cents = Number(intRaw) * 100 + Number(decRaw.padEnd(2, '0'))
-  return Number.isSafeInteger(cents) && cents > 0 ? cents : null
+  if (!Number.isSafeInteger(cents)) return Infinity
+  return cents > 0 ? cents : null
 }
 
 /**

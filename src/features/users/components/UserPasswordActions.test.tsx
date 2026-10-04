@@ -831,6 +831,23 @@ describe('UserPasswordActions (PP-46)', () => {
       expect(await screen.findByText('Ação de senha')).toBeInTheDocument()
     })
 
+    it('senha definida pela CLI de emergência: autor "Recuperação de emergência"', async () => {
+      vi.mocked(listAudit).mockResolvedValue(
+        page(
+          [
+            {
+              ...entry(1, 'user.password_set_by_admin'),
+              actorUserId: null,
+              payload: { author: 'break_glass' },
+            },
+          ],
+          0,
+        ),
+      )
+      renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer() })
+      expect(await screen.findByText(/· Recuperação de emergência/)).toBeInTheDocument()
+    })
+
     it('senha definida por administrador tem rótulo próprio', async () => {
       vi.mocked(listAudit).mockResolvedValue(page([entry(1, 'user.password_set_by_admin')], 0))
       renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer() })

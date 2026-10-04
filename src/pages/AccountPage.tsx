@@ -3,6 +3,7 @@ import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
 import {
   PASSWORD_MESSAGES,
+  PasswordAlreadyChangedError,
   passwordFieldError,
   validateNewPassword,
 } from '../features/auth/password-rules'
@@ -22,6 +23,10 @@ export function AccountPage() {
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (!currentPassword) {
+      setFieldError(PASSWORD_MESSAGES.currentRequired)
+      return
+    }
     const localError = validateNewPassword({
       newPassword,
       confirmPassword,
@@ -43,13 +48,18 @@ export function AccountPage() {
       const fieldMessage = passwordFieldError(error)
       if (fieldMessage) {
         setFieldError(fieldMessage)
-      } else if (error instanceof ApiError && error.code === 'CURRENT_PASSWORD_INVALID') {
+      } else if (error instanceof ApiError && error.isCurrentPasswordInvalid) {
         setFieldError(PASSWORD_MESSAGES.currentInvalid)
-      } else if (error instanceof ApiError && error.isUnauthorized) {
+      } else if (error instanceof PasswordAlreadyChangedError) {
+        // Troca aceita, sessão não continuou: o provider já encerrou e deixou
+        // o aviso "senha já alterada" no login.
+      } else if (error instanceof ApiError && error.isUnauthorized && !error.code) {
         // 401 sem código: o refresh compartilhado foi recusado (o provider já
         // encerrou a sessão e deixou o aviso no login) ou a sessão acabou com
         // a troca em voo (ex.: "Sair"). Em nenhum dos dois cabe outro toast.
       } else {
+        // Inclui um 401 com `code` de domínio que esta tela não conhece: a
+        // sessão segue, e o operador precisa saber que não deu certo.
         notify.error(
           'Alterar senha',
           'Não foi possível alterar a senha. Tente novamente em instantes.',

@@ -3,6 +3,7 @@ import { AUTH_SESSION_EXPIRED_EVENT, apiRequest } from './api-client'
 import { ApiError } from './api-error'
 import { resetServerClock, serverClockOffset } from './server-clock'
 import { clearTokens } from '../../features/auth/storage/token-storage'
+import { bumpSessionEpoch } from '../../features/auth/storage/session-epoch'
 
 // Estado do storage controlável por teste: `null` (padrão) = sem sessão.
 const storage = vi.hoisted(() => ({
@@ -19,6 +20,9 @@ vi.mock('../../features/auth/storage/token-storage', () => ({
   }),
   validateAuthTokens: (tokens: { accessToken?: unknown }) =>
     typeof tokens?.accessToken === 'string' ? { id: 'u' } : null,
+  // Tokens de teste não são JWT: `outra:<id>` simula o access token de
+  // outra conta; qualquer outro valor é do mesmo dono (`u`).
+  parseJwt: (token: string) => ({ sub: token.startsWith('outra:') ? token.slice(6) : 'u' }),
 }))
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -282,6 +286,37 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
       await expect(request).resolves.toEqual({ ok: true })
       expect(storage.tokens).toEqual({ accessToken: 'a-novo', refreshToken: 'r-novo' })
       expect(clearTokens).not.toHaveBeenCalled()
+      expect(sessionExpired).not.toHaveBeenCalled()
+    })
+
+    it('outra conta entrou (outra aba) durante o refresh: a requisição não é refeita com a credencial dela', async () => {
+      const release = holdRefresh(() =>
+        jsonResponse(401, { statusCode: 401, message: 'Token has been revoked' }),
+      )
+      const request = apiRequest('/vouchers')
+      await waitForRefreshCall()
+      storage.tokens = { accessToken: 'outra:u2', refreshToken: 'r-outra' }
+      release()
+
+      await expect(request).rejects.toMatchObject({ status: 401 })
+      // Só a chamada original e o refresh: nada refeito com o token da outra conta.
+      expect(vi.mocked(fetch).mock.calls).toHaveLength(2)
+      expect(storage.tokens).toEqual({ accessToken: 'outra:u2', refreshToken: 'r-outra' })
+      expect(sessionExpired).not.toHaveBeenCalled()
+    })
+
+    it('logout e novo login nesta aba durante o refresh (época nova): não refaz nem anuncia', async () => {
+      const release = holdRefresh(() =>
+        jsonResponse(401, { statusCode: 401, message: 'Token has been revoked' }),
+      )
+      const request = apiRequest('/vouchers')
+      await waitForRefreshCall()
+      bumpSessionEpoch()
+      storage.tokens = { accessToken: 'a-novo', refreshToken: 'r-novo' }
+      release()
+
+      await expect(request).rejects.toMatchObject({ status: 401 })
+      expect(vi.mocked(fetch).mock.calls).toHaveLength(2)
       expect(sessionExpired).not.toHaveBeenCalled()
     })
 

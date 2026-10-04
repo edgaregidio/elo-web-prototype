@@ -362,6 +362,58 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(screen.getByTestId('status')).toHaveTextContent('auth')
   })
 
+  it.each([429, 408, 400])(
+    'reload com refresh recusado por %s (não é 401/403) mantém a sessão',
+    async (status) => {
+      server.use(http.post('*/auth/refresh', () => new HttpResponse(null, { status })))
+      saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
+      renderProbe()
+      await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+      expect(getTokens()).toEqual({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
+      expect(screen.getByTestId('notice')).toHaveTextContent('')
+    },
+  )
+
+  it('logout e novo login com a troca voluntária em voo: a resposta não troca o par da sessão nova', async () => {
+    let release: () => void = () => {}
+    server.use(
+      http.post('*/auth/change-password', async () => {
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        return HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-da-troca' })
+      }),
+    )
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    await act(async () => screen.getByText('trocar propria').click())
+    await act(async () => screen.getByText('sair da sessão').click())
+    await act(async () => screen.getByText('login normal').click())
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    expect(getTokens()?.refreshToken).toBe('r1')
+
+    await act(async () => {
+      release()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    // O par da sessão nova (do login) continua; o da troca antiga é descartado.
+    expect(getTokens()?.refreshToken).toBe('r1')
+    expect(screen.getByTestId('error')).toHaveTextContent('Sessão encerrada')
+  })
+
+  it('fim de sessão anunciado logo após o logout, antes de re-renderizar, não deixa aviso', async () => {
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    await act(async () => {
+      screen.getByText('sair da sessão').click()
+      window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT))
+    })
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+  })
+
   it('reload com token vencido e refresh 401 revogado (conta marcada pelo admin) vai ao login com o aviso de sessão', async () => {
     // O que a API responde de fato quando o administrador marca a conta
     // durante a sessão: `bumpTokenVersion` revoga o refresh token, sem `code`.

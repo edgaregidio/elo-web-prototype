@@ -1,12 +1,7 @@
 import { RefreshCw } from 'lucide-react'
 import { StatusBadge, type BadgeTone } from '../../../components/list/StatusBadge'
 import { formatDateTime } from '../../../lib/format'
-import {
-  isAwaitingPush,
-  isPushForPublished,
-  UNCONFIRMED_PREFIX,
-  type PushStatus,
-} from '../sync-config-state'
+import { UNCONFIRMED_PREFIX, type PushStatus, type ScreenStatus } from '../sync-config-state'
 import type { SyncConfigView } from '../types/sync-config.types'
 
 const PUSH_BADGE: Record<PushStatus, { tone: BadgeTone; label: string }> = {
@@ -32,34 +27,28 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
  */
 export function SyncStatusPanel({
   view,
-  pushStatus,
-  stuck,
-  appliedBehind,
+  status,
   staleSince,
   onRefresh,
   isRefreshing,
 }: {
   view: SyncConfigView | undefined
-  /** Derivados pela tela (`deriveScreenStatus`), para os dois não discordarem. */
-  pushStatus: PushStatus | null
-  /** Pendente há tempo demais (`isPushStuck`): o polling parou. */
-  stuck: boolean
-  appliedBehind: boolean
+  /** Derivado pela tela (`deriveScreenStatus`): banner, painel e botões leem a mesma coisa. */
+  status: ScreenStatus
   /** A última recarga falhou: o painel mostra dados desta hora (ISO). */
   staleSince: string | null
   onRefresh: () => void
   isRefreshing: boolean
 }) {
+  const { pushStatus, stuck, appliedBehind, awaitingPush } = status
   const push = view?.lastPush ?? null
   const published = view?.published ?? null
-  // O push registrado é de uma versão anterior à publicada (ou não há nenhum).
-  const awaitingPush = isAwaitingPush(view)
   // Detalhes da linha de push só quando ela é DA versão publicada: a de uma
   // versão anterior (com o seu erro antigo) não descreve o estado atual.
-  const currentPush = isPushForPublished(view) ? push : null
+  const currentPush = status.pushForPublished ? push : null
   const applied = view?.appliedVersion ?? null
   const pushError = pushStatus === 'error' ? (currentPush?.error ?? null) : null
-  const unconfirmed = pushError?.startsWith(UNCONFIRMED_PREFIX) ?? false
+  const unconfirmed = status.pushUnconfirmed
 
   return (
     <section

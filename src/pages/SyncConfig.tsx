@@ -57,9 +57,13 @@ function describeSyncConfigError(
   err: unknown,
   fallback: string,
   byStatus: Partial<Record<number, string>> = {},
+  /** O erro veio da RESPOSTA de uma escrita: o servidor pode já tê-la aplicado. */
+  afterWrite = false,
 ): string {
   if (err instanceof UnexpectedSyncConfigResponseError) {
-    return 'A API respondeu num formato que esta tela não reconhece. Nada foi alterado.'
+    return afterWrite
+      ? 'A API respondeu num formato que esta tela não reconhece — a alteração pode ter sido aplicada. A tela foi recarregada: confira antes de repetir.'
+      : 'A API respondeu num formato que esta tela não reconhece. Nada foi alterado.'
   }
   return describeApiError(err, {
     byCode: COMMON_API_ERROR_MESSAGES,
@@ -82,6 +86,13 @@ class ConfigChangedError extends Error {
 }
 
 const CONFIG_CHANGED_TITLE = 'O rascunho mudou'
+
+/** A gravação do publicado como rascunho, que prepara o reenvio, falhou: nada foi processado. */
+class RetryPrepareError extends Error {
+  constructor(cause: unknown) {
+    super('Falha ao preparar o reenvio', { cause })
+  }
+}
 
 /** O que o operador conferiu ao abrir a confirmação. */
 interface ConfirmBaseline extends ExpectedServerState {
@@ -238,12 +249,17 @@ export function SyncConfig() {
         return
       }
       const invalid = 'O servidor recusou o formato da configuração. Revise os itens escolhidos.'
+      const afterWrite = err instanceof UnexpectedSyncConfigResponseError
+      if (afterWrite)
+        void queryClient.invalidateQueries({ queryKey: queryKeys.syncConfig.detail() })
       notify.error(
         'Erro ao salvar',
-        describeSyncConfigError(err, 'Não foi possível salvar o rascunho.', {
-          400: invalid,
-          422: invalid,
-        }),
+        describeSyncConfigError(
+          err,
+          'Não foi possível salvar o rascunho.',
+          { 400: invalid, 422: invalid },
+          afterWrite,
+        ),
       )
     },
   })
@@ -255,7 +271,13 @@ export function SyncConfig() {
      * servidor já foi feita em `confirmStillProcessable`, imediatamente antes.
      */
     mutationFn: async ({ retryDocument }: ProcessRequest) => {
-      if (retryDocument) await saveSyncConfigDraft(retryDocument)
+      if (retryDocument) {
+        try {
+          await saveSyncConfigDraft(retryDocument)
+        } catch (cause) {
+          throw new RetryPrepareError(cause)
+        }
+      }
       return processSyncConfig()
     },
     onSuccess: async (updated, request) => {
@@ -279,6 +301,18 @@ export function SyncConfig() {
       setConfirmBaseline(null)
       // O que quer que tenha dado errado, a tela volta a mostrar o estado real.
       void queryClient.invalidateQueries({ queryKey: queryKeys.syncConfig.detail() })
+      if (err instanceof RetryPrepareError) {
+        notify.error(
+          'Erro ao reenviar',
+          describeSyncConfigError(
+            err.cause,
+            'Não foi possível preparar o reenvio (gravar a versão publicada como rascunho). Nada foi publicado.',
+            {},
+            err.cause instanceof UnexpectedSyncConfigResponseError,
+          ),
+        )
+        return
+      }
       notify.error(
         'Erro ao processar',
         describeSyncConfigError(
@@ -289,6 +323,7 @@ export function SyncConfig() {
             // Para quando o backend recusar um rascunho trocado (pré-condição).
             409: 'A configuração mudou enquanto você processava e nada foi publicado. A tela foi atualizada: confira e processe de novo.',
           },
+          err instanceof UnexpectedSyncConfigResponseError,
         ),
       )
     },
@@ -465,14 +500,7 @@ export function SyncConfig() {
         </p>
       </div>
 
-      <DraftStateBanner
-        state={state}
-        view={view}
-        pushStatus={pushStatus}
-        pushStuck={status.stuck}
-        pushRejected={status.pushRejected}
-        appliedBehind={status.appliedBehind}
-      />
+      <DraftStateBanner view={view} status={status} />
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
@@ -523,9 +551,7 @@ export function SyncConfig() {
         <div className="space-y-6">
           <SyncStatusPanel
             view={view}
-            pushStatus={pushStatus}
-            stuck={status.stuck}
-            appliedBehind={status.appliedBehind}
+            status={status}
             staleSince={
               configQuery.isError && configQuery.dataUpdatedAt > 0
                 ? new Date(configQuery.dataUpdatedAt).toISOString()

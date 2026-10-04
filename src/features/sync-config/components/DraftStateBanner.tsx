@@ -1,7 +1,7 @@
 import { AlertCircle, CheckCircle2, CircleDashed, Clock, PencilLine, Save } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { formatDateTime } from '../../../lib/format'
-import type { DraftState, PushStatus } from '../sync-config-state'
+import type { DraftState, PushStatus, ScreenStatus } from '../sync-config-state'
 import type { SyncConfigView } from '../types/sync-config.types'
 
 const TONE_CLASS = {
@@ -92,25 +92,19 @@ function copyFor(
 }
 
 export function DraftStateBanner({
-  state,
   view,
-  pushStatus,
-  pushStuck,
-  pushRejected,
-  appliedBehind,
+  status,
 }: {
-  state: DraftState
   view: SyncConfigView | undefined
-  pushStatus: PushStatus | null
-  pushStuck: boolean
-  pushRejected: boolean
-  appliedBehind: boolean
+  /** Derivado pela tela (`deriveScreenStatus`). */
+  status: ScreenStatus
 }) {
+  const { state } = status
   const copy = copyFor(state, view, {
-    status: pushStatus,
-    stuck: pushStuck,
-    rejected: pushRejected,
-    appliedBehind,
+    status: status.pushStatus,
+    stuck: status.stuck,
+    rejected: status.pushRejected,
+    appliedBehind: status.appliedBehind,
   })
   return (
     <div

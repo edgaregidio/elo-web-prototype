@@ -2,7 +2,9 @@ import type { PushStatus } from '../sync-config-state'
 import type { SyncConfigView } from '../types/sync-config.types'
 
 /**
- * Os avisos de estreitar/alargar comparam com a versão PUBLICADA — a única
+ * A ressalva sobre a BASE dos avisos de estreitar/alargar.
+ *
+ * Os avisos comparam com a versão PUBLICADA — a única
  * cujo documento a tela tem. Se o gav-tse não a confirma aplicada (recusou,
  * travou, não conferiu, ou informa outra), o que roda de fato pode ser outra
  * configuração, e um "nada muda" pode estar errado. Dizer isso é melhor do
@@ -16,7 +18,21 @@ export function UnappliedBaselineNote({
   pushStatus: PushStatus | null
 }) {
   const published = view?.published
-  if (!published || pushStatus === 'success') return null
+  if (!published) {
+    // Primeira publicação: não há versão anterior com que comparar, e o que
+    // o gav-tse usa hoje (configuração de ambiente) esta tela não conhece.
+    return (
+      <p
+        role="note"
+        aria-label="Primeira publicação"
+        className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-800 dark:text-amber-300"
+      >
+        Nenhuma versão foi publicada por esta tela ainda: a primeira SUBSTITUI o filtro que o
+        gav-tse usa hoje, que não aparece aqui. Confira cada lista — vazia quer dizer TODOS.
+      </p>
+    )
+  }
+  if (pushStatus === 'success') return null
   const applied = view?.appliedVersion ?? null
 
   return (

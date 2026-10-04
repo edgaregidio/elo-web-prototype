@@ -729,6 +729,73 @@ describe('SyncConfig', () => {
     ).toHaveTextContent('não confirma aplicada (ele informa a v2)')
   })
 
+  it('a primeira publicação avisa que substitui o filtro que o gav-tse usa hoje', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue({
+      draft: { document: doc({ tenants: ['7'] }), updatedAt: minutesAgo(1), updatedBy: null },
+      published: null,
+      lastPush: null,
+      appliedVersion: null,
+    })
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Processar configuração?' })
+
+    expect(within(dialog).getByRole('note', { name: 'Primeira publicação' })).toHaveTextContent(
+      'SUBSTITUI o filtro que o gav-tse usa hoje',
+    )
+  })
+
+  it('falha ao preparar o reenvio é dita como tal, não como recusa do processamento', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      processedView({
+        lastPush: {
+          version: 3,
+          requestedAt: minutesAgo(5),
+          acceptedAt: minutesAgo(5),
+          error: 'UNCONFIRMED:get-failed',
+        },
+        appliedVersion: 2,
+      }),
+    )
+    vi.mocked(saveSyncConfigDraft).mockRejectedValue(
+      new ApiError({ message: 'A API respondeu com status 422', status: 422 }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+    await user.click(await screen.findByRole('button', { name: 'Sim, processar e aplicar' }))
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao reenviar',
+        expect.stringMatching(/preparar o reenvio/),
+      ),
+    )
+    expect(processSyncConfig).not.toHaveBeenCalled()
+  })
+
+  it('resposta ilegível DEPOIS de salvar não afirma que nada mudou', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    vi.mocked(saveSyncConfigDraft).mockRejectedValue(
+      new UnexpectedSyncConfigResponseError('draft sem documento válido'),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao salvar',
+        expect.stringMatching(/pode ter sido aplicada/),
+      ),
+    )
+  })
+
   it('422 no processamento diz que nada foi publicado', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
     vi.mocked(processSyncConfig).mockRejectedValueOnce(

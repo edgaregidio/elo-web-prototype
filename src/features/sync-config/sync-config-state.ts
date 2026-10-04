@@ -301,6 +301,12 @@ export interface ScreenStatus {
   pushRejected: boolean
   /** O push da versão publicada ainda está a caminho (pendente, não travado). */
   pushInFlight: boolean
+  /** Publicada sem push registrado para ela (ver `isAwaitingPush`). */
+  awaitingPush: boolean
+  /** A linha de push é DA versão publicada (não de uma anterior). */
+  pushForPublished: boolean
+  /** O erro do push é "aceito mas não conferido" (`UNCONFIRMED:`). */
+  pushUnconfirmed: boolean
   appliedBehind: boolean
   canProcess: boolean
   canRetryPush: boolean
@@ -338,6 +344,9 @@ export function deriveScreenStatus(
     stuck,
     pushRejected: pushStatus === 'error' && !unconfirmed,
     pushInFlight,
+    awaitingPush: isAwaitingPush(view),
+    pushForPublished: isPushForPublished(view),
+    pushUnconfirmed: unconfirmed,
     appliedBehind: isAppliedBehind(view),
     ...processability({
       state,

@@ -23,10 +23,14 @@ export interface PasswordChangeRequired {
 
 export type LoginResponse = AuthTokens | PasswordChangeRequired
 
+/**
+ * Corpo vazio (204, resposta sem JSON) não é troca pendente: segue como par e
+ * cai em "Resposta de autenticação inválida" na leitura dos tokens.
+ */
 export function isPasswordChangeRequired(
-  response: LoginResponse,
+  response: LoginResponse | null | undefined,
 ): response is PasswordChangeRequired {
-  return (response as PasswordChangeRequired).mustChangePassword === true
+  return (response as PasswordChangeRequired | null | undefined)?.mustChangePassword === true
 }
 
 export interface ChangePasswordInput {

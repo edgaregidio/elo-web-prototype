@@ -291,7 +291,8 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     expect(getUser).toHaveBeenCalledWith('u-temp')
   })
 
-  it('operador sem cadastros e sem parceiro resolvido: não cria com parceiro vazio', async () => {
+  it('operador central (sem cadastros, sem parceiro): cria com establishmentId null, o escopo dele', async () => {
+    vi.mocked(createUser).mockResolvedValueOnce({ id: 'u-novo' } as never)
     renderWithProviders(
       <Routes>
         <Route path="/users/create" element={<UserFormRoute />} />
@@ -308,11 +309,43 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
       },
     )
     await preencherECriarSemEsperar()
-    expect(notify.error).toHaveBeenCalledWith(
-      'Parceiro não identificado',
-      'Não foi possível identificar o seu parceiro. Recarregue a página.',
+    await waitFor(() =>
+      expect(createUser).toHaveBeenCalledWith(
+        expect.objectContaining({ establishmentId: null }),
+        expect.anything(),
+      ),
     )
-    expect(createUser).not.toHaveBeenCalled()
+  })
+
+  it('login derivado do nome usa o nome aparado', async () => {
+    vi.mocked(createUser).mockResolvedValueOnce({ id: 'u-novo' } as never)
+    renderWithProviders(
+      <Routes>
+        <Route path="/users/create" element={<UserFormRoute />} />
+      </Routes>,
+      {
+        user: paganaUser({
+          permissions: ['canManageMasterData', 'canManageUsers'],
+          capabilities: withCapabilities(),
+        }),
+        initialEntries: ['/users/create'],
+        queryClient: queryClientWithRoles(),
+      },
+    )
+    await screen.findByText('GAV Central')
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+      target: { value: '  Ana Operadora  ' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+      target: { value: 'senha-forte-123' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(createUser).toHaveBeenCalledWith(
+        expect.objectContaining({ login: 'ana.operadora' }),
+        expect.anything(),
+      ),
+    )
   })
 })
 
@@ -817,6 +850,45 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     await waitFor(() => expect(createUser).toHaveBeenCalledTimes(1))
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(createUser).toHaveBeenCalledTimes(1)
+  })
+
+  it('segundo Enter durante o invalidate da lista (POST já respondido) não cria de novo', async () => {
+    vi.mocked(createUser).mockResolvedValue({ id: 'u-1', login: 'ana@gav.com.br' } as never)
+    const queryClient = createTestQueryClient()
+    let releaseInvalidate: () => void = () => {}
+    const invalidate = vi
+      .spyOn(queryClient, 'invalidateQueries')
+      .mockImplementation(() => new Promise<void>((resolve) => (releaseInvalidate = resolve)))
+    renderCreate(queryClient)
+    await screen.findByText('GAV Central')
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+      target: { value: 'Ana Operadora' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
+      target: { value: 'ana@gav.com.br' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+      target: { value: 'senha-forte-123' },
+    })
+    const form = screen.getByRole('button', { name: 'Salvar' }).closest('form')!
+    fireEvent.submit(form)
+    await waitFor(() => expect(invalidate).toHaveBeenCalled())
+    fireEvent.submit(form)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(createUser).toHaveBeenCalledTimes(1)
+    await act(async () => releaseInvalidate())
+    expect(await screen.findByText('Lista de usuários')).toBeInTheDocument()
+  })
+
+  it('o mínimo da temporária vem do gerador quando ele informa', async () => {
+    vi.mocked(generateCandidatePassword).mockResolvedValueOnce({
+      password: 'Xk9-gerada-Pw2-16',
+      minLength: 16,
+    })
+    renderCreate()
+    await screen.findByText('GAV Central')
+    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    expect(await screen.findByText(/precisa de pelo menos 16/)).toBeInTheDocument()
   })
 
   it('pediu temporária mas a resposta veio sem validade (só mustChangePassword): avisa o operador', async () => {

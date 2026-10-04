@@ -54,4 +54,6 @@ export interface TemporaryPasswordResponse {
 
 export interface PasswordGeneratorResponse {
   password: string
+  /** Mínimo vigente da senha temporária (backend novo; pode faltar). */
+  minLength?: number
 }

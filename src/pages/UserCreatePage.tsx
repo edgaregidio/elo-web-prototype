@@ -24,7 +24,7 @@ import { useLeaveGuard } from '../hooks/use-leave-guard'
 import { useMountedRef } from '../hooks/use-mounted-ref'
 import {
   TEMPORARY_PASSWORD_MIN_LENGTH,
-  TEMPORARY_PASSWORD_TOO_SHORT_MESSAGE,
+  temporaryPasswordTooShortMessage,
   TEMPORARY_PASSWORD_TTL_LONG,
 } from '../features/users/temporary-password'
 import { passwordLength } from '../lib/password-length'
@@ -81,14 +81,18 @@ const PASSWORD_MIN_LENGTH = 8
  * trim), então espaço ou quebra de linha nas pontas é recusado em vez de
  * aparado em silêncio. `null` = senha aceitável.
  */
-function createPasswordError(password: string, temporary: boolean): string | null {
+function createPasswordError(
+  password: string,
+  temporary: boolean,
+  temporaryMinLength: number,
+): string | null {
   const length = passwordLength(password)
   if (length < PASSWORD_MIN_LENGTH) {
     return `Informe uma senha válida com no mínimo ${PASSWORD_MIN_LENGTH} caracteres.`
   }
   if (/^\s|\s$/.test(password)) return 'A senha não pode começar nem terminar com espaço.'
-  if (temporary && length < TEMPORARY_PASSWORD_MIN_LENGTH) {
-    return TEMPORARY_PASSWORD_TOO_SHORT_MESSAGE
+  if (temporary && length < temporaryMinLength) {
+    return temporaryPasswordTooShortMessage(temporaryMinLength)
   }
   return null
 }
@@ -142,6 +146,8 @@ export default function UserCreatePage() {
   // forma explícita, e nenhuma edição as muda sozinha.
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [temporaryPassword, setTemporaryPassword] = useState(false)
+  // Mínimo da temporária: o do gerador quando ele informa; senão, o padrão.
+  const [temporaryMinLength, setTemporaryMinLength] = useState(TEMPORARY_PASSWORD_MIN_LENGTH)
   // Os valores do servidor na última hidratação — o formulário e o
   // estabelecimento tirados do MESMO `User` —, com o usuário a que se
   // referem: o PATCH manda só o que o operador mudou em relação a eles (ver
@@ -175,90 +181,13 @@ export default function UserCreatePage() {
   const updateMutation = useMutation({
     mutationFn: (input: Parameters<typeof updateUser>[1]) => updateUser(userId!, input),
   })
-  // Desfechos por chamada (`mutate(vars, callbacks)`): não rodam depois que a
-  // página sai — nada navega nem avisa por uma tela que já não está aqui.
-  const updateCallbacks = {
-    onSettled: () => {
-      submitting.current = false
-    },
-    onSuccess: async (updated: Awaited<ReturnType<typeof updateUser>>) => {
-      queryClient.setQueryData(queryKeys.users.detail(userId!), updated)
-      await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
-      notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
-      navigate('/users')
-    },
-    onError: (err: unknown) => {
-      notify.error(
-        'Erro ao atualizar',
-        describeApiError(err, {
-          byCode: COMMON_API_ERROR_MESSAGES,
-          byStatus: USER_WRITE_STATUS_MESSAGES,
-          fallback: 'Não foi possível atualizar os dados do usuário.',
-        }),
-      )
-    },
-  }
-
   const createMutation = useMutation({
     mutationFn: createUser,
     // `variables.password` é a senha em claro: a mutation cache não pode
-    // guardá-la. `reset()` ao terminar (nos callbacks da chamada) a solta, e
-    // um `gcTime` curto descarta o que sobrar se a página sair antes.
+    // guardá-la. `reset()` ao terminar a solta, e um `gcTime` curto descarta o
+    // que sobrar se a página sair antes.
     gcTime: 1000,
   })
-  const createCallbacks = {
-    onSettled: () => {
-      createMutation.reset()
-      submitting.current = false
-    },
-    onSuccess: async (
-      created: Awaited<ReturnType<typeof createUser>>,
-      variables: Parameters<typeof createUser>[0],
-    ) => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
-      notify.success('Usuário criado', 'O novo usuário foi cadastrado com sucesso.')
-      // O usuário FOI criado: uma resposta sem o formato esperado não pode
-      // virar "Erro ao criar" (que convidaria a criar de novo). Volta à lista.
-      if (!created || typeof created.id !== 'string') {
-        notify.warning(
-          'Abra o usuário pela lista',
-          'O usuário foi criado, mas a resposta do servidor veio incompleta.',
-        )
-        navigate('/users')
-        return
-      }
-      // Quem diz se a senha ficou temporária é a RESPOSTA, não o pedido
-      // (temporária = tem validade). Com temporária, a página do usuário abre
-      // para mostrar o selo; ela faz o GET normal (nada é semeado no cache).
-      const markedTemporary = Boolean(created.temporaryPasswordExpiresAt)
-      if (variables.temporaryPassword && !markedTemporary) {
-        notify.warning(
-          'Senha não ficou temporária',
-          'O usuário foi criado, mas o servidor não marcou a senha como temporária. Se precisar, gere uma senha temporária na página do usuário.',
-        )
-      }
-      if (markedTemporary || variables.temporaryPassword) {
-        navigate(`/users/${created.id}/edit`)
-        return
-      }
-      navigate('/users')
-    },
-    onError: (err: unknown) => {
-      notify.error(
-        'Erro ao criar',
-        describeApiError(err, {
-          byCode: {
-            ...COMMON_API_ERROR_MESSAGES,
-            // O mínimo do servidor pode ser maior que o checado aqui.
-            TEMPORARY_PASSWORD_TOO_SHORT: TEMPORARY_PASSWORD_TOO_SHORT_MESSAGE,
-          },
-          byStatus: USER_WRITE_STATUS_MESSAGES,
-          fallback: 'Não foi possível criar o usuário.',
-        }),
-      )
-    },
-  }
-
   // Gerador fora do React Query: a senha candidata nunca passa pela mutation
   // cache — vai direto do retorno da chamada para o formulário.
   const [generating, setGenerating] = useState(false)
@@ -284,6 +213,10 @@ export default function UserCreatePage() {
         return
       }
       setPassword({ source: 'generated', value: candidate })
+      const minLength: unknown = result?.minLength
+      if (typeof minLength === 'number' && Number.isInteger(minLength) && minLength > 0) {
+        setTemporaryMinLength(minLength)
+      }
       // Gerada → marcada como temporária e revelada, de forma explícita.
       setTemporaryPassword(true)
       setPasswordVisible(true)
@@ -380,7 +313,9 @@ export default function UserCreatePage() {
       return
     }
 
-    const passwordError = isEditing ? null : createPasswordError(password.value, temporaryPassword)
+    const passwordError = isEditing
+      ? null
+      : createPasswordError(password.value, temporaryPassword, temporaryMinLength)
     if (passwordError) {
       notify.error('Senha inválida', passwordError)
       return
@@ -390,17 +325,8 @@ export default function UserCreatePage() {
       ? isGavCentral
         ? null
         : form.partnerId || null
-      : operatorEstablishmentId(currentUser)
-
-    // Quem não gerencia cadastros cria SEMPRE no próprio parceiro: sem ele
-    // resolvido, criar com `null` faria uma conta central por engano.
-    if (!isEditing && !canManageMasterData && !targetEstablishmentId) {
-      notify.error(
-        'Parceiro não identificado',
-        'Não foi possível identificar o seu parceiro. Recarregue a página.',
-      )
-      return
-    }
+      : // Operador sem parceiro (central): `null` é o escopo dele, válido.
+        operatorEstablishmentId(currentUser)
 
     if (isEditing && userId) {
       const isChangingSelfWithoutPermission = isEditingSelf && !canManageMasterData
@@ -438,30 +364,104 @@ export default function UserCreatePage() {
         notify.info('Nada a salvar', 'Nenhum dado do usuário foi alterado.')
         return
       }
-      if (submitting.current) return
-      submitting.current = true
-      updateMutation.mutate(changes, updateCallbacks)
+      await runSubmit(async () => {
+        try {
+          const updated = await updateMutation.mutateAsync(changes)
+          queryClient.setQueryData(queryKeys.users.detail(userId), updated)
+          await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
+          notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
+          if (mounted.current) navigate('/users')
+        } catch (err) {
+          notify.error(
+            'Erro ao atualizar',
+            describeApiError(err, {
+              byCode: COMMON_API_ERROR_MESSAGES,
+              byStatus: USER_WRITE_STATUS_MESSAGES,
+              fallback: 'Não foi possível atualizar os dados do usuário.',
+            }),
+          )
+        }
+      })
       return
     }
 
+    const variables: Parameters<typeof createUser>[0] = {
+      login: form.email.trim() || form.name.trim().toLowerCase().replace(/\s+/g, '.'),
+      // Senha é literal: vai exatamente o que foi digitado/copiado.
+      password: password.value,
+      roleId: form.roleId,
+      name: form.name.trim() || null,
+      email: form.email.trim() || null,
+      establishmentId: targetEstablishmentId,
+      // Só quando marcado: o campo é opcional no contrato (PP-204) e não deve
+      // acoplar toda criação a um back que já o conheça.
+      ...(temporaryPassword && { temporaryPassword: true }),
+      ...(isCurrentUserPagana && { pagana: form.isPagana }),
+    }
+    await runSubmit(async () => {
+      let created: Awaited<ReturnType<typeof createUser>>
+      try {
+        created = await createMutation.mutateAsync(variables)
+      } catch (err) {
+        notify.error(
+          'Erro ao criar',
+          describeApiError(err, {
+            byCode: {
+              ...COMMON_API_ERROR_MESSAGES,
+              // O mínimo do servidor pode ser maior que o checado aqui.
+              TEMPORARY_PASSWORD_TOO_SHORT: temporaryPasswordTooShortMessage(temporaryMinLength),
+            },
+            byStatus: USER_WRITE_STATUS_MESSAGES,
+            fallback: 'Não foi possível criar o usuário.',
+          }),
+        )
+        return
+      } finally {
+        // A senha não fica em `variables` na mutation cache.
+        createMutation.reset()
+      }
+      await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
+      notify.success('Usuário criado', 'O novo usuário foi cadastrado com sucesso.')
+      if (!mounted.current) return
+      // O usuário FOI criado: uma resposta sem o formato esperado não pode
+      // virar "Erro ao criar" (que convidaria a criar de novo). Volta à lista.
+      if (!created || typeof created.id !== 'string') {
+        notify.warning(
+          'Abra o usuário pela lista',
+          'O usuário foi criado, mas a resposta do servidor veio incompleta.',
+        )
+        navigate('/users')
+        return
+      }
+      // Quem diz se a senha ficou temporária é a RESPOSTA, não o pedido
+      // (temporária = tem validade). Com temporária, a página do usuário abre
+      // para mostrar o selo; ela faz o GET normal (nada é semeado no cache).
+      const markedTemporary = Boolean(created.temporaryPasswordExpiresAt)
+      if (variables.temporaryPassword && !markedTemporary) {
+        notify.warning(
+          'Senha não ficou temporária',
+          'O usuário foi criado, mas o servidor não marcou a senha como temporária. Se precisar, gere uma senha temporária na página do usuário.',
+        )
+      }
+      navigate(
+        markedTemporary || variables.temporaryPassword ? `/users/${created.id}/edit` : '/users',
+      )
+    })
+  }
+
+  /**
+   * UMA trava de envio (ref), mantida do clique até a navegação: um segundo
+   * Enter durante o envio OU durante o invalidate da lista não cria de novo.
+   * Saiu da página no meio: nada mais navega, e a trava morre com ela.
+   */
+  async function runSubmit(run: () => Promise<void>) {
     if (submitting.current) return
     submitting.current = true
-    createMutation.mutate(
-      {
-        login: form.email.trim() || form.name.toLowerCase().replace(/\s+/g, '.'),
-        // Senha é literal: vai exatamente o que foi digitado/copiado.
-        password: password.value,
-        roleId: form.roleId,
-        name: form.name.trim() || null,
-        email: form.email.trim() || null,
-        establishmentId: targetEstablishmentId,
-        // Só quando marcado: o campo é opcional no contrato (PP-204) e não deve
-        // acoplar toda criação a um back que já o conheça.
-        ...(temporaryPassword && { temporaryPassword: true }),
-        ...(isCurrentUserPagana && { pagana: form.isPagana }),
-      },
-      createCallbacks,
-    )
+    try {
+      await run()
+    } finally {
+      if (mounted.current) submitting.current = false
+    }
   }
 
   return (
@@ -612,7 +612,8 @@ export default function UserCreatePage() {
 
                 <div
                   className={`flex items-center h-12 rounded-xl border bg-input px-4 transition-all ${
-                    submitAttempted && createPasswordError(password.value, temporaryPassword)
+                    submitAttempted &&
+                    createPasswordError(password.value, temporaryPassword, temporaryMinLength)
                       ? 'border-red-300 focus-within:border-red-400'
                       : 'border-border focus-within:border-primary'
                   }`}
@@ -643,8 +644,8 @@ export default function UserCreatePage() {
                   <span className="text-xs text-text-muted">
                     <span className="font-bold text-text-base">Marcar como senha temporária</span> —
                     o usuário precisará trocá-la no primeiro acesso; vale por{' '}
-                    {TEMPORARY_PASSWORD_TTL_LONG} e precisa de pelo menos{' '}
-                    {TEMPORARY_PASSWORD_MIN_LENGTH} caracteres.
+                    {TEMPORARY_PASSWORD_TTL_LONG} e precisa de pelo menos {temporaryMinLength}{' '}
+                    caracteres.
                   </span>
                 </label>
                 {(temporaryPassword || generated) && (

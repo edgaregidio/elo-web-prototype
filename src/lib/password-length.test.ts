@@ -6,12 +6,12 @@ describe('passwordLength', () => {
   it.each([
     ['abc', 3],
     ['😀😀', 2],
-    ['❤️❤️', 2],
-    ['😀️', 1],
-    ['️', 1],
-    ['️abc', 4],
-    ['a️️', 2],
-    ['a︎', 1],
+    ['\u2764\uFE0F\u2764\uFE0F', 2],
+    ['😀\uFE0F', 1],
+    ['\uFE0F', 1],
+    ['\uFE0Fabc', 4],
+    ['a\uFE0F\uFE0F', 2],
+    ['a\uFE0E', 1],
   ])('%j → %i', (password, expected) => {
     expect(passwordLength(password)).toBe(expected)
   })

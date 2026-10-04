@@ -115,7 +115,6 @@ describe('SyncConfig', () => {
         total: items.length,
         limit: params.limit ?? 20,
         offset: 0,
-        dropped: 0,
         complete: true,
       }
     })
@@ -864,7 +863,7 @@ describe('SyncConfig', () => {
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith(
         'Resultado incerto',
-        expect.stringMatching(/pode ter sido publicada/),
+        expect.stringMatching(/pode ter sido aplicada/),
       ),
     )
   })
@@ -1120,7 +1119,6 @@ describe('SyncConfig — acesso só de superadmin', () => {
       total: 0,
       limit: 0,
       offset: 0,
-      dropped: 0,
       complete: true,
     })
   })

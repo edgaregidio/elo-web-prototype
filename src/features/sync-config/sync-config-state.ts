@@ -311,21 +311,21 @@ export function isPushUnconfirmed(
 
 /**
  * Se dá para processar: um rascunho salvo e diferente do publicado, sem
- * problema apontado e sem o push da versão anterior ainda a caminho
- * (`pushInFlight` — publicar outra versão com ele em fila é o que o corte de
- * travado existe para evitar); ou repetir o envio da versão publicada quando
- * ele travou ou não foi conferido (`retryablePush`). Uma RECUSA do gav-tse
- * não se repete: pede um rascunho novo.
+ * problema apontado e sem nada que mande esperar ou investigar antes
+ * (`blocked` — o push da versão anterior ainda a caminho, ou o gav-tse numa
+ * versão mais nova que a publicada); ou repetir o envio da versão publicada
+ * quando ele travou ou não foi conferido (`retryablePush`). Uma RECUSA do
+ * gav-tse não se repete: pede um rascunho novo.
  */
 export function processability(input: {
   state: DraftState
   valid: boolean
   retryablePush: boolean
-  pushInFlight: boolean
+  blocked: boolean
 }): { canProcess: boolean; canRetryPush: boolean } {
-  const { state, valid, retryablePush, pushInFlight } = input
+  const { state, valid, retryablePush, blocked } = input
   const canRetryPush = state === 'processed' && retryablePush
-  const canProcessDraft = state === 'saved' && !pushInFlight
+  const canProcessDraft = state === 'saved' && !blocked
   return { canRetryPush, canProcess: valid && (canProcessDraft || canRetryPush) }
 }
 
@@ -337,7 +337,7 @@ export interface PendingWatch {
 
 /**
  * O push da versão publicada ainda está a caminho (pendente e não travado) —
- * a regra do polling e do bloqueio de processar outra versão, num lugar só.
+ * a regra do polling, num lugar só com o `deriveScreenStatus`.
  */
 export function pushInFlightOf(
   view: SyncConfigView | undefined,
@@ -360,8 +360,12 @@ export interface ScreenStatus {
   stuck: boolean
   /** O gav-tse recusou a versão publicada (erro que não é `UNCONFIRMED:`). */
   pushRejected: boolean
-  /** O push da versão publicada ainda está a caminho (pendente, não travado). */
-  pushInFlight: boolean
+  /**
+   * Um push REGISTRADO da versão publicada ainda a caminho: bloqueia
+   * processar outra versão. (O polling usa `pushInFlightOf().inFlight`, que
+   * também vale sem registro de push.)
+   */
+  blocksProcessing: boolean
   /** Publicada sem push registrado para ela (ver `isAwaitingPush`). */
   awaitingPush: boolean
   /** A linha de push é DA versão publicada (não de uma anterior). */
@@ -409,7 +413,7 @@ export function deriveScreenStatus(
     pushStatus,
     stuck,
     pushRejected: pushStatus === 'error' && !unconfirmed && !appliedAhead,
-    pushInFlight: blocksProcessing,
+    blocksProcessing,
     awaitingPush: isAwaitingPush(view),
     pushForPublished: isPushForPublished(view),
     pushUnconfirmed: unconfirmed,
@@ -422,7 +426,8 @@ export function deriveScreenStatus(
       // Com o gav-tse numa versão mais nova, reenviar a publicada poria uma
       // configuração antiga por cima da que roda: investigar antes.
       retryablePush: (stuck || unconfirmed) && !appliedAhead,
-      pushInFlight: blocksProcessing,
+      // Com o gav-tse numa versão mais nova, nem rascunho novo: investigar antes.
+      blocked: blocksProcessing || appliedAhead,
     }),
   }
 }

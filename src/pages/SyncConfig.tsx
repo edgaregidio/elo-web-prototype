@@ -201,13 +201,13 @@ export function SyncConfig() {
       return 'Nada salvo ainda. Salvar agora grava o filtro vazio (tudo sincroniza) como rascunho.'
     }
     if (issues.length > 0) return 'Corrija os problemas apontados antes de processar.'
-    if (state === 'saved' && status.pushInFlight) {
+    if (state === 'saved' && status.blocksProcessing) {
       return 'O envio da versão anterior ainda está a caminho: aguarde o resultado antes de processar outra.'
     }
     if (state === 'processed' && status.pushRejected) {
       return 'O gav-tse recusou esta versão: corrija o rascunho, salve e processe uma versão nova.'
     }
-    if (state === 'processed' && status.appliedAhead) {
+    if (status.appliedAhead) {
       return 'O gav-tse informa uma versão mais nova que a publicada: investigue antes de processar.'
     }
     if (canRetryPush) {

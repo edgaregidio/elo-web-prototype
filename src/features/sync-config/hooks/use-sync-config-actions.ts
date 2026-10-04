@@ -69,6 +69,7 @@ export function useSyncConfigActions({
   // Só o "Atualizar status" manual gira o botão; o polling não.
   const [isManualRefresh, setIsManualRefresh] = useState(false)
   const checkingRef = useRef(false)
+  const savingRef = useRef(false)
 
   /**
    * Grava no cache a resposta de uma escrita. Antes, cancela a leitura em
@@ -212,13 +213,14 @@ export function useSyncConfigActions({
         )
         return
       }
-      // Só uma recusa 4xx garante que nada foi publicado. Rede/5xx podem ter
-      // chegado depois do commit: dizer "nada foi publicado" convidaria a
-      // processar de novo por cima de uma versão que existe.
-      if (isUncertainWriteError(err) && !(err instanceof UnexpectedSyncConfigResponseError)) {
+      // Só uma recusa 4xx garante que nada foi publicado. Rede, 5xx ou
+      // resposta ilegível podem ter chegado depois do commit: dizer "nada foi
+      // publicado" convidaria a processar de novo por cima de uma versão que
+      // existe. Uma regra, uma mensagem.
+      if (isUncertainWriteError(err)) {
         notify.error(
           'Resultado incerto',
-          'Não foi possível confirmar o processamento: a versão pode ter sido publicada. A tela foi recarregada — confira o painel de status antes de repetir.',
+          describeSyncConfigError(err, 'Não foi possível processar a configuração.', {}, true),
         )
         return
       }
@@ -232,7 +234,6 @@ export function useSyncConfigActions({
             // Para quando o backend recusar um rascunho trocado (pré-condição).
             409: 'A configuração mudou enquanto você processava e nada foi publicado. A tela foi atualizada: confira e processe de novo.',
           },
-          err instanceof UnexpectedSyncConfigResponseError,
         ),
       )
     },
@@ -283,7 +284,7 @@ export function useSyncConfigActions({
         'Nada a processar',
         freshStatus.issues.length > 0
           ? 'O rascunho salvo tem problemas apontados na tela. Corrija, salve e processe de novo.'
-          : freshStatus.pushInFlight
+          : freshStatus.blocksProcessing
             ? 'O envio da versão anterior ainda está a caminho. Aguarde o resultado no painel de status.'
             : freshStatus.state === 'processed'
               ? 'Esta configuração já foi processada, talvez por outro superadmin. Confira o painel de status.'
@@ -294,6 +295,18 @@ export function useSyncConfigActions({
     return {
       retryDocument: freshStatus.canRetryPush ? (fresh.published?.document ?? null) : null,
       previousVersion: fresh.published?.version ?? null,
+    }
+  }
+
+  /** Um clique, uma gravação: a mesma guarda por ref do processar. */
+  async function save(request: SaveRequest) {
+    if (savingRef.current) return
+    savingRef.current = true
+    try {
+      // Avisos de sucesso/erro ficam com os callbacks da mutação.
+      await saveMutation.mutateAsync(request).catch(() => {})
+    } finally {
+      savingRef.current = false
     }
   }
 
@@ -364,7 +377,7 @@ export function useSyncConfigActions({
   return {
     confirmBaseline,
     closeConfirm: () => setConfirmBaseline(null),
-    save: (request: SaveRequest) => saveMutation.mutate(request),
+    save,
     requestProcess,
     confirmProcess,
     refreshManually,

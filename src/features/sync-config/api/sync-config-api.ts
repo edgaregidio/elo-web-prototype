@@ -126,13 +126,8 @@ export interface ListSyncConfigOptionsParams {
   offset?: number
 }
 
-/**
- * Uma página de opções. `dropped`: itens da resposta descartados por não
- * conferirem — quem resolve nomes por id precisa saber que a página veio
- * incompleta para não concluir que os ids que faltam são desconhecidos.
- */
+/** Uma página de opções, com o que quem resolve nomes por id precisa saber. */
 export interface SyncConfigOptionPage extends PageResult<SyncConfigOption> {
-  dropped: number
   /**
    * A resposta veio comprovadamente INTEIRA para o pedido: nada descartado,
    * o servidor ecoou um `limit` que cobre o pedido e, se informou `total`,
@@ -199,7 +194,6 @@ export async function listSyncConfigOptions(
     ...page,
     items,
     total: Math.max(page.total - dropped, items.length),
-    dropped,
     complete,
   }
 }

@@ -253,7 +253,7 @@ describe('processability', () => {
     state: 'processed' as const,
     valid: true,
     retryablePush: false,
-    pushInFlight: false,
+    blocked: false,
   }
 
   it('rascunho salvo e válido pode ser processado', () => {
@@ -269,7 +269,7 @@ describe('processability', () => {
   })
 
   it('rascunho salvo não processa com o push da versão anterior ainda a caminho', () => {
-    expect(processability({ ...input, state: 'saved', pushInFlight: true }).canProcess).toBe(false)
+    expect(processability({ ...input, state: 'saved', blocked: true }).canProcess).toBe(false)
   })
 
   it('rascunho com problema apontado, ou não salvo, não processa', () => {
@@ -354,7 +354,7 @@ describe('deriveScreenStatus — casos de borda do push', () => {
     })
     const status = deriveScreenStatus(v, draft, Date.now(), null)
     expect(status.pushStatus).toBe('pending')
-    expect(status.pushInFlight).toBe(false)
+    expect(status.blocksProcessing).toBe(false)
     expect(status.canProcess).toBe(true)
   })
 })

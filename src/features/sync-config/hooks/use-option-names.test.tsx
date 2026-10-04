@@ -31,7 +31,6 @@ describe('useOptionNames', () => {
         total: items.length,
         limit: params.limit ?? 0,
         offset: 0,
-        dropped: 0,
         complete: true,
       }
     })
@@ -58,7 +57,6 @@ describe('useOptionNames', () => {
         total: items.length,
         limit: params.limit ?? 0,
         offset: 0,
-        dropped: 0,
         complete: true,
       }
     })
@@ -77,7 +75,6 @@ describe('useOptionNames', () => {
       total: 1,
       limit: 1, // teto do servidor menor que o pedaço pedido
       offset: 0,
-      dropped: 0,
       complete: false,
     })
     const { queryClient, wrapper } = setup()
@@ -100,7 +97,6 @@ describe('useOptionNames', () => {
       total: 2,
       limit: 50,
       offset: 0,
-      dropped: 0,
       complete: true,
     })
     const { queryClient, wrapper } = setup()
@@ -120,7 +116,6 @@ describe('useOptionNames', () => {
       total: 0,
       limit: 1,
       offset: 0,
-      dropped: 0,
       complete: true,
     })
     const { queryClient, wrapper } = setup()
@@ -133,7 +128,6 @@ describe('useOptionNames', () => {
       total: 1,
       limit: 1,
       offset: 0,
-      dropped: 0,
       complete: true,
     })
     act(() => retryUnknownNames(queryClient))
@@ -178,7 +172,6 @@ describe('useOptionNames', () => {
         total: items.length,
         limit: params.limit ?? 0,
         offset: 0,
-        dropped: 0,
         complete: true,
       }
     })

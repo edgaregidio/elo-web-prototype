@@ -127,7 +127,6 @@ describe('syncConfigApi', () => {
       // Descrição que não é texto vira ausente (o picker a renderiza direto).
       items: [{ id: '153', name: 'Gramado', description: null }],
       total: 1,
-      dropped: 2,
       complete: false,
     })
 
@@ -181,7 +180,6 @@ describe('syncConfigApi', () => {
       total: 0,
       limit: 20,
       offset: 0,
-      dropped: 0,
       // Sem `limit` ecoado pelo servidor, não dá para afirmar que veio tudo.
       complete: false,
     })

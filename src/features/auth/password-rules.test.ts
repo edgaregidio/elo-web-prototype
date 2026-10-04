@@ -13,11 +13,15 @@ describe('validateNewPassword', () => {
   })
 
   it('exige no mínimo 8 caracteres', () => {
-    expect(validateNewPassword({ ...base, newPassword: 'abc', confirmPassword: 'abc' })).toBe(PASSWORD_MESSAGES.tooShort)
+    expect(validateNewPassword({ ...base, newPassword: 'abc', confirmPassword: 'abc' })).toBe(
+      PASSWORD_MESSAGES.tooShort,
+    )
   })
 
   it('exige confirmação igual', () => {
-    expect(validateNewPassword({ ...base, confirmPassword: 'outra-senha' })).toBe(PASSWORD_MESSAGES.mismatch)
+    expect(validateNewPassword({ ...base, confirmPassword: 'outra-senha' })).toBe(
+      PASSWORD_MESSAGES.mismatch,
+    )
   })
 
   it('exige senha diferente da atual', () => {
@@ -34,9 +38,9 @@ describe('validateNewPassword', () => {
 
   it('tamanho e confirmação são conferidos antes da senha atual', () => {
     const isSameAsCurrent = () => true
-    expect(validateNewPassword({ newPassword: 'abc', confirmPassword: 'abc', isSameAsCurrent })).toBe(
-      PASSWORD_MESSAGES.tooShort,
-    )
+    expect(
+      validateNewPassword({ newPassword: 'abc', confirmPassword: 'abc', isSameAsCurrent }),
+    ).toBe(PASSWORD_MESSAGES.tooShort)
     expect(validateNewPassword({ ...base, confirmPassword: 'outra-senha', isSameAsCurrent })).toBe(
       PASSWORD_MESSAGES.mismatch,
     )

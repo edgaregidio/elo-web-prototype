@@ -21,11 +21,20 @@ const server = setupServer(
   http.post('*/auth/login', async ({ request }) => {
     const body = (await request.json()) as { login: string }
     if (body.login === 'vencida@example.com') {
-      return HttpResponse.json({ code: 'TEMPORARY_PASSWORD_EXPIRED', message: 'x' }, { status: 401 })
+      return HttpResponse.json(
+        { code: 'TEMPORARY_PASSWORD_EXPIRED', message: 'x' },
+        { status: 401 },
+      )
     }
-    return HttpResponse.json({ mustChangePassword: true, reason: 'ADMIN_RESET', passwordChangeToken: 'restrito' })
+    return HttpResponse.json({
+      mustChangePassword: true,
+      reason: 'ADMIN_RESET',
+      passwordChangeToken: 'restrito',
+    })
   }),
-  http.post('*/auth/change-password', () => HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-novo' })),
+  http.post('*/auth/change-password', () =>
+    HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-novo' }),
+  ),
   http.get('*/auth/me', () =>
     HttpResponse.json({
       id: 'user-123',
@@ -47,7 +56,9 @@ afterEach(() => {
 afterAll(() => server.close())
 
 function renderApp(initial = '/login') {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initial]}>
@@ -79,7 +90,9 @@ function NavigateProbe() {
 }
 
 function renderAppWithProbe() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/login']}>
@@ -96,7 +109,9 @@ describe('/trocar-senha (PP-45)', () => {
   it('login de conta marcada abre a troca obrigatória e não grava tokens', async () => {
     renderApp()
     await entrar()
-    expect(await screen.findByRole('heading', { name: 'Defina uma nova senha' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Defina uma nova senha' }),
+    ).toBeInTheDocument()
     expect(screen.getByText('O administrador pediu que você troque sua senha.')).toBeInTheDocument()
     expect(getTokens()).toBeNull()
   })
@@ -125,7 +140,9 @@ describe('/trocar-senha (PP-45)', () => {
     await user.type(screen.getByLabelText('Nova senha'), 'outra-senha-1')
     await user.type(screen.getByLabelText('Confirmar nova senha'), 'outra-senha-1')
     await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
-    expect(await screen.findByText('A nova senha precisa ser diferente da atual.')).toBeInTheDocument()
+    expect(
+      await screen.findByText('A nova senha precisa ser diferente da atual.'),
+    ).toBeInTheDocument()
   })
 
   it('digitar de novo a senha do login dá erro local, sem requisição', async () => {
@@ -137,30 +154,39 @@ describe('/trocar-senha (PP-45)', () => {
     await user.type(screen.getByLabelText('Nova senha'), 'senha-atual')
     await user.type(screen.getByLabelText('Confirmar nova senha'), 'senha-atual')
     await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('A nova senha precisa ser diferente da atual.')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'A nova senha precisa ser diferente da atual.',
+    )
     expect(change).not.toHaveBeenCalled()
   })
 
-  it.each([400, 422])('%i de validação sem código mostra a mensagem da API no campo', async (status) => {
-    server.use(
-      http.post('*/auth/change-password', () =>
-        HttpResponse.json(
-          { statusCode: status, message: ['newPassword must be shorter than or equal to 72 characters'], error: 'x' },
-          { status },
+  it.each([400, 422])(
+    '%i de validação sem código mostra a mensagem da API no campo',
+    async (status) => {
+      server.use(
+        http.post('*/auth/change-password', () =>
+          HttpResponse.json(
+            {
+              statusCode: status,
+              message: ['newPassword must be shorter than or equal to 72 characters'],
+              error: 'x',
+            },
+            { status },
+          ),
         ),
-      ),
-    )
-    renderApp()
-    const user = await entrar()
-    await screen.findByRole('heading', { name: 'Defina uma nova senha' })
-    await user.type(screen.getByLabelText('Nova senha'), 'nova-senha-1')
-    await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
-    await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'newPassword must be shorter than or equal to 72 characters',
-    )
-    expect(notify.error).not.toHaveBeenCalled()
-  })
+      )
+      renderApp()
+      const user = await entrar()
+      await screen.findByRole('heading', { name: 'Defina uma nova senha' })
+      await user.type(screen.getByLabelText('Nova senha'), 'nova-senha-1')
+      await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
+      await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'newPassword must be shorter than or equal to 72 characters',
+      )
+      expect(notify.error).not.toHaveBeenCalled()
+    },
+  )
 
   it('troca bem-sucedida entra no painel', async () => {
     renderApp()
@@ -171,7 +197,9 @@ describe('/trocar-senha (PP-45)', () => {
     await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
     await waitFor(() => expect(getTokens()?.refreshToken).toBe('r-novo'))
     await waitFor(() =>
-      expect(screen.queryByRole('heading', { name: 'Defina uma nova senha' })).not.toBeInTheDocument(),
+      expect(
+        screen.queryByRole('heading', { name: 'Defina uma nova senha' }),
+      ).not.toBeInTheDocument(),
     )
     // Token sem nenhuma permissão: getFirstAllowedRoute manda para
     // '/vouchers' — confirma que a rota certa realmente montou, não só que a
@@ -247,7 +275,9 @@ describe('/trocar-senha (PP-45)', () => {
     await screen.findByRole('heading', { name: 'Defina uma nova senha' })
     for (const path of ['/dashboard', '/conta', '/login', '/qualquer-coisa']) {
       await user.click(screen.getByRole('button', { name: `ir ${path}` }))
-      expect(await screen.findByRole('heading', { name: 'Defina uma nova senha' })).toBeInTheDocument()
+      expect(
+        await screen.findByRole('heading', { name: 'Defina uma nova senha' }),
+      ).toBeInTheDocument()
     }
     expect(getTokens()).toBeNull()
   })

@@ -27,7 +27,9 @@ export interface PasswordChangeRequired {
 
 export type LoginResponse = AuthTokens | PasswordChangeRequired
 
-export function isPasswordChangeRequired(response: LoginResponse): response is PasswordChangeRequired {
+export function isPasswordChangeRequired(
+  response: LoginResponse,
+): response is PasswordChangeRequired {
   return (response as PasswordChangeRequired).mustChangePassword === true
 }
 

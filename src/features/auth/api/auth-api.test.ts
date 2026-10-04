@@ -27,7 +27,11 @@ describe('auth-api (PP-45)', () => {
 
   it('isPasswordChangeRequired distingue a resposta restrita do par de tokens', () => {
     expect(
-      isPasswordChangeRequired({ mustChangePassword: true, reason: 'ADMIN_RESET', passwordChangeToken: 't' }),
+      isPasswordChangeRequired({
+        mustChangePassword: true,
+        reason: 'ADMIN_RESET',
+        passwordChangeToken: 't',
+      }),
     ).toBe(true)
     expect(isPasswordChangeRequired({ accessToken: 'a', refreshToken: 'r' })).toBe(false)
   })

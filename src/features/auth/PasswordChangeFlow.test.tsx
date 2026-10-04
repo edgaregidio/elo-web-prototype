@@ -37,7 +37,11 @@ const server = setupServer(
   http.post('*/auth/login', async ({ request }) => {
     const body = (await request.json()) as { login: string }
     if (body.login === 'marcada@example.com') {
-      return HttpResponse.json({ mustChangePassword: true, reason: 'TEMPORARY_PASSWORD', passwordChangeToken: 'restrito' })
+      return HttpResponse.json({
+        mustChangePassword: true,
+        reason: 'TEMPORARY_PASSWORD',
+        passwordChangeToken: 'restrito',
+      })
     }
     return HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r1' })
   }),
@@ -72,8 +76,16 @@ function Probe() {
       <div data-testid="profile">
         {`${auth.user?.name ?? '-'}|${auth.user?.role ?? '-'}|${(auth.user?.permissions ?? []).join(',')}`}
       </div>
-      <button onClick={() => void auth.login({ login: 'marcada@example.com', password: 'temp-1234' })}>login marcada</button>
-      <button onClick={() => void auth.login({ login: 'normal@example.com', password: 'senha-123' })}>login normal</button>
+      <button
+        onClick={() => void auth.login({ login: 'marcada@example.com', password: 'temp-1234' })}
+      >
+        login marcada
+      </button>
+      <button
+        onClick={() => void auth.login({ login: 'normal@example.com', password: 'senha-123' })}
+      >
+        login normal
+      </button>
       <button
         onClick={() =>
           auth
@@ -87,18 +99,35 @@ function Probe() {
       </button>
       <button onClick={auth.cancelPasswordChange}>sair</button>
       <button onClick={auth.logout}>sair da sessão</button>
-      <button onClick={() => void auth.changeOwnPassword({ currentPassword: 'atual-123', newPassword: 'nova-senha-2', confirmPassword: 'nova-senha-2' })}>trocar propria</button>
+      <button
+        onClick={() =>
+          void auth.changeOwnPassword({
+            currentPassword: 'atual-123',
+            newPassword: 'nova-senha-2',
+            confirmPassword: 'nova-senha-2',
+          })
+        }
+      >
+        trocar propria
+      </button>
     </div>
   )
 }
 
-const renderProbe = () => render(<AuthProvider><Probe /></AuthProvider>)
+const renderProbe = () =>
+  render(
+    <AuthProvider>
+      <Probe />
+    </AuthProvider>,
+  )
 
 describe('AuthProvider — troca de senha (PP-45)', () => {
   it('login marcado: fica pendente, não grava nada em storage', async () => {
     renderProbe()
     await act(async () => screen.getByText('login marcada').click())
-    await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'))
+    await waitFor(() =>
+      expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'),
+    )
     expect(screen.getByTestId('status')).toHaveTextContent('guest')
     expect(getTokens()).toBeNull()
     const persisted = JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })
@@ -109,11 +138,17 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
   it('completePasswordChange usa o token restrito e a senha digitada, grava o par e limpa o pendente', async () => {
     renderProbe()
     await act(async () => screen.getByText('login marcada').click())
-    await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'))
+    await waitFor(() =>
+      expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'),
+    )
     await act(async () => screen.getByText('trocar').click())
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
     expect(lastChangeAuth).toBe('Bearer restrito')
-    expect(lastChangeBody).toEqual({ currentPassword: 'temp-1234', newPassword: 'nova-senha-1', confirmPassword: 'nova-senha-1' })
+    expect(lastChangeBody).toEqual({
+      currentPassword: 'temp-1234',
+      newPassword: 'nova-senha-1',
+      confirmPassword: 'nova-senha-1',
+    })
     expect(screen.getByTestId('pending')).toHaveTextContent('none')
     expect(getTokens()?.refreshToken).toBe('r-novo')
   })
@@ -129,10 +164,14 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     )
     renderProbe()
     await act(async () => screen.getByText('login marcada').click())
-    await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'))
+    await waitFor(() =>
+      expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'),
+    )
 
     await act(async () => screen.getByText('trocar').click())
-    await waitFor(() => expect(screen.getByTestId('error')).toHaveTextContent('PasswordAlreadyChangedError'))
+    await waitFor(() =>
+      expect(screen.getByTestId('error')).toHaveTextContent('PasswordAlreadyChangedError'),
+    )
     expect(screen.getByTestId('pending')).toHaveTextContent('none')
     expect(screen.getByTestId('status')).toHaveTextContent('guest')
     expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.alreadyChanged)
@@ -145,7 +184,9 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
   it('fim de sessão por expiração também limpa o pendente', async () => {
     renderProbe()
     await act(async () => screen.getByText('login marcada').click())
-    await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'))
+    await waitFor(() =>
+      expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'),
+    )
     await act(async () => {
       window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT))
     })
@@ -157,7 +198,9 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
   it('cancelPasswordChange limpa o pendente sem sessão', async () => {
     renderProbe()
     await act(async () => screen.getByText('login marcada').click())
-    await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'))
+    await waitFor(() =>
+      expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'),
+    )
     await act(async () => screen.getByText('sair').click())
     expect(screen.getByTestId('pending')).toHaveTextContent('none')
     expect(screen.getByTestId('status')).toHaveTextContent('guest')
@@ -189,7 +232,9 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     )
     saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
     renderProbe()
-    await waitFor(() => expect(screen.getByTestId('profile')).toHaveTextContent('Ana Admin|GAV_ADMIN|canManageUsers'))
+    await waitFor(() =>
+      expect(screen.getByTestId('profile')).toHaveTextContent('Ana Admin|GAV_ADMIN|canManageUsers'),
+    )
     expect(meCalls).toBe(1)
 
     await act(async () => screen.getByText('trocar propria').click())
@@ -209,7 +254,10 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
       }),
       http.post('*/auth/change-password', async ({ request }) => {
         if (request.headers.get('Authorization') !== `Bearer ${ACCESS}`) {
-          return HttpResponse.json({ statusCode: 401, message: 'Invalid or expired token' }, { status: 401 })
+          return HttpResponse.json(
+            { statusCode: 401, message: 'Invalid or expired token' },
+            { status: 401 },
+          )
         }
         lastChangeAuth = request.headers.get('Authorization')
         return HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-novo' })
@@ -217,7 +265,10 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
       http.get('*/vouchers', ({ request }) =>
         request.headers.get('Authorization') === `Bearer ${ACCESS}`
           ? HttpResponse.json({ items: [] })
-          : HttpResponse.json({ statusCode: 401, message: 'Invalid or expired token' }, { status: 401 }),
+          : HttpResponse.json(
+              { statusCode: 401, message: 'Invalid or expired token' },
+              { status: 401 },
+            ),
       ),
     )
     saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
@@ -243,12 +294,19 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
       // já subiu e ele volta 401 revogado.
       http.post('*/auth/refresh', async () => {
         await new Promise((resolve) => setTimeout(resolve, 30))
-        return HttpResponse.json({ statusCode: 401, message: 'Token has been revoked' }, { status: 401 })
+        return HttpResponse.json(
+          { statusCode: 401, message: 'Token has been revoked' },
+          { status: 401 },
+        )
       }),
       http.get('*/vouchers', ({ request }) =>
-        request.headers.get('Authorization') === `Bearer ${ACCESS}` && getTokens()?.refreshToken === 'r-novo'
+        request.headers.get('Authorization') === `Bearer ${ACCESS}` &&
+        getTokens()?.refreshToken === 'r-novo'
           ? HttpResponse.json({ items: [] })
-          : HttpResponse.json({ statusCode: 401, message: 'Invalid or expired token' }, { status: 401 }),
+          : HttpResponse.json(
+              { statusCode: 401, message: 'Invalid or expired token' },
+              { status: 401 },
+            ),
       ),
     )
     saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
@@ -269,24 +327,34 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
   it.each([
     ['503', () => new HttpResponse(null, { status: 503 })],
     ['erro de rede', () => HttpResponse.error()],
-  ])('reload com token vencido e refresh falhando por %s MANTÉM a sessão', async (_label, refreshResponse) => {
-    server.use(http.post('*/auth/refresh', refreshResponse))
-    saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
-    renderProbe()
-    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
-    expect(getTokens()).toEqual({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
-  })
+  ])(
+    'reload com token vencido e refresh falhando por %s MANTÉM a sessão',
+    async (_label, refreshResponse) => {
+      server.use(http.post('*/auth/refresh', refreshResponse))
+      saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
+      renderProbe()
+      await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+      expect(getTokens()).toEqual({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
+    },
+  )
 
   it('reload com refresh falhando por 503 ainda carrega o perfil (nome, papel, permissões)', async () => {
     server.use(
       http.post('*/auth/refresh', () => new HttpResponse(null, { status: 503 })),
       http.get('*/auth/me', () =>
-        HttpResponse.json({ id: 'user-123', name: 'Ana Admin', role: 'GAV_ADMIN', permissions: ['canManageUsers'] }),
+        HttpResponse.json({
+          id: 'user-123',
+          name: 'Ana Admin',
+          role: 'GAV_ADMIN',
+          permissions: ['canManageUsers'],
+        }),
       ),
     )
     saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
     renderProbe()
-    await waitFor(() => expect(screen.getByTestId('profile')).toHaveTextContent('Ana Admin|GAV_ADMIN|canManageUsers'))
+    await waitFor(() =>
+      expect(screen.getByTestId('profile')).toHaveTextContent('Ana Admin|GAV_ADMIN|canManageUsers'),
+    )
     expect(screen.getByTestId('status')).toHaveTextContent('auth')
   })
 
@@ -318,7 +386,10 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
       http.get('*/vouchers', ({ request }) =>
         request.headers.get('Authorization') === `Bearer ${ACCESS}`
           ? HttpResponse.json({ items: [] })
-          : HttpResponse.json({ statusCode: 401, message: 'Invalid or expired token' }, { status: 401 }),
+          : HttpResponse.json(
+              { statusCode: 401, message: 'Invalid or expired token' },
+              { status: 401 },
+            ),
       ),
     )
     saveTokens({ accessToken: EXPIRED, refreshToken: 'r1' })
@@ -335,7 +406,9 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
   it('login normal depois de um pendente limpa o pendente (não coexiste com sessão real)', async () => {
     renderProbe()
     await act(async () => screen.getByText('login marcada').click())
-    await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'))
+    await waitFor(() =>
+      expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'),
+    )
     await act(async () => screen.getByText('login normal').click())
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
     expect(screen.getByTestId('pending')).toHaveTextContent('none')
@@ -347,7 +420,10 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
         HttpResponse.json({ statusCode: 401, message: 'Token has been revoked' }, { status: 401 }),
       ),
       http.get('*/vouchers', () =>
-        HttpResponse.json({ statusCode: 401, message: 'Invalid or expired token' }, { status: 401 }),
+        HttpResponse.json(
+          { statusCode: 401, message: 'Invalid or expired token' },
+          { status: 401 },
+        ),
       ),
     )
     saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })

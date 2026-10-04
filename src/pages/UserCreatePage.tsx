@@ -227,7 +227,10 @@ export default function UserCreatePage() {
     }
 
     if (!isEditing && (!form.password || form.password.length < PASSWORD_MIN_LENGTH)) {
-      notify.error('Senha obrigatória', `Informe uma senha válida com no mínimo ${PASSWORD_MIN_LENGTH} caracteres.`)
+      notify.error(
+        'Senha obrigatória',
+        `Informe uma senha válida com no mínimo ${PASSWORD_MIN_LENGTH} caracteres.`,
+      )
       return
     }
 

@@ -1,5 +1,10 @@
 import { createContext } from 'react'
-import type { ChangePasswordInput, LoginCredentials, PasswordChangeReason, User } from '../types/auth.types'
+import type {
+  ChangePasswordInput,
+  LoginCredentials,
+  PasswordChangeReason,
+  User,
+} from '../types/auth.types'
 
 export interface AuthContextType {
   user: User | null

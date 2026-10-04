@@ -1,7 +1,11 @@
 import React, { useState } from 'react'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
-import { PASSWORD_MESSAGES, apiValidationMessage, validateNewPassword } from '../features/auth/password-rules'
+import {
+  PASSWORD_MESSAGES,
+  apiValidationMessage,
+  validateNewPassword,
+} from '../features/auth/password-rules'
 import { ApiError } from '../lib/api/api-error'
 
 const inputClass =
@@ -51,7 +55,10 @@ export function AccountPage() {
         // fim de sessão (a rota protegida manda ao login). Resta o aviso.
         notify.error('Alterar senha', PASSWORD_MESSAGES.sessionExpired)
       } else {
-        notify.error('Alterar senha', 'Não foi possível alterar a senha. Tente novamente em instantes.')
+        notify.error(
+          'Alterar senha',
+          'Não foi possível alterar a senha. Tente novamente em instantes.',
+        )
       }
     } finally {
       setSaving(false)
@@ -61,20 +68,56 @@ export function AccountPage() {
   return (
     <div className="flex flex-col gap-8 max-w-xl">
       <h1 className="text-3xl font-black tracking-tighter text-text-base">Minha conta</h1>
-      <form onSubmit={handleSubmit} className="rounded-3xl border border-border bg-card p-8 shadow-sm flex flex-col gap-5">
-        <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">Alterar senha</h2>
-        <label htmlFor="account-current" className="text-sm font-bold text-text-muted">Senha atual</label>
-        <input id="account-current" type="password" autoComplete="current-password" value={currentPassword}
-          onChange={(e) => setCurrentPassword(e.target.value)} className={inputClass} />
-        <label htmlFor="account-new" className="text-sm font-bold text-text-muted">Nova senha</label>
-        <input id="account-new" type="password" autoComplete="new-password" value={newPassword}
-          onChange={(e) => setNewPassword(e.target.value)} className={inputClass} />
-        <label htmlFor="account-confirm" className="text-sm font-bold text-text-muted">Confirmar nova senha</label>
-        <input id="account-confirm" type="password" autoComplete="new-password" value={confirmPassword}
-          onChange={(e) => setConfirmPassword(e.target.value)} className={inputClass} />
-        {fieldError && <p role="alert" className="text-sm font-semibold text-red-500">{fieldError}</p>}
-        <button type="submit" disabled={saving}
-          className="self-end cursor-pointer bg-primary hover:bg-primary-hover disabled:opacity-60 text-white px-8 py-3 rounded-2xl font-bold">
+      <form
+        onSubmit={handleSubmit}
+        className="rounded-3xl border border-border bg-card p-8 shadow-sm flex flex-col gap-5"
+      >
+        <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">
+          Alterar senha
+        </h2>
+        <label htmlFor="account-current" className="text-sm font-bold text-text-muted">
+          Senha atual
+        </label>
+        <input
+          id="account-current"
+          type="password"
+          autoComplete="current-password"
+          value={currentPassword}
+          onChange={(e) => setCurrentPassword(e.target.value)}
+          className={inputClass}
+        />
+        <label htmlFor="account-new" className="text-sm font-bold text-text-muted">
+          Nova senha
+        </label>
+        <input
+          id="account-new"
+          type="password"
+          autoComplete="new-password"
+          value={newPassword}
+          onChange={(e) => setNewPassword(e.target.value)}
+          className={inputClass}
+        />
+        <label htmlFor="account-confirm" className="text-sm font-bold text-text-muted">
+          Confirmar nova senha
+        </label>
+        <input
+          id="account-confirm"
+          type="password"
+          autoComplete="new-password"
+          value={confirmPassword}
+          onChange={(e) => setConfirmPassword(e.target.value)}
+          className={inputClass}
+        />
+        {fieldError && (
+          <p role="alert" className="text-sm font-semibold text-red-500">
+            {fieldError}
+          </p>
+        )}
+        <button
+          type="submit"
+          disabled={saving}
+          className="self-end cursor-pointer bg-primary hover:bg-primary-hover disabled:opacity-60 text-white px-8 py-3 rounded-2xl font-bold"
+        >
           Alterar senha
         </button>
       </form>

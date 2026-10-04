@@ -63,7 +63,10 @@ export function ForcedPasswordChangePage() {
         cancelPasswordChange()
         notify.error('Troca de senha', PASSWORD_MESSAGES.restrictedExpired)
       } else {
-        notify.error('Troca de senha', 'Não foi possível salvar a senha. Tente novamente em instantes.')
+        notify.error(
+          'Troca de senha',
+          'Não foi possível salvar a senha. Tente novamente em instantes.',
+        )
       }
     }
   }
@@ -72,11 +75,16 @@ export function ForcedPasswordChangePage() {
     <div className="min-h-screen w-full flex items-center justify-center bg-page p-8">
       <form onSubmit={handleSubmit} className="w-full max-w-[400px] flex flex-col gap-8">
         <header>
-          <h1 className="text-4xl font-bold tracking-tighter text-text-base mb-2">Defina uma nova senha</h1>
+          <h1 className="text-4xl font-bold tracking-tighter text-text-base mb-2">
+            Defina uma nova senha
+          </h1>
           <p className="text-text-muted font-medium">{SUBTITLE[pendingPasswordChange.reason]}</p>
         </header>
 
-        <label htmlFor="forced-new" className="text-[11px] font-bold uppercase tracking-[3px] text-primary">
+        <label
+          htmlFor="forced-new"
+          className="text-[11px] font-bold uppercase tracking-[3px] text-primary"
+        >
           Nova senha
         </label>
         <div className="flex items-center border-b-2 border-border focus-within:border-primary pb-4 -mt-6">
@@ -91,7 +99,10 @@ export function ForcedPasswordChangePage() {
           />
         </div>
 
-        <label htmlFor="forced-confirm" className="text-[11px] font-bold uppercase tracking-[3px] text-primary">
+        <label
+          htmlFor="forced-confirm"
+          className="text-[11px] font-bold uppercase tracking-[3px] text-primary"
+        >
           Confirmar nova senha
         </label>
         <div className="flex items-center border-b-2 border-border focus-within:border-primary pb-4 -mt-6">

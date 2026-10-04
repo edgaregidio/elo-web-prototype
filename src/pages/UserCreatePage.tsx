@@ -21,7 +21,11 @@ import {
 import { UserPasswordActions } from '../features/users/components/UserPasswordActions'
 import { copySecret } from '../features/users/copy-secret'
 import { useMountedRef } from '../hooks/use-mounted-ref'
-import { TEMPORARY_PASSWORD_TTL_LONG } from '../features/users/temporary-password'
+import {
+  TEMPORARY_PASSWORD_MIN_LENGTH,
+  TEMPORARY_PASSWORD_TOO_SHORT_MESSAGE,
+  TEMPORARY_PASSWORD_TTL_LONG,
+} from '../features/users/temporary-password'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { notify } from '../components/@core/CustomToast'
@@ -187,7 +191,12 @@ export default function UserCreatePage() {
       notify.error(
         'Erro ao criar',
         describeApiError(err, {
-          byCode: COMMON_API_ERROR_MESSAGES,
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            // O mínimo do servidor pode ser maior que o checado aqui.
+            TEMPORARY_PASSWORD_TOO_SHORT:
+              'A senha temporária é curta demais para o servidor. Use "Gerar senha" para uma.',
+          },
           byStatus: USER_WRITE_STATUS_MESSAGES,
           fallback: 'Não foi possível criar o usuário.',
         }),
@@ -365,6 +374,17 @@ export default function UserCreatePage() {
     if (!isEditing && !form.password.trim()) {
       // A senha vai literal (sem trim), mas só espaços não é senha.
       notify.error('Senha inválida', 'A senha não pode ser só espaços.')
+      return
+    }
+
+    if (
+      !isEditing &&
+      form.temporaryPassword &&
+      form.password.length < TEMPORARY_PASSWORD_MIN_LENGTH
+    ) {
+      // Mesma regra do voucher-api (PP-204): temporária é ditada por telefone
+      // ou mensagem e precisa ser tão forte quanto a gerada.
+      notify.error('Senha temporária curta', TEMPORARY_PASSWORD_TOO_SHORT_MESSAGE)
       return
     }
 
@@ -583,7 +603,11 @@ export default function UserCreatePage() {
 
                 <div
                   className={`flex items-center h-12 rounded-xl border bg-input px-4 transition-all ${
-                    submitAttempted && (!form.password || form.password.length < 8)
+                    submitAttempted &&
+                    (!form.password ||
+                      form.password.length < 8 ||
+                      (form.temporaryPassword &&
+                        form.password.length < TEMPORARY_PASSWORD_MIN_LENGTH))
                       ? 'border-red-300 focus-within:border-red-400'
                       : 'border-border focus-within:border-primary'
                   }`}
@@ -622,7 +646,8 @@ export default function UserCreatePage() {
                   <span className="text-xs text-text-muted">
                     <span className="font-bold text-text-base">Marcar como senha temporária</span> —
                     o usuário precisará trocá-la no primeiro acesso; vale por{' '}
-                    {TEMPORARY_PASSWORD_TTL_LONG}.
+                    {TEMPORARY_PASSWORD_TTL_LONG} e precisa de pelo menos{' '}
+                    {TEMPORARY_PASSWORD_MIN_LENGTH} caracteres.
                   </span>
                 </label>
                 {form.temporaryPassword && (

@@ -489,6 +489,52 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     expect(createUser).not.toHaveBeenCalled()
   })
 
+  it('temporária com menos de 12 caracteres é recusada antes de enviar', async () => {
+    renderCreate()
+    await screen.findByText('GAV Central')
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+      target: { value: 'Ana Operadora' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
+      target: { value: 'ana@gav.com.br' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+      target: { value: 'onze-chars!' },
+    })
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(notify.error).toHaveBeenCalledWith(
+      'Senha temporária curta',
+      'Senha temporária precisa ter pelo menos 12 caracteres. Use "Gerar senha" para uma.',
+    )
+    expect(createUser).not.toHaveBeenCalled()
+  })
+
+  it('400 TEMPORARY_PASSWORD_TOO_SHORT da API tem mensagem própria', async () => {
+    vi.mocked(createUser).mockRejectedValueOnce(
+      new ApiError({ message: 'x', status: 400, code: 'TEMPORARY_PASSWORD_TOO_SHORT' }),
+    )
+    renderCreate()
+    await screen.findByText('GAV Central')
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+      target: { value: 'Ana Operadora' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
+      target: { value: 'ana@gav.com.br' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+      target: { value: 'doze-chars-ok' },
+    })
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao criar',
+        'A senha temporária é curta demais para o servidor. Use "Gerar senha" para uma.',
+      ),
+    )
+  })
+
   it('Salvar fica desabilitado enquanto a senha é gerada', async () => {
     vi.mocked(generateCandidatePassword).mockReturnValueOnce(new Promise(() => {}))
     renderCreate()

@@ -75,6 +75,17 @@ async function preencher(atual: string, nova: string, confirma: string) {
 }
 
 describe('/conta (PP-45)', () => {
+  it('sem vínculo fora da /conta: a tela explicativa sem "Voltar" (cairia nela mesma)', async () => {
+    server.use(
+      http.get('*/auth/me', () =>
+        HttpResponse.json({ id: 'user-123', permissions: [], memberships: [] }),
+      ),
+    )
+    renderConta('/vouchers')
+    expect(await screen.findByRole('heading', { name: 'Conta sem vínculo' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Voltar' })).toBeNull()
+  })
+
   it('/conta/ (barra no fim) sem vínculo abre como /conta', async () => {
     server.use(
       http.get('*/auth/me', () =>

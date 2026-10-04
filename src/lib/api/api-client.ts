@@ -114,6 +114,21 @@ function currentOf(snapshot: SessionSnapshot): string {
 }
 
 /**
+ * Encerra a sessão por recusa se o par guardado ainda é o do `snapshot`
+ * (conferido sob a trava; um par novo de outro escritor nunca é apagado) e
+ * anuncia "sessão expirada". Devolve se encerrou.
+ */
+async function expireIfStillMine(snapshot: SessionSnapshot, lock?: AuthLock): Promise<boolean> {
+  const ended = await withAuthLock(async (held) => {
+    if (!isStillMine(snapshot) || !snapshot.tokens) return false
+    held.clear('expired')
+    return true
+  }, lock)
+  if (ended) report(AUTH_SESSION_EXPIRED_EVENT)
+  return ended
+}
+
+/**
  * O refresh recusou a sessão? Só 401/403: o refresh token vencido, revogado
  * (inclusive pela conta marcada pelo administrador) ou de outra conta. Todo o
  * resto — outro 4xx, 5xx, rede, timeout — não decide nada e mantém os tokens.
@@ -253,32 +268,18 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
     // Sem token no envio, não há sessão a renovar: o 401 vai como veio (com o
     // `code` do servidor), sem limpar nada.
-    if (
-      response.status === 401 &&
-      sent?.tokens &&
-      path !== '/auth/refresh' &&
-      isSessionUnauthorized(responseBody)
-    ) {
+    if (response.status === 401 && sent?.tokens && isSessionUnauthorized(responseBody)) {
       if (authRetries > 0) {
-        // Recusado de novo com o par renovado. Outro caminho já gravou um par
-        // mais novo depois deste envio? Refaz UMA vez com ele (no máximo 2
-        // repetições ao todo). Senão, a sessão acabou.
-        if (!isStillMine(sent)) {
-          // Par sumido ou de outra conta: `currentOf` lança. Mesmo dono, mas
-          // já repetida duas vezes: 401 normal.
-          currentOf(sent)
-          if (authRetries >= 2) {
-            throw new ApiError({ message: 'Sessão expirada', status: 401, responseBody })
-          }
-          return await apiRequest<T>(path, { ...options, authRetries: authRetries + 1 })
+        // Recusado de novo com o par renovado. Ainda é o par guardado (conferido
+        // sob a trava): a sessão acabou. Outro escritor gravou um par novo
+        // enquanto isso: refaz com ele se for da mesma conta (`currentOf` lança
+        // se o par sumiu ou é de outra), até o teto de 2 repetições — esgotado,
+        // a sessão acaba se o par ainda for o deste envio.
+        if ((await expireIfStillMine(sent, lock)) || authRetries >= 2) {
+          throw new ApiError({ message: 'Sessão expirada', status: 401, responseBody })
         }
-        const ended = await withAuthLock(async (held) => {
-          if (!isStillMine(sent)) return false
-          held.clear('expired')
-          return true
-        }, lock)
-        if (ended) report(AUTH_SESSION_EXPIRED_EVENT)
-        throw new ApiError({ message: 'Sessão expirada', status: 401, responseBody })
+        currentOf(sent)
+        return await apiRequest<T>(path, { ...options, authRetries: authRetries + 1 })
       }
       await refreshAccessToken(sent, lock)
       // Repete com o par vigente (o renovado, ou o que outro caminho gravou).

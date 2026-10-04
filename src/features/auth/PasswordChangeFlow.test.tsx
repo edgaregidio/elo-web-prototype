@@ -660,7 +660,7 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired)
   })
 
-  it('troca voluntária em voo e "Sair": o logout limpa depois da troca, e a sessão não volta', async () => {
+  it('troca voluntária em voo e "Sair": a sessão não volta, e o login avisa que a senha mudou', async () => {
     let release: () => void = () => {}
     server.use(
       http.post('*/auth/change-password', async () => {
@@ -686,7 +686,8 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     // A limpeza do logout esperou a troca (dona da trava) e veio por último.
     expect(getTokens()).toBeNull()
     expect(screen.getByTestId('status')).toHaveTextContent('guest')
-    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    // A troca FOI aceita no servidor: o login avisa que a senha mudou.
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.alreadyChanged)
   })
 
   it('requisição em voo que volta 401 depois do logout nesta aba não deixa aviso de sessão', async () => {
@@ -827,24 +828,32 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired)
   })
 
-  it('troca voluntária com token vencido e refresh recusado: SessionEndedError e aviso no login', async () => {
-    server.use(
-      http.post('*/auth/change-password', () =>
-        HttpResponse.json({ statusCode: 401, message: 'expired' }, { status: 401 }),
-      ),
-      http.post('*/auth/refresh', () =>
-        HttpResponse.json({ code: 'REFRESH_TOKEN_REVOKED', message: 'revoked' }, { status: 401 }),
-      ),
-    )
-    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
-    renderProbe()
-    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
-    await act(async () => screen.getByText('trocar propria').click())
-    await waitFor(() => expect(screen.getByTestId('error')).toHaveTextContent('SessionEndedError'))
-    expect(getTokens()).toBeNull()
-    expect(screen.getByTestId('status')).toHaveTextContent('guest')
-    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired)
-  })
+  it.each([401, 403])(
+    'troca voluntária com token vencido e refresh recusado (%i): SessionEndedError e aviso no login',
+    async (refusal) => {
+      server.use(
+        http.post('*/auth/change-password', () =>
+          HttpResponse.json({ statusCode: 401, message: 'expired' }, { status: 401 }),
+        ),
+        http.post('*/auth/refresh', () =>
+          HttpResponse.json(
+            { code: 'REFRESH_TOKEN_REVOKED', message: 'revoked' },
+            { status: refusal },
+          ),
+        ),
+      )
+      saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+      renderProbe()
+      await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+      await act(async () => screen.getByText('trocar propria').click())
+      await waitFor(() =>
+        expect(screen.getByTestId('error')).toHaveTextContent('SessionEndedError'),
+      )
+      expect(getTokens()).toBeNull()
+      expect(screen.getByTestId('status')).toHaveTextContent('guest')
+      expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired)
+    },
+  )
 
   it('outra conta entra em outra aba (evento storage): esta aba sai com o aviso e não apaga o par dela', async () => {
     saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })

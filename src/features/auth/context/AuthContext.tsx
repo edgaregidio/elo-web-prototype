@@ -117,45 +117,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const hasSession = useCallback(() => userRef.current !== null || pendingRef.current !== null, [])
 
   /**
-   * O ÚNICO teardown de sessão do provider. O que acontece com o par:
-   * - padrão (logout): limpa NA HORA, sem esperar a trava;
-   * - `expired`: limpa pela trava, e só se o par ainda é o do snapshot — um
-   *   par novo de outra sessão nunca é apagado;
-   * - `keep`: não toca (o par é de outra sessão viva, ou quem recusou o
-   *   refresh já limpou).
-   * O aviso fica com quem chama.
+   * Teardown da tela (usuário, pendente, cache, avisos de restauração), sem
+   * tocar no par guardado: ele é de outra sessão viva, ou quem encerrou (a
+   * recusa do refresh) já o limpou. O aviso do login fica com quem chama.
    */
-  const endSession = useCallback(
-    (storage?: 'keep' | { expired: SessionSnapshot; lock?: AuthLock }) => {
-      if (storage === undefined) {
-        if (readSession().tokens) logoutNow()
-      } else if (storage !== 'keep') {
-        const { expired, lock } = storage
-        void withAuthLock(async (held) => {
-          if (isStillMine(expired) && expired.tokens) held.clear('expired')
-        }, lock)
-      }
-      queryClient.clear()
-      setUserState(null)
-      setNoActiveMembership(false)
-      setPendingState(null)
-      setRestoreFailed(false)
+  const resetUiOnly = useCallback(() => {
+    queryClient.clear()
+    setUserState(null)
+    setNoActiveMembership(false)
+    setPendingState(null)
+    setRestoreFailed(false)
+  }, [setUserState, setPendingState])
+
+  /** "Sair": limpa o par NA HORA (sem esperar a trava) e a tela. */
+  const logoutAndReset = useCallback(() => {
+    if (readSession().tokens) logoutNow()
+    resetUiOnly()
+  }, [resetUiOnly])
+
+  /**
+   * Sessão expirada: limpa o par pela trava, só se ainda é o do `snapshot` (um
+   * par novo de outra sessão nunca é apagado), e a tela.
+   */
+  const expireIfStillMine = useCallback(
+    (snapshot: SessionSnapshot, lock?: AuthLock) => {
+      void withAuthLock(async (held) => {
+        if (isStillMine(snapshot) && snapshot.tokens) held.clear('expired')
+      }, lock)
+      resetUiOnly()
     },
-    [setUserState, setPendingState],
+    [resetUiOnly],
   )
 
-  // Perfil completo via /auth/me, fundido com o que veio do token. Só entra se
-  // a sessão `of` (a mesma conta) ainda é a guardada; falha não derruba nada.
-  const loadProfile = useCallback(async (of: SessionSnapshot) => {
-    try {
-      const profile = await getMeApi()
-      if (!profile || !isSameOwner(of)) return
-      setUser((prev) => (prev ? mergeProfile(prev, profile) : prev))
-      if (profileHasNoActiveMembership(profile)) setNoActiveMembership(true)
-    } catch {
-      // Mantém os dados do token.
-    }
-  }, [])
+  const loadProfile = useCallback(
+    async (of: SessionSnapshot) => {
+      try {
+        const profile = await getMeApi()
+        if (!profile || !isSameOwner(of)) return
+        const current = userRef.current
+        if (current) setUserState(mergeProfile(current, profile))
+        if (profileHasNoActiveMembership(profile)) setNoActiveMembership(true)
+      } catch {
+        // Mantém os dados do token.
+      }
+    },
+    [setUserState],
+  )
 
   // Põe na tela a sessão guardada agora; o /auth/me não segura a tela — o
   // layout de "sem vínculo" troca quando ele chegar.
@@ -198,13 +205,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const now = readSession()
           if (isRefreshRefusal(error) || (!now.tokens && readEndReason() === 'expired')) {
             // Recusado aqui ou em outra aba: quem recusou já limpou o par.
-            endSession('keep')
+            resetUiOnly()
             setSessionNotice(PASSWORD_MESSAGES.sessionExpired)
           } else if (now.tokens && !isStillMine(stored)) {
             // Outra aba gravou um par novo durante a restauração: ele vale —
             // ilegível, é o mesmo fim de um par ilegível guardado.
             if (!showStoredSession()) {
-              endSession({ expired: now })
+              expireIfStillMine(now)
               setSessionNotice(PASSWORD_MESSAGES.sessionExpired)
             }
           } else if (now.tokens) {
@@ -221,12 +228,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!isActive()) return
       const unreadable = readSession()
       if (unreadable.tokens && !showStoredSession()) {
-        endSession({ expired: unreadable })
+        expireIfStillMine(unreadable)
         setSessionNotice(PASSWORD_MESSAGES.sessionExpired)
       }
       setIsInitializing(false)
     },
-    [endSession, showStoredSession],
+    [resetUiOnly, expireIfStillMine, showStoredSession],
   )
 
   useEffect(() => {
@@ -252,12 +259,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const expireSession = () => {
       if (!hasSession()) return
       // A recusa já limpou o par (sob a trava, conferindo o snapshot).
-      endSession('keep')
+      resetUiOnly()
       setSessionNotice(PASSWORD_MESSAGES.sessionExpired)
     }
     // Tokens sumidos sem recusa (logout aqui ou em outra aba): fim silencioso.
     const endQuietly = () => {
-      if (hasSession()) endSession()
+      if (hasSession()) logoutAndReset()
     }
     // Outra aba mexeu no par: limpo lá encerra aqui na hora — com "expirou"
     // se ela limpou por recusa, em silêncio se por logout; OUTRA conta
@@ -268,7 +275,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!now.tokens) return readEndReason() === 'expired' ? expireSession() : endQuietly()
       const onScreen = userRef.current?.id
       if (onScreen && now.owner && now.owner !== onScreen) {
-        endSession('keep')
+        resetUiOnly()
         setSessionNotice(PASSWORD_MESSAGES.otherAccountSignedIn)
       }
     }
@@ -287,7 +294,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener(AUTH_NO_ACTIVE_MEMBERSHIP_EVENT, blockSession)
       window.removeEventListener('storage', followOtherTab)
     }
-  }, [endSession, hasSession])
+  }, [resetUiOnly, logoutAndReset, hasSession])
 
   // Abre uma sessão do zero (login, troca obrigatória concluída): grava o par
   // e põe o usuário na tela — síncrono, para caber dentro da trava.
@@ -360,9 +367,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setPendingState(null)
           return opened
         } catch (error) {
-          // `endSession` também descarta a pendente.
+          // `resetUiOnly` também descarta a pendente.
           // O par não foi gravado: o storage (se houver algo) não é desta aba.
-          endSession('keep')
+          resetUiOnly()
           setSessionNotice(PASSWORD_MESSAGES.alreadyChanged)
           throw new PasswordAlreadyChangedError({ cause: error })
         }
@@ -370,7 +377,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Sem esperar o /auth/me: a sessão (e o "Senha alterada!") já valem.
       void loadProfile(session)
     },
-    [pending, saveNewSession, loadProfile, endSession, setPendingState],
+    [pending, saveNewSession, loadProfile, resetUiOnly, setPendingState],
   )
 
   const cancelPasswordChange = useCallback(() => setPendingState(null), [setPendingState])
@@ -389,7 +396,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const owner = readSession()
       await withAuthLock(async (lock) => {
         if (!lock.session.tokens || (owner.owner && !isSameOwner(owner))) {
-          endSession('keep')
+          resetUiOnly()
           throw new SessionEndedError()
         }
         let tokens: AuthTokens
@@ -399,11 +406,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // Refresh recusado ou 401 mesmo renovado: o api-client já limpou e
           // anunciou (aviso no login). Sessão sumida no meio: fim silencioso.
           // Um 401 de domínio (`CURRENT_PASSWORD_INVALID`) não toca o storage.
-          if (
-            error instanceof SessionGoneError ||
-            (isSessionUnauthorizedError(error) && !readSession().tokens)
-          ) {
-            endSession('keep')
+          // Recusa do refresh (401 ou 403) conta igual ao 401 de sessão.
+          const sessionRefused =
+            (isSessionUnauthorizedError(error) || isRefreshRefusal(error)) && !readSession().tokens
+          if (error instanceof SessionGoneError || sessionRefused) {
+            resetUiOnly()
             throw new SessionEndedError({ cause: error })
           }
           throw error
@@ -412,26 +419,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // gravar agora ressuscitaria a sessão. (Outra sessão gravando no meio
         // só acontece sem Web Locks — risco aceito.)
         if (!isStillMine(lock.session)) {
-          endSession('keep')
+          // A troca FOI aceita: o login diz que a senha mudou (como na
+          // troca obrigatória).
+          resetUiOnly()
+          setSessionNotice(PASSWORD_MESSAGES.alreadyChanged)
           throw new SessionEndedError()
         }
         if (!readFreshTokens(tokens)) {
           // Aceita, mas o par devolvido não serve: a sessão antiga foi
           // revogada pela própria troca — login com o aviso.
-          endSession({ expired: lock.session, lock })
+          expireIfStillMine(lock.session, lock)
           setSessionNotice(PASSWORD_MESSAGES.alreadyChanged)
           throw new PasswordAlreadyChangedError()
         }
         lock.save(tokens)
       })
     },
-    [endSession],
+    [resetUiOnly, expireIfStillMine],
   )
 
   const logout = useCallback(() => {
     setSessionNotice(null)
-    endSession()
-  }, [endSession])
+    logoutAndReset()
+  }, [logoutAndReset])
 
   return (
     <AuthContext.Provider

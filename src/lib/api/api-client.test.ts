@@ -4,12 +4,14 @@ import {
   AUTH_SESSION_EXPIRED_EVENT,
   SessionGoneError,
   apiRequest,
+  expireIfStillMine,
   refreshAccessToken,
 } from './api-client'
 import { ApiError } from './api-error'
 import { resetServerClock, serverClockOffset } from './server-clock'
 import {
   clearTokens,
+  readEndReason,
   readSession,
   saveTokens,
   withAuthLock,
@@ -362,6 +364,28 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     expect(clearTokens).not.toHaveBeenCalled()
     expect(sessionExpired).not.toHaveBeenCalled()
     expect(storage.tokens).toEqual({ accessToken: 'a-vencido', refreshToken: 'r1' })
+  })
+
+  it('expireIfStillMine: um só fim de sessão — com `resetUi` reseta a tela de quem chama, sem o evento; sem ela, anuncia', async () => {
+    const resetUi = vi.fn()
+    const mine = readSession()
+    await expect(expireIfStillMine(mine, { reason: 'password_changed', resetUi })).resolves.toBe(
+      true,
+    )
+    expect(resetUi).toHaveBeenCalledTimes(1)
+    expect(storage.tokens).toBeNull()
+    expect(readEndReason()).toBe('password_changed')
+    expect(sessionExpired).not.toHaveBeenCalled()
+
+    storage.tokens = { accessToken: 'a-novo', refreshToken: 'r2' }
+    // Par novo de outro escritor: não é apagado, mas a tela de quem chama sai.
+    await expect(expireIfStillMine(mine, { resetUi })).resolves.toBe(false)
+    expect(resetUi).toHaveBeenCalledTimes(2)
+    expect(storage.tokens).toEqual({ accessToken: 'a-novo', refreshToken: 'r2' })
+
+    await expect(expireIfStillMine(readSession())).resolves.toBe(true)
+    expect(readEndReason()).toBe('expired')
+    expect(sessionExpired).toHaveBeenCalledTimes(1)
   })
 
   it('refresh 401 encerra a sessão com o evento genérico de sessão expirada', async () => {

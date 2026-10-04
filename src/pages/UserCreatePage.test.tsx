@@ -377,6 +377,29 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled()
   })
 
+  it('reativação por outro admin durante a digitação: o switch segue o servidor e o PATCH leva só o nome', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce({
+      ...serverUser('u-1', 'Nome do servidor'),
+      active: false,
+    })
+    vi.mocked(updateUser).mockReturnValueOnce(new Promise(() => {}))
+    const queryClient = createTestQueryClient()
+    renderEdit(queryClient)
+    const nameInput = await screen.findByDisplayValue('Nome do servidor')
+    fireEvent.change(nameInput, { target: { value: 'Nome digitado' } })
+    vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail('u-1') })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+      target: { value: 'Nome digitado!' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', { name: 'Nome digitado!' }])
+  })
+
   it('salvar sem mudar nada não chama a API: aviso neutro e fica na página', async () => {
     vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
     renderEdit()

@@ -324,6 +324,54 @@ describe('/trocar-senha (PP-45)', () => {
     expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
   })
 
+  it('motivo que o front não conhece: subtítulo genérico, não vazio', async () => {
+    server.use(
+      http.post('*/auth/login', () =>
+        HttpResponse.json({
+          mustChangePassword: true,
+          reason: 'MOTIVO_NOVO',
+          passwordChangeToken: 'restrito',
+        }),
+      ),
+    )
+    renderApp()
+    await entrar()
+    await screen.findByRole('heading', { name: 'Defina uma nova senha' })
+    expect(screen.getByText('Defina sua nova senha para continuar.')).toBeInTheDocument()
+  })
+
+  it('contrato do back: refresh 401 da conta marcada encerra a sessão e o login seguinte abre a troca obrigatória', async () => {
+    const expired = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
+      JSON.stringify({
+        sub: 'user-123',
+        tenant: 'gav',
+        establishmentId: null,
+        permissions: [],
+        tokenVersion: 0,
+        iat: 1000000000,
+        exp: 1000000010,
+      }),
+    ).replace(/=+$/, '')}.signature`
+    server.use(
+      // `POST /auth/refresh` de conta com `mustChangePassword`: 401, sem par.
+      http.post('*/auth/refresh', () =>
+        HttpResponse.json(
+          { statusCode: 401, message: 'Password change required' },
+          { status: 401 },
+        ),
+      ),
+    )
+    saveTokens({ accessToken: expired, refreshToken: 'r1' })
+    renderApp('/dashboard')
+    expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
+    expect(getTokens()).toBeNull()
+    await entrar()
+    expect(
+      await screen.findByRole('heading', { name: 'Defina uma nova senha' }),
+    ).toBeInTheDocument()
+    expect(getTokens()).toBeNull()
+  })
+
   it('/trocar-senha sem pendente (ex.: recarregou a página) vai para o login', async () => {
     renderApp('/trocar-senha')
     expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()

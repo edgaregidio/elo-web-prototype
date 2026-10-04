@@ -9,6 +9,7 @@ import {
   readSession,
   withAuthLock,
   type AuthLock,
+  type SessionEndReason,
   type SessionSnapshot,
 } from '../../features/auth/storage/token-store'
 import { readFreshTokens } from '../../features/auth/storage/token-storage'
@@ -109,18 +110,35 @@ function currentOf(snapshot: SessionSnapshot): string {
   throw new SessionGoneError()
 }
 
+export interface ExpireOptions {
+  /** A trava que o chamador já segura. */
+  lock?: AuthLock
+  /** O motivo gravado para as outras abas (padrão: `'expired'`). */
+  reason?: Exclude<SessionEndReason, 'logout'>
+  /**
+   * Reset da UI de quem chama (o AuthProvider), na hora e mesmo que o par já
+   * não seja o do `snapshot`; o aviso fica com ele. Sem esta opção, o fim é
+   * anunciado pelo evento de "sessão expirada".
+   */
+  resetUi?: () => void
+}
+
 /**
- * Encerra a sessão por recusa se o par guardado ainda é o do `snapshot`
- * (conferido sob a trava; um par novo de outro escritor nunca é apagado) e
- * anuncia "sessão expirada". Devolve se encerrou.
+ * O ÚNICO fim de sessão por recusa: limpa o par se ele ainda é o do `snapshot`
+ * (conferido sob a trava; um par novo de outro escritor nunca é apagado).
+ * Devolve se limpou.
  */
-async function expireIfStillMine(snapshot: SessionSnapshot, lock?: AuthLock): Promise<boolean> {
+export async function expireIfStillMine(
+  snapshot: SessionSnapshot,
+  { lock, reason = 'expired', resetUi }: ExpireOptions = {},
+): Promise<boolean> {
+  resetUi?.()
   const ended = await withAuthLock(async (held) => {
     if (!isStillMine(snapshot) || !snapshot.tokens) return false
-    held.clear('expired')
+    held.clear(reason)
     return true
   }, lock)
-  if (ended) report(AUTH_SESSION_EXPIRED_EVENT)
+  if (ended && !resetUi) report(AUTH_SESSION_EXPIRED_EVENT)
   return ended
 }
 
@@ -211,6 +229,18 @@ export function isSessionUnauthorizedError(error: unknown): boolean {
   )
 }
 
+/**
+ * O erro é o próprio fim da sessão, que já foi avisado (pelo login): a sessão
+ * sumiu, ou a recusa — 401 de sessão ou do refresh — já limpou o par. Quem
+ * chamou não mostra uma falha própria por cima.
+ */
+export function isSessionEndError(error: unknown): boolean {
+  return (
+    error instanceof SessionGoneError ||
+    ((isSessionUnauthorizedError(error) || isRefreshRefusal(error)) && !readSession().tokens)
+  )
+}
+
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const {
     body,
@@ -271,7 +301,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
         // enquanto isso: refaz com ele se for da mesma conta (`currentOf` lança
         // se o par sumiu ou é de outra), até o teto de 2 repetições — esgotado,
         // a sessão acaba se o par ainda for o deste envio.
-        if ((await expireIfStillMine(sent, lock)) || authRetries >= 2) {
+        if ((await expireIfStillMine(sent, { lock })) || authRetries >= 2) {
           throw new ApiError({ message: 'Sessão expirada', status: 401, responseBody })
         }
         currentOf(sent)

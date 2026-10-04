@@ -11,10 +11,12 @@ import {
   validateNewPassword,
 } from '../features/auth/password-rules'
 
-const SUBTITLE = {
+const SUBTITLE: Partial<Record<string, string>> = {
   ADMIN_RESET: 'O administrador pediu que você troque sua senha.',
   TEMPORARY_PASSWORD: 'Você entrou com uma senha temporária. Defina sua nova senha para continuar.',
-} as const
+}
+/** Motivo que o front ainda não conhece (o servidor pode mandar um novo). */
+const SUBTITLE_FALLBACK = 'Defina sua nova senha para continuar.'
 
 /**
  * Troca obrigatória (PP-45). Só abre com troca pendente (ver
@@ -88,7 +90,10 @@ export function ForcedPasswordChangePage() {
   }
 
   return (
-    <AuthPageShell title="Defina uma nova senha" subtitle={SUBTITLE[pendingPasswordChange.reason]}>
+    <AuthPageShell
+      title="Defina uma nova senha"
+      subtitle={SUBTITLE[pendingPasswordChange.reason] ?? SUBTITLE_FALLBACK}
+    >
       <form onSubmit={handleSubmit} className="flex flex-col gap-8">
         <NewPasswordFields
           idPrefix="forced"

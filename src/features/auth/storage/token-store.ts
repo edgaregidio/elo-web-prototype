@@ -18,8 +18,12 @@ export interface SessionSnapshot {
   owner: string | null
 }
 
-/** Por que o par foi limpo — lido pelas outras abas e pela restauração. */
-export type SessionEndReason = 'expired' | 'logout'
+/**
+ * Por que o par foi limpo — lido pelas outras abas e pela restauração.
+ * `password_changed`: a troca voluntária foi aceita, mas o par devolvido não
+ * serve (a troca revogou o antigo) — "a senha já foi alterada", não "expirou".
+ */
+export type SessionEndReason = 'expired' | 'logout' | 'password_changed'
 
 function readGeneration(): number {
   return Number(localStorage.getItem(GENERATION_KEY)) || 0
@@ -52,7 +56,9 @@ export function readSession(): SessionSnapshot {
 /** Motivo da última limpeza do par, se o storage estiver vazio por uma. */
 export function readEndReason(): SessionEndReason | null {
   const reason = localStorage.getItem(END_REASON_KEY)
-  return reason === 'expired' || reason === 'logout' ? reason : null
+  return reason === 'expired' || reason === 'logout' || reason === 'password_changed'
+    ? reason
+    : null
 }
 
 /**

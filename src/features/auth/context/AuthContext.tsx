@@ -9,9 +9,10 @@ import {
   AUTH_NO_ACTIVE_MEMBERSHIP_EVENT,
   AUTH_SESSION_ENDED_EVENT,
   AUTH_SESSION_EXPIRED_EVENT,
+  expireIfStillMine,
   isRefreshRefusal,
+  isSessionEndError,
   SessionGoneError,
-  isSessionUnauthorizedError,
   refreshAccessToken,
 } from '../../../lib/api/api-client'
 import { getUserFromToken, readFreshTokens, validateAuthTokens } from '../storage/token-storage'
@@ -135,20 +136,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     resetUiOnly()
   }, [resetUiOnly])
 
-  /**
-   * Sessão expirada: limpa o par pela trava, só se ainda é o do `snapshot` (um
-   * par novo de outra sessão nunca é apagado), e a tela.
-   */
-  const expireIfStillMine = useCallback(
-    (snapshot: SessionSnapshot, lock?: AuthLock) => {
-      void withAuthLock(async (held) => {
-        if (isStillMine(snapshot) && snapshot.tokens) held.clear('expired')
-      }, lock)
-      resetUiOnly()
-    },
-    [resetUiOnly],
-  )
-
   const loadProfile = useCallback(
     async (of: SessionSnapshot) => {
       try {
@@ -207,11 +194,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             // Recusado aqui ou em outra aba: quem recusou já limpou o par.
             resetUiOnly()
             setSessionNotice(PASSWORD_MESSAGES.sessionExpired)
+          } else if (!now.tokens && readEndReason() === 'password_changed') {
+            // Outra aba trocou a senha e não continuou: a senha já mudou.
+            resetUiOnly()
+            setSessionNotice(PASSWORD_MESSAGES.alreadyChanged)
           } else if (now.tokens && !isStillMine(stored)) {
             // Outra aba gravou um par novo durante a restauração: ele vale —
             // ilegível, é o mesmo fim de um par ilegível guardado.
             if (!showStoredSession()) {
-              expireIfStillMine(now)
+              void expireIfStillMine(now, { resetUi: resetUiOnly })
               setSessionNotice(PASSWORD_MESSAGES.sessionExpired)
             }
           } else if (now.tokens) {
@@ -228,12 +219,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!isActive()) return
       const unreadable = readSession()
       if (unreadable.tokens && !showStoredSession()) {
-        expireIfStillMine(unreadable)
+        void expireIfStillMine(unreadable, { resetUi: resetUiOnly })
         setSessionNotice(PASSWORD_MESSAGES.sessionExpired)
       }
       setIsInitializing(false)
     },
-    [resetUiOnly, expireIfStillMine, showStoredSession],
+    [resetUiOnly, showStoredSession],
   )
 
   useEffect(() => {
@@ -266,13 +257,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const endQuietly = () => {
       if (hasSession()) logoutAndReset()
     }
+    // A troca voluntária de outra aba foi aceita, mas lá a sessão não
+    // continuou: esta aba sai com "a senha já foi alterada", não "expirou".
+    const endByPasswordChange = () => {
+      if (!hasSession()) return
+      resetUiOnly()
+      setSessionNotice(PASSWORD_MESSAGES.alreadyChanged)
+    }
     // Outra aba mexeu no par: limpo lá encerra aqui na hora — com "expirou"
-    // se ela limpou por recusa, em silêncio se por logout; OUTRA conta
-    // entrando encerra esta aba com aviso, sem apagar o par dela.
+    // se ela limpou por recusa, "a senha já foi alterada" se pela troca, em
+    // silêncio se por logout; OUTRA conta entrando encerra esta aba com
+    // aviso, sem apagar o par dela.
     const followOtherTab = (event: StorageEvent) => {
       if (event.storageArea !== localStorage || pendingRef.current) return
       const now = readSession()
-      if (!now.tokens) return readEndReason() === 'expired' ? expireSession() : endQuietly()
+      if (!now.tokens) {
+        const reason = readEndReason()
+        if (reason === 'expired') return expireSession()
+        if (reason === 'password_changed') return endByPasswordChange()
+        return endQuietly()
+      }
       const onScreen = userRef.current?.id
       if (onScreen && now.owner && now.owner !== onScreen) {
         resetUiOnly()
@@ -407,9 +411,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // anunciou (aviso no login). Sessão sumida no meio: fim silencioso.
           // Um 401 de domínio (`CURRENT_PASSWORD_INVALID`) não toca o storage.
           // Recusa do refresh (401 ou 403) conta igual ao 401 de sessão.
-          const sessionRefused =
-            (isSessionUnauthorizedError(error) || isRefreshRefusal(error)) && !readSession().tokens
-          if (error instanceof SessionGoneError || sessionRefused) {
+          if (isSessionEndError(error)) {
             resetUiOnly()
             throw new SessionEndedError({ cause: error })
           }
@@ -427,15 +429,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         if (!readFreshTokens(tokens)) {
           // Aceita, mas o par devolvido não serve: a sessão antiga foi
-          // revogada pela própria troca — login com o aviso.
-          expireIfStillMine(lock.session, lock)
+          // revogada pela própria troca — login com o aviso, e as outras abas
+          // saem com o mesmo motivo (não "expirou").
+          await expireIfStillMine(lock.session, {
+            lock,
+            reason: 'password_changed',
+            resetUi: resetUiOnly,
+          })
           setSessionNotice(PASSWORD_MESSAGES.alreadyChanged)
           throw new PasswordAlreadyChangedError()
         }
         lock.save(tokens)
       })
     },
-    [resetUiOnly, expireIfStillMine],
+    [resetUiOnly],
   )
 
   const dismissRestoreNotice = useCallback(() => {

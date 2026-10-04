@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { notify } from '../../components/@core/CustomToast'
 import { downloadVoucherPdf } from './api/vouchers-api'
 import { downloadVoucherTicket } from './download-voucher-ticket'
+import { SessionGoneError } from '../../lib/api/api-client'
+import { ApiError } from '../../lib/api/api-error'
+import { clearTokens, saveTokens } from '../auth/storage/token-store'
 
 vi.mock('./api/vouchers-api', () => ({ downloadVoucherPdf: vi.fn() }))
 vi.mock('../../components/@core/CustomToast', () => ({
@@ -37,5 +40,42 @@ describe('downloadVoucherTicket — o mesmo download na lista e no detalhe', () 
     await downloadVoucherTicket({ id: 'abcdef1234', code: 'K7M2QX' })
     expect(notify.error).toHaveBeenLastCalledWith('Erro no PDF', 'Falha ao baixar o PDF.')
     expect(notify.success).not.toHaveBeenCalled()
+  })
+
+  it('sessão encerrada no meio (sumiu ou refresh recusado): sem "Erro no PDF" — o fim de sessão já avisa', async () => {
+    clearTokens('expired')
+    const pdfFailure = (cause: unknown) =>
+      new Error('Não foi possível baixar o PDF do voucher.', { cause })
+
+    vi.mocked(downloadVoucherPdf).mockRejectedValueOnce(pdfFailure(new SessionGoneError()))
+    await downloadVoucherTicket({ id: 'abcdef1234', code: 'K7M2QX' })
+    vi.mocked(downloadVoucherPdf).mockRejectedValueOnce(
+      pdfFailure(new ApiError({ message: 'x', status: 401, responseBody: { statusCode: 401 } })),
+    )
+    await downloadVoucherTicket({ id: 'abcdef1234', code: 'K7M2QX' })
+    vi.mocked(downloadVoucherPdf).mockRejectedValueOnce(
+      pdfFailure(new ApiError({ message: 'x', status: 403 })),
+    )
+    await downloadVoucherTicket({ id: 'abcdef1234', code: 'K7M2QX' })
+    expect(notify.error).not.toHaveBeenCalled()
+    expect(notify.success).not.toHaveBeenCalled()
+  })
+
+  it('403 do próprio PDF com a sessão viva continua mostrando o erro', async () => {
+    saveTokens({ accessToken: 'a', refreshToken: 'r' })
+    try {
+      vi.mocked(downloadVoucherPdf).mockRejectedValueOnce(
+        new Error('Não foi possível baixar o PDF do voucher.', {
+          cause: new ApiError({ message: 'x', status: 403 }),
+        }),
+      )
+      await downloadVoucherTicket({ id: 'abcdef1234', code: 'K7M2QX' })
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro no PDF',
+        'Não foi possível baixar o PDF do voucher.',
+      )
+    } finally {
+      clearTokens()
+    }
   })
 })

@@ -5,7 +5,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './context/use-auth'
-import { clearTokens, saveTokens } from './storage/token-store'
+import { clearTokens, readEndReason, saveTokens } from './storage/token-store'
 import { getTokens } from '../../test/stored-tokens'
 import { AUTH_SESSION_EXPIRED_EVENT, apiRequest } from '../../lib/api/api-client'
 import { PASSWORD_MESSAGES } from './password-rules'
@@ -46,6 +46,8 @@ let lastChangeBody: unknown = null
 const server = setupServer(
   http.post('*/auth/login', async ({ request }) => {
     const body = (await request.json()) as { login: string }
+    // Corpo vazio (fora do contrato): nem par nem troca pendente.
+    if (body.login === 'vazio@example.com') return new HttpResponse(null, { status: 204 })
     if (body.login === 'marcada@example.com') {
       return HttpResponse.json({
         mustChangePassword: true,
@@ -83,6 +85,14 @@ function Probe() {
       <div data-testid="pending">{auth.pendingPasswordChange?.reason ?? 'none'}</div>
       <div data-testid="notice">{auth.sessionNotice ?? ''}</div>
       <div data-testid="restore-failed">{auth.restoreFailed ? 'sim' : 'não'}</div>
+      <div data-testid="login-error">{auth.loginError ?? ''}</div>
+      <button
+        onClick={() =>
+          auth.login({ login: 'vazio@example.com', password: 'senha-123' }).catch(() => {})
+        }
+      >
+        login vazio
+      </button>
       <button onClick={auth.retrySessionRestore}>tentar de novo</button>
       <div data-testid="error">{lastError}</div>
       <div data-testid="profile">
@@ -730,6 +740,65 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     // Quem encerra esta aba é o evento `storage` da outra (teste abaixo).
     expect(screen.getByTestId('status')).toHaveTextContent('auth')
     expect(screen.getByTestId('notice')).toHaveTextContent('')
+  })
+
+  it('login com corpo vazio: "Resposta de autenticação inválida", sem sessão nem pendente', async () => {
+    renderProbe()
+    await act(async () => screen.getByText('login vazio').click())
+    await waitFor(() =>
+      expect(screen.getByTestId('login-error')).toHaveTextContent(
+        'Resposta de autenticação inválida',
+      ),
+    )
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(screen.getByTestId('pending')).toHaveTextContent('none')
+    expect(getTokens()).toBeNull()
+  })
+
+  it('troca voluntária aceita com par ilegível: limpa com o motivo "senha alterada" e avisa que a senha mudou', async () => {
+    server.use(
+      http.post('*/auth/change-password', () =>
+        HttpResponse.json({ accessToken: 'nao-e-jwt', refreshToken: 'r-novo' }),
+      ),
+    )
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    await act(async () => screen.getByText('trocar propria').click())
+    await waitFor(() =>
+      expect(screen.getByTestId('error')).toHaveTextContent('PasswordAlreadyChangedError'),
+    )
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.alreadyChanged)
+    expect(getTokens()).toBeNull()
+    expect(readEndReason()).toBe('password_changed')
+  })
+
+  it('outra aba limpa o par pela troca de senha (evento storage): esta aba avisa que a senha mudou, não "expirou"', async () => {
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    clearTokens('password_changed')
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage }))
+    })
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.alreadyChanged)
+  })
+
+  it('reload: storage limpo pela troca de senha em outra aba durante a restauração: avisa que a senha mudou', async () => {
+    server.use(
+      http.post('*/auth/refresh', () => {
+        clearTokens('password_changed')
+        return HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r2' })
+      }),
+    )
+    saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() =>
+      expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.alreadyChanged),
+    )
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
   })
 
   it('logout em outra aba (evento storage) encerra esta aba na hora, sem aviso de expiração', async () => {

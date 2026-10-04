@@ -399,7 +399,7 @@ export default function UserCreatePage() {
                 <Combobox
                   namespace="user-form-establishment"
                   value={form.partnerId || null}
-                  onChange={(value) => setForm({ ...form, partnerId: value ?? '' })}
+                  onChange={(value) => setForm((prev) => ({ ...prev, partnerId: value ?? '' }))}
                   fetchOptions={(search) =>
                     listEstablishments({ search: search || undefined, limit: PICKER_PAGE_SIZE })
                   }
@@ -417,12 +417,10 @@ export default function UserCreatePage() {
 
               <input
                 value={form.name}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    name: e.target.value,
-                  })
-                }
+                onChange={(e) => {
+                  const name = e.target.value
+                  setForm((prev) => ({ ...prev, name }))
+                }}
                 className={inputClassName('name')}
                 placeholder="Digite o nome"
               />
@@ -434,12 +432,10 @@ export default function UserCreatePage() {
               <input
                 type="email"
                 value={form.email}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    email: e.target.value,
-                  })
-                }
+                onChange={(e) => {
+                  const email = e.target.value
+                  setForm((prev) => ({ ...prev, email }))
+                }}
                 className={inputClassName('email')}
                 placeholder="Digite o e-mail"
               />
@@ -455,12 +451,10 @@ export default function UserCreatePage() {
                   type="password"
                   required
                   value={form.password}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      password: e.target.value,
-                    })
-                  }
+                  onChange={(e) => {
+                    const password = e.target.value
+                    setForm((prev) => ({ ...prev, password }))
+                  }}
                   className={`h-12 w-full rounded-xl border bg-input px-4 text-text-base outline-none transition-all placeholder:text-text-muted/50 focus:border-primary ${
                     submitAttempted &&
                     (!form.password || form.password.length < PASSWORD_MIN_LENGTH)

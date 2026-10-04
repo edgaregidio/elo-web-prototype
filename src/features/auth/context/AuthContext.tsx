@@ -22,7 +22,13 @@ import {
 } from '../../../lib/api/api-client'
 import { isNoReliableAnswer } from '../../../lib/api/api-error'
 import { isSessionRefusalProof, ownWriteEndReason } from '../session-refusal'
-import { getUserFromToken, readFreshTokens, validateAuthTokens } from '../storage/token-storage'
+import {
+  getUserFromToken,
+  parseJwt,
+  readFreshTokens,
+  validateAuthTokens,
+} from '../storage/token-storage'
+import { serverClockOffset } from '../../../lib/api/server-clock'
 import {
   isSameOwner,
   isStillMine,
@@ -675,14 +681,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   /**
    * Encerra, sob a trava, a sessão desta conta que uma escrita própria
-   * revogou. O par guardado sai com o motivo se for da MESMA conta — o do
-   * snapshot ou um renovado no meio (outra aba sem Web Locks), emitido antes
-   * da revogação e morto junto. Par de OUTRA conta ou storage vazio
-   * (logout): fica como está, e o fim é silencioso aqui.
+   * revogou. Sai com o motivo o par guardado da MESMA conta que a revogação
+   * pegou: o que esta trava segura (`lock.session`) ou um emitido ANTES do
+   * fim da escrita (`writtenAt`, no relógio do servidor quando conhecido) —
+   * ex.: renovado no meio por outra aba sem Web Locks, morto junto. Um par
+   * com `iat` igual ou posterior é de um login NOVO (outra aba saiu e entrou
+   * de novo) e fica. Par de OUTRA conta ou storage vazio (logout): fica, e o
+   * fim é silencioso aqui.
    */
   const endRevokedOwnSession = useCallback(
-    (lock: AuthLock, reason: OwnSessionEndReason | 'expired') => {
-      const ended = isSameOwner(lock.session)
+    (lock: AuthLock, reason: OwnSessionEndReason | 'expired', writtenAt: number) => {
+      const stored = readSession()
+      const iat = stored.tokens ? parseJwt(stored.tokens.accessToken)?.iat : undefined
+      const revokedByTheWrite =
+        isStillMine(lock.session) || typeof iat !== 'number' || iat < Math.floor(writtenAt / 1000)
+      const ended = isSameOwner(lock.session) && revokedByTheWrite
       if (ended) lock.clear(reason)
       resetUiOnly()
       if (ended) setSessionNotice(noticeFor(reason, false))
@@ -697,9 +710,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     ): Promise<OwnAccountWriteOutcome<T>> =>
       runOwnCredentialWrite(async (lock) => {
         let result: T
+        // Quando a escrita terminou, no relógio do servidor (se conhecido):
+        // par emitido daí em diante não foi revogado por ela.
+        const finishedAt = () => Date.now() + (serverClockOffset() ?? 0)
+        let writtenAt: number
         try {
           result = await write(lock)
+          writtenAt = finishedAt()
         } catch (error) {
+          writtenAt = finishedAt()
           // Fim de sessão (o api-client já limpou e anunciou): o
           // `runOwnCredentialWrite` converte.
           if (isSessionEndError(error)) throw error
@@ -711,7 +730,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             const state = await checkOwnSession(lock, { deactivates, outcomeLost: true })
             if (ownSessionGone(lock)) throw new SessionEndedError({ cause: error })
             if (state.kind === 'ended') {
-              endRevokedOwnSession(lock, state.reason)
+              endRevokedOwnSession(lock, state.reason, writtenAt)
               throw new SessionEndedError({ cause: error })
             }
             if (state.kind === 'alive') applyOwnProfile(lock, state.profile)
@@ -722,7 +741,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const state = await checkOwnSession(lock, { deactivates, outcomeLost: false })
         if (ownSessionGone(lock)) return { sessionEnded: true, result }
         if (state.kind === 'ended') {
-          endRevokedOwnSession(lock, state.reason)
+          endRevokedOwnSession(lock, state.reason, writtenAt)
           return { sessionEnded: true, result }
         }
         if (state.kind === 'alive') applyOwnProfile(lock, state.profile)

@@ -360,7 +360,7 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     await click('tirar pagana')
     await patch.started
     let failure: unknown
-    const request = apiRequest('/vouchers').catch((error: unknown) => {
+    const request = track(apiRequest('/vouchers')).catch((error: unknown) => {
       failure = error
     })
     // A requisição está à espera do PATCH (trava de credencial): nada renovado.
@@ -578,6 +578,25 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     expectEnded('access_changed', PASSWORD_MESSAGES.accessChanged)
   })
 
+  it('a aba B sai e entra de novo na MESMA conta durante a sondagem (sem Web Locks): o par novo de B sobrevive', async () => {
+    // Emitido depois que a escrita terminou: um login novo, não revogado por ela.
+    const freshLogin = accessToken(Math.floor(Date.now() / 1000) + 60)
+    probe = () => {
+      clearTokens('logout')
+      saveTokens({ accessToken: freshLogin, refreshToken: 'r-login-novo' })
+      return revoked()
+    }
+    await renderSignedIn()
+    await click('tirar pagana')
+
+    await outcomeIs('encerrada')
+    expect(getTokens()).toEqual({ accessToken: freshLogin, refreshToken: 'r-login-novo' })
+    expect(readEndReason()).toBeNull()
+    // Esta aba sai (a sessão dela acabou), sem apagar a de B nem avisar por cima.
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+  })
+
   it('OUTRA conta entrou no meio do PATCH: o par dela fica e não há sondagem', async () => {
     server.use(
       http.patch('*/users/user-123', () => {
@@ -634,7 +653,7 @@ describe('AuthProvider — troca voluntária em /conta continua valendo com o PP
     )
     await renderSignedIn()
     let result: unknown
-    const request = apiRequest('/vouchers').then((value) => {
+    const request = track(apiRequest('/vouchers')).then((value) => {
       result = value
     })
     await vouchers.started

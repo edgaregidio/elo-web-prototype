@@ -13,6 +13,7 @@ import {
   ChevronRight,
   X,
   AlertCircle,
+  SlidersHorizontal,
 } from 'lucide-react'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { usePermission } from '../../features/auth/hooks/use-permission'
@@ -31,6 +32,8 @@ interface MenuItem {
   label: string
   path: string
   permission?: PermissionFlag
+  /** Só superadmin Pagana (`pagana: true`) vê a entrada. */
+  requirePagana?: boolean
 }
 
 export function SidebarLeft({
@@ -42,7 +45,7 @@ export function SidebarLeft({
   const navigate = useNavigate()
   const location = useLocation()
   const { logout } = useAuth()
-  const { hasPermission } = usePermission()
+  const { hasPermission, isPagana } = usePermission()
   const [showLogoutModal, setShowLogoutModal] = useState(false)
 
   useEscapeKey(() => setShowLogoutModal(false), showLogoutModal)
@@ -80,10 +83,17 @@ export function SidebarLeft({
       path: '/verification',
       permission: 'canValidateVouchers',
     },
+    {
+      icon: <SlidersHorizontal size={20} />,
+      label: 'Sincronização global',
+      path: '/sync-config',
+      requirePagana: true,
+    },
   ]
 
   const menuItems = allMenuItems.filter(
-    (item) => !item.permission || hasPermission(item.permission),
+    (item) =>
+      (!item.permission || hasPermission(item.permission)) && (!item.requirePagana || isPagana),
   )
 
   const handleConfirmLogout = () => {

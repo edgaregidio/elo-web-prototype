@@ -1,0 +1,219 @@
+import type { SyncConfigPush, SyncConfigView, SyncFilterDocument } from './types/sync-config.types'
+
+export type ListDimension = 'tenants' | 'units' | 'partners'
+
+export const EMPTY_SYNC_FILTER: SyncFilterDocument = {
+  tenants: [],
+  units: [],
+  partners: [],
+  giftTypes: {},
+}
+
+function byNumericId(a: string, b: string): number {
+  return Number(a) - Number(b) || a.localeCompare(b)
+}
+
+function normalizeIds(ids: readonly string[]): string[] {
+  return [...new Set(ids)].sort(byNumericId)
+}
+
+/**
+ * Forma canônica para COMPARAR documentos: ids sem repetição e ordenados,
+ * chaves de `giftTypes` ordenadas. A ordem em que o operador clicou não é
+ * uma mudança de configuração.
+ */
+export function normalizeDocument(doc: SyncFilterDocument): SyncFilterDocument {
+  const giftTypes: Record<string, string[]> = {}
+  for (const partner of Object.keys(doc.giftTypes).sort(byNumericId)) {
+    giftTypes[partner] = normalizeIds(doc.giftTypes[partner])
+  }
+  return {
+    tenants: normalizeIds(doc.tenants),
+    units: normalizeIds(doc.units),
+    partners: normalizeIds(doc.partners),
+    giftTypes,
+  }
+}
+
+export function documentsEqual(a: SyncFilterDocument, b: SyncFilterDocument): boolean {
+  return JSON.stringify(normalizeDocument(a)) === JSON.stringify(normalizeDocument(b))
+}
+
+/** O documento que o servidor tem como rascunho: o salvo, ou o publicado se não há rascunho. */
+export function serverDraftDocument(view: SyncConfigView | undefined): SyncFilterDocument {
+  return view?.draft?.document ?? view?.published?.document ?? EMPTY_SYNC_FILTER
+}
+
+/**
+ * Os TRÊS estados que a tela distingue (mais o "nada ainda"):
+ *
+ * - `unsaved`: a tela difere do rascunho salvo. Nada foi salvo, nada aplicado.
+ * - `saved`: o rascunho salvo difere do publicado. Salvo, mas NÃO aplicado.
+ * - `processed`: o rascunho é o próprio publicado. Foi processado.
+ * - `empty`: nem rascunho nem versão publicada no servidor.
+ *
+ * A comparação é por CONTEÚDO, não por "existe rascunho": um rascunho salvo
+ * idêntico ao publicado não tem nada a processar.
+ */
+export type DraftState = 'unsaved' | 'saved' | 'processed' | 'empty'
+
+export function deriveDraftState(
+  view: SyncConfigView | undefined,
+  working: SyncFilterDocument,
+): DraftState {
+  if (!documentsEqual(working, serverDraftDocument(view))) return 'unsaved'
+  if (!view?.published) return view?.draft ? 'saved' : 'empty'
+  if (view.draft && !documentsEqual(view.draft.document, view.published.document)) return 'saved'
+  return 'processed'
+}
+
+export type PushStatus = 'success' | 'pending' | 'error'
+
+export const UNCONFIRMED_PREFIX = 'UNCONFIRMED:'
+
+/**
+ * Status do último push, derivado dos campos de `SyncPolicyPush`: `error`
+ * preenchido é erro (inclusive `UNCONFIRMED:`, que é "aceito mas não
+ * conferido" — o operador precisa olhar); `acceptedAt` sem erro é sucesso;
+ * nenhum dos dois é pendente (pedimos, o gav-tse ainda não respondeu).
+ */
+export function derivePushStatus(push: SyncConfigPush): PushStatus {
+  if (push.error) return 'error'
+  if (push.acceptedAt) return 'success'
+  return 'pending'
+}
+
+/**
+ * Um estreitamento em relação ao que está PUBLICADO:
+ *
+ * - `restricted`: a dimensão era "tudo" e passa a ter lista — tudo o que
+ *   não está em `ids` sai;
+ * - `removed`: `ids` estavam na lista publicada e saem.
+ *
+ * Em `giftTypes`, `partner` diz de qual parceiro são os tipos.
+ */
+export interface Narrowing {
+  dimension: ListDimension | 'giftTypes'
+  kind: 'restricted' | 'removed'
+  ids: string[]
+  partner?: string
+}
+
+function narrowList(
+  dimension: Narrowing['dimension'],
+  before: readonly string[] | undefined,
+  after: readonly string[] | undefined,
+  partner?: string,
+): Narrowing | null {
+  const next = after ?? []
+  // Sem lista depois = tudo entra: alargar não é estreitar.
+  if (next.length === 0) return null
+  if (before === undefined || before.length === 0) {
+    return { dimension, kind: 'restricted', ids: normalizeIds(next), partner }
+  }
+  const kept = new Set(next)
+  const removed = before.filter((id) => !kept.has(id))
+  return removed.length > 0
+    ? { dimension, kind: 'removed', ids: normalizeIds(removed), partner }
+    : null
+}
+
+/**
+ * O que a mudança tira do Elo em relação à versão PUBLICADA — a única cujos
+ * dados já foram sincronizados. Sem versão publicada não há base de
+ * comparação e nada é reportado.
+ *
+ * Não sabemos se o Elo tem dados de fato para cada id (isso exigiria uma
+ * consulta que o PP-234 não expõe): estar na versão publicada é a
+ * aproximação. O aviso é sobre a LIMPEZA continuar manual, e vale igual.
+ */
+export function findNarrowing(
+  published: SyncFilterDocument | null | undefined,
+  next: SyncFilterDocument,
+): Narrowing[] {
+  if (!published) return []
+
+  const result: Narrowing[] = []
+  for (const dimension of ['tenants', 'units', 'partners'] as const) {
+    const narrowing = narrowList(dimension, published[dimension], next[dimension])
+    if (narrowing) result.push(narrowing)
+  }
+
+  const nextPartners = new Set(next.partners)
+  const publishedPartners = new Set(published.partners)
+  for (const partner of Object.keys(next.giftTypes).sort(byNumericId)) {
+    // Parceiro que já não sincronizava (antes) ou que sai inteiro (depois)
+    // não tem tipos a estreitar: o segundo caso já aparece em `partners`.
+    const syncedBefore = publishedPartners.size === 0 || publishedPartners.has(partner)
+    const syncsAfter = nextPartners.size === 0 || nextPartners.has(partner)
+    if (!syncedBefore || !syncsAfter) continue
+    const narrowing = narrowList(
+      'giftTypes',
+      published.giftTypes[partner],
+      next.giftTypes[partner],
+      partner,
+    )
+    if (narrowing) result.push(narrowing)
+  }
+  return result
+}
+
+export type SyncFilterIssue =
+  | { kind: 'emptyGiftTypes'; partner: string }
+  | { kind: 'giftTypesPartnerNotListed'; partner: string }
+
+/**
+ * As regras do schema estrito do gav-tse que dá para checar sem o TSE. O
+ * backend revalida no "Processar" (422); conferir aqui só evita salvar um
+ * rascunho que já se sabe que não vai processar.
+ */
+export function validateDocument(doc: SyncFilterDocument): SyncFilterIssue[] {
+  const issues: SyncFilterIssue[] = []
+  const partners = new Set(doc.partners)
+  for (const [partner, types] of Object.entries(doc.giftTypes)) {
+    if (types.length === 0) issues.push({ kind: 'emptyGiftTypes', partner })
+    if (partners.size > 0 && !partners.has(partner)) {
+      issues.push({ kind: 'giftTypesPartnerNotListed', partner })
+    }
+  }
+  return issues
+}
+
+export function addId(
+  doc: SyncFilterDocument,
+  dimension: ListDimension,
+  id: string,
+): SyncFilterDocument {
+  if (doc[dimension].includes(id)) return doc
+  return { ...doc, [dimension]: [...doc[dimension], id] }
+}
+
+/**
+ * Remover um parceiro leva junto a restrição de tipos dele: com outros
+ * parceiros na lista, a chave órfã seria recusada pelo gav-tse; sem nenhum,
+ * ela sobreviveria a uma remoção que o operador fez justamente para tirá-lo.
+ */
+export function removeId(
+  doc: SyncFilterDocument,
+  dimension: ListDimension,
+  id: string,
+): SyncFilterDocument {
+  const next = { ...doc, [dimension]: doc[dimension].filter((item) => item !== id) }
+  if (dimension === 'partners' && id in doc.giftTypes) {
+    const giftTypes = { ...doc.giftTypes }
+    delete giftTypes[id]
+    next.giftTypes = giftTypes
+  }
+  return next
+}
+
+export function setPartnerGiftTypes(
+  doc: SyncFilterDocument,
+  partner: string,
+  types: string[] | null,
+): SyncFilterDocument {
+  const giftTypes = { ...doc.giftTypes }
+  if (types === null) delete giftTypes[partner]
+  else giftTypes[partner] = types
+  return { ...doc, giftTypes }
+}

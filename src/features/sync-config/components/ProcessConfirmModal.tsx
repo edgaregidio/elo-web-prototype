@@ -1,0 +1,90 @@
+import { AlertTriangle, X } from 'lucide-react'
+import { useEscapeKey } from '../../../hooks/use-escape-key'
+import type { Narrowing } from '../sync-config-state'
+import { NarrowingWarning } from './NarrowingWarning'
+
+/**
+ * A confirmação explícita antes do "Processar configuração". Um clique só
+ * não basta: processar muda o que sincroniza em PRODUÇÃO (o histórico de
+ * desalinhamento manual citado na PP-232 — Porto de Galinhas → Gramado — é
+ * o motivo).
+ */
+export function ProcessConfirmModal({
+  onConfirm,
+  onCancel,
+  isProcessing,
+  narrowings,
+}: {
+  onConfirm: () => void
+  onCancel: () => void
+  isProcessing: boolean
+  narrowings: Narrowing[]
+}) {
+  useEscapeKey(onCancel, !isProcessing)
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+      <div
+        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+        onClick={() => !isProcessing && onCancel()}
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sync-config-process-title"
+        className="relative w-full max-w-lg bg-card border border-border rounded-3xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95 max-h-[90vh] overflow-y-auto"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="size-10 shrink-0 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center">
+              <AlertTriangle size={20} />
+            </div>
+            <h3 id="sync-config-process-title" className="font-black text-lg text-text-base">
+              Processar configuração?
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={isProcessing}
+            aria-label="Fechar"
+            className="p-2 text-text-muted hover:text-text-base rounded-xl hover:bg-input transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="space-y-3 text-sm font-medium text-text-base">
+          <p>
+            Isso vai <strong>publicar o rascunho salvo</strong> como uma nova versão e{' '}
+            <strong>aplicar as mudanças no gav-tse</strong>, alterando o que sincroniza em produção.
+          </p>
+          <p className="text-text-muted">
+            O envio ao gav-tse é assíncrono: acompanhe o resultado no painel de status.
+          </p>
+        </div>
+
+        <NarrowingWarning narrowings={narrowings} />
+
+        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={isProcessing}
+            className="px-6 py-3 rounded-2xl border border-border bg-card hover:bg-border text-text-base font-bold cursor-pointer disabled:opacity-50"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={isProcessing}
+            className="px-6 py-3 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer disabled:opacity-50"
+          >
+            {isProcessing ? 'Processando...' : 'Sim, processar e aplicar'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -11,6 +11,7 @@ import { Beneficiaries } from './pages/Beneficiaries'
 import { Benefits } from './pages/Benefits'
 import { Verification } from './pages/Verification'
 import UserCreatePage from './pages/UserCreatePage'
+import { SyncConfig } from './pages/SyncConfig'
 import { useAuth } from './features/auth/context/use-auth'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
 
@@ -66,6 +67,20 @@ function RequirePermission({
   return <Outlet />
 }
 
+/**
+ * Rotas só de superadmin Pagana (`pagana: true`). Quem não é cai na primeira
+ * rota permitida, como em `RequirePermission` — a tela nem chega a montar.
+ */
+function RequirePagana() {
+  const { isPagana, hasPermission } = usePermission()
+
+  if (!isPagana) {
+    return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
+  }
+
+  return <Outlet />
+}
+
 function LoginRoute() {
   const { isAuthenticated, isInitializing } = useAuth()
   const { hasPermission } = usePermission()
@@ -110,6 +125,11 @@ export function MainRoutes() {
             <Route path="users/:userId/edit" element={<UserCreatePage />} />
             <Route path="create" element={<UserCreatePage />} />
             <Route path="createuser" element={<UserCreatePage />} />
+          </Route>
+
+          {/* Superadmin Pagana */}
+          <Route element={<RequirePagana />}>
+            <Route path="sync-config" element={<SyncConfig />} />
           </Route>
 
           {/* Verification */}

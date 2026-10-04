@@ -1,0 +1,347 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
+import { SyncConfig } from './SyncConfig'
+import { MainRoutes } from '../routes'
+import {
+  getSyncConfig,
+  listSyncConfigOptions,
+  processSyncConfig,
+  saveSyncConfigDraft,
+} from '../features/sync-config/api/sync-config-api'
+import type {
+  SyncConfigOption,
+  SyncConfigView,
+  SyncFilterDocument,
+} from '../features/sync-config/types/sync-config.types'
+import { ApiError } from '../lib/api/api-error'
+import { notify } from '../components/@core/CustomToast'
+
+vi.mock('../features/sync-config/api/sync-config-api', () => ({
+  getSyncConfig: vi.fn(),
+  saveSyncConfigDraft: vi.fn(),
+  processSyncConfig: vi.fn(),
+  listSyncConfigOptions: vi.fn(),
+}))
+
+vi.mock('../components/@core/CustomToast', () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
+
+// Destino do redirecionamento de quem não é superadmin: um stub, para o
+// teste do gate não depender das chamadas da lista de vouchers.
+vi.mock('./Vouchers', () => ({ Vouchers: () => <h1>Vouchers</h1> }))
+
+const NAMES: Record<string, SyncConfigOption[]> = {
+  tenants: [
+    { id: '7', name: 'PORTO ALTO RESORT' },
+    { id: '9', name: 'GRAMADO PARKS' },
+    { id: '11', name: 'CALDAS NOVAS' },
+  ],
+  units: [],
+  partners: [
+    { id: '1026', name: 'Restaurante Serra' },
+    { id: '2001', name: 'Hotel Lago' },
+  ],
+  'gift-types': [
+    { id: '12', name: 'Jantar' },
+    { id: '34', name: 'Passeio' },
+  ],
+}
+
+function doc(partial: Partial<SyncFilterDocument> = {}): SyncFilterDocument {
+  return { tenants: [], units: [], partners: [], giftTypes: {}, ...partial }
+}
+
+const PUBLISHED_DOC = doc({ tenants: ['7', '9'] })
+
+function processedView(overrides: Partial<SyncConfigView> = {}): SyncConfigView {
+  return {
+    draft: null,
+    published: {
+      version: 3,
+      document: PUBLISHED_DOC,
+      publishedAt: '2026-10-01T12:00:00Z',
+      publishedBy: { id: 'u1', name: 'Hugo' },
+    },
+    lastPush: {
+      version: 3,
+      requestedAt: '2026-10-01T12:00:00Z',
+      acceptedAt: '2026-10-01T12:00:04Z',
+      error: null,
+    },
+    appliedVersion: 3,
+    ...overrides,
+  }
+}
+
+function savedDraftView(document: SyncFilterDocument): SyncConfigView {
+  return processedView({
+    draft: { document, updatedAt: '2026-10-02T09:00:00Z', updatedBy: { id: 'u1', name: 'Hugo' } },
+  })
+}
+
+const stateBanner = () => screen.getByRole('status', { name: 'Estado da configuração' })
+const processButton = () => screen.getByRole('button', { name: 'Processar configuração' })
+const statusPanel = () => screen.getByRole('region', { name: 'Status do processamento' })
+/** O valor de uma linha do painel de status, pelo rótulo. */
+const statusRow = (label: string) =>
+  within(statusPanel()).getByText(label).nextElementSibling?.textContent ?? ''
+
+function renderPage() {
+  return renderWithProviders(<SyncConfig />, { user: paganaUser() })
+}
+
+describe('SyncConfig', () => {
+  beforeEach(() => {
+    vi.mocked(listSyncConfigOptions).mockImplementation(async (dimension, params = {}) => {
+      const all = NAMES[dimension] ?? []
+      const items = params.ids
+        ? all.filter((item) => params.ids!.includes(item.id))
+        : all.filter((item) =>
+            item.name.toLowerCase().includes((params.search ?? '').toLowerCase()),
+          )
+      return { items, total: items.length, limit: params.limit ?? 20, offset: 0 }
+    })
+  })
+
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('mostra a configuração processada pelos NOMES e o status do último push', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    renderPage()
+
+    expect(await screen.findByText('PORTO ALTO RESORT (7)')).toBeInTheDocument()
+    expect(screen.getByText('GRAMADO PARKS (9)')).toBeInTheDocument()
+    expect(stateBanner()).toHaveTextContent('Processado — versão 3 publicada')
+    expect(within(statusPanel()).getByText('Sucesso')).toBeInTheDocument()
+    expect(statusRow('Aplicada no gav-tse')).toBe('v3')
+    // Dimensão vazia é dita por extenso: "todos", nunca "nenhum".
+    expect(screen.getByText('Sem restrição: todos os parceiros sincronizam.')).toBeInTheDocument()
+    // Nada a processar: o rascunho é a própria versão publicada.
+    expect(processButton()).toBeDisabled()
+  })
+
+  it('editar e salvar o rascunho NÃO processa nada, e os três estados são distintos', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    const saved = savedDraftView(doc({ tenants: ['9'] }))
+    vi.mocked(saveSyncConfigDraft).mockResolvedValue(saved)
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
+
+    // 1. Não salvo: nada a processar até salvar.
+    expect(stateBanner()).toHaveTextContent('Alterações não salvas')
+    expect(processButton()).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+
+    await waitFor(() => expect(saveSyncConfigDraft).toHaveBeenCalledWith(doc({ tenants: ['9'] })))
+    // 2. Salvo, mas explicitamente NÃO aplicado.
+    expect(await screen.findByText('Rascunho salvo — ainda NÃO aplicado em produção')).toBeVisible()
+    expect(processButton()).toBeEnabled()
+    expect(processSyncConfig).not.toHaveBeenCalled()
+    expect(notify.success).toHaveBeenCalledWith(
+      'Rascunho salvo',
+      expect.stringMatching(/Nada foi aplicado em produção/),
+    )
+  })
+
+  it('estreitar avisa que a limpeza dos dados no Elo continua manual', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
+
+    const warning = screen.getByRole('alert', { name: 'Aviso de estreitamento' })
+    expect(warning).toHaveTextContent('Empresas: PORTO ALTO RESORT (7) deixa(m) de sincronizar.')
+    expect(warning).toHaveTextContent(/NÃO são apagados automaticamente/)
+    expect(warning).toHaveTextContent(/limpeza continua manual/)
+  })
+
+  it('"Processar configuração" pede confirmação explícita antes de chamar a API', async () => {
+    const draft = doc({ tenants: ['9'] })
+    vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(draft))
+    vi.mocked(processSyncConfig).mockResolvedValue({
+      draft: null,
+      published: {
+        version: 4,
+        document: draft,
+        publishedAt: '2026-10-02T10:00:00Z',
+        publishedBy: { id: 'u1', name: 'Hugo' },
+      },
+      lastPush: { version: 4, requestedAt: '2026-10-02T10:00:00Z', acceptedAt: null, error: null },
+      appliedVersion: 3,
+    })
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+
+    // Abrir o modal não processa.
+    const dialog = screen.getByRole('dialog', { name: 'Processar configuração?' })
+    expect(dialog).toHaveTextContent(/aplicar as mudanças no gav-tse/)
+    // O modal repete o aviso de estreitamento do que vai ser publicado.
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(/limpeza continua manual/)
+    expect(processSyncConfig).not.toHaveBeenCalled()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(processSyncConfig).not.toHaveBeenCalled()
+
+    await user.click(processButton())
+    await user.click(screen.getByRole('button', { name: 'Sim, processar e aplicar' }))
+
+    await waitFor(() => expect(processSyncConfig).toHaveBeenCalledTimes(1))
+    // 3. Processado; o push ainda está pendente no gav-tse.
+    await waitFor(() => expect(stateBanner()).toHaveTextContent('Processado — versão 4 publicada'))
+    expect(within(statusPanel()).getByText('Pendente')).toBeInTheDocument()
+    expect(statusRow('Versão enviada')).toBe('v4')
+    expect(statusRow('Aplicada no gav-tse')).toBe('v3')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('mostra o erro do último push e permite reprocessar', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      processedView({
+        lastPush: {
+          version: 3,
+          requestedAt: '2026-10-01T12:00:00Z',
+          acceptedAt: null,
+          error: 'partner 1026 has a gift type list but is not in `partners`',
+        },
+        appliedVersion: 2,
+      }),
+    )
+    renderPage()
+
+    expect(
+      await within(
+        await screen.findByRole('region', { name: 'Status do processamento' }),
+      ).findByText('Erro'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('O gav-tse recusou a configuração.')).toBeInTheDocument()
+    expect(screen.getByText(/A versão aplicada no gav-tse difere da publicada/)).toBeInTheDocument()
+    expect(processButton()).toBeEnabled()
+  })
+
+  it('422 no processamento diz que nada foi publicado', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
+    vi.mocked(processSyncConfig).mockRejectedValueOnce(
+      new ApiError({ message: 'A API respondeu com status 422', status: 422 }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+    await user.click(screen.getByRole('button', { name: 'Sim, processar e aplicar' }))
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao processar',
+        expect.stringMatching(/validação do gav-tse e nada foi publicado/),
+      ),
+    )
+  })
+
+  it('acrescenta pelo seletor por nome, nunca por id digitado', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    const user = userEvent.setup()
+    renderPage()
+
+    const tenants = await screen.findByRole('region', { name: 'Empresas' })
+    await user.click(within(tenants).getByRole('combobox'))
+    await user.type(within(tenants).getByRole('combobox'), 'caldas')
+    await user.click(await screen.findByRole('option', { name: /CALDAS NOVAS/ }))
+
+    expect(within(tenants).getByText('CALDAS NOVAS (11)')).toBeInTheDocument()
+    expect(stateBanner()).toHaveTextContent('Alterações não salvas')
+  })
+
+  it('restringir tipos de brinde de um parceiro exige ao menos um tipo antes de salvar', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      savedDraftView(doc({ tenants: ['7', '9'], partners: ['1026'] })),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    const section = await screen.findByRole('region', { name: 'Tipos de brinde por parceiro' })
+    await user.click(within(section).getByRole('combobox'))
+    await user.click(await screen.findByRole('option', { name: /Restaurante Serra/ }))
+
+    const group = within(section).getByRole('group', {
+      name: 'Tipos de brinde de Restaurante Serra (1026)',
+    })
+    expect(group).toHaveTextContent(/Escolha ao menos um tipo/)
+    expect(screen.getByRole('button', { name: 'Salvar rascunho' })).toBeDisabled()
+
+    await user.click(within(group).getByRole('combobox'))
+    await user.click(await screen.findByRole('option', { name: /Jantar/ }))
+
+    expect(within(group).getByText('Jantar (12)')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Salvar rascunho' })).toBeEnabled()
+  })
+  it('restrição de tipos de parceiro que fica fora da lista de Parceiros bloqueia o salvar', async () => {
+    // Parceiros vazia (= todos) com restrição para 1026; acrescentar OUTRO
+    // parceiro à lista deixa a chave 1026 órfã, que o gav-tse recusaria.
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      savedDraftView(doc({ tenants: ['7', '9'], giftTypes: { '1026': ['12'] } })),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    const partners = await screen.findByRole('region', { name: 'Parceiros' })
+    await user.click(within(partners).getByRole('combobox'))
+    await user.click(await screen.findByRole('option', { name: /Hotel Lago/ }))
+
+    expect(screen.getByRole('alert', { name: 'Problemas na configuração' })).toHaveTextContent(
+      /fora da lista de Parceiros/,
+    )
+    expect(
+      screen.getByRole('group', { name: 'Tipos de brinde de Restaurante Serra (1026)' }),
+    ).toHaveTextContent(/não está na lista de Parceiros/)
+    expect(screen.getByRole('button', { name: 'Salvar rascunho' })).toBeDisabled()
+  })
+})
+
+describe('SyncConfig — acesso só de superadmin', () => {
+  beforeEach(() => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    vi.mocked(listSyncConfigOptions).mockResolvedValue({ items: [], total: 0, limit: 0, offset: 0 })
+  })
+
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('quem não é Pagana não vê o menu e é redirecionado ao acessar a rota direto', async () => {
+    renderWithProviders(<MainRoutes />, {
+      user: paganaUser({ pagana: false, permissions: [] }),
+      initialEntries: ['/sync-config'],
+    })
+
+    expect(await screen.findByRole('heading', { name: 'Vouchers' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Configuração global de sincronização' }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Sincronização global')).not.toBeInTheDocument()
+    expect(getSyncConfig).not.toHaveBeenCalled()
+  })
+
+  it('superadmin Pagana vê o menu e a tela', async () => {
+    renderWithProviders(<MainRoutes />, {
+      user: paganaUser({ permissions: [] }),
+      initialEntries: ['/sync-config'],
+    })
+
+    expect(
+      await screen.findByRole('heading', { name: 'Configuração global de sincronização' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Sincronização global')).toBeInTheDocument()
+  })
+})

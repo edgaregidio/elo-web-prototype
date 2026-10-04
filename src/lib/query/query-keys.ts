@@ -57,4 +57,10 @@ export const queryKeys = {
       [...queryKeys.statements.all, 'list', params] as const,
     detail: (id: string) => [...queryKeys.statements.all, 'detail', id] as const,
   },
+  syncConfig: {
+    all: ['sync-config'] as const,
+    detail: () => [...queryKeys.syncConfig.all, 'detail'] as const,
+    names: (dimension: string, ids: readonly string[], partner?: string) =>
+      [...queryKeys.syncConfig.all, 'names', dimension, { ids, partner }] as const,
+  },
 } as const

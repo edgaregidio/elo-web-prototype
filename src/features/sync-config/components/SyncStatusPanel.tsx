@@ -1,0 +1,120 @@
+import { RefreshCw } from 'lucide-react'
+import { StatusBadge, type BadgeTone } from '../../../components/list/StatusBadge'
+import { formatDateTime } from '../../../lib/format'
+import { derivePushStatus, UNCONFIRMED_PREFIX, type PushStatus } from '../sync-config-state'
+import type { SyncConfigView } from '../types/sync-config.types'
+
+const PUSH_BADGE: Record<PushStatus, { tone: BadgeTone; label: string }> = {
+  success: { tone: 'green', label: 'Sucesso' },
+  pending: { tone: 'amber', label: 'Pendente' },
+  error: { tone: 'red', label: 'Erro' },
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-2 border-b border-border last:border-0">
+      <dt className="text-xs font-bold uppercase tracking-wider text-text-muted">{label}</dt>
+      <dd className="text-sm font-bold text-text-base text-right">{children}</dd>
+    </div>
+  )
+}
+
+/**
+ * O resultado do último "Processar": a versão publicada, o desfecho do push
+ * ao gav-tse e a versão que o gav-tse diz ter aplicada. As duas versões são
+ * mostradas lado a lado porque a divergência entre elas é exatamente o
+ * desalinhamento que esta epic existe para tornar visível.
+ */
+export function SyncStatusPanel({
+  view,
+  onRefresh,
+  isRefreshing,
+}: {
+  view: SyncConfigView | undefined
+  onRefresh: () => void
+  isRefreshing: boolean
+}) {
+  const push = view?.lastPush ?? null
+  const pushStatus = push ? derivePushStatus(push) : null
+  const published = view?.published ?? null
+  const applied = view?.appliedVersion ?? null
+  const outOfSync = published !== null && applied !== published.version
+  const unconfirmed = push?.error?.startsWith(UNCONFIRMED_PREFIX) ?? false
+
+  return (
+    <section
+      aria-labelledby="sync-config-status-title"
+      className="rounded-3xl border border-border bg-card p-6 shadow-sm space-y-4"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2
+          id="sync-config-status-title"
+          className="text-lg font-black uppercase tracking-tighter text-text-base"
+        >
+          Status do processamento
+        </h2>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={isRefreshing}
+          aria-label="Atualizar status"
+          className="p-2 rounded-xl text-text-muted hover:text-primary hover:bg-primary/10 cursor-pointer disabled:opacity-50"
+        >
+          <RefreshCw size={16} className={isRefreshing ? 'animate-spin' : ''} />
+        </button>
+      </div>
+
+      <dl>
+        <Row label="Último processamento">
+          {push && pushStatus ? (
+            <StatusBadge {...PUSH_BADGE[pushStatus]} />
+          ) : (
+            <span className="text-text-muted">Nunca processado</span>
+          )}
+        </Row>
+        {push && <Row label="Versão enviada">v{push.version}</Row>}
+        {push && <Row label="Solicitado em">{formatDateTime(push.requestedAt)}</Row>}
+        {push?.acceptedAt && <Row label="Aceito em">{formatDateTime(push.acceptedAt)}</Row>}
+        <Row label="Versão publicada">
+          {published ? (
+            <>
+              v{published.version}
+              <span className="block text-xs font-medium text-text-muted">
+                {formatDateTime(published.publishedAt)}
+                {published.publishedBy?.name ? ` · ${published.publishedBy.name}` : ''}
+              </span>
+            </>
+          ) : (
+            '—'
+          )}
+        </Row>
+        <Row label="Aplicada no gav-tse">
+          {applied !== null ? `v${applied}` : <span className="text-text-muted">Desconhecida</span>}
+        </Row>
+      </dl>
+
+      {pushStatus === 'pending' && (
+        <p className="text-xs font-semibold text-amber-600">
+          O push ao gav-tse é assíncrono: aguardando a resposta. Este painel se atualiza sozinho.
+        </p>
+      )}
+
+      {push?.error && (
+        <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-3">
+          <p className="text-xs font-black text-red-600">
+            {unconfirmed
+              ? 'O gav-tse aceitou, mas a conferência não confirmou a versão aplicada.'
+              : 'O gav-tse recusou a configuração.'}
+          </p>
+          <p className="mt-1 break-words font-mono text-[11px] text-red-600/80">{push.error}</p>
+        </div>
+      )}
+
+      {outOfSync && pushStatus !== 'pending' && (
+        <p className="text-xs font-semibold text-amber-600">
+          A versão aplicada no gav-tse difere da publicada. Processe novamente ou investigue o push.
+        </p>
+      )}
+    </section>
+  )
+}

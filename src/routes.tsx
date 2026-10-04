@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate, Outlet, Link, useLocation, useParams } from 'react-router-dom'
+import { Routes, Route, Navigate, Outlet, useLocation, useParams } from 'react-router-dom'
 import { LoginVoucher } from './pages/LoginVoucher'
 import { Dashboard } from './pages/Dashboard'
 import { DefaultLayout } from './components/@core/DefaultLayout'
@@ -17,8 +17,11 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { AccountPage } from './pages/AccountPage'
 import { useAuth } from './features/auth/context/use-auth'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
-import { AuthPageShell } from './features/auth/components/AuthPageShell'
-import { AuthSubmitButton } from './features/auth/components/form'
+import {
+  SignedInResetNotice,
+  type OpenSessionKind,
+} from './features/auth/components/SignedInResetNotice'
+import { readResetToken } from './features/auth/password-reset'
 
 import { usePermission } from './features/auth/hooks/use-permission'
 import type { PermissionFlag } from './features/auth/permissions/permissions.catalog'
@@ -111,9 +114,6 @@ function PublicOnlyRoute() {
   return <Outlet />
 }
 
-/** O que há nesta aba que impede redefinir pelo link. */
-type OpenSessionKind = 'session' | 'pending'
-
 /**
  * `/redefinir-senha#<token>` (link do e-mail). Com sessão aberta não abre: o
  * link pode ser de OUTRA conta, e concluir a redefinição aqui não diria de
@@ -134,50 +134,10 @@ function ResetPasswordRoute() {
       ? 'pending'
       : null
   if (!kind) return <ResetPasswordPage />
-  if (location.hash.length > 1) return <SignedInResetNotice kind={kind} />
+  if (readResetToken(location)) return <SignedInResetNotice kind={kind} />
   // Sem token no link não há o que preservar: nada de oferecer "Sair".
   if (kind === 'pending') return <Navigate to="/trocar-senha" replace />
   return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
-}
-
-function SignedInResetNotice({ kind }: { kind: OpenSessionKind }) {
-  const { user, logout, cancelPasswordChange } = useAuth()
-  const { hasPermission } = usePermission()
-  // Primeiro valor não vazio (string vazia não identifica ninguém).
-  const who = [user?.login, user?.email, user?.name].find((value) => value?.trim()) ?? 'outra conta'
-  // Sair da sessão desta aba é logout da conta. A troca pendente vive em
-  // memória: descartá-la não toca o storage.
-  const notice = {
-    session: {
-      message: `Você está conectado como ${who}.`,
-      signOut: logout,
-      back: { to: getFirstAllowedRoute(hasPermission), label: 'Voltar ao painel' },
-    },
-    pending: {
-      message: 'Há uma troca de senha obrigatória em andamento nesta aba.',
-      signOut: cancelPasswordChange,
-      back: { to: '/trocar-senha', label: 'Voltar à troca de senha' },
-    },
-  }[kind]
-  return (
-    <AuthPageShell title="Redefinir senha">
-      <div role="alert" className="flex flex-col gap-6">
-        <p className="font-semibold text-text-base">
-          {notice.message} Saia para usar este link de redefinição.
-        </p>
-        <AuthSubmitButton type="button" onClick={notice.signOut}>
-          Sair e redefinir a senha
-        </AuthSubmitButton>
-        <Link
-          to={notice.back.to}
-          replace
-          className="self-center text-sm font-bold text-text-muted hover:text-primary"
-        >
-          {notice.back.label}
-        </Link>
-      </div>
-    </AuthPageShell>
-  )
 }
 
 /**

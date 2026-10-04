@@ -36,6 +36,8 @@ export function LoginField({ id, value, onChange, placeholder }: LoginFieldProps
           type="text"
           inputMode="email"
           autoComplete="username"
+          // O limite do login na API: além dele a recusa seria só um 400.
+          maxLength={255}
           autoCapitalize="none"
           spellCheck={false}
           placeholder={placeholder}

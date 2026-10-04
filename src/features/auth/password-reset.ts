@@ -18,5 +18,14 @@ export function linkValidityText(minutes: unknown): string {
 export const PASSWORD_RESET_ACCEPTED_FALLBACK =
   'Se o e-mail ou login estiver cadastrado, você receberá um link de redefinição.'
 
+/**
+ * O token do link de redefinição, lido do FRAGMENTO (`/redefinir-senha#<token>`)
+ * — o mesmo para a rota e a página. Sem decodificar: o token é base64url (só
+ * caracteres seguros na URL). `''` = link sem token.
+ */
+export function readResetToken(location: { hash: string }): string {
+  return location.hash.startsWith('#') ? location.hash.slice(1) : ''
+}
+
 /** Limite do `PasswordResetConfirmDto.newPassword` no voucher-api (PP-40). */
 export const RESET_PASSWORD_MAX_LENGTH = 128

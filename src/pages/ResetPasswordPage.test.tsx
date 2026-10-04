@@ -199,6 +199,26 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     expect(screen.queryByText(/Não foi possível confirmar sua sessão/)).toBeNull()
   })
 
+  it('aviso de sessão expirada anterior: o sucesso da redefinição também o tira', async () => {
+    server.use(
+      http.post('*/auth/refresh', () =>
+        HttpResponse.json({ statusCode: 401, message: 'Token has been revoked' }, { status: 401 }),
+      ),
+    )
+    saveTokens({ accessToken: EXPIRED, refreshToken: 'r1' })
+    renderAt('/login')
+    expect(await screen.findByText('Sua sessão expirou. Entre novamente.')).toBeInTheDocument()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('link', { name: /esqueci/i }))
+    await screen.findByLabelText('E-mail ou login')
+    // O link do e-mail aberto nesta aba.
+    await user.click(screen.getByRole('button', { name: 'ir para outro link' }))
+    await preencher('nova-senha-1', 'nova-senha-1')
+    await waitFor(() => expect(confirmBody).toMatchObject({ token: 'tok-novo' }))
+    expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
+    expect(screen.queryByText('Sua sessão expirou. Entre novamente.')).toBeNull()
+  })
+
   it('"conectado como" usa o primeiro identificador não vazio', async () => {
     server.use(
       http.get('*/auth/me', () =>
@@ -343,6 +363,12 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     renderAt('/redefinir-senha#t')
     const user = await preencher('nova-senha-1', 'nova-senha-1')
     await waitFor(() => expect(calls).toBe(1))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Redefinir senha',
+        'Muitas tentativas. Aguarde alguns minutos e tente de novo.',
+      ),
+    )
     await user.click(screen.getByRole('button', { name: 'Salvar nova senha' }))
     expect(await screen.findByText('Este link expirou ou já foi usado.')).toBeInTheDocument()
   })

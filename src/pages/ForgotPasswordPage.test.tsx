@@ -77,6 +77,14 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     expect(field).toHaveAttribute('spellcheck', 'false')
   })
 
+  it.each([['/esqueci-senha'], ['/login']])(
+    'o campo de login (%s) para no limite da API (255)',
+    async (path) => {
+      renderAt(path)
+      expect(await screen.findByLabelText('E-mail ou login')).toHaveAttribute('maxlength', '255')
+    },
+  )
+
   it('login (página de entrar) só com espaços: erro local, sem chamar a API', async () => {
     const logins: unknown[] = []
     server.use(

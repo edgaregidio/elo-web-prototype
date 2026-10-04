@@ -7,13 +7,9 @@ import { AuthSubmitButton } from '../features/auth/components/form'
 import { NewPasswordFields } from '../features/auth/components/NewPasswordFields'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
 import { useAuth } from '../features/auth/context/use-auth'
-import { RESET_PASSWORD_MAX_LENGTH } from '../features/auth/password-reset'
-import {
-  PASSWORD_MESSAGES,
-  apiValidationMessage,
-  validateNewPassword,
-} from '../features/auth/password-rules'
-import { AUTH_ERROR_CODES, ApiError, isNoReliableAnswer } from '../lib/api/api-error'
+import { RESET_PASSWORD_MAX_LENGTH, readResetToken } from '../features/auth/password-reset'
+import { passwordFieldError, validateNewPassword } from '../features/auth/password-rules'
+import { ApiError, isNoReliableAnswer } from '../lib/api/api-error'
 import { describeApiError } from '../lib/api/describe-api-error'
 
 /** Rede, timeout ou 5xx: a troca pode ter sido aplicada no servidor. */
@@ -36,16 +32,14 @@ const MAYBE_USED_MESSAGE =
  * o token para o fragmento.
  */
 export function ResetPasswordPage() {
-  const { hash } = useLocation()
-  // Sem decodificar: o token é base64url (só caracteres seguros na URL).
-  const token = hash.startsWith('#') ? hash.slice(1) : ''
+  const token = readResetToken(useLocation())
   // Outro link aberto na mesma aba (só o fragmento muda): formulário novo.
   return <ResetPasswordForm key={token} token={token} />
 }
 
 function ResetPasswordForm({ token }: { token: string }) {
   const navigate = useNavigate()
-  const { restoreFailed, dismissRestoreNotice } = useAuth()
+  const { dismissRestoreNotice } = useAuth()
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
@@ -56,9 +50,9 @@ function ResetPasswordForm({ token }: { token: string }) {
 
   const confirm = usePasswordMutation(confirmPasswordResetApi, {
     onSuccess: () => {
-      // Sessão guardada que não se confirmou: sai só o aviso de "não
-      // confirmada". O par fica — pode ser de outra conta ou de outra aba.
-      if (restoreFailed) dismissRestoreNotice()
+      // Qualquer aviso de sessão anterior sai (o login mostra só o sucesso).
+      // O par guardado fica — pode ser de outra conta ou de outra aba.
+      dismissRestoreNotice()
       setNewPassword('')
       setConfirmPassword('')
       notify.success('Senha redefinida', 'Entre com a nova senha.')
@@ -79,14 +73,10 @@ function ResetPasswordForm({ token }: { token: string }) {
         return
       }
       // Validação (400/422 sem `code`) ou confirmação diferente: a mensagem
-      // traduzida vai para o campo e o link continua valendo. (O confirm não
-      // diz se a senha é igual à anterior, de propósito: seria um oráculo —
-      // por isso nada de `PASSWORD_UNCHANGED` aqui.)
-      const fieldMessage =
-        apiValidationMessage(error) ??
-        (error instanceof ApiError && error.code === AUTH_ERROR_CODES.PASSWORD_CONFIRMATION_MISMATCH
-          ? PASSWORD_MESSAGES.mismatch
-          : null)
+      // traduzida vai para o campo e o link continua valendo — a mesma regra
+      // das trocas. (O confirm nunca manda `PASSWORD_UNCHANGED`: dizer se a
+      // senha é igual à anterior seria um oráculo.)
+      const fieldMessage = passwordFieldError(error)
       if (fieldMessage) {
         setFieldError(fieldMessage)
         return
@@ -94,6 +84,7 @@ function ResetPasswordForm({ token }: { token: string }) {
       notify.error(
         'Redefinir senha',
         describeApiError(error, {
+          byStatus: { 429: 'Muitas tentativas. Aguarde alguns minutos e tente de novo.' },
           fallback: 'Não foi possível salvar a senha. Tente novamente em instantes.',
         }),
       )

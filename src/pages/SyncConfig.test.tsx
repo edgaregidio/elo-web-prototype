@@ -1032,6 +1032,35 @@ describe('SyncConfig', () => {
     expect(screen.queryByText(/recusou/)).not.toBeInTheDocument()
   })
 
+  it('servidor que não prepara o reenvio é dito claramente, sem processar', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      processedView({
+        lastPush: {
+          version: 3,
+          requestedAt: minutesAgo(5),
+          acceptedAt: minutesAgo(5),
+          error: 'UNCONFIRMED:get-failed',
+        },
+        appliedVersion: 2,
+      }),
+    )
+    // O PATCH responde sem rascunho: o servidor não guarda um igual ao publicado.
+    vi.mocked(saveSyncConfigDraft).mockResolvedValue(processedView())
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+    await user.click(await screen.findByRole('button', { name: 'Sim, processar e aplicar' }))
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao reenviar',
+        expect.stringMatching(/precisa de suporte no backend/),
+      ),
+    )
+    expect(processSyncConfig).not.toHaveBeenCalled()
+  })
+
   it('422 no processamento diz que nada foi publicado', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
     vi.mocked(processSyncConfig).mockRejectedValueOnce(

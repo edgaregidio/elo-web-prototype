@@ -273,6 +273,7 @@ function AsyncCombobox<T>({
     results,
     total,
     isSearching,
+    isResultsError,
     selectedItem,
     isResolvingSelected,
     isSelectedError,
@@ -327,7 +328,15 @@ function AsyncCombobox<T>({
     )
   }
 
-  const statusMessage = isSearching ? 'Buscando...' : options.length === 0 ? emptyMessage : null
+  // Falha de busca é dita como falha: "nenhum resultado" faria o operador
+  // concluir que o item não existe.
+  const statusMessage = isSearching
+    ? 'Buscando...'
+    : isResultsError
+      ? 'Não foi possível buscar as opções. Tente de novo.'
+      : options.length === 0
+        ? emptyMessage
+        : null
 
   return (
     <ComboboxView

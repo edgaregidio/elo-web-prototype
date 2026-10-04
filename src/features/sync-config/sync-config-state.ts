@@ -233,7 +233,8 @@ export function derivePushStatus(view: SyncConfigView | undefined): PushStatus |
 }
 
 /**
- * Pendente, SOB OS OLHOS desta tela, há mais que isto: travado — para o
+ * Pendente há mais que isto desde que a tela o viu pela primeira vez nesta
+ * sessão (saindo e voltando, o tempo fora também conta): travado — para o
  * polling e libera reprocessar. Acima dos ~30 min que um push pode levar
  * em retentativa normal (fila com backoff, gav-tse fora, rotação de token)
  * antes de ir à DLQ: liberar antes faria publicar uma versão nova com a
@@ -403,9 +404,12 @@ export function deriveScreenStatus(
   } = pushInFlightOf(view, observedAt, watch, stuckAllowed)
   const unconfirmed = isPushUnconfirmed(view, pushStatus)
   const appliedAhead = isAppliedAhead(view)
-  // Bloqueia processar OUTRA versão só com um push registrado a caminho. Sem
-  // nenhum registro (e versão aplicada desconhecida) não há o que esperar de
-  // concreto: o polling segue, mas um rascunho corrigido pode ser processado.
+  // Bloqueia processar OUTRA versão enquanto um push está a caminho — desde
+  // que exista ALGUM registro de push (inclusive o de uma versão anterior):
+  // ele prova que a fila funciona, então esperar o da versão nova é real.
+  // Sem registro nenhum (histórico anterior à tabela, linhas expurgadas) e
+  // com a versão aplicada desconhecida, não há evidência do que esperar: o
+  // polling segue, mas um rascunho corrigido pode ser processado.
   const blocksProcessing = pushInFlight && view?.lastPush != null
   return {
     state,

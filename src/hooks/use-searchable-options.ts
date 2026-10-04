@@ -35,6 +35,8 @@ export interface UseSearchableOptionsResult<T> {
   isLoadingResults: boolean
   /** Requisição em curso (ou termo ainda no debounce): o vazio não é resposta. */
   isSearching: boolean
+  /** A busca falhou (rede, API): o vazio NÃO é "nenhum resultado". */
+  isResultsError: boolean
   selectedItem: T | null
   isResolvingSelected: boolean
   isSelectedError: boolean
@@ -92,6 +94,7 @@ export function useSearchableOptions<T>({
     total: listQuery.data?.total ?? 0,
     isLoadingResults: listQuery.isLoading,
     isSearching: listQuery.isFetching || search.trim() !== debouncedSearch,
+    isResultsError: listQuery.isError,
     selectedItem: selectedQuery.data ?? null,
     isResolvingSelected: selectedQuery.isLoading,
     isSelectedError: selectedQuery.isError,

@@ -11,6 +11,7 @@ import {
   describeSyncConfigError,
   isUncertainWriteError,
   PreReadError,
+  RetryNotSupportedError,
   RetryPrepareError,
   UnexpectedSyncConfigResponseError,
 } from '../sync-config-errors'
@@ -169,11 +170,15 @@ export function useSyncConfigActions({
      */
     mutationFn: async ({ retryDocument }: ProcessRequest) => {
       if (retryDocument) {
+        let prepared: SyncConfigView
         try {
-          await saveSyncConfigDraft(retryDocument)
+          prepared = await saveSyncConfigDraft(retryDocument)
         } catch (cause) {
           throw new RetryPrepareError(cause)
         }
+        // Um servidor que não guarda rascunho igual ao publicado não tem o que
+        // processar: o POST falharia ou seria no-op. Dizer isso em vez disso.
+        if (prepared.draft === null) throw new RetryPrepareError(new RetryNotSupportedError())
       }
       return processSyncConfig()
     },
@@ -204,12 +209,14 @@ export function useSyncConfigActions({
       if (err instanceof RetryPrepareError) {
         notify.error(
           'Erro ao reenviar',
-          describeSyncConfigError(
-            err.cause,
-            'Não foi possível preparar o reenvio (gravar a versão publicada como rascunho). Nada foi publicado.',
-            {},
-            err.cause instanceof UnexpectedSyncConfigResponseError,
-          ),
+          err.cause instanceof RetryNotSupportedError
+            ? 'O servidor não preparou o reenvio da versão publicada. Nada foi publicado; o reenvio precisa de suporte no backend.'
+            : describeSyncConfigError(
+                err.cause,
+                'Não foi possível preparar o reenvio (gravar a versão publicada como rascunho). Nada foi publicado.',
+                {},
+                err.cause instanceof UnexpectedSyncConfigResponseError,
+              ),
         )
         return
       }

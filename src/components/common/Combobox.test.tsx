@@ -178,6 +178,27 @@ describe('Combobox — modo assíncrono', () => {
     await waitFor(() => expect(fetchOptions).toHaveBeenCalledWith('caldas'), { timeout: 3000 })
   })
 
+  it('busca que falha diz que falhou, não "nenhum resultado"', async () => {
+    const user = userEvent.setup()
+    renderAsync(
+      <Combobox<Item>
+        namespace="establishments"
+        value={null}
+        onChange={vi.fn()}
+        fetchOptions={vi.fn().mockRejectedValue(new Error('500'))}
+        getId={(i) => i.id}
+        getLabel={(i) => i.name}
+      />,
+    )
+
+    await user.click(screen.getByRole('combobox'))
+
+    expect(
+      await screen.findByText('Não foi possível buscar as opções. Tente de novo.'),
+    ).toBeVisible()
+    expect(screen.queryByText('Nenhum resultado encontrado.')).not.toBeInTheDocument()
+  })
+
   it('resolve o valor pré-selecionado sem o campo sumir', async () => {
     const fetchById = vi.fn().mockResolvedValue(ITEM)
     renderAsync(

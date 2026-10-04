@@ -69,6 +69,16 @@ export class ConfigChangedError extends Error {
 
 export const CONFIG_CHANGED_TITLE = 'O rascunho mudou'
 
+/**
+ * O servidor não guardou como rascunho a versão publicada: este backend não
+ * reenvia por "rascunho igual + processar" (o PP-234 usa `resync`).
+ */
+export class RetryNotSupportedError extends Error {
+  constructor() {
+    super('O servidor não aceitou preparar o reenvio')
+  }
+}
+
 /** A gravação do publicado como rascunho, que prepara o reenvio, falhou: nada foi processado. */
 export class RetryPrepareError extends Error {
   constructor(cause: unknown) {

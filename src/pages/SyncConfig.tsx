@@ -91,9 +91,13 @@ export function SyncConfig() {
     refetchInterval: (query) => {
       const data = query.state.data
       const observed = Math.max(query.state.dataUpdatedAt, query.state.errorUpdatedAt)
-      if (!pushInFlightOf(data, observed, pendingWatch).inFlight) return false
-      // Callback do TanStack, fora do render: ler o relógio aqui é seguro.
-      return pendingPollInterval(pendingWatch ? Date.now() - pendingWatch.since : 0)
+      const { inFlight, key } = pushInFlightOf(data, observed, pendingWatch)
+      if (!inFlight) return false
+      // O recuo conta só o acompanhamento DESTE pendente (outra versão
+      // recomeça rápido). Callback do TanStack, fora do render: ler o
+      // relógio aqui é seguro.
+      const since = pendingWatch && pendingWatch.key === key ? pendingWatch.since : null
+      return pendingPollInterval(since === null ? 0 : Date.now() - since)
     },
   })
   const view = configQuery.data

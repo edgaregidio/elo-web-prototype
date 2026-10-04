@@ -103,7 +103,10 @@ const MAX_TIMEOUT_MS = 2 ** 31 - 1
  * - `visibilitychange`/`focus`: um timer longo não dispara com a máquina
  *   dormindo nem é pontual em aba de segundo plano — ao voltar, reavalia.
  */
-function useIsPast(expiresAt: string | null | undefined, offset: number): boolean {
+function useExpiry(
+  expiresAt: string | null | undefined,
+  offset: number,
+): 'unknown' | 'valid' | 'expired' {
   const parsed = expiresAt ? new Date(expiresAt).getTime() : NaN
   // Data inválida não tem "depois": sem isto o timer viraria NaN (0 ms) e
   // dispararia sem parar.
@@ -144,7 +147,10 @@ function useIsPast(expiresAt: string | null | undefined, offset: number): boolea
     }
     return { get, subscribe }
   }, [expiresMs, offset])
-  return useSyncExternalStore(store.subscribe, store.get, store.get)
+  const past = useSyncExternalStore(store.subscribe, store.get, store.get)
+  // Sem data, ou data que não se lê: "desconhecida" (nem válida nem vencida).
+  if (expiresMs === null) return 'unknown'
+  return past ? 'expired' : 'valid'
 }
 
 const CHANGE_ALREADY_REQUIRED_HINT = 'A troca já está exigida'
@@ -168,7 +174,7 @@ export function UserPasswordActions({ user }: { user: User }) {
   // `null` enquanto nenhuma resposta disse a hora do servidor: aí o selo não
   // afirma "válida"/"expirada" com base no relógio do navegador.
   const clockOffset = useServerClockOffset()
-  const temporaryExpired = useIsPast(user.temporaryPasswordExpiresAt, clockOffset ?? 0)
+  const expiry = useExpiry(user.temporaryPasswordExpiresAt, clockOffset ?? 0)
   const heading = useRef<HTMLHeadingElement>(null)
   const temporaryButton = useRef<HTMLButtonElement>(null)
   const resetButton = useRef<HTMLButtonElement>(null)
@@ -284,6 +290,14 @@ export function UserPasswordActions({ user }: { user: User }) {
       setDialog({ result })
     } catch (err) {
       if (mounted.current) handleError(err, 'temporary')
+      else if (!(err instanceof ApiError) || err.isNetworkError || err.isServerError) {
+        // Saiu da página com o "Gerar" em voo e o resultado é incerto: o aviso
+        // sai mesmo assim, como no caminho de sucesso.
+        notify.warning(
+          'Senha temporária incerta',
+          'A senha temporária pode ter sido gerada e a anterior invalidada; confira o usuário.',
+        )
+      }
     } finally {
       issuingNow.current = false
       if (mounted.current) setIssuing(false)
@@ -333,17 +347,15 @@ export function UserPasswordActions({ user }: { user: User }) {
   }
 
   const paganaHint = paganaOnly ? PAGANA_ONLY_HINT : undefined
-  const temporaryValid = Boolean(expiresAt) && !temporaryExpired
-  const expiresKnown = Boolean(expiresAt) && Number.isFinite(new Date(expiresAt ?? '').getTime())
   const temporaryBadge = !expiresAt
     ? null
-    : !expiresKnown
+    : expiry === 'unknown'
       ? // Data que não se lê: nem "válida" nem "Invalid Date".
         'Senha temporária com validade desconhecida'
       : clockOffset === null
         ? // Hora do servidor desconhecida: só o horário, sem afirmar validade.
           `Senha temporária com validade até ${formatDateTime(expiresAt)}`
-        : temporaryValid
+        : expiry === 'valid'
           ? `Senha temporária válida até ${formatDateTime(expiresAt)}`
           : 'Senha temporária expirada'
 
@@ -535,10 +547,15 @@ const SYSTEM_AUTHOR = 'Sistema'
 const BREAK_GLASS_AUTHOR = 'Recuperação de emergência'
 /** Pedido de redefinição sem ator: veio da tela pública de recuperação. */
 const RECOVERY_SCREEN_AUTHOR = 'Pedido pela tela de recuperação'
+/** Redefinição concluída sem ator: o próprio usuário, pelo link do e-mail. */
+const RESET_LINK_AUTHOR = 'Pelo link de redefinição'
 
 function authorLabel(entry: AuditEntry, authorOf: (actorUserId: string | null) => string): string {
   if (entry.action === 'user.password_reset_requested' && entry.actorUserId === null) {
     return RECOVERY_SCREEN_AUTHOR
+  }
+  if (entry.action === 'user.password_reset_completed' && entry.actorUserId === null) {
+    return RESET_LINK_AUTHOR
   }
   if (
     entry.action === 'user.password_set_by_admin' &&

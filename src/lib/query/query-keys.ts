@@ -16,7 +16,9 @@ export const queryKeys = {
   },
   users: {
     all: ['users'] as const,
-    list: (params?: Record<string, unknown>) => [...queryKeys.users.all, 'list', params] as const,
+    /** Prefixo de TODAS as listas de usuários (com qualquer filtro). */
+    lists: () => [...queryKeys.users.all, 'list'] as const,
+    list: (params?: Record<string, unknown>) => [...queryKeys.users.lists(), params] as const,
     detail: (id: string) => [...queryKeys.users.all, 'detail', id] as const,
     /**
      * Só o rótulo (nome ou login) de um usuário, para exibir autores (PP-46).

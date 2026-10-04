@@ -106,6 +106,23 @@ describe('UserCreatePage — criar', () => {
     expect(notify.success).not.toHaveBeenCalled()
   })
 
+  it('criar invalida as listas de usuários com qualquer filtro', async () => {
+    vi.mocked(createUser).mockResolvedValueOnce({ id: 'u-novo' } as never)
+    const queryClient = queryClientWithRoles()
+    const listKey = queryKeys.users.list({ page: 1, search: 'ana' })
+    queryClient.setQueryData(listKey, { items: [], total: 0 })
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        permissions: ['canManageMasterData', 'canManageUsers'],
+        capabilities: withCapabilities(),
+      }),
+      queryClient,
+    })
+    await preencherECriar()
+    await waitFor(() => expect(notify.success).toHaveBeenCalled())
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true)
+  })
+
   it('403 fala de permissão, não de falha genérica', async () => {
     vi.mocked(createUser).mockRejectedValueOnce(
       new ApiError({ message: 'A API respondeu com status 403', status: 403 }),
@@ -398,6 +415,20 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
     expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', { name: 'Nome digitado!' }])
+  })
+
+  it('editar invalida as listas de usuários com qualquer filtro', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
+    vi.mocked(updateUser).mockResolvedValueOnce(serverUser('u-1', 'Nome novo'))
+    const queryClient = createTestQueryClient()
+    const listKey = queryKeys.users.list({ page: 2, active: true })
+    queryClient.setQueryData(listKey, { items: [], total: 0 })
+    renderEdit(queryClient)
+    const nameInput = await screen.findByDisplayValue('Nome do servidor')
+    fireEvent.change(nameInput, { target: { value: 'Nome novo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(notify.success).toHaveBeenCalled())
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true)
   })
 
   it('salvar sem mudar nada não chama a API: aviso neutro e fica na página', async () => {

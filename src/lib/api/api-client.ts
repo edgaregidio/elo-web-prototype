@@ -27,21 +27,20 @@ export const AUTH_SESSION_ENDED_EVENT = 'pagana:auth-session-ended'
  */
 export const AUTH_NO_ACTIVE_MEMBERSHIP_EVENT = 'pagana:auth-no-active-membership'
 
-/** `code` local do erro "não há mais sessão aqui" (logout ou outra conta). */
-const SESSION_GONE = 'SESSION_GONE'
-
 function report(event: string) {
   window.dispatchEvent(new Event(event))
 }
 
-/** Não há mais uma sessão desta conta no storage: logout ou outra conta entrou. */
-function sessionGone(): ApiError {
-  return new ApiError({ message: 'Sessão encerrada', status: 401, code: SESSION_GONE })
-}
-
-/** Erro "não há mais sessão aqui": determinístico, repetir não muda nada. */
-export function isSessionGone(error: unknown): boolean {
-  return error instanceof ApiError && error.code === SESSION_GONE
+/**
+ * Não há mais uma sessão desta conta no storage (logout ou outra conta
+ * entrou). Não é resposta HTTP: sem status. Determinístico — repetir não muda
+ * nada.
+ */
+export class SessionGoneError extends Error {
+  constructor() {
+    super('Sessão encerrada')
+    this.name = 'SessionGoneError'
+  }
 }
 
 export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
@@ -49,7 +48,10 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
   timeoutMs?: number
   skipHealthNotification?: boolean
   skipAuth?: boolean
-  authRetryAttempted?: boolean
+  /** Quantas vezes esta requisição já foi refeita por 401 de sessão (máx. 2). */
+  authRetries?: number
+  /** Resposta de sucesso como `Blob` (ex.: PDF), em vez de JSON/texto. */
+  blob?: boolean
   /**
    * A trava de credencial que o chamador já segura (ex.: a troca de senha):
    * um 401 renova inline, dentro dela, em vez de esperar por si mesmo.
@@ -76,10 +78,11 @@ export function createRequestUrl(path: string): string {
   return `${baseUrl}${normalizedPath}`
 }
 
-async function parseResponseBody(response: Response): Promise<unknown> {
+async function parseResponseBody(response: Response, blob: boolean): Promise<unknown> {
   if (response.status === 204) {
     return undefined
   }
+  if (blob && response.ok) return response.blob()
 
   const contentType = response.headers.get('content-type')
   if (contentType?.includes('application/json')) {
@@ -102,7 +105,7 @@ function currentOf(snapshot: SessionSnapshot): string {
   const now = readSession()
   if (now.tokens && isSameOwner(snapshot)) return now.tokens.accessToken
   if (!now.tokens) report(AUTH_SESSION_ENDED_EVENT)
-  throw sessionGone()
+  throw new SessionGoneError()
 }
 
 /**
@@ -112,11 +115,7 @@ function currentOf(snapshot: SessionSnapshot): string {
  * A restauração da sessão no AuthProvider usa a MESMA regra.
  */
 export function isRefreshRefusal(error: unknown): boolean {
-  return (
-    error instanceof ApiError &&
-    (error.status === 401 || error.status === 403) &&
-    error.code !== SESSION_GONE
-  )
+  return error instanceof ApiError && (error.status === 401 || error.status === 403)
 }
 
 /**
@@ -139,7 +138,7 @@ export function refreshAccessToken(
       // requisição em voo, ou em outra), não sessão expirada.
       lock.clear('logout')
       report(AUTH_SESSION_ENDED_EVENT)
-      throw sessionGone()
+      throw new SessionGoneError()
     }
 
     let responseBody: unknown
@@ -202,7 +201,8 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     timeoutMs = Number(DEFAULT_TIMEOUT_MS),
     skipHealthNotification = false,
     skipAuth = false,
-    authRetryAttempted = false,
+    authRetries = 0,
+    blob = false,
     lock,
     signal: externalSignal,
     headers: customHeaders,
@@ -244,7 +244,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       recordServerDate(response.headers.get('date'))
     }
 
-    const responseBody = await parseResponseBody(response)
+    const responseBody = await parseResponseBody(response, blob)
 
     // Sem token no envio, não há sessão a renovar: o 401 vai como veio (com o
     // `code` do servidor), sem limpar nada.
@@ -254,9 +254,16 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       path !== '/auth/refresh' &&
       isSessionUnauthorized(responseBody)
     ) {
-      if (authRetryAttempted) {
-        // Recusado de novo com o par renovado: a sessão acabou — a menos que
-        // outro caminho já tenha gravado um par depois (não derrubá-lo).
+      if (authRetries > 0) {
+        // Recusado de novo com o par renovado. Outro caminho já gravou um par
+        // mais novo depois deste envio? Refaz UMA vez com ele (no máximo 2
+        // repetições ao todo). Senão, a sessão acabou.
+        if (!isStillMine(sent)) {
+          if (authRetries >= 2 || !isSameOwner(sent)) {
+            throw new ApiError({ message: 'Sessão expirada', status: 401, responseBody })
+          }
+          return await apiRequest<T>(path, { ...options, authRetries: authRetries + 1 })
+        }
         const ended = await withAuthLock(async (held) => {
           if (!isStillMine(sent)) return false
           held.clear('expired')
@@ -267,7 +274,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       }
       await refreshAccessToken(sent, lock)
       // Repete com o par vigente (o renovado, ou o que outro caminho gravou).
-      return await apiRequest<T>(path, { ...options, authRetryAttempted: true })
+      return await apiRequest<T>(path, { ...options, authRetries: 1 })
     }
 
     if (!response.ok) {
@@ -290,7 +297,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
     return responseBody as T
   } catch (error) {
-    if (error instanceof ApiError) throw error
+    if (error instanceof ApiError || error instanceof SessionGoneError) throw error
 
     const apiError = new ApiError({
       message: error instanceof Error ? error.message : 'Não foi possível realizar a requisição',

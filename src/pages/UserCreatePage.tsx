@@ -423,6 +423,9 @@ export default function UserCreatePage() {
             // campo intocado passa ao valor do servidor e a base acompanha;
             // o que o operador editou (antes ou depois do aviso) fica.
             void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId) })
+            // A lista também, como no caminho de sucesso: a alteração pode ter
+            // valido.
+            void queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
             return false
           }
           notify.error(

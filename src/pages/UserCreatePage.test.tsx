@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { Link, Route, Routes } from 'react-router-dom'
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
   createTestQueryClient,
   paganaUser,
@@ -1581,6 +1581,13 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
 })
 
 describe('UserCreatePage — edição da própria conta (PP-203)', () => {
+  beforeEach(() => {
+    // Os describes anteriores só fazem `clearAllMocks`, que não desfaz um
+    // `mockImplementation`: aqui cada teste começa com os mocks crus.
+    vi.mocked(getUser).mockReset()
+    vi.mocked(updateUser).mockReset()
+  })
+
   afterEach(() => {
     vi.clearAllMocks()
     vi.mocked(updateUser).mockReset()
@@ -1934,6 +1941,24 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     expect(screen.getByPlaceholderText('Digite o e-mail')).toHaveValue('novo@gav.com.br')
     expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue('Nome digitado')
     expect(screen.getByText('Inativo')).toBeInTheDocument()
+  })
+
+  it('resposta perdida invalida também as listas de usuários, como no sucesso', async () => {
+    vi.mocked(getUser)
+      .mockResolvedValueOnce(me())
+      .mockReturnValueOnce(new Promise(() => {}))
+    vi.mocked(updateUser).mockRejectedValueOnce(new ApiError({ message: 'timeout' }))
+    const queryClient = renderEditSelf()
+    const listKey = queryKeys.users.list({ page: 2, active: true })
+    queryClient.setQueryData(listKey, { items: [], total: 0 })
+    await screen.findByDisplayValue('Eu Mesmo')
+
+    fireEvent.click(toggleOf('Status do Usuário'))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true))
+    // E o detalhe é relido (a invalidação de sempre).
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
   })
 
   it('resposta perdida e a releitura pendurada (offline): o Salvar volta a ficar habilitado sem esperar por ela', async () => {

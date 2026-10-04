@@ -574,6 +574,84 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     )
   })
 
+  it('criar invalida as listas de usuários com qualquer filtro', async () => {
+    vi.mocked(createUser).mockResolvedValue({
+      id: 'u-plain',
+      login: 'ana@gav.com.br',
+      name: 'Ana Operadora',
+      email: 'ana@gav.com.br',
+      roleId: 'role-central',
+      role: 'GAV CENTRAL',
+      permissions: [],
+      establishmentId: null,
+      active: true,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    })
+    const queryClient = createTestQueryClient()
+    const listKey = queryKeys.users.list({ page: 1, search: 'ana' })
+    queryClient.setQueryData(listKey, { items: [], total: 0 })
+    renderCreate(queryClient)
+    await preencherECriar()
+    await screen.findByText('Lista de usuários')
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true)
+  })
+
+  it('resposta do gerador sem senha vira erro, não campo vazio', async () => {
+    vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: '' })
+    renderCreate()
+    await screen.findByText('GAV Central')
+    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith('Erro ao gerar senha', expect.any(String)),
+    )
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('senha gerada sem "temporária" também lembra de copiar antes de salvar', async () => {
+    vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
+    renderCreate()
+    await screen.findByText('GAV Central')
+    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    await waitFor(() =>
+      expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true),
+    )
+    fireEvent.click(screen.getByRole('checkbox'))
+    expect(screen.getByText(/ela não é mostrada de novo/)).toBeInTheDocument()
+  })
+
+  it('/create → /createuser (mesma instância): a geração em voo da rota anterior é descartada', async () => {
+    let resolve: (value: { password: string }) => void = () => {}
+    vi.mocked(generateCandidatePassword).mockReturnValueOnce(
+      new Promise((r) => {
+        resolve = r
+      }),
+    )
+    renderWithProviders(
+      <>
+        <Link to="/createuser">outra criação</Link>
+        <Routes>
+          <Route path="/create" element={<UserCreatePage />} />
+          <Route path="/createuser" element={<UserCreatePage />} />
+        </Routes>
+      </>,
+      {
+        user: paganaUser({
+          permissions: ['canManageMasterData', 'canManageUsers'],
+          capabilities: withCapabilities(),
+        }),
+        initialEntries: ['/create'],
+      },
+    )
+    await screen.findByText('GAV Central')
+    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    fireEvent.click(screen.getByText('outra criação'))
+    await act(async () => {
+      resolve({ password: 'Xk9-gerada-Pw2' })
+    })
+    expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('')
+  })
+
   it('Salvar fica desabilitado enquanto a senha é gerada', async () => {
     vi.mocked(generateCandidatePassword).mockReturnValueOnce(new Promise(() => {}))
     renderCreate()

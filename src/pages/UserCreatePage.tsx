@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, Copy, Sparkles, X } from 'lucide-react'
 import { RoleCard } from '../components/common/users/RoleCard'
@@ -95,6 +95,9 @@ function createPasswordError(password: string, temporary: boolean): string | nul
   return null
 }
 
+/** Prefixo de TODAS as listas de usuários (com qualquer filtro). */
+const USERS_LIST_PREFIX = [...queryKeys.users.all, 'list'] as const
+
 export default function UserCreatePage() {
   const { userId } = useParams()
   const navigate = useNavigate()
@@ -157,7 +160,7 @@ export default function UserCreatePage() {
     },
     onSuccess: async (updated) => {
       queryClient.setQueryData(queryKeys.users.detail(userId!), updated)
-      await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() })
+      await queryClient.invalidateQueries({ queryKey: USERS_LIST_PREFIX })
       notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
       navigate('/users')
     },
@@ -185,7 +188,7 @@ export default function UserCreatePage() {
       submitting.current = false
     },
     onSuccess: async (created, variables) => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() })
+      await queryClient.invalidateQueries({ queryKey: USERS_LIST_PREFIX })
       notify.success('Usuário criado', 'O novo usuário foi cadastrado com sucesso.')
       // O usuário FOI criado: uma resposta sem o formato esperado não pode
       // virar "Erro ao criar" (que convidaria a criar de novo). Volta à lista.
@@ -244,6 +247,8 @@ export default function UserCreatePage() {
   // mesma instância (criação → /users/:id/edit, ou outra criação). Uma
   // resposta da geração de uma sessão anterior é descartada.
   const formSession = useRef(0)
+  const location = useLocation()
+  const lastContext = useRef<string | null>(null)
   // O operador mexeu no checkbox "temporária" nesta criação: gerar de novo
   // não passa por cima da escolha dele.
   const temporaryTouched = useRef(false)
@@ -255,16 +260,6 @@ export default function UserCreatePage() {
   // a senha gerada é descartada (com aviso), nunca sobrescreve a digitada.
   const typedDuringGeneration = useRef(false)
 
-  useEffect(() => {
-    formSession.current += 1
-    temporaryTouched.current = false
-    // Estado de apresentação de uma criação/edição não passa para a outra.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset ao trocar de rota
-    setSubmitAttempted(false)
-    setShowPassword(false)
-    setGeneratedPassword(null)
-  }, [userId])
-
   async function handleGeneratePassword() {
     if (generatingNow.current) return
     generatingNow.current = true
@@ -274,6 +269,9 @@ export default function UserCreatePage() {
     try {
       const result = await generateCandidatePassword()
       if (!mounted.current || formSession.current !== session) return
+      if (typeof result?.password !== 'string' || result.password.length === 0) {
+        throw new Error('Resposta do gerador sem senha')
+      }
       if (typedDuringGeneration.current) {
         notify.warning(
           'Senha gerada descartada',
@@ -311,17 +309,25 @@ export default function UserCreatePage() {
   }, [roles, form.roleId, isEditing])
 
   useEffect(() => {
+    // O ÚNICO reset do formulário. Mudou o contexto (outra rota: criação ↔
+    // edição, /create ↔ /createuser, outro usuário): a sessão do formulário
+    // avança (respostas de geração antigas são descartadas) e o estado de
+    // apresentação recomeça.
+    if (lastContext.current !== location.key) {
+      lastContext.current = location.key
+      formSession.current += 1
+      temporaryTouched.current = false
+      setSubmitAttempted(false)
+      setShowPassword(false)
+      setGeneratedPassword(null)
+    }
     if (!userId) {
       baseline.current = null
       dirty.current = false
-      // Formulário de criação limpo inclui o estado da senha.
-      temporaryTouched.current = false
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset do formulário de criação
-      setGeneratedPassword(null)
-      setShowPassword(false)
       const defaultPartnerId = !canManageMasterData
         ? (currentUser?.establishment?.id ?? currentUser?.establishmentId ?? '')
         : ''
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset do formulário de criação
       setForm({
         ...createEmptyUserForm(),
         partnerId: defaultPartnerId,
@@ -384,7 +390,7 @@ export default function UserCreatePage() {
       establishmentId: fetchedUser.establishment?.id ?? fetchedUser.establishmentId ?? null,
     }
     setForm(hydrated)
-  }, [userId, userQuery.data, canManageMasterData, currentUser?.establishmentId])
+  }, [location.key, userId, userQuery.data, canManageMasterData, currentUser?.establishmentId])
 
   function hasFieldError(field: RequiredField) {
     if (!submitAttempted) {
@@ -690,7 +696,8 @@ export default function UserCreatePage() {
                     {TEMPORARY_PASSWORD_MIN_LENGTH} caracteres.
                   </span>
                 </label>
-                {form.temporaryPassword && (
+                {(form.temporaryPassword ||
+                  (generatedPassword !== null && form.password === generatedPassword)) && (
                   <p className="mt-2 text-xs font-bold text-amber-600">
                     Copie a senha e entregue ao usuário antes de salvar: depois de criado, ela não é
                     mostrada de novo.

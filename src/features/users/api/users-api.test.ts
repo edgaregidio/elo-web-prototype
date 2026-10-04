@@ -57,7 +57,11 @@ describe('usersApi', () => {
     void requirePasswordChange('user-id-123')
     void issueTemporaryPassword('user-id-123')
 
-    expect(apiRequest).toHaveBeenNthCalledWith(1, '/users/user-id-123/password-reset', { method: 'POST' })
-    expect(apiRequest).toHaveBeenNthCalledWith(2, '/users/user-id-123/temporary-password', { method: 'POST' })
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/users/user-id-123/password-reset', {
+      method: 'POST',
+    })
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/users/user-id-123/temporary-password', {
+      method: 'POST',
+    })
   })
 })

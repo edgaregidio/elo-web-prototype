@@ -30,7 +30,9 @@ export async function listUsers(params: ListUsersParams = {}): Promise<PageResul
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
 
   const queryStr = searchParams.toString()
-  const response = await apiRequest<PageResult<User> | User[]>(`/users${queryStr ? `?${queryStr}` : ''}`)
+  const response = await apiRequest<PageResult<User> | User[]>(
+    `/users${queryStr ? `?${queryStr}` : ''}`,
+  )
 
   if (!response) {
     return {
@@ -91,5 +93,7 @@ export function requirePasswordChange(id: string): Promise<void> {
  * em estado local de componente — nunca em React Query, storage ou log.
  */
 export function issueTemporaryPassword(id: string): Promise<TemporaryPasswordResponse> {
-  return apiRequest<TemporaryPasswordResponse>(`/users/${id}/temporary-password`, { method: 'POST' })
+  return apiRequest<TemporaryPasswordResponse>(`/users/${id}/temporary-password`, {
+    method: 'POST',
+  })
 }

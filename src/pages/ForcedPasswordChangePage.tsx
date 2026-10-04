@@ -5,7 +5,7 @@ import { useAuth } from '../features/auth/context/use-auth'
 import {
   PASSWORD_MESSAGES,
   PasswordAlreadyChangedError,
-  apiValidationMessage,
+  passwordFieldError,
   validateNewPassword,
 } from '../features/auth/password-rules'
 import { ApiError } from '../lib/api/api-error'
@@ -47,16 +47,12 @@ export function ForcedPasswordChangePage() {
       notify.success('Senha alterada!')
     } catch (error) {
       setSaving(false)
-      const validationMessage = apiValidationMessage(error)
+      const fieldMessage = passwordFieldError(error)
       if (error instanceof PasswordAlreadyChangedError) {
         // O provider já encerrou a sessão e deixou o aviso no login
         // (`PASSWORD_MESSAGES.alreadyChanged`): a rota volta para lá sozinha.
-      } else if (validationMessage) {
-        setFieldError(validationMessage)
-      } else if (error instanceof ApiError && error.code === 'PASSWORD_CONFIRMATION_MISMATCH') {
-        setFieldError(PASSWORD_MESSAGES.mismatch)
-      } else if (error instanceof ApiError && error.code === 'PASSWORD_UNCHANGED') {
-        setFieldError(PASSWORD_MESSAGES.unchanged)
+      } else if (fieldMessage) {
+        setFieldError(fieldMessage)
       } else if (error instanceof ApiError && error.isUnauthorized) {
         // Com o token restrito a API não reconfere a validade da temporária:
         // um 401 aqui é sempre o próprio token restrito vencido/revogado.

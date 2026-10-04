@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { PASSWORD_MESSAGES, validateNewPassword } from './password-rules'
+import { PASSWORD_MESSAGES, passwordFieldError, validateNewPassword } from './password-rules'
+import { ApiError } from '../../lib/api/api-error'
 
 describe('validateNewPassword', () => {
   const base = {
@@ -56,5 +57,33 @@ describe('validateNewPassword', () => {
       temporaryExpired: 'Sua senha temporária expirou. Peça uma nova ao administrador.',
       sessionExpired: 'Sua sessão expirou. Entre novamente.',
     })
+  })
+})
+
+describe('passwordFieldError', () => {
+  it('mapeia as recusas de campo comuns às duas trocas', () => {
+    expect(
+      passwordFieldError(
+        new ApiError({ message: 'x', status: 400, responseBody: { message: 'muito longa' } }),
+      ),
+    ).toBe('muito longa')
+    expect(
+      passwordFieldError(
+        new ApiError({ message: 'x', status: 422, code: 'PASSWORD_CONFIRMATION_MISMATCH' }),
+      ),
+    ).toBe(PASSWORD_MESSAGES.mismatch)
+    expect(
+      passwordFieldError(new ApiError({ message: 'x', status: 422, code: 'PASSWORD_UNCHANGED' })),
+    ).toBe(PASSWORD_MESSAGES.unchanged)
+  })
+
+  it('o resto não é recusa de campo', () => {
+    expect(
+      passwordFieldError(
+        new ApiError({ message: 'x', status: 422, code: 'CURRENT_PASSWORD_INVALID' }),
+      ),
+    ).toBeNull()
+    expect(passwordFieldError(new ApiError({ message: 'x', status: 401 }))).toBeNull()
+    expect(passwordFieldError(new Error('x'))).toBeNull()
   })
 })

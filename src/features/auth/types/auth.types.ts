@@ -3,10 +3,6 @@ export interface LoginCredentials {
   password: string
 }
 
-export interface RefreshTokenCredentials {
-  refreshToken: string
-}
-
 export interface AuthTokens {
   accessToken: string
   refreshToken: string

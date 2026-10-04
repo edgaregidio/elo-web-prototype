@@ -138,6 +138,17 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     storage.tokens = null
   })
 
+  it('401 com `code` fora da lista de domínio (ex.: guard embrulhado num corpo com code) ainda renova o token', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(401, { code: 'UNAUTHORIZED', message: 'Unauthorized' }))
+      .mockResolvedValueOnce(jsonResponse(200, { accessToken: 'a-novo', refreshToken: 'r2' }))
+      .mockResolvedValueOnce(jsonResponse(200, { ok: true }))
+
+    await expect(apiRequest('/vouchers')).resolves.toEqual({ ok: true })
+    expect(refreshCalls()).toHaveLength(1)
+    expect(storage.tokens?.refreshToken).toBe('r2')
+  })
+
   it('401 com `code` de domínio não dispara refresh: é erro da tela, não sessão vencida', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(
       jsonResponse(401, { code: 'CURRENT_PASSWORD_INVALID', message: 'x' }),
@@ -287,7 +298,7 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
       expect(storage.tokens).toEqual({ accessToken: 'a-novo', refreshToken: 'r-novo' })
     })
 
-    it('logout durante o refresh: a resposta não ressuscita a sessão nem anuncia expiração', async () => {
+    it('par apagado durante o refresh: a resposta não ressuscita a sessão e o fim de sessão é anunciado (o provider decide se avisa)', async () => {
       const release = holdRefresh(() =>
         jsonResponse(200, { accessToken: 'a-velho', refreshToken: 'r-velho' }),
       )
@@ -298,11 +309,11 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
 
       await expect(request).rejects.toMatchObject({ status: 401 })
       expect(storage.tokens).toBeNull()
-      expect(sessionExpired).not.toHaveBeenCalled()
+      expect(sessionExpired).toHaveBeenCalledTimes(1)
     })
   })
 
-  it('401 sem nenhuma sessão guardada (ex.: requisição em voo após o logout) não anuncia sessão expirada', async () => {
+  it('401 com o storage vazio (logout nesta aba ou em outra) não tenta refresh e anuncia o fim de sessão', async () => {
     storage.tokens = null
     vi.mocked(fetch).mockResolvedValue(
       jsonResponse(401, { statusCode: 401, message: 'Unauthorized' }),
@@ -311,7 +322,7 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 401 })
 
     expect(refreshCalls()).toHaveLength(0)
-    expect(sessionExpired).not.toHaveBeenCalled()
+    expect(sessionExpired).toHaveBeenCalledTimes(1)
   })
 })
 

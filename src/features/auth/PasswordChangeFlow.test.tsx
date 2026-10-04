@@ -101,11 +101,15 @@ function Probe() {
       <button onClick={auth.logout}>sair da sessão</button>
       <button
         onClick={() =>
-          void auth.changeOwnPassword({
-            currentPassword: 'atual-123',
-            newPassword: 'nova-senha-2',
-            confirmPassword: 'nova-senha-2',
-          })
+          auth
+            .changeOwnPassword({
+              currentPassword: 'atual-123',
+              newPassword: 'nova-senha-2',
+              confirmPassword: 'nova-senha-2',
+            })
+            .catch((error: unknown) =>
+              setLastError(error instanceof Error ? error.message : String(error)),
+            )
         }
       >
         trocar propria
@@ -437,6 +441,70 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired)
   })
 
+  it('troca voluntária em voo e "Sair": a resposta não ressuscita a sessão', async () => {
+    let release: () => void = () => {}
+    server.use(
+      http.post('*/auth/change-password', async () => {
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        return HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-novo' })
+      }),
+    )
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    await act(async () => screen.getByText('trocar propria').click())
+    await act(async () => screen.getByText('sair da sessão').click())
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+
+    await act(async () => {
+      release()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(getTokens()).toBeNull()
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    expect(screen.getByTestId('error')).toHaveTextContent('Sessão encerrada')
+  })
+
+  it('requisição em voo que volta 401 depois do logout nesta aba não deixa aviso de sessão', async () => {
+    let release: () => void = () => {}
+    server.use(
+      http.get('*/vouchers', async () => {
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        return new HttpResponse(null, { status: 401 })
+      }),
+    )
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    const request = apiRequest('/vouchers').catch(() => undefined)
+    await act(async () => screen.getByText('sair da sessão').click())
+    await act(async () => {
+      release()
+      await request
+    })
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+  })
+
+  it('storage limpo por outra aba: a próxima requisição leva esta aba ao login com o aviso', async () => {
+    server.use(http.get('*/vouchers', () => new HttpResponse(null, { status: 401 })))
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    // Logout na outra aba: o localStorage é compartilhado.
+    clearTokens()
+    await act(async () => {
+      await apiRequest('/vouchers').catch(() => undefined)
+    })
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired)
+  })
+
   it('logout voluntário não deixa aviso de sessão', async () => {
     saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
     renderProbe()
@@ -447,7 +515,9 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
   })
 
   it('login novo apaga o aviso de sessão', async () => {
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
     renderProbe()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
     await act(async () => {
       window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT))
     })

@@ -98,3 +98,21 @@ export function validateAuthTokens(tokens: AuthTokens): User | null {
 
   return getUserFromToken(tokens.accessToken)
 }
+
+/**
+ * Par que ACABOU de chegar do servidor (login, troca de senha, refresh): só a
+ * forma é conferida. O `exp` não é comparado com o relógio local — o servidor
+ * acabou de emitir o token, e um relógio adiantado recusaria um par válido.
+ * O `exp` só serve para decidir renovação (`validateAuthTokens`).
+ */
+export function readFreshTokens(tokens: AuthTokens): User | null {
+  if (
+    typeof tokens?.accessToken !== 'string' ||
+    tokens.accessToken.length === 0 ||
+    typeof tokens.refreshToken !== 'string' ||
+    tokens.refreshToken.length === 0
+  ) {
+    return null
+  }
+  return getUserFromToken(tokens.accessToken)
+}

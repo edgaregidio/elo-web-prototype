@@ -194,21 +194,19 @@ describe('/conta (PP-45)', () => {
     expect(change).not.toHaveBeenCalled()
   })
 
-  it('401 com code de domínio desconhecido não é engolido: avisa e mantém a sessão', async () => {
-    server.use(
-      http.post('*/auth/change-password', () =>
-        HttpResponse.json({ code: 'ALGUM_CODIGO_NOVO', message: 'x' }, { status: 401 }),
-      ),
+  it('401 com code desconhecido é a sessão: renova, tenta uma vez mais e, recusado de novo, desloga com o aviso', async () => {
+    const change = vi.fn(() =>
+      HttpResponse.json({ code: 'ALGUM_CODIGO_NOVO', message: 'x' }, { status: 401 }),
     )
+    const refresh = vi.fn(() => HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r2' }))
+    server.use(http.post('*/auth/change-password', change), http.post('*/auth/refresh', refresh))
     renderConta()
     await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
-    await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith(
-        'Alterar senha',
-        'Não foi possível alterar a senha. Tente novamente em instantes.',
-      ),
-    )
-    expect(getTokens()).not.toBeNull()
+    expect(await screen.findByText('Sua sessão expirou. Entre novamente.')).toBeInTheDocument()
+    expect(change).toHaveBeenCalledTimes(2)
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(getTokens()).toBeNull()
+    expect(notify.error).not.toHaveBeenCalled()
   })
 
   it('troca aceita com par inválido: login com o aviso de que a senha já mudou', async () => {

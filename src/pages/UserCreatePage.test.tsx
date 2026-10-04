@@ -242,7 +242,6 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
 
     expect(createUser).toHaveBeenCalledWith(
       expect.not.objectContaining({ temporaryPassword: expect.anything() }),
-      expect.anything(),
     )
     expect(await screen.findByText('Lista de usuários')).toBeInTheDocument()
   })
@@ -281,10 +280,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
     await waitFor(() =>
-      expect(createUser).toHaveBeenCalledWith(
-        expect.objectContaining({ temporaryPassword: true }),
-        expect.anything(),
-      ),
+      expect(createUser).toHaveBeenCalledWith(expect.objectContaining({ temporaryPassword: true })),
     )
     expect(await screen.findByText('Troca de senha pendente')).toBeInTheDocument()
     // Sem seed de `users.detail`: a página do usuário faz o GET normal.
@@ -310,10 +306,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     )
     await preencherECriarSemEsperar()
     await waitFor(() =>
-      expect(createUser).toHaveBeenCalledWith(
-        expect.objectContaining({ establishmentId: null }),
-        expect.anything(),
-      ),
+      expect(createUser).toHaveBeenCalledWith(expect.objectContaining({ establishmentId: null })),
     )
   })
 
@@ -395,10 +388,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() =>
-      expect(createUser).toHaveBeenCalledWith(
-        expect.objectContaining({ login: 'ana.operadora' }),
-        expect.anything(),
-      ),
+      expect(createUser).toHaveBeenCalledWith(expect.objectContaining({ login: 'ana.operadora' })),
     )
   })
 })
@@ -577,7 +567,6 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     await waitFor(() =>
       expect(createUser).toHaveBeenCalledWith(
         expect.objectContaining({ password: 'senha  com\tespaços no meio' }),
-        expect.anything(),
       ),
     )
   })
@@ -739,25 +728,113 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith(
         'Erro ao criar',
-        'A senha temporária é curta demais para este ambiente. Use "Gerar senha".',
+        'Senha temporária precisa ter pelo menos 12 caracteres. Use "Gerar senha" para uma.',
       ),
     )
   })
 
-  it('400 TEMPORARY_PASSWORD_TOO_SHORT com mensagem do servidor: mostra a do servidor, não o número do cliente', async () => {
+  it('400 TEMPORARY_PASSWORD_TOO_SHORT com mensagem do servidor em inglês: mostra a frase em português, com o mínimo do gerador', async () => {
+    vi.mocked(generateCandidatePassword).mockResolvedValueOnce({
+      password: 'Xk9-gerada-Pw2-longa',
+      minLength: 16,
+    })
     vi.mocked(createUser).mockRejectedValueOnce(
       new ApiError({
         message: 'x',
         status: 400,
         code: 'TEMPORARY_PASSWORD_TOO_SHORT',
-        responseBody: { code: 'TEMPORARY_PASSWORD_TOO_SHORT', message: 'Mínimo de 16 caracteres.' },
+        responseBody: {
+          code: 'TEMPORARY_PASSWORD_TOO_SHORT',
+          message: 'Temporary password must be at least 16 characters',
+        },
       }),
     )
     renderCreate()
+    await screen.findByText('GAV Central')
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+      target: { value: 'Ana Operadora' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue(
+        'Xk9-gerada-Pw2-longa',
+      ),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao criar',
+        'Senha temporária precisa ter pelo menos 16 caracteres. Use "Gerar senha" para uma.',
+      ),
+    )
+    expect(notify.error).not.toHaveBeenCalledWith(
+      'Erro ao criar',
+      expect.stringMatching(/Temporary/),
+    )
+  })
+
+  it('400 sem `code` na criação pede para revisar os dados, sem culpar perfil ou parceiro', async () => {
+    vi.mocked(createUser).mockRejectedValueOnce(new ApiError({ message: 'x', status: 400 }))
+    renderCreate()
     await preencherECriar()
     await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith('Erro ao criar', 'Mínimo de 16 caracteres.'),
+      expect(notify.error).toHaveBeenCalledWith('Erro ao criar', 'Revise os dados informados.'),
     )
+  })
+
+  it.each([['ana@gav.c'], ['ana@gav.123'], ['ana@gav']])(
+    'e-mail sem TLD de 2+ letras (%j) é recusado na criação',
+    async (email) => {
+      renderCreate()
+      await screen.findByText('GAV Central')
+      fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+        target: { value: 'Ana Operadora' },
+      })
+      fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
+        target: { value: email },
+      })
+      fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+        target: { value: 'senha-forte-123' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+      expect(notify.error).toHaveBeenCalledWith('Erro de validação', 'Revise os campos destacados.')
+      expect(createUser).not.toHaveBeenCalled()
+    },
+  )
+
+  it('checkbox "temporária" travado enquanto a senha é gerada', async () => {
+    let resolve!: (value: { password: string }) => void
+    vi.mocked(generateCandidatePassword).mockReturnValueOnce(
+      new Promise((r) => {
+        resolve = r
+      }),
+    )
+    renderCreate()
+    await screen.findByText('GAV Central')
+    expect(screen.getByRole('checkbox')).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    await waitFor(() => expect(screen.getByRole('checkbox')).toBeDisabled())
+    await act(async () => resolve({ password: 'Xk9-gerada-Pw2' }))
+    expect(screen.getByRole('checkbox')).toBeEnabled()
+    expect(screen.getByRole('checkbox')).toBeChecked()
+  })
+
+  it('senha digitada com "temporária" marcada: fechar a aba pede confirmação', async () => {
+    renderCreate()
+    await screen.findByText('GAV Central')
+    const cancelled = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+      target: { value: 'senha-digitada-123' },
+    })
+    expect(cancelled()).toBe(false)
+    fireEvent.click(screen.getByRole('checkbox'))
+    expect(cancelled()).toBe(true)
+    fireEvent.click(screen.getByRole('checkbox'))
+    expect(cancelled()).toBe(false)
   })
 
   it('criar invalida as listas de usuários com qualquer filtro', async () => {
@@ -1295,6 +1372,67 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
     expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', { name: 'Nome digitado!' }])
+  })
+
+  it('edição: apagar o nome não bloqueia — o PATCH leva name: null e o servidor valida', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
+    vi.mocked(updateUser).mockReturnValueOnce(new Promise(() => {}))
+    renderEdit()
+    const nameInput = await screen.findByDisplayValue('Nome do servidor')
+    fireEvent.change(nameInput, { target: { value: '   ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', { name: null }])
+    expect(notify.error).not.toHaveBeenCalledWith('Erro de validação', expect.any(String))
+  })
+
+  it('edição: e-mail fora do formato só pinta o campo; o envio segue e o servidor decide', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
+    vi.mocked(updateUser).mockReturnValueOnce(new Promise(() => {}))
+    renderEdit()
+    await screen.findByDisplayValue('Nome do servidor')
+    const emailInput = screen.getByPlaceholderText('Digite o e-mail')
+    fireEvent.change(emailInput, { target: { value: 'sem-arroba' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', { email: 'sem-arroba' }])
+    expect(emailInput.className).toContain('border-red-300')
+  })
+
+  it('edição: falha depois do PATCH aceito não vira "Erro ao atualizar" e solta a trava', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
+    vi.mocked(updateUser).mockResolvedValueOnce(serverUser('u-1', 'Nome novo'))
+    const queryClient = createTestQueryClient()
+    const failure = new Error('falha depois do PATCH')
+    vi.spyOn(queryClient, 'invalidateQueries').mockRejectedValueOnce(failure)
+    // A falha sobe do handler de envio (o React não a trata): capturada aqui
+    // para o teste afirmar que ela aconteceu, sem virar erro solto da suíte.
+    type Listener = (reason: unknown) => void
+    const { process } = globalThis as unknown as {
+      process: {
+        listeners(event: 'unhandledRejection'): Listener[]
+        removeAllListeners(event: 'unhandledRejection'): void
+        on(event: 'unhandledRejection', listener: Listener): void
+        off(event: 'unhandledRejection', listener: Listener): void
+      }
+    }
+    const rejections: unknown[] = []
+    const previous = process.listeners('unhandledRejection')
+    process.removeAllListeners('unhandledRejection')
+    const capture = (reason: unknown) => rejections.push(reason)
+    process.on('unhandledRejection', capture)
+    onTestFinished(() => {
+      process.off('unhandledRejection', capture)
+      for (const listener of previous) process.on('unhandledRejection', listener)
+    })
+    renderEdit(queryClient)
+    const nameInput = await screen.findByDisplayValue('Nome do servidor')
+    fireEvent.change(nameInput, { target: { value: 'Nome novo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(rejections).toContain(failure))
+    expect(updateUser).toHaveBeenCalledTimes(1)
+    expect(notify.error).not.toHaveBeenCalledWith('Erro ao atualizar', expect.any(String))
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled()
   })
 
   it('salvar sem mudar nada não chama a API: aviso neutro e fica na página', async () => {

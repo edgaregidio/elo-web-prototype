@@ -6,3 +6,6 @@ export const USER_ACCESS_STATUS_MESSAGES = {
   403: 'Seu usuário não tem permissão para gerenciar este usuário.',
   404: 'Este usuário não existe mais ou está fora do seu escopo.',
 } as const
+
+/** A própria senha se troca em Minha conta (/conta), nunca pelas telas de usuário. */
+export const OWN_PASSWORD_HINT = 'Para trocar a sua própria senha, use Minha conta.'

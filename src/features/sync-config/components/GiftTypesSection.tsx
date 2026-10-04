@@ -13,11 +13,14 @@ import { OptionChips, OptionPicker } from './OptionSelection'
  */
 export function GiftTypesSection({
   document,
+  hasPublished,
   partnerNames,
   onChange,
   disabled = false,
 }: {
   document: SyncFilterDocument
+  /** Há versão publicada por esta tela (sem ela, vale o filtro de ambiente). */
+  hasPublished: boolean
   /** Nomes dos parceiros da lista E dos com restrição — resolvidos pela página. */
   partnerNames: OptionNames
   onChange: (next: SyncFilterDocument) => void
@@ -60,7 +63,9 @@ export function GiftTypesSection({
 
       {restricted.length === 0 && (
         <p className="rounded-xl border border-dashed border-border px-4 py-3 text-sm font-bold text-text-muted">
-          Nenhuma restrição: todos os tipos de brinde dos parceiros sincronizados entram.
+          {hasPublished
+            ? 'Nenhuma restrição: todos os tipos de brinde dos parceiros sincronizados entram.'
+            : 'Nenhuma restrição: publicada assim, todos os tipos de brinde dos parceiros entrariam.'}
         </p>
       )}
 

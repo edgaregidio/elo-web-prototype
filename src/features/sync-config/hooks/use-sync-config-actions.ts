@@ -40,6 +40,8 @@ export interface ConfirmBaseline extends ExpectedServerState {
   publishedDocument: SyncFilterDocument | null
   /** A conferência ao abrir concluiu que é um reenvio da versão publicada. */
   retry?: boolean
+  /** A resposta lida na conferência ao abrir: a ressalva do modal fala dela. */
+  viewAtOpen?: SyncConfigView
 }
 
 /** O que o "Processar" dispara: o rascunho salvo, ou o reenvio da versão publicada. */
@@ -48,6 +50,8 @@ interface ProcessRequest {
   retryDocument: SyncFilterDocument | null
   /** A versão publicada antes do POST: a resposta tem de trazer uma mais nova. */
   previousVersion: number | null
+  /** A resposta lida na conferência (para o modal, não para o POST). */
+  freshView: SyncConfigView
 }
 
 /**
@@ -183,8 +187,10 @@ export function useSyncConfigActions({
         // processar: o POST falharia ou seria no-op. Dizer isso em vez disso.
         if (prepared.draft === null) throw new RetryPrepareError(new RetryNotSupportedError())
         // A resposta do PATCH é uma leitura a mais, de graça: se outro
-        // superadmin publicou no meio, ou o rascunho não é o que gravamos,
-        // parar aqui — antes do POST republicar uma versão antiga.
+        // superadmin PUBLICOU no meio, ou o servidor não guardou o que
+        // gravamos, parar aqui — antes do POST republicar uma versão antiga.
+        // (Um rascunho que outro salvou entre a conferência e este PATCH já
+        // foi sobrescrito por ele; só a pré-condição no backend evita isso.)
         if (
           (prepared.published?.version ?? null) !== previousVersion ||
           !documentsEqual(prepared.draft.document, retryDocument)
@@ -327,6 +333,7 @@ export function useSyncConfigActions({
     return {
       retryDocument: freshStatus.canRetryPush ? (fresh.published?.document ?? null) : null,
       previousVersion: fresh.published?.version ?? null,
+      freshView: fresh,
     }
   }
 
@@ -385,7 +392,13 @@ export function useSyncConfigActions({
     }
     return whileChecking(async () => {
       const request = await confirmStillProcessable(baseline)
-      if (request) setConfirmBaseline({ ...baseline, retry: request.retryDocument !== null })
+      if (request) {
+        setConfirmBaseline({
+          ...baseline,
+          retry: request.retryDocument !== null,
+          viewAtOpen: request.freshView,
+        })
+      }
     })
   }
 

@@ -24,6 +24,7 @@ import {
 import { DIMENSION_LABELS, type DimensionNames } from '../features/sync-config/sync-config-labels'
 import {
   addId,
+  derivePushStatus,
   deriveScreenStatus,
   documentsEqual,
   findNarrowing,
@@ -32,7 +33,6 @@ import {
   pushInFlightOf,
   removeId,
   serverDraftDocument,
-  type DraftState,
   type ListDimension,
   type PendingWatch,
 } from '../features/sync-config/sync-config-state'
@@ -56,14 +56,14 @@ function startWatch(key: string): PendingWatch {
 }
 
 /**
- * O que dizer de uma lista vazia. No estado vazio (nada publicado por esta
- * tela) o gav-tse usa o filtro de ambiente, que a tela não conhece: dizer
- * "todas sincronizam" seria falso — é o que ACONTECERIA se publicada assim.
+ * O que dizer de uma lista vazia. Sem versão publicada por esta tela, o
+ * gav-tse usa o filtro de ambiente, que ela não conhece: dizer "todas
+ * sincronizam" seria falso — é o que ACONTECERIA se publicada assim.
  */
-function emptyListLabel(state: DraftState, all: string): string {
-  return state === 'empty'
-    ? `Lista vazia: publicada assim, ${all} sincronizariam.`
-    : `Sem restrição: ${all} sincronizam.`
+function emptyListLabel(hasPublished: boolean, all: string): string {
+  return hasPublished
+    ? `Sem restrição: ${all} sincronizam.`
+    : `Lista vazia: publicada assim, ${all} sincronizariam.`
 }
 
 /**
@@ -269,7 +269,7 @@ export function SyncConfig() {
             dimension="tenants"
             title={DIMENSION_LABELS.tenants}
             description="Empresas (tenants do TSE) cujos dados sincronizam."
-            allLabel={emptyListLabel(state, 'todas as empresas')}
+            allLabel={emptyListLabel(view?.published != null, 'todas as empresas')}
             placeholder="Buscar empresa pelo nome..."
             ids={working.tenants}
             names={names.tenants}
@@ -281,7 +281,7 @@ export function SyncConfig() {
             dimension="units"
             title={DIMENSION_LABELS.units}
             description="Salas de vendas. Não alcança brindes PJ, que não têm unidade — para esses, restrinja por empresa."
-            allLabel={emptyListLabel(state, 'todas as unidades')}
+            allLabel={emptyListLabel(view?.published != null, 'todas as unidades')}
             placeholder="Buscar unidade pelo nome..."
             ids={working.units}
             names={names.units}
@@ -293,7 +293,7 @@ export function SyncConfig() {
             dimension="partners"
             title={DIMENSION_LABELS.partners}
             description="Fornecedores cujos brindes sincronizam."
-            allLabel={emptyListLabel(state, 'todos os parceiros')}
+            allLabel={emptyListLabel(view?.published != null, 'todos os parceiros')}
             placeholder="Buscar parceiro pelo nome..."
             ids={working.partners}
             names={names.partners}
@@ -303,6 +303,7 @@ export function SyncConfig() {
           />
           <GiftTypesSection
             document={working}
+            hasPublished={view?.published != null}
             partnerNames={names.partners}
             onChange={edit}
             disabled={isBusy}
@@ -401,7 +402,11 @@ export function SyncConfig() {
           // Reenvio não muda conteúdo: não há aviso de estreitar/alargar a ressalvar.
           baselineNote={
             confirmBaseline.retry ? null : (
-              <UnappliedBaselineNote view={view} pushStatus={pushStatus} />
+              // Da resposta lida ao abrir, como os avisos ao lado — não do polling.
+              <UnappliedBaselineNote
+                view={confirmBaseline.viewAtOpen}
+                pushStatus={derivePushStatus(confirmBaseline.viewAtOpen)}
+              />
             )
           }
           isProcessing={actions.isConfirming}

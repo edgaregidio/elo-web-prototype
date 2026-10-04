@@ -1,13 +1,10 @@
 import { useMemo } from 'react'
 import { X } from 'lucide-react'
 import { Combobox } from '../../../components/common/Combobox'
-import { PICKER_MAX_PAGE_SIZE } from '../../../constants/pagination'
+import { WIDE_PICKER_PAGE_SIZE } from '../../../constants/pagination'
 import { listSyncConfigOptions } from '../api/sync-config-api'
 import { optionLabel, type OptionNames } from '../sync-config-labels'
 import type { SyncConfigOption, SyncConfigOptionDimension } from '../types/sync-config.types'
-
-/** Página do seletor da configuração: folga para os já escolhidos escondidos. */
-const SYNC_PICKER_PAGE_SIZE = Math.min(50, PICKER_MAX_PAGE_SIZE)
 
 /** Os ids escolhidos, como etiquetas removíveis — sempre pelo nome, nunca só o id. */
 export function OptionChips({
@@ -89,7 +86,7 @@ export function OptionPicker({
         listSyncConfigOptions(dimension, {
           search: search || undefined,
           partner,
-          limit: SYNC_PICKER_PAGE_SIZE,
+          limit: WIDE_PICKER_PAGE_SIZE,
         })
       }
       // Os já escolhidos saem NA EXIBIÇÃO, não na busca: o cache (por termo)

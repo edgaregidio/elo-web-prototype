@@ -98,12 +98,28 @@ const server = setupServer(
 )
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }))
-afterEach(() => {
+/**
+ * As escritas próprias (e trocas de senha) que o `Probe` disparou. Soltar o
+ * handler preso não basta: a escrita segue (sondagem, refresh, limpeza do
+ * par) depois que o teste acabou. O `afterEach` espera todas terminarem
+ * ANTES de resetar a trava e o storage — senão ela grava ou limpa por cima
+ * do teste seguinte.
+ */
+const inflight = new Set<Promise<unknown>>()
+function track<T>(promise: Promise<T>): Promise<T> {
+  inflight.add(promise)
+  return promise
+}
+
+afterEach(async () => {
+  // Solta o que ficou preso e espera o que estava em voo terminar.
+  for (const release of pendingGates) release()
+  pendingGates.clear()
+  await Promise.allSettled([...inflight])
+  inflight.clear()
   // A tela sai ANTES de o storage ser limpo (nenhum evento de fim de sessão
   // chega a um provider ainda montado), e nada preso passa para o próximo.
   cleanup()
-  for (const release of pendingGates) release()
-  pendingGates.clear()
   resetAuthLockForTests()
   server.resetHandlers()
   clearTokens()
@@ -120,7 +136,7 @@ function Probe() {
   const auth = useAuth()
   const [outcome, setOutcome] = useState('')
   const settle = (promise: Promise<{ sessionEnded: boolean }>) =>
-    promise.then(
+    track(promise).then(
       (result) => setOutcome(result.sessionEnded ? 'encerrada' : 'segue'),
       (error: unknown) => setOutcome(error instanceof Error ? error.name : String(error)),
     )
@@ -157,13 +173,13 @@ function Probe() {
       <button onClick={auth.logout}>sair da sessão</button>
       <button
         onClick={() =>
-          void auth
-            .changeOwnPassword({
+          void track(
+            auth.changeOwnPassword({
               currentPassword: 'atual-123',
               newPassword: 'nova-senha-2',
               confirmPassword: 'nova-senha-2',
-            })
-            .then(() => setOutcome('senha ok'))
+            }),
+          ).then(() => setOutcome('senha ok'))
         }
       >
         trocar propria
@@ -386,6 +402,16 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     expectEnded('deactivated', PASSWORD_MESSAGES.ownAccountDeactivated)
   })
 
+  it('PATCH sem resposta que mandava active: false e prova "revoked": a conta segue ativa — cauteloso', async () => {
+    server.use(http.patch('*/users/user-123', () => HttpResponse.error()))
+    probe = revoked
+    await renderSignedIn()
+    await click('desativar a mim')
+
+    await outcomeIs('SessionEndedError')
+    expectEnded('access_may_have_changed', PASSWORD_MESSAGES.accessMayHaveChanged)
+  })
+
   it('PATCH sem resposta e recusa sem prova no refresh: "expirou"', async () => {
     server.use(http.patch('*/users/user-123', () => HttpResponse.error()))
     probe = plain401
@@ -512,6 +538,29 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     await outcomeIs('encerrada')
     // Nenhuma sessão ressuscitada pelo refresh que chegou depois do "Sair".
     expectEnded('logout', '')
+  })
+
+  it('outra aba sai e entra como OUTRA conta entre a sondagem e o refresh (sem Web Locks): o par dela não é gravado nem o perfil dela aplicado', async () => {
+    probe = () => {
+      // A primeira sondagem leva 401 sem prova; enquanto isso, outra aba
+      // (sem Web Locks, fora da trava) sai e entra como user-999.
+      clearTokens('logout')
+      saveTokens({ accessToken: OTHER_ACCOUNT, refreshToken: 'r-da-outra-conta' })
+      return plain401()
+    }
+    refresh.mockImplementation(() =>
+      HttpResponse.json({ accessToken: NEW_ACCESS, refreshToken: 'r2' }),
+    )
+    await renderSignedIn()
+    await click('renomear')
+
+    await outcomeIs('encerrada')
+    // O refresh token da outra conta não foi gasto, nem o par dela trocado.
+    expect(refresh).not.toHaveBeenCalled()
+    expect(meCalls).toBe(2)
+    expect(getTokens()).toEqual({ accessToken: OTHER_ACCOUNT, refreshToken: 'r-da-outra-conta' })
+    expect(screen.getByTestId('name')).toHaveTextContent('-')
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
   })
 
   it('par da MESMA conta renovado no meio (outra aba sem Web Locks) e revogação provada: ele morreu junto e sai também', async () => {

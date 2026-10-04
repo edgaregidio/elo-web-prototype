@@ -36,9 +36,12 @@ export function isSessionRefusalProof(error: unknown): boolean {
 /**
  * O motivo do fim depois de uma escrita da PRÓPRIA conta, pela recusa que veio
  * logo em seguida e pelo que a escrita mandou:
- * - recusa de `refuseSession` (prova) → `deactivated` se o PATCH mandou
- *   `active: false`; senão `access_changed` — ou, com a resposta da escrita
- *   perdida, o cauteloso `access_may_have_changed`;
+ * - recusa de `refuseSession` (prova), com o PATCH ACEITO → `deactivated` se
+ *   ele mandou `active: false`, senão `access_changed`;
+ * - prova com a resposta da escrita PERDIDA → `deactivated` só se o PATCH
+ *   mandou `active: false` E a recusa é "no longer valid" (a conta está
+ *   mesmo inativa); senão o cauteloso `access_may_have_changed` — com
+ *   "revoked" a conta continua ativa, e não se sabe o que a escrita mudou;
  * - qualquer outra recusa (refresh token vencido, assinatura, 403…) →
  *   `expired`, o aviso de sempre.
  */
@@ -47,6 +50,8 @@ export function ownWriteEndReason(
   { deactivates, outcomeLost }: { deactivates: boolean; outcomeLost: boolean },
 ): OwnSessionEndReason | Extract<SessionEndReason, 'expired'> {
   if (!isSessionRefusalProof(error)) return 'expired'
-  if (deactivates) return 'deactivated'
-  return outcomeLost ? 'access_may_have_changed' : 'access_changed'
+  if (!outcomeLost) return deactivates ? 'deactivated' : 'access_changed'
+  const inactive =
+    error instanceof ApiError && error.serverMessage === SESSION_REFUSAL_MESSAGES.noLongerValid
+  return deactivates && inactive ? 'deactivated' : 'access_may_have_changed'
 }

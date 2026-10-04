@@ -630,7 +630,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const first = await probe()
       if (first !== 'expired-token') return first
       try {
-        await refreshAccessToken(readSession(), lock, {
+        // `lock.session` como `sent`: a guarda de dono do refresh vale — se o
+        // par mudou de dono (outra aba saiu e entrou como outra conta, sem
+        // Web Locks), ele não gasta o refresh token dela nem grava o par dela.
+        await refreshAccessToken(lock.session, lock, {
           timeoutMs: PROFILE_GATE_TIMEOUT_MS,
           quiet: true,
         })

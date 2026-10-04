@@ -32,6 +32,9 @@ describe('ownWriteEndReason — o rótulo vem da escrita, não do texto (PP-203)
     [revoked, { deactivates: false, outcomeLost: false }, 'access_changed'],
     [revoked, { deactivates: false, outcomeLost: true }, 'access_may_have_changed'],
     [noLongerValid, { deactivates: true, outcomeLost: true }, 'deactivated'],
+    // Resposta perdida e "revoked": a conta continua ativa — cauteloso.
+    [revoked, { deactivates: true, outcomeLost: true }, 'access_may_have_changed'],
+    [noLongerValid, { deactivates: false, outcomeLost: true }, 'access_may_have_changed'],
     [refusal('jwt expired'), { deactivates: true, outcomeLost: false }, 'expired'],
     [
       refusal(SESSION_REFUSAL_MESSAGES.revoked, 403),

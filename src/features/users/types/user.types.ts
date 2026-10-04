@@ -16,6 +16,10 @@ export interface User {
   } | null
   pagana?: boolean
   active: boolean
+  /** O administrador exigiu senha nova no próximo login (PP-41). */
+  mustChangePassword?: boolean
+  /** Até quando vale a senha temporária gerada pelo administrador; null sem uma (PP-42). */
+  temporaryPasswordExpiresAt?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -39,4 +43,9 @@ export interface UpdateUserInput {
   establishmentId?: string | null
   pagana?: boolean
   active?: boolean
+}
+
+export interface TemporaryPasswordResponse {
+  temporaryPassword: string
+  expiresAt: string
 }

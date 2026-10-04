@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../../../lib/api/api-client'
-import { createUser, deactivateUser, getUser, listUsers, updateUser } from './users-api'
+import {
+  createUser,
+  deactivateUser,
+  getUser,
+  issueTemporaryPassword,
+  listUsers,
+  requirePasswordChange,
+  updateUser,
+} from './users-api'
 
 vi.mock('../../../lib/api/api-client', () => ({ apiRequest: vi.fn() }))
 
@@ -42,6 +50,18 @@ describe('usersApi', () => {
     })
     expect(apiRequest).toHaveBeenNthCalledWith(3, '/users/user-id-123', {
       method: 'DELETE',
+    })
+  })
+
+  it('mapeia as ações de senha (PP-46)', () => {
+    void requirePasswordChange('user-id-123')
+    void issueTemporaryPassword('user-id-123')
+
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/users/user-id-123/password-reset', {
+      method: 'POST',
+    })
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/users/user-id-123/temporary-password', {
+      method: 'POST',
     })
   })
 })

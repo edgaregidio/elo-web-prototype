@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from './api-client'
 import { ApiError } from './api-error'
+import { resetServerClock, serverClockOffset } from './server-clock'
 
 vi.mock('../../features/auth/storage/token-storage', () => ({
   getTokens: () => null,
@@ -101,5 +102,52 @@ describe('apiRequest — erro coded do backend', () => {
 
     expect(error.code).toBeUndefined()
     expect(error.serverMessage).toBeUndefined()
+  })
+})
+
+describe('apiRequest — relógio do servidor', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn())
+    resetServerClock()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    resetServerClock()
+  })
+
+  const datedResponse = (status = 200) => {
+    const serverDate = new Date(Date.now() + 3 * 3600_000)
+    return new Response('{}', {
+      status,
+      headers: { 'content-type': 'application/json', date: serverDate.toUTCString() },
+    })
+  }
+
+  it.each([
+    ['POST', { method: 'POST' }],
+    ['GET no-store', { cache: 'no-store' as const }],
+  ])('registra a diferença de relógio pelo cabeçalho Date (%s)', async (_label, options) => {
+    vi.mocked(fetch).mockResolvedValueOnce(datedResponse())
+    await apiRequest('/qualquer', { skipHealthNotification: true, ...options })
+    const offset = serverClockOffset()
+    expect(offset).not.toBeNull()
+    expect(Math.abs(offset! - 3 * 3600_000)).toBeLessThan(2_000)
+  })
+
+  it('GET que um cache HTTP poderia servir e resposta de erro não contam', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(datedResponse())
+    await apiRequest('/qualquer', { skipHealthNotification: true })
+    vi.mocked(fetch).mockResolvedValueOnce(datedResponse(500))
+    await apiRequest('/qualquer', { method: 'POST', skipHealthNotification: true }).catch(
+      () => undefined,
+    )
+    expect(serverClockOffset()).toBeNull()
+  })
+
+  it('sem cabeçalho Date, o relógio do servidor continua desconhecido', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, {}))
+    await apiRequest('/qualquer', { method: 'POST', skipHealthNotification: true })
+    expect(serverClockOffset()).toBeNull()
   })
 })

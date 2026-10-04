@@ -1,6 +1,11 @@
 import { apiRequest } from '../../../lib/api/api-client'
 import type { PageResult } from '../../../types/pagination.types'
-import type { CreateUserInput, UpdateUserInput, User } from '../types/user.types'
+import type {
+  CreateUserInput,
+  TemporaryPasswordResponse,
+  UpdateUserInput,
+  User,
+} from '../types/user.types'
 
 export interface ListUsersParams {
   role?: string
@@ -25,7 +30,9 @@ export async function listUsers(params: ListUsersParams = {}): Promise<PageResul
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
 
   const queryStr = searchParams.toString()
-  const response = await apiRequest<PageResult<User> | User[]>(`/users${queryStr ? `?${queryStr}` : ''}`)
+  const response = await apiRequest<PageResult<User> | User[]>(
+    `/users${queryStr ? `?${queryStr}` : ''}`,
+  )
 
   if (!response) {
     return {
@@ -74,5 +81,19 @@ export function updateUser(id: string, input: UpdateUserInput): Promise<User> {
 export function deactivateUser(id: string): Promise<User> {
   return apiRequest<User>(`/users/${id}`, {
     method: 'DELETE',
+  })
+}
+
+export function requirePasswordChange(id: string): Promise<void> {
+  return apiRequest<void>(`/users/${id}/password-reset`, { method: 'POST' })
+}
+
+/**
+ * A resposta é a ÚNICA vez que a senha existe em claro. Quem chama guarda só
+ * em estado local de componente — nunca em React Query, storage ou log.
+ */
+export function issueTemporaryPassword(id: string): Promise<TemporaryPasswordResponse> {
+  return apiRequest<TemporaryPasswordResponse>(`/users/${id}/temporary-password`, {
+    method: 'POST',
   })
 }

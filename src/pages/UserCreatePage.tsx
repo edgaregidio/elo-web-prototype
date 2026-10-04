@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, X } from 'lucide-react'
@@ -12,6 +12,8 @@ import {
 } from '../features/establishments/api/establishments-api'
 import { listRoles } from '../features/roles/api/roles-api'
 import { createUser, getUser, updateUser } from '../features/users/api/users-api'
+import { UserPasswordActions } from '../features/users/components/UserPasswordActions'
+import { USER_ACCESS_STATUS_MESSAGES } from '../features/users/user-errors'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { notify } from '../components/@core/CustomToast'
@@ -53,9 +55,23 @@ function createEmptyUserForm(): UserFormState {
 const USER_WRITE_STATUS_MESSAGES = {
   409: 'Este login (e-mail) já está em uso por outro usuário.',
   400: 'Revise os dados: perfil de acesso ou parceiro desconhecido.',
-  403: 'Seu usuário não tem permissão para gerenciar este usuário.',
-  404: 'Este usuário não existe mais ou está fora do seu escopo.',
+  ...USER_ACCESS_STATUS_MESSAGES,
 } as const
+
+/** Campo a campo: intocado (igual à base antiga) segue o servidor; editado fica. */
+function rebaseForm(
+  current: UserFormState,
+  previousBase: UserFormState,
+  nextBase: UserFormState,
+): UserFormState {
+  const rebased = { ...current }
+  for (const key of Object.keys(nextBase) as (keyof UserFormState)[]) {
+    if (current[key] === previousBase[key]) {
+      ;(rebased as Record<string, unknown>)[key] = nextBase[key]
+    }
+  }
+  return rebased
+}
 
 export default function UserCreatePage() {
   const { userId } = useParams()
@@ -64,6 +80,14 @@ export default function UserCreatePage() {
   const isEditing = Boolean(userId)
   const [form, setForm] = useState<UserFormState>(() => createEmptyUserForm())
   const [submitAttempted, setSubmitAttempted] = useState(false)
+  // Os valores do servidor na última hidratação — o formulário e o
+  // estabelecimento tirados do MESMO `User` —, com o usuário a que se
+  // referem: o PATCH manda só o que o operador mudou em relação a eles (ver
+  // `handleSubmit`).
+  const baseline = useRef<{
+    userId: string
+    form: UserFormState
+  } | null>(null)
 
   const { user: currentUser, hasPermission, isPagana: isCurrentUserPagana } = usePermission()
   const canManageMasterData = hasPermission('canManageMasterData')
@@ -89,15 +113,20 @@ export default function UserCreatePage() {
 
   const userEstablishmentName = userQuery.data?.establishment?.name
 
+  // Trava síncrona de envio (o `isPending` só chega no render seguinte e serve
+  // à UI): presa do clique até a navegação; solta só em erro.
+  const submitting = useRef(false)
+
   const updateMutation = useMutation({
     mutationFn: (input: Parameters<typeof updateUser>[1]) => updateUser(userId!, input),
     onSuccess: async (updated) => {
       queryClient.setQueryData(queryKeys.users.detail(userId!), updated)
-      await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
       notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
       navigate('/users')
     },
     onError: (err) => {
+      submitting.current = false
       notify.error(
         'Erro ao atualizar',
         describeApiError(err, {
@@ -112,11 +141,12 @@ export default function UserCreatePage() {
   const createMutation = useMutation({
     mutationFn: createUser,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
       notify.success('Usuário criado', 'O novo usuário foi cadastrado com sucesso.')
       navigate('/users')
     },
     onError: (err) => {
+      submitting.current = false
       notify.error(
         'Erro ao criar',
         describeApiError(err, {
@@ -129,14 +159,8 @@ export default function UserCreatePage() {
   })
 
   useEffect(() => {
-    if (roles.length > 0 && !form.roleId && !isEditing) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing derived-state pattern, out of scope for the CI-gate task (2026-08-25); tracked as follow-up debt
-      setForm((prev) => ({ ...prev, roleId: roles[0].id }))
-    }
-  }, [roles, form.roleId, isEditing])
-
-  useEffect(() => {
     if (!userId) {
+      baseline.current = null
       const defaultPartnerId = !canManageMasterData
         ? (currentUser?.establishment?.id ?? currentUser?.establishmentId ?? '')
         : ''
@@ -148,27 +172,56 @@ export default function UserCreatePage() {
       return
     }
 
-    if (userQuery.data) {
-      const fetchedUser = userQuery.data
-      const extractedRoleId =
-        fetchedUser.roleId ??
-        (typeof fetchedUser.role === 'object' && fetchedUser.role !== null
-          ? fetchedUser.role.id
-          : typeof fetchedUser.role === 'string'
-            ? fetchedUser.role
-            : '')
-
-      setForm({
-        partnerId: fetchedUser.establishment?.id ?? fetchedUser.establishmentId ?? '',
-        name: fetchedUser.name ?? fetchedUser.login,
-        email: fetchedUser.email ?? '',
-        roleId: extractedRoleId ?? '',
-        password: '',
-        isPagana: Boolean(fetchedUser.pagana),
-        isActive: fetchedUser.active,
-      })
+    // Hidrata na hora com o que houver (cache incluso) e reidrata quando o
+    // refetch traz dado mais novo — mas só um formulário intocado: o que o
+    // operador digitou nunca é sobrescrito. (`users.detail` só é escrito por
+    // esta página e pelas ações de senha; ninguém o semeia de fora.)
+    if (baseline.current?.userId !== userId && !userQuery.data) {
+      // Trocou de usuário na mesma rota (A → B) e B ainda não chegou: nada do
+      // formulário nem da base de A pode sobrar para B.
+      baseline.current = null
+      setForm(createEmptyUserForm())
+      return
     }
+    if (!userQuery.data) return
+    const fetchedUser = userQuery.data
+    const extractedRoleId =
+      fetchedUser.roleId ??
+      (typeof fetchedUser.role === 'object' && fetchedUser.role !== null
+        ? fetchedUser.role.id
+        : typeof fetchedUser.role === 'string'
+          ? fetchedUser.role
+          : '')
+
+    const hydrated: UserFormState = {
+      partnerId: fetchedUser.establishment?.id ?? fetchedUser.establishmentId ?? '',
+      name: fetchedUser.name ?? fetchedUser.login,
+      email: fetchedUser.email ?? '',
+      roleId: extractedRoleId ?? '',
+      password: '',
+      isPagana: Boolean(fetchedUser.pagana),
+      isActive: fetchedUser.active,
+    }
+    // Rebase: cada campo que o operador não mudou em relação à base anterior
+    // passa para o valor novo do servidor; o que ele editou fica. Primeira
+    // hidratação deste usuário: tudo vem do servidor.
+    const previous = baseline.current?.userId === userId ? baseline.current.form : null
+    baseline.current = {
+      userId,
+      form: hydrated,
+    }
+    setForm((current) => (previous ? rebaseForm(current, previous, hydrated) : hydrated))
   }, [userId, userQuery.data, canManageMasterData, currentUser?.establishmentId])
+
+  // Perfil padrão da criação. DEPOIS do effect de hidratação/reset: com os
+  // perfis já em cache no primeiro render, o reset rodaria por cima e o
+  // formulário ficaria sem perfil ("Selecione um perfil" ao salvar).
+  useEffect(() => {
+    if (roles.length > 0 && !form.roleId && !isEditing) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing derived-state pattern, out of scope for the CI-gate task (2026-08-25); tracked as follow-up debt
+      setForm((prev) => ({ ...prev, roleId: roles[0].id }))
+    }
+  }, [roles, form.roleId, isEditing])
 
   function hasFieldError(field: RequiredField) {
     if (!submitAttempted) {
@@ -217,18 +270,51 @@ export default function UserCreatePage() {
       : currentUser?.establishmentId || null
 
     if (isEditing && userId) {
-      const isChangingSelfWithoutPermission = isEditingSelf && !canManageMasterData
-      updateMutation.mutate({
-        name: form.name.trim() || null,
-        email: form.email.trim() || null,
-        roleId: form.roleId,
-        ...(!isChangingSelfWithoutPermission && { establishmentId: targetEstablishmentId }),
-        ...(isCurrentUserPagana && { pagana: form.isPagana }),
-        active: form.isActive,
-      })
+      // Só o que o operador mudou desde a hidratação. Um formulário já
+      // editado não reidrata com o refetch (para não apagar o que foi
+      // digitado); mandar os campos intocados com o valor antigo reverteria
+      // em silêncio o que outro admin mudou nesse meio-tempo (ex.: reativar
+      // uma conta que ele desativou).
+      const base = baseline.current
+      if (!base || base.userId !== userId) {
+        // Ainda sem os dados deste usuário: nada a comparar, nada a enviar.
+        notify.warning('Aguarde', 'Os dados do usuário ainda estão carregando.')
+        return
+      }
+      const original = base.form
+      const originalEstablishmentId = original.partnerId || null
+      const nameValue = form.name.trim() || null
+      const emailValue = form.email.trim() || null
+      const changes: Parameters<typeof updateUser>[1] = {
+        ...(form.name.trim() !== original.name.trim() && { name: nameValue }),
+        ...(form.email.trim() !== original.email.trim() && { email: emailValue }),
+        ...(form.roleId !== original.roleId && { roleId: form.roleId }),
+        // O estabelecimento só vai quando o operador PODE editá-lo (gerencia
+        // cadastros) e ele mudou: quem não gerencia nunca move o usuário de
+        // escopo, mesmo trocando o papel.
+        ...(canManageMasterData &&
+          (form.partnerId !== original.partnerId || form.roleId !== original.roleId) &&
+          targetEstablishmentId !== originalEstablishmentId && {
+            establishmentId: targetEstablishmentId,
+          }),
+        ...(isCurrentUserPagana &&
+          form.isPagana !== original.isPagana && { pagana: form.isPagana }),
+        ...(form.isActive !== original.isActive && { active: form.isActive }),
+      }
+      if (Object.keys(changes).length === 0) {
+        // Nada mudou: não há o que mandar (um PATCH vazio só gastaria uma ida).
+        // Fica na página: o operador pode ter esperado salvar algo.
+        notify.info('Nada a salvar', 'Nenhum dado do usuário foi alterado.')
+        return
+      }
+      if (submitting.current) return
+      submitting.current = true
+      updateMutation.mutate(changes)
       return
     }
 
+    if (submitting.current) return
+    submitting.current = true
     createMutation.mutate({
       login: form.email.trim() || form.name.toLowerCase().replace(/\s+/g, '.'),
       password: form.password.trim(),
@@ -309,7 +395,7 @@ export default function UserCreatePage() {
                 <Combobox
                   namespace="user-form-establishment"
                   value={form.partnerId || null}
-                  onChange={(value) => setForm({ ...form, partnerId: value ?? '' })}
+                  onChange={(value) => setForm((prev) => ({ ...prev, partnerId: value ?? '' }))}
                   fetchOptions={(search) =>
                     listEstablishments({ search: search || undefined, limit: PICKER_PAGE_SIZE })
                   }
@@ -327,12 +413,10 @@ export default function UserCreatePage() {
 
               <input
                 value={form.name}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    name: e.target.value,
-                  })
-                }
+                onChange={(e) => {
+                  const name = e.target.value
+                  setForm((prev) => ({ ...prev, name }))
+                }}
                 className={inputClassName('name')}
                 placeholder="Digite o nome"
               />
@@ -344,12 +428,10 @@ export default function UserCreatePage() {
               <input
                 type="email"
                 value={form.email}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    email: e.target.value,
-                  })
-                }
+                onChange={(e) => {
+                  const email = e.target.value
+                  setForm((prev) => ({ ...prev, email }))
+                }}
                 className={inputClassName('email')}
                 placeholder="Digite o e-mail"
               />
@@ -365,12 +447,10 @@ export default function UserCreatePage() {
                   type="password"
                   required
                   value={form.password}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      password: e.target.value,
-                    })
-                  }
+                  onChange={(e) => {
+                    const password = e.target.value
+                    setForm((prev) => ({ ...prev, password }))
+                  }}
                   className={`h-12 w-full rounded-xl border bg-input px-4 text-text-base outline-none transition-all placeholder:text-text-muted/50 focus:border-primary ${
                     submitAttempted && (!form.password || form.password.length < 8)
                       ? 'border-red-300 focus:border-red-400'
@@ -505,10 +585,20 @@ export default function UserCreatePage() {
           </div>
         )}
 
+        {/* `key`: trocar de usuário na mesma rota remonta o bloco — modal e
+            mutations de um usuário nunca terminam na página de outro. */}
+        {isEditing && userQuery.data && (
+          <UserPasswordActions key={userQuery.data.id} user={userQuery.data} />
+        )}
+
         <div className="flex justify-end pt-2">
           <button
             type="submit"
-            className="flex cursor-pointer items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-8 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
+            // Em edição, só com os dados do usuário carregados.
+            disabled={
+              (isEditing && !userQuery.data) || updateMutation.isPending || createMutation.isPending
+            }
+            className="flex cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-8 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
           >
             Salvar
           </button>

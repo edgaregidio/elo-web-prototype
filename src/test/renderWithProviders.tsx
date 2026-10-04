@@ -11,7 +11,10 @@ import type { CapabilityName, User } from '../features/auth/types/auth.types'
 // refaz a busca de uma query ativa, sem depender de quanto tempo passou) e
 // `gcTime: Infinity` (nenhum timer de coleta pendente, que com timers falsos
 // dispararia num avanço de relógio e mudaria o que o teste conta).
-function createTestQueryClient() {
+// Exportado para quem precisa semear o cache (`setQueryData`) ANTES do
+// render, ou espionar o client depois — passe-o como `queryClient` para
+// `renderWithProviders`.
+export function createTestQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
@@ -31,7 +34,17 @@ function createTestQueryClient() {
 
 interface RenderWithProvidersOptions {
   user?: User | null
-  /** Entradas do MemoryRouter — para páginas que leem parâmetros de rota. */
+  /**
+   * Um `QueryClient` já criado pelo teste — por exemplo para semear o cache
+   * antes do render, ou para inspecioná-lo depois. Sem isto, cada chamada
+   * continua ganhando um `QueryClient` novo (o padrão de sempre).
+   */
+  queryClient?: QueryClient
+  /**
+   * Rota inicial do `MemoryRouter` — necessário para páginas que leem
+   * parâmetros da URL (ex.: `:userId`). Sem isto, o `MemoryRouter` usa o
+   * padrão de sempre (`['/']`).
+   */
   initialEntries?: string[]
   /**
    * Monta sob <StrictMode> NA RAIZ (`reactStrictMode` do Testing Library),
@@ -44,7 +57,7 @@ interface RenderWithProvidersOptions {
 
 export function renderWithProviders(ui: ReactElement, options?: RenderWithProvidersOptions) {
   const user = options?.user ?? null
-  const queryClient = createTestQueryClient()
+  const queryClient = options?.queryClient ?? createTestQueryClient()
 
   return render(
     <QueryClientProvider client={queryClient}>

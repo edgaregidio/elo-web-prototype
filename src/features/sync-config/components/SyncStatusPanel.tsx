@@ -1,7 +1,7 @@
 import { RefreshCw } from 'lucide-react'
 import { StatusBadge, type BadgeTone } from '../../../components/list/StatusBadge'
 import { formatDateTime } from '../../../lib/format'
-import { derivePushStatus, UNCONFIRMED_PREFIX, type PushStatus } from '../sync-config-state'
+import { UNCONFIRMED_PREFIX, viewPushStatus, type PushStatus } from '../sync-config-state'
 import type { SyncConfigView } from '../types/sync-config.types'
 
 const PUSH_BADGE: Record<PushStatus, { tone: BadgeTone; label: string }> = {
@@ -35,11 +35,16 @@ export function SyncStatusPanel({
   isRefreshing: boolean
 }) {
   const push = view?.lastPush ?? null
-  const pushStatus = push ? derivePushStatus(push) : null
+  const pushStatus = viewPushStatus(view)
   const published = view?.published ?? null
+  // O push registrado é de uma versão anterior à publicada (ou não há nenhum).
+  const awaitingPush = published !== null && (!push || push.version < published.version)
   const applied = view?.appliedVersion ?? null
-  const outOfSync = published !== null && applied !== published.version
-  const unconfirmed = push?.error?.startsWith(UNCONFIRMED_PREFIX) ?? false
+  // Só afirma divergência quando o gav-tse DISSE qual versão tem: versão
+  // desconhecida não é versão diferente.
+  const outOfSync = published !== null && applied !== null && applied !== published.version
+  const pushError = awaitingPush ? null : (push?.error ?? null)
+  const unconfirmed = pushError?.startsWith(UNCONFIRMED_PREFIX) ?? false
 
   return (
     <section
@@ -66,15 +71,19 @@ export function SyncStatusPanel({
 
       <dl>
         <Row label="Último processamento">
-          {push && pushStatus ? (
+          {pushStatus ? (
             <StatusBadge {...PUSH_BADGE[pushStatus]} />
           ) : (
             <span className="text-text-muted">Nunca processado</span>
           )}
         </Row>
-        {push && <Row label="Versão enviada">v{push.version}</Row>}
-        {push && <Row label="Solicitado em">{formatDateTime(push.requestedAt)}</Row>}
-        {push?.acceptedAt && <Row label="Aceito em">{formatDateTime(push.acceptedAt)}</Row>}
+        {push && !awaitingPush && <Row label="Versão enviada">v{push.version}</Row>}
+        {push && !awaitingPush && (
+          <Row label="Solicitado em">{formatDateTime(push.requestedAt)}</Row>
+        )}
+        {push?.acceptedAt && !awaitingPush && (
+          <Row label="Aceito em">{formatDateTime(push.acceptedAt)}</Row>
+        )}
         <Row label="Versão publicada">
           {published ? (
             <>
@@ -95,24 +104,38 @@ export function SyncStatusPanel({
 
       {pushStatus === 'pending' && (
         <p className="text-xs font-semibold text-amber-600">
-          O push ao gav-tse é assíncrono: aguardando a resposta. Este painel se atualiza sozinho.
+          {awaitingPush
+            ? `Aguardando o envio da versão v${published?.version} ao gav-tse.`
+            : 'O push ao gav-tse é assíncrono: aguardando a resposta.'}{' '}
+          Este painel se atualiza sozinho.
         </p>
       )}
 
-      {push?.error && (
+      {pushError && (
         <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-3">
           <p className="text-xs font-black text-red-600">
             {unconfirmed
               ? 'O gav-tse aceitou, mas a conferência não confirmou a versão aplicada.'
-              : 'O gav-tse recusou a configuração.'}
+              : 'O gav-tse recusou a configuração.'}{' '}
+            Processe novamente depois de revisar.
           </p>
-          <p className="mt-1 break-words font-mono text-[11px] text-red-600/80">{push.error}</p>
+          {/* O texto de origem é a única pista do que o gav-tse recusou; fica
+              recolhido, como diagnóstico para o superadmin, não como mensagem. */}
+          <details className="mt-2">
+            <summary className="cursor-pointer text-[11px] font-bold text-red-600/80">
+              Detalhe técnico
+            </summary>
+            <p className="mt-1 break-words font-mono text-[11px] text-red-600/80">
+              {unconfirmed ? pushError.slice(UNCONFIRMED_PREFIX.length).trim() : pushError}
+            </p>
+          </details>
         </div>
       )}
 
-      {outOfSync && pushStatus !== 'pending' && (
+      {outOfSync && pushStatus === 'success' && (
         <p className="text-xs font-semibold text-amber-600">
-          A versão aplicada no gav-tse difere da publicada. Processe novamente ou investigue o push.
+          O push foi aceito, mas o gav-tse informa a versão v{applied}, não a v{published?.version}{' '}
+          publicada. Verifique o gav-tse antes de processar de novo.
         </p>
       )}
     </section>

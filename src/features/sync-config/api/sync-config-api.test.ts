@@ -63,6 +63,28 @@ describe('syncConfigApi', () => {
     )
   })
 
+  it('completa a resposta na borda: campo ausente ou nulo vira o vazio, id numérico vira string', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({
+      draft: {
+        document: { tenants: [7, 9], giftTypes: null },
+        updatedAt: '2026-10-02T09:00:00Z',
+        updatedBy: null,
+      },
+      published: null,
+    })
+
+    await expect(getSyncConfig()).resolves.toEqual({
+      draft: {
+        document: { tenants: ['7', '9'], units: [], partners: [], giftTypes: {} },
+        updatedAt: '2026-10-02T09:00:00Z',
+        updatedBy: null,
+      },
+      published: null,
+      lastPush: null,
+      appliedVersion: null,
+    })
+  })
+
   it('normaliza uma resposta vazia do seletor para uma página vazia', async () => {
     vi.mocked(apiRequest).mockResolvedValue(undefined)
 

@@ -1,0 +1,76 @@
+import { renderHook, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { listSyncConfigOptions } from '../api/sync-config-api'
+import { NAME_LOOKUP_CHUNK, rememberOptionName, useOptionNames } from './use-option-names'
+
+vi.mock('../api/sync-config-api', () => ({ listSyncConfigOptions: vi.fn() }))
+
+function setup() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  )
+  return { queryClient, wrapper }
+}
+
+describe('useOptionNames', () => {
+  beforeEach(() => {
+    vi.mocked(listSyncConfigOptions).mockReset()
+    vi.mocked(listSyncConfigOptions).mockImplementation(async (_dimension, params = {}) => {
+      const items = (params.ids ?? []).map((id) => ({ id, name: `Nome ${id}` }))
+      return { items, total: items.length, limit: params.limit ?? 0, offset: 0 }
+    })
+  })
+
+  it('consulta em lotes, nunca com limit acima do teto', async () => {
+    const ids = Array.from({ length: NAME_LOOKUP_CHUNK * 2 + 5 }, (_, i) => String(i + 1))
+    const { wrapper } = setup()
+
+    const { result } = renderHook(() => useOptionNames('units', ids), { wrapper })
+
+    await waitFor(() => expect(result.current.size).toBe(ids.length))
+    const limits = vi.mocked(listSyncConfigOptions).mock.calls.map(([, params]) => params?.limit)
+    expect(limits).toEqual([NAME_LOOKUP_CHUNK, NAME_LOOKUP_CHUNK, 5])
+  })
+
+  it('acrescentar um id só consulta o id novo', async () => {
+    const { wrapper } = setup()
+    const { result, rerender } = renderHook(({ ids }) => useOptionNames('tenants', ids), {
+      wrapper,
+      initialProps: { ids: ['7', '9'] },
+    })
+    await waitFor(() => expect(result.current.get('9')).toBe('Nome 9'))
+
+    rerender({ ids: ['7', '9', '11'] })
+
+    await waitFor(() => expect(result.current.get('11')).toBe('Nome 11'))
+    expect(vi.mocked(listSyncConfigOptions).mock.calls.map(([, params]) => params?.ids)).toEqual([
+      ['7', '9'],
+      ['11'],
+    ])
+  })
+
+  it('o nome de um item recém-escolhido vem do cache, sem consulta', () => {
+    const { queryClient, wrapper } = setup()
+    rememberOptionName(queryClient, 'tenants', { id: '7', name: 'PORTO ALTO RESORT' })
+
+    const { result } = renderHook(() => useOptionNames('tenants', ['7']), { wrapper })
+
+    expect(result.current.get('7')).toBe('PORTO ALTO RESORT')
+    expect(listSyncConfigOptions).not.toHaveBeenCalled()
+  })
+
+  it('id que o backend não conhece fica sem nome, e não é perguntado de novo', async () => {
+    vi.mocked(listSyncConfigOptions).mockResolvedValue({ items: [], total: 0, limit: 1, offset: 0 })
+    const { wrapper } = setup()
+    const { result, rerender } = renderHook(() => useOptionNames('partners', ['404']), { wrapper })
+
+    await waitFor(() => expect(listSyncConfigOptions).toHaveBeenCalledTimes(1))
+    rerender()
+
+    expect(result.current.has('404')).toBe(false)
+    expect(listSyncConfigOptions).toHaveBeenCalledTimes(1)
+  })
+})

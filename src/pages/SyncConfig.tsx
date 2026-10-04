@@ -18,11 +18,11 @@ import { SyncStatusPanel } from '../features/sync-config/components/SyncStatusPa
 import {
   addId,
   deriveDraftState,
-  derivePushStatus,
   findNarrowing,
   removeId,
   serverDraftDocument,
   validateDocument,
+  viewPushStatus,
   type ListDimension,
 } from '../features/sync-config/sync-config-state'
 import type { SyncFilterDocument } from '../features/sync-config/types/sync-config.types'
@@ -52,10 +52,8 @@ export function SyncConfig() {
   const configQuery = useQuery({
     queryKey: queryKeys.syncConfig.detail(),
     queryFn: getSyncConfig,
-    refetchInterval: (query) => {
-      const push = query.state.data?.lastPush
-      return push && derivePushStatus(push) === 'pending' ? PENDING_PUSH_POLL_MS : false
-    },
+    refetchInterval: (query) =>
+      viewPushStatus(query.state.data) === 'pending' ? PENDING_PUSH_POLL_MS : false,
   })
   const view = configQuery.data
 
@@ -67,14 +65,20 @@ export function SyncConfig() {
   )
   const issues = validateDocument(working)
   const issueKinds = new Set(issues.map((issue) => issue.kind))
-  const pushFailed = view?.lastPush ? derivePushStatus(view.lastPush) === 'error' : false
-  // Reprocessar o mesmo rascunho só faz sentido para repetir um push que falhou.
-  const canProcess = state === 'saved' || (state === 'processed' && pushFailed)
+  const pushFailed = viewPushStatus(view) === 'error'
+  // Reprocessar o mesmo rascunho só faz sentido para repetir um push que
+  // falhou; e um rascunho que a própria tela aponta como inválido não vai.
+  const canProcess =
+    issues.length === 0 && (state === 'saved' || (state === 'processed' && pushFailed))
 
   // Fechar a aba com alterações não salvas as perderia sem aviso.
   useEffect(() => {
     if (state !== 'unsaved') return
-    const handler = (event: BeforeUnloadEvent) => event.preventDefault()
+    const handler = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      // Navegadores mais antigos (Safari, Chrome < 119) só perguntam com isto.
+      event.returnValue = ''
+    }
     window.addEventListener('beforeunload', handler)
     return () => window.removeEventListener('beforeunload', handler)
   }, [state])
@@ -146,7 +150,9 @@ export function SyncConfig() {
     return <p className="text-sm font-bold text-text-muted">Carregando configuração...</p>
   }
 
-  if (configQuery.isError) {
+  // Só o erro da PRIMEIRA carga troca a tela: uma recarga em segundo plano
+  // que falha (o polling do status) mantém os dados e as edições na tela.
+  if (configQuery.isError && !view) {
     return (
       <div className="rounded-3xl border border-red-200 bg-red-500/5 p-6 space-y-3">
         <p className="text-sm font-bold text-red-500">
@@ -251,9 +257,11 @@ export function SyncConfig() {
         <p className="text-xs font-semibold text-text-muted">
           {state === 'unsaved'
             ? 'Salve o rascunho antes de processar.'
-            : canProcess
-              ? 'O rascunho salvo está pronto para ser processado.'
-              : 'Nada a processar: a configuração salva já é a versão publicada.'}
+            : issues.length > 0
+              ? 'Corrija os problemas apontados antes de processar.'
+              : canProcess
+                ? 'O rascunho salvo está pronto para ser processado.'
+                : 'Nada a processar: a configuração salva já é a versão publicada.'}
         </p>
         <div className="flex flex-col gap-3 sm:flex-row">
           {state === 'unsaved' && (

@@ -72,15 +72,31 @@ export type PushStatus = 'success' | 'pending' | 'error'
 export const UNCONFIRMED_PREFIX = 'UNCONFIRMED:'
 
 /**
- * Status do último push, derivado dos campos de `SyncPolicyPush`: `error`
- * preenchido é erro (inclusive `UNCONFIRMED:`, que é "aceito mas não
- * conferido" — o operador precisa olhar); `acceptedAt` sem erro é sucesso;
- * nenhum dos dois é pendente (pedimos, o gav-tse ainda não respondeu).
+ * Status do push da versão PUBLICADA, derivado dos campos de `SyncPolicyPush`:
+ *
+ * - publicada sem push registrado para ela (nenhum, ou só o de uma versão
+ *   anterior): pendente — o evento está na fila e o consumidor ainda não
+ *   gravou. Um push antigo bem-sucedido NÃO vale pela versão nova;
+ * - `error` preenchido é erro, inclusive `UNCONFIRMED:` ("aceito mas não
+ *   conferido" — o operador precisa olhar);
+ * - `acceptedAt` sem erro é sucesso; nenhum dos dois é pendente.
+ *
+ * `null` quando nunca houve publicação nem push.
  */
-export function derivePushStatus(push: SyncConfigPush): PushStatus {
+export function derivePushStatus(
+  push: SyncConfigPush | null,
+  publishedVersion: number | null,
+): PushStatus | null {
+  if (publishedVersion !== null && (!push || push.version < publishedVersion)) return 'pending'
+  if (!push) return null
   if (push.error) return 'error'
   if (push.acceptedAt) return 'success'
   return 'pending'
+}
+
+/** Atalho para a resposta inteira. */
+export function viewPushStatus(view: SyncConfigView | undefined): PushStatus | null {
+  return derivePushStatus(view?.lastPush ?? null, view?.published?.version ?? null)
 }
 
 /**

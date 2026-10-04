@@ -76,24 +76,28 @@ describe('deriveDraftState', () => {
 
 describe('derivePushStatus', () => {
   const base = { version: 3, requestedAt: '2026-10-01T12:00:00Z', acceptedAt: null, error: null }
+  const accepted = { ...base, acceptedAt: '2026-10-01T12:00:05Z' }
 
   it('sem aceite nem erro é pendente', () => {
-    expect(derivePushStatus(base)).toBe('pending')
+    expect(derivePushStatus(base, 3)).toBe('pending')
   })
 
   it('aceito sem erro é sucesso', () => {
-    expect(derivePushStatus({ ...base, acceptedAt: '2026-10-01T12:00:05Z' })).toBe('success')
+    expect(derivePushStatus(accepted, 3)).toBe('success')
   })
 
   it('erro é erro, inclusive o aceito-mas-não-conferido (UNCONFIRMED:)', () => {
-    expect(derivePushStatus({ ...base, error: '400 bad partner' })).toBe('error')
-    expect(
-      derivePushStatus({
-        ...base,
-        acceptedAt: '2026-10-01T12:00:05Z',
-        error: 'UNCONFIRMED:get-failed',
-      }),
-    ).toBe('error')
+    expect(derivePushStatus({ ...base, error: '400 bad partner' }, 3)).toBe('error')
+    expect(derivePushStatus({ ...accepted, error: 'UNCONFIRMED:get-failed' }, 3)).toBe('error')
+  })
+
+  it('o sucesso de uma versão ANTERIOR não vale pela publicada: é pendente', () => {
+    expect(derivePushStatus(accepted, 4)).toBe('pending')
+    expect(derivePushStatus(null, 4)).toBe('pending')
+  })
+
+  it('sem publicação nem push não há status', () => {
+    expect(derivePushStatus(null, null)).toBeNull()
   })
 })
 

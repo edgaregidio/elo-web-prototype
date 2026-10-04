@@ -1,4 +1,5 @@
 import { apiRequest } from '../../../lib/api/api-client'
+import { normalizePage } from '../../../lib/api/normalize-page'
 import type { PageResult } from '../../../types/pagination.types'
 import type {
   SyncConfigOption,
@@ -9,14 +10,54 @@ import type {
 
 // Contrato ASSUMIDO a partir do texto do PP-234 — ver `../types/sync-config.types.ts`.
 
+function toIds(value: unknown): string[] {
+  // `String` também absorve ids numéricos, a grafia de SAÍDA do schema do gav-tse.
+  return Array.isArray(value) ? value.map(String) : []
+}
+
+function toDocument(raw: unknown): SyncFilterDocument {
+  const doc = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
+  const giftTypes: Record<string, string[]> = {}
+  if (typeof doc.giftTypes === 'object' && doc.giftTypes !== null) {
+    for (const [partner, types] of Object.entries(doc.giftTypes)) giftTypes[partner] = toIds(types)
+  }
+  return {
+    tenants: toIds(doc.tenants),
+    units: toIds(doc.units),
+    partners: toIds(doc.partners),
+    giftTypes,
+  }
+}
+
+/**
+ * A resposta, completa. Como o contrato é suposto, um campo ausente ou nulo
+ * (`giftTypes: null`, `draft` faltando) vira o vazio correspondente aqui, na
+ * borda, em vez de derrubar a tela no render.
+ */
+function normalizeView(raw: SyncConfigView | undefined): SyncConfigView {
+  return {
+    draft: raw?.draft ? { ...raw.draft, document: toDocument(raw.draft.document) } : null,
+    published: raw?.published
+      ? { ...raw.published, document: toDocument(raw.published.document) }
+      : null,
+    lastPush: raw?.lastPush ?? null,
+    appliedVersion: raw?.appliedVersion ?? null,
+  }
+}
+
 /** `GET /sync-config` — rascunho, última versão publicada e o status do último push. */
-export function getSyncConfig(): Promise<SyncConfigView> {
-  return apiRequest<SyncConfigView>('/sync-config')
+export async function getSyncConfig(): Promise<SyncConfigView> {
+  return normalizeView(await apiRequest<SyncConfigView | undefined>('/sync-config'))
 }
 
 /** `PATCH /sync-config` — só salva o rascunho. Não publica nem empurra nada. */
-export function saveSyncConfigDraft(document: SyncFilterDocument): Promise<SyncConfigView> {
-  return apiRequest<SyncConfigView>('/sync-config', { method: 'PATCH', body: document })
+export async function saveSyncConfigDraft(document: SyncFilterDocument): Promise<SyncConfigView> {
+  return normalizeView(
+    await apiRequest<SyncConfigView | undefined>('/sync-config', {
+      method: 'PATCH',
+      body: document,
+    }),
+  )
 }
 
 /**
@@ -24,8 +65,10 @@ export function saveSyncConfigDraft(document: SyncFilterDocument): Promise<SyncC
  * rascunho SALVO (não o que está na tela) e enfileira o push ao gav-tse; a
  * resposta chega antes do push, que é assíncrono.
  */
-export function processSyncConfig(): Promise<SyncConfigView> {
-  return apiRequest<SyncConfigView>('/sync-config/process', { method: 'POST' })
+export async function processSyncConfig(): Promise<SyncConfigView> {
+  return normalizeView(
+    await apiRequest<SyncConfigView | undefined>('/sync-config/process', { method: 'POST' }),
+  )
 }
 
 export interface ListSyncConfigOptionsParams {
@@ -62,10 +105,5 @@ export async function listSyncConfigOptions(
   const response = await apiRequest<PageResult<SyncConfigOption> | undefined>(
     `/sync-config/options/${dimension}${queryStr ? `?${queryStr}` : ''}`,
   )
-  return {
-    items: response?.items ?? [],
-    total: response?.total ?? 0,
-    limit: response?.limit ?? params.limit ?? 0,
-    offset: response?.offset ?? params.offset ?? 0,
-  }
+  return normalizePage(response, params, params.limit ?? 0)
 }

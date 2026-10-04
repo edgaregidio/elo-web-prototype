@@ -1,12 +1,10 @@
-import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Combobox } from '../../../components/common/Combobox'
-import { useOptionNames } from '../hooks/use-option-names'
-import { mergeNames, optionLabel } from '../sync-config-labels'
+import { rememberOptionName, useOptionNames } from '../hooks/use-option-names'
+import { optionLabel } from '../sync-config-labels'
 import { setPartnerGiftTypes } from '../sync-config-state'
 import type { SyncConfigOption, SyncFilterDocument } from '../types/sync-config.types'
 import { OptionChips, OptionPicker } from './OptionSelection'
-
-type Names = ReadonlyMap<string, string>
 
 /**
  * Os tipos de brinde POR parceiro (`giftTypes` do gav-tse). Parceiro sem
@@ -24,9 +22,8 @@ export function GiftTypesSection({
 }) {
   const restricted = Object.keys(document.giftTypes)
   const partnerIds = [...new Set([...document.partners, ...restricted])]
-  const fetched = useOptionNames('partners', partnerIds)
-  const [learned, setLearned] = useState<Names>(() => new Map())
-  const partnerNames = mergeNames(fetched, learned)
+  const queryClient = useQueryClient()
+  const partnerNames = useOptionNames('partners', partnerIds)
 
   function restrict(partner: string) {
     if (partner in document.giftTypes) return
@@ -34,7 +31,7 @@ export function GiftTypesSection({
   }
 
   function handlePickPartner(item: SyncConfigOption) {
-    setLearned((prev) => mergeNames(prev, new Map([[item.id, item.name]])))
+    rememberOptionName(queryClient, 'partners', item)
     restrict(item.id)
   }
 
@@ -125,12 +122,11 @@ function PartnerGiftTypes({
   onChange: (types: string[] | null) => void
   disabled: boolean
 }) {
-  const fetched = useOptionNames('gift-types', types, partner)
-  const [learned, setLearned] = useState<Names>(() => new Map())
-  const names = mergeNames(fetched, learned)
+  const queryClient = useQueryClient()
+  const names = useOptionNames('gift-types', types, partner)
 
   function handlePick(item: SyncConfigOption) {
-    setLearned((prev) => mergeNames(prev, new Map([[item.id, item.name]])))
+    rememberOptionName(queryClient, 'gift-types', item, partner)
     if (!types.includes(item.id)) onChange([...types, item.id])
   }
 

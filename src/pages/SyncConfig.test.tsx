@@ -225,9 +225,77 @@ describe('SyncConfig', () => {
         await screen.findByRole('region', { name: 'Status do processamento' }),
       ).findByText('Erro'),
     ).toBeInTheDocument()
-    expect(screen.getByText('O gav-tse recusou a configuração.')).toBeInTheDocument()
-    expect(screen.getByText(/A versão aplicada no gav-tse difere da publicada/)).toBeInTheDocument()
+    expect(screen.getByText(/O gav-tse recusou a configuração\./)).toBeInTheDocument()
+    // O texto de origem fica recolhido, como detalhe técnico.
+    expect(screen.getByText('Detalhe técnico')).toBeInTheDocument()
     expect(processButton()).toBeEnabled()
+  })
+
+  it('versão aplicada DESCONHECIDA não é anunciada como divergente', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView({ appliedVersion: null }))
+    renderPage()
+
+    await screen.findByText('PORTO ALTO RESORT (7)')
+    expect(statusRow('Aplicada no gav-tse')).toBe('Desconhecida')
+    expect(screen.queryByText(/informa a versão/)).not.toBeInTheDocument()
+  })
+
+  it('aplicada diferente da publicada, com push aceito, é apontada', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView({ appliedVersion: 2 }))
+    renderPage()
+
+    expect(await screen.findByText(/o gav-tse informa a versão v2, não a v3/)).toBeInTheDocument()
+  })
+
+  it('o sucesso de um push ANTERIOR não vale pela versão publicada', async () => {
+    // Publicada a v4, e o último push registrado ainda é o da v3 (aceito).
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      processedView({
+        published: {
+          version: 4,
+          document: PUBLISHED_DOC,
+          publishedAt: '2026-10-02T10:00:00Z',
+          publishedBy: null,
+        },
+      }),
+    )
+    renderPage()
+
+    await screen.findByText('PORTO ALTO RESORT (7)')
+    expect(within(statusPanel()).getByText('Pendente')).toBeInTheDocument()
+    expect(screen.getByText(/Aguardando o envio da versão v4 ao gav-tse/)).toBeInTheDocument()
+    expect(within(statusPanel()).queryByText('Sucesso')).not.toBeInTheDocument()
+  })
+
+  it('uma recarga em segundo plano que falha mantém a tela e as edições', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValueOnce(processedView())
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
+    vi.mocked(getSyncConfig).mockRejectedValueOnce(
+      new ApiError({ message: 'A API respondeu com status 503', status: 503 }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Atualizar status' }))
+
+    await waitFor(() => expect(getSyncConfig).toHaveBeenCalledTimes(2))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Atualizar status' })).toBeEnabled(),
+    )
+    expect(screen.queryByText(/Não foi possível carregar/)).not.toBeInTheDocument()
+    expect(stateBanner()).toHaveTextContent('Alterações não salvas')
+  })
+
+  it('rascunho salvo que a tela aponta como inválido não pode ser processado', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      savedDraftView(doc({ tenants: ['9'], giftTypes: { '1026': [] } })),
+    )
+    renderPage()
+
+    expect(
+      await screen.findByRole('alert', { name: 'Problemas na configuração' }),
+    ).toBeInTheDocument()
+    expect(processButton()).toBeDisabled()
   })
 
   it('422 no processamento diz que nada foi publicado', async () => {

@@ -6,15 +6,6 @@ export function optionLabel(id: string, names: ReadonlyMap<string, string>): str
   return name ? `${name} (${id})` : `ID ${id} (nome indisponível)`
 }
 
-/** Junta os nomes conhecidos: os da consulta e os que o operador acabou de escolher. */
-export function mergeNames(
-  ...sources: ReadonlyArray<ReadonlyMap<string, string>>
-): Map<string, string> {
-  const merged = new Map<string, string>()
-  for (const source of sources) for (const [id, name] of source) merged.set(id, name)
-  return merged
-}
-
 export const DIMENSION_LABELS: Record<ListDimension | 'giftTypes', string> = {
   tenants: 'Empresas',
   units: 'Unidades',

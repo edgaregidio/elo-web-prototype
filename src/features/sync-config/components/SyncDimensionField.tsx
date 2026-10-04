@@ -1,6 +1,5 @@
-import { useState } from 'react'
-import { useOptionNames } from '../hooks/use-option-names'
-import { mergeNames } from '../sync-config-labels'
+import { useQueryClient } from '@tanstack/react-query'
+import { rememberOptionName, useOptionNames } from '../hooks/use-option-names'
 import type { SyncConfigOption, SyncConfigOptionDimension } from '../types/sync-config.types'
 import { OptionChips, OptionPicker } from './OptionSelection'
 
@@ -32,12 +31,11 @@ export function SyncDimensionField({
   onRemove: (id: string) => void
   disabled?: boolean
 }) {
-  const fetched = useOptionNames(dimension, ids)
-  const [learned, setLearned] = useState<ReadonlyMap<string, string>>(() => new Map())
-  const names = mergeNames(fetched, learned)
+  const queryClient = useQueryClient()
+  const names = useOptionNames(dimension, ids)
 
   function handlePick(item: SyncConfigOption) {
-    setLearned((prev) => mergeNames(prev, new Map([[item.id, item.name]])))
+    rememberOptionName(queryClient, dimension, item)
     onAdd(item.id)
   }
 

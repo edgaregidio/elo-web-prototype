@@ -114,6 +114,10 @@ export default function UserCreatePage() {
 
   const userEstablishmentName = userQuery.data?.establishment?.name
 
+  // Trava síncrona de envio (o `isPending` só chega no render seguinte e serve
+  // à UI): presa do clique até a navegação; solta só em erro.
+  const submitting = useRef(false)
+
   const updateMutation = useMutation({
     mutationFn: (input: Parameters<typeof updateUser>[1]) => updateUser(userId!, input),
     onSuccess: async (updated) => {
@@ -123,6 +127,7 @@ export default function UserCreatePage() {
       navigate('/users')
     },
     onError: (err) => {
+      submitting.current = false
       notify.error(
         'Erro ao atualizar',
         describeApiError(err, {
@@ -142,6 +147,7 @@ export default function UserCreatePage() {
       navigate('/users')
     },
     onError: (err) => {
+      submitting.current = false
       notify.error(
         'Erro ao criar',
         describeApiError(err, {
@@ -268,7 +274,6 @@ export default function UserCreatePage() {
       : currentUser?.establishmentId || null
 
     if (isEditing && userId) {
-      const isChangingSelfWithoutPermission = isEditingSelf && !canManageMasterData
       // Só o que o operador mudou desde a hidratação. Um formulário já
       // editado não reidrata com o refetch (para não apagar o que foi
       // digitado); mandar os campos intocados com o valor antigo reverteria
@@ -288,7 +293,10 @@ export default function UserCreatePage() {
         ...(form.name.trim() !== original.name.trim() && { name: nameValue }),
         ...(form.email.trim() !== original.email.trim() && { email: emailValue }),
         ...(form.roleId !== original.roleId && { roleId: form.roleId }),
-        ...(!isChangingSelfWithoutPermission &&
+        // O estabelecimento só vai quando o operador PODE editá-lo (gerencia
+        // cadastros) e ele mudou: quem não gerencia nunca move o usuário de
+        // escopo, mesmo trocando o papel.
+        ...(canManageMasterData &&
           (form.partnerId !== original.partnerId || form.roleId !== original.roleId) &&
           targetEstablishmentId !== originalEstablishmentId && {
             establishmentId: targetEstablishmentId,
@@ -303,10 +311,14 @@ export default function UserCreatePage() {
         notify.info('Nada a salvar', 'Nenhum dado do usuário foi alterado.')
         return
       }
+      if (submitting.current) return
+      submitting.current = true
       updateMutation.mutate(changes)
       return
     }
 
+    if (submitting.current) return
+    submitting.current = true
     createMutation.mutate({
       login: form.email.trim() || form.name.toLowerCase().replace(/\s+/g, '.'),
       password: form.password.trim(),
@@ -594,7 +606,9 @@ export default function UserCreatePage() {
           <button
             type="submit"
             // Em edição, só com os dados do usuário carregados.
-            disabled={isEditing && !userQuery.data}
+            disabled={
+              (isEditing && !userQuery.data) || updateMutation.isPending || createMutation.isPending
+            }
             className="flex cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-8 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
           >
             Salvar

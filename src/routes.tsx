@@ -4,6 +4,7 @@ import { Dashboard } from './pages/Dashboard'
 import { DefaultLayout } from './components/@core/DefaultLayout'
 import { Partners } from './pages/Partners'
 import { PartnerDetails } from './pages/PartnerDetails'
+import { VoucherDetails } from './pages/VoucherDetails'
 import { Vouchers } from './pages/Vouchers'
 import { Users } from './pages/Users'
 import { Beneficiaries } from './pages/Beneficiaries'
@@ -103,6 +104,7 @@ export function MainRoutes() {
         <Route path="/" element={<DefaultLayout />}>
           <Route index element={<SmartHomeRedirect />} />
           <Route path="vouchers" element={<Vouchers />} />
+          <Route path="vouchers/:idOrCode" element={<VoucherDetails />} />
 
           {/* Minha conta — todo perfil troca a própria senha (PP-45) */}
           <Route path="conta" element={<AccountPage />} />

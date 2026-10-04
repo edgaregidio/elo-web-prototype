@@ -60,7 +60,12 @@ describe('beneficiariesApi', () => {
   })
 
   it('mapeia criação, atualização e remoção de beneficiários', () => {
-    const createInput = { kind: 'COUPLE' as const, name: 'Maria Silva', email: 'maria@example.com', phone: '+5562999990001' }
+    const createInput = {
+      kind: 'COUPLE' as const,
+      name: 'Maria Silva',
+      email: 'maria@example.com',
+      phone: '+5562999990001',
+    }
     const updateInput = { name: 'Maria Silva Santos' }
 
     void createBeneficiary(createInput)
@@ -118,7 +123,11 @@ describe('beneficiariesApi', () => {
       name: 'KELVENY ROBSON',
       phone: null,
       email: null,
-      profile: { document: '00000000000191', legalName: '00.000.000 KELVENY ROBSON', classification: 'EMPLOYEE' },
+      profile: {
+        document: '00000000000191',
+        legalName: '00.000.000 KELVENY ROBSON',
+        classification: 'EMPLOYEE',
+      },
       source: 'INTERNAL',
       sync: { status: null, requestedAt: null, error: null },
       createdAt: '2026-01-01T00:00:00.000Z',

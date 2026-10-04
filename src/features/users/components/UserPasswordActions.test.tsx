@@ -2,11 +2,16 @@ import { useState } from 'react'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
-import { createTestQueryClient, paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
+import {
+  createTestQueryClient,
+  paganaUser,
+  renderWithProviders,
+} from '../../../test/renderWithProviders'
 import { UserPasswordActions } from './UserPasswordActions'
 import { getUser, issueTemporaryPassword, requirePasswordChange } from '../api/users-api'
 import { listAudit, type AuditEntry } from '../../audit/api/audit-api'
 import { ApiError } from '../../../lib/api/api-error'
+import { recordServerTime, resetServerClock } from '../../../lib/api/server-clock'
 import { notify } from '../../../components/@core/CustomToast'
 import { queryKeys } from '../../../lib/query/query-keys'
 import type { User } from '../types/user.types'
@@ -14,7 +19,9 @@ import type { User } from '../types/user.types'
 vi.mock('../api/users-api', () => ({
   requirePasswordChange: vi.fn(),
   issueTemporaryPassword: vi.fn(),
-  getUser: vi.fn(() => Promise.resolve({ id: 'admin-1', name: 'Ana Admin', login: 'ana@gav.com.br' })),
+  getUser: vi.fn(() =>
+    Promise.resolve({ id: 'admin-1', name: 'Ana Admin', login: 'ana@gav.com.br' }),
+  ),
 }))
 vi.mock('../../audit/api/audit-api', () => ({ listAudit: vi.fn() }))
 vi.mock('../../../components/@core/CustomToast', () => ({
@@ -40,8 +47,7 @@ const target = (overrides: Partial<User> = {}): User => ({
   ...overrides,
 })
 
-const admin = (permissions = ['canManageUsers']) =>
-  paganaUser({ id: 'admin-1', permissions })
+const admin = (permissions = ['canManageUsers']) => paganaUser({ id: 'admin-1', permissions })
 
 const apiError = (status: number, code?: string) =>
   new ApiError({ message: `status ${status}`, status, code })
@@ -51,7 +57,10 @@ describe('UserPasswordActions (PP-46)', () => {
     vi.mocked(listAudit).mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 })
     Object.assign(navigator, { clipboard: { writeText: vi.fn(() => Promise.resolve()) } })
   })
-  afterEach(() => vi.clearAllMocks())
+  afterEach(() => {
+    vi.clearAllMocks()
+    resetServerClock()
+  })
 
   it('não aparece sem canManageUsers', () => {
     renderWithProviders(<UserPasswordActions user={target()} />, { user: admin([]) })
@@ -65,6 +74,7 @@ describe('UserPasswordActions (PP-46)', () => {
   })
 
   it('mostra os badges de estado', () => {
+    recordServerTime(Date.now())
     const future = new Date(Date.now() + 3600_000).toISOString()
     const { unmount } = renderWithProviders(
       <UserPasswordActions
@@ -76,7 +86,9 @@ describe('UserPasswordActions (PP-46)', () => {
     expect(screen.getByText(/Senha temporária válida até/)).toBeInTheDocument()
     unmount()
     renderWithProviders(
-      <UserPasswordActions user={target({ temporaryPasswordExpiresAt: '2020-01-01T00:00:00.000Z' })} />,
+      <UserPasswordActions
+        user={target({ temporaryPasswordExpiresAt: '2020-01-01T00:00:00.000Z' })}
+      />,
       { user: admin() },
     )
     expect(screen.getByText('Senha temporária expirada')).toBeInTheDocument()
@@ -84,11 +96,15 @@ describe('UserPasswordActions (PP-46)', () => {
 
   it('o badge vira "expirada" quando a validade passa, sem remontar', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    recordServerTime(Date.now())
     try {
       const expiresAt = new Date(Date.now() + 60_000).toISOString()
-      renderWithProviders(<UserPasswordActions user={target({ temporaryPasswordExpiresAt: expiresAt })} />, {
-        user: admin(),
-      })
+      renderWithProviders(
+        <UserPasswordActions user={target({ temporaryPasswordExpiresAt: expiresAt })} />,
+        {
+          user: admin(),
+        },
+      )
       expect(screen.getByText(/Senha temporária válida até/)).toBeInTheDocument()
       act(() => {
         vi.advanceTimersByTime(61_000)
@@ -101,6 +117,7 @@ describe('UserPasswordActions (PP-46)', () => {
 
   it('validade que chega já vencida (refetch) mostra "expirada", sem esperar um timer longo', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    recordServerTime(Date.now())
     try {
       const mountedAt = Date.now()
       let setUser: (user: User) => void = () => {}
@@ -116,7 +133,9 @@ describe('UserPasswordActions (PP-46)', () => {
         vi.setSystemTime(mountedAt + 2 * 3600_000)
       })
       act(() => {
-        setUser(target({ temporaryPasswordExpiresAt: new Date(mountedAt + 3600_000).toISOString() }))
+        setUser(
+          target({ temporaryPasswordExpiresAt: new Date(mountedAt + 3600_000).toISOString() }),
+        )
       })
       act(() => {
         vi.advanceTimersByTime(0)
@@ -130,12 +149,16 @@ describe('UserPasswordActions (PP-46)', () => {
 
   it('timer que dispara alguns ms antes da validade reagenda e o badge vira "expirada"', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    recordServerTime(Date.now())
     try {
       const start = Date.now()
       const expiresAt = new Date(start + 60_000).toISOString()
-      renderWithProviders(<UserPasswordActions user={target({ temporaryPasswordExpiresAt: expiresAt })} />, {
-        user: admin(),
-      })
+      renderWithProviders(
+        <UserPasswordActions user={target({ temporaryPasswordExpiresAt: expiresAt })} />,
+        {
+          user: admin(),
+        },
+      )
       // Relógio 10 ms atrás dos timers: o callback roda com Date.now() < validade.
       vi.setSystemTime(start - 10)
       act(() => {
@@ -150,12 +173,74 @@ describe('UserPasswordActions (PP-46)', () => {
     }
   })
 
+  it('sem a hora do servidor, o selo mostra só o horário, sem afirmar validade', () => {
+    renderWithProviders(
+      <UserPasswordActions
+        user={target({ temporaryPasswordExpiresAt: '2020-01-01T00:00:00.000Z' })}
+      />,
+      { user: admin() },
+    )
+    expect(screen.getByText(/Senha temporária com validade até/)).toBeInTheDocument()
+    expect(screen.queryByText('Senha temporária expirada')).toBeNull()
+    expect(screen.queryByText(/Senha temporária válida até/)).toBeNull()
+  })
+
+  it('compara a validade com o relógio do servidor, não com o do navegador', () => {
+    // Navegador 3 h adiantado: a senha (vale mais 1 h no servidor) já
+    // pareceria vencida pelo Date.now() local.
+    recordServerTime(Date.now() - 3 * 3600_000)
+    const expiresAt = new Date(Date.now() - 3 * 3600_000 + 3600_000).toISOString()
+    renderWithProviders(
+      <UserPasswordActions user={target({ temporaryPasswordExpiresAt: expiresAt })} />,
+      { user: admin() },
+    )
+    expect(screen.getByText(/Senha temporária válida até/)).toBeInTheDocument()
+  })
+
+  it('a resposta da geração acerta o relógio: recém-gerada não aparece "expirada" com o navegador adiantado', async () => {
+    const targetUser = target()
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.users.detail(targetUser.id), targetUser)
+    // Servidor 3 h atrás do navegador: validade = agora (servidor) + 2 h.
+    const serverNow = Date.now() - 3 * 3600_000
+    vi.mocked(issueTemporaryPassword).mockResolvedValueOnce({
+      temporaryPassword: TEMP,
+      expiresAt: new Date(serverNow + 7200_000).toISOString(),
+    })
+    function Harness() {
+      const [user, setUser] = useState(targetUser)
+      return (
+        <>
+          <UserPasswordActions user={user} />
+          <button
+            type="button"
+            onClick={() =>
+              setUser(queryClient.getQueryData<User>(queryKeys.users.detail(targetUser.id))!)
+            }
+          >
+            sincronizar
+          </button>
+        </>
+      )
+    }
+    renderWithProviders(<Harness />, { user: admin(), queryClient })
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar' }))
+    await screen.findByText(TEMP)
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'sincronizar' }))
+    expect(await screen.findByText(/Senha temporária válida até/)).toBeInTheDocument()
+    expect(screen.queryByText('Senha temporária expirada')).toBeNull()
+  })
+
   it('exigir nova senha pede confirmação, chama a API e avisa', async () => {
     vi.mocked(requirePasswordChange).mockResolvedValueOnce(undefined)
     renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
 
     fireEvent.click(screen.getByRole('button', { name: 'Exigir nova senha no próximo login' }))
-    expect(screen.getByRole('dialog')).toHaveTextContent('As sessões abertas dele serão encerradas.')
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      'As sessões abertas dele serão encerradas.',
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
 
     await waitFor(() => expect(requirePasswordChange).toHaveBeenCalledWith('target-1'))
@@ -215,13 +300,18 @@ describe('UserPasswordActions (PP-46)', () => {
 
     // Nem o cache de mutations do React Query pode reter a senha depois de
     // fechado — TanStack v5 mantém `mutation.state.data` na mutation cache
-    // enquanto montado e por `gcTime` depois disso. A coleta roda num
-    // `setTimeout`, daí o `waitFor` (mesmo com `gcTime: 0` ela não é
-    // síncrona com o clique).
-    await waitFor(() => {
-      const mutationStates = queryClient.getMutationCache().getAll().map((m) => m.state)
-      expect(JSON.stringify(mutationStates)).not.toContain(TEMP)
-    })
+    // enquanto montado e por `gcTime` (1 s) depois disso. A coleta roda num
+    // `setTimeout`, daí o `waitFor` com folga acima do `gcTime`.
+    await waitFor(
+      () => {
+        const mutationStates = queryClient
+          .getMutationCache()
+          .getAll()
+          .map((m) => m.state)
+        expect(JSON.stringify(mutationStates)).not.toContain(TEMP)
+      },
+      { timeout: 3000 },
+    )
 
     setQueryData.mockRestore()
   })
@@ -229,17 +319,20 @@ describe('UserPasswordActions (PP-46)', () => {
   it.each([
     ['Exigir nova senha no próximo login', 'Confirmar', requirePasswordChange],
     ['Gerar senha temporária (2 h)', 'Gerar', issueTemporaryPassword],
-  ])('com a requisição em voo (%s) Cancelar, Esc e backdrop não fecham', async (open, confirm, api) => {
-    vi.mocked(api as () => Promise<unknown>).mockReturnValueOnce(new Promise(() => {}))
-    renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
-    fireEvent.click(screen.getByRole('button', { name: open }))
-    fireEvent.click(screen.getByRole('button', { name: confirm }))
+  ])(
+    'com a requisição em voo (%s) Cancelar, Esc e backdrop não fecham',
+    async (open, confirm, api) => {
+      vi.mocked(api as () => Promise<unknown>).mockReturnValueOnce(new Promise(() => {}))
+      renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
+      fireEvent.click(screen.getByRole('button', { name: open }))
+      fireEvent.click(screen.getByRole('button', { name: confirm }))
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled())
-    fireEvent.keyDown(window, { key: 'Escape' })
-    fireEvent.click(screen.getByTestId('dialog-backdrop'))
-    expect(screen.getByRole('dialog')).toBeInTheDocument()
-  })
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled())
+      fireEvent.keyDown(window, { key: 'Escape' })
+      fireEvent.click(screen.getByTestId('dialog-backdrop'))
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+    },
+  )
 
   describe('"Gerar" em voo e saída da página', () => {
     const deferred = () => {
@@ -266,7 +359,10 @@ describe('UserPasswordActions (PP-46)', () => {
       await waitFor(() => expect(beforeUnloadCancelled()).toBe(true))
 
       await act(async () => {
-        call.resolve({ temporaryPassword: TEMP, expiresAt: new Date(Date.now() + 7200_000).toISOString() })
+        call.resolve({
+          temporaryPassword: TEMP,
+          expiresAt: new Date(Date.now() + 7200_000).toISOString(),
+        })
       })
       await screen.findByText(TEMP)
       expect(beforeUnloadCancelled()).toBe(false)
@@ -275,7 +371,9 @@ describe('UserPasswordActions (PP-46)', () => {
     it('desmontar com a geração em voo avisa que a senha gerada se perdeu', async () => {
       const call = deferred()
       vi.mocked(issueTemporaryPassword).mockReturnValueOnce(call.promise)
-      const { unmount } = renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
+      const { unmount } = renderWithProviders(<UserPasswordActions user={target()} />, {
+        user: admin(),
+      })
       fireEvent.click(screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' }))
       fireEvent.click(screen.getByRole('button', { name: 'Gerar' }))
       await waitFor(() => expect(screen.getByRole('button', { name: 'Gerar' })).toBeDisabled())
@@ -283,7 +381,10 @@ describe('UserPasswordActions (PP-46)', () => {
       unmount()
       expect(beforeUnloadCancelled()).toBe(false)
       await act(async () => {
-        call.resolve({ temporaryPassword: TEMP, expiresAt: new Date(Date.now() + 7200_000).toISOString() })
+        call.resolve({
+          temporaryPassword: TEMP,
+          expiresAt: new Date(Date.now() + 7200_000).toISOString(),
+        })
       })
       await waitFor(() =>
         expect(notify.warning).toHaveBeenCalledWith(
@@ -309,12 +410,16 @@ describe('UserPasswordActions (PP-46)', () => {
   it('copiar com sucesso avisa com toast', async () => {
     await gerarSenha()
     fireEvent.click(screen.getByRole('button', { name: 'Copiar' }))
-    await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Senha copiada', expect.any(String)))
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith('Senha copiada', expect.any(String)),
+    )
   })
 
   it('copiar que falha avisa com toast de erro e mantém o modal aberto', async () => {
     await gerarSenha()
-    Object.assign(navigator, { clipboard: { writeText: vi.fn(() => Promise.reject(new Error('negado'))) } })
+    Object.assign(navigator, {
+      clipboard: { writeText: vi.fn(() => Promise.reject(new Error('negado'))) },
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Copiar' }))
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith(
@@ -331,7 +436,10 @@ describe('UserPasswordActions (PP-46)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' }))
     fireEvent.click(screen.getByRole('button', { name: 'Gerar' }))
     await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith('Senha e acesso', 'Esta ação exige um superadmin Pagana.'),
+      expect(notify.error).toHaveBeenCalledWith(
+        'Senha e acesso',
+        'Esta ação exige um superadmin Pagana.',
+      ),
     )
   })
 
@@ -344,18 +452,76 @@ describe('UserPasswordActions (PP-46)', () => {
   })
 
   it.each([
-    ['Gerar senha temporária (2 h)', 'Gerar', issueTemporaryPassword, apiError(409, 'USER_INACTIVE')],
+    [
+      'Gerar senha temporária (2 h)',
+      'Gerar',
+      issueTemporaryPassword,
+      apiError(409, 'USER_INACTIVE'),
+    ],
     ['Gerar senha temporária (2 h)', 'Gerar', issueTemporaryPassword, apiError(404)],
     ['Exigir nova senha no próximo login', 'Confirmar', requirePasswordChange, apiError(404)],
-  ])('recusa que revela estado desatualizado (%s → %#) revalida o usuário', async (open, confirm, api, err) => {
-    vi.mocked(api as () => Promise<unknown>).mockRejectedValueOnce(err)
+  ])(
+    'recusa que revela estado desatualizado (%s → %#) revalida o usuário',
+    async (open, confirm, api, err) => {
+      vi.mocked(api as () => Promise<unknown>).mockRejectedValueOnce(err)
+      const queryClient = createTestQueryClient()
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+      renderWithProviders(<UserPasswordActions user={target()} />, { user: admin(), queryClient })
+      fireEvent.click(screen.getByRole('button', { name: open }))
+      fireEvent.click(screen.getByRole('button', { name: confirm }))
+      await waitFor(() => expect(notify.error).toHaveBeenCalled())
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.users.detail('target-1') })
+    },
+  )
+
+  it.each([
+    ['rede/timeout', new ApiError({ message: 'Tempo limite', status: undefined })],
+    ['5xx', apiError(503)],
+  ])(
+    '"Gerar" com resultado desconhecido (%s) revalida usuário e trilha e avisa que a senha anterior pode ter caído',
+    async (_label, err) => {
+      vi.mocked(issueTemporaryPassword).mockRejectedValueOnce(err)
+      const queryClient = createTestQueryClient()
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+      renderWithProviders(<UserPasswordActions user={target()} />, { user: admin(), queryClient })
+      fireEvent.click(screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Gerar' }))
+      await waitFor(() => expect(notify.error).toHaveBeenCalled())
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.users.detail('target-1') })
+      expect(invalidate).toHaveBeenCalledWith({
+        queryKey: queryKeys.audit.forEntity('User', 'target-1'),
+      })
+      expect(vi.mocked(notify.error).mock.calls[0][1]).toContain(
+        'A senha anterior pode já ter sido invalidada',
+      )
+    },
+  )
+
+  it('"Exigir" com 5xx revalida o usuário, sem o aviso de senha invalidada', async () => {
+    vi.mocked(requirePasswordChange).mockRejectedValueOnce(apiError(500))
     const queryClient = createTestQueryClient()
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
     renderWithProviders(<UserPasswordActions user={target()} />, { user: admin(), queryClient })
-    fireEvent.click(screen.getByRole('button', { name: open }))
-    fireEvent.click(screen.getByRole('button', { name: confirm }))
+    fireEvent.click(screen.getByRole('button', { name: 'Exigir nova senha no próximo login' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
     await waitFor(() => expect(notify.error).toHaveBeenCalled())
     expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.users.detail('target-1') })
+    expect(vi.mocked(notify.error).mock.calls[0][1]).not.toContain('senha anterior')
+  })
+
+  it('"Gerar" que fica desabilitado com o foco nele leva o foco ao título do bloco', () => {
+    let setUser: (user: User) => void = () => {}
+    function Harness() {
+      const [user, set] = useState(() => target())
+      setUser = set
+      return <UserPasswordActions user={user} />
+    }
+    renderWithProviders(<Harness />, { user: admin() })
+    const temp = screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' })
+    temp.focus()
+    // Ex.: refetch depois de um 409 USER_INACTIVE traz a conta desativada.
+    act(() => setUser(target({ active: false })))
+    expect(screen.getByRole('heading', { name: 'Senha e acesso' })).toHaveFocus()
   })
 
   it('recusa 403 não revalida o usuário', async () => {
@@ -376,7 +542,10 @@ describe('UserPasswordActions (PP-46)', () => {
     for (const name of ['Exigir nova senha no próximo login', 'Gerar senha temporária (2 h)']) {
       const button = screen.getByRole('button', { name })
       expect(button).toBeDisabled()
-      expect(button).toHaveAttribute('title', 'Só um operador Pagana administra a senha desta conta')
+      expect(button).toHaveAttribute(
+        'title',
+        'Só um operador Pagana administra a senha desta conta',
+      )
     }
   })
 
@@ -389,7 +558,10 @@ describe('UserPasswordActions (PP-46)', () => {
   it.each([
     [apiError(403), 'Você não pode administrar a senha desta conta.'],
     [apiError(409, 'USER_INACTIVE'), 'Ative a conta antes de gerar uma senha temporária.'],
-    [apiError(422, 'CANNOT_RESET_OWN_PASSWORD'), 'Para trocar a sua própria senha, use Minha conta.'],
+    [
+      apiError(422, 'CANNOT_RESET_OWN_PASSWORD'),
+      'Para trocar a sua própria senha, use Minha conta.',
+    ],
   ])('traduz a recusa %#', async (err, message) => {
     vi.mocked(issueTemporaryPassword).mockRejectedValueOnce(err)
     renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
@@ -408,14 +580,22 @@ describe('UserPasswordActions (PP-46)', () => {
       payload: {},
       occurredAt: '2026-09-24T12:00:00.000Z',
     })
-    const page = (items: AuditEntry[], offset: number) => ({ items, total: 999, limit: 200, offset })
+    const page = (items: AuditEntry[], offset: number) => ({
+      items,
+      total: 999,
+      limit: 200,
+      offset,
+    })
     const viewer = () => admin(['canManageUsers', 'canViewAudit'])
 
     it('acha a entrada de senha atrás de uma página inteira de outras ações', async () => {
       vi.mocked(listAudit).mockImplementation(({ offset = 0 }) =>
         Promise.resolve(
           offset === 0
-            ? page(Array.from({ length: 200 }, (_, i) => entry(i, 'user.updated')), 0)
+            ? page(
+                Array.from({ length: 200 }, (_, i) => entry(i, 'user.updated')),
+                0,
+              )
             : page([entry(1000, 'user.password_change_required')], offset),
         ),
       )
@@ -427,13 +607,20 @@ describe('UserPasswordActions (PP-46)', () => {
     it('respeita o teto de 3 páginas de 200 (máximo da API)', async () => {
       vi.mocked(listAudit).mockImplementation(({ offset = 0 }) =>
         Promise.resolve(
-          page(Array.from({ length: 200 }, (_, i) => entry(offset + i, 'user.updated')), offset),
+          page(
+            Array.from({ length: 200 }, (_, i) => entry(offset + i, 'user.updated')),
+            offset,
+          ),
         ),
       )
       renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer() })
       await waitFor(() => expect(listAudit).toHaveBeenCalledTimes(3))
       await new Promise((resolve) => setTimeout(resolve, 20))
       expect(listAudit).toHaveBeenCalledTimes(3)
+      // A trilha não ficou completa dentro do teto: a tela avisa.
+      expect(
+        await screen.findByText(/Nenhuma ação de senha entre os eventos mais recentes/),
+      ).toBeInTheDocument()
     })
 
     it('entrada repetida na virada de página (lista cresceu entre requisições) aparece uma vez', async () => {
@@ -457,10 +644,16 @@ describe('UserPasswordActions (PP-46)', () => {
       const queryClient = createTestQueryClient()
       renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer(), queryClient })
       await screen.findByText('Troca de senha exigida')
-      expect(queryClient.getQueryData([...queryKeys.audit.forEntity('User', 'target-1'), 'password-trail']))
-        .toHaveLength(1)
+      expect(
+        queryClient.getQueryData([
+          ...queryKeys.audit.forEntity('User', 'target-1'),
+          'password-trail',
+        ]),
+      ).toMatchObject({ entries: [expect.objectContaining({ id: 'e1' })], truncated: false })
       // A chave genérica da entidade fica livre para a lista completa.
-      expect(queryClient.getQueryData(queryKeys.audit.forEntity('User', 'target-1'))).toBeUndefined()
+      expect(
+        queryClient.getQueryData(queryKeys.audit.forEntity('User', 'target-1')),
+      ).toBeUndefined()
     })
 
     it('a invalidação pelo prefixo da entidade recarrega a trilha após exigir nova senha', async () => {
@@ -483,7 +676,11 @@ describe('UserPasswordActions (PP-46)', () => {
   })
 
   describe('nomes dos autores', () => {
-    const row = (id: string, actorUserId: string | null, action = 'user.temporary_password_issued'): AuditEntry => ({
+    const row = (
+      id: string,
+      actorUserId: string | null,
+      action = 'user.temporary_password_issued',
+    ): AuditEntry => ({
       id,
       entity: 'User',
       entityId: 'target-1',
@@ -497,7 +694,9 @@ describe('UserPasswordActions (PP-46)', () => {
       vi.mocked(getUser).mockClear()
       vi.mocked(listAudit).mockResolvedValue({
         items: [row('a1', 'admin-2'), row('a2', 'admin-2'), row('a3', 'admin-2')],
-        total: 3, limit: 50, offset: 0,
+        total: 3,
+        limit: 50,
+        offset: 0,
       })
       renderWithProviders(<UserPasswordActions user={target()} />, {
         user: admin(['canManageUsers', 'canViewAudit']),
@@ -531,19 +730,24 @@ describe('UserPasswordActions (PP-46)', () => {
       expect(screen.queryByText(/Administrador/)).toBeNull()
     })
 
-    it.each([404, 403])('autor que não pode ser lido (%i) aparece como "Usuário desconhecido"', async (status) => {
-      vi.mocked(getUser).mockRejectedValueOnce(apiError(status))
-      trailWith(row('a1', 'admin-2'))
-      renderViewer()
-      expect(await screen.findByText(/· Usuário desconhecido/)).toBeInTheDocument()
-      expect(screen.queryByText(/Administrador/)).toBeNull()
-    })
+    it.each([404, 403])(
+      'autor que não pode ser lido (%i) aparece como "Usuário desconhecido"',
+      async (status) => {
+        vi.mocked(getUser).mockRejectedValueOnce(apiError(status))
+        trailWith(row('a1', 'admin-2'))
+        renderViewer()
+        expect(await screen.findByText(/· Usuário desconhecido/)).toBeInTheDocument()
+        expect(screen.queryByText(/Administrador/)).toBeNull()
+      },
+    )
 
     it('quando o autor é o próprio usuário-alvo, não faz requisição e usa o nome da prop', async () => {
       vi.mocked(getUser).mockClear()
       vi.mocked(listAudit).mockResolvedValue({
         items: [row('a1', 'target-1', 'user.password_changed')],
-        total: 1, limit: 50, offset: 0,
+        total: 1,
+        limit: 50,
+        offset: 0,
       })
       renderWithProviders(<UserPasswordActions user={target()} />, {
         user: admin(['canManageUsers', 'canViewAudit']),
@@ -557,10 +761,28 @@ describe('UserPasswordActions (PP-46)', () => {
   it('com canViewAudit mostra a trilha com o autor; sem ela, não consulta', async () => {
     vi.mocked(listAudit).mockResolvedValueOnce({
       items: [
-        { id: 'a1', entity: 'User', entityId: 'target-1', action: 'user.temporary_password_issued', actorUserId: 'admin-1', payload: {}, occurredAt: '2026-09-24T12:00:00.000Z' },
-        { id: 'a2', entity: 'User', entityId: 'target-1', action: 'user.updated', actorUserId: 'admin-1', payload: {}, occurredAt: '2026-09-24T11:00:00.000Z' },
+        {
+          id: 'a1',
+          entity: 'User',
+          entityId: 'target-1',
+          action: 'user.temporary_password_issued',
+          actorUserId: 'admin-1',
+          payload: {},
+          occurredAt: '2026-09-24T12:00:00.000Z',
+        },
+        {
+          id: 'a2',
+          entity: 'User',
+          entityId: 'target-1',
+          action: 'user.updated',
+          actorUserId: 'admin-1',
+          payload: {},
+          occurredAt: '2026-09-24T11:00:00.000Z',
+        },
       ],
-      total: 2, limit: 20, offset: 0,
+      total: 2,
+      limit: 20,
+      offset: 0,
     })
     const { unmount } = renderWithProviders(<UserPasswordActions user={target()} />, {
       user: admin(['canManageUsers', 'canViewAudit']),

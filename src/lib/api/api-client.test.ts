@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AUTH_SESSION_EXPIRED_EVENT, apiRequest } from './api-client'
 import { ApiError } from './api-error'
+import { resetServerClock, serverClockOffset } from './server-clock'
 import { clearTokens } from '../../features/auth/storage/token-storage'
 
 // Estado do storage controlável por teste: `null` (padrão) = sem sessão.
@@ -142,7 +143,9 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
       jsonResponse(401, { code: 'CURRENT_PASSWORD_INVALID', message: 'x' }),
     )
 
-    await expect(apiRequest('/auth/change-password', { method: 'POST', body: {} })).rejects.toMatchObject({
+    await expect(
+      apiRequest('/auth/change-password', { method: 'POST', body: {} }),
+    ).rejects.toMatchObject({
       status: 401,
       code: 'CURRENT_PASSWORD_INVALID',
     })
@@ -156,7 +159,9 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
 
   it('401 sem `code` (guard de JWT) renova e repete com o token novo', async () => {
     vi.mocked(fetch)
-      .mockResolvedValueOnce(jsonResponse(401, { statusCode: 401, message: 'Invalid or expired token' }))
+      .mockResolvedValueOnce(
+        jsonResponse(401, { statusCode: 401, message: 'Invalid or expired token' }),
+      )
       .mockResolvedValueOnce(jsonResponse(200, { accessToken: 'a2', refreshToken: 'r2' }))
       .mockResolvedValueOnce(jsonResponse(200, { ok: true }))
 
@@ -173,7 +178,9 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
       .mockResolvedValueOnce(jsonResponse(200, { accessToken: 'a2', refreshToken: 'r2' }))
       .mockResolvedValueOnce(jsonResponse(401, { code: 'CURRENT_PASSWORD_INVALID', message: 'x' }))
 
-    await expect(apiRequest('/auth/change-password', { method: 'POST', body: {} })).rejects.toMatchObject({
+    await expect(
+      apiRequest('/auth/change-password', { method: 'POST', body: {} }),
+    ).rejects.toMatchObject({
       code: 'CURRENT_PASSWORD_INVALID',
     })
     expect(sessionExpired).not.toHaveBeenCalled()
@@ -208,7 +215,9 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
         : Promise.resolve(jsonResponse(401, { statusCode: 401, message: 'expired' })),
     )
 
-    await expect(apiRequest('/vouchers', { skipHealthNotification: true })).rejects.toBeInstanceOf(ApiError)
+    await expect(apiRequest('/vouchers', { skipHealthNotification: true })).rejects.toBeInstanceOf(
+      ApiError,
+    )
 
     expect(clearTokens).not.toHaveBeenCalled()
     expect(sessionExpired).not.toHaveBeenCalled()
@@ -248,8 +257,7 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
       })
       return release
     }
-    const waitForRefreshCall = () =>
-      vi.waitFor(() => expect(refreshCalls()).toHaveLength(1))
+    const waitForRefreshCall = () => vi.waitFor(() => expect(refreshCalls()).toHaveLength(1))
 
     it('refresh antigo recusado (401 revogado) não apaga o par novo e a requisição segue com ele', async () => {
       const release = holdRefresh(() =>
@@ -267,7 +275,9 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     })
 
     it('refresh antigo aceito não sobrescreve o par novo', async () => {
-      const release = holdRefresh(() => jsonResponse(200, { accessToken: 'a-velho', refreshToken: 'r-velho' }))
+      const release = holdRefresh(() =>
+        jsonResponse(200, { accessToken: 'a-velho', refreshToken: 'r-velho' }),
+      )
       const request = apiRequest('/vouchers')
       await waitForRefreshCall()
       storage.tokens = { accessToken: 'a-novo', refreshToken: 'r-novo' }
@@ -278,7 +288,9 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     })
 
     it('logout durante o refresh: a resposta não ressuscita a sessão nem anuncia expiração', async () => {
-      const release = holdRefresh(() => jsonResponse(200, { accessToken: 'a-velho', refreshToken: 'r-velho' }))
+      const release = holdRefresh(() =>
+        jsonResponse(200, { accessToken: 'a-velho', refreshToken: 'r-velho' }),
+      )
       const request = apiRequest('/vouchers')
       await waitForRefreshCall()
       storage.tokens = null
@@ -292,11 +304,46 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
 
   it('401 sem nenhuma sessão guardada (ex.: requisição em voo após o logout) não anuncia sessão expirada', async () => {
     storage.tokens = null
-    vi.mocked(fetch).mockResolvedValue(jsonResponse(401, { statusCode: 401, message: 'Unauthorized' }))
+    vi.mocked(fetch).mockResolvedValue(
+      jsonResponse(401, { statusCode: 401, message: 'Unauthorized' }),
+    )
 
     await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 401 })
 
     expect(refreshCalls()).toHaveLength(0)
     expect(sessionExpired).not.toHaveBeenCalled()
+  })
+})
+
+describe('apiRequest — relógio do servidor', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn())
+    resetServerClock()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    resetServerClock()
+  })
+
+  it('registra a diferença de relógio a partir do cabeçalho Date da resposta', async () => {
+    const serverDate = new Date(Date.now() + 3 * 3600_000)
+    serverDate.setMilliseconds(0)
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response('{}', {
+        status: 200,
+        headers: { 'content-type': 'application/json', date: serverDate.toUTCString() },
+      }),
+    )
+    await apiRequest('/qualquer', { skipHealthNotification: true })
+    const offset = serverClockOffset()
+    expect(offset).not.toBeNull()
+    expect(Math.abs(offset! - 3 * 3600_000)).toBeLessThan(2_000)
+  })
+
+  it('sem cabeçalho Date, o relógio do servidor continua desconhecido', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, {}))
+    await apiRequest('/qualquer', { skipHealthNotification: true })
+    expect(serverClockOffset()).toBeNull()
   })
 })

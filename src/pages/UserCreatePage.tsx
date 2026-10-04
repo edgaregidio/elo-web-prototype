@@ -100,11 +100,6 @@ export default function UserCreatePage() {
     queryKey: queryKeys.users.detail(userId ?? ''),
     queryFn: () => getUser(userId!),
     enabled: isEditing,
-    // O formulário é a base de um PATCH: sempre confirma com o servidor ao
-    // abrir, mesmo com cache "fresco" (ex.: semeado por `useActorNames`), e
-    // só hidrata depois dessa busca (ver o effect abaixo).
-    staleTime: 0,
-    refetchOnMount: 'always',
   })
 
   const selectedRole = roles.find((r) => r.id === form.roleId)
@@ -200,8 +195,11 @@ export default function UserCreatePage() {
       return
     }
 
-    // Antes da busca desta montagem, `data` pode ser um cache antigo.
-    if (!userQuery.data || !userQuery.isFetchedAfterMount) return
+    // Hidrata na hora com o que houver (cache incluso) e reidrata quando o
+    // refetch traz dado mais novo — mas só um formulário intocado: o que o
+    // operador digitou nunca é sobrescrito. (`users.detail` só é escrito por
+    // esta página e pelas ações de senha; ninguém o semeia de fora.)
+    if (!userQuery.data) return
     // Primeira hidratação deste userId sempre; depois, só se intocado.
     if (hydratedFor.current === userId && dirty.current) return
     hydratedFor.current = userId
@@ -225,13 +223,7 @@ export default function UserCreatePage() {
       isPagana: Boolean(fetchedUser.pagana),
       isActive: fetchedUser.active,
     })
-  }, [
-    userId,
-    userQuery.data,
-    userQuery.isFetchedAfterMount,
-    canManageMasterData,
-    currentUser?.establishmentId,
-  ])
+  }, [userId, userQuery.data, canManageMasterData, currentUser?.establishmentId])
 
   function hasFieldError(field: RequiredField) {
     if (!submitAttempted) {
@@ -604,7 +596,11 @@ export default function UserCreatePage() {
           </div>
         )}
 
-        {isEditing && userQuery.data && <UserPasswordActions user={userQuery.data} />}
+        {/* `key`: trocar de usuário na mesma rota remonta o bloco — modal e
+            mutations de um usuário nunca terminam na página de outro. */}
+        {isEditing && userQuery.data && (
+          <UserPasswordActions key={userQuery.data.id} user={userQuery.data} />
+        )}
 
         <div className="flex justify-end pt-2">
           <button

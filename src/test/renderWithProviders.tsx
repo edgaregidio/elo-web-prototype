@@ -7,6 +7,10 @@ import type { CapabilityName, User } from '../features/auth/types/auth.types'
 
 // Cada chamada ganha um QueryClient novo, com retry e refetch desligados —
 // um teste de página nunca deve bater rede nem esperar um retry de verdade.
+// O relógio das queries é explícito: `staleTime: 0` (toda invalidação
+// refaz a busca de uma query ativa, sem depender de quanto tempo passou) e
+// `gcTime: Infinity` (nenhum timer de coleta pendente, que com timers falsos
+// dispararia num avanço de relógio e mudaria o que o teste conta).
 // Exportado para quem precisa semear o cache (`setQueryData`) ANTES do
 // render, ou espionar o client depois — passe-o como `queryClient` para
 // `renderWithProviders`.
@@ -14,6 +18,8 @@ export function createTestQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
+        staleTime: 0,
+        gcTime: Infinity,
         retry: false,
         refetchOnMount: false,
         refetchOnWindowFocus: false,
@@ -40,6 +46,13 @@ interface RenderWithProvidersOptions {
    * padrão de sempre (`['/']`).
    */
   initialEntries?: string[]
+  /**
+   * Monta sob <StrictMode> NA RAIZ (`reactStrictMode` do Testing Library),
+   * como `main.tsx` faz. Um <StrictMode> aninhado dentro dos providers NÃO
+   * repete efeitos (montar → desmontar → montar) aqui: conferido com um
+   * efeito que registra setup/cleanup.
+   */
+  strictMode?: boolean
 }
 
 export function renderWithProviders(ui: ReactElement, options?: RenderWithProvidersOptions) {
@@ -65,6 +78,7 @@ export function renderWithProviders(ui: ReactElement, options?: RenderWithProvid
         </AuthContext.Provider>
       </MemoryRouter>
     </QueryClientProvider>,
+    { reactStrictMode: options?.strictMode },
   )
 }
 

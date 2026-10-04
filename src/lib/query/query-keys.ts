@@ -18,6 +18,12 @@ export const queryKeys = {
     all: ['users'] as const,
     list: (params?: Record<string, unknown>) => [...queryKeys.users.all, 'list', params] as const,
     detail: (id: string) => [...queryKeys.users.all, 'detail', id] as const,
+    /**
+     * Só o rótulo (nome ou login) de um usuário, para exibir autores (PP-46).
+     * Chave própria: o `User` completo de `detail` é a base do PATCH da
+     * página de edição e não pode ser semeado por quem só quer o nome.
+     */
+    label: (id: string) => [...queryKeys.users.all, 'label', id] as const,
   },
   roles: {
     all: ['roles'] as const,
@@ -28,6 +34,9 @@ export const queryKeys = {
     list: (params?: Record<string, unknown>) =>
       [...queryKeys.vouchers.all, 'list', params] as const,
     detail: (idOrCode: string) => [...queryKeys.vouchers.all, 'detail', idOrCode] as const,
+    timeline: (id: string) => [...queryKeys.vouchers.all, 'timeline', id] as const,
+    notifications: (id: string) => [...queryKeys.vouchers.all, 'notifications', id] as const,
+    tse: (id: string) => [...queryKeys.vouchers.all, 'tse', id] as const,
   },
   beneficiaries: {
     all: ['beneficiaries'] as const,

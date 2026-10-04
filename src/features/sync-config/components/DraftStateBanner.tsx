@@ -89,9 +89,9 @@ function copyFor(view: SyncConfigView | undefined, status: ScreenStatus): StateC
       return {
         tone: 'slate',
         icon: <CircleDashed size={20} />,
-        title: 'Nenhuma configuração salva ou processada',
+        title: 'Nenhuma configuração salva ou processada por esta tela',
         description:
-          'Sem filtro, todas as empresas, unidades, parceiros e tipos de brinde sincronizam.',
+          'O gav-tse usa hoje o filtro da configuração de ambiente, que não aparece aqui. A primeira publicação o substitui.',
       }
   }
 }

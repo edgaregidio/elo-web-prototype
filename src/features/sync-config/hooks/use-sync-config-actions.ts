@@ -18,6 +18,7 @@ import {
 import {
   deriveScreenStatus,
   documentsEqual,
+  processHint,
   serverDraftDocument,
   serverMatches,
   type ExpectedServerState,
@@ -287,16 +288,8 @@ export function useSyncConfigActions({
       pendingWatch,
     )
     if (!freshStatus.canProcess) {
-      notify.warning(
-        'Nada a processar',
-        freshStatus.issues.length > 0
-          ? 'O rascunho salvo tem problemas apontados na tela. Corrija, salve e processe de novo.'
-          : freshStatus.blocksProcessing
-            ? 'O envio da versão anterior ainda está a caminho. Aguarde o resultado no painel de status.'
-            : freshStatus.state === 'processed'
-              ? 'Esta configuração já foi processada, talvez por outro superadmin. Confira o painel de status.'
-              : 'Não há o que processar agora. Confira o rascunho e o painel de status.',
-      )
+      // A mesma frase da dica da tela, agora sobre os dados recém-lidos.
+      notify.warning('Nada a processar', processHint(freshStatus))
       return null
     }
     return {

@@ -30,7 +30,9 @@
  * `SYNC_CONFIG_UNFILTERED_UNCONFIRMED` sem ele); o reenvio é `resync: true`
  * no mesmo POST (republicar o mesmo conteúdo é no-op), e 409
  * `SYNC_CONFIG_NO_DRAFT` quando não há rascunho; `draft.updatedAt` pode vir
- * nulo; `PATCH` substitui por dimensão; as opções trazem `tseId`, filtram
+ * nulo; a linha de push só é gravada quando o push TERMINA (no ticket,
+ * como `SyncPolicyPush`, ao ser tentado — o que muda quanto dura "aguardando o
+ * push da versão nova"); `PATCH` substitui por dimensão; as opções trazem `tseId`, filtram
  * tipos por `partnerTseId` e não têm filtro `ids` (a resolução de nomes
  * precisa de outro caminho).
  */

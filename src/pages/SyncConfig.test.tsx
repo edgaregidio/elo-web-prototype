@@ -1071,6 +1071,11 @@ describe('SyncConfig', () => {
 
     expect(await screen.findByRole('option', { name: /CALDAS NOVAS/ })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: /PORTO ALTO RESORT/ })).not.toBeInTheDocument()
+    // Pede a mais o que vai descartar (2 já escolhidas), para a página não esvaziar.
+    expect(listSyncConfigOptions).toHaveBeenCalledWith(
+      'tenants',
+      expect.objectContaining({ limit: 22 }),
+    )
   })
 
   it('422 no processamento diz que nada foi publicado', async () => {

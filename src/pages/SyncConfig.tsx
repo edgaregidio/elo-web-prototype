@@ -27,9 +27,11 @@ import {
   documentsEqual,
   findNarrowing,
   findWidening,
+  processHint,
   pushInFlightOf,
   removeId,
   serverDraftDocument,
+  type DraftState,
   type ListDimension,
   type PendingWatch,
 } from '../features/sync-config/sync-config-state'
@@ -56,6 +58,22 @@ function pendingPollInterval(watchedForMs: number): number {
  * grava sem aplicar nada; "Processar configuração" (com confirmação)
  * publica e empurra ao gav-tse.
  */
+/**
+ * O que dizer de uma lista vazia. No estado vazio (nada publicado por esta
+ * tela) o gav-tse usa o filtro de ambiente, que a tela não conhece: dizer
+ * "todas sincronizam" seria falso — é o que ACONTECERIA se publicada assim.
+ */
+/** Começa a acompanhar um pendente agora (chamada só de dentro de efeito). */
+function startWatch(key: string): PendingWatch {
+  return { key, since: Date.now() }
+}
+
+function emptyListLabel(state: DraftState, all: string): string {
+  return state === 'empty'
+    ? `Lista vazia: publicada assim, ${all} sincronizariam.`
+    : `Sem restrição: ${all} sincronizam.`
+}
+
 export function SyncConfig() {
   const queryClient = useQueryClient()
   const { user } = usePermission()
@@ -123,22 +141,21 @@ export function SyncConfig() {
     pendingWatch,
     configQuery.isFetchedAfterMount,
   )
-  const { state, issues, pushStatus, canProcess, canRetryPush } = status
+  const { state, issues, pushStatus, canProcess } = status
 
   // Um push pendente novo (outra versão) reinicia a contagem; nenhum a zera.
   const currentPendingKey = status.pendingKey
-  const pendingFirstSeenAt = configQuery.dataUpdatedAt
   const hasView = view !== undefined
   useEffect(() => {
     // Sem dados (carregando depois de o cache expirar), "nada pendente" é só
     // ausência de informação: apagar o acompanhamento recomeçaria a contagem.
     if (!hasView) return
     if ((pendingWatch?.key ?? null) === currentPendingKey) return
-    const next: PendingWatch | null = currentPendingKey
-      ? { key: currentPendingKey, since: pendingFirstSeenAt }
-      : null
+    // Agora (no efeito, fora do render): é quando ESTA tela viu o pendente —
+    // não o instante de um cache de visita anterior.
+    const next: PendingWatch | null = currentPendingKey ? startWatch(currentPendingKey) : null
     queryClient.setQueryData(queryKeys.syncConfig.pendingWatch(userId), next)
-  }, [hasView, currentPendingKey, pendingWatch?.key, pendingFirstSeenAt, queryClient, userId])
+  }, [hasView, currentPendingKey, pendingWatch?.key, queryClient, userId])
   const actions = useSyncConfigActions({
     view,
     refetch: () => configQuery.refetch(),
@@ -202,29 +219,6 @@ export function SyncConfig() {
     edit(action === 'add' ? addId(working, dimension, id) : removeId(working, dimension, id))
   }
 
-  /** Por que o "Processar" está (ou não) disponível, em uma frase. */
-  function processHint(): string {
-    if (state === 'unsaved') return 'Salve o rascunho antes de processar.'
-    if (state === 'empty') {
-      return 'Nada salvo ainda. Salvar agora grava o filtro vazio (tudo sincroniza) como rascunho.'
-    }
-    if (issues.length > 0) return 'Corrija os problemas apontados antes de processar.'
-    if (state === 'saved' && status.blocksProcessing) {
-      return 'O envio da versão anterior ainda está a caminho: aguarde o resultado antes de processar outra.'
-    }
-    if (state === 'processed' && status.pushRejected) {
-      return 'O gav-tse recusou esta versão: corrija o rascunho, salve e processe uma versão nova.'
-    }
-    if (status.appliedAhead) {
-      return 'O gav-tse informa uma versão mais nova que a publicada: investigue antes de processar.'
-    }
-    if (canRetryPush) {
-      return 'O envio da versão publicada não foi aplicado: processe novamente para repetir.'
-    }
-    if (canProcess) return 'O rascunho salvo está pronto para ser processado.'
-    return 'Nada a processar: a configuração salva já é a versão publicada.'
-  }
-
   if (configQuery.isPending) {
     return <p className="text-sm font-bold text-text-muted">Carregando configuração...</p>
   }
@@ -271,7 +265,7 @@ export function SyncConfig() {
             dimension="tenants"
             title={DIMENSION_LABELS.tenants}
             description="Empresas (tenants do TSE) cujos dados sincronizam."
-            allLabel="Sem restrição: todas as empresas sincronizam."
+            allLabel={emptyListLabel(state, 'todas as empresas')}
             placeholder="Buscar empresa pelo nome..."
             ids={working.tenants}
             names={names.tenants}
@@ -283,7 +277,7 @@ export function SyncConfig() {
             dimension="units"
             title={DIMENSION_LABELS.units}
             description="Salas de vendas. Não alcança brindes PJ, que não têm unidade — para esses, restrinja por empresa."
-            allLabel="Sem restrição: todas as unidades sincronizam."
+            allLabel={emptyListLabel(state, 'todas as unidades')}
             placeholder="Buscar unidade pelo nome..."
             ids={working.units}
             names={names.units}
@@ -295,7 +289,7 @@ export function SyncConfig() {
             dimension="partners"
             title={DIMENSION_LABELS.partners}
             description="Fornecedores cujos brindes sincronizam."
-            allLabel="Sem restrição: todos os parceiros sincronizam."
+            allLabel={emptyListLabel(state, 'todos os parceiros')}
             placeholder="Buscar parceiro pelo nome..."
             ids={working.partners}
             names={names.partners}
@@ -348,7 +342,7 @@ export function SyncConfig() {
       )}
 
       <div className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-xs font-semibold text-text-muted">{processHint()}</p>
+        <p className="text-xs font-semibold text-text-muted">{processHint(status)}</p>
         <div className="flex flex-col gap-3 sm:flex-row">
           {state === 'unsaved' && (
             <button

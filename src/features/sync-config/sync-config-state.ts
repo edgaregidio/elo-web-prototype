@@ -605,3 +605,30 @@ export function setPartnerGiftTypes(
   else giftTypes[partner] = types
   return { ...doc, giftTypes }
 }
+
+/**
+ * Por que o "Processar" está (ou não) disponível, em uma frase — a MESMA
+ * para a dica da tela e para o aviso da conferência antes de processar.
+ */
+export function processHint(status: ScreenStatus): string {
+  const { state } = status
+  if (state === 'unsaved') return 'Salve o rascunho antes de processar.'
+  if (state === 'empty') {
+    return 'Nada salvo ainda. Salvar agora grava o filtro vazio (que, publicado, sincroniza tudo) como rascunho.'
+  }
+  if (status.issues.length > 0) return 'Corrija os problemas apontados antes de processar.'
+  if (status.appliedAhead) {
+    return 'O gav-tse informa uma versão mais nova que a publicada: investigue antes de processar.'
+  }
+  if (state === 'saved' && status.blocksProcessing) {
+    return 'O envio da versão anterior ainda está a caminho: aguarde o resultado antes de processar outra.'
+  }
+  if (state === 'processed' && status.pushRejected) {
+    return 'O gav-tse recusou esta versão: corrija o rascunho, salve e processe uma versão nova.'
+  }
+  if (status.canRetryPush) {
+    return 'O envio da versão publicada não foi aplicado: processe novamente para repetir.'
+  }
+  if (status.canProcess) return 'O rascunho salvo está pronto para ser processado.'
+  return 'Nada a processar: a configuração salva já é a versão publicada.'
+}

@@ -126,7 +126,11 @@ export default function UserCreatePage() {
       notify.error(
         'Erro ao atualizar',
         describeApiError(err, {
-          byCode: COMMON_API_ERROR_MESSAGES,
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            // A própria senha se troca em Minha conta (/conta), nunca aqui.
+            CANNOT_SET_OWN_PASSWORD: 'Para trocar a sua própria senha, use Minha conta.',
+          },
           byStatus: USER_WRITE_STATUS_MESSAGES,
           fallback: 'Não foi possível atualizar os dados do usuário.',
         }),

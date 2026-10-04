@@ -4,31 +4,49 @@ import {
   AUTH_SESSION_EXPIRED_EVENT,
   apiRequest,
   refreshAccessToken,
-  withCredentialChange,
 } from './api-client'
 import { ApiError } from './api-error'
 import { resetServerClock, serverClockOffset } from './server-clock'
-import { clearTokens } from '../../features/auth/storage/token-storage'
+import {
+  clearTokens,
+  getTokens,
+  readSession,
+  saveTokens,
+  withAuthLock,
+} from '../../features/auth/storage/token-store'
 
-// Estado do storage controlável por teste: `null` (padrão) = sem sessão.
-const storage = vi.hoisted(() => ({
-  tokens: null as { accessToken: string; refreshToken: string } | null,
-}))
+// O token-store de verdade (localStorage do jsdom), com `clearTokens` espiado.
+vi.mock('../../features/auth/storage/token-store', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../features/auth/storage/token-store')>()
+  return { ...original, clearTokens: vi.fn(original.clearTokens) }
+})
 
 vi.mock('../../features/auth/storage/token-storage', () => ({
-  getTokens: () => storage.tokens,
-  saveTokens: vi.fn((tokens: { accessToken: string; refreshToken: string }) => {
-    storage.tokens = tokens
-  }),
-  clearTokens: vi.fn(() => {
-    storage.tokens = null
-  }),
   readFreshTokens: (tokens: { accessToken?: unknown }) =>
     typeof tokens?.accessToken === 'string' ? { id: 'u' } : null,
   // Tokens de teste não são JWT: `outra:<id>` simula o access token de
   // outra conta; qualquer outro valor é do mesmo dono (`u`).
   getUserFromToken: (token: string) => ({ id: token.startsWith('outra:') ? token.slice(6) : 'u' }),
 }))
+
+// O par guardado, como os testes o leem e gravam (cada gravação passa pelo
+// store e sobe a `generation`, como faria outro caminho ou outra aba).
+const storage = {
+  get tokens() {
+    return getTokens()
+  },
+  set tokens(tokens: { accessToken: string; refreshToken: string } | null) {
+    if (tokens) {
+      saveTokens(tokens)
+      return
+    }
+    // Limpeza "de fora" (outra aba), sem passar pelo `clearTokens` espiado.
+    localStorage.removeItem('pagana_access_token')
+    localStorage.removeItem('pagana_refresh_token')
+    const generation = Number(localStorage.getItem('pagana_auth_generation')) || 0
+    localStorage.setItem('pagana_auth_generation', String(generation + 1))
+  },
+}
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -190,8 +208,10 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
   })
 
   it.each([
-    [400, true],
+    [400, false],
+    [401, true],
     [403, true],
+    [404, false],
     [408, false],
     [429, false],
     [503, false],
@@ -397,6 +417,23 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     expect(storage.tokens).toEqual({ accessToken: 'outra:v', refreshToken: 'r-v' })
   })
 
+  it('outra aba renovou enquanto esta esperava a trava: usa o par atual, sem /auth/refresh', async () => {
+    const sent = readSession()
+    storage.tokens = { accessToken: 'a-da-outra-aba', refreshToken: 'r2' }
+    await expect(refreshAccessToken(sent)).resolves.toBe('a-da-outra-aba')
+    expect(refreshCalls()).toHaveLength(0)
+  })
+
+  it('com Web Locks, o refresh roda sob a trava "pagana-auth-refresh" (entre abas)', async () => {
+    const request = vi.fn((_name: string, run: () => Promise<unknown>) => run())
+    vi.stubGlobal('navigator', { ...navigator, locks: { request } })
+    vi.mocked(fetch).mockResolvedValue(
+      jsonResponse(200, { accessToken: 'a-r', refreshToken: 'r-r' }),
+    )
+    await expect(refreshAccessToken()).resolves.toBe('a-r')
+    expect(request).toHaveBeenCalledWith('pagana-auth-refresh', expect.any(Function))
+  })
+
   describe('trava de credencial (troca de senha × refresh)', () => {
     function deferred<T>() {
       let resolve!: (value: T) => void
@@ -413,7 +450,7 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
           ? jsonResponse(200, { ok: true })
           : jsonResponse(401, { statusCode: 401, message: 'expired' }),
       )
-      const changing = withCredentialChange(async () => {
+      const changing = withAuthLock(async () => {
         await change.promise
         storage.tokens = { accessToken: 'a-novo', refreshToken: 'r-novo' }
       })
@@ -437,7 +474,7 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
           ? jsonResponse(200, { ok: true })
           : jsonResponse(401, { statusCode: 401, message: 'expired' })
       })
-      const changing = withCredentialChange(async () => {
+      const changing = withAuthLock(async () => {
         await change.promise
         throw new Error('troca recusada')
       })
@@ -460,7 +497,7 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
         return jsonResponse(200, { accessToken: 'a-r', refreshToken: 'r-r' })
       })
       const refreshing = refreshAccessToken()
-      const changing = withCredentialChange(async () => {
+      const changing = withAuthLock(async () => {
         order.push('troca começou')
       })
       await Promise.resolve()
@@ -474,7 +511,7 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     it('troca que grava o par de OUTRA conta: a requisição não refaz com ele', async () => {
       const change = deferred<void>()
       vi.mocked(fetch).mockResolvedValue(jsonResponse(401, { statusCode: 401, message: 'x' }))
-      const changing = withCredentialChange(async () => {
+      const changing = withAuthLock(async () => {
         await change.promise
         storage.tokens = { accessToken: 'outra:v', refreshToken: 'r-v' }
       })

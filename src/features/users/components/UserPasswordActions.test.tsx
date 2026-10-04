@@ -572,7 +572,7 @@ describe('UserPasswordActions (PP-46)', () => {
     expect(screen.getByRole('heading', { name: 'Senha e acesso' })).toHaveFocus()
   })
 
-  it('409 TEMPORARY_PASSWORD_PENDING ao exigir troca: mensagem própria', async () => {
+  it('409 TEMPORARY_PASSWORD_PENDING ao exigir troca: mensagem neutra (cobre conta ativa e inativa)', async () => {
     vi.mocked(requirePasswordChange).mockRejectedValueOnce(
       apiError(409, 'TEMPORARY_PASSWORD_PENDING'),
     )
@@ -582,7 +582,7 @@ describe('UserPasswordActions (PP-46)', () => {
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith(
         'Senha e acesso',
-        'Esta conta tem uma senha temporária pendente; gere uma nova senha temporária em vez de exigir a troca.',
+        'Esta conta tem uma senha temporária pendente: gere uma nova senha temporária; se a conta estiver inativa, ative-a primeiro.',
       ),
     )
   })
@@ -635,7 +635,7 @@ describe('UserPasswordActions (PP-46)', () => {
     expect(reset).toHaveAttribute('title', 'A troca já está exigida')
   })
 
-  it('409 TEMPORARY_PASSWORD_PENDING com a conta inativa: mensagem com o caminho completo', async () => {
+  it('409 TEMPORARY_PASSWORD_PENDING com a conta inativa em cache: a mesma mensagem neutra', async () => {
     // "Gerar" fica desabilitado com a conta inativa: dispara pelo "Exigir" de
     // uma conta inativa cuja temporária a tela ainda não conhecia.
     vi.mocked(requirePasswordChange).mockRejectedValueOnce(
@@ -649,7 +649,7 @@ describe('UserPasswordActions (PP-46)', () => {
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith(
         'Senha e acesso',
-        'Esta conta tem uma senha temporária pendente e está inativa: ative a conta e gere uma nova senha temporária.',
+        'Esta conta tem uma senha temporária pendente: gere uma nova senha temporária; se a conta estiver inativa, ative-a primeiro.',
       ),
     )
   })
@@ -874,15 +874,21 @@ describe('UserPasswordActions (PP-46)', () => {
     })
 
     it.each([404, 403])(
-      'autor que não pode ser lido (%i) aparece como "Usuário desconhecido"',
+      'autor fora do escopo (%i) aparece como "Outro administrador"',
       async (status) => {
         vi.mocked(getUser).mockRejectedValueOnce(apiError(status))
         trailWith(row('a1', 'admin-2'))
         renderViewer()
-        expect(await screen.findByText(/· Usuário desconhecido/)).toBeInTheDocument()
-        expect(screen.queryByText(/Administrador/)).toBeNull()
+        expect(await screen.findByText(/· Outro administrador/)).toBeInTheDocument()
       },
     )
+
+    it('autor que falha por outro motivo (500) aparece como "Usuário desconhecido"', async () => {
+      vi.mocked(getUser).mockRejectedValueOnce(apiError(500))
+      trailWith(row('a1', 'admin-2'))
+      renderViewer()
+      expect(await screen.findByText(/· Usuário desconhecido/)).toBeInTheDocument()
+    })
 
     it('quando o autor é o próprio usuário-alvo, não faz requisição e usa o nome da prop', async () => {
       vi.mocked(getUser).mockClear()

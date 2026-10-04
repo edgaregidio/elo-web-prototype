@@ -7,7 +7,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from '../routes'
 import { AuthProvider } from '../features/auth/context/AuthContext'
-import { clearTokens, saveTokens } from '../features/auth/storage/token-storage'
+import { clearTokens, saveTokens } from '../features/auth/storage/token-store'
 import { reportApiUnavailable } from '../lib/api/api-events'
 
 vi.mock('../components/@core/CustomToast', () => ({

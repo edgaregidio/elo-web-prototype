@@ -155,7 +155,7 @@ export async function sendVoucherEmail(
 
 export async function downloadVoucherPdf(voucherId: string, filename?: string): Promise<void> {
   const path = voucherPath(voucherId, '/pdf')
-  const tokens = (await import('../../auth/storage/token-storage')).getTokens()
+  const tokens = (await import('../../auth/storage/token-store')).getTokens()
   const { createRequestUrl } = await import('../../../lib/api/api-client')
 
   const response = await fetch(createRequestUrl(path), {

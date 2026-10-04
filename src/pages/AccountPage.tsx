@@ -1,14 +1,12 @@
 import React, { useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
-import { useSubmitLock } from '../features/auth/hooks/use-submit-lock'
+import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
 import {
   PASSWORD_MESSAGES,
   classifyPasswordChangeError,
   validateNewPassword,
 } from '../features/auth/password-rules'
-import type { ChangePasswordInput } from '../features/auth/types/auth.types'
 
 const inputClass =
   'w-full rounded-2xl border border-border bg-page px-4 py-3 text-text-base font-semibold outline-none focus:border-primary'
@@ -20,16 +18,8 @@ export function AccountPage() {
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
-  const lock = useSubmitLock()
 
-  // Mesmo padrão das outras telas de senha: useMutation + trava síncrona.
-  // As senhas vão em `variables`: `reset()` ao terminar e `gcTime` curto para
-  // a mutation cache não guardá-las.
-  const change = useMutation({
-    mutationFn: (input: ChangePasswordInput) => changeOwnPassword(input),
-    gcTime: 1000,
-    // Offline, a troca não fica pausada em silêncio: sai e a falha aparece.
-    networkMode: 'always',
+  const change = usePasswordMutation(changeOwnPassword, {
     onSuccess: () => {
       notify.success('Senha alterada')
       setCurrentPassword('')
@@ -45,15 +35,13 @@ export function AccountPage() {
         case 'currentInvalid':
           setFieldError(PASSWORD_MESSAGES.currentInvalid)
           break
-        case 'alreadyChanged':
-          // O provider já encerrou a sessão e deixou o aviso no login.
-          break
         case 'changedElsewhere':
           notify.warning('Senha alterada', PASSWORD_MESSAGES.changedSignInAgain)
           break
+        case 'alreadyChanged':
         case 'sessionEnded':
-          // `SessionEndedError`: o provider já encerrou a sessão (e, se era o
-          // caso, deixou o aviso no login). Nada a dizer aqui.
+          // O provider já encerrou a sessão e, se era o caso, deixou o aviso
+          // no login. Nada a dizer aqui.
           break
         default:
           // Rede, 5xx, `code` desconhecido fora de 401: a sessão segue, e o
@@ -63,10 +51,6 @@ export function AccountPage() {
             'Não foi possível alterar a senha. Tente novamente em instantes.',
           )
       }
-    },
-    onSettled: () => {
-      lock.release()
-      change.reset()
     },
   })
 
@@ -85,9 +69,8 @@ export function AccountPage() {
       setFieldError(localError)
       return
     }
-    if (!lock.acquire()) return
     setFieldError(null)
-    change.mutate({ currentPassword, newPassword, confirmPassword })
+    change.submit({ currentPassword, newPassword, confirmPassword })
   }
 
   return (

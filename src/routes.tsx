@@ -59,20 +59,13 @@ function ProtectedRoute({ allowWithoutMembership = false }: { allowWithoutMember
 }
 
 /**
- * Layout de `/conta`: o de sempre; sem vínculo, uma página solta (o layout
- * faria listas que respondem 403).
+ * Layout de `/conta`: o de sempre; sem vínculo, só a moldura interna (o menu
+ * levaria a listas que respondem 403). Mesma árvore: o /auth/me que chega
+ * depois e decide "sem vínculo" não remonta a página.
  */
 function AccountLayout() {
   const { noActiveMembership } = useAuth()
-  if (!noActiveMembership) return <DefaultLayout />
-  return (
-    <div className="min-h-screen w-full bg-page p-8 flex flex-col items-center gap-6">
-      <Outlet />
-      <Link to="/" className="text-sm font-bold text-text-muted hover:text-primary">
-        Voltar
-      </Link>
-    </div>
-  )
+  return <DefaultLayout bare={noActiveMembership} />
 }
 
 function SmartHomeRedirect() {

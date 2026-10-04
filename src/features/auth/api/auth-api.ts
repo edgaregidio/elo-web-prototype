@@ -23,7 +23,7 @@ export async function loginApi(credentials: LoginCredentials): Promise<LoginResp
 
 /**
  * Troca VOLUNTÁRIA (`/conta`): roda sob a trava de credencial
- * (`withCredentialChange`), por isso sem refresh automático — um 401 de
+ * (`withAuthLock`), por isso sem refresh automático — um 401 de
  * sessão volta para o provider, que renova FORA da trava e tenta de novo.
  */
 export async function changePasswordApi(body: ChangePasswordInput): Promise<AuthTokens> {

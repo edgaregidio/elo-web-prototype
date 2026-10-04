@@ -7,7 +7,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from '../routes'
 import { AuthProvider } from '../features/auth/context/AuthContext'
-import { clearTokens, getTokens, saveTokens } from '../features/auth/storage/token-storage'
+import { clearTokens, getTokens, saveTokens } from '../features/auth/storage/token-store'
 import { notify } from '../components/@core/CustomToast'
 
 const ACCESS =
@@ -65,6 +65,25 @@ async function preencher(atual: string, nova: string, confirma: string) {
 }
 
 describe('/conta (PP-45)', () => {
+  it('/auth/me que chega depois dizendo "sem vínculo" troca só a moldura: o que foi digitado fica', async () => {
+    let releaseMe: () => void = () => {}
+    server.use(
+      http.get('*/auth/me', async () => {
+        await new Promise<void>((resolve) => {
+          releaseMe = resolve
+        })
+        return HttpResponse.json({ id: 'user-123', permissions: [], memberships: [] })
+      }),
+    )
+    renderConta()
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: 'Minha conta' })
+    await user.type(screen.getByLabelText('Senha atual'), 'atual-1234')
+    releaseMe()
+    expect(await screen.findByRole('link', { name: 'Voltar' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Senha atual')).toHaveValue('atual-1234')
+  })
+
   it('dois envios no mesmo tick geram uma troca só', async () => {
     const change = vi.fn(() => HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r2' }))
     server.use(http.post('*/auth/change-password', change))

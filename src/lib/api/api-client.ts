@@ -3,12 +3,15 @@ import { AUTH_ERROR_CODES, ApiError, readApiErrorBody } from './api-error'
 import { reportApiUnavailable } from './api-events'
 import { recordServerDate } from './server-clock'
 import {
-  getTokens,
-  saveTokens,
   clearTokens,
-  readFreshTokens,
-} from '../../features/auth/storage/token-storage'
-import { tokenSubject } from '../../features/auth/storage/session-epoch'
+  isSameOwner,
+  isStillMine,
+  readSession,
+  saveTokens,
+  withAuthLock,
+  type SessionSnapshot,
+} from '../../features/auth/storage/token-store'
+import { readFreshTokens } from '../../features/auth/storage/token-storage'
 
 const DEFAULT_TIMEOUT_MS = env.apiTimeoutMs ?? 15_000
 export const AUTH_SESSION_EXPIRED_EVENT = 'pagana:auth-session-expired'
@@ -25,48 +28,16 @@ export const AUTH_SESSION_ENDED_EVENT = 'pagana:auth-session-ended'
  */
 export const AUTH_NO_ACTIVE_MEMBERSHIP_EVENT = 'pagana:auth-no-active-membership'
 
-/**
- * O refresh em voo, compartilhado (single-flight): quem precisar de um access
- * token novo enquanto um refresh já está em andamento espera ESTE, em vez de
- * gastar o refresh token uma segunda vez.
- */
-let refreshInFlight: Promise<string> | null = null
+/** `code` local do erro "não há mais sessão aqui" (logout ou outra conta). */
+const SESSION_GONE = 'SESSION_GONE'
 
-function reportSessionExpired() {
-  window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT))
+function report(event: string) {
+  window.dispatchEvent(new Event(event))
 }
 
-function reportSessionEnded() {
-  window.dispatchEvent(new Event(AUTH_SESSION_ENDED_EVENT))
-}
-
-/**
- * Trava única de credencial: a troca de senha e o `/auth/refresh` nunca
- * correm ao mesmo tempo. A troca espera o refresh em voo; o refresh espera a
- * troca em voo e, se ela gravou um par novo, não chama `/auth/refresh` — a
- * requisição refaz com o par guardado. Assim a recusa do par velho (que a
- * própria troca revoga) nunca chega a acontecer.
- */
-let credentialChangeInFlight: Promise<unknown> | null = null
-
-/**
- * Executa uma troca de credencial (troca de senha) sob a trava. `run` deve
- * gravar o par novo antes de terminar, e suas requisições devem usar
- * `refreshOn401: false` (um refresh lá dentro esperaria a própria troca).
- */
-export async function withCredentialChange<T>(run: () => Promise<T>): Promise<T> {
-  while (refreshInFlight) await refreshInFlight.catch(() => undefined)
-  const operation = run()
-  credentialChangeInFlight = operation
-  try {
-    return await operation
-  } finally {
-    if (credentialChangeInFlight === operation) credentialChangeInFlight = null
-  }
-}
-
-function reportNoActiveMembership() {
-  window.dispatchEvent(new Event(AUTH_NO_ACTIVE_MEMBERSHIP_EVENT))
+/** Não há mais uma sessão desta conta no storage: logout ou outra conta entrou. */
+function sessionGone(): ApiError {
+  return new ApiError({ message: 'Sessão encerrada', status: 401, code: SESSION_GONE })
 }
 
 export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
@@ -77,7 +48,7 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
   authRetryAttempted?: boolean
   /**
    * Falso: um 401 de sessão volta como erro, sem renovar nem limpar nada —
-   * para as requisições feitas sob `withCredentialChange`.
+   * para as requisições feitas sob `withAuthLock` (a trava não é reentrante).
    */
   refreshOn401?: boolean
 }
@@ -119,122 +90,77 @@ function shouldNotifyHealth(error: ApiError): boolean {
 }
 
 /**
- * O refresh recusou a sessão? Qualquer 4xx (refresh token vencido, revogado
- * — inclusive pela conta marcada pelo administrador, que só incrementa o
- * `tokenVersion` —, mal formado), exceto 408 e 429, que dizem só que o
- * pedido não foi processado agora. Rede, timeout e 5xx também não decidem
- * nada: o refresh token pode continuar valendo. A restauração da sessão no
- * AuthProvider usa a MESMA regra.
+ * O par mudou depois de `snapshot`: o vigente vale se for da mesma conta.
+ * Logout ou outra conta: não há mais esta sessão (e a resposta antiga não a
+ * ressuscita).
+ */
+function currentOf(snapshot: SessionSnapshot): string {
+  const now = readSession()
+  if (now.tokens && isSameOwner(snapshot)) return now.tokens.accessToken
+  if (!now.tokens) report(AUTH_SESSION_ENDED_EVENT)
+  throw sessionGone()
+}
+
+/**
+ * O refresh recusou a sessão? Só 401/403: o refresh token vencido, revogado
+ * (inclusive pela conta marcada pelo administrador) ou de outra conta. Todo o
+ * resto — outro 4xx, 5xx, rede, timeout — não decide nada e mantém os tokens.
+ * A restauração da sessão no AuthProvider usa a MESMA regra.
  */
 export function isRefreshRefusal(error: unknown): boolean {
   return (
     error instanceof ApiError &&
-    error.status !== undefined &&
-    error.status >= 400 &&
-    error.status < 500 &&
-    error.status !== 408 &&
-    error.status !== 429
+    (error.status === 401 || error.status === 403) &&
+    error.code !== SESSION_GONE
   )
 }
 
 /**
- * Outro caminho gravou um par novo enquanto este refresh estava em voo (outra
- * aba, outro refresh): a resposta do refresh antigo não decide mais nada —
- * devolve o access token vigente, se for do MESMO dono (nunca se refaz uma
- * requisição com o par de outra conta). `undefined` = o par não mudou.
+ * Renova o access token sob a trava de credencial (entre abas). `sent` é o
+ * par com que o chamador falhou: se ele já não é o guardado (outro refresh,
+ * troca de senha, outra aba), o par vigente da MESMA conta é a resposta, sem
+ * gastar o refresh token — é isso que faz várias requisições simultâneas
+ * dispararem um único `POST /auth/refresh`. Nunca devolve o par de outra conta.
+ * É a única porta de renovação do app.
  */
-function replacedAccessToken(sent: {
-  accessToken: string
-  refreshToken: string
-}): string | undefined {
-  const current = getTokens()
-  if (!current || current.refreshToken === sent.refreshToken) return undefined
-  if (tokenSubject(current.accessToken) !== tokenSubject(sent.accessToken)) {
-    throw new ApiError({ message: 'Outra conta entrou', status: 401 })
-  }
-  return current.accessToken
-}
-
-async function executeRefresh(): Promise<string> {
-  const tokens = getTokens()
-  if (!tokens) {
-    // Storage vazio ou com o par pela metade (`getTokens` só devolve o par
-    // completo): limpa o resto e encerra em silêncio — é logout (nesta aba
-    // com requisição em voo, ou em outra), não sessão expirada.
-    clearTokens()
-    reportSessionEnded()
-    throw new ApiError({ message: 'Sessão encerrada', status: 401 })
-  }
-
-  const sentRefreshToken = tokens.refreshToken
-  let responseBody: unknown
-  try {
-    responseBody = await apiRequest<unknown>('/auth/refresh', {
-      method: 'POST',
-      body: { refreshToken: sentRefreshToken },
-      skipAuth: true,
-    })
-  } catch (error) {
-    const replaced = replacedAccessToken(tokens)
-    if (replaced !== undefined) return replaced
-    if (isRefreshRefusal(error)) {
+export function refreshAccessToken(sent: SessionSnapshot = readSession()): Promise<string> {
+  return withAuthLock(async () => {
+    if (!isStillMine(sent)) return currentOf(sent)
+    const current = readSession()
+    if (!current.tokens) {
+      // Storage vazio ou com o par pela metade: é logout (nesta aba com
+      // requisição em voo, ou em outra), não sessão expirada.
       clearTokens()
-      reportSessionExpired()
+      report(AUTH_SESSION_ENDED_EVENT)
+      throw sessionGone()
     }
-    throw error
-  }
 
-  const replaced = replacedAccessToken(tokens)
-  if (replaced !== undefined) return replaced
-  if (getTokens() === null) {
-    // Logout (aqui ou em outra aba) durante o refresh: a resposta não
-    // ressuscita a sessão, e o fim é silencioso.
-    reportSessionEnded()
-    throw new ApiError({ message: 'Sessão encerrada', status: 401 })
-  }
-
-  const newTokens = responseBody as { accessToken: string; refreshToken: string }
-  // Par que ACABOU de chegar: só a forma é conferida, não o `exp` contra o
-  // relógio local (o servidor acabou de emiti-lo).
-  if (!readFreshTokens(newTokens)) {
-    clearTokens()
-    reportSessionExpired()
-    throw new ApiError({
-      message: 'Resposta de renovação inválida',
-      status: 401,
-      responseBody,
-    })
-  }
-
-  saveTokens(newTokens)
-  return newTokens.accessToken
-}
-
-/**
- * Renova o access token sob o lock compartilhado: chamadas simultâneas fazem
- * UM único `POST /auth/refresh`. É a única porta de renovação do app — nenhum
- * outro caminho deve chamar `/auth/refresh` por conta própria.
- */
-export function refreshAccessToken(): Promise<string> {
-  refreshInFlight ??= (async () => {
-    if (credentialChangeInFlight) {
-      // Uma troca de senha em voo: espera ela terminar. Se gravou um par
-      // novo, ele É a sessão — refaz com ele, sem chamar o refresh.
-      const before = getTokens()
-      await credentialChangeInFlight.catch(() => undefined)
-      const after = getTokens()
-      if (after && after.refreshToken !== before?.refreshToken) {
-        if (tokenSubject(after.accessToken) !== tokenSubject(before?.accessToken)) {
-          throw new ApiError({ message: 'Outra conta entrou', status: 401 })
-        }
-        return after.accessToken
+    let responseBody: unknown
+    try {
+      responseBody = await apiRequest<unknown>('/auth/refresh', {
+        method: 'POST',
+        body: { refreshToken: current.tokens.refreshToken },
+        skipAuth: true,
+      })
+    } catch (error) {
+      if (!isStillMine(current)) return currentOf(current)
+      if (isRefreshRefusal(error)) {
+        clearTokens()
+        report(AUTH_SESSION_EXPIRED_EVENT)
       }
+      throw error
     }
-    return executeRefresh()
-  })().finally(() => {
-    refreshInFlight = null
+    if (!isStillMine(current)) return currentOf(current)
+    const newTokens = responseBody as { accessToken: string; refreshToken: string }
+    // Par que ACABOU de chegar: só a forma, não o `exp` contra o relógio local.
+    if (!readFreshTokens(newTokens)) {
+      clearTokens()
+      report(AUTH_SESSION_EXPIRED_EVENT)
+      throw new ApiError({ message: 'Resposta de renovação inválida', status: 401, responseBody })
+    }
+    saveTokens(newTokens)
+    return newTokens.accessToken
   })
-  return refreshInFlight
 }
 
 /**
@@ -286,7 +212,9 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     ? AbortSignal.any([externalSignal, timeoutController.signal])
     : timeoutController.signal
 
-  const tokens = !skipAuth ? getTokens() : null
+  // O par com que ESTA requisição sai (a pergunta depois é `isStillMine`).
+  const sent = !skipAuth ? readSession() : null
+  const tokens = sent?.tokens
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -294,9 +222,6 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     ...(tokens?.accessToken && { Authorization: `Bearer ${tokens.accessToken}` }),
     ...(customHeaders as Record<string, string>),
   }
-  // O access token que ESTA requisição leva, como foi montado.
-  const sentAuthorization = headers.Authorization
-
   try {
     const response = await fetch(createRequestUrl(path), {
       ...requestOptions,
@@ -321,47 +246,18 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       path !== '/auth/refresh' &&
       isSessionUnauthorized(responseBody)
     ) {
-      // Outro caminho já gravou um par novo depois do envio (refresh, troca
-      // voluntária, outra aba)? O 401 é do token velho: repete UMA vez com o
-      // vigente, sem gastar refresh — e, se já repetiu, não derruba a sessão
-      // que o outro caminho acabou de gravar.
-      const current = getTokens()
-      const pairChanged = current !== null && `Bearer ${current.accessToken}` !== sentAuthorization
-      // Nunca refazer com o par de OUTRA conta (outra aba entrou com ela).
-      if (
-        pairChanged &&
-        tokenSubject(current.accessToken) !== tokenSubject(sentAuthorization?.slice(7))
-      ) {
-        throw new ApiError({ message: 'Outra conta entrou', status: 401, responseBody })
-      }
-      if (pairChanged && !authRetryAttempted) {
-        return await apiRequest<T>(path, {
-          ...options,
-          authRetryAttempted: true,
-          headers: { ...customHeaders, Authorization: `Bearer ${current.accessToken}` },
-        })
-      }
       if (authRetryAttempted) {
-        if (!pairChanged) {
+        // Recusado de novo com o par renovado: a sessão acabou — a menos que
+        // outro caminho já tenha gravado um par depois (não derrubá-lo).
+        if (isStillMine(sent!)) {
           clearTokens()
-          reportSessionExpired()
+          report(AUTH_SESSION_EXPIRED_EVENT)
         }
-        throw new ApiError({
-          message: 'Sessão expirada',
-          status: 401,
-          responseBody,
-        })
+        throw new ApiError({ message: 'Sessão expirada', status: 401, responseBody })
       }
-
-      const newAccessToken = await refreshAccessToken()
-      return await apiRequest<T>(path, {
-        ...options,
-        authRetryAttempted: true,
-        headers: {
-          ...customHeaders,
-          Authorization: `Bearer ${newAccessToken}`,
-        },
-      })
+      await refreshAccessToken(sent!)
+      // Repete com o par vigente (o renovado, ou o que outro caminho gravou).
+      return await apiRequest<T>(path, { ...options, authRetryAttempted: true })
     }
 
     if (!response.ok) {
@@ -376,7 +272,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       }
 
       if (!skipAuth && error.isNoActiveMembership) {
-        reportNoActiveMembership()
+        report(AUTH_NO_ACTIVE_MEMBERSHIP_EVENT)
       }
 
       throw error

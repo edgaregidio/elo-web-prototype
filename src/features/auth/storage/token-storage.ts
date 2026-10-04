@@ -1,28 +1,7 @@
 import type { AuthTokens, JWTPayload, User } from '../types/auth.types'
 
-const ACCESS_TOKEN_KEY = 'pagana_access_token'
-const REFRESH_TOKEN_KEY = 'pagana_refresh_token'
-
-export function getTokens(): AuthTokens | null {
-  const accessToken = localStorage.getItem(ACCESS_TOKEN_KEY)
-  const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY)
-
-  if (!accessToken || !refreshToken) {
-    return null
-  }
-
-  return { accessToken, refreshToken }
-}
-
-export function saveTokens(tokens: AuthTokens): void {
-  localStorage.setItem(ACCESS_TOKEN_KEY, tokens.accessToken)
-  localStorage.setItem(REFRESH_TOKEN_KEY, tokens.refreshToken)
-}
-
-export function clearTokens(): void {
-  localStorage.removeItem(ACCESS_TOKEN_KEY)
-  localStorage.removeItem(REFRESH_TOKEN_KEY)
-}
+// Só leitura de JWT. O par de tokens em si vive no token-store
+// (`token-store.ts`), a única porta do localStorage da sessão.
 
 export function parseJwt(token: string): JWTPayload | null {
   try {

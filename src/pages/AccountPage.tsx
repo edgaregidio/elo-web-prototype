@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
+import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
 import {
   PASSWORD_MESSAGES,
   classifyPasswordChangeError,
@@ -17,9 +18,43 @@ export function AccountPage() {
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const change = usePasswordMutation(changeOwnPassword, {
+    onSuccess: () => {
+      notify.success('Senha alterada')
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
+    },
+    onError: (error) => {
+      const failure = classifyPasswordChangeError(error)
+      switch (failure.kind) {
+        case 'field':
+          setFieldError(failure.message)
+          break
+        case 'currentInvalid':
+          setFieldError(PASSWORD_MESSAGES.currentInvalid)
+          break
+        case 'changedElsewhere':
+          notify.warning('Senha alterada', PASSWORD_MESSAGES.changedSignInAgain)
+          break
+        case 'alreadyChanged':
+        case 'sessionEnded':
+          // O provider já encerrou a sessão e, se era o caso, deixou o aviso
+          // no login. Nada a dizer aqui.
+          break
+        default:
+          // Rede, 5xx, `code` desconhecido fora de 401: a sessão segue, e o
+          // operador precisa saber que não deu certo.
+          notify.error(
+            'Alterar senha',
+            'Não foi possível alterar a senha. Tente novamente em instantes.',
+          )
+      }
+    },
+  })
+
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!currentPassword) {
       setFieldError(PASSWORD_MESSAGES.currentRequired)
@@ -35,43 +70,7 @@ export function AccountPage() {
       return
     }
     setFieldError(null)
-    setSaving(true)
-    try {
-      await changeOwnPassword({ currentPassword, newPassword, confirmPassword })
-      notify.success('Senha alterada')
-      setCurrentPassword('')
-      setNewPassword('')
-      setConfirmPassword('')
-    } catch (error) {
-      const failure = classifyPasswordChangeError(error)
-      switch (failure.kind) {
-        case 'field':
-          setFieldError(failure.message)
-          break
-        case 'currentInvalid':
-          setFieldError(PASSWORD_MESSAGES.currentInvalid)
-          break
-        case 'alreadyChanged':
-          // O provider já encerrou a sessão e deixou o aviso no login.
-          break
-        case 'changedElsewhere':
-          notify.warning('Senha alterada', PASSWORD_MESSAGES.changedSignInAgain)
-          break
-        case 'sessionEnded':
-          // `SessionEndedError`: o provider já encerrou a sessão (e, se era o
-          // caso, deixou o aviso no login). Nada a dizer aqui.
-          break
-        default:
-          // Inclui um 401 com `code` de domínio que esta tela não conhece: a
-          // sessão segue, e o operador precisa saber que não deu certo.
-          notify.error(
-            'Alterar senha',
-            'Não foi possível alterar a senha. Tente novamente em instantes.',
-          )
-      }
-    } finally {
-      setSaving(false)
-    }
+    change.submit({ currentPassword, newPassword, confirmPassword })
   }
 
   return (
@@ -124,7 +123,7 @@ export function AccountPage() {
         )}
         <button
           type="submit"
-          disabled={saving}
+          disabled={change.isPending}
           className="self-end cursor-pointer bg-primary hover:bg-primary-hover disabled:opacity-60 text-white px-8 py-3 rounded-2xl font-bold"
         >
           Alterar senha

@@ -5,7 +5,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './context/use-auth'
-import { clearTokens, getTokens, saveTokens } from './storage/token-storage'
+import { clearTokens, getTokens, saveTokens } from './storage/token-store'
 import { AUTH_SESSION_EXPIRED_EVENT, apiRequest } from '../../lib/api/api-client'
 import { PASSWORD_MESSAGES } from './password-rules'
 
@@ -362,6 +362,7 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     ['erro de rede', () => HttpResponse.error()],
     ['429', () => new HttpResponse(null, { status: 429 })],
     ['408', () => new HttpResponse(null, { status: 408 })],
+    ['400 (4xx genérico não é recusa)', () => new HttpResponse(null, { status: 400 })],
   ])(
     'reload com refresh falhando por %s: mantém os tokens, não entra sem confirmar e explica',
     async (_label, refreshResponse) => {
@@ -428,8 +429,34 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(getTokens()?.refreshToken).toBe('r2')
   })
 
-  it('reload com refresh 400 (4xx que não é 408/429): encerra a sessão com o aviso', async () => {
-    server.use(http.post('*/auth/refresh', () => new HttpResponse(null, { status: 400 })))
+  it('reload: o /auth/me não segura a tela — a sessão do token entra antes dele', async () => {
+    server.use(http.get('*/auth/me', () => new Promise<never>(() => {})))
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+  })
+
+  it('reload: storage limpo por outra aba durante a restauração é logout silencioso, sem aviso', async () => {
+    server.use(
+      http.post('*/auth/refresh', () => {
+        clearTokens()
+        return HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r2' })
+      }),
+    )
+    saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('restore-failed')).toBeInTheDocument())
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+    })
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    expect(screen.getByTestId('restore-failed')).toHaveTextContent('não')
+    expect(getTokens()).toBeNull()
+  })
+
+  it('reload com refresh 403: encerra a sessão com o aviso (só 401/403 são recusa)', async () => {
+    server.use(http.post('*/auth/refresh', () => new HttpResponse(null, { status: 403 })))
     saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
     renderProbe()
     await waitFor(() =>

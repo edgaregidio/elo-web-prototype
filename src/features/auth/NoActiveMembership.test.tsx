@@ -7,7 +7,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from '../../routes'
 import { AuthProvider } from './context/AuthContext'
-import { clearTokens } from './storage/token-storage'
+import { clearTokens } from './storage/token-store'
 
 // sub user-123, tenant gav, establishmentId null, permissions [], exp 9999999999
 const MOCK_ACCESS_TOKEN =

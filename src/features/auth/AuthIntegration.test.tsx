@@ -6,7 +6,7 @@ import { apiRequest } from '../../lib/api/api-client'
 import { subscribeToApiUnavailable } from '../../lib/api/api-events'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './context/use-auth'
-import { clearTokens, getTokens } from './storage/token-storage'
+import { clearTokens, getTokens } from './storage/token-store'
 
 const MOCK_ACCESS_TOKEN =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature'

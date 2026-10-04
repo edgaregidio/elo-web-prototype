@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { KeyRound } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
+import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
 import {
   PASSWORD_MESSAGES,
   classifyPasswordChangeError,
@@ -26,11 +27,49 @@ export function ForcedPasswordChangePage() {
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
+
+  const change = usePasswordMutation(
+    (input: { newPassword: string; confirmPassword: string }) =>
+      completePasswordChange(input.newPassword, input.confirmPassword),
+    {
+      onSuccess: () => notify.success('Senha alterada!'),
+      onError: (error) => {
+        const failure = classifyPasswordChangeError(error)
+        switch (failure.kind) {
+          case 'alreadyChanged':
+            // O provider já encerrou a sessão e deixou o aviso no login.
+            break
+          case 'field':
+            setFieldError(failure.message)
+            break
+          case 'currentInvalid':
+            // A senha do login (guardada no provider) já não confere — ex.: o
+            // administrador gerou outra temporária com esta tela aberta.
+            cancelPasswordChange()
+            notify.error('Troca de senha', PASSWORD_MESSAGES.currentChangedSinceLogin)
+            break
+          case 'temporaryExpired':
+            cancelPasswordChange()
+            notify.error('Troca de senha', PASSWORD_MESSAGES.temporaryExpired)
+            break
+          case 'sessionEnded':
+            // 401 fora dos codes de domínio: o token restrito venceu ou foi revogado.
+            cancelPasswordChange()
+            notify.error('Troca de senha', PASSWORD_MESSAGES.restrictedExpired)
+            break
+          default:
+            notify.error(
+              'Troca de senha',
+              'Não foi possível salvar a senha. Tente novamente em instantes.',
+            )
+        }
+      },
+    },
+  )
 
   if (!pendingPasswordChange) return null
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     // A senha atual não chega à página: o provider responde se é a mesma.
     const localError = validateNewPassword({ newPassword, confirmPassword, isSameAsCurrent })
@@ -39,44 +78,7 @@ export function ForcedPasswordChangePage() {
       return
     }
     setFieldError(null)
-    setSaving(true)
-    try {
-      await completePasswordChange(newPassword, confirmPassword)
-      notify.success('Senha alterada!')
-    } catch (error) {
-      setSaving(false)
-      const failure = classifyPasswordChangeError(error)
-      switch (failure.kind) {
-        case 'alreadyChanged':
-          // O provider já encerrou a sessão e deixou o aviso no login
-          // (`PASSWORD_MESSAGES.alreadyChanged`): a rota volta para lá sozinha.
-          break
-        case 'field':
-          setFieldError(failure.message)
-          break
-        case 'currentInvalid':
-          // A senha do login (guardada no provider) já não confere — ex.: o
-          // administrador gerou outra temporária enquanto esta tela estava
-          // aberta. Não adianta tentar de novo daqui: volta ao login.
-          cancelPasswordChange()
-          notify.error('Troca de senha', PASSWORD_MESSAGES.currentChangedSinceLogin)
-          break
-        case 'temporaryExpired':
-          cancelPasswordChange()
-          notify.error('Troca de senha', PASSWORD_MESSAGES.temporaryExpired)
-          break
-        case 'sessionEnded':
-          // 401 sem código: o próprio token restrito venceu ou foi revogado.
-          cancelPasswordChange()
-          notify.error('Troca de senha', PASSWORD_MESSAGES.restrictedExpired)
-          break
-        default:
-          notify.error(
-            'Troca de senha',
-            'Não foi possível salvar a senha. Tente novamente em instantes.',
-          )
-      }
-    }
+    change.submit({ newPassword, confirmPassword })
   }
 
   return (
@@ -133,7 +135,7 @@ export function ForcedPasswordChangePage() {
 
         <button
           type="submit"
-          disabled={saving}
+          disabled={change.isPending}
           className="w-full bg-primary hover:bg-primary-hover disabled:opacity-60 text-white h-16 rounded-xl font-bold text-lg"
         >
           Salvar e entrar
@@ -141,7 +143,7 @@ export function ForcedPasswordChangePage() {
         <button
           type="button"
           onClick={cancelPasswordChange}
-          disabled={saving}
+          disabled={change.isPending}
           className="self-center text-sm font-bold text-text-muted hover:text-primary disabled:opacity-60"
         >
           Sair

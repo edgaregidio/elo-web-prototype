@@ -35,3 +35,26 @@ export function AuthPageShell({ title, subtitle, children, backToLogin }: AuthPa
     </div>
   )
 }
+
+/** Mensagem de erro de formulário das telas de senha. */
+export function FormError({ message }: { message: string | null }) {
+  if (!message) return null
+  return (
+    <p role="alert" className="text-sm font-semibold text-red-500">
+      {message}
+    </p>
+  )
+}
+
+/** Botão principal de envio das telas de senha (desabilitado em voo). */
+export function AuthSubmitButton({ pending, children }: { pending: boolean; children: ReactNode }) {
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      className="w-full bg-primary hover:bg-primary-hover disabled:opacity-60 text-white h-16 rounded-xl font-bold text-lg"
+    >
+      {children}
+    </button>
+  )
+}

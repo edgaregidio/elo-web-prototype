@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { notify } from '../components/@core/CustomToast'
-import { AuthPageShell } from '../features/auth/components/AuthPageShell'
+import { AuthPageShell, AuthSubmitButton } from '../features/auth/components/AuthPageShell'
 import { NewPasswordFields } from '../features/auth/components/NewPasswordFields'
 import { useAuth } from '../features/auth/context/use-auth'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
@@ -94,13 +94,7 @@ export function ForcedPasswordChangePage() {
           error={fieldError}
         />
 
-        <button
-          type="submit"
-          disabled={change.isPending}
-          className="w-full bg-primary hover:bg-primary-hover disabled:opacity-60 text-white h-16 rounded-xl font-bold text-lg"
-        >
-          Salvar e entrar
-        </button>
+        <AuthSubmitButton pending={change.isPending}>Salvar e entrar</AuthSubmitButton>
         <button
           type="button"
           onClick={cancelPasswordChange}

@@ -1,15 +1,25 @@
-import React, { useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import React, { useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { confirmPasswordResetApi } from '../features/auth/api/auth-api'
-import { AuthPageShell } from '../features/auth/components/AuthPageShell'
+import { AuthPageShell, AuthSubmitButton } from '../features/auth/components/AuthPageShell'
 import { NewPasswordFields } from '../features/auth/components/NewPasswordFields'
-import { useSubmitLock } from '../features/auth/hooks/use-submit-lock'
+import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
 import { RESET_PASSWORD_MAX_LENGTH } from '../features/auth/password-reset'
-import { passwordFieldError, validateNewPassword } from '../features/auth/password-rules'
+import {
+  PASSWORD_MIN_LENGTH,
+  passwordFieldError,
+  validateNewPassword,
+} from '../features/auth/password-rules'
 import { ApiError } from '../lib/api/api-error'
 import { describeApiError } from '../lib/api/describe-api-error'
+
+/** Sem resposta do confirm: a senha PODE ter mudado no servidor. */
+const NO_ANSWER_MESSAGE =
+  'Não tivemos resposta. Tente entrar com a nova senha; se não funcionar, peça um novo link.'
+
+/** 400/422 sem `code`: nunca o texto cru (em inglês) do ValidationPipe. */
+const REJECTED_PASSWORD_MESSAGE = `A senha não foi aceita. Use entre ${PASSWORD_MIN_LENGTH} e ${RESET_PASSWORD_MAX_LENGTH} caracteres.`
 
 /**
  * Aberta pelo link do e-mail (PP-40). Público: não pede sessão e não cria uma —
@@ -35,57 +45,52 @@ function ResetPasswordForm({ token }: { token: string }) {
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
-  const [tokenInvalid, setTokenInvalid] = useState(false)
-  const lock = useSubmitLock()
+  // `expired`: link vencido/usado; `maybeChanged`: TOKEN_INVALID logo depois de
+  // uma falha de rede — o envio anterior pode ter trocado a senha.
+  const [tokenInvalid, setTokenInvalid] = useState<'expired' | 'maybeChanged' | null>(null)
+  const noAnswerBefore = useRef(false)
 
-  const confirm = useMutation({
-    mutationFn: confirmPasswordResetApi,
-    // Offline, a mutation não fica pausada em silêncio: o envio sai e a falha
-    // de rede aparece na tela.
-    networkMode: 'always',
-    // A senha nova vai em `variables`: `reset()` ao terminar (em `onSettled`,
-    // abaixo) e `gcTime` curto para a mutation cache não guardá-la.
-    gcTime: 1000,
-  })
-
-  // Desfechos nos callbacks do `mutate`, não nas opções do hook: eles não
-  // rodam depois que este formulário desmonta — a resposta de um link antigo
-  // (outro link aberto na mesma aba troca a `key`) não navega para fora do
-  // novo nem mostra o erro dele.
-  const onSuccess = () => {
-    setNewPassword('')
-    setConfirmPassword('')
-    notify.success('Senha redefinida', 'Entre com a nova senha.')
-    // Sem logout: a rota só abre sem sessão (`PasswordResetRoute`).
-    navigate('/login', { replace: true })
-  }
-  const onError = (error: unknown) => {
-    const fieldMessage = passwordFieldError(error)
-    // Token inexistente, usado, vencido ou mal formado: a API responde
-    // `PASSWORD_RESET_TOKEN_INVALID` para todos — decide só pelo `code`.
-    if (error instanceof ApiError && error.isPasswordResetTokenInvalid) {
-      setTokenInvalid(true)
-    } else if (fieldMessage) {
-      // Confirmação diferente ou outra recusa de validação da senha (ex.:
-      // acima do limite do DTO): a mensagem vai para o campo e o link
-      // continua valendo.
-      setFieldError(fieldMessage)
-    } else {
+  const confirm = usePasswordMutation(confirmPasswordResetApi, {
+    onSuccess: () => {
+      setNewPassword('')
+      setConfirmPassword('')
+      notify.success('Senha redefinida', 'Entre com a nova senha.')
+      // Sem logout: a rota só abre sem sessão (`PasswordResetRoute`).
+      navigate('/login', { replace: true })
+    },
+    onError: (error) => {
+      if (!(error instanceof ApiError) || error.isNetworkError) {
+        // Timeout ou rede: o servidor pode ter aplicado a troca.
+        noAnswerBefore.current = true
+        notify.error('Redefinir senha', NO_ANSWER_MESSAGE)
+        return
+      }
+      // Token inexistente, usado, vencido ou mal formado: a API responde
+      // `PASSWORD_RESET_TOKEN_INVALID` para todos — decide só pelo `code`.
+      if (error.isPasswordResetTokenInvalid) {
+        setTokenInvalid(noAnswerBefore.current ? 'maybeChanged' : 'expired')
+        return
+      }
+      noAnswerBefore.current = false
+      if ((error.status === 400 || error.status === 422) && !error.code) {
+        setFieldError(REJECTED_PASSWORD_MESSAGE)
+        return
+      }
+      // Confirmação diferente, nova igual à atual: a mensagem vai para o
+      // campo e o link continua valendo.
+      const fieldMessage = passwordFieldError(error)
+      if (fieldMessage) {
+        setFieldError(fieldMessage)
+        return
+      }
       notify.error(
         'Redefinir senha',
         describeApiError(error, {
           fallback: 'Não foi possível salvar a senha. Tente novamente em instantes.',
         }),
       )
-    }
-  }
-
-  // Também no `mutate`: um `reset()` nas opções do hook rodaria ANTES destes
-  // callbacks e os cancelaria.
-  const onSettled = () => {
-    lock.release()
-    confirm.reset()
-  }
+    },
+  })
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -100,9 +105,8 @@ function ResetPasswordForm({ token }: { token: string }) {
       setFieldError(localError)
       return
     }
-    if (!lock.acquire()) return
     setFieldError(null)
-    confirm.mutate({ token, newPassword, confirmPassword }, { onSuccess, onError, onSettled })
+    confirm.submit({ token, newPassword, confirmPassword })
   }
 
   return (
@@ -110,9 +114,11 @@ function ResetPasswordForm({ token }: { token: string }) {
       {tokenInvalid || !token ? (
         <div role="alert" className="flex flex-col gap-4">
           <p className="font-semibold text-text-base">
-            {token
-              ? 'Este link expirou ou já foi usado.'
-              : 'Este link está incompleto. Abra de novo o link do e-mail ou peça um novo.'}
+            {tokenInvalid === 'maybeChanged'
+              ? NO_ANSWER_MESSAGE
+              : token
+                ? 'Este link expirou ou já foi usado.'
+                : 'Este link está incompleto. Abra de novo o link do e-mail ou peça um novo.'}
           </p>
           <Link to="/esqueci-senha" className="font-bold text-primary hover:underline">
             Pedir um novo link
@@ -128,13 +134,7 @@ function ResetPasswordForm({ token }: { token: string }) {
             onConfirmPasswordChange={setConfirmPassword}
             error={fieldError}
           />
-          <button
-            type="submit"
-            disabled={confirm.isPending}
-            className="w-full bg-primary hover:bg-primary-hover disabled:opacity-60 text-white h-16 rounded-xl font-bold text-lg"
-          >
-            Salvar nova senha
-          </button>
+          <AuthSubmitButton pending={confirm.isPending}>Salvar nova senha</AuthSubmitButton>
         </form>
       )}
     </AuthPageShell>

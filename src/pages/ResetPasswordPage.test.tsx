@@ -203,6 +203,9 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     await preencherDepoisDeSair()
     await waitFor(() => expect(confirmBody).toMatchObject({ token: 'tok-A' }))
     expect(getTokens()).toBeNull()
+    // "Sair" limpou também o aviso da restauração: o login não o mostra.
+    expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
+    expect(screen.queryByText(/Não foi possível confirmar sua sessão/)).toBeNull()
   })
 
   it('"conectado como" usa o primeiro identificador não vazio', async () => {
@@ -294,7 +297,7 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     expect(notify.error).not.toHaveBeenCalled()
   })
 
-  it('400 sem código sobre a senha (ex.: MaxLength) vai para o campo, não vira link inválido', async () => {
+  it('400 sem código sobre a senha (ex.: MaxLength): mensagem traduzida no campo, não o texto cru nem link inválido', async () => {
     server.use(
       http.post('*/auth/password-reset/confirm', () =>
         HttpResponse.json(
@@ -309,8 +312,9 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     renderAt('/redefinir-senha#t')
     await preencher('nova-senha-1', 'nova-senha-1')
     expect(
-      await screen.findByText('newPassword must be shorter than or equal to 128 characters'),
+      await screen.findByText('A senha não foi aceita. Use entre 8 e 128 caracteres.'),
     ).toBeInTheDocument()
+    expect(screen.queryByText(/must be shorter/)).toBeNull()
     expect(screen.queryByText('Este link expirou ou já foi usado.')).not.toBeInTheDocument()
   })
 
@@ -327,16 +331,41 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     expect(confirmBody).toBeNull()
   })
 
-  it('erro de rede no confirm: só o toast da tela, com a frase de conexão', async () => {
+  it('erro de rede no confirm: diz que a senha PODE ter mudado', async () => {
     server.use(http.post('*/auth/password-reset/confirm', () => HttpResponse.error()))
     renderAt('/redefinir-senha#t')
     await preencher('nova-senha-1', 'nova-senha-1')
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith(
         'Redefinir senha',
-        'Sem resposta do servidor. Verifique sua conexão e tente novamente.',
+        'Não tivemos resposta. Tente entrar com a nova senha; se não funcionar, peça um novo link.',
       ),
     )
+  })
+
+  it('TOKEN_INVALID logo depois de uma falha de rede: a mesma orientação, não "link expirou"', async () => {
+    let calls = 0
+    server.use(
+      http.post('*/auth/password-reset/confirm', () => {
+        calls += 1
+        return calls === 1
+          ? HttpResponse.error()
+          : HttpResponse.json(
+              { code: 'PASSWORD_RESET_TOKEN_INVALID', message: 'x' },
+              { status: 400 },
+            )
+      }),
+    )
+    renderAt('/redefinir-senha#t')
+    const user = await preencher('nova-senha-1', 'nova-senha-1')
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    await user.click(screen.getByRole('button', { name: 'Salvar nova senha' }))
+    expect(
+      await screen.findByText(
+        'Não tivemos resposta. Tente entrar com a nova senha; se não funcionar, peça um novo link.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Este link expirou ou já foi usado.')).toBeNull()
   })
 
   it('dois envios no mesmo tick geram uma confirmação só', async () => {
@@ -374,7 +403,7 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     expect(await screen.findByText('Este link expirou ou já foi usado.')).toBeInTheDocument()
   })
 
-  it('400 sem código fala do token, mas a tela não adivinha pela mensagem: vai para o campo', async () => {
+  it('400 sem código fala do token, mas a tela não adivinha pela mensagem: mensagem traduzida no campo', async () => {
     server.use(
       http.post('*/auth/password-reset/confirm', () =>
         HttpResponse.json(
@@ -386,7 +415,7 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     renderAt('/redefinir-senha#t')
     await preencher('nova-senha-1', 'nova-senha-1')
     expect(
-      await screen.findByText('token must be shorter than or equal to 256 characters'),
+      await screen.findByText('A senha não foi aceita. Use entre 8 e 128 caracteres.'),
     ).toBeInTheDocument()
     expect(screen.queryByText('Este link expirou ou já foi usado.')).not.toBeInTheDocument()
   })

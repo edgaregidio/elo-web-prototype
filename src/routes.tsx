@@ -143,7 +143,11 @@ function PasswordResetRoute({
 }
 
 function SignedInResetNotice() {
-  const { user, logout, pendingPasswordChange } = useAuth()
+  const { user, logout, pendingPasswordChange, cancelPasswordChange } = useAuth()
+  // Só a troca pendente (em memória): descarta-a e NÃO toca o storage, que
+  // pode ser a sessão viva de outra aba. Com sessão desta aba (ou guardada sem
+  // confirmação), sai de verdade.
+  const signOut = !user && pendingPasswordChange ? cancelPasswordChange : logout
   const { hasPermission } = usePermission()
   // Primeiro valor não vazio (string vazia não identifica ninguém).
   const who = [user?.login, user?.email, user?.name].find((value) => value?.trim()) ?? 'outra conta'
@@ -163,7 +167,7 @@ function SignedInResetNotice() {
         <p className="font-semibold text-text-base">{message}</p>
         <button
           type="button"
-          onClick={logout}
+          onClick={signOut}
           className="w-full bg-primary hover:bg-primary-hover text-white h-16 rounded-xl font-bold text-lg cursor-pointer"
         >
           Sair e redefinir a senha

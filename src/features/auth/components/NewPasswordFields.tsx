@@ -1,3 +1,4 @@
+import { FormError } from './AuthPageShell'
 import { KeyRound } from 'lucide-react'
 
 interface NewPasswordFieldsProps {
@@ -38,11 +39,7 @@ export function NewPasswordFields({
         value={confirmPassword}
         onChange={onConfirmPasswordChange}
       />
-      {error && (
-        <p role="alert" className="text-sm font-semibold text-red-500">
-          {error}
-        </p>
-      )}
+      <FormError message={error} />
     </>
   )
 }

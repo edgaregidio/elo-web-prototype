@@ -1,3 +1,4 @@
+import { passwordLength } from '../../lib/password-length'
 import { describe, expect, it } from 'vitest'
 import {
   PASSWORD_MESSAGES,
@@ -6,7 +7,6 @@ import {
   SessionEndedError,
   classifyPasswordChangeError,
   passwordFieldError,
-  passwordLength,
   validateNewPassword,
 } from './password-rules'
 import { ApiError } from '../../lib/api/api-error'

@@ -7,7 +7,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from '../../routes'
 import { AuthProvider } from './context/AuthContext'
-import { clearTokens, getTokens } from './storage/token-store'
+import { clearTokens, getTokens, saveTokens } from './storage/token-store'
 import { notify } from '../../components/@core/CustomToast'
 
 const ACCESS =
@@ -346,8 +346,11 @@ describe('/trocar-senha (PP-45)', () => {
     expect(
       await screen.findByText(/Há uma troca de senha obrigatória em andamento nesta aba/),
     ).toBeInTheDocument()
+    // Outra aba entrou com a sessão dela: sair da pendente não apaga o par dela.
+    saveTokens({ accessToken: 'outra-aba', refreshToken: 'r-outra-aba' })
     await user.click(screen.getByRole('button', { name: 'Sair e redefinir a senha' }))
     expect(await screen.findByRole('heading', { name: 'Crie uma nova senha' })).toBeInTheDocument()
+    expect(getTokens()).toEqual({ accessToken: 'outra-aba', refreshToken: 'r-outra-aba' })
   })
 
   it('com troca pendente, qualquer rota volta para /trocar-senha', async () => {

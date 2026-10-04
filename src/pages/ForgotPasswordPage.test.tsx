@@ -77,6 +77,15 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     expect(field).toHaveAttribute('spellcheck', 'false')
   })
 
+  it('login só com espaços: erro local, sem pedido', async () => {
+    const user = userEvent.setup()
+    renderAt('/esqueci-senha')
+    await user.type(await screen.findByLabelText('E-mail ou login'), '   ')
+    await user.click(screen.getByRole('button', { name: 'Enviar link' }))
+    expect(await screen.findByText('Informe o e-mail ou login.')).toBeInTheDocument()
+    expect(requests).toEqual([])
+  })
+
   it('o login leva à página de pedido', async () => {
     const user = userEvent.setup()
     renderAt('/login')

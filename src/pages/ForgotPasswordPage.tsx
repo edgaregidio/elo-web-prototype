@@ -1,9 +1,12 @@
 import React, { useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
 import { requestPasswordResetApi } from '../features/auth/api/auth-api'
-import { AuthPageShell } from '../features/auth/components/AuthPageShell'
+import {
+  AuthPageShell,
+  AuthSubmitButton,
+  FormError,
+} from '../features/auth/components/AuthPageShell'
 import { LoginField } from '../features/auth/components/LoginField'
-import { useSubmitLock } from '../features/auth/hooks/use-submit-lock'
+import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
 import {
   PASSWORD_RESET_ACCEPTED_FALLBACK,
   PASSWORD_RESET_TTL_TEXT,
@@ -35,24 +38,23 @@ export function ForgotPasswordPage() {
   // A mensagem neutra da resposta 202 (a da API, quando vier).
   const [sent, setSent] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const lock = useSubmitLock()
-
-  const request = useMutation({
-    mutationFn: requestPasswordResetApi,
-    // Offline, o pedido não fica pausado em silêncio: sai e a falha aparece.
-    networkMode: 'always',
-    onSuccess: (result) => setSent(result?.message?.trim() || PASSWORD_RESET_ACCEPTED_FALLBACK),
-    onError: (err) => {
-      setError(describeApiError(err, REQUEST_ERRORS))
+  const request = usePasswordMutation(
+    async (login: string) => {
+      const result = await requestPasswordResetApi(login)
+      setSent(result?.message?.trim() || PASSWORD_RESET_ACCEPTED_FALLBACK)
     },
-    onSettled: lock.release,
-  })
+    { onError: (err) => setError(describeApiError(err, REQUEST_ERRORS)) },
+  )
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!lock.acquire()) return
+    // Só espaços não identifica ninguém; o valor enviado continua cru.
+    if (email.trim() === '') {
+      setError('Informe o e-mail ou login.')
+      return
+    }
     setError(null)
-    request.mutate(email)
+    request.submit(email)
   }
 
   return (
@@ -71,18 +73,8 @@ export function ForgotPasswordPage() {
       ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-6">
           <LoginField id="forgot-email" value={email} onChange={setEmail} />
-          {error && (
-            <p role="alert" className="text-sm font-semibold text-red-500">
-              {error}
-            </p>
-          )}
-          <button
-            type="submit"
-            disabled={request.isPending}
-            className="w-full bg-primary hover:bg-primary-hover disabled:opacity-60 text-white h-16 rounded-xl font-bold text-lg"
-          >
-            Enviar link
-          </button>
+          <FormError message={error} />
+          <AuthSubmitButton pending={request.isPending}>Enviar link</AuthSubmitButton>
         </form>
       )}
     </AuthPageShell>

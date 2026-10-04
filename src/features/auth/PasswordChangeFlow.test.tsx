@@ -93,6 +93,13 @@ function Probe() {
       >
         login vazio
       </button>
+      <button
+        onClick={() =>
+          auth.login({ login: 'normal@example.com', password: 'senha-123' }).catch(() => {})
+        }
+      >
+        login normal tratado
+      </button>
       <button onClick={auth.retrySessionRestore}>tentar de novo</button>
       <div data-testid="error">{lastError}</div>
       <div data-testid="profile">
@@ -502,11 +509,83 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
   })
 
-  it('reload: o /auth/me não segura a tela — a sessão do token entra antes dele', async () => {
+  it('reload: o /auth/me segura a entrada no máximo 5 s; estourou, entra com os dados do token', async () => {
     server.use(http.get('*/auth/me', () => new Promise<never>(() => {})))
     saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
     renderProbe()
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'), {
+      timeout: 6000,
+    })
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+  }, 10000)
+
+  it('login: /auth/me que não responde segura no máximo 5 s; estourou, entra com o token', async () => {
+    server.use(http.get('*/auth/me', () => new Promise<never>(() => {})))
+    renderProbe()
+    await act(async () => screen.getByText('login normal').click())
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'), {
+      timeout: 6000,
+    })
+  }, 10000)
+
+  it('login: 401 no /auth/me que segura a entrada não dispara refresh em cadeia — entra com o token', async () => {
+    const refresh = vi.fn(() => HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r2' }))
+    server.use(
+      http.post('*/auth/refresh', refresh),
+      http.get('*/auth/me', () =>
+        HttpResponse.json({ statusCode: 401, message: 'Unauthorized' }, { status: 401 }),
+      ),
+    )
+    renderProbe()
+    await act(async () => screen.getByText('login normal').click())
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    expect(refresh).not.toHaveBeenCalled()
+    expect(getTokens()?.refreshToken).toBe('r1')
+  })
+
+  it('login: a sessão acaba durante a espera do /auth/me — o login mostra "sessão expirada", não um erro cru', async () => {
+    server.use(
+      http.get('*/auth/me', () => {
+        clearTokens('expired')
+        return HttpResponse.json({ id: 'user-123', permissions: [] })
+      }),
+    )
+    renderProbe()
+    await act(async () => screen.getByText('login normal tratado').click())
+    await waitFor(() =>
+      expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired),
+    )
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(screen.getByTestId('login-error')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired)
+    expect(screen.getByTestId('login-error')).not.toHaveTextContent('Sessão encerrada')
+  })
+
+  it('troca obrigatória concluída espera o /auth/me antes de entrar (a pendente fica até lá)', async () => {
+    let releaseMe: () => void = () => {}
+    server.use(
+      http.get('*/auth/me', async () => {
+        await new Promise<void>((resolve) => {
+          releaseMe = resolve
+        })
+        return HttpResponse.json({ id: 'user-123', name: 'Ana do perfil', permissions: [] })
+      }),
+    )
+    renderProbe()
+    await act(async () => screen.getByText('login marcada').click())
+    await waitFor(() =>
+      expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'),
+    )
+    await act(async () => screen.getByText('trocar').click())
+    await waitFor(() => expect(getTokens()?.refreshToken).toBe('r-novo'))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD')
+    await act(async () => releaseMe())
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    expect(screen.getByTestId('pending')).toHaveTextContent('none')
+    expect(screen.getByTestId('profile')).toHaveTextContent('Ana do perfil')
   })
 
   it('reload: storage limpo por RECUSA em outra aba durante a restauração: "Sua sessão expirou"', async () => {

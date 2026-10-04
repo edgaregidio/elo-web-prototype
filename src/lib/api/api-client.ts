@@ -27,6 +27,17 @@ export const AUTH_SESSION_ENDED_EVENT = 'pagana:auth-session-ended'
  * par novo não serviu: o login avisa que a senha já mudou, não "expirou".
  */
 export const AUTH_SESSION_PASSWORD_CHANGED_EVENT = 'pagana:auth-session-password-changed'
+
+/**
+ * O motivo gravado na limpeza do par → o evento que o fim de sessão anuncia
+ * (e o aviso do login). A ÚNICA tabela: o api-client (`currentOf`) e o
+ * provider (evento `storage` de outra aba) leem daqui.
+ */
+export const END_REASON_OUTCOME = {
+  expired: AUTH_SESSION_EXPIRED_EVENT,
+  password_changed: AUTH_SESSION_PASSWORD_CHANGED_EVENT,
+  logout: AUTH_SESSION_ENDED_EVENT,
+} as const satisfies Record<SessionEndReason, string>
 /**
  * Disparado no primeiro 403 `NO_ACTIVE_MEMBERSHIP` de uma requisição
  * autenticada. É a sessão que está sem vínculo, não a tela que chamou — por
@@ -55,6 +66,11 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
   timeoutMs?: number
   skipHealthNotification?: boolean
   skipAuth?: boolean
+  /**
+   * Um 401 de sessão volta como veio, sem renovar nem refazer (sem refresh em
+   * cadeia): quem chama decide. Ex.: o `/auth/me` que segura a entrada.
+   */
+  skipRefresh?: boolean
   /** Quantas vezes esta requisição já foi refeita por 401 de sessão (máx. 2). */
   authRetries?: number
   /** Resposta de sucesso como `Blob` (ex.: PDF), em vez de JSON/texto. */
@@ -110,16 +126,7 @@ function currentOf(snapshot: SessionSnapshot): string {
   // Par limpo: o motivo gravado decide o aviso (recusa em outra aba =
   // "expirou"; troca de senha = "a senha já foi alterada"; logout =
   // silêncio). Par de outra conta: sem evento.
-  if (!now.tokens) {
-    const reason = readEndReason()
-    report(
-      reason === 'expired'
-        ? AUTH_SESSION_EXPIRED_EVENT
-        : reason === 'password_changed'
-          ? AUTH_SESSION_PASSWORD_CHANGED_EVENT
-          : AUTH_SESSION_ENDED_EVENT,
-    )
-  }
+  if (!now.tokens) report(END_REASON_OUTCOME[readEndReason() ?? 'logout'])
   throw new SessionGoneError()
 }
 
@@ -251,6 +258,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     timeoutMs = Number(DEFAULT_TIMEOUT_MS),
     skipHealthNotification = false,
     skipAuth = false,
+    skipRefresh = false,
     authRetries = 0,
     blob = false,
     lock,
@@ -298,7 +306,12 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
     // Sem token no envio, não há sessão a renovar: o 401 vai como veio (com o
     // `code` do servidor), sem limpar nada.
-    if (response.status === 401 && sent?.tokens && isSessionUnauthorized(responseBody)) {
+    if (
+      response.status === 401 &&
+      sent?.tokens &&
+      !skipRefresh &&
+      isSessionUnauthorized(responseBody)
+    ) {
       if (authRetries > 0) {
         // Recusado de novo com o par renovado. Ainda é o par guardado (conferido
         // sob a trava): a sessão acabou. Outro escritor gravou um par novo

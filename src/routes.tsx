@@ -126,36 +126,48 @@ function PasswordResetRoute({
   children: ReactElement
   whenSignedIn: 'redirect' | 'offerSignOut'
 }) {
-  const { isAuthenticated, isInitializing, pendingPasswordChange } = useAuth()
+  const { isAuthenticated, isInitializing, pendingPasswordChange, restoreFailed } = useAuth()
   const { hasPermission } = usePermission()
   const location = useLocation()
   if (isInitializing) return null
-  // A troca obrigatória pendente (sessão restrita, em memória) conta como
-  // sessão aberta: redefinir por cima dela e voltar ao login cairia de novo
-  // em /trocar-senha. O aviso oferece sair (o que descarta a pendente).
-  if (isAuthenticated || pendingPasswordChange) {
+  if (whenSignedIn === 'offerSignOut') {
+    // Contam como sessão aberta: a troca obrigatória pendente (sessão
+    // restrita, em memória — redefinir por cima dela e voltar ao login cairia
+    // de novo em /trocar-senha) e a sessão guardada que a restauração não
+    // conseguiu confirmar (tokens no storage, sem usuário). O aviso oferece
+    // sair, o que descarta a pendente e limpa o storage.
+    if (!isAuthenticated && !pendingPasswordChange && !restoreFailed) return children
     // Sem token no link não há o que preservar: nada de oferecer "Sair".
-    if (whenSignedIn === 'offerSignOut' && location.hash.length > 1) {
-      return <SignedInResetNotice />
-    }
+    if (location.hash.length > 1) return <SignedInResetNotice />
     if (pendingPasswordChange) return <Navigate to="/trocar-senha" replace />
+    if (!isAuthenticated) return children
     return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
   }
+  // 'redirect' (`/esqueci-senha`) fica dentro de `PendingPasswordChangeGate`:
+  // aqui nunca há troca pendente.
+  if (isAuthenticated) return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
   return children
 }
 
 function SignedInResetNotice() {
   const { user, logout, pendingPasswordChange } = useAuth()
   const { hasPermission } = usePermission()
-  const who = user?.login ?? user?.email ?? user?.name ?? 'outra conta'
+  // Primeiro valor não vazio (string vazia não identifica ninguém).
+  const who = [user?.login, user?.email, user?.name].find((value) => value?.trim()) ?? 'outra conta'
+  const message = user
+    ? `Você está conectado como ${who}. Saia para usar este link de redefinição.`
+    : pendingPasswordChange
+      ? 'Há uma troca de senha obrigatória em andamento nesta aba. Saia para usar este link de redefinição.'
+      : 'Há uma sessão guardada neste navegador que não pôde ser confirmada. Saia para usar este link de redefinição.'
+  const back = user
+    ? { to: getFirstAllowedRoute(hasPermission), label: 'Voltar ao painel' }
+    : pendingPasswordChange
+      ? { to: '/trocar-senha', label: 'Voltar à troca de senha' }
+      : { to: '/login', label: 'Voltar ao login' }
   return (
     <AuthPageShell title="Redefinir senha">
       <div role="alert" className="flex flex-col gap-6">
-        <p className="font-semibold text-text-base">
-          {pendingPasswordChange && !user
-            ? 'Há uma troca de senha obrigatória em andamento nesta aba. Saia para usar este link de redefinição.'
-            : `Você está conectado como ${who}. Saia para usar este link de redefinição.`}
-        </p>
+        <p className="font-semibold text-text-base">{message}</p>
         <button
           type="button"
           onClick={logout}
@@ -164,11 +176,11 @@ function SignedInResetNotice() {
           Sair e redefinir a senha
         </button>
         <Link
-          to={pendingPasswordChange ? '/trocar-senha' : getFirstAllowedRoute(hasPermission)}
+          to={back.to}
           replace
           className="self-center text-sm font-bold text-text-muted hover:text-primary"
         >
-          {pendingPasswordChange ? 'Voltar à troca de senha' : 'Voltar ao painel'}
+          {back.label}
         </Link>
       </div>
     </AuthPageShell>
@@ -202,9 +214,9 @@ export function MainRoutes() {
     <Routes>
       <Route path="/trocar-senha" element={<ForcedPasswordChangeRoute />} />
 
-      {/* Link do e-mail: fora do gate da troca obrigatória — quem tem uma
-          troca pendente em memória e abre o link redefine a senha por ele,
-          sem o link sumir num redirecionamento. */}
+      {/* Link do e-mail: fora do gate da troca obrigatória, para o link não
+          sumir num redirecionamento — com uma troca pendente em memória,
+          `PasswordResetRoute` mostra o aviso e oferece sair antes de redefinir. */}
       <Route
         path="/redefinir-senha"
         element={

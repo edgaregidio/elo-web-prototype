@@ -8,14 +8,14 @@ import type {
 } from '../types/auth.types'
 
 /**
- * Login com o e-mail só aparado (`trim()`), na caixa em que foi digitado: a
- * resolução sem diferenciar maiúsculas (login exato primeiro) é do voucher-api,
- * a mesma do pedido de redefinição.
+ * Login com o valor CRU, como digitado: o voucher-api é o dono da
+ * normalização (`resolveLoginUser`: cru → aparado → minúsculas), a mesma do
+ * pedido de redefinição.
  */
 export async function loginApi(credentials: LoginCredentials): Promise<LoginResponse> {
   return apiRequest<LoginResponse>('/auth/login', {
     method: 'POST',
-    body: { ...credentials, login: credentials.login.trim() },
+    body: credentials,
     skipHealthNotification: false,
     skipAuth: true,
   })
@@ -62,14 +62,14 @@ export async function getMeApi(): Promise<User> {
 
 /**
  * PP-40. Público; a API responde sempre o mesmo 202 (anti-enumeração).
- * Só `trim()`: a caixa fica como o usuário digitou. A API tenta primeiro o
- * login exato e só depois cai para a comparação sem caixa; normalizar aqui
- * faria dois logins que diferem só na caixa caírem na conta errada.
+ * Valor CRU: a API tenta primeiro o login exato e só depois aparado e sem
+ * caixa — normalizar aqui faria dois logins que diferem só nisso caírem na
+ * conta errada.
  */
 export async function requestPasswordResetApi(login: string): Promise<{ message: string }> {
   return apiRequest<{ message: string }>('/auth/password-reset/request', {
     method: 'POST',
-    body: { login: login.trim() },
+    body: { login },
     skipAuth: true,
     // A página mostra a falha no próprio formulário (rede ≠ 5xx): o aviso
     // global de "API fora do ar" seria a mesma mensagem duas vezes.

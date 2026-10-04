@@ -9,3 +9,6 @@ export const PASSWORD_RESET_TTL_TEXT = '30 minutos'
 /** Mensagem neutra quando a resposta 202 não trouxer a dela. */
 export const PASSWORD_RESET_ACCEPTED_FALLBACK =
   'Se o e-mail estiver cadastrado, você receberá um link de redefinição.'
+
+/** Limite do `PasswordResetConfirmDto.newPassword` no voucher-api (PP-40). */
+export const RESET_PASSWORD_MAX_LENGTH = 128

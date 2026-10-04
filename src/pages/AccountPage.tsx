@@ -1,11 +1,14 @@
 import React, { useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
+import { useSubmitLock } from '../features/auth/hooks/use-submit-lock'
 import {
   PASSWORD_MESSAGES,
   classifyPasswordChangeError,
   validateNewPassword,
 } from '../features/auth/password-rules'
+import type { ChangePasswordInput } from '../features/auth/types/auth.types'
 
 const inputClass =
   'w-full rounded-2xl border border-border bg-page px-4 py-3 text-text-base font-semibold outline-none focus:border-primary'
@@ -17,32 +20,23 @@ export function AccountPage() {
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
+  const lock = useSubmitLock()
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!currentPassword) {
-      setFieldError(PASSWORD_MESSAGES.currentRequired)
-      return
-    }
-    const localError = validateNewPassword({
-      newPassword,
-      confirmPassword,
-      isSameAsCurrent: (password) => password === currentPassword,
-    })
-    if (localError) {
-      setFieldError(localError)
-      return
-    }
-    setFieldError(null)
-    setSaving(true)
-    try {
-      await changeOwnPassword({ currentPassword, newPassword, confirmPassword })
+  // Mesmo padrão das outras telas de senha: useMutation + trava síncrona.
+  // As senhas vão em `variables`: `reset()` ao terminar e `gcTime` curto para
+  // a mutation cache não guardá-las.
+  const change = useMutation({
+    mutationFn: (input: ChangePasswordInput) => changeOwnPassword(input),
+    gcTime: 1000,
+    // Offline, a troca não fica pausada em silêncio: sai e a falha aparece.
+    networkMode: 'always',
+    onSuccess: () => {
       notify.success('Senha alterada')
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
-    } catch (error) {
+    },
+    onError: (error) => {
       const failure = classifyPasswordChangeError(error)
       switch (failure.kind) {
         case 'field':
@@ -62,16 +56,38 @@ export function AccountPage() {
           // caso, deixou o aviso no login). Nada a dizer aqui.
           break
         default:
-          // Inclui um 401 com `code` de domínio que esta tela não conhece: a
-          // sessão segue, e o operador precisa saber que não deu certo.
+          // Rede, 5xx, `code` desconhecido fora de 401: a sessão segue, e o
+          // operador precisa saber que não deu certo.
           notify.error(
             'Alterar senha',
             'Não foi possível alterar a senha. Tente novamente em instantes.',
           )
       }
-    } finally {
-      setSaving(false)
+    },
+    onSettled: () => {
+      lock.release()
+      change.reset()
+    },
+  })
+
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!currentPassword) {
+      setFieldError(PASSWORD_MESSAGES.currentRequired)
+      return
     }
+    const localError = validateNewPassword({
+      newPassword,
+      confirmPassword,
+      isSameAsCurrent: (password) => password === currentPassword,
+    })
+    if (localError) {
+      setFieldError(localError)
+      return
+    }
+    if (!lock.acquire()) return
+    setFieldError(null)
+    change.mutate({ currentPassword, newPassword, confirmPassword })
   }
 
   return (
@@ -124,7 +140,7 @@ export function AccountPage() {
         )}
         <button
           type="submit"
-          disabled={saving}
+          disabled={change.isPending}
           className="self-end cursor-pointer bg-primary hover:bg-primary-hover disabled:opacity-60 text-white px-8 py-3 rounded-2xl font-bold"
         >
           Alterar senha

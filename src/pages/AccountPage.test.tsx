@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -65,6 +65,39 @@ async function preencher(atual: string, nova: string, confirma: string) {
 }
 
 describe('/conta (PP-45)', () => {
+  it('dois envios no mesmo tick geram uma troca só', async () => {
+    const change = vi.fn(() => HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r2' }))
+    server.use(http.post('*/auth/change-password', change))
+    renderConta()
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: 'Minha conta' })
+    await user.type(screen.getByLabelText('Senha atual'), 'atual-1234')
+    await user.type(screen.getByLabelText('Nova senha'), 'nova-senha-1')
+    await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
+    const form = screen.getByRole('button', { name: 'Alterar senha' }).closest('form')!
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Senha alterada'))
+    expect(change).toHaveBeenCalledTimes(1)
+  })
+
+  it('offline, a troca não fica pausada: sai e a falha aparece', async () => {
+    server.use(http.post('*/auth/change-password', () => HttpResponse.error()))
+    renderConta()
+    onlineManager.setOnline(false)
+    try {
+      await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
+      await waitFor(() =>
+        expect(notify.error).toHaveBeenCalledWith(
+          'Alterar senha',
+          'Não foi possível alterar a senha. Tente novamente em instantes.',
+        ),
+      )
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
   it('senha atual errada mostra erro no campo e mantém a sessão', async () => {
     server.use(
       http.post('*/auth/change-password', () =>

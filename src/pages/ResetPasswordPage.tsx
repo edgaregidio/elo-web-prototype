@@ -6,12 +6,10 @@ import { confirmPasswordResetApi } from '../features/auth/api/auth-api'
 import { AuthPageShell } from '../features/auth/components/AuthPageShell'
 import { NewPasswordFields } from '../features/auth/components/NewPasswordFields'
 import { useSubmitLock } from '../features/auth/hooks/use-submit-lock'
+import { RESET_PASSWORD_MAX_LENGTH } from '../features/auth/password-reset'
 import { passwordFieldError, validateNewPassword } from '../features/auth/password-rules'
 import { ApiError } from '../lib/api/api-error'
 import { describeApiError } from '../lib/api/describe-api-error'
-
-/** Limite do `PasswordResetConfirmDto.newPassword` no voucher-api (PP-40). */
-export const RESET_PASSWORD_MAX_LENGTH = 128
 
 /**
  * Aberta pelo link do e-mail (PP-40). Público: não pede sessão e não cria uma —
@@ -42,41 +40,52 @@ function ResetPasswordForm({ token }: { token: string }) {
 
   const confirm = useMutation({
     mutationFn: confirmPasswordResetApi,
-    onSuccess: () => {
-      setNewPassword('')
-      setConfirmPassword('')
-      notify.success('Senha redefinida', 'Entre com a nova senha.')
-      // Sem logout: a rota só abre sem sessão (`PasswordResetRoute`).
-      navigate('/login', { replace: true })
-    },
-    onError: (error) => {
-      const fieldMessage = passwordFieldError(error)
-      // Token inexistente, usado, vencido ou mal formado: a API responde
-      // `PASSWORD_RESET_TOKEN_INVALID` para todos — decide só pelo `code`.
-      if (error instanceof ApiError && error.isPasswordResetTokenInvalid) {
-        setTokenInvalid(true)
-      } else if (fieldMessage) {
-        // Confirmação diferente ou outra recusa de validação da senha (ex.:
-        // acima do limite do DTO): a mensagem vai para o campo e o link
-        // continua valendo.
-        setFieldError(fieldMessage)
-      } else {
-        notify.error(
-          'Redefinir senha',
-          describeApiError(error, {
-            fallback: 'Não foi possível salvar a senha. Tente novamente em instantes.',
-          }),
-        )
-      }
-    },
-    // A senha nova vai em `variables`: `reset()` ao terminar e `gcTime`
-    // curto para a mutation cache não guardá-la.
+    // Offline, a mutation não fica pausada em silêncio: o envio sai e a falha
+    // de rede aparece na tela.
+    networkMode: 'always',
+    // A senha nova vai em `variables`: `reset()` ao terminar (em `onSettled`,
+    // abaixo) e `gcTime` curto para a mutation cache não guardá-la.
     gcTime: 1000,
-    onSettled: () => {
-      lock.release()
-      confirm.reset()
-    },
   })
+
+  // Desfechos nos callbacks do `mutate`, não nas opções do hook: eles não
+  // rodam depois que este formulário desmonta — a resposta de um link antigo
+  // (outro link aberto na mesma aba troca a `key`) não navega para fora do
+  // novo nem mostra o erro dele.
+  const onSuccess = () => {
+    setNewPassword('')
+    setConfirmPassword('')
+    notify.success('Senha redefinida', 'Entre com a nova senha.')
+    // Sem logout: a rota só abre sem sessão (`PasswordResetRoute`).
+    navigate('/login', { replace: true })
+  }
+  const onError = (error: unknown) => {
+    const fieldMessage = passwordFieldError(error)
+    // Token inexistente, usado, vencido ou mal formado: a API responde
+    // `PASSWORD_RESET_TOKEN_INVALID` para todos — decide só pelo `code`.
+    if (error instanceof ApiError && error.isPasswordResetTokenInvalid) {
+      setTokenInvalid(true)
+    } else if (fieldMessage) {
+      // Confirmação diferente ou outra recusa de validação da senha (ex.:
+      // acima do limite do DTO): a mensagem vai para o campo e o link
+      // continua valendo.
+      setFieldError(fieldMessage)
+    } else {
+      notify.error(
+        'Redefinir senha',
+        describeApiError(error, {
+          fallback: 'Não foi possível salvar a senha. Tente novamente em instantes.',
+        }),
+      )
+    }
+  }
+
+  // Também no `mutate`: um `reset()` nas opções do hook rodaria ANTES destes
+  // callbacks e os cancelaria.
+  const onSettled = () => {
+    lock.release()
+    confirm.reset()
+  }
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -93,7 +102,7 @@ function ResetPasswordForm({ token }: { token: string }) {
     }
     if (!lock.acquire()) return
     setFieldError(null)
-    confirm.mutate({ token, newPassword, confirmPassword })
+    confirm.mutate({ token, newPassword, confirmPassword }, { onSuccess, onError, onSettled })
   }
 
   return (

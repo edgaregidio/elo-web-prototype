@@ -47,11 +47,11 @@ describe('auth-api (PP-45)', () => {
     expect(isPasswordChangeRequired({ accessToken: 'a', refreshToken: 'r' })).toBe(false)
   })
 
-  it('requestPasswordResetApi é público, só apara o login (mantém a caixa) e erra só na tela', () => {
+  it('requestPasswordResetApi é público, manda o login cru (a API apara e resolve a caixa) e erra só na tela', () => {
     void requestPasswordResetApi('  Op@X.com ')
     expect(apiRequest).toHaveBeenCalledWith('/auth/password-reset/request', {
       method: 'POST',
-      body: { login: 'Op@X.com' },
+      body: { login: '  Op@X.com ' },
       skipAuth: true,
       skipHealthNotification: true,
     })
@@ -68,13 +68,13 @@ describe('auth-api (PP-45)', () => {
     })
   })
 
-  it('loginApi manda o login só aparado, numa tentativa só', async () => {
+  it('loginApi manda o login cru, numa tentativa só', async () => {
     vi.mocked(apiRequest).mockRejectedValueOnce(new ApiError({ message: 'x', status: 401 }))
     await expect(loginApi({ login: ' Op@X.com ', password: 'p' })).rejects.toBeInstanceOf(ApiError)
     expect(apiRequest).toHaveBeenCalledTimes(1)
     expect(apiRequest).toHaveBeenCalledWith('/auth/login', {
       method: 'POST',
-      body: { login: 'Op@X.com', password: 'p' },
+      body: { login: ' Op@X.com ', password: 'p' },
       skipHealthNotification: false,
       skipAuth: true,
     })

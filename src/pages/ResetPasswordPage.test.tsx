@@ -18,6 +18,19 @@ vi.mock('../components/@core/CustomToast', () => ({
 const ACCESS =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature'
 
+// Vencido (exp no passado), com `sub`: sessão guardada que precisa de refresh.
+const EXPIRED = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
+  JSON.stringify({
+    sub: 'user-123',
+    tenant: 'gav',
+    establishmentId: null,
+    permissions: [],
+    tokenVersion: 0,
+    iat: 1000000000,
+    exp: 1000000010,
+  }),
+).replace(/=+$/, '')}.signature`
+
 let confirmBody: unknown = null
 const server = setupServer(
   http.post('*/auth/password-reset/confirm', async ({ request }) => {
@@ -169,6 +182,59 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
       }),
     )
     expect(getTokens()).toBeNull()
+  })
+
+  it('sessão guardada que não pôde ser confirmada conta como aberta: aviso, e "Sair" limpa o storage', async () => {
+    server.use(http.post('*/auth/refresh', () => new HttpResponse(null, { status: 503 })))
+    saveTokens({ accessToken: EXPIRED, refreshToken: 'r1' })
+    renderAt('/redefinir-senha#tok-A')
+    expect(
+      await screen.findByText(
+        /sessão guardada neste navegador que não pôde ser confirmada/,
+        {},
+        {
+          timeout: 4000,
+        },
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByLabelText('Nova senha')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Voltar ao login' })).toBeInTheDocument()
+
+    await preencherDepoisDeSair()
+    await waitFor(() => expect(confirmBody).toMatchObject({ token: 'tok-A' }))
+    expect(getTokens()).toBeNull()
+  })
+
+  it('"conectado como" usa o primeiro identificador não vazio', async () => {
+    server.use(
+      http.get('*/auth/me', () =>
+        HttpResponse.json({ id: 'user-123', login: '', email: 'ana@x.com', permissions: [] }),
+      ),
+    )
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderAt('/redefinir-senha#tok-A')
+    expect(await screen.findByText(/Você está conectado como ana@x\.com\./)).toBeInTheDocument()
+  })
+
+  it('resposta de um link antigo que chega depois de abrir outro link não navega nem avisa', async () => {
+    let release: () => void = () => {}
+    server.use(
+      http.post('*/auth/password-reset/confirm', async () => {
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderAt('/redefinir-senha#tok-velho')
+    await preencher('nova-senha-1', 'nova-senha-1')
+    await user.click(screen.getByRole('button', { name: 'ir para outro link' }))
+    expect(await screen.findByLabelText('Nova senha')).toHaveValue('')
+    release()
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/redefinir-senha#tok-novo$/)
+    expect(notify.success).not.toHaveBeenCalled()
   })
 
   it('link antigo com o token no caminho: o endereço passa para o fragmento e a redefinição segue', async () => {

@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { requestPasswordResetApi } from '../features/auth/api/auth-api'
 import { AuthPageShell } from '../features/auth/components/AuthPageShell'
-import { EmailField } from '../features/auth/components/EmailField'
+import { LoginField } from '../features/auth/components/LoginField'
 import { useSubmitLock } from '../features/auth/hooks/use-submit-lock'
 import {
   PASSWORD_RESET_ACCEPTED_FALLBACK,
@@ -39,6 +39,8 @@ export function ForgotPasswordPage() {
 
   const request = useMutation({
     mutationFn: requestPasswordResetApi,
+    // Offline, o pedido não fica pausado em silêncio: sai e a falha aparece.
+    networkMode: 'always',
     onSuccess: (result) => setSent(result?.message?.trim() || PASSWORD_RESET_ACCEPTED_FALLBACK),
     onError: (err) => {
       setError(describeApiError(err, REQUEST_ERRORS))
@@ -56,7 +58,7 @@ export function ForgotPasswordPage() {
   return (
     <AuthPageShell
       title="Esqueci minha senha"
-      subtitle="Informe seu e-mail para receber um link de redefinição."
+      subtitle="Informe seu e-mail ou login para receber um link de redefinição."
       backToLogin
     >
       {sent ? (
@@ -68,7 +70,7 @@ export function ForgotPasswordPage() {
         </p>
       ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-          <EmailField id="forgot-email" value={email} onChange={setEmail} />
+          <LoginField id="forgot-email" value={email} onChange={setEmail} />
           {error && (
             <p role="alert" className="text-sm font-semibold text-red-500">
               {error}

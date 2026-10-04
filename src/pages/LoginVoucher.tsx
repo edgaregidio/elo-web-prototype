@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { ArrowRight, Eye, EyeOff, KeyRound } from 'lucide-react'
-import { EmailField } from '../features/auth/components/EmailField'
+import { LoginField } from '../features/auth/components/LoginField'
 import { Link } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
@@ -18,8 +18,7 @@ export function LoginVoucher() {
 
     // O aviso de sessão encerrada some sozinho: `login()` o limpa ao começar.
     try {
-      // Só `trim()` (em `loginApi`): a caixa fica como digitada — quem
-      // resolve maiúsculas é a API.
+      // Valor cru: espaços e maiúsculas quem resolve é a API.
       const outcome = await login({
         login: email,
         password,
@@ -78,7 +77,7 @@ export function LoginVoucher() {
           <header className="hidden lg:block">
             <h1 className="text-5xl font-bold tracking-tighter text-text-base mb-2">Login</h1>
             <p className="text-text-muted font-medium">
-              Informe seu e-mail e senha para acessar o portal.
+              Informe seu e-mail ou login e a senha para acessar o portal.
             </p>
           </header>
 
@@ -101,7 +100,7 @@ export function LoginVoucher() {
           )}
 
           <form onSubmit={handleLogin} className="flex flex-col gap-10">
-            <EmailField
+            <LoginField
               id="login-email"
               value={email}
               onChange={setEmail}

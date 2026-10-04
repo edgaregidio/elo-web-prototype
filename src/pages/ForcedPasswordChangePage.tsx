@@ -38,6 +38,8 @@ export function ForcedPasswordChangePage() {
     mutationFn: (input: { newPassword: string; confirmPassword: string }) =>
       completePasswordChange(input.newPassword, input.confirmPassword),
     gcTime: 1000,
+    // Offline, a troca não fica pausada em silêncio: sai e a falha aparece.
+    networkMode: 'always',
     onSuccess: () => notify.success('Senha alterada!'),
     onError: (error) => {
       const failure = classifyPasswordChangeError(error)
@@ -61,7 +63,8 @@ export function ForcedPasswordChangePage() {
           notify.error('Troca de senha', PASSWORD_MESSAGES.temporaryExpired)
           break
         case 'sessionEnded':
-          // 401 sem código: o próprio token restrito venceu ou foi revogado.
+          // 401 fora dos codes de domínio (com ou sem `code`): o próprio
+          // token restrito venceu ou foi revogado.
           cancelPasswordChange()
           notify.error('Troca de senha', PASSWORD_MESSAGES.restrictedExpired)
           break

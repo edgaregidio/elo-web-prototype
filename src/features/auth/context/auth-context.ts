@@ -32,6 +32,13 @@ export interface AuthContextType {
   changeOwnPassword: (input: ChangePasswordInput) => Promise<void>
   /** Aviso para a tela de login depois de uma sessão encerrada pelo sistema. */
   sessionNotice: string | null
+  /**
+   * A restauração da sessão falhou por motivo transitório (rede, 5xx, 408,
+   * 429): os tokens ficam e o login oferece "Tentar de novo".
+   */
+  restoreFailed: boolean
+  /** Reexecuta a restauração da sessão guardada. */
+  retrySessionRestore: () => void
   logout: () => void
 }
 

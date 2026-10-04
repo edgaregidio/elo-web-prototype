@@ -22,12 +22,16 @@ export async function loginApi(credentials: LoginCredentials): Promise<LoginResp
 }
 
 /**
- * Troca VOLUNTÁRIA (`/conta`): chamada autenticada normal. O access token
- * vencido é renovado pelo ciclo compartilhado do `api-client`; um 401 com
- * `code` (`CURRENT_PASSWORD_INVALID`) não entra nesse ciclo e chega à tela.
+ * Troca VOLUNTÁRIA (`/conta`): roda sob a trava de credencial
+ * (`withCredentialChange`), por isso sem refresh automático — um 401 de
+ * sessão volta para o provider, que renova FORA da trava e tenta de novo.
  */
 export async function changePasswordApi(body: ChangePasswordInput): Promise<AuthTokens> {
-  return apiRequest<AuthTokens>('/auth/change-password', { method: 'POST', body })
+  return apiRequest<AuthTokens>('/auth/change-password', {
+    method: 'POST',
+    body,
+    refreshOn401: false,
+  })
 }
 
 /**

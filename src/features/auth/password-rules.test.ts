@@ -3,6 +3,7 @@ import {
   PASSWORD_MESSAGES,
   PasswordAlreadyChangedError,
   PasswordChangedElsewhereError,
+  SessionEndedError,
   classifyPasswordChangeError,
   passwordFieldError,
   passwordLength,
@@ -117,7 +118,9 @@ describe('classifyPasswordChangeError', () => {
     [api(422, 'CURRENT_PASSWORD_INVALID'), { kind: 'currentInvalid' }],
     [api(401, 'TEMPORARY_PASSWORD_EXPIRED'), { kind: 'temporaryExpired' }],
     [api(401), { kind: 'sessionEnded' }],
-    [api(401, 'ALGUM_CODIGO'), { kind: 'failed' }],
+    // 401 com `code` desconhecido é a sessão (ou o token restrito) que acabou.
+    [api(401, 'ALGUM_CODIGO'), { kind: 'sessionEnded' }],
+    [new SessionEndedError(), { kind: 'sessionEnded' }],
     [api(undefined), { kind: 'failed' }],
   ])('%s → %o', (error, expected) => {
     expect(classifyPasswordChangeError(error)).toEqual(expected)

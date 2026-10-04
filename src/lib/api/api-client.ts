@@ -6,8 +6,9 @@ import {
   getTokens,
   saveTokens,
   clearTokens,
-  validateAuthTokens,
+  readFreshTokens,
 } from '../../features/auth/storage/token-storage'
+import { tokenSubject } from '../../features/auth/storage/session-epoch'
 
 const DEFAULT_TIMEOUT_MS = env.apiTimeoutMs ?? 15_000
 export const AUTH_SESSION_EXPIRED_EVENT = 'pagana:auth-session-expired'
@@ -40,24 +41,28 @@ function reportSessionEnded() {
 }
 
 /**
- * Troca de credencial em voo (a troca voluntária de senha). Enquanto ela não
- * termina, uma recusa de refresh não derruba a sessão na hora: se a troca
- * for aceita, o par novo que ela grava É a sessão (e o refresh antigo foi
- * recusado justamente porque a troca revogou o par velho); se falhar, aí sim
- * a recusa vale. Ver `deferSessionRefusalsUntil`.
+ * Trava única de credencial: a troca de senha e o `/auth/refresh` nunca
+ * correm ao mesmo tempo. A troca espera o refresh em voo; o refresh espera a
+ * troca em voo e, se ela gravou um par novo, não chama `/auth/refresh` — a
+ * requisição refaz com o par guardado. Assim a recusa do par velho (que a
+ * própria troca revoga) nunca chega a acontecer.
  */
-let pendingCredentialChange: Promise<unknown> | null = null
+let credentialChangeInFlight: Promise<unknown> | null = null
 
 /**
- * Registra uma troca de credencial em voo: recusas de refresh que chegarem
- * antes de ela terminar só são decididas depois (ver `executeRefresh`).
+ * Executa uma troca de credencial (troca de senha) sob a trava. `run` deve
+ * gravar o par novo antes de terminar, e suas requisições devem usar
+ * `refreshOn401: false` (um refresh lá dentro esperaria a própria troca).
  */
-export function deferSessionRefusalsUntil<T>(operation: Promise<T>): Promise<T> {
-  const tracked = operation.finally(() => {
-    if (pendingCredentialChange === tracked) pendingCredentialChange = null
-  })
-  pendingCredentialChange = tracked
-  return tracked
+export async function withCredentialChange<T>(run: () => Promise<T>): Promise<T> {
+  while (refreshInFlight) await refreshInFlight.catch(() => undefined)
+  const operation = run()
+  credentialChangeInFlight = operation
+  try {
+    return await operation
+  } finally {
+    if (credentialChangeInFlight === operation) credentialChangeInFlight = null
+  }
 }
 
 function reportNoActiveMembership() {
@@ -70,6 +75,11 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
   skipHealthNotification?: boolean
   skipAuth?: boolean
   authRetryAttempted?: boolean
+  /**
+   * Falso: um 401 de sessão volta como erro, sem renovar nem limpar nada —
+   * para as requisições feitas sob `withCredentialChange`.
+   */
+  refreshOn401?: boolean
 }
 
 export function createRequestUrl(path: string): string {
@@ -128,15 +138,20 @@ export function isRefreshRefusal(error: unknown): boolean {
 }
 
 /**
- * Outro caminho gravou um par novo enquanto este refresh estava em voo (a
- * troca voluntária de senha — cujo `tokenVersion` novo faz o refresh antigo
- * voltar 401 —, outro refresh ou outra aba). A resposta do refresh antigo não
- * decide mais nada: devolve o access token vigente para a requisição seguir
- * com ele. `undefined` = o par não mudou (ou sumiu), segue o fluxo normal.
+ * Outro caminho gravou um par novo enquanto este refresh estava em voo (outra
+ * aba, outro refresh): a resposta do refresh antigo não decide mais nada —
+ * devolve o access token vigente, se for do MESMO dono (nunca se refaz uma
+ * requisição com o par de outra conta). `undefined` = o par não mudou.
  */
-function replacedAccessToken(sentRefreshToken: string): string | undefined {
+function replacedAccessToken(sent: {
+  accessToken: string
+  refreshToken: string
+}): string | undefined {
   const current = getTokens()
-  if (!current || current.refreshToken === sentRefreshToken) return undefined
+  if (!current || current.refreshToken === sent.refreshToken) return undefined
+  if (tokenSubject(current.accessToken) !== tokenSubject(sent.accessToken)) {
+    throw new ApiError({ message: 'Outra conta entrou', status: 401 })
+  }
   return current.accessToken
 }
 
@@ -160,29 +175,16 @@ async function executeRefresh(): Promise<string> {
       skipAuth: true,
     })
   } catch (error) {
-    const replaced = replacedAccessToken(sentRefreshToken)
+    const replaced = replacedAccessToken(tokens)
     if (replaced !== undefined) return replaced
     if (isRefreshRefusal(error)) {
-      const refuse = () => {
-        // Só se o par recusado ainda é o guardado: um par novo (troca aceita,
-        // outra aba) é outra sessão, que a recusa do antigo não derruba.
-        if (getTokens()?.refreshToken !== sentRefreshToken) return
-        clearTokens()
-        reportSessionExpired()
-      }
-      if (pendingCredentialChange) {
-        // A troca voluntária em voo decide: aceita, grava o par novo e a
-        // recusa não vale; falha, a recusa vale. Sem esperar aqui — a própria
-        // troca pode estar esperando este refresh.
-        void pendingCredentialChange.then(refuse, refuse)
-      } else {
-        refuse()
-      }
+      clearTokens()
+      reportSessionExpired()
     }
     throw error
   }
 
-  const replaced = replacedAccessToken(sentRefreshToken)
+  const replaced = replacedAccessToken(tokens)
   if (replaced !== undefined) return replaced
   if (getTokens() === null) {
     // Logout (aqui ou em outra aba) durante o refresh: a resposta não
@@ -192,7 +194,9 @@ async function executeRefresh(): Promise<string> {
   }
 
   const newTokens = responseBody as { accessToken: string; refreshToken: string }
-  if (!validateAuthTokens(newTokens)) {
+  // Par que ACABOU de chegar: só a forma é conferida, não o `exp` contra o
+  // relógio local (o servidor acabou de emiti-lo).
+  if (!readFreshTokens(newTokens)) {
     clearTokens()
     reportSessionExpired()
     throw new ApiError({
@@ -212,7 +216,22 @@ async function executeRefresh(): Promise<string> {
  * outro caminho deve chamar `/auth/refresh` por conta própria.
  */
 export function refreshAccessToken(): Promise<string> {
-  refreshInFlight ??= executeRefresh().finally(() => {
+  refreshInFlight ??= (async () => {
+    if (credentialChangeInFlight) {
+      // Uma troca de senha em voo: espera ela terminar. Se gravou um par
+      // novo, ele É a sessão — refaz com ele, sem chamar o refresh.
+      const before = getTokens()
+      await credentialChangeInFlight.catch(() => undefined)
+      const after = getTokens()
+      if (after && after.refreshToken !== before?.refreshToken) {
+        if (tokenSubject(after.accessToken) !== tokenSubject(before?.accessToken)) {
+          throw new ApiError({ message: 'Outra conta entrou', status: 401 })
+        }
+        return after.accessToken
+      }
+    }
+    return executeRefresh()
+  })().finally(() => {
     refreshInFlight = null
   })
   return refreshInFlight
@@ -237,6 +256,13 @@ function isSessionUnauthorized(responseBody: unknown): boolean {
   return code === undefined || !DOMAIN_UNAUTHORIZED_CODES.has(code)
 }
 
+/** O erro é um 401 de SESSÃO (token vencido ou revogado), não de domínio? */
+export function isSessionUnauthorizedError(error: unknown): boolean {
+  return (
+    error instanceof ApiError && error.status === 401 && isSessionUnauthorized(error.responseBody)
+  )
+}
+
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const {
     body,
@@ -244,6 +270,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     skipHealthNotification = false,
     skipAuth = false,
     authRetryAttempted = false,
+    refreshOn401 = true,
     signal: externalSignal,
     headers: customHeaders,
     ...requestOptions
@@ -260,10 +287,6 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     : timeoutController.signal
 
   const tokens = !skipAuth ? getTokens() : null
-  // O access token que ESTA requisição leva (o da repetição vem nos headers).
-  const sentAuthorization =
-    (customHeaders as Record<string, string> | undefined)?.Authorization ??
-    (tokens?.accessToken ? `Bearer ${tokens.accessToken}` : undefined)
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -271,6 +294,8 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     ...(tokens?.accessToken && { Authorization: `Bearer ${tokens.accessToken}` }),
     ...(customHeaders as Record<string, string>),
   }
+  // O access token que ESTA requisição leva, como foi montado.
+  const sentAuthorization = headers.Authorization
 
   try {
     const response = await fetch(createRequestUrl(path), {
@@ -292,6 +317,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     if (
       response.status === 401 &&
       !skipAuth &&
+      refreshOn401 &&
       path !== '/auth/refresh' &&
       isSessionUnauthorized(responseBody)
     ) {
@@ -301,6 +327,13 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       // que o outro caminho acabou de gravar.
       const current = getTokens()
       const pairChanged = current !== null && `Bearer ${current.accessToken}` !== sentAuthorization
+      // Nunca refazer com o par de OUTRA conta (outra aba entrou com ela).
+      if (
+        pairChanged &&
+        tokenSubject(current.accessToken) !== tokenSubject(sentAuthorization?.slice(7))
+      ) {
+        throw new ApiError({ message: 'Outra conta entrou', status: 401, responseBody })
+      }
       if (pairChanged && !authRetryAttempted) {
         return await apiRequest<T>(path, {
           ...options,

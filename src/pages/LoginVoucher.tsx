@@ -8,7 +8,7 @@ import { PASSWORD_MESSAGES } from '../features/auth/password-rules'
 import { ApiError } from '../lib/api/api-error'
 
 export function LoginVoucher() {
-  const { login, isLoggingIn, sessionNotice } = useAuth()
+  const { login, isLoggingIn, sessionNotice, restoreFailed, retrySessionRestore } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -88,6 +88,15 @@ export function LoginVoucher() {
               className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm font-semibold text-amber-700"
             >
               {sessionNotice}
+              {restoreFailed && (
+                <button
+                  type="button"
+                  onClick={retrySessionRestore}
+                  className="mt-3 block cursor-pointer rounded-lg border border-amber-600/40 px-4 py-2 font-bold text-amber-800 hover:bg-amber-500/10"
+                >
+                  Tentar de novo
+                </button>
+              )}
             </p>
           )}
 

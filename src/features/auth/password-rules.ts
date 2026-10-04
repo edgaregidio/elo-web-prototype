@@ -15,7 +15,7 @@ export const PASSWORD_MESSAGES = {
   temporaryExpired: 'Sua senha temporária expirou. Peça uma nova ao administrador.',
   sessionExpired: 'Sua sessão expirou. Entre novamente.',
   changedSignInAgain: 'Sua senha foi alterada. Entre novamente com a nova senha.',
-  sessionNotConfirmed: 'Não foi possível confirmar sua sessão. Tente novamente.',
+  otherAccountSignedIn: 'Outra conta entrou neste navegador. Entre novamente.',
   sessionUnconfirmed:
     'Não foi possível confirmar sua sessão agora. Tente novamente em instantes ou entre de novo.',
   alreadyChanged: 'Sua senha já foi alterada, mas não foi possível entrar. Entre com a nova senha.',
@@ -43,6 +43,19 @@ export class PasswordChangedElsewhereError extends Error {
   constructor() {
     super(PASSWORD_MESSAGES.changedSignInAgain)
     this.name = 'PasswordChangedElsewhereError'
+  }
+}
+
+/**
+ * A sessão acabou durante uma troca voluntária: refresh recusado (com ou sem
+ * `code`), 401 de sessão mesmo depois de renovar, ou "Sair" com a troca em
+ * voo. O provider já encerrou a sessão e, se era o caso, deixou o aviso no
+ * login — a tela não tem nada a inspecionar.
+ */
+export class SessionEndedError extends Error {
+  constructor(options?: { cause?: unknown }) {
+    super(PASSWORD_MESSAGES.sessionExpired, options)
+    this.name = 'SessionEndedError'
   }
 }
 
@@ -91,7 +104,8 @@ export function passwordFieldError(error: unknown): string | null {
  * - `alreadyChanged`: a troca foi ACEITA, mas a sessão não continuou (o
  *   provider já encerrou e deixou o aviso no login);
  * - `changedElsewhere`: a troca foi ACEITA, mas outra sessão entrou no meio;
- * - `sessionEnded`: 401 sem `code` — sessão (ou token restrito) acabou;
+ * - `sessionEnded`: `SessionEndedError` (o provider já encerrou) ou 401 que
+ *   não é de domínio, com ou sem `code` — sessão (ou token restrito) acabou;
  * - `failed`: qualquer outra coisa (rede, 5xx, `code` desconhecido).
  */
 export type PasswordChangeFailure =
@@ -106,12 +120,16 @@ export type PasswordChangeFailure =
 export function classifyPasswordChangeError(error: unknown): PasswordChangeFailure {
   if (error instanceof PasswordAlreadyChangedError) return { kind: 'alreadyChanged' }
   if (error instanceof PasswordChangedElsewhereError) return { kind: 'changedElsewhere' }
+  if (error instanceof SessionEndedError) return { kind: 'sessionEnded' }
   const fieldMessage = passwordFieldError(error)
   if (fieldMessage) return { kind: 'field', message: fieldMessage }
   if (error instanceof ApiError) {
     if (error.isCurrentPasswordInvalid) return { kind: 'currentInvalid' }
     if (error.isTemporaryPasswordExpired) return { kind: 'temporaryExpired' }
-    if (error.isUnauthorized && !error.code) return { kind: 'sessionEnded' }
+    // Os 401 de domínio (`CURRENT_PASSWORD_INVALID`, `TEMPORARY_PASSWORD_EXPIRED`)
+    // já saíram acima: qualquer outro 401, mesmo com `code` desconhecido, é a
+    // sessão (ou o token restrito) que acabou.
+    if (error.isUnauthorized) return { kind: 'sessionEnded' }
   }
   return { kind: 'failed' }
 }

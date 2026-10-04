@@ -255,8 +255,14 @@ describe('/trocar-senha (PP-45)', () => {
     expect(getTokens()).toBeNull()
   })
 
-  it('401 genérico do /auth/change-password expira a troca e volta ao login', async () => {
-    server.use(http.post('*/auth/change-password', () => new HttpResponse(null, { status: 401 })))
+  it.each([
+    ['sem code', () => new HttpResponse(null, { status: 401 })],
+    [
+      'com code desconhecido',
+      () => HttpResponse.json({ code: 'ALGUM_CODIGO_NOVO', message: 'x' }, { status: 401 }),
+    ],
+  ])('401 %s do /auth/change-password expira a troca e volta ao login', async (_label, reply) => {
+    server.use(http.post('*/auth/change-password', reply))
     renderApp()
     const user = await entrar()
     await screen.findByRole('heading', { name: 'Defina uma nova senha' })

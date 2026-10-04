@@ -69,7 +69,10 @@ function RequireMembership() {
  */
 function AppLayout() {
   const { noActiveMembership } = useAuth()
-  return <DefaultLayout bare={noActiveMembership} />
+  const { pathname } = useLocation()
+  // "Voltar" só na `/conta`: nas outras rotas sem vínculo, `/` é a mesma tela.
+  const onAccount = pathname.replace(/\/+$/, '') === '/conta'
+  return <DefaultLayout bare={noActiveMembership} backLink={noActiveMembership && onAccount} />
 }
 
 function SmartHomeRedirect() {

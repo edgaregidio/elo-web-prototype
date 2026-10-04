@@ -7,13 +7,6 @@
   },
   "routes": [
     {
-      "src": "/redefinir-senha/.*",
-      "headers": {
-        "Referrer-Policy": "no-referrer"
-      },
-      "continue": true
-    },
-    {
       "src": "/[^.]+",
       "dest": "/",
       "status": 200

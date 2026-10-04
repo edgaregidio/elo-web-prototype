@@ -39,7 +39,8 @@ afterEach(() => {
 afterAll(() => server.close())
 
 function LocationProbe() {
-  return <output data-testid="location">{useLocation().pathname}</output>
+  const { pathname, hash } = useLocation()
+  return <output data-testid="location">{`${pathname}${hash}`}</output>
 }
 
 function renderAt(path: string) {
@@ -74,9 +75,9 @@ async function preencher(nova: string, confirma: string) {
   return user
 }
 
-describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
-  it('sucesso: manda o token da URL, avisa e volta ao login', async () => {
-    renderAt('/redefinir-senha/tok-A_b-9')
+describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
+  it('sucesso: manda o token do fragmento, avisa e volta ao login', async () => {
+    renderAt('/redefinir-senha#tok-A_b-9')
     await preencher('nova-senha-1', 'nova-senha-1')
     await waitFor(() =>
       expect(confirmBody).toEqual({
@@ -90,14 +91,14 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
   })
 
   it('valida localmente: curta e diferentes', async () => {
-    renderAt('/redefinir-senha/t')
+    renderAt('/redefinir-senha#t')
     await preencher('abc', 'abc')
     expect(screen.getByText('A senha precisa ter pelo menos 8 caracteres.')).toBeInTheDocument()
     expect(confirmBody).toBeNull()
   })
 
   it('confirmação diferente', async () => {
-    renderAt('/redefinir-senha/t')
+    renderAt('/redefinir-senha#t')
     await preencher('nova-senha-1', 'nova-senha-2')
     expect(screen.getByText('As senhas não conferem.')).toBeInTheDocument()
   })
@@ -108,7 +109,7 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
         HttpResponse.json({ code: 'PASSWORD_RESET_TOKEN_INVALID', message: 'x' }, { status: 400 }),
       ),
     )
-    renderAt('/redefinir-senha/velho')
+    renderAt('/redefinir-senha#velho')
     await preencher('nova-senha-1', 'nova-senha-1')
     expect(await screen.findByText('Este link expirou ou já foi usado.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Pedir um novo link' })).toHaveAttribute(
@@ -126,13 +127,13 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
         ),
       ),
     )
-    renderAt('/redefinir-senha/t')
+    renderAt('/redefinir-senha#t')
     await preencher('nova-senha-1', 'nova-senha-1')
     expect(await screen.findByText('As senhas não conferem.')).toBeInTheDocument()
   })
 
   it('não grava nada em storage', async () => {
-    renderAt('/redefinir-senha/t')
+    renderAt('/redefinir-senha#t')
     await preencher('nova-senha-1', 'nova-senha-1')
     await waitFor(() => expect(confirmBody).not.toBeNull())
     const persisted = JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })
@@ -141,7 +142,7 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
 
   it('com sessão ativa, o link não some: diz quem está conectado, mantém a sessão e oferece sair', async () => {
     saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
-    renderAt('/redefinir-senha/tok-A')
+    renderAt('/redefinir-senha#tok-A')
     expect(await screen.findByText(/Você está conectado como/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Nova senha')).not.toBeInTheDocument()
     expect(confirmBody).toBeNull()
@@ -160,19 +161,26 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
     expect(getTokens()).toBeNull()
   })
 
-  it('o token fica na URL (reabrir o link funciona) e a página não manda Referer', async () => {
-    renderAt('/redefinir-senha/tok-secreto')
+  it('link antigo com o token no caminho: o endereço passa para o fragmento e a redefinição segue', async () => {
+    renderAt('/redefinir-senha/tok-velho')
     await screen.findByLabelText('Nova senha')
-    expect(screen.getByTestId('location')).toHaveTextContent('/redefinir-senha/tok-secreto')
-    expect(document.head.querySelector('meta[name="referrer"]')).toHaveAttribute(
-      'content',
-      'no-referrer',
-    )
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/redefinir-senha#tok-velho$/)
+    await preencher('nova-senha-1', 'nova-senha-1')
+    await waitFor(() => expect(confirmBody).toMatchObject({ token: 'tok-velho' }))
   })
 
-  it('/redefinir-senha sem token não é rota: vai ao login', async () => {
+  it('/redefinir-senha sem token: link incompleto, sem formulário', async () => {
     renderAt('/redefinir-senha')
-    expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
+    expect(await screen.findByText(/Este link está incompleto/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Nova senha')).not.toBeInTheDocument()
+  })
+
+  it('com sessão aberta e link sem token: vai ao painel, sem oferecer "Sair"', async () => {
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderAt('/redefinir-senha')
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/vouchers'))
+    expect(screen.queryByRole('button', { name: 'Sair e redefinir a senha' })).toBeNull()
+    expect(getTokens()).toEqual({ accessToken: ACCESS, refreshToken: 'r1' })
   })
 
   it('PASSWORD_UNCHANGED vira mensagem no campo e o link continua valendo', async () => {
@@ -181,7 +189,7 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
         HttpResponse.json({ code: 'PASSWORD_UNCHANGED', message: 'x' }, { status: 400 }),
       ),
     )
-    renderAt('/redefinir-senha/t')
+    renderAt('/redefinir-senha#t')
     await preencher('nova-senha-1', 'nova-senha-1')
     expect(
       await screen.findByText('A nova senha precisa ser diferente da atual.'),
@@ -202,7 +210,7 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
         ),
       ),
     )
-    renderAt('/redefinir-senha/t')
+    renderAt('/redefinir-senha#t')
     await preencher('nova-senha-1', 'nova-senha-1')
     expect(
       await screen.findByText('newPassword must be shorter than or equal to 128 characters'),
@@ -211,7 +219,7 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
   })
 
   it('senha acima do limite da API é recusada antes de enviar', async () => {
-    renderAt('/redefinir-senha/t')
+    renderAt('/redefinir-senha#t')
     const longa = 'a'.repeat(129)
     const user = userEvent.setup()
     fireEvent.change(await screen.findByLabelText('Nova senha'), { target: { value: longa } })
@@ -225,7 +233,7 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
 
   it('erro de rede no confirm: só o toast da tela, com a frase de conexão', async () => {
     server.use(http.post('*/auth/password-reset/confirm', () => HttpResponse.error()))
-    renderAt('/redefinir-senha/t')
+    renderAt('/redefinir-senha#t')
     await preencher('nova-senha-1', 'nova-senha-1')
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith(
@@ -245,7 +253,7 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
         return new HttpResponse(null, { status: 204 })
       }),
     )
-    renderAt('/redefinir-senha/t')
+    renderAt('/redefinir-senha#t')
     const user = userEvent.setup()
     await user.type(await screen.findByLabelText('Nova senha'), 'nova-senha-1')
     await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
@@ -265,7 +273,7 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
         HttpResponse.json({ code: 'PASSWORD_RESET_TOKEN_INVALID', message: 'x' }, { status: 400 }),
       ),
     )
-    renderAt('/redefinir-senha/cortado')
+    renderAt('/redefinir-senha#cortado')
     await preencher('nova-senha-1', 'nova-senha-1')
     expect(await screen.findByText('Este link expirou ou já foi usado.')).toBeInTheDocument()
   })
@@ -279,7 +287,7 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
         ),
       ),
     )
-    renderAt('/redefinir-senha/t')
+    renderAt('/redefinir-senha#t')
     await preencher('nova-senha-1', 'nova-senha-1')
     expect(
       await screen.findByText('token must be shorter than or equal to 256 characters'),
@@ -288,7 +296,7 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
   })
 
   it('tamanho em code points, como o class-validator: 128 emojis passam, 129 não', async () => {
-    renderAt('/redefinir-senha/t')
+    renderAt('/redefinir-senha#t')
     const user = userEvent.setup()
     const ok = '😀'.repeat(128)
     fireEvent.change(await screen.findByLabelText('Nova senha'), { target: { value: ok + '😀' } })
@@ -313,7 +321,7 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
         HttpResponse.json({ code: 'ALGUM_CODIGO_DESCONHECIDO', message: 'x' }, { status: 400 }),
       ),
     )
-    renderAt('/redefinir-senha/t')
+    renderAt('/redefinir-senha#t')
     await preencher('nova-senha-1', 'nova-senha-1')
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith(

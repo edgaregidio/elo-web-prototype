@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { confirmPasswordResetApi } from '../features/auth/api/auth-api'
 import { AuthPageShell } from '../features/auth/components/AuthPageShell'
@@ -18,30 +18,19 @@ import { describeApiError } from '../lib/api/describe-api-error'
 export const RESET_PASSWORD_MAX_LENGTH = 128
 
 /**
- * Sem `Referer` enquanto a página está aberta: o token do link está no
- * endereço e não pode ir de carona para nenhum outro site (imagem, fonte,
- * link). A rota também recebe `Referrer-Policy: no-referrer` do servidor
- * (vercel.json) na primeira carga.
- */
-function useNoReferrer() {
-  useEffect(() => {
-    const meta = document.createElement('meta')
-    meta.name = 'referrer'
-    meta.content = 'no-referrer'
-    document.head.appendChild(meta)
-    return () => meta.remove()
-  }, [])
-}
-
-/**
  * Aberta pelo link do e-mail (PP-40). Público: não pede sessão e não cria uma —
- * em sucesso o usuário volta ao login e entra com a senha nova. O token fica
- * na URL (`/redefinir-senha/:token`), para reabrir ou colar o link continuar
- * funcionando; por isso a página não manda `Referer`.
+ * em sucesso o usuário volta ao login e entra com a senha nova.
+ *
+ * O token vem no FRAGMENTO (`/redefinir-senha#<token>`, o formato que o
+ * voucher-api monta quando `PASSWORD_RESET_URL` termina em `#`): o fragmento
+ * não sai do navegador — não vai para o servidor, para os logs do CDN nem no
+ * cabeçalho `Referer`. Reabrir ou colar o link continua funcionando. Links
+ * antigos (`/redefinir-senha/<token>`) passam por `LegacyResetLink`, que move
+ * o token para o fragmento.
  */
 export function ResetPasswordPage() {
-  const { token = '' } = useParams()
-  useNoReferrer()
+  const { hash } = useLocation()
+  const token = hash.startsWith('#') ? decodeURIComponent(hash.slice(1)) : ''
   const navigate = useNavigate()
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -106,7 +95,11 @@ export function ResetPasswordPage() {
     <AuthPageShell title="Crie uma nova senha" backToLogin>
       {tokenInvalid || !token ? (
         <div role="alert" className="flex flex-col gap-4">
-          <p className="font-semibold text-text-base">Este link expirou ou já foi usado.</p>
+          <p className="font-semibold text-text-base">
+            {token
+              ? 'Este link expirou ou já foi usado.'
+              : 'Este link está incompleto. Abra de novo o link do e-mail ou peça um novo.'}
+          </p>
           <Link to="/esqueci-senha" className="font-bold text-primary hover:underline">
             Pedir um novo link
           </Link>

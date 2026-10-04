@@ -13,6 +13,9 @@ describe('passwordLength', () => {
   it('conta code points, como o class-validator', () => {
     expect(passwordLength('abc')).toBe(3)
     expect(passwordLength('😀😀')).toBe(2)
+    // U+2764 + U+FE0F (seletor de variação) vale 1, como no validator.js isLength.
+    expect(passwordLength('❤️❤️❤️❤️')).toBe(4)
+    expect(passwordLength('\uFE0E')).toBe(0)
   })
 })
 

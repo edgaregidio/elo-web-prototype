@@ -21,7 +21,7 @@ export function LoginVoucher() {
       // Só `trim()` (em `loginApi`): a caixa fica como digitada — quem
       // resolve maiúsculas é a API.
       const outcome = await login({
-        login: email.trim(),
+        login: email,
         password,
       })
 

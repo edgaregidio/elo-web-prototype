@@ -39,6 +39,9 @@ export function readApiErrorBody(body: unknown): {
 export const AUTH_ERROR_CODES = {
   CURRENT_PASSWORD_INVALID: 'CURRENT_PASSWORD_INVALID',
   TEMPORARY_PASSWORD_EXPIRED: 'TEMPORARY_PASSWORD_EXPIRED',
+  PASSWORD_RESET_TOKEN_INVALID: 'PASSWORD_RESET_TOKEN_INVALID',
+  PASSWORD_UNCHANGED: 'PASSWORD_UNCHANGED',
+  PASSWORD_CONFIRMATION_MISMATCH: 'PASSWORD_CONFIRMATION_MISMATCH',
 } as const
 
 export class ApiError extends Error {
@@ -113,6 +116,6 @@ export class ApiError extends Error {
 
   /** Link de redefinição inexistente, usado, expirado ou de conta desativada (PP-40). */
   get isPasswordResetTokenInvalid(): boolean {
-    return this.status === 400 && this.code === 'PASSWORD_RESET_TOKEN_INVALID'
+    return this.status === 400 && this.code === AUTH_ERROR_CODES.PASSWORD_RESET_TOKEN_INVALID
   }
 }

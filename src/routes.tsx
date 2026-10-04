@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { Routes, Route, Navigate, Outlet, Link, useLocation } from 'react-router-dom'
+import { Routes, Route, Navigate, Outlet, Link, useLocation, useParams } from 'react-router-dom'
 import { LoginVoucher } from './pages/LoginVoucher'
 import { Dashboard } from './pages/Dashboard'
 import { DefaultLayout } from './components/@core/DefaultLayout'
@@ -25,9 +25,9 @@ import type { PermissionFlag } from './features/auth/permissions/permissions.cat
 import { getFirstAllowedRoute } from './features/auth/permissions/first-allowed-route'
 
 /**
- * Troca obrigatória pendente: nenhuma rota abre — painel, login ou as páginas
- * públicas de redefinição — até trocar ou sair. Envolve tudo menos
- * `/trocar-senha`, que é para onde manda.
+ * Troca obrigatória pendente: nenhuma rota abre — painel, login, esqueci a
+ * senha — até trocar ou sair. Envolve tudo menos `/trocar-senha`, para onde
+ * manda, e o link de redefinição do e-mail, que não pode sumir em silêncio.
  */
 function PendingPasswordChangeGate() {
   const { isInitializing, pendingPasswordChange } = useAuth()
@@ -109,9 +109,9 @@ function LoginRoute() {
  * abrem: o link pode ser de OUTRA conta, e concluir a redefinição aqui não
  * diria de quem é a sessão em memória (o confirm não devolve o usuário).
  * - `/esqueci-senha`: quem está logado troca a senha em `/conta` → painel.
- * - `/redefinir-senha/:token` (link do e-mail): o link não pode sumir em
+ * - `/redefinir-senha#<token>` (link do e-mail): o link não pode sumir em
  *   silêncio — a tela diz quem está conectado e oferece sair; o token segue
- *   na URL e a página abre assim que a sessão acaba.
+ *   no fragmento e a página abre assim que a sessão acaba.
  */
 function PasswordResetRoute({
   children,
@@ -122,9 +122,13 @@ function PasswordResetRoute({
 }) {
   const { isAuthenticated, isInitializing } = useAuth()
   const { hasPermission } = usePermission()
+  const location = useLocation()
   if (isInitializing) return null
   if (isAuthenticated) {
-    if (whenSignedIn === 'offerSignOut') return <SignedInResetNotice />
+    // Sem token no link não há o que preservar: nada de oferecer "Sair".
+    if (whenSignedIn === 'offerSignOut' && location.hash.length > 1) {
+      return <SignedInResetNotice />
+    }
     return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
   }
   return children
@@ -159,6 +163,17 @@ function SignedInResetNotice() {
   )
 }
 
+/**
+ * Link antigo, com o token no caminho (`/redefinir-senha/<token>`, e-mails
+ * enviados antes de `PASSWORD_RESET_URL` terminar em `#`): troca o endereço
+ * (`replace`, sem nova entrada no histórico) pelo formato com o token no
+ * fragmento, que a página lê.
+ */
+function LegacyResetLink() {
+  const { token = '' } = useParams()
+  return <Navigate to={{ pathname: '/redefinir-senha', hash: token }} replace />
+}
+
 function ForcedPasswordChangeRoute() {
   const { isAuthenticated, isInitializing, pendingPasswordChange } = useAuth()
   const { hasPermission } = usePermission()
@@ -175,6 +190,19 @@ export function MainRoutes() {
     <Routes>
       <Route path="/trocar-senha" element={<ForcedPasswordChangeRoute />} />
 
+      {/* Link do e-mail: fora do gate da troca obrigatória — quem tem uma
+          troca pendente em memória e abre o link redefine a senha por ele,
+          sem o link sumir num redirecionamento. */}
+      <Route
+        path="/redefinir-senha"
+        element={
+          <PasswordResetRoute whenSignedIn="offerSignOut">
+            <ResetPasswordPage />
+          </PasswordResetRoute>
+        }
+      />
+      <Route path="/redefinir-senha/:token" element={<LegacyResetLink />} />
+
       <Route element={<PendingPasswordChangeGate />}>
         {/* Rota pública */}
         <Route path="/login" element={<LoginRoute />} />
@@ -183,14 +211,6 @@ export function MainRoutes() {
           element={
             <PasswordResetRoute whenSignedIn="redirect">
               <ForgotPasswordPage />
-            </PasswordResetRoute>
-          }
-        />
-        <Route
-          path="/redefinir-senha/:token"
-          element={
-            <PasswordResetRoute whenSignedIn="offerSignOut">
-              <ResetPasswordPage />
             </PasswordResetRoute>
           }
         />

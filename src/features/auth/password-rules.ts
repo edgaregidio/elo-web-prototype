@@ -1,4 +1,4 @@
-import { ApiError } from '../../lib/api/api-error'
+import { AUTH_ERROR_CODES, ApiError } from '../../lib/api/api-error'
 
 export const PASSWORD_MIN_LENGTH = 8
 
@@ -56,10 +56,10 @@ export function apiValidationMessage(error: unknown): string | null {
 export function passwordFieldError(error: unknown): string | null {
   const validationMessage = apiValidationMessage(error)
   if (validationMessage) return validationMessage
-  if (error instanceof ApiError && error.code === 'PASSWORD_CONFIRMATION_MISMATCH') {
+  if (error instanceof ApiError && error.code === AUTH_ERROR_CODES.PASSWORD_CONFIRMATION_MISMATCH) {
     return PASSWORD_MESSAGES.mismatch
   }
-  if (error instanceof ApiError && error.code === 'PASSWORD_UNCHANGED') {
+  if (error instanceof ApiError && error.code === AUTH_ERROR_CODES.PASSWORD_UNCHANGED) {
     return PASSWORD_MESSAGES.unchanged
   }
   return null
@@ -98,18 +98,20 @@ export function classifyPasswordChangeError(error: unknown): PasswordChangeFailu
 }
 
 /**
+ * Tamanho como o class-validator conta (`MinLength`/`MaxLength`, via
+ * `isLength` do validator.js): em code points, não em unidades UTF-16 — um
+ * emoji vale 1, não 2 —, e sem contar os seletores de variação U+FE0E/U+FE0F
+ * ("❤️" é U+2764 + U+FE0F e vale 1).
+ */
+export function passwordLength(password: string): number {
+  return [...password].filter((char) => char !== '\uFE0E' && char !== '\uFE0F').length
+}
+
+/**
  * Mesma regra da API (`ChangePasswordDto`), checada antes da chamada. Quem
  * sabe a senha atual é cada tela: `/conta` compara com o campo digitado,
  * `/trocar-senha` pergunta ao provider (a senha não sai dele).
  */
-/**
- * Tamanho como o class-validator conta (`MinLength`/`MaxLength`): em code
- * points, não em unidades UTF-16 — um emoji vale 1, não 2.
- */
-export function passwordLength(password: string): number {
-  return [...password].length
-}
-
 export function validateNewPassword(input: {
   newPassword: string
   confirmPassword: string

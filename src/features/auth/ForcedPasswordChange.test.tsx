@@ -88,7 +88,7 @@ function NavigateProbe() {
         '/login',
         '/qualquer-coisa',
         '/esqueci-senha',
-        '/redefinir-senha/x',
+        '/redefinir-senha#tok-x',
       ].map((path) => (
         <button key={path} type="button" onClick={() => navigate(path)}>{`ir ${path}`}</button>
       ))}
@@ -330,18 +330,19 @@ describe('/trocar-senha (PP-45)', () => {
     )
   })
 
+  it('com troca pendente, o link de redefinição do e-mail abre (não some no gate)', async () => {
+    renderAppWithProbe()
+    const user = await entrar()
+    await screen.findByRole('heading', { name: 'Defina uma nova senha' })
+    await user.click(screen.getByRole('button', { name: 'ir /redefinir-senha#tok-x' }))
+    expect(await screen.findByRole('heading', { name: 'Crie uma nova senha' })).toBeInTheDocument()
+  })
+
   it('com troca pendente, qualquer rota volta para /trocar-senha', async () => {
     renderAppWithProbe()
     const user = await entrar()
     await screen.findByRole('heading', { name: 'Defina uma nova senha' })
-    for (const path of [
-      '/dashboard',
-      '/conta',
-      '/login',
-      '/qualquer-coisa',
-      '/esqueci-senha',
-      '/redefinir-senha/x',
-    ]) {
+    for (const path of ['/dashboard', '/conta', '/login', '/qualquer-coisa', '/esqueci-senha']) {
       await user.click(screen.getByRole('button', { name: `ir ${path}` }))
       expect(
         await screen.findByRole('heading', { name: 'Defina uma nova senha' }),

@@ -1,0 +1,8 @@
+/**
+ * 403/404 de uma rota de usuário (`/users/{id}` e as ações de senha), iguais
+ * na página do usuário e na criação/edição.
+ */
+export const USER_ACCESS_STATUS_MESSAGES = {
+  403: 'Seu usuário não tem permissão para gerenciar este usuário.',
+  404: 'Este usuário não existe mais ou está fora do seu escopo.',
+} as const

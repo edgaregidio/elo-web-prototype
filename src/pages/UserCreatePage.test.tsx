@@ -57,9 +57,23 @@ async function preencherECriar() {
   await waitFor(() => expect(createUser).toHaveBeenCalledTimes(1))
 }
 
+// Perfis já no cache: o card aparece no primeiro render, sem depender de uma
+// volta pelo agendador do React Query (que, com a CPU disputada por outros
+// workers, estourava o `findByText` padrão de 1 s).
+function queryClientWithRoles() {
+  const queryClient = createTestQueryClient()
+  queryClient.setQueryData(queryKeys.roles.list(), [
+    { id: 'role-central', name: 'GAV CENTRAL', label: 'GAV Central' },
+  ])
+  return queryClient
+}
+
 describe('UserCreatePage — criar', () => {
   afterEach(() => {
     vi.clearAllMocks()
+    // `clearAllMocks` não esvazia a fila de `mockRejectedValueOnce`: uma
+    // resposta que um teste não consumiu vazaria para o seguinte.
+    vi.mocked(createUser).mockReset()
   })
 
   // `POST /users` responde 409 quando o login já existe (users.controller);
@@ -78,6 +92,7 @@ describe('UserCreatePage — criar', () => {
         permissions: ['canManageMasterData', 'canManageUsers'],
         capabilities: withCapabilities(),
       }),
+      queryClient: queryClientWithRoles(),
     })
 
     await preencherECriar()
@@ -101,6 +116,7 @@ describe('UserCreatePage — criar', () => {
         permissions: ['canManageMasterData', 'canManageUsers'],
         capabilities: withCapabilities(),
       }),
+      queryClient: queryClientWithRoles(),
     })
 
     await preencherECriar()

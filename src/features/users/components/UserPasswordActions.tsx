@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { USER_ACCESS_STATUS_MESSAGES } from '../user-errors'
 import { KeyRound, Timer } from 'lucide-react'
 import { usePermission } from '../../auth/hooks/use-permission'
 import { getUser, issueTemporaryPassword, requirePasswordChange } from '../api/users-api'
@@ -22,7 +23,14 @@ const PASSWORD_ACTIONS: Record<string, string> = {
   // Redefinição pelo link do e-mail (PP-40).
   'user.password_reset_requested': 'Redefinição por e-mail solicitada',
   'user.password_reset_completed': 'Senha redefinida por e-mail',
+  // Senha digitada por um administrador (PATCH /users/{id} ou CLI de emergência).
+  'user.password_set_by_admin': 'Senha definida por administrador',
 }
+
+/** Rótulo de uma ação da trilha; uma ação nova no servidor não some da lista. */
+const actionLabel = (action: string) =>
+  // `hasOwn`: "constructor" e afins não podem casar com o protótipo.
+  Object.hasOwn(PASSWORD_ACTIONS, action) ? PASSWORD_ACTIONS[action] : 'Ação de senha'
 
 const TRAIL_SIZE = 5
 
@@ -39,8 +47,22 @@ async function fetchPasswordTrail(userId: string): Promise<AuditEntry[]> {
     limit: TRAIL_SIZE,
   })
   // O filtro é do servidor (o voucher-api com `action` no GET /audit sobe
-  // antes desta tela); aqui só se descarta o que não teria rótulo.
-  return items.filter((entry) => Object.hasOwn(PASSWORD_ACTIONS, entry.action))
+  // antes desta tela).
+  return items
+}
+
+/**
+ * A conta tem senha temporária pendente: o caminho é gerar outra. `active`
+ * desconhecido (ex.: o 409, que diz que o cache está velho) cobre os dois casos.
+ */
+function temporaryPendingMessage(active: boolean | undefined): string {
+  const base = 'Esta conta tem uma senha temporária pendente'
+  if (active === undefined) {
+    return `${base}: gere uma nova senha temporária; se a conta estiver inativa, ative-a primeiro.`
+  }
+  return active
+    ? `${base}: para trocá-la, gere uma nova senha temporária.`
+    : `${base} e está inativa: ative a conta e gere uma nova senha temporária.`
 }
 
 const ERRORS = {
@@ -49,14 +71,10 @@ const ERRORS = {
     USER_INACTIVE: 'Ative a conta antes de gerar uma senha temporária.',
     // Neutra: o `active` em cache pode estar velho (o 409 diz justamente que
     // a conta mudou), então a mensagem cobre os dois casos.
-    TEMPORARY_PASSWORD_PENDING:
-      'Esta conta tem uma senha temporária pendente: gere uma nova senha temporária; se a conta estiver inativa, ative-a primeiro.',
+    TEMPORARY_PASSWORD_PENDING: temporaryPendingMessage(undefined),
     CANNOT_RESET_OWN_PASSWORD: 'Para trocar a sua própria senha, use Minha conta.',
   },
-  byStatus: {
-    403: 'Você não pode administrar a senha desta conta.',
-    404: 'Este usuário não existe mais ou está fora do seu escopo.',
-  },
+  byStatus: USER_ACCESS_STATUS_MESSAGES,
   fallback: 'Não foi possível concluir a ação de senha.',
 }
 
@@ -129,13 +147,9 @@ function useIsPast(expiresAt: string | null | undefined, offset: number): boolea
   return useSyncExternalStore(store.subscribe, store.get, store.get)
 }
 
-const TEMPORARY_PENDING_HINT =
-  'A conta tem uma senha temporária pendente: gere uma nova senha temporária'
 const CHANGE_ALREADY_REQUIRED_HINT = 'A troca já está exigida'
-const TEMPORARY_PENDING_ACTIVE_MESSAGE =
-  'Esta conta tem uma senha temporária pendente: para trocá-la, gere uma nova senha temporária.'
-const TEMPORARY_PENDING_INACTIVE_MESSAGE =
-  'Esta conta tem uma senha temporária pendente e está inativa: ative a conta e gere uma nova senha temporária.'
+const LEAVE_WITH_SECRET_MESSAGE =
+  'A senha temporária ainda está na tela e não será mostrada de novo. Sair mesmo assim?'
 const PAGANA_ONLY_HINT = 'Só um operador Pagana administra a senha desta conta'
 
 type DialogState =
@@ -215,8 +229,9 @@ export function UserPasswordActions({ user }: { user: User }) {
     onError: (err) => handleError(err, 'reset'),
   })
 
-  // Se a página sair com o "Gerar" em voo, o `onSuccess` ainda roda (callback
-  // da mutation) e precisa saber que não há mais modal para mostrar a senha.
+  // "Gerar" fora do React Query: a senha em claro nunca passa pela mutation
+  // cache — vai direto da resposta para o estado do modal. A checagem de
+  // montagem cobre a página que saiu com a geração em voo.
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -224,17 +239,16 @@ export function UserPasswordActions({ user }: { user: User }) {
       mounted.current = false
     }
   }, [])
+  const [issuing, setIssuing] = useState(false)
+  // Trava síncrona: o `issuing` só chega no render seguinte.
+  const issuingNow = useRef(false)
 
-  const temporary = useMutation({
-    mutationFn: () => issueTemporaryPassword(user.id),
-    // TanStack v5 mantém `mutation.state.data` na mutation cache enquanto
-    // montado e por `gcTime` depois — sem isto a senha em claro sobreviveria
-    // ali mesmo depois do modal fechar. `reset()` no "Fechar" cuida do
-    // enquanto-montado; um `gcTime` curto descarta o que sobra após o
-    // unmount. Não é 0: com a mutation ainda em voo, o query-core reagenda o
-    // GC a cada disparo, e 0 viraria um laço de timers até a resposta chegar.
-    gcTime: 1000,
-    onSuccess: (result) => {
+  async function issueTemporary() {
+    if (issuingNow.current) return
+    issuingNow.current = true
+    setIssuing(true)
+    try {
+      const result = await issueTemporaryPassword(user.id)
       if (!mounted.current) {
         // A página saiu com o "Gerar" em voo: a senha antiga já foi trocada e
         // a nova não tem onde aparecer (e não vai para lugar nenhum).
@@ -247,8 +261,7 @@ export function UserPasswordActions({ user }: { user: User }) {
       }
       // Só a VALIDADE vai para o cache; a senha fica no estado do modal.
       // (Forma não-funcional: um updater de função nunca deve carregar a
-      // senha em closure, nem que seja de passagem, para uma inspeção do
-      // cache — como a que este bloco faz — nunca encontrar o segredo.)
+      // senha em closure, nem que seja de passagem.)
       const detailKey = queryKeys.users.detail(user.id)
       const previous = queryClient.getQueryData<User>(detailKey)
       if (previous) {
@@ -260,18 +273,22 @@ export function UserPasswordActions({ user }: { user: User }) {
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.audit.forEntity('User', user.id) })
       setDialog({ result })
-    },
-    onError: (err) => handleError(err, 'temporary'),
-  })
+    } catch (err) {
+      if (mounted.current) handleError(err, 'temporary')
+    } finally {
+      issuingNow.current = false
+      if (mounted.current) setIssuing(false)
+    }
+  }
 
   // Sair da página com o "Gerar" em voo perde a senha nova (a antiga já não
   // vale). O app usa <BrowserRouter> (não um data router), então `useBlocker`
-  // não está disponível para segurar a navegação interna: fica o
-  // `beforeunload` para fechar/recarregar a aba e, se a página sair mesmo
-  // assim, o aviso no `onSuccess` da mutation.
+  // não está disponível: fica o `beforeunload` para fechar/recarregar a aba,
+  // a guarda do "Voltar" abaixo e, se a página sair mesmo assim, o aviso
+  // quando a geração termina.
   // O mesmo vale com o modal da senha aberto: fechar a aba perde a senha.
   const showingSecret = typeof dialog === 'object' && dialog !== null
-  const guardLeave = temporary.isPending || showingSecret
+  const guardLeave = issuing || showingSecret
   useEffect(() => {
     if (!guardLeave) return
     const confirmLeave = (event: BeforeUnloadEvent) => {
@@ -282,6 +299,32 @@ export function UserPasswordActions({ user }: { user: User }) {
     window.addEventListener('beforeunload', confirmLeave)
     return () => window.removeEventListener('beforeunload', confirmLeave)
   }, [guardLeave])
+
+  // "Voltar" do navegador com a senha na tela: o modal cobre a página (links
+  // inertes), então só o histórico tira o operador daqui. Uma entrada extra
+  // com o MESMO endereço absorve o primeiro "Voltar"; ele confirma antes de
+  // sair de verdade. Fechado o modal, a entrada extra sai do histórico.
+  useEffect(() => {
+    if (!showingSecret) return
+    let leaving = false
+    const href = window.location.href
+    window.history.pushState(window.history.state, '', href)
+    const onPopState = () => {
+      if (window.confirm(LEAVE_WITH_SECRET_MESSAGE)) {
+        leaving = true
+        window.history.back()
+      } else {
+        window.history.pushState(window.history.state, '', href)
+      }
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => {
+      window.removeEventListener('popstate', onPopState)
+      // Só se ainda estamos na entrada extra (uma navegação por outro motivo,
+      // ex.: sessão encerrada, já trocou o endereço).
+      if (!leaving && window.location.href === href) window.history.back()
+    }
+  }, [showingSecret])
 
   const expiresAt = user.temporaryPasswordExpiresAt
   // A API recusa (403) as duas ações sobre uma conta Pagana vindas de quem
@@ -367,7 +410,7 @@ export function UserPasswordActions({ user }: { user: User }) {
           title={
             paganaHint ??
             (expiresAt
-              ? TEMPORARY_PENDING_HINT
+              ? temporaryPendingMessage(user.active)
               : user.mustChangePassword
                 ? CHANGE_ALREADY_REQUIRED_HINT
                 : undefined)
@@ -392,7 +435,7 @@ export function UserPasswordActions({ user }: { user: User }) {
         // O motivo de "Exigir nova senha" estar desabilitado, visível (não só
         // no tooltip) e com o caminho que resolve.
         <p className="mt-3 text-xs font-medium text-text-muted">
-          {user.active ? TEMPORARY_PENDING_ACTIVE_MESSAGE : TEMPORARY_PENDING_INACTIVE_MESSAGE}
+          {temporaryPendingMessage(user.active)}
         </p>
       )}
 
@@ -445,14 +488,14 @@ export function UserPasswordActions({ user }: { user: User }) {
         <Dialog
           title="Gerar senha temporária"
           returnFocusFallback={heading}
-          dismissible={!temporary.isPending}
+          dismissible={!issuing}
           onClose={() => setDialog(null)}
           actions={
             <>
               <button
                 type="button"
                 className={`${buttonBase} border border-border`}
-                disabled={temporary.isPending}
+                disabled={issuing}
                 onClick={() => setDialog(null)}
               >
                 Cancelar
@@ -460,8 +503,8 @@ export function UserPasswordActions({ user }: { user: User }) {
               <button
                 type="button"
                 className={`${buttonBase} bg-primary text-white`}
-                disabled={temporary.isPending}
-                onClick={() => temporary.mutate()}
+                disabled={issuing}
+                onClick={() => void issueTemporary()}
               >
                 Gerar
               </button>
@@ -492,7 +535,6 @@ export function UserPasswordActions({ user }: { user: User }) {
                 type="button"
                 className={`${buttonBase} bg-primary text-white`}
                 onClick={() => {
-                  temporary.reset()
                   setDialog(null)
                 }}
               >
@@ -578,7 +620,7 @@ function useActorNames(
 function AuditRow({ entry, who }: { entry: AuditEntry; who: string }) {
   return (
     <li className="flex justify-between gap-4 text-text-muted">
-      <span className="font-bold text-text-base">{PASSWORD_ACTIONS[entry.action]}</span>
+      <span className="font-bold text-text-base">{actionLabel(entry.action)}</span>
       <span>
         {formatDateTime(entry.occurredAt)} · {who}
       </span>

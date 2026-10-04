@@ -3,9 +3,11 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/use-auth'
 
 /**
- * A única tela de uma sessão sem vínculo. Substitui o layout inteiro: a
+ * A tela de uma sessão sem vínculo, no lugar de toda rota que exige vínculo
+ * (`RequireMembership`), dentro da moldura enxuta do layout (sem menu). A
  * conta logou, mas toda rota fora de `/auth/*` responde 403
- * `NO_ACTIVE_MEMBERSHIP` até um administrador vinculá-la a uma empresa.
+ * `NO_ACTIVE_MEMBERSHIP` até um administrador vinculá-la a uma empresa; só a
+ * `/conta` (trocar a própria senha) abre normalmente.
  */
 export function NoActiveMembership() {
   const navigate = useNavigate()

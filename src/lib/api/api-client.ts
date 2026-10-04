@@ -23,6 +23,11 @@ export const AUTH_SESSION_EXPIRED_EVENT = 'pagana:auth-session-expired'
  */
 export const AUTH_SESSION_ENDED_EVENT = 'pagana:auth-session-ended'
 /**
+ * O par foi limpo por uma troca voluntária de senha aceita (em outra aba) cujo
+ * par novo não serviu: o login avisa que a senha já mudou, não "expirou".
+ */
+export const AUTH_SESSION_PASSWORD_CHANGED_EVENT = 'pagana:auth-session-password-changed'
+/**
  * Disparado no primeiro 403 `NO_ACTIVE_MEMBERSHIP` de uma requisição
  * autenticada. É a sessão que está sem vínculo, não a tela que chamou — por
  * isso vira evento para o AuthProvider e não um erro tratado lista a lista.
@@ -103,9 +108,17 @@ function currentOf(snapshot: SessionSnapshot): string {
   const now = readSession()
   if (now.tokens && isSameOwner(snapshot)) return now.tokens.accessToken
   // Par limpo: o motivo gravado decide o aviso (recusa em outra aba =
-  // "expirou"; logout = silêncio). Par de outra conta: sem evento.
+  // "expirou"; troca de senha = "a senha já foi alterada"; logout =
+  // silêncio). Par de outra conta: sem evento.
   if (!now.tokens) {
-    report(readEndReason() === 'expired' ? AUTH_SESSION_EXPIRED_EVENT : AUTH_SESSION_ENDED_EVENT)
+    const reason = readEndReason()
+    report(
+      reason === 'expired'
+        ? AUTH_SESSION_EXPIRED_EVENT
+        : reason === 'password_changed'
+          ? AUTH_SESSION_PASSWORD_CHANGED_EVENT
+          : AUTH_SESSION_ENDED_EVENT,
+    )
   }
   throw new SessionGoneError()
 }
@@ -115,31 +128,22 @@ export interface ExpireOptions {
   lock?: AuthLock
   /** O motivo gravado para as outras abas (padrão: `'expired'`). */
   reason?: Exclude<SessionEndReason, 'logout'>
-  /**
-   * Reset da UI de quem chama (o AuthProvider), na hora e mesmo que o par já
-   * não seja o do `snapshot`; o aviso fica com ele. Sem esta opção, o fim é
-   * anunciado pelo evento de "sessão expirada".
-   */
-  resetUi?: () => void
 }
 
 /**
  * O ÚNICO fim de sessão por recusa: limpa o par se ele ainda é o do `snapshot`
  * (conferido sob a trava; um par novo de outro escritor nunca é apagado).
- * Devolve se limpou.
+ * Devolve só se limpou: anunciar e resetar a tela fica com quem chama.
  */
 export async function expireIfStillMine(
   snapshot: SessionSnapshot,
-  { lock, reason = 'expired', resetUi }: ExpireOptions = {},
+  { lock, reason = 'expired' }: ExpireOptions = {},
 ): Promise<boolean> {
-  resetUi?.()
-  const ended = await withAuthLock(async (held) => {
+  return withAuthLock(async (held) => {
     if (!isStillMine(snapshot) || !snapshot.tokens) return false
     held.clear(reason)
     return true
   }, lock)
-  if (ended && !resetUi) report(AUTH_SESSION_EXPIRED_EVENT)
-  return ended
 }
 
 /**
@@ -301,7 +305,9 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
         // enquanto isso: refaz com ele se for da mesma conta (`currentOf` lança
         // se o par sumiu ou é de outra), até o teto de 2 repetições — esgotado,
         // a sessão acaba se o par ainda for o deste envio.
-        if ((await expireIfStillMine(sent, { lock })) || authRetries >= 2) {
+        const ended = await expireIfStillMine(sent, { lock })
+        if (ended) report(AUTH_SESSION_EXPIRED_EVENT)
+        if (ended || authRetries >= 2) {
           throw new ApiError({ message: 'Sessão expirada', status: 401, responseBody })
         }
         currentOf(sent)

@@ -7,6 +7,8 @@ import {
 } from '../api/auth-api'
 import {
   AUTH_NO_ACTIVE_MEMBERSHIP_EVENT,
+  AUTH_SESSION_ACCESS_CHANGED_EVENT,
+  AUTH_SESSION_DEACTIVATED_EVENT,
   AUTH_SESSION_ENDED_EVENT,
   AUTH_SESSION_EXPIRED_EVENT,
   AUTH_SESSION_PASSWORD_CHANGED_EVENT,
@@ -25,6 +27,7 @@ import {
   readSession,
   withAuthLock,
   type AuthLock,
+  type OwnSessionEndReason,
   type SessionEndReason,
   type SessionSnapshot,
 } from '../storage/token-store'
@@ -62,6 +65,8 @@ const NOTICE_BY_OUTCOME: Record<
 > = {
   [AUTH_SESSION_EXPIRED_EVENT]: PASSWORD_MESSAGES.sessionExpired,
   [AUTH_SESSION_PASSWORD_CHANGED_EVENT]: PASSWORD_MESSAGES.alreadyChanged,
+  [AUTH_SESSION_ACCESS_CHANGED_EVENT]: PASSWORD_MESSAGES.accessChanged,
+  [AUTH_SESSION_DEACTIVATED_EVENT]: PASSWORD_MESSAGES.ownAccountDeactivated,
   [AUTH_SESSION_ENDED_EVENT]: null,
 }
 
@@ -363,6 +368,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       resetUiOnly()
       setSessionNotice(PASSWORD_MESSAGES.alreadyChanged)
     }
+    // Outra aba encerrou a sessão por uma escrita do próprio usuário sobre a
+    // sua conta (PP-180): esta aba sai com o mesmo aviso que aquela.
+    const endByOwnWrite = (reason: OwnSessionEndReason) => () => {
+      if (!hasSession()) return
+      resetUiOnly()
+      setSessionNotice(noticeFor(reason, false))
+    }
     // Outra aba mexeu no par: limpo lá encerra aqui na hora — com "expirou"
     // se ela limpou por recusa, "a senha já foi alterada" se pela troca, em
     // silêncio se por logout; OUTRA conta entrando encerra esta aba com
@@ -374,6 +386,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         [AUTH_SESSION_EXPIRED_EVENT]: expireSession,
         [AUTH_SESSION_ENDED_EVENT]: endQuietly,
         [AUTH_SESSION_PASSWORD_CHANGED_EVENT]: endByPasswordChange,
+        [AUTH_SESSION_ACCESS_CHANGED_EVENT]: endByOwnWrite('access_changed'),
+        [AUTH_SESSION_DEACTIVATED_EVENT]: endByOwnWrite('deactivated'),
       }
     const followOtherTab = (event: StorageEvent) => {
       if (event.storageArea !== localStorage || pendingRef.current) return
@@ -565,6 +579,50 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [resetUiOnly],
   )
 
+  /**
+   * Escrita do próprio usuário sobre a sua conta que a API faz revogar a
+   * sessão (PP-180: o `tokenVersion` sobe, e o access token antigo leva 401
+   * já na PRÓXIMA requisição — o refresh token também morre, então renovar não
+   * adianta). A escrita roda sob a trava de credencial, como a troca
+   * voluntária: nenhum refresh corre junto (as requisições que levarem 401
+   * esperam por ela) e um 401 da própria escrita renova inline. Aceita, o par
+   * é limpo AINDA sob a trava, com o motivo: as requisições que esperavam
+   * acham o storage vazio e desistem sem mandar o token antigo nem tentar o
+   * refresh (nada de "sua sessão expirou" nem erro genérico), as outras abas
+   * saem com o mesmo aviso, e o login diz o que houve.
+   * Falha da escrita: nada é encerrado (o 401 de sessão segue o caminho de
+   * sempre e vira `SessionEndedError`, já avisado).
+   */
+  const endOwnSessionAfter = useCallback(
+    async <T,>(write: (lock: AuthLock) => Promise<T>, reason: OwnSessionEndReason): Promise<T> => {
+      const owner = readSession()
+      return withAuthLock(async (lock) => {
+        if (!lock.session.tokens || (owner.owner && !isSameOwner(owner))) {
+          resetUiOnly()
+          throw new SessionEndedError()
+        }
+        let result: T
+        try {
+          result = await write(lock)
+        } catch (error) {
+          if (isSessionEndError(error)) {
+            resetUiOnly()
+            throw new SessionEndedError({ cause: error })
+          }
+          throw error
+        }
+        // A escrita valeu: o par deste snapshot já não vale no servidor.
+        // "Sair" com ela em voo (o logout não espera a trava): o par já foi
+        // limpo, e o fim fica silencioso, como o usuário pediu.
+        const ended = await expireIfStillMine(lock.session, { lock, reason })
+        resetUiOnly()
+        if (ended) setSessionNotice(noticeFor(reason, false))
+        return result
+      })
+    },
+    [resetUiOnly],
+  )
+
   const dismissRestoreNotice = useCallback(() => {
     setSessionNotice(null)
     setRestoreFailed(false)
@@ -590,6 +648,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         cancelPasswordChange,
         isSameAsCurrent,
         changeOwnPassword,
+        endOwnSessionAfter,
         sessionNotice,
         restoreFailed,
         retrySessionRestore,

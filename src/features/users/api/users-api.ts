@@ -1,4 +1,5 @@
 import { apiRequest } from '../../../lib/api/api-client'
+import type { AuthLock } from '../../auth/storage/token-store'
 import type { PageResult } from '../../../types/pagination.types'
 import type {
   CreateUserInput,
@@ -72,10 +73,15 @@ export function createUser(input: CreateUserInput): Promise<User> {
   })
 }
 
-export function updateUser(id: string, input: UpdateUserInput): Promise<User> {
+/**
+ * `lock`: a trava de credencial que o chamador já segura — a edição do próprio
+ * usuário que encerra a sessão (`endOwnSessionAfter`); um 401 renova inline.
+ */
+export function updateUser(id: string, input: UpdateUserInput, lock?: AuthLock): Promise<User> {
   return apiRequest<User>(`/users/${id}`, {
     method: 'PATCH',
     body: input,
+    lock,
   })
 }
 

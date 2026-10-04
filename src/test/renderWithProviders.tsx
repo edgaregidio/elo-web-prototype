@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import { render } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import { AuthContext } from '../features/auth/context/auth-context'
+import { AuthContext, type AuthContextType } from '../features/auth/context/auth-context'
 import type { CapabilityName, User } from '../features/auth/types/auth.types'
 
 // Cada chamada ganha um QueryClient novo, com retry e refetch desligados —
@@ -53,6 +53,8 @@ interface RenderWithProvidersOptions {
    * efeito que registra setup/cleanup.
    */
   strictMode?: boolean
+  /** Sobrescreve partes do contexto de auth (ex.: um `vi.fn` no lugar de um método). */
+  auth?: Partial<AuthContextType>
 }
 
 export function renderWithProviders(ui: ReactElement, options?: RenderWithProvidersOptions) {
@@ -76,11 +78,18 @@ export function renderWithProviders(ui: ReactElement, options?: RenderWithProvid
             cancelPasswordChange: () => {},
             isSameAsCurrent: () => false,
             changeOwnPassword: async () => {},
+            endOwnSessionAfter: (write) =>
+              write({
+                session: { tokens: null, generation: 0, owner: null },
+                save: () => {},
+                clear: () => {},
+              }),
             sessionNotice: null,
             restoreFailed: false,
             retrySessionRestore: () => {},
             dismissRestoreNotice: () => {},
             logout: () => {},
+            ...options?.auth,
           }}
         >
           {ui}

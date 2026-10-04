@@ -1,4 +1,5 @@
 import { createContext } from 'react'
+import type { AuthLock, OwnSessionEndReason } from '../storage/token-store'
 import type {
   ChangePasswordInput,
   LoginCredentials,
@@ -30,6 +31,17 @@ export interface AuthContextType {
    */
   isSameAsCurrent: (password: string) => boolean
   changeOwnPassword: (input: ChangePasswordInput) => Promise<void>
+  /**
+   * Roda uma escrita do próprio usuário sobre a sua conta que a API faz
+   * revogar a sessão (PP-180) e, aceita, encerra a sessão com o aviso de
+   * `reason` no login — sem nenhuma requisição sair depois com o token
+   * antigo. A escrita recebe a trava (passe-a ao `apiRequest`). Falha de
+   * sessão vira `SessionEndedError` (já avisada); outra falha volta como veio.
+   */
+  endOwnSessionAfter: <T>(
+    write: (lock: AuthLock) => Promise<T>,
+    reason: OwnSessionEndReason,
+  ) => Promise<T>
   /** Aviso para a tela de login depois de uma sessão encerrada pelo sistema. */
   sessionNotice: string | null
   /**

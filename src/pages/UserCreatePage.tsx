@@ -32,6 +32,10 @@ import { passwordLength } from '../lib/password-length'
 import { USER_ACCESS_STATUS_MESSAGES } from '../features/users/user-errors'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
+import { useAuth } from '../features/auth/context/use-auth'
+import { SessionEndedError } from '../features/auth/password-rules'
+import { ownPatchSessionEnd } from '../features/users/own-session-end'
+import { isSessionEndError } from '../lib/api/api-client'
 import type { User as AuthUser } from '../features/auth/types/auth.types'
 import { notify } from '../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
@@ -133,6 +137,7 @@ export default function UserCreatePage() {
   const queryClient = useQueryClient()
   const isEditing = Boolean(userId)
   const { user: currentUser, hasPermission, isPagana: isCurrentUserPagana } = usePermission()
+  const { endOwnSessionAfter } = useAuth()
   const canManageMasterData = hasPermission('canManageMasterData')
   // Quem não gerencia cadastros não escolhe parceiro: `form.partnerId` nem é
   // usado (o envio e a exibição usam o estabelecimento do operador).
@@ -377,12 +382,22 @@ export default function UserCreatePage() {
         notify.info('Nada a salvar', 'Nenhum dado do usuário foi alterado.')
         return
       }
+      // A própria conta: mover o estabelecimento, retirar `pagana` ou desativar
+      // encerra a sessão de quem salva (PP-180). O PATCH roda sob a trava e,
+      // aceito, o provider encerra a sessão com o aviso no login — sem
+      // atualizar cache nem navegar, que mandariam o token já revogado.
+      const sessionEnd = isEditingSelf ? ownPatchSessionEnd(changes) : null
       await runSubmit(async () => {
         // O `try` cobre só o PATCH: o que vem depois não é "Erro ao atualizar".
         let updated: Awaited<ReturnType<typeof updateUser>>
         try {
-          updated = await updateUser(userId, changes)
+          updated = sessionEnd
+            ? await endOwnSessionAfter((lock) => updateUser(userId, changes, lock), sessionEnd)
+            : await updateUser(userId, changes)
         } catch (err) {
+          // A sessão acabou (aqui ou antes): o login já diz por quê — nada de
+          // "Erro ao atualizar" por cima.
+          if (err instanceof SessionEndedError || isSessionEndError(err)) return false
           notify.error(
             'Erro ao atualizar',
             describeApiError(err, {
@@ -393,6 +408,8 @@ export default function UserCreatePage() {
           )
           return false
         }
+        // A sessão acabou com o PATCH: a tela já é a do login, com o aviso.
+        if (sessionEnd) return true
         // O PATCH valeu: uma falha no cache não desfaz isso nem segura a
         // página (a lista se refaz na próxima visita).
         try {

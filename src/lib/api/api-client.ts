@@ -27,6 +27,14 @@ export const AUTH_SESSION_ENDED_EVENT = 'pagana:auth-session-ended'
  * par novo não serviu: o login avisa que a senha já mudou, não "expirou".
  */
 export const AUTH_SESSION_PASSWORD_CHANGED_EVENT = 'pagana:auth-session-password-changed'
+/**
+ * O par foi limpo porque o próprio usuário fez uma escrita sobre a sua conta
+ * que a API faz revogar a sessão (PP-180: estabelecimento, `pagana` retirado):
+ * o login avisa que os acessos mudaram, não "expirou".
+ */
+export const AUTH_SESSION_ACCESS_CHANGED_EVENT = 'pagana:auth-session-access-changed'
+/** Idem, pela desativação da própria conta: o login diz que ela foi desativada. */
+export const AUTH_SESSION_DEACTIVATED_EVENT = 'pagana:auth-session-deactivated'
 
 /**
  * O motivo gravado na limpeza do par → o evento que o fim de sessão anuncia
@@ -36,6 +44,8 @@ export const AUTH_SESSION_PASSWORD_CHANGED_EVENT = 'pagana:auth-session-password
 export const END_REASON_OUTCOME = {
   expired: AUTH_SESSION_EXPIRED_EVENT,
   password_changed: AUTH_SESSION_PASSWORD_CHANGED_EVENT,
+  access_changed: AUTH_SESSION_ACCESS_CHANGED_EVENT,
+  deactivated: AUTH_SESSION_DEACTIVATED_EVENT,
   logout: AUTH_SESSION_ENDED_EVENT,
 } as const satisfies Record<SessionEndReason, string>
 /**

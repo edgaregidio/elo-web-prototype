@@ -22,8 +22,11 @@ const NAME_LOOKUP_CONCURRENCY = 3
 /** id → nome, ou `null` para "o backend não conhece este id". */
 type NameMap = Record<string, string | null>
 
-/** id → tentativas sem resposta conclusiva (falha, ou resposta incompleta). */
-type Attempts = Record<string, { count: number; at: number }>
+/**
+ * id → tentativas sem resposta conclusiva (falha, ou resposta incompleta).
+ * `pending`: reservado por uma consulta ainda em voo (ver a reserva abaixo).
+ */
+type Attempts = Record<string, { count: number; at: number; pending?: boolean }>
 
 const NO_NAMES: NameMap = {}
 
@@ -114,10 +117,12 @@ export function retryUnknownNames(queryClient: QueryClient) {
     (prev) => prev && Object.fromEntries(Object.entries(prev).filter(([, name]) => name !== null)),
   )
   // As tentativas também recomeçam: "Atualizar" é pedir de novo. Zeradas no
-  // lugar (não removidas): a entrada é observada pela tela.
+  // lugar (não removidas: a entrada é observada pela tela), menos as reservas
+  // das consultas ainda em voo — senão o mesmo pedaço seria pedido de novo.
   queryClient.setQueriesData<Attempts>(
     { queryKey: [...queryKeys.syncConfig.all, 'name-attempts'] },
-    (prev) => prev && {},
+    (prev) =>
+      prev && Object.fromEntries(Object.entries(prev).filter(([, attempt]) => attempt.pending)),
   )
   void queryClient.invalidateQueries({ queryKey: [...queryKeys.syncConfig.all, 'names'] })
 }
@@ -204,7 +209,9 @@ export function useOptionNames(
       if (todo.length > 0) {
         queryClient.setQueryData<Attempts>(attemptsKey, (prev) => {
           const next = { ...prev }
-          for (const id of todo) next[id] = { count: prev?.[id]?.count ?? 0, at: now }
+          for (const id of todo) {
+            next[id] = { count: prev?.[id]?.count ?? 0, at: now, pending: true }
+          }
           return next
         })
       }

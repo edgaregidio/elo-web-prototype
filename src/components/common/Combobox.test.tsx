@@ -239,6 +239,39 @@ describe('Combobox — modo assíncrono', () => {
     ).toBeVisible()
   })
 
+  it('recarga em segundo plano que falha não esconde que tudo em cache já foi escolhido', async () => {
+    const user = userEvent.setup()
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const fetchOptions = vi
+      .fn()
+      .mockResolvedValueOnce(pageOf([ITEM]))
+      .mockRejectedValue(new Error('500'))
+    render(
+      <QueryClientProvider client={queryClient}>
+        <Combobox<Item>
+          namespace="establishments"
+          value={null}
+          onChange={vi.fn()}
+          fetchOptions={fetchOptions}
+          filterOption={() => false}
+          getId={(i) => i.id}
+          getLabel={(i) => i.name}
+        />
+      </QueryClientProvider>,
+    )
+
+    await user.click(screen.getByRole('combobox'))
+    expect(
+      await screen.findByText('Todas as opções encontradas já foram escolhidas.'),
+    ).toBeVisible()
+
+    await queryClient.refetchQueries()
+    await waitFor(() => expect(fetchOptions).toHaveBeenCalledTimes(2))
+
+    expect(screen.getByText('Todas as opções encontradas já foram escolhidas.')).toBeVisible()
+    expect(screen.queryByText(/Não foi possível buscar/)).not.toBeInTheDocument()
+  })
+
   it('resolve o valor pré-selecionado sem o campo sumir', async () => {
     const fetchById = vi.fn().mockResolvedValue(ITEM)
     renderAsync(

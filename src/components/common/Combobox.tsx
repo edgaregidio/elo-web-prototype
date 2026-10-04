@@ -353,12 +353,14 @@ function AsyncCombobox<T>({
     ? 'Buscando...'
     : options.length > 0
       ? null
-      : isResultsError
-        ? 'Não foi possível buscar as opções. Tente de novo.'
-        : hiddenCount > 0
-          ? hasMoreOnServer
-            ? 'Os primeiros resultados já foram escolhidos. Digite para refinar a busca.'
-            : 'Todas as opções encontradas já foram escolhidas.'
+      : // Escondidos primeiro: há resultados (em cache, mesmo que a recarga
+        // em segundo plano tenha falhado), só que todos já escolhidos.
+        hiddenCount > 0
+        ? hasMoreOnServer
+          ? 'Os primeiros resultados já foram escolhidos. Digite para refinar a busca.'
+          : 'Todas as opções encontradas já foram escolhidas.'
+        : isResultsError
+          ? 'Não foi possível buscar as opções. Tente de novo.'
           : emptyMessage
 
   return (

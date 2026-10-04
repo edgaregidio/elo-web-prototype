@@ -14,40 +14,43 @@ vi.mock('../../../lib/api/api-client', () => ({
 
 const DOCUMENT = { tenants: ['7'], units: [], partners: ['1026'], giftTypes: { '1026': ['12'] } }
 
+/** Resposta válida mínima: os testes de rota esperam a promessa (nada fica sem tratar). */
+const EMPTY_VIEW = { draft: null, published: null, lastPush: null, appliedVersion: null }
+
 describe('syncConfigApi', () => {
   beforeEach(() => vi.mocked(apiRequest).mockReset())
 
-  it('lê a configuração em GET /sync-config', () => {
-    vi.mocked(apiRequest).mockResolvedValue({})
+  it('lê a configuração em GET /sync-config', async () => {
+    vi.mocked(apiRequest).mockResolvedValue(EMPTY_VIEW)
 
-    void getSyncConfig()
+    await expect(getSyncConfig()).resolves.toEqual(EMPTY_VIEW)
 
     expect(apiRequest).toHaveBeenCalledWith('/sync-config')
   })
 
-  it('salva o rascunho em PATCH /sync-config com o documento inteiro', () => {
-    vi.mocked(apiRequest).mockResolvedValue({})
+  it('salva o rascunho em PATCH /sync-config com o documento inteiro', async () => {
+    vi.mocked(apiRequest).mockResolvedValue(EMPTY_VIEW)
 
-    void saveSyncConfigDraft(DOCUMENT)
+    await saveSyncConfigDraft(DOCUMENT)
 
     expect(apiRequest).toHaveBeenCalledWith('/sync-config', { method: 'PATCH', body: DOCUMENT })
   })
 
-  it('processa em POST /sync-config/process, sem corpo', () => {
-    vi.mocked(apiRequest).mockResolvedValue({})
+  it('processa em POST /sync-config/process, sem corpo', async () => {
+    vi.mocked(apiRequest).mockResolvedValue(EMPTY_VIEW)
 
-    void processSyncConfig()
+    await processSyncConfig()
 
     expect(apiRequest).toHaveBeenCalledWith('/sync-config/process', { method: 'POST' })
   })
 
-  it('mapeia o seletor por nome: busca, ids a resolver e parceiro dos tipos de brinde', () => {
+  it('mapeia o seletor por nome: busca, ids a resolver e parceiro dos tipos de brinde', async () => {
     vi.mocked(apiRequest).mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 })
 
-    void listSyncConfigOptions('tenants')
-    void listSyncConfigOptions('tenants', { search: 'porto', limit: 20 })
-    void listSyncConfigOptions('units', { ids: ['153', '154'], limit: 2 })
-    void listSyncConfigOptions('gift-types', { partner: '1026', search: 'jantar' })
+    await listSyncConfigOptions('tenants')
+    await listSyncConfigOptions('tenants', { search: 'porto', limit: 20 })
+    await listSyncConfigOptions('units', { ids: ['153', '154'], limit: 2 })
+    await listSyncConfigOptions('gift-types', { partner: '1026', search: 'jantar' })
 
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/sync-config/options/tenants')
     expect(apiRequest).toHaveBeenNthCalledWith(

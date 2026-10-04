@@ -176,17 +176,29 @@ function SyncConfigScreen({ userId }: { userId: string }) {
   const issueKinds = new Set(issues.map((issue) => issue.kind))
 
   // Nomes resolvidos aqui, uma vez, e repassados a todas as seções e avisos.
-  // Incluem os ids da versão PUBLICADA: os avisos de estreitamento nomeiam
-  // justamente o que está saindo da tela.
+  // Incluem os ids da versão PUBLICADA (os avisos de estreitamento nomeiam
+  // justamente o que está saindo da tela) e, com a confirmação aberta, os dos
+  // documentos que ela conferiu — o polling pode trazer outra versão
+  // publicada enquanto o modal está aberto, e os avisos dele falam daqueles.
+  const named = [
+    working,
+    published,
+    confirmBaseline?.draft,
+    confirmBaseline?.publishedDocument ?? undefined,
+  ].filter((document): document is SyncFilterDocument => document != null)
   const names: DimensionNames = {
-    tenants: useOptionNames('tenants', [...working.tenants, ...(published?.tenants ?? [])]),
-    units: useOptionNames('units', [...working.units, ...(published?.units ?? [])]),
-    partners: useOptionNames('partners', [
-      ...working.partners,
-      ...Object.keys(working.giftTypes),
-      ...(published?.partners ?? []),
-      ...Object.keys(published?.giftTypes ?? {}),
-    ]),
+    tenants: useOptionNames(
+      'tenants',
+      named.flatMap((document) => document.tenants),
+    ),
+    units: useOptionNames(
+      'units',
+      named.flatMap((document) => document.units),
+    ),
+    partners: useOptionNames(
+      'partners',
+      named.flatMap((document) => [...document.partners, ...Object.keys(document.giftTypes)]),
+    ),
   }
 
   // A edição pendente acompanha o armazenamento da aba (ver `local-edit-storage`).

@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { Routes, Route, Navigate, Outlet, Link, useParams } from 'react-router-dom'
+import { Routes, Route, Navigate, Outlet, Link } from 'react-router-dom'
 import { LoginVoucher } from './pages/LoginVoucher'
 import { Dashboard } from './pages/Dashboard'
 import { DefaultLayout } from './components/@core/DefaultLayout'
@@ -14,10 +14,11 @@ import { Verification } from './pages/Verification'
 import UserCreatePage from './pages/UserCreatePage'
 import { ForcedPasswordChangePage } from './pages/ForcedPasswordChangePage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
-import { ResetPasswordPage, type ResetPasswordLocationState } from './pages/ResetPasswordPage'
+import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { AccountPage } from './pages/AccountPage'
 import { useAuth } from './features/auth/context/use-auth'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
+import { AuthPageShell } from './features/auth/components/AuthPageShell'
 
 import { usePermission } from './features/auth/hooks/use-permission'
 import type { PermissionFlag } from './features/auth/permissions/permissions.catalog'
@@ -95,9 +96,9 @@ function LoginRoute() {
  * abrem: o link pode ser de OUTRA conta, e concluir a redefinição aqui não
  * diria de quem é a sessão em memória (o confirm não devolve o usuário).
  * - `/esqueci-senha`: quem está logado troca a senha em `/conta` → painel.
- * - `/redefinir-senha` (link do e-mail): o token não pode sumir em silêncio
- *   — a tela diz quem está conectado e oferece sair; o token continua no
- *   estado da navegação e a página abre assim que a sessão acaba.
+ * - `/redefinir-senha/:token` (link do e-mail): o link não pode sumir em
+ *   silêncio — a tela diz quem está conectado e oferece sair; o token segue
+ *   na URL e a página abre assim que a sessão acaba.
  */
 function PasswordResetRoute({
   children,
@@ -121,9 +122,8 @@ function SignedInResetNotice() {
   const { hasPermission } = usePermission()
   const who = user?.login ?? user?.email ?? user?.name ?? 'outra conta'
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-page p-8">
-      <div role="alert" className="w-full max-w-[400px] flex flex-col gap-6">
-        <h1 className="text-4xl font-bold tracking-tighter text-text-base">Redefinir senha</h1>
+    <AuthPageShell title="Redefinir senha">
+      <div role="alert" className="flex flex-col gap-6">
         <p className="font-semibold text-text-base">
           Você está conectado como {who}. Saia para usar este link de redefinição.
         </p>
@@ -142,19 +142,8 @@ function SignedInResetNotice() {
           Voltar ao painel
         </Link>
       </div>
-    </div>
+    </AuthPageShell>
   )
-}
-
-/**
- * Entrada do link do e-mail: tira o token do endereço (`replace`) e o leva no
- * estado da navegação para `/redefinir-senha`. Assim o segredo não fica na
- * barra, no histórico nem no autocompletar durante os 30 minutos do link.
- */
-function ResetTokenIntake() {
-  const { token = '' } = useParams()
-  const state: ResetPasswordLocationState = { resetToken: token }
-  return <Navigate to="/redefinir-senha" replace state={state} />
 }
 
 function ForcedPasswordChangeRoute() {
@@ -184,9 +173,8 @@ export function MainRoutes() {
             </PasswordResetRoute>
           }
         />
-        <Route path="/redefinir-senha/:token" element={<ResetTokenIntake />} />
         <Route
-          path="/redefinir-senha"
+          path="/redefinir-senha/:token"
           element={
             <PasswordResetRoute whenSignedIn="offerSignOut">
               <ResetPasswordPage />

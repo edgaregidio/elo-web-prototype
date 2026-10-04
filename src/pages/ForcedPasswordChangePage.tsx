@@ -1,6 +1,8 @@
 import React, { useState } from 'react'
 import { notify } from '../components/@core/CustomToast'
+import { AuthPageShell } from '../features/auth/components/AuthPageShell'
 import { NewPasswordFields } from '../features/auth/components/NewPasswordFields'
+import { useSubmitLock } from '../features/auth/hooks/use-submit-lock'
 import { useAuth } from '../features/auth/context/use-auth'
 import {
   PASSWORD_MESSAGES,
@@ -29,6 +31,9 @@ export function ForcedPasswordChangePage() {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  // Dois submits no mesmo tick (antes de `saving` desabilitar o botão)
+  // mandariam duas trocas.
+  const lock = useSubmitLock()
 
   if (!pendingPasswordChange) return null
 
@@ -40,6 +45,7 @@ export function ForcedPasswordChangePage() {
       setFieldError(localError)
       return
     }
+    if (!lock.acquire()) return
     setFieldError(null)
     setSaving(true)
     try {
@@ -72,19 +78,14 @@ export function ForcedPasswordChangePage() {
           'Não foi possível salvar a senha. Tente novamente em instantes.',
         )
       }
+    } finally {
+      lock.release()
     }
   }
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-page p-8">
-      <form onSubmit={handleSubmit} className="w-full max-w-[400px] flex flex-col gap-8">
-        <header>
-          <h1 className="text-4xl font-bold tracking-tighter text-text-base mb-2">
-            Defina uma nova senha
-          </h1>
-          <p className="text-text-muted font-medium">{SUBTITLE[pendingPasswordChange.reason]}</p>
-        </header>
-
+    <AuthPageShell title="Defina uma nova senha" subtitle={SUBTITLE[pendingPasswordChange.reason]}>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-8">
         <NewPasswordFields
           idPrefix="forced"
           newPassword={newPassword}
@@ -110,6 +111,6 @@ export function ForcedPasswordChangePage() {
           Sair
         </button>
       </form>
-    </div>
+    </AuthPageShell>
   )
 }

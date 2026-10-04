@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { PASSWORD_MESSAGES, passwordFieldError, validateNewPassword } from './password-rules'
+import {
+  PASSWORD_MESSAGES,
+  passwordFieldError,
+  passwordLength,
+  validateNewPassword,
+} from './password-rules'
 import { ApiError } from '../../lib/api/api-error'
+
+describe('passwordLength', () => {
+  it('conta code points, como o class-validator', () => {
+    expect(passwordLength('abc')).toBe(3)
+    expect(passwordLength('😀😀')).toBe(2)
+  })
+})
 
 describe('validateNewPassword', () => {
   const base = {

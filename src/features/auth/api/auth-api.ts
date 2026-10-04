@@ -1,5 +1,4 @@
 import { apiRequest } from '../../../lib/api/api-client'
-import { ApiError } from '../../../lib/api/api-error'
 import type {
   AuthTokens,
   ChangePasswordInput,
@@ -8,35 +7,18 @@ import type {
   User,
 } from '../types/auth.types'
 
-function postLogin(credentials: LoginCredentials): Promise<LoginResponse> {
+/**
+ * Login com o e-mail só aparado (`trim()`), na caixa em que foi digitado: a
+ * resolução sem diferenciar maiúsculas (login exato primeiro) é do voucher-api,
+ * a mesma do pedido de redefinição.
+ */
+export async function loginApi(credentials: LoginCredentials): Promise<LoginResponse> {
   return apiRequest<LoginResponse>('/auth/login', {
     method: 'POST',
-    body: credentials,
+    body: { ...credentials, login: credentials.login.trim() },
     skipHealthNotification: false,
     skipAuth: true,
   })
-}
-
-/**
- * Login com o e-mail como digitado (só `trim()`) e, se a API recusar as
- * credenciais (401 sem `code`) e houver maiúsculas, uma segunda tentativa com
- * ele em minúsculas. É a mesma regra do pedido de redefinição no voucher-api
- * (login exato primeiro, depois sem caixa), feita aqui porque o `/auth/login`
- * ainda só compara o login exato: sem isto, `Op@x.com` digitado (teclado do
- * celular, autofill) não entraria em `op@x.com`, e baixar a caixa sempre
- * deixaria de fora quem foi cadastrado como `Op@X.com`.
- */
-export async function loginApi(credentials: LoginCredentials): Promise<LoginResponse> {
-  const login = credentials.login.trim()
-  try {
-    return await postLogin({ ...credentials, login })
-  } catch (error) {
-    const folded = login.toLowerCase()
-    const credentialsRefused =
-      error instanceof ApiError && error.isUnauthorized && error.code === undefined
-    if (!credentialsRefused || folded === login) throw error
-    return postLogin({ ...credentials, login: folded })
-  }
 }
 
 /**

@@ -1,46 +1,47 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { confirmPasswordResetApi } from '../features/auth/api/auth-api'
+import { AuthPageShell } from '../features/auth/components/AuthPageShell'
 import { NewPasswordFields } from '../features/auth/components/NewPasswordFields'
 import { useSubmitLock } from '../features/auth/hooks/use-submit-lock'
-import { passwordFieldError, validateNewPassword } from '../features/auth/password-rules'
+import {
+  passwordFieldError,
+  passwordLength,
+  validateNewPassword,
+} from '../features/auth/password-rules'
 import { ApiError } from '../lib/api/api-error'
 import { describeApiError } from '../lib/api/describe-api-error'
 
 /** Limite do `PasswordResetConfirmDto.newPassword` no voucher-api (PP-40). */
 export const RESET_PASSWORD_MAX_LENGTH = 128
 
-/** Estado de navegação que carrega o token do link (ver `ResetTokenIntake`). */
-export interface ResetPasswordLocationState {
-  resetToken?: string
-}
-
 /**
- * 400 sem `code` (ValidationPipe) cuja mensagem fala do `token`: link cortado
- * ou adulterado. Recusas sobre a senha também chegam como 400 sem `code` e
- * vão para o campo — nunca viram "link inválido", que mandaria pedir outro
- * link para recusar a mesma senha de novo.
+ * Sem `Referer` enquanto a página está aberta: o token do link está no
+ * endereço e não pode ir de carona para nenhum outro site (imagem, fonte,
+ * link). A rota também recebe `Referrer-Policy: no-referrer` do servidor
+ * (vercel.json) na primeira carga.
  */
-function isMalformedToken(error: unknown): boolean {
-  return (
-    error instanceof ApiError &&
-    error.status === 400 &&
-    !error.code &&
-    /\btoken\b/i.test(error.serverMessage ?? '')
-  )
+function useNoReferrer() {
+  useEffect(() => {
+    const meta = document.createElement('meta')
+    meta.name = 'referrer'
+    meta.content = 'no-referrer'
+    document.head.appendChild(meta)
+    return () => meta.remove()
+  }, [])
 }
 
 /**
  * Aberta pelo link do e-mail (PP-40). Público: não pede sessão e não cria uma —
- * em sucesso o usuário volta ao login e entra com a senha nova. O token chega
- * no estado da navegação, não na URL: `ResetTokenIntake` o tira do endereço
- * assim que o link abre, para o segredo não ficar no histórico.
+ * em sucesso o usuário volta ao login e entra com a senha nova. O token fica
+ * na URL (`/redefinir-senha/:token`), para reabrir ou colar o link continuar
+ * funcionando; por isso a página não manda `Referer`.
  */
 export function ResetPasswordPage() {
-  const location = useLocation()
-  const token = (location.state as ResetPasswordLocationState | null)?.resetToken ?? ''
+  const { token = '' } = useParams()
+  useNoReferrer()
   const navigate = useNavigate()
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -59,10 +60,9 @@ export function ResetPasswordPage() {
     },
     onError: (error) => {
       const fieldMessage = passwordFieldError(error)
-      if (
-        (error instanceof ApiError && error.isPasswordResetTokenInvalid) ||
-        isMalformedToken(error)
-      ) {
+      // Token inexistente, usado, vencido ou mal formado: a API responde
+      // `PASSWORD_RESET_TOKEN_INVALID` para todos — decide só pelo `code`.
+      if (error instanceof ApiError && error.isPasswordResetTokenInvalid) {
         setTokenInvalid(true)
       } else if (fieldMessage) {
         // Confirmação diferente, nova igual à atual ou outra recusa de
@@ -83,7 +83,7 @@ export function ResetPasswordPage() {
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (newPassword.length > RESET_PASSWORD_MAX_LENGTH) {
+    if (passwordLength(newPassword) > RESET_PASSWORD_MAX_LENGTH) {
       setFieldError(`A senha pode ter no máximo ${RESET_PASSWORD_MAX_LENGTH} caracteres.`)
       return
     }
@@ -103,46 +103,33 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-page p-8">
-      <div className="w-full max-w-[400px] flex flex-col gap-8">
-        <header>
-          <h1 className="text-4xl font-bold tracking-tighter text-text-base mb-2">
-            Crie uma nova senha
-          </h1>
-        </header>
-        {tokenInvalid || !token ? (
-          <div role="alert" className="flex flex-col gap-4">
-            <p className="font-semibold text-text-base">Este link expirou ou já foi usado.</p>
-            <Link to="/esqueci-senha" className="font-bold text-primary hover:underline">
-              Pedir um novo link
-            </Link>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-            <NewPasswordFields
-              idPrefix="reset"
-              newPassword={newPassword}
-              confirmPassword={confirmPassword}
-              onNewPasswordChange={setNewPassword}
-              onConfirmPasswordChange={setConfirmPassword}
-              error={fieldError}
-            />
-            <button
-              type="submit"
-              disabled={confirm.isPending}
-              className="w-full bg-primary hover:bg-primary-hover disabled:opacity-60 text-white h-16 rounded-xl font-bold text-lg"
-            >
-              Salvar nova senha
-            </button>
-          </form>
-        )}
-        <Link
-          to="/login"
-          className="self-center text-sm font-bold text-text-muted hover:text-primary"
-        >
-          Voltar ao login
-        </Link>
-      </div>
-    </div>
+    <AuthPageShell title="Crie uma nova senha" backToLogin>
+      {tokenInvalid || !token ? (
+        <div role="alert" className="flex flex-col gap-4">
+          <p className="font-semibold text-text-base">Este link expirou ou já foi usado.</p>
+          <Link to="/esqueci-senha" className="font-bold text-primary hover:underline">
+            Pedir um novo link
+          </Link>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+          <NewPasswordFields
+            idPrefix="reset"
+            newPassword={newPassword}
+            confirmPassword={confirmPassword}
+            onNewPasswordChange={setNewPassword}
+            onConfirmPasswordChange={setConfirmPassword}
+            error={fieldError}
+          />
+          <button
+            type="submit"
+            disabled={confirm.isPending}
+            className="w-full bg-primary hover:bg-primary-hover disabled:opacity-60 text-white h-16 rounded-xl font-bold text-lg"
+          >
+            Salvar nova senha
+          </button>
+        </form>
+      )}
+    </AuthPageShell>
   )
 }

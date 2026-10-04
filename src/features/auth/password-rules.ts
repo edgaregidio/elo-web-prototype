@@ -68,12 +68,20 @@ export function passwordFieldError(error: unknown): string | null {
  * sabe a senha atual é cada tela: `/conta` compara com o campo digitado,
  * `/trocar-senha` pergunta ao provider (a senha não sai dele).
  */
+/**
+ * Tamanho como o class-validator conta (`MinLength`/`MaxLength`): em code
+ * points, não em unidades UTF-16 — um emoji vale 1, não 2.
+ */
+export function passwordLength(password: string): number {
+  return [...password].length
+}
+
 export function validateNewPassword(input: {
   newPassword: string
   confirmPassword: string
   isSameAsCurrent: (password: string) => boolean
 }): string | null {
-  if (input.newPassword.length < PASSWORD_MIN_LENGTH) return PASSWORD_MESSAGES.tooShort
+  if (passwordLength(input.newPassword) < PASSWORD_MIN_LENGTH) return PASSWORD_MESSAGES.tooShort
   if (input.newPassword !== input.confirmPassword) return PASSWORD_MESSAGES.mismatch
   if (input.isSameAsCurrent(input.newPassword)) return PASSWORD_MESSAGES.unchanged
   return null

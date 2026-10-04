@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
-import { ArrowRight, Eye, EyeOff, KeyRound, Mail } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, KeyRound } from 'lucide-react'
+import { EmailField } from '../features/auth/components/EmailField'
 import { Link } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
@@ -17,8 +18,8 @@ export function LoginVoucher() {
 
     // O aviso de sessão encerrada some sozinho: `login()` o limpa ao começar.
     try {
-      // Só `trim()`: `loginApi` tenta o login exato e, recusado, sem caixa —
-      // a mesma regra do pedido de redefinição.
+      // Só `trim()` (em `loginApi`): a caixa fica como digitada — quem
+      // resolve maiúsculas é a API.
       const outcome = await login({
         login: email.trim(),
         password,
@@ -91,31 +92,12 @@ export function LoginVoucher() {
           )}
 
           <form onSubmit={handleLogin} className="flex flex-col gap-10">
-            <div className="flex flex-col gap-4 group">
-              <label
-                htmlFor="login-email"
-                className="text-[11px] font-bold uppercase tracking-[3px] text-primary ml-1"
-              >
-                E-mail
-              </label>
-              <div className="flex items-center border-b-2 border-border group-focus-within:border-primary transition-all pb-4">
-                <Mail
-                  size={20}
-                  className="text-text-muted mr-4 group-focus-within:text-primary transition-colors"
-                />
-                <input
-                  required
-                  id="login-email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="seuemail@empresa.com.br"
-                  className="w-full text-lg outline-none bg-transparent text-text-base font-semibold placeholder:text-text-muted/20"
-                />
-              </div>
-            </div>
+            <EmailField
+              id="login-email"
+              value={email}
+              onChange={setEmail}
+              placeholder="seuemail@empresa.com.br"
+            />
 
             <div className="flex flex-col gap-4 group">
               <label

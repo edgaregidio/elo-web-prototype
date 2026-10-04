@@ -1,13 +1,16 @@
 import React, { useState } from 'react'
-import { Mail } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
 import { requestPasswordResetApi } from '../features/auth/api/auth-api'
+import { AuthPageShell } from '../features/auth/components/AuthPageShell'
+import { EmailField } from '../features/auth/components/EmailField'
 import { useSubmitLock } from '../features/auth/hooks/use-submit-lock'
+import {
+  PASSWORD_RESET_ACCEPTED_FALLBACK,
+  PASSWORD_RESET_TTL_TEXT,
+} from '../features/auth/password-reset'
 import { ApiError } from '../lib/api/api-error'
 import { describeApiError } from '../lib/api/describe-api-error'
 
-const NEUTRAL = 'Se o e-mail estiver cadastrado, você receberá um link válido por 30 minutos.'
 const SERVER = 'O servidor não conseguiu processar o pedido agora. Tente novamente em instantes.'
 
 /**
@@ -31,13 +34,14 @@ const REQUEST_ERRORS = {
  */
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
-  const [sent, setSent] = useState(false)
+  // A mensagem neutra da resposta 202 (a da API, quando vier).
+  const [sent, setSent] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const lock = useSubmitLock()
 
   const request = useMutation({
     mutationFn: requestPasswordResetApi,
-    onSuccess: () => setSent(true),
+    onSuccess: (result) => setSent(result?.message?.trim() || PASSWORD_RESET_ACCEPTED_FALLBACK),
     onError: (err) => {
       setError(
         err instanceof ApiError && err.isServerError
@@ -56,64 +60,35 @@ export function ForgotPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-page p-8">
-      <div className="w-full max-w-[400px] flex flex-col gap-8">
-        <header>
-          <h1 className="text-4xl font-bold tracking-tighter text-text-base mb-2">
-            Esqueci minha senha
-          </h1>
-          <p className="text-text-muted font-medium">
-            Informe seu e-mail para receber um link de redefinição.
-          </p>
-        </header>
-        {sent ? (
-          <p
-            role="status"
-            className="rounded-xl border border-border bg-card p-4 font-semibold text-text-base"
-          >
-            {NEUTRAL}
-          </p>
-        ) : (
-          <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-            <label
-              htmlFor="forgot-email"
-              className="text-[11px] font-bold uppercase tracking-[3px] text-primary"
-            >
-              E-mail
-            </label>
-            <div className="flex items-center border-b-2 border-border focus-within:border-primary pb-4 -mt-4">
-              <Mail size={20} className="text-text-muted mr-4" />
-              <input
-                id="forgot-email"
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full text-lg outline-none bg-transparent text-text-base font-semibold"
-              />
-            </div>
-            {error && (
-              <p role="alert" className="text-sm font-semibold text-red-500">
-                {error}
-              </p>
-            )}
-            <button
-              type="submit"
-              disabled={request.isPending}
-              className="w-full bg-primary hover:bg-primary-hover disabled:opacity-60 text-white h-16 rounded-xl font-bold text-lg"
-            >
-              Enviar link
-            </button>
-          </form>
-        )}
-        <Link
-          to="/login"
-          className="self-center text-sm font-bold text-text-muted hover:text-primary"
+    <AuthPageShell
+      title="Esqueci minha senha"
+      subtitle="Informe seu e-mail para receber um link de redefinição."
+      backToLogin
+    >
+      {sent ? (
+        <p
+          role="status"
+          className="rounded-xl border border-border bg-card p-4 font-semibold text-text-base"
         >
-          Voltar ao login
-        </Link>
-      </div>
-    </div>
+          {sent} O link vale por {PASSWORD_RESET_TTL_TEXT}.
+        </p>
+      ) : (
+        <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+          <EmailField id="forgot-email" value={email} onChange={setEmail} />
+          {error && (
+            <p role="alert" className="text-sm font-semibold text-red-500">
+              {error}
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={request.isPending}
+            className="w-full bg-primary hover:bg-primary-hover disabled:opacity-60 text-white h-16 rounded-xl font-bold text-lg"
+          >
+            Enviar link
+          </button>
+        </form>
+      )}
+    </AuthPageShell>
   )
 }

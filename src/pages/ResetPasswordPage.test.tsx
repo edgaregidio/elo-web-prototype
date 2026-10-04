@@ -160,16 +160,19 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
     expect(getTokens()).toBeNull()
   })
 
-  it('o token sai do endereço assim que o link abre', async () => {
+  it('o token fica na URL (reabrir o link funciona) e a página não manda Referer', async () => {
     renderAt('/redefinir-senha/tok-secreto')
     await screen.findByLabelText('Nova senha')
-    expect(screen.getByTestId('location')).toHaveTextContent(/^\/redefinir-senha$/)
+    expect(screen.getByTestId('location')).toHaveTextContent('/redefinir-senha/tok-secreto')
+    expect(document.head.querySelector('meta[name="referrer"]')).toHaveAttribute(
+      'content',
+      'no-referrer',
+    )
   })
 
-  it('sem token (endereço aberto direto, sem o link): mostra o link inválido', async () => {
+  it('/redefinir-senha sem token não é rota: vai ao login', async () => {
     renderAt('/redefinir-senha')
-    expect(await screen.findByText('Este link expirou ou já foi usado.')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Nova senha')).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
   })
 
   it('PASSWORD_UNCHANGED vira mensagem no campo e o link continua valendo', async () => {
@@ -256,25 +259,52 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
     expect(calls).toBe(1)
   })
 
-  it('400 sem código (token mal formado, link cortado) mostra o link inválido, não senha curta', async () => {
+  it('token mal formado: a API responde PASSWORD_RESET_TOKEN_INVALID e a tela mostra o link inválido', async () => {
     server.use(
       http.post('*/auth/password-reset/confirm', () =>
-        HttpResponse.json(
-          { statusCode: 400, message: ['token must be longer than or equal to 32 characters'] },
-          { status: 400 },
-        ),
+        HttpResponse.json({ code: 'PASSWORD_RESET_TOKEN_INVALID', message: 'x' }, { status: 400 }),
       ),
     )
     renderAt('/redefinir-senha/cortado')
     await preencher('nova-senha-1', 'nova-senha-1')
     expect(await screen.findByText('Este link expirou ou já foi usado.')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Pedir um novo link' })).toHaveAttribute(
-      'href',
-      '/esqueci-senha',
+  })
+
+  it('400 sem código fala do token, mas a tela não adivinha pela mensagem: vai para o campo', async () => {
+    server.use(
+      http.post('*/auth/password-reset/confirm', () =>
+        HttpResponse.json(
+          { statusCode: 400, message: ['token must be shorter than or equal to 256 characters'] },
+          { status: 400 },
+        ),
+      ),
     )
+    renderAt('/redefinir-senha/t')
+    await preencher('nova-senha-1', 'nova-senha-1')
     expect(
-      screen.queryByText('A senha precisa ter pelo menos 8 caracteres.'),
-    ).not.toBeInTheDocument()
+      await screen.findByText('token must be shorter than or equal to 256 characters'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Este link expirou ou já foi usado.')).not.toBeInTheDocument()
+  })
+
+  it('tamanho em code points, como o class-validator: 128 emojis passam, 129 não', async () => {
+    renderAt('/redefinir-senha/t')
+    const user = userEvent.setup()
+    const ok = '😀'.repeat(128)
+    fireEvent.change(await screen.findByLabelText('Nova senha'), { target: { value: ok + '😀' } })
+    fireEvent.change(screen.getByLabelText('Confirmar nova senha'), {
+      target: { value: ok + '😀' },
+    })
+    await user.click(screen.getByRole('button', { name: 'Salvar nova senha' }))
+    expect(
+      await screen.findByText('A senha pode ter no máximo 128 caracteres.'),
+    ).toBeInTheDocument()
+    expect(confirmBody).toBeNull()
+
+    fireEvent.change(screen.getByLabelText('Nova senha'), { target: { value: ok } })
+    fireEvent.change(screen.getByLabelText('Confirmar nova senha'), { target: { value: ok } })
+    await user.click(screen.getByRole('button', { name: 'Salvar nova senha' }))
+    await waitFor(() => expect(confirmBody).toMatchObject({ newPassword: ok }))
   })
 
   it('400 com código desconhecido cai na mensagem genérica (não senha curta)', async () => {

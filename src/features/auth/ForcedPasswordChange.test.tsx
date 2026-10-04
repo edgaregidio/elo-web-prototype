@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, useNavigate } from 'react-router-dom'
@@ -121,6 +121,26 @@ describe('/trocar-senha (PP-45)', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('O administrador pediu que você troque sua senha.')).toBeInTheDocument()
     expect(getTokens()).toBeNull()
+  })
+
+  it('dois envios no mesmo tick geram uma troca só', async () => {
+    let calls = 0
+    server.use(
+      http.post('*/auth/change-password', async () => {
+        calls += 1
+        return new HttpResponse(null, { status: 503 })
+      }),
+    )
+    renderApp()
+    const user = await entrar()
+    await screen.findByRole('heading', { name: 'Defina uma nova senha' })
+    await user.type(screen.getByLabelText('Nova senha'), 'nova-senha-1')
+    await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
+    const form = screen.getByRole('button', { name: 'Salvar e entrar' }).closest('form')!
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    expect(calls).toBe(1)
   })
 
   it('valida localmente antes de chamar a API', async () => {

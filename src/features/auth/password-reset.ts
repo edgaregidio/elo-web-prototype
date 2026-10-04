@@ -1,0 +1,10 @@
+/**
+ * Validade do link de redefinição em texto — o ÚNICO lugar com esse valor no
+ * front. Espelha `PASSWORD_RESET_TTL_MINUTES` do voucher-api (PP-40); a
+ * resposta 202 do pedido não traz a validade.
+ */
+export const PASSWORD_RESET_TTL_TEXT = '30 minutos'
+
+/** Mensagem neutra quando a resposta 202 não trouxer a dela. */
+export const PASSWORD_RESET_ACCEPTED_FALLBACK =
+  'Se o e-mail estiver cadastrado, você receberá um link de redefinição.'

@@ -24,10 +24,12 @@ const ACCESS =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature'
 
 let requests: unknown[] = []
+const ACCEPTED = 'Se a conta existir, enviaremos um link para o e-mail cadastrado.'
+
 const server = setupServer(
   http.post('*/auth/password-reset/request', async ({ request }) => {
     requests.push(await request.json())
-    return HttpResponse.json({ message: 'x' }, { status: 202 })
+    return HttpResponse.json({ message: ACCEPTED }, { status: 202 })
   }),
   http.get('*/auth/me', () => HttpResponse.json({ id: 'user-123', permissions: [] })),
 )
@@ -61,7 +63,8 @@ function renderAt(path: string) {
   )
 }
 
-const NEUTRAL = 'Se o e-mail estiver cadastrado, você receberá um link válido por 30 minutos.'
+// A mensagem da resposta 202 é a que a tela mostra, com a validade do link.
+const NEUTRAL = `${ACCEPTED} O link vale por 30 minutos.`
 
 describe('/esqueci-senha (PP-45 parte 2)', () => {
   it('o login leva à página de pedido', async () => {
@@ -80,7 +83,7 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     expect(requests).toEqual([{ login: 'Op@X.com' }])
   })
 
-  it('o login tenta primeiro o login como digitado (só aparado) e, recusado, sem caixa', async () => {
+  it('o login manda o e-mail só aparado, na caixa digitada (a API resolve maiúsculas)', async () => {
     const logins: unknown[] = []
     server.use(
       http.post('*/auth/login', async ({ request }) => {
@@ -93,7 +96,24 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     await user.type(await screen.findByLabelText('E-mail'), '  Op@X.com ')
     await user.type(screen.getByLabelText('Senha'), 'senha-123')
     await user.click(screen.getByRole('button', { name: /entrar no sistema/i }))
-    await waitFor(() => expect(logins).toEqual(['Op@X.com', 'op@x.com']))
+    await waitFor(() => expect(logins).toEqual(['Op@X.com']))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(logins).toEqual(['Op@X.com'])
+  })
+
+  it('202 sem mensagem: texto neutro do front, com a validade do link', async () => {
+    server.use(
+      http.post('*/auth/password-reset/request', () => new HttpResponse(null, { status: 202 })),
+    )
+    const user = userEvent.setup()
+    renderAt('/esqueci-senha')
+    await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
+    await user.click(screen.getByRole('button', { name: 'Enviar link' }))
+    expect(
+      await screen.findByText(
+        'Se o e-mail estiver cadastrado, você receberá um link de redefinição. O link vale por 30 minutos.',
+      ),
+    ).toBeInTheDocument()
   })
 
   it.each([
@@ -161,7 +181,7 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
       http.post('*/auth/password-reset/request', async ({ request }) => {
         requests.push(await request.json())
         await new Promise<void>((r) => (release = r))
-        return HttpResponse.json({ message: 'x' }, { status: 202 })
+        return HttpResponse.json({ message: ACCEPTED }, { status: 202 })
       }),
     )
     const user = userEvent.setup()

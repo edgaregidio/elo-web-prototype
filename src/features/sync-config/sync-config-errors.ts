@@ -46,7 +46,9 @@ export function describeSyncConfigError(
   return describeApiError(err, {
     byCode: COMMON_API_ERROR_MESSAGES,
     byStatus: {
-      403: 'Somente superadmin Pagana pode gerenciar a configuração global de sincronização.',
+      // Superadmin Pagana É a regra desta tela, mas o backend pode exigir
+      // também uma permissão própria: não afirmar só a primeira.
+      403: 'Sem permissão para gerenciar a configuração global de sincronização: é preciso ser superadmin Pagana com acesso a esta configuração.',
       ...byStatus,
     },
     fallback,
@@ -80,16 +82,6 @@ export class ConfigChangedError extends Error {
 }
 
 export const CONFIG_CHANGED_TITLE = 'O rascunho mudou'
-
-/**
- * O servidor não guardou como rascunho a versão publicada: este backend não
- * reenvia por "rascunho igual + processar" (o PP-234 usa `resync`).
- */
-export class RetryNotSupportedError extends Error {
-  constructor() {
-    super('O servidor não aceitou preparar o reenvio')
-  }
-}
 
 /** A gravação do publicado como rascunho, que prepara o reenvio, falhou: nada foi processado. */
 export class RetryPrepareError extends Error {

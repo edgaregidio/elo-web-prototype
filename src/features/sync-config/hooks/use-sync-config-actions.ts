@@ -11,7 +11,6 @@ import {
   describeSyncConfigError,
   isUncertainWriteError,
   PreReadError,
-  RetryNotSupportedError,
   RetryPrepareError,
 } from '../sync-config-errors'
 import {
@@ -193,15 +192,15 @@ export function useSyncConfigActions({
         } catch (cause) {
           throw new RetryPrepareError(cause)
         }
-        // Um servidor que não guarda rascunho igual ao publicado não tem o que
-        // processar: o POST falharia ou seria no-op. Dizer isso em vez disso.
-        if (prepared.draft === null) throw new RetryPrepareError(new RetryNotSupportedError())
         // A resposta do PATCH é uma leitura a mais, de graça: se outro
         // superadmin PUBLICOU no meio, ou o servidor não guardou o que
         // gravamos, parar aqui — antes do POST republicar uma versão antiga.
         // (Um rascunho que outro salvou entre a conferência e este PATCH já
         // foi sobrescrito por ele; só a pré-condição no backend evita isso.)
-        const ours = documentsEqual(prepared.draft.document, retryDocument)
+        // Rascunho nulo = igual ao publicado (`serverDraftDocument`), como no
+        // salvar: segue para o POST, e o desfecho dele (recusa, ou nenhuma
+        // versão nova) diz se o servidor reprocessa o mesmo conteúdo.
+        const ours = documentsEqual(serverDraftDocument(prepared), retryDocument)
         const newer = prepared.published
         if (newer && newer.version !== previousVersion && ours) {
           // O PATCH gravou o publicado ANTIGO como rascunho, por cima de uma
@@ -235,7 +234,9 @@ export function useSyncConfigActions({
       if (!isNewVersion) {
         notify.warning(
           'Nenhuma versão nova publicada',
-          'O servidor respondeu sem publicar uma versão nova. Confira o painel de status.',
+          request.retryDocument
+            ? 'O servidor respondeu ao reenvio sem publicar uma versão nova (talvez não reprocesse o mesmo conteúdo). Confira o painel de status.'
+            : 'O servidor respondeu sem publicar uma versão nova. Confira o painel de status.',
         )
         return
       }
@@ -262,7 +263,7 @@ export function useSyncConfigActions({
         notify.warning(
           CONFIG_CHANGED_TITLE,
           err.retryDraft === 'restored'
-            ? `Outro superadmin publicou a v${newer} durante o reenvio. Nada foi processado, e o rascunho voltou a ser a v${newer}.`
+            ? `Outro superadmin publicou a v${newer} durante o reenvio. Nada foi processado, e o rascunho voltou a ser a v${newer} — um rascunho salvo por outro superadmin nesse intervalo não pôde ser preservado.`
             : 'Outro superadmin alterou a configuração durante o reenvio. Nada foi processado; confira a tela.',
         )
         return
@@ -270,13 +271,6 @@ export function useSyncConfigActions({
       // O que quer que tenha dado errado, a tela volta a mostrar o estado real.
       void queryClient.invalidateQueries({ queryKey: queryKeys.syncConfig.detail() })
       if (err instanceof RetryPrepareError) {
-        if (err.cause instanceof RetryNotSupportedError) {
-          notify.error(
-            'Erro ao reenviar',
-            'O servidor não preparou o reenvio da versão publicada. Nada foi publicado; o reenvio precisa de suporte no backend.',
-          )
-          return
-        }
         // O POST nem saiu, então nada foi publicado. Mas o PATCH sem resposta
         // conclusiva (rede, 5xx, resposta ilegível) pode ter regravado o
         // rascunho do servidor com a versão publicada.

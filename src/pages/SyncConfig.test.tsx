@@ -1162,20 +1162,21 @@ describe('SyncConfig', () => {
     expect(screen.queryByText(/recusou/)).not.toBeInTheDocument()
   })
 
-  it('servidor que não prepara o reenvio é dito claramente, sem processar', async () => {
-    vi.mocked(getSyncConfig).mockResolvedValue(
-      processedView({
-        lastPush: {
-          version: 3,
-          requestedAt: minutesAgo(5),
-          acceptedAt: minutesAgo(5),
-          error: 'UNCONFIRMED:get-failed',
-        },
-        appliedVersion: 2,
-      }),
-    )
-    // O PATCH responde sem rascunho: o servidor não guarda um igual ao publicado.
-    vi.mocked(saveSyncConfigDraft).mockResolvedValue(processedView())
+  it('PATCH do reenvio com rascunho nulo (= o publicado) segue para o POST e diz o desfecho', async () => {
+    const stuck = processedView({
+      lastPush: {
+        version: 3,
+        requestedAt: minutesAgo(5),
+        acceptedAt: minutesAgo(5),
+        error: 'UNCONFIRMED:get-failed',
+      },
+      appliedVersion: 2,
+    })
+    vi.mocked(getSyncConfig).mockResolvedValue(stuck)
+    // O servidor recolhe o rascunho igual ao publicado...
+    vi.mocked(saveSyncConfigDraft).mockResolvedValue({ ...stuck, draft: null })
+    // ...e o POST não publica nada novo.
+    vi.mocked(processSyncConfig).mockResolvedValue(stuck)
     const user = userEvent.setup()
     renderPage()
 
@@ -1183,12 +1184,13 @@ describe('SyncConfig', () => {
     await user.click(await screen.findByRole('button', { name: 'Sim, processar e aplicar' }))
 
     await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith(
-        'Erro ao reenviar',
-        expect.stringMatching(/precisa de suporte no backend/),
+      expect(notify.warning).toHaveBeenCalledWith(
+        'Nenhuma versão nova publicada',
+        expect.stringMatching(/reenvio sem publicar uma versão nova/),
       ),
     )
-    expect(processSyncConfig).not.toHaveBeenCalled()
+    expect(processSyncConfig).toHaveBeenCalledTimes(1)
+    expect(notify.success).not.toHaveBeenCalled()
   })
 
   it('o seletor não oferece o que já está escolhido', async () => {

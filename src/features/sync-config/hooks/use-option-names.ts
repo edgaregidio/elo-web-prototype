@@ -56,11 +56,19 @@ function readAttempts(
  */
 const NAME_RETRY_SLACK_MS = 2_000
 
+/**
+ * Uma reserva (`pending`) mais velha que isto é de uma consulta abandonada: o
+ * id volta a poder ser pedido. Folgado de propósito — vários pedaços em fila,
+ * cada um até o timeout da API, podem levar bem mais que um intervalo.
+ */
+const NAME_PENDING_STALE_MS = 2 * 60_000
+
 function dueForAttempt(attempt: Attempts[string] | undefined, now: number): boolean {
-  return (
-    !attempt ||
-    (attempt.count < NAME_RETRY_LIMIT && now - attempt.at >= NAME_RETRY_MS - NAME_RETRY_SLACK_MS)
-  )
+  if (!attempt) return true
+  const age = now - attempt.at
+  // Ainda em voo: não pedir de novo (o pedido em curso responde por ele).
+  if (attempt.pending && age < NAME_PENDING_STALE_MS) return false
+  return attempt.count < NAME_RETRY_LIMIT && age >= NAME_RETRY_MS - NAME_RETRY_SLACK_MS
 }
 
 /**

@@ -160,6 +160,19 @@ describe('useOptionNames', () => {
     expect(asked).toEqual([['1', '2'], ['3']])
   })
 
+  it('id reservado por uma consulta ainda em voo não é pedido de novo, mesmo passado o intervalo', async () => {
+    const { queryClient, wrapper } = setup()
+    // Reserva de 30 s atrás (pedaços em fila podem demorar mais que o intervalo).
+    queryClient.setQueryData(queryKeys.syncConfig.nameAttempts('tenants'), {
+      '9': { count: 0, at: Date.now() - 30_000, pending: true },
+    })
+    const { result } = renderHook(() => useOptionNames('tenants', ['7', '9']), { wrapper })
+
+    await waitFor(() => expect(result.current.get('7')).toBe('Nome 7'))
+    const asked = vi.mocked(listSyncConfigOptions).mock.calls.map(([, params]) => params?.ids)
+    expect(asked).toEqual([['7']])
+  })
+
   it('servidor que ignora o filtro `ids` não faz ninguém virar desconhecido', async () => {
     // Página "qualquer": vem um id que nem foi pedido.
     vi.mocked(listSyncConfigOptions).mockResolvedValue({

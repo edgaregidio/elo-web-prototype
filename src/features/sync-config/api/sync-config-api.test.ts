@@ -44,6 +44,18 @@ describe('syncConfigApi', () => {
     expect(apiRequest).toHaveBeenCalledWith('/sync-config/process', { method: 'POST' })
   })
 
+  it('item que nem objeto é fica de fora, sem derrubar a página', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({
+      items: [null, 3, { id: 7, name: 'PORTO' }],
+      total: 3,
+      limit: 20,
+      offset: 0,
+    })
+    const page = await listSyncConfigOptions('tenants', { limit: 20 })
+    expect(page.items).toEqual([{ id: '7', name: 'PORTO', description: null }])
+    expect(page.complete).toBe(false)
+  })
+
   it('mapeia o seletor por nome: busca, ids a resolver e parceiro dos tipos de brinde', async () => {
     vi.mocked(apiRequest).mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 })
 
@@ -175,7 +187,14 @@ describe('syncConfigApi', () => {
   })
 
   it('carimbo que só o Date.parse entende ("2024") é erro, não uma data de anos atrás', async () => {
-    for (const requestedAt of ['2024', '1', '2026-10-01', '2026-10-01T12:00:00+0300']) {
+    for (const requestedAt of [
+      '2024',
+      '1',
+      '2026-10-01',
+      '2026-10-01T12:00:00+0300',
+      '2026-02-30T00:00Z', // o Date.parse rolaria para 02/03
+      '2026-10-01T24:30:00Z',
+    ]) {
       vi.mocked(apiRequest).mockResolvedValueOnce({
         draft: null,
         published: null,

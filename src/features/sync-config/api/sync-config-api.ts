@@ -115,9 +115,18 @@ function parseVersion(value: unknown, where: string): number | null {
  * faria um push recém-enfileirado parecer travado há anos. O fuso SEM os
  * dois-pontos (`+0300`) fica de fora: nem todo navegador o lê.
  */
-const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/
-const isIsoDate = (value: unknown): value is string =>
-  typeof value === 'string' && ISO_TIMESTAMP.test(value) && !Number.isNaN(Date.parse(value))
+const ISO_TIMESTAMP =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/
+const isIsoDate = (value: unknown): value is string => {
+  if (typeof value !== 'string') return false
+  const match = ISO_TIMESTAMP.exec(value)
+  if (!match || Number.isNaN(Date.parse(value))) return false
+  // O `Date.parse` rola datas que não existem (30/02 vira 02/03): conferir
+  // o calendário e o relógio pelos próprios números.
+  const [year, month, day, hour, minute] = match.slice(1, 6).map(Number)
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth && hour <= 23 && minute <= 59
+}
 
 const isIsoOrNull = (value: unknown): value is string | null => value === null || isIsoDate(value)
 
@@ -219,7 +228,7 @@ export async function listSyncConfigOptions(
   // A resposta é suposta: os itens são lidos como dados desconhecidos, e a
   // página é montada daqui — `limit`/`total` só valem se o servidor os mandou.
   const raw = response as unknown as {
-    items: Array<Record<string, unknown>>
+    items: unknown[]
     limit?: unknown
     total?: unknown
     offset?: unknown
@@ -231,7 +240,10 @@ export async function listSyncConfigOptions(
   // `total`; os demais seguem utilizáveis. Uma página em que NENHUM item
   // serve é forma desconhecida, e aí é erro.
   const items: SyncConfigOption[] = []
-  for (const item of raw.items) {
+  for (const entry of raw.items) {
+    // Item que nem objeto é (`null`, número) também só fica de fora.
+    if (typeof entry !== 'object' || entry === null) continue
+    const item = entry as Record<string, unknown>
     const id = canonicalId(item.id)
     if (id === null || typeof item.name !== 'string') continue
     const description = typeof item.description === 'string' ? item.description : null

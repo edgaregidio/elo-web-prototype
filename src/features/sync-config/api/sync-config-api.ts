@@ -150,6 +150,11 @@ export async function listSyncConfigOptions(
   const response = await apiRequest<PageResult<SyncConfigOption> | undefined>(
     `/sync-config/options/${dimension}${queryStr ? `?${queryStr}` : ''}`,
   )
+  // Corpo sem `items` (HTML de fallback, 204, outra forma) é formato
+  // desconhecido, não "nenhuma opção": viraria "nome indisponível" para tudo.
+  if (typeof response !== 'object' || response === null || !Array.isArray(response.items)) {
+    throw new UnexpectedSyncConfigResponseError(`opções de ${dimension} sem lista de itens`)
+  }
   const page = normalizePage(response, params, PICKER_PAGE_SIZE)
   // Cada item conferido: id canônico em string (como os do documento — um id
   // numérico não casaria com `includes('153')` nem com o cache de nomes),

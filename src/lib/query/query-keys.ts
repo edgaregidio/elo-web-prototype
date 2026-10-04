@@ -64,6 +64,8 @@ export const queryKeys = {
     names: (dimension: string, ids: readonly string[], partner?: string) =>
       [...queryKeys.syncConfig.all, 'names', dimension, { ids, partner }] as const,
     /** id → nome de uma dimensão, gravado por quem o descobriu (ver `useOptionNames`). */
+    /** Desde quando a tela vê o push pendente atual (sobrevive a sair e voltar). */
+    pendingWatch: () => [...queryKeys.syncConfig.all, 'pending-watch'] as const,
     nameMap: (dimension: string, partner?: string) =>
       [...queryKeys.syncConfig.all, 'name-map', dimension, partner ?? ''] as const,
   },

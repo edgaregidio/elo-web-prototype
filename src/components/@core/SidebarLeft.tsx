@@ -45,7 +45,7 @@ export function SidebarLeft({
   const navigate = useNavigate()
   const location = useLocation()
   const { logout } = useAuth()
-  const { hasPermission, isPagana } = usePermission()
+  const { canAccess } = usePermission()
   const [showLogoutModal, setShowLogoutModal] = useState(false)
 
   useEscapeKey(() => setShowLogoutModal(false), showLogoutModal)
@@ -91,10 +91,7 @@ export function SidebarLeft({
     },
   ]
 
-  const menuItems = allMenuItems.filter(
-    (item) =>
-      (!item.permission || hasPermission(item.permission)) && (!item.requirePagana || isPagana),
-  )
+  const menuItems = allMenuItems.filter((item) => canAccess(item))
 
   const handleConfirmLogout = () => {
     setShowLogoutModal(false)

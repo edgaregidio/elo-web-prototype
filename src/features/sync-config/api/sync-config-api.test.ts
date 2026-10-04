@@ -152,14 +152,19 @@ describe('syncConfigApi', () => {
     await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
   })
 
-  it('normaliza uma resposta vazia do seletor para uma página vazia', async () => {
-    vi.mocked(apiRequest).mockResolvedValue(undefined)
-
+  it('página sem itens é "nenhuma opção"; corpo sem lista de itens é formato desconhecido', async () => {
+    vi.mocked(apiRequest).mockResolvedValueOnce({ items: [], total: 0 })
     await expect(listSyncConfigOptions('partners', { limit: 20 })).resolves.toEqual({
       items: [],
       total: 0,
       limit: 20,
       offset: 0,
     })
+
+    // Ex.: 204, ou o index.html do fallback de SPA.
+    vi.mocked(apiRequest).mockResolvedValueOnce(undefined)
+    await expect(listSyncConfigOptions('partners')).rejects.toBeInstanceOf(
+      UnexpectedSyncConfigResponseError,
+    )
   })
 })

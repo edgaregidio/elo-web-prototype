@@ -63,10 +63,9 @@ function RequirePermission({
   requirePagana?: boolean
   redirectTo?: string
 }) {
-  const { hasPermission, isPagana } = usePermission()
+  const { hasPermission, canAccess } = usePermission()
 
-  const allowed = (!permission || hasPermission(permission)) && (!requirePagana || isPagana)
-  if (!allowed) {
+  if (!canAccess({ permission, requirePagana })) {
     const fallback = redirectTo ?? getFirstAllowedRoute(hasPermission)
     return <Navigate to={fallback} replace />
   }

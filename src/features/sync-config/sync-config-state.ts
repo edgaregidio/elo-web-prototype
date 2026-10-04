@@ -231,18 +231,18 @@ export const PUSH_STUCK_AFTER_MS = 35 * 60_000
 export const PUSH_STUCK_BY_SERVER_AGE_MS = 60 * 60_000
 
 /**
- * A identidade do push pendente — muda quando outra versão é publicada ou
- * outro push é pedido. `null` quando nada está pendente. Recebe o status já
- * derivado, para não recalculá-lo.
+ * A identidade do push pendente: a VERSÃO que está sendo empurrada. Não muda
+ * quando a linha de push aparece para ela (aguardando → pendente) nem a cada
+ * nova tentativa, então a contagem de travado não recomeça no meio. `null`
+ * quando nada está pendente. Recebe o status já derivado.
  */
 export function pendingPushKey(
   view: SyncConfigView | undefined,
   pushStatus: PushStatus | null,
 ): string | null {
   if (pushStatus !== 'pending') return null
-  return isAwaitingPush(view)
-    ? `published:${view?.published?.version}`
-    : `push:${view?.lastPush?.version}:${view?.lastPush?.requestedAt}`
+  const version = view?.published?.version ?? view?.lastPush?.version
+  return version === undefined ? null : `v${version}`
 }
 
 /**
@@ -305,6 +305,28 @@ export function processability(input: {
   return { canRetryPush, canProcess: valid && (canProcessDraft || canRetryPush) }
 }
 
+/** Desde quando ESTA tela vê um push pendente (relógio do navegador), e qual. */
+export interface PendingWatch {
+  key: string
+  since: number
+}
+
+/**
+ * O push da versão publicada ainda está a caminho (pendente e não travado) —
+ * a regra do polling e do bloqueio de processar outra versão, num lugar só.
+ */
+export function pushInFlightOf(
+  view: SyncConfigView | undefined,
+  observedAt: number,
+  watch: PendingWatch | null,
+): { pushStatus: PushStatus | null; key: string | null; stuck: boolean; inFlight: boolean } {
+  const pushStatus = derivePushStatus(view)
+  const key = pendingPushKey(view, pushStatus)
+  const watchingSince = key !== null && watch?.key === key ? watch.since : null
+  const stuck = isPushStuck(view, pushStatus, observedAt, watchingSince)
+  return { pushStatus, key, stuck, inFlight: pushStatus === 'pending' && !stuck }
+}
+
 export interface ScreenStatus {
   state: DraftState
   issues: SyncFilterIssue[]
@@ -327,12 +349,6 @@ export interface ScreenStatus {
   canRetryPush: boolean
 }
 
-/** Desde quando ESTA tela vê um push pendente (relógio do navegador), e qual. */
-export interface PendingWatch {
-  key: string
-  since: number
-}
-
 /**
  * Tudo o que a tela deriva de uma resposta, num lugar só — para o render e
  * para a conferência com os dados recém-lidos antes de processar, que não
@@ -346,12 +362,8 @@ export function deriveScreenStatus(
 ): ScreenStatus {
   const state = deriveDraftState(view, working)
   const issues = validateDocument(working)
-  const pushStatus = derivePushStatus(view)
-  const key = pendingPushKey(view, pushStatus)
-  const watchingSince = key !== null && watch?.key === key ? watch.since : null
-  const stuck = isPushStuck(view, pushStatus, observedAt, watchingSince)
+  const { pushStatus, key, stuck, inFlight: pushInFlight } = pushInFlightOf(view, observedAt, watch)
   const unconfirmed = isPushUnconfirmed(view, pushStatus)
-  const pushInFlight = pushStatus === 'pending' && !stuck
   return {
     state,
     issues,

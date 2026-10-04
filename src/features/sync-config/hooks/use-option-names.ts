@@ -85,9 +85,15 @@ export function useOptionNames(
     // ritmo e o limite abaixo, em vez de disparar na hora.
     queryKey: queryKeys.syncConfig.names(dimension, unique, partner),
     queryFn: async () => {
+      // O que falta é lido AGORA, não do render: as novas tentativas do
+      // TanStack reusam esta função, e os pedaços já gravados não se repetem.
+      const known =
+        queryClient.getQueryData<NameMap>(queryKeys.syncConfig.nameMap(dimension, partner)) ??
+        NO_NAMES
+      const todo = unique.filter((id) => !(id in known))
       const chunks: string[][] = []
-      for (let start = 0; start < missing.length; start += NAME_LOOKUP_CHUNK) {
-        chunks.push(missing.slice(start, start + NAME_LOOKUP_CHUNK))
+      for (let start = 0; start < todo.length; start += NAME_LOOKUP_CHUNK) {
+        chunks.push(todo.slice(start, start + NAME_LOOKUP_CHUNK))
       }
       // Cada pedaço por si: um que falhe não descarta os nomes dos outros.
       const settled = await Promise.allSettled(
@@ -109,7 +115,7 @@ export function useOptionNames(
       // Os pedaços que falharam continuam fora do mapa; o erro faz a consulta
       // tentar de novo (ver `refetchInterval`).
       if (failure) throw failure
-      return missing.length
+      return todo.length
     },
     enabled: missing.length > 0,
     // Uma falha (rede, API fora) não deve deixar os nomes "indisponíveis"

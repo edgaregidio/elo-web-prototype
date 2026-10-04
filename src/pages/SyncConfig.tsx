@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Play, RotateCcw, Save } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { ApiError } from '../lib/api/api-error'
@@ -33,6 +33,7 @@ import {
   documentsEqual,
   findNarrowing,
   findWidening,
+  pushInFlightOf,
   removeId,
   serverDraftDocument,
   serverMatches,
@@ -63,10 +64,7 @@ function pendingPollInterval(watchedForMs: number): number {
  * recarregar a tela.
  */
 function isUncertainWriteError(err: unknown): boolean {
-  return (
-    err instanceof UnexpectedSyncConfigResponseError ||
-    !(err instanceof ApiError && err.status !== undefined && err.status < 500)
-  )
+  return !(err instanceof ApiError) || err.isNetworkError || err.isServerError
 }
 
 /**
@@ -170,8 +168,13 @@ export function SyncConfig() {
   const [isCheckingDraft, setIsCheckingDraft] = useState(false)
   // Só o "Atualizar status" manual gira o botão; o polling não.
   const [isManualRefresh, setIsManualRefresh] = useState(false)
-  // Desde quando ESTA tela vê o push atual pendente (relógio do navegador).
-  const [pendingWatch, setPendingWatch] = useState<PendingWatch | null>(null)
+  // Desde quando esta tela vê o push atual pendente (relógio do navegador).
+  // No cache da consulta, e não em estado do componente: sair e voltar à
+  // tela não recomeça a contagem de travado.
+  const { data: pendingWatch = null } = useQuery<PendingWatch | null>({
+    queryKey: queryKeys.syncConfig.pendingWatch(),
+    queryFn: skipToken,
+  })
 
   const configQuery = useQuery({
     queryKey: queryKeys.syncConfig.detail(),
@@ -182,13 +185,7 @@ export function SyncConfig() {
     refetchInterval: (query) => {
       const data = query.state.data
       const observed = Math.max(query.state.dataUpdatedAt, query.state.errorUpdatedAt)
-      const { pushInFlight } = deriveScreenStatus(
-        data,
-        serverDraftDocument(data),
-        observed,
-        pendingWatch,
-      )
-      if (!pushInFlight) return false
+      if (!pushInFlightOf(data, observed, pendingWatch).inFlight) return false
       // Callback do TanStack, fora do render: ler o relógio aqui é seguro.
       return pendingPollInterval(pendingWatch ? Date.now() - pendingWatch.since : 0)
     },
@@ -210,14 +207,16 @@ export function SyncConfig() {
   const status = deriveScreenStatus(view, working, observedAt, pendingWatch)
   const { state, issues, pushStatus, canProcess, canRetryPush } = status
 
-  // Ajuste de estado durante o render (padrão do React para estado derivado
-  // de props): um push pendente novo reinicia a contagem; nenhum a zera.
+  // Um push pendente novo (outra versão) reinicia a contagem; nenhum a zera.
   const currentPendingKey = status.pendingKey
-  if ((pendingWatch?.key ?? null) !== currentPendingKey) {
-    setPendingWatch(
-      currentPendingKey ? { key: currentPendingKey, since: configQuery.dataUpdatedAt } : null,
-    )
-  }
+  const pendingFirstSeenAt = configQuery.dataUpdatedAt
+  useEffect(() => {
+    if ((pendingWatch?.key ?? null) === currentPendingKey) return
+    const next: PendingWatch | null = currentPendingKey
+      ? { key: currentPendingKey, since: pendingFirstSeenAt }
+      : null
+    queryClient.setQueryData(queryKeys.syncConfig.pendingWatch(), next)
+  }, [currentPendingKey, pendingWatch?.key, pendingFirstSeenAt, queryClient])
   const published = view?.published?.document
   const narrowings = findNarrowing(published, working)
   const widenings = findWidening(published, working)

@@ -223,11 +223,11 @@ describe('derivePushStatus / isPushStuck', () => {
     ).toBe(false)
   })
 
-  it('a identidade do pendente muda com o push ou a versão', () => {
-    expect(pendingPushKey(at(base, 3), derivePushStatus(at(base, 3)))).toBe(
-      `push:3:${base.requestedAt}`,
-    )
-    expect(pendingPushKey(at(accepted, 4), derivePushStatus(at(accepted, 4)))).toBe('published:4')
+  it('a identidade do pendente é a versão: não muda quando a linha de push aparece', () => {
+    // Aguardando o push da v4 e, depois, push da v4 registrado: a mesma contagem.
+    expect(pendingPushKey(at(accepted, 4), derivePushStatus(at(accepted, 4)))).toBe('v4')
+    const pushed = at({ ...base, version: 4 }, 4)
+    expect(pendingPushKey(pushed, derivePushStatus(pushed))).toBe('v4')
     expect(pendingPushKey(at(accepted, 3), derivePushStatus(at(accepted, 3)))).toBeNull()
   })
 })

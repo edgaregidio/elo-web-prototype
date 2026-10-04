@@ -42,7 +42,10 @@ export function ResetPasswordPage() {
         // adulterado. Para o usuário é o mesmo caso do link inválido.
         setTokenInvalid(true)
       } else {
-        notify.error('Redefinir senha', 'Não foi possível salvar a senha. Tente novamente em instantes.')
+        notify.error(
+          'Redefinir senha',
+          'Não foi possível salvar a senha. Tente novamente em instantes.',
+        )
       }
     },
     onSettled: () => {
@@ -102,7 +105,10 @@ export function ResetPasswordPage() {
             </button>
           </form>
         )}
-        <Link to="/login" className="self-center text-sm font-bold text-text-muted hover:text-primary">
+        <Link
+          to="/login"
+          className="self-center text-sm font-bold text-text-muted hover:text-primary"
+        >
           Voltar ao login
         </Link>
       </div>

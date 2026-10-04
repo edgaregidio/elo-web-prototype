@@ -46,7 +46,9 @@ function LocationProbe() {
 }
 
 function renderAt(path: string) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
@@ -95,7 +97,11 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
   })
 
   it('4xx da API mostra a mesma mensagem neutra', async () => {
-    server.use(http.post('*/auth/password-reset/request', () => HttpResponse.json({ message: 'x' }, { status: 404 })))
+    server.use(
+      http.post('*/auth/password-reset/request', () =>
+        HttpResponse.json({ message: 'x' }, { status: 404 }),
+      ),
+    )
     const user = userEvent.setup()
     renderAt('/esqueci-senha')
     await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
@@ -106,17 +112,24 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
   it.each([
     [429, 'Muitos pedidos seguidos. Aguarde alguns minutos e tente novamente.'],
     [408, 'O pedido não foi processado. Tente novamente.'],
-])('%s não processou o pedido: mostra o motivo e mantém o formulário para tentar de novo', async (status, message) => {
-    server.use(http.post('*/auth/password-reset/request', () => HttpResponse.json({ message: 'x' }, { status })))
-    const user = userEvent.setup()
-    renderAt('/esqueci-senha')
-    await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
-    await user.click(screen.getByRole('button', { name: 'Enviar link' }))
-    expect(await screen.findByText(message)).toBeInTheDocument()
-    expect(screen.queryByText(NEUTRAL)).not.toBeInTheDocument()
-    expect(screen.getByLabelText('E-mail')).toHaveValue('a@b.com')
-    expect(screen.getByRole('button', { name: 'Enviar link' })).toBeEnabled()
-  })
+  ])(
+    '%s não processou o pedido: mostra o motivo e mantém o formulário para tentar de novo',
+    async (status, message) => {
+      server.use(
+        http.post('*/auth/password-reset/request', () =>
+          HttpResponse.json({ message: 'x' }, { status }),
+        ),
+      )
+      const user = userEvent.setup()
+      renderAt('/esqueci-senha')
+      await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
+      await user.click(screen.getByRole('button', { name: 'Enviar link' }))
+      expect(await screen.findByText(message)).toBeInTheDocument()
+      expect(screen.queryByText(NEUTRAL)).not.toBeInTheDocument()
+      expect(screen.getByLabelText('E-mail')).toHaveValue('a@b.com')
+      expect(screen.getByRole('button', { name: 'Enviar link' })).toBeEnabled()
+    },
+  )
 
   it('erro de rede mostra a mensagem de conexão e mantém o campo', async () => {
     server.use(http.post('*/auth/password-reset/request', () => HttpResponse.error()))
@@ -124,7 +137,9 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     renderAt('/esqueci-senha')
     await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
     await user.click(screen.getByRole('button', { name: 'Enviar link' }))
-    expect(await screen.findByText('Sem resposta do servidor. Verifique sua conexão e tente novamente.')).toBeInTheDocument()
+    expect(
+      await screen.findByText('Sem resposta do servidor. Verifique sua conexão e tente novamente.'),
+    ).toBeInTheDocument()
     expect(screen.getByLabelText('E-mail')).toHaveValue('a@b.com')
     expect(reportApiUnavailable).not.toHaveBeenCalled()
   })
@@ -152,15 +167,23 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
   })
 
   it('5xx da API diz que o servidor falhou (não a conexão nem a neutra) e só na tela', async () => {
-    server.use(http.post('*/auth/password-reset/request', () => HttpResponse.json({ message: 'x' }, { status: 500 })))
+    server.use(
+      http.post('*/auth/password-reset/request', () =>
+        HttpResponse.json({ message: 'x' }, { status: 500 }),
+      ),
+    )
     const user = userEvent.setup()
     renderAt('/esqueci-senha')
     await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
     await user.click(screen.getByRole('button', { name: 'Enviar link' }))
     expect(
-      await screen.findByText('O servidor não conseguiu processar o pedido agora. Tente novamente em instantes.'),
+      await screen.findByText(
+        'O servidor não conseguiu processar o pedido agora. Tente novamente em instantes.',
+      ),
     ).toBeInTheDocument()
-    expect(screen.queryByText('Sem resposta do servidor. Verifique sua conexão e tente novamente.')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('Sem resposta do servidor. Verifique sua conexão e tente novamente.'),
+    ).not.toBeInTheDocument()
     expect(screen.queryByText(NEUTRAL)).not.toBeInTheDocument()
     expect(screen.getByLabelText('E-mail')).toHaveValue('a@b.com')
     expect(reportApiUnavailable).not.toHaveBeenCalled()

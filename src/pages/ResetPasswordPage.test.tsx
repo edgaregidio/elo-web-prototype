@@ -43,7 +43,9 @@ function LocationProbe() {
 }
 
 function renderAt(path: string) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
@@ -69,7 +71,11 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
     renderAt('/redefinir-senha/tok-A_b-9')
     await preencher('nova-senha-1', 'nova-senha-1')
     await waitFor(() =>
-      expect(confirmBody).toEqual({ token: 'tok-A_b-9', newPassword: 'nova-senha-1', confirmPassword: 'nova-senha-1' }),
+      expect(confirmBody).toEqual({
+        token: 'tok-A_b-9',
+        newPassword: 'nova-senha-1',
+        confirmPassword: 'nova-senha-1',
+      }),
     )
     expect(notify.success).toHaveBeenCalledWith('Senha redefinida', 'Entre com a nova senha.')
     expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
@@ -97,13 +103,19 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
     renderAt('/redefinir-senha/velho')
     await preencher('nova-senha-1', 'nova-senha-1')
     expect(await screen.findByText('Este link expirou ou já foi usado.')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Pedir um novo link' })).toHaveAttribute('href', '/esqueci-senha')
+    expect(screen.getByRole('link', { name: 'Pedir um novo link' })).toHaveAttribute(
+      'href',
+      '/esqueci-senha',
+    )
   })
 
   it('PASSWORD_CONFIRMATION_MISMATCH da API vira mensagem no campo', async () => {
     server.use(
       http.post('*/auth/password-reset/confirm', () =>
-        HttpResponse.json({ code: 'PASSWORD_CONFIRMATION_MISMATCH', message: 'x' }, { status: 400 }),
+        HttpResponse.json(
+          { code: 'PASSWORD_CONFIRMATION_MISMATCH', message: 'x' },
+          { status: 400 },
+        ),
       ),
     )
     renderAt('/redefinir-senha/t')
@@ -155,14 +167,22 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
   it('400 sem código (token mal formado, link cortado) mostra o link inválido, não senha curta', async () => {
     server.use(
       http.post('*/auth/password-reset/confirm', () =>
-        HttpResponse.json({ statusCode: 400, message: ['token must be longer than or equal to 32 characters'] }, { status: 400 }),
+        HttpResponse.json(
+          { statusCode: 400, message: ['token must be longer than or equal to 32 characters'] },
+          { status: 400 },
+        ),
       ),
     )
     renderAt('/redefinir-senha/cortado')
     await preencher('nova-senha-1', 'nova-senha-1')
     expect(await screen.findByText('Este link expirou ou já foi usado.')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Pedir um novo link' })).toHaveAttribute('href', '/esqueci-senha')
-    expect(screen.queryByText('A senha precisa ter pelo menos 8 caracteres.')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Pedir um novo link' })).toHaveAttribute(
+      'href',
+      '/esqueci-senha',
+    )
+    expect(
+      screen.queryByText('A senha precisa ter pelo menos 8 caracteres.'),
+    ).not.toBeInTheDocument()
   })
 
   it('400 com código desconhecido cai na mensagem genérica (não senha curta)', async () => {
@@ -174,8 +194,13 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
     renderAt('/redefinir-senha/t')
     await preencher('nova-senha-1', 'nova-senha-1')
     await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith('Redefinir senha', 'Não foi possível salvar a senha. Tente novamente em instantes.'),
+      expect(notify.error).toHaveBeenCalledWith(
+        'Redefinir senha',
+        'Não foi possível salvar a senha. Tente novamente em instantes.',
+      ),
     )
-    expect(screen.queryByText('A senha precisa ter pelo menos 8 caracteres.')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('A senha precisa ter pelo menos 8 caracteres.'),
+    ).not.toBeInTheDocument()
   })
 })

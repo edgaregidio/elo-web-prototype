@@ -152,7 +152,10 @@ export function LoginVoucher() {
               </div>
             </div>
 
-            <Link to="/esqueci-senha" className="self-end -mt-6 text-sm font-bold text-primary hover:underline">
+            <Link
+              to="/esqueci-senha"
+              className="self-end -mt-6 text-sm font-bold text-primary hover:underline"
+            >
               Esqueci minha senha
             </Link>
 

@@ -82,7 +82,14 @@ function NavigateProbe() {
   const navigate = useNavigate()
   return (
     <div>
-      {['/dashboard', '/conta', '/login', '/qualquer-coisa', '/esqueci-senha', '/redefinir-senha/x'].map((path) => (
+      {[
+        '/dashboard',
+        '/conta',
+        '/login',
+        '/qualquer-coisa',
+        '/esqueci-senha',
+        '/redefinir-senha/x',
+      ].map((path) => (
         <button key={path} type="button" onClick={() => navigate(path)}>{`ir ${path}`}</button>
       ))}
     </div>
@@ -273,7 +280,14 @@ describe('/trocar-senha (PP-45)', () => {
     renderAppWithProbe()
     const user = await entrar()
     await screen.findByRole('heading', { name: 'Defina uma nova senha' })
-    for (const path of ['/dashboard', '/conta', '/login', '/qualquer-coisa', '/esqueci-senha', '/redefinir-senha/x']) {
+    for (const path of [
+      '/dashboard',
+      '/conta',
+      '/login',
+      '/qualquer-coisa',
+      '/esqueci-senha',
+      '/redefinir-senha/x',
+    ]) {
       await user.click(screen.getByRole('button', { name: `ir ${path}` }))
       expect(
         await screen.findByRole('heading', { name: 'Defina uma nova senha' }),

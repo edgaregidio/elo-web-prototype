@@ -67,16 +67,26 @@ export function ForgotPasswordPage() {
     <div className="min-h-screen w-full flex items-center justify-center bg-page p-8">
       <div className="w-full max-w-[400px] flex flex-col gap-8">
         <header>
-          <h1 className="text-4xl font-bold tracking-tighter text-text-base mb-2">Esqueci minha senha</h1>
-          <p className="text-text-muted font-medium">Informe seu e-mail para receber um link de redefinição.</p>
+          <h1 className="text-4xl font-bold tracking-tighter text-text-base mb-2">
+            Esqueci minha senha
+          </h1>
+          <p className="text-text-muted font-medium">
+            Informe seu e-mail para receber um link de redefinição.
+          </p>
         </header>
         {sent ? (
-          <p role="status" className="rounded-xl border border-border bg-card p-4 font-semibold text-text-base">
+          <p
+            role="status"
+            className="rounded-xl border border-border bg-card p-4 font-semibold text-text-base"
+          >
             {NEUTRAL}
           </p>
         ) : (
           <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-            <label htmlFor="forgot-email" className="text-[11px] font-bold uppercase tracking-[3px] text-primary">
+            <label
+              htmlFor="forgot-email"
+              className="text-[11px] font-bold uppercase tracking-[3px] text-primary"
+            >
               E-mail
             </label>
             <div className="flex items-center border-b-2 border-border focus-within:border-primary pb-4 -mt-4">
@@ -105,7 +115,10 @@ export function ForgotPasswordPage() {
             </button>
           </form>
         )}
-        <Link to="/login" className="self-center text-sm font-bold text-text-muted hover:text-primary">
+        <Link
+          to="/login"
+          className="self-center text-sm font-bold text-text-muted hover:text-primary"
+        >
           Voltar ao login
         </Link>
       </div>

@@ -67,7 +67,11 @@ describe('getters de troca de senha (PP-45)', () => {
   })
 
   it('isPasswordResetTokenInvalid = 400 + PASSWORD_RESET_TOKEN_INVALID', () => {
-    const err = new ApiError({ message: 'x', status: 400, responseBody: { code: 'PASSWORD_RESET_TOKEN_INVALID', message: 'y' } })
+    const err = new ApiError({
+      message: 'x',
+      status: 400,
+      responseBody: { code: 'PASSWORD_RESET_TOKEN_INVALID', message: 'y' },
+    })
     expect(err.isPasswordResetTokenInvalid).toBe(true)
     expect(new ApiError({ message: 'x', status: 400 }).isPasswordResetTokenInvalid).toBe(false)
   })

@@ -728,9 +728,11 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith(
         'Erro ao criar',
-        'Senha temporária precisa ter pelo menos 12 caracteres. Use "Gerar senha" para uma.',
+        'A senha temporária é curta demais para este ambiente. Use "Gerar senha".',
       ),
     )
+    // Sem o mínimo do servidor (o gerador não o informou), nenhum número.
+    expect(notify.error).not.toHaveBeenCalledWith('Erro ao criar', expect.stringMatching(/\d/))
   })
 
   it('400 TEMPORARY_PASSWORD_TOO_SHORT com mensagem do servidor em inglês: mostra a frase em português, com o mínimo do gerador', async () => {
@@ -782,8 +784,8 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     )
   })
 
-  it.each([['ana@gav.c'], ['ana@gav.123'], ['ana@gav']])(
-    'e-mail sem TLD de 2+ letras (%j) é recusado na criação',
+  it.each([['ana@gav.c'], ['ana@gav.123'], ['ana@gav'], ['ana@gav.1a'], ['ana@gav.c_m']])(
+    'e-mail sem TLD válido (%j) é recusado na criação',
     async (email) => {
       renderCreate()
       await screen.findByText('GAV Central')
@@ -801,6 +803,47 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       expect(createUser).not.toHaveBeenCalled()
     },
   )
+
+  it.each([['ana@gav.xn--p1ai'], ['ana@gav.co1'], ['  ana@gav.com.br  ']])(
+    'e-mail %j é aceito (punycode, dígito no TLD, espaços nas pontas aparados)',
+    async (email) => {
+      vi.mocked(createUser).mockReturnValueOnce(new Promise(() => {}))
+      renderCreate()
+      await screen.findByText('GAV Central')
+      fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+        target: { value: 'Ana Operadora' },
+      })
+      fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
+        target: { value: email },
+      })
+      fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+        target: { value: 'senha-forte-123' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+      await waitFor(() =>
+        expect(createUser).toHaveBeenCalledWith(
+          expect.objectContaining({ email: email.trim(), login: email.trim() }),
+        ),
+      )
+    },
+  )
+
+  it('envio com a geração em voo não sai (a senha do campo ainda vai mudar)', async () => {
+    vi.mocked(generateCandidatePassword).mockReturnValueOnce(new Promise(() => {}))
+    renderCreate()
+    await screen.findByText('GAV Central')
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+      target: { value: 'Ana Operadora' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+      target: { value: 'senha-forte-123' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    // Enter direto no formulário, sem passar pelo botão desabilitado.
+    fireEvent.submit(screen.getByRole('button', { name: 'Salvar' }).closest('form')!)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(createUser).not.toHaveBeenCalled()
+  })
 
   it('checkbox "temporária" travado enquanto a senha é gerada', async () => {
     let resolve!: (value: { password: string }) => void
@@ -827,6 +870,10 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       window.dispatchEvent(event)
       return event.defaultPrevented
     }
+    // Marcada com o campo vazio: não há senha a perder.
+    fireEvent.click(screen.getByRole('checkbox'))
+    expect(cancelled()).toBe(false)
+    fireEvent.click(screen.getByRole('checkbox'))
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'senha-digitada-123' },
     })
@@ -835,6 +882,38 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     expect(cancelled()).toBe(true)
     fireEvent.click(screen.getByRole('checkbox'))
     expect(cancelled()).toBe(false)
+  })
+
+  it('criação: falha no cache depois do POST aceito não vira erro — avisa o sucesso e navega', async () => {
+    vi.mocked(createUser).mockResolvedValueOnce({ id: 'u-novo' } as never)
+    const queryClient = createTestQueryClient()
+    vi.spyOn(queryClient, 'invalidateQueries').mockRejectedValueOnce(new Error('falha no cache'))
+    renderCreate(queryClient)
+    await preencherECriar()
+    expect(await screen.findByText('Lista de usuários')).toBeInTheDocument()
+    expect(notify.success).toHaveBeenCalledWith('Usuário criado', expect.any(String))
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('operador sem cadastros com o perfil ainda não carregado: Salvar travado, nada de escopo null', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/users/create" element={<UserFormRoute />} />
+      </Routes>,
+      { user: null, initialEntries: ['/users/create'], queryClient: queryClientWithRoles() },
+    )
+    await screen.findByText('GAV Central')
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+      target: { value: 'Ana Operadora' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+      target: { value: 'senha-forte-123' },
+    })
+    const salvar = screen.getByRole('button', { name: 'Salvar' })
+    expect(salvar).toBeDisabled()
+    fireEvent.submit(salvar.closest('form')!)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(createUser).not.toHaveBeenCalled()
   })
 
   it('criar invalida as listas de usuários com qualquer filtro', async () => {
@@ -1399,39 +1478,35 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     expect(emailInput.className).toContain('border-red-300')
   })
 
-  it('edição: falha depois do PATCH aceito não vira "Erro ao atualizar" e solta a trava', async () => {
+  it('edição: falha no cache depois do PATCH aceito não vira erro — avisa o sucesso e navega', async () => {
     vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
     vi.mocked(updateUser).mockResolvedValueOnce(serverUser('u-1', 'Nome novo'))
     const queryClient = createTestQueryClient()
-    const failure = new Error('falha depois do PATCH')
-    vi.spyOn(queryClient, 'invalidateQueries').mockRejectedValueOnce(failure)
-    // A falha sobe do handler de envio (o React não a trata): capturada aqui
-    // para o teste afirmar que ela aconteceu, sem virar erro solto da suíte.
-    type Listener = (reason: unknown) => void
-    const { process } = globalThis as unknown as {
-      process: {
-        listeners(event: 'unhandledRejection'): Listener[]
-        removeAllListeners(event: 'unhandledRejection'): void
-        on(event: 'unhandledRejection', listener: Listener): void
-        off(event: 'unhandledRejection', listener: Listener): void
-      }
-    }
-    const rejections: unknown[] = []
-    const previous = process.listeners('unhandledRejection')
-    process.removeAllListeners('unhandledRejection')
-    const capture = (reason: unknown) => rejections.push(reason)
-    process.on('unhandledRejection', capture)
-    onTestFinished(() => {
-      process.off('unhandledRejection', capture)
-      for (const listener of previous) process.on('unhandledRejection', listener)
-    })
+    vi.spyOn(queryClient, 'invalidateQueries').mockRejectedValueOnce(new Error('falha no cache'))
     renderEdit(queryClient)
     const nameInput = await screen.findByDisplayValue('Nome do servidor')
     fireEvent.change(nameInput, { target: { value: 'Nome novo' } })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-    await waitFor(() => expect(rejections).toContain(failure))
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith('Usuário atualizado', expect.any(String)),
+    )
+    // Navegou para a lista (fora destas rotas de teste): a página saiu.
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Salvar' })).toBeNull())
     expect(updateUser).toHaveBeenCalledTimes(1)
-    expect(notify.error).not.toHaveBeenCalledWith('Erro ao atualizar', expect.any(String))
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('edição: 400 sem `code` pede para revisar os dados', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
+    vi.mocked(updateUser).mockRejectedValueOnce(new ApiError({ message: 'x', status: 400 }))
+    renderEdit()
+    const nameInput = await screen.findByDisplayValue('Nome do servidor')
+    fireEvent.change(nameInput, { target: { value: 'Nome novo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith('Erro ao atualizar', 'Revise os dados informados.'),
+    )
+    // A chamada principal falhou: a trava solta e dá para tentar de novo.
     expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled()
   })
 
@@ -1447,6 +1522,8 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(notify.success).toHaveBeenCalled())
     expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true)
+    // O PATCH vai direto (sem `useMutation`): nada fica na mutation cache.
+    expect(queryClient.getMutationCache().getAll()).toHaveLength(0)
   })
 
   it('salvar sem mudar nada não chama a API: aviso neutro e fica na página', async () => {

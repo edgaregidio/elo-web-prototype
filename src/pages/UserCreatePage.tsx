@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, Copy, Sparkles, X } from 'lucide-react'
 import { RoleCard } from '../components/common/users/RoleCard'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
@@ -46,9 +46,13 @@ interface UserFormState {
   isActive: boolean
 }
 
-/** Como o `@IsEmail` do servidor no essencial: TLD com 2+ letras. */
+/**
+ * Como o `@IsEmail` do servidor no essencial: o último rótulo (TLD) tem 2+
+ * caracteres de letra, dígito ou hífen e começa por letra — o que inclui o
+ * punycode (`xn--...`).
+ */
 function isValidEmail(email: string) {
-  return /^[^\s@]+@[^\s@]+\.\p{L}{2,}$/u.test(email)
+  return /^[^\s@]+@[^\s@]+\.\p{L}[\p{L}\d-]+$/u.test(email)
 }
 
 function createEmptyUserForm(): UserFormState {
@@ -64,12 +68,13 @@ function createEmptyUserForm(): UserFormState {
 
 /**
  * POST e PATCH de usuário recusam do mesmo jeito (users.controller): 409 é
- * SEMPRE "login já em uso" — o único conflito da rota —, 400 é perfil ou
- * estabelecimento desconhecido, 403 é permissão/escopo.
+ * SEMPRE "login já em uso" — o único conflito da rota —, 400 sem `code` é
+ * validação do corpo (DTO, perfil ou estabelecimento desconhecido), 403 é
+ * permissão/escopo.
  */
 const USER_WRITE_STATUS_MESSAGES = {
   409: 'Este login (e-mail) já está em uso por outro usuário.',
-  400: 'Revise os dados: perfil de acesso ou parceiro desconhecido.',
+  400: 'Revise os dados informados.',
   ...USER_ACCESS_STATUS_MESSAGES,
 } as const
 
@@ -147,13 +152,19 @@ export default function UserCreatePage() {
   // forma explícita, e nenhuma edição as muda sozinha.
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [temporaryPassword, setTemporaryPassword] = useState(false)
-  // Mínimo da temporária: o do gerador quando ele informa; senão, o padrão.
-  const [temporaryMinLength, setTemporaryMinLength] = useState(TEMPORARY_PASSWORD_MIN_LENGTH)
+  // Mínimo da temporária informado pelo gerador (o do servidor); `null` =
+  // ainda desconhecido, e a checagem local usa o padrão.
+  const [serverMinLength, setServerMinLength] = useState<number | null>(null)
+  const temporaryMinLength = serverMinLength ?? TEMPORARY_PASSWORD_MIN_LENGTH
   // O formulário como o servidor o descreve na última hidratação: o PATCH
   // manda só o que o operador mudou em relação a ele (ver `handleSubmit`).
   const baseline = useRef<UserFormState | null>(null)
 
   const isEditingSelf = isEditing && userId === currentUser?.id
+  // Quem não gerencia cadastros cria/edita no PRÓPRIO escopo: sem o perfil
+  // do operador ainda, não há escopo a enviar (nada de `null` por falta de
+  // dados). Salvar fica travado até ele chegar.
+  const operatorScopeUnknown = !canManageMasterData && !currentUser
 
   const rolesQuery = useQuery({
     queryKey: queryKeys.roles.list(),
@@ -175,12 +186,9 @@ export default function UserCreatePage() {
 
   const userEstablishmentName = userQuery.data?.establishment?.name
 
-  const updateMutation = useMutation({
-    mutationFn: (input: Parameters<typeof updateUser>[1]) => updateUser(userId!, input),
-  })
-  // Criação e gerador fora do React Query: a senha (em claro) nunca passa
-  // pela mutation cache — vai direto do formulário para a chamada e da
-  // resposta para o formulário.
+  // Criação, edição e gerador fora do React Query (`useMutation`): a senha
+  // (em claro) nunca passa pela mutation cache — vai direto do formulário
+  // para a chamada e da resposta para o formulário.
   const [generating, setGenerating] = useState(false)
   const mounted = useMountedRef()
   // Travas síncronas (o `isPending`/`generating` só chegam no render
@@ -207,7 +215,7 @@ export default function UserCreatePage() {
       setPassword({ source: 'generated', value: candidate })
       const minLength: unknown = result?.minLength
       if (typeof minLength === 'number' && Number.isInteger(minLength) && minLength > 0) {
-        setTemporaryMinLength(minLength)
+        setServerMinLength(minLength)
       }
       // Gerada → marcada como temporária e revelada, de forma explícita.
       setTemporaryPassword(true)
@@ -263,11 +271,13 @@ export default function UserCreatePage() {
     setForm((current) => (previous ? rebaseForm(current, previous, hydrated) : hydrated))
   }, [userQuery.data])
 
-  // Fechar/recarregar a aba com uma senha a entregar ainda não salva (a mesma
-  // condição do aviso âmbar: gerada ou marcada como temporária — ela não é
-  // mostrada de novo) ou com a criação em voo: o navegador pede confirmação.
+  // Fechar/recarregar a aba com uma senha a entregar ainda não salva (campo
+  // preenchido, gerada ou marcada como temporária — ela não é mostrada de
+  // novo) ou com a criação em voo: o navegador pede confirmação.
   // A navegação interna não é bloqueada (sem data router).
-  useLeaveGuard(!isEditing && (temporaryPassword || generated || saving))
+  useLeaveGuard(
+    !isEditing && ((password.value !== '' && (temporaryPassword || generated)) || saving),
+  )
 
   // A MESMA regra pinta o campo e, só na criação, bloqueia o envio.
   function fieldInvalid(field: RequiredField): boolean {
@@ -275,7 +285,7 @@ export default function UserCreatePage() {
       partnerId: canManageMasterData && !isGavCentral && !form.partnerId,
       name: !form.name.trim(),
       // E-mail é opcional (o login sai do nome), mas, se informado, válido.
-      email: form.email.trim() !== '' && !isValidEmail(form.email),
+      email: form.email.trim() !== '' && !isValidEmail(form.email.trim()),
     }
     return validators[field]
   }
@@ -298,6 +308,9 @@ export default function UserCreatePage() {
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    // Simétrico ao gerador (que não roda durante o envio): com a geração em
+    // voo, a senha do campo ainda vai ser trocada pela resposta.
+    if (generatingNow.current || operatorScopeUnknown) return
     setSubmitAttempted(true)
 
     if (!form.roleId) {
@@ -370,7 +383,7 @@ export default function UserCreatePage() {
         // O `try` cobre só o PATCH: o que vem depois não é "Erro ao atualizar".
         let updated: Awaited<ReturnType<typeof updateUser>>
         try {
-          updated = await updateMutation.mutateAsync(changes)
+          updated = await updateUser(userId, changes)
         } catch (err) {
           notify.error(
             'Erro ao atualizar',
@@ -382,8 +395,14 @@ export default function UserCreatePage() {
           )
           return false
         }
-        queryClient.setQueryData(queryKeys.users.detail(userId), updated)
-        await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
+        // O PATCH valeu: uma falha no cache não desfaz isso nem segura a
+        // página (a lista se refaz na próxima visita).
+        try {
+          queryClient.setQueryData(queryKeys.users.detail(userId), updated)
+          await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
+        } catch {
+          // Segue para o aviso de sucesso e a navegação.
+        }
         notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
         if (mounted.current) navigate('/users')
         return true
@@ -414,20 +433,27 @@ export default function UserCreatePage() {
           describeApiError(err, {
             byCode: {
               ...COMMON_API_ERROR_MESSAGES,
-              // A mesma frase da checagem local, em português, com o mínimo
-              // vigente na tela (o do gerador, quando ele informou).
-              TEMPORARY_PASSWORD_TOO_SHORT: temporaryPasswordTooShortMessage(temporaryMinLength),
+              // Em português. O número só quando o gerador já informou o
+              // mínimo do servidor; antes disso o padrão local pode não ser o
+              // deste ambiente.
+              TEMPORARY_PASSWORD_TOO_SHORT:
+                serverMinLength !== null
+                  ? temporaryPasswordTooShortMessage(serverMinLength)
+                  : 'A senha temporária é curta demais para este ambiente. Use "Gerar senha".',
             },
-            // 400 sem `code` na criação é validação do corpo (DTO), não só
-            // perfil/parceiro desconhecido.
-            byStatus: { ...USER_WRITE_STATUS_MESSAGES, 400: 'Revise os dados informados.' },
+            byStatus: USER_WRITE_STATUS_MESSAGES,
             fallback: 'Não foi possível criar o usuário.',
           }),
         )
         return false
       }
-      // Sucesso: a página sai (navegação); o botão segue travado até lá.
-      await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
+      // Sucesso: a página sai (navegação); o botão segue travado até lá. Uma
+      // falha no cache não desfaz a criação nem segura a página.
+      try {
+        await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
+      } catch {
+        // Segue para o aviso de sucesso e a navegação.
+      }
       notify.success('Usuário criado', 'O novo usuário foi cadastrado com sucesso.')
       if (!mounted.current) return true
       // O usuário FOI criado: uma resposta sem o formato esperado não pode
@@ -460,21 +486,18 @@ export default function UserCreatePage() {
   /**
    * UMA trava de envio (ref) para a lógica e `saving` para a UI, mantidas do
    * clique até a navegação: um segundo Enter durante o envio OU durante o
-   * invalidate da lista não manda de novo. Soltas só em erro (`run` devolve
-   * `false` ou lança); no sucesso a página sai.
+   * invalidate da lista não manda de novo. Soltas só quando a chamada
+   * principal (POST/PATCH) falha (`run` devolve `false`); depois do sucesso
+   * ficam presas — a página navega, e reenviar criaria/alteraria de novo.
    */
   async function runSubmit(run: () => Promise<boolean>) {
     if (submitting.current) return
     submitting.current = true
     setSaving(true)
-    let succeeded = false
-    try {
-      succeeded = await run()
-    } finally {
-      if (!succeeded && mounted.current) {
-        submitting.current = false
-        setSaving(false)
-      }
+    const succeeded = await run()
+    if (!succeeded && mounted.current) {
+      submitting.current = false
+      setSaving(false)
     }
   }
 
@@ -808,7 +831,9 @@ export default function UserCreatePage() {
           <button
             type="submit"
             // Em edição, só com os dados do usuário carregados.
-            disabled={(isEditing && !userQuery.data) || generating || saving}
+            disabled={
+              (isEditing && !userQuery.data) || operatorScopeUnknown || generating || saving
+            }
             className="flex cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-8 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
           >
             Salvar

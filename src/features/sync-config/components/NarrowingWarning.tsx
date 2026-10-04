@@ -1,23 +1,18 @@
 import { AlertTriangle } from 'lucide-react'
 import { useOptionNames } from '../hooks/use-option-names'
 import { DIMENSION_LABELS, optionLabel, type DimensionNames } from '../sync-config-labels'
-import type { ListDimension, Narrowing } from '../sync-config-state'
+import type { Narrowing } from '../sync-config-state'
 
-function NarrowingItem({ narrowing, names }: { narrowing: Narrowing; names: DimensionNames }) {
-  const isGiftTypes = narrowing.dimension === 'giftTypes'
-  // Tipos de brinde são POR parceiro: os nomes deles não estão nos mapas da página.
-  const giftTypeNames = useOptionNames(
-    'gift-types',
-    isGiftTypes ? narrowing.ids : [],
-    narrowing.partner,
-  )
-  const idNames = isGiftTypes ? giftTypeNames : names[narrowing.dimension as ListDimension]
-
-  const dimension = isGiftTypes
-    ? `${DIMENSION_LABELS.giftTypes} de ${optionLabel(narrowing.partner ?? '', names.partners)}`
-    : DIMENSION_LABELS[narrowing.dimension]
+function NarrowingLine({
+  dimension,
+  narrowing,
+  idNames,
+}: {
+  dimension: string
+  narrowing: Narrowing
+  idNames: ReadonlyMap<string, string>
+}) {
   const list = narrowing.ids.map((id) => optionLabel(id, idNames)).join(', ')
-
   return (
     <li>
       <span className="font-black">{dimension}:</span>{' '}
@@ -25,6 +20,37 @@ function NarrowingItem({ narrowing, names }: { narrowing: Narrowing; names: Dime
         ? `passa de TODOS para só ${list}. Os demais deixam de sincronizar.`
         : `${list} deixa(m) de sincronizar.`}
     </li>
+  )
+}
+
+/** Tipos de brinde são POR parceiro: os nomes deles não estão nos mapas da página. */
+function GiftTypesNarrowingItem({
+  narrowing,
+  partnerNames,
+}: {
+  narrowing: Narrowing
+  partnerNames: ReadonlyMap<string, string>
+}) {
+  const giftTypeNames = useOptionNames('gift-types', narrowing.ids, narrowing.partner)
+  return (
+    <NarrowingLine
+      dimension={`${DIMENSION_LABELS.giftTypes} de ${optionLabel(narrowing.partner ?? '', partnerNames)}`}
+      narrowing={narrowing}
+      idNames={giftTypeNames}
+    />
+  )
+}
+
+function NarrowingItem({ narrowing, names }: { narrowing: Narrowing; names: DimensionNames }) {
+  if (narrowing.dimension === 'giftTypes') {
+    return <GiftTypesNarrowingItem narrowing={narrowing} partnerNames={names.partners} />
+  }
+  return (
+    <NarrowingLine
+      dimension={DIMENSION_LABELS[narrowing.dimension]}
+      narrowing={narrowing}
+      idNames={names[narrowing.dimension]}
+    />
   )
 }
 

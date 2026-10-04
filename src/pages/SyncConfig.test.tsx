@@ -110,7 +110,7 @@ describe('SyncConfig', () => {
         : all.filter((item) =>
             item.name.toLowerCase().includes((params.search ?? '').toLowerCase()),
           )
-      return { items, total: items.length, limit: params.limit ?? 20, offset: 0 }
+      return { items, total: items.length, limit: params.limit ?? 20, offset: 0, dropped: 0 }
     })
   })
 
@@ -1066,7 +1066,13 @@ describe('SyncConfig', () => {
 describe('SyncConfig — acesso só de superadmin', () => {
   beforeEach(() => {
     vi.mocked(getSyncConfig).mockResolvedValue(processedView())
-    vi.mocked(listSyncConfigOptions).mockResolvedValue({ items: [], total: 0, limit: 0, offset: 0 })
+    vi.mocked(listSyncConfigOptions).mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 0,
+      offset: 0,
+      dropped: 0,
+    })
   })
 
   afterEach(() => {

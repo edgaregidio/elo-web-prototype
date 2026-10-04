@@ -135,10 +135,19 @@ export interface ListSyncConfigOptionsParams {
  * backend não conhece (ainda não espelhado no Elo) simplesmente não volta
  * — a tela mostra o id cru nesse caso, em vez de escondê-lo.
  */
+/**
+ * Uma página de opções. `dropped`: itens da resposta descartados por não
+ * conferirem — quem resolve nomes por id precisa saber que a página veio
+ * incompleta para não concluir que os ids que faltam são desconhecidos.
+ */
+export interface SyncConfigOptionPage extends PageResult<SyncConfigOption> {
+  dropped: number
+}
+
 export async function listSyncConfigOptions(
   dimension: SyncConfigOptionDimension,
   params: ListSyncConfigOptionsParams = {},
-): Promise<PageResult<SyncConfigOption>> {
+): Promise<SyncConfigOptionPage> {
   const searchParams = new URLSearchParams()
   if (params.search) searchParams.set('search', params.search)
   if (params.ids && params.ids.length > 0) searchParams.set('ids', params.ids.join(','))
@@ -174,5 +183,5 @@ export async function listSyncConfigOptions(
     throw new UnexpectedSyncConfigResponseError(`opções de ${dimension} sem id canônico ou nome`)
   }
   const dropped = page.items.length - items.length
-  return { ...page, items, total: Math.max(page.total - dropped, items.length) }
+  return { ...page, items, total: Math.max(page.total - dropped, items.length), dropped }
 }

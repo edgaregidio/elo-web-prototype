@@ -108,8 +108,18 @@ export function useOptionNames(
           failure = outcome.reason
           return
         }
-        const found = new Map(outcome.value.items.map((item) => [item.id, item.name]))
-        for (const id of chunks[index]) entries[id] = found.get(id) ?? null
+        const page = outcome.value
+        const chunk = chunks[index]
+        const found = new Map(page.items.map((item) => [item.id, item.name]))
+        // "Desconhecido" só quando a resposta veio COMPLETA: com itens
+        // descartados, ou cortada por um teto de `limit` menor que o pedaço,
+        // o id que falta pode simplesmente não ter vindo.
+        const complete = page.dropped === 0 && page.limit >= chunk.length
+        for (const id of chunk) {
+          const name = found.get(id)
+          if (name !== undefined) entries[id] = name
+          else if (complete) entries[id] = null
+        }
       })
       mergeNames(queryClient, dimension, partner, entries)
       // Os pedaços que falharam continuam fora do mapa; o erro faz a consulta

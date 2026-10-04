@@ -26,9 +26,13 @@
  * UNCONFIRMED|REJECTED|STALE`); a versão aplicada vem de `GET /sync-config/
  * status` (`remote.version`); `POST /process` exige `draftRevision` (409
  * `SYNC_CONFIG_DRAFT_STALE` — a pré-condição que dispensa as releituras da
- * tela) e `confirmUnfiltered` para publicar tudo vazio; `PATCH` substitui
- * por dimensão; as opções trazem `tseId`, filtram tipos por `partnerTseId`
- * e não têm filtro `ids` (a resolução de nomes precisa de outro caminho).
+ * tela) e `confirmUnfiltered` para publicar tudo vazio (422
+ * `SYNC_CONFIG_UNFILTERED_UNCONFIRMED` sem ele); o reenvio é `resync: true`
+ * no mesmo POST (republicar o mesmo conteúdo é no-op), e 409
+ * `SYNC_CONFIG_NO_DRAFT` quando não há rascunho; `draft.updatedAt` pode vir
+ * nulo; `PATCH` substitui por dimensão; as opções trazem `tseId`, filtram
+ * tipos por `partnerTseId` e não têm filtro `ids` (a resolução de nomes
+ * precisa de outro caminho).
  */
 
 /**

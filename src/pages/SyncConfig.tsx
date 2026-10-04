@@ -169,11 +169,12 @@ export function SyncConfig() {
   // Só o "Atualizar status" manual gira o botão; o polling não.
   const [isManualRefresh, setIsManualRefresh] = useState(false)
   // Desde quando esta tela vê o push atual pendente (relógio do navegador).
-  // No cache da consulta, e não em estado do componente: sair e voltar à
-  // tela não recomeça a contagem de travado.
+  // No cache da consulta, sem expirar (`gcTime: Infinity`), e não em estado
+  // do componente: sair e voltar à tela não recomeça a contagem de travado.
   const { data: pendingWatch = null } = useQuery<PendingWatch | null>({
     queryKey: queryKeys.syncConfig.pendingWatch(),
     queryFn: skipToken,
+    gcTime: Infinity,
   })
 
   const configQuery = useQuery({

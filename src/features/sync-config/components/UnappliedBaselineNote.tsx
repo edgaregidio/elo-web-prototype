@@ -41,8 +41,8 @@ export function UnappliedBaselineNote({
       aria-label="Base dos avisos não confirmada"
       className="rounded-2xl border border-border bg-input/40 px-4 py-3 text-xs font-semibold text-text-muted"
     >
-      Os avisos acima comparam com a versão publicada v{published.version}, que o gav-tse ainda não
-      confirma aplicada
+      Os avisos de estreitar e alargar — e a falta deles — comparam com a versão publicada v
+      {published.version}, que o gav-tse ainda não confirma aplicada
       {applied !== null ? ` (ele informa a v${applied})` : ''}. O que sincroniza hoje pode ser outra
       configuração: confira o painel de status.
     </p>

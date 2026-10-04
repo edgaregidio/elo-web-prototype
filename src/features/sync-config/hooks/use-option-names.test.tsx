@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { listSyncConfigOptions } from '../api/sync-config-api'
 import { NAME_LOOKUP_CHUNK, rememberOptionName, useOptionNames } from './use-option-names'
+import { queryKeys } from '../../../lib/query/query-keys'
 
 vi.mock('../api/sync-config-api', () => ({ listSyncConfigOptions: vi.fn() }))
 
@@ -20,7 +21,7 @@ describe('useOptionNames', () => {
     vi.mocked(listSyncConfigOptions).mockReset()
     vi.mocked(listSyncConfigOptions).mockImplementation(async (_dimension, params = {}) => {
       const items = (params.ids ?? []).map((id) => ({ id, name: `Nome ${id}` }))
-      return { items, total: items.length, limit: params.limit ?? 0, offset: 0 }
+      return { items, total: items.length, limit: params.limit ?? 0, offset: 0, dropped: 0 }
     })
   })
 
@@ -40,7 +41,7 @@ describe('useOptionNames', () => {
     vi.mocked(listSyncConfigOptions).mockImplementation(async (_dimension, params = {}) => {
       if ((params.ids ?? []).length === 1) throw new Error('falhou')
       const items = (params.ids ?? []).map((id) => ({ id, name: `Nome ${id}` }))
-      return { items, total: items.length, limit: params.limit ?? 0, offset: 0 }
+      return { items, total: items.length, limit: params.limit ?? 0, offset: 0, dropped: 0 }
     })
     const { wrapper } = setup()
 
@@ -49,6 +50,24 @@ describe('useOptionNames', () => {
     await waitFor(() => expect(result.current.size).toBe(NAME_LOOKUP_CHUNK))
     // O pedaço que falhou (um id só) fica sem nome; os outros chegaram.
     expect(ids.filter((id) => !result.current.has(id))).toHaveLength(1)
+  })
+
+  it('resposta incompleta (itens descartados ou cortada) não marca o que falta como desconhecido', async () => {
+    vi.mocked(listSyncConfigOptions).mockResolvedValue({
+      items: [{ id: '7', name: 'Nome 7' }],
+      total: 1,
+      limit: 1, // teto do servidor menor que o pedaço pedido
+      offset: 0,
+      dropped: 0,
+    })
+    const { queryClient, wrapper } = setup()
+    const { result } = renderHook(() => useOptionNames('tenants', ['7', '9']), { wrapper })
+
+    await waitFor(() => expect(result.current.get('7')).toBe('Nome 7'))
+    const map = queryClient.getQueryData<Record<string, string | null>>(
+      queryKeys.syncConfig.nameMap('tenants'),
+    )
+    expect(map).not.toHaveProperty('9')
   })
 
   it('acrescentar um id só consulta o id novo', async () => {
@@ -83,7 +102,7 @@ describe('useOptionNames', () => {
       const items = (params.ids ?? [])
         .filter((id) => id !== '404')
         .map((id) => ({ id, name: `Nome ${id}` }))
-      return { items, total: items.length, limit: params.limit ?? 0, offset: 0 }
+      return { items, total: items.length, limit: params.limit ?? 0, offset: 0, dropped: 0 }
     })
     const { wrapper } = setup()
     const { result, rerender } = renderHook(({ ids }) => useOptionNames('partners', ids), {

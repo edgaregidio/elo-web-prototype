@@ -42,6 +42,7 @@ export const AUTH_ERROR_CODES = {
   PASSWORD_RESET_TOKEN_INVALID: 'PASSWORD_RESET_TOKEN_INVALID',
   PASSWORD_UNCHANGED: 'PASSWORD_UNCHANGED',
   PASSWORD_CONFIRMATION_MISMATCH: 'PASSWORD_CONFIRMATION_MISMATCH',
+  NO_ACTIVE_MEMBERSHIP: 'NO_ACTIVE_MEMBERSHIP',
 } as const
 
 export class ApiError extends Error {
@@ -101,7 +102,7 @@ export class ApiError extends Error {
    * um estado da sessão, e quem trata é o AuthProvider.
    */
   get isNoActiveMembership(): boolean {
-    return this.status === 403 && this.code === 'NO_ACTIVE_MEMBERSHIP'
+    return this.status === 403 && this.code === AUTH_ERROR_CODES.NO_ACTIVE_MEMBERSHIP
   }
 
   /** Senha CERTA, mas era temporária e venceu (PP-42). */

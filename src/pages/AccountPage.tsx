@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
+import { getTokens } from '../features/auth/storage/token-storage'
 import {
   PASSWORD_MESSAGES,
   classifyPasswordChangeError,
@@ -52,9 +53,18 @@ export function AccountPage() {
           setFieldError(PASSWORD_MESSAGES.currentInvalid)
           break
         case 'alreadyChanged':
+          // O provider já encerrou a sessão e deixou o aviso no login.
+          break
+        case 'changedElsewhere':
+          notify.warning('Senha alterada', PASSWORD_MESSAGES.changedSignInAgain)
+          break
         case 'sessionEnded':
-          // O provider já encerrou a sessão e deixou o aviso no login (ou a
-          // sessão acabou com a troca em voo, ex.: "Sair"): nada de toast.
+          // Sem sessão no storage, ela acabou (refresh recusado — o login
+          // explica — ou "Sair" com a troca em voo): nada a dizer aqui. Com a
+          // sessão ainda guardada, o operador precisa saber que não deu certo.
+          if (getTokens() !== null) {
+            notify.error('Alterar senha', PASSWORD_MESSAGES.sessionNotConfirmed)
+          }
           break
         default:
           // Inclui um 401 com `code` de domínio que esta tela não conhece: a

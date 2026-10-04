@@ -12,6 +12,12 @@ import {
 const DEFAULT_TIMEOUT_MS = env.apiTimeoutMs ?? 15_000
 export const AUTH_SESSION_EXPIRED_EVENT = 'pagana:auth-session-expired'
 /**
+ * A sessão acabou sem ser recusada pela API: os tokens sumiram do storage
+ * (logout nesta aba com requisição em voo, ou em outra aba). Fim silencioso —
+ * sem o aviso "sua sessão expirou", que seria falso.
+ */
+export const AUTH_SESSION_ENDED_EVENT = 'pagana:auth-session-ended'
+/**
  * Disparado no primeiro 403 `NO_ACTIVE_MEMBERSHIP` de uma requisição
  * autenticada. É a sessão que está sem vínculo, não a tela que chamou — por
  * isso vira evento para o AuthProvider e não um erro tratado lista a lista.
@@ -27,6 +33,31 @@ let refreshInFlight: Promise<string> | null = null
 
 function reportSessionExpired() {
   window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT))
+}
+
+function reportSessionEnded() {
+  window.dispatchEvent(new Event(AUTH_SESSION_ENDED_EVENT))
+}
+
+/**
+ * Troca de credencial em voo (a troca voluntária de senha). Enquanto ela não
+ * termina, uma recusa de refresh não derruba a sessão na hora: se a troca
+ * for aceita, o par novo que ela grava É a sessão (e o refresh antigo foi
+ * recusado justamente porque a troca revogou o par velho); se falhar, aí sim
+ * a recusa vale. Ver `deferSessionRefusalsUntil`.
+ */
+let pendingCredentialChange: Promise<unknown> | null = null
+
+/**
+ * Registra uma troca de credencial em voo: recusas de refresh que chegarem
+ * antes de ela terminar só são decididas depois (ver `executeRefresh`).
+ */
+export function deferSessionRefusalsUntil<T>(operation: Promise<T>): Promise<T> {
+  const tracked = operation.finally(() => {
+    if (pendingCredentialChange === tracked) pendingCredentialChange = null
+  })
+  pendingCredentialChange = tracked
+  return tracked
 }
 
 function reportNoActiveMembership() {
@@ -113,12 +144,11 @@ async function executeRefresh(): Promise<string> {
   const tokens = getTokens()
   if (!tokens) {
     // Storage vazio ou com o par pela metade (`getTokens` só devolve o par
-    // completo): limpa o resto e anuncia — logout nesta aba com requisição
-    // em voo, ou em outra aba. O AuthProvider decide pelo usuário que ainda
-    // está (ou não) na tela.
+    // completo): limpa o resto e encerra em silêncio — é logout (nesta aba
+    // com requisição em voo, ou em outra), não sessão expirada.
     clearTokens()
-    reportSessionExpired()
-    throw new ApiError({ message: 'Sessão expirada', status: 401 })
+    reportSessionEnded()
+    throw new ApiError({ message: 'Sessão encerrada', status: 401 })
   }
 
   const sentRefreshToken = tokens.refreshToken
@@ -132,9 +162,22 @@ async function executeRefresh(): Promise<string> {
   } catch (error) {
     const replaced = replacedAccessToken(sentRefreshToken)
     if (replaced !== undefined) return replaced
-    if (isRefreshRefusal(error) && getTokens()?.refreshToken === sentRefreshToken) {
-      clearTokens()
-      reportSessionExpired()
+    if (isRefreshRefusal(error)) {
+      const refuse = () => {
+        // Só se o par recusado ainda é o guardado: um par novo (troca aceita,
+        // outra aba) é outra sessão, que a recusa do antigo não derruba.
+        if (getTokens()?.refreshToken !== sentRefreshToken) return
+        clearTokens()
+        reportSessionExpired()
+      }
+      if (pendingCredentialChange) {
+        // A troca voluntária em voo decide: aceita, grava o par novo e a
+        // recusa não vale; falha, a recusa vale. Sem esperar aqui — a própria
+        // troca pode estar esperando este refresh.
+        void pendingCredentialChange.then(refuse, refuse)
+      } else {
+        refuse()
+      }
     }
     throw error
   }
@@ -143,8 +186,8 @@ async function executeRefresh(): Promise<string> {
   if (replaced !== undefined) return replaced
   if (getTokens() === null) {
     // Logout (aqui ou em outra aba) durante o refresh: a resposta não
-    // ressuscita a sessão.
-    reportSessionExpired()
+    // ressuscita a sessão, e o fim é silencioso.
+    reportSessionEnded()
     throw new ApiError({ message: 'Sessão encerrada', status: 401 })
   }
 

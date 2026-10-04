@@ -1,4 +1,4 @@
-import { parseJwt } from './token-storage'
+import { getUserFromToken } from './token-storage'
 
 /**
  * Época da sessão NESTA aba: muda a cada sessão aberta ou encerrada pelo
@@ -22,7 +22,5 @@ export function bumpSessionEpoch(): void {
  * época não: outra aba que entrou com OUTRA conta troca o dono dos tokens.
  */
 export function tokenSubject(accessToken: string | undefined): string | null {
-  if (!accessToken) return null
-  const sub = parseJwt(accessToken)?.sub
-  return typeof sub === 'string' && sub.length > 0 ? sub : null
+  return accessToken ? (getUserFromToken(accessToken)?.id ?? null) : null
 }

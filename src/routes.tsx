@@ -38,9 +38,8 @@ function PendingPasswordChangeGate() {
   return <Outlet />
 }
 
-function ProtectedRoute() {
+function ProtectedRoute({ allowWithoutMembership = false }: { allowWithoutMembership?: boolean }) {
   const { isAuthenticated, isInitializing, noActiveMembership } = useAuth()
-  const location = useLocation()
 
   if (isInitializing) return null
 
@@ -49,24 +48,31 @@ function ProtectedRoute() {
   }
 
   // Sessão válida, mas sem vínculo: nenhuma rota do app funciona. Uma tela
-  // só, no lugar do layout, em vez do mesmo 403 repetido em cada lista.
-  // Exceção: trocar a própria senha (`/auth/*` não exige vínculo) — fora do
-  // layout, cujas listas responderiam 403.
-  if (noActiveMembership) {
-    if (location.pathname === '/conta') {
-      return (
-        <div className="min-h-screen w-full bg-page p-8 flex flex-col items-center gap-6">
-          <AccountPage />
-          <Link to="/" className="text-sm font-bold text-text-muted hover:text-primary">
-            Voltar
-          </Link>
-        </div>
-      )
-    }
+  // só, no lugar do layout, em vez do mesmo 403 repetido em cada lista —
+  // exceto nas rotas marcadas `allowWithoutMembership` (`/auth/*` não exige
+  // vínculo: trocar a própria senha continua possível).
+  if (noActiveMembership && !allowWithoutMembership) {
     return <NoActiveMembership />
   }
 
   return <Outlet />
+}
+
+/**
+ * Layout de `/conta`: o de sempre; sem vínculo, uma página solta (o layout
+ * faria listas que respondem 403).
+ */
+function AccountLayout() {
+  const { noActiveMembership } = useAuth()
+  if (!noActiveMembership) return <DefaultLayout />
+  return (
+    <div className="min-h-screen w-full bg-page p-8 flex flex-col items-center gap-6">
+      <Outlet />
+      <Link to="/" className="text-sm font-bold text-text-muted hover:text-primary">
+        Voltar
+      </Link>
+    </div>
+  )
 }
 
 function SmartHomeRedirect() {
@@ -215,15 +221,19 @@ export function MainRoutes() {
           }
         />
 
+        {/* Minha conta — todo perfil troca a própria senha (PP-45), com ou sem vínculo */}
+        <Route element={<ProtectedRoute allowWithoutMembership />}>
+          <Route path="/conta" element={<AccountLayout />}>
+            <Route index element={<AccountPage />} />
+          </Route>
+        </Route>
+
         {/* Rotas protegidas */}
         <Route element={<ProtectedRoute />}>
           <Route path="/" element={<DefaultLayout />}>
             <Route index element={<SmartHomeRedirect />} />
             <Route path="vouchers" element={<Vouchers />} />
             <Route path="vouchers/:idOrCode" element={<VoucherDetails />} />
-
-            {/* Minha conta — todo perfil troca a própria senha (PP-45) */}
-            <Route path="conta" element={<AccountPage />} />
 
             {/* Dashboard */}
             <Route element={<RequirePermission permission="canViewMonthlyHistory" />}>

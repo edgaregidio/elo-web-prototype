@@ -63,7 +63,7 @@ export const queryKeys = {
     /** A busca em lote dos nomes de um conjunto de ids (ver `useOptionNames`). */
     names: (dimension: string, ids: readonly string[], partner?: string) =>
       [...queryKeys.syncConfig.all, 'names', dimension, { ids, partner }] as const,
-    /** Desde quando a tela vê o push pendente atual, por usuário (sobrevive a sair e voltar). */
+    /** Desde quando a aba vê o push pendente atual, por usuário (ver `pending-watch-storage`). */
     pendingWatch: (userId: string) =>
       [...queryKeys.syncConfig.all, 'pending-watch', userId] as const,
     /** id → nome de uma dimensão, gravado por quem o descobriu (ver `useOptionNames`). */

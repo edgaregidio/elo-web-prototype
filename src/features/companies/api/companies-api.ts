@@ -1,5 +1,4 @@
 import { apiRequest } from '../../../lib/api/api-client'
-import { normalizePage } from '../../../lib/api/normalize-page'
 import type { PageResult } from '../../../types/pagination.types'
 import type { BusinessUnit, Company } from '../types/company.types'
 
@@ -18,6 +17,22 @@ export interface ListCompanyUnitsParams {
 
 /** O máximo que uma empresa tem de salas hoje cabe folgado numa página só. */
 export const COMPANY_UNITS_PAGE_SIZE = 200
+
+function normalizePage<T>(
+  response: PageResult<T> | undefined,
+  params: { limit?: number; offset?: number },
+  defaultLimit: number,
+): PageResult<T> {
+  if (!response) {
+    return { items: [], total: 0, limit: params.limit ?? defaultLimit, offset: params.offset ?? 0 }
+  }
+  return {
+    items: response.items ?? [],
+    total: response.total ?? 0,
+    limit: response.limit ?? params.limit ?? defaultLimit,
+    offset: response.offset ?? params.offset ?? 0,
+  }
+}
 
 /** `GET /companies` — exige `canViewCompanyStructure`. */
 export async function listCompanies(

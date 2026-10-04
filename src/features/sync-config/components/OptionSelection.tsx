@@ -2,12 +2,12 @@ import { useMemo } from 'react'
 import { X } from 'lucide-react'
 import { Combobox } from '../../../components/common/Combobox'
 import { PICKER_MAX_PAGE_SIZE } from '../../../constants/pagination'
-
-/** Página do seletor da configuração: folga para os já escolhidos escondidos. */
-const SYNC_PICKER_PAGE_SIZE = Math.min(50, PICKER_MAX_PAGE_SIZE)
 import { listSyncConfigOptions } from '../api/sync-config-api'
 import { optionLabel, type OptionNames } from '../sync-config-labels'
 import type { SyncConfigOption, SyncConfigOptionDimension } from '../types/sync-config.types'
+
+/** Página do seletor da configuração: folga para os já escolhidos escondidos. */
+const SYNC_PICKER_PAGE_SIZE = Math.min(50, PICKER_MAX_PAGE_SIZE)
 
 /** Os ids escolhidos, como etiquetas removíveis — sempre pelo nome, nunca só o id. */
 export function OptionChips({

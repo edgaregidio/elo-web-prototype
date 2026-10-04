@@ -1095,6 +1095,73 @@ describe('SyncConfig', () => {
     expect(await screen.findByRole('option', { name: /PORTO ALTO RESORT/ })).toBeInTheDocument()
   })
 
+  it('reenvio para se a resposta do PATCH mostra outra versão publicada', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      processedView({
+        lastPush: {
+          version: 3,
+          requestedAt: minutesAgo(5),
+          acceptedAt: minutesAgo(5),
+          error: 'UNCONFIRMED:get-failed',
+        },
+        appliedVersion: 2,
+      }),
+    )
+    // Outro superadmin publicou a v4 no meio: a resposta do PATCH revela.
+    vi.mocked(saveSyncConfigDraft).mockResolvedValue({
+      ...savedDraftView(PUBLISHED_DOC),
+      published: {
+        version: 4,
+        document: PUBLISHED_DOC,
+        publishedAt: minutesAgo(0),
+        publishedBy: null,
+      },
+    })
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+    await user.click(await screen.findByRole('button', { name: 'Sim, processar e aplicar' }))
+
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith(
+        'O rascunho mudou',
+        expect.stringMatching(/reenvio/),
+      ),
+    )
+    expect(processSyncConfig).not.toHaveBeenCalled()
+  })
+
+  it('recusa do POST num reenvio não manda revisar rascunho', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      processedView({
+        lastPush: {
+          version: 3,
+          requestedAt: minutesAgo(5),
+          acceptedAt: minutesAgo(5),
+          error: 'UNCONFIRMED:get-failed',
+        },
+        appliedVersion: 2,
+      }),
+    )
+    vi.mocked(saveSyncConfigDraft).mockResolvedValue(savedDraftView(PUBLISHED_DOC))
+    vi.mocked(processSyncConfig).mockRejectedValue(
+      new ApiError({ message: 'A API respondeu com status 422', status: 422 }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+    await user.click(await screen.findByRole('button', { name: 'Sim, processar e aplicar' }))
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao reenviar',
+        expect.stringMatching(/recusou o reenvio da versão publicada/),
+      ),
+    )
+  })
+
   it('422 no processamento diz que nada foi publicado', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
     vi.mocked(processSyncConfig).mockRejectedValueOnce(

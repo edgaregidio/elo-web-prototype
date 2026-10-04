@@ -6,6 +6,12 @@ function shouldRetryRequest(failureCount: number, error: unknown): boolean {
     return false
   }
 
+  // Erro que se declara não-repetível (ex.: resposta em formato
+  // desconhecido): tentar de novo não muda nada, só atrasa o aviso.
+  if ((error as { retryable?: unknown } | null)?.retryable === false) {
+    return false
+  }
+
   if (!(error instanceof ApiError)) {
     return failureCount < 2
   }

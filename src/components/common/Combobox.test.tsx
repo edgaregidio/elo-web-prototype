@@ -218,6 +218,27 @@ describe('Combobox — modo assíncrono', () => {
     expect(await screen.findByText(/já foram escolhidos\. Digite para refinar/)).toBeVisible()
   })
 
+  it('com tudo o que existe já escolhido, diz isso (não "nenhum resultado")', async () => {
+    const user = userEvent.setup()
+    renderAsync(
+      <Combobox<Item>
+        namespace="establishments"
+        value={null}
+        onChange={vi.fn()}
+        fetchOptions={vi.fn().mockResolvedValue(pageOf([ITEM]))}
+        filterOption={() => false}
+        getId={(i) => i.id}
+        getLabel={(i) => i.name}
+      />,
+    )
+
+    await user.click(screen.getByRole('combobox'))
+
+    expect(
+      await screen.findByText('Todas as opções encontradas já foram escolhidas.'),
+    ).toBeVisible()
+  })
+
   it('resolve o valor pré-selecionado sem o campo sumir', async () => {
     const fetchById = vi.fn().mockResolvedValue(ITEM)
     renderAsync(

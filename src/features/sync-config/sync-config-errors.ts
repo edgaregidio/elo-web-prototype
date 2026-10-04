@@ -7,6 +7,9 @@ import type { SyncConfigView } from './types/sync-config.types'
  * do que adivinhar: um documento "completado" com vazios viraria TODOS.
  */
 export class UnexpectedSyncConfigResponseError extends Error {
+  /** Formato não melhora tentando de novo (ver `shouldRetryRequest`). */
+  readonly retryable = false
+
   constructor(detail: string) {
     super(`Resposta de /sync-config fora do formato esperado: ${detail}`)
     this.name = 'UnexpectedSyncConfigResponseError'

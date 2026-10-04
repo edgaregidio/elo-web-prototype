@@ -1,11 +1,12 @@
 import { skipToken, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
+import { PICKER_MAX_PAGE_SIZE } from '../../../constants/pagination'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { listSyncConfigOptions } from '../api/sync-config-api'
 import type { SyncConfigOption, SyncConfigOptionDimension } from '../types/sync-config.types'
 
-/** Ids por requisição de nomes — abaixo do teto de `limit` das listagens da API. */
-export const NAME_LOOKUP_CHUNK = 50
+/** Ids por requisição de nomes — nunca acima do teto de `limit` das listagens da API. */
+export const NAME_LOOKUP_CHUNK = Math.min(50, PICKER_MAX_PAGE_SIZE)
 
 /** Depois de uma falha, a consulta de nomes tenta de novo neste intervalo, até este limite. */
 const NAME_RETRY_MS = 30_000

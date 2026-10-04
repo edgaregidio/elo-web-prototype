@@ -171,7 +171,7 @@ export function useSyncConfigActions({
      * publicado é gravado como rascunho e processado. A conferência do
      * servidor já foi feita em `confirmStillProcessable`, imediatamente antes.
      */
-    mutationFn: async ({ retryDocument }: ProcessRequest) => {
+    mutationFn: async ({ retryDocument, previousVersion }: ProcessRequest) => {
       if (retryDocument) {
         let prepared: SyncConfigView
         try {
@@ -182,6 +182,15 @@ export function useSyncConfigActions({
         // Um servidor que não guarda rascunho igual ao publicado não tem o que
         // processar: o POST falharia ou seria no-op. Dizer isso em vez disso.
         if (prepared.draft === null) throw new RetryPrepareError(new RetryNotSupportedError())
+        // A resposta do PATCH é uma leitura a mais, de graça: se outro
+        // superadmin publicou no meio, ou o rascunho não é o que gravamos,
+        // parar aqui — antes do POST republicar uma versão antiga.
+        if (
+          (prepared.published?.version ?? null) !== previousVersion ||
+          !documentsEqual(prepared.draft.document, retryDocument)
+        ) {
+          throw new ConfigChangedError(prepared)
+        }
       }
       return processSyncConfig()
     },
@@ -205,8 +214,18 @@ export function useSyncConfigActions({
         `Versão v${publishedVersion} publicada. O envio ao gav-tse está em andamento: acompanhe no painel de status.`,
       )
     },
-    onError: (err) => {
+    onError: async (err, request) => {
       setConfirmBaseline(null)
+      if (err instanceof ConfigChangedError) {
+        // Só o reenvio chega aqui: a resposta do PATCH mostrou outra versão
+        // publicada ou outro rascunho. Nada foi processado.
+        await storeView(err.view)
+        notify.warning(
+          CONFIG_CHANGED_TITLE,
+          'Outro superadmin alterou a configuração durante o reenvio. Nada foi processado; confira a tela.',
+        )
+        return
+      }
       // O que quer que tenha dado errado, a tela volta a mostrar o estado real.
       void queryClient.invalidateQueries({ queryKey: queryKeys.syncConfig.detail() })
       if (err instanceof RetryPrepareError) {
@@ -231,6 +250,17 @@ export function useSyncConfigActions({
         notify.error(
           'Resultado incerto',
           describeSyncConfigError(err, 'Não foi possível processar a configuração.', {}, true),
+        )
+        return
+      }
+      if (request.retryDocument) {
+        // Reenvio da versão já publicada: não há rascunho a revisar.
+        notify.error(
+          'Erro ao reenviar',
+          describeSyncConfigError(
+            err,
+            'O servidor recusou o reenvio da versão publicada. Nada foi publicado.',
+          ),
         )
         return
       }

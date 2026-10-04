@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { skipToken, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Play, RotateCcw, Save } from 'lucide-react'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
@@ -12,12 +12,10 @@ import { SyncDimensionField } from '../features/sync-config/components/SyncDimen
 import { SyncStatusPanel } from '../features/sync-config/components/SyncStatusPanel'
 import { UnappliedBaselineNote } from '../features/sync-config/components/UnappliedBaselineNote'
 import { WideningWarning } from '../features/sync-config/components/WideningWarning'
-import {
-  describeSyncConfigError,
-  UnexpectedSyncConfigResponseError,
-} from '../features/sync-config/sync-config-errors'
+import { describeSyncConfigError } from '../features/sync-config/sync-config-errors'
 import { useOptionNames } from '../features/sync-config/hooks/use-option-names'
 import { useSyncConfigActions } from '../features/sync-config/hooks/use-sync-config-actions'
+import { loadPendingWatch, storePendingWatch } from '../features/sync-config/pending-watch-storage'
 import {
   loadLocalEdit,
   storeLocalEdit,
@@ -50,15 +48,6 @@ function pendingPollInterval(watchedForMs: number): number {
   if (watchedForMs < 60_000) return 5_000
   if (watchedForMs < 5 * 60_000) return 15_000
   return 30_000
-}
-
-/** A política de novas tentativas configurada no QueryClient, para uma falha. */
-function defaultRetry(queryClient: QueryClient, failureCount: number, error: unknown): boolean {
-  const retry = queryClient.getDefaultOptions().queries?.retry
-  if (typeof retry === 'function') return Boolean(retry(failureCount, error as Error))
-  if (typeof retry === 'number') return failureCount < retry
-  // `undefined` é o padrão do TanStack (3 tentativas); `false`/`true` valem como estão.
-  return retry === undefined ? failureCount < 3 : retry
 }
 
 /** Começa a acompanhar um pendente agora (chamada só de dentro de efeito). */
@@ -99,12 +88,14 @@ export function SyncConfig() {
     setLocalOwner(userId)
     setLocal(loadLocalEdit(userId))
   }
-  // Desde quando esta tela vê o push atual pendente (relógio do navegador).
-  // No cache da consulta, sem expirar (`gcTime: Infinity`), e não em estado
-  // do componente: sair e voltar à tela não recomeça a contagem de travado.
+  // Desde quando esta aba vê o push atual pendente (relógio do navegador).
+  // No cache da consulta (sem expirar) e semeado/gravado em sessionStorage
+  // por usuário (ver `pending-watch-storage`): sair, voltar ou recarregar
+  // não recomeça a contagem de travado.
   const { data: pendingWatch = null } = useQuery<PendingWatch | null>({
     queryKey: queryKeys.syncConfig.pendingWatch(userId),
     queryFn: skipToken,
+    initialData: () => loadPendingWatch(userId),
     gcTime: Infinity,
   })
 
@@ -115,11 +106,6 @@ export function SyncConfig() {
     // afirmado com dados desta montagem (abaixo), e sem esta leitura a tela
     // ficaria presa num "Pendente" sem polling ao voltar dentro do staleTime.
     refetchOnMount: 'always',
-    // Formato desconhecido não melhora tentando de novo: mostra o erro já.
-    // O resto segue a política configurada no QueryClient.
-    retry: (failureCount, error) =>
-      !(error instanceof UnexpectedSyncConfigResponseError) &&
-      defaultRetry(queryClient, failureCount, error),
     // Polling só enquanto o push está pendente e ainda não travou.
     // O instante de observação inclui as tentativas que FALHARAM: com a API
     // fora, o corte de travado continua correndo e o polling termina.
@@ -172,6 +158,7 @@ export function SyncConfig() {
     // não o instante de um cache de visita anterior.
     const next: PendingWatch | null = currentPendingKey ? startWatch(currentPendingKey) : null
     queryClient.setQueryData(queryKeys.syncConfig.pendingWatch(userId), next)
+    storePendingWatch(userId, next)
   }, [hasView, currentPendingKey, pendingWatch?.key, queryClient, userId])
   const actions = useSyncConfigActions({
     view,

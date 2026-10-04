@@ -345,16 +345,20 @@ function AsyncCombobox<T>({
   // cache (uma recarga em segundo plano que falhou), eles continuam na lista.
   // Itens escondidos pelo `filterOption` não contam como resultado a mostrar
   // — nem no "Mostrando X de Y", nem para concluir que não há mais nada.
+  // (Só se sabe dos escondidos DESTA página, então com filtro ativo o rodapé
+  // não afirma números.)
   const hiddenCount = results.length - visibleResults.length
-  const availableTotal = Math.max(total - hiddenCount, options.length)
+  const hasMoreOnServer = total > results.length
   const statusMessage = isSearching
     ? 'Buscando...'
     : options.length > 0
       ? null
       : isResultsError
         ? 'Não foi possível buscar as opções. Tente de novo.'
-        : availableTotal > 0
-          ? 'Os primeiros resultados já foram escolhidos. Digite para refinar a busca.'
+        : hiddenCount > 0
+          ? hasMoreOnServer
+            ? 'Os primeiros resultados já foram escolhidos. Digite para refinar a busca.'
+            : 'Todas as opções encontradas já foram escolhidas.'
           : emptyMessage
 
   return (
@@ -385,9 +389,11 @@ function AsyncCombobox<T>({
       size={size}
       statusMessage={statusMessage}
       footer={
-        !isSearching && options.length > 0 && availableTotal > options.length
-          ? `Mostrando ${options.length} de ${availableTotal}. Digite para refinar a busca.`
-          : null
+        isSearching || options.length === 0 || !hasMoreOnServer
+          ? null
+          : hiddenCount > 0
+            ? 'Há mais resultados. Digite para refinar a busca.'
+            : `Mostrando ${options.length} de ${total}. Digite para refinar a busca.`
       }
     />
   )

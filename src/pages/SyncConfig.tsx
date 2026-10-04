@@ -81,6 +81,10 @@ export function SyncConfig() {
   const configQuery = useQuery({
     queryKey: queryKeys.syncConfig.detail(),
     queryFn: getSyncConfig,
+    // Sempre relê ao montar, mesmo com cache "fresco": o "travado" só é
+    // afirmado com dados desta montagem (abaixo), e sem esta leitura a tela
+    // ficaria presa num "Pendente" sem polling ao voltar dentro do staleTime.
+    refetchOnMount: 'always',
     // Polling só enquanto o push está pendente e ainda não travou.
     // O instante de observação inclui as tentativas que FALHARAM: com a API
     // fora, o corte de travado continua correndo e o polling termina.

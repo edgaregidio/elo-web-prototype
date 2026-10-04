@@ -127,15 +127,6 @@ export interface ListSyncConfigOptionsParams {
 }
 
 /**
- * `GET /sync-config/options/{dimension}` — o seletor por nome.
- *
- * SUPOSIÇÃO (o PP-234 só diz "endpoint(s) auxiliares"): uma rota por
- * dimensão, paginada como o resto da API, com `search` para a digitação e
- * `ids` para resolver os nomes do que já está no documento. Um id que o
- * backend não conhece (ainda não espelhado no Elo) simplesmente não volta
- * — a tela mostra o id cru nesse caso, em vez de escondê-lo.
- */
-/**
  * Uma página de opções. `dropped`: itens da resposta descartados por não
  * conferirem — quem resolve nomes por id precisa saber que a página veio
  * incompleta para não concluir que os ids que faltam são desconhecidos.
@@ -150,6 +141,15 @@ export interface SyncConfigOptionPage extends PageResult<SyncConfigOption> {
   complete: boolean
 }
 
+/**
+ * `GET /sync-config/options/{dimension}` — o seletor por nome.
+ *
+ * SUPOSIÇÃO (o PP-234 só diz "endpoint(s) auxiliares"): uma rota por
+ * dimensão, paginada como o resto da API, com `search` para a digitação e
+ * `ids` para resolver os nomes do que já está no documento. Um id que o
+ * backend não conhece (ainda não espelhado no Elo) simplesmente não volta
+ * — a tela mostra o id cru nesse caso, em vez de escondê-lo.
+ */
 export async function listSyncConfigOptions(
   dimension: SyncConfigOptionDimension,
   params: ListSyncConfigOptionsParams = {},

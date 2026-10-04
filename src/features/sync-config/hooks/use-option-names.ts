@@ -147,9 +147,10 @@ export function useOptionNames(
     // Uma camada só de novas tentativas (a do `refetchInterval` abaixo), e
     // não ela multiplicada pelo `retry` padrão.
     retry: false,
-    // Uma falha (rede, API fora) não deve deixar os nomes "indisponíveis"
-    // até a próxima montagem: tenta de novo sozinha, sem pressa — e desiste
-    // depois de algumas vezes, para um erro permanente não virar polling eterno.
+    // Uma falha (rede, API fora) tenta de novo sozinha, sem pressa, até
+    // NAME_RETRY_LIMIT falhas deste conjunto de ids — para um erro permanente
+    // não virar polling eterno. Depois disso, quem repergunta é o foco na
+    // janela, uma nova montagem ou o "Atualizar status" (`retryUnknownNames`).
     refetchInterval: (query) =>
       query.state.status === 'error' && query.state.errorUpdateCount < NAME_RETRY_LIMIT
         ? NAME_RETRY_MS

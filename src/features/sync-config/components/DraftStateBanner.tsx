@@ -1,7 +1,7 @@
 import { AlertCircle, CheckCircle2, CircleDashed, Clock, PencilLine, Save } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { formatDateTime } from '../../../lib/format'
-import type { DraftState, PushStatus, ScreenStatus } from '../sync-config-state'
+import type { ScreenStatus } from '../sync-config-state'
 import type { SyncConfigView } from '../types/sync-config.types'
 
 const TONE_CLASS = {
@@ -24,19 +24,9 @@ interface StateCopy {
  * salvar não aplicou nada em produção. É o que o ticket pede: o operador
  * nunca pode confundir "salvei" com "apliquei".
  */
-function copyFor(
-  state: DraftState,
-  view: SyncConfigView | undefined,
-  push: {
-    status: PushStatus | null
-    stuck: boolean
-    rejected: boolean
-    appliedBehind: boolean
-    appliedAhead: boolean
-  },
-): StateCopy {
+function copyFor(view: SyncConfigView | undefined, status: ScreenStatus): StateCopy {
   const version = view?.published?.version ?? '—'
-  switch (state) {
+  switch (status.state) {
     case 'unsaved':
       return {
         tone: 'amber',
@@ -57,7 +47,7 @@ function copyFor(
     // Processado = publicado. Se o gav-tse APLICOU é outra pergunta, e o
     // banner a responde também: verde só com o push aceito.
     case 'processed':
-      if (push.appliedAhead) {
+      if (status.appliedAhead) {
         return {
           tone: 'amber',
           icon: <AlertCircle size={20} />,
@@ -66,21 +56,21 @@ function copyFor(
             'O gav-tse roda uma versão mais nova que esta tela não publicou. Investigue antes de processar.',
         }
       }
-      if (push.status === 'error' || push.stuck) {
+      if (status.pushStatus === 'error' || status.stuck) {
         return {
           tone: 'red',
           icon: <AlertCircle size={20} />,
           title: `Versão ${version} publicada, mas NÃO aplicada no gav-tse`,
-          description: push.stuck
-            ? push.appliedBehind
+          description: status.stuck
+            ? status.appliedBehind
               ? 'O gav-tse aceitou o envio, mas não passou a informar esta versão. Veja o painel de status e processe novamente.'
               : 'O envio não teve resposta registrada. Veja o painel de status e processe novamente.'
-            : push.rejected
+            : status.pushRejected
               ? 'O gav-tse recusou esta versão. Corrija o rascunho, salve e processe uma versão nova.'
               : 'O gav-tse aceitou, mas o envio não foi confirmado. Veja o painel de status e processe novamente.',
         }
       }
-      if (push.status === 'pending') {
+      if (status.pushStatus === 'pending') {
         return {
           tone: 'blue',
           icon: <Clock size={20} />,
@@ -114,19 +104,12 @@ export function DraftStateBanner({
   /** Derivado pela tela (`deriveScreenStatus`). */
   status: ScreenStatus
 }) {
-  const { state } = status
-  const copy = copyFor(state, view, {
-    status: status.pushStatus,
-    stuck: status.stuck,
-    rejected: status.pushRejected,
-    appliedBehind: status.appliedBehind,
-    appliedAhead: status.appliedAhead,
-  })
+  const copy = copyFor(view, status)
   return (
     <div
       role="status"
       aria-label="Estado da configuração"
-      data-state={state}
+      data-state={status.state}
       className={`flex items-start gap-4 rounded-3xl border p-5 ${TONE_CLASS[copy.tone]}`}
     >
       <div className="shrink-0 mt-0.5">{copy.icon}</div>

@@ -340,6 +340,8 @@ describe('SyncConfig', () => {
     renderPage()
 
     expect(await screen.findByText(/Pendente há tempo demais/)).toBeVisible()
+    expect(within(statusPanel()).getByText('Travado')).toBeInTheDocument()
+    expect(within(statusPanel()).queryByText('Pendente')).not.toBeInTheDocument()
     expect(stateBanner()).toHaveTextContent('NÃO aplicada no gav-tse')
     expect(processButton()).toBeEnabled()
   })

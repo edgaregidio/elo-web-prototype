@@ -78,7 +78,10 @@ export function SyncStatusPanel({
 
       <dl>
         <Row label="Último processamento">
-          {pushStatus ? (
+          {stuck ? (
+            // Pendente há tempo demais não é "aguarde": é o mesmo vermelho do banner.
+            <StatusBadge tone="red" label="Travado" />
+          ) : pushStatus ? (
             <StatusBadge {...PUSH_BADGE[pushStatus]} />
           ) : (
             <span className="text-text-muted">Nunca processado</span>

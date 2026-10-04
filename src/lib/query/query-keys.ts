@@ -25,7 +25,8 @@ export const queryKeys = {
      * Chave própria: o `User` completo de `detail` é a base do PATCH da
      * página de edição e não pode ser semeado por quem só quer o nome.
      */
-    label: (id: string) => [...queryKeys.users.all, 'label', id] as const,
+    // Fora de `users.all`: invalidar os usuários não refaz os rótulos de autor.
+    label: (id: string) => ['userLabels', id] as const,
   },
   roles: {
     all: ['roles'] as const,

@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom'
+import { Routes, Route, Navigate, Outlet } from 'react-router-dom'
 import { LoginVoucher } from './pages/LoginVoucher'
 import { Dashboard } from './pages/Dashboard'
 import { DefaultLayout } from './components/@core/DefaultLayout'
@@ -20,16 +20,8 @@ import { usePermission } from './features/auth/hooks/use-permission'
 import type { PermissionFlag } from './features/auth/permissions/permissions.catalog'
 import { getFirstAllowedRoute } from './features/auth/permissions/first-allowed-route'
 
-/**
- * Rotas do painel que abrem mesmo sem vínculo: `/auth/*` não exige vínculo, e
- * trocar a própria senha continua possível. (Sem data router não há `handle`
- * de rota; a lista fica aqui, junto de quem decide.)
- */
-const ROUTES_WITHOUT_MEMBERSHIP: ReadonlySet<string> = new Set(['/conta'])
-
 function ProtectedRoute() {
-  const { isAuthenticated, isInitializing, noActiveMembership, pendingPasswordChange } = useAuth()
-  const { pathname } = useLocation()
+  const { isAuthenticated, isInitializing, pendingPasswordChange } = useAuth()
 
   if (isInitializing) return null
 
@@ -42,16 +34,18 @@ function ProtectedRoute() {
     return <Navigate to="/login" replace />
   }
 
-  // Sessão válida, mas sem vínculo: nenhuma rota do app funciona. Uma tela
-  // só, no lugar do layout, em vez do mesmo 403 repetido em cada lista —
-  // exceto nas `ROUTES_WITHOUT_MEMBERSHIP`.
-  // `/conta/` (barra no fim) é a mesma rota que `/conta`.
-  const route = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
-  if (noActiveMembership && !ROUTES_WITHOUT_MEMBERSHIP.has(route)) {
-    return <NoActiveMembership />
-  }
-
   return <Outlet />
+}
+
+/**
+ * Em volta das rotas que exigem vínculo. Sessão válida, mas sem vínculo: a API
+ * responde 403 em toda rota fora de `/auth/*`, então uma tela só explica, em
+ * vez do mesmo 403 repetido em cada lista. `/conta` fica fora deste layout:
+ * trocar a própria senha não exige vínculo.
+ */
+function RequireMembership() {
+  const { noActiveMembership } = useAuth()
+  return noActiveMembership ? <NoActiveMembership /> : <Outlet />
 }
 
 /**
@@ -124,36 +118,38 @@ export function MainRoutes() {
       {/* Rotas protegidas */}
       <Route element={<ProtectedRoute />}>
         <Route path="/" element={<AppLayout />}>
-          <Route index element={<SmartHomeRedirect />} />
           {/* Minha conta — todo perfil troca a própria senha (PP-45), com ou sem vínculo */}
           <Route path="conta" element={<AccountPage />} />
-          <Route path="vouchers" element={<Vouchers />} />
-          <Route path="vouchers/:idOrCode" element={<VoucherDetails />} />
+          <Route element={<RequireMembership />}>
+            <Route index element={<SmartHomeRedirect />} />
+            <Route path="vouchers" element={<Vouchers />} />
+            <Route path="vouchers/:idOrCode" element={<VoucherDetails />} />
 
-          {/* Dashboard */}
-          <Route element={<RequirePermission permission="canViewMonthlyHistory" />}>
-            <Route path="dashboard" element={<Dashboard />} />
-          </Route>
+            {/* Dashboard */}
+            <Route element={<RequirePermission permission="canViewMonthlyHistory" />}>
+              <Route path="dashboard" element={<Dashboard />} />
+            </Route>
 
-          {/* Master Data */}
-          <Route element={<RequirePermission permission="canManageMasterData" />}>
-            <Route path="partners" element={<Partners />} />
-            <Route path="partners/:partnerId" element={<PartnerDetails />} />
-            <Route path="beneficiaries" element={<Beneficiaries />} />
-            <Route path="benefits" element={<Benefits />} />
-          </Route>
+            {/* Master Data */}
+            <Route element={<RequirePermission permission="canManageMasterData" />}>
+              <Route path="partners" element={<Partners />} />
+              <Route path="partners/:partnerId" element={<PartnerDetails />} />
+              <Route path="beneficiaries" element={<Beneficiaries />} />
+              <Route path="benefits" element={<Benefits />} />
+            </Route>
 
-          {/* Users */}
-          <Route element={<RequirePermission permission="canManageUsers" />}>
-            <Route path="users" element={<Users />} />
-            <Route path="users/:userId/edit" element={<UserCreatePage />} />
-            <Route path="create" element={<UserCreatePage />} />
-            <Route path="createuser" element={<UserCreatePage />} />
-          </Route>
+            {/* Users */}
+            <Route element={<RequirePermission permission="canManageUsers" />}>
+              <Route path="users" element={<Users />} />
+              <Route path="users/:userId/edit" element={<UserCreatePage />} />
+              <Route path="create" element={<UserCreatePage />} />
+              <Route path="createuser" element={<UserCreatePage />} />
+            </Route>
 
-          {/* Verification */}
-          <Route element={<RequirePermission permission="canValidateVouchers" />}>
-            <Route path="verification" element={<Verification />} />
+            {/* Verification */}
+            <Route element={<RequirePermission permission="canValidateVouchers" />}>
+              <Route path="verification" element={<Verification />} />
+            </Route>
           </Route>
         </Route>
       </Route>

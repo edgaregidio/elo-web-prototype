@@ -427,6 +427,21 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
       expect(storage.tokens).toEqual({ accessToken: 'a-novo', refreshToken: 'r-novo' })
     })
 
+    it('par limpo por RECUSA em outra aba durante o refresh: anuncia "expirou", não fim silencioso', async () => {
+      const release = holdRefresh(() =>
+        jsonResponse(200, { accessToken: 'a-velho', refreshToken: 'r-velho' }),
+      )
+      const request = apiRequest('/vouchers')
+      await waitForRefreshCall()
+      localStorage.setItem('pagana_auth_end_reason', 'expired')
+      storage.tokens = null
+      release()
+
+      await expect(request).rejects.toBeInstanceOf(SessionGoneError)
+      expect(sessionExpired).toHaveBeenCalledTimes(1)
+      expect(sessionEnded).not.toHaveBeenCalled()
+    })
+
     it('par apagado durante o refresh: a resposta não ressuscita a sessão e o fim é silencioso', async () => {
       const release = holdRefresh(() =>
         jsonResponse(200, { accessToken: 'a-velho', refreshToken: 'r-velho' }),

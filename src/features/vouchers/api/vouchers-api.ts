@@ -163,6 +163,10 @@ export async function downloadVoucherPdf(voucherId: string, filename?: string): 
     blob = await apiRequest<unknown>(path, {
       blob: true,
       headers: { Accept: 'application/pdf' },
+      // Gerar o PDF pode demorar; a falha aparece só nesta ação, sem o aviso
+      // global de "API fora do ar".
+      timeoutMs: 60_000,
+      skipHealthNotification: true,
     })
   } catch (error) {
     throw new Error(

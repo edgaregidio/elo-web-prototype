@@ -80,7 +80,7 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     expect(requests).toEqual([{ login: 'Op@X.com' }])
   })
 
-  it('o login manda o mesmo login do pedido de reset: só aparado, sem mudar a caixa', async () => {
+  it('o login tenta primeiro o login como digitado (só aparado) e, recusado, sem caixa', async () => {
     const logins: unknown[] = []
     server.use(
       http.post('*/auth/login', async ({ request }) => {
@@ -93,21 +93,32 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     await user.type(await screen.findByLabelText('E-mail'), '  Op@X.com ')
     await user.type(screen.getByLabelText('Senha'), 'senha-123')
     await user.click(screen.getByRole('button', { name: /entrar no sistema/i }))
-    await waitFor(() => expect(logins).toEqual(['Op@X.com']))
+    await waitFor(() => expect(logins).toEqual(['Op@X.com', 'op@x.com']))
   })
 
-  it('4xx da API mostra a mesma mensagem neutra', async () => {
-    server.use(
-      http.post('*/auth/password-reset/request', () =>
-        HttpResponse.json({ message: 'x' }, { status: 404 }),
-      ),
-    )
-    const user = userEvent.setup()
-    renderAt('/esqueci-senha')
-    await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
-    await user.click(screen.getByRole('button', { name: 'Enviar link' }))
-    expect(await screen.findByText(NEUTRAL)).toBeInTheDocument()
-  })
+  it.each([
+    [400, { statusCode: 400, message: ['login must be shorter than or equal to 255 characters'] }],
+    [403, { message: 'Forbidden' }],
+    [404, { message: 'Not Found' }],
+  ])(
+    '%s não diz "link enviado": a API responde sempre 202, então nenhum e-mail saiu',
+    async (status, body) => {
+      server.use(
+        http.post('*/auth/password-reset/request', () => HttpResponse.json(body, { status })),
+      )
+      const user = userEvent.setup()
+      renderAt('/esqueci-senha')
+      await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
+      await user.click(screen.getByRole('button', { name: 'Enviar link' }))
+      expect(
+        await screen.findByText(
+          'Não foi possível enviar o pedido. Confira o e-mail digitado e tente novamente.',
+        ),
+      ).toBeInTheDocument()
+      expect(screen.queryByText(NEUTRAL)).not.toBeInTheDocument()
+      expect(screen.getByLabelText('E-mail')).toBeInTheDocument()
+    },
+  )
 
   it.each([
     [429, 'Muitos pedidos seguidos. Aguarde alguns minutos e tente novamente.'],

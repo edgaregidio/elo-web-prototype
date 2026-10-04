@@ -1,26 +1,52 @@
-import React, { useRef, useState } from 'react'
+import React, { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { confirmPasswordResetApi } from '../features/auth/api/auth-api'
 import { NewPasswordFields } from '../features/auth/components/NewPasswordFields'
-import { PASSWORD_MESSAGES, validateNewPassword } from '../features/auth/password-rules'
+import { useSubmitLock } from '../features/auth/hooks/use-submit-lock'
+import { passwordFieldError, validateNewPassword } from '../features/auth/password-rules'
 import { ApiError } from '../lib/api/api-error'
+import { describeApiError } from '../lib/api/describe-api-error'
+
+/** Limite do `PasswordResetConfirmDto.newPassword` no voucher-api (PP-40). */
+export const RESET_PASSWORD_MAX_LENGTH = 128
+
+/** Estado de navegação que carrega o token do link (ver `ResetTokenIntake`). */
+export interface ResetPasswordLocationState {
+  resetToken?: string
+}
+
+/**
+ * 400 sem `code` (ValidationPipe) cuja mensagem fala do `token`: link cortado
+ * ou adulterado. Recusas sobre a senha também chegam como 400 sem `code` e
+ * vão para o campo — nunca viram "link inválido", que mandaria pedir outro
+ * link para recusar a mesma senha de novo.
+ */
+function isMalformedToken(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 400 &&
+    !error.code &&
+    /\btoken\b/i.test(error.serverMessage ?? '')
+  )
+}
 
 /**
  * Aberta pelo link do e-mail (PP-40). Público: não pede sessão e não cria uma —
- * em sucesso o usuário volta ao login e entra com a senha nova.
+ * em sucesso o usuário volta ao login e entra com a senha nova. O token chega
+ * no estado da navegação, não na URL: `ResetTokenIntake` o tira do endereço
+ * assim que o link abre, para o segredo não ficar no histórico.
  */
 export function ResetPasswordPage() {
-  const { token = '' } = useParams()
+  const location = useLocation()
+  const token = (location.state as ResetPasswordLocationState | null)?.resetToken ?? ''
   const navigate = useNavigate()
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [tokenInvalid, setTokenInvalid] = useState(false)
-  // Guarda síncrona: o `isPending` só chega no próximo render (o TanStack
-  // notifica em lote), e dois submits no mesmo tick não podem esperar por ele.
-  const inFlight = useRef(false)
+  const lock = useSubmitLock()
 
   const confirm = useMutation({
     mutationFn: confirmPasswordResetApi,
@@ -32,30 +58,35 @@ export function ResetPasswordPage() {
       navigate('/login', { replace: true })
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.isPasswordResetTokenInvalid) {
+      const fieldMessage = passwordFieldError(error)
+      if (
+        (error instanceof ApiError && error.isPasswordResetTokenInvalid) ||
+        isMalformedToken(error)
+      ) {
         setTokenInvalid(true)
-      } else if (error instanceof ApiError && error.code === 'PASSWORD_CONFIRMATION_MISMATCH') {
-        setFieldError(PASSWORD_MESSAGES.mismatch)
-      } else if (error instanceof ApiError && error.status === 400 && !error.code) {
-        // O tamanho da senha já foi checado aqui; um 400 sem código (o
-        // ValidationPipe) sobra para o token mal formado — link cortado ou
-        // adulterado. Para o usuário é o mesmo caso do link inválido.
-        setTokenInvalid(true)
+      } else if (fieldMessage) {
+        // Confirmação diferente, nova igual à atual ou outra recusa de
+        // validação da senha (ex.: acima do limite do DTO): a mensagem vai
+        // para o campo e o link continua valendo.
+        setFieldError(fieldMessage)
       } else {
         notify.error(
           'Redefinir senha',
-          'Não foi possível salvar a senha. Tente novamente em instantes.',
+          describeApiError(error, {
+            fallback: 'Não foi possível salvar a senha. Tente novamente em instantes.',
+          }),
         )
       }
     },
-    onSettled: () => {
-      inFlight.current = false
-    },
+    onSettled: lock.release,
   })
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (inFlight.current) return
+    if (newPassword.length > RESET_PASSWORD_MAX_LENGTH) {
+      setFieldError(`A senha pode ter no máximo ${RESET_PASSWORD_MAX_LENGTH} caracteres.`)
+      return
+    }
     // Sem sessão não há senha atual a comparar: a regra "diferente da atual" fica com a API.
     const localError = validateNewPassword({
       newPassword,
@@ -66,8 +97,8 @@ export function ResetPasswordPage() {
       setFieldError(localError)
       return
     }
+    if (!lock.acquire()) return
     setFieldError(null)
-    inFlight.current = true
     confirm.mutate({ token, newPassword, confirmPassword })
   }
 
@@ -79,7 +110,7 @@ export function ResetPasswordPage() {
             Crie uma nova senha
           </h1>
         </header>
-        {tokenInvalid ? (
+        {tokenInvalid || !token ? (
           <div role="alert" className="flex flex-col gap-4">
             <p className="font-semibold text-text-base">Este link expirou ou já foi usado.</p>
             <Link to="/esqueci-senha" className="font-bold text-primary hover:underline">

@@ -58,6 +58,14 @@ function renderAt(path: string) {
   )
 }
 
+async function preencherDepoisDeSair() {
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Sair e redefinir a senha' }))
+  await user.type(await screen.findByLabelText('Nova senha'), 'nova-senha-1')
+  await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
+  await user.click(screen.getByRole('button', { name: 'Salvar nova senha' }))
+}
+
 async function preencher(nova: string, confirma: string) {
   const user = userEvent.setup()
   await user.type(await screen.findByLabelText('Nova senha'), nova)
@@ -131,13 +139,97 @@ describe('/redefinir-senha/:token (PP-45 parte 2)', () => {
     expect(persisted).not.toContain('nova-senha-1')
   })
 
-  it('com sessão ativa, não abre o link: vai ao painel e mantém a sessão (pode ser de outra conta)', async () => {
+  it('com sessão ativa, o link não some: diz quem está conectado, mantém a sessão e oferece sair', async () => {
     saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
-    renderAt('/redefinir-senha/t')
-    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/vouchers'))
+    renderAt('/redefinir-senha/tok-A')
+    expect(await screen.findByText(/Você está conectado como/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Nova senha')).not.toBeInTheDocument()
     expect(confirmBody).toBeNull()
     expect(getTokens()).toEqual({ accessToken: ACCESS, refreshToken: 'r1' })
+    expect(screen.getByRole('link', { name: 'Voltar ao painel' })).toBeInTheDocument()
+
+    // Sair abre a redefinição com o token do link, sem pedir outro e-mail.
+    await preencherDepoisDeSair()
+    await waitFor(() =>
+      expect(confirmBody).toEqual({
+        token: 'tok-A',
+        newPassword: 'nova-senha-1',
+        confirmPassword: 'nova-senha-1',
+      }),
+    )
+    expect(getTokens()).toBeNull()
+  })
+
+  it('o token sai do endereço assim que o link abre', async () => {
+    renderAt('/redefinir-senha/tok-secreto')
+    await screen.findByLabelText('Nova senha')
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/redefinir-senha$/)
+  })
+
+  it('sem token (endereço aberto direto, sem o link): mostra o link inválido', async () => {
+    renderAt('/redefinir-senha')
+    expect(await screen.findByText('Este link expirou ou já foi usado.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Nova senha')).not.toBeInTheDocument()
+  })
+
+  it('PASSWORD_UNCHANGED vira mensagem no campo e o link continua valendo', async () => {
+    server.use(
+      http.post('*/auth/password-reset/confirm', () =>
+        HttpResponse.json({ code: 'PASSWORD_UNCHANGED', message: 'x' }, { status: 400 }),
+      ),
+    )
+    renderAt('/redefinir-senha/t')
+    await preencher('nova-senha-1', 'nova-senha-1')
+    expect(
+      await screen.findByText('A nova senha precisa ser diferente da atual.'),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText('Nova senha')).toBeInTheDocument()
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('400 sem código sobre a senha (ex.: MaxLength) vai para o campo, não vira link inválido', async () => {
+    server.use(
+      http.post('*/auth/password-reset/confirm', () =>
+        HttpResponse.json(
+          {
+            statusCode: 400,
+            message: ['newPassword must be shorter than or equal to 128 characters'],
+          },
+          { status: 400 },
+        ),
+      ),
+    )
+    renderAt('/redefinir-senha/t')
+    await preencher('nova-senha-1', 'nova-senha-1')
+    expect(
+      await screen.findByText('newPassword must be shorter than or equal to 128 characters'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Este link expirou ou já foi usado.')).not.toBeInTheDocument()
+  })
+
+  it('senha acima do limite da API é recusada antes de enviar', async () => {
+    renderAt('/redefinir-senha/t')
+    const longa = 'a'.repeat(129)
+    const user = userEvent.setup()
+    fireEvent.change(await screen.findByLabelText('Nova senha'), { target: { value: longa } })
+    fireEvent.change(screen.getByLabelText('Confirmar nova senha'), { target: { value: longa } })
+    await user.click(screen.getByRole('button', { name: 'Salvar nova senha' }))
+    expect(
+      await screen.findByText('A senha pode ter no máximo 128 caracteres.'),
+    ).toBeInTheDocument()
+    expect(confirmBody).toBeNull()
+  })
+
+  it('erro de rede no confirm: só o toast da tela, com a frase de conexão', async () => {
+    server.use(http.post('*/auth/password-reset/confirm', () => HttpResponse.error()))
+    renderAt('/redefinir-senha/t')
+    await preencher('nova-senha-1', 'nova-senha-1')
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Redefinir senha',
+        'Sem resposta do servidor. Verifique sua conexão e tente novamente.',
+      ),
+    )
   })
 
   it('dois envios no mesmo tick geram uma confirmação só', async () => {

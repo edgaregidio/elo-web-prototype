@@ -28,58 +28,29 @@ const PASSWORD_ACTIONS: Record<string, string> = {
 }
 
 const TRAIL_SIZE = 5
-/** Máximo que `GET /audit` aceita em `limit`. */
-const AUDIT_PAGE_SIZE = 200
-const AUDIT_MAX_PAGES = 3
-
-interface PasswordTrail {
-  entries: AuditEntry[]
-  /** O teto de páginas acabou antes de juntar `TRAIL_SIZE` entradas: pode haver mais antigas. */
-  truncated: boolean
-}
 
 /**
- * `GET /audit` não filtra por ação: pagina do mais recente para o mais antigo
- * até juntar `TRAIL_SIZE` entradas de senha, esgotar a lista ou bater o teto
- * de páginas — a trilha não some quando o usuário tem muita atividade de
- * outros tipos. A paginação é por `offset` sobre uma lista que cresce: uma
- * entrada nova entre duas requisições empurra a última da página anterior
- * para a seguinte, então as páginas são mescladas por `id`.
- * Se o teto acaba antes de completar a trilha, ela volta marcada como
- * `truncated` — a tela avisa em vez de sugerir que não há mais nada.
- * (O filtro por ação, que acabaria com a paginação e o teto, é do
- * voucher-api: `GET /audit` ainda não filtra por `action`.)
+ * As últimas `TRAIL_SIZE` ações de senha do usuário, numa chamada só: o
+ * `GET /audit` filtra por `action` no servidor (multi), então não há
+ * paginação, mesclagem nem teto no cliente.
  */
-async function fetchPasswordTrail(userId: string): Promise<PasswordTrail> {
-  const found = new Map<string, AuditEntry>()
-  let exhausted = false
-  for (let pageIndex = 0; pageIndex < AUDIT_MAX_PAGES; pageIndex++) {
-    const page = await listAudit({
-      entity: 'User',
-      entityId: userId,
-      limit: AUDIT_PAGE_SIZE,
-      offset: pageIndex * AUDIT_PAGE_SIZE,
-    })
-    const { items, total } = page
-    for (const entry of items) {
-      if (Object.hasOwn(PASSWORD_ACTIONS, entry.action) && !found.has(entry.id)) {
-        found.set(entry.id, entry)
-      }
-    }
-    // `total` diz quando a lista acabou — uma página cheia pode ser a última.
-    if (pageIndex * AUDIT_PAGE_SIZE + items.length >= total || items.length === 0) exhausted = true
-    if (found.size >= TRAIL_SIZE || exhausted) break
-  }
-  return {
-    entries: [...found.values()].slice(0, TRAIL_SIZE),
-    truncated: found.size < TRAIL_SIZE && !exhausted,
-  }
+async function fetchPasswordTrail(userId: string): Promise<AuditEntry[]> {
+  const { items } = await listAudit({
+    entity: 'User',
+    entityId: userId,
+    actions: Object.keys(PASSWORD_ACTIONS),
+    limit: TRAIL_SIZE,
+  })
+  // Defesa contra um voucher-api que ainda ignore o filtro: só ações de senha.
+  return items.filter((entry) => Object.hasOwn(PASSWORD_ACTIONS, entry.action))
 }
 
 const ERRORS = {
   byCode: {
     ...COMMON_API_ERROR_MESSAGES,
     USER_INACTIVE: 'Ative a conta antes de gerar uma senha temporária.',
+    TEMPORARY_PASSWORD_PENDING:
+      'Esta conta tem uma senha temporária pendente; gere uma nova senha temporária em vez de exigir a troca.',
     CANNOT_RESET_OWN_PASSWORD: 'Para trocar a sua própria senha, use Minha conta.',
   },
   byStatus: {
@@ -152,6 +123,8 @@ function useIsPast(expiresAt: string | null | undefined, offset: number): boolea
   return useSyncExternalStore(subscribe, isPast, isPast)
 }
 
+const TEMPORARY_PENDING_HINT =
+  'A conta tem uma senha temporária pendente: gere uma nova senha temporária'
 const PAGANA_ONLY_HINT = 'Só um operador Pagana administra a senha desta conta'
 
 type DialogState =
@@ -188,7 +161,7 @@ export function UserPasswordActions({ user }: { user: User }) {
     refetchOnWindowFocus: false,
   })
 
-  const passwordEntries = trail.data?.entries ?? []
+  const passwordEntries = trail.data ?? []
   const authorOf = useActorNames(passwordEntries, user)
 
   const revalidate = () => {
@@ -362,8 +335,10 @@ export function UserPasswordActions({ user }: { user: User }) {
         <button
           type="button"
           onClick={() => setDialog('confirmReset')}
-          disabled={paganaOnly}
-          title={paganaHint}
+          disabled={paganaOnly || Boolean(expiresAt)}
+          // Com senha temporária (vigente ou vencida) a API recusa a marcação
+          // (409 TEMPORARY_PASSWORD_PENDING): o caminho é gerar outra.
+          title={paganaHint ?? (expiresAt ? TEMPORARY_PENDING_HINT : undefined)}
           className={`${buttonBase} bg-primary text-white hover:bg-primary-hover`}
         >
           <KeyRound size={16} /> Exigir nova senha no próximo login
@@ -386,13 +361,6 @@ export function UserPasswordActions({ user }: { user: User }) {
             <AuditRow key={entry.id} entry={entry} who={authorOf(entry.actorUserId)} />
           ))}
         </ul>
-      )}
-      {canViewAudit && trail.data?.truncated && (
-        <p className="mt-3 text-xs font-medium text-text-muted">
-          {passwordEntries.length > 0
-            ? 'Mostrando só as ações de senha mais recentes encontradas; pode haver outras mais antigas.'
-            : 'Nenhuma ação de senha entre os eventos mais recentes da conta; pode haver outras mais antigas.'}
-        </p>
       )}
 
       {dialog === 'confirmReset' && (

@@ -16,4 +16,11 @@ describe('auditApi', () => {
     void listAudit({ entity: 'User', entityId: 'u-1', limit: 50, offset: 100 })
     expect(apiRequest).toHaveBeenCalledWith('/audit?entity=User&entityId=u-1&limit=50&offset=100')
   })
+
+  it('filtro de ação vai como parâmetro repetido (multi do voucher-api)', () => {
+    void listAudit({ entity: 'User', entityId: 'u-1', actions: ['a.x', 'b.y'], limit: 5 })
+    expect(apiRequest).toHaveBeenCalledWith(
+      '/audit?entity=User&entityId=u-1&action=a.x&action=b.y&limit=5',
+    )
+  })
 })

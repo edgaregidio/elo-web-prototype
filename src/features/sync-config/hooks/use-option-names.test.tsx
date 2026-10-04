@@ -1,9 +1,14 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { listSyncConfigOptions } from '../api/sync-config-api'
-import { NAME_LOOKUP_CHUNK, rememberOptionName, useOptionNames } from './use-option-names'
+import {
+  NAME_LOOKUP_CHUNK,
+  rememberOptionName,
+  retryUnknownNames,
+  useOptionNames,
+} from './use-option-names'
 import { queryKeys } from '../../../lib/query/query-keys'
 
 vi.mock('../api/sync-config-api', () => ({ listSyncConfigOptions: vi.fn() }))
@@ -21,7 +26,14 @@ describe('useOptionNames', () => {
     vi.mocked(listSyncConfigOptions).mockReset()
     vi.mocked(listSyncConfigOptions).mockImplementation(async (_dimension, params = {}) => {
       const items = (params.ids ?? []).map((id) => ({ id, name: `Nome ${id}` }))
-      return { items, total: items.length, limit: params.limit ?? 0, offset: 0, dropped: 0 }
+      return {
+        items,
+        total: items.length,
+        limit: params.limit ?? 0,
+        offset: 0,
+        dropped: 0,
+        complete: true,
+      }
     })
   })
 
@@ -41,7 +53,14 @@ describe('useOptionNames', () => {
     vi.mocked(listSyncConfigOptions).mockImplementation(async (_dimension, params = {}) => {
       if ((params.ids ?? []).length === 1) throw new Error('falhou')
       const items = (params.ids ?? []).map((id) => ({ id, name: `Nome ${id}` }))
-      return { items, total: items.length, limit: params.limit ?? 0, offset: 0, dropped: 0 }
+      return {
+        items,
+        total: items.length,
+        limit: params.limit ?? 0,
+        offset: 0,
+        dropped: 0,
+        complete: true,
+      }
     })
     const { wrapper } = setup()
 
@@ -59,6 +78,7 @@ describe('useOptionNames', () => {
       limit: 1, // teto do servidor menor que o pedaço pedido
       offset: 0,
       dropped: 0,
+      complete: false,
     })
     const { queryClient, wrapper } = setup()
     const { result } = renderHook(() => useOptionNames('tenants', ['7', '9']), { wrapper })
@@ -81,6 +101,7 @@ describe('useOptionNames', () => {
       limit: 50,
       offset: 0,
       dropped: 0,
+      complete: true,
     })
     const { queryClient, wrapper } = setup()
     const { result } = renderHook(() => useOptionNames('tenants', ['7', '9']), { wrapper })
@@ -90,6 +111,34 @@ describe('useOptionNames', () => {
       queryKeys.syncConfig.nameMap('tenants'),
     )
     expect(map).not.toHaveProperty('9')
+  })
+
+  it('"atualizar" volta a perguntar pelos desconhecidos', async () => {
+    const lookup = vi.mocked(listSyncConfigOptions)
+    lookup.mockResolvedValueOnce({
+      items: [],
+      total: 0,
+      limit: 1,
+      offset: 0,
+      dropped: 0,
+      complete: true,
+    })
+    const { queryClient, wrapper } = setup()
+    const { result } = renderHook(() => useOptionNames('partners', ['404']), { wrapper })
+    await waitFor(() => expect(lookup).toHaveBeenCalledTimes(1))
+
+    // O espelho alcançou: agora o backend conhece o id.
+    lookup.mockResolvedValueOnce({
+      items: [{ id: '404', name: 'Agora existe' }],
+      total: 1,
+      limit: 1,
+      offset: 0,
+      dropped: 0,
+      complete: true,
+    })
+    act(() => retryUnknownNames(queryClient))
+
+    await waitFor(() => expect(result.current.get('404')).toBe('Agora existe'))
   })
 
   it('acrescentar um id só consulta o id novo', async () => {
@@ -124,7 +173,14 @@ describe('useOptionNames', () => {
       const items = (params.ids ?? [])
         .filter((id) => id !== '404')
         .map((id) => ({ id, name: `Nome ${id}` }))
-      return { items, total: items.length, limit: params.limit ?? 0, offset: 0, dropped: 0 }
+      return {
+        items,
+        total: items.length,
+        limit: params.limit ?? 0,
+        offset: 0,
+        dropped: 0,
+        complete: true,
+      }
     })
     const { wrapper } = setup()
     const { result, rerender } = renderHook(({ ids }) => useOptionNames('partners', ids), {

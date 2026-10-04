@@ -47,7 +47,10 @@ export function SyncStatusPanel({
   // versão anterior (com o seu erro antigo) não descreve o estado atual.
   const currentPush = status.pushForPublished ? push : null
   const applied = view?.appliedVersion ?? null
-  const pushError = pushStatus === 'error' ? (currentPush?.error ?? null) : null
+  // Com o gav-tse numa versão mais nova, o parágrafo próprio abaixo explica;
+  // a caixa de "recusou"/"não conferido" contradiria a orientação de investigar.
+  const pushError =
+    pushStatus === 'error' && !status.appliedAhead ? (currentPush?.error ?? null) : null
   const unconfirmed = status.pushUnconfirmed
 
   return (

@@ -4,6 +4,7 @@ import { notify } from '../../../components/@core/CustomToast'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { getSyncConfig, processSyncConfig, saveSyncConfigDraft } from '../api/sync-config-api'
 import type { LocalEdit } from '../local-edit-storage'
+import { retryUnknownNames } from './use-option-names'
 import {
   ConfigChangedError,
   CONFIG_CHANGED_TITLE,
@@ -297,6 +298,8 @@ export function useSyncConfigActions({
   }
 
   async function refreshManually() {
+    // "Atualizar" também reabre a pergunta pelos nomes desconhecidos.
+    retryUnknownNames(queryClient)
     setIsManualRefresh(true)
     const result = await refetch()
     setIsManualRefresh(false)

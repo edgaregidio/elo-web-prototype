@@ -128,6 +128,7 @@ describe('syncConfigApi', () => {
       items: [{ id: '153', name: 'Gramado', description: null }],
       total: 1,
       dropped: 2,
+      complete: false,
     })
 
     vi.mocked(apiRequest).mockResolvedValueOnce({
@@ -153,6 +154,26 @@ describe('syncConfigApi', () => {
     await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
   })
 
+  it('resposta inteira (limit ecoado cobre o pedido, total todo devolvido) é marcada completa', async () => {
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      items: [{ id: '7', name: 'A' }],
+      total: 1,
+      limit: 2,
+      offset: 0,
+    })
+    await expect(
+      listSyncConfigOptions('tenants', { ids: ['7', '9'], limit: 2 }),
+    ).resolves.toMatchObject({
+      complete: true,
+    })
+
+    // Servidor com teto: pediu 50, ecoou 20 — o que falta pode só não ter vindo.
+    vi.mocked(apiRequest).mockResolvedValueOnce({ items: [], total: 0, limit: 20, offset: 0 })
+    await expect(listSyncConfigOptions('tenants', { limit: 50 })).resolves.toMatchObject({
+      complete: false,
+    })
+  })
+
   it('página sem itens é "nenhuma opção"; corpo sem lista de itens é formato desconhecido', async () => {
     vi.mocked(apiRequest).mockResolvedValueOnce({ items: [], total: 0 })
     await expect(listSyncConfigOptions('partners', { limit: 20 })).resolves.toEqual({
@@ -161,6 +182,8 @@ describe('syncConfigApi', () => {
       limit: 20,
       offset: 0,
       dropped: 0,
+      // Sem `limit` ecoado pelo servidor, não dá para afirmar que veio tudo.
+      complete: false,
     })
 
     // Ex.: 204, ou o index.html do fallback de SPA.

@@ -142,6 +142,12 @@ export interface ListSyncConfigOptionsParams {
  */
 export interface SyncConfigOptionPage extends PageResult<SyncConfigOption> {
   dropped: number
+  /**
+   * A resposta veio comprovadamente INTEIRA para o pedido: nada descartado,
+   * o servidor ecoou um `limit` que cobre o pedido e, se informou `total`,
+   * mandou todos. Sem isso, um id que falta pode só não ter vindo.
+   */
+  complete: boolean
 }
 
 export async function listSyncConfigOptions(
@@ -183,5 +189,17 @@ export async function listSyncConfigOptions(
     throw new UnexpectedSyncConfigResponseError(`opções de ${dimension} sem id canônico ou nome`)
   }
   const dropped = page.items.length - items.length
-  return { ...page, items, total: Math.max(page.total - dropped, items.length), dropped }
+  const raw = response as { limit?: unknown; total?: unknown; items: unknown[] }
+  const complete =
+    dropped === 0 &&
+    typeof raw.limit === 'number' &&
+    raw.limit >= (params.limit ?? 0) &&
+    (typeof raw.total !== 'number' || raw.total <= raw.items.length)
+  return {
+    ...page,
+    items,
+    total: Math.max(page.total - dropped, items.length),
+    dropped,
+    complete,
+  }
 }

@@ -110,7 +110,14 @@ describe('SyncConfig', () => {
         : all.filter((item) =>
             item.name.toLowerCase().includes((params.search ?? '').toLowerCase()),
           )
-      return { items, total: items.length, limit: params.limit ?? 20, offset: 0, dropped: 0 }
+      return {
+        items,
+        total: items.length,
+        limit: params.limit ?? 20,
+        offset: 0,
+        dropped: 0,
+        complete: true,
+      }
     })
   })
 
@@ -1112,6 +1119,7 @@ describe('SyncConfig — acesso só de superadmin', () => {
       limit: 0,
       offset: 0,
       dropped: 0,
+      complete: true,
     })
   })
 

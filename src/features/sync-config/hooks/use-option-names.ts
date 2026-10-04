@@ -28,6 +28,18 @@ function mergeNames(
   }))
 }
 
+/**
+ * Volta a perguntar pelos ids marcados como desconhecidos (o espelho do Elo
+ * pode ter alcançado): tira as marcas e refaz as consultas de lote ativas.
+ */
+export function retryUnknownNames(queryClient: QueryClient) {
+  queryClient.setQueriesData<NameMap>(
+    { queryKey: [...queryKeys.syncConfig.all, 'name-map'] },
+    (prev) => prev && Object.fromEntries(Object.entries(prev).filter(([, name]) => name !== null)),
+  )
+  void queryClient.invalidateQueries({ queryKey: [...queryKeys.syncConfig.all, 'names'] })
+}
+
 /** O operador acabou de escolher o item: o nome já é conhecido, sem consulta. */
 export function rememberOptionName(
   queryClient: QueryClient,
@@ -118,7 +130,7 @@ export function useOptionNames(
         // (devolveu uma página qualquer): nada ali diz quem é desconhecido.
         const requested = new Set(chunk)
         const filtered = page.items.every((item) => requested.has(item.id))
-        const complete = page.dropped === 0 && page.limit >= chunk.length && filtered
+        const complete = page.complete && filtered
         for (const id of chunk) {
           const name = found.get(id)
           if (name !== undefined) entries[id] = name

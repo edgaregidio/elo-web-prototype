@@ -398,24 +398,31 @@ export function deriveScreenStatus(
     inFlight: pushInFlight,
   } = pushInFlightOf(view, observedAt, watch, stuckAllowed)
   const unconfirmed = isPushUnconfirmed(view, pushStatus)
+  const appliedAhead = isAppliedAhead(view)
+  // Bloqueia processar OUTRA versão só com um push registrado a caminho. Sem
+  // nenhum registro (e versão aplicada desconhecida) não há o que esperar de
+  // concreto: o polling segue, mas um rascunho corrigido pode ser processado.
+  const blocksProcessing = pushInFlight && view?.lastPush != null
   return {
     state,
     issues,
     pushStatus,
     stuck,
-    pushRejected: pushStatus === 'error' && !unconfirmed && !isAppliedAhead(view),
-    pushInFlight,
+    pushRejected: pushStatus === 'error' && !unconfirmed && !appliedAhead,
+    pushInFlight: blocksProcessing,
     awaitingPush: isAwaitingPush(view),
     pushForPublished: isPushForPublished(view),
     pushUnconfirmed: unconfirmed,
     pendingKey: key,
     appliedBehind: isAppliedBehind(view),
-    appliedAhead: isAppliedAhead(view),
+    appliedAhead,
     ...processability({
       state,
       valid: issues.length === 0,
-      retryablePush: stuck || unconfirmed,
-      pushInFlight,
+      // Com o gav-tse numa versão mais nova, reenviar a publicada poria uma
+      // configuração antiga por cima da que roda: investigar antes.
+      retryablePush: (stuck || unconfirmed) && !appliedAhead,
+      pushInFlight: blocksProcessing,
     }),
   }
 }

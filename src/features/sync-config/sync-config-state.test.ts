@@ -320,6 +320,45 @@ describe('isAppliedBehind', () => {
   })
 })
 
+describe('deriveScreenStatus — casos de borda do push', () => {
+  const published = (version: number) => ({
+    version,
+    document: PUBLISHED,
+    publishedAt: '2026-10-01T12:00:00Z',
+    publishedBy: null,
+  })
+
+  it('não oferece reenviar quando o gav-tse informa uma versão mais nova', () => {
+    const v = view({
+      published: published(5),
+      lastPush: {
+        version: 5,
+        requestedAt: '2026-10-01T12:00:00Z',
+        acceptedAt: 'x',
+        error: 'UNCONFIRMED:get-failed',
+      },
+      appliedVersion: 7,
+    })
+    const status = deriveScreenStatus(v, PUBLISHED, 0, null)
+    expect(status.appliedAhead).toBe(true)
+    expect(status.canRetryPush).toBe(false)
+  })
+
+  it('sem nenhum registro de push, um rascunho corrigido pode ser processado', () => {
+    const draft = doc({ tenants: ['7'] })
+    const v = view({
+      published: published(3),
+      draft: { document: draft, updatedAt: 'x', updatedBy: null },
+      lastPush: null,
+      appliedVersion: null,
+    })
+    const status = deriveScreenStatus(v, draft, Date.now(), null)
+    expect(status.pushStatus).toBe('pending')
+    expect(status.pushInFlight).toBe(false)
+    expect(status.canProcess).toBe(true)
+  })
+})
+
 describe('findWidening', () => {
   it('lista publicada que fica vazia passa a ser TODOS', () => {
     expect(findWidening(PUBLISHED, doc())).toEqual([{ dimension: 'tenants' }])

@@ -56,6 +56,9 @@ function doc(partial: Partial<SyncFilterDocument> = {}): SyncFilterDocument {
 
 const PUBLISHED_DOC = doc({ tenants: ['7', '9'] })
 
+/** Instante recente: um push "pendente" com data fixa no passado já estaria travado. */
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+
 function processedView(overrides: Partial<SyncConfigView> = {}): SyncConfigView {
   return {
     draft: null,
@@ -172,10 +175,10 @@ describe('SyncConfig', () => {
       published: {
         version: 4,
         document: draft,
-        publishedAt: '2026-10-02T10:00:00Z',
+        publishedAt: minutesAgo(0),
         publishedBy: { id: 'u1', name: 'Hugo' },
       },
-      lastPush: { version: 4, requestedAt: '2026-10-02T10:00:00Z', acceptedAt: null, error: null },
+      lastPush: { version: 4, requestedAt: minutesAgo(0), acceptedAt: null, error: null },
       appliedVersion: 3,
     })
     const user = userEvent.setup()
@@ -184,7 +187,7 @@ describe('SyncConfig', () => {
     await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
 
     // Abrir o modal não processa.
-    const dialog = screen.getByRole('dialog', { name: 'Processar configuração?' })
+    const dialog = await screen.findByRole('dialog', { name: 'Processar configuração?' })
     expect(dialog).toHaveTextContent(/aplicar as mudanças no gav-tse/)
     // O modal repete o aviso de estreitamento do que vai ser publicado.
     expect(within(dialog).getByRole('alert')).toHaveTextContent(/limpeza continua manual/)
@@ -195,7 +198,7 @@ describe('SyncConfig', () => {
     expect(processSyncConfig).not.toHaveBeenCalled()
 
     await user.click(processButton())
-    await user.click(screen.getByRole('button', { name: 'Sim, processar e aplicar' }))
+    await user.click(await screen.findByRole('button', { name: 'Sim, processar e aplicar' }))
 
     await waitFor(() => expect(processSyncConfig).toHaveBeenCalledTimes(1))
     // 3. Processado; o push ainda está pendente no gav-tse.
@@ -228,6 +231,8 @@ describe('SyncConfig', () => {
     expect(screen.getByText(/O gav-tse recusou a configuração\./)).toBeInTheDocument()
     // O texto de origem fica recolhido, como detalhe técnico.
     expect(screen.getByText('Detalhe técnico')).toBeInTheDocument()
+    // O topo da tela não diz "processado" em verde quando o gav-tse recusou.
+    expect(stateBanner()).toHaveTextContent('Versão 3 publicada, mas NÃO aplicada no gav-tse')
     expect(processButton()).toBeEnabled()
   })
 
@@ -254,7 +259,7 @@ describe('SyncConfig', () => {
         published: {
           version: 4,
           document: PUBLISHED_DOC,
-          publishedAt: '2026-10-02T10:00:00Z',
+          publishedAt: minutesAgo(1),
           publishedBy: null,
         },
       }),
@@ -298,6 +303,72 @@ describe('SyncConfig', () => {
     expect(processButton()).toBeDisabled()
   })
 
+  it('push pendente há mais de 10 minutos é tratado como travado e libera reprocessar', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      processedView({
+        lastPush: { version: 3, requestedAt: minutesAgo(60), acceptedAt: null, error: null },
+      }),
+    )
+    renderPage()
+
+    expect(await screen.findByText(/Sem resposta do gav-tse há mais de 10 minutos/)).toBeVisible()
+    expect(stateBanner()).toHaveTextContent('NÃO aplicada no gav-tse')
+    expect(processButton()).toBeEnabled()
+  })
+
+  it('tirar o último item de uma lista avisa que ela passa a ser TODOS', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
+    await user.click(screen.getByRole('button', { name: 'Remover GRAMADO PARKS (9)' }))
+
+    expect(screen.getByRole('alert', { name: 'Aviso de alargamento' })).toHaveTextContent(
+      'Empresas: passa a sincronizar TODAS as empresas (sem restrição).',
+    )
+  })
+
+  it('salvar não sobrescreve um rascunho que outro superadmin salvou no meio', async () => {
+    const theirs = savedDraftView(doc({ tenants: ['7', '9', '11'] }))
+    vi.mocked(getSyncConfig).mockResolvedValueOnce(processedView()).mockResolvedValue(theirs)
+    vi.mocked(saveSyncConfigDraft).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith('O rascunho mudou', expect.any(String)),
+    )
+    expect(saveSyncConfigDraft).not.toHaveBeenCalled()
+    // As alterações continuam na tela, ainda não salvas.
+    expect(stateBanner()).toHaveTextContent('Alterações não salvas')
+
+    // Salvar de novo é sobrescrever de propósito.
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+    await waitFor(() => expect(saveSyncConfigDraft).toHaveBeenCalledWith(doc({ tenants: ['9'] })))
+  })
+
+  it('não abre a confirmação se o rascunho mudou no servidor desde que a tela carregou', async () => {
+    vi.mocked(getSyncConfig)
+      .mockResolvedValueOnce(savedDraftView(doc({ tenants: ['9'] })))
+      .mockResolvedValue(savedDraftView(doc({ tenants: ['11'] })))
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith('O rascunho mudou', expect.any(String)),
+    )
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(processSyncConfig).not.toHaveBeenCalled()
+    // A tela agora mostra o rascunho atual.
+    expect(await screen.findByText('CALDAS NOVAS (11)')).toBeInTheDocument()
+  })
+
   it('422 no processamento diz que nada foi publicado', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
     vi.mocked(processSyncConfig).mockRejectedValueOnce(
@@ -307,7 +378,7 @@ describe('SyncConfig', () => {
     renderPage()
 
     await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
-    await user.click(screen.getByRole('button', { name: 'Sim, processar e aplicar' }))
+    await user.click(await screen.findByRole('button', { name: 'Sim, processar e aplicar' }))
 
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith(

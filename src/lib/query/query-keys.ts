@@ -63,9 +63,8 @@ export const queryKeys = {
     /** O lote de ids sem nome conhecido, numa consulta só. */
     names: (dimension: string, ids: readonly string[], partner?: string) =>
       [...queryKeys.syncConfig.all, 'names', dimension, { ids, partner }] as const,
-    /** O nome de UM id — `null` quando o backend não o conhece. */
-    nameAll: () => [...queryKeys.syncConfig.all, 'name'] as const,
+    /** O nome de UM id, gravado por quem o descobriu (ver `useOptionNames`). */
     name: (dimension: string, id: string, partner?: string) =>
-      [...queryKeys.syncConfig.nameAll(), dimension, partner ?? '', id] as const,
+      [...queryKeys.syncConfig.all, 'name', dimension, partner ?? '', id] as const,
   },
 } as const

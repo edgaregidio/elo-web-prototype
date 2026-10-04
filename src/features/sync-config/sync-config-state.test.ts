@@ -6,6 +6,10 @@ import {
   documentsEqual,
   EMPTY_SYNC_FILTER,
   findNarrowing,
+  findWidening,
+  isAwaitingPush,
+  isPushStuck,
+  PUSH_STUCK_AFTER_MS,
   removeId,
   validateDocument,
 } from './sync-config-state'
@@ -74,30 +78,73 @@ describe('deriveDraftState', () => {
   })
 })
 
-describe('derivePushStatus', () => {
+describe('derivePushStatus / isPushStuck', () => {
   const base = { version: 3, requestedAt: '2026-10-01T12:00:00Z', acceptedAt: null, error: null }
   const accepted = { ...base, acceptedAt: '2026-10-01T12:00:05Z' }
+  const published = (version: number) => ({
+    version,
+    document: PUBLISHED,
+    publishedAt: '2026-10-01T12:00:00Z',
+    publishedBy: null,
+  })
+  const at = (push: SyncConfigView['lastPush'], version: number | null) =>
+    view({ lastPush: push, published: version === null ? null : published(version) })
 
   it('sem aceite nem erro é pendente', () => {
-    expect(derivePushStatus(base, 3)).toBe('pending')
+    expect(derivePushStatus(at(base, 3))).toBe('pending')
   })
 
   it('aceito sem erro é sucesso', () => {
-    expect(derivePushStatus(accepted, 3)).toBe('success')
+    expect(derivePushStatus(at(accepted, 3))).toBe('success')
   })
 
   it('erro é erro, inclusive o aceito-mas-não-conferido (UNCONFIRMED:)', () => {
-    expect(derivePushStatus({ ...base, error: '400 bad partner' }, 3)).toBe('error')
-    expect(derivePushStatus({ ...accepted, error: 'UNCONFIRMED:get-failed' }, 3)).toBe('error')
+    expect(derivePushStatus(at({ ...base, error: '400 bad partner' }, 3))).toBe('error')
+    expect(derivePushStatus(at({ ...accepted, error: 'UNCONFIRMED:get-failed' }, 3))).toBe('error')
   })
 
   it('o sucesso de uma versão ANTERIOR não vale pela publicada: é pendente', () => {
-    expect(derivePushStatus(accepted, 4)).toBe('pending')
-    expect(derivePushStatus(null, 4)).toBe('pending')
+    expect(derivePushStatus(at(accepted, 4))).toBe('pending')
+    expect(isAwaitingPush(at(accepted, 4))).toBe(true)
+    expect(derivePushStatus(at(null, 4))).toBe('pending')
   })
 
   it('sem publicação nem push não há status', () => {
-    expect(derivePushStatus(null, null)).toBeNull()
+    expect(derivePushStatus(at(null, null))).toBeNull()
+  })
+
+  it('pendente há mais de 10 minutos está travado; sucesso nunca trava', () => {
+    const requested = Date.parse(base.requestedAt)
+    expect(isPushStuck(at(base, 3), requested + PUSH_STUCK_AFTER_MS - 1)).toBe(false)
+    expect(isPushStuck(at(base, 3), requested + PUSH_STUCK_AFTER_MS + 1)).toBe(true)
+    // Aguardando o push da versão publicada: conta de quando ela foi publicada.
+    expect(isPushStuck(at(null, 4), requested + PUSH_STUCK_AFTER_MS + 1)).toBe(true)
+    expect(isPushStuck(at(accepted, 3), requested + PUSH_STUCK_AFTER_MS * 10)).toBe(false)
+  })
+})
+
+describe('findWidening', () => {
+  it('lista publicada que fica vazia passa a ser TODOS', () => {
+    expect(findWidening(PUBLISHED, doc())).toEqual([{ dimension: 'tenants' }])
+  })
+
+  it('acrescentar ids ou continuar vazia não é o alargamento perigoso', () => {
+    expect(findWidening(PUBLISHED, doc({ tenants: ['7', '9', '11'] }))).toEqual([])
+    expect(findWidening(doc(), doc())).toEqual([])
+    expect(findWidening(null, doc())).toEqual([])
+  })
+
+  it('retirar a restrição de tipos de um parceiro sincronizado é alargar', () => {
+    expect(findWidening(doc({ giftTypes: { '1026': ['12'] } }), doc())).toEqual([
+      { dimension: 'giftTypes', partner: '1026' },
+    ])
+    // O parceiro saiu inteiro: não traz tipo nenhum, não é alargamento.
+    expect(
+      findWidening(
+        doc({ partners: ['1', '1026'], giftTypes: { '1026': ['12'] } }),
+        doc({ partners: ['1'] }),
+      ),
+    ).toEqual([])
   })
 })
 

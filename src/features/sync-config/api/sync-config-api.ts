@@ -71,6 +71,9 @@ export async function processSyncConfig(): Promise<SyncConfigView> {
   )
 }
 
+/** O `limit` assumido quando nem a chamada nem a resposta dizem: a página de um seletor. */
+const OPTIONS_DEFAULT_LIMIT = 20
+
 export interface ListSyncConfigOptionsParams {
   search?: string
   /** Resolve os nomes destes ids (os já presentes no documento). */
@@ -105,5 +108,5 @@ export async function listSyncConfigOptions(
   const response = await apiRequest<PageResult<SyncConfigOption> | undefined>(
     `/sync-config/options/${dimension}${queryStr ? `?${queryStr}` : ''}`,
   )
-  return normalizePage(response, params, params.limit ?? 0)
+  return normalizePage(response, params, OPTIONS_DEFAULT_LIMIT)
 }

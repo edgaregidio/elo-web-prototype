@@ -1,7 +1,13 @@
 import { RefreshCw } from 'lucide-react'
 import { StatusBadge, type BadgeTone } from '../../../components/list/StatusBadge'
 import { formatDateTime } from '../../../lib/format'
-import { UNCONFIRMED_PREFIX, viewPushStatus, type PushStatus } from '../sync-config-state'
+import {
+  derivePushStatus,
+  isAwaitingPush,
+  PUSH_STUCK_AFTER_MS,
+  UNCONFIRMED_PREFIX,
+  type PushStatus,
+} from '../sync-config-state'
 import type { SyncConfigView } from '../types/sync-config.types'
 
 const PUSH_BADGE: Record<PushStatus, { tone: BadgeTone; label: string }> = {
@@ -27,18 +33,21 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
  */
 export function SyncStatusPanel({
   view,
+  stuck,
   onRefresh,
   isRefreshing,
 }: {
   view: SyncConfigView | undefined
+  /** Pendente há tempo demais (`isPushStuck`): o polling parou. */
+  stuck: boolean
   onRefresh: () => void
   isRefreshing: boolean
 }) {
   const push = view?.lastPush ?? null
-  const pushStatus = viewPushStatus(view)
+  const pushStatus = derivePushStatus(view)
   const published = view?.published ?? null
   // O push registrado é de uma versão anterior à publicada (ou não há nenhum).
-  const awaitingPush = published !== null && (!push || push.version < published.version)
+  const awaitingPush = isAwaitingPush(view)
   const applied = view?.appliedVersion ?? null
   // Só afirma divergência quando o gav-tse DISSE qual versão tem: versão
   // desconhecida não é versão diferente.
@@ -102,12 +111,19 @@ export function SyncStatusPanel({
         </Row>
       </dl>
 
-      {pushStatus === 'pending' && (
+      {pushStatus === 'pending' && !stuck && (
         <p className="text-xs font-semibold text-amber-600">
           {awaitingPush
             ? `Aguardando o envio da versão v${published?.version} ao gav-tse.`
             : 'O push ao gav-tse é assíncrono: aguardando a resposta.'}{' '}
           Este painel se atualiza sozinho.
+        </p>
+      )}
+
+      {stuck && (
+        <p className="text-xs font-semibold text-red-600">
+          Sem resposta do gav-tse há mais de {PUSH_STUCK_AFTER_MS / 60_000} minutos. O painel parou
+          de se atualizar sozinho; verifique o envio, atualize, ou processe novamente.
         </p>
       )}
 

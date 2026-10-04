@@ -13,17 +13,18 @@ import { OptionChips, OptionPicker } from './OptionSelection'
  */
 export function GiftTypesSection({
   document,
+  partnerNames,
   onChange,
   disabled = false,
 }: {
   document: SyncFilterDocument
+  /** Nomes dos parceiros da lista E dos com restrição — resolvidos pela página. */
+  partnerNames: ReadonlyMap<string, string>
   onChange: (next: SyncFilterDocument) => void
   disabled?: boolean
 }) {
   const restricted = Object.keys(document.giftTypes)
-  const partnerIds = [...new Set([...document.partners, ...restricted])]
   const queryClient = useQueryClient()
-  const partnerNames = useOptionNames('partners', partnerIds)
 
   function restrict(partner: string) {
     if (partner in document.giftTypes) return

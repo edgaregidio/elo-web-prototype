@@ -1,4 +1,4 @@
-import type { SyncConfigPush, SyncConfigView, SyncFilterDocument } from './types/sync-config.types'
+import type { SyncConfigView, SyncFilterDocument } from './types/sync-config.types'
 
 export type ListDimension = 'tenants' | 'units' | 'partners'
 
@@ -72,31 +72,53 @@ export type PushStatus = 'success' | 'pending' | 'error'
 export const UNCONFIRMED_PREFIX = 'UNCONFIRMED:'
 
 /**
+ * Há versão publicada sem push registrado para ela — nenhum push, ou só o de
+ * uma versão anterior: o evento está na fila e o consumidor ainda não gravou.
+ */
+export function isAwaitingPush(view: SyncConfigView | undefined): boolean {
+  const published = view?.published
+  if (!published) return false
+  const push = view?.lastPush
+  return !push || push.version < published.version
+}
+
+/**
  * Status do push da versão PUBLICADA, derivado dos campos de `SyncPolicyPush`:
  *
- * - publicada sem push registrado para ela (nenhum, ou só o de uma versão
- *   anterior): pendente — o evento está na fila e o consumidor ainda não
- *   gravou. Um push antigo bem-sucedido NÃO vale pela versão nova;
+ * - aguardando o push da versão publicada ({@link isAwaitingPush}): pendente.
+ *   Um push antigo bem-sucedido NÃO vale pela versão nova;
  * - `error` preenchido é erro, inclusive `UNCONFIRMED:` ("aceito mas não
  *   conferido" — o operador precisa olhar);
  * - `acceptedAt` sem erro é sucesso; nenhum dos dois é pendente.
  *
  * `null` quando nunca houve publicação nem push.
  */
-export function derivePushStatus(
-  push: SyncConfigPush | null,
-  publishedVersion: number | null,
-): PushStatus | null {
-  if (publishedVersion !== null && (!push || push.version < publishedVersion)) return 'pending'
+export function derivePushStatus(view: SyncConfigView | undefined): PushStatus | null {
+  if (isAwaitingPush(view)) return 'pending'
+  const push = view?.lastPush
   if (!push) return null
   if (push.error) return 'error'
   if (push.acceptedAt) return 'success'
   return 'pending'
 }
 
-/** Atalho para a resposta inteira. */
-export function viewPushStatus(view: SyncConfigView | undefined): PushStatus | null {
-  return derivePushStatus(view?.lastPush ?? null, view?.published?.version ?? null)
+/** Pendente há mais que isto é tratado como travado: para o polling e libera reprocessar. */
+export const PUSH_STUCK_AFTER_MS = 10 * 60_000
+
+/**
+ * O push está pendente há mais de {@link PUSH_STUCK_AFTER_MS}, contados de
+ * quando foi pedido (ou de quando a versão foi publicada, se nem isso). Sem
+ * este corte, um consumidor parado deixaria a tela "Pendente" para sempre,
+ * consultando a API a cada poucos segundos e sem deixar reprocessar.
+ *
+ * `observedAt` é o instante da resposta (o `dataUpdatedAt` da consulta), e
+ * não o relógio do render: a função continua pura.
+ */
+export function isPushStuck(view: SyncConfigView | undefined, observedAt: number): boolean {
+  if (derivePushStatus(view) !== 'pending') return false
+  const since = isAwaitingPush(view) ? view?.published?.publishedAt : view?.lastPush?.requestedAt
+  const sinceMs = since ? Date.parse(since) : NaN
+  return Number.isFinite(sinceMs) && observedAt - sinceMs > PUSH_STUCK_AFTER_MS
 }
 
 /**
@@ -170,6 +192,39 @@ export function findNarrowing(
       partner,
     )
     if (narrowing) result.push(narrowing)
+  }
+  return result
+}
+
+/**
+ * Um ALARGAMENTO para "tudo" em relação ao publicado: a dimensão tinha lista
+ * e fica vazia — que no gav-tse quer dizer TODOS, não nenhum. Em `giftTypes`,
+ * a restrição de um parceiro sincronizado é retirada e ele passa a trazer
+ * todos os tipos. É o caso perigoso de "tirei o último item": acrescentar
+ * ids a uma lista também alarga, mas é exatamente o que parece.
+ */
+export interface Widening {
+  dimension: ListDimension | 'giftTypes'
+  partner?: string
+}
+
+export function findWidening(
+  published: SyncFilterDocument | null | undefined,
+  next: SyncFilterDocument,
+): Widening[] {
+  if (!published) return []
+
+  const result: Widening[] = []
+  for (const dimension of ['tenants', 'units', 'partners'] as const) {
+    if (published[dimension].length > 0 && next[dimension].length === 0) result.push({ dimension })
+  }
+
+  const nextPartners = new Set(next.partners)
+  for (const partner of Object.keys(published.giftTypes).sort(byNumericId)) {
+    const syncsAfter = nextPartners.size === 0 || nextPartners.has(partner)
+    if (syncsAfter && !(partner in next.giftTypes)) {
+      result.push({ dimension: 'giftTypes', partner })
+    }
   }
   return result
 }

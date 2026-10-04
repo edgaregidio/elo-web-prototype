@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { rememberOptionName, useOptionNames } from '../hooks/use-option-names'
+import { rememberOptionName } from '../hooks/use-option-names'
 import type { SyncConfigOption, SyncConfigOptionDimension } from '../types/sync-config.types'
 import { OptionChips, OptionPicker } from './OptionSelection'
 
@@ -16,6 +16,7 @@ export function SyncDimensionField({
   allLabel,
   placeholder,
   ids,
+  names,
   onAdd,
   onRemove,
   disabled = false,
@@ -27,12 +28,13 @@ export function SyncDimensionField({
   allLabel: string
   placeholder: string
   ids: readonly string[]
+  /** Nomes dos ids — resolvidos pela página, que os compartilha entre as seções. */
+  names: ReadonlyMap<string, string>
   onAdd: (id: string) => void
   onRemove: (id: string) => void
   disabled?: boolean
 }) {
   const queryClient = useQueryClient()
-  const names = useOptionNames(dimension, ids)
 
   function handlePick(item: SyncConfigOption) {
     rememberOptionName(queryClient, dimension, item)

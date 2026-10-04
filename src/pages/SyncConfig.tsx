@@ -15,17 +15,25 @@ import { NarrowingWarning } from '../features/sync-config/components/NarrowingWa
 import { ProcessConfirmModal } from '../features/sync-config/components/ProcessConfirmModal'
 import { SyncDimensionField } from '../features/sync-config/components/SyncDimensionField'
 import { SyncStatusPanel } from '../features/sync-config/components/SyncStatusPanel'
+import { WideningWarning } from '../features/sync-config/components/WideningWarning'
+import { useOptionNames } from '../features/sync-config/hooks/use-option-names'
 import {
   addId,
   deriveDraftState,
+  derivePushStatus,
+  documentsEqual,
   findNarrowing,
+  findWidening,
+  isPushStuck,
   removeId,
   serverDraftDocument,
   validateDocument,
-  viewPushStatus,
   type ListDimension,
 } from '../features/sync-config/sync-config-state'
-import type { SyncFilterDocument } from '../features/sync-config/types/sync-config.types'
+import type {
+  SyncConfigView,
+  SyncFilterDocument,
+} from '../features/sync-config/types/sync-config.types'
 
 /** Enquanto o push está pendente, o painel de status se atualiza neste intervalo. */
 const PENDING_PUSH_POLL_MS = 5_000
@@ -33,6 +41,28 @@ const PENDING_PUSH_POLL_MS = 5_000
 const SYNC_CONFIG_STATUS_MESSAGES = {
   403: 'Somente superadmin Pagana pode gerenciar a configuração global de sincronização.',
 } as const
+
+/**
+ * Uma edição local: o documento na tela e o rascunho do servidor sobre o
+ * qual ela começou. A base é o que permite perceber, ao salvar, que outro
+ * superadmin salvou no meio do caminho.
+ */
+interface LocalEdit {
+  document: SyncFilterDocument
+  base: SyncFilterDocument
+}
+
+/** O rascunho do servidor já não é aquele sobre o qual a edição começou. */
+class DraftChangedError extends Error {
+  readonly view: SyncConfigView
+
+  constructor(view: SyncConfigView) {
+    super('O rascunho mudou no servidor')
+    this.view = view
+  }
+}
+
+const DRAFT_CHANGED_TITLE = 'O rascunho mudou'
 
 /**
  * Configuração GLOBAL de sincronização (PP-235): quais empresas, unidades,
@@ -46,30 +76,49 @@ const SYNC_CONFIG_STATUS_MESSAGES = {
 export function SyncConfig() {
   const queryClient = useQueryClient()
   // `null` = nenhuma edição local: a tela mostra o rascunho do servidor.
-  const [localDocument, setLocalDocument] = useState<SyncFilterDocument | null>(null)
+  const [local, setLocal] = useState<LocalEdit | null>(null)
   const [showConfirm, setShowConfirm] = useState(false)
+  const [isCheckingDraft, setIsCheckingDraft] = useState(false)
 
   const configQuery = useQuery({
     queryKey: queryKeys.syncConfig.detail(),
     queryFn: getSyncConfig,
+    // Polling só enquanto o push está pendente e ainda não travou.
     refetchInterval: (query) =>
-      viewPushStatus(query.state.data) === 'pending' ? PENDING_PUSH_POLL_MS : false,
+      derivePushStatus(query.state.data) === 'pending' &&
+      !isPushStuck(query.state.data, query.state.dataUpdatedAt)
+        ? PENDING_PUSH_POLL_MS
+        : false,
   })
   const view = configQuery.data
 
-  const working = localDocument ?? serverDraftDocument(view)
+  const working = local?.document ?? serverDraftDocument(view)
   const state = deriveDraftState(view, working)
   const narrowings = useMemo(
     () => findNarrowing(view?.published?.document, working),
     [view?.published?.document, working],
   )
+  const widenings = useMemo(
+    () => findWidening(view?.published?.document, working),
+    [view?.published?.document, working],
+  )
   const issues = validateDocument(working)
   const issueKinds = new Set(issues.map((issue) => issue.kind))
-  const pushFailed = viewPushStatus(view) === 'error'
+  const pushStatus = derivePushStatus(view)
+  const pushStuck = isPushStuck(view, configQuery.dataUpdatedAt)
   // Reprocessar o mesmo rascunho só faz sentido para repetir um push que
-  // falhou; e um rascunho que a própria tela aponta como inválido não vai.
-  const canProcess =
-    issues.length === 0 && (state === 'saved' || (state === 'processed' && pushFailed))
+  // falhou ou travou; e um rascunho que a própria tela aponta como inválido não vai.
+  const canRetryPush = state === 'processed' && (pushStatus === 'error' || pushStuck)
+  const canProcess = issues.length === 0 && (state === 'saved' || canRetryPush)
+
+  // Nomes resolvidos aqui, uma vez, e repassados: parceiros aparecem na
+  // própria lista E nas restrições de tipos de brinde.
+  const tenantNames = useOptionNames('tenants', working.tenants)
+  const unitNames = useOptionNames('units', working.units)
+  const partnerNames = useOptionNames('partners', [
+    ...working.partners,
+    ...Object.keys(working.giftTypes),
+  ])
 
   // Fechar a aba com alterações não salvas as perderia sem aviso.
   useEffect(() => {
@@ -83,17 +132,46 @@ export function SyncConfig() {
     return () => window.removeEventListener('beforeunload', handler)
   }, [state])
 
+  /**
+   * Grava no cache a resposta de uma escrita. Antes, cancela a leitura em
+   * voo (o polling do status): uma resposta pedida ANTES da escrita que
+   * chegasse depois sobrescreveria o resultado com o estado antigo.
+   */
+  async function storeView(updated: SyncConfigView) {
+    await queryClient.cancelQueries({ queryKey: queryKeys.syncConfig.detail() })
+    queryClient.setQueryData(queryKeys.syncConfig.detail(), updated)
+  }
+
   const saveMutation = useMutation({
-    mutationFn: (document: SyncFilterDocument) => saveSyncConfigDraft(document),
-    onSuccess: (updated) => {
-      queryClient.setQueryData(queryKeys.syncConfig.detail(), updated)
-      setLocalDocument(null)
+    // O PATCH não carrega pré-condição (o PP-234 não define uma), então a
+    // conferência é aqui: se o rascunho do servidor já não é a base desta
+    // edição, outro superadmin salvou no meio — não sobrescrever às cegas.
+    mutationFn: async (edit: LocalEdit) => {
+      const fresh = await getSyncConfig()
+      if (!documentsEqual(serverDraftDocument(fresh), edit.base)) {
+        throw new DraftChangedError(fresh)
+      }
+      return saveSyncConfigDraft(edit.document)
+    },
+    onSuccess: async (updated) => {
+      await storeView(updated)
+      setLocal(null)
       notify.success(
         'Rascunho salvo',
         'Nada foi aplicado em produção. Use "Processar configuração" para publicar.',
       )
     },
-    onError: (err) => {
+    onError: async (err) => {
+      if (err instanceof DraftChangedError) {
+        await storeView(err.view)
+        // A nova base é o rascunho atual: salvar de novo é sobrescrevê-lo de propósito.
+        setLocal((prev) => prev && { ...prev, base: serverDraftDocument(err.view) })
+        notify.warning(
+          DRAFT_CHANGED_TITLE,
+          'Outro superadmin salvou um rascunho enquanto você editava. Suas alterações NÃO foram salvas: descarte-as para ver o rascunho atual, ou salve de novo para sobrescrevê-lo.',
+        )
+        return
+      }
       notify.error(
         'Erro ao salvar',
         describeApiError(err, {
@@ -111,8 +189,8 @@ export function SyncConfig() {
 
   const processMutation = useMutation({
     mutationFn: () => processSyncConfig(),
-    onSuccess: (updated) => {
-      queryClient.setQueryData(queryKeys.syncConfig.detail(), updated)
+    onSuccess: async (updated) => {
+      await storeView(updated)
       setShowConfirm(false)
       notify.success(
         'Processamento iniciado',
@@ -128,7 +206,6 @@ export function SyncConfig() {
           byStatus: {
             ...SYNC_CONFIG_STATUS_MESSAGES,
             422: 'O rascunho foi recusado pela validação do gav-tse e nada foi publicado. Revise, salve e processe de novo.',
-            409: 'A configuração mudou desde que você abriu a tela. Atualize e confira antes de processar.',
           },
           fallback: 'Não foi possível processar a configuração. Nada foi publicado.',
         }),
@@ -136,10 +213,42 @@ export function SyncConfig() {
     },
   })
 
-  const isBusy = saveMutation.isPending || processMutation.isPending
+  const isBusy = saveMutation.isPending || processMutation.isPending || isCheckingDraft
 
   function edit(next: SyncFilterDocument) {
-    setLocalDocument(next)
+    setLocal((prev) => ({ document: next, base: prev?.base ?? serverDraftDocument(view) }))
+  }
+
+  /**
+   * O POST processa o rascunho que o SERVIDOR tem, e não manda nada que
+   * permita a ele recusar um rascunho trocado. Por isso a tela relê antes
+   * de abrir a confirmação: se outro superadmin salvou no meio, o operador
+   * confere a versão nova — e os avisos do modal são calculados sobre ela.
+   */
+  async function requestProcess() {
+    const shown = serverDraftDocument(view)
+    setIsCheckingDraft(true)
+    const result = await configQuery.refetch()
+    setIsCheckingDraft(false)
+    if (result.isError) {
+      notify.error(
+        'Erro ao processar',
+        describeApiError(result.error, {
+          byCode: COMMON_API_ERROR_MESSAGES,
+          byStatus: SYNC_CONFIG_STATUS_MESSAGES,
+          fallback: 'Não foi possível conferir o rascunho atual. Nada foi publicado.',
+        }),
+      )
+      return
+    }
+    if (!documentsEqual(serverDraftDocument(result.data), shown)) {
+      notify.warning(
+        DRAFT_CHANGED_TITLE,
+        'Outro superadmin alterou o rascunho. Confira a versão atualizada na tela antes de processar.',
+      )
+      return
+    }
+    setShowConfirm(true)
   }
 
   function editList(dimension: ListDimension, action: 'add' | 'remove', id: string) {
@@ -185,7 +294,7 @@ export function SyncConfig() {
         </p>
       </div>
 
-      <DraftStateBanner state={state} view={view} />
+      <DraftStateBanner state={state} view={view} pushStatus={pushStatus} pushStuck={pushStuck} />
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
@@ -196,6 +305,7 @@ export function SyncConfig() {
             allLabel="Sem restrição: todas as empresas sincronizam."
             placeholder="Buscar empresa pelo nome..."
             ids={working.tenants}
+            names={tenantNames}
             onAdd={(id) => editList('tenants', 'add', id)}
             onRemove={(id) => editList('tenants', 'remove', id)}
             disabled={isBusy}
@@ -207,6 +317,7 @@ export function SyncConfig() {
             allLabel="Sem restrição: todas as unidades sincronizam."
             placeholder="Buscar unidade pelo nome..."
             ids={working.units}
+            names={unitNames}
             onAdd={(id) => editList('units', 'add', id)}
             onRemove={(id) => editList('units', 'remove', id)}
             disabled={isBusy}
@@ -218,16 +329,23 @@ export function SyncConfig() {
             allLabel="Sem restrição: todos os parceiros sincronizam."
             placeholder="Buscar parceiro pelo nome..."
             ids={working.partners}
+            names={partnerNames}
             onAdd={(id) => editList('partners', 'add', id)}
             onRemove={(id) => editList('partners', 'remove', id)}
             disabled={isBusy}
           />
-          <GiftTypesSection document={working} onChange={edit} disabled={isBusy} />
+          <GiftTypesSection
+            document={working}
+            partnerNames={partnerNames}
+            onChange={edit}
+            disabled={isBusy}
+          />
         </div>
 
         <div className="space-y-6">
           <SyncStatusPanel
             view={view}
+            stuck={pushStuck}
             onRefresh={() => void configQuery.refetch()}
             isRefreshing={configQuery.isFetching}
           />
@@ -235,6 +353,7 @@ export function SyncConfig() {
       </div>
 
       <NarrowingWarning narrowings={narrowings} />
+      <WideningWarning widenings={widenings} />
 
       {issueKinds.size > 0 && (
         <div role="alert" aria-label="Problemas na configuração" className="space-y-1">
@@ -259,15 +378,17 @@ export function SyncConfig() {
             ? 'Salve o rascunho antes de processar.'
             : issues.length > 0
               ? 'Corrija os problemas apontados antes de processar.'
-              : canProcess
-                ? 'O rascunho salvo está pronto para ser processado.'
-                : 'Nada a processar: a configuração salva já é a versão publicada.'}
+              : canRetryPush
+                ? 'O envio da versão publicada não foi aplicado: processe novamente para repetir.'
+                : canProcess
+                  ? 'O rascunho salvo está pronto para ser processado.'
+                  : 'Nada a processar: a configuração salva já é a versão publicada.'}
         </p>
         <div className="flex flex-col gap-3 sm:flex-row">
           {state === 'unsaved' && (
             <button
               type="button"
-              onClick={() => setLocalDocument(null)}
+              onClick={() => setLocal(null)}
               disabled={isBusy}
               className="flex items-center justify-center gap-2 px-6 py-3 rounded-2xl border border-border bg-card hover:bg-border text-text-base font-bold cursor-pointer disabled:opacity-50"
             >
@@ -277,7 +398,7 @@ export function SyncConfig() {
           )}
           <button
             type="button"
-            onClick={() => saveMutation.mutate(working)}
+            onClick={() => local && saveMutation.mutate(local)}
             disabled={state !== 'unsaved' || issues.length > 0 || isBusy}
             className="flex items-center justify-center gap-2 px-6 py-3 rounded-2xl border border-primary text-primary hover:bg-primary/10 font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
@@ -286,7 +407,7 @@ export function SyncConfig() {
           </button>
           <button
             type="button"
-            onClick={() => setShowConfirm(true)}
+            onClick={() => void requestProcess()}
             disabled={!canProcess || isBusy}
             className="flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-primary hover:bg-primary-hover text-white font-bold shadow-xl shadow-primary/20 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
@@ -299,6 +420,7 @@ export function SyncConfig() {
       {showConfirm && (
         <ProcessConfirmModal
           narrowings={narrowings}
+          widenings={widenings}
           isProcessing={processMutation.isPending}
           onCancel={() => setShowConfirm(false)}
           onConfirm={() => processMutation.mutate()}

@@ -1,13 +1,14 @@
-import { CheckCircle2, CircleDashed, PencilLine, Save } from 'lucide-react'
+import { AlertCircle, CheckCircle2, CircleDashed, Clock, PencilLine, Save } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { formatDateTime } from '../../../lib/format'
-import type { DraftState } from '../sync-config-state'
+import type { DraftState, PushStatus } from '../sync-config-state'
 import type { SyncConfigView } from '../types/sync-config.types'
 
 const TONE_CLASS = {
   amber: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400',
   blue: 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-400',
   green: 'border-green-500/30 bg-green-500/10 text-green-700 dark:text-green-400',
+  red: 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400',
   slate: 'border-border bg-input/40 text-text-muted',
 } as const
 
@@ -23,7 +24,12 @@ interface StateCopy {
  * salvar não aplicou nada em produção. É o que o ticket pede: o operador
  * nunca pode confundir "salvei" com "apliquei".
  */
-function copyFor(state: DraftState, view: SyncConfigView | undefined): StateCopy {
+function copyFor(
+  state: DraftState,
+  view: SyncConfigView | undefined,
+  push: { status: PushStatus | null; stuck: boolean },
+): StateCopy {
+  const version = view?.published?.version ?? '—'
   switch (state) {
     case 'unsaved':
       return {
@@ -42,13 +48,33 @@ function copyFor(state: DraftState, view: SyncConfigView | undefined): StateCopy
           view?.draft ? ` em ${formatDateTime(view.draft.updatedAt)}` : ''
         }${view?.draft?.updatedBy?.name ? ` por ${view.draft.updatedBy.name}` : ''}. Nada muda no que sincroniza até você clicar em "Processar configuração" e confirmar.`,
       }
+    // Processado = publicado. Se o gav-tse APLICOU é outra pergunta, e o
+    // banner a responde também: verde só com o push aceito.
     case 'processed':
+      if (push.status === 'error' || push.stuck) {
+        return {
+          tone: 'red',
+          icon: <AlertCircle size={20} />,
+          title: `Versão ${version} publicada, mas NÃO aplicada no gav-tse`,
+          description: push.stuck
+            ? 'O gav-tse não respondeu ao envio. Veja o painel de status e processe novamente.'
+            : 'O gav-tse recusou ou não confirmou o envio. Veja o painel de status e processe novamente.',
+        }
+      }
+      if (push.status === 'pending') {
+        return {
+          tone: 'blue',
+          icon: <Clock size={20} />,
+          title: `Processado — versão ${version} publicada, aguardando o gav-tse aplicar`,
+          description:
+            'O envio ao gav-tse é assíncrono. O painel de status mostra quando ele aceitar.',
+        }
+      }
       return {
         tone: 'green',
         icon: <CheckCircle2 size={20} />,
-        title: `Processado — versão ${view?.published?.version ?? '—'} publicada`,
-        description:
-          'A configuração da tela é a versão publicada. Veja no painel de status se o gav-tse já a aplicou.',
+        title: `Processado — versão ${version} publicada e aceita pelo gav-tse`,
+        description: 'A configuração da tela é a versão publicada, e o último envio foi aceito.',
       }
     case 'empty':
       return {
@@ -64,11 +90,15 @@ function copyFor(state: DraftState, view: SyncConfigView | undefined): StateCopy
 export function DraftStateBanner({
   state,
   view,
+  pushStatus,
+  pushStuck,
 }: {
   state: DraftState
   view: SyncConfigView | undefined
+  pushStatus: PushStatus | null
+  pushStuck: boolean
 }) {
-  const copy = copyFor(state, view)
+  const copy = copyFor(state, view, { status: pushStatus, stuck: pushStuck })
   return (
     <div
       role="status"

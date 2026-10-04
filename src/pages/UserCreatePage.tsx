@@ -182,7 +182,21 @@ export default function UserCreatePage() {
     }
     if (!userQuery.data) return
     // Primeira hidratação deste userId sempre; depois, só se intocado.
-    if (baseline.current?.userId === userId && dirty.current) return
+    const base = baseline.current
+    if (base?.userId === userId && dirty.current) {
+      // Formulário já editado: não reidrata. Exceção: "Ativo" que o operador
+      // não tocou acompanha o servidor (outro admin desativou/reativou) — o
+      // switch não pode mostrar um estado que a conta já não tem.
+      const serverActive = userQuery.data.active
+      const baseActive = base.form.isActive
+      if (serverActive !== baseActive) {
+        base.form = { ...base.form, isActive: serverActive }
+        setForm((prev) =>
+          prev.isActive === baseActive ? { ...prev, isActive: serverActive } : prev,
+        )
+      }
+      return
+    }
     dirty.current = false
     const fetchedUser = userQuery.data
     const extractedRoleId =

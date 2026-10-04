@@ -278,6 +278,20 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     expectKept({ accessToken: NEW_ACCESS, refreshToken: 'r2' })
   })
 
+  it('refresh aceito e a segunda sondagem ainda 401 sem prova: nada provado — o par novo fica e a sessão segue', async () => {
+    probe = plain401
+    refresh.mockImplementation(() =>
+      HttpResponse.json({ accessToken: NEW_ACCESS, refreshToken: 'r2' }),
+    )
+    await renderSignedIn()
+    await click('tirar pagana')
+
+    await outcomeIs('segue')
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(meCalls).toBe(3)
+    expectKept({ accessToken: NEW_ACCESS, refreshToken: 'r2' })
+  })
+
   it.each([
     ['desativar a mim', 'deactivated', PASSWORD_MESSAGES.ownAccountDeactivated],
     ['tirar pagana', 'access_changed', PASSWORD_MESSAGES.accessChanged],
@@ -563,7 +577,7 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     expect(screen.getByTestId('status')).toHaveTextContent('guest')
   })
 
-  it('par da MESMA conta renovado no meio (outra aba sem Web Locks) e revogação provada: ele morreu junto e sai também', async () => {
+  it('par da MESMA conta trocado no meio do PATCH (outra aba sem Web Locks) e revogação provada: não é o desta trava — fica, e a aba segue com ele', async () => {
     probe = revoked
     server.use(
       http.patch('*/users/user-123', () => {
@@ -574,12 +588,13 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     await renderSignedIn()
     await click('tirar pagana')
 
-    await outcomeIs('encerrada')
-    expectEnded('access_changed', PASSWORD_MESSAGES.accessChanged)
+    await outcomeIs('segue')
+    // O fluxo comum decide: se este par também estiver revogado, o próximo
+    // refresh é recusado e aparece "expirou".
+    expectKept({ accessToken: NEW_ACCESS, refreshToken: 'r-outra-aba' })
   })
 
-  it('a aba B sai e entra de novo na MESMA conta durante a sondagem (sem Web Locks): o par novo de B sobrevive', async () => {
-    // Emitido depois que a escrita terminou: um login novo, não revogado por ela.
+  it('a aba B sai e entra de novo na MESMA conta durante a sondagem (sem Web Locks): a aba A adota o par de B e segue, sem aviso', async () => {
     const freshLogin = accessToken(Math.floor(Date.now() / 1000) + 60)
     probe = () => {
       clearTokens('logout')
@@ -589,10 +604,21 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     await renderSignedIn()
     await click('tirar pagana')
 
-    await outcomeIs('encerrada')
-    expect(getTokens()).toEqual({ accessToken: freshLogin, refreshToken: 'r-login-novo' })
+    await outcomeIs('segue')
     expect(readEndReason()).toBeNull()
-    // Esta aba sai (a sessão dela acabou), sem apagar a de B nem avisar por cima.
+    expectKept({ accessToken: freshLogin, refreshToken: 'r-login-novo' })
+  })
+
+  it('OUTRA conta entrou em outra aba antes de o evento storage chegar aqui: o PATCH não sai', async () => {
+    await renderSignedIn()
+    // A aba B entrou como user-999; esta aba ainda mostra user-123.
+    saveTokens({ accessToken: OTHER_ACCOUNT, refreshToken: 'r-outra-conta' })
+    await click('tirar pagana')
+
+    await outcomeIs('SessionEndedError')
+    expect(patchAuth).toBeNull()
+    expect(meCalls).toBe(1)
+    expect(getTokens()).toEqual({ accessToken: OTHER_ACCOUNT, refreshToken: 'r-outra-conta' })
     expect(screen.getByTestId('status')).toHaveTextContent('guest')
     expect(screen.getByTestId('notice')).toHaveTextContent('')
   })

@@ -22,13 +22,7 @@ import {
 } from '../../../lib/api/api-client'
 import { isNoReliableAnswer } from '../../../lib/api/api-error'
 import { isSessionRefusalProof, ownWriteEndReason } from '../session-refusal'
-import {
-  getUserFromToken,
-  parseJwt,
-  readFreshTokens,
-  validateAuthTokens,
-} from '../storage/token-storage'
-import { serverClockOffset } from '../../../lib/api/server-clock'
+import { getUserFromToken, readFreshTokens, validateAuthTokens } from '../storage/token-storage'
 import {
   isSameOwner,
   isStillMine,
@@ -556,7 +550,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <T,>(run: (lock: AuthLock) => Promise<T>): Promise<T> => {
       const owner = readSession()
       return withAuthLock(async (lock) => {
-        if (!lock.session.tokens || (owner.owner && !isSameOwner(owner))) {
+        // A conta da escrita é a da TELA: o par guardado pode já ser de outra
+        // conta que entrou em outra aba antes de o evento `storage` chegar
+        // aqui. Escrever com ele mexeria na conta errada — não sai nada, e o
+        // fim é silencioso (como "dono sumiu"; o `storage` avisa em seguida).
+        const onScreen = userRef.current?.id
+        if (
+          !lock.session.tokens ||
+          (owner.owner && !isSameOwner(owner)) ||
+          (onScreen !== undefined && lock.session.owner !== onScreen)
+        ) {
           resetUiOnly()
           throw new SessionEndedError()
         }
@@ -649,8 +652,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           : { kind: 'unknown' }
       }
       const second = await probe()
-      // Recusado de novo com o par recém-renovado, sem prova: "expirou".
-      return second === 'expired-token' ? { kind: 'ended', reason: 'expired' } : second
+      // 401 sem prova de novo, com o par recém-renovado: nada provado — o par
+      // novo fica, e a próxima requisição decide.
+      return second === 'expired-token' ? { kind: 'unknown' } : second
     },
     [],
   )
@@ -658,7 +662,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   /** A sessão segue: o perfil da tela passa a ser o que o `/auth/me` disse. */
   const applyOwnProfile = useCallback(
     (lock: AuthLock, profile: User) => {
-      if (!userRef.current || !isSameOwner(lock.session)) return
+      if (
+        !userRef.current ||
+        !isSameOwner(lock.session) ||
+        lock.session.owner !== userRef.current.id
+      ) {
+        return
+      }
       setUserState(mergeProfile(userRef.current, profile))
       if (profileHasNoActiveMembership(profile)) setNoActiveMembership(true)
     },
@@ -680,25 +690,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   )
 
   /**
-   * Encerra, sob a trava, a sessão desta conta que uma escrita própria
-   * revogou. Sai com o motivo o par guardado da MESMA conta que a revogação
-   * pegou: o que esta trava segura (`lock.session`) ou um emitido ANTES do
-   * fim da escrita (`writtenAt`, no relógio do servidor quando conhecido) —
-   * ex.: renovado no meio por outra aba sem Web Locks, morto junto. Um par
-   * com `iat` igual ou posterior é de um login NOVO (outra aba saiu e entrou
-   * de novo) e fica. Par de OUTRA conta ou storage vazio (logout): fica, e o
-   * fim é silencioso aqui.
+   * Encerra, sob a trava, a sessão que uma escrita própria revogou — só se o
+   * par guardado ainda é o que ESTA trava segura (`lock.session`): ele sai
+   * com o motivo e o login diz o que houve. Devolve se encerrou.
+   *
+   * Um par diferente no storage, mesmo da mesma conta, é de outra aba e fica:
+   * esta aba adota a sessão dele (como em `followOtherTab`) e segue. O fluxo
+   * comum decide o resto: se ele também estiver revogado, o próximo refresh é
+   * recusado e aparece "expirou". (Outra conta ou storage vazio já saíram
+   * antes, em `ownSessionGone`.) Com Web Locks isto não acontece: as outras
+   * abas esperam a trava para gravar.
    */
   const endRevokedOwnSession = useCallback(
-    (lock: AuthLock, reason: OwnSessionEndReason | 'expired', writtenAt: number) => {
-      const stored = readSession()
-      const iat = stored.tokens ? parseJwt(stored.tokens.accessToken)?.iat : undefined
-      const revokedByTheWrite =
-        isStillMine(lock.session) || typeof iat !== 'number' || iat < Math.floor(writtenAt / 1000)
-      const ended = isSameOwner(lock.session) && revokedByTheWrite
-      if (ended) lock.clear(reason)
+    (lock: AuthLock, reason: OwnSessionEndReason | 'expired'): boolean => {
+      if (!isStillMine(lock.session)) return false
+      lock.clear(reason)
       resetUiOnly()
-      if (ended) setSessionNotice(noticeFor(reason, false))
+      setSessionNotice(noticeFor(reason, false))
+      return true
     },
     [resetUiOnly],
   )
@@ -710,15 +719,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     ): Promise<OwnAccountWriteOutcome<T>> =>
       runOwnCredentialWrite(async (lock) => {
         let result: T
-        // Quando a escrita terminou, no relógio do servidor (se conhecido):
-        // par emitido daí em diante não foi revogado por ela.
-        const finishedAt = () => Date.now() + (serverClockOffset() ?? 0)
-        let writtenAt: number
         try {
           result = await write(lock)
-          writtenAt = finishedAt()
         } catch (error) {
-          writtenAt = finishedAt()
           // Fim de sessão (o api-client já limpou e anunciou): o
           // `runOwnCredentialWrite` converte.
           if (isSessionEndError(error)) throw error
@@ -729,8 +732,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (isNoReliableAnswer(error)) {
             const state = await checkOwnSession(lock, { deactivates, outcomeLost: true })
             if (ownSessionGone(lock)) throw new SessionEndedError({ cause: error })
-            if (state.kind === 'ended') {
-              endRevokedOwnSession(lock, state.reason, writtenAt)
+            if (state.kind === 'ended' && endRevokedOwnSession(lock, state.reason)) {
               throw new SessionEndedError({ cause: error })
             }
             if (state.kind === 'alive') applyOwnProfile(lock, state.profile)
@@ -740,8 +742,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (ownSessionGone(lock)) return { sessionEnded: true, result }
         const state = await checkOwnSession(lock, { deactivates, outcomeLost: false })
         if (ownSessionGone(lock)) return { sessionEnded: true, result }
-        if (state.kind === 'ended') {
-          endRevokedOwnSession(lock, state.reason, writtenAt)
+        if (state.kind === 'ended' && endRevokedOwnSession(lock, state.reason)) {
           return { sessionEnded: true, result }
         }
         if (state.kind === 'alive') applyOwnProfile(lock, state.profile)

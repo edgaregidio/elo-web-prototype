@@ -623,7 +623,24 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(getTokens()?.refreshToken).toBe('r-outra')
   })
 
-  it('login: logout em outra aba durante a espera do /auth/me — fim silencioso, sem aviso', async () => {
+  it('login: logout em outra aba durante a espera do /auth/me — sem aviso e sem loginError, só volta ao formulário', async () => {
+    const me = vi.fn(() => {
+      clearTokens('logout')
+      return HttpResponse.json({ id: 'user-123', permissions: [] })
+    })
+    server.use(http.get('*/auth/me', me))
+    renderProbe()
+    await act(async () => screen.getByText('login normal tratado').click())
+    await waitFor(() => expect(me).toHaveBeenCalledTimes(1))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    expect(screen.getByTestId('login-error')).toHaveTextContent('')
+  })
+
+  it('troca obrigatória encerrada por logout durante a espera do /auth/me: ainda "a senha já foi alterada"', async () => {
     server.use(
       http.get('*/auth/me', () => {
         clearTokens('logout')
@@ -631,10 +648,58 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
       }),
     )
     renderProbe()
-    await act(async () => screen.getByText('login normal tratado').click())
-    await waitFor(() => expect(screen.getByTestId('login-error')).not.toHaveTextContent(''))
+    await act(async () => screen.getByText('login marcada').click())
+    await waitFor(() =>
+      expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'),
+    )
+    await act(async () => screen.getByText('trocar').click())
+    await waitFor(() =>
+      expect(screen.getByTestId('error')).toHaveTextContent('PasswordAlreadyChangedError'),
+    )
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.alreadyChanged)
     expect(screen.getByTestId('status')).toHaveTextContent('guest')
-    expect(screen.getByTestId('notice')).toHaveTextContent('')
+  })
+
+  it('perfil em segundo plano de uma sessão antiga (logout e login de novo na mesma conta) não é aplicado', async () => {
+    let releaseOld: () => void = () => {}
+    let calls = 0
+    server.use(
+      http.get('*/auth/me', async () => {
+        calls += 1
+        // 1º: gate do 1º login (falha). 2º: segundo plano dele (segura).
+        // 3º: gate do 2º login (perfil novo).
+        if (calls === 1) return new HttpResponse(null, { status: 503 })
+        if (calls === 2) {
+          await new Promise<void>((resolve) => {
+            releaseOld = resolve
+          })
+          return HttpResponse.json({
+            id: 'user-123',
+            name: 'Perfil velho',
+            permissions: [],
+            memberships: [],
+          })
+        }
+        return HttpResponse.json({
+          id: 'user-123',
+          name: 'Perfil novo',
+          permissions: [],
+          memberships: [{ company: { id: 'c', name: 'C' }, allUnits: true, units: [] }],
+        })
+      }),
+    )
+    renderProbe()
+    await act(async () => screen.getByText('login normal').click())
+    await waitFor(() => expect(calls).toBe(2))
+    await act(async () => screen.getByText('sair da sessão').click())
+    await act(async () => screen.getByText('login normal').click())
+    await waitFor(() => expect(screen.getByTestId('profile')).toHaveTextContent('Perfil novo'))
+    await act(async () => {
+      releaseOld()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    expect(screen.getByTestId('profile')).toHaveTextContent('Perfil novo')
+    expect(screen.getByTestId('no-membership')).toHaveTextContent('não')
   })
 
   it('troca obrigatória: a troca de senha de outra aba encerra a espera do /auth/me — "a senha já foi alterada"', async () => {

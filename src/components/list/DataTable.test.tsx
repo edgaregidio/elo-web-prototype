@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 // @tanstack/react-table is on v9 here; DataTable re-exports the v8-shaped
 // `ColumnDef<TData, TValue>` from the official legacy compatibility bridge
 // (see the comment in DataTable.tsx) so column defs stay two-generic.
@@ -25,6 +25,7 @@ function Harness(props: {
   isPending?: boolean
   isError?: boolean
   onRetry?: () => void
+  onRowClick?: (row: Row) => void
 }) {
   const list = useListState({ filters: [], defaultSort: 'name' })
   return (
@@ -36,6 +37,7 @@ function Harness(props: {
       isPending={props.isPending ?? false}
       isError={props.isError ?? false}
       onRetry={props.onRetry ?? (() => {})}
+      onRowClick={props.onRowClick}
       emptyMessage="Nenhum registro com esses filtros."
     />
   )
@@ -97,5 +99,39 @@ describe('DataTable', () => {
     expect(screen.getByText('x').closest('td')).toHaveClass('text-right')
     // The sortable "Nome" column stays unaffected — no align meta, no text-right.
     expect(screen.getByRole('columnheader', { name: /nome/i })).not.toHaveClass('text-right')
+  })
+
+  describe('linha clicável', () => {
+    afterEach(() => vi.restoreAllMocks())
+    const row = () => screen.getByText('Maria').closest('tr') as HTMLElement
+
+    it('clique simples abre a linha', () => {
+      const onRowClick = vi.fn()
+      mount(<Harness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} />)
+      fireEvent.click(row())
+      expect(onRowClick).toHaveBeenCalledWith({ id: '1', name: 'Maria' })
+    })
+
+    it('terminar uma seleção de texto na linha NÃO navega', () => {
+      const onRowClick = vi.fn()
+      vi.spyOn(window, 'getSelection').mockReturnValue({
+        toString: () => 'Maria',
+      } as unknown as Selection)
+      mount(<Harness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} />)
+      fireEvent.click(row())
+      expect(onRowClick).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['Ctrl', { ctrlKey: true }],
+      ['Cmd', { metaKey: true }],
+      ['Shift', { shiftKey: true }],
+      ['botão do meio', { button: 1 }],
+    ])('%s+clique NÃO navega na mesma aba', (_nome, init) => {
+      const onRowClick = vi.fn()
+      mount(<Harness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} />)
+      fireEvent.click(row(), init)
+      expect(onRowClick).not.toHaveBeenCalled()
+    })
   })
 })

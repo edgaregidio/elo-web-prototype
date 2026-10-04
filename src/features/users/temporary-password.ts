@@ -10,8 +10,8 @@ export const TEMPORARY_PASSWORD_TTL_LONG = '2 horas'
 
 /**
  * Mínimo de uma senha marcada como temporária na criação (PP-204): o
- * `TEMPORARY_PASSWORD_LENGTH` padrão do voucher-api, que conta em unidades
- * UTF-16 (`password.length`). O ambiente pode subir esse valor — aí quem
+ * `TEMPORARY_PASSWORD_LENGTH` padrão do voucher-api, contado em code points
+ * (`[...senha].length`), como lá. O ambiente pode subir esse valor — aí quem
  * responde é a API, com 400 `TEMPORARY_PASSWORD_TOO_SHORT`.
  */
 export const TEMPORARY_PASSWORD_MIN_LENGTH = 12

@@ -74,6 +74,27 @@ const USER_WRITE_STATUS_MESSAGES = {
   404: 'Este usuário não existe mais ou está fora do seu escopo.',
 } as const
 
+/** Mínimo de qualquer senha nova (`CreateUserDto`, `@MinLength(8)`). */
+const PASSWORD_MIN_LENGTH = 8
+
+/**
+ * A regra da senha da criação, num lugar só (submit e borda vermelha):
+ * tamanho em code points, como o voucher-api conta; a senha vai literal (sem
+ * trim), então espaço ou quebra de linha nas pontas é recusado em vez de
+ * aparado em silêncio. `null` = senha aceitável.
+ */
+function createPasswordError(password: string, temporary: boolean): string | null {
+  const length = [...password].length
+  if (length < PASSWORD_MIN_LENGTH) {
+    return `Informe uma senha válida com no mínimo ${PASSWORD_MIN_LENGTH} caracteres.`
+  }
+  if (/^\s|\s$/.test(password)) return 'A senha não pode começar nem terminar com espaço.'
+  if (temporary && length < TEMPORARY_PASSWORD_MIN_LENGTH) {
+    return TEMPORARY_PASSWORD_TOO_SHORT_MESSAGE
+  }
+  return null
+}
+
 export default function UserCreatePage() {
   const { userId } = useParams()
   const navigate = useNavigate()
@@ -131,6 +152,9 @@ export default function UserCreatePage() {
 
   const updateMutation = useMutation({
     mutationFn: (input: Parameters<typeof updateUser>[1]) => updateUser(userId!, input),
+    onSettled: () => {
+      submitting.current = false
+    },
     onSuccess: async (updated) => {
       queryClient.setQueryData(queryKeys.users.detail(userId!), updated)
       await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() })
@@ -163,15 +187,25 @@ export default function UserCreatePage() {
     onSuccess: async (created, variables) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() })
       notify.success('Usuário criado', 'O novo usuário foi cadastrado com sucesso.')
+      // O usuário FOI criado: uma resposta sem o formato esperado não pode
+      // virar "Erro ao criar" (que convidaria a criar de novo). Volta à lista.
+      if (!created || typeof created.id !== 'string') {
+        notify.warning(
+          'Abra o usuário pela lista',
+          'O usuário foi criado, mas a resposta do servidor veio incompleta.',
+        )
+        navigate('/users')
+        return
+      }
       // Quem diz se a senha ficou temporária é a RESPOSTA, não o pedido. O
       // POST devolve o mesmo `UserResponseDto` do GET (`toUserResponse` nos
       // dois, com papel e estabelecimento carregados — users.controller do
       // voucher-api): semeado no cache, ele vale como dado fresco (`staleTime`
       // do queryClient), então o formulário e o selo de validade do
       // `UserPasswordActions` aparecem na hora, sem GET extra.
-      const markedTemporary = Boolean(
-        created.mustChangePassword || created.temporaryPasswordExpiresAt,
-      )
+      // Temporária = tem validade (`mustChangePassword` sozinho é a outra
+      // marca, a de troca exigida sem senha temporária).
+      const markedTemporary = Boolean(created.temporaryPasswordExpiresAt)
       if (variables.temporaryPassword && !markedTemporary) {
         notify.warning(
           'Senha não ficou temporária',
@@ -213,8 +247,13 @@ export default function UserCreatePage() {
   // O operador mexeu no checkbox "temporária" nesta criação: gerar de novo
   // não passa por cima da escolha dele.
   const temporaryTouched = useRef(false)
-  // Trava síncrona do envio: o `isPending` só chega no render seguinte.
+  // Travas síncronas (o `isPending`/`generating` só chegam no render
+  // seguinte): um envio e uma geração por vez.
   const submitting = useRef(false)
+  const generatingNow = useRef(false)
+  // O operador digitou no campo de senha enquanto a geração estava em voo:
+  // a senha gerada é descartada (com aviso), nunca sobrescreve a digitada.
+  const typedDuringGeneration = useRef(false)
 
   useEffect(() => {
     formSession.current += 1
@@ -227,28 +266,30 @@ export default function UserCreatePage() {
   }, [userId])
 
   async function handleGeneratePassword() {
-    const passwordAtClick = form.password
+    if (generatingNow.current) return
+    generatingNow.current = true
+    typedDuringGeneration.current = false
     const session = formSession.current
     setGenerating(true)
     try {
       const result = await generateCandidatePassword()
       if (!mounted.current || formSession.current !== session) return
-      // O operador digitou durante a espera: o updater compara com o estado
-      // atual e não sobrescreve.
-      setForm((prev) =>
-        prev.password !== passwordAtClick
-          ? prev
-          : {
-              ...prev,
-              password: result.password,
-              temporaryPassword: temporaryTouched.current ? prev.temporaryPassword : true,
-            },
-      )
-      // Revelada enquanto o campo tiver exatamente a senha gerada (ver
-      // `passwordVisible`): se o updater acima não a aplicou, nada muda.
+      if (typedDuringGeneration.current) {
+        notify.warning(
+          'Senha gerada descartada',
+          'Você digitou uma senha enquanto a outra era gerada; a gerada foi descartada.',
+        )
+        return
+      }
+      setForm((prev) => ({
+        ...prev,
+        password: result.password,
+        temporaryPassword: temporaryTouched.current ? prev.temporaryPassword : true,
+      }))
+      // Revelada enquanto o campo tiver exatamente a senha gerada.
       setGeneratedPassword(result.password)
     } catch (err) {
-      if (!mounted.current) return
+      if (!mounted.current || formSession.current !== session) return
       notify.error(
         'Erro ao gerar senha',
         describeApiError(err, {
@@ -257,6 +298,7 @@ export default function UserCreatePage() {
         }),
       )
     } finally {
+      generatingNow.current = false
       if (mounted.current) setGenerating(false)
     }
   }
@@ -272,10 +314,14 @@ export default function UserCreatePage() {
     if (!userId) {
       baseline.current = null
       dirty.current = false
+      // Formulário de criação limpo inclui o estado da senha.
+      temporaryTouched.current = false
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset do formulário de criação
+      setGeneratedPassword(null)
+      setShowPassword(false)
       const defaultPartnerId = !canManageMasterData
         ? (currentUser?.establishment?.id ?? currentUser?.establishmentId ?? '')
         : ''
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing derived-state pattern, out of scope for the CI-gate task (2026-08-25); tracked as follow-up debt
       setForm({
         ...createEmptyUserForm(),
         partnerId: defaultPartnerId,
@@ -361,25 +407,11 @@ export default function UserCreatePage() {
       return
     }
 
-    if (!isEditing && (!form.password || form.password.length < 8)) {
-      notify.error('Senha obrigatória', 'Informe uma senha válida com no mínimo 8 caracteres.')
-      return
-    }
-
-    if (!isEditing && !form.password.trim()) {
-      // A senha vai literal (sem trim), mas só espaços não é senha.
-      notify.error('Senha inválida', 'A senha não pode ser só espaços.')
-      return
-    }
-
-    if (
-      !isEditing &&
-      form.temporaryPassword &&
-      form.password.length < TEMPORARY_PASSWORD_MIN_LENGTH
-    ) {
-      // Mesma regra do voucher-api (PP-204): temporária é ditada por telefone
-      // ou mensagem e precisa ser tão forte quanto a gerada.
-      notify.error('Senha temporária curta', TEMPORARY_PASSWORD_TOO_SHORT_MESSAGE)
+    const passwordError = isEditing
+      ? null
+      : createPasswordError(form.password, form.temporaryPassword)
+    if (passwordError) {
+      notify.error('Senha inválida', passwordError)
       return
     }
 
@@ -425,6 +457,8 @@ export default function UserCreatePage() {
         navigate('/users')
         return
       }
+      if (submitting.current) return
+      submitting.current = true
       updateMutation.mutate(changes)
       return
     }
@@ -598,11 +632,7 @@ export default function UserCreatePage() {
 
                 <div
                   className={`flex items-center h-12 rounded-xl border bg-input px-4 transition-all ${
-                    submitAttempted &&
-                    (!form.password ||
-                      form.password.length < 8 ||
-                      (form.temporaryPassword &&
-                        form.password.length < TEMPORARY_PASSWORD_MIN_LENGTH))
+                    submitAttempted && createPasswordError(form.password, form.temporaryPassword)
                       ? 'border-red-300 focus-within:border-red-400'
                       : 'border-border focus-within:border-primary'
                   }`}
@@ -617,12 +647,13 @@ export default function UserCreatePage() {
                     }}
                     required
                     value={form.password}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      if (generatingNow.current) typedDuringGeneration.current = true
                       editForm({
                         ...form,
                         password: e.target.value,
                       })
-                    }
+                    }}
                     className="h-full w-full bg-transparent text-text-base outline-none placeholder:text-text-muted/50"
                     placeholder="Mínimo 8 caracteres"
                   />
@@ -788,7 +819,12 @@ export default function UserCreatePage() {
           <button
             type="submit"
             // Em edição, só com os dados do usuário carregados.
-            disabled={(isEditing && !userQuery.data) || generating || createMutation.isPending}
+            disabled={
+              (isEditing && !userQuery.data) ||
+              generating ||
+              createMutation.isPending ||
+              updateMutation.isPending
+            }
             className="flex cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-8 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
           >
             Salvar

@@ -324,6 +324,39 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
 
     expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('minha-propria-senha')
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
+    expect(notify.warning).toHaveBeenCalledWith('Senha gerada descartada', expect.any(String))
+  })
+
+  it('dois cliques seguidos em "Gerar senha" fazem uma geração só', async () => {
+    vi.mocked(generateCandidatePassword).mockClear()
+    vi.mocked(generateCandidatePassword).mockReturnValue(new Promise(() => {}))
+    renderCreate()
+    await screen.findByText('GAV Central')
+    const button = screen.getByRole('button', { name: /gerar senha/i })
+    fireEvent.click(button)
+    fireEvent.click(button)
+    expect(generateCandidatePassword).toHaveBeenCalledTimes(1)
+  })
+
+  it('mínimo da temporária em code points: 11 emojis não bastam', async () => {
+    renderCreate()
+    await screen.findByText('GAV Central')
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+      target: { value: 'Ana Operadora' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
+      target: { value: 'ana@gav.com.br' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+      target: { value: '😀'.repeat(11) },
+    })
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(notify.error).toHaveBeenCalledWith(
+      'Senha inválida',
+      'Senha temporária precisa ter pelo menos 12 caracteres. Use "Gerar senha" para uma.',
+    )
+    expect(createUser).not.toHaveBeenCalled()
   })
 
   it('"Gerar senha" com uma senha já digitada antes do clique a substitui', async () => {
@@ -357,7 +390,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
   })
 
-  it('a senha vai literal no POST (sem trim), igual à que foi validada e copiada', async () => {
+  it('a senha vai literal no POST, igual à que foi validada e copiada', async () => {
     vi.mocked(createUser).mockReturnValueOnce(new Promise(() => {}))
     renderCreate()
     await screen.findByText('GAV Central')
@@ -368,12 +401,12 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       target: { value: 'ana@gav.com.br' },
     })
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
-      target: { value: ' senha com espaço ' },
+      target: { value: 'senha  com\tespaços no meio' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() =>
       expect(createUser).toHaveBeenCalledWith(
-        expect.objectContaining({ password: ' senha com espaço ' }),
+        expect.objectContaining({ password: 'senha  com\tespaços no meio' }),
         expect.anything(),
       ),
     )
@@ -472,22 +505,28 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     expect(screen.getByRole('button', { name: /gerar senha/i })).toBeDisabled()
   })
 
-  it('senha só de espaços é recusada (a senha vai literal, mas não pode ser vazia)', async () => {
-    renderCreate()
-    await screen.findByText('GAV Central')
-    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
-      target: { value: 'Ana Operadora' },
-    })
-    fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
-      target: { value: 'ana@gav.com.br' },
-    })
-    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
-      target: { value: '          ' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-    expect(notify.error).toHaveBeenCalledWith('Senha inválida', 'A senha não pode ser só espaços.')
-    expect(createUser).not.toHaveBeenCalled()
-  })
+  it.each([['          '], [' senha-forte-123'], ['senha-forte-123\t']])(
+    'senha com espaço nas pontas (%j) é recusada: vai literal, sem aparar',
+    async (password) => {
+      renderCreate()
+      await screen.findByText('GAV Central')
+      fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+        target: { value: 'Ana Operadora' },
+      })
+      fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
+        target: { value: 'ana@gav.com.br' },
+      })
+      fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+        target: { value: password },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+      expect(notify.error).toHaveBeenCalledWith(
+        'Senha inválida',
+        'A senha não pode começar nem terminar com espaço.',
+      )
+      expect(createUser).not.toHaveBeenCalled()
+    },
+  )
 
   it('temporária com menos de 12 caracteres é recusada antes de enviar', async () => {
     renderCreate()
@@ -504,7 +543,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     fireEvent.click(screen.getByRole('checkbox'))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     expect(notify.error).toHaveBeenCalledWith(
-      'Senha temporária curta',
+      'Senha inválida',
       'Senha temporária precisa ter pelo menos 12 caracteres. Use "Gerar senha" para uma.',
     )
     expect(createUser).not.toHaveBeenCalled()
@@ -564,7 +603,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     expect(createUser).toHaveBeenCalledTimes(1)
   })
 
-  it('pediu temporária mas a resposta não veio marcada: avisa o operador', async () => {
+  it('pediu temporária mas a resposta veio sem validade (só mustChangePassword): avisa o operador', async () => {
     vi.mocked(createUser).mockResolvedValue({
       id: 'u-x',
       login: 'ana@gav.com.br',
@@ -575,7 +614,8 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       permissions: [],
       establishmentId: null,
       active: true,
-      mustChangePassword: false,
+      // Só a troca exigida, sem validade: não é senha temporária.
+      mustChangePassword: true,
       temporaryPasswordExpiresAt: null,
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: '2026-01-01T00:00:00.000Z',

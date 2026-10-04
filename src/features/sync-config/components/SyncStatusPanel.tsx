@@ -4,7 +4,6 @@ import { formatDateTime } from '../../../lib/format'
 import {
   isAwaitingPush,
   isPushForPublished,
-  PUSH_STUCK_AFTER_MS,
   UNCONFIRMED_PREFIX,
   type PushStatus,
 } from '../sync-config-state'
@@ -129,8 +128,13 @@ export function SyncStatusPanel({
 
       {stuck && (
         <p className="text-xs font-semibold text-red-600">
-          Sem resposta do gav-tse há mais de {PUSH_STUCK_AFTER_MS / 60_000} minutos. O painel parou
-          de se atualizar sozinho; verifique o envio, atualize, ou processe novamente.
+          {appliedBehind
+            ? `O gav-tse aceitou o envio da v${published?.version}, mas continua informando a v${applied}.`
+            : awaitingPush
+              ? `O envio da v${published?.version} não teve resposta registrada.`
+              : `O gav-tse não respondeu ao envio da v${published?.version}.`}{' '}
+          Pendente há tempo demais: o painel parou de se atualizar sozinho. Verifique o envio,
+          atualize, ou processe novamente.
         </p>
       )}
 

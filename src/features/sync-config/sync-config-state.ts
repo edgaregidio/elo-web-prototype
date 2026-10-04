@@ -306,6 +306,12 @@ export interface ScreenStatus {
   canRetryPush: boolean
 }
 
+/** Desde quando ESTA tela vê um push pendente (relógio do navegador), e qual. */
+export interface PendingWatch {
+  key: string
+  since: number
+}
+
 /**
  * Tudo o que a tela deriva de uma resposta, num lugar só — para o render e
  * para a conferência com os dados recém-lidos antes de processar, que não
@@ -315,26 +321,29 @@ export function deriveScreenStatus(
   view: SyncConfigView | undefined,
   working: SyncFilterDocument,
   observedAt: number,
-  watchingSince: number | null,
+  watch: PendingWatch | null,
 ): ScreenStatus {
   const state = deriveDraftState(view, working)
   const issues = validateDocument(working)
   const pushStatus = derivePushStatus(view)
+  const key = pendingPushKey(view, pushStatus)
+  const watchingSince = key !== null && watch?.key === key ? watch.since : null
   const stuck = isPushStuck(view, pushStatus, observedAt, watchingSince)
   const unconfirmed = isPushUnconfirmed(view, pushStatus)
+  const pushInFlight = pushStatus === 'pending' && !stuck
   return {
     state,
     issues,
     pushStatus,
     stuck,
     pushRejected: pushStatus === 'error' && !unconfirmed,
-    pushInFlight: pushStatus === 'pending' && !stuck,
+    pushInFlight,
     appliedBehind: isAppliedBehind(view),
     ...processability({
       state,
       valid: issues.length === 0,
       retryablePush: stuck || unconfirmed,
-      pushInFlight: pushStatus === 'pending' && !stuck,
+      pushInFlight,
     }),
   }
 }

@@ -4,7 +4,9 @@ import {
   useQuery,
   useQueryClient,
   type QueryClient,
+  type UseQueryResult,
 } from '@tanstack/react-query'
+import { useCallback, useMemo } from 'react'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { listSyncConfigOptions } from '../api/sync-config-api'
 import type { SyncConfigOption, SyncConfigOptionDimension } from '../types/sync-config.types'
@@ -49,16 +51,12 @@ export function useOptionNames(
   partner?: string,
 ): Map<string, string> {
   const queryClient = useQueryClient()
-  const unique = [...new Set(ids)].sort()
-
-  // `combine` monta o mapa e a lista do que falta dentro do observador do
-  // TanStack, que só o refaz quando alguma entrada muda.
-  const { names, missing } = useQueries({
-    queries: unique.map((id) => ({
-      queryKey: queryKeys.syncConfig.name(dimension, id, partner),
-      queryFn: skipToken,
-    })),
-    combine: (results) => {
+  // Identidade estável para o mesmo conjunto: o `combine` abaixo só é refeito
+  // quando o conjunto ou alguma entrada muda, não a cada render.
+  const idsKey = [...new Set(ids)].sort().join(',')
+  const unique = useMemo(() => (idsKey ? idsKey.split(',') : []), [idsKey])
+  const combine = useCallback(
+    (results: UseQueryResult<unknown>[]) => {
       const found = new Map<string, string>()
       const absent: string[] = []
       results.forEach((result, index) => {
@@ -68,6 +66,15 @@ export function useOptionNames(
       })
       return { names: found, missing: absent }
     },
+    [unique],
+  )
+
+  const { names, missing } = useQueries({
+    queries: unique.map((id) => ({
+      queryKey: queryKeys.syncConfig.name(dimension, id, partner),
+      queryFn: skipToken,
+    })),
+    combine,
   })
 
   useQuery({

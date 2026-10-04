@@ -17,6 +17,7 @@ import { NarrowingWarning } from '../features/sync-config/components/NarrowingWa
 import { ProcessConfirmModal } from '../features/sync-config/components/ProcessConfirmModal'
 import { SyncDimensionField } from '../features/sync-config/components/SyncDimensionField'
 import { SyncStatusPanel } from '../features/sync-config/components/SyncStatusPanel'
+import { UnappliedBaselineNote } from '../features/sync-config/components/UnappliedBaselineNote'
 import { WideningWarning } from '../features/sync-config/components/WideningWarning'
 import { useOptionNames } from '../features/sync-config/hooks/use-option-names'
 import {
@@ -27,18 +28,17 @@ import {
 import { DIMENSION_LABELS, type DimensionNames } from '../features/sync-config/sync-config-labels'
 import {
   addId,
-  derivePushStatus,
   deriveScreenStatus,
   documentsEqual,
   findNarrowing,
   findWidening,
-  isPushStuck,
   pendingPushKey,
   removeId,
   serverDraftDocument,
   serverMatches,
   type ExpectedServerState,
   type ListDimension,
+  type PendingWatch,
 } from '../features/sync-config/sync-config-state'
 import type {
   SyncConfigView,
@@ -92,6 +92,8 @@ interface ConfirmBaseline extends ExpectedServerState {
 interface ProcessRequest {
   /** O documento publicado a regravar como rascunho antes do POST; `null` = rascunho salvo. */
   retryDocument: SyncFilterDocument | null
+  /** A versão publicada antes do POST: a resposta tem de trazer uma mais nova. */
+  previousVersion: number | null
 }
 
 /**
@@ -115,11 +117,7 @@ export function SyncConfig() {
   // Só o "Atualizar status" manual gira o botão; o polling não.
   const [isManualRefresh, setIsManualRefresh] = useState(false)
   // Desde quando ESTA tela vê o push atual pendente (relógio do navegador).
-  const [pendingWatch, setPendingWatch] = useState<{ key: string; since: number } | null>(null)
-  const watchingSince = (data: SyncConfigView | undefined) => {
-    const key = pendingPushKey(data, derivePushStatus(data))
-    return key !== null && pendingWatch?.key === key ? pendingWatch.since : null
-  }
+  const [pendingWatch, setPendingWatch] = useState<PendingWatch | null>(null)
 
   const configQuery = useQuery({
     queryKey: queryKeys.syncConfig.detail(),
@@ -129,12 +127,14 @@ export function SyncConfig() {
     // fora, o corte de travado continua correndo e o polling termina.
     refetchInterval: (query) => {
       const data = query.state.data
-      const pushStatus = derivePushStatus(data)
       const observed = Math.max(query.state.dataUpdatedAt, query.state.errorUpdatedAt)
-      return pushStatus === 'pending' &&
-        !isPushStuck(data, pushStatus, observed, watchingSince(data))
-        ? PENDING_PUSH_POLL_MS
-        : false
+      const { pushInFlight } = deriveScreenStatus(
+        data,
+        serverDraftDocument(data),
+        observed,
+        pendingWatch,
+      )
+      return pushInFlight ? PENDING_PUSH_POLL_MS : false
     },
   })
   const view = configQuery.data
@@ -150,7 +150,7 @@ export function SyncConfig() {
   if (localMatchesServer) setLocal(null)
 
   const working = local && !localMatchesServer ? local.document : serverDraftDocument(view)
-  const status = deriveScreenStatus(view, working, observedAt, watchingSince(view))
+  const status = deriveScreenStatus(view, working, observedAt, pendingWatch)
   const { state, issues, pushStatus, canProcess, canRetryPush } = status
 
   // Ajuste de estado durante o render (padrão do React para estado derivado
@@ -258,9 +258,18 @@ export function SyncConfig() {
       if (retryDocument) await saveSyncConfigDraft(retryDocument)
       return processSyncConfig()
     },
-    onSuccess: async (updated) => {
+    onSuccess: async (updated, request) => {
       await storeView(updated)
       setConfirmBaseline(null)
+      // Sem versão nova na resposta, nada foi publicado — não anunciar sucesso.
+      const publishedVersion = updated.published?.version ?? null
+      if (publishedVersion === null || publishedVersion <= (request.previousVersion ?? 0)) {
+        notify.warning(
+          'Nenhuma versão nova publicada',
+          'O servidor respondeu sem publicar uma versão nova. Confira o painel de status.',
+        )
+        return
+      }
       notify.success(
         'Processamento iniciado',
         `Versão ${updated.published ? `v${updated.published.version} ` : ''}publicada. O envio ao gav-tse está em andamento: acompanhe no painel de status.`,
@@ -312,20 +321,26 @@ export function SyncConfig() {
   async function confirmStillProcessable(
     expected: ConfirmBaseline,
   ): Promise<ProcessRequest | null> {
+    // Leitura DIRETA, fora da consulta: um `refetch` cancelado por outro
+    // (polling, "Atualizar status") resolveria com o cache antigo, e a
+    // conferência passaria contra os mesmos dados de que saiu a base.
     setIsCheckingDraft(true)
-    const result = await configQuery.refetch()
-    setIsCheckingDraft(false)
-    const fresh = result.data
-    if (result.isError || !fresh) {
+    let fresh: SyncConfigView
+    try {
+      fresh = await getSyncConfig()
+    } catch (err) {
       notify.error(
         'Erro ao processar',
         describeSyncConfigError(
-          result.error,
+          err,
           'Não foi possível conferir o rascunho atual. Nada foi publicado.',
         ),
       )
       return null
+    } finally {
+      setIsCheckingDraft(false)
     }
+    await storeView(fresh)
     if (!serverMatches(fresh, expected)) {
       notify.warning(
         CONFIG_CHANGED_TITLE,
@@ -336,8 +351,8 @@ export function SyncConfig() {
     const freshStatus = deriveScreenStatus(
       fresh,
       serverDraftDocument(fresh),
-      Math.max(result.dataUpdatedAt, result.errorUpdatedAt),
-      watchingSince(fresh),
+      Date.now(),
+      pendingWatch,
     )
     if (!freshStatus.canProcess) {
       notify.warning(
@@ -354,6 +369,7 @@ export function SyncConfig() {
     }
     return {
       retryDocument: freshStatus.canRetryPush ? (fresh.published?.document ?? null) : null,
+      previousVersion: fresh.published?.version ?? null,
     }
   }
 
@@ -394,6 +410,9 @@ export function SyncConfig() {
   /** Por que o "Processar" está (ou não) disponível, em uma frase. */
   function processHint(): string {
     if (state === 'unsaved') return 'Salve o rascunho antes de processar.'
+    if (state === 'empty') {
+      return 'Nada salvo ainda. Salvar agora grava o filtro vazio (tudo sincroniza) como rascunho.'
+    }
     if (issues.length > 0) return 'Corrija os problemas apontados antes de processar.'
     if (state === 'saved' && status.pushInFlight) {
       return 'O envio da versão anterior ainda está a caminho: aguarde o resultado antes de processar outra.'
@@ -452,6 +471,7 @@ export function SyncConfig() {
         pushStatus={pushStatus}
         pushStuck={status.stuck}
         pushRejected={status.pushRejected}
+        appliedBehind={status.appliedBehind}
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -512,13 +532,14 @@ export function SyncConfig() {
                 : null
             }
             onRefresh={() => void refreshManually()}
-            isRefreshing={isManualRefresh}
+            isRefreshing={isManualRefresh || isCheckingDraft}
           />
         </div>
       </div>
 
       <NarrowingWarning narrowings={narrowings} names={names} />
       <WideningWarning widenings={widenings} partnerNames={names.partners} />
+      {state !== 'processed' && <UnappliedBaselineNote view={view} pushStatus={pushStatus} />}
 
       {issueKinds.size > 0 && (
         <div role="alert" aria-label="Problemas na configuração" className="space-y-1">
@@ -553,8 +574,11 @@ export function SyncConfig() {
           )}
           <button
             type="button"
-            onClick={() => local && saveMutation.mutate(local)}
-            disabled={state !== 'unsaved' || issues.length > 0 || isBusy}
+            // No estado vazio, salvar grava explicitamente o filtro vazio ("tudo").
+            onClick={() =>
+              saveMutation.mutate(local ?? { document: working, base: serverDraftDocument(view) })
+            }
+            disabled={(state !== 'unsaved' && state !== 'empty') || issues.length > 0 || isBusy}
             className="flex items-center justify-center gap-2 px-6 py-3 rounded-2xl border border-primary text-primary hover:bg-primary/10 font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Save size={16} />
@@ -578,6 +602,7 @@ export function SyncConfig() {
           narrowings={findNarrowing(published, confirmBaseline.draft)}
           widenings={findWidening(published, confirmBaseline.draft)}
           names={names}
+          baselineNote={<UnappliedBaselineNote view={view} pushStatus={pushStatus} />}
           isProcessing={processMutation.isPending || isCheckingDraft}
           onCancel={() => setConfirmBaseline(null)}
           onConfirm={() => void confirmProcess()}

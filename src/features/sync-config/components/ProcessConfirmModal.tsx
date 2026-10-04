@@ -1,4 +1,5 @@
 import { AlertTriangle, X } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useEscapeKey } from '../../../hooks/use-escape-key'
 import type { DimensionNames } from '../sync-config-labels'
 import type { Narrowing, Widening } from '../sync-config-state'
@@ -18,6 +19,7 @@ export function ProcessConfirmModal({
   narrowings,
   widenings,
   names,
+  baselineNote,
 }: {
   onConfirm: () => void
   onCancel: () => void
@@ -25,6 +27,8 @@ export function ProcessConfirmModal({
   narrowings: Narrowing[]
   widenings: Widening[]
   names: DimensionNames
+  /** A ressalva quando a versão publicada não está confirmada no gav-tse. */
+  baselineNote?: ReactNode
 }) {
   useEscapeKey(onCancel, !isProcessing)
 
@@ -72,6 +76,7 @@ export function ProcessConfirmModal({
 
         <NarrowingWarning narrowings={narrowings} names={names} />
         <WideningWarning widenings={widenings} partnerNames={names.partners} />
+        {baselineNote}
 
         <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
           <button

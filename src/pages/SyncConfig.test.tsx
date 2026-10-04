@@ -328,7 +328,7 @@ describe('SyncConfig', () => {
     )
     renderPage()
 
-    expect(await screen.findByText(/Sem resposta do gav-tse/)).toBeVisible()
+    expect(await screen.findByText(/Pendente há tempo demais/)).toBeVisible()
     expect(stateBanner()).toHaveTextContent('NÃO aplicada no gav-tse')
     expect(processButton()).toBeEnabled()
   })
@@ -672,6 +672,61 @@ describe('SyncConfig', () => {
       await screen.findByText(/formato que esta tela não reconhece\. Nada foi alterado/),
     ).toBeInTheDocument()
     expect(screen.queryByText(/Sem restrição/)).not.toBeInTheDocument()
+  })
+
+  it('no estado vazio, salvar grava explicitamente o filtro vazio (tudo)', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue({
+      draft: null,
+      published: null,
+      lastPush: null,
+      appliedVersion: null,
+    })
+    vi.mocked(saveSyncConfigDraft).mockResolvedValue({
+      draft: { document: doc(), updatedAt: minutesAgo(0), updatedBy: null },
+      published: null,
+      lastPush: null,
+      appliedVersion: null,
+    })
+    const user = userEvent.setup()
+    renderPage()
+
+    expect(await screen.findByText(/Nada salvo ainda/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+
+    await waitFor(() => expect(saveSyncConfigDraft).toHaveBeenCalledWith(doc()))
+    expect(await screen.findByText('Rascunho salvo — ainda NÃO aplicado em produção')).toBeVisible()
+  })
+
+  it('processar sem versão nova na resposta não anuncia sucesso', async () => {
+    const saved = savedDraftView(doc({ tenants: ['9'] }))
+    vi.mocked(getSyncConfig).mockResolvedValue(saved)
+    vi.mocked(processSyncConfig).mockResolvedValue(saved) // ainda v3
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+    await user.click(await screen.findByRole('button', { name: 'Sim, processar e aplicar' }))
+
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith(
+        'Nenhuma versão nova publicada',
+        expect.any(String),
+      ),
+    )
+    expect(notify.success).not.toHaveBeenCalled()
+  })
+
+  it('com a versão publicada não confirmada no gav-tse, os avisos dizem que a base é incerta', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue({
+      ...savedDraftView(doc({ tenants: ['7', '9'], units: ['153'] })),
+      lastPush: { version: 3, requestedAt: minutesAgo(5), acceptedAt: null, error: '400' },
+      appliedVersion: 2,
+    })
+    renderPage()
+
+    expect(
+      await screen.findByRole('note', { name: 'Base dos avisos não confirmada' }),
+    ).toHaveTextContent('não confirma aplicada (ele informa a v2)')
   })
 
   it('422 no processamento diz que nada foi publicado', async () => {

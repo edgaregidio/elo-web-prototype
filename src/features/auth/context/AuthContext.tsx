@@ -547,22 +547,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * com a tela já resetada. Um 401 de domínio não toca o storage.
    */
   const runOwnCredentialWrite = useCallback(
-    <T,>(run: (lock: AuthLock) => Promise<T>): Promise<T> => {
+    async <T,>(run: (lock: AuthLock) => Promise<T>): Promise<T> => {
+      // A conta da escrita é a da TELA, capturada AGORA, junto com o dono do
+      // par, antes de esperar a trava: o par guardado pode já ser de outra
+      // conta que entrou em outra aba — antes ou durante a espera — e
+      // escrever com ele mexeria na conta errada. Nada sai; outra conta → o
+      // login explica (o mesmo aviso do `followOtherTab`); sem sessão →
+      // silêncio.
       const owner = readSession()
+      const onScreen = userRef.current?.id
+      const refuse = (otherAccount: boolean): never => {
+        resetUiOnly()
+        if (otherAccount) setSessionNotice(PASSWORD_MESSAGES.otherAccountSignedIn)
+        throw new SessionEndedError()
+      }
+      if (!onScreen || !owner.tokens) refuse(false)
+      if (owner.owner !== onScreen) refuse(true)
       return withAuthLock(async (lock) => {
-        // A conta da escrita é a da TELA: o par guardado pode já ser de outra
-        // conta que entrou em outra aba antes de o evento `storage` chegar
-        // aqui. Escrever com ele mexeria na conta errada — não sai nada, e o
-        // fim é silencioso (como "dono sumiu"; o `storage` avisa em seguida).
-        const onScreen = userRef.current?.id
-        if (
-          !lock.session.tokens ||
-          (owner.owner && !isSameOwner(owner)) ||
-          (onScreen !== undefined && lock.session.owner !== onScreen)
-        ) {
-          resetUiOnly()
-          throw new SessionEndedError()
-        }
+        if (!lock.session.tokens) refuse(false)
+        if (lock.session.owner !== onScreen) refuse(true)
         try {
           return await run(lock)
         } catch (error) {

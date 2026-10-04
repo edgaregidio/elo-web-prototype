@@ -11,6 +11,7 @@ import {
   readEndReason,
   resetAuthLockForTests,
   saveTokens,
+  withAuthLock,
 } from './storage/token-store'
 import { getTokens } from '../../test/stored-tokens'
 import { SessionGoneError, apiRequest } from '../../lib/api/api-client'
@@ -609,7 +610,7 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     expectKept({ accessToken: freshLogin, refreshToken: 'r-login-novo' })
   })
 
-  it('OUTRA conta entrou em outra aba antes de o evento storage chegar aqui: o PATCH não sai', async () => {
+  it('OUTRA conta entrou em outra aba antes de o evento storage chegar aqui: o PATCH não sai e o login explica', async () => {
     await renderSignedIn()
     // A aba B entrou como user-999; esta aba ainda mostra user-123.
     saveTokens({ accessToken: OTHER_ACCOUNT, refreshToken: 'r-outra-conta' })
@@ -620,7 +621,33 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     expect(meCalls).toBe(1)
     expect(getTokens()).toEqual({ accessToken: OTHER_ACCOUNT, refreshToken: 'r-outra-conta' })
     expect(screen.getByTestId('status')).toHaveTextContent('guest')
-    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.otherAccountSignedIn)
+  })
+
+  it('OUTRA conta entra (com o evento storage) DEPOIS do clique e ANTES de a trava ser concedida: o PATCH não sai', async () => {
+    await renderSignedIn()
+    // Outra operação segura a trava (sem Web Locks: a fila local da aba).
+    const held = gate()
+    const holder = track(withAuthLock(() => held.hold()))
+    await held.started
+    await click('tirar pagana')
+    // A escrita está na fila da trava; a aba B entra como user-999 e o
+    // `storage` chega aqui antes de a trava ser concedida.
+    saveTokens({ accessToken: OTHER_ACCOUNT, refreshToken: 'r-outra-conta' })
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage }))
+    })
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    await act(async () => {
+      held.release()
+      await holder
+    })
+
+    await outcomeIs('SessionEndedError')
+    expect(patchAuth).toBeNull()
+    expect(meCalls).toBe(1)
+    expect(getTokens()).toEqual({ accessToken: OTHER_ACCOUNT, refreshToken: 'r-outra-conta' })
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.otherAccountSignedIn)
   })
 
   it('OUTRA conta entrou no meio do PATCH: o par dela fica e não há sondagem', async () => {

@@ -162,13 +162,20 @@ describe('syncConfigApi', () => {
     }
   })
 
+  it('seção que não é objeto (nem nula) é erro, não "nenhuma"', async () => {
+    for (const bad of [{ draft: 'x' }, { published: 3 }, { lastPush: true }]) {
+      vi.mocked(apiRequest).mockResolvedValueOnce({ ...EMPTY_VIEW, ...bad })
+      await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
+    }
+  })
+
   it('appliedVersion ausente é erro: sem ela, "aceita" apareceria em verde às cegas', async () => {
     vi.mocked(apiRequest).mockResolvedValue({ draft: null, published: null, lastPush: null })
     await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
   })
 
   it('carimbo que só o Date.parse entende ("2024") é erro, não uma data de anos atrás', async () => {
-    for (const requestedAt of ['2024', '1', '2026-10-01']) {
+    for (const requestedAt of ['2024', '1', '2026-10-01', '2026-10-01T12:00:00+0300']) {
       vi.mocked(apiRequest).mockResolvedValueOnce({
         draft: null,
         published: null,

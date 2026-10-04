@@ -7,6 +7,8 @@ import type {
   SyncConfigOption,
   SyncConfigOptionDimension,
   SyncConfigActor,
+  SyncConfigDraft,
+  SyncConfigPublished,
   SyncConfigPush,
   SyncConfigView,
   SyncFilterDocument,
@@ -28,39 +30,55 @@ function requireDocument(raw: unknown, where: string): SyncFilterDocument {
  * nulo): ausente, a tela não veria o gav-tse numa versão diferente e
  * mostraria "aceita" em verde.
  */
-function normalizeView(raw: SyncConfigView | undefined): SyncConfigView {
+function normalizeView(raw: unknown): SyncConfigView {
   if (typeof raw !== 'object' || raw === null) {
     throw new UnexpectedSyncConfigResponseError('corpo ausente')
   }
-  const { draft, published } = raw
   if (!('appliedVersion' in raw)) {
     throw new UnexpectedSyncConfigResponseError('appliedVersion ausente')
   }
-  if (draft && !isIsoDate(draft.updatedAt)) {
+  const view = raw as Partial<Record<keyof SyncConfigView, unknown>>
+  return {
+    draft: parseDraft(view.draft),
+    published: parsePublished(view.published),
+    lastPush: parsePush(view.lastPush),
+    appliedVersion: parseVersion(view.appliedVersion ?? null, 'appliedVersion'),
+  }
+}
+
+/** Ausente ou nulo = nenhum; qualquer outra coisa tem de ser um objeto. */
+function optionalObject<T>(raw: unknown, where: string): Partial<Record<keyof T, unknown>> | null {
+  if (raw === null || raw === undefined) return null
+  if (typeof raw !== 'object')
+    throw new UnexpectedSyncConfigResponseError(`${where} fora do formato`)
+  return raw as Partial<Record<keyof T, unknown>>
+}
+
+function parseDraft(raw: unknown): SyncConfigDraft | null {
+  const draft = optionalObject<SyncConfigDraft>(raw, 'draft')
+  if (!draft) return null
+  if (!isIsoDate(draft.updatedAt)) {
     throw new UnexpectedSyncConfigResponseError('draft.updatedAt ausente ou ilegível')
   }
-  if (published && !isIsoDate(published.publishedAt)) {
+  return {
+    document: requireDocument(draft.document, 'draft'),
+    updatedAt: draft.updatedAt,
+    updatedBy: parseActor(draft.updatedBy),
+  }
+}
+
+function parsePublished(raw: unknown): SyncConfigPublished | null {
+  const published = optionalObject<SyncConfigPublished>(raw, 'published')
+  if (!published) return null
+  if (!isIsoDate(published.publishedAt)) {
     throw new UnexpectedSyncConfigResponseError('published.publishedAt ausente ou ilegível')
   }
   return {
-    draft: draft
-      ? {
-          document: requireDocument(draft.document, 'draft'),
-          updatedAt: draft.updatedAt,
-          updatedBy: parseActor(draft.updatedBy),
-        }
-      : null,
-    published: published
-      ? {
-          publishedAt: published.publishedAt,
-          publishedBy: parseActor(published.publishedBy),
-          // Obrigatória: todas as comparações de versão partem dela.
-          version: requireVersion(published.version, 'published.version'),
-          document: requireDocument(published.document, 'published'),
-        }
-      : null,
-    lastPush: parsePush(raw.lastPush),
-    appliedVersion: parseVersion(raw.appliedVersion ?? null, 'appliedVersion'),
+    publishedAt: published.publishedAt,
+    publishedBy: parseActor(published.publishedBy),
+    // Obrigatória: todas as comparações de versão partem dela.
+    version: requireVersion(published.version, 'published.version'),
+    document: requireDocument(published.document, 'published'),
   }
 }
 
@@ -94,9 +112,10 @@ function parseVersion(value: unknown, where: string): number | null {
  * Carimbo ISO 8601 com data, hora e fuso (`2026-10-04T09:00:00Z`, com ou sem
  * segundos/frações, `Z` ou `±hh:mm`) e uma data que existe. Não basta o
  * `Date.parse` entender: ele aceita `"1"` ou `"2024"`, e um carimbo assim
- * faria um push recém-enfileirado parecer travado há anos.
+ * faria um push recém-enfileirado parecer travado há anos. O fuso SEM os
+ * dois-pontos (`+0300`) fica de fora: nem todo navegador o lê.
  */
-const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/
+const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/
 const isIsoDate = (value: unknown): value is string =>
   typeof value === 'string' && ISO_TIMESTAMP.test(value) && !Number.isNaN(Date.parse(value))
 
@@ -104,8 +123,8 @@ const isIsoOrNull = (value: unknown): value is string | null => value === null |
 
 /** O último push, conferido: as comparações de versão não podem receber `null` nem texto. */
 function parsePush(raw: unknown): SyncConfigPush | null {
-  if (raw === null || raw === undefined) return null
-  const push = raw as Partial<Record<keyof SyncConfigPush, unknown>>
+  const push = optionalObject<SyncConfigPush>(raw, 'lastPush')
+  if (!push) return null
   const version = parseVersion(push.version ?? null, 'lastPush.version')
   if (
     version === null ||
@@ -126,13 +145,13 @@ function parsePush(raw: unknown): SyncConfigPush | null {
 
 /** `GET /sync-config` — rascunho, última versão publicada e o status do último push. */
 export async function getSyncConfig(): Promise<SyncConfigView> {
-  return normalizeView(await apiRequest<SyncConfigView | undefined>('/sync-config'))
+  return normalizeView(await apiRequest<unknown>('/sync-config'))
 }
 
 /** `PATCH /sync-config` — só salva o rascunho. Não publica nem empurra nada. */
 export async function saveSyncConfigDraft(document: SyncFilterDocument): Promise<SyncConfigView> {
   return normalizeView(
-    await apiRequest<SyncConfigView | undefined>('/sync-config', {
+    await apiRequest<unknown>('/sync-config', {
       method: 'PATCH',
       body: document,
     }),
@@ -145,9 +164,7 @@ export async function saveSyncConfigDraft(document: SyncFilterDocument): Promise
  * resposta chega antes do push, que é assíncrono.
  */
 export async function processSyncConfig(): Promise<SyncConfigView> {
-  return normalizeView(
-    await apiRequest<SyncConfigView | undefined>('/sync-config/process', { method: 'POST' }),
-  )
+  return normalizeView(await apiRequest<unknown>('/sync-config/process', { method: 'POST' }))
 }
 
 export interface ListSyncConfigOptionsParams {

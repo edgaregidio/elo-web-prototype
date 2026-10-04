@@ -199,6 +199,25 @@ describe('Combobox — modo assíncrono', () => {
     expect(screen.queryByText('Nenhum resultado encontrado.')).not.toBeInTheDocument()
   })
 
+  it('com todos os resultados escondidos pelo filtro, pede para refinar (não "nenhum resultado")', async () => {
+    const user = userEvent.setup()
+    renderAsync(
+      <Combobox<Item>
+        namespace="establishments"
+        value={null}
+        onChange={vi.fn()}
+        fetchOptions={vi.fn().mockResolvedValue({ ...pageOf([ITEM]), total: 30 })}
+        filterOption={() => false}
+        getId={(i) => i.id}
+        getLabel={(i) => i.name}
+      />,
+    )
+
+    await user.click(screen.getByRole('combobox'))
+
+    expect(await screen.findByText(/já foram escolhidos\. Digite para refinar/)).toBeVisible()
+  })
+
   it('resolve o valor pré-selecionado sem o campo sumir', async () => {
     const fetchById = vi.fn().mockResolvedValue(ITEM)
     renderAsync(

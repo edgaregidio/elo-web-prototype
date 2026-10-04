@@ -1,6 +1,10 @@
+import { useMemo } from 'react'
 import { X } from 'lucide-react'
 import { Combobox } from '../../../components/common/Combobox'
-import { PICKER_MAX_PAGE_SIZE, PICKER_PAGE_SIZE } from '../../../constants/pagination'
+import { PICKER_MAX_PAGE_SIZE } from '../../../constants/pagination'
+
+/** Página do seletor da configuração: folga para os já escolhidos escondidos. */
+const SYNC_PICKER_PAGE_SIZE = Math.min(50, PICKER_MAX_PAGE_SIZE)
 import { listSyncConfigOptions } from '../api/sync-config-api'
 import { optionLabel, type OptionNames } from '../sync-config-labels'
 import type { SyncConfigOption, SyncConfigOptionDimension } from '../types/sync-config.types'
@@ -65,7 +69,13 @@ export function OptionPicker({
   disabled?: boolean
 }) {
   const namespace = `sync-config-${dimension}${partner ? `-${partner}` : ''}`
-  const excluded = new Set(exclude)
+  // Estável enquanto o conjunto não muda: a lista visível do Combobox só é
+  // refeita quando os escolhidos mudam, não a cada render da página.
+  const excludeKey = [...exclude].sort().join(',')
+  const filterOption = useMemo(() => {
+    const excluded = new Set(excludeKey ? excludeKey.split(',') : [])
+    return (item: SyncConfigOption) => !excluded.has(item.id)
+  }, [excludeKey])
   return (
     <Combobox<SyncConfigOption>
       namespace={namespace}
@@ -73,18 +83,19 @@ export function OptionPicker({
       onChange={() => {}}
       onSelectItem={onPick}
       fetchOptions={(search) =>
-        // Pede a mais o que vai ser escondido (até o teto), para os já
-        // escolhidos não esvaziarem a página e esconderem os demais.
+        // Página FIXA (o cache é por termo buscado, não por tamanho), maior que
+        // a dos outros pickers: os já escolhidos são escondidos na exibição e
+        // não devem esvaziá-la — se esvaziarem, o Combobox pede para refinar.
         listSyncConfigOptions(dimension, {
           search: search || undefined,
           partner,
-          limit: Math.min(PICKER_PAGE_SIZE + exclude.length, PICKER_MAX_PAGE_SIZE),
+          limit: SYNC_PICKER_PAGE_SIZE,
         })
       }
       // Os já escolhidos saem NA EXIBIÇÃO, não na busca: o cache (por termo)
       // fica intacto — remover uma etiqueta faz o item voltar à lista na hora,
       // e dois pickers da mesma dimensão não leem um o filtro do outro.
-      filterOption={(item) => !excluded.has(item.id)}
+      filterOption={filterOption}
       getId={(item) => item.id}
       getLabel={(item) => item.name}
       getHint={(item) => item.description ?? `ID ${item.id}`}

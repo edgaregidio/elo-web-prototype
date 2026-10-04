@@ -343,13 +343,19 @@ function AsyncCombobox<T>({
   // Falha de busca SEM nada para mostrar é dita como falha ("nenhum
   // resultado" faria concluir que o item não existe). Com resultados ainda em
   // cache (uma recarga em segundo plano que falhou), eles continuam na lista.
+  // Itens escondidos pelo `filterOption` não contam como resultado a mostrar
+  // — nem no "Mostrando X de Y", nem para concluir que não há mais nada.
+  const hiddenCount = results.length - visibleResults.length
+  const availableTotal = Math.max(total - hiddenCount, options.length)
   const statusMessage = isSearching
     ? 'Buscando...'
     : options.length > 0
       ? null
       : isResultsError
         ? 'Não foi possível buscar as opções. Tente de novo.'
-        : emptyMessage
+        : availableTotal > 0
+          ? 'Os primeiros resultados já foram escolhidos. Digite para refinar a busca.'
+          : emptyMessage
 
   return (
     <ComboboxView
@@ -379,8 +385,8 @@ function AsyncCombobox<T>({
       size={size}
       statusMessage={statusMessage}
       footer={
-        !isSearching && total > options.length
-          ? `Mostrando ${options.length} de ${total}. Digite para refinar a busca.`
+        !isSearching && options.length > 0 && availableTotal > options.length
+          ? `Mostrando ${options.length} de ${availableTotal}. Digite para refinar a busca.`
           : null
       }
     />

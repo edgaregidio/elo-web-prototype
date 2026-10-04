@@ -1071,10 +1071,10 @@ describe('SyncConfig', () => {
 
     expect(await screen.findByRole('option', { name: /CALDAS NOVAS/ })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: /PORTO ALTO RESORT/ })).not.toBeInTheDocument()
-    // Pede a mais o que vai descartar (2 já escolhidas), para a página não esvaziar.
+    // Página fixa e folgada (o cache é por termo): os escolhidos são escondidos na exibição.
     expect(listSyncConfigOptions).toHaveBeenCalledWith(
       'tenants',
-      expect.objectContaining({ limit: 22 }),
+      expect.objectContaining({ limit: 50 }),
     )
   })
 

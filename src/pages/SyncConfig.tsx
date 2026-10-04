@@ -411,7 +411,12 @@ export function SyncConfig() {
           widenings={findWidening(confirmBaseline.publishedDocument, confirmBaseline.draft)}
           names={names}
           isRetry={confirmBaseline.retry}
-          baselineNote={<UnappliedBaselineNote view={view} pushStatus={pushStatus} />}
+          // Reenvio não muda conteúdo: não há aviso de estreitar/alargar a ressalvar.
+          baselineNote={
+            confirmBaseline.retry ? null : (
+              <UnappliedBaselineNote view={view} pushStatus={pushStatus} />
+            )
+          }
           isProcessing={actions.isConfirming}
           onCancel={actions.closeConfirm}
           onConfirm={() => void actions.confirmProcess()}

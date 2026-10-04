@@ -114,7 +114,11 @@ export function useOptionNames(
         // "Desconhecido" só quando a resposta veio COMPLETA: com itens
         // descartados, ou cortada por um teto de `limit` menor que o pedaço,
         // o id que falta pode simplesmente não ter vindo.
-        const complete = page.dropped === 0 && page.limit >= chunk.length
+        // E se veio algum id FORA do pedaço, o servidor ignorou o filtro `ids`
+        // (devolveu uma página qualquer): nada ali diz quem é desconhecido.
+        const requested = new Set(chunk)
+        const filtered = page.items.every((item) => requested.has(item.id))
+        const complete = page.dropped === 0 && page.limit >= chunk.length && filtered
         for (const id of chunk) {
           const name = found.get(id)
           if (name !== undefined) entries[id] = name
@@ -128,6 +132,9 @@ export function useOptionNames(
       return todo.length
     },
     enabled: missing.length > 0,
+    // Uma camada só de novas tentativas (a do `refetchInterval` abaixo), e
+    // não ela multiplicada pelo `retry` padrão.
+    retry: false,
     // Uma falha (rede, API fora) não deve deixar os nomes "indisponíveis"
     // até a próxima montagem: tenta de novo sozinha, sem pressa — e desiste
     // depois de algumas vezes, para um erro permanente não virar polling eterno.

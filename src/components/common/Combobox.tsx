@@ -217,7 +217,8 @@ export interface ComboboxAsyncProps<T> extends ComboboxBaseProps {
   /** Identifica as query keys deste picker (ex.: 'establishments'). */
   namespace: string
   fetchOptions: (search: string) => Promise<PageResult<T>>
-  fetchById: (id: string) => Promise<T>
+  /** Opcional só para picker que não guarda valor (sempre `null`, só acrescenta). */
+  fetchById?: (id: string) => Promise<T>
   getId: (item: T) => string
   getLabel: (item: T) => string
   getHint?: (item: T) => string | undefined

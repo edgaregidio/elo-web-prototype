@@ -54,15 +54,18 @@ function SmartHomeRedirect() {
  * Guarda de rota: sem permissão (a flag pedida e, com `requirePagana`, ser
  * superadmin Pagana), cai na primeira rota permitida — a tela nem monta.
  */
+type RequirePermissionProps = { redirectTo?: string } & (
+  | { permission: PermissionFlag; requirePagana?: boolean }
+  // Sem flag, só como rota de superadmin: um guarda sem nenhuma das duas não
+  // compila (liberaria todo usuário autenticado).
+  | { permission?: undefined; requirePagana: true }
+)
+
 function RequirePermission({
   permission,
   requirePagana = false,
   redirectTo,
-}: {
-  permission?: PermissionFlag
-  requirePagana?: boolean
-  redirectTo?: string
-}) {
+}: RequirePermissionProps) {
   const { hasPermission, canAccess } = usePermission()
 
   if (!canAccess({ permission, requirePagana })) {

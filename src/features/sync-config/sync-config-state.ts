@@ -137,7 +137,7 @@ export type PushStatus = 'success' | 'pending' | 'error'
 export const UNCONFIRMED_PREFIX = 'UNCONFIRMED:'
 
 /**
- * O gav-tse informa ter aplicada a versão publicada (ou uma posterior). É a
+ * O gav-tse informa ter aplicada exatamente a versão publicada. É a
  * conferência ao vivo (`GET /tse/admin/sync-filter`) e vale por si: confirma
  * a versão mesmo sem linha de push para ela (versão anterior à tabela de
  * push, ou linha expurgada).
@@ -145,7 +145,20 @@ export const UNCONFIRMED_PREFIX = 'UNCONFIRMED:'
 function isPublishedApplied(view: SyncConfigView | undefined): boolean {
   const published = view?.published
   const applied = view?.appliedVersion ?? null
-  return !!published && applied !== null && applied >= published.version
+  // Só a MESMA versão confirma. Uma maior não é "aplicada e mais um pouco":
+  // é o gav-tse rodando algo que esta tela não publicou (ver `isAppliedAhead`).
+  return !!published && applied !== null && applied === published.version
+}
+
+/**
+ * O gav-tse informa uma versão MAIS NOVA que a publicada — contador
+ * reiniciado, banco restaurado, ou outra origem. Nunca é sucesso: é o
+ * desalinhamento que esta epic existe para mostrar.
+ */
+export function isAppliedAhead(view: SyncConfigView | undefined): boolean {
+  const published = view?.published
+  const applied = view?.appliedVersion ?? null
+  return !!published && applied !== null && applied > published.version
 }
 
 /**
@@ -345,6 +358,8 @@ export interface ScreenStatus {
   /** Identidade do push pendente (ver `pendingPushKey`); `null` sem pendência. */
   pendingKey: string | null
   appliedBehind: boolean
+  /** O gav-tse informa uma versão mais nova que a publicada (ver `isAppliedAhead`). */
+  appliedAhead: boolean
   canProcess: boolean
   canRetryPush: boolean
 }
@@ -376,6 +391,7 @@ export function deriveScreenStatus(
     pushUnconfirmed: unconfirmed,
     pendingKey: key,
     appliedBehind: isAppliedBehind(view),
+    appliedAhead: isAppliedAhead(view),
     ...processability({
       state,
       valid: issues.length === 0,

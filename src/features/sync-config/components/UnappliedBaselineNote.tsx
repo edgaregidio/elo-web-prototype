@@ -32,8 +32,9 @@ export function UnappliedBaselineNote({
       </p>
     )
   }
-  if (pushStatus === 'success') return null
   const applied = view?.appliedVersion ?? null
+  // Sucesso sem divergência de versão: a base dos avisos é o que roda.
+  if (pushStatus === 'success' && (applied === null || applied === published.version)) return null
 
   return (
     <p

@@ -9,6 +9,7 @@ import {
   findWidening,
   parseDocument,
   canonicalId,
+  isAppliedAhead,
   isAppliedBehind,
   isAwaitingPush,
   isPushForPublished,
@@ -162,6 +163,12 @@ describe('derivePushStatus / isPushStuck', () => {
     })
     expect(derivePushStatus(old)).toBe('success')
     expect(isPushForPublished(old)).toBe(false)
+  })
+
+  it('versão aplicada MAIS NOVA que a publicada não é sucesso: é desalinhamento', () => {
+    const ahead = view({ lastPush: null, published: published(3), appliedVersion: 10 })
+    expect(isAppliedAhead(ahead)).toBe(true)
+    expect(derivePushStatus(ahead)).not.toBe('success')
   })
 
   it('sem publicação nem push não há status', () => {

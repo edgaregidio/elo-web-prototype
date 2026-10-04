@@ -147,6 +147,13 @@ export function SyncStatusPanel({
         </div>
       )}
 
+      {status.appliedAhead && (
+        <p className="text-xs font-semibold text-red-600">
+          O gav-tse informa a v{applied}, mais nova que a v{published?.version} publicada por esta
+          tela: ele roda uma configuração que não saiu daqui. Investigue antes de processar.
+        </p>
+      )}
+
       {staleSince && (
         <p className="text-xs font-semibold text-red-600">
           A última atualização falhou: os dados acima são de {formatDateTime(staleSince)} e podem

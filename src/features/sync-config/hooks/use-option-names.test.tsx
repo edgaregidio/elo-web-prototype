@@ -70,6 +70,28 @@ describe('useOptionNames', () => {
     expect(map).not.toHaveProperty('9')
   })
 
+  it('servidor que ignora o filtro `ids` não faz ninguém virar desconhecido', async () => {
+    // Página "qualquer": vem um id que nem foi pedido.
+    vi.mocked(listSyncConfigOptions).mockResolvedValue({
+      items: [
+        { id: '7', name: 'Nome 7' },
+        { id: '999', name: 'Outro' },
+      ],
+      total: 2,
+      limit: 50,
+      offset: 0,
+      dropped: 0,
+    })
+    const { queryClient, wrapper } = setup()
+    const { result } = renderHook(() => useOptionNames('tenants', ['7', '9']), { wrapper })
+
+    await waitFor(() => expect(result.current.get('7')).toBe('Nome 7'))
+    const map = queryClient.getQueryData<Record<string, string | null>>(
+      queryKeys.syncConfig.nameMap('tenants'),
+    )
+    expect(map).not.toHaveProperty('9')
+  })
+
   it('acrescentar um id só consulta o id novo', async () => {
     const { wrapper } = setup()
     const { result, rerender } = renderHook(({ ids }) => useOptionNames('tenants', ids), {

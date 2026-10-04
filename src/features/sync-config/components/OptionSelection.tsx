@@ -74,9 +74,6 @@ export function OptionPicker({
           limit: PICKER_PAGE_SIZE,
         })
       }
-      // Com `value` sempre nulo o Combobox nunca resolve um id: a prop é
-      // obrigatória no componente, mas aqui não tem uso.
-      fetchById={() => Promise.reject(new Error('OptionPicker não resolve ids'))}
       getId={(item) => item.id}
       getLabel={(item) => item.name}
       getHint={(item) => item.description ?? `ID ${item.id}`}

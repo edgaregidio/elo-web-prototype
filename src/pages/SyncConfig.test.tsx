@@ -984,6 +984,14 @@ describe('SyncConfig', () => {
     )
   })
 
+  it('gav-tse numa versão mais nova que a publicada é apontado, nunca verde', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView({ appliedVersion: 10 }))
+    renderPage()
+
+    expect(await screen.findByText(/mais nova que a v3 publicada/)).toBeInTheDocument()
+    expect(stateBanner()).not.toHaveTextContent('aceita pelo gav-tse')
+  })
+
   it('422 no processamento diz que nada foi publicado', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
     vi.mocked(processSyncConfig).mockRejectedValueOnce(

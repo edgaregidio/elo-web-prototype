@@ -88,7 +88,7 @@ describe('useOptionNames', () => {
     expect(map).not.toHaveProperty('9')
   })
 
-  it('esgotadas as tentativas inconclusivas, o id vira "nome indisponível"', async () => {
+  it('esgotadas as tentativas, para de perguntar SEM afirmar que o id é desconhecido', async () => {
     vi.mocked(listSyncConfigOptions).mockResolvedValue({
       items: [{ id: '7', name: 'Nome 7' }],
       total: 1,
@@ -103,14 +103,35 @@ describe('useOptionNames', () => {
     })
     const { result } = renderHook(() => useOptionNames('tenants', ['7', '9']), { wrapper })
 
-    await waitFor(() => expect(result.current.get('9')).toBeNull())
-    expect(result.current.get('7')).toBe('Nome 7')
-    expect(queryClient.getQueryData(queryKeys.syncConfig.nameAttempts('tenants'))).toEqual({})
+    await waitFor(() => expect(result.current.get('7')).toBe('Nome 7'))
+    // Sem nome ("ID 9"), não `null`: uma queda não prova que o backend não conhece.
+    expect(result.current.has('9')).toBe(false)
+    expect(
+      queryClient.getQueryData<Record<string, { count: number }>>(
+        queryKeys.syncConfig.nameAttempts('tenants'),
+      )?.['9']?.count,
+    ).toBe(NAME_RETRY_LIMIT)
     // Observada enquanto a tela está aberta: o cache não a descarta no meio.
     const attempts = queryClient
       .getQueryCache()
       .find({ queryKey: queryKeys.syncConfig.nameAttempts('tenants'), exact: true })
     expect(attempts?.getObserversCount()).toBeGreaterThan(0)
+
+    // Esgotado: uma nova rodada (foco, intervalo) não o pede mais...
+    vi.mocked(listSyncConfigOptions).mockClear()
+    await act(() =>
+      queryClient.refetchQueries({ queryKey: [...queryKeys.syncConfig.all, 'names'] }),
+    )
+    expect(listSyncConfigOptions).not.toHaveBeenCalled()
+
+    // ...até o "Atualizar status".
+    act(() => retryUnknownNames(queryClient))
+    await waitFor(() =>
+      expect(listSyncConfigOptions).toHaveBeenCalledWith(
+        'tenants',
+        expect.objectContaining({ ids: ['9'] }),
+      ),
+    )
   })
 
   it('editar com uma consulta em voo não pede de novo os ids que ela já está buscando', async () => {

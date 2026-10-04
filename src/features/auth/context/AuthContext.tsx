@@ -115,9 +115,16 @@ type OwnSessionState =
   | { kind: 'ended'; reason: OwnSessionEndReason | 'expired' }
   | { kind: 'unknown' }
 
-/** Login digitado, para comparar contas: sem espaços nas pontas e sem caixa. */
-function normalizeLogin(login: string): string {
-  return login.trim().toLowerCase()
+/**
+ * O login digitado nomeia a conta de `login`? Só pela igualdade EXATA — do
+ * valor cru ou aparado —, os dois primeiros passos de `resolveLoginUser`
+ * (voucher-api, `resolve-login.ts`). O terceiro passo da API (sem caixa) só
+ * vale quando é único, o que o cliente não sabe: sem igualdade exata, é
+ * tratado como OUTRA conta (o fim velho fica em silêncio). E-mail não entra:
+ * a API casa só pelo `login`.
+ */
+function typedNamesLogin(typed: string, login: string | null | undefined): boolean {
+  return Boolean(login) && (typed === login || typed.trim() === login)
 }
 
 /** O usuário que a entrada põe na tela, com o que o `/auth/me` disse. */
@@ -474,7 +481,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(
     async (credentials: LoginCredentials): Promise<'session' | 'mustChangePassword'> => {
-      const typed = normalizeLogin(credentials.login)
+      const typed = credentials.login
       loginsInFlight.current.push(typed)
       setIsLoggingIn(true)
       setLoginError(null)
@@ -492,6 +499,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             reason: response.reason,
             currentPassword: credentials.password,
           })
+          // A tela agora é a da troca: um aviso deixado por uma escrita velha
+          // durante este login não sobrevive a ela.
+          setSessionNotice(null)
           return 'mustChangePassword'
         }
         const opened = await withAuthLock(async (lock) => saveNewSession(response, lock))
@@ -507,6 +517,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           throw new SessionEndedError()
         }
         enter(entry, opened.session)
+        // Um aviso só vive com a tela de login à vista: o que uma escrita
+        // velha deixou durante este login não fica para a sessão nova.
+        setSessionNotice(null)
         return 'session'
       } catch (error) {
         // `SessionEndedError`: o aviso (ou o silêncio) já foi decidido acima.
@@ -562,6 +575,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       enter(entry, opened.session)
       setPendingState(null)
+      setSessionNotice(null)
     },
     [pending, saveNewSession, profiledUser, enter, resetUiOnly, setPendingState],
   )
@@ -593,11 +607,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // silêncio.
       const owner = readSession()
       const onScreen = userRef.current?.id
-      // Os identificadores de login da conta da escrita (para reconhecer um
-      // login em andamento da MESMA conta).
-      const ownLogins = [userRef.current?.login, userRef.current?.email]
-        .filter((value): value is string => Boolean(value))
-        .map(normalizeLogin)
+      // O login da conta da escrita (para reconhecer um login em andamento da
+      // MESMA conta).
+      const ownLogin = userRef.current?.login
       // Só a tela da sessão que COMEÇOU a escrita é desta escrita: se, no
       // meio, o usuário saiu e OUTRA entrada ocupou a tela (outra conta na
       // tela, ou uma troca obrigatória pendente), a resposta velha não a
@@ -611,7 +623,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const endUi = (notice: string | null = null) => {
         const shown = userRef.current
         const otherAccountSigningIn = loginsInFlight.current.some(
-          (typed) => !ownLogins.includes(typed),
+          (typed) => !typedNamesLogin(typed, ownLogin),
         )
         if (screenTakenByNewEntry() || (shown && shown.id !== onScreen) || otherAccountSigningIn) {
           return

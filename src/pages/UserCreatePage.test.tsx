@@ -1845,6 +1845,25 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue('Nome digitado')
   })
 
+  it('resposta perdida e a releitura pendurada (offline): o Salvar volta a ficar habilitado sem esperar por ela', async () => {
+    vi.mocked(getUser)
+      .mockResolvedValueOnce(me())
+      .mockReturnValueOnce(new Promise(() => {}))
+    vi.mocked(updateUser).mockRejectedValueOnce(new ApiError({ message: 'offline' }))
+    renderEditSelf()
+    await screen.findByDisplayValue('Eu Mesmo')
+
+    fireEvent.click(toggleOf('Status do Usuário'))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled())
+    expect(notify.error).toHaveBeenCalledWith(
+      'Erro ao atualizar',
+      'Não foi possível confirmar a alteração; confira o usuário.',
+    )
+  })
+
   it('PATCH da própria conta recusado (400): erro de sempre e a trava solta', async () => {
     vi.mocked(getUser).mockResolvedValueOnce(me())
     vi.mocked(updateUser).mockRejectedValueOnce(new ApiError({ message: 'x', status: 400 }))

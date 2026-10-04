@@ -177,11 +177,19 @@ function Probe() {
       </button>
       <button
         onClick={() =>
-          // A mesma conta da tela, com caixa e espaços diferentes.
-          void auth.login({ login: ' EU@gav.com.br ', password: 'senha-antiga' }).catch(() => {})
+          // O login da conta da tela, com espaços nas pontas (autopreenchimento).
+          void auth.login({ login: ' eu@gav.com.br ', password: 'senha-123' }).catch(() => {})
         }
       >
         entrar de novo como eu
+      </button>
+      <button
+        onClick={() =>
+          // Só a caixa difere: sem igualdade exata, outra conta para o cliente.
+          void auth.login({ login: 'EU@gav.com.br', password: 'senha-antiga' }).catch(() => {})
+        }
+      >
+        entrar com o login em maiúsculas
       </button>
       <button onClick={() => void run({ active: false })}>desativar a mim</button>
       <button onClick={() => void run({ pagana: false })}>tirar pagana</button>
@@ -617,7 +625,7 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     expect(getTokens()).toBeNull()
   })
 
-  it('A troca a senha, sai e tenta entrar com a senha antiga enquanto a troca é aceita: o aviso "já foi alterada" aparece', async () => {
+  function holdChangeAndLogin(loginResponse: () => Response) {
     const change = gate()
     const signIn = gate()
     server.use(
@@ -627,12 +635,16 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
       }),
       http.post('*/auth/login', async () => {
         await signIn.hold()
-        return HttpResponse.json(
-          { statusCode: 401, message: 'Credenciais inválidas' },
-          { status: 401 },
-        )
+        return loginResponse()
       }),
     )
+    return { change, signIn }
+  }
+  const badCredentials = () =>
+    HttpResponse.json({ statusCode: 401, message: 'Credenciais inválidas' }, { status: 401 })
+
+  it('A troca a senha, sai e tenta entrar com o MESMO login (espaços nas pontas) enquanto a troca é aceita: o aviso "já foi alterada" aparece', async () => {
+    const { change, signIn } = holdChangeAndLogin(badCredentials)
     await renderSignedIn()
     await click('trocar propria')
     await change.started
@@ -641,12 +653,55 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     await signIn.started
     change.release()
 
-    // O login em andamento é da MESMA conta: o aviso é para ela.
+    // O login em andamento é da MESMA conta (igualdade exata após o trim).
     await outcomeIs('SessionEndedError')
     expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.alreadyChanged)
     signIn.release()
     await waitFor(() => expect(screen.getByTestId('login-error')).not.toHaveTextContent(''))
     expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.alreadyChanged)
+  })
+
+  it('login em andamento que só difere na caixa: para o cliente é outra conta — o aviso velho não aparece', async () => {
+    // A API só casa sem caixa quando é único, o que o cliente não sabe.
+    const { change, signIn } = holdChangeAndLogin(badCredentials)
+    await renderSignedIn()
+    await click('trocar propria')
+    await change.started
+    await click('sair da sessão')
+    await click('entrar com o login em maiúsculas')
+    await signIn.started
+    change.release()
+
+    await outcomeIs('SessionEndedError')
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    signIn.release()
+    await waitFor(() => expect(screen.getByTestId('login-error')).not.toHaveTextContent(''))
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+  })
+
+  it('A troca a senha, sai e entra de novo como A enquanto a troca é aceita: depois de entrar não sobra aviso velho', async () => {
+    const { change, signIn } = holdChangeAndLogin(() =>
+      HttpResponse.json({ accessToken: NEW_ACCESS, refreshToken: 'r-login' }),
+    )
+    await renderSignedIn()
+    await click('trocar propria')
+    await change.started
+    await click('sair da sessão')
+    await click('entrar de novo como eu')
+    await signIn.started
+    change.release()
+    await outcomeIs('SessionEndedError')
+    // Na tela de login, o aviso da troca vale.
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.alreadyChanged)
+
+    signIn.release()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    // Entrou: o aviso velho não fica para a sessão nova…
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    // …nem reaparece num reset seguinte sem aviso.
+    await click('sair da sessão')
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
   })
 
   it('"Sair" com o PATCH em voo e resposta perdida: fim silencioso, sem sondagem', async () => {

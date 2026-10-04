@@ -419,7 +419,10 @@ export default function UserCreatePage() {
           // o "confira" mostrar o estado real.
           if (isEditingSelf && isNoReliableAnswer(err)) {
             notify.error('Erro ao atualizar', OWN_WRITE_UNCONFIRMED)
-            await reloadFromServer()
+            // Em segundo plano: a trava de envio solta já (`return false`), e
+            // a releitura — que pode demorar, ou pendurar offline — só repõe o
+            // formulário se der certo.
+            void reloadFromServer()
             return false
           }
           notify.error(

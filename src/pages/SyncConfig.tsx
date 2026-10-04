@@ -33,7 +33,6 @@ import {
   documentsEqual,
   findNarrowing,
   findWidening,
-  pendingPushKey,
   removeId,
   serverDraftDocument,
   serverMatches,
@@ -67,13 +66,18 @@ function describeSyncConfigError(
   err: unknown,
   fallback: string,
   byStatus: Partial<Record<number, string>> = {},
-  /** O erro veio da RESPOSTA de uma escrita: o servidor pode já tê-la aplicado. */
+  /** O erro veio de uma ESCRITA: sem recusa 4xx, o servidor pode já tê-la aplicado. */
   afterWrite = false,
 ): string {
+  const uncertainWrite =
+    afterWrite &&
+    (err instanceof UnexpectedSyncConfigResponseError ||
+      !(err instanceof ApiError && err.status !== undefined && err.status < 500))
+  if (uncertainWrite) {
+    return 'Não foi possível confirmar o resultado — a alteração pode ter sido aplicada. A tela foi recarregada: confira antes de repetir.'
+  }
   if (err instanceof UnexpectedSyncConfigResponseError) {
-    return afterWrite
-      ? 'A API respondeu num formato que esta tela não reconhece — a alteração pode ter sido aplicada. A tela foi recarregada: confira antes de repetir.'
-      : 'A API respondeu num formato que esta tela não reconhece. Nada foi alterado.'
+    return 'A API respondeu num formato que esta tela não reconhece. Nada foi alterado.'
   }
   return describeApiError(err, {
     byCode: COMMON_API_ERROR_MESSAGES,
@@ -179,13 +183,14 @@ export function SyncConfig() {
     documentsEqual(local.document, serverDraftDocument(view))
   if (localMatchesServer) setLocal(null)
 
-  const working = local && !localMatchesServer ? local.document : serverDraftDocument(view)
+  // Quando `local` casa com o servidor os dois documentos são iguais: tanto faz qual.
+  const working = local?.document ?? serverDraftDocument(view)
   const status = deriveScreenStatus(view, working, observedAt, pendingWatch)
   const { state, issues, pushStatus, canProcess, canRetryPush } = status
 
   // Ajuste de estado durante o render (padrão do React para estado derivado
   // de props): um push pendente novo reinicia a contagem; nenhum a zera.
-  const currentPendingKey = pendingPushKey(view, pushStatus)
+  const currentPendingKey = status.pendingKey
   if ((pendingWatch?.key ?? null) !== currentPendingKey) {
     setPendingWatch(
       currentPendingKey ? { key: currentPendingKey, since: configQuery.dataUpdatedAt } : null,
@@ -252,9 +257,16 @@ export function SyncConfig() {
         'Nada foi aplicado em produção. Use "Processar configuração" para publicar.',
       )
     },
-    onError: async (err, { explicitEmpty }) => {
+    onError: async (err, { edit, explicitEmpty }) => {
       if (err instanceof ConfigChangedError) {
         await storeView(err.view)
+        // O servidor já tem exatamente isto (ex.: um salvar anterior chegou,
+        // mas a resposta se perdeu): não há conflito a relatar.
+        if (documentsEqual(serverDraftDocument(err.view), edit.document)) {
+          setLocal(null)
+          notify.success('Rascunho já salvo', 'O rascunho do servidor já é esta configuração.')
+          return
+        }
         if (explicitEmpty) {
           notify.warning(
             CONFIG_CHANGED_TITLE,
@@ -275,9 +287,14 @@ export function SyncConfig() {
         return
       }
       const invalid = 'O servidor recusou o formato da configuração. Revise os itens escolhidos.'
-      const afterWrite = err instanceof UnexpectedSyncConfigResponseError
-      if (afterWrite)
+      // Rede/5xx ou resposta ilegível: a gravação pode ter chegado. A tela
+      // relê; um novo "Salvar" reconhece o rascunho já gravado (acima).
+      const afterWrite =
+        err instanceof UnexpectedSyncConfigResponseError ||
+        !(err instanceof ApiError && err.status !== undefined && err.status < 500)
+      if (afterWrite) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.syncConfig.detail() })
+      }
       notify.error(
         'Erro ao salvar',
         describeSyncConfigError(
@@ -397,7 +414,6 @@ export function SyncConfig() {
     // Leitura DIRETA, fora da consulta: um `refetch` cancelado por outro
     // (polling, "Atualizar status") resolveria com o cache antigo, e a
     // conferência passaria contra os mesmos dados de que saiu a base.
-    setIsCheckingDraft(true)
     let fresh: SyncConfigView
     try {
       fresh = await getSyncConfig()
@@ -410,8 +426,6 @@ export function SyncConfig() {
         ),
       )
       return null
-    } finally {
-      setIsCheckingDraft(false)
     }
     await storeView(fresh)
     if (!serverMatches(fresh, expected)) {
@@ -461,23 +475,42 @@ export function SyncConfig() {
     }
   }
 
-  async function requestProcess() {
+  /**
+   * Segura a tela ocupada do clique até o fim da conferência (e do disparo):
+   * soltá-la antes deixaria um segundo clique disparar um segundo POST.
+   */
+  async function whileChecking(task: () => Promise<void>) {
+    if (isCheckingDraft || processMutation.isPending) return
+    setIsCheckingDraft(true)
+    try {
+      await task()
+    } finally {
+      setIsCheckingDraft(false)
+    }
+  }
+
+  function requestProcess() {
     const baseline: ConfirmBaseline = {
       draft: serverDraftDocument(view),
       publishedVersion: view?.published?.version ?? null,
     }
-    if (await confirmStillProcessable(baseline)) setConfirmBaseline(baseline)
+    return whileChecking(async () => {
+      if (await confirmStillProcessable(baseline)) setConfirmBaseline(baseline)
+    })
   }
 
   /** Confere contra o que o operador VIU ao abrir a confirmação, não contra o render atual. */
-  async function confirmProcess() {
-    if (!confirmBaseline) return
-    const request = await confirmStillProcessable(confirmBaseline)
-    if (!request) {
-      setConfirmBaseline(null)
-      return
-    }
-    processMutation.mutate(request)
+  function confirmProcess() {
+    const baseline = confirmBaseline
+    if (!baseline) return
+    return whileChecking(async () => {
+      const request = await confirmStillProcessable(baseline)
+      if (!request) {
+        setConfirmBaseline(null)
+        return
+      }
+      processMutation.mutate(request)
+    })
   }
 
   /** Por que o "Processar" está (ou não) disponível, em uma frase. */

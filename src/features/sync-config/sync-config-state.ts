@@ -320,6 +320,8 @@ export interface ScreenStatus {
   pushForPublished: boolean
   /** O erro do push é "aceito mas não conferido" (`UNCONFIRMED:`). */
   pushUnconfirmed: boolean
+  /** Identidade do push pendente (ver `pendingPushKey`); `null` sem pendência. */
+  pendingKey: string | null
   appliedBehind: boolean
   canProcess: boolean
   canRetryPush: boolean
@@ -360,6 +362,7 @@ export function deriveScreenStatus(
     awaitingPush: isAwaitingPush(view),
     pushForPublished: isPushForPublished(view),
     pushUnconfirmed: unconfirmed,
+    pendingKey: key,
     appliedBehind: isAppliedBehind(view),
     ...processability({
       state,

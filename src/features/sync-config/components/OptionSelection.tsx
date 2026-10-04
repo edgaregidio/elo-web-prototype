@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
-import { Combobox, PICKER_PAGE_SIZE } from '../../../components/common/Combobox'
+import { Combobox } from '../../../components/common/Combobox'
+import { PICKER_PAGE_SIZE } from '../../../constants/pagination'
 import { listSyncConfigOptions } from '../api/sync-config-api'
 import { optionLabel } from '../sync-config-labels'
 import type { SyncConfigOption, SyncConfigOptionDimension } from '../types/sync-config.types'

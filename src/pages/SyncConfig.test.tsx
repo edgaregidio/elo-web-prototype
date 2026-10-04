@@ -835,6 +835,64 @@ describe('SyncConfig', () => {
     expect(saveSyncConfigDraft).not.toHaveBeenCalled()
   })
 
+  it('clicar duas vezes em confirmar dispara um processamento só', async () => {
+    const draft = doc({ tenants: ['9'] })
+    vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(draft))
+    vi.mocked(processSyncConfig).mockResolvedValue({
+      draft: null,
+      published: { version: 4, document: draft, publishedAt: minutesAgo(0), publishedBy: null },
+      lastPush: { version: 4, requestedAt: minutesAgo(0), acceptedAt: null, error: null },
+      appliedVersion: 3,
+    })
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+    const confirm = await screen.findByRole('button', { name: 'Sim, processar e aplicar' })
+    await user.dblClick(confirm)
+
+    await waitFor(() => expect(processSyncConfig).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(processSyncConfig).toHaveBeenCalledTimes(1)
+  })
+
+  it('salvar o que o servidor já tem não é relatado como conflito', async () => {
+    // Uma gravação anterior chegou, mas a resposta se perdeu: o servidor já tem o documento.
+    vi.mocked(getSyncConfig)
+      .mockResolvedValueOnce(processedView())
+      .mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith('Rascunho já salvo', expect.any(String)),
+    )
+    expect(notify.warning).not.toHaveBeenCalled()
+    expect(saveSyncConfigDraft).not.toHaveBeenCalled()
+  })
+
+  it('falha de servidor ao salvar diz que a gravação pode ter chegado', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    vi.mocked(saveSyncConfigDraft).mockRejectedValue(
+      new ApiError({ message: 'A API respondeu com status 504', status: 504 }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao salvar',
+        expect.stringMatching(/pode ter sido aplicada/),
+      ),
+    )
+  })
+
   it('422 no processamento diz que nada foi publicado', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
     vi.mocked(processSyncConfig).mockRejectedValueOnce(

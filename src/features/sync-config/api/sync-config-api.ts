@@ -7,6 +7,7 @@ import type { PageResult } from '../../../types/pagination.types'
 import type {
   SyncConfigOption,
   SyncConfigOptionDimension,
+  SyncConfigPush,
   SyncConfigView,
   SyncFilterDocument,
 } from '../types/sync-config.types'
@@ -36,8 +37,40 @@ function normalizeView(raw: SyncConfigView | undefined): SyncConfigView {
     published: raw.published
       ? { ...raw.published, document: requireDocument(raw.published.document, 'published') }
       : null,
-    lastPush: raw.lastPush ?? null,
-    appliedVersion: raw.appliedVersion ?? null,
+    lastPush: parsePush(raw.lastPush),
+    appliedVersion: parseVersion(raw.appliedVersion ?? null, 'appliedVersion'),
+  }
+}
+
+function parseVersion(value: unknown, where: string): number | null {
+  if (value === null) return null
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    throw new UnexpectedSyncConfigResponseError(`${where} não é um número de versão`)
+  }
+  return value
+}
+
+const isIsoOrNull = (value: unknown): value is string | null =>
+  value === null || typeof value === 'string'
+
+/** O último push, conferido: as comparações de versão não podem receber `null` nem texto. */
+function parsePush(raw: unknown): SyncConfigPush | null {
+  if (raw === null || raw === undefined) return null
+  const push = raw as Partial<Record<keyof SyncConfigPush, unknown>>
+  const version = parseVersion(push.version ?? null, 'lastPush.version')
+  if (
+    version === null ||
+    typeof push.requestedAt !== 'string' ||
+    !isIsoOrNull(push.acceptedAt ?? null) ||
+    !isIsoOrNull(push.error ?? null)
+  ) {
+    throw new UnexpectedSyncConfigResponseError('lastPush fora do formato')
+  }
+  return {
+    version,
+    requestedAt: push.requestedAt,
+    acceptedAt: (push.acceptedAt ?? null) as string | null,
+    error: (push.error ?? null) as string | null,
   }
 }
 

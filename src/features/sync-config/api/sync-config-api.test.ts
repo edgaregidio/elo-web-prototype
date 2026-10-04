@@ -96,6 +96,22 @@ describe('syncConfigApi', () => {
     await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
   })
 
+  it('push ou versão aplicada de tipo errado é erro, não uma comparação com null/texto', async () => {
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      draft: null,
+      published: null,
+      lastPush: { version: null, requestedAt: null, acceptedAt: null, error: null },
+    })
+    await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
+
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      draft: null,
+      published: null,
+      appliedVersion: '3',
+    })
+    await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
+  })
+
   it('opção sem id é erro, e não o id "undefined" no filtro', async () => {
     vi.mocked(apiRequest).mockResolvedValue({
       items: [{ tseId: '153', name: 'X' }],

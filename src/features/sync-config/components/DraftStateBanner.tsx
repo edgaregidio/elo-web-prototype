@@ -57,10 +57,15 @@ function copyFor(view: SyncConfigView | undefined, status: ScreenStatus): StateC
         }
       }
       if (status.pushStatus === 'error' || status.stuck) {
+        // Travado sem a versão aplicada conhecida (o gav-tse não respondeu) não
+        // prova que NÃO aplicou: só que ninguém confirmou.
+        const unknownApplied = status.stuck && view?.appliedVersion == null
         return {
           tone: 'red',
           icon: <AlertCircle size={20} />,
-          title: `Versão ${version} publicada, mas NÃO aplicada no gav-tse`,
+          title: unknownApplied
+            ? `Versão ${version} publicada, sem confirmação de que o gav-tse a aplicou`
+            : `Versão ${version} publicada, mas NÃO aplicada no gav-tse`,
           description: status.stuck
             ? status.appliedBehind
               ? 'O gav-tse aceitou o envio, mas não passou a informar esta versão. Veja o painel de status e processe novamente.'

@@ -48,8 +48,18 @@ function readAttempts(
   )
 }
 
+/**
+ * Folga do intervalo: a reserva é carimbada um instante DEPOIS de o
+ * `refetchInterval` (mesmo período) disparar, então o disparo seguinte chega
+ * milissegundos antes de o id "vencer" — sem folga, perderia a vez a cada dois.
+ */
+const NAME_RETRY_SLACK_MS = 2_000
+
 function dueForAttempt(attempt: Attempts[string] | undefined, now: number): boolean {
-  return !attempt || (attempt.count < NAME_RETRY_LIMIT && now - attempt.at >= NAME_RETRY_MS)
+  return (
+    !attempt ||
+    (attempt.count < NAME_RETRY_LIMIT && now - attempt.at >= NAME_RETRY_MS - NAME_RETRY_SLACK_MS)
+  )
 }
 
 /**

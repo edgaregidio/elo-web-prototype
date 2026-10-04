@@ -394,6 +394,20 @@ describe('SyncConfig', () => {
     expect(processButton()).toBeEnabled()
   })
 
+  it('travado sem a versão aplicada conhecida diz "sem confirmação", não "NÃO aplicada"', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      processedView({
+        lastPush: { version: 3, requestedAt: minutesAgo(90), acceptedAt: null, error: null },
+        appliedVersion: null,
+      }),
+    )
+    renderPage()
+
+    expect(await screen.findByText(/Pendente há tempo demais/)).toBeVisible()
+    expect(stateBanner()).toHaveTextContent('sem confirmação de que o gav-tse a aplicou')
+    expect(stateBanner()).not.toHaveTextContent('NÃO aplicada')
+  })
+
   it('tirar o último item de uma lista avisa que ela passa a ser TODOS', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(processedView())
     const user = userEvent.setup()

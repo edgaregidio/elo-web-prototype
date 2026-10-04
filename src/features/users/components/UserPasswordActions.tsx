@@ -426,7 +426,7 @@ export function UserPasswordActions({ user }: { user: User }) {
       {canViewAudit && passwordEntries.length > 0 && (
         <ul className="mt-6 space-y-2 text-sm">
           {passwordEntries.map((entry) => (
-            <AuditRow key={entry.id} entry={entry} who={authorOf(entry.actorUserId)} />
+            <AuditRow key={entry.id} entry={entry} who={authorLabel(entry, authorOf)} />
           ))}
         </ul>
       )}
@@ -543,6 +543,18 @@ export function UserPasswordActions({ user }: { user: User }) {
 
 /** Autor de uma entrada sem `actorUserId`: ação do próprio sistema. */
 const SYSTEM_AUTHOR = 'Sistema'
+/** Senha definida pela CLI de emergência (`author: 'break_glass'`, sem ator). */
+const BREAK_GLASS_AUTHOR = 'Recuperação de emergência'
+
+function authorLabel(entry: AuditEntry, authorOf: (actorUserId: string | null) => string): string {
+  if (
+    entry.action === 'user.password_set_by_admin' &&
+    (entry.payload?.author === 'break_glass' || entry.actorUserId === null)
+  ) {
+    return BREAK_GLASS_AUTHOR
+  }
+  return authorOf(entry.actorUserId)
+}
 /** Autor cujo `GET /users/{id}` deu 403/404: removido ou fora do escopo. */
 const OUT_OF_SCOPE_AUTHOR = 'Outro administrador'
 /** Autor cuja leitura falhou por outro motivo (rede, 5xx). */

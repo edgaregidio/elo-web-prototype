@@ -168,6 +168,52 @@ describe('UserPasswordActions (PP-46)', () => {
     }
   })
 
+  it('validade inválida não agenda timer em laço', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    recordServerTime(Date.now())
+    try {
+      const { unmount } = renderWithProviders(<UserPasswordActions user={target()} />, {
+        user: admin(),
+      })
+      const baseline = vi.getTimerCount()
+      unmount()
+      renderWithProviders(
+        <UserPasswordActions user={target({ temporaryPasswordExpiresAt: 'não é data' })} />,
+        { user: admin() },
+      )
+      // Nenhum timer além dos que a tela já tem sem validade; e o tempo anda
+      // sem disparo em laço.
+      expect(vi.getTimerCount()).toBeLessThanOrEqual(baseline)
+      act(() => {
+        vi.advanceTimersByTime(1000)
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('ouvintes de foco só enquanto há validade futura a vigiar', () => {
+    recordServerTime(Date.now())
+    const add = vi.spyOn(window, 'addEventListener')
+    const focusListeners = (expiresAt: string | null) => {
+      add.mockClear()
+      const { unmount } = renderWithProviders(
+        <UserPasswordActions user={target({ temporaryPasswordExpiresAt: expiresAt })} />,
+        { user: admin() },
+      )
+      const count = add.mock.calls.filter(([type]) => type === 'focus').length
+      unmount()
+      return count
+    }
+    try {
+      const none = focusListeners(null)
+      expect(focusListeners('2020-01-01T00:00:00.000Z')).toBe(none)
+      expect(focusListeners(new Date(Date.now() + 3600_000).toISOString())).toBe(none + 1)
+    } finally {
+      add.mockRestore()
+    }
+  })
+
   it('timer que dispara alguns ms antes da validade reagenda e o badge vira "expirada"', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     recordServerTime(Date.now())
@@ -552,6 +598,29 @@ describe('UserPasswordActions (PP-46)', () => {
       'A conta tem uma senha temporária pendente: gere uma nova senha temporária',
     )
     expect(screen.getByRole('button', { name: /Gerar senha temporária/ })).toBeEnabled()
+  })
+
+  it('"Exigir" que fica desabilitado com o foco nele leva o foco ao título do bloco', () => {
+    let setUser: (user: User) => void = () => {}
+    function Harness() {
+      const [user, set] = useState(() => target())
+      setUser = set
+      return <UserPasswordActions user={user} />
+    }
+    renderWithProviders(<Harness />, { user: admin() })
+    screen.getByRole('button', { name: 'Exigir nova senha no próximo login' }).focus()
+    act(() => setUser(target({ temporaryPasswordExpiresAt: '2020-01-01T00:00:00.000Z' })))
+    expect(screen.getByRole('heading', { name: 'Senha e acesso' })).toHaveFocus()
+  })
+
+  it('temporária pendente em conta inativa: dica visível com o caminho (ativar e gerar outra)', () => {
+    renderWithProviders(
+      <UserPasswordActions
+        user={target({ active: false, temporaryPasswordExpiresAt: '2020-01-01T00:00:00.000Z' })}
+      />,
+      { user: admin() },
+    )
+    expect(screen.getByText(/ative a conta e gere uma nova senha temporária/)).toBeInTheDocument()
   })
 
   it('recusa 403 não revalida o usuário', async () => {

@@ -86,7 +86,11 @@ function LoginRoute() {
 export function UserFormRoute() {
   const { userId } = useParams()
   const { pathname } = useLocation()
-  return <UserCreatePage key={userId ? `user:${userId}` : `new:${pathname}`} />
+  const { user, hasPermission } = usePermission()
+  // Na criação, o parceiro padrão vem do perfil do operador: se o perfil
+  // chegar (ou mudar) depois, a página remonta com o padrão certo.
+  const creationContext = `${pathname}:${hasPermission('canManageMasterData')}:${user?.establishment?.id ?? user?.establishmentId ?? ''}`
+  return <UserCreatePage key={userId ? `user:${userId}` : `new:${creationContext}`} />
 }
 
 export function MainRoutes() {

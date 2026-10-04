@@ -389,7 +389,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     )
   })
 
-  it('gerar de novo respeita o "temporária" desmarcado pelo operador', async () => {
+  it('gerar de novo volta ao padrão: a nova senha gerada é temporária', async () => {
     vi.mocked(generateCandidatePassword)
       .mockResolvedValueOnce({ password: 'primeira-gerada' })
       .mockResolvedValueOnce({ password: 'segunda-gerada' })
@@ -404,7 +404,37 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     await waitFor(() =>
       expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('segunda-gerada'),
     )
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('retocar a senha gerada não desmarca "temporária"; esvaziar o campo, sim', async () => {
+    vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
+    renderCreate()
+    await screen.findByText('GAV Central')
+    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    const input = screen.getByPlaceholderText('Mínimo 8 caracteres')
+    await waitFor(() => expect(input).toHaveValue('Xk9-gerada-Pw2'))
+    fireEvent.change(input, { target: { value: 'Xk9-gerada-Pw2!' } })
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true)
+    fireEvent.change(input, { target: { value: '' } })
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('senha gerada não salva: fechar a aba pede confirmação', async () => {
+    vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
+    renderCreate()
+    await screen.findByText('GAV Central')
+    const cancelled = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    expect(cancelled()).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('Xk9-gerada-Pw2'),
+    )
+    expect(cancelled()).toBe(true)
   })
 
   it('a senha vai literal no POST, igual à que foi validada e copiada', async () => {
@@ -586,7 +616,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith(
         'Erro ao criar',
-        'A senha temporária é curta demais para o servidor. Use "Gerar senha" para uma.',
+        'Senha temporária precisa ter pelo menos 12 caracteres. Use "Gerar senha" para uma.',
       ),
     )
   })

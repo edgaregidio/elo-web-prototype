@@ -93,8 +93,16 @@ function createPasswordError(password: string, temporary: boolean): string | nul
   return null
 }
 
-/** Prefixo de TODAS as listas de usuários (com qualquer filtro). */
-const USERS_LIST_PREFIX = [...queryKeys.users.all, 'list'] as const
+/**
+ * A senha nova não aproveita nada da anterior (nem começo nem fim): campo
+ * esvaziado, colagem por cima de tudo ou tudo selecionado e digitado. Retocar
+ * (apagar, inserir no meio) mantém o começo ou o fim.
+ */
+function replacedEntirely(previous: string, next: string): boolean {
+  if (next === '') return true
+  if (previous === '') return false
+  return previous[0] !== next[0] && previous[previous.length - 1] !== next[next.length - 1]
+}
 
 /** Campo a campo: intocado (igual à base antiga) segue o servidor; editado fica. */
 function rebaseForm(
@@ -139,12 +147,13 @@ export default function UserCreatePage() {
   const [generatedPassword, setGeneratedPassword] = useState<string | null>(null)
   const [visibility, setVisibility] = useState<boolean | null>(null)
   // A escolha do operador no checkbox "temporária"; sem escolha, a senha é
-  // temporária enquanto o campo tiver a gerada (substituída por uma digitada,
-  // a marcação automática sai junto).
+  // temporária enquanto tiver nascido da geração (`fromGenerator`): retocá-la
+  // não muda isso; esvaziar o campo ou substituí-la por inteiro, sim.
   const [temporaryChoice, setTemporaryChoice] = useState<boolean | null>(null)
+  const [fromGenerator, setFromGenerator] = useState(false)
   const showingGenerated = generatedPassword !== null && form.password === generatedPassword
   const passwordVisible = visibility ?? showingGenerated
-  const temporaryPassword = temporaryChoice ?? showingGenerated
+  const temporaryPassword = temporaryChoice ?? fromGenerator
   // Os valores do servidor na última hidratação — o formulário e o
   // estabelecimento tirados do MESMO `User` —, com o usuário a que se
   // referem: o PATCH manda só o que o operador mudou em relação a eles (ver
@@ -183,7 +192,7 @@ export default function UserCreatePage() {
     },
     onSuccess: async (updated) => {
       queryClient.setQueryData(queryKeys.users.detail(userId!), updated)
-      await queryClient.invalidateQueries({ queryKey: USERS_LIST_PREFIX })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
       notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
       navigate('/users')
     },
@@ -211,7 +220,7 @@ export default function UserCreatePage() {
       submitting.current = false
     },
     onSuccess: async (created, variables) => {
-      await queryClient.invalidateQueries({ queryKey: USERS_LIST_PREFIX })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
       notify.success('Usuário criado', 'O novo usuário foi cadastrado com sucesso.')
       // O usuário FOI criado: uma resposta sem o formato esperado não pode
       // virar "Erro ao criar" (que convidaria a criar de novo). Volta à lista.
@@ -252,8 +261,7 @@ export default function UserCreatePage() {
           byCode: {
             ...COMMON_API_ERROR_MESSAGES,
             // O mínimo do servidor pode ser maior que o checado aqui.
-            TEMPORARY_PASSWORD_TOO_SHORT:
-              'A senha temporária é curta demais para o servidor. Use "Gerar senha" para uma.',
+            TEMPORARY_PASSWORD_TOO_SHORT: TEMPORARY_PASSWORD_TOO_SHORT_MESSAGE,
           },
           byStatus: USER_WRITE_STATUS_MESSAGES,
           fallback: 'Não foi possível criar o usuário.',
@@ -299,6 +307,9 @@ export default function UserCreatePage() {
       }
       setForm((prev) => ({ ...prev, password }))
       setGeneratedPassword(password)
+      setFromGenerator(true)
+      // Gerada → volta ao padrão: temporária e revelada.
+      setTemporaryChoice(null)
       setVisibility(null)
     } catch (err) {
       if (!mounted.current) return
@@ -354,6 +365,20 @@ export default function UserCreatePage() {
     }
     setForm((current) => (previous ? rebaseForm(current, previous, hydrated) : hydrated))
   }, [userQuery.data])
+
+  // Fechar/recarregar a aba com uma senha gerada ainda não salva (ela não é
+  // mostrada de novo) ou com a criação em voo: o navegador pede confirmação.
+  const guardLeave =
+    !isEditing && ((fromGenerator && form.password !== '') || createMutation.isPending)
+  useEffect(() => {
+    if (!guardLeave) return
+    const confirmLeave = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', confirmLeave)
+    return () => window.removeEventListener('beforeunload', confirmLeave)
+  }, [guardLeave])
 
   function hasFieldError(field: RequiredField) {
     if (!submitAttempted) {
@@ -624,6 +649,7 @@ export default function UserCreatePage() {
                     onChange={(e) => {
                       if (generatingNow.current) typedDuringGeneration.current = true
                       const password = e.target.value
+                      if (replacedEntirely(form.password, password)) setFromGenerator(false)
                       setForm((prev) => ({ ...prev, password }))
                     }}
                     className="h-full w-full bg-transparent text-text-base outline-none placeholder:text-text-muted/50"

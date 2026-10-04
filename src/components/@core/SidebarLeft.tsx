@@ -14,6 +14,7 @@ import {
   X,
   AlertCircle,
   SlidersHorizontal,
+  UserCog,
 } from 'lucide-react'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { usePermission } from '../../features/auth/hooks/use-permission'
@@ -89,6 +90,7 @@ export function SidebarLeft({
       path: '/sync-config',
       requirePagana: true,
     },
+    { icon: <UserCog size={20} />, label: 'Minha conta', path: '/conta' },
   ]
 
   const menuItems = allMenuItems.filter((item) => canAccess(item))

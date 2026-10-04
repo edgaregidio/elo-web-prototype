@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, X } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, Check, Copy, Sparkles, X } from 'lucide-react'
 import { RoleCard } from '../components/common/users/RoleCard'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
+import { PasswordInput } from '../components/common/PasswordInput'
+import { PASSWORD_MIN_LENGTH } from '../features/auth/password-rules'
 // import { PermissionSwitch } from '../components/common/users/PermissionSwitch'
 // import { MOCK_USER_PERMISSIONS } from '../mocks/userPermissionsMock'
 import {
@@ -11,9 +13,26 @@ import {
   listEstablishments,
 } from '../features/establishments/api/establishments-api'
 import { listRoles } from '../features/roles/api/roles-api'
-import { createUser, getUser, updateUser } from '../features/users/api/users-api'
+import {
+  createUser,
+  generateCandidatePassword,
+  getUser,
+  updateUser,
+} from '../features/users/api/users-api'
+import { UserPasswordActions } from '../features/users/components/UserPasswordActions'
+import { copySecret } from '../features/users/copy-secret'
+import { useLeaveGuard } from '../hooks/use-leave-guard'
+import { useMountedRef } from '../hooks/use-mounted-ref'
+import {
+  TEMPORARY_PASSWORD_MIN_LENGTH,
+  temporaryPasswordTooShortMessage,
+  TEMPORARY_PASSWORD_TTL_LONG,
+} from '../features/users/temporary-password'
+import { passwordLength } from '../lib/password-length'
+import { USER_ACCESS_STATUS_MESSAGES } from '../features/users/user-errors'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
+import type { User as AuthUser } from '../features/auth/types/auth.types'
 import { notify } from '../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 
@@ -24,13 +43,17 @@ interface UserFormState {
   name: string
   email: string
   roleId: string
-  password: string
   isPagana: boolean
   isActive: boolean
 }
 
+/**
+ * Como o `@IsEmail` do servidor no essencial: o último rótulo (TLD) tem 2+
+ * caracteres de letra, dígito ou hífen e começa por letra — o que inclui o
+ * punycode (`xn--...`).
+ */
 function isValidEmail(email: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+  return /^[^\s@]+@[^\s@]+\.\p{L}[\p{L}\d-]+$/u.test(email)
 }
 
 function createEmptyUserForm(): UserFormState {
@@ -39,7 +62,6 @@ function createEmptyUserForm(): UserFormState {
     name: '',
     email: '',
     roleId: '',
-    password: '',
     isPagana: false,
     isActive: true,
   }
@@ -47,27 +69,100 @@ function createEmptyUserForm(): UserFormState {
 
 /**
  * POST e PATCH de usuário recusam do mesmo jeito (users.controller): 409 é
- * SEMPRE "login já em uso" — o único conflito da rota —, 400 é perfil ou
- * estabelecimento desconhecido, 403 é permissão/escopo.
+ * SEMPRE "login já em uso" — o único conflito da rota —, 400 sem `code` é
+ * validação do corpo (DTO, perfil ou estabelecimento desconhecido), 403 é
+ * permissão/escopo.
  */
 const USER_WRITE_STATUS_MESSAGES = {
   409: 'Este login (e-mail) já está em uso por outro usuário.',
-  400: 'Revise os dados: perfil de acesso ou parceiro desconhecido.',
-  403: 'Seu usuário não tem permissão para gerenciar este usuário.',
-  404: 'Este usuário não existe mais ou está fora do seu escopo.',
+  400: 'Revise os dados informados.',
+  ...USER_ACCESS_STATUS_MESSAGES,
 } as const
 
+/**
+ * A regra da senha da criação, num lugar só (submit, borda vermelha e
+ * gerador): tamanho por `passwordLength`, como o voucher-api conta; a senha vai literal (sem
+ * trim), então espaço ou quebra de linha nas pontas é recusado em vez de
+ * aparado em silêncio. `null` = senha aceitável.
+ */
+function createPasswordError(
+  password: string,
+  temporary: boolean,
+  temporaryMinLength: number,
+): string | null {
+  const length = passwordLength(password)
+  if (length < PASSWORD_MIN_LENGTH) {
+    return `Informe uma senha válida com no mínimo ${PASSWORD_MIN_LENGTH} caracteres.`
+  }
+  if (/^\s|\s$/.test(password)) return 'A senha não pode começar nem terminar com espaço.'
+  if (temporary && length < temporaryMinLength) {
+    return temporaryPasswordTooShortMessage(temporaryMinLength)
+  }
+  return null
+}
+
+/** Estabelecimento do operador logado (as duas formas do perfil). */
+function operatorEstablishmentId(user: AuthUser | null | undefined): string | null {
+  return user?.establishment?.id ?? user?.establishmentId ?? null
+}
+
+/** Campo a campo: intocado (igual à base antiga) segue o servidor; editado fica. */
+function rebaseForm(
+  current: UserFormState,
+  previousBase: UserFormState,
+  nextBase: UserFormState,
+): UserFormState {
+  const rebased = { ...current }
+  for (const key of Object.keys(nextBase) as (keyof UserFormState)[]) {
+    if (current[key] === previousBase[key]) {
+      ;(rebased as Record<string, unknown>)[key] = nextBase[key]
+    }
+  }
+  return rebased
+}
+
+/**
+ * Criação e edição de usuário. A rota monta UMA instância por contexto
+ * (`key` = id do usuário ou caminho da criação, ver `routes.tsx`): trocar de
+ * usuário ou de modo remonta a página, então nada de um formulário sobra no
+ * outro e nenhum reset manual é preciso.
+ */
 export default function UserCreatePage() {
   const { userId } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const isEditing = Boolean(userId)
-  const [form, setForm] = useState<UserFormState>(() => createEmptyUserForm())
-  const [submitAttempted, setSubmitAttempted] = useState(false)
-
   const { user: currentUser, hasPermission, isPagana: isCurrentUserPagana } = usePermission()
   const canManageMasterData = hasPermission('canManageMasterData')
+  // Quem não gerencia cadastros não escolhe parceiro: `form.partnerId` nem é
+  // usado (o envio e a exibição usam o estabelecimento do operador).
+  const [form, setForm] = useState<UserFormState>(createEmptyUserForm)
+  const [submitAttempted, setSubmitAttempted] = useState(false)
+  // A senha da criação e de onde ela veio: "Gerar" põe `generated`; QUALQUER
+  // edição do operador vira `typed`.
+  const [password, setPassword] = useState<{ source: 'generated' | 'typed'; value: string }>({
+    source: 'typed',
+    value: '',
+  })
+  // Gerada e ainda não alterada: só para o aviso "copie antes de salvar".
+  const generated = password.source === 'generated' && password.value !== ''
+  // Visibilidade e "temporária" são decisões do operador; "Gerar" as liga de
+  // forma explícita, e nenhuma edição as muda sozinha.
+  const [passwordVisible, setPasswordVisible] = useState(false)
+  const [temporaryPassword, setTemporaryPassword] = useState(false)
+  // Mínimo da temporária informado pelo gerador (o do servidor); `null` =
+  // ainda desconhecido, e a checagem local usa o padrão.
+  const [serverMinLength, setServerMinLength] = useState<number | null>(null)
+  const temporaryMinLength = serverMinLength ?? TEMPORARY_PASSWORD_MIN_LENGTH
+  // O formulário como o servidor o descreve na última hidratação: o PATCH
+  // manda só o que o operador mudou em relação a ele (ver `handleSubmit`).
+  const baseline = useRef<UserFormState | null>(null)
+
   const isEditingSelf = isEditing && userId === currentUser?.id
+  // Quem não gerencia cadastros cria/edita no PRÓPRIO escopo: sem o perfil
+  // do operador ainda, não há escopo a enviar (nada de `null` por falta de
+  // dados). Salvar fica travado até ele chegar.
+  const operatorScopeUnknown = !canManageMasterData && !currentUser
 
   const rolesQuery = useQuery({
     queryKey: queryKeys.roles.list(),
@@ -89,44 +184,54 @@ export default function UserCreatePage() {
 
   const userEstablishmentName = userQuery.data?.establishment?.name
 
-  const updateMutation = useMutation({
-    mutationFn: (input: Parameters<typeof updateUser>[1]) => updateUser(userId!, input),
-    onSuccess: async (updated) => {
-      queryClient.setQueryData(queryKeys.users.detail(userId!), updated)
-      await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() })
-      notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
-      navigate('/users')
-    },
-    onError: (err) => {
+  // Criação, edição e gerador fora do React Query (`useMutation`): a senha
+  // (em claro) nunca passa pela mutation cache — vai direto do formulário
+  // para a chamada e da resposta para o formulário.
+  const [generating, setGenerating] = useState(false)
+  const mounted = useMountedRef()
+  // Travas síncronas (o `isPending`/`generating` só chegam no render
+  // seguinte, e servem só à UI): uma para o envio, outra para a geração.
+  const submitting = useRef(false)
+  const [saving, setSaving] = useState(false)
+  const generatingNow = useRef(false)
+  async function handleGeneratePassword() {
+    // Nem durante outra geração nem durante o envio (o campo fica travado).
+    if (generatingNow.current || submitting.current) return
+    generatingNow.current = true
+    setGenerating(true)
+    try {
+      const result = await generateCandidatePassword()
+      // Saiu da página (ou trocou de contexto, que a remonta): descarta.
+      if (!mounted.current) return
+      const candidate: unknown = result?.password
+      // Só a forma: texto não vazio, sem espaço nas pontas (vai literal). O
+      // mínimo da temporária quem decide é o servidor.
+      if (typeof candidate !== 'string' || candidate === '' || candidate.trim() !== candidate) {
+        notify.error('Erro ao gerar senha', 'O gerador devolveu uma senha inválida.')
+        return
+      }
+      setPassword({ source: 'generated', value: candidate })
+      const minLength: unknown = result?.minLength
+      if (typeof minLength === 'number' && Number.isInteger(minLength) && minLength > 0) {
+        setServerMinLength(minLength)
+      }
+      // Gerada → marcada como temporária e revelada, de forma explícita.
+      setTemporaryPassword(true)
+      setPasswordVisible(true)
+    } catch (err) {
+      if (!mounted.current) return
       notify.error(
-        'Erro ao atualizar',
+        'Erro ao gerar senha',
         describeApiError(err, {
           byCode: COMMON_API_ERROR_MESSAGES,
-          byStatus: USER_WRITE_STATUS_MESSAGES,
-          fallback: 'Não foi possível atualizar os dados do usuário.',
+          fallback: 'Não foi possível gerar uma senha.',
         }),
       )
-    },
-  })
-
-  const createMutation = useMutation({
-    mutationFn: createUser,
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() })
-      notify.success('Usuário criado', 'O novo usuário foi cadastrado com sucesso.')
-      navigate('/users')
-    },
-    onError: (err) => {
-      notify.error(
-        'Erro ao criar',
-        describeApiError(err, {
-          byCode: COMMON_API_ERROR_MESSAGES,
-          byStatus: USER_WRITE_STATUS_MESSAGES,
-          fallback: 'Não foi possível criar o usuário.',
-        }),
-      )
-    },
-  })
+    } finally {
+      generatingNow.current = false
+      if (mounted.current) setGenerating(false)
+    }
+  }
 
   useEffect(() => {
     if (roles.length > 0 && !form.roleId && !isEditing) {
@@ -136,52 +241,55 @@ export default function UserCreatePage() {
   }, [roles, form.roleId, isEditing])
 
   useEffect(() => {
-    if (!userId) {
-      const defaultPartnerId = !canManageMasterData
-        ? (currentUser?.establishment?.id ?? currentUser?.establishmentId ?? '')
-        : ''
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing derived-state pattern, out of scope for the CI-gate task (2026-08-25); tracked as follow-up debt
-      setForm({
-        ...createEmptyUserForm(),
-        partnerId: defaultPartnerId,
-      })
-      return
+    // Edição: hidrata com o que houver (cache incluso) e faz o rebase a cada
+    // versão nova do servidor. A criação já nasce pronta no `useState`.
+    if (!userQuery.data) return
+    const fetchedUser = userQuery.data
+    const extractedRoleId =
+      fetchedUser.roleId ??
+      (typeof fetchedUser.role === 'object' && fetchedUser.role !== null
+        ? fetchedUser.role.id
+        : typeof fetchedUser.role === 'string'
+          ? fetchedUser.role
+          : '')
+
+    const hydrated: UserFormState = {
+      partnerId: fetchedUser.establishment?.id ?? fetchedUser.establishmentId ?? '',
+      name: fetchedUser.name ?? fetchedUser.login,
+      email: fetchedUser.email ?? '',
+      roleId: extractedRoleId ?? '',
+      isPagana: Boolean(fetchedUser.pagana),
+      isActive: fetchedUser.active,
     }
+    // Rebase: cada campo que o operador não mudou em relação à base anterior
+    // passa para o valor novo do servidor; o que ele editou fica. Primeira
+    // hidratação deste usuário: tudo vem do servidor.
+    const previous = baseline.current
+    baseline.current = hydrated
+    setForm((current) => (previous ? rebaseForm(current, previous, hydrated) : hydrated))
+  }, [userQuery.data])
 
-    if (userQuery.data) {
-      const fetchedUser = userQuery.data
-      const extractedRoleId =
-        fetchedUser.roleId ??
-        (typeof fetchedUser.role === 'object' && fetchedUser.role !== null
-          ? fetchedUser.role.id
-          : typeof fetchedUser.role === 'string'
-            ? fetchedUser.role
-            : '')
+  // Fechar/recarregar a aba com uma senha a entregar ainda não salva (campo
+  // preenchido, gerada ou marcada como temporária — ela não é mostrada de
+  // novo) ou com a criação em voo: o navegador pede confirmação.
+  // A navegação interna não é bloqueada (sem data router).
+  useLeaveGuard(
+    !isEditing && ((password.value !== '' && (temporaryPassword || generated)) || saving),
+  )
 
-      setForm({
-        partnerId: fetchedUser.establishment?.id ?? fetchedUser.establishmentId ?? '',
-        name: fetchedUser.name ?? fetchedUser.login,
-        email: fetchedUser.email ?? '',
-        roleId: extractedRoleId ?? '',
-        password: '',
-        isPagana: Boolean(fetchedUser.pagana),
-        isActive: fetchedUser.active,
-      })
-    }
-  }, [userId, userQuery.data, canManageMasterData, currentUser?.establishmentId])
-
-  function hasFieldError(field: RequiredField) {
-    if (!submitAttempted) {
-      return false
-    }
-
+  // A MESMA regra pinta o campo e, só na criação, bloqueia o envio.
+  function fieldInvalid(field: RequiredField): boolean {
     const validators: Record<RequiredField, boolean> = {
       partnerId: canManageMasterData && !isGavCentral && !form.partnerId,
       name: !form.name.trim(),
-      email: !isValidEmail(form.email),
+      // E-mail é opcional (o login sai do nome), mas, se informado, válido.
+      email: form.email.trim() !== '' && !isValidEmail(form.email.trim()),
     }
-
     return validators[field]
+  }
+
+  function hasFieldError(field: RequiredField) {
+    return submitAttempted && fieldInvalid(field)
   }
 
   function inputClassName(field: RequiredField) {
@@ -198,6 +306,9 @@ export default function UserCreatePage() {
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    // Simétrico ao gerador (que não roda durante o envio): com a geração em
+    // voo, a senha do campo ainda vai ser trocada pela resposta.
+    if (generatingNow.current || operatorScopeUnknown) return
     setSubmitAttempted(true)
 
     if (!form.roleId) {
@@ -205,8 +316,20 @@ export default function UserCreatePage() {
       return
     }
 
-    if (!isEditing && (!form.password || form.password.length < 8)) {
-      notify.error('Senha obrigatória', 'Informe uma senha válida com no mínimo 8 caracteres.')
+    // Criação: parceiro (quando o papel exige), nome e e-mail — os mesmos
+    // campos que ficam vermelhos. Nada de criar sem parceiro nem derivar login
+    // vazio. Na edição eles só pintam: quem valida é o servidor, e o nome pode
+    // ser apagado (`name: null`, como o PATCH documenta).
+    if (!isEditing && (['partnerId', 'name', 'email'] as const).some(fieldInvalid)) {
+      notify.error('Erro de validação', 'Revise os campos destacados.')
+      return
+    }
+
+    const passwordError = isEditing
+      ? null
+      : createPasswordError(password.value, temporaryPassword, temporaryMinLength)
+    if (passwordError) {
+      notify.error('Senha inválida', passwordError)
       return
     }
 
@@ -214,30 +337,166 @@ export default function UserCreatePage() {
       ? isGavCentral
         ? null
         : form.partnerId || null
-      : currentUser?.establishmentId || null
+      : // Operador sem parceiro (central): `null` é o escopo dele, válido.
+        operatorEstablishmentId(currentUser)
 
     if (isEditing && userId) {
-      const isChangingSelfWithoutPermission = isEditingSelf && !canManageMasterData
-      updateMutation.mutate({
-        name: form.name.trim() || null,
-        email: form.email.trim() || null,
-        roleId: form.roleId,
-        ...(!isChangingSelfWithoutPermission && { establishmentId: targetEstablishmentId }),
-        ...(isCurrentUserPagana && { pagana: form.isPagana }),
-        active: form.isActive,
+      // Só o que o operador mudou desde a hidratação. Um formulário já
+      // editado não reidrata com o refetch (para não apagar o que foi
+      // digitado); mandar os campos intocados com o valor antigo reverteria
+      // em silêncio o que outro admin mudou nesse meio-tempo (ex.: reativar
+      // uma conta que ele desativou).
+      const original = baseline.current
+      if (!original) {
+        // Ainda sem os dados deste usuário: nada a comparar, nada a enviar.
+        notify.warning('Aguarde', 'Os dados do usuário ainda estão carregando.')
+        return
+      }
+      const originalEstablishmentId = original.partnerId || null
+      const nameValue = form.name.trim() || null
+      const emailValue = form.email.trim() || null
+      const changes: Parameters<typeof updateUser>[1] = {
+        ...(form.name.trim() !== original.name.trim() && { name: nameValue }),
+        ...(form.email.trim() !== original.email.trim() && { email: emailValue }),
+        ...(form.roleId !== original.roleId && { roleId: form.roleId }),
+        // O estabelecimento só vai quando o operador PODE editá-lo (gerencia
+        // cadastros) e ele mudou: quem não gerencia nunca move o usuário de
+        // escopo, mesmo trocando o papel.
+        ...(canManageMasterData &&
+          (form.partnerId !== original.partnerId || form.roleId !== original.roleId) &&
+          targetEstablishmentId !== originalEstablishmentId && {
+            establishmentId: targetEstablishmentId,
+          }),
+        ...(isCurrentUserPagana &&
+          form.isPagana !== original.isPagana && { pagana: form.isPagana }),
+        ...(form.isActive !== original.isActive && { active: form.isActive }),
+      }
+      if (Object.keys(changes).length === 0) {
+        // Nada mudou: não há o que mandar (um PATCH vazio só gastaria uma ida).
+        // Fica na página: o operador pode ter esperado salvar algo.
+        notify.info('Nada a salvar', 'Nenhum dado do usuário foi alterado.')
+        return
+      }
+      await runSubmit(async () => {
+        // O `try` cobre só o PATCH: o que vem depois não é "Erro ao atualizar".
+        let updated: Awaited<ReturnType<typeof updateUser>>
+        try {
+          updated = await updateUser(userId, changes)
+        } catch (err) {
+          notify.error(
+            'Erro ao atualizar',
+            describeApiError(err, {
+              byCode: COMMON_API_ERROR_MESSAGES,
+              byStatus: USER_WRITE_STATUS_MESSAGES,
+              fallback: 'Não foi possível atualizar os dados do usuário.',
+            }),
+          )
+          return false
+        }
+        // O PATCH valeu: uma falha no cache não desfaz isso nem segura a
+        // página (a lista se refaz na próxima visita).
+        try {
+          queryClient.setQueryData(queryKeys.users.detail(userId), updated)
+          await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
+        } catch {
+          // Segue para o aviso de sucesso e a navegação.
+        }
+        notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
+        if (mounted.current) navigate('/users')
+        return true
       })
       return
     }
 
-    createMutation.mutate({
-      login: form.email.trim() || form.name.toLowerCase().replace(/\s+/g, '.'),
-      password: form.password.trim(),
+    const variables: Parameters<typeof createUser>[0] = {
+      login: form.email.trim() || form.name.trim().toLowerCase().replace(/\s+/g, '.'),
+      // Senha é literal: vai exatamente o que foi digitado/copiado.
+      password: password.value,
       roleId: form.roleId,
       name: form.name.trim() || null,
       email: form.email.trim() || null,
       establishmentId: targetEstablishmentId,
+      // Só quando marcado: o campo é opcional no contrato (PP-204) e não deve
+      // acoplar toda criação a um back que já o conheça.
+      ...(temporaryPassword && { temporaryPassword: true }),
       ...(isCurrentUserPagana && { pagana: form.isPagana }),
+    }
+    await runSubmit(async () => {
+      let created: Awaited<ReturnType<typeof createUser>>
+      try {
+        created = await createUser(variables)
+      } catch (err) {
+        notify.error(
+          'Erro ao criar',
+          describeApiError(err, {
+            byCode: {
+              ...COMMON_API_ERROR_MESSAGES,
+              // Em português. O número só quando o gerador já informou o
+              // mínimo do servidor; antes disso o padrão local pode não ser o
+              // deste ambiente.
+              TEMPORARY_PASSWORD_TOO_SHORT:
+                serverMinLength !== null
+                  ? temporaryPasswordTooShortMessage(serverMinLength)
+                  : 'A senha temporária é curta demais para este ambiente. Use "Gerar senha".',
+            },
+            byStatus: USER_WRITE_STATUS_MESSAGES,
+            fallback: 'Não foi possível criar o usuário.',
+          }),
+        )
+        return false
+      }
+      // Sucesso: a página sai (navegação); o botão segue travado até lá. Uma
+      // falha no cache não desfaz a criação nem segura a página.
+      try {
+        await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
+      } catch {
+        // Segue para o aviso de sucesso e a navegação.
+      }
+      notify.success('Usuário criado', 'O novo usuário foi cadastrado com sucesso.')
+      if (!mounted.current) return true
+      // O usuário FOI criado: uma resposta sem o formato esperado não pode
+      // virar "Erro ao criar" (que convidaria a criar de novo). Volta à lista.
+      if (!created || typeof created.id !== 'string') {
+        notify.warning(
+          'Abra o usuário pela lista',
+          'O usuário foi criado, mas a resposta do servidor veio incompleta.',
+        )
+        navigate('/users')
+        return true
+      }
+      // Quem diz se a senha ficou temporária é a RESPOSTA, não o pedido
+      // (temporária = tem validade). Com temporária, a página do usuário abre
+      // para mostrar o selo; ela faz o GET normal (nada é semeado no cache).
+      const markedTemporary = Boolean(created.temporaryPasswordExpiresAt)
+      if (variables.temporaryPassword && !markedTemporary) {
+        notify.warning(
+          'Senha não ficou temporária',
+          'O usuário foi criado, mas o servidor não marcou a senha como temporária. Se precisar, gere uma senha temporária na página do usuário.',
+        )
+      }
+      navigate(
+        markedTemporary || variables.temporaryPassword ? `/users/${created.id}/edit` : '/users',
+      )
+      return true
     })
+  }
+
+  /**
+   * UMA trava de envio (ref) para a lógica e `saving` para a UI, mantidas do
+   * clique até a navegação: um segundo Enter durante o envio OU durante o
+   * invalidate da lista não manda de novo. Soltas só quando a chamada
+   * principal (POST/PATCH) falha (`run` devolve `false`); depois do sucesso
+   * ficam presas — a página navega, e reenviar criaria/alteraria de novo.
+   */
+  async function runSubmit(run: () => Promise<boolean>) {
+    if (submitting.current) return
+    submitting.current = true
+    setSaving(true)
+    const succeeded = await run()
+    if (!succeeded && mounted.current) {
+      submitting.current = false
+      setSaving(false)
+    }
   }
 
   return (
@@ -291,8 +550,8 @@ export default function UserCreatePage() {
                   value={
                     userEstablishmentName ??
                     currentUser?.establishment?.name ??
-                    (currentUser?.establishment?.id || currentUser?.establishmentId
-                      ? `Estabelecimento do operador (${(currentUser.establishment?.id || currentUser.establishmentId!).slice(0, 8)})`
+                    (operatorEstablishmentId(currentUser)
+                      ? `Estabelecimento do operador (${operatorEstablishmentId(currentUser)!.slice(0, 8)})`
                       : 'GAV Central / Própria empresa')
                   }
                   className="h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
@@ -309,7 +568,7 @@ export default function UserCreatePage() {
                 <Combobox
                   namespace="user-form-establishment"
                   value={form.partnerId || null}
-                  onChange={(value) => setForm({ ...form, partnerId: value ?? '' })}
+                  onChange={(value) => setForm((prev) => ({ ...prev, partnerId: value ?? '' }))}
                   fetchOptions={(search) =>
                     listEstablishments({ search: search || undefined, limit: PICKER_PAGE_SIZE })
                   }
@@ -327,12 +586,10 @@ export default function UserCreatePage() {
 
               <input
                 value={form.name}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    name: e.target.value,
-                  })
-                }
+                onChange={(e) => {
+                  const name = e.target.value
+                  setForm((prev) => ({ ...prev, name }))
+                }}
                 className={inputClassName('name')}
                 placeholder="Digite o nome"
               />
@@ -344,40 +601,97 @@ export default function UserCreatePage() {
               <input
                 type="email"
                 value={form.email}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    email: e.target.value,
-                  })
-                }
+                onChange={(e) => {
+                  const email = e.target.value
+                  setForm((prev) => ({ ...prev, email }))
+                }}
                 className={inputClassName('email')}
                 placeholder="Digite o e-mail"
               />
             </div>
 
             {!isEditing && (
-              <div>
-                <label className="mb-2 block text-sm font-bold text-text-base">
-                  Senha de Acesso
-                </label>
+              <div className="md:col-span-2">
+                <div className="mb-2 flex items-center justify-between">
+                  <label htmlFor="user-password" className="block text-sm font-bold text-text-base">
+                    Senha de Acesso
+                  </label>
+                  <div className="flex items-center gap-4">
+                    {password.value && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void copySecret(password.value, {
+                            success: 'A senha foi copiada para a área de transferência.',
+                            failure:
+                              'Não foi possível copiar a senha. Copie manualmente antes de salvar.',
+                          })
+                        }
+                        className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-primary hover:text-primary-hover transition-colors cursor-pointer"
+                      >
+                        <Copy size={14} />
+                        Copiar
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void handleGeneratePassword()}
+                      disabled={generating || saving}
+                      className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-primary hover:text-primary-hover transition-colors disabled:opacity-60 cursor-pointer"
+                    >
+                      <Sparkles size={14} />
+                      {generating ? 'Gerando...' : 'Gerar senha'}
+                    </button>
+                  </div>
+                </div>
 
-                <input
-                  type="password"
-                  required
-                  value={form.password}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      password: e.target.value,
-                    })
-                  }
-                  className={`h-12 w-full rounded-xl border bg-input px-4 text-text-base outline-none transition-all placeholder:text-text-muted/50 focus:border-primary ${
-                    submitAttempted && (!form.password || form.password.length < 8)
-                      ? 'border-red-300 focus:border-red-400'
-                      : 'border-border'
+                <div
+                  className={`flex items-center h-12 rounded-xl border bg-input px-4 transition-all ${
+                    submitAttempted &&
+                    createPasswordError(password.value, temporaryPassword, temporaryMinLength)
+                      ? 'border-red-300 focus-within:border-red-400'
+                      : 'border-border focus-within:border-primary'
                   }`}
-                  placeholder="Mínimo 8 caracteres"
-                />
+                >
+                  <PasswordInput
+                    id="user-password"
+                    autoComplete="new-password"
+                    visible={passwordVisible}
+                    onVisibleChange={setPasswordVisible}
+                    required
+                    value={password.value}
+                    // Travado enquanto gera (a resposta não passa por cima do
+                    // que fosse digitado) e enquanto cria.
+                    disabled={generating || saving}
+                    onChange={(e) => setPassword({ source: 'typed', value: e.target.value })}
+                    className="h-full w-full bg-transparent text-text-base outline-none placeholder:text-text-muted/50"
+                    placeholder={`Mínimo ${PASSWORD_MIN_LENGTH} caracteres`}
+                  />
+                </div>
+
+                <label className="mt-3 flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={temporaryPassword}
+                    // Travado como o campo: a geração em voo marca "temporária"
+                    // ao chegar, e um clique no meio seria desfeito por ela.
+                    disabled={generating || saving}
+                    onChange={(e) => setTemporaryPassword(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-border accent-primary cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+                  />
+                  <span className="text-xs text-text-muted">
+                    <span className="font-bold text-text-base">Marcar como senha temporária</span> —
+                    o usuário precisará trocá-la no primeiro acesso; vale por{' '}
+                    {TEMPORARY_PASSWORD_TTL_LONG} e precisa de pelo menos {temporaryMinLength}{' '}
+                    caracteres.
+                  </span>
+                </label>
+                {(temporaryPassword || generated) && (
+                  <p className="mt-2 text-xs font-bold text-amber-600">
+                    Copie a senha e entregue ao usuário antes de salvar: depois de criado, ela não é
+                    mostrada de novo.
+                  </p>
+                )}
               </div>
             )}
 
@@ -505,10 +819,20 @@ export default function UserCreatePage() {
           </div>
         )}
 
+        {/* `key`: trocar de usuário na mesma rota remonta o bloco — modal e
+            mutations de um usuário nunca terminam na página de outro. */}
+        {isEditing && userQuery.data && (
+          <UserPasswordActions key={userQuery.data.id} user={userQuery.data} />
+        )}
+
         <div className="flex justify-end pt-2">
           <button
             type="submit"
-            className="flex cursor-pointer items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-8 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
+            // Em edição, só com os dados do usuário carregados.
+            disabled={
+              (isEditing && !userQuery.data) || operatorScopeUnknown || generating || saving
+            }
+            className="flex cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-8 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
           >
             Salvar
           </button>

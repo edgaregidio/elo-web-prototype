@@ -58,12 +58,14 @@ Por isso o portão é o deploy da API, não um teste da Web.
 ### Task 1: Correções da lista de vouchers (PP-219)
 
 **Files:**
+
 - Create: `src/features/vouchers/voucher-status.ts`, `src/features/vouchers/voucher-status.test.ts`
 - Modify: `src/pages/Vouchers.tsx:31-39,232,259-261`
 - Modify: `src/features/vouchers/types/voucher.types.ts:28,53-62`
 - Modify: `src/features/vouchers/api/vouchers-api.ts:4,86-95` (remover `validateVoucher`)
 
 **Interfaces:**
+
 - Produces: `VOUCHER_STATUS_BADGE: Record<VoucherStatus, { tone: BadgeTone; label: string }>` e `isConsumedStatus(status): boolean` em `voucher-status.ts`; `Voucher.origin?: 'INTERNAL' | 'MANUAL_EXCEPTION' | 'CORPORATE' | 'TSE_SYNC'` e `VOUCHER_ORIGIN_LABELS`.
 
 - [ ] **Step 1: Write the failing test**
@@ -80,9 +82,15 @@ describe('VOUCHER_STATUS_BADGE', () => {
     expect(VOUCHER_STATUS_BADGE.CONSUMED.label).toBe('Consumido')
   })
   it('cobre todos os sete status', () => {
-    expect(Object.keys(VOUCHER_STATUS_BADGE).sort()).toEqual(
-      ['AVAILABLE', 'BLOCKED', 'CANCELLED', 'CONSUMED', 'EXPIRED', 'ISSUED', 'VALIDATED'],
-    )
+    expect(Object.keys(VOUCHER_STATUS_BADGE).sort()).toEqual([
+      'AVAILABLE',
+      'BLOCKED',
+      'CANCELLED',
+      'CONSUMED',
+      'EXPIRED',
+      'ISSUED',
+      'VALIDATED',
+    ])
   })
 })
 
@@ -143,11 +151,13 @@ git commit -m "fix(vouchers): rótulos de status distintos, consumedAt e origem 
 ### Task 2: Tipos, cliente e regras puras da lista de valores (PP-215)
 
 **Files:**
+
 - Modify: `src/features/benefits/types/benefit.types.ts`, `src/features/vouchers/types/voucher.types.ts:6-11`, `src/features/vouchers/api/vouchers-api.ts:6-20`
 - Create: `src/features/benefits/value-options.ts`, `src/features/benefits/value-options.test.ts`
 - Modify: `src/features/benefits/is-issuable.ts`, `src/features/benefits/is-issuable.test.ts`
 
 **Interfaces:**
+
 - Produces: `Benefit.valueOptionsCents?: number[]` (opcional NO TIPO por um release: resposta antiga pode não trazer), `valueTierCents?: number | null` (deprecated); `CreateBenefitInput.valueOptionsCents: number[]`; `UpdateBenefitInput.valueOptionsCents?: number[]`; `BenefitSummary.valueOptionsCents?: number[]`; `IssueVoucherInput.valueCents?: number`.
   `valueOptionsOf(b: Pick<Benefit, 'valueOptionsCents' | 'valueTierCents'>): number[]` (lista, ou `[tier]`, ou `[]`); `formatValueOptions(cents: number[]): string` (`R$ 50,00 · R$ 100,00 · R$ 150,00`; `—` vazia); `formatValueRange(cents: number[]): string` (`R$ 50,00 a R$ 150,00`; um só → o valor); `isSingleValue(cents: number[]): boolean`.
 
@@ -157,11 +167,18 @@ git commit -m "fix(vouchers): rótulos de status distintos, consumedAt e origem 
 
 ```ts
 import { describe, expect, it } from 'vitest'
-import { formatValueOptions, formatValueRange, isSingleValue, valueOptionsOf } from './value-options'
+import {
+  formatValueOptions,
+  formatValueRange,
+  isSingleValue,
+  valueOptionsOf,
+} from './value-options'
 
 describe('valueOptionsOf', () => {
   it('prefere a lista; cai para o tier deprecated; vazio sem nenhum', () => {
-    expect(valueOptionsOf({ valueOptionsCents: [5000, 10000], valueTierCents: null })).toEqual([5000, 10000])
+    expect(valueOptionsOf({ valueOptionsCents: [5000, 10000], valueTierCents: null })).toEqual([
+      5000, 10000,
+    ])
     expect(valueOptionsOf({ valueTierCents: 5000 })).toEqual([5000])
     expect(valueOptionsOf({ valueTierCents: null })).toEqual([])
     expect(valueOptionsOf({})).toEqual([])
@@ -194,14 +211,14 @@ describe('isSingleValue', () => {
 `is-issuable.test.ts` — substituir os casos de `valueTierCents` por:
 
 ```ts
-  it('aceita lista não vazia; recusa vazia (a API responde VOUCHER_VALUE_* ou 422 na emissão)', () => {
-    expect(isIssuable({ valueOptionsCents: [5000], establishment, establishmentId: null })).toBe(true)
-    expect(isIssuable({ valueOptionsCents: [], establishment, establishmentId: null })).toBe(false)
-  })
-  it('resposta antiga só com valueTierCents continua emissível', () => {
-    expect(isIssuable({ valueTierCents: 5000, establishment, establishmentId: null })).toBe(true)
-    expect(isIssuable({ valueTierCents: null, establishment, establishmentId: null })).toBe(false)
-  })
+it('aceita lista não vazia; recusa vazia (a API responde VOUCHER_VALUE_* ou 422 na emissão)', () => {
+  expect(isIssuable({ valueOptionsCents: [5000], establishment, establishmentId: null })).toBe(true)
+  expect(isIssuable({ valueOptionsCents: [], establishment, establishmentId: null })).toBe(false)
+})
+it('resposta antiga só com valueTierCents continua emissível', () => {
+  expect(isIssuable({ valueTierCents: 5000, establishment, establishmentId: null })).toBe(true)
+  expect(isIssuable({ valueTierCents: null, establishment, establishmentId: null })).toBe(false)
+})
 ```
 
 - [ ] **Step 2: Run tests to verify they fail** — `npm test -- value-options is-issuable`.
@@ -215,7 +232,9 @@ import { formatCentsBRL } from '../../lib/format'
 import type { Benefit } from './types/benefit.types'
 
 /** A lista de valores (spec 2026-10-01 §7.1). Resposta antiga (só `valueTierCents`) vira lista de um — por um release. */
-export function valueOptionsOf(b: Partial<Pick<Benefit, 'valueOptionsCents' | 'valueTierCents'>>): number[] {
+export function valueOptionsOf(
+  b: Partial<Pick<Benefit, 'valueOptionsCents' | 'valueTierCents'>>,
+): number[] {
   if (b.valueOptionsCents && b.valueOptionsCents.length > 0) return b.valueOptionsCents
   return b.valueTierCents != null ? [b.valueTierCents] : []
 }
@@ -248,11 +267,13 @@ Tipos e `IssueVoucherInput.valueCents?: number` com docblock: "O valor escolhido
 ### Task 3: Catálogo de benefícios com lista editável (PP-215)
 
 **Files:**
+
 - Create: `src/features/benefits/components/ValueOptionsField.tsx`, `src/features/benefits/components/ValueOptionsField.test.tsx`
 - Create: `src/features/benefits/parse-value-input.ts`, `src/features/benefits/parse-value-input.test.ts`
 - Modify: `src/pages/Benefits.tsx:31-60,105-140,175-250,278-287,530-544`
 
 **Interfaces:**
+
 - Produces: `parseBrlToCents(text: string): number | null` (`"50,00"`→5000, `"50"`→5000, `"abc"`/`"0"`→`null`); `<ValueOptionsField value={number[]} onChange={(cents: number[]) => void} />` — input "R$" + botão "Adicionar"; lista com remover; recusa repetido e ≤ 0 com `notify.error` e não altera a lista; mantém crescente. `BenefitFormData.valueOptionsCents: number[]`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -285,7 +306,9 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { ValueOptionsField } from './ValueOptionsField'
 
-vi.mock('../../../components/@core/CustomToast', () => ({ notify: { error: vi.fn(), success: vi.fn() } }))
+vi.mock('../../../components/@core/CustomToast', () => ({
+  notify: { error: vi.fn(), success: vi.fn() },
+}))
 import { notify } from '../../../components/@core/CustomToast'
 
 describe('ValueOptionsField', () => {
@@ -345,50 +368,71 @@ export function parseBrlToCents(text: string): number | null {
 ### Task 4: Seletor de valor na emissão (PP-215)
 
 **Files:**
+
 - Modify: `src/features/vouchers/components/IssueVoucherModal.tsx:36-98,246-280`
 - Modify: `src/features/vouchers/issue-voucher-error.ts:49-60`
 - Test: `src/features/vouchers/components/IssueVoucherModal.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `valueOptionsOf`, `isSingleValue`, `formatValueRange`, `IssueVoucherInput.valueCents`.
 - Produces: estado `pickedBenefit: Benefit | null` + `valueCents: number | null`; `canSubmit` exige `valueCents` quando `!isSingleValue(options)`; o POST leva `valueCents` só quando há vários; trocar de benefício zera `valueCents`.
 
 - [ ] **Step 1: Write the failing tests** (no `IssueVoucherModal.test.tsx`; `BENEFICIO` passa a ter `valueOptionsCents: [15000]`; criar `BENEFICIO_VARIOS` com `[5000, 10000, 15000]`):
 
 ```tsx
-  it('benefício de um valor: sem seletor, POST sem valueCents', async () => {
-    renderWithProviders(<IssueVoucherModal fixedBeneficiary={PJ} onClose={() => {}} onIssued={() => {}} />, { user: paganaUser({ memberships: UM_VINCULO }) })
-    await pickBenefit(BENEFICIO) // helper existente do spec que abre o combobox e escolhe
-    expect(screen.queryByRole('radiogroup', { name: 'Valor do voucher' })).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: 'Emitir Voucher' }))
-    expect(vi.mocked(issueVoucher)).toHaveBeenCalledWith(expect.not.objectContaining({ valueCents: expect.anything() }))
-  })
+it('benefício de um valor: sem seletor, POST sem valueCents', async () => {
+  renderWithProviders(
+    <IssueVoucherModal fixedBeneficiary={PJ} onClose={() => {}} onIssued={() => {}} />,
+    { user: paganaUser({ memberships: UM_VINCULO }) },
+  )
+  await pickBenefit(BENEFICIO) // helper existente do spec que abre o combobox e escolhe
+  expect(screen.queryByRole('radiogroup', { name: 'Valor do voucher' })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Emitir Voucher' }))
+  expect(vi.mocked(issueVoucher)).toHaveBeenCalledWith(
+    expect.not.objectContaining({ valueCents: expect.anything() }),
+  )
+})
 
-  it('vários valores: seletor obrigatório, sem pré-seleção; POST leva o escolhido', async () => {
-    renderWithProviders(<IssueVoucherModal fixedBeneficiary={PJ} onClose={() => {}} onIssued={() => {}} />, { user: paganaUser({ memberships: UM_VINCULO }) })
-    await pickBenefit(BENEFICIO_VARIOS)
-    const group = screen.getByRole('radiogroup', { name: 'Valor do voucher' })
-    expect(within(group).getAllByRole('radio').every((r) => !(r as HTMLInputElement).checked)).toBe(true)
-    expect(screen.getByRole('button', { name: 'Emitir Voucher' })).toBeDisabled()
-    await userEvent.click(within(group).getByLabelText('R$ 100,00'))
-    await userEvent.click(screen.getByRole('button', { name: 'Emitir Voucher' }))
-    expect(vi.mocked(issueVoucher)).toHaveBeenCalledWith(expect.objectContaining({ valueCents: 10000 }))
-  })
+it('vários valores: seletor obrigatório, sem pré-seleção; POST leva o escolhido', async () => {
+  renderWithProviders(
+    <IssueVoucherModal fixedBeneficiary={PJ} onClose={() => {}} onIssued={() => {}} />,
+    { user: paganaUser({ memberships: UM_VINCULO }) },
+  )
+  await pickBenefit(BENEFICIO_VARIOS)
+  const group = screen.getByRole('radiogroup', { name: 'Valor do voucher' })
+  expect(
+    within(group)
+      .getAllByRole('radio')
+      .every((r) => !(r as HTMLInputElement).checked),
+  ).toBe(true)
+  expect(screen.getByRole('button', { name: 'Emitir Voucher' })).toBeDisabled()
+  await userEvent.click(within(group).getByLabelText('R$ 100,00'))
+  await userEvent.click(screen.getByRole('button', { name: 'Emitir Voucher' }))
+  expect(vi.mocked(issueVoucher)).toHaveBeenCalledWith(
+    expect.objectContaining({ valueCents: 10000 }),
+  )
+})
 
-  it('trocar de benefício limpa o valor escolhido', async () => {
-    renderWithProviders(/* idem */)
-    await pickBenefit(BENEFICIO_VARIOS)
-    await userEvent.click(screen.getByLabelText('R$ 100,00'))
-    await pickBenefit(BENEFICIO)
-    await pickBenefit(BENEFICIO_VARIOS)
-    expect(screen.getByRole('button', { name: 'Emitir Voucher' })).toBeDisabled()
-  })
+it('trocar de benefício limpa o valor escolhido', async () => {
+  renderWithProviders(/* idem */)
+  await pickBenefit(BENEFICIO_VARIOS)
+  await userEvent.click(screen.getByLabelText('R$ 100,00'))
+  await pickBenefit(BENEFICIO)
+  await pickBenefit(BENEFICIO_VARIOS)
+  expect(screen.getByRole('button', { name: 'Emitir Voucher' })).toBeDisabled()
+})
 
-  it('422 VOUCHER_VALUE_NOT_ALLOWED tem mensagem própria', async () => {
-    vi.mocked(issueVoucher).mockRejectedValueOnce(new ApiError({ status: 422, code: 'VOUCHER_VALUE_NOT_ALLOWED', message: '' }))
-    // ...emitir...
-    expect(notify.error).toHaveBeenCalledWith('Valor fora da lista', expect.stringContaining('Escolha um dos valores'))
-  })
+it('422 VOUCHER_VALUE_NOT_ALLOWED tem mensagem própria', async () => {
+  vi.mocked(issueVoucher).mockRejectedValueOnce(
+    new ApiError({ status: 422, code: 'VOUCHER_VALUE_NOT_ALLOWED', message: '' }),
+  )
+  // ...emitir...
+  expect(notify.error).toHaveBeenCalledWith(
+    'Valor fora da lista',
+    expect.stringContaining('Escolha um dos valores'),
+  )
+})
 ```
 
 - [ ] **Step 2: Run tests to verify they fail**
@@ -398,23 +442,41 @@ export function parseBrlToCents(text: string): number | null {
 Estado: `const [pickedBenefit, setPickedBenefit] = useState<Benefit | null>(null)` e `const [valueCents, setValueCents] = useState<number | null>(null)`; o `Combobox` do benefício ganha `onSelectItem={(b) => { setPickedBenefit(b); setValueCents(null) }}` e `onChange={(v) => { setBenefitId(v ?? ''); if (!v) { setPickedBenefit(null); setValueCents(null) } }}`. `const options = pickedBenefit ? valueOptionsOf(pickedBenefit) : []`; `const needsValue = options.length > 1`; `canSubmit = … && (!needsValue || valueCents !== null)`; `mutation.mutate({ …, ...(needsValue && valueCents !== null ? { valueCents } : {}) })`. `benefitLabel`: `${benefit.name} - ${formatValueRange(valueOptionsOf(benefit))}`. Abaixo do benefício:
 
 ```tsx
-          {needsValue && (
-            <fieldset role="radiogroup" aria-label="Valor do voucher">
-              <legend className="mb-2 block text-sm font-bold text-text-base">Valor do voucher</legend>
-              <div className="flex flex-wrap gap-2">
-                {options.map((c) => (
-                  <label key={c} className={`cursor-pointer rounded-xl border px-4 py-2 text-sm font-bold ${valueCents === c ? 'border-primary text-primary' : 'border-border text-text-muted'}`}>
-                    <input type="radio" name="issue-value" className="sr-only" value={c} checked={valueCents === c} onChange={() => setValueCents(c)} />
-                    {formatCentsBRL(c)}
-                  </label>
-                ))}
-              </div>
-              <p className="mt-1 text-[11px] text-text-muted">Este benefício tem mais de um valor possível; escolha o que vale para este voucher.</p>
-            </fieldset>
-          )}
-          {pickedBenefit && !needsValue && options.length === 1 && (
-            <p className="text-xs font-semibold text-text-muted">Valor do voucher: {formatCentsBRL(options[0])}</p>
-          )}
+{
+  needsValue && (
+    <fieldset role="radiogroup" aria-label="Valor do voucher">
+      <legend className="mb-2 block text-sm font-bold text-text-base">Valor do voucher</legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map((c) => (
+          <label
+            key={c}
+            className={`cursor-pointer rounded-xl border px-4 py-2 text-sm font-bold ${valueCents === c ? 'border-primary text-primary' : 'border-border text-text-muted'}`}
+          >
+            <input
+              type="radio"
+              name="issue-value"
+              className="sr-only"
+              value={c}
+              checked={valueCents === c}
+              onChange={() => setValueCents(c)}
+            />
+            {formatCentsBRL(c)}
+          </label>
+        ))}
+      </div>
+      <p className="mt-1 text-[11px] text-text-muted">
+        Este benefício tem mais de um valor possível; escolha o que vale para este voucher.
+      </p>
+    </fieldset>
+  )
+}
+{
+  pickedBenefit && !needsValue && options.length === 1 && (
+    <p className="text-xs font-semibold text-text-muted">
+      Valor do voucher: {formatCentsBRL(options[0])}
+    </p>
+  )
+}
 ```
 
 `issue-voucher-error.ts`: remover `BENEFIT_NOT_PRICED`; em `TITLED_ISSUE_ERRORS` acrescentar `VOUCHER_VALUE_REQUIRED: { title: 'Escolha o valor', description: 'Este benefício tem mais de um valor possível. Escolha um antes de emitir.' }` e `VOUCHER_VALUE_NOT_ALLOWED: { title: 'Valor fora da lista', description: 'Escolha um dos valores oferecidos por este benefício.' }`.
@@ -428,31 +490,42 @@ Estado: `const [pickedBenefit, setPickedBenefit] = useState<Benefit | null>(null
 ### Task 5: Página `/vouchers/:idOrCode` (PP-226)
 
 **Files:**
+
 - Create: `src/components/detail/InfoRow.tsx`, `src/components/detail/MiniMetric.tsx` (movidos de `PartnerDetails.tsx:1729-1750`; `PartnerDetails` passa a importá-los)
 - Create: `src/pages/VoucherDetails.tsx`, `src/pages/VoucherDetails.test.tsx`
 - Modify: `src/routes.tsx:91` (rota), `src/components/list/DataTable.tsx` (`onRowClick?: (row: T) => void`), `src/pages/Vouchers.tsx` (navegação). `Beneficiaries.tsx` não lista vouchers e não ganhou navegação (conferido na implementação).
 - Modify: `src/features/vouchers/types/voucher.types.ts` (`issuerCompany`, `salesUnit`, `consumedPeriod`), `src/features/vouchers/api/vouchers-api.ts` (`getVoucher` já existe)
 
 **Interfaces:**
+
 - Produces: rota `vouchers/:idOrCode` → `<VoucherDetails />` (sem guarda, como a lista); `DataTable.onRowClick`; `Voucher.issuerCompany?: { id: string; name: string }`, `salesUnit?: { id: string; name: string } | null`, `consumedPeriod?: string | null`.
 
 - [ ] **Step 1: Write the failing test** (`VoucherDetails.test.tsx`, mock de `getVoucher`; `renderWithProviders` com `MemoryRouter initialEntries={['/vouchers/K7M2QX']}` — se o helper não aceitar `initialEntries`, acrescente a opção no `renderWithProviders`):
 
 ```tsx
-  it('mostra cabeçalho, cartões e ações conforme permissão', async () => {
-    renderWithProviders(<Routes><Route path="/vouchers/:idOrCode" element={<VoucherDetails />} /></Routes>, { user: paganaUser({ memberships: UM_VINCULO }), initialEntries: ['/vouchers/K7M2QX'] })
-    expect(await screen.findByText('K7M2QX')).toBeInTheDocument()
-    expect(screen.getByText('Reservado')).toBeInTheDocument()
-    expect(screen.getByText('R$ 100,00')).toBeInTheDocument()            // valor oficial
-    expect(screen.getByText('R$ 50,00 · R$ 100,00 · R$ 150,00')).toBeInTheDocument() // lista do benefício
-    expect(screen.getByText('SALINAS PREMIUM RESORT')).toBeInTheDocument()
-    expect(screen.getByText('2026-10')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /PDF/ })).toBeInTheDocument()
-  })
+it('mostra cabeçalho, cartões e ações conforme permissão', async () => {
+  renderWithProviders(
+    <Routes>
+      <Route path="/vouchers/:idOrCode" element={<VoucherDetails />} />
+    </Routes>,
+    { user: paganaUser({ memberships: UM_VINCULO }), initialEntries: ['/vouchers/K7M2QX'] },
+  )
+  expect(await screen.findByText('K7M2QX')).toBeInTheDocument()
+  expect(screen.getByText('Reservado')).toBeInTheDocument()
+  expect(screen.getByText('R$ 100,00')).toBeInTheDocument() // valor oficial
+  expect(screen.getByText('R$ 50,00 · R$ 100,00 · R$ 150,00')).toBeInTheDocument() // lista do benefício
+  expect(screen.getByText('SALINAS PREMIUM RESORT')).toBeInTheDocument()
+  expect(screen.getByText('2026-10')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /PDF/ })).toBeInTheDocument()
+})
 
-  it('404 → "Voucher não encontrado." com link para a lista; erro → tentar novamente', async () => { /* como implementado: a página fica, não redireciona */ })
+it('404 → "Voucher não encontrado." com link para a lista; erro → tentar novamente', async () => {
+  /* como implementado: a página fica, não redireciona */
+})
 
-  it('parceiro sem canIssueVouchers não vê PDF nem reenvio', async () => { /* user sem a flag */ })
+it('parceiro sem canIssueVouchers não vê PDF nem reenvio', async () => {
+  /* user sem a flag */
+})
 ```
 
 `Vouchers.test.tsx`: clicar na linha navega para `/vouchers/<id>` (asserir com `useLocation` num elemento sentinela ou `MemoryRouter` + rota de destino com texto).
@@ -517,22 +590,78 @@ export function VoucherDetails() {
 ### Task 6: Seções Linha do tempo, Envios e TSE (PP-227)
 
 **Files:**
+
 - Modify: `src/features/vouchers/types/voucher.types.ts` (tipos das três seções), `src/features/vouchers/api/vouchers-api.ts` (`getVoucherTimeline`, `getVoucherNotifications`, `getVoucherTse`), `src/lib/query/query-keys.ts` (`vouchers.timeline/notifications/tse`)
 - Create: `src/features/vouchers/components/VoucherTimeline.tsx`, `VoucherNotificationsTable.tsx`, `VoucherTseCard.tsx`, e `src/features/vouchers/hooks/use-optional-section.ts` (+ `.test.ts`)
 - Create: `src/features/vouchers/timeline-labels.ts` (+ `.test.ts`)
 - Modify: `src/pages/VoucherDetails.tsx`, `src/pages/VoucherDetails.test.tsx`
 
 **Interfaces:**
+
 - Produces (tipos espelhando os DTOs da API):
 
 ```ts
-export type TimelineKind = 'ISSUED'|'READ'|'RESERVED'|'CONSUMED'|'CONSUMPTION_REATTRIBUTED'|'REVERTED'|'EXPIRED'|'CANCELLED'|'REJECTED'
-export interface TimelineItem { kind: TimelineKind; occurredAt: string; recordedAt: string | null; actor: { id: string; name: string | null } | null; establishmentId: string | null; method: 'QR'|'CODE'|'MANUAL'|null; offline: boolean | null; outcome: string | null; reason: string | null; details: Record<string, unknown> | null; superseded: boolean }
-export interface VoucherTimeline { items: TimelineItem[]; truncated: boolean }
-export interface VoucherNotification { id: string; notificationId: string; channel: 'EMAIL'|'WHATSAPP'; template: string; recipient: string; recipientSource: string | null; status: 'SENT'|'FAILED'|'SKIPPED_NO_CONTACT'|'SKIPPED_DISABLED'; detail: string | null; providerRef: string | null; attemptedAt: string; requestedBy: { id: string; name: string | null } | null }
-export type TseState = 'MIRRORED'|'WRITTEN'|'PENDING'|'SKIPPED'|'FAILED'|'NOT_APPLICABLE'
-export interface VoucherTseInfo { state: TseState; source: { system: string; sourceId: string; syncVersion: number } | null; issuanceWrite: { requestedAt: string; settledAt: string | null; applied: boolean | null; tseId: string | null; error: string | null; skippedReason: string | null } | null; consumptionWriteback: { requestedAt: string; settledAt: string | null; applied: boolean | null; error: string | null } | null }
+export type TimelineKind =
+  | 'ISSUED'
+  | 'READ'
+  | 'RESERVED'
+  | 'CONSUMED'
+  | 'CONSUMPTION_REATTRIBUTED'
+  | 'REVERTED'
+  | 'EXPIRED'
+  | 'CANCELLED'
+  | 'REJECTED'
+export interface TimelineItem {
+  kind: TimelineKind
+  occurredAt: string
+  recordedAt: string | null
+  actor: { id: string; name: string | null } | null
+  establishmentId: string | null
+  method: 'QR' | 'CODE' | 'MANUAL' | null
+  offline: boolean | null
+  outcome: string | null
+  reason: string | null
+  details: Record<string, unknown> | null
+  superseded: boolean
+}
+export interface VoucherTimeline {
+  items: TimelineItem[]
+  truncated: boolean
+}
+export interface VoucherNotification {
+  id: string
+  notificationId: string
+  channel: 'EMAIL' | 'WHATSAPP'
+  template: string
+  recipient: string
+  recipientSource: string | null
+  status: 'SENT' | 'FAILED' | 'SKIPPED_NO_CONTACT' | 'SKIPPED_DISABLED'
+  detail: string | null
+  providerRef: string | null
+  attemptedAt: string
+  requestedBy: { id: string; name: string | null } | null
+}
+export type TseState = 'MIRRORED' | 'WRITTEN' | 'PENDING' | 'SKIPPED' | 'FAILED' | 'NOT_APPLICABLE'
+export interface VoucherTseInfo {
+  state: TseState
+  source: { system: string; sourceId: string; syncVersion: number } | null
+  issuanceWrite: {
+    requestedAt: string
+    settledAt: string | null
+    applied: boolean | null
+    tseId: string | null
+    error: string | null
+    skippedReason: string | null
+  } | null
+  consumptionWriteback: {
+    requestedAt: string
+    settledAt: string | null
+    applied: boolean | null
+    error: string | null
+  } | null
+}
 ```
+
 `useOptionalSection<T>(key, fetcher)` → `{ status: 'loading' | 'hidden' | 'error' | 'ready'; data?: T; retry() }` — 403 e 404 viram `hidden` (404 = voucher fora do escopo do perfil, ou rota ausente numa API velha), outros erros `error`. `TIMELINE_KIND_LABELS`, `TSE_STATE_LABELS`, `NOTIFICATION_STATUS_LABELS` em pt-BR.
 
 - [ ] **Step 1: Write the failing tests**
@@ -544,9 +673,15 @@ export interface VoucherTseInfo { state: TseState; source: { system: string; sou
 `VoucherDetails.test.tsx`:
 
 ```tsx
-  it('mostra as três seções quando os três endpoints respondem 200', async () => { /* mocks resolvem; asserir headings "Linha do tempo", "Envios", "TSE" e um item por seção */ })
-  it('esconde a seção cujo endpoint responde 403, sem erro na tela', async () => { /* getVoucherNotifications rejeita 403 → não há "Envios" nem mensagem de erro */ })
-  it('avisa quando a linha do tempo está truncada', async () => { /* truncated: true → aviso "Lista parcial: …" que não cita 500 (ver contrato do truncamento abaixo) */ })
+it('mostra as três seções quando os três endpoints respondem 200', async () => {
+  /* mocks resolvem; asserir headings "Linha do tempo", "Envios", "TSE" e um item por seção */
+})
+it('esconde a seção cujo endpoint responde 403, sem erro na tela', async () => {
+  /* getVoucherNotifications rejeita 403 → não há "Envios" nem mensagem de erro */
+})
+it('avisa quando a linha do tempo está truncada', async () => {
+  /* truncated: true → aviso "Lista parcial: …" que não cita 500 (ver contrato do truncamento abaixo) */
+})
 ```
 
 - [ ] **Step 2: Run tests to verify they fail**
@@ -556,10 +691,15 @@ export interface VoucherTseInfo { state: TseState; source: { system: string; sou
 `use-optional-section.ts`:
 
 ```ts
-export function useOptionalSection<T>(queryKey: readonly unknown[], queryFn: () => Promise<T>, enabled = true) {
+export function useOptionalSection<T>(
+  queryKey: readonly unknown[],
+  queryFn: () => Promise<T>,
+  enabled = true,
+) {
   const q = useQuery({ queryKey, queryFn, enabled, retry: false })
   if (q.isPending && enabled) return { status: 'loading' as const, retry: q.refetch }
-  if (q.error instanceof ApiError && (q.error.status === 403 || q.error.status === 404)) return { status: 'hidden' as const, retry: q.refetch }
+  if (q.error instanceof ApiError && (q.error.status === 403 || q.error.status === 404))
+    return { status: 'hidden' as const, retry: q.refetch }
   if (q.isError) return { status: 'error' as const, retry: q.refetch }
   return { status: 'ready' as const, data: q.data as T, retry: q.refetch }
 }
@@ -568,6 +708,7 @@ export function useOptionalSection<T>(queryKey: readonly unknown[], queryFn: () 
 `VoucherTimeline.tsx`: `<ol>` vertical; por item: ícone por `kind` (lucide: Ticket, Eye, Clock, CheckCircle2, RefreshCw, Undo2, CalendarX, Ban, AlertCircle), `formatDateTime(occurredAt)`, rótulo de `timeline-labels`, `actor?.name ?? actor?.id`, `method`, `offline && 'offline'`, `<details>` com `JSON.stringify(details)` quando houver; rodapé "Lista parcial: mostrando os eventos mais recentes, os marcos do voucher (emissão, expiração, cancelamento) e o consumo vigente; há registros anteriores omitidos." se `truncated`. A lista é renderizada na ordem da API, sem reordenar.
 
 **Contrato do truncamento (catalog-apps PR #381, commit 83cbd61c; spec §3.2 da API).** Os campos não mudaram (`{ items, truncated }`), o significado sim:
+
 - `truncated: true` = a lista PODE estar incompleta (mais de 500 itens, ou uma fonte — auditoria ou validações — bateu o teto de leitura). A lista é então a janela mais recente, sem buracos dentro dela, MAIS os itens fixados onde caírem: ISSUED, EXPIRED, CANCELLED e o consumo vigente (CONSUMED com `superseded: false`). No máximo 500 itens e possivelmente bem menos: a Web não supõe 500 em texto nenhum.
 - Os marcos fixados podem ser bem mais antigos que o resto; a ordem exibida é a da API (por `occurredAt`, empates em ordem fixa por `kind`), e a Web não reordena (teste em `VoucherTimeline.test.tsx`).
 - `occurredAt` de READ/RESERVED/CONSUMED/REJECTED é o relógio do aparelho LIMITADO ao recebimento no servidor (`recordedAt`): relógio adiantado aparece como `recordedAt`; atrasado aparece como veio. Por isso o consumo vigente se decide por `superseded`, nunca pela posição.
@@ -585,6 +726,7 @@ export function useOptionalSection<T>(queryKey: readonly unknown[], queryFn: () 
 - Caminhos da API (`vouchers-api.ts`, `voucherPath`): id/código vai com `encodeURIComponent` (detalhe, timeline, envios, TSE, reenvio, PDF). "." e ".." não têm codificação que os proteja (o URL resolve `%2e` como ponto), então são recusados como 404 sem chamar a API.
 
 **Contrato do consumo vigente (catalog-apps PR #381, commit 01ec5941; spec §3.2 da API, ADR-0011).** Cada item da timeline traz `superseded: boolean`, `true` só no CONSUMED cujo consumo foi substituído por uma reatribuição (o deslocado, mantido para o registro); `false` em todos os outros. `occurredAt` de CONSUMED/REJECTED é sempre o relógio do aparelho, então o vencedor de uma reatribuição (leitura offline anterior) costuma ser o CONSUMED MAIS ANTIGO — "o último CONSUMED" não é o vigente.
+
 - Operador/Método/Conexão do detalhe (`currentConsumption` em `VoucherDetails.tsx`): (1) o CONSUMED com `superseded` ≠ `true` (se houver mais de um — não deveria —, o de maior `occurredAt`); (2) sem ele (API anterior à fixação do vigente, ou linha legada sem `consumingEventId`), o CONSUMPTION_REATTRIBUTED mais recente; (3) senão, nenhum: um CONSUMED `superseded: true` nunca é tomado como vigente (sem item, o cartão mostra a ausência explícita com a nota de lista parcial — ver o item de `currentConsumption` acima). Não usa mais `consumedAt` para casar o item.
 - Na linha do tempo, o CONSUMED com `superseded: true` lê "Consumo substituído" (`SUPERSEDED_CONSUMED_LABEL` em `timeline-labels.ts`), com a frase "Não é o consumo vigente…" em texto, ícone próprio e tom apagado (a cor só reforça o texto); o vigente segue "Consumido".
 - Compatibilidade defensiva: a API anterior ao campo não o manda; `isSuperseded(item)` só considera `superseded === true` (e só em CONSUMED), então o item sem o campo conta como não substituído — o comportamento de antes, sem quebrar. O tipo declara o campo como obrigatório, espelhando o DTO.

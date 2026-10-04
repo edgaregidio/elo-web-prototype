@@ -16,8 +16,17 @@ export const queryKeys = {
   },
   users: {
     all: ['users'] as const,
-    list: (params?: Record<string, unknown>) => [...queryKeys.users.all, 'list', params] as const,
+    /** Prefixo de TODAS as listas de usuários (com qualquer filtro). */
+    lists: () => [...queryKeys.users.all, 'list'] as const,
+    list: (params?: Record<string, unknown>) => [...queryKeys.users.lists(), params] as const,
     detail: (id: string) => [...queryKeys.users.all, 'detail', id] as const,
+    /**
+     * Só o rótulo (nome ou login) de um usuário, para exibir autores (PP-46).
+     * Chave própria: o `User` completo de `detail` é a base do PATCH da
+     * página de edição e não pode ser semeado por quem só quer o nome.
+     */
+    // Fora de `users.all`: invalidar os usuários não refaz os rótulos de autor.
+    label: (id: string) => ['userLabels', id] as const,
   },
   roles: {
     all: ['roles'] as const,
@@ -72,5 +81,13 @@ export const queryKeys = {
     /** Tentativas sem resposta conclusiva por id (ritmo e limite da busca de nomes). */
     nameAttempts: (dimension: string, partner?: string) =>
       [...queryKeys.syncConfig.all, 'name-attempts', dimension, partner ?? ''] as const,
+  },
+  audit: {
+    all: ['audit'] as const,
+    forEntity: (entity: string, entityId: string) =>
+      [...queryKeys.audit.all, entity, entityId] as const,
+    /** Só as entradas de senha de um usuário (PP-46) — invalidada pelo prefixo `forEntity`. */
+    passwordTrail: (userId: string) =>
+      [...queryKeys.audit.forEntity('User', userId), 'password-trail'] as const,
   },
 } as const

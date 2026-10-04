@@ -142,6 +142,45 @@ describe('UserCreatePage — senha e acesso (PP-46)', () => {
     )
     expect(await screen.findByText('Senha e acesso')).toBeInTheDocument()
   })
+
+  it('trocar de usuário na mesma rota remonta o bloco: o modal aberto para um não aparece no outro', async () => {
+    const userOf = (id: string) => ({
+      id,
+      login: `${id}@gav.com.br`,
+      name: id === 'u-1' ? 'Primeiro' : 'Segundo',
+      email: null,
+      roleId: 'role-central',
+      role: 'GAV CENTRAL',
+      permissions: [],
+      establishmentId: null,
+      active: true,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    })
+    vi.mocked(getUser).mockImplementation((id: string) => Promise.resolve(userOf(id)))
+    const queryClient = createTestQueryClient()
+    // O outro usuário já em cache: sem `key`, o bloco continuaria montado.
+    queryClient.setQueryData(queryKeys.users.detail('u-2'), userOf('u-2'))
+    renderWithProviders(
+      <>
+        <Link to="/users/u-2/edit">trocar</Link>
+        <Routes>
+          <Route path="/users/:userId/edit" element={<UserCreatePage />} />
+        </Routes>
+      </>,
+      {
+        user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
+        initialEntries: ['/users/u-1/edit'],
+        queryClient,
+      },
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Gerar senha temporária (2 h)' }))
+    expect(screen.getByRole('dialog', { name: 'Gerar senha temporária' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('trocar'))
+    expect(await screen.findByDisplayValue('Segundo')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
 })
 
 describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
@@ -212,17 +251,24 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
       },
     )
 
-  it('não hidrata a partir de um cache antigo: o formulário recebe a versão buscada do servidor', async () => {
-    // Ex.: `useActorNames` semeou users.detail(u-1) antes de outro admin
-    // renomear o usuário.
+  it('com o usuário em cache hidrata na hora (sem formulário vazio) e o refetch não apaga o que foi digitado', async () => {
     const queryClient = createTestQueryClient()
-    queryClient.setQueryData(queryKeys.users.detail('u-1'), serverUser('u-1', 'Nome antigo'))
-    vi.mocked(getUser).mockResolvedValue(serverUser('u-1', 'Nome novo'))
+    queryClient.setQueryData(queryKeys.users.detail('u-1'), serverUser('u-1', 'Nome em cache'))
     renderEdit(queryClient)
 
-    expect(await screen.findByDisplayValue('Nome novo')).toBeInTheDocument()
+    // Nada de esperar a busca: o cache já preenche o formulário.
+    const nameInput = screen.getByPlaceholderText('Digite o nome')
+    expect(nameInput).toHaveValue('Nome em cache')
+    fireEvent.change(nameInput, { target: { value: 'Nome digitado' } })
+
+    vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome novo do servidor'))
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail('u-1') })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+
     expect(getUser).toHaveBeenCalledWith('u-1')
-    expect(screen.queryByDisplayValue('Nome antigo')).toBeNull()
+    expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue('Nome digitado')
   })
 
   it('formulário intocado reidrata quando chega uma versão mais nova do servidor', async () => {

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from './api-client'
 import { ApiError } from './api-error'
+import { resetServerClock, serverClockOffset } from './server-clock'
 
 vi.mock('../../features/auth/storage/token-storage', () => ({
   getTokens: () => null,
@@ -101,5 +102,38 @@ describe('apiRequest — erro coded do backend', () => {
 
     expect(error.code).toBeUndefined()
     expect(error.serverMessage).toBeUndefined()
+  })
+})
+
+describe('apiRequest — relógio do servidor', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn())
+    resetServerClock()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    resetServerClock()
+  })
+
+  it('registra a diferença de relógio a partir do cabeçalho Date da resposta', async () => {
+    const serverDate = new Date(Date.now() + 3 * 3600_000)
+    serverDate.setMilliseconds(0)
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response('{}', {
+        status: 200,
+        headers: { 'content-type': 'application/json', date: serverDate.toUTCString() },
+      }),
+    )
+    await apiRequest('/qualquer', { skipHealthNotification: true })
+    const offset = serverClockOffset()
+    expect(offset).not.toBeNull()
+    expect(Math.abs(offset! - 3 * 3600_000)).toBeLessThan(2_000)
+  })
+
+  it('sem cabeçalho Date, o relógio do servidor continua desconhecido', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, {}))
+    await apiRequest('/qualquer', { skipHealthNotification: true })
+    expect(serverClockOffset()).toBeNull()
   })
 })

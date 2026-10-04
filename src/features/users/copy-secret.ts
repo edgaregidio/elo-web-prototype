@@ -3,16 +3,17 @@ import { notify } from '../../components/@core/CustomToast'
 /**
  * Copia uma senha para a área de transferência e avisa o resultado. Uma
  * senha mostrada uma vez só não pode "parecer copiada" sem ter sido: a falha
- * (permissão negada, contexto inseguro, documento sem foco) vira toast de erro.
+ * (permissão negada, contexto inseguro, documento sem foco) vira toast de erro,
+ * com a orientação de cada tela (antes de fechar o modal, antes de salvar…).
  */
-export async function copySecret(secret: string, successDetail: string): Promise<void> {
+export async function copySecret(
+  secret: string,
+  messages: { success: string; failure: string },
+): Promise<void> {
   try {
     await navigator.clipboard.writeText(secret)
-    notify.success('Senha copiada', successDetail)
+    notify.success('Senha copiada', messages.success)
   } catch {
-    notify.error(
-      'Erro ao copiar',
-      'Não foi possível copiar a senha. Copie manualmente antes de fechar.',
-    )
+    notify.error('Erro ao copiar', messages.failure)
   }
 }

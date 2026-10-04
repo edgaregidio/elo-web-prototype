@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { Link, Route, Routes } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
   createTestQueryClient,
   paganaUser,
@@ -186,7 +186,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     expect(input).toHaveAttribute('type', 'password')
     fireEvent.click(screen.getByRole('button', { name: 'Mostrar senha' }))
     expect(input).toHaveAttribute('type', 'text')
-    fireEvent.click(screen.getByRole('button', { name: 'Ocultar senha' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar senha' }))
     expect(input).toHaveAttribute('type', 'password')
   })
 
@@ -472,8 +472,97 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     expect(screen.getByRole('button', { name: /gerar senha/i })).toBeDisabled()
   })
 
+  it('senha só de espaços é recusada (a senha vai literal, mas não pode ser vazia)', async () => {
+    renderCreate()
+    await screen.findByText('GAV Central')
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+      target: { value: 'Ana Operadora' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
+      target: { value: 'ana@gav.com.br' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+      target: { value: '          ' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(notify.error).toHaveBeenCalledWith('Senha inválida', 'A senha não pode ser só espaços.')
+    expect(createUser).not.toHaveBeenCalled()
+  })
+
+  it('Salvar fica desabilitado enquanto a senha é gerada', async () => {
+    vi.mocked(generateCandidatePassword).mockReturnValueOnce(new Promise(() => {}))
+    renderCreate()
+    await screen.findByText('GAV Central')
+    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    expect(await screen.findByRole('button', { name: 'Salvar' })).toBeDisabled()
+  })
+
+  it('dois envios no mesmo tick criam um usuário só', async () => {
+    vi.mocked(createUser).mockReturnValue(new Promise(() => {}))
+    renderCreate()
+    await screen.findByText('GAV Central')
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+      target: { value: 'Ana Operadora' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
+      target: { value: 'ana@gav.com.br' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+      target: { value: 'senha-forte-123' },
+    })
+    const form = screen.getByRole('button', { name: 'Salvar' }).closest('form')!
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    await waitFor(() => expect(createUser).toHaveBeenCalledTimes(1))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(createUser).toHaveBeenCalledTimes(1)
+  })
+
+  it('pediu temporária mas a resposta não veio marcada: avisa o operador', async () => {
+    vi.mocked(createUser).mockResolvedValue({
+      id: 'u-x',
+      login: 'ana@gav.com.br',
+      name: 'Ana Operadora',
+      email: 'ana@gav.com.br',
+      roleId: 'role-central',
+      role: 'GAV CENTRAL',
+      permissions: [],
+      establishmentId: null,
+      active: true,
+      mustChangePassword: false,
+      temporaryPasswordExpiresAt: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    })
+    vi.mocked(getUser).mockReturnValue(new Promise(() => {}))
+    renderCreate()
+    await screen.findByText('GAV Central')
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+      target: { value: 'Ana Operadora' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
+      target: { value: 'ana@gav.com.br' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+      target: { value: 'senha-forte-123' },
+    })
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith('Senha não ficou temporária', expect.any(String)),
+    )
+  })
+
   it('"Copiar" copia a senha do campo e avisa; com "temporária" marcada, lembra de copiar antes de salvar', async () => {
-    Object.assign(navigator, { clipboard: { writeText: vi.fn(() => Promise.resolve()) } })
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn(() => Promise.resolve()) },
+    })
+    onTestFinished(() => {
+      if (originalClipboard) Object.defineProperty(navigator, 'clipboard', originalClipboard)
+      else Reflect.deleteProperty(navigator, 'clipboard')
+    })
     renderCreate()
     await screen.findByText('GAV Central')
     expect(screen.queryByRole('button', { name: 'Copiar' })).toBeNull()

@@ -13,7 +13,7 @@ describe('PasswordInput', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mostrar senha' }))
     expect(input).toHaveAttribute('type', 'text')
     expect(input).toHaveAttribute('spellcheck', 'false')
-    expect(screen.getByRole('button', { name: 'Ocultar senha' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Mostrar senha' })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
@@ -30,7 +30,7 @@ describe('PasswordInput', () => {
       />,
     )
     expect(screen.getByLabelText('Senha')).toHaveAttribute('type', 'text')
-    fireEvent.click(screen.getByRole('button', { name: 'Ocultar senha' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar senha' }))
     expect(onVisibleChange).toHaveBeenCalledWith(false)
     expect(screen.getByLabelText('Senha')).toHaveAttribute('type', 'text')
   })

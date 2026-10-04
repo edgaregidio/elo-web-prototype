@@ -21,6 +21,7 @@ import { TEMPORARY_PASSWORD_TTL_LONG, TEMPORARY_PASSWORD_TTL_SHORT } from '../te
 import type { TemporaryPasswordResponse, User } from '../types/user.types'
 import { Dialog } from '../../../components/common/Dialog'
 import { copySecret } from '../copy-secret'
+import { useMountedRef } from '../../../hooks/use-mounted-ref'
 
 const PASSWORD_ACTIONS: Record<string, string> = {
   'user.password_change_required': 'Troca de senha exigida',
@@ -221,13 +222,7 @@ export function UserPasswordActions({ user }: { user: User }) {
 
   // Se a página sair com o "Gerar" em voo, o `onSuccess` ainda roda (callback
   // da mutation) e precisa saber que não há mais modal para mostrar a senha.
-  const mounted = useRef(true)
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
+  const mounted = useMountedRef()
 
   const temporary = useMutation({
     mutationFn: () => issueTemporaryPassword(user.id),
@@ -460,10 +455,10 @@ export function UserPasswordActions({ user }: { user: User }) {
                 type="button"
                 className={`${buttonBase} border border-border`}
                 onClick={() =>
-                  void copySecret(
-                    dialog.result.temporaryPassword,
-                    'A senha temporária foi copiada para a área de transferência.',
-                  )
+                  void copySecret(dialog.result.temporaryPassword, {
+                    success: 'A senha temporária foi copiada para a área de transferência.',
+                    failure: 'Não foi possível copiar a senha. Copie manualmente antes de fechar.',
+                  })
                 }
               >
                 Copiar

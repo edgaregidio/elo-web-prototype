@@ -54,7 +54,10 @@ export function PasswordInput({
       <button
         type="button"
         onClick={toggle}
-        aria-label={isVisible ? 'Ocultar senha' : 'Mostrar senha'}
+        // Botão de alternância: rótulo fixo e o estado em `aria-pressed` (um
+        // rótulo que muda junto com o estado faria o leitor de tela anunciar
+        // "Ocultar senha, pressionado" — o contrário do que acontece).
+        aria-label="Mostrar senha"
         aria-pressed={isVisible}
         className="ml-3 text-text-muted hover:text-primary transition-colors cursor-pointer"
       >

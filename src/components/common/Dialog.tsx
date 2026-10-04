@@ -50,7 +50,8 @@ export function Dialog({
       // cima, o fallback focaria um título inerte atrás dele.
       window.requestAnimationFrame(() => {
         const target = returnFocusFallback?.current
-        const otherDialogOpen = document.querySelector('[role="dialog"]') !== null
+        const otherDialogOpen =
+          document.querySelector('[role="dialog"][aria-modal="true"]') !== null
         if (target && !otherDialogOpen && document.activeElement === document.body) {
           target.focus()
         }

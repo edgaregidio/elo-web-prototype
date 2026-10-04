@@ -44,7 +44,7 @@ vi.mock('../features/establishments/api/establishments-api', () => ({
 }))
 
 vi.mock('../components/@core/CustomToast', () => ({
-  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }))
 
 async function preencherECriar() {
@@ -1068,15 +1068,16 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', { name: 'Nome digitado' }])
   })
 
-  it('salvar sem mudar nada não chama a API: avisa e volta à lista', async () => {
+  it('salvar sem mudar nada não chama a API: aviso neutro e fica na página', async () => {
     vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
     renderEdit()
     await screen.findByDisplayValue('Nome do servidor')
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() =>
-      expect(notify.success).toHaveBeenCalledWith('Nada a salvar', expect.any(String)),
+      expect(notify.info).toHaveBeenCalledWith('Nada a salvar', expect.any(String)),
     )
     expect(updateUser).not.toHaveBeenCalled()
+    expect(screen.getByDisplayValue('Nome do servidor')).toBeInTheDocument()
   })
 
   it('trocar de usuário na mesma rota limpa o formulário de A enquanto B carrega', async () => {

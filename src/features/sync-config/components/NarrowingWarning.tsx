@@ -1,7 +1,7 @@
 import { AlertTriangle } from 'lucide-react'
 import { useOptionNames } from '../hooks/use-option-names'
 import { DIMENSION_LABELS, optionLabel, type DimensionNames } from '../sync-config-labels'
-import type { Narrowing } from '../sync-config-state'
+import type { ListDimension, Narrowing } from '../sync-config-state'
 
 function NarrowingItem({ narrowing, names }: { narrowing: Narrowing; names: DimensionNames }) {
   const isGiftTypes = narrowing.dimension === 'giftTypes'
@@ -11,7 +11,7 @@ function NarrowingItem({ narrowing, names }: { narrowing: Narrowing; names: Dime
     isGiftTypes ? narrowing.ids : [],
     narrowing.partner,
   )
-  const idNames = narrowing.dimension === 'giftTypes' ? giftTypeNames : names[narrowing.dimension]
+  const idNames = isGiftTypes ? giftTypeNames : names[narrowing.dimension as ListDimension]
 
   const dimension = isGiftTypes
     ? `${DIMENSION_LABELS.giftTypes} de ${optionLabel(narrowing.partner ?? '', names.partners)}`

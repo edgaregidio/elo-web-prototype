@@ -73,14 +73,9 @@ export function OptionPicker({
           limit: PICKER_PAGE_SIZE,
         })
       }
-      // Com `value` sempre nulo o Combobox nunca resolve um id; a função
-      // existe porque o componente a exige.
-      fetchById={async (id) => {
-        const page = await listSyncConfigOptions(dimension, { ids: [id], partner, limit: 1 })
-        const item = page.items[0]
-        if (!item) throw new Error(`Opção ${id} não encontrada`)
-        return item
-      }}
+      // Com `value` sempre nulo o Combobox nunca resolve um id: a prop é
+      // obrigatória no componente, mas aqui não tem uso.
+      fetchById={() => Promise.reject(new Error('OptionPicker não resolve ids'))}
       getId={(item) => item.id}
       getLabel={(item) => item.name}
       getHint={(item) => item.description ?? `ID ${item.id}`}

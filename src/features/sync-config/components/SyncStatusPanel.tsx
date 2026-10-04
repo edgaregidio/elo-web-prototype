@@ -3,7 +3,9 @@ import { StatusBadge, type BadgeTone } from '../../../components/list/StatusBadg
 import { formatDateTime } from '../../../lib/format'
 import {
   derivePushStatus,
+  isAppliedBehind,
   isAwaitingPush,
+  isPushForPublished,
   PUSH_STUCK_AFTER_MS,
   UNCONFIRMED_PREFIX,
   type PushStatus,
@@ -48,11 +50,14 @@ export function SyncStatusPanel({
   const published = view?.published ?? null
   // O push registrado é de uma versão anterior à publicada (ou não há nenhum).
   const awaitingPush = isAwaitingPush(view)
+  // Detalhes da linha de push só quando ela é DA versão publicada: a de uma
+  // versão anterior (com o seu erro antigo) não descreve o estado atual.
+  const currentPush = isPushForPublished(view) ? push : null
   const applied = view?.appliedVersion ?? null
   // Só afirma divergência quando o gav-tse DISSE qual versão tem: versão
   // desconhecida não é versão diferente.
-  const outOfSync = published !== null && applied !== null && applied !== published.version
-  const pushError = awaitingPush ? null : (push?.error ?? null)
+  const appliedBehind = isAppliedBehind(view)
+  const pushError = pushStatus === 'error' ? (currentPush?.error ?? null) : null
   const unconfirmed = pushError?.startsWith(UNCONFIRMED_PREFIX) ?? false
 
   return (
@@ -86,12 +91,10 @@ export function SyncStatusPanel({
             <span className="text-text-muted">Nunca processado</span>
           )}
         </Row>
-        {push && !awaitingPush && <Row label="Versão enviada">v{push.version}</Row>}
-        {push && !awaitingPush && (
-          <Row label="Solicitado em">{formatDateTime(push.requestedAt)}</Row>
-        )}
-        {push?.acceptedAt && !awaitingPush && (
-          <Row label="Aceito em">{formatDateTime(push.acceptedAt)}</Row>
+        {currentPush && <Row label="Versão enviada">v{currentPush.version}</Row>}
+        {currentPush && <Row label="Solicitado em">{formatDateTime(currentPush.requestedAt)}</Row>}
+        {currentPush?.acceptedAt && (
+          <Row label="Aceito em">{formatDateTime(currentPush.acceptedAt)}</Row>
         )}
         <Row label="Versão publicada">
           {published ? (
@@ -148,7 +151,7 @@ export function SyncStatusPanel({
         </div>
       )}
 
-      {outOfSync && pushStatus === 'success' && (
+      {appliedBehind && (
         <p className="text-xs font-semibold text-amber-600">
           O push foi aceito, mas o gav-tse informa a versão v{applied}, não a v{published?.version}{' '}
           publicada. Verifique o gav-tse antes de processar de novo.

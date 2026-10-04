@@ -27,7 +27,7 @@ interface StateCopy {
 function copyFor(
   state: DraftState,
   view: SyncConfigView | undefined,
-  push: { status: PushStatus | null; stuck: boolean },
+  push: { status: PushStatus | null; stuck: boolean; appliedBehind: boolean },
 ): StateCopy {
   const version = view?.published?.version ?? '—'
   switch (state) {
@@ -61,6 +61,15 @@ function copyFor(
             : 'O gav-tse recusou ou não confirmou o envio. Veja o painel de status e processe novamente.',
         }
       }
+      if (push.appliedBehind) {
+        return {
+          tone: 'amber',
+          icon: <AlertCircle size={20} />,
+          title: `Versão ${version} aceita, mas o gav-tse informa a v${view?.appliedVersion}`,
+          description:
+            'O envio foi aceito e a versão aplicada não é a publicada. Veja o painel de status.',
+        }
+      }
       if (push.status === 'pending') {
         return {
           tone: 'blue',
@@ -92,13 +101,15 @@ export function DraftStateBanner({
   view,
   pushStatus,
   pushStuck,
+  appliedBehind,
 }: {
   state: DraftState
   view: SyncConfigView | undefined
   pushStatus: PushStatus | null
   pushStuck: boolean
+  appliedBehind: boolean
 }) {
-  const copy = copyFor(state, view, { status: pushStatus, stuck: pushStuck })
+  const copy = copyFor(state, view, { status: pushStatus, stuck: pushStuck, appliedBehind })
   return (
     <div
       role="status"

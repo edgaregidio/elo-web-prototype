@@ -307,6 +307,7 @@ describe('SyncConfig', () => {
     vi.mocked(getSyncConfig).mockResolvedValue(
       processedView({
         lastPush: { version: 3, requestedAt: minutesAgo(90), acceptedAt: null, error: null },
+        appliedVersion: 2,
       }),
     )
     renderPage()
@@ -440,6 +441,7 @@ describe('SyncConfig', () => {
     vi.mocked(getSyncConfig).mockResolvedValue(
       processedView({
         lastPush: { version: 3, requestedAt: minutesAgo(5), acceptedAt: null, error: '400' },
+        appliedVersion: 2,
       }),
     )
     vi.mocked(saveSyncConfigDraft).mockResolvedValue(savedDraftView(PUBLISHED_DOC))
@@ -455,6 +457,60 @@ describe('SyncConfig', () => {
     expect(vi.mocked(saveSyncConfigDraft).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(processSyncConfig).mock.invocationCallOrder[0],
     )
+  })
+
+  it('a versão confirmada pelo gav-tse não exibe o erro de um push antigo', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      processedView({
+        published: {
+          version: 4,
+          document: PUBLISHED_DOC,
+          publishedAt: minutesAgo(5),
+          publishedBy: null,
+        },
+        lastPush: { version: 3, requestedAt: minutesAgo(60), acceptedAt: null, error: 'schema' },
+        appliedVersion: 4,
+      }),
+    )
+    renderPage()
+
+    await screen.findByText('PORTO ALTO RESORT (7)')
+    expect(within(statusPanel()).getByText('Sucesso')).toBeInTheDocument()
+    expect(screen.queryByText(/recusou a configuração/)).not.toBeInTheDocument()
+    expect(within(statusPanel()).queryByText('Versão enviada')).not.toBeInTheDocument()
+    expect(processButton()).toBeDisabled()
+  })
+
+  it('push aceito com o gav-tse numa versão anterior não fica verde e libera reprocessar', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView({ appliedVersion: 2 }))
+    renderPage()
+
+    await screen.findByText('PORTO ALTO RESORT (7)')
+    expect(stateBanner()).toHaveTextContent('Versão 3 aceita, mas o gav-tse informa a v2')
+    expect(processButton()).toBeEnabled()
+  })
+
+  it('o reenvio não apaga um rascunho que outro superadmin salvou no meio', async () => {
+    const failedPush = processedView({
+      lastPush: { version: 3, requestedAt: minutesAgo(5), acceptedAt: null, error: '400' },
+      appliedVersion: 2,
+    })
+    vi.mocked(getSyncConfig)
+      .mockResolvedValueOnce(failedPush) // carga
+      .mockResolvedValueOnce(failedPush) // conferência ao abrir
+      .mockResolvedValueOnce(failedPush) // conferência ao confirmar
+      .mockResolvedValue(savedDraftView(doc({ tenants: ['11'] }))) // releitura antes do PATCH
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+    await user.click(await screen.findByRole('button', { name: 'Sim, processar e aplicar' }))
+
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith('O rascunho mudou', expect.any(String)),
+    )
+    expect(saveSyncConfigDraft).not.toHaveBeenCalled()
+    expect(processSyncConfig).not.toHaveBeenCalled()
   })
 
   it('422 no processamento diz que nada foi publicado', async () => {

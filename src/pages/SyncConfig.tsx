@@ -25,6 +25,7 @@ import {
   documentsEqual,
   findNarrowing,
   findWidening,
+  isAppliedBehind,
   isPushStuck,
   pendingPushKey,
   processability,
@@ -83,6 +84,8 @@ export function SyncConfig() {
   // O rascunho que o operador conferiu ao abrir a confirmação; `null` = fechada.
   const [confirmBaseline, setConfirmBaseline] = useState<SyncFilterDocument | null>(null)
   const [isCheckingDraft, setIsCheckingDraft] = useState(false)
+  // Só o "Atualizar status" manual gira o botão; o polling não.
+  const [isManualRefresh, setIsManualRefresh] = useState(false)
   // Desde quando ESTA tela vê o push atual pendente (relógio do navegador).
   const [pendingWatch, setPendingWatch] = useState<{ key: string; since: number } | null>(null)
   const watchingSince = (data: SyncConfigView | undefined) => {
@@ -125,7 +128,13 @@ export function SyncConfig() {
   const issueKinds = new Set(issues.map((issue) => issue.kind))
   const pushStatus = derivePushStatus(view)
   const pushStuck = isPushStuck(view, configQuery.dataUpdatedAt, watchingSince(view))
-  const { canProcess, canRetryPush } = processability(view, working, pushStuck)
+  const { canProcess, canRetryPush } = processability({
+    state,
+    valid: issues.length === 0,
+    pushStatus,
+    stuck: pushStuck,
+    appliedBehind: isAppliedBehind(view),
+  })
 
   // Nomes resolvidos aqui, uma vez, e repassados a todas as seções e avisos.
   // Incluem os ids da versão PUBLICADA: os avisos de estreitamento nomeiam
@@ -221,7 +230,13 @@ export function SyncConfig() {
      * depender de o backend aceitar um POST sem rascunho.
      */
     mutationFn: async (retryDocument: SyncFilterDocument | null) => {
-      if (retryDocument) await saveSyncConfigDraft(retryDocument)
+      if (retryDocument) {
+        // A mesma conferência do salvar: se alguém salvou um rascunho desde a
+        // última leitura, gravar o publicado por cima o apagaria.
+        const fresh = await getSyncConfig()
+        if (fresh.draft !== null) throw new DraftChangedError(fresh)
+        await saveSyncConfigDraft(retryDocument)
+      }
       return processSyncConfig()
     },
     onSuccess: async (updated) => {
@@ -232,8 +247,16 @@ export function SyncConfig() {
         `Versão ${updated.published ? `v${updated.published.version} ` : ''}publicada. O envio ao gav-tse está em andamento: acompanhe no painel de status.`,
       )
     },
-    onError: (err) => {
+    onError: async (err) => {
       setConfirmBaseline(null)
+      if (err instanceof DraftChangedError) {
+        await storeView(err.view)
+        notify.warning(
+          DRAFT_CHANGED_TITLE,
+          'Outro superadmin salvou um rascunho e nada foi processado. Confira o rascunho atual na tela.',
+        )
+        return
+      }
       // O que quer que tenha dado errado, a tela volta a mostrar o estado real.
       void queryClient.invalidateQueries({ queryKey: queryKeys.syncConfig.detail() })
       notify.error(
@@ -300,8 +323,14 @@ export function SyncConfig() {
       )
       return null
     }
-    const freshStuck = isPushStuck(fresh, result.dataUpdatedAt, watchingSince(fresh))
-    if (!processability(fresh, freshDraft, freshStuck).canProcess) {
+    const freshProcessability = processability({
+      state: deriveDraftState(fresh, freshDraft),
+      valid: validateDocument(freshDraft).length === 0,
+      pushStatus: derivePushStatus(fresh),
+      stuck: isPushStuck(fresh, result.dataUpdatedAt, watchingSince(fresh)),
+      appliedBehind: isAppliedBehind(fresh),
+    })
+    if (!freshProcessability.canProcess) {
       notify.warning(
         'Nada a processar',
         'Esta configuração já foi processada, talvez por outro superadmin. Confira o painel de status.',
@@ -309,6 +338,12 @@ export function SyncConfig() {
       return null
     }
     return fresh
+  }
+
+  async function refreshManually() {
+    setIsManualRefresh(true)
+    await configQuery.refetch()
+    setIsManualRefresh(false)
   }
 
   async function requestProcess() {
@@ -370,7 +405,13 @@ export function SyncConfig() {
         </p>
       </div>
 
-      <DraftStateBanner state={state} view={view} pushStatus={pushStatus} pushStuck={pushStuck} />
+      <DraftStateBanner
+        state={state}
+        view={view}
+        pushStatus={pushStatus}
+        pushStuck={pushStuck}
+        appliedBehind={isAppliedBehind(view)}
+      />
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
@@ -422,8 +463,8 @@ export function SyncConfig() {
           <SyncStatusPanel
             view={view}
             stuck={pushStuck}
-            onRefresh={() => void configQuery.refetch()}
-            isRefreshing={configQuery.isFetching}
+            onRefresh={() => void refreshManually()}
+            isRefreshing={isManualRefresh}
           />
         </div>
       </div>

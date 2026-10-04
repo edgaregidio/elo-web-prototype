@@ -7,7 +7,9 @@ import {
   EMPTY_SYNC_FILTER,
   findNarrowing,
   findWidening,
+  isAppliedBehind,
   isAwaitingPush,
+  isPushForPublished,
   isPushStuck,
   pendingPushKey,
   processability,
@@ -117,13 +119,21 @@ describe('derivePushStatus / isPushStuck', () => {
     expect(isAwaitingPush(v)).toBe(false)
     expect(derivePushStatus(v)).toBe('success')
     expect(isPushStuck(v, Date.now(), null)).toBe(false)
-    // O push registrado PARA a versão continua mandando: erro é erro.
-    const failed = view({
-      lastPush: { ...base, error: '400' },
+    // A conferência ao vivo vence a linha de push: um UNCONFIRMED resolvido depois.
+    const unconfirmed = view({
+      lastPush: { ...accepted, error: 'UNCONFIRMED:get-failed' },
       published: published(3),
       appliedVersion: 3,
     })
-    expect(derivePushStatus(failed)).toBe('error')
+    expect(derivePushStatus(unconfirmed)).toBe('success')
+    // Push antigo com erro não aparece como o da versão confirmada.
+    const old = view({
+      lastPush: { ...base, error: '400' },
+      published: published(4),
+      appliedVersion: 4,
+    })
+    expect(derivePushStatus(old)).toBe('success')
+    expect(isPushForPublished(old)).toBe(false)
   })
 
   it('sem publicação nem push não há status', () => {
@@ -163,29 +173,48 @@ describe('derivePushStatus / isPushStuck', () => {
 })
 
 describe('processability', () => {
-  const published = {
-    version: 3,
-    document: PUBLISHED,
-    publishedAt: '2026-10-01T12:00:00Z',
-    publishedBy: null,
+  const input = {
+    state: 'processed' as const,
+    valid: true,
+    pushStatus: 'success' as const,
+    stuck: false,
+    appliedBehind: false,
   }
-  const failed = { version: 3, requestedAt: '2026-10-01T12:00:00Z', acceptedAt: null, error: 'x' }
 
   it('rascunho salvo e válido pode ser processado', () => {
-    const draft = doc({ tenants: ['7'] })
-    expect(processability(publishedView(draft), draft, false).canProcess).toBe(true)
+    expect(processability({ ...input, state: 'saved' }).canProcess).toBe(true)
   })
 
-  it('já processado só reprocessa para repetir um push que falhou ou travou', () => {
-    const ok = view({ published, lastPush: { ...failed, error: null, acceptedAt: 'x' } })
-    expect(processability(ok, PUBLISHED, false)).toEqual({ canProcess: false, canRetryPush: false })
-    const bad = view({ published, lastPush: failed })
-    expect(processability(bad, PUBLISHED, false)).toEqual({ canProcess: true, canRetryPush: true })
+  it('já processado só reprocessa para repetir um envio que falhou, travou ou ficou para trás', () => {
+    expect(processability(input)).toEqual({ canProcess: false, canRetryPush: false })
+    for (const retry of [
+      { pushStatus: 'error' as const },
+      { stuck: true },
+      { appliedBehind: true },
+    ]) {
+      expect(processability({ ...input, ...retry })).toEqual({
+        canProcess: true,
+        canRetryPush: true,
+      })
+    }
   })
 
-  it('rascunho com problema apontado não processa', () => {
-    const draft = doc({ giftTypes: { '1026': [] } })
-    expect(processability(publishedView(draft), draft, false).canProcess).toBe(false)
+  it('rascunho com problema apontado, ou não salvo, não processa', () => {
+    expect(processability({ ...input, state: 'saved', valid: false }).canProcess).toBe(false)
+    expect(processability({ ...input, state: 'unsaved' }).canProcess).toBe(false)
+  })
+})
+
+describe('isAppliedBehind', () => {
+  const published = { version: 4, document: PUBLISHED, publishedAt: 'x', publishedBy: null }
+  const accepted = { version: 4, requestedAt: 'x', acceptedAt: 'y', error: null }
+
+  it('push aceito e o gav-tse numa versão anterior é desalinhamento; desconhecida não', () => {
+    expect(isAppliedBehind(view({ published, lastPush: accepted, appliedVersion: 3 }))).toBe(true)
+    expect(isAppliedBehind(view({ published, lastPush: accepted, appliedVersion: null }))).toBe(
+      false,
+    )
+    expect(isAppliedBehind(view({ published, lastPush: accepted, appliedVersion: 4 }))).toBe(false)
   })
 })
 

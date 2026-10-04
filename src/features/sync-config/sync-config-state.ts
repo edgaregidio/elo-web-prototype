@@ -95,28 +95,50 @@ export function isAwaitingPush(view: SyncConfigView | undefined): boolean {
   return !push || push.version < published.version
 }
 
+/** O último push registrado é o da versão publicada (ou posterior), não de uma anterior. */
+export function isPushForPublished(view: SyncConfigView | undefined): boolean {
+  const push = view?.lastPush
+  const published = view?.published
+  return !!push && (!published || push.version >= published.version)
+}
+
 /**
- * Status do push da versão PUBLICADA, derivado dos campos de `SyncPolicyPush`:
+ * Status do push da versão PUBLICADA:
  *
+ * - o gav-tse CONFIRMA a versão aplicada (`appliedVersion`): sucesso. A
+ *   conferência ao vivo vence o que a linha de push disser — inclusive um
+ *   `UNCONFIRMED:` que outra conferência, depois, resolveu;
  * - aguardando o push da versão publicada ({@link isAwaitingPush}): pendente.
  *   Um push antigo bem-sucedido NÃO vale pela versão nova;
- * - com push registrado para ela: `error` preenchido é erro, inclusive
- *   `UNCONFIRMED:` ("aceito mas não conferido" — o operador precisa olhar);
- *   `acceptedAt` sem erro é sucesso; nenhum dos dois é pendente;
- * - sem push para ela, mas o gav-tse a confirma aplicada: sucesso.
+ * - com push registrado para ela (campos de `SyncPolicyPush`): `error`
+ *   preenchido é erro; `acceptedAt` sem erro é sucesso; nenhum é pendente.
  *
  * `null` quando nunca houve publicação nem push.
  */
 export function derivePushStatus(view: SyncConfigView | undefined): PushStatus | null {
+  if (isPublishedApplied(view)) return 'success'
   if (isAwaitingPush(view)) return 'pending'
   const push = view?.lastPush
+  if (!push || !isPushForPublished(view)) return null
+  if (push.error) return 'error'
+  if (push.acceptedAt) return 'success'
+  return 'pending'
+}
+
+/**
+ * O push foi aceito, mas o gav-tse informa uma versão aplicada ANTERIOR à
+ * publicada — o desalinhamento que esta epic existe para tornar visível.
+ * Versão aplicada desconhecida (`null`) não é desalinhamento.
+ */
+export function isAppliedBehind(view: SyncConfigView | undefined): boolean {
   const published = view?.published
-  if (push && (!published || push.version >= published.version)) {
-    if (push.error) return 'error'
-    if (push.acceptedAt) return 'success'
-    return 'pending'
-  }
-  return isPublishedApplied(view) ? 'success' : null
+  const applied = view?.appliedVersion ?? null
+  return (
+    !!published &&
+    applied !== null &&
+    applied < published.version &&
+    derivePushStatus(view) === 'success'
+  )
 }
 
 /**
@@ -170,17 +192,18 @@ export function isPushStuck(
 /**
  * Se dá para processar: um rascunho salvo e diferente do publicado, sem
  * problema apontado; ou repetir o envio da versão publicada quando ele
- * falhou ou travou. Uma função só, para a tela e a conferência que ela faz
- * com os dados recém-lidos antes de processar.
+ * falhou, travou ou o gav-tse ficou numa versão anterior. Recebe o que a
+ * tela já derivou, para não recalcular a cada render.
  */
-export function processability(
-  view: SyncConfigView | undefined,
-  working: SyncFilterDocument,
-  stuck: boolean,
-): { canProcess: boolean; canRetryPush: boolean } {
-  const state = deriveDraftState(view, working)
-  const canRetryPush = state === 'processed' && (derivePushStatus(view) === 'error' || stuck)
-  const valid = validateDocument(working).length === 0
+export function processability(input: {
+  state: DraftState
+  valid: boolean
+  pushStatus: PushStatus | null
+  stuck: boolean
+  appliedBehind: boolean
+}): { canProcess: boolean; canRetryPush: boolean } {
+  const { state, valid, pushStatus, stuck, appliedBehind } = input
+  const canRetryPush = state === 'processed' && (pushStatus === 'error' || stuck || appliedBehind)
   return { canRetryPush, canProcess: valid && (state === 'saved' || canRetryPush) }
 }
 

@@ -9,6 +9,7 @@ import {
 } from '../test/renderWithProviders'
 import { queryKeys } from '../lib/query/query-keys'
 import UserCreatePage from './UserCreatePage'
+import { UserFormRoute } from '../routes'
 import {
   createUser,
   generateCandidatePassword,
@@ -127,8 +128,8 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     return renderWithProviders(
       <Routes>
         <Route path="/users" element={<div>Lista de usuários</div>} />
-        <Route path="/users/create" element={<UserCreatePage />} />
-        <Route path="/users/:userId/edit" element={<UserCreatePage />} />
+        <Route path="/users/create" element={<UserFormRoute />} />
+        <Route path="/users/:userId/edit" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({
@@ -266,8 +267,8 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     return renderWithProviders(
       <Routes>
         <Route path="/users" element={<div>Lista de usuários</div>} />
-        <Route path="/users/create" element={<UserCreatePage />} />
-        <Route path="/users/:userId/edit" element={<UserCreatePage />} />
+        <Route path="/users/create" element={<UserFormRoute />} />
+        <Route path="/users/:userId/edit" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({
@@ -608,6 +609,69 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
   })
 
+  it('resposta do gerador fora da regra da criação (curta para temporária) não preenche', async () => {
+    vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'curta-123' })
+    renderCreate()
+    await screen.findByText('GAV Central')
+    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao gerar senha',
+        'O gerador devolveu uma senha inválida.',
+      ),
+    )
+    expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('')
+  })
+
+  it('esconder a senha gerada não a esquece: o aviso de copiar continua', async () => {
+    vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
+    renderCreate()
+    await screen.findByText('GAV Central')
+    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    const input = screen.getByPlaceholderText('Mínimo 8 caracteres')
+    await waitFor(() => expect(input).toHaveValue('Xk9-gerada-Pw2'))
+    expect(input).toHaveAttribute('type', 'text')
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar senha' }))
+    expect(input).toHaveAttribute('type', 'password')
+    fireEvent.click(screen.getByRole('checkbox'))
+    expect(screen.getByText(/ela não é mostrada de novo/)).toBeInTheDocument()
+  })
+
+  it('trocar a senha gerada por uma digitada tira a marcação automática de temporária', async () => {
+    vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
+    renderCreate()
+    await screen.findByText('GAV Central')
+    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    await waitFor(() =>
+      expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true),
+    )
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+      target: { value: 'minha-propria-senha' },
+    })
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('tamanho como o validator.js: seletores de variação (U+FE0F) não contam', async () => {
+    renderCreate()
+    await screen.findByText('GAV Central')
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+      target: { value: 'Ana Operadora' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
+      target: { value: 'ana@gav.com.br' },
+    })
+    // 7 corações "❤️" = 14 code points, mas 7 para a API: abaixo do mínimo de 8.
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+      target: { value: '\u2764\uFE0F'.repeat(7) },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(notify.error).toHaveBeenCalledWith(
+      'Senha inválida',
+      'Informe uma senha válida com no mínimo 8 caracteres.',
+    )
+    expect(createUser).not.toHaveBeenCalled()
+  })
+
   it('senha gerada sem "temporária" também lembra de copiar antes de salvar', async () => {
     vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
     renderCreate()
@@ -620,7 +684,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     expect(screen.getByText(/ela não é mostrada de novo/)).toBeInTheDocument()
   })
 
-  it('/create → /createuser (mesma instância): a geração em voo da rota anterior é descartada', async () => {
+  it('/create → /createuser remonta a página: a geração em voo da rota anterior é descartada', async () => {
     let resolve: (value: { password: string }) => void = () => {}
     vi.mocked(generateCandidatePassword).mockReturnValueOnce(
       new Promise((r) => {
@@ -631,8 +695,8 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       <>
         <Link to="/createuser">outra criação</Link>
         <Routes>
-          <Route path="/create" element={<UserCreatePage />} />
-          <Route path="/createuser" element={<UserCreatePage />} />
+          <Route path="/create" element={<UserFormRoute />} />
+          <Route path="/createuser" element={<UserFormRoute />} />
         </Routes>
       </>,
       {
@@ -764,7 +828,7 @@ describe('UserCreatePage — senha e acesso (PP-46)', () => {
     })
     renderWithProviders(
       <Routes>
-        <Route path="/users/:userId/edit" element={<UserCreatePage />} />
+        <Route path="/users/:userId/edit" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
@@ -796,7 +860,7 @@ describe('UserCreatePage — senha e acesso (PP-46)', () => {
       <>
         <Link to="/users/u-2/edit">trocar</Link>
         <Routes>
-          <Route path="/users/:userId/edit" element={<UserCreatePage />} />
+          <Route path="/users/:userId/edit" element={<UserFormRoute />} />
         </Routes>
       </>,
       {
@@ -840,7 +904,7 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
       <>
         <Link to="/users/u-2/edit">trocar</Link>
         <Routes>
-          <Route path="/users/:userId/edit" element={<UserCreatePage />} />
+          <Route path="/users/:userId/edit" element={<UserFormRoute />} />
         </Routes>
       </>,
       {
@@ -873,7 +937,7 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
   const renderEdit = (queryClient = createTestQueryClient()) =>
     renderWithProviders(
       <Routes>
-        <Route path="/users/:userId/edit" element={<UserCreatePage />} />
+        <Route path="/users/:userId/edit" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
@@ -965,7 +1029,7 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
       <>
         <Link to="/users/u-2/edit">trocar</Link>
         <Routes>
-          <Route path="/users/:userId/edit" element={<UserCreatePage />} />
+          <Route path="/users/:userId/edit" element={<UserFormRoute />} />
         </Routes>
       </>,
       {

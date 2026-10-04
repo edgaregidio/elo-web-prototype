@@ -20,10 +20,11 @@ export function Can({
   children,
   fallback = null,
 }: CanProps) {
-  const { isPagana, hasPermission, hasAnyPermission, hasAllPermissions, hasCapability } =
+  const { canAccess, hasPermission, hasAnyPermission, hasAllPermissions, hasCapability } =
     usePermission()
 
-  if (requirePagana && !isPagana) {
+  // A regra de superadmin é a mesma da rota e do menu (`canAccess`).
+  if (!canAccess({ requirePagana })) {
     return <>{fallback}</>
   }
 

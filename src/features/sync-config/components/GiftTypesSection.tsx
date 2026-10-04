@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Combobox } from '../../../components/common/Combobox'
 import { rememberOptionName, useOptionNames } from '../hooks/use-option-names'
-import { optionLabel } from '../sync-config-labels'
+import { optionLabel, type OptionNames } from '../sync-config-labels'
 import { setPartnerGiftTypes } from '../sync-config-state'
 import type { SyncConfigOption, SyncFilterDocument } from '../types/sync-config.types'
 import { OptionChips, OptionPicker } from './OptionSelection'
@@ -19,7 +19,7 @@ export function GiftTypesSection({
 }: {
   document: SyncFilterDocument
   /** Nomes dos parceiros da lista E dos com restrição — resolvidos pela página. */
-  partnerNames: ReadonlyMap<string, string>
+  partnerNames: OptionNames
   onChange: (next: SyncFilterDocument) => void
   disabled?: boolean
 }) {

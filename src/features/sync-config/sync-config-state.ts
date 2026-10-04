@@ -220,6 +220,9 @@ export function isAppliedBehind(view: SyncConfigView | undefined): boolean {
  */
 export function derivePushStatus(view: SyncConfigView | undefined): PushStatus | null {
   if (isPublishedApplied(view)) return 'success'
+  // O gav-tse numa versão MAIS NOVA vem antes de "aguardando": esperar o push
+  // da publicada não resolve um desalinhamento — investigar, sem polling.
+  if (isAppliedAhead(view)) return 'error'
   if (isAwaitingPush(view)) return 'pending'
   const push = view?.lastPush
   if (!push || !isPushForPublished(view)) return null

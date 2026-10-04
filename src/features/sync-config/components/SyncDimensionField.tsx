@@ -1,3 +1,4 @@
+import type { OptionNames } from '../sync-config-labels'
 import { useQueryClient } from '@tanstack/react-query'
 import { rememberOptionName } from '../hooks/use-option-names'
 import type { SyncConfigOption, SyncConfigOptionDimension } from '../types/sync-config.types'
@@ -29,7 +30,7 @@ export function SyncDimensionField({
   placeholder: string
   ids: readonly string[]
   /** Nomes dos ids — resolvidos pela página, que os compartilha entre as seções. */
-  names: ReadonlyMap<string, string>
+  names: OptionNames
   onAdd: (id: string) => void
   onRemove: (id: string) => void
   disabled?: boolean

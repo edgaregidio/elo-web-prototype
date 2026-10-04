@@ -1,3 +1,4 @@
+import { optionLabel } from './sync-config-labels'
 import { describe, expect, it } from 'vitest'
 import {
   addId,
@@ -356,6 +357,30 @@ describe('deriveScreenStatus — casos de borda do push', () => {
     expect(status.pushStatus).toBe('pending')
     expect(status.blocksProcessing).toBe(false)
     expect(status.canProcess).toBe(true)
+  })
+})
+
+describe('optionLabel', () => {
+  it('só diz "nome indisponível" quando o backend disse que não conhece', () => {
+    const names = new Map<string, string | null>([
+      ['7', 'PORTO'],
+      ['404', null],
+    ])
+    expect(optionLabel('7', names)).toBe('PORTO (7)')
+    expect(optionLabel('404', names)).toBe('ID 404 (nome indisponível)')
+    // Ainda carregando ou a consulta falhou: só o id, sem afirmar nada.
+    expect(optionLabel('9', names)).toBe('ID 9')
+  })
+})
+
+describe('derivePushStatus — versão aplicada mais nova', () => {
+  it('vem antes de "aguardando": desalinhamento, sem polling', () => {
+    const v = view({
+      published: { version: 5, document: PUBLISHED, publishedAt: 'x', publishedBy: null },
+      lastPush: { version: 4, requestedAt: 'x', acceptedAt: 'y', error: null },
+      appliedVersion: 7,
+    })
+    expect(derivePushStatus(v)).toBe('error')
   })
 })
 

@@ -64,13 +64,14 @@ export function rememberOptionName(
  * mapa, nem a chegada dos nomes nem uma edição o perguntam de novo; ele volta
  * a ser perguntado numa visita seguinte, quando o mapa já saiu do cache.
  *
- * Devolve id → nome; quem exibe mostra o id cru para o que faltar.
+ * Devolve id → nome, ou `null` para o desconhecido; o que ainda não se
+ * sabe (carregando, ou a consulta falhou) fica fora do mapa.
  */
 export function useOptionNames(
   dimension: SyncConfigOptionDimension,
   ids: readonly string[],
   partner?: string,
-): Map<string, string> {
+): Map<string, string | null> {
   const queryClient = useQueryClient()
   const idsKey = [...new Set(ids)].sort().join(',')
   const unique = useMemo(() => (idsKey ? idsKey.split(',') : []), [idsKey])
@@ -81,12 +82,14 @@ export function useOptionNames(
   })
 
   const { names, missing } = useMemo(() => {
-    const found = new Map<string, string>()
+    // Inclui o `null` (desconhecido): quem exibe distingue "o backend não
+    // conhece" de "ainda não se sabe" (ausente do mapa).
+    const found = new Map<string, string | null>()
     const absent: string[] = []
     for (const id of unique) {
       const entry = known[id]
-      if (typeof entry === 'string') found.set(id, entry)
-      else if (entry === undefined) absent.push(id)
+      if (entry === undefined) absent.push(id)
+      else found.set(id, entry)
     }
     return { names: found, missing: absent }
   }, [unique, known])

@@ -128,13 +128,17 @@ export function SyncConfig() {
   // Um push pendente novo (outra versão) reinicia a contagem; nenhum a zera.
   const currentPendingKey = status.pendingKey
   const pendingFirstSeenAt = configQuery.dataUpdatedAt
+  const hasView = view !== undefined
   useEffect(() => {
+    // Sem dados (carregando depois de o cache expirar), "nada pendente" é só
+    // ausência de informação: apagar o acompanhamento recomeçaria a contagem.
+    if (!hasView) return
     if ((pendingWatch?.key ?? null) === currentPendingKey) return
     const next: PendingWatch | null = currentPendingKey
       ? { key: currentPendingKey, since: pendingFirstSeenAt }
       : null
     queryClient.setQueryData(queryKeys.syncConfig.pendingWatch(userId), next)
-  }, [currentPendingKey, pendingWatch?.key, pendingFirstSeenAt, queryClient, userId])
+  }, [hasView, currentPendingKey, pendingWatch?.key, pendingFirstSeenAt, queryClient, userId])
   const actions = useSyncConfigActions({
     view,
     refetch: () => configQuery.refetch(),

@@ -185,7 +185,8 @@ describe('useOptionNames', () => {
     rerender({ ids: ['404', '7', '9'] })
     await waitFor(() => expect(result.current.get('9')).toBe('Nome 9'))
 
-    expect(result.current.has('404')).toBe(false)
+    // Desconhecido é `null` (o backend disse que não conhece), não ausente.
+    expect(result.current.get('404')).toBeNull()
     expect(vi.mocked(listSyncConfigOptions).mock.calls.map(([, params]) => params?.ids)).toEqual([
       ['404', '7'],
       ['9'],

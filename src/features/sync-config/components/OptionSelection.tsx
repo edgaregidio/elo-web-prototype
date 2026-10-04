@@ -2,7 +2,7 @@ import { X } from 'lucide-react'
 import { Combobox } from '../../../components/common/Combobox'
 import { PICKER_PAGE_SIZE } from '../../../constants/pagination'
 import { listSyncConfigOptions } from '../api/sync-config-api'
-import { optionLabel } from '../sync-config-labels'
+import { optionLabel, type OptionNames } from '../sync-config-labels'
 import type { SyncConfigOption, SyncConfigOptionDimension } from '../types/sync-config.types'
 
 /** Os ids escolhidos, como etiquetas removíveis — sempre pelo nome, nunca só o id. */
@@ -13,7 +13,7 @@ export function OptionChips({
   disabled = false,
 }: {
   ids: readonly string[]
-  names: ReadonlyMap<string, string>
+  names: OptionNames
   onRemove: (id: string) => void
   disabled?: boolean
 }) {

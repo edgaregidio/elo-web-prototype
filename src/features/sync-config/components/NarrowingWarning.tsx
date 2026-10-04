@@ -1,6 +1,11 @@
 import { AlertTriangle } from 'lucide-react'
 import { useOptionNames } from '../hooks/use-option-names'
-import { DIMENSION_LABELS, optionLabel, type DimensionNames } from '../sync-config-labels'
+import {
+  DIMENSION_LABELS,
+  optionLabel,
+  type DimensionNames,
+  type OptionNames,
+} from '../sync-config-labels'
 import type { Narrowing } from '../sync-config-state'
 
 function NarrowingLine({
@@ -10,7 +15,7 @@ function NarrowingLine({
 }: {
   dimension: string
   narrowing: Narrowing
-  idNames: ReadonlyMap<string, string>
+  idNames: OptionNames
 }) {
   const list = narrowing.ids.map((id) => optionLabel(id, idNames)).join(', ')
   return (
@@ -29,7 +34,7 @@ function GiftTypesNarrowingItem({
   partnerNames,
 }: {
   narrowing: Narrowing
-  partnerNames: ReadonlyMap<string, string>
+  partnerNames: OptionNames
 }) {
   const giftTypeNames = useOptionNames('gift-types', narrowing.ids, narrowing.partner)
   return (

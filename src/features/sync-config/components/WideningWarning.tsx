@@ -1,5 +1,5 @@
 import { Info } from 'lucide-react'
-import { DIMENSION_LABELS, optionLabel } from '../sync-config-labels'
+import { DIMENSION_LABELS, optionLabel, type OptionNames } from '../sync-config-labels'
 import type { Widening } from '../sync-config-state'
 
 const TO_ALL: Record<Exclude<Widening['dimension'], 'giftTypes'>, string> = {
@@ -13,7 +13,7 @@ function WideningItem({
   partnerNames,
 }: {
   widening: Widening
-  partnerNames: ReadonlyMap<string, string>
+  partnerNames: OptionNames
 }) {
   if (widening.dimension === 'giftTypes') {
     return (
@@ -44,7 +44,7 @@ export function WideningWarning({
 }: {
   widenings: Widening[]
   /** Nomes de parceiros resolvidos pela página. */
-  partnerNames: ReadonlyMap<string, string>
+  partnerNames: OptionNames
 }) {
   if (widenings.length === 0) return null
 

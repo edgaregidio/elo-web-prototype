@@ -75,6 +75,20 @@ function queryClientWithRoles() {
   return queryClient
 }
 
+async function preencherECriarSemEsperar() {
+  await screen.findByText('GAV Central')
+  fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+    target: { value: 'Ana Operadora' },
+  })
+  fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
+    target: { value: 'ana@gav.com.br' },
+  })
+  fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+    target: { value: 'senha-forte-123' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+}
+
 describe('UserCreatePage — criar', () => {
   afterEach(() => {
     vi.clearAllMocks()
@@ -273,6 +287,32 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
       ),
     )
     expect(await screen.findByText('Troca de senha pendente')).toBeInTheDocument()
+    // Sem seed de `users.detail`: a página do usuário faz o GET normal.
+    expect(getUser).toHaveBeenCalledWith('u-temp')
+  })
+
+  it('operador sem cadastros e sem parceiro resolvido: não cria com parceiro vazio', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/users/create" element={<UserFormRoute />} />
+      </Routes>,
+      {
+        user: paganaUser({
+          permissions: ['canManageUsers'],
+          capabilities: withCapabilities(),
+          establishmentId: null,
+          establishment: undefined,
+        }),
+        initialEntries: ['/users/create'],
+        queryClient: queryClientWithRoles(),
+      },
+    )
+    await preencherECriarSemEsperar()
+    expect(notify.error).toHaveBeenCalledWith(
+      'Parceiro não identificado',
+      'Não foi possível identificar o seu parceiro. Recarregue a página.',
+    )
+    expect(createUser).not.toHaveBeenCalled()
   })
 })
 
@@ -402,7 +442,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true)
   })
 
-  it('qualquer edição da senha gerada a torna digitada: "temporária" automática sai', async () => {
+  it('"Gerar" marca "temporária" e revela; editar a senha depois não muda nenhum dos dois', async () => {
     vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
     renderCreate()
     await screen.findByText('GAV Central')
@@ -410,26 +450,10 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     const input = screen.getByPlaceholderText('Mínimo 8 caracteres')
     await waitFor(() => expect(input).toHaveValue('Xk9-gerada-Pw2'))
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true)
-    fireEvent.change(input, { target: { value: 'Xk9-gerada-Pw2!' } })
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
-  })
-
-  it('"Voltar para usuários" com senha gerada não salva pede confirmação', async () => {
-    vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    try {
-      renderCreate()
-      await screen.findByText('GAV Central')
-      fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
-      await waitFor(() =>
-        expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('Xk9-gerada-Pw2'),
-      )
-      fireEvent.click(screen.getByRole('link', { name: /Voltar para usuários/ }))
-      expect(confirm).toHaveBeenCalled()
-      expect(screen.queryByText('Lista de usuários')).toBeNull()
-    } finally {
-      confirm.mockRestore()
-    }
+    expect(input).toHaveAttribute('type', 'text')
+    fireEvent.change(input, { target: { value: 'outra-senha-digitada' } })
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true)
+    expect(input).toHaveAttribute('type', 'text')
   })
 
   it('senha gerada não salva: fechar a aba pede confirmação', async () => {
@@ -667,8 +691,10 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
   })
 
-  it('resposta do gerador fora da regra da criação (curta para temporária) não preenche', async () => {
-    vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'curta-123' })
+  it('resposta do gerador com espaço nas pontas não preenche; o mínimo da temporária fica com o servidor', async () => {
+    vi.mocked(generateCandidatePassword)
+      .mockResolvedValueOnce({ password: ' com-espaco ' })
+      .mockResolvedValueOnce({ password: 'curta-123' })
     renderCreate()
     await screen.findByText('GAV Central')
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
@@ -679,6 +705,10 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       ),
     )
     expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('')
+    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('curta-123'),
+    )
   })
 
   it('esconder a senha gerada não a esquece: o aviso de copiar continua', async () => {
@@ -693,20 +723,6 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     expect(input).toHaveAttribute('type', 'password')
     fireEvent.click(screen.getByRole('checkbox'))
     expect(screen.getByText(/ela não é mostrada de novo/)).toBeInTheDocument()
-  })
-
-  it('trocar a senha gerada por uma digitada tira a marcação automática de temporária', async () => {
-    vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
-    renderCreate()
-    await screen.findByText('GAV Central')
-    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
-    await waitFor(() =>
-      expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true),
-    )
-    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
-      target: { value: 'minha-propria-senha' },
-    })
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
   })
 
   it('tamanho como o validator.js: seletores de variação (U+FE0F) não contam', async () => {

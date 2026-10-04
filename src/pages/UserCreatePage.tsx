@@ -20,6 +20,7 @@ import {
 } from '../features/users/api/users-api'
 import { UserPasswordActions } from '../features/users/components/UserPasswordActions'
 import { copySecret } from '../features/users/copy-secret'
+import { useLeaveGuard } from '../hooks/use-leave-guard'
 import { useMountedRef } from '../hooks/use-mounted-ref'
 import {
   TEMPORARY_PASSWORD_MIN_LENGTH,
@@ -92,9 +93,6 @@ function createPasswordError(password: string, temporary: boolean): string | nul
   return null
 }
 
-const LEAVE_WITH_GENERATED_MESSAGE =
-  'A senha gerada ainda não foi salva e não será mostrada de novo. Sair mesmo assim?'
-
 /** Estabelecimento do operador logado (as duas formas do perfil). */
 function operatorEstablishmentId(user: AuthUser | null | undefined): string | null {
   return user?.establishment?.id ?? user?.establishmentId ?? null
@@ -138,13 +136,12 @@ export default function UserCreatePage() {
     source: 'typed',
     value: '',
   })
+  // Gerada e ainda não alterada: só para o aviso "copie antes de salvar".
   const generated = password.source === 'generated' && password.value !== ''
-  // Escolha explícita do operador no olho; sem ela, a gerada fica revelada.
-  const [visibility, setVisibility] = useState<boolean | null>(null)
-  // Escolha do operador no checkbox; sem ela, temporária enquanto gerada.
-  const [temporaryChoice, setTemporaryChoice] = useState<boolean | null>(null)
-  const passwordVisible = visibility ?? generated
-  const temporaryPassword = temporaryChoice ?? generated
+  // Visibilidade e "temporária" são decisões do operador; "Gerar" as liga de
+  // forma explícita, e nenhuma edição as muda sozinha.
+  const [passwordVisible, setPasswordVisible] = useState(false)
+  const [temporaryPassword, setTemporaryPassword] = useState(false)
   // Os valores do servidor na última hidratação — o formulário e o
   // estabelecimento tirados do MESMO `User` —, com o usuário a que se
   // referem: o PATCH manda só o que o operador mudou em relação a eles (ver
@@ -177,16 +174,20 @@ export default function UserCreatePage() {
 
   const updateMutation = useMutation({
     mutationFn: (input: Parameters<typeof updateUser>[1]) => updateUser(userId!, input),
+  })
+  // Desfechos por chamada (`mutate(vars, callbacks)`): não rodam depois que a
+  // página sai — nada navega nem avisa por uma tela que já não está aqui.
+  const updateCallbacks = {
     onSettled: () => {
       submitting.current = false
     },
-    onSuccess: async (updated) => {
+    onSuccess: async (updated: Awaited<ReturnType<typeof updateUser>>) => {
       queryClient.setQueryData(queryKeys.users.detail(userId!), updated)
       await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
       notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
       navigate('/users')
     },
-    onError: (err) => {
+    onError: (err: unknown) => {
       notify.error(
         'Erro ao atualizar',
         describeApiError(err, {
@@ -196,20 +197,24 @@ export default function UserCreatePage() {
         }),
       )
     },
-  })
+  }
 
   const createMutation = useMutation({
     mutationFn: createUser,
     // `variables.password` é a senha em claro: a mutation cache não pode
-    // guardá-la. `reset()` ao terminar solta a mutation e um `gcTime` curto a
-    // descarta (não 0 — ver o comentário em UserPasswordActions).
+    // guardá-la. `reset()` ao terminar (nos callbacks da chamada) a solta, e
+    // um `gcTime` curto descarta o que sobrar se a página sair antes.
     gcTime: 1000,
-    // Sucesso ou erro: a senha não fica em `variables`.
+  })
+  const createCallbacks = {
     onSettled: () => {
       createMutation.reset()
       submitting.current = false
     },
-    onSuccess: async (created, variables) => {
+    onSuccess: async (
+      created: Awaited<ReturnType<typeof createUser>>,
+      variables: Parameters<typeof createUser>[0],
+    ) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
       notify.success('Usuário criado', 'O novo usuário foi cadastrado com sucesso.')
       // O usuário FOI criado: uma resposta sem o formato esperado não pode
@@ -222,14 +227,9 @@ export default function UserCreatePage() {
         navigate('/users')
         return
       }
-      // Quem diz se a senha ficou temporária é a RESPOSTA, não o pedido. O
-      // POST devolve o mesmo `UserResponseDto` do GET (`toUserResponse` nos
-      // dois, com papel e estabelecimento carregados — users.controller do
-      // voucher-api): semeado no cache, ele vale como dado fresco (`staleTime`
-      // do queryClient), então o formulário e o selo de validade do
-      // `UserPasswordActions` aparecem na hora, sem GET extra.
-      // Temporária = tem validade (`mustChangePassword` sozinho é a outra
-      // marca, a de troca exigida sem senha temporária).
+      // Quem diz se a senha ficou temporária é a RESPOSTA, não o pedido
+      // (temporária = tem validade). Com temporária, a página do usuário abre
+      // para mostrar o selo; ela faz o GET normal (nada é semeado no cache).
       const markedTemporary = Boolean(created.temporaryPasswordExpiresAt)
       if (variables.temporaryPassword && !markedTemporary) {
         notify.warning(
@@ -238,13 +238,12 @@ export default function UserCreatePage() {
         )
       }
       if (markedTemporary || variables.temporaryPassword) {
-        queryClient.setQueryData(queryKeys.users.detail(created.id), created)
         navigate(`/users/${created.id}/edit`)
         return
       }
       navigate('/users')
     },
-    onError: (err) => {
+    onError: (err: unknown) => {
       notify.error(
         'Erro ao criar',
         describeApiError(err, {
@@ -258,14 +257,14 @@ export default function UserCreatePage() {
         }),
       )
     },
-  })
+  }
 
   // Gerador fora do React Query: a senha candidata nunca passa pela mutation
   // cache — vai direto do retorno da chamada para o formulário.
   const [generating, setGenerating] = useState(false)
   const mounted = useMountedRef()
   // Travas síncronas (o `isPending`/`generating` só chegam no render
-  // seguinte): um envio e uma geração por vez.
+  // seguinte, e servem só à UI): uma para o envio, outra para a geração.
   const submitting = useRef(false)
   const generatingNow = useRef(false)
   async function handleGeneratePassword() {
@@ -278,16 +277,16 @@ export default function UserCreatePage() {
       // Saiu da página (ou trocou de contexto, que a remonta): descarta.
       if (!mounted.current) return
       const candidate: unknown = result?.password
-      // A gerada passa pela MESMA regra da criação (como temporária, o caso
-      // mais exigente): fora dela, não preenche.
-      if (typeof candidate !== 'string' || createPasswordError(candidate, true)) {
+      // Só a forma: texto não vazio, sem espaço nas pontas (vai literal). O
+      // mínimo da temporária quem decide é o servidor.
+      if (typeof candidate !== 'string' || candidate === '' || candidate.trim() !== candidate) {
         notify.error('Erro ao gerar senha', 'O gerador devolveu uma senha inválida.')
         return
       }
       setPassword({ source: 'generated', value: candidate })
-      // Gerada → volta ao padrão: temporária e revelada.
-      setTemporaryChoice(null)
-      setVisibility(null)
+      // Gerada → marcada como temporária e revelada, de forma explícita.
+      setTemporaryPassword(true)
+      setPasswordVisible(true)
     } catch (err) {
       if (!mounted.current) return
       notify.error(
@@ -343,16 +342,8 @@ export default function UserCreatePage() {
 
   // Fechar/recarregar a aba com uma senha gerada ainda não salva (ela não é
   // mostrada de novo) ou com a criação em voo: o navegador pede confirmação.
-  const guardLeave = !isEditing && (generated || createMutation.isPending)
-  useEffect(() => {
-    if (!guardLeave) return
-    const confirmLeave = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = ''
-    }
-    window.addEventListener('beforeunload', confirmLeave)
-    return () => window.removeEventListener('beforeunload', confirmLeave)
-  }, [guardLeave])
+  // A navegação interna não é bloqueada (sem data router).
+  useLeaveGuard(!isEditing && (generated || createMutation.isPending))
 
   function hasFieldError(field: RequiredField) {
     if (!submitAttempted) {
@@ -401,6 +392,16 @@ export default function UserCreatePage() {
         : form.partnerId || null
       : operatorEstablishmentId(currentUser)
 
+    // Quem não gerencia cadastros cria SEMPRE no próprio parceiro: sem ele
+    // resolvido, criar com `null` faria uma conta central por engano.
+    if (!isEditing && !canManageMasterData && !targetEstablishmentId) {
+      notify.error(
+        'Parceiro não identificado',
+        'Não foi possível identificar o seu parceiro. Recarregue a página.',
+      )
+      return
+    }
+
     if (isEditing && userId) {
       const isChangingSelfWithoutPermission = isEditingSelf && !canManageMasterData
       // Só o que o operador mudou desde a hidratação. Um formulário já
@@ -439,25 +440,28 @@ export default function UserCreatePage() {
       }
       if (submitting.current) return
       submitting.current = true
-      updateMutation.mutate(changes)
+      updateMutation.mutate(changes, updateCallbacks)
       return
     }
 
     if (submitting.current) return
     submitting.current = true
-    createMutation.mutate({
-      login: form.email.trim() || form.name.toLowerCase().replace(/\s+/g, '.'),
-      // Senha é literal: vai exatamente o que foi digitado/copiado.
-      password: password.value,
-      roleId: form.roleId,
-      name: form.name.trim() || null,
-      email: form.email.trim() || null,
-      establishmentId: targetEstablishmentId,
-      // Só quando marcado: o campo é opcional no contrato (PP-204) e não deve
-      // acoplar toda criação a um back que já o conheça.
-      ...(temporaryPassword && { temporaryPassword: true }),
-      ...(isCurrentUserPagana && { pagana: form.isPagana }),
-    })
+    createMutation.mutate(
+      {
+        login: form.email.trim() || form.name.toLowerCase().replace(/\s+/g, '.'),
+        // Senha é literal: vai exatamente o que foi digitado/copiado.
+        password: password.value,
+        roleId: form.roleId,
+        name: form.name.trim() || null,
+        email: form.email.trim() || null,
+        establishmentId: targetEstablishmentId,
+        // Só quando marcado: o campo é opcional no contrato (PP-204) e não deve
+        // acoplar toda criação a um back que já o conheça.
+        ...(temporaryPassword && { temporaryPassword: true }),
+        ...(isCurrentUserPagana && { pagana: form.isPagana }),
+      },
+      createCallbacks,
+    )
   }
 
   return (
@@ -465,11 +469,6 @@ export default function UserCreatePage() {
       <div className="mb-6">
         <Link
           to="/users"
-          onClick={(event) => {
-            // Sem data router não há `useBlocker` (dívida registrada): o link
-            // daqui pergunta antes de descartar uma senha gerada não salva.
-            if (generated && !window.confirm(LEAVE_WITH_GENERATED_MESSAGE)) event.preventDefault()
-          }}
           className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary transition-colors"
         >
           <ArrowLeft size={16} />
@@ -622,7 +621,7 @@ export default function UserCreatePage() {
                     id="user-password"
                     autoComplete="new-password"
                     visible={passwordVisible}
-                    onVisibleChange={setVisibility}
+                    onVisibleChange={setPasswordVisible}
                     required
                     value={password.value}
                     // Travado enquanto gera (a resposta não passa por cima do
@@ -638,7 +637,7 @@ export default function UserCreatePage() {
                   <input
                     type="checkbox"
                     checked={temporaryPassword}
-                    onChange={(e) => setTemporaryChoice(e.target.checked)}
+                    onChange={(e) => setTemporaryPassword(e.target.checked)}
                     className="mt-0.5 h-4 w-4 rounded border-border accent-primary cursor-pointer"
                   />
                   <span className="text-xs text-text-muted">

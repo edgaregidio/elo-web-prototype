@@ -92,6 +92,14 @@ const server = setupServer(
       : probe()
   }),
   http.post('*/auth/refresh', () => refresh()),
+  // Login de outra conta marcada para trocar a senha: só a sessão restrita.
+  http.post('*/auth/login', () =>
+    HttpResponse.json({
+      mustChangePassword: true,
+      reason: 'TEMPORARY_PASSWORD',
+      passwordChangeToken: 'restrito',
+    }),
+  ),
   http.patch('*/users/user-123', ({ request }) => {
     patchAuth = request.headers.get('Authorization')
     return HttpResponse.json({ id: 'user-123', login: 'eu@gav.com.br' })
@@ -153,6 +161,14 @@ function Probe() {
       <div data-testid="notice">{auth.sessionNotice ?? ''}</div>
       <div data-testid="outcome">{outcome}</div>
       <div data-testid="name">{auth.user?.name ?? '-'}</div>
+      <div data-testid="pending">{auth.pendingPasswordChange?.reason ?? 'none'}</div>
+      <button
+        onClick={() =>
+          void auth.login({ login: 'outra@example.com', password: 'temp-1234' }).catch(() => {})
+        }
+      >
+        entrar como outra conta
+      </button>
       <button onClick={() => void run({ active: false })}>desativar a mim</button>
       <button onClick={() => void run({ pagana: false })}>tirar pagana</button>
       <button onClick={() => void run({ establishmentId: null })}>ir para a central</button>
@@ -499,6 +515,31 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     await outcomeIs('encerrada')
     expect(meCalls).toBe(1)
     expectEnded('logout', '')
+  })
+
+  it('A salva a própria conta, sai e B entra caindo na troca obrigatória: o PATCH de A volta sem resetar a tela de B', async () => {
+    const patch = gate()
+    server.use(
+      http.patch('*/users/user-123', async () => {
+        await patch.hold()
+        return HttpResponse.json({ id: 'user-123', login: 'eu@gav.com.br', pagana: false })
+      }),
+    )
+    await renderSignedIn()
+    await click('tirar pagana')
+    await patch.started
+    await click('sair da sessão')
+    await click('entrar como outra conta')
+    await waitFor(() =>
+      expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'),
+    )
+    patch.release()
+
+    await outcomeIs('encerrada')
+    // A tela de troca de B continua: nada resetado, nenhum aviso de A.
+    expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD')
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    expect(meCalls).toBe(1)
   })
 
   it('"Sair" com o PATCH em voo e resposta perdida: fim silencioso, sem sondagem', async () => {

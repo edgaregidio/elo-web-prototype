@@ -99,6 +99,16 @@ function fetchGatedProfile(): Promise<User> {
   })
 }
 
+/**
+ * O que uma escrita própria recebe de `runOwnCredentialWrite`: a trava e o
+ * `endUi`, que encerra a TELA (reset e aviso) só se ela ainda é a da sessão
+ * que começou a escrita.
+ */
+interface OwnWriteScope {
+  lock: AuthLock
+  endUi: (notice?: string | null) => void
+}
+
 /** O que a sondagem depois de uma escrita própria concluiu (ver `checkOwnSession`). */
 type OwnSessionState =
   | { kind: 'alive'; profile: User }
@@ -547,7 +557,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * com a tela já resetada. Um 401 de domínio não toca o storage.
    */
   const runOwnCredentialWrite = useCallback(
-    async <T,>(run: (lock: AuthLock) => Promise<T>): Promise<T> => {
+    async <T,>(run: (scope: OwnWriteScope) => Promise<T>): Promise<T> => {
       // A conta da escrita é a da TELA, capturada AGORA, junto com o dono do
       // par, antes de esperar a trava: o par guardado pode já ser de outra
       // conta que entrou em outra aba — antes ou durante a espera — e
@@ -556,9 +566,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // silêncio.
       const owner = readSession()
       const onScreen = userRef.current?.id
-      const refuse = (otherAccount: boolean): never => {
+      // Só a tela da sessão que COMEÇOU a escrita é desta escrita: se, no
+      // meio, o usuário saiu e OUTRA entrada ocupou a tela (outra conta na
+      // tela, ou uma troca obrigatória pendente), a resposta velha não a
+      // reseta nem deixa aviso — o fim fica silencioso. A tela vazia (só o
+      // login, depois de "Sair") ainda é desta escrita: o aviso dela vale
+      // (ex.: a troca voluntária aceita depois do "Sair" diz que a senha
+      // mudou).
+      const endUi = (notice: string | null = null) => {
+        const shown = userRef.current
+        if ((shown && shown.id !== onScreen) || pendingRef.current) return
         resetUiOnly()
-        if (otherAccount) setSessionNotice(PASSWORD_MESSAGES.otherAccountSignedIn)
+        if (notice) setSessionNotice(notice)
+      }
+      const refuse = (otherAccount: boolean): never => {
+        endUi(otherAccount ? PASSWORD_MESSAGES.otherAccountSignedIn : null)
         throw new SessionEndedError()
       }
       if (!onScreen || !owner.tokens) refuse(false)
@@ -567,10 +589,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!lock.session.tokens) refuse(false)
         if (lock.session.owner !== onScreen) refuse(true)
         try {
-          return await run(lock)
+          return await run({ lock, endUi })
         } catch (error) {
           if (isSessionEndError(error)) {
-            resetUiOnly()
+            endUi()
             throw new SessionEndedError({ cause: error })
           }
           throw error
@@ -584,7 +606,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     (input: ChangePasswordInput) =>
       // A API revoga os outros refresh tokens da conta (`tokenVersion`); o par
       // devolvido é a sessão que continua valendo aqui.
-      runOwnCredentialWrite(async (lock) => {
+      runOwnCredentialWrite(async ({ lock, endUi }) => {
         const tokens = await changePasswordApi(input, lock)
         // "Sair" com a troca em voo (o logout limpa sem esperar a trava):
         // gravar agora ressuscitaria a sessão. (Outra sessão gravando no meio
@@ -592,22 +614,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!isStillMine(lock.session)) {
           // A troca FOI aceita: o login diz que a senha mudou (como na
           // troca obrigatória).
-          resetUiOnly()
-          setSessionNotice(PASSWORD_MESSAGES.alreadyChanged)
+          endUi(PASSWORD_MESSAGES.alreadyChanged)
           throw new SessionEndedError()
         }
         if (!readFreshTokens(tokens)) {
           // Aceita, mas o par devolvido não serve: a sessão antiga foi
           // revogada pela própria troca — login com o aviso, e as outras abas
           // saem com o mesmo motivo (não "expirou").
-          resetUiOnly()
           await expireIfStillMine(lock.session, { lock, reason: 'password_changed' })
-          setSessionNotice(PASSWORD_MESSAGES.alreadyChanged)
+          endUi(PASSWORD_MESSAGES.alreadyChanged)
           throw new PasswordAlreadyChangedError()
         }
         lock.save(tokens)
       }),
-    [runOwnCredentialWrite, resetUiOnly],
+    [runOwnCredentialWrite],
   )
 
   /**
@@ -683,14 +703,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * escrita ou a sondagem em voo)? Então a tela é resetada aqui e o fim é
    * silencioso: nada de sucesso, erro, releitura, cache nem navegação.
    */
-  const ownSessionGone = useCallback(
-    (lock: AuthLock): boolean => {
-      if (isSameOwner(lock.session)) return false
-      resetUiOnly()
-      return true
-    },
-    [resetUiOnly],
-  )
+  const ownSessionGone = useCallback(({ lock, endUi }: OwnWriteScope): boolean => {
+    if (isSameOwner(lock.session)) return false
+    endUi()
+    return true
+  }, [])
 
   /**
    * Encerra, sob a trava, a sessão que uma escrita própria revogou — só se o
@@ -705,14 +722,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * abas esperam a trava para gravar.
    */
   const endRevokedOwnSession = useCallback(
-    (lock: AuthLock, reason: OwnSessionEndReason | 'expired'): boolean => {
+    ({ lock, endUi }: OwnWriteScope, reason: OwnSessionEndReason | 'expired'): boolean => {
       if (!isStillMine(lock.session)) return false
       lock.clear(reason)
-      resetUiOnly()
-      setSessionNotice(noticeFor(reason, false))
+      endUi(noticeFor(reason, false))
       return true
     },
-    [resetUiOnly],
+    [],
   )
 
   const writeOwnAccount = useCallback(
@@ -720,7 +736,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       write: (lock: AuthLock) => Promise<T>,
       { deactivates }: { deactivates: boolean },
     ): Promise<OwnAccountWriteOutcome<T>> =>
-      runOwnCredentialWrite(async (lock) => {
+      runOwnCredentialWrite(async (scope) => {
+        const { lock } = scope
         let result: T
         try {
           result = await write(lock)
@@ -728,24 +745,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // Fim de sessão (o api-client já limpou e anunciou): o
           // `runOwnCredentialWrite` converte.
           if (isSessionEndError(error)) throw error
-          if (ownSessionGone(lock)) throw new SessionEndedError({ cause: error })
+          if (ownSessionGone(scope)) throw new SessionEndedError({ cause: error })
           // Resposta perdida (rede, timeout, 5xx): a escrita pode ter valido
           // no servidor e revogado a sessão. Pergunta antes de mostrar erro.
           // Qualquer outra falha (4xx, erro de código) é um erro de verdade.
           if (isNoReliableAnswer(error)) {
             const state = await checkOwnSession(lock, { deactivates, outcomeLost: true })
-            if (ownSessionGone(lock)) throw new SessionEndedError({ cause: error })
-            if (state.kind === 'ended' && endRevokedOwnSession(lock, state.reason)) {
+            if (ownSessionGone(scope)) throw new SessionEndedError({ cause: error })
+            if (state.kind === 'ended' && endRevokedOwnSession(scope, state.reason)) {
               throw new SessionEndedError({ cause: error })
             }
             if (state.kind === 'alive') applyOwnProfile(lock, state.profile)
           }
           throw error
         }
-        if (ownSessionGone(lock)) return { sessionEnded: true, result }
+        if (ownSessionGone(scope)) return { sessionEnded: true, result }
         const state = await checkOwnSession(lock, { deactivates, outcomeLost: false })
-        if (ownSessionGone(lock)) return { sessionEnded: true, result }
-        if (state.kind === 'ended' && endRevokedOwnSession(lock, state.reason)) {
+        if (ownSessionGone(scope)) return { sessionEnded: true, result }
+        if (state.kind === 'ended' && endRevokedOwnSession(scope, state.reason)) {
           return { sessionEnded: true, result }
         }
         if (state.kind === 'alive') applyOwnProfile(lock, state.profile)

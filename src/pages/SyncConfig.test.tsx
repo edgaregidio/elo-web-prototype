@@ -932,6 +932,34 @@ describe('SyncConfig', () => {
     expect(processSyncConfig).not.toHaveBeenCalled()
   })
 
+  it('falha incerta ao preparar o reenvio avisa que o rascunho pode ter sido regravado', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      processedView({
+        lastPush: {
+          version: 3,
+          requestedAt: minutesAgo(5),
+          acceptedAt: minutesAgo(5),
+          error: 'UNCONFIRMED:get-failed',
+        },
+        appliedVersion: 2,
+      }),
+    )
+    vi.mocked(saveSyncConfigDraft).mockRejectedValue(new Error('rede'))
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+    await user.click(await screen.findByRole('button', { name: 'Sim, processar e aplicar' }))
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao reenviar',
+        expect.stringMatching(/rascunho do servidor foi regravado/),
+      ),
+    )
+    expect(processSyncConfig).not.toHaveBeenCalled()
+  })
+
   it('resposta ilegível DEPOIS de salvar não afirma que nada mudou', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(processedView())
     vi.mocked(saveSyncConfigDraft).mockRejectedValue(

@@ -13,7 +13,6 @@ import {
   PreReadError,
   RetryNotSupportedError,
   RetryPrepareError,
-  UnexpectedSyncConfigResponseError,
 } from '../sync-config-errors'
 import {
   deriveScreenStatus,
@@ -271,15 +270,23 @@ export function useSyncConfigActions({
       // O que quer que tenha dado errado, a tela volta a mostrar o estado real.
       void queryClient.invalidateQueries({ queryKey: queryKeys.syncConfig.detail() })
       if (err instanceof RetryPrepareError) {
+        if (err.cause instanceof RetryNotSupportedError) {
+          notify.error(
+            'Erro ao reenviar',
+            'O servidor não preparou o reenvio da versão publicada. Nada foi publicado; o reenvio precisa de suporte no backend.',
+          )
+          return
+        }
+        // O POST nem saiu, então nada foi publicado. Mas o PATCH sem resposta
+        // conclusiva (rede, 5xx, resposta ilegível) pode ter regravado o
+        // rascunho do servidor com a versão publicada.
         notify.error(
           'Erro ao reenviar',
-          err.cause instanceof RetryNotSupportedError
-            ? 'O servidor não preparou o reenvio da versão publicada. Nada foi publicado; o reenvio precisa de suporte no backend.'
+          isUncertainWriteError(err.cause)
+            ? 'Nada foi publicado, mas não deu para confirmar se o rascunho do servidor foi regravado com a versão publicada. A tela foi recarregada: confira o rascunho antes de processar.'
             : describeSyncConfigError(
                 err.cause,
                 'Não foi possível preparar o reenvio (gravar a versão publicada como rascunho). Nada foi publicado.',
-                {},
-                err.cause instanceof UnexpectedSyncConfigResponseError,
               ),
         )
         return

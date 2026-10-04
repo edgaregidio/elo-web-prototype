@@ -1,0 +1,165 @@
+import type { AuthTokens } from '../types/auth.types'
+import { getUserFromToken } from './token-storage'
+
+const ACCESS_TOKEN_KEY = 'pagana_access_token'
+const REFRESH_TOKEN_KEY = 'pagana_refresh_token'
+const GENERATION_KEY = 'pagana_auth_generation'
+const END_REASON_KEY = 'pagana_auth_end_reason'
+const LOCK_NAME = 'pagana-auth-refresh'
+
+/**
+ * O par guardado num instante, com a `generation` (contador persistido no
+ * localStorage, que sobe a CADA gravação ou limpeza, em qualquer aba) e o
+ * `owner` (o `sub` do access token; `null` se ilegível).
+ */
+export interface SessionSnapshot {
+  tokens: AuthTokens | null
+  generation: number
+  owner: string | null
+}
+
+/**
+ * Por que o par foi limpo — lido pelas outras abas e pela restauração.
+ * `password_changed`: a troca voluntária foi aceita, mas o par devolvido não
+ * serve (a troca revogou o antigo) — "a senha já foi alterada", não "expirou".
+ */
+export type SessionEndReason = 'expired' | 'logout' | 'password_changed'
+
+function readGeneration(): number {
+  return Number(localStorage.getItem(GENERATION_KEY)) || 0
+}
+
+// O `owner` decodifica o JWT: guardado para o último token visto.
+let ownerCache: { token: string; owner: string | null } | null = null
+function ownerOf(accessToken: string): string | null {
+  if (ownerCache?.token !== accessToken) {
+    ownerCache = { token: accessToken, owner: getUserFromToken(accessToken)?.id ?? null }
+  }
+  return ownerCache.owner
+}
+
+/**
+ * O token-store é a ÚNICA porta do par de tokens: nenhum outro módulo lê ou
+ * grava as chaves do localStorage.
+ */
+export function readSession(): SessionSnapshot {
+  const accessToken = localStorage.getItem(ACCESS_TOKEN_KEY)
+  const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY)
+  const tokens = accessToken && refreshToken ? { accessToken, refreshToken } : null
+  return {
+    tokens,
+    generation: readGeneration(),
+    owner: tokens ? ownerOf(tokens.accessToken) : null,
+  }
+}
+
+/** Motivo da última limpeza do par, se o storage estiver vazio por uma. */
+export function readEndReason(): SessionEndReason | null {
+  const reason = localStorage.getItem(END_REASON_KEY)
+  return reason === 'expired' || reason === 'logout' || reason === 'password_changed'
+    ? reason
+    : null
+}
+
+/**
+ * Gravação e limpeza crus. O app só as chama pela trava (`AuthLock.save` /
+ * `AuthLock.clear`); exportadas para os testes semearem o storage. Um teste de
+ * arquitetura (`token-store.sole-writer.test.ts`) barra outro chamador.
+ */
+export function saveTokens(tokens: AuthTokens): void {
+  localStorage.setItem(ACCESS_TOKEN_KEY, tokens.accessToken)
+  localStorage.setItem(REFRESH_TOKEN_KEY, tokens.refreshToken)
+  localStorage.removeItem(END_REASON_KEY)
+  localStorage.setItem(GENERATION_KEY, String(readGeneration() + 1))
+}
+
+export function clearTokens(reason: SessionEndReason = 'logout'): void {
+  // Motivo e generation ANTES de remover o par: quem reage ao evento
+  // `storage` da remoção já os encontra.
+  localStorage.setItem(END_REASON_KEY, reason)
+  localStorage.setItem(GENERATION_KEY, String(readGeneration() + 1))
+  localStorage.removeItem(ACCESS_TOKEN_KEY)
+  localStorage.removeItem(REFRESH_TOKEN_KEY)
+}
+
+/**
+ * "Sair": limpa o par NA HORA, sem esperar a trava — é o que o usuário espera
+ * ao clicar e recarregar. A única escrita fora da trava; uma troca ou um
+ * refresh em voo confere `isStillMine` e não grava por cima.
+ */
+export function logoutNow(): void {
+  clearTokens('logout')
+}
+
+/**
+ * O par deste snapshot ainda é o guardado? Nenhuma gravação nem limpeza
+ * (refresh, troca de senha, login, logout — nesta aba ou em outra) desde então.
+ */
+export function isStillMine(snapshot: SessionSnapshot): boolean {
+  return readGeneration() === snapshot.generation
+}
+
+/**
+ * O par guardado agora é da mesma conta do snapshot (talvez renovado)? Dono
+ * desconhecido de qualquer lado é FALSO: nunca se entrega um par sem saber de
+ * quem é.
+ */
+export function isSameOwner(snapshot: SessionSnapshot): boolean {
+  const now = readSession()
+  return now.tokens !== null && snapshot.owner !== null && now.owner === snapshot.owner
+}
+
+/**
+ * A trava tomada, passada explicitamente a quem roda dentro dela (reentrância
+ * por escopo: um refresh pedido por quem já a segura roda inline). `session` é
+ * o par que o dono da trava conhece — o lido ao tomá-la, ou o que ele mesmo
+ * gravou depois.
+ */
+export interface AuthLock {
+  session: SessionSnapshot
+  save: (tokens: AuthTokens) => void
+  clear: (reason: SessionEndReason) => void
+}
+
+function createLock(): AuthLock {
+  const lock: AuthLock = {
+    session: readSession(),
+    save: (tokens) => {
+      saveTokens(tokens)
+      lock.session = readSession()
+    },
+    clear: (reason) => {
+      clearTokens(reason)
+      lock.session = readSession()
+    },
+  }
+  return lock
+}
+
+let localQueue: Promise<unknown> = Promise.resolve()
+
+/**
+ * Trava de credencial, entre abas: toda gravação ou limpeza do par (refresh,
+ * troca de senha, login, logout) roda uma de cada vez no navegador inteiro
+ * (Web Locks), o que serializa também o read-increment-write da
+ * `generation`. Sem `navigator.locks` (navegador antigo), a trava é só desta
+ * aba: duas abas podem gravar ao mesmo tempo e a `generation` perder um
+ * incremento — risco aceito. `held`: a trava que o chamador já segura (roda
+ * inline, sem esperar por si mesmo).
+ *
+ * Reentrância só por `held`, explícita: dentro da trava, toda requisição leva
+ * o `lock` (hoje, só a troca voluntária faz rede aqui dentro, via
+ * `changePasswordApi(input, lock)`). Um flag de módulo "trava tomada nesta
+ * aba" não serve: com `await`, requisições concorrentes de fora da troca o
+ * veriam ligado e furariam a trava.
+ */
+export function withAuthLock<T>(run: (lock: AuthLock) => Promise<T>, held?: AuthLock): Promise<T> {
+  if (held) return run(held)
+  const start = () => run(createLock())
+  if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+    return navigator.locks.request(LOCK_NAME, start) as Promise<T>
+  }
+  const result = localQueue.then(start, start)
+  localQueue = result.catch(() => undefined)
+  return result
+}

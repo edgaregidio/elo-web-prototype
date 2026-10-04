@@ -5,6 +5,7 @@ import { ArrowLeft, Check, Copy, Sparkles, X } from 'lucide-react'
 import { RoleCard } from '../components/common/users/RoleCard'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { PasswordInput } from '../components/common/PasswordInput'
+import { PASSWORD_MIN_LENGTH } from '../features/auth/password-rules'
 // import { PermissionSwitch } from '../components/common/users/PermissionSwitch'
 // import { MOCK_USER_PERMISSIONS } from '../mocks/userPermissionsMock'
 import {
@@ -77,9 +78,6 @@ const USER_WRITE_STATUS_MESSAGES = {
   400: 'Revise os dados informados.',
   ...USER_ACCESS_STATUS_MESSAGES,
 } as const
-
-/** Mínimo de qualquer senha nova (`CreateUserDto`, `@MinLength(8)`). */
-const PASSWORD_MIN_LENGTH = 8
 
 /**
  * A regra da senha da criação, num lugar só (submit, borda vermelha e
@@ -667,7 +665,7 @@ export default function UserCreatePage() {
                     disabled={generating || saving}
                     onChange={(e) => setPassword({ source: 'typed', value: e.target.value })}
                     className="h-full w-full bg-transparent text-text-base outline-none placeholder:text-text-muted/50"
-                    placeholder="Mínimo 8 caracteres"
+                    placeholder={`Mínimo ${PASSWORD_MIN_LENGTH} caracteres`}
                   />
                 </div>
 

@@ -1,14 +1,58 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiRequest } from './api-client'
+import {
+  AUTH_SESSION_ENDED_EVENT,
+  AUTH_SESSION_EXPIRED_EVENT,
+  AUTH_SESSION_PASSWORD_CHANGED_EVENT,
+  SessionGoneError,
+  apiRequest,
+  expireIfStillMine,
+  refreshAccessToken,
+} from './api-client'
 import { ApiError } from './api-error'
 import { resetServerClock, serverClockOffset } from './server-clock'
+import {
+  clearTokens,
+  readEndReason,
+  readSession,
+  saveTokens,
+  withAuthLock,
+} from '../../features/auth/storage/token-store'
+import { getTokens } from '../../test/stored-tokens'
+
+// O token-store de verdade (localStorage do jsdom), com `clearTokens` espiado.
+vi.mock('../../features/auth/storage/token-store', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../features/auth/storage/token-store')>()
+  return { ...original, clearTokens: vi.fn(original.clearTokens) }
+})
 
 vi.mock('../../features/auth/storage/token-storage', () => ({
-  getTokens: () => null,
-  saveTokens: vi.fn(),
-  clearTokens: vi.fn(),
-  validateAuthTokens: () => false,
+  readFreshTokens: (tokens: { accessToken?: unknown }) =>
+    typeof tokens?.accessToken === 'string' ? { id: 'u' } : null,
+  // Tokens de teste não são JWT: `outra:<id>` simula o access token de
+  // outra conta; qualquer outro valor é do mesmo dono (`u`).
+  // `ilegivel` simula um token sem `sub` legível.
+  getUserFromToken: (token: string) =>
+    token === 'ilegivel' ? null : { id: token.startsWith('outra:') ? token.slice(6) : 'u' },
 }))
+
+// O par guardado, como os testes o leem e gravam (cada gravação passa pelo
+// store e sobe a `generation`, como faria outro caminho ou outra aba).
+const storage = {
+  get tokens() {
+    return getTokens()
+  },
+  set tokens(tokens: { accessToken: string; refreshToken: string } | null) {
+    if (tokens) {
+      saveTokens(tokens)
+      return
+    }
+    // Limpeza "de fora" (outra aba), sem passar pelo `clearTokens` espiado.
+    localStorage.removeItem('pagana_access_token')
+    localStorage.removeItem('pagana_refresh_token')
+    const generation = Number(localStorage.getItem('pagana_auth_generation')) || 0
+    localStorage.setItem('pagana_auth_generation', String(generation + 1))
+  },
+}
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -102,6 +146,522 @@ describe('apiRequest — erro coded do backend', () => {
 
     expect(error.code).toBeUndefined()
     expect(error.serverMessage).toBeUndefined()
+  })
+})
+
+describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
+  const refreshCalls = () =>
+    vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/auth/refresh'))
+  const authOf = (init: RequestInit | undefined) =>
+    (init?.headers as Record<string, string> | undefined)?.Authorization
+
+  let sessionExpired: ReturnType<typeof vi.fn<(event: Event) => void>>
+  let sessionEnded: ReturnType<typeof vi.fn<(event: Event) => void>>
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn())
+    storage.tokens = { accessToken: 'a-vencido', refreshToken: 'r1' }
+    sessionExpired = vi.fn<(event: Event) => void>()
+    sessionEnded = vi.fn<(event: Event) => void>()
+    window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, sessionExpired)
+    window.addEventListener(AUTH_SESSION_ENDED_EVENT, sessionEnded)
+  })
+
+  afterEach(() => {
+    window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, sessionExpired)
+    window.removeEventListener(AUTH_SESSION_ENDED_EVENT, sessionEnded)
+    vi.unstubAllGlobals()
+    vi.mocked(clearTokens).mockClear()
+    storage.tokens = null
+  })
+
+  it('401 com o par trocado depois do envio: repete uma vez com o token vigente, sem refresh', async () => {
+    vi.mocked(fetch).mockImplementation(async (_url, init) => {
+      if (authOf(init) === 'Bearer a-vencido') {
+        // Enquanto esta requisição voava, outro caminho gravou um par novo.
+        storage.tokens = { accessToken: 'a-novo', refreshToken: 'r2' }
+        return jsonResponse(401, { statusCode: 401, message: 'expired' })
+      }
+      return jsonResponse(200, { ok: true })
+    })
+    await expect(apiRequest('/vouchers')).resolves.toEqual({ ok: true })
+    expect(refreshCalls()).toHaveLength(0)
+    expect(vi.mocked(fetch).mock.calls).toHaveLength(2)
+  })
+
+  it('401 na repetição com um par mais novo já gravado: refaz UMA vez com ele', async () => {
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/auth/refresh')) {
+        return jsonResponse(200, { accessToken: 'a-r', refreshToken: 'r-r' })
+      }
+      if (authOf(init) === 'Bearer a-outro') return jsonResponse(200, { ok: true })
+      if (authOf(init) === 'Bearer a-r') {
+        storage.tokens = { accessToken: 'a-outro', refreshToken: 'r-outro' }
+      }
+      return jsonResponse(401, { statusCode: 401, message: 'expired' })
+    })
+    await expect(apiRequest('/vouchers')).resolves.toEqual({ ok: true })
+    expect(storage.tokens).toEqual({ accessToken: 'a-outro', refreshToken: 'r-outro' })
+    expect(sessionExpired).not.toHaveBeenCalled()
+  })
+
+  it('401 na repetição com o par de OUTRA conta gravado: SessionGoneError, sem refazer com ele', async () => {
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/auth/refresh')) {
+        return jsonResponse(200, { accessToken: 'a-r', refreshToken: 'r-r' })
+      }
+      if (authOf(init) === 'Bearer a-r') {
+        storage.tokens = { accessToken: 'outra:v', refreshToken: 'r-v' }
+      }
+      return jsonResponse(401, { statusCode: 401, message: 'expired' })
+    })
+    await expect(apiRequest('/vouchers')).rejects.toBeInstanceOf(SessionGoneError)
+    expect(
+      vi.mocked(fetch).mock.calls.filter(([, init]) => authOf(init) === 'Bearer outra:v'),
+    ).toHaveLength(0)
+  })
+
+  it('no máximo duas repetições: o par mudando a cada 401 não vira laço', async () => {
+    let n = 0
+    vi.mocked(fetch).mockImplementation(async (url) => {
+      if (String(url).endsWith('/auth/refresh')) {
+        return jsonResponse(200, { accessToken: 'a-r', refreshToken: 'r-r' })
+      }
+      n += 1
+      storage.tokens = { accessToken: `a-${n}`, refreshToken: `r-${n}` }
+      return jsonResponse(401, { statusCode: 401, message: 'expired' })
+    })
+    await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 401 })
+    expect(n).toBe(3)
+    expect(sessionExpired).not.toHaveBeenCalled()
+  })
+
+  it('par pela metade no storage: sem token no envio, o 401 volta como veio, sem limpar', async () => {
+    storage.tokens = null
+    localStorage.setItem('pagana_access_token', 'só-o-access')
+    vi.mocked(fetch).mockResolvedValue(jsonResponse(401, { code: 'ALGUM_CODIGO', message: 'x' }))
+    await expect(apiRequest('/vouchers')).rejects.toMatchObject({
+      status: 401,
+      code: 'ALGUM_CODIGO',
+    })
+    expect(clearTokens).not.toHaveBeenCalled()
+    expect(refreshCalls()).toHaveLength(0)
+    localStorage.removeItem('pagana_access_token')
+  })
+
+  it.each([
+    [400, false],
+    [401, true],
+    [403, true],
+    [404, false],
+    [408, false],
+    [429, false],
+    [503, false],
+  ])('refresh que volta %s: encerra a sessão? %s', async (status, ends) => {
+    vi.mocked(fetch).mockImplementation(async (url) =>
+      String(url).endsWith('/auth/refresh')
+        ? jsonResponse(status, { statusCode: status, message: 'x' })
+        : jsonResponse(401, { statusCode: 401, message: 'expired' }),
+    )
+    await expect(apiRequest('/vouchers', { skipHealthNotification: true })).rejects.toBeInstanceOf(
+      ApiError,
+    )
+    expect(storage.tokens === null).toBe(ends)
+    expect(sessionExpired).toHaveBeenCalledTimes(ends ? 1 : 0)
+  })
+
+  it('401 com `code` fora da lista de domínio (ex.: guard embrulhado num corpo com code) ainda renova o token', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(401, { code: 'UNAUTHORIZED', message: 'Unauthorized' }))
+      .mockResolvedValueOnce(jsonResponse(200, { accessToken: 'a-novo', refreshToken: 'r2' }))
+      .mockResolvedValueOnce(jsonResponse(200, { ok: true }))
+
+    await expect(apiRequest('/vouchers')).resolves.toEqual({ ok: true })
+    expect(refreshCalls()).toHaveLength(1)
+    expect(storage.tokens?.refreshToken).toBe('r2')
+  })
+
+  it('401 com `code` de domínio não dispara refresh: é erro da tela, não sessão vencida', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      jsonResponse(401, { code: 'CURRENT_PASSWORD_INVALID', message: 'x' }),
+    )
+
+    await expect(
+      apiRequest('/auth/change-password', { method: 'POST', body: {} }),
+    ).rejects.toMatchObject({
+      status: 401,
+      code: 'CURRENT_PASSWORD_INVALID',
+    })
+
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(refreshCalls()).toHaveLength(0)
+    expect(clearTokens).not.toHaveBeenCalled()
+    expect(sessionExpired).not.toHaveBeenCalled()
+    expect(storage.tokens?.refreshToken).toBe('r1')
+  })
+
+  it('`skipRefresh`: o 401 de sessão volta como veio, sem refresh em cadeia nem limpar o par', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      jsonResponse(401, { statusCode: 401, message: 'Invalid or expired token' }),
+    )
+    await expect(apiRequest('/auth/me', { skipRefresh: true })).rejects.toMatchObject({
+      status: 401,
+    })
+    expect(refreshCalls()).toHaveLength(0)
+    expect(storage.tokens).toEqual({ accessToken: 'a-vencido', refreshToken: 'r1' })
+    expect(sessionExpired).not.toHaveBeenCalled()
+  })
+
+  it('401 sem `code` (guard de JWT) renova e repete com o token novo', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(
+        jsonResponse(401, { statusCode: 401, message: 'Invalid or expired token' }),
+      )
+      .mockResolvedValueOnce(jsonResponse(200, { accessToken: 'a2', refreshToken: 'r2' }))
+      .mockResolvedValueOnce(jsonResponse(200, { ok: true }))
+
+    await expect(apiRequest('/vouchers')).resolves.toEqual({ ok: true })
+
+    expect(refreshCalls()).toHaveLength(1)
+    expect(authOf(vi.mocked(fetch).mock.calls[2][1])).toBe('Bearer a2')
+    expect(storage.tokens).toEqual({ accessToken: 'a2', refreshToken: 'r2' })
+  })
+
+  it('401 com `code` na repetição pós-refresh devolve o erro de domínio sem derrubar a sessão', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(401, { statusCode: 401, message: 'expired' }))
+      .mockResolvedValueOnce(jsonResponse(200, { accessToken: 'a2', refreshToken: 'r2' }))
+      .mockResolvedValueOnce(jsonResponse(401, { code: 'CURRENT_PASSWORD_INVALID', message: 'x' }))
+
+    await expect(
+      apiRequest('/auth/change-password', { method: 'POST', body: {} }),
+    ).rejects.toMatchObject({
+      code: 'CURRENT_PASSWORD_INVALID',
+    })
+    expect(sessionExpired).not.toHaveBeenCalled()
+    expect(storage.tokens?.refreshToken).toBe('r2')
+  })
+
+  it('duas requisições simultâneas com token vencido fazem um único POST /auth/refresh', async () => {
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/auth/refresh')) {
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        return jsonResponse(200, { accessToken: 'a2', refreshToken: 'r2' })
+      }
+      return authOf(init) === 'Bearer a2'
+        ? jsonResponse(200, { url: String(url) })
+        : jsonResponse(401, { statusCode: 401, message: 'expired' })
+    })
+
+    const [first, second] = await Promise.all([apiRequest('/vouchers'), apiRequest('/users')])
+
+    expect(first).toMatchObject({ url: expect.stringContaining('/vouchers') })
+    expect(second).toMatchObject({ url: expect.stringContaining('/users') })
+    expect(refreshCalls()).toHaveLength(1)
+  })
+
+  it.each([
+    ['503', () => jsonResponse(503, { message: 'indisponível' })],
+    ['erro de rede', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('refresh que falha por %s relança e MANTÉM a sessão', async (_label, refreshResponse) => {
+    vi.mocked(fetch).mockImplementation((url) =>
+      String(url).endsWith('/auth/refresh')
+        ? (refreshResponse() as Promise<Response>)
+        : Promise.resolve(jsonResponse(401, { statusCode: 401, message: 'expired' })),
+    )
+
+    await expect(apiRequest('/vouchers', { skipHealthNotification: true })).rejects.toBeInstanceOf(
+      ApiError,
+    )
+
+    expect(clearTokens).not.toHaveBeenCalled()
+    expect(sessionExpired).not.toHaveBeenCalled()
+    expect(storage.tokens).toEqual({ accessToken: 'a-vencido', refreshToken: 'r1' })
+  })
+
+  it('expireIfStillMine: um só fim de sessão — limpa com o motivo e devolve só se limpou, sem anunciar', async () => {
+    const mine = readSession()
+    await expect(expireIfStillMine(mine, { reason: 'password_changed' })).resolves.toBe(true)
+    expect(storage.tokens).toBeNull()
+    expect(readEndReason()).toBe('password_changed')
+
+    storage.tokens = { accessToken: 'a-novo', refreshToken: 'r2' }
+    // Par novo de outro escritor: não é apagado.
+    await expect(expireIfStillMine(mine)).resolves.toBe(false)
+    expect(storage.tokens).toEqual({ accessToken: 'a-novo', refreshToken: 'r2' })
+
+    await expect(expireIfStillMine(readSession())).resolves.toBe(true)
+    expect(readEndReason()).toBe('expired')
+    // Anunciar fica com quem chama (o apiRequest, o provider).
+    expect(sessionExpired).not.toHaveBeenCalled()
+    expect(sessionEnded).not.toHaveBeenCalled()
+  })
+
+  it('refresh 401 encerra a sessão com o evento genérico de sessão expirada', async () => {
+    vi.mocked(fetch).mockImplementation((url) =>
+      Promise.resolve(
+        String(url).endsWith('/auth/refresh')
+          ? jsonResponse(401, { statusCode: 401, message: 'Token has been revoked' })
+          : jsonResponse(401, { statusCode: 401, message: 'expired' }),
+      ),
+    )
+
+    await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 401 })
+
+    expect(storage.tokens).toBeNull()
+    expect(sessionExpired).toHaveBeenCalledTimes(1)
+  })
+
+  describe('par trocado enquanto o refresh estava em voo (troca voluntária de senha)', () => {
+    // Segura a resposta do /auth/refresh até o teste trocar o par guardado.
+    function holdRefresh(refreshResponse: () => Response) {
+      let release!: () => void
+      const released = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      vi.mocked(fetch).mockImplementation(async (url, init) => {
+        if (String(url).endsWith('/auth/refresh')) {
+          await released
+          return refreshResponse()
+        }
+        return authOf(init) === 'Bearer a-novo'
+          ? jsonResponse(200, { ok: true })
+          : jsonResponse(401, { statusCode: 401, message: 'expired' })
+      })
+      return release
+    }
+    const waitForRefreshCall = () => vi.waitFor(() => expect(refreshCalls()).toHaveLength(1))
+
+    it('refresh antigo recusado (401 revogado) não apaga o par novo e a requisição segue com ele', async () => {
+      const release = holdRefresh(() =>
+        jsonResponse(401, { statusCode: 401, message: 'Token has been revoked' }),
+      )
+      const request = apiRequest('/vouchers')
+      await waitForRefreshCall()
+      storage.tokens = { accessToken: 'a-novo', refreshToken: 'r-novo' }
+      release()
+
+      await expect(request).resolves.toEqual({ ok: true })
+      expect(storage.tokens).toEqual({ accessToken: 'a-novo', refreshToken: 'r-novo' })
+      expect(clearTokens).not.toHaveBeenCalled()
+      expect(sessionExpired).not.toHaveBeenCalled()
+    })
+
+    it('refresh antigo aceito não sobrescreve o par novo', async () => {
+      const release = holdRefresh(() =>
+        jsonResponse(200, { accessToken: 'a-velho', refreshToken: 'r-velho' }),
+      )
+      const request = apiRequest('/vouchers')
+      await waitForRefreshCall()
+      storage.tokens = { accessToken: 'a-novo', refreshToken: 'r-novo' }
+      release()
+
+      await expect(request).resolves.toEqual({ ok: true })
+      expect(storage.tokens).toEqual({ accessToken: 'a-novo', refreshToken: 'r-novo' })
+    })
+
+    it('par limpo por RECUSA em outra aba durante o refresh: anuncia "expirou", não fim silencioso', async () => {
+      const release = holdRefresh(() =>
+        jsonResponse(200, { accessToken: 'a-velho', refreshToken: 'r-velho' }),
+      )
+      const request = apiRequest('/vouchers')
+      await waitForRefreshCall()
+      localStorage.setItem('pagana_auth_end_reason', 'expired')
+      storage.tokens = null
+      release()
+
+      await expect(request).rejects.toBeInstanceOf(SessionGoneError)
+      expect(sessionExpired).toHaveBeenCalledTimes(1)
+      expect(sessionEnded).not.toHaveBeenCalled()
+    })
+
+    it('par limpo pela TROCA DE SENHA em outra aba durante o refresh: anuncia "a senha já foi alterada"', async () => {
+      const passwordChanged = vi.fn()
+      window.addEventListener(AUTH_SESSION_PASSWORD_CHANGED_EVENT, passwordChanged)
+      try {
+        const release = holdRefresh(() =>
+          jsonResponse(200, { accessToken: 'a-velho', refreshToken: 'r-velho' }),
+        )
+        const request = apiRequest('/vouchers')
+        await waitForRefreshCall()
+        localStorage.setItem('pagana_auth_end_reason', 'password_changed')
+        storage.tokens = null
+        release()
+
+        await expect(request).rejects.toBeInstanceOf(SessionGoneError)
+        expect(passwordChanged).toHaveBeenCalledTimes(1)
+        expect(sessionExpired).not.toHaveBeenCalled()
+        expect(sessionEnded).not.toHaveBeenCalled()
+      } finally {
+        window.removeEventListener(AUTH_SESSION_PASSWORD_CHANGED_EVENT, passwordChanged)
+      }
+    })
+
+    it('par apagado durante o refresh: a resposta não ressuscita a sessão e o fim é silencioso', async () => {
+      const release = holdRefresh(() =>
+        jsonResponse(200, { accessToken: 'a-velho', refreshToken: 'r-velho' }),
+      )
+      const request = apiRequest('/vouchers')
+      await waitForRefreshCall()
+      storage.tokens = null
+      release()
+
+      await expect(request).rejects.toBeInstanceOf(SessionGoneError)
+      expect(storage.tokens).toBeNull()
+      expect(sessionExpired).not.toHaveBeenCalled()
+      expect(sessionEnded).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('nunca refaz com o par de OUTRA conta gravado depois do envio', async () => {
+    vi.mocked(fetch).mockImplementation(async (_url, init) => {
+      if (authOf(init) === 'Bearer a-vencido') {
+        storage.tokens = { accessToken: 'outra:v', refreshToken: 'r-v' }
+      }
+      return jsonResponse(401, { statusCode: 401, message: 'expired' })
+    })
+    await expect(apiRequest('/vouchers')).rejects.toBeInstanceOf(SessionGoneError)
+    expect(vi.mocked(fetch).mock.calls).toHaveLength(1)
+    expect(refreshCalls()).toHaveLength(0)
+    expect(storage.tokens).toEqual({ accessToken: 'outra:v', refreshToken: 'r-v' })
+  })
+
+  it('outra aba renovou enquanto esta esperava a trava: usa o par atual, sem /auth/refresh', async () => {
+    const sent = readSession()
+    storage.tokens = { accessToken: 'a-da-outra-aba', refreshToken: 'r2' }
+    await expect(refreshAccessToken(sent)).resolves.toBe('a-da-outra-aba')
+    expect(refreshCalls()).toHaveLength(0)
+  })
+
+  it('par de dono ilegível: outro caminho renovou, mas o par novo não é entregue', async () => {
+    storage.tokens = { accessToken: 'ilegivel', refreshToken: 'r1' }
+    const sent = readSession()
+    storage.tokens = { accessToken: 'a-novo', refreshToken: 'r2' }
+    await expect(refreshAccessToken(sent)).rejects.toBeInstanceOf(SessionGoneError)
+    expect(refreshCalls()).toHaveLength(0)
+  })
+
+  it('trava reentrante: quem já a segura roda inline (o refresh dentro da troca não espera por si)', async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      jsonResponse(200, { accessToken: 'a-r', refreshToken: 'r-r' }),
+    )
+    await expect(
+      withAuthLock(async (lock) => refreshAccessToken(lock.session, lock)),
+    ).resolves.toBe('a-r')
+  })
+
+  it('com Web Locks, o refresh roda sob a trava "pagana-auth-refresh" (entre abas)', async () => {
+    const request = vi.fn((_name: string, run: () => Promise<unknown>) => run())
+    vi.stubGlobal('navigator', { ...navigator, locks: { request } })
+    vi.mocked(fetch).mockResolvedValue(
+      jsonResponse(200, { accessToken: 'a-r', refreshToken: 'r-r' }),
+    )
+    await expect(refreshAccessToken()).resolves.toBe('a-r')
+    expect(request).toHaveBeenCalledWith('pagana-auth-refresh', expect.any(Function))
+  })
+
+  describe('trava de credencial (troca de senha × refresh)', () => {
+    function deferred<T>() {
+      let resolve!: (value: T) => void
+      const promise = new Promise<T>((done) => {
+        resolve = done
+      })
+      return { promise, resolve }
+    }
+
+    it('401 durante a troca: espera a troca e refaz com o par gravado, sem /auth/refresh', async () => {
+      const change = deferred<void>()
+      vi.mocked(fetch).mockImplementation(async (_url, init) =>
+        authOf(init) === 'Bearer a-novo'
+          ? jsonResponse(200, { ok: true })
+          : jsonResponse(401, { statusCode: 401, message: 'expired' }),
+      )
+      const changing = withAuthLock(async () => {
+        await change.promise
+        storage.tokens = { accessToken: 'a-novo', refreshToken: 'r-novo' }
+      })
+      const request = apiRequest('/vouchers')
+      await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls).toHaveLength(1))
+      change.resolve()
+
+      await expect(request).resolves.toEqual({ ok: true })
+      await changing
+      expect(refreshCalls()).toHaveLength(0)
+      expect(sessionExpired).not.toHaveBeenCalled()
+    })
+
+    it('troca que falha sem gravar par: o refresh segue normalmente depois dela', async () => {
+      const change = deferred<void>()
+      vi.mocked(fetch).mockImplementation(async (url, init) => {
+        if (String(url).endsWith('/auth/refresh')) {
+          return jsonResponse(200, { accessToken: 'a-r', refreshToken: 'r-r' })
+        }
+        return authOf(init) === 'Bearer a-r'
+          ? jsonResponse(200, { ok: true })
+          : jsonResponse(401, { statusCode: 401, message: 'expired' })
+      })
+      const changing = withAuthLock(async () => {
+        await change.promise
+        throw new Error('troca recusada')
+      })
+      const request = apiRequest('/vouchers')
+      await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls).toHaveLength(1))
+      expect(refreshCalls()).toHaveLength(0)
+      change.resolve()
+
+      await expect(changing).rejects.toThrow('troca recusada')
+      await expect(request).resolves.toEqual({ ok: true })
+      expect(refreshCalls()).toHaveLength(1)
+    })
+
+    it('a troca só começa depois do refresh em voo', async () => {
+      const refresh = deferred<void>()
+      const order: string[] = []
+      vi.mocked(fetch).mockImplementation(async () => {
+        await refresh.promise
+        order.push('refresh respondeu')
+        return jsonResponse(200, { accessToken: 'a-r', refreshToken: 'r-r' })
+      })
+      const refreshing = refreshAccessToken()
+      const changing = withAuthLock(async () => {
+        order.push('troca começou')
+      })
+      await Promise.resolve()
+      expect(order).toEqual([])
+      refresh.resolve()
+
+      await Promise.all([refreshing, changing])
+      expect(order).toEqual(['refresh respondeu', 'troca começou'])
+    })
+
+    it('troca que grava o par de OUTRA conta: a requisição não refaz com ele', async () => {
+      const change = deferred<void>()
+      vi.mocked(fetch).mockResolvedValue(jsonResponse(401, { statusCode: 401, message: 'x' }))
+      const changing = withAuthLock(async () => {
+        await change.promise
+        storage.tokens = { accessToken: 'outra:v', refreshToken: 'r-v' }
+      })
+      const request = apiRequest('/vouchers')
+      await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls).toHaveLength(1))
+      change.resolve()
+
+      await expect(request).rejects.toBeInstanceOf(SessionGoneError)
+      await changing
+      expect(vi.mocked(fetch).mock.calls).toHaveLength(1)
+    })
+  })
+
+  it('401 com o storage vazio no envio: não tenta refresh, não limpa nem anuncia', async () => {
+    storage.tokens = null
+    vi.mocked(fetch).mockResolvedValue(
+      jsonResponse(401, { statusCode: 401, message: 'Unauthorized' }),
+    )
+
+    await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 401 })
+
+    expect(refreshCalls()).toHaveLength(0)
+    expect(sessionExpired).not.toHaveBeenCalled()
+    expect(sessionEnded).not.toHaveBeenCalled()
   })
 })
 

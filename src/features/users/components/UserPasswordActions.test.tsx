@@ -71,8 +71,12 @@ describe('UserPasswordActions (PP-46)', () => {
     renderWithProviders(<UserPasswordActions user={target({ id: 'admin-1' })} />, { user: admin() })
     expect(screen.queryByRole('button', { name: /Exigir nova senha/ })).toBeNull()
     expect(
-      screen.getByText('Para trocar a sua própria senha, use Minha conta.'),
+      screen.getByText(/Para trocar a sua própria senha, use Minha conta\./),
     ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Abrir Minha conta' })).toHaveAttribute(
+      'href',
+      '/conta',
+    )
   })
 
   it('mostra os badges de estado', () => {

@@ -213,12 +213,10 @@ function OpenReporter({
   return null
 }
 
-export interface ComboboxAsyncProps<T> extends ComboboxBaseProps {
+interface ComboboxAsyncBaseProps<T> extends ComboboxBaseProps {
   /** Identifica as query keys deste picker (ex.: 'establishments'). */
   namespace: string
   fetchOptions: (search: string) => Promise<PageResult<T>>
-  /** Opcional só para picker que não guarda valor (sempre `null`, só acrescenta). */
-  fetchById?: (id: string) => Promise<T>
   getId: (item: T) => string
   getLabel: (item: T) => string
   getHint?: (item: T) => string | undefined
@@ -228,6 +226,14 @@ export interface ComboboxAsyncProps<T> extends ComboboxBaseProps {
    */
   onSelectItem?: (item: T) => void
 }
+
+/**
+ * Com valor guardado, `fetchById` é obrigatório: é ele que resolve o rótulo
+ * do item escolhido. Só um picker que ACRESCENTA (valor sempre `null`) pode
+ * dispensá-lo — e o tipo não deixa dispensar em nenhum outro caso.
+ */
+export type ComboboxAsyncProps<T> = ComboboxAsyncBaseProps<T> &
+  ({ fetchById: (id: string) => Promise<T> } | { value: null; fetchById?: undefined })
 
 export type ComboboxProps<T> = ComboboxStaticProps | ComboboxAsyncProps<T>
 

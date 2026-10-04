@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { notify } from '../../../components/@core/CustomToast'
 import { queryKeys } from '../../../lib/query/query-keys'
@@ -33,6 +33,8 @@ export interface SaveRequest {
 /** O que o operador conferiu ao abrir a confirmação. */
 export interface ConfirmBaseline extends ExpectedServerState {
   publishedVersion: number | null
+  /** A conferência ao abrir concluiu que é um reenvio da versão publicada. */
+  retry?: boolean
 }
 
 /** O que o "Processar" dispara: o rascunho salvo, ou o reenvio da versão publicada. */
@@ -65,6 +67,7 @@ export function useSyncConfigActions({
   const [isCheckingDraft, setIsCheckingDraft] = useState(false)
   // Só o "Atualizar status" manual gira o botão; o polling não.
   const [isManualRefresh, setIsManualRefresh] = useState(false)
+  const checkingRef = useRef(false)
 
   /**
    * Grava no cache a resposta de uma escrita. Antes, cancela a leitura em
@@ -313,11 +316,15 @@ export function useSyncConfigActions({
    * soltá-la antes deixaria um segundo clique disparar um segundo POST.
    */
   async function whileChecking(task: () => Promise<void>) {
-    if (isCheckingDraft || processMutation.isPending) return
+    // Ref, não estado: duas ativações antes do próximo render veem a mesma
+    // closure, e só a ref já mudou na primeira.
+    if (checkingRef.current) return
+    checkingRef.current = true
     setIsCheckingDraft(true)
     try {
       await task()
     } finally {
+      checkingRef.current = false
       setIsCheckingDraft(false)
     }
   }
@@ -328,7 +335,8 @@ export function useSyncConfigActions({
       publishedVersion: view?.published?.version ?? null,
     }
     return whileChecking(async () => {
-      if (await confirmStillProcessable(baseline)) setConfirmBaseline(baseline)
+      const request = await confirmStillProcessable(baseline)
+      if (request) setConfirmBaseline({ ...baseline, retry: request.retryDocument !== null })
     })
   }
 

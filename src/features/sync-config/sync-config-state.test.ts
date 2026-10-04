@@ -211,15 +211,24 @@ describe('derivePushStatus / isPushStuck', () => {
         null,
       ),
     ).toBe(true)
-    // Aguardando o push da versão publicada: conta de quando ela foi publicada.
+    // Aguardando o push da v4 com o da v3 registrado: conta de quando a v4 foi publicada.
     expect(
       isPushStuck(
-        at(null, 4),
-        derivePushStatus(at(null, 4)),
+        at(accepted, 4),
+        derivePushStatus(at(accepted, 4)),
         requested + PUSH_STUCK_BY_SERVER_AGE_MS + 1,
         null,
       ),
     ).toBe(true)
+    // Sem NENHUM registro de push, a idade do servidor não é evidência.
+    expect(
+      isPushStuck(
+        at(null, 4),
+        derivePushStatus(at(null, 4)),
+        requested + PUSH_STUCK_BY_SERVER_AGE_MS * 10,
+        null,
+      ),
+    ).toBe(false)
     expect(
       isPushStuck(
         at(accepted, 3),

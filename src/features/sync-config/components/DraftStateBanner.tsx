@@ -57,6 +57,15 @@ function copyFor(
     // Processado = publicado. Se o gav-tse APLICOU é outra pergunta, e o
     // banner a responde também: verde só com o push aceito.
     case 'processed':
+      if (push.appliedAhead) {
+        return {
+          tone: 'amber',
+          icon: <AlertCircle size={20} />,
+          title: `Versão ${version} publicada, mas o gav-tse informa a v${view?.appliedVersion}`,
+          description:
+            'O gav-tse roda uma versão mais nova que esta tela não publicou. Investigue antes de processar.',
+        }
+      }
       if (push.status === 'error' || push.stuck) {
         return {
           tone: 'red',
@@ -69,15 +78,6 @@ function copyFor(
             : push.rejected
               ? 'O gav-tse recusou esta versão. Corrija o rascunho, salve e processe uma versão nova.'
               : 'O gav-tse aceitou, mas o envio não foi confirmado. Veja o painel de status e processe novamente.',
-        }
-      }
-      if (push.appliedAhead) {
-        return {
-          tone: 'amber',
-          icon: <AlertCircle size={20} />,
-          title: `Versão ${version} publicada, mas o gav-tse informa a v${view?.appliedVersion}`,
-          description:
-            'O gav-tse roda uma versão mais nova que esta tela não publicou. Investigue antes de processar.',
         }
       }
       if (push.status === 'pending') {

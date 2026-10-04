@@ -20,6 +20,7 @@ export function ProcessConfirmModal({
   widenings,
   names,
   baselineNote,
+  isRetry = false,
 }: {
   onConfirm: () => void
   onCancel: () => void
@@ -29,6 +30,8 @@ export function ProcessConfirmModal({
   names: DimensionNames
   /** A ressalva quando a versão publicada não está confirmada no gav-tse. */
   baselineNote?: ReactNode
+  /** Reenvio da versão publicada (o conteúdo não muda), não um rascunho novo. */
+  isRetry?: boolean
 }) {
   useEscapeKey(onCancel, !isProcessing)
 
@@ -65,10 +68,19 @@ export function ProcessConfirmModal({
         </div>
 
         <div className="space-y-3 text-sm font-medium text-text-base">
-          <p>
-            Isso vai <strong>publicar o rascunho salvo</strong> como uma nova versão e{' '}
-            <strong>aplicar as mudanças no gav-tse</strong>, alterando o que sincroniza em produção.
-          </p>
+          {isRetry ? (
+            <p>
+              Isso vai <strong>reenviar a versão publicada ao gav-tse</strong> (gravando-a como
+              rascunho e processando de novo). O conteúdo não muda; um rascunho salvo diferente dela
+              não existe — senão não haveria reenvio.
+            </p>
+          ) : (
+            <p>
+              Isso vai <strong>publicar o rascunho salvo</strong> como uma nova versão e{' '}
+              <strong>aplicar as mudanças no gav-tse</strong>, alterando o que sincroniza em
+              produção.
+            </p>
+          )}
           <p className="text-text-muted">
             O envio ao gav-tse é assíncrono: acompanhe o resultado no painel de status.
           </p>

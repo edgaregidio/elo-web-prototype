@@ -106,7 +106,15 @@ export function SyncConfig() {
 
   // Quando `local` casa com o servidor os dois documentos são iguais: tanto faz qual.
   const working = local?.document ?? serverDraftDocument(view)
-  const status = deriveScreenStatus(view, working, observedAt, pendingWatch)
+  // "Travado" só com dados lidos NESTA montagem: o cache de uma visita
+  // anterior pode trazer um pendente que já se resolveu.
+  const status = deriveScreenStatus(
+    view,
+    working,
+    observedAt,
+    pendingWatch,
+    configQuery.isFetchedAfterMount,
+  )
   const { state, issues, pushStatus, canProcess, canRetryPush } = status
 
   // Um push pendente novo (outra versão) reinicia a contagem; nenhum a zera.
@@ -194,6 +202,9 @@ export function SyncConfig() {
     }
     if (state === 'processed' && status.pushRejected) {
       return 'O gav-tse recusou esta versão: corrija o rascunho, salve e processe uma versão nova.'
+    }
+    if (state === 'processed' && status.appliedAhead) {
+      return 'O gav-tse informa uma versão mais nova que a publicada: investigue antes de processar.'
     }
     if (canRetryPush) {
       return 'O envio da versão publicada não foi aplicado: processe novamente para repetir.'
@@ -375,6 +386,7 @@ export function SyncConfig() {
           narrowings={findNarrowing(published, confirmBaseline.draft)}
           widenings={findWidening(published, confirmBaseline.draft)}
           names={names}
+          isRetry={confirmBaseline.retry}
           baselineNote={<UnappliedBaselineNote view={view} pushStatus={pushStatus} />}
           isProcessing={actions.isConfirming}
           onCancel={actions.closeConfirm}

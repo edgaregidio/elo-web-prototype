@@ -34,7 +34,9 @@ export function canonicalId(value: unknown): string | null {
 function parseIds(value: unknown): string[] | null {
   if (!Array.isArray(value)) return null
   const ids = value.map(canonicalId)
-  return ids.every((id): id is string => id !== null) ? ids : null
+  if (!ids.every((id): id is string => id !== null)) return null
+  // Sem repetições: um id duplicado viraria duas etiquetas com a mesma chave.
+  return [...new Set(ids)]
 }
 
 /**
@@ -222,7 +224,11 @@ export function derivePushStatus(view: SyncConfigView | undefined): PushStatus |
   const push = view?.lastPush
   if (!push || !isPushForPublished(view)) return null
   if (push.error) return 'error'
-  if (push.acceptedAt) return isAppliedBehind(view) ? 'pending' : 'success'
+  if (push.acceptedAt) {
+    if (isAppliedBehind(view)) return 'pending'
+    // Aceito, mas o gav-tse informa uma versão MAIS NOVA: não é sucesso.
+    return isAppliedAhead(view) ? 'error' : 'success'
+  }
   return 'pending'
 }
 
@@ -277,6 +283,11 @@ export function isPushStuck(
 ): boolean {
   if (pushStatus !== 'pending') return false
   if (watchingSince !== null && observedAt - watchingSince > PUSH_STUCK_AFTER_MS) return true
+  // A idade carimbada pelo servidor só vale com ALGUM registro de push: sem
+  // nenhum (versão anterior à tabela, linha expurgada) e com a versão
+  // aplicada desconhecida, não há evidência de travamento — só o tempo
+  // observado nesta tela decide.
+  if (!view?.lastPush) return false
   const since = isAwaitingPush(view) ? view?.published?.publishedAt : view?.lastPush?.requestedAt
   const sinceMs = since ? Date.parse(since) : NaN
   return Number.isFinite(sinceMs) && observedAt - sinceMs > PUSH_STUCK_BY_SERVER_AGE_MS
@@ -332,11 +343,13 @@ export function pushInFlightOf(
   view: SyncConfigView | undefined,
   observedAt: number,
   watch: PendingWatch | null,
+  /** `false` enquanto os dados são só os do cache (antes da primeira leitura da tela). */
+  stuckAllowed = true,
 ): { pushStatus: PushStatus | null; key: string | null; stuck: boolean; inFlight: boolean } {
   const pushStatus = derivePushStatus(view)
   const key = pendingPushKey(view, pushStatus)
   const watchingSince = key !== null && watch?.key === key ? watch.since : null
-  const stuck = isPushStuck(view, pushStatus, observedAt, watchingSince)
+  const stuck = stuckAllowed && isPushStuck(view, pushStatus, observedAt, watchingSince)
   return { pushStatus, key, stuck, inFlight: pushStatus === 'pending' && !stuck }
 }
 
@@ -374,17 +387,23 @@ export function deriveScreenStatus(
   working: SyncFilterDocument,
   observedAt: number,
   watch: PendingWatch | null,
+  stuckAllowed = true,
 ): ScreenStatus {
   const state = deriveDraftState(view, working)
   const issues = validateDocument(working)
-  const { pushStatus, key, stuck, inFlight: pushInFlight } = pushInFlightOf(view, observedAt, watch)
+  const {
+    pushStatus,
+    key,
+    stuck,
+    inFlight: pushInFlight,
+  } = pushInFlightOf(view, observedAt, watch, stuckAllowed)
   const unconfirmed = isPushUnconfirmed(view, pushStatus)
   return {
     state,
     issues,
     pushStatus,
     stuck,
-    pushRejected: pushStatus === 'error' && !unconfirmed,
+    pushRejected: pushStatus === 'error' && !unconfirmed && !isAppliedAhead(view),
     pushInFlight,
     awaitingPush: isAwaitingPush(view),
     pushForPublished: isPushForPublished(view),

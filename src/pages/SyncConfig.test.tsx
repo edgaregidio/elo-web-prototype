@@ -992,6 +992,38 @@ describe('SyncConfig', () => {
     expect(stateBanner()).not.toHaveTextContent('aceita pelo gav-tse')
   })
 
+  it('o modal de reenvio diz que é reenvio, não um rascunho novo', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      processedView({
+        lastPush: {
+          version: 3,
+          requestedAt: minutesAgo(5),
+          acceptedAt: minutesAgo(5),
+          error: 'UNCONFIRMED:get-failed',
+        },
+        appliedVersion: 2,
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Processar configuração?' })
+
+    expect(dialog).toHaveTextContent(/reenviar a versão publicada ao gav-tse/)
+    expect(dialog).not.toHaveTextContent(/publicar o rascunho salvo/)
+  })
+
+  it('push aceito com o gav-tse numa versão MAIS NOVA não aparece como sucesso', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView({ appliedVersion: 7 }))
+    renderPage()
+
+    await screen.findByText('PORTO ALTO RESORT (7)')
+    expect(within(statusPanel()).queryByText('Sucesso')).not.toBeInTheDocument()
+    expect(stateBanner()).toHaveTextContent('o gav-tse informa a v7')
+    expect(screen.queryByText(/recusou/)).not.toBeInTheDocument()
+  })
+
   it('422 no processamento diz que nada foi publicado', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
     vi.mocked(processSyncConfig).mockRejectedValueOnce(

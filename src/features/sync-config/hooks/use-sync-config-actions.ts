@@ -214,7 +214,9 @@ export function useSyncConfigActions({
           } catch {
             // Relatado abaixo como `left`: a tela relê o estado real.
           }
-          const ok = restored?.draft && documentsEqual(restored.draft.document, newer.document)
+          // Rascunho nulo na resposta = igual ao publicado: devolvido também.
+          const ok =
+            restored !== null && documentsEqual(serverDraftDocument(restored), newer.document)
           throw new ConfigChangedError(restored ?? prepared, ok ? 'restored' : 'left')
         }
         if ((newer?.version ?? null) !== previousVersion || !ours) {

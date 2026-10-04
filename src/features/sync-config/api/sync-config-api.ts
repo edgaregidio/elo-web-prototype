@@ -24,13 +24,18 @@ function requireDocument(raw: unknown, where: string): SyncFilterDocument {
  * A resposta, conferida na borda. O contrato é suposto (PP-234 ainda não
  * mesclado): o que é opcional por natureza (`draft`, `published`,
  * `lastPush`, `appliedVersion`) pode vir nulo; um documento que veio, veio
- * inteiro — senão é erro, nunca o vazio.
+ * inteiro — senão é erro, nunca o vazio. `appliedVersion` tem de vir (nem que
+ * nulo): ausente, a tela não veria o gav-tse numa versão diferente e
+ * mostraria "aceita" em verde.
  */
 function normalizeView(raw: SyncConfigView | undefined): SyncConfigView {
   if (typeof raw !== 'object' || raw === null) {
     throw new UnexpectedSyncConfigResponseError('corpo ausente')
   }
   const { draft, published } = raw
+  if (!('appliedVersion' in raw)) {
+    throw new UnexpectedSyncConfigResponseError('appliedVersion ausente')
+  }
   if (draft && !isIsoDate(draft.updatedAt)) {
     throw new UnexpectedSyncConfigResponseError('draft.updatedAt ausente ou ilegível')
   }
@@ -85,9 +90,15 @@ function parseVersion(value: unknown, where: string): number | null {
   return value
 }
 
-/** Data ISO legível: texto que o `Date.parse` entende (vazio ou lixo não). */
+/**
+ * Carimbo ISO 8601 com data, hora e fuso (`2026-10-04T09:00:00Z`, com ou sem
+ * segundos/frações, `Z` ou `±hh:mm`) e uma data que existe. Não basta o
+ * `Date.parse` entender: ele aceita `"1"` ou `"2024"`, e um carimbo assim
+ * faria um push recém-enfileirado parecer travado há anos.
+ */
+const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/
 const isIsoDate = (value: unknown): value is string =>
-  typeof value === 'string' && !Number.isNaN(Date.parse(value))
+  typeof value === 'string' && ISO_TIMESTAMP.test(value) && !Number.isNaN(Date.parse(value))
 
 const isIsoOrNull = (value: unknown): value is string | null => value === null || isIsoDate(value)
 

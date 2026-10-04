@@ -288,11 +288,9 @@ export function isPushStuck(
 ): boolean {
   if (pushStatus !== 'pending') return false
   if (watchingSince !== null && observedAt - watchingSince > PUSH_STUCK_AFTER_MS) return true
-  // A idade carimbada pelo servidor só vale com ALGUM registro de push: sem
-  // nenhum (versão anterior à tabela, linha expurgada) e com a versão
-  // aplicada desconhecida, não há evidência de travamento — só o tempo
-  // observado nesta tela decide.
-  if (!view?.lastPush) return false
+  // Pela idade carimbada pelo servidor: desde a publicação enquanto não há
+  // push registrado para ela (inclusive nenhum registro, como logo após a
+  // primeira publicação), senão desde a tentativa registrada.
   const since = isAwaitingPush(view) ? view?.published?.publishedAt : view?.lastPush?.requestedAt
   const sinceMs = since ? Date.parse(since) : NaN
   return Number.isFinite(sinceMs) && observedAt - sinceMs > PUSH_STUCK_BY_SERVER_AGE_MS
@@ -366,9 +364,8 @@ export interface ScreenStatus {
   /** O gav-tse recusou a versão publicada (erro que não é `UNCONFIRMED:`). */
   pushRejected: boolean
   /**
-   * Um push REGISTRADO da versão publicada ainda a caminho: bloqueia
-   * processar outra versão. (O polling usa `pushInFlightOf().inFlight`, que
-   * também vale sem registro de push.)
+   * O push da versão publicada ainda a caminho (registrado ou ainda não):
+   * bloqueia processar outra versão. É o `inFlight` do polling.
    */
   blocksProcessing: boolean
   /** Publicada sem push registrado para ela (ver `isAwaitingPush`). */
@@ -408,13 +405,11 @@ export function deriveScreenStatus(
   } = pushInFlightOf(view, observedAt, watch, stuckAllowed)
   const unconfirmed = isPushUnconfirmed(view, pushStatus)
   const appliedAhead = isAppliedAhead(view)
-  // Bloqueia processar OUTRA versão enquanto um push está a caminho — desde
-  // que exista ALGUM registro de push (inclusive o de uma versão anterior):
-  // ele prova que a fila funciona, então esperar o da versão nova é real.
-  // Sem registro nenhum (histórico anterior à tabela, linhas expurgadas) e
-  // com a versão aplicada desconhecida, não há evidência do que esperar: o
-  // polling segue, mas um rascunho corrigido pode ser processado.
-  const blocksProcessing = pushInFlight && view?.lastPush != null
+  // Bloqueia processar OUTRA versão enquanto um push está a caminho —
+  // inclusive o da primeira publicação, ainda sem registro de push. Uma
+  // publicação antiga sem registro (linha expurgada) já passou do corte de
+  // travado pela idade do servidor e não bloqueia.
+  const blocksProcessing = pushInFlight
   return {
     state,
     issues,

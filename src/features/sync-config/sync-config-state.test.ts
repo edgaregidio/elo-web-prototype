@@ -221,15 +221,24 @@ describe('derivePushStatus / isPushStuck', () => {
         null,
       ),
     ).toBe(true)
-    // Sem NENHUM registro de push, a idade do servidor não é evidência.
+    // Sem NENHUM registro de push (ex.: logo após a primeira publicação), conta
+    // de quando a versão foi publicada — também abaixo do corte, não trava.
     expect(
       isPushStuck(
         at(null, 4),
         derivePushStatus(at(null, 4)),
-        requested + PUSH_STUCK_BY_SERVER_AGE_MS * 10,
+        requested + PUSH_STUCK_BY_SERVER_AGE_MS - 1,
         null,
       ),
     ).toBe(false)
+    expect(
+      isPushStuck(
+        at(null, 4),
+        derivePushStatus(at(null, 4)),
+        requested + PUSH_STUCK_BY_SERVER_AGE_MS + 1,
+        null,
+      ),
+    ).toBe(true)
     expect(
       isPushStuck(
         at(accepted, 3),
@@ -358,16 +367,32 @@ describe('deriveScreenStatus — casos de borda do push', () => {
     expect(status.canRetryPush).toBe(false)
   })
 
-  it('sem nenhum registro de push, um rascunho corrigido pode ser processado', () => {
+  it('primeira publicação aguardando o push (sem registro ainda) bloqueia processar outra', () => {
     const draft = doc({ tenants: ['7'] })
+    const publishedAt = Date.parse(published(1).publishedAt)
+    const v = view({
+      published: published(1),
+      draft: { document: draft, updatedAt: 'x', updatedBy: null },
+      lastPush: null,
+      appliedVersion: null,
+    })
+    const status = deriveScreenStatus(v, draft, publishedAt + 60_000, null)
+    expect(status.pushStatus).toBe('pending')
+    expect(status.blocksProcessing).toBe(true)
+    expect(status.canProcess).toBe(false)
+  })
+
+  it('publicação antiga sem nenhum registro de push (expurgado) não bloqueia', () => {
+    const draft = doc({ tenants: ['7'] })
+    const publishedAt = Date.parse(published(3).publishedAt)
     const v = view({
       published: published(3),
       draft: { document: draft, updatedAt: 'x', updatedBy: null },
       lastPush: null,
       appliedVersion: null,
     })
-    const status = deriveScreenStatus(v, draft, Date.now(), null)
-    expect(status.pushStatus).toBe('pending')
+    const status = deriveScreenStatus(v, draft, publishedAt + PUSH_STUCK_BY_SERVER_AGE_MS + 1, null)
+    expect(status.stuck).toBe(true)
     expect(status.blocksProcessing).toBe(false)
     expect(status.canProcess).toBe(true)
   })

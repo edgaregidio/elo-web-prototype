@@ -1236,6 +1236,22 @@ describe('SyncConfig', () => {
       expect(processSyncConfig).not.toHaveBeenCalled()
     })
 
+    it('devolução respondida com rascunho nulo (= o publicado) conta como devolvida', async () => {
+      vi.mocked(saveSyncConfigDraft).mockResolvedValueOnce({
+        ...processedView(),
+        published: newerPublished,
+      })
+      await confirmRetry()
+
+      await waitFor(() =>
+        expect(notify.warning).toHaveBeenCalledWith(
+          'O rascunho mudou',
+          expect.stringMatching(/o rascunho voltou a ser a v4/),
+        ),
+      )
+      expect(notify.error).not.toHaveBeenCalled()
+    })
+
     it('se não consegue devolver, diz que o rascunho ficou antigo e não deve ser processado', async () => {
       vi.mocked(saveSyncConfigDraft).mockRejectedValueOnce(new Error('rede'))
       await confirmRetry()

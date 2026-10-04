@@ -113,6 +113,32 @@ describe('useOptionNames', () => {
     expect(attempts?.getObserversCount()).toBeGreaterThan(0)
   })
 
+  it('editar com uma consulta em voo não pede de novo os ids que ela já está buscando', async () => {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    vi.mocked(listSyncConfigOptions).mockImplementation(async (_dimension, params = {}) => {
+      await gate
+      const items = (params.ids ?? []).map((id) => ({ id, name: `Nome ${id}` }))
+      return { items, total: items.length, limit: params.limit ?? 0, offset: 0, complete: true }
+    })
+    const { wrapper } = setup()
+    const { result, rerender } = renderHook(({ ids }) => useOptionNames('tenants', ids), {
+      wrapper,
+      initialProps: { ids: ['1', '2'] },
+    })
+    await waitFor(() => expect(listSyncConfigOptions).toHaveBeenCalledTimes(1))
+
+    rerender({ ids: ['1', '2', '3'] })
+    await waitFor(() => expect(listSyncConfigOptions).toHaveBeenCalledTimes(2))
+    release()
+
+    await waitFor(() => expect(result.current.size).toBe(3))
+    const asked = vi.mocked(listSyncConfigOptions).mock.calls.map(([, params]) => params?.ids)
+    expect(asked).toEqual([['1', '2'], ['3']])
+  })
+
   it('servidor que ignora o filtro `ids` não faz ninguém virar desconhecido', async () => {
     // Página "qualquer": vem um id que nem foi pedido.
     vi.mocked(listSyncConfigOptions).mockResolvedValue({

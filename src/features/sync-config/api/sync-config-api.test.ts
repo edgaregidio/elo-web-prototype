@@ -72,6 +72,7 @@ describe('syncConfigApi', () => {
         updatedBy: null,
       },
       published: null,
+      appliedVersion: null,
     })
 
     await expect(getSyncConfig()).resolves.toEqual({
@@ -152,8 +153,26 @@ describe('syncConfigApi', () => {
           acceptedAt: null,
           error,
         },
+        appliedVersion: null,
       })
       await expect(getSyncConfig()).resolves.toMatchObject({ lastPush: { error } })
+    }
+  })
+
+  it('appliedVersion ausente é erro: sem ela, "aceita" apareceria em verde às cegas', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ draft: null, published: null, lastPush: null })
+    await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
+  })
+
+  it('carimbo que só o Date.parse entende ("2024") é erro, não uma data de anos atrás', async () => {
+    for (const requestedAt of ['2024', '1', '2026-10-01']) {
+      vi.mocked(apiRequest).mockResolvedValueOnce({
+        draft: null,
+        published: null,
+        lastPush: { version: 3, requestedAt, acceptedAt: null, error: null },
+        appliedVersion: null,
+      })
+      await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
     }
   })
 

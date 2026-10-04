@@ -197,6 +197,17 @@ export function useOptionNames(
       const known = readNames(queryClient, dimension, partner)
       const attempts = readAttempts(queryClient, dimension, partner)
       const todo = unique.filter((id) => !(id in known) && dueForAttempt(attempts[id], now))
+      const attemptsKey = queryKeys.syncConfig.nameAttempts(dimension, partner)
+      // Reserva: os ids deste pedido ficam "em andamento" (tentativa carimbada
+      // agora, contagem igual). Uma edição no meio troca a chave e começa outra
+      // consulta, que não os pede de novo enquanto esta não termina.
+      if (todo.length > 0) {
+        queryClient.setQueryData<Attempts>(attemptsKey, (prev) => {
+          const next = { ...prev }
+          for (const id of todo) next[id] = { count: prev?.[id]?.count ?? 0, at: now }
+          return next
+        })
+      }
       const chunks: string[][] = []
       for (let start = 0; start < todo.length; start += NAME_LOOKUP_CHUNK) {
         chunks.push(todo.slice(start, start + NAME_LOOKUP_CHUNK))
@@ -207,7 +218,8 @@ export function useOptionNames(
         listSyncConfigOptions(dimension, { ids: chunk, partner, limit: chunk.length }),
       )
       const entries: NameMap = {}
-      const nextAttempts: Attempts = { ...attempts }
+      // Só os ids DESTE pedido: ausente aqui = resolvido (sai das tentativas).
+      const nextAttempts: Attempts = {}
       let failure: unknown = null
       settled.forEach((outcome, index) => {
         const chunk = chunks[index]
@@ -229,10 +241,8 @@ export function useOptionNames(
           const name = found.get(id)
           if (name !== undefined) {
             entries[id] = name
-            delete nextAttempts[id]
           } else if (complete) {
             entries[id] = null
-            delete nextAttempts[id]
           } else {
             // Não veio, e não dá para dizer que é desconhecido: conta como
             // tentativa, para não repetir a cada edição.
@@ -241,10 +251,18 @@ export function useOptionNames(
         }
       })
       mergeNames(queryClient, dimension, partner, entries)
-      queryClient.setQueryData<Attempts>(
-        queryKeys.syncConfig.nameAttempts(dimension, partner),
-        nextAttempts,
-      )
+      // Mescla SÓ os ids deste pedido: outra consulta em voo (outra chave)
+      // grava os seus, e um retrato tirado no início apagaria as contagens dela.
+      if (todo.length > 0) {
+        queryClient.setQueryData<Attempts>(attemptsKey, (prev) => {
+          const next = { ...prev }
+          for (const id of todo) {
+            if (id in nextAttempts) next[id] = nextAttempts[id]
+            else delete next[id]
+          }
+          return next
+        })
+      }
       if (failure) throw failure
       return todo.length
     },

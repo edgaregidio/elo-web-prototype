@@ -533,6 +533,41 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     expect(refreshCalls()).toHaveLength(0)
   })
 
+  it.each([
+    ['par limpo depois do envio (logout)', true],
+    ['storage já vazio ao tomar a trava', false],
+  ])(
+    'refresh `quiet` com o %s: SessionGoneError sem anunciar fim nem limpar — quem chamou decide (PP-203)',
+    async (_label, snapshotBeforeClearing) => {
+      const sent = snapshotBeforeClearing ? readSession() : ((storage.tokens = null), readSession())
+      if (snapshotBeforeClearing) storage.tokens = null
+      await expect(refreshAccessToken(sent, undefined, { quiet: true })).rejects.toBeInstanceOf(
+        SessionGoneError,
+      )
+      expect(sessionEnded).not.toHaveBeenCalled()
+      expect(sessionExpired).not.toHaveBeenCalled()
+      expect(clearTokens).not.toHaveBeenCalled()
+      expect(refreshCalls()).toHaveLength(0)
+    },
+  )
+
+  it('controle: o mesmo par limpo depois do envio, sem `quiet`, anuncia o fim (logout)', async () => {
+    const sent = readSession()
+    storage.tokens = null
+    await expect(refreshAccessToken(sent)).rejects.toBeInstanceOf(SessionGoneError)
+    expect(sessionEnded).toHaveBeenCalledTimes(1)
+  })
+
+  it('refresh `quiet` com 200 ilegível: não limpa nem anuncia — o par guardado segue (o refresh não o rotaciona)', async () => {
+    vi.mocked(fetch).mockResolvedValue(jsonResponse(200, { inesperado: true }))
+    const sent = readSession()
+    await expect(refreshAccessToken(sent, undefined, { quiet: true })).rejects.toMatchObject({
+      status: undefined,
+    })
+    expect(storage.tokens).toEqual({ accessToken: 'a-vencido', refreshToken: 'r1' })
+    expect(sessionExpired).not.toHaveBeenCalled()
+  })
+
   it('par de dono ilegível: outro caminho renovou, mas o par novo não é entregue', async () => {
     storage.tokens = { accessToken: 'ilegivel', refreshToken: 'r1' }
     const sent = readSession()

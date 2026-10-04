@@ -115,6 +115,11 @@ type OwnSessionState =
   | { kind: 'ended'; reason: OwnSessionEndReason | 'expired' }
   | { kind: 'unknown' }
 
+/** Login digitado, para comparar contas: sem espaços nas pontas e sem caixa. */
+function normalizeLogin(login: string): string {
+  return login.trim().toLowerCase()
+}
+
 /** O usuário que a entrada põe na tela, com o que o `/auth/me` disse. */
 interface ProfiledEntry {
   user: User
@@ -194,16 +199,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setPending(next)
   }, [])
   const hasSession = useCallback(() => userRef.current !== null || pendingRef.current !== null, [])
-  // Entradas em andamento (`login`, `completePasswordChange`): enquanto houver
-  // uma, a tela é dela — o fim de uma escrita velha não grava aviso por cima.
-  const entriesInFlight = useRef(0)
+  // Os logins digitados (normalizados) dos `login()` em andamento: um login
+  // de OUTRA conta ocupa a tela da escrita velha (ver `endUi`).
+  const loginsInFlight = useRef<string[]>([])
   /**
-   * A tela está ocupada por uma entrada nova que nada tem a ver com uma
-   * requisição velha: troca obrigatória pendente com o storage vazio (a
-   * sessão restrita só vive em memória), ou um login/troca em andamento.
+   * A tela é de uma troca obrigatória pendente e não há par no storage (a
+   * sessão restrita só vive em memória): nenhuma requisição dela anuncia fim
+   * de sessão, então um anúncio agora é de uma requisição VELHA, de antes do
+   * "Sair" — a mesma condição do `followOtherTab`.
    */
   const screenTakenByNewEntry = useCallback(
-    () => (pendingRef.current !== null && !readSession().tokens) || entriesInFlight.current > 0,
+    () => pendingRef.current !== null && !readSession().tokens,
     [],
   )
 
@@ -468,7 +474,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(
     async (credentials: LoginCredentials): Promise<'session' | 'mustChangePassword'> => {
-      entriesInFlight.current += 1
+      const typed = normalizeLogin(credentials.login)
+      loginsInFlight.current.push(typed)
       setIsLoggingIn(true)
       setLoginError(null)
       setNoActiveMembership(false)
@@ -512,7 +519,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         throw error
       } finally {
-        entriesInFlight.current -= 1
+        loginsInFlight.current.splice(loginsInFlight.current.indexOf(typed), 1)
         setIsLoggingIn(false)
       }
     },
@@ -522,44 +529,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const completePasswordChange = useCallback(
     async (newPassword: string, confirmPassword: string) => {
       if (!pending) throw new Error('Nenhuma troca de senha pendente')
-      entriesInFlight.current += 1
-      try {
-        // A chamada usa o token restrito (nada a renovar) e roda FORA da trava;
-        // a trava só cobre a gravação do par.
-        const tokens = await changePasswordWithRestrictedTokenApi(
-          { currentPassword: pending.currentPassword, newPassword, confirmPassword },
-          pending.passwordChangeToken,
-        )
-        // A troca foi aceita: a senha em `pending` já não vale. Ela sai no MESMO
-        // passo em que o usuário entra (sem passar por um estado sem sessão nem
-        // pendente, que levaria a /login) — depois do /auth/me, como no login
-        // (ver `profiledUser`); até lá, a trava de envio da tela impede
-        // reenviá-la.
-        const opened = await withAuthLock(async (lock) => {
-          try {
-            return saveNewSession(tokens, lock)
-          } catch (error) {
-            // `resetUiOnly` também descarta a pendente.
-            // O par não foi gravado: o storage (se houver algo) não é desta aba.
-            resetUiOnly()
-            setSessionNotice(PASSWORD_MESSAGES.alreadyChanged)
-            throw new PasswordAlreadyChangedError({ cause: error })
-          }
-        })
-        const entry = await profiledUser(opened.session, opened.user)
-        if (entry === 'ended') {
-          // A senha JÁ mudou; a sessão nova acabou na espera do /auth/me.
-          // Qualquer que seja o motivo gravado, o aviso é o do
-          // `PasswordAlreadyChangedError`: a senha foi alterada.
+      // A chamada usa o token restrito (nada a renovar) e roda FORA da trava;
+      // a trava só cobre a gravação do par.
+      const tokens = await changePasswordWithRestrictedTokenApi(
+        { currentPassword: pending.currentPassword, newPassword, confirmPassword },
+        pending.passwordChangeToken,
+      )
+      // A troca foi aceita: a senha em `pending` já não vale. Ela sai no MESMO
+      // passo em que o usuário entra (sem passar por um estado sem sessão nem
+      // pendente, que levaria a /login) — depois do /auth/me, como no login
+      // (ver `profiledUser`); até lá, a trava de envio da tela impede
+      // reenviá-la.
+      const opened = await withAuthLock(async (lock) => {
+        try {
+          return saveNewSession(tokens, lock)
+        } catch (error) {
+          // `resetUiOnly` também descarta a pendente.
+          // O par não foi gravado: o storage (se houver algo) não é desta aba.
           resetUiOnly()
           setSessionNotice(PASSWORD_MESSAGES.alreadyChanged)
-          throw new PasswordAlreadyChangedError()
+          throw new PasswordAlreadyChangedError({ cause: error })
         }
-        enter(entry, opened.session)
-        setPendingState(null)
-      } finally {
-        entriesInFlight.current -= 1
+      })
+      const entry = await profiledUser(opened.session, opened.user)
+      if (entry === 'ended') {
+        // A senha JÁ mudou; a sessão nova acabou na espera do /auth/me.
+        // Qualquer que seja o motivo gravado, o aviso é o do
+        // `PasswordAlreadyChangedError`: a senha foi alterada.
+        resetUiOnly()
+        setSessionNotice(PASSWORD_MESSAGES.alreadyChanged)
+        throw new PasswordAlreadyChangedError()
       }
+      enter(entry, opened.session)
+      setPendingState(null)
     },
     [pending, saveNewSession, profiledUser, enter, resetUiOnly, setPendingState],
   )
@@ -591,18 +593,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // silêncio.
       const owner = readSession()
       const onScreen = userRef.current?.id
+      // Os identificadores de login da conta da escrita (para reconhecer um
+      // login em andamento da MESMA conta).
+      const ownLogins = [userRef.current?.login, userRef.current?.email]
+        .filter((value): value is string => Boolean(value))
+        .map(normalizeLogin)
       // Só a tela da sessão que COMEÇOU a escrita é desta escrita: se, no
       // meio, o usuário saiu e OUTRA entrada ocupou a tela (outra conta na
       // tela, ou uma troca obrigatória pendente), a resposta velha não a
       // reseta nem deixa aviso — o fim fica silencioso. A tela vazia (só o
       // login, depois de "Sair") ainda é desta escrita: o aviso dela vale
       // (ex.: a troca voluntária aceita depois do "Sair" diz que a senha
-      // mudou). Um login ou troca obrigatória em andamento também ocupa a
-      // tela: o aviso velho não aparece ao lado do erro de login nem fica
-      // para a sessão nova.
+      // mudou). Um login em andamento de OUTRA conta também ocupa a tela: o
+      // aviso velho não aparece ao lado do erro de login dela nem fica para a
+      // sessão nova. Login da MESMA conta (ex.: tentou de novo com a senha
+      // antiga): o aviso fica — é para ela.
       const endUi = (notice: string | null = null) => {
         const shown = userRef.current
-        if ((shown && shown.id !== onScreen) || pendingRef.current || entriesInFlight.current > 0) {
+        const otherAccountSigningIn = loginsInFlight.current.some(
+          (typed) => !ownLogins.includes(typed),
+        )
+        if (screenTakenByNewEntry() || (shown && shown.id !== onScreen) || otherAccountSigningIn) {
           return
         }
         resetUiOnly()
@@ -628,7 +639,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       })
     },
-    [resetUiOnly],
+    [resetUiOnly, screenTakenByNewEntry],
   )
 
   const changeOwnPassword = useCallback(

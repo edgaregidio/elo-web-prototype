@@ -230,30 +230,17 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(changeCalls).toBe(1)
   })
 
-  it('fim de sessão por expiração com um par no storage também limpa o pendente', async () => {
-    renderProbe()
-    await act(async () => screen.getByText('login marcada').click())
-    await waitFor(() =>
-      expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'),
-    )
-    // Há uma sessão no storage (o fim anunciado é dela).
-    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
-    await act(async () => {
-      window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT))
-    })
-    expect(screen.getByTestId('pending')).toHaveTextContent('none')
-    expect(screen.getByTestId('status')).toHaveTextContent('guest')
-    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired)
-  })
-
+  // Com a troca obrigatória pendente, a sessão restrita só vive em memória e
+  // nunca anuncia fim de sessão (ela vai com `skipAuth`); e o `followOtherTab`
+  // ignora o `storage` enquanto há pendente. Então um EXPIRED nesse estado só
+  // pode vir de uma requisição VELHA, de antes do "Sair" — não há caminho real
+  // em que uma expiração deva limpar a pendência.
   it('fim de sessão anunciado com a troca pendente e o storage vazio é de uma requisição velha: o pendente fica (PP-203)', async () => {
     renderProbe()
     await act(async () => screen.getByText('login marcada').click())
     await waitFor(() =>
       expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'),
     )
-    // A sessão restrita só vive em memória: nenhuma requisição dela anuncia
-    // fim de sessão — o evento veio de uma requisição de antes do "Sair".
     await act(async () => {
       window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT))
     })

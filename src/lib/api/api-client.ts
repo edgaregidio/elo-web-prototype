@@ -137,13 +137,14 @@ async function parseResponseBody(response: Response, blob: boolean): Promise<unk
  * Logout ou outra conta: não há mais esta sessão (e a resposta antiga não a
  * ressuscita).
  */
-function currentOf(snapshot: SessionSnapshot): string {
+function currentOf(snapshot: SessionSnapshot, { announce = true } = {}): string {
   const now = readSession()
   if (now.tokens && isSameOwner(snapshot)) return now.tokens.accessToken
   // Par limpo: o motivo gravado decide o aviso (recusa em outra aba =
   // "expirou"; troca de senha = "a senha já foi alterada"; logout =
-  // silêncio). Par de outra conta: sem evento.
-  if (!now.tokens) report(END_REASON_OUTCOME[readEndReason() ?? 'logout'])
+  // silêncio). Par de outra conta: sem evento. `announce: false` (refresh
+  // `quiet`): só o resultado, para quem chamou decidir.
+  if (!now.tokens && announce) report(END_REASON_OUTCOME[readEndReason() ?? 'logout'])
   throw new SessionGoneError()
 }
 
@@ -185,8 +186,9 @@ export interface RefreshOptions {
   timeoutMs?: number
   /**
    * Quem chama decide o fim: uma recusa (ou um par ilegível) NÃO limpa o par
-   * nem anuncia "expirou" — o erro volta para ele, que lê o motivo. Também
-   * sem o aviso global de "API fora do ar". É a sondagem da escrita própria
+   * nem anuncia "expirou", e o par sumido no meio não dispara evento de fim
+   * (`currentOf` sem anunciar) — o erro volta para ele, que lê o motivo.
+   * Também sem o aviso global de "API fora do ar". É a sondagem da escrita própria
    * (`writeOwnAccount`), que roda com a trava já segura.
    */
   quiet?: boolean
@@ -205,12 +207,15 @@ export function refreshAccessToken(
   held?: AuthLock,
   { timeoutMs, quiet = false }: RefreshOptions = {},
 ): Promise<string> {
+  const announce = !quiet
   return withAuthLock(async (lock) => {
-    if (!isStillMine(sent)) return currentOf(sent)
+    if (!isStillMine(sent)) return currentOf(sent, { announce })
     const current = readSession()
     if (!current.tokens) {
       // Storage vazio ou com o par pela metade: é logout (nesta aba com
-      // requisição em voo, ou em outra), não sessão expirada.
+      // requisição em voo, ou em outra), não sessão expirada. Em `quiet`, só
+      // o resultado: quem chamou decide (não limpa nem anuncia).
+      if (quiet) throw new SessionGoneError()
       lock.clear('logout')
       report(AUTH_SESSION_ENDED_EVENT)
       throw new SessionGoneError()
@@ -226,7 +231,7 @@ export function refreshAccessToken(
         skipHealthNotification: quiet,
       })
     } catch (error) {
-      if (!isStillMine(current)) return currentOf(current)
+      if (!isStillMine(current)) return currentOf(current, { announce })
       // Recusa: "expirou". O texto da recusa sozinho não diz mais que isso
       // (ver `session-refusal.ts`). Em `quiet`, quem chama decide.
       if (isRefreshRefusal(error) && !quiet) {
@@ -235,11 +240,15 @@ export function refreshAccessToken(
       }
       throw error
     }
-    if (!isStillMine(current)) return currentOf(current)
+    if (!isStillMine(current)) return currentOf(current, { announce })
     const newTokens = responseBody as { accessToken: string; refreshToken: string }
     // Par que ACABOU de chegar: só a forma, não o `exp` contra o relógio local.
     if (!readFreshTokens(newTokens)) {
-      // Em `quiet`, nada provado: sem status (nem recusa, nem fim).
+      // Em `quiet`, nada provado: sem status (nem recusa, nem fim). O refresh
+      // NÃO rotaciona o refresh token no voucher-api (`AccessService.refresh`
+      // só emite um par novo; nada invalida o antigo, que só cai com o
+      // `tokenVersion`): o par guardado continua valendo, e quem chamou
+      // segue com ele (`unknown`).
       if (quiet) throw new ApiError({ message: 'Resposta de renovação inválida', responseBody })
       lock.clear('expired')
       report(AUTH_SESSION_EXPIRED_EVENT)

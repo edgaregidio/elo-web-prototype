@@ -457,6 +457,31 @@ describe('UserPasswordActions (PP-46)', () => {
       expect(beforeUnloadCancelled()).toBe(false)
     })
 
+    it('desmontar com a geração em voo e falha de rede: avisa que a senha pode ter sido gerada', async () => {
+      let reject: (error: unknown) => void = () => {}
+      vi.mocked(issueTemporaryPassword).mockReturnValueOnce(
+        new Promise((_, r) => {
+          reject = r
+        }),
+      )
+      const { unmount } = renderWithProviders(<UserPasswordActions user={target()} />, {
+        user: admin(),
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Gerar' }))
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Gerar' })).toBeDisabled())
+      unmount()
+      await act(async () => {
+        reject(new ApiError({ message: 'rede' }))
+      })
+      await waitFor(() =>
+        expect(notify.warning).toHaveBeenCalledWith(
+          'Senha temporária incerta',
+          expect.stringMatching(/pode ter sido gerada/),
+        ),
+      )
+    })
+
     it('desmontar com a geração em voo avisa que a senha gerada se perdeu', async () => {
       const call = deferred()
       vi.mocked(issueTemporaryPassword).mockReturnValueOnce(call.promise)
@@ -850,6 +875,12 @@ describe('UserPasswordActions (PP-46)', () => {
       vi.mocked(listAudit).mockResolvedValue(page([entry(1, 'user.password_reset_requested')], 0))
       renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer() })
       expect(await screen.findByText(/· Pedido pela tela de recuperação/)).toBeInTheDocument()
+    })
+
+    it('redefinição concluída sem ator: "Pelo link de redefinição"', async () => {
+      vi.mocked(listAudit).mockResolvedValue(page([entry(1, 'user.password_reset_completed')], 0))
+      renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer() })
+      expect(await screen.findByText(/· Pelo link de redefinição/)).toBeInTheDocument()
     })
 
     it('senha definida pela CLI de emergência: autor "Recuperação de emergência"', async () => {

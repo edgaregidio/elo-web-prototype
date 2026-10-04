@@ -902,6 +902,26 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue('Nome digitado')
   })
 
+  it('rebase: valor novo do servidor entra nos campos intocados e o editado fica', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
+    const queryClient = createTestQueryClient()
+    renderEdit(queryClient)
+    const nameInput = await screen.findByDisplayValue('Nome do servidor')
+    fireEvent.change(nameInput, { target: { value: 'Nome digitado' } })
+
+    vi.mocked(getUser).mockResolvedValueOnce({
+      ...serverUser('u-1', 'Nome do servidor'),
+      email: 'novo@servidor.com',
+    })
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail('u-1') })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+
+    expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue('Nome digitado')
+    expect(screen.getByDisplayValue('novo@servidor.com')).toBeInTheDocument()
+  })
+
   it('formulário editado: o PATCH manda só o que mudou e não reverte o que outro admin alterou', async () => {
     vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
     vi.mocked(updateUser).mockResolvedValueOnce(serverUser('u-1', 'Nome digitado'))

@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { KeyRound, Timer } from 'lucide-react'
 import { usePermission } from '../../auth/hooks/use-permission'
@@ -55,8 +48,10 @@ const ERRORS = {
   byCode: {
     ...COMMON_API_ERROR_MESSAGES,
     USER_INACTIVE: 'Ative a conta antes de gerar uma senha temporária.',
+    // Neutra: o `active` em cache pode estar velho (o 409 diz justamente que
+    // a conta mudou), então a mensagem cobre os dois casos.
     TEMPORARY_PASSWORD_PENDING:
-      'Esta conta tem uma senha temporária pendente; gere uma nova senha temporária em vez de exigir a troca.',
+      'Esta conta tem uma senha temporária pendente: gere uma nova senha temporária; se a conta estiver inativa, ative-a primeiro.',
     CANNOT_RESET_OWN_PASSWORD: 'Para trocar a sua própria senha, use Minha conta.',
   },
   byStatus: {
@@ -71,9 +66,9 @@ const MAX_TIMEOUT_MS = 2 ** 31 - 1
 
 /**
  * `expiresAt` já passou, no relógio do servidor (`Date.now() + offset`)?
- * Lido por `useSyncExternalStore`: o snapshot é calculado na hora em que o
- * React lê (uma validade ou um offset novos valem no mesmo render) e a
- * assinatura só acorda o componente quando a resposta pode mudar:
+ * Um store pequeno por validade/offset: o booleano é calculado na primeira
+ * leitura e GUARDADO; só a assinatura o recalcula (e avisa o React quando
+ * muda), então leituras seguidas devolvem sempre o mesmo valor:
  * - um `setTimeout` até a validade (reagendado se disparar antes, ou se a
  *   validade passar do teto do `setTimeout`);
  * - `visibilitychange`/`focus`: um timer longo não dispara com a máquina
@@ -84,52 +79,50 @@ function useIsPast(expiresAt: string | null | undefined, offset: number): boolea
   // Data inválida não tem "depois": sem isto o timer viraria NaN (0 ms) e
   // dispararia sem parar.
   const expiresMs = Number.isFinite(parsed) ? parsed : null
-  const subscribe = useCallback(
-    (onChange: () => void) => {
+  const store = useMemo(() => {
+    // Objeto mutável (e não `let`): o valor guardado muda fora do render.
+    const cache: { value: boolean | null } = { value: null }
+    const compute = () => expiresMs !== null && expiresMs <= Date.now() + offset
+    const get = () => (cache.value ??= compute())
+    const subscribe = (onChange: () => void) => {
       if (expiresMs === null) return () => {}
       let timer: ReturnType<typeof setTimeout> | undefined
-      const stop = () => {
+      const refresh = () => {
+        const next = compute()
+        if (next !== cache.value) {
+          cache.value = next
+          onChange()
+        }
+        clearTimeout(timer)
+        if (next) return stop()
+        const remaining = expiresMs - (Date.now() + offset)
+        timer = setTimeout(refresh, Math.min(remaining, MAX_TIMEOUT_MS))
+      }
+      const wake = () => {
+        if (document.visibilityState !== 'hidden') refresh()
+      }
+      function stop() {
         clearTimeout(timer)
         document.removeEventListener('visibilitychange', wake)
         window.removeEventListener('focus', wake)
       }
-      // Agenda até a validade; já vencida, não há mais o que vigiar (e
-      // devolve `false`).
-      const schedule = (): boolean => {
-        clearTimeout(timer)
-        const remaining = expiresMs - (Date.now() + offset)
-        if (remaining <= 0) {
-          stop()
-          return false
-        }
-        timer = setTimeout(
-          () => {
-            onChange()
-            schedule()
-          },
-          Math.min(remaining, MAX_TIMEOUT_MS),
-        )
-        return true
-      }
-      function wake() {
-        if (document.visibilityState === 'hidden') return
-        onChange()
-        schedule()
-      }
-      if (!schedule()) return () => {}
+      refresh()
+      // Já vencida: nada mais a vigiar.
+      if (cache.value) return () => {}
       document.addEventListener('visibilitychange', wake)
       window.addEventListener('focus', wake)
       return stop
-    },
-    [expiresMs, offset],
-  )
-  const isPast = () => expiresMs !== null && expiresMs <= Date.now() + offset
-  return useSyncExternalStore(subscribe, isPast, isPast)
+    }
+    return { get, subscribe }
+  }, [expiresMs, offset])
+  return useSyncExternalStore(store.subscribe, store.get, store.get)
 }
 
 const TEMPORARY_PENDING_HINT =
   'A conta tem uma senha temporária pendente: gere uma nova senha temporária'
 const CHANGE_ALREADY_REQUIRED_HINT = 'A troca já está exigida'
+const TEMPORARY_PENDING_ACTIVE_MESSAGE =
+  'Esta conta tem uma senha temporária pendente: para trocá-la, gere uma nova senha temporária.'
 const TEMPORARY_PENDING_INACTIVE_MESSAGE =
   'Esta conta tem uma senha temporária pendente e está inativa: ative a conta e gere uma nova senha temporária.'
 const PAGANA_ONLY_HINT = 'Só um operador Pagana administra a senha desta conta'
@@ -197,10 +190,6 @@ export function UserPasswordActions({ user }: { user: User }) {
       // cache está desatualizado (conta mudada ou removida por outro admin):
       // revalida para a tela refletir o estado real.
       revalidate()
-    }
-    if (err instanceof ApiError && err.code === 'TEMPORARY_PASSWORD_PENDING' && !user.active) {
-      notify.error('Senha e acesso', TEMPORARY_PENDING_INACTIVE_MESSAGE)
-      return
     }
     notify.error('Senha e acesso', describeApiError(err, ERRORS))
   }
@@ -382,9 +371,7 @@ export function UserPasswordActions({ user }: { user: User }) {
         // O motivo de "Exigir nova senha" estar desabilitado, visível (não só
         // no tooltip) e com o caminho que resolve.
         <p className="mt-3 text-xs font-medium text-text-muted">
-          {user.active
-            ? 'Esta conta tem uma senha temporária pendente: para trocá-la, gere uma nova senha temporária.'
-            : 'Esta conta tem uma senha temporária pendente e está inativa: ative a conta e gere uma nova senha temporária.'}
+          {user.active ? TEMPORARY_PENDING_ACTIVE_MESSAGE : TEMPORARY_PENDING_INACTIVE_MESSAGE}
         </p>
       )}
 
@@ -465,7 +452,7 @@ export function UserPasswordActions({ user }: { user: User }) {
         </Dialog>
       )}
 
-      {typeof dialog === 'object' && dialog !== null && (
+      {showingSecret && (
         <Dialog
           title="Senha temporária gerada"
           returnFocusFallback={heading}
@@ -514,7 +501,9 @@ export function UserPasswordActions({ user }: { user: User }) {
 
 /** Autor de uma entrada sem `actorUserId`: ação do próprio sistema. */
 const SYSTEM_AUTHOR = 'Sistema'
-/** Autor cujo `GET /users/{id}` falhou (404/403: removido ou fora do escopo). */
+/** Autor cujo `GET /users/{id}` deu 403/404: removido ou fora do escopo. */
+const OUT_OF_SCOPE_AUTHOR = 'Outro administrador'
+/** Autor cuja leitura falhou por outro motivo (rede, 5xx). */
 const UNKNOWN_AUTHOR = 'Usuário desconhecido'
 /** Autor ainda carregando. */
 const PENDING_AUTHOR = '…'
@@ -525,7 +514,8 @@ const PENDING_AUTHOR = '…'
  * vem da prop, sem requisição. Cada autor fica em `users.label(id)`, só o
  * rótulo: nunca semeia `users.detail`, a base do PATCH da página de edição.
  * Devolve o rótulo de cada `actorUserId`: nome, "Sistema" (null), um marcador
- * neutro enquanto carrega ou "Usuário desconhecido" se a leitura falhou —
+ * neutro enquanto carrega, "Outro administrador" (403/404) ou "Usuário
+ * desconhecido" se a leitura falhou —
  * nunca um "Administrador" inventado.
  */
 function useActorNames(
@@ -558,7 +548,12 @@ function useActorNames(
   actorIds.forEach((id, index) => {
     const result = results[index]
     if (result?.data !== undefined) labels.set(id, result.data)
-    else if (result?.isError) labels.set(id, UNKNOWN_AUTHOR)
+    else if (result?.isError) {
+      const outOfScope =
+        result.error instanceof ApiError &&
+        (result.error.status === 403 || result.error.status === 404)
+      labels.set(id, outOfScope ? OUT_OF_SCOPE_AUTHOR : UNKNOWN_AUTHOR)
+    }
   })
   return (actorUserId) =>
     actorUserId === null ? SYSTEM_AUTHOR : (labels.get(actorUserId) ?? PENDING_AUTHOR)

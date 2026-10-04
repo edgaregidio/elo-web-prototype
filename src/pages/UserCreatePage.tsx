@@ -98,6 +98,21 @@ function createPasswordError(password: string, temporary: boolean): string | nul
 /** Prefixo de TODAS as listas de usuários (com qualquer filtro). */
 const USERS_LIST_PREFIX = [...queryKeys.users.all, 'list'] as const
 
+/** Campo a campo: intocado (igual à base antiga) segue o servidor; editado fica. */
+function rebaseForm(
+  current: UserFormState,
+  previousBase: UserFormState,
+  nextBase: UserFormState,
+): UserFormState {
+  const rebased = { ...current }
+  for (const key of Object.keys(nextBase) as (keyof UserFormState)[]) {
+    if (current[key] === previousBase[key]) {
+      ;(rebased as Record<string, unknown>)[key] = nextBase[key]
+    }
+  }
+  return rebased
+}
+
 export default function UserCreatePage() {
   const { userId } = useParams()
   const navigate = useNavigate()
@@ -111,10 +126,6 @@ export default function UserCreatePage() {
   const [generatedPassword, setGeneratedPassword] = useState<string | null>(null)
   const passwordVisible =
     showPassword || (generatedPassword !== null && form.password === generatedPassword)
-  // Se o operador já mexeu no formulário desde a hidratação. Dados novos do
-  // servidor só reidratam um formulário intocado: um refetch/atualização de
-  // cache (ex.: ações de senha) não pode apagar o que o operador digitou.
-  const dirty = useRef(false)
   // Os valores do servidor na última hidratação — o formulário e o
   // estabelecimento tirados do MESMO `User` —, com o usuário a que se
   // referem: o PATCH manda só o que o operador mudou em relação a eles (ver
@@ -124,10 +135,6 @@ export default function UserCreatePage() {
     form: UserFormState
     establishmentId: string | null
   } | null>(null)
-  const editForm: typeof setForm = (update) => {
-    dirty.current = true
-    setForm(update)
-  }
 
   const { user: currentUser, hasPermission, isPagana: isCurrentUserPagana } = usePermission()
   const canManageMasterData = hasPermission('canManageMasterData')
@@ -323,7 +330,6 @@ export default function UserCreatePage() {
     }
     if (!userId) {
       baseline.current = null
-      dirty.current = false
       const defaultPartnerId = !canManageMasterData
         ? (currentUser?.establishment?.id ?? currentUser?.establishmentId ?? '')
         : ''
@@ -343,28 +349,10 @@ export default function UserCreatePage() {
       // Trocou de usuário na mesma rota (A → B) e B ainda não chegou: nada do
       // formulário nem da base de A pode sobrar para B.
       baseline.current = null
-      dirty.current = false
       setForm(createEmptyUserForm())
       return
     }
     if (!userQuery.data) return
-    // Primeira hidratação deste userId sempre; depois, só se intocado.
-    const base = baseline.current
-    if (base?.userId === userId && dirty.current) {
-      // Formulário já editado: não reidrata. Exceção: "Ativo" que o operador
-      // não tocou acompanha o servidor (outro admin desativou/reativou) — o
-      // switch não pode mostrar um estado que a conta já não tem.
-      const serverActive = userQuery.data.active
-      const baseActive = base.form.isActive
-      if (serverActive !== baseActive) {
-        base.form = { ...base.form, isActive: serverActive }
-        setForm((prev) =>
-          prev.isActive === baseActive ? { ...prev, isActive: serverActive } : prev,
-        )
-      }
-      return
-    }
-    dirty.current = false
     const fetchedUser = userQuery.data
     const extractedRoleId =
       fetchedUser.roleId ??
@@ -384,12 +372,16 @@ export default function UserCreatePage() {
       isPagana: Boolean(fetchedUser.pagana),
       isActive: fetchedUser.active,
     }
+    // Rebase: cada campo que o operador não mudou em relação à base anterior
+    // passa para o valor novo do servidor; o que ele editou fica. Primeira
+    // hidratação deste usuário: tudo vem do servidor.
+    const previous = baseline.current?.userId === userId ? baseline.current.form : null
     baseline.current = {
       userId,
       form: hydrated,
       establishmentId: fetchedUser.establishment?.id ?? fetchedUser.establishmentId ?? null,
     }
-    setForm(hydrated)
+    setForm((current) => (previous ? rebaseForm(current, previous, hydrated) : hydrated))
   }, [location.key, userId, userQuery.data, canManageMasterData, currentUser?.establishmentId])
 
   function hasFieldError(field: RequiredField) {
@@ -569,7 +561,7 @@ export default function UserCreatePage() {
                 <Combobox
                   namespace="user-form-establishment"
                   value={form.partnerId || null}
-                  onChange={(value) => editForm({ ...form, partnerId: value ?? '' })}
+                  onChange={(value) => setForm({ ...form, partnerId: value ?? '' })}
                   fetchOptions={(search) =>
                     listEstablishments({ search: search || undefined, limit: PICKER_PAGE_SIZE })
                   }
@@ -588,7 +580,7 @@ export default function UserCreatePage() {
               <input
                 value={form.name}
                 onChange={(e) =>
-                  editForm({
+                  setForm({
                     ...form,
                     name: e.target.value,
                   })
@@ -605,7 +597,7 @@ export default function UserCreatePage() {
                 type="email"
                 value={form.email}
                 onChange={(e) =>
-                  editForm({
+                  setForm({
                     ...form,
                     email: e.target.value,
                   })
@@ -669,7 +661,7 @@ export default function UserCreatePage() {
                     value={form.password}
                     onChange={(e) => {
                       if (generatingNow.current) typedDuringGeneration.current = true
-                      editForm({
+                      setForm({
                         ...form,
                         password: e.target.value,
                       })
@@ -685,7 +677,7 @@ export default function UserCreatePage() {
                     checked={form.temporaryPassword}
                     onChange={(e) => {
                       temporaryTouched.current = true
-                      editForm((prev) => ({ ...prev, temporaryPassword: e.target.checked }))
+                      setForm((prev) => ({ ...prev, temporaryPassword: e.target.checked }))
                     }}
                     className="mt-0.5 h-4 w-4 rounded border-border accent-primary cursor-pointer"
                   />
@@ -716,7 +708,7 @@ export default function UserCreatePage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => editForm((prev) => ({ ...prev, isPagana: !prev.isPagana }))}
+                  onClick={() => setForm((prev) => ({ ...prev, isPagana: !prev.isPagana }))}
                   className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors duration-300 cursor-pointer ${
                     form.isPagana ? 'bg-primary' : 'bg-border'
                   }`}
@@ -754,7 +746,7 @@ export default function UserCreatePage() {
                   label={role.label}
                   description={role.description}
                   selected={form.roleId === role.id}
-                  onClick={() => editForm((prev) => ({ ...prev, roleId: role.id }))}
+                  onClick={() => setForm((prev) => ({ ...prev, roleId: role.id }))}
                 />
               ))}
             </div>
@@ -809,7 +801,7 @@ export default function UserCreatePage() {
 
               <button
                 type="button"
-                onClick={() => editForm((prev) => ({ ...prev, isActive: !prev.isActive }))}
+                onClick={() => setForm((prev) => ({ ...prev, isActive: !prev.isActive }))}
                 className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors duration-300 cursor-pointer focus:outline-none ${
                   form.isActive ? 'bg-primary' : 'bg-border'
                 }`}

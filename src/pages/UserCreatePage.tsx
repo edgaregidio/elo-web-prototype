@@ -30,6 +30,7 @@ import { passwordLength } from '../lib/password-length'
 import { USER_ACCESS_STATUS_MESSAGES } from '../features/users/user-errors'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
+import type { User as AuthUser } from '../features/auth/types/auth.types'
 import { notify } from '../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 
@@ -40,7 +41,6 @@ interface UserFormState {
   name: string
   email: string
   roleId: string
-  password: string
   isPagana: boolean
   isActive: boolean
 }
@@ -55,7 +55,6 @@ function createEmptyUserForm(): UserFormState {
     name: '',
     email: '',
     roleId: '',
-    password: '',
     isPagana: false,
     isActive: true,
   }
@@ -93,15 +92,12 @@ function createPasswordError(password: string, temporary: boolean): string | nul
   return null
 }
 
-/**
- * A senha nova não aproveita nada da anterior (nem começo nem fim): campo
- * esvaziado, colagem por cima de tudo ou tudo selecionado e digitado. Retocar
- * (apagar, inserir no meio) mantém o começo ou o fim.
- */
-function replacedEntirely(previous: string, next: string): boolean {
-  if (next === '') return true
-  if (previous === '') return false
-  return previous[0] !== next[0] && previous[previous.length - 1] !== next[next.length - 1]
+const LEAVE_WITH_GENERATED_MESSAGE =
+  'A senha gerada ainda não foi salva e não será mostrada de novo. Sair mesmo assim?'
+
+/** Estabelecimento do operador logado (as duas formas do perfil). */
+function operatorEstablishmentId(user: AuthUser | null | undefined): string | null {
+  return user?.establishment?.id ?? user?.establishmentId ?? null
 }
 
 /** Campo a campo: intocado (igual à base antiga) segue o servidor; editado fica. */
@@ -132,28 +128,23 @@ export default function UserCreatePage() {
   const isEditing = Boolean(userId)
   const { user: currentUser, hasPermission, isPagana: isCurrentUserPagana } = usePermission()
   const canManageMasterData = hasPermission('canManageMasterData')
-  const [form, setForm] = useState<UserFormState>(() => ({
-    ...createEmptyUserForm(),
-    // Criação por quem não gerencia cadastros: o parceiro é o do operador.
-    partnerId:
-      !isEditing && !canManageMasterData
-        ? (currentUser?.establishment?.id ?? currentUser?.establishmentId ?? '')
-        : '',
-  }))
+  // Quem não gerencia cadastros não escolhe parceiro: `form.partnerId` nem é
+  // usado (o envio e a exibição usam o estabelecimento do operador).
+  const [form, setForm] = useState<UserFormState>(createEmptyUserForm)
   const [submitAttempted, setSubmitAttempted] = useState(false)
-  // A última senha gerada. "Senha visível" é outra coisa: `visibility` é a
-  // escolha explícita do operador no olho; sem ela, o campo fica revelado
-  // enquanto contiver exatamente a gerada (para conferir/copiar).
-  const [generatedPassword, setGeneratedPassword] = useState<string | null>(null)
+  // A senha da criação e de onde ela veio: "Gerar" põe `generated`; QUALQUER
+  // edição do operador vira `typed`.
+  const [password, setPassword] = useState<{ source: 'generated' | 'typed'; value: string }>({
+    source: 'typed',
+    value: '',
+  })
+  const generated = password.source === 'generated' && password.value !== ''
+  // Escolha explícita do operador no olho; sem ela, a gerada fica revelada.
   const [visibility, setVisibility] = useState<boolean | null>(null)
-  // A escolha do operador no checkbox "temporária"; sem escolha, a senha é
-  // temporária enquanto tiver nascido da geração (`fromGenerator`): retocá-la
-  // não muda isso; esvaziar o campo ou substituí-la por inteiro, sim.
+  // Escolha do operador no checkbox; sem ela, temporária enquanto gerada.
   const [temporaryChoice, setTemporaryChoice] = useState<boolean | null>(null)
-  const [fromGenerator, setFromGenerator] = useState(false)
-  const showingGenerated = generatedPassword !== null && form.password === generatedPassword
-  const passwordVisible = visibility ?? showingGenerated
-  const temporaryPassword = temporaryChoice ?? fromGenerator
+  const passwordVisible = visibility ?? generated
+  const temporaryPassword = temporaryChoice ?? generated
   // Os valores do servidor na última hidratação — o formulário e o
   // estabelecimento tirados do MESMO `User` —, com o usuário a que se
   // referem: o PATCH manda só o que o operador mudou em relação a eles (ver
@@ -278,36 +269,23 @@ export default function UserCreatePage() {
   // seguinte): um envio e uma geração por vez.
   const submitting = useRef(false)
   const generatingNow = useRef(false)
-  // O operador digitou no campo de senha enquanto a geração estava em voo:
-  // a senha gerada é descartada (com aviso), nunca sobrescreve a digitada.
-  const typedDuringGeneration = useRef(false)
-
   async function handleGeneratePassword() {
-    if (generatingNow.current) return
+    // Nem durante outra geração nem durante o envio (o campo fica travado).
+    if (generatingNow.current || submitting.current) return
     generatingNow.current = true
-    typedDuringGeneration.current = false
     setGenerating(true)
     try {
       const result = await generateCandidatePassword()
       // Saiu da página (ou trocou de contexto, que a remonta): descarta.
       if (!mounted.current) return
-      const password: unknown = result?.password
+      const candidate: unknown = result?.password
       // A gerada passa pela MESMA regra da criação (como temporária, o caso
       // mais exigente): fora dela, não preenche.
-      if (typeof password !== 'string' || createPasswordError(password, true)) {
+      if (typeof candidate !== 'string' || createPasswordError(candidate, true)) {
         notify.error('Erro ao gerar senha', 'O gerador devolveu uma senha inválida.')
         return
       }
-      if (typedDuringGeneration.current) {
-        notify.warning(
-          'Senha gerada descartada',
-          'Você digitou uma senha enquanto a outra era gerada; a gerada foi descartada.',
-        )
-        return
-      }
-      setForm((prev) => ({ ...prev, password }))
-      setGeneratedPassword(password)
-      setFromGenerator(true)
+      setPassword({ source: 'generated', value: candidate })
       // Gerada → volta ao padrão: temporária e revelada.
       setTemporaryChoice(null)
       setVisibility(null)
@@ -351,7 +329,6 @@ export default function UserCreatePage() {
       name: fetchedUser.name ?? fetchedUser.login,
       email: fetchedUser.email ?? '',
       roleId: extractedRoleId ?? '',
-      password: '',
       isPagana: Boolean(fetchedUser.pagana),
       isActive: fetchedUser.active,
     }
@@ -368,8 +345,7 @@ export default function UserCreatePage() {
 
   // Fechar/recarregar a aba com uma senha gerada ainda não salva (ela não é
   // mostrada de novo) ou com a criação em voo: o navegador pede confirmação.
-  const guardLeave =
-    !isEditing && ((fromGenerator && form.password !== '') || createMutation.isPending)
+  const guardLeave = !isEditing && (generated || createMutation.isPending)
   useEffect(() => {
     if (!guardLeave) return
     const confirmLeave = (event: BeforeUnloadEvent) => {
@@ -415,7 +391,7 @@ export default function UserCreatePage() {
       return
     }
 
-    const passwordError = isEditing ? null : createPasswordError(form.password, temporaryPassword)
+    const passwordError = isEditing ? null : createPasswordError(password.value, temporaryPassword)
     if (passwordError) {
       notify.error('Senha inválida', passwordError)
       return
@@ -425,7 +401,7 @@ export default function UserCreatePage() {
       ? isGavCentral
         ? null
         : form.partnerId || null
-      : currentUser?.establishmentId || null
+      : operatorEstablishmentId(currentUser)
 
     if (isEditing && userId) {
       const isChangingSelfWithoutPermission = isEditingSelf && !canManageMasterData
@@ -474,7 +450,7 @@ export default function UserCreatePage() {
     createMutation.mutate({
       login: form.email.trim() || form.name.toLowerCase().replace(/\s+/g, '.'),
       // Senha é literal: vai exatamente o que foi digitado/copiado.
-      password: form.password,
+      password: password.value,
       roleId: form.roleId,
       name: form.name.trim() || null,
       email: form.email.trim() || null,
@@ -491,6 +467,11 @@ export default function UserCreatePage() {
       <div className="mb-6">
         <Link
           to="/users"
+          onClick={(event) => {
+            // Sem data router não há `useBlocker` (dívida registrada): o link
+            // daqui pergunta antes de descartar uma senha gerada não salva.
+            if (generated && !window.confirm(LEAVE_WITH_GENERATED_MESSAGE)) event.preventDefault()
+          }}
           className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary transition-colors"
         >
           <ArrowLeft size={16} />
@@ -537,8 +518,8 @@ export default function UserCreatePage() {
                   value={
                     userEstablishmentName ??
                     currentUser?.establishment?.name ??
-                    (currentUser?.establishment?.id || currentUser?.establishmentId
-                      ? `Estabelecimento do operador (${(currentUser.establishment?.id || currentUser.establishmentId!).slice(0, 8)})`
+                    (operatorEstablishmentId(currentUser)
+                      ? `Estabelecimento do operador (${operatorEstablishmentId(currentUser)!.slice(0, 8)})`
                       : 'GAV Central / Própria empresa')
                   }
                   className="h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
@@ -604,11 +585,11 @@ export default function UserCreatePage() {
                     Senha de Acesso
                   </label>
                   <div className="flex items-center gap-4">
-                    {form.password && (
+                    {password.value && (
                       <button
                         type="button"
                         onClick={() =>
-                          void copySecret(form.password, {
+                          void copySecret(password.value, {
                             success: 'A senha foi copiada para a área de transferência.',
                             failure:
                               'Não foi possível copiar a senha. Copie manualmente antes de salvar.',
@@ -634,7 +615,7 @@ export default function UserCreatePage() {
 
                 <div
                   className={`flex items-center h-12 rounded-xl border bg-input px-4 transition-all ${
-                    submitAttempted && createPasswordError(form.password, temporaryPassword)
+                    submitAttempted && createPasswordError(password.value, temporaryPassword)
                       ? 'border-red-300 focus-within:border-red-400'
                       : 'border-border focus-within:border-primary'
                   }`}
@@ -645,13 +626,11 @@ export default function UserCreatePage() {
                     visible={passwordVisible}
                     onVisibleChange={setVisibility}
                     required
-                    value={form.password}
-                    onChange={(e) => {
-                      if (generatingNow.current) typedDuringGeneration.current = true
-                      const password = e.target.value
-                      if (replacedEntirely(form.password, password)) setFromGenerator(false)
-                      setForm((prev) => ({ ...prev, password }))
-                    }}
+                    value={password.value}
+                    // Travado enquanto gera (a resposta não passa por cima do
+                    // que fosse digitado) e enquanto cria.
+                    disabled={generating || createMutation.isPending}
+                    onChange={(e) => setPassword({ source: 'typed', value: e.target.value })}
                     className="h-full w-full bg-transparent text-text-base outline-none placeholder:text-text-muted/50"
                     placeholder="Mínimo 8 caracteres"
                   />
@@ -671,7 +650,7 @@ export default function UserCreatePage() {
                     {TEMPORARY_PASSWORD_MIN_LENGTH} caracteres.
                   </span>
                 </label>
-                {(temporaryPassword || showingGenerated) && (
+                {(temporaryPassword || generated) && (
                   <p className="mt-2 text-xs font-bold text-amber-600">
                     Copie a senha e entregue ao usuário antes de salvar: depois de criado, ela não é
                     mostrada de novo.

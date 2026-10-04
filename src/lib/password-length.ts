@@ -5,5 +5,5 @@
  * ("❤️" é U+2764 + U+FE0F e vale 1). O voucher-api conta igual.
  */
 export function passwordLength(password: string): number {
-  return [...password].filter((char) => char !== '︎' && char !== '️').length
+  return [...password].filter((char) => char !== '\uFE0E' && char !== '\uFE0F').length
 }

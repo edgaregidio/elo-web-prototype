@@ -11,11 +11,16 @@ interface PasswordInputProps extends Omit<
    * próprio operador no campo.
    */
   autoComplete: 'current-password' | 'new-password'
-  /** Visibilidade controlada (opcional); sem isto o campo controla sozinho. */
-  visible?: boolean
-  onVisibleChange?: (visible: boolean) => void
   iconSize?: number
 }
+
+/**
+ * Visibilidade controlada (os dois juntos) ou não controlada (nenhum): um
+ * `visible` sem `onVisibleChange` travaria o botão.
+ */
+type VisibilityProps =
+  | { visible: boolean; onVisibleChange: (visible: boolean) => void }
+  | { visible?: undefined; onVisibleChange?: undefined }
 
 /**
  * Campo de senha com o botão de mostrar/ocultar. Renderiza só o `<input>` e
@@ -32,7 +37,7 @@ export function PasswordInput({
   onVisibleChange,
   iconSize = 18,
   ...inputProps
-}: PasswordInputProps) {
+}: PasswordInputProps & VisibilityProps) {
   const [ownVisible, setOwnVisible] = useState(false)
   const isVisible = visible ?? ownVisible
   const toggle = () => {

@@ -324,24 +324,19 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     expect(frame).not.toHaveClass('border-border')
   })
 
-  it('resposta de "Gerar senha" que chega depois de o operador digitar não apaga o que ele digitou', async () => {
+  it('campo de senha travado enquanto gera: nada digitado é atropelado pela resposta', async () => {
     const call = deferred<{ password: string }>()
     vi.mocked(generateCandidatePassword).mockReturnValueOnce(call.promise)
     renderCreate()
     await screen.findByText('GAV Central')
-
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
-    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
-      target: { value: 'minha-propria-senha' },
-    })
+    expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toBeDisabled()
     await act(async () => {
       call.resolve({ password: 'Xk9-gerada-Pw2' })
       await call.promise
     })
-
-    expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('minha-propria-senha')
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
-    expect(notify.warning).toHaveBeenCalledWith('Senha gerada descartada', expect.any(String))
+    expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toBeEnabled()
+    expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('Xk9-gerada-Pw2')
   })
 
   it('dois cliques seguidos em "Gerar senha" fazem uma geração só', async () => {
@@ -407,17 +402,34 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true)
   })
 
-  it('retocar a senha gerada não desmarca "temporária"; esvaziar o campo, sim', async () => {
+  it('qualquer edição da senha gerada a torna digitada: "temporária" automática sai', async () => {
     vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
     renderCreate()
     await screen.findByText('GAV Central')
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     const input = screen.getByPlaceholderText('Mínimo 8 caracteres')
     await waitFor(() => expect(input).toHaveValue('Xk9-gerada-Pw2'))
-    fireEvent.change(input, { target: { value: 'Xk9-gerada-Pw2!' } })
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true)
-    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.change(input, { target: { value: 'Xk9-gerada-Pw2!' } })
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('"Voltar para usuários" com senha gerada não salva pede confirmação', async () => {
+    vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    try {
+      renderCreate()
+      await screen.findByText('GAV Central')
+      fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+      await waitFor(() =>
+        expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('Xk9-gerada-Pw2'),
+      )
+      fireEvent.click(screen.getByRole('link', { name: /Voltar para usuários/ }))
+      expect(confirm).toHaveBeenCalled()
+      expect(screen.queryByText('Lista de usuários')).toBeNull()
+    } finally {
+      confirm.mockRestore()
+    }
   })
 
   it('senha gerada não salva: fechar a aba pede confirmação', async () => {

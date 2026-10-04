@@ -27,6 +27,7 @@ import {
   TEMPORARY_PASSWORD_TTL_LONG,
 } from '../features/users/temporary-password'
 import { passwordLength } from '../lib/password-length'
+import { USER_ACCESS_STATUS_MESSAGES } from '../features/users/user-errors'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { notify } from '../components/@core/CustomToast'
@@ -68,8 +69,7 @@ function createEmptyUserForm(): UserFormState {
 const USER_WRITE_STATUS_MESSAGES = {
   409: 'Este login (e-mail) já está em uso por outro usuário.',
   400: 'Revise os dados: perfil de acesso ou parceiro desconhecido.',
-  403: 'Seu usuário não tem permissão para gerenciar este usuário.',
-  404: 'Este usuário não existe mais ou está fora do seu escopo.',
+  ...USER_ACCESS_STATUS_MESSAGES,
 } as const
 
 /** Mínimo de qualquer senha nova (`CreateUserDto`, `@MinLength(8)`). */

@@ -36,7 +36,7 @@ import { useAuth } from '../features/auth/context/use-auth'
 import { SessionEndedError } from '../features/auth/password-rules'
 import { sameUserId } from '../features/users/same-user-id'
 import { isSessionEndError } from '../lib/api/api-client'
-import { isWriteOutcomeUnknown } from '../lib/api/api-error'
+import { isNoReliableAnswer } from '../lib/api/api-error'
 import type { User as ManagedUser } from '../features/users/types/user.types'
 import type { User as AuthUser } from '../features/auth/types/auth.types'
 import { notify } from '../components/@core/CustomToast'
@@ -401,7 +401,9 @@ export default function UserCreatePage() {
             // pergunta ao `/auth/me` em seguida. Encerrada, a tela já é a do
             // login com o aviso — nada de cache nem navegação, que mandariam
             // o token revogado.
-            const outcome = await writeOwnAccount((lock) => updateUser(userId, changes, lock))
+            const outcome = await writeOwnAccount((lock) => updateUser(userId, changes, lock), {
+              deactivates: changes.active === false,
+            })
             if (outcome.sessionEnded) return true
             updated = outcome.result
           } else {
@@ -415,7 +417,7 @@ export default function UserCreatePage() {
           // provider perguntou): a alteração pode ter valido ou não. O
           // formulário volta ao que o servidor tem AGORA (base incluída), para
           // o "confira" mostrar o estado real.
-          if (isEditingSelf && isWriteOutcomeUnknown(err)) {
+          if (isEditingSelf && isNoReliableAnswer(err)) {
             notify.error('Erro ao atualizar', OWN_WRITE_UNCONFIRMED)
             await reloadFromServer()
             return false

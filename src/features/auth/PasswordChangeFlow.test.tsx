@@ -922,7 +922,7 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(screen.getByTestId('notice')).toHaveTextContent('')
   })
 
-  it('reload com token vencido e refresh 401 revogado (conta marcada pelo admin) vai ao login com "seus acessos mudaram"', async () => {
+  it('reload com token vencido e refresh 401 revogado (conta marcada pelo admin) vai ao login com o aviso de sessão', async () => {
     // O que a API responde de fato quando o administrador marca a conta
     // durante a sessão: `bumpTokenVersion` revoga o refresh token, sem `code`.
     server.use(
@@ -933,7 +933,7 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
     renderProbe()
     await waitFor(() =>
-      expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.accessChanged),
+      expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired),
     )
     expect(screen.getByTestId('status')).toHaveTextContent('guest')
     expect(getTokens()).toBeNull()
@@ -978,35 +978,28 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(screen.getByTestId('pending')).toHaveTextContent('none')
   })
 
-  it.each([
-    ['Token has been revoked', PASSWORD_MESSAGES.accessChanged],
-    ['Token is no longer valid', PASSWORD_MESSAGES.ownAccountDeactivated],
-    ['jwt expired', PASSWORD_MESSAGES.sessionExpired],
-  ])(
-    'sessão ativa cujo refresh é recusado no meio do uso ("%s") cai no login com o aviso pelo corpo',
-    async (message, notice) => {
-      server.use(
-        http.post('*/auth/refresh', () =>
-          HttpResponse.json({ statusCode: 401, message }, { status: 401 }),
+  it('sessão ativa cujo refresh é revogado no meio do uso cai no login com o aviso de sessão', async () => {
+    server.use(
+      http.post('*/auth/refresh', () =>
+        HttpResponse.json({ statusCode: 401, message: 'Token has been revoked' }, { status: 401 }),
+      ),
+      http.get('*/vouchers', () =>
+        HttpResponse.json(
+          { statusCode: 401, message: 'Invalid or expired token' },
+          { status: 401 },
         ),
-        http.get('*/vouchers', () =>
-          HttpResponse.json(
-            { statusCode: 401, message: 'Invalid or expired token' },
-            { status: 401 },
-          ),
-        ),
-      )
-      saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
-      renderProbe()
-      await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
-      await act(async () => {
-        await apiRequest('/vouchers').catch(() => undefined)
-      })
-      expect(screen.getByTestId('status')).toHaveTextContent('guest')
-      expect(getTokens()).toBeNull()
-      expect(screen.getByTestId('notice')).toHaveTextContent(notice)
-    },
-  )
+      ),
+    )
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    await act(async () => {
+      await apiRequest('/vouchers').catch(() => undefined)
+    })
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(getTokens()).toBeNull()
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired)
+  })
 
   it('troca voluntária em voo e "Sair": a sessão não volta, e o login avisa que a senha mudou', async () => {
     let release: () => void = () => {}

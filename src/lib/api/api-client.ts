@@ -13,7 +13,6 @@ import {
   type SessionSnapshot,
 } from '../../features/auth/storage/token-store'
 import { readFreshTokens } from '../../features/auth/storage/token-storage'
-import { sessionEndReasonOf } from '../../features/auth/session-refusal'
 
 const DEFAULT_TIMEOUT_MS = env.apiTimeoutMs ?? 15_000
 export const AUTH_SESSION_EXPIRED_EVENT = 'pagana:auth-session-expired'
@@ -181,22 +180,16 @@ export function isRefreshRefusal(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 401 || error.status === 403)
 }
 
-/**
- * `POST /auth/refresh` cru: só a chamada. Gravar o par novo ou limpar o
- * antigo fica com quem chama, que segura a trava — `refreshAccessToken`, e a
- * sondagem da escrita própria (`writeOwnAccount`), que decide o fim pelo
- * corpo da recusa em vez de anunciar "expirou".
- */
-export function requestTokenRefresh(
-  refreshToken: string,
-  options: Pick<ApiRequestOptions, 'timeoutMs' | 'skipHealthNotification'> = {},
-): Promise<unknown> {
-  return apiRequest<unknown>('/auth/refresh', {
-    method: 'POST',
-    body: { refreshToken },
-    skipAuth: true,
-    ...options,
-  })
+export interface RefreshOptions {
+  /** Prazo do `POST /auth/refresh` (padrão: o de toda requisição). */
+  timeoutMs?: number
+  /**
+   * Quem chama decide o fim: uma recusa (ou um par ilegível) NÃO limpa o par
+   * nem anuncia "expirou" — o erro volta para ele, que lê o motivo. Também
+   * sem o aviso global de "API fora do ar". É a sondagem da escrita própria
+   * (`writeOwnAccount`), que roda com a trava já segura.
+   */
+  quiet?: boolean
 }
 
 /**
@@ -210,6 +203,7 @@ export function requestTokenRefresh(
 export function refreshAccessToken(
   sent: SessionSnapshot = readSession(),
   held?: AuthLock,
+  { timeoutMs, quiet = false }: RefreshOptions = {},
 ): Promise<string> {
   return withAuthLock(async (lock) => {
     if (!isStillMine(sent)) return currentOf(sent)
@@ -224,16 +218,20 @@ export function refreshAccessToken(
 
     let responseBody: unknown
     try {
-      responseBody = await requestTokenRefresh(current.tokens.refreshToken)
+      responseBody = await apiRequest<unknown>('/auth/refresh', {
+        method: 'POST',
+        body: { refreshToken: current.tokens.refreshToken },
+        skipAuth: true,
+        timeoutMs,
+        skipHealthNotification: quiet,
+      })
     } catch (error) {
       if (!isStillMine(current)) return currentOf(current)
-      if (isRefreshRefusal(error)) {
-        // O corpo da recusa diz por quê (PP-180): revogada por uma escrita
-        // (de outro admin, ou a mesma vista de outra aba) → "seus acessos
-        // mudaram"; conta desativada → aviso próprio; o resto → "expirou".
-        const reason = sessionEndReasonOf(error)
-        lock.clear(reason)
-        report(END_REASON_OUTCOME[reason])
+      // Recusa: "expirou". O texto da recusa sozinho não diz mais que isso
+      // (ver `session-refusal.ts`). Em `quiet`, quem chama decide.
+      if (isRefreshRefusal(error) && !quiet) {
+        lock.clear('expired')
+        report(AUTH_SESSION_EXPIRED_EVENT)
       }
       throw error
     }
@@ -241,6 +239,8 @@ export function refreshAccessToken(
     const newTokens = responseBody as { accessToken: string; refreshToken: string }
     // Par que ACABOU de chegar: só a forma, não o `exp` contra o relógio local.
     if (!readFreshTokens(newTokens)) {
+      // Em `quiet`, nada provado: sem status (nem recusa, nem fim).
+      if (quiet) throw new ApiError({ message: 'Resposta de renovação inválida', responseBody })
       lock.clear('expired')
       report(AUTH_SESSION_EXPIRED_EVENT)
       throw new ApiError({ message: 'Resposta de renovação inválida', status: 401, responseBody })

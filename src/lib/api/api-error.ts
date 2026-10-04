@@ -129,13 +129,3 @@ export function isNoReliableAnswer(error: unknown): boolean {
   // Um erro que não é ApiError é bug de cliente, não falta de resposta.
   return error instanceof ApiError && (error.isNetworkError || error.isServerError)
 }
-
-/**
- * Uma ESCRITA que falhou assim pode ter sido aplicada no servidor: sem
- * resposta confiável (`isNoReliableAnswer`) ou falha que nem chegou a ser
- * resposta HTTP. Quem chama trata antes o fim de sessão (`isSessionEndError`),
- * que também não é `ApiError` e nunca é "desfecho desconhecido".
- */
-export function isWriteOutcomeUnknown(error: unknown): boolean {
-  return !(error instanceof ApiError) || isNoReliableAnswer(error)
-}

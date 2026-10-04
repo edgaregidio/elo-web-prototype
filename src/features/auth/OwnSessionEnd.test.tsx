@@ -1,23 +1,28 @@
 import { useState } from 'react'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { subscribeToApiUnavailable } from '../../lib/api/api-events'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './context/use-auth'
-import { clearTokens, readEndReason, saveTokens } from './storage/token-store'
+import {
+  clearTokens,
+  readEndReason,
+  resetAuthLockForTests,
+  saveTokens,
+} from './storage/token-store'
 import { getTokens } from '../../test/stored-tokens'
 import { SessionGoneError, apiRequest } from '../../lib/api/api-client'
 import { PASSWORD_MESSAGES } from './password-rules'
 import { updateUser } from '../users/api/users-api'
 import { SESSION_REFUSAL_MESSAGES } from './session-refusal'
 
-/** Access token legível de `user-123`; `iat` distingue um par do outro. */
-function accessToken(iat: number) {
+/** Access token legível de `sub`; `iat` distingue um par do outro. */
+function accessToken(iat: number, sub = 'user-123') {
   return `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
     JSON.stringify({
-      sub: 'user-123',
+      sub,
       tenant: 'gav',
       establishmentId: null,
       permissions: [],
@@ -30,30 +35,52 @@ function accessToken(iat: number) {
 
 const OLD_ACCESS = accessToken(1785443691)
 const NEW_ACCESS = accessToken(1785443999)
+const OTHER_ACCOUNT = accessToken(1785443691, 'user-999')
 
-/** Recusa de sessão com o corpo de `refuseSession` (session-state.ts do voucher-api). */
-const refusal = (message: string) => () =>
+/** 401 com o corpo dado (os de `refuseSession`, ou outro). */
+const unauthorized = (message: string) => () =>
   HttpResponse.json({ statusCode: 401, message, error: 'Unauthorized' }, { status: 401 })
-const revoked = refusal(SESSION_REFUSAL_MESSAGES.revoked)
-const inactive = refusal(SESSION_REFUSAL_MESSAGES.inactive)
+const revoked = unauthorized(SESSION_REFUSAL_MESSAGES.revoked)
+const noLongerValid = unauthorized(SESSION_REFUSAL_MESSAGES.noLongerValid)
+/** 401 sem prova de revogação: o access token pode só ter vencido. */
+const plain401 = unauthorized('Unauthorized')
+const jwtExpired = unauthorized('jwt expired')
 
-// Access token legível de OUTRA conta.
-const OTHER_ACCOUNT = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
-  JSON.stringify({
-    sub: 'user-999',
-    tenant: 'gav',
-    establishmentId: null,
-    permissions: [],
-    tokenVersion: 0,
-    iat: 1785443691,
-    exp: 9999999999,
-  }),
-).replace(/=+$/, '')}.signature`
+/**
+ * Um handler que segura a resposta até o teste soltar. `started` resolve
+ * quando o handler COMEÇA (o pedido chegou), para o teste agir no momento
+ * certo sem esperas fixas; o `afterEach` solta o que ficou preso.
+ */
+const pendingGates = new Set<() => void>()
+function gate() {
+  let markStarted: () => void = () => {}
+  let release: () => void = () => {}
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve
+  })
+  const released = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  pendingGates.add(release)
+  return {
+    started,
+    release: () => {
+      pendingGates.delete(release)
+      release()
+    },
+    hold: async () => {
+      markStarted()
+      await released
+    },
+  }
+}
 
 let patchAuth: string | null = null
 /** O que o `/auth/me` responde DEPOIS da entrada (a sondagem). */
-let probe: () => Response = () => HttpResponse.json({ id: 'user-123', permissions: [] })
+let probe: () => Response | Promise<Response> = () =>
+  HttpResponse.json({ id: 'user-123', permissions: [] })
 let meCalls = 0
+const refresh = vi.fn<() => Response | Promise<Response>>(() => revoked())
 
 const server = setupServer(
   http.get('*/auth/me', () => {
@@ -63,8 +90,7 @@ const server = setupServer(
       ? HttpResponse.json({ id: 'user-123', name: 'Nome antigo', permissions: [] })
       : probe()
   }),
-  // Por padrão, a sessão foi revogada: o refresh da sondagem é recusado.
-  http.post('*/auth/refresh', () => revoked()),
+  http.post('*/auth/refresh', () => refresh()),
   http.patch('*/users/user-123', ({ request }) => {
     patchAuth = request.headers.get('Authorization')
     return HttpResponse.json({ id: 'user-123', login: 'eu@gav.com.br' })
@@ -73,25 +99,37 @@ const server = setupServer(
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }))
 afterEach(() => {
+  // A tela sai ANTES de o storage ser limpo (nenhum evento de fim de sessão
+  // chega a um provider ainda montado), e nada preso passa para o próximo.
+  cleanup()
+  for (const release of pendingGates) release()
+  pendingGates.clear()
+  resetAuthLockForTests()
   server.resetHandlers()
   clearTokens()
   localStorage.clear()
   patchAuth = null
   meCalls = 0
   probe = () => HttpResponse.json({ id: 'user-123', permissions: [] })
+  refresh.mockReset()
+  refresh.mockImplementation(() => revoked())
 })
 afterAll(() => server.close())
 
 function Probe() {
   const auth = useAuth()
   const [outcome, setOutcome] = useState('')
+  const settle = (promise: Promise<{ sessionEnded: boolean }>) =>
+    promise.then(
+      (result) => setOutcome(result.sessionEnded ? 'encerrada' : 'segue'),
+      (error: unknown) => setOutcome(error instanceof Error ? error.name : String(error)),
+    )
   const run = (input: Parameters<typeof updateUser>[1]) =>
-    auth
-      .writeOwnAccount((lock) => updateUser('user-123', input, lock))
-      .then(
-        (result) => setOutcome(result.sessionEnded ? 'encerrada' : 'segue'),
-        (error: unknown) => setOutcome(error instanceof Error ? error.name : String(error)),
-      )
+    settle(
+      auth.writeOwnAccount((lock) => updateUser('user-123', input, lock), {
+        deactivates: input.active === false,
+      }),
+    )
   return (
     <div>
       <div data-testid="status">{auth.isAuthenticated ? 'auth' : 'guest'}</div>
@@ -102,6 +140,20 @@ function Probe() {
       <button onClick={() => void run({ pagana: false })}>tirar pagana</button>
       <button onClick={() => void run({ establishmentId: null })}>ir para a central</button>
       <button onClick={() => void run({ name: 'Nome novo' })}>renomear</button>
+      <button
+        onClick={() =>
+          void settle(
+            auth.writeOwnAccount(
+              async () => {
+                throw new TypeError('bug no cliente')
+              },
+              { deactivates: false },
+            ),
+          )
+        }
+      >
+        escrita com bug
+      </button>
       <button onClick={auth.logout}>sair da sessão</button>
       <button
         onClick={() =>
@@ -135,50 +187,62 @@ async function click(label: string) {
   await act(async () => screen.getByText(label).click())
 }
 
+async function outcomeIs(text: string) {
+  await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent(text))
+}
+
+function expectEnded(reason: string, notice: string) {
+  expect(getTokens()).toBeNull()
+  expect(readEndReason()).toBe(reason)
+  expect(screen.getByTestId('status')).toHaveTextContent('guest')
+  expect(screen.getByTestId('notice')).toHaveTextContent(notice)
+}
+
+function expectKept(tokens = { accessToken: OLD_ACCESS, refreshToken: 'r1' }) {
+  expect(getTokens()).toEqual(tokens)
+  expect(screen.getByTestId('status')).toHaveTextContent('auth')
+  expect(screen.getByTestId('notice')).toHaveTextContent('')
+}
+
 describe('AuthProvider — escrita da própria conta (PP-203)', () => {
   it.each([
-    ['desativar a mim', inactive, 'deactivated', PASSWORD_MESSAGES.ownAccountDeactivated],
+    ['desativar a mim', revoked, 'deactivated', PASSWORD_MESSAGES.ownAccountDeactivated],
     ['tirar pagana', revoked, 'access_changed', PASSWORD_MESSAGES.accessChanged],
-    // `establishmentId: null` (ir para a GAV central) também move o
-    // estabelecimento. Recusa sem um dos textos de `refuseSession` (ex.:
-    // refresh token vencido) não prova revogação: "expirou".
-    ['ir para a central', refusal('jwt expired'), 'expired', PASSWORD_MESSAGES.sessionExpired],
+    // `establishmentId: null` (ir para a GAV central) também move o estabelecimento.
+    ['ir para a central', revoked, 'access_changed', PASSWORD_MESSAGES.accessChanged],
+    // O texto sozinho não rotula: quem diz "desativada" é o PATCH ter mandado
+    // `active: false`.
+    ['tirar pagana', noLongerValid, 'access_changed', PASSWORD_MESSAGES.accessChanged],
   ] as const)(
-    '"%s": PATCH aceito, sondagem 401 e refresh recusado — o corpo da recusa dá o motivo',
-    async (label, refreshRefusal, reason, notice) => {
-      probe = revoked
-      server.use(http.post('*/auth/refresh', refreshRefusal))
+    '"%s" aceito e sondagem 401 com prova de revogação: encerra sem refresh, com o rótulo da escrita',
+    async (label, probeRefusal, reason, notice) => {
+      probe = probeRefusal
       await renderSignedIn()
       await click(label)
 
-      await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('encerrada'))
+      await outcomeIs('encerrada')
       expect(patchAuth).toBe(`Bearer ${OLD_ACCESS}`)
-      expect(getTokens()).toBeNull()
-      expect(readEndReason()).toBe(reason)
-      expect(screen.getByTestId('status')).toHaveTextContent('guest')
-      expect(screen.getByTestId('notice')).toHaveTextContent(notice)
+      expect(refresh).not.toHaveBeenCalled()
+      expectEnded(reason, notice)
     },
   )
 
-  it('sondagem 200: a sessão segue, o par fica e o perfil da tela é atualizado', async () => {
-    probe = () => HttpResponse.json({ id: 'user-123', name: 'Nome novo', permissions: [] })
-    const refresh = vi.fn(revoked)
-    server.use(http.post('*/auth/refresh', refresh))
+  it('revogação provada pela sondagem encerra mesmo com o refresh fora do ar (ele nem é tentado)', async () => {
+    probe = revoked
+    refresh.mockImplementation(() => HttpResponse.error())
     await renderSignedIn()
-    await click('renomear')
+    await click('tirar pagana')
 
-    await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('segue'))
-    expect(screen.getByTestId('name')).toHaveTextContent('Nome novo')
-    expect(getTokens()).toEqual({ accessToken: OLD_ACCESS, refreshToken: 'r1' })
-    expect(screen.getByTestId('status')).toHaveTextContent('auth')
-    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    await outcomeIs('encerrada')
     expect(refresh).not.toHaveBeenCalled()
+    expectEnded('access_changed', PASSWORD_MESSAGES.accessChanged)
   })
 
-  it('sondagem 401 só porque o access token venceu: UM refresh, sondagem de novo e a sessão segue', async () => {
-    const refresh = vi.fn(() => HttpResponse.json({ accessToken: NEW_ACCESS, refreshToken: 'r2' }))
+  it('sondagem 401 sem prova (token só vencido): UM refresh, sondagem de novo e a sessão segue', async () => {
+    refresh.mockImplementation(() =>
+      HttpResponse.json({ accessToken: NEW_ACCESS, refreshToken: 'r2' }),
+    )
     server.use(
-      http.post('*/auth/refresh', refresh),
       http.get('*/auth/me', ({ request }) => {
         meCalls += 1
         if (meCalls === 1) {
@@ -186,33 +250,74 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
         }
         return request.headers.get('Authorization') === `Bearer ${NEW_ACCESS}`
           ? HttpResponse.json({ id: 'user-123', name: 'Nome novo', permissions: [] })
-          : HttpResponse.json({ statusCode: 401, message: 'Unauthorized' }, { status: 401 })
+          : plain401()
       }),
     )
     await renderSignedIn()
     await click('renomear')
 
-    await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('segue'))
+    await outcomeIs('segue')
     expect(refresh).toHaveBeenCalledTimes(1)
-    expect(getTokens()).toEqual({ accessToken: NEW_ACCESS, refreshToken: 'r2' })
     expect(screen.getByTestId('name')).toHaveTextContent('Nome novo')
-    expect(screen.getByTestId('status')).toHaveTextContent('auth')
-    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    expectKept({ accessToken: NEW_ACCESS, refreshToken: 'r2' })
+  })
+
+  it.each([
+    ['desativar a mim', 'deactivated', PASSWORD_MESSAGES.ownAccountDeactivated],
+    ['tirar pagana', 'access_changed', PASSWORD_MESSAGES.accessChanged],
+  ] as const)(
+    '"%s", sondagem 401 sem prova e refresh recusado com prova: rótulo da escrita (%s)',
+    async (label, reason, notice) => {
+      probe = plain401
+      refresh.mockImplementation(() => noLongerValid())
+      await renderSignedIn()
+      await click(label)
+
+      await outcomeIs('encerrada')
+      expect(refresh).toHaveBeenCalledTimes(1)
+      expectEnded(reason, notice)
+    },
+  )
+
+  it('sondagem 401 sem prova e refresh recusado sem prova (refresh vencido): "expirou"', async () => {
+    probe = plain401
+    refresh.mockImplementation(() => jwtExpired())
+    await renderSignedIn()
+    await click('desativar a mim')
+
+    await outcomeIs('encerrada')
+    expectEnded('expired', PASSWORD_MESSAGES.sessionExpired)
   })
 
   it.each([
     ['erro de rede', () => HttpResponse.error()],
     ['503', () => new HttpResponse(null, { status: 503 })],
-  ])('sondagem 401 e refresh sem resposta (%s): não encerra', async (_label, refreshResponse) => {
-    probe = revoked
-    server.use(http.post('*/auth/refresh', refreshResponse))
-    await renderSignedIn()
-    await click('tirar pagana')
+  ])(
+    'sondagem 401 sem prova e refresh sem resposta (%s): não encerra nem sobe o aviso de "API fora do ar"',
+    async (_label, refreshResponse) => {
+      const unavailable = vi.fn()
+      onTestFinished(subscribeToApiUnavailable(unavailable))
+      probe = plain401
+      refresh.mockImplementation(refreshResponse)
+      await renderSignedIn()
+      await click('tirar pagana')
 
-    await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('segue'))
-    expect(getTokens()).toEqual({ accessToken: OLD_ACCESS, refreshToken: 'r1' })
-    expect(screen.getByTestId('status')).toHaveTextContent('auth')
-    expect(screen.getByTestId('notice')).toHaveTextContent('')
+      await outcomeIs('segue')
+      expect(refresh).toHaveBeenCalledTimes(1)
+      expectKept()
+      expect(unavailable).not.toHaveBeenCalled()
+    },
+  )
+
+  it('sondagem 200: a sessão segue, o par fica e o perfil da tela é atualizado', async () => {
+    probe = () => HttpResponse.json({ id: 'user-123', name: 'Nome novo', permissions: [] })
+    await renderSignedIn()
+    await click('renomear')
+
+    await outcomeIs('segue')
+    expect(screen.getByTestId('name')).toHaveTextContent('Nome novo')
+    expect(refresh).not.toHaveBeenCalled()
+    expectKept()
   })
 
   it('sondagem com erro de rede: não encerra (a próxima requisição decide)', async () => {
@@ -220,181 +325,76 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     await renderSignedIn()
     await click('tirar pagana')
 
-    await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('segue'))
-    expect(getTokens()).toEqual({ accessToken: OLD_ACCESS, refreshToken: 'r1' })
-    expect(screen.getByTestId('status')).toHaveTextContent('auth')
+    await outcomeIs('segue')
+    expectKept()
   })
 
-  it('requisição que leva 401 (token revogado) durante o PATCH espera por ele e desiste sem refresh próprio nem "sessão expirou"', async () => {
-    let releasePatch: () => void = () => {}
-    const refresh = vi.fn(revoked)
+  it('requisição que leva 401 (token revogado) durante o PATCH espera por ele e desiste sem refresh nem "sessão expirou"', async () => {
+    const patch = gate()
     probe = revoked
     server.use(
       http.patch('*/users/user-123', async () => {
-        await new Promise<void>((resolve) => {
-          releasePatch = resolve
-        })
+        await patch.hold()
         return HttpResponse.json({ id: 'user-123', login: 'eu@gav.com.br', pagana: false })
       }),
       // PP-180: depois do commit, o access token antigo leva 401 na hora.
       http.get('*/vouchers', revoked),
-      http.post('*/auth/refresh', refresh),
     )
     await renderSignedIn()
     await click('tirar pagana')
+    await patch.started
     let failure: unknown
     const request = apiRequest('/vouchers').catch((error: unknown) => {
       failure = error
     })
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    })
     // A requisição está à espera do PATCH (trava de credencial): nada renovado.
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
     expect(refresh).not.toHaveBeenCalled()
-    expect(screen.getByTestId('status')).toHaveTextContent('auth')
 
     await act(async () => {
-      releasePatch()
+      patch.release()
       await request
     })
     expect(failure).toBeInstanceOf(SessionGoneError)
-    // Só o refresh da sondagem (recusado); a requisição não gastou outro.
-    expect(refresh).toHaveBeenCalledTimes(1)
-    expect(screen.getByTestId('status')).toHaveTextContent('guest')
-    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.accessChanged)
+    expect(refresh).not.toHaveBeenCalled()
+    expectEnded('access_changed', PASSWORD_MESSAGES.accessChanged)
   })
 
   it.each([
     ['erro de rede', () => HttpResponse.error()],
     ['503', () => new HttpResponse(null, { status: 503 })],
   ])(
-    'PATCH sem resposta (%s), sondagem 401 e refresh recusado: a alteração pode ter valido — motivo cauteloso',
+    'PATCH sem resposta (%s) e revogação provada: a alteração pode ter valido — motivo cauteloso',
     async (_label, patchResponse) => {
-      server.use(
-        http.patch('*/users/user-123', patchResponse),
-        http.post('*/auth/refresh', revoked),
-      )
+      server.use(http.patch('*/users/user-123', patchResponse))
       probe = revoked
       await renderSignedIn()
-      await click('desativar a mim')
+      await click('tirar pagana')
 
-      await waitFor(() =>
-        expect(screen.getByTestId('outcome')).toHaveTextContent('SessionEndedError'),
-      )
-      expect(getTokens()).toBeNull()
-      expect(readEndReason()).toBe('access_may_have_changed')
-      expect(screen.getByTestId('status')).toHaveTextContent('guest')
-      expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.accessMayHaveChanged)
+      await outcomeIs('SessionEndedError')
+      expectEnded('access_may_have_changed', PASSWORD_MESSAGES.accessMayHaveChanged)
     },
   )
 
-  it('PATCH sem resposta e recusa "Token is no longer valid": o corpo prova a desativação — fica deactivated', async () => {
-    server.use(
-      http.patch('*/users/user-123', () => HttpResponse.error()),
-      http.post('*/auth/refresh', inactive),
-    )
-    probe = inactive
+  it('PATCH sem resposta que mandava active: false e revogação provada: deactivated', async () => {
+    server.use(http.patch('*/users/user-123', () => HttpResponse.error()))
+    probe = noLongerValid
     await renderSignedIn()
     await click('desativar a mim')
 
-    await waitFor(() =>
-      expect(screen.getByTestId('outcome')).toHaveTextContent('SessionEndedError'),
-    )
-    expect(readEndReason()).toBe('deactivated')
-    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.ownAccountDeactivated)
+    await outcomeIs('SessionEndedError')
+    expectEnded('deactivated', PASSWORD_MESSAGES.ownAccountDeactivated)
   })
 
-  it('"Sair" com o PATCH em voo e resposta perdida: fim silencioso, sem sondagem', async () => {
-    let releasePatch: () => void = () => {}
-    server.use(
-      http.patch('*/users/user-123', async () => {
-        await new Promise<void>((resolve) => {
-          releasePatch = resolve
-        })
-        return HttpResponse.error()
-      }),
-    )
+  it('PATCH sem resposta e recusa sem prova no refresh: "expirou"', async () => {
+    server.use(http.patch('*/users/user-123', () => HttpResponse.error()))
+    probe = plain401
+    refresh.mockImplementation(() => jwtExpired())
     await renderSignedIn()
     await click('tirar pagana')
-    await click('sair da sessão')
-    await act(async () => {
-      releasePatch()
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    })
-    expect(screen.getByTestId('outcome')).toHaveTextContent('SessionEndedError')
-    expect(meCalls).toBe(1)
-    expect(getTokens()).toBeNull()
-    expect(readEndReason()).toBe('logout')
-    expect(screen.getByTestId('notice')).toHaveTextContent('')
-  })
 
-  it('"Sair" durante a sondagem: a sessão acaba em silêncio, sem seguir como viva', async () => {
-    let releaseProbe: () => void = () => {}
-    server.use(
-      http.get('*/auth/me', async () => {
-        meCalls += 1
-        if (meCalls === 1) {
-          return HttpResponse.json({ id: 'user-123', name: 'Nome antigo', permissions: [] })
-        }
-        await new Promise<void>((resolve) => {
-          releaseProbe = resolve
-        })
-        return HttpResponse.json({ id: 'user-123', name: 'Nome novo', permissions: [] })
-      }),
-    )
-    await renderSignedIn()
-    await click('renomear')
-    await waitFor(() => expect(meCalls).toBe(2))
-    await click('sair da sessão')
-    await act(async () => {
-      releaseProbe()
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    })
-    expect(screen.getByTestId('outcome')).toHaveTextContent('encerrada')
-    expect(getTokens()).toBeNull()
-    expect(readEndReason()).toBe('logout')
-    expect(screen.getByTestId('status')).toHaveTextContent('guest')
-    expect(screen.getByTestId('notice')).toHaveTextContent('')
-  })
-
-  it('"Sair" durante o refresh explícito da sondagem: o par renovado NÃO é gravado', async () => {
-    let releaseRefresh: () => void = () => {}
-    let refreshCalls = 0
-    probe = revoked
-    server.use(
-      http.post('*/auth/refresh', async () => {
-        refreshCalls += 1
-        await new Promise<void>((resolve) => {
-          releaseRefresh = resolve
-        })
-        return HttpResponse.json({ accessToken: NEW_ACCESS, refreshToken: 'r2' })
-      }),
-    )
-    await renderSignedIn()
-    await click('renomear')
-    await waitFor(() => expect(refreshCalls).toBe(1))
-    await click('sair da sessão')
-    await act(async () => {
-      releaseRefresh()
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    })
-    // Nenhuma sessão ressuscitada pelo refresh que chegou depois do "Sair".
-    expect(getTokens()).toBeNull()
-    expect(readEndReason()).toBe('logout')
-    expect(screen.getByTestId('outcome')).toHaveTextContent('encerrada')
-    expect(screen.getByTestId('status')).toHaveTextContent('guest')
-  })
-
-  it('refresh explícito sem resposta não sobe o aviso de "API fora do ar"', async () => {
-    const unavailable = vi.fn()
-    onTestFinished(subscribeToApiUnavailable(unavailable))
-    probe = revoked
-    server.use(http.post('*/auth/refresh', () => HttpResponse.error()))
-    await renderSignedIn()
-    await click('renomear')
-
-    await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('segue'))
-    expect(unavailable).not.toHaveBeenCalled()
+    await outcomeIs('SessionEndedError')
+    expectEnded('expired', PASSWORD_MESSAGES.sessionExpired)
   })
 
   it('PATCH sem resposta e sondagem 200: o erro volta como veio, a sessão segue e o perfil é atualizado', async () => {
@@ -403,12 +403,10 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     await renderSignedIn()
     await click('tirar pagana')
 
-    await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('ApiError'))
+    await outcomeIs('ApiError')
     expect(meCalls).toBe(2)
     expect(screen.getByTestId('name')).toHaveTextContent('Nome novo')
-    expect(getTokens()).toEqual({ accessToken: OLD_ACCESS, refreshToken: 'r1' })
-    expect(screen.getByTestId('status')).toHaveTextContent('auth')
-    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    expectKept()
   })
 
   it('PATCH recusado (400): não sonda, a sessão segue e o erro volta como veio', async () => {
@@ -420,50 +418,103 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     await renderSignedIn()
     await click('tirar pagana')
 
-    await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('ApiError'))
+    await outcomeIs('ApiError')
     expect(meCalls).toBe(1)
-    expect(getTokens()).toEqual({ accessToken: OLD_ACCESS, refreshToken: 'r1' })
-    expect(screen.getByTestId('status')).toHaveTextContent('auth')
+    expectKept()
   })
 
-  it('PATCH com a sessão já revogada (401 e refresh recusado): SessionEndedError, aviso pelo corpo da recusa', async () => {
-    server.use(http.patch('*/users/user-123', revoked), http.post('*/auth/refresh', revoked))
+  it('erro que não é resposta HTTP (bug no cliente): volta como veio, sem sondagem', async () => {
+    await renderSignedIn()
+    await click('escrita com bug')
+
+    await outcomeIs('TypeError')
+    expect(meCalls).toBe(1)
+    expectKept()
+  })
+
+  it('PATCH com a sessão já revogada antes dele (401 e refresh recusado): SessionEndedError e "expirou", como sempre', async () => {
+    server.use(http.patch('*/users/user-123', revoked))
     await renderSignedIn()
     await click('desativar a mim')
 
-    await waitFor(() =>
-      expect(screen.getByTestId('outcome')).toHaveTextContent('SessionEndedError'),
-    )
-    expect(getTokens()).toBeNull()
-    expect(screen.getByTestId('status')).toHaveTextContent('guest')
-    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.accessChanged)
+    await outcomeIs('SessionEndedError')
+    expectEnded('expired', PASSWORD_MESSAGES.sessionExpired)
   })
 
   it('"Sair" com o PATCH em voo: não sonda e o fim fica silencioso', async () => {
-    let releasePatch: () => void = () => {}
+    const patch = gate()
     server.use(
       http.patch('*/users/user-123', async () => {
-        await new Promise<void>((resolve) => {
-          releasePatch = resolve
-        })
+        await patch.hold()
         return HttpResponse.json({ id: 'user-123', login: 'eu@gav.com.br', active: false })
       }),
     )
     await renderSignedIn()
     await click('desativar a mim')
+    await patch.started
     await click('sair da sessão')
-    await act(async () => {
-      releasePatch()
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    })
+    patch.release()
+
+    await outcomeIs('encerrada')
     expect(meCalls).toBe(1)
-    expect(getTokens()).toBeNull()
-    expect(readEndReason()).toBe('logout')
-    expect(screen.getByTestId('status')).toHaveTextContent('guest')
-    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    expectEnded('logout', '')
   })
 
-  it('par da MESMA conta renovado no meio (outra aba sem Web Locks) e sondagem 401: ele morreu junto e sai também', async () => {
+  it('"Sair" com o PATCH em voo e resposta perdida: fim silencioso, sem sondagem', async () => {
+    const patch = gate()
+    server.use(
+      http.patch('*/users/user-123', async () => {
+        await patch.hold()
+        return HttpResponse.error()
+      }),
+    )
+    await renderSignedIn()
+    await click('tirar pagana')
+    await patch.started
+    await click('sair da sessão')
+    patch.release()
+
+    await outcomeIs('SessionEndedError')
+    expect(meCalls).toBe(1)
+    expectEnded('logout', '')
+  })
+
+  it('"Sair" durante a sondagem: a sessão acaba em silêncio, sem seguir como viva', async () => {
+    const me = gate()
+    probe = async () => {
+      await me.hold()
+      return HttpResponse.json({ id: 'user-123', name: 'Nome novo', permissions: [] })
+    }
+    await renderSignedIn()
+    await click('renomear')
+    await me.started
+    await click('sair da sessão')
+    me.release()
+
+    await outcomeIs('encerrada')
+    expect(screen.getByTestId('name')).toHaveTextContent('-')
+    expectEnded('logout', '')
+  })
+
+  it('"Sair" durante o refresh da sondagem: o par renovado NÃO é gravado', async () => {
+    const renewal = gate()
+    probe = plain401
+    refresh.mockImplementation(async () => {
+      await renewal.hold()
+      return HttpResponse.json({ accessToken: NEW_ACCESS, refreshToken: 'r2' })
+    })
+    await renderSignedIn()
+    await click('renomear')
+    await renewal.started
+    await click('sair da sessão')
+    renewal.release()
+
+    await outcomeIs('encerrada')
+    // Nenhuma sessão ressuscitada pelo refresh que chegou depois do "Sair".
+    expectEnded('logout', '')
+  })
+
+  it('par da MESMA conta renovado no meio (outra aba sem Web Locks) e revogação provada: ele morreu junto e sai também', async () => {
     probe = revoked
     server.use(
       http.patch('*/users/user-123', () => {
@@ -474,10 +525,8 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     await renderSignedIn()
     await click('tirar pagana')
 
-    await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('encerrada'))
-    expect(getTokens()).toBeNull()
-    expect(readEndReason()).toBe('access_changed')
-    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.accessChanged)
+    await outcomeIs('encerrada')
+    expectEnded('access_changed', PASSWORD_MESSAGES.accessChanged)
   })
 
   it('OUTRA conta entrou no meio do PATCH: o par dela fica e não há sondagem', async () => {
@@ -490,7 +539,7 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     await renderSignedIn()
     await click('tirar pagana')
 
-    await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('encerrada'))
+    await outcomeIs('encerrada')
     expect(meCalls).toBe(1)
     expect(getTokens()).toEqual({ accessToken: OTHER_ACCOUNT, refreshToken: 'r-outra-conta' })
     expect(readEndReason()).toBeNull()
@@ -518,23 +567,19 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
 
 describe('AuthProvider — troca voluntária em /conta continua valendo com o PP-180', () => {
   it('requisição que saiu com o token antigo e voltou 401 depois da troca refaz com o par novo, sem refresh', async () => {
-    let releaseVouchers: () => void = () => {}
-    const refresh = vi.fn(revoked)
+    const vouchers = gate()
     const sentWith: (string | null)[] = []
     server.use(
       http.post('*/auth/change-password', () =>
         HttpResponse.json({ accessToken: NEW_ACCESS, refreshToken: 'r-novo' }),
       ),
-      http.post('*/auth/refresh', refresh),
       http.get('*/vouchers', async ({ request }) => {
         const auth = request.headers.get('Authorization')
         sentWith.push(auth)
         if (auth === `Bearer ${NEW_ACCESS}`) return HttpResponse.json({ items: [] })
         // Saiu com o par antigo; a resposta só chega depois que a troca
         // subiu o `tokenVersion` — e o guard (PP-180) recusa na hora.
-        await new Promise<void>((resolve) => {
-          releaseVouchers = resolve
-        })
+        await vouchers.hold()
         return revoked()
       }),
     )
@@ -543,21 +588,17 @@ describe('AuthProvider — troca voluntária em /conta continua valendo com o PP
     const request = apiRequest('/vouchers').then((value) => {
       result = value
     })
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    })
-    await act(async () => screen.getByText('trocar propria').click())
-    await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('senha ok'))
+    await vouchers.started
+    await click('trocar propria')
+    await outcomeIs('senha ok')
 
     await act(async () => {
-      releaseVouchers()
+      vouchers.release()
       await request
     })
     expect(result).toEqual({ items: [] })
     expect(sentWith).toEqual([`Bearer ${OLD_ACCESS}`, `Bearer ${NEW_ACCESS}`])
     expect(refresh).not.toHaveBeenCalled()
-    expect(getTokens()).toEqual({ accessToken: NEW_ACCESS, refreshToken: 'r-novo' })
-    expect(screen.getByTestId('status')).toHaveTextContent('auth')
-    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    expectKept({ accessToken: NEW_ACCESS, refreshToken: 'r-novo' })
   })
 })

@@ -155,6 +155,15 @@ function createLock(): AuthLock {
 let localQueue: Promise<unknown> = Promise.resolve()
 
 /**
+ * SÓ PARA TESTES: esvazia a fila local da trava (sem Web Locks no jsdom).
+ * Um teste que termina com uma escrita presa segurando a trava deixaria todos
+ * os seguintes do arquivo esperando por ela.
+ */
+export function resetAuthLockForTests(): void {
+  localQueue = Promise.resolve()
+}
+
+/**
  * Trava de credencial, entre abas: toda gravação ou limpeza do par (refresh,
  * troca de senha, login, logout) roda uma de cada vez no navegador inteiro
  * (Web Locks), o que serializa também o read-increment-write da
@@ -170,8 +179,8 @@ let localQueue: Promise<unknown> = Promise.resolve()
  * - a escrita da própria conta (`writeOwnAccount`: `updateUser(..., lock)`) e
  *   a sondagem que vem depois dela — `GET /auth/me` com `skipRefresh` DE
  *   PROPÓSITO (um refresh pelo api-client anunciaria "expirou" na recusa) e,
- *   se der 401, UM `requestTokenRefresh` explícito, ainda dentro da trava,
- *   cuja recusa diz o motivo do fim.
+ *   se der 401 sem prova de revogação, UM `refreshAccessToken` com a trava
+ *   já segura e `quiet` (não limpa nem anuncia: quem rotula é a sondagem).
  * Um flag de módulo "trava tomada nesta aba" não serve: com `await`,
  * requisições concorrentes de fora da trava o veriam ligado e a furariam.
  */

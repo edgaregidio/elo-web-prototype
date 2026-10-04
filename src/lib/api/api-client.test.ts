@@ -1,7 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  AUTH_SESSION_ACCESS_CHANGED_EVENT,
-  AUTH_SESSION_DEACTIVATED_EVENT,
   AUTH_SESSION_ENDED_EVENT,
   AUTH_SESSION_EXPIRED_EVENT,
   AUTH_SESSION_PASSWORD_CHANGED_EVENT,
@@ -399,11 +397,11 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     expect(sessionEnded).not.toHaveBeenCalled()
   })
 
-  it('refresh 401 sem o texto de revogação encerra a sessão com o evento genérico de sessão expirada', async () => {
+  it('refresh 401 encerra a sessão com o evento genérico de sessão expirada', async () => {
     vi.mocked(fetch).mockImplementation((url) =>
       Promise.resolve(
         String(url).endsWith('/auth/refresh')
-          ? jsonResponse(401, { statusCode: 401, message: 'jwt expired' })
+          ? jsonResponse(401, { statusCode: 401, message: 'Token has been revoked' })
           : jsonResponse(401, { statusCode: 401, message: 'expired' }),
       ),
     )
@@ -411,35 +409,8 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 401 })
 
     expect(storage.tokens).toBeNull()
-    expect(readEndReason()).toBe('expired')
     expect(sessionExpired).toHaveBeenCalledTimes(1)
   })
-
-  it.each([
-    ['Token has been revoked', 'access_changed', AUTH_SESSION_ACCESS_CHANGED_EVENT],
-    ['Token is no longer valid', 'deactivated', AUTH_SESSION_DEACTIVATED_EVENT],
-  ] as const)(
-    'refresh 401 "%s" (PP-180): o corpo dá o motivo — %s, com o evento próprio',
-    async (message, reason, event) => {
-      const announced = vi.fn()
-      window.addEventListener(event, announced)
-      onTestFinished(() => window.removeEventListener(event, announced))
-      vi.mocked(fetch).mockImplementation((url) =>
-        Promise.resolve(
-          String(url).endsWith('/auth/refresh')
-            ? jsonResponse(401, { statusCode: 401, message })
-            : jsonResponse(401, { statusCode: 401, message: 'expired' }),
-        ),
-      )
-
-      await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 401 })
-
-      expect(storage.tokens).toBeNull()
-      expect(readEndReason()).toBe(reason)
-      expect(announced).toHaveBeenCalledTimes(1)
-      expect(sessionExpired).not.toHaveBeenCalled()
-    },
-  )
 
   describe('par trocado enquanto o refresh estava em voo (troca voluntária de senha)', () => {
     // Segura a resposta do /auth/refresh até o teste trocar o par guardado.

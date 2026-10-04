@@ -1611,10 +1611,23 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
    * testa aqui é a página em volta dele (o provider tem os próprios testes).
    */
   const ownWrite = (sessionEnded: boolean) =>
-    vi.fn(async (write: (lock: typeof fakeLock) => Promise<unknown>) => ({
-      sessionEnded,
-      result: await write(fakeLock),
-    }))
+    vi.fn(
+      async (
+        write: (lock: typeof fakeLock) => Promise<unknown>,
+        options: { deactivates: boolean },
+      ) => {
+        void options
+        return { sessionEnded, result: await write(fakeLock) }
+      },
+    )
+
+  /** Espera a página terminar o que faz com o desfecho do provider. */
+  async function settled(writeOwnAccount: ReturnType<typeof vi.fn>) {
+    await waitFor(() => expect(writeOwnAccount).toHaveBeenCalledTimes(1))
+    await act(async () => {
+      await Promise.allSettled([writeOwnAccount.mock.results[0].value])
+    })
+  }
 
   function renderEditSelf({
     writeOwnAccount = ownWrite(false),
@@ -1656,9 +1669,9 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     fireEvent.click(toggleOf('Status do Usuário'))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
-    await waitFor(() => expect(writeOwnAccount).toHaveBeenCalledTimes(1))
+    await settled(writeOwnAccount)
+    expect(writeOwnAccount.mock.calls[0][1]).toEqual({ deactivates: true })
     expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-eu', { active: false }, fakeLock])
-    await new Promise((resolve) => setTimeout(resolve, 20))
     // Nada que mandaria o token já revogado: nem invalidate nem a lista.
     expect(invalidate).not.toHaveBeenCalled()
     expect(screen.queryByText('Lista de usuários')).toBeNull()
@@ -1689,12 +1702,12 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     fireEvent.click(screen.getByText('GAV Central'))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
-    await waitFor(() => expect(writeOwnAccount).toHaveBeenCalledTimes(1))
+    await settled(writeOwnAccount)
+    expect(writeOwnAccount.mock.calls[0][1]).toEqual({ deactivates: false })
     expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({
       roleId: 'role-central',
       establishmentId: null,
     })
-    await new Promise((resolve) => setTimeout(resolve, 20))
     expect(screen.queryByText('Lista de usuários')).toBeNull()
     expect(notify.error).not.toHaveBeenCalled()
   })
@@ -1757,8 +1770,8 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     fireEvent.click(toggleOf('Status do Usuário'))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
-    await waitFor(() => expect(writeOwnAccount).toHaveBeenCalledTimes(1))
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    // A trava de envio solta (a chamada principal "falhou"): a página terminou.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled())
     expect(notify.error).not.toHaveBeenCalled()
     // Nem a releitura do usuário (resposta perdida + "Sair" também é isto).
     expect(getUser).toHaveBeenCalledTimes(1)
@@ -1871,8 +1884,28 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
-    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled())
+    expect(updateUser).toHaveBeenCalledTimes(1)
     expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('erro que não é resposta HTTP na própria conta: erro genérico de verdade, sem releitura', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce(me())
+    vi.mocked(updateUser).mockRejectedValueOnce(new TypeError('bug no cliente'))
+    renderEditSelf()
+    await screen.findByDisplayValue('Eu Mesmo')
+
+    fireEvent.click(toggleOf('Status do Usuário'))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith('Erro ao atualizar', expect.any(String)),
+    )
+    expect(notify.error).not.toHaveBeenCalledWith(
+      'Erro ao atualizar',
+      'Não foi possível confirmar a alteração; confira o usuário.',
+    )
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled())
+    expect(getUser).toHaveBeenCalledTimes(1)
   })
 })

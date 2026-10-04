@@ -523,6 +523,37 @@ describe('UserPasswordActions (PP-46)', () => {
     expect(screen.getByRole('heading', { name: 'Senha e acesso' })).toHaveFocus()
   })
 
+  it('409 TEMPORARY_PASSWORD_PENDING ao exigir troca: mensagem própria', async () => {
+    vi.mocked(requirePasswordChange).mockRejectedValueOnce(
+      apiError(409, 'TEMPORARY_PASSWORD_PENDING'),
+    )
+    renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
+    fireEvent.click(screen.getByRole('button', { name: 'Exigir nova senha no próximo login' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Senha e acesso',
+        'Esta conta tem uma senha temporária pendente; gere uma nova senha temporária em vez de exigir a troca.',
+      ),
+    )
+  })
+
+  it('com senha temporária (vigente ou vencida), "Exigir nova senha" fica desabilitado com a dica', () => {
+    renderWithProviders(
+      <UserPasswordActions
+        user={target({ temporaryPasswordExpiresAt: '2020-01-01T00:00:00.000Z' })}
+      />,
+      { user: admin() },
+    )
+    const reset = screen.getByRole('button', { name: 'Exigir nova senha no próximo login' })
+    expect(reset).toBeDisabled()
+    expect(reset).toHaveAttribute(
+      'title',
+      'A conta tem uma senha temporária pendente: gere uma nova senha temporária',
+    )
+    expect(screen.getByRole('button', { name: /Gerar senha temporária/ })).toBeEnabled()
+  })
+
   it('recusa 403 não revalida o usuário', async () => {
     vi.mocked(issueTemporaryPassword).mockRejectedValueOnce(apiError(403))
     const queryClient = createTestQueryClient()
@@ -569,7 +600,7 @@ describe('UserPasswordActions (PP-46)', () => {
     await waitFor(() => expect(notify.error).toHaveBeenCalledWith('Senha e acesso', message))
   })
 
-  describe('trilha de senha paginada', () => {
+  describe('trilha de senha', () => {
     const entry = (i: number, action: string): AuditEntry => ({
       id: `e${i}`,
       entity: 'User',
@@ -588,73 +619,21 @@ describe('UserPasswordActions (PP-46)', () => {
     })
     const viewer = () => admin(['canManageUsers', 'canViewAudit'])
 
-    it('acha a entrada de senha atrás de uma página inteira de outras ações', async () => {
-      vi.mocked(listAudit).mockImplementation(({ offset = 0 }) =>
-        Promise.resolve(
-          offset === 0
-            ? page(
-                Array.from({ length: 200 }, (_, i) => entry(i, 'user.updated')),
-                0,
-                201,
-              )
-            : page([entry(1000, 'user.password_change_required')], offset),
-        ),
-      )
+    it('uma chamada só, filtrando no servidor pelas ações de senha e limit 5', async () => {
+      vi.mocked(listAudit).mockResolvedValue(page([entry(1, 'user.password_change_required')], 0))
       renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer() })
       expect(await screen.findByText('Troca de senha exigida')).toBeInTheDocument()
-      expect(listAudit).toHaveBeenCalledWith(expect.objectContaining({ limit: 200, offset: 200 }))
-    })
-
-    it('respeita o teto de 3 páginas de 200 (máximo da API)', async () => {
-      vi.mocked(listAudit).mockImplementation(({ offset = 0 }) =>
-        Promise.resolve(
-          page(
-            Array.from({ length: 200 }, (_, i) => entry(offset + i, 'user.updated')),
-            offset,
-            999,
-          ),
-        ),
-      )
-      renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer() })
-      await waitFor(() => expect(listAudit).toHaveBeenCalledTimes(3))
-      await new Promise((resolve) => setTimeout(resolve, 20))
-      expect(listAudit).toHaveBeenCalledTimes(3)
-      // A trilha não ficou completa dentro do teto: a tela avisa.
-      expect(
-        await screen.findByText(/Nenhuma ação de senha entre os eventos mais recentes/),
-      ).toBeInTheDocument()
-    })
-
-    it('entrada repetida na virada de página (lista cresceu entre requisições) aparece uma vez', async () => {
-      const others = (from: number, n: number) =>
-        Array.from({ length: n }, (_, i) => entry(from + i, 'user.updated'))
-      vi.mocked(listAudit).mockImplementation(({ offset = 0 }) =>
-        Promise.resolve(
-          offset === 0
-            ? page([...others(0, 199), entry(500, 'user.password_change_required')], 0, 210)
-            : // Uma entrada nova no topo empurrou e500 para a página seguinte.
-              page([entry(500, 'user.password_change_required'), ...others(600, 10)], offset),
-        ),
-      )
-      renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer() })
-      await waitFor(() => expect(listAudit).toHaveBeenCalledTimes(2))
-      expect(await screen.findAllByText('Troca de senha exigida')).toHaveLength(1)
-    })
-
-    it('página cheia que já é a última (offset + itens = total) não busca a seguinte', async () => {
-      vi.mocked(listAudit).mockResolvedValue(
-        page(
-          Array.from({ length: 200 }, (_, i) => entry(i, 'user.updated')),
-          0,
-          200,
-        ),
-      )
-      renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer() })
-      await waitFor(() => expect(listAudit).toHaveBeenCalledTimes(1))
-      await new Promise((resolve) => setTimeout(resolve, 20))
       expect(listAudit).toHaveBeenCalledTimes(1)
-      // A lista acabou: nada de aviso de "pode haver mais antigas".
-      expect(screen.queryByText(/pode haver outras mais antigas/)).toBeNull()
+      expect(listAudit).toHaveBeenCalledWith({
+        entity: 'User',
+        entityId: 'target-1',
+        actions: [
+          'user.password_change_required',
+          'user.temporary_password_issued',
+          'user.password_changed',
+        ],
+        limit: 5,
+      })
     })
 
     it('guarda a trilha filtrada numa chave própria, sob o prefixo da entidade', async () => {
@@ -667,7 +646,7 @@ describe('UserPasswordActions (PP-46)', () => {
           ...queryKeys.audit.forEntity('User', 'target-1'),
           'password-trail',
         ]),
-      ).toMatchObject({ entries: [expect.objectContaining({ id: 'e1' })], truncated: false })
+      ).toEqual([expect.objectContaining({ id: 'e1' })])
       // A chave genérica da entidade fica livre para a lista completa.
       expect(
         queryClient.getQueryData(queryKeys.audit.forEntity('User', 'target-1')),

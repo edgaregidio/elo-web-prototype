@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
+import { paganaUser, renderWithProviders, testAuthValue } from '../test/renderWithProviders'
 import { SyncConfig } from './SyncConfig'
 import { MainRoutes } from '../routes'
 import {
@@ -634,18 +634,7 @@ describe('SyncConfig', () => {
       const [current, setCurrent] = useState<User>(paganaUser())
       return (
         <QueryClientProvider client={queryClient}>
-          <AuthContext.Provider
-            value={{
-              user: current,
-              isAuthenticated: true,
-              isInitializing: false,
-              isLoggingIn: false,
-              loginError: null,
-              noActiveMembership: false,
-              login: async () => {},
-              logout: () => {},
-            }}
-          >
+          <AuthContext.Provider value={testAuthValue(current)}>
             <button onClick={() => setCurrent(paganaUser({ id: 'outro-superadmin' }))}>
               trocar usuário
             </button>
@@ -674,18 +663,7 @@ describe('SyncConfig', () => {
       const [current, setCurrent] = useState<User>(paganaUser())
       return (
         <QueryClientProvider client={queryClient}>
-          <AuthContext.Provider
-            value={{
-              user: current,
-              isAuthenticated: true,
-              isInitializing: false,
-              isLoggingIn: false,
-              loginError: null,
-              noActiveMembership: false,
-              login: async () => {},
-              logout: () => {},
-            }}
-          >
+          <AuthContext.Provider value={testAuthValue(current)}>
             <button onClick={() => setCurrent(paganaUser({ id: 'outro-superadmin' }))}>
               trocar usuário
             </button>

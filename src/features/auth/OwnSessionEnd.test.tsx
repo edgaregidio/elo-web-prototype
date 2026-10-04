@@ -10,6 +10,7 @@ import { getTokens } from '../../test/stored-tokens'
 import { SessionGoneError, apiRequest } from '../../lib/api/api-client'
 import { PASSWORD_MESSAGES } from './password-rules'
 import { updateUser } from '../users/api/users-api'
+import { SESSION_REFUSAL_MESSAGES } from './session-refusal'
 
 /** Access token legível de `user-123`; `iat` distingue um par do outro. */
 function accessToken(iat: number) {
@@ -29,8 +30,11 @@ function accessToken(iat: number) {
 const OLD_ACCESS = accessToken(1785443691)
 const NEW_ACCESS = accessToken(1785443999)
 
-const revoked = () =>
-  HttpResponse.json({ statusCode: 401, message: 'Token has been revoked' }, { status: 401 })
+/** Recusa de sessão com o corpo de `refuseSession` (session-state.ts do voucher-api). */
+const refusal = (message: string) => () =>
+  HttpResponse.json({ statusCode: 401, message, error: 'Unauthorized' }, { status: 401 })
+const revoked = refusal(SESSION_REFUSAL_MESSAGES.revoked)
+const inactive = refusal(SESSION_REFUSAL_MESSAGES.inactive)
 
 // Access token legível de OUTRA conta.
 const OTHER_ACCOUNT = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
@@ -58,6 +62,8 @@ const server = setupServer(
       ? HttpResponse.json({ id: 'user-123', name: 'Nome antigo', permissions: [] })
       : probe()
   }),
+  // Por padrão, a sessão foi revogada: o refresh da sondagem é recusado.
+  http.post('*/auth/refresh', () => revoked()),
   http.patch('*/users/user-123', ({ request }) => {
     patchAuth = request.headers.get('Authorization')
     return HttpResponse.json({ id: 'user-123', login: 'eu@gav.com.br' })
@@ -80,9 +86,7 @@ function Probe() {
   const [outcome, setOutcome] = useState('')
   const run = (input: Parameters<typeof updateUser>[1]) =>
     auth
-      .writeOwnAccount((lock) => updateUser('user-123', input, lock), {
-        deactivates: input.active === false,
-      })
+      .writeOwnAccount((lock) => updateUser('user-123', input, lock))
       .then(
         (result) => setOutcome(result.sessionEnded ? 'encerrada' : 'segue'),
         (error: unknown) => setOutcome(error instanceof Error ? error.name : String(error)),
@@ -132,14 +136,21 @@ async function click(label: string) {
 
 describe('AuthProvider — escrita da própria conta (PP-203)', () => {
   it.each([
-    ['desativar a mim', 'deactivated', PASSWORD_MESSAGES.ownAccountDeactivated],
-    ['tirar pagana', 'access_changed', PASSWORD_MESSAGES.accessChanged],
-    // `establishmentId: null` (ir para a GAV central) também move o estabelecimento.
-    ['ir para a central', 'access_changed', PASSWORD_MESSAGES.accessChanged],
+    ['desativar a mim', inactive, 'deactivated', PASSWORD_MESSAGES.ownAccountDeactivated],
+    ['tirar pagana', revoked, 'access_changed', PASSWORD_MESSAGES.accessChanged],
+    // `establishmentId: null` (ir para a GAV central) também move o
+    // estabelecimento; texto de recusa desconhecido conta como revogação.
+    [
+      'ir para a central',
+      refusal('outro texto'),
+      'access_changed',
+      PASSWORD_MESSAGES.accessChanged,
+    ],
   ] as const)(
-    '"%s": PATCH aceito e sondagem 401 — encerra com o motivo %s e o aviso certo',
-    async (label, reason, notice) => {
+    '"%s": PATCH aceito, sondagem 401 e refresh recusado — o corpo da recusa dá o motivo',
+    async (label, refreshRefusal, reason, notice) => {
       probe = revoked
+      server.use(http.post('*/auth/refresh', refreshRefusal))
       await renderSignedIn()
       await click(label)
 
@@ -167,6 +178,46 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     expect(refresh).not.toHaveBeenCalled()
   })
 
+  it('sondagem 401 só porque o access token venceu: UM refresh, sondagem de novo e a sessão segue', async () => {
+    const refresh = vi.fn(() => HttpResponse.json({ accessToken: NEW_ACCESS, refreshToken: 'r2' }))
+    server.use(
+      http.post('*/auth/refresh', refresh),
+      http.get('*/auth/me', ({ request }) => {
+        meCalls += 1
+        if (meCalls === 1) {
+          return HttpResponse.json({ id: 'user-123', name: 'Nome antigo', permissions: [] })
+        }
+        return request.headers.get('Authorization') === `Bearer ${NEW_ACCESS}`
+          ? HttpResponse.json({ id: 'user-123', name: 'Nome novo', permissions: [] })
+          : HttpResponse.json({ statusCode: 401, message: 'Unauthorized' }, { status: 401 })
+      }),
+    )
+    await renderSignedIn()
+    await click('renomear')
+
+    await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('segue'))
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(getTokens()).toEqual({ accessToken: NEW_ACCESS, refreshToken: 'r2' })
+    expect(screen.getByTestId('name')).toHaveTextContent('Nome novo')
+    expect(screen.getByTestId('status')).toHaveTextContent('auth')
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+  })
+
+  it.each([
+    ['erro de rede', () => HttpResponse.error()],
+    ['503', () => new HttpResponse(null, { status: 503 })],
+  ])('sondagem 401 e refresh sem resposta (%s): não encerra', async (_label, refreshResponse) => {
+    probe = revoked
+    server.use(http.post('*/auth/refresh', refreshResponse))
+    await renderSignedIn()
+    await click('tirar pagana')
+
+    await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('segue'))
+    expect(getTokens()).toEqual({ accessToken: OLD_ACCESS, refreshToken: 'r1' })
+    expect(screen.getByTestId('status')).toHaveTextContent('auth')
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+  })
+
   it('sondagem com erro de rede: não encerra (a próxima requisição decide)', async () => {
     probe = () => HttpResponse.error()
     await renderSignedIn()
@@ -177,7 +228,7 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     expect(screen.getByTestId('status')).toHaveTextContent('auth')
   })
 
-  it('requisição que leva 401 (token revogado) durante o PATCH espera por ele e desiste sem refresh nem "sessão expirou"', async () => {
+  it('requisição que leva 401 (token revogado) durante o PATCH espera por ele e desiste sem refresh próprio nem "sessão expirou"', async () => {
     let releasePatch: () => void = () => {}
     const refresh = vi.fn(revoked)
     probe = revoked
@@ -210,7 +261,8 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
       await request
     })
     expect(failure).toBeInstanceOf(SessionGoneError)
-    expect(refresh).not.toHaveBeenCalled()
+    // Só o refresh da sondagem (recusado); a requisição não gastou outro.
+    expect(refresh).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('status')).toHaveTextContent('guest')
     expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.accessChanged)
   })
@@ -219,9 +271,13 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     ['erro de rede', () => HttpResponse.error()],
     ['503', () => new HttpResponse(null, { status: 503 })],
   ])(
-    'PATCH sem resposta (%s) e sondagem 401: a alteração pode ter valido — encerra e diz isso',
+    'PATCH sem resposta (%s), sondagem 401 e refresh recusado: a alteração pode ter valido — motivo cauteloso',
     async (_label, patchResponse) => {
-      server.use(http.patch('*/users/user-123', patchResponse))
+      // Mesmo com a recusa dizendo "desativada": o motivo é o cauteloso.
+      server.use(
+        http.patch('*/users/user-123', patchResponse),
+        http.post('*/auth/refresh', inactive),
+      )
       probe = revoked
       await renderSignedIn()
       await click('desativar a mim')
@@ -230,19 +286,21 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
         expect(screen.getByTestId('outcome')).toHaveTextContent('SessionEndedError'),
       )
       expect(getTokens()).toBeNull()
-      expect(readEndReason()).toBe('deactivated')
+      expect(readEndReason()).toBe('access_may_have_changed')
       expect(screen.getByTestId('status')).toHaveTextContent('guest')
       expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.accessMayHaveChanged)
     },
   )
 
-  it('PATCH sem resposta e sondagem 200: o erro volta como veio e a sessão segue', async () => {
+  it('PATCH sem resposta e sondagem 200: o erro volta como veio, a sessão segue e o perfil é atualizado', async () => {
     server.use(http.patch('*/users/user-123', () => HttpResponse.error()))
+    probe = () => HttpResponse.json({ id: 'user-123', name: 'Nome novo', permissions: [] })
     await renderSignedIn()
     await click('tirar pagana')
 
     await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('ApiError'))
     expect(meCalls).toBe(2)
+    expect(screen.getByTestId('name')).toHaveTextContent('Nome novo')
     expect(getTokens()).toEqual({ accessToken: OLD_ACCESS, refreshToken: 'r1' })
     expect(screen.getByTestId('status')).toHaveTextContent('auth')
     expect(screen.getByTestId('notice')).toHaveTextContent('')
@@ -337,6 +395,8 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
   it.each([
     ['access_changed', PASSWORD_MESSAGES.accessChanged],
     ['deactivated', PASSWORD_MESSAGES.ownAccountDeactivated],
+    // Resposta perdida: a segunda aba mostra o mesmo aviso cauteloso.
+    ['access_may_have_changed', PASSWORD_MESSAGES.accessMayHaveChanged],
   ] as const)(
     'outra aba encerrou a sessão por %s (evento storage): esta aba sai com o mesmo aviso',
     async (reason, notice) => {

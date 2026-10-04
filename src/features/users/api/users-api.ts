@@ -74,8 +74,9 @@ export function createUser(input: CreateUserInput): Promise<User> {
 }
 
 /**
- * `lock`: a trava de credencial que o chamador já segura — a edição do próprio
- * usuário que encerra a sessão (`endOwnSessionAfter`); um 401 renova inline.
+ * `lock`: a trava de credencial que o chamador já segura — a edição da
+ * própria conta (`writeOwnAccount`), que pode revogar a sessão; um 401 renova
+ * inline, dentro dela.
  */
 export function updateUser(id: string, input: UpdateUserInput, lock?: AuthLock): Promise<User> {
   return apiRequest<User>(`/users/${id}`, {

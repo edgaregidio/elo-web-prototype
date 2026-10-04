@@ -35,6 +35,12 @@ export const AUTH_SESSION_PASSWORD_CHANGED_EVENT = 'pagana:auth-session-password
 export const AUTH_SESSION_ACCESS_CHANGED_EVENT = 'pagana:auth-session-access-changed'
 /** Idem, pela desativação da própria conta: o login diz que ela foi desativada. */
 export const AUTH_SESSION_DEACTIVATED_EVENT = 'pagana:auth-session-deactivated'
+/**
+ * Idem, quando a resposta da escrita se perdeu e a sessão caiu: ela pode ter
+ * valido — aviso cauteloso, não "conta desativada".
+ */
+export const AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT =
+  'pagana:auth-session-access-may-have-changed'
 
 /**
  * O motivo gravado na limpeza do par → o evento que o fim de sessão anuncia
@@ -46,6 +52,7 @@ export const END_REASON_OUTCOME = {
   password_changed: AUTH_SESSION_PASSWORD_CHANGED_EVENT,
   access_changed: AUTH_SESSION_ACCESS_CHANGED_EVENT,
   deactivated: AUTH_SESSION_DEACTIVATED_EVENT,
+  access_may_have_changed: AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT,
   logout: AUTH_SESSION_ENDED_EVENT,
 } as const satisfies Record<SessionEndReason, string>
 /**
@@ -174,6 +181,20 @@ export function isRefreshRefusal(error: unknown): boolean {
 }
 
 /**
+ * `POST /auth/refresh` cru: só a chamada. Gravar o par novo ou limpar o
+ * antigo fica com quem chama, que segura a trava — `refreshAccessToken`, e a
+ * sondagem da escrita própria (`writeOwnAccount`), que decide o fim pelo
+ * corpo da recusa em vez de anunciar "expirou".
+ */
+export function requestTokenRefresh(refreshToken: string): Promise<unknown> {
+  return apiRequest<unknown>('/auth/refresh', {
+    method: 'POST',
+    body: { refreshToken },
+    skipAuth: true,
+  })
+}
+
+/**
  * Renova o access token sob a trava de credencial (entre abas). `sent` é o
  * par com que o chamador falhou: se ele já não é o guardado (outro refresh,
  * troca de senha, outra aba), o par vigente da MESMA conta é a resposta, sem
@@ -198,11 +219,7 @@ export function refreshAccessToken(
 
     let responseBody: unknown
     try {
-      responseBody = await apiRequest<unknown>('/auth/refresh', {
-        method: 'POST',
-        body: { refreshToken: current.tokens.refreshToken },
-        skipAuth: true,
-      })
+      responseBody = await requestTokenRefresh(current.tokens.refreshToken)
     } catch (error) {
       if (!isStillMine(current)) return currentOf(current)
       if (isRefreshRefusal(error)) {

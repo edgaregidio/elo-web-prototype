@@ -24,7 +24,8 @@ export interface SessionSnapshot {
  * serve (a troca revogou o antigo) — "a senha já foi alterada", não "expirou".
  * `access_changed` / `deactivated`: o próprio usuário fez uma escrita sobre a
  * sua conta que a API faz revogar a sessão (PP-180) — "seus acessos mudaram"
- * ou "sua conta foi desativada", não "expirou".
+ * ou "sua conta foi desativada", não "expirou". `access_may_have_changed`:
+ * a resposta dessa escrita se perdeu e a sessão caiu — ela pode ter valido.
  */
 const END_REASONS = [
   'expired',
@@ -32,11 +33,15 @@ const END_REASONS = [
   'password_changed',
   'access_changed',
   'deactivated',
+  'access_may_have_changed',
 ] as const
 export type SessionEndReason = (typeof END_REASONS)[number]
 
 /** Os motivos de uma escrita do próprio usuário que encerra a sessão dele. */
-export type OwnSessionEndReason = Extract<SessionEndReason, 'access_changed' | 'deactivated'>
+export type OwnSessionEndReason = Extract<
+  SessionEndReason,
+  'access_changed' | 'deactivated' | 'access_may_have_changed'
+>
 
 function readGeneration(): number {
   return Number(localStorage.getItem(GENERATION_KEY)) || 0
@@ -159,10 +164,16 @@ let localQueue: Promise<unknown> = Promise.resolve()
  * inline, sem esperar por si mesmo).
  *
  * Reentrância só por `held`, explícita: dentro da trava, toda requisição leva
- * o `lock` (hoje, só a troca voluntária faz rede aqui dentro, via
- * `changePasswordApi(input, lock)`). Um flag de módulo "trava tomada nesta
- * aba" não serve: com `await`, requisições concorrentes de fora da troca o
- * veriam ligado e furariam a trava.
+ * o `lock`. Fazem rede aqui dentro:
+ * - o `POST /auth/refresh` de `refreshAccessToken`;
+ * - a troca voluntária (`changePasswordApi(input, lock)`);
+ * - a escrita da própria conta (`writeOwnAccount`: `updateUser(..., lock)`) e
+ *   a sondagem que vem depois dela — `GET /auth/me` com `skipRefresh` DE
+ *   PROPÓSITO (um refresh pelo api-client anunciaria "expirou" na recusa) e,
+ *   se der 401, UM `requestTokenRefresh` explícito, ainda dentro da trava,
+ *   cuja recusa diz o motivo do fim.
+ * Um flag de módulo "trava tomada nesta aba" não serve: com `await`,
+ * requisições concorrentes de fora da trava o veriam ligado e a furariam.
  */
 export function withAuthLock<T>(run: (lock: AuthLock) => Promise<T>, held?: AuthLock): Promise<T> {
   if (held) return run(held)

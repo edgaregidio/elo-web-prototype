@@ -36,7 +36,8 @@ import { useAuth } from '../features/auth/context/use-auth'
 import { SessionEndedError } from '../features/auth/password-rules'
 import { sameUserId } from '../features/users/same-user-id'
 import { isSessionEndError } from '../lib/api/api-client'
-import { ApiError } from '../lib/api/api-error'
+import { isWriteOutcomeUnknown } from '../lib/api/api-error'
+import type { User as ManagedUser } from '../features/users/types/user.types'
 import type { User as AuthUser } from '../features/auth/types/auth.types'
 import { notify } from '../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
@@ -112,6 +113,25 @@ function createPasswordError(
 /** Estabelecimento do operador logado (as duas formas do perfil). */
 function operatorEstablishmentId(user: AuthUser | null | undefined): string | null {
   return user?.establishment?.id ?? user?.establishmentId ?? null
+}
+
+/** O formulário como o servidor descreve o usuário. */
+function toFormState(fetchedUser: ManagedUser): UserFormState {
+  const extractedRoleId =
+    fetchedUser.roleId ??
+    (typeof fetchedUser.role === 'object' && fetchedUser.role !== null
+      ? fetchedUser.role.id
+      : typeof fetchedUser.role === 'string'
+        ? fetchedUser.role
+        : '')
+  return {
+    partnerId: fetchedUser.establishment?.id ?? fetchedUser.establishmentId ?? '',
+    name: fetchedUser.name ?? fetchedUser.login,
+    email: fetchedUser.email ?? '',
+    roleId: extractedRoleId ?? '',
+    isPagana: Boolean(fetchedUser.pagana),
+    isActive: fetchedUser.active,
+  }
 }
 
 /** Campo a campo: intocado (igual à base antiga) segue o servidor; editado fica. */
@@ -253,23 +273,7 @@ export default function UserCreatePage() {
     // Edição: hidrata com o que houver (cache incluso) e faz o rebase a cada
     // versão nova do servidor. A criação já nasce pronta no `useState`.
     if (!userQuery.data) return
-    const fetchedUser = userQuery.data
-    const extractedRoleId =
-      fetchedUser.roleId ??
-      (typeof fetchedUser.role === 'object' && fetchedUser.role !== null
-        ? fetchedUser.role.id
-        : typeof fetchedUser.role === 'string'
-          ? fetchedUser.role
-          : '')
-
-    const hydrated: UserFormState = {
-      partnerId: fetchedUser.establishment?.id ?? fetchedUser.establishmentId ?? '',
-      name: fetchedUser.name ?? fetchedUser.login,
-      email: fetchedUser.email ?? '',
-      roleId: extractedRoleId ?? '',
-      isPagana: Boolean(fetchedUser.pagana),
-      isActive: fetchedUser.active,
-    }
+    const hydrated = toFormState(userQuery.data)
     // Rebase: cada campo que o operador não mudou em relação à base anterior
     // passa para o valor novo do servidor; o que ele editou fica. Primeira
     // hidratação deste usuário: tudo vem do servidor.
@@ -397,9 +401,7 @@ export default function UserCreatePage() {
             // pergunta ao `/auth/me` em seguida. Encerrada, a tela já é a do
             // login com o aviso — nada de cache nem navegação, que mandariam
             // o token revogado.
-            const outcome = await writeOwnAccount((lock) => updateUser(userId, changes, lock), {
-              deactivates: changes.active === false,
-            })
+            const outcome = await writeOwnAccount((lock) => updateUser(userId, changes, lock))
             if (outcome.sessionEnded) return true
             updated = outcome.result
           } else {
@@ -410,12 +412,12 @@ export default function UserCreatePage() {
           // "Erro ao atualizar" por cima.
           if (err instanceof SessionEndedError || isSessionEndError(err)) return false
           // Resposta perdida na própria conta, com a sessão ainda de pé (o
-          // provider perguntou): a alteração pode ter valido ou não.
-          if (
-            isEditingSelf &&
-            (!(err instanceof ApiError) || err.isNetworkError || err.isServerError)
-          ) {
+          // provider perguntou): a alteração pode ter valido ou não. O
+          // formulário volta ao que o servidor tem AGORA (base incluída), para
+          // o "confira" mostrar o estado real.
+          if (isEditingSelf && isWriteOutcomeUnknown(err)) {
             notify.error('Erro ao atualizar', OWN_WRITE_UNCONFIRMED)
+            await reloadFromServer(userId)
             return false
           }
           notify.error(
@@ -514,6 +516,26 @@ export default function UserCreatePage() {
       )
       return true
     })
+  }
+
+  /**
+   * Relê o usuário e põe o formulário (e a base do PATCH) no estado do
+   * servidor, descartando o que foi editado. Falhou a leitura: fica como está.
+   */
+  async function reloadFromServer(id: string) {
+    try {
+      const fresh = await queryClient.fetchQuery({
+        queryKey: queryKeys.users.detail(id),
+        queryFn: () => getUser(id),
+        staleTime: 0,
+      })
+      if (!mounted.current) return
+      const state = toFormState(fresh)
+      baseline.current = state
+      setForm(state)
+    } catch {
+      // Sem a leitura, o "confira o usuário" do aviso continua valendo.
+    }
   }
 
   /**

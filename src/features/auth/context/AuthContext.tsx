@@ -8,6 +8,7 @@ import {
 import {
   AUTH_NO_ACTIVE_MEMBERSHIP_EVENT,
   AUTH_SESSION_ACCESS_CHANGED_EVENT,
+  AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT,
   AUTH_SESSION_DEACTIVATED_EVENT,
   AUTH_SESSION_ENDED_EVENT,
   AUTH_SESSION_EXPIRED_EVENT,
@@ -18,8 +19,10 @@ import {
   isSessionEndError,
   isSessionUnauthorizedError,
   refreshAccessToken,
+  requestTokenRefresh,
 } from '../../../lib/api/api-client'
-import { ApiError } from '../../../lib/api/api-error'
+import { isWriteOutcomeUnknown } from '../../../lib/api/api-error'
+import { ownSessionEndReasonOf } from '../session-refusal'
 import { getUserFromToken, readFreshTokens, validateAuthTokens } from '../storage/token-storage'
 import {
   isSameOwner,
@@ -68,6 +71,7 @@ const NOTICE_BY_OUTCOME: Record<EndOutcome, string | null> = {
   [AUTH_SESSION_PASSWORD_CHANGED_EVENT]: PASSWORD_MESSAGES.alreadyChanged,
   [AUTH_SESSION_ACCESS_CHANGED_EVENT]: PASSWORD_MESSAGES.accessChanged,
   [AUTH_SESSION_DEACTIVATED_EVENT]: PASSWORD_MESSAGES.ownAccountDeactivated,
+  [AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT]: PASSWORD_MESSAGES.accessMayHaveChanged,
   [AUTH_SESSION_ENDED_EVENT]: null,
 }
 
@@ -79,6 +83,12 @@ function noticeFor(reason: SessionEndReason | null, ownerChanged: boolean): stri
 /** O desfecho do fim de sessão agora: o motivo gravado e se outra conta entrou. */
 function currentEndNotice(): string | null {
   return noticeFor(readEndReason(), readSession().tokens !== null)
+}
+
+/** O que a sondagem depois de uma escrita própria concluiu (ver `checkOwnSession`). */
+interface OwnSessionState {
+  alive?: User
+  ended?: OwnSessionEndReason
 }
 
 /** O usuário que a entrada põe na tela, com o que o `/auth/me` disse. */
@@ -579,67 +589,102 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   )
 
   /**
-   * A sessão desta conta ainda vale no servidor? `GET /auth/me` com o par
-   * guardado, SEM refresh (depois de uma revogação o refresh token também
-   * morreu) e com o prazo curto da entrada — roda segurando a trava. Com a
-   * PP-180 o `/auth/me` aplica o mesmo `sessionState` do guard e do refresh.
-   * - o perfil: a sessão segue;
-   * - `'revoked'`: 401 de sessão — acabou;
-   * - `null`: rede, timeout, 5xx ou outra resposta — não se sabe.
+   * `GET /auth/me` com o par guardado, SEM refresh pelo api-client (de
+   * propósito: a recusa dele anunciaria "expirou") e com o prazo curto da
+   * entrada — roda segurando a trava. Com a PP-180 o `/auth/me` aplica o
+   * mesmo `sessionState` do guard e do refresh.
    */
-  const probeOwnSession = useCallback(async (): Promise<User | 'revoked' | null> => {
+  const probeOwnSession = useCallback(async (): Promise<OwnSessionState> => {
     try {
-      return await getMeApi({
+      const profile = await getMeApi({
         timeoutMs: PROFILE_GATE_TIMEOUT_MS,
         skipRefresh: true,
         skipHealthNotification: true,
       })
+      return { alive: profile }
     } catch (error) {
-      return isSessionUnauthorizedError(error) ? 'revoked' : null
+      return isSessionUnauthorizedError(error) ? { ended: ownSessionEndReasonOf(error) } : {}
     }
   }, [])
 
   /**
-   * Encerra, sob a trava, a sessão que uma escrita própria revogou. O par do
-   * snapshot sai com o motivo; se ele já não é o guardado mas o guardado é da
-   * MESMA conta (renovado por outra aba sem Web Locks durante a escrita), foi
-   * emitido antes da revogação e morreu junto: sai também. Par de OUTRA conta
-   * ou storage vazio (logout): fica como está, e o fim é silencioso aqui.
+   * A sessão desta conta sobreviveu à escrita? Quem decide é o servidor:
+   * - `alive`: a sessão segue, com o perfil de agora;
+   * - `ended`: revogada, com o motivo que a recusa deu;
+   * - nenhum dos dois: rede, timeout, 5xx — não se sabe, e nada é encerrado.
+   * Um 401 do `/auth/me` não prova revogação (o access token pode só ter
+   * vencido): UM refresh explícito, aqui dentro da trava. Aceito, o par novo
+   * é gravado e a sondagem se repete; recusado (401/403), o corpo diz o
+   * motivo (`SESSION_REFUSAL_MESSAGES`).
+   */
+  const checkOwnSession = useCallback(
+    async (lock: AuthLock): Promise<OwnSessionState> => {
+      const first = await probeOwnSession()
+      if (!first.ended) return first
+      const refreshToken = readSession().tokens?.refreshToken
+      if (!refreshToken || !isSameOwner(lock.session)) return {}
+      let renewed: unknown
+      try {
+        renewed = await requestTokenRefresh(refreshToken)
+      } catch (error) {
+        return isRefreshRefusal(error) ? { ended: ownSessionEndReasonOf(error) } : {}
+      }
+      // Par que não se lê: nada a gravar, e nada provado.
+      if (!readFreshTokens(renewed as AuthTokens)) return {}
+      lock.save(renewed as AuthTokens)
+      return probeOwnSession()
+    },
+    [probeOwnSession],
+  )
+
+  /** A sessão segue: o perfil da tela passa a ser o que o `/auth/me` disse. */
+  const applyOwnProfile = useCallback(
+    (lock: AuthLock, profile: User) => {
+      if (!userRef.current || !isSameOwner(lock.session)) return
+      setUserState(mergeProfile(userRef.current, profile))
+      if (profileHasNoActiveMembership(profile)) setNoActiveMembership(true)
+    },
+    [setUserState],
+  )
+
+  /**
+   * Encerra, sob a trava, a sessão desta conta que uma escrita própria
+   * revogou. O par guardado sai com o motivo se for da MESMA conta — o do
+   * snapshot ou um renovado no meio (outra aba sem Web Locks), emitido antes
+   * da revogação e morto junto. Par de OUTRA conta ou storage vazio
+   * (logout): fica como está, e o fim é silencioso aqui.
    */
   const endRevokedOwnSession = useCallback(
-    async (lock: AuthLock, reason: OwnSessionEndReason, notice: string | null) => {
-      let ended = await expireIfStillMine(lock.session, { lock, reason })
-      if (!ended && isSameOwner(lock.session)) {
-        lock.clear(reason)
-        ended = true
-      }
+    (lock: AuthLock, reason: OwnSessionEndReason) => {
+      const ended = isSameOwner(lock.session)
+      if (ended) lock.clear(reason)
       resetUiOnly()
-      if (ended) setSessionNotice(notice)
+      if (ended) setSessionNotice(noticeFor(reason, false))
     },
     [resetUiOnly],
   )
 
   const writeOwnAccount = useCallback(
-    <T,>(
-      write: (lock: AuthLock) => Promise<T>,
-      { deactivates }: { deactivates: boolean },
-    ): Promise<OwnAccountWriteOutcome<T>> =>
+    <T,>(write: (lock: AuthLock) => Promise<T>): Promise<OwnAccountWriteOutcome<T>> =>
       runOwnCredentialWrite(async (lock) => {
-        const reason: OwnSessionEndReason = deactivates ? 'deactivated' : 'access_changed'
         let result: T
         try {
           result = await write(lock)
         } catch (error) {
           // Resposta perdida (rede, timeout, 5xx): a escrita pode ter valido
           // no servidor e revogado a sessão. Pergunta antes de mostrar erro.
-          const outcomeUnknown =
+          if (
             !isSessionEndError(error) &&
-            (!(error instanceof ApiError) || error.isNetworkError || error.isServerError)
-          if (outcomeUnknown && isSameOwner(lock.session)) {
-            if ((await probeOwnSession()) === 'revoked') {
-              await endRevokedOwnSession(lock, reason, PASSWORD_MESSAGES.accessMayHaveChanged)
+            isWriteOutcomeUnknown(error) &&
+            isSameOwner(lock.session)
+          ) {
+            const state = await checkOwnSession(lock)
+            if (state.ended) {
+              // Motivo cauteloso: não se sabe o que a escrita mudou.
+              endRevokedOwnSession(lock, 'access_may_have_changed')
               throw new SessionEndedError({ cause: error })
             }
+            if (state.alive) applyOwnProfile(lock, state.alive)
           }
           throw error
         }
@@ -649,21 +694,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           resetUiOnly()
           return { sessionEnded: true, result }
         }
-        const probe = await probeOwnSession()
-        if (probe === 'revoked') {
-          await endRevokedOwnSession(lock, reason, noticeFor(reason, false))
+        const state = await checkOwnSession(lock)
+        if (state.ended) {
+          endRevokedOwnSession(lock, state.ended)
           return { sessionEnded: true, result }
         }
-        if (probe && userRef.current && isSameOwner(lock.session)) {
-          // A sessão segue: o perfil da tela passa a ser o que a escrita deixou.
-          setUserState(mergeProfile(userRef.current, probe))
-          if (profileHasNoActiveMembership(probe)) setNoActiveMembership(true)
-        }
-        // `null` (sondagem sem resposta): segue; a próxima requisição decide
-        // pelo caminho de sempre.
+        if (state.alive) applyOwnProfile(lock, state.alive)
+        // Sem resposta da sondagem: segue; a próxima requisição decide pelo
+        // caminho de sempre.
         return { sessionEnded: false, result }
       }),
-    [runOwnCredentialWrite, probeOwnSession, endRevokedOwnSession, resetUiOnly, setUserState],
+    [runOwnCredentialWrite, checkOwnSession, applyOwnProfile, endRevokedOwnSession, resetUiOnly],
   )
 
   const dismissRestoreNotice = useCallback(() => {

@@ -1584,6 +1584,7 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
   afterEach(() => {
     vi.clearAllMocks()
     vi.mocked(updateUser).mockReset()
+    vi.mocked(getUser).mockReset()
   })
 
   const me = (overrides: Record<string, unknown> = {}) => ({
@@ -1610,15 +1611,10 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
    * testa aqui é a página em volta dele (o provider tem os próprios testes).
    */
   const ownWrite = (sessionEnded: boolean) =>
-    vi.fn(
-      async (
-        write: (lock: typeof fakeLock) => Promise<unknown>,
-        options: { deactivates: boolean },
-      ) => {
-        void options
-        return { sessionEnded, result: await write(fakeLock) }
-      },
-    )
+    vi.fn(async (write: (lock: typeof fakeLock) => Promise<unknown>) => ({
+      sessionEnded,
+      result: await write(fakeLock),
+    }))
 
   function renderEditSelf({
     writeOwnAccount = ownWrite(false),
@@ -1661,7 +1657,6 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
     await waitFor(() => expect(writeOwnAccount).toHaveBeenCalledTimes(1))
-    expect(writeOwnAccount.mock.calls[0][1]).toEqual({ deactivates: true })
     expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-eu', { active: false }, fakeLock])
     await new Promise((resolve) => setTimeout(resolve, 20))
     // Nada que mandaria o token já revogado: nem invalidate nem a lista.
@@ -1695,7 +1690,6 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
     await waitFor(() => expect(writeOwnAccount).toHaveBeenCalledTimes(1))
-    expect(writeOwnAccount.mock.calls[0][1]).toEqual({ deactivates: false })
     expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({
       roleId: 'role-central',
       establishmentId: null,
@@ -1774,7 +1768,7 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
   ])(
     'PATCH da própria conta sem resposta (%s) e sessão de pé: "não foi possível confirmar"',
     async (_label, error) => {
-      vi.mocked(getUser).mockResolvedValueOnce(me())
+      vi.mocked(getUser).mockResolvedValue(me())
       vi.mocked(updateUser).mockRejectedValueOnce(error)
       renderEditSelf()
       await screen.findByDisplayValue('Eu Mesmo')
@@ -1791,6 +1785,34 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
       expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled()
     },
   )
+
+  it('resposta perdida com a sessão de pé: o formulário e a base voltam ao que o servidor tem agora', async () => {
+    vi.mocked(getUser)
+      .mockResolvedValueOnce(me())
+      // A releitura depois da falha: o servidor aplicou só o nome (outra aba).
+      .mockResolvedValueOnce(me({ name: 'Nome no servidor' }))
+    vi.mocked(updateUser).mockRejectedValueOnce(new ApiError({ message: 'timeout' }))
+    renderEditSelf()
+    await screen.findByDisplayValue('Eu Mesmo')
+
+    fireEvent.click(toggleOf('Status do Usuário'))
+    expect(screen.getByText('Inativo')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    expect(await screen.findByDisplayValue('Nome no servidor')).toBeInTheDocument()
+    expect(notify.error).toHaveBeenCalledWith(
+      'Erro ao atualizar',
+      'Não foi possível confirmar a alteração; confira o usuário.',
+    )
+    // O switch voltou ao estado real, e a base também: salvar agora não
+    // manda nada.
+    expect(screen.getByText('Ativo')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.info).toHaveBeenCalledWith('Nada a salvar', expect.any(String)),
+    )
+    expect(updateUser).toHaveBeenCalledTimes(1)
+  })
 
   it('PATCH da própria conta recusado (400): erro de sempre e a trava solta', async () => {
     vi.mocked(getUser).mockResolvedValueOnce(me())

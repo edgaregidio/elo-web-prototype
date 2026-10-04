@@ -25,17 +25,18 @@ export function rememberOptionName(
 /**
  * Nomes dos ids que já estão no documento.
  *
- * Cada id tem a sua entrada no cache (`syncConfig.name`), que este hook
- * OBSERVA sem nunca buscá-la sozinha (`skipToken`): um nome gravado por
+ * Cada id tem a sua entrada no cache (`syncConfig.name`): o nome, ou `null`
+ * para "o backend não conhece" (ainda não espelhado no Elo). Este hook as
+ * OBSERVA sem nunca buscá-las sozinho (`skipToken`): um nome gravado por
  * qualquer parte da tela — outra seção, ou o item recém-escolhido no
- * seletor — aparece aqui na hora, e a entrada vive enquanto alguém a mostra.
+ * seletor — aparece aqui na hora.
  *
- * Só os ids ainda sem nome vão à API, numa consulta de lote dividida em
- * pedaços de {@link NAME_LOOKUP_CHUNK} feitos em paralelo. Um id que o
- * backend não conhece (ainda não espelhado no Elo) não ganha entrada:
- * continua sem nome e volta a ser perguntado quando a consulta de lote é
- * refeita (foco na janela, nova montagem), em vez de ficar marcado como
- * desconhecido para sempre.
+ * Só os ids SEM entrada vão à API, numa consulta de lote dividida em
+ * pedaços de {@link NAME_LOOKUP_CHUNK} feitos em paralelo. Como o
+ * desconhecido também ganha entrada, nem a chegada dos nomes nem uma edição
+ * da lista o perguntam de novo. Ele volta a ser perguntado numa visita
+ * seguinte: a entrada sai do cache alguns minutos depois de ninguém mais a
+ * mostrar (`gcTime` padrão).
  *
  * Devolve id → nome; quem exibe mostra o id cru para o que faltar.
  */
@@ -57,17 +58,13 @@ export function useOptionNames(
   const names = new Map<string, string>()
   const missing: string[] = []
   unique.forEach((id, index) => {
-    const name = perId[index]?.data
-    if (typeof name === 'string') names.set(id, name)
-    else missing.push(id)
+    const entry = perId[index]?.data
+    if (typeof entry === 'string') names.set(id, entry)
+    else if (entry === undefined) missing.push(id)
   })
 
-  // A chave é o conjunto INTEIRO, não só os que faltam: ela não muda quando
-  // os nomes chegam, então um id desconhecido não dispara uma segunda
-  // consulta só por ter sobrado sozinho. Acrescentar um id muda a chave, e
-  // a consulta busca só o que falta naquele momento.
   useQuery({
-    queryKey: queryKeys.syncConfig.names(dimension, unique, partner),
+    queryKey: queryKeys.syncConfig.names(dimension, missing, partner),
     queryFn: async () => {
       const chunks: string[][] = []
       for (let start = 0; start < missing.length; start += NAME_LOOKUP_CHUNK) {
@@ -78,12 +75,16 @@ export function useOptionNames(
           listSyncConfigOptions(dimension, { ids: chunk, partner, limit: chunk.length }),
         ),
       )
-      for (const page of pages) {
-        for (const item of page.items) rememberOptionName(queryClient, dimension, item, partner)
+      const found = new Map<string, string>()
+      for (const page of pages) for (const item of page.items) found.set(item.id, item.name)
+      for (const id of missing) {
+        queryClient.setQueryData(
+          queryKeys.syncConfig.name(dimension, id, partner),
+          found.get(id) ?? null,
+        )
       }
       return missing.length
     },
-    // `missing` muda a cada render; a consulta fica ligada enquanto faltar nome.
     enabled: missing.length > 0,
   })
 

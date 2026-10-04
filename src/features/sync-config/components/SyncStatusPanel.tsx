@@ -2,8 +2,6 @@ import { RefreshCw } from 'lucide-react'
 import { StatusBadge, type BadgeTone } from '../../../components/list/StatusBadge'
 import { formatDateTime } from '../../../lib/format'
 import {
-  derivePushStatus,
-  isAppliedBehind,
   isAwaitingPush,
   isPushForPublished,
   PUSH_STUCK_AFTER_MS,
@@ -35,18 +33,25 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
  */
 export function SyncStatusPanel({
   view,
+  pushStatus,
   stuck,
+  appliedBehind,
+  staleSince,
   onRefresh,
   isRefreshing,
 }: {
   view: SyncConfigView | undefined
+  /** Derivados pela tela (`deriveScreenStatus`), para os dois não discordarem. */
+  pushStatus: PushStatus | null
   /** Pendente há tempo demais (`isPushStuck`): o polling parou. */
   stuck: boolean
+  appliedBehind: boolean
+  /** A última recarga falhou: o painel mostra dados desta hora (ISO). */
+  staleSince: string | null
   onRefresh: () => void
   isRefreshing: boolean
 }) {
   const push = view?.lastPush ?? null
-  const pushStatus = derivePushStatus(view)
   const published = view?.published ?? null
   // O push registrado é de uma versão anterior à publicada (ou não há nenhum).
   const awaitingPush = isAwaitingPush(view)
@@ -54,9 +59,6 @@ export function SyncStatusPanel({
   // versão anterior (com o seu erro antigo) não descreve o estado atual.
   const currentPush = isPushForPublished(view) ? push : null
   const applied = view?.appliedVersion ?? null
-  // Só afirma divergência quando o gav-tse DISSE qual versão tem: versão
-  // desconhecida não é versão diferente.
-  const appliedBehind = isAppliedBehind(view)
   const pushError = pushStatus === 'error' ? (currentPush?.error ?? null) : null
   const unconfirmed = pushError?.startsWith(UNCONFIRMED_PREFIX) ?? false
 
@@ -118,7 +120,9 @@ export function SyncStatusPanel({
         <p className="text-xs font-semibold text-amber-600">
           {awaitingPush
             ? `Aguardando o envio da versão v${published?.version} ao gav-tse.`
-            : 'O push ao gav-tse é assíncrono: aguardando a resposta.'}{' '}
+            : appliedBehind
+              ? `Envio aceito; o gav-tse ainda informa a v${applied}, não a v${published?.version}.`
+              : 'O push ao gav-tse é assíncrono: aguardando a resposta.'}{' '}
           Este painel se atualiza sozinho.
         </p>
       )}
@@ -151,10 +155,10 @@ export function SyncStatusPanel({
         </div>
       )}
 
-      {appliedBehind && (
-        <p className="text-xs font-semibold text-amber-600">
-          O push foi aceito, mas o gav-tse informa a versão v{applied}, não a v{published?.version}{' '}
-          publicada. Verifique o gav-tse antes de processar de novo.
+      {staleSince && (
+        <p className="text-xs font-semibold text-red-600">
+          A última atualização falhou: os dados acima são de {formatDateTime(staleSince)} e podem
+          estar desatualizados.
         </p>
       )}
     </section>

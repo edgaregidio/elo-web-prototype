@@ -111,6 +111,8 @@ describe('SyncConfig', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+    // A edição não salva sobrevive em sessionStorage; um teste não herda a do outro.
+    sessionStorage.clear()
   })
 
   it('mostra a configuração processada pelos NOMES e o status do último push', async () => {
@@ -246,10 +248,20 @@ describe('SyncConfig', () => {
   })
 
   it('aplicada diferente da publicada, com push aceito, é apontada', async () => {
-    vi.mocked(getSyncConfig).mockResolvedValue(processedView({ appliedVersion: 2 }))
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      processedView({
+        lastPush: {
+          version: 3,
+          requestedAt: minutesAgo(1),
+          acceptedAt: minutesAgo(1),
+          error: null,
+        },
+        appliedVersion: 2,
+      }),
+    )
     renderPage()
 
-    expect(await screen.findByText(/o gav-tse informa a versão v2, não a v3/)).toBeInTheDocument()
+    expect(await screen.findByText(/o gav-tse ainda informa a v2, não a v3/)).toBeInTheDocument()
   })
 
   it('o sucesso de um push ANTERIOR não vale pela versão publicada', async () => {
@@ -481,13 +493,57 @@ describe('SyncConfig', () => {
     expect(processButton()).toBeDisabled()
   })
 
-  it('push aceito com o gav-tse numa versão anterior não fica verde e libera reprocessar', async () => {
-    vi.mocked(getSyncConfig).mockResolvedValue(processedView({ appliedVersion: 2 }))
+  it('push aceito com o gav-tse ainda na versão anterior fica pendente, não verde', async () => {
+    // Logo após o 202 é só o atraso de o gav-tse recarregar: aguarda (e, se
+    // não resolver, cai no corte de travado) em vez de oferecer reprocessar já.
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      processedView({
+        lastPush: {
+          version: 3,
+          requestedAt: minutesAgo(1),
+          acceptedAt: minutesAgo(1),
+          error: null,
+        },
+        appliedVersion: 2,
+      }),
+    )
     renderPage()
 
     await screen.findByText('PORTO ALTO RESORT (7)')
-    expect(stateBanner()).toHaveTextContent('Versão 3 aceita, mas o gav-tse informa a v2')
-    expect(processButton()).toBeEnabled()
+    expect(stateBanner()).toHaveTextContent('aguardando o gav-tse aplicar')
+    expect(within(statusPanel()).getByText('Pendente')).toBeInTheDocument()
+    expect(processButton()).toBeDisabled()
+  })
+
+  it('a edição não salva volta ao reabrir a tela (navegação interna)', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    const user = userEvent.setup()
+    const first = renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
+    first.unmount()
+    renderPage()
+
+    await screen.findByText('GRAMADO PARKS (9)')
+    expect(screen.queryByText('PORTO ALTO RESORT (7)')).not.toBeInTheDocument()
+    expect(stateBanner()).toHaveTextContent('Alterações não salvas')
+  })
+
+  it('"Atualizar status" que falha avisa e marca o painel como desatualizado', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValueOnce(processedView())
+    const user = userEvent.setup()
+    renderPage()
+
+    await screen.findByText('PORTO ALTO RESORT (7)')
+    vi.mocked(getSyncConfig).mockRejectedValueOnce(
+      new ApiError({ message: 'A API respondeu com status 503', status: 503 }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Atualizar status' }))
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith('Não foi possível atualizar', expect.any(String)),
+    )
+    expect(within(statusPanel()).getByText(/A última atualização falhou/)).toBeInTheDocument()
   })
 
   it('o reenvio não apaga um rascunho que outro superadmin salvou no meio', async () => {
@@ -600,6 +656,8 @@ describe('SyncConfig — acesso só de superadmin', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+    // A edição não salva sobrevive em sessionStorage; um teste não herda a do outro.
+    sessionStorage.clear()
   })
 
   it('quem não é Pagana não vê o menu e é redirecionado ao acessar a rota direto', async () => {

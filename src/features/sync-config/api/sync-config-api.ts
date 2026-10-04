@@ -1,6 +1,7 @@
 import { PICKER_PAGE_SIZE } from '../../../constants/pagination'
 import { apiRequest } from '../../../lib/api/api-client'
 import { normalizePage } from '../../../lib/api/normalize-page'
+import { coerceDocument } from '../sync-config-state'
 import type { PageResult } from '../../../types/pagination.types'
 import type {
   SyncConfigOption,
@@ -11,25 +12,6 @@ import type {
 
 // Contrato ASSUMIDO a partir do texto do PP-234 — ver `../types/sync-config.types.ts`.
 
-function toIds(value: unknown): string[] {
-  // `String` também absorve ids numéricos, a grafia de SAÍDA do schema do gav-tse.
-  return Array.isArray(value) ? value.map(String) : []
-}
-
-function toDocument(raw: unknown): SyncFilterDocument {
-  const doc = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
-  const giftTypes: Record<string, string[]> = {}
-  if (typeof doc.giftTypes === 'object' && doc.giftTypes !== null) {
-    for (const [partner, types] of Object.entries(doc.giftTypes)) giftTypes[partner] = toIds(types)
-  }
-  return {
-    tenants: toIds(doc.tenants),
-    units: toIds(doc.units),
-    partners: toIds(doc.partners),
-    giftTypes,
-  }
-}
-
 /**
  * A resposta, completa. Como o contrato é suposto, um campo ausente ou nulo
  * (`giftTypes: null`, `draft` faltando) vira o vazio correspondente aqui, na
@@ -37,9 +19,9 @@ function toDocument(raw: unknown): SyncFilterDocument {
  */
 function normalizeView(raw: SyncConfigView | undefined): SyncConfigView {
   return {
-    draft: raw?.draft ? { ...raw.draft, document: toDocument(raw.draft.document) } : null,
+    draft: raw?.draft ? { ...raw.draft, document: coerceDocument(raw.draft.document) } : null,
     published: raw?.published
-      ? { ...raw.published, document: toDocument(raw.published.document) }
+      ? { ...raw.published, document: coerceDocument(raw.published.document) }
       : null,
     lastPush: raw?.lastPush ?? null,
     appliedVersion: raw?.appliedVersion ?? null,

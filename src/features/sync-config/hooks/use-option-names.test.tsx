@@ -62,15 +62,27 @@ describe('useOptionNames', () => {
     expect(listSyncConfigOptions).not.toHaveBeenCalled()
   })
 
-  it('id que o backend não conhece fica sem nome, e não é perguntado de novo', async () => {
-    vi.mocked(listSyncConfigOptions).mockResolvedValue({ items: [], total: 0, limit: 1, offset: 0 })
+  it('id que o backend não conhece fica sem nome, e nem edições o perguntam de novo', async () => {
+    vi.mocked(listSyncConfigOptions).mockImplementation(async (_dimension, params = {}) => {
+      const items = (params.ids ?? [])
+        .filter((id) => id !== '404')
+        .map((id) => ({ id, name: `Nome ${id}` }))
+      return { items, total: items.length, limit: params.limit ?? 0, offset: 0 }
+    })
     const { wrapper } = setup()
-    const { result, rerender } = renderHook(() => useOptionNames('partners', ['404']), { wrapper })
+    const { result, rerender } = renderHook(({ ids }) => useOptionNames('partners', ids), {
+      wrapper,
+      initialProps: { ids: ['404', '7'] },
+    })
+    await waitFor(() => expect(result.current.get('7')).toBe('Nome 7'))
 
-    await waitFor(() => expect(listSyncConfigOptions).toHaveBeenCalledTimes(1))
-    rerender()
+    rerender({ ids: ['404', '7', '9'] })
+    await waitFor(() => expect(result.current.get('9')).toBe('Nome 9'))
 
     expect(result.current.has('404')).toBe(false)
-    expect(listSyncConfigOptions).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(listSyncConfigOptions).mock.calls.map(([, params]) => params?.ids)).toEqual([
+      ['404', '7'],
+      ['9'],
+    ])
   })
 })

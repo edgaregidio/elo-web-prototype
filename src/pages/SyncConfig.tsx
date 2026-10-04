@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Play, RotateCcw, Save } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
@@ -17,21 +17,23 @@ import { SyncDimensionField } from '../features/sync-config/components/SyncDimen
 import { SyncStatusPanel } from '../features/sync-config/components/SyncStatusPanel'
 import { WideningWarning } from '../features/sync-config/components/WideningWarning'
 import { useOptionNames } from '../features/sync-config/hooks/use-option-names'
+import {
+  loadLocalEdit,
+  storeLocalEdit,
+  type LocalEdit,
+} from '../features/sync-config/local-edit-storage'
 import { DIMENSION_LABELS, type DimensionNames } from '../features/sync-config/sync-config-labels'
 import {
   addId,
-  deriveDraftState,
   derivePushStatus,
+  deriveScreenStatus,
   documentsEqual,
   findNarrowing,
   findWidening,
-  isAppliedBehind,
   isPushStuck,
   pendingPushKey,
-  processability,
   removeId,
   serverDraftDocument,
-  validateDocument,
   type ListDimension,
 } from '../features/sync-config/sync-config-state'
 import type {
@@ -45,16 +47,6 @@ const PENDING_PUSH_POLL_MS = 5_000
 const SYNC_CONFIG_STATUS_MESSAGES = {
   403: 'Somente superadmin Pagana pode gerenciar a configuração global de sincronização.',
 } as const
-
-/**
- * Uma edição local: o documento na tela e o rascunho do servidor sobre o
- * qual ela começou. A base é o que permite perceber, ao salvar, que outro
- * superadmin salvou no meio do caminho.
- */
-interface LocalEdit {
-  document: SyncFilterDocument
-  base: SyncFilterDocument
-}
 
 /** O rascunho do servidor já não é aquele sobre o qual a edição começou. */
 class DraftChangedError extends Error {
@@ -80,7 +72,7 @@ const DRAFT_CHANGED_TITLE = 'O rascunho mudou'
 export function SyncConfig() {
   const queryClient = useQueryClient()
   // `null` = nenhuma edição local: a tela mostra o rascunho do servidor.
-  const [local, setLocal] = useState<LocalEdit | null>(null)
+  const [local, setLocal] = useState<LocalEdit | null>(loadLocalEdit)
   // O rascunho que o operador conferiu ao abrir a confirmação; `null` = fechada.
   const [confirmBaseline, setConfirmBaseline] = useState<SyncFilterDocument | null>(null)
   const [isCheckingDraft, setIsCheckingDraft] = useState(false)
@@ -97,13 +89,20 @@ export function SyncConfig() {
     queryKey: queryKeys.syncConfig.detail(),
     queryFn: getSyncConfig,
     // Polling só enquanto o push está pendente e ainda não travou.
+    // O instante de observação inclui as tentativas que FALHARAM: com a API
+    // fora, o corte de travado continua correndo e o polling termina.
     refetchInterval: (query) =>
       derivePushStatus(query.state.data) === 'pending' &&
-      !isPushStuck(query.state.data, query.state.dataUpdatedAt, watchingSince(query.state.data))
+      !isPushStuck(
+        query.state.data,
+        Math.max(query.state.dataUpdatedAt, query.state.errorUpdatedAt),
+        watchingSince(query.state.data),
+      )
         ? PENDING_PUSH_POLL_MS
         : false,
   })
   const view = configQuery.data
+  const observedAt = Math.max(configQuery.dataUpdatedAt, configQuery.errorUpdatedAt)
 
   // Ajuste de estado durante o render (padrão do React para estado derivado
   // de props): um push pendente novo reinicia a contagem; nenhum a zera.
@@ -115,26 +114,11 @@ export function SyncConfig() {
   }
 
   const working = local?.document ?? serverDraftDocument(view)
-  const state = deriveDraftState(view, working)
-  const narrowings = useMemo(
-    () => findNarrowing(view?.published?.document, working),
-    [view?.published?.document, working],
-  )
-  const widenings = useMemo(
-    () => findWidening(view?.published?.document, working),
-    [view?.published?.document, working],
-  )
-  const issues = validateDocument(working)
+  const status = deriveScreenStatus(view, working, observedAt, watchingSince(view))
+  const { state, issues, pushStatus, canProcess, canRetryPush } = status
+  const narrowings = findNarrowing(view?.published?.document, working)
+  const widenings = findWidening(view?.published?.document, working)
   const issueKinds = new Set(issues.map((issue) => issue.kind))
-  const pushStatus = derivePushStatus(view)
-  const pushStuck = isPushStuck(view, configQuery.dataUpdatedAt, watchingSince(view))
-  const { canProcess, canRetryPush } = processability({
-    state,
-    valid: issues.length === 0,
-    pushStatus,
-    stuck: pushStuck,
-    appliedBehind: isAppliedBehind(view),
-  })
 
   // Nomes resolvidos aqui, uma vez, e repassados a todas as seções e avisos.
   // Incluem os ids da versão PUBLICADA: os avisos de estreitamento nomeiam
@@ -150,6 +134,9 @@ export function SyncConfig() {
       ...Object.keys(published?.giftTypes ?? {}),
     ]),
   }
+
+  // A edição pendente acompanha o armazenamento da aba (ver `local-edit-storage`).
+  useEffect(() => storeLocalEdit(local), [local])
 
   // Fechar a aba com alterações não salvas as perderia sem aviso.
   useEffect(() => {
@@ -323,17 +310,20 @@ export function SyncConfig() {
       )
       return null
     }
-    const freshProcessability = processability({
-      state: deriveDraftState(fresh, freshDraft),
-      valid: validateDocument(freshDraft).length === 0,
-      pushStatus: derivePushStatus(fresh),
-      stuck: isPushStuck(fresh, result.dataUpdatedAt, watchingSince(fresh)),
-      appliedBehind: isAppliedBehind(fresh),
-    })
-    if (!freshProcessability.canProcess) {
+    const freshStatus = deriveScreenStatus(
+      fresh,
+      freshDraft,
+      Math.max(result.dataUpdatedAt, result.errorUpdatedAt),
+      watchingSince(fresh),
+    )
+    if (!freshStatus.canProcess) {
       notify.warning(
         'Nada a processar',
-        'Esta configuração já foi processada, talvez por outro superadmin. Confira o painel de status.',
+        freshStatus.issues.length > 0
+          ? 'O rascunho salvo tem problemas apontados na tela. Corrija, salve e processe de novo.'
+          : freshStatus.state === 'processed'
+            ? 'Esta configuração já foi processada, talvez por outro superadmin. Confira o painel de status.'
+            : 'Não há o que processar agora. Confira o rascunho e o painel de status.',
       )
       return null
     }
@@ -342,8 +332,18 @@ export function SyncConfig() {
 
   async function refreshManually() {
     setIsManualRefresh(true)
-    await configQuery.refetch()
+    const result = await configQuery.refetch()
     setIsManualRefresh(false)
+    if (result.isError) {
+      notify.error(
+        'Não foi possível atualizar',
+        describeApiError(result.error, {
+          byCode: COMMON_API_ERROR_MESSAGES,
+          byStatus: SYNC_CONFIG_STATUS_MESSAGES,
+          fallback: 'O status mostrado pode estar desatualizado. Tente de novo em instantes.',
+        }),
+      )
+    }
   }
 
   async function requestProcess() {
@@ -409,8 +409,7 @@ export function SyncConfig() {
         state={state}
         view={view}
         pushStatus={pushStatus}
-        pushStuck={pushStuck}
-        appliedBehind={isAppliedBehind(view)}
+        pushStuck={status.stuck}
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -462,7 +461,14 @@ export function SyncConfig() {
         <div className="space-y-6">
           <SyncStatusPanel
             view={view}
-            stuck={pushStuck}
+            pushStatus={pushStatus}
+            stuck={status.stuck}
+            appliedBehind={status.appliedBehind}
+            staleSince={
+              configQuery.isError && configQuery.dataUpdatedAt > 0
+                ? new Date(configQuery.dataUpdatedAt).toISOString()
+                : null
+            }
             onRefresh={() => void refreshManually()}
             isRefreshing={isManualRefresh}
           />

@@ -17,6 +17,30 @@ function normalizeIds(ids: readonly string[]): string[] {
   return [...new Set(ids)].sort(byNumericId)
 }
 
+function toIds(value: unknown): string[] {
+  // `String` também absorve ids numéricos, a grafia de SAÍDA do schema do gav-tse.
+  return Array.isArray(value) ? value.map(String) : []
+}
+
+/**
+ * Um documento completo a partir de algo que só se SUPÕE ser um — a resposta
+ * de um contrato ainda não confirmado, ou o que ficou guardado no navegador.
+ * Campo ausente ou nulo vira o vazio correspondente, em vez de derrubar a tela.
+ */
+export function coerceDocument(raw: unknown): SyncFilterDocument {
+  const doc = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
+  const giftTypes: Record<string, string[]> = {}
+  if (typeof doc.giftTypes === 'object' && doc.giftTypes !== null) {
+    for (const [partner, types] of Object.entries(doc.giftTypes)) giftTypes[partner] = toIds(types)
+  }
+  return {
+    tenants: toIds(doc.tenants),
+    units: toIds(doc.units),
+    partners: toIds(doc.partners),
+    giftTypes,
+  }
+}
+
 /**
  * Forma canônica para COMPARAR documentos: ids sem repetição e ordenados,
  * chaves de `giftTypes` ordenadas. A ordem em que o operador clicou não é
@@ -103,6 +127,27 @@ export function isPushForPublished(view: SyncConfigView | undefined): boolean {
 }
 
 /**
+ * O push da versão publicada foi aceito (sem erro), mas o gav-tse informa
+ * uma versão aplicada ANTERIOR. Logo depois do 202 isso é só o atraso de o
+ * gav-tse recarregar; se persistir, é o desalinhamento que esta epic existe
+ * para tornar visível. Versão aplicada desconhecida (`null`) não conta.
+ */
+export function isAppliedBehind(view: SyncConfigView | undefined): boolean {
+  const published = view?.published
+  const push = view?.lastPush
+  const applied = view?.appliedVersion ?? null
+  return (
+    !!published &&
+    !!push &&
+    isPushForPublished(view) &&
+    !push.error &&
+    !!push.acceptedAt &&
+    applied !== null &&
+    applied < published.version
+  )
+}
+
+/**
  * Status do push da versão PUBLICADA:
  *
  * - o gav-tse CONFIRMA a versão aplicada (`appliedVersion`): sucesso. A
@@ -111,7 +156,9 @@ export function isPushForPublished(view: SyncConfigView | undefined): boolean {
  * - aguardando o push da versão publicada ({@link isAwaitingPush}): pendente.
  *   Um push antigo bem-sucedido NÃO vale pela versão nova;
  * - com push registrado para ela (campos de `SyncPolicyPush`): `error`
- *   preenchido é erro; `acceptedAt` sem erro é sucesso; nenhum é pendente.
+ *   preenchido é erro; aceito, mas com o gav-tse ainda numa versão anterior
+ *   ({@link isAppliedBehind}), é pendente — segue o polling e, se não
+ *   resolver, cai no corte de travado; aceito é sucesso; nada é pendente.
  *
  * `null` quando nunca houve publicação nem push.
  */
@@ -121,24 +168,8 @@ export function derivePushStatus(view: SyncConfigView | undefined): PushStatus |
   const push = view?.lastPush
   if (!push || !isPushForPublished(view)) return null
   if (push.error) return 'error'
-  if (push.acceptedAt) return 'success'
+  if (push.acceptedAt) return isAppliedBehind(view) ? 'pending' : 'success'
   return 'pending'
-}
-
-/**
- * O push foi aceito, mas o gav-tse informa uma versão aplicada ANTERIOR à
- * publicada — o desalinhamento que esta epic existe para tornar visível.
- * Versão aplicada desconhecida (`null`) não é desalinhamento.
- */
-export function isAppliedBehind(view: SyncConfigView | undefined): boolean {
-  const published = view?.published
-  const applied = view?.appliedVersion ?? null
-  return (
-    !!published &&
-    applied !== null &&
-    applied < published.version &&
-    derivePushStatus(view) === 'success'
-  )
 }
 
 /**
@@ -192,19 +223,52 @@ export function isPushStuck(
 /**
  * Se dá para processar: um rascunho salvo e diferente do publicado, sem
  * problema apontado; ou repetir o envio da versão publicada quando ele
- * falhou, travou ou o gav-tse ficou numa versão anterior. Recebe o que a
- * tela já derivou, para não recalcular a cada render.
+ * falhou ou travou.
  */
 export function processability(input: {
   state: DraftState
   valid: boolean
   pushStatus: PushStatus | null
   stuck: boolean
-  appliedBehind: boolean
 }): { canProcess: boolean; canRetryPush: boolean } {
-  const { state, valid, pushStatus, stuck, appliedBehind } = input
-  const canRetryPush = state === 'processed' && (pushStatus === 'error' || stuck || appliedBehind)
+  const { state, valid, pushStatus, stuck } = input
+  const canRetryPush = state === 'processed' && (pushStatus === 'error' || stuck)
   return { canRetryPush, canProcess: valid && (state === 'saved' || canRetryPush) }
+}
+
+export interface ScreenStatus {
+  state: DraftState
+  issues: SyncFilterIssue[]
+  pushStatus: PushStatus | null
+  stuck: boolean
+  appliedBehind: boolean
+  canProcess: boolean
+  canRetryPush: boolean
+}
+
+/**
+ * Tudo o que a tela deriva de uma resposta, num lugar só — para o render e
+ * para a conferência com os dados recém-lidos antes de processar, que não
+ * podem discordar entre si.
+ */
+export function deriveScreenStatus(
+  view: SyncConfigView | undefined,
+  working: SyncFilterDocument,
+  observedAt: number,
+  watchingSince: number | null,
+): ScreenStatus {
+  const state = deriveDraftState(view, working)
+  const issues = validateDocument(working)
+  const pushStatus = derivePushStatus(view)
+  const stuck = isPushStuck(view, observedAt, watchingSince)
+  return {
+    state,
+    issues,
+    pushStatus,
+    stuck,
+    appliedBehind: isAppliedBehind(view),
+    ...processability({ state, valid: issues.length === 0, pushStatus, stuck }),
+  }
 }
 
 /**
@@ -346,11 +410,11 @@ export function addId(
 }
 
 /**
- * Remover um parceiro leva junto a restrição de tipos dele QUANDO sobram
- * outros parceiros na lista: ali a chave órfã seria recusada pelo gav-tse.
- * Se ele era o último, a lista vazia passa a ser TODOS — o parceiro continua
- * sincronizando, e apagar a restrição o faria trazer todos os tipos, o
- * oposto do que o operador quis. Nesse caso ela fica (o gav-tse a aceita).
+ * Remover um parceiro leva junto a restrição de tipos dele — sempre, para o
+ * resultado não depender da ordem das remoções. Com outros parceiros na
+ * lista a chave órfã seria recusada pelo gav-tse; sem nenhum, a lista vazia
+ * passa a ser TODOS, e o aviso de alargamento (`findWidening`) nomeia cada
+ * parceiro que passa a trazer todos os tipos, para o operador decidir.
  */
 export function removeId(
   doc: SyncFilterDocument,
@@ -358,7 +422,7 @@ export function removeId(
   id: string,
 ): SyncFilterDocument {
   const next = { ...doc, [dimension]: doc[dimension].filter((item) => item !== id) }
-  if (dimension === 'partners' && id in doc.giftTypes && next.partners.length > 0) {
+  if (dimension === 'partners' && id in doc.giftTypes) {
     const giftTypes = { ...doc.giftTypes }
     delete giftTypes[id]
     next.giftTypes = giftTypes

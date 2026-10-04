@@ -178,20 +178,15 @@ describe('processability', () => {
     valid: true,
     pushStatus: 'success' as const,
     stuck: false,
-    appliedBehind: false,
   }
 
   it('rascunho salvo e válido pode ser processado', () => {
     expect(processability({ ...input, state: 'saved' }).canProcess).toBe(true)
   })
 
-  it('já processado só reprocessa para repetir um envio que falhou, travou ou ficou para trás', () => {
+  it('já processado só reprocessa para repetir um envio que falhou ou travou', () => {
     expect(processability(input)).toEqual({ canProcess: false, canRetryPush: false })
-    for (const retry of [
-      { pushStatus: 'error' as const },
-      { stuck: true },
-      { appliedBehind: true },
-    ]) {
+    for (const retry of [{ pushStatus: 'error' as const }, { stuck: true }]) {
       expect(processability({ ...input, ...retry })).toEqual({
         canProcess: true,
         canRetryPush: true,
@@ -209,8 +204,14 @@ describe('isAppliedBehind', () => {
   const published = { version: 4, document: PUBLISHED, publishedAt: 'x', publishedBy: null }
   const accepted = { version: 4, requestedAt: 'x', acceptedAt: 'y', error: null }
 
-  it('push aceito e o gav-tse numa versão anterior é desalinhamento; desconhecida não', () => {
-    expect(isAppliedBehind(view({ published, lastPush: accepted, appliedVersion: 3 }))).toBe(true)
+  it('aceito com o gav-tse numa versão anterior: atrás, e por isso PENDENTE (não sucesso)', () => {
+    const behind = view({ published, lastPush: accepted, appliedVersion: 3 })
+    expect(isAppliedBehind(behind)).toBe(true)
+    expect(derivePushStatus(behind)).toBe('pending')
+    expect(pendingPushKey(behind)).not.toBeNull()
+  })
+
+  it('versão aplicada desconhecida ou em dia não é atraso', () => {
     expect(isAppliedBehind(view({ published, lastPush: accepted, appliedVersion: null }))).toBe(
       false,
     )
@@ -306,9 +307,12 @@ describe('addId / removeId', () => {
     expect(addId(d, 'tenants', '9').tenants).toEqual(['7', '9'])
   })
 
-  it('remover o ÚLTIMO parceiro mantém a restrição: lista vazia é todos, e ele continua', () => {
-    const d = doc({ partners: ['1026'], giftTypes: { '1026': ['12'] } })
-    expect(removeId(d, 'partners', '1026')).toEqual(doc({ giftTypes: { '1026': ['12'] } }))
+  it('remover leva a restrição sempre, sem depender da ordem das remoções', () => {
+    const d = doc({ partners: ['1', '1026'], giftTypes: { '1': ['3'], '1026': ['12'] } })
+    const oneWay = removeId(removeId(d, 'partners', '1'), 'partners', '1026')
+    const otherWay = removeId(removeId(d, 'partners', '1026'), 'partners', '1')
+    expect(oneWay).toEqual(doc())
+    expect(otherWay).toEqual(oneWay)
   })
 
   it('remover um parceiro leva junto a restrição de tipos dele', () => {

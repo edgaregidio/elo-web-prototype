@@ -7,7 +7,8 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from '../../routes'
 import { AuthProvider } from './context/AuthContext'
-import { clearTokens, getTokens } from './storage/token-store'
+import { clearTokens } from './storage/token-store'
+import { getTokens } from '../../test/stored-tokens'
 import { notify } from '../../components/@core/CustomToast'
 
 const ACCESS =

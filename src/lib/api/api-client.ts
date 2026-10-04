@@ -259,7 +259,13 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
         // mais novo depois deste envio? Refaz UMA vez com ele (no máximo 2
         // repetições ao todo). Senão, a sessão acabou.
         if (!isStillMine(sent)) {
-          if (authRetries >= 2 || !isSameOwner(sent)) {
+          // Par sumido ou de outra conta: não há mais esta sessão (como no
+          // `currentOf`). Mesmo dono, mas já repetida duas vezes: 401 normal.
+          if (!isSameOwner(sent)) {
+            if (!readSession().tokens) report(AUTH_SESSION_ENDED_EVENT)
+            throw new SessionGoneError()
+          }
+          if (authRetries >= 2) {
             throw new ApiError({ message: 'Sessão expirada', status: 401, responseBody })
           }
           return await apiRequest<T>(path, { ...options, authRetries: authRetries + 1 })

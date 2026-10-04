@@ -5,7 +5,8 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './context/use-auth'
-import { clearTokens, getTokens, saveTokens } from './storage/token-store'
+import { clearTokens, saveTokens } from './storage/token-store'
+import { getTokens } from '../../test/stored-tokens'
 import { AUTH_SESSION_EXPIRED_EVENT, apiRequest } from '../../lib/api/api-client'
 import { PASSWORD_MESSAGES } from './password-rules'
 
@@ -557,6 +558,8 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     // par dela nunca é sobrescrito pela resposta da troca.
     expect(getTokens()).toEqual({ accessToken: OTHER_ACCOUNT, refreshToken: 'r-outra-conta' })
     expect(screen.getByTestId('error')).toHaveTextContent('SessionEndedError')
+    // A tela não fica "viva" com uma sessão que não é mais a dela.
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
   })
 
   it('fim de sessão anunciado logo após o logout, antes de re-renderizar, não deixa aviso', async () => {

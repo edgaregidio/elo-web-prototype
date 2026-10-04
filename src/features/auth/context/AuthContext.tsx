@@ -196,8 +196,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             endSession('keep')
             setSessionNotice(PASSWORD_MESSAGES.sessionExpired)
           } else if (now.tokens && !isStillMine(stored)) {
-            // Outra aba gravou um par novo durante a restauração: ele vale.
-            showStoredSession()
+            // Outra aba gravou um par novo durante a restauração: ele vale —
+            // ilegível, é o mesmo fim de um par ilegível guardado.
+            if (!showStoredSession()) {
+              endSession({ expired: now })
+              setSessionNotice(PASSWORD_MESSAGES.sessionExpired)
+            }
           } else if (now.tokens) {
             // 5xx, rede, outro 4xx: os tokens ficam, mas não se entra sem
             // sessão confirmada — o login explica e oferece "Tentar de novo".
@@ -333,15 +337,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const completePasswordChange = useCallback(
     async (newPassword: string, confirmPassword: string) => {
       if (!pending) throw new Error('Nenhuma troca de senha pendente')
-      // Sob a trava; o /auth/me fica fora (um 401 ali pediria a trava de novo).
+      // A chamada usa o token restrito (nada a renovar) e roda FORA da trava;
+      // a trava só cobre a gravação do par.
+      const tokens = await changePasswordWithRestrictedTokenApi(
+        { currentPassword: pending.currentPassword, newPassword, confirmPassword },
+        pending.passwordChangeToken,
+      )
+      // A troca foi aceita: a senha em `pending` já não vale — nenhuma nova
+      // tentativa pode reenviá-la.
+      setPendingState(null)
       const session = await withAuthLock(async (lock) => {
-        const tokens = await changePasswordWithRestrictedTokenApi(
-          { currentPassword: pending.currentPassword, newPassword, confirmPassword },
-          pending.passwordChangeToken,
-        )
-        // A troca foi aceita: a senha em `pending` já não vale — nenhuma nova
-        // tentativa pode reenviá-la.
-        setPendingState(null)
         try {
           return saveNewSession(tokens, lock)
         } catch (error) {
@@ -373,6 +378,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const owner = readSession()
       await withAuthLock(async (lock) => {
         if (!lock.session.tokens || (owner.owner && !isSameOwner(owner))) {
+          endSession('keep')
           throw new SessionEndedError()
         }
         let tokens: AuthTokens
@@ -386,6 +392,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             error instanceof SessionGoneError ||
             (isSessionUnauthorizedError(error) && !readSession().tokens)
           ) {
+            endSession('keep')
             throw new SessionEndedError({ cause: error })
           }
           throw error
@@ -393,7 +400,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // "Sair" com a troca em voo (o logout limpa sem esperar a trava):
         // gravar agora ressuscitaria a sessão. (Outra sessão gravando no meio
         // só acontece sem Web Locks — risco aceito.)
-        if (!isStillMine(lock.session)) throw new SessionEndedError()
+        if (!isStillMine(lock.session)) {
+          endSession('keep')
+          throw new SessionEndedError()
+        }
         if (!readFreshTokens(tokens)) {
           // Aceita, mas o par devolvido não serve: a sessão antiga foi
           // revogada pela própria troca — login com o aviso.

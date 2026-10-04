@@ -7,7 +7,8 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from '../routes'
 import { AuthProvider } from '../features/auth/context/AuthContext'
-import { clearTokens, getTokens, saveTokens } from '../features/auth/storage/token-store'
+import { clearTokens, saveTokens } from '../features/auth/storage/token-store'
+import { getTokens } from '../test/stored-tokens'
 import { notify } from '../components/@core/CustomToast'
 
 const ACCESS =
@@ -48,14 +49,14 @@ afterEach(() => {
 })
 afterAll(() => server.close())
 
-function renderConta() {
+function renderConta(path = '/conta') {
   saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/conta']}>
+      <MemoryRouter initialEntries={[path]}>
         <AuthProvider>
           <MainRoutes />
         </AuthProvider>
@@ -74,6 +75,18 @@ async function preencher(atual: string, nova: string, confirma: string) {
 }
 
 describe('/conta (PP-45)', () => {
+  it('/conta/ (barra no fim) sem vínculo abre como /conta', async () => {
+    server.use(
+      http.get('*/auth/me', () =>
+        HttpResponse.json({ id: 'user-123', permissions: [], memberships: [] }),
+      ),
+    )
+    renderConta('/conta/')
+    expect(await screen.findByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Voltar' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+  })
+
   it('/auth/me que chega depois dizendo "sem vínculo" troca só a moldura: o que foi digitado fica', async () => {
     let releaseMe: () => void = () => {}
     server.use(

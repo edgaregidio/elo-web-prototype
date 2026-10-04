@@ -1,10 +1,14 @@
 import { QueryClient } from '@tanstack/react-query'
+import { SessionGoneError } from '../api/api-client'
 import { ApiError } from '../api/api-error'
 
 function shouldRetryRequest(failureCount: number, error: unknown): boolean {
   if (failureCount >= 2) {
     return false
   }
+
+  // Sem sessão aqui (logout, outra conta): repetir não muda nada.
+  if (error instanceof SessionGoneError) return false
 
   if (!(error instanceof ApiError)) {
     return failureCount < 2

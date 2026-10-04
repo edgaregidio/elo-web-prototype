@@ -323,11 +323,10 @@ export function UserPasswordActions({ user }: { user: User }) {
           Senha e acesso
         </h2>
         <p className="mt-1 text-sm font-medium text-text-muted">
-          Para trocar a sua senha, use{' '}
+          {OWN_PASSWORD_HINT}{' '}
           <Link to="/conta" className="font-bold text-primary hover:underline">
-            Minha conta
+            Abrir Minha conta
           </Link>
-          .
         </p>
       </section>
     )

@@ -125,4 +125,13 @@ describe('vouchersApi', () => {
     })
     expect(URL.createObjectURL).toHaveBeenCalledWith(mockBlob)
   })
+
+  it('PDF com 204 (sem arquivo): erro tratado, sem tentar baixar', async () => {
+    vi.mocked(apiRequest).mockResolvedValueOnce(undefined)
+    URL.createObjectURL = vi.fn()
+    await expect(downloadVoucherPdf('v-123')).rejects.toThrow(
+      'Não foi possível baixar o PDF do voucher.',
+    )
+    expect(URL.createObjectURL).not.toHaveBeenCalled()
+  })
 })

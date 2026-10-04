@@ -49,10 +49,6 @@ export function readSession(): SessionSnapshot {
   }
 }
 
-export function getTokens(): AuthTokens | null {
-  return readSession().tokens
-}
-
 /** Motivo da última limpeza do par, se o storage estiver vazio por uma. */
 export function readEndReason(): SessionEndReason | null {
   const reason = localStorage.getItem(END_REASON_KEY)
@@ -144,6 +140,12 @@ let localQueue: Promise<unknown> = Promise.resolve()
  * aba: duas abas podem gravar ao mesmo tempo e a `generation` perder um
  * incremento — risco aceito. `held`: a trava que o chamador já segura (roda
  * inline, sem esperar por si mesmo).
+ *
+ * Reentrância só por `held`, explícita: dentro da trava, toda requisição leva
+ * o `lock` (hoje, só a troca voluntária faz rede aqui dentro, via
+ * `changePasswordApi(input, lock)`). Um flag de módulo "trava tomada nesta
+ * aba" não serve: com `await`, requisições concorrentes de fora da troca o
+ * veriam ligado e furariam a trava.
  */
 export function withAuthLock<T>(run: (lock: AuthLock) => Promise<T>, held?: AuthLock): Promise<T> {
   if (held) return run(held)

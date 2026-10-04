@@ -7,10 +7,7 @@ import {
 } from '../features/auth/components/AuthPageShell'
 import { LoginField } from '../features/auth/components/LoginField'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
-import {
-  PASSWORD_RESET_ACCEPTED_FALLBACK,
-  PASSWORD_RESET_TTL_TEXT,
-} from '../features/auth/password-reset'
+import { PASSWORD_RESET_ACCEPTED_FALLBACK, linkValidityText } from '../features/auth/password-reset'
 import { describeApiError } from '../lib/api/describe-api-error'
 
 /**
@@ -38,13 +35,13 @@ export function ForgotPasswordPage() {
   // A mensagem neutra da resposta 202 (a da API, quando vier).
   const [sent, setSent] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const request = usePasswordMutation(
-    async (login: string) => {
-      const result = await requestPasswordResetApi(login)
-      setSent(result?.message?.trim() || PASSWORD_RESET_ACCEPTED_FALLBACK)
-    },
-    { onError: (err) => setError(describeApiError(err, REQUEST_ERRORS)) },
-  )
+  const request = usePasswordMutation(requestPasswordResetApi, {
+    onSuccess: (result) =>
+      setSent(
+        `${result?.message?.trim() || PASSWORD_RESET_ACCEPTED_FALLBACK} ${linkValidityText(result?.expiresInMinutes)}`,
+      ),
+    onError: (err) => setError(describeApiError(err, REQUEST_ERRORS)),
+  })
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -68,7 +65,7 @@ export function ForgotPasswordPage() {
           role="status"
           className="rounded-xl border border-border bg-card p-4 font-semibold text-text-base"
         >
-          {sent} O link vale por {PASSWORD_RESET_TTL_TEXT}.
+          {sent}
         </p>
       ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-6">

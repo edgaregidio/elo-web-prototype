@@ -46,13 +46,24 @@ export function FormError({ message }: { message: string | null }) {
   )
 }
 
-/** Botão principal de envio das telas de senha (desabilitado em voo). */
-export function AuthSubmitButton({ pending, children }: { pending: boolean; children: ReactNode }) {
+/** Botão principal das telas de senha (por padrão, o de envio; desabilitado em voo). */
+export function AuthSubmitButton({
+  pending = false,
+  type = 'submit',
+  onClick,
+  children,
+}: {
+  pending?: boolean
+  type?: 'submit' | 'button'
+  onClick?: () => void
+  children: ReactNode
+}) {
   return (
     <button
-      type="submit"
+      type={type}
       disabled={pending}
-      className="w-full bg-primary hover:bg-primary-hover disabled:opacity-60 text-white h-16 rounded-xl font-bold text-lg"
+      onClick={onClick}
+      className="w-full cursor-pointer bg-primary hover:bg-primary-hover disabled:opacity-60 text-white h-16 rounded-xl font-bold text-lg"
     >
       {children}
     </button>

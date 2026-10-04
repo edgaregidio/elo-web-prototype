@@ -14,9 +14,22 @@ import {
 import { ApiError } from '../lib/api/api-error'
 import { describeApiError } from '../lib/api/describe-api-error'
 
-/** Sem resposta do confirm: a senha PODE ter mudado no servidor. */
+/** Sem resposta confiável do confirm: a senha PODE ter mudado no servidor. */
 const NO_ANSWER_MESSAGE =
-  'Não tivemos resposta. Tente entrar com a nova senha; se não funcionar, peça um novo link.'
+  'Não tivemos resposta. Tente entrar com a senha que você digitou; se não funcionar, peça um novo link.'
+
+/**
+ * Falhas que não dizem se a troca foi aplicada: rede/timeout, 5xx (502/504 de
+ * um proxy inclusive) e 429. Depois de uma delas, a senha enviada pode valer.
+ */
+function isUncertainOutcome(error: unknown): boolean {
+  return (
+    !(error instanceof ApiError) ||
+    error.isNetworkError ||
+    error.isServerError ||
+    error.status === 429
+  )
+}
 
 /** 400/422 sem `code`: nunca o texto cru (em inglês) do ValidationPipe. */
 const REJECTED_PASSWORD_MESSAGE = `A senha não foi aceita. Use entre ${PASSWORD_MIN_LENGTH} e ${RESET_PASSWORD_MAX_LENGTH} caracteres.`
@@ -48,7 +61,15 @@ function ResetPasswordForm({ token }: { token: string }) {
   // `expired`: link vencido/usado; `maybeChanged`: TOKEN_INVALID logo depois de
   // uma falha de rede — o envio anterior pode ter trocado a senha.
   const [tokenInvalid, setTokenInvalid] = useState<'expired' | 'maybeChanged' | null>(null)
+  // Uma falha sem resposta confiável já aconteceu: a senha enviada pode valer.
+  // Só sobe; nenhum erro posterior prova que ela não mudou.
   const noAnswerBefore = useRef(false)
+  // A senha enviada na falha sem resposta: os campos travam com ela, e o
+  // usuário tenta de novo COM ELA ou escolhe usar outra.
+  const [pendingAttempt, setPendingAttempt] = useState<{
+    newPassword: string
+    confirmPassword: string
+  } | null>(null)
 
   const confirm = usePasswordMutation(confirmPasswordResetApi, {
     onSuccess: () => {
@@ -59,19 +80,18 @@ function ResetPasswordForm({ token }: { token: string }) {
       navigate('/login', { replace: true })
     },
     onError: (error) => {
-      if (!(error instanceof ApiError) || error.isNetworkError) {
-        // Timeout ou rede: o servidor pode ter aplicado a troca.
+      if (isUncertainOutcome(error)) {
         noAnswerBefore.current = true
-        notify.error('Redefinir senha', NO_ANSWER_MESSAGE)
+        setPendingAttempt((current) => current ?? { newPassword, confirmPassword })
         return
       }
+      if (!(error instanceof ApiError)) return
       // Token inexistente, usado, vencido ou mal formado: a API responde
       // `PASSWORD_RESET_TOKEN_INVALID` para todos — decide só pelo `code`.
       if (error.isPasswordResetTokenInvalid) {
         setTokenInvalid(noAnswerBefore.current ? 'maybeChanged' : 'expired')
         return
       }
-      noAnswerBefore.current = false
       if ((error.status === 400 || error.status === 422) && !error.code) {
         setFieldError(REJECTED_PASSWORD_MESSAGE)
         return
@@ -132,9 +152,29 @@ function ResetPasswordForm({ token }: { token: string }) {
             confirmPassword={confirmPassword}
             onNewPasswordChange={setNewPassword}
             onConfirmPasswordChange={setConfirmPassword}
-            error={fieldError}
+            error={pendingAttempt ? NO_ANSWER_MESSAGE : fieldError}
+            readOnly={pendingAttempt !== null}
           />
-          <AuthSubmitButton pending={confirm.isPending}>Salvar nova senha</AuthSubmitButton>
+          {pendingAttempt ? (
+            <>
+              <AuthSubmitButton
+                type="button"
+                pending={confirm.isPending}
+                onClick={() => confirm.submit({ token, ...pendingAttempt })}
+              >
+                Tentar de novo
+              </AuthSubmitButton>
+              <button
+                type="button"
+                onClick={() => setPendingAttempt(null)}
+                className="self-center text-sm font-bold text-text-muted hover:text-primary"
+              >
+                Usar outra senha
+              </button>
+            </>
+          ) : (
+            <AuthSubmitButton pending={confirm.isPending}>Salvar nova senha</AuthSubmitButton>
+          )}
         </form>
       )}
     </AuthPageShell>

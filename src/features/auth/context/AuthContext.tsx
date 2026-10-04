@@ -421,6 +421,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     endSession()
   }, [endSession])
 
+  const dismissUnconfirmedSession = useCallback(() => {
+    setSessionNotice(null)
+    endSession({ keepStorage: true })
+  }, [endSession])
+
   return (
     <AuthContext.Provider
       value={{
@@ -439,6 +444,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         sessionNotice,
         restoreFailed,
         retrySessionRestore,
+        dismissUnconfirmedSession,
         logout,
       }}
     >

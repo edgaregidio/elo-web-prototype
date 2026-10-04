@@ -1,4 +1,3 @@
-import type { ReactElement } from 'react'
 import { Routes, Route, Navigate, Outlet, Link, useLocation, useParams } from 'react-router-dom'
 import { LoginVoucher } from './pages/LoginVoucher'
 import { Dashboard } from './pages/Dashboard'
@@ -18,7 +17,7 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { AccountPage } from './pages/AccountPage'
 import { useAuth } from './features/auth/context/use-auth'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
-import { AuthPageShell } from './features/auth/components/AuthPageShell'
+import { AuthPageShell, AuthSubmitButton } from './features/auth/components/AuthPageShell'
 
 import { usePermission } from './features/auth/hooks/use-permission'
 import type { PermissionFlag } from './features/auth/permissions/permissions.catalog'
@@ -104,80 +103,89 @@ function LoginRoute() {
 }
 
 /**
- * Páginas públicas de redefinição (PP-45 parte 2). Com sessão aberta, não
- * abrem: o link pode ser de OUTRA conta, e concluir a redefinição aqui não
- * diria de quem é a sessão em memória (o confirm não devolve o usuário).
- * - `/esqueci-senha`: quem está logado troca a senha em `/conta` → painel.
- * - `/redefinir-senha#<token>` (link do e-mail): o link não pode sumir em
- *   silêncio — a tela diz quem está conectado e oferece sair; o token segue
- *   no fragmento e a página abre assim que a sessão acaba.
+ * `/esqueci-senha` (PP-45 parte 2): quem está logado troca a senha em
+ * `/conta` → painel. Fica dentro de `PendingPasswordChangeGate`: aqui nunca
+ * há troca pendente.
  */
-function PasswordResetRoute({
-  children,
-  whenSignedIn,
-}: {
-  children: ReactElement
-  whenSignedIn: 'redirect' | 'offerSignOut'
-}) {
+function ForgotPasswordRoute() {
+  const { isAuthenticated, isInitializing } = useAuth()
+  const { hasPermission } = usePermission()
+  if (isInitializing) return null
+  if (isAuthenticated) return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
+  return <ForgotPasswordPage />
+}
+
+/** O que há nesta aba que impede redefinir pelo link. */
+type OpenSessionKind = 'session' | 'pending' | 'unconfirmed'
+
+/**
+ * `/redefinir-senha#<token>` (link do e-mail). Com sessão aberta não abre: o
+ * link pode ser de OUTRA conta, e concluir a redefinição aqui não diria de
+ * quem é a sessão em memória. O link não some em silêncio: a tela diz o que
+ * está aberto e oferece sair; o token segue no fragmento. Contam como sessão
+ * aberta a troca obrigatória pendente (redefinir por cima dela cairia de novo
+ * em /trocar-senha) e a sessão guardada que a restauração não confirmou.
+ */
+function ResetPasswordRoute() {
   const { isAuthenticated, isInitializing, pendingPasswordChange, restoreFailed } = useAuth()
   const { hasPermission } = usePermission()
   const location = useLocation()
   if (isInitializing) return null
-  if (whenSignedIn === 'offerSignOut') {
-    // Contam como sessão aberta: a troca obrigatória pendente (sessão
-    // restrita, em memória — redefinir por cima dela e voltar ao login cairia
-    // de novo em /trocar-senha) e a sessão guardada que a restauração não
-    // conseguiu confirmar (tokens no storage, sem usuário). O aviso oferece
-    // sair, o que descarta a pendente e limpa o storage.
-    if (!isAuthenticated && !pendingPasswordChange && !restoreFailed) return children
-    // Sem token no link não há o que preservar: nada de oferecer "Sair".
-    if (location.hash.length > 1) return <SignedInResetNotice />
-    if (pendingPasswordChange) return <Navigate to="/trocar-senha" replace />
-    if (!isAuthenticated) return children
-    return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
-  }
-  // 'redirect' (`/esqueci-senha`) fica dentro de `PendingPasswordChangeGate`:
-  // aqui nunca há troca pendente.
-  if (isAuthenticated) return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
-  return children
+  const kind: OpenSessionKind | null = isAuthenticated
+    ? 'session'
+    : pendingPasswordChange
+      ? 'pending'
+      : restoreFailed
+        ? 'unconfirmed'
+        : null
+  if (!kind) return <ResetPasswordPage />
+  if (location.hash.length > 1) return <SignedInResetNotice kind={kind} />
+  // Sem token no link não há o que preservar: nada de oferecer "Sair".
+  if (kind === 'pending') return <Navigate to="/trocar-senha" replace />
+  if (kind === 'session') return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
+  return <ResetPasswordPage />
 }
 
-function SignedInResetNotice() {
-  const { user, logout, pendingPasswordChange, cancelPasswordChange } = useAuth()
-  // Só a troca pendente (em memória): descarta-a e NÃO toca o storage, que
-  // pode ser a sessão viva de outra aba. Com sessão desta aba (ou guardada sem
-  // confirmação), sai de verdade.
-  const signOut = !user && pendingPasswordChange ? cancelPasswordChange : logout
+function SignedInResetNotice({ kind }: { kind: OpenSessionKind }) {
+  const { user, logout, cancelPasswordChange, dismissUnconfirmedSession } = useAuth()
   const { hasPermission } = usePermission()
   // Primeiro valor não vazio (string vazia não identifica ninguém).
   const who = [user?.login, user?.email, user?.name].find((value) => value?.trim()) ?? 'outra conta'
-  const message = user
-    ? `Você está conectado como ${who}. Saia para usar este link de redefinição.`
-    : pendingPasswordChange
-      ? 'Há uma troca de senha obrigatória em andamento nesta aba. Saia para usar este link de redefinição.'
-      : 'Há uma sessão guardada neste navegador que não pôde ser confirmada. Saia para usar este link de redefinição.'
-  const back = user
-    ? { to: getFirstAllowedRoute(hasPermission), label: 'Voltar ao painel' }
-    : pendingPasswordChange
-      ? { to: '/trocar-senha', label: 'Voltar à troca de senha' }
-      : { to: '/login', label: 'Voltar ao login' }
+  // Sair só apaga o storage com a sessão desta aba. A troca pendente vive em
+  // memória, e a sessão não confirmada pode ser a sessão viva de outra aba:
+  // nos dois casos, o storage fica.
+  const notice = {
+    session: {
+      message: `Você está conectado como ${who}.`,
+      signOut: logout,
+      back: { to: getFirstAllowedRoute(hasPermission), label: 'Voltar ao painel' },
+    },
+    pending: {
+      message: 'Há uma troca de senha obrigatória em andamento nesta aba.',
+      signOut: cancelPasswordChange,
+      back: { to: '/trocar-senha', label: 'Voltar à troca de senha' },
+    },
+    unconfirmed: {
+      message: 'Há uma sessão guardada neste navegador que não pôde ser confirmada.',
+      signOut: dismissUnconfirmedSession,
+      back: { to: '/login', label: 'Voltar ao login' },
+    },
+  }[kind]
   return (
     <AuthPageShell title="Redefinir senha">
       <div role="alert" className="flex flex-col gap-6">
-        <p className="font-semibold text-text-base">{message}</p>
-        <button
-          type="button"
-          onClick={signOut}
-          className="w-full bg-primary hover:bg-primary-hover text-white h-16 rounded-xl font-bold text-lg cursor-pointer"
-        >
+        <p className="font-semibold text-text-base">
+          {notice.message} Saia para usar este link de redefinição.
+        </p>
+        <AuthSubmitButton type="button" onClick={notice.signOut}>
           Sair e redefinir a senha
-        </button>
+        </AuthSubmitButton>
         <Link
-          to={back.to}
+          to={notice.back.to}
           replace
           className="self-center text-sm font-bold text-text-muted hover:text-primary"
         >
-          {back.label}
+          {notice.back.label}
         </Link>
       </div>
     </AuthPageShell>
@@ -213,28 +221,14 @@ export function MainRoutes() {
 
       {/* Link do e-mail: fora do gate da troca obrigatória, para o link não
           sumir num redirecionamento — com uma troca pendente em memória,
-          `PasswordResetRoute` mostra o aviso e oferece sair antes de redefinir. */}
-      <Route
-        path="/redefinir-senha"
-        element={
-          <PasswordResetRoute whenSignedIn="offerSignOut">
-            <ResetPasswordPage />
-          </PasswordResetRoute>
-        }
-      />
+          `ResetPasswordRoute` mostra o aviso e oferece sair antes de redefinir. */}
+      <Route path="/redefinir-senha" element={<ResetPasswordRoute />} />
       <Route path="/redefinir-senha/:token" element={<LegacyResetLink />} />
 
       <Route element={<PendingPasswordChangeGate />}>
         {/* Rota pública */}
         <Route path="/login" element={<LoginRoute />} />
-        <Route
-          path="/esqueci-senha"
-          element={
-            <PasswordResetRoute whenSignedIn="redirect">
-              <ForgotPasswordPage />
-            </PasswordResetRoute>
-          }
-        />
+        <Route path="/esqueci-senha" element={<ForgotPasswordRoute />} />
 
         {/* Minha conta — todo perfil troca a própria senha (PP-45), com ou sem vínculo */}
         <Route element={<ProtectedRoute allowWithoutMembership />}>

@@ -184,7 +184,7 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     expect(getTokens()).toBeNull()
   })
 
-  it('sessão guardada que não pôde ser confirmada conta como aberta: aviso, e "Sair" limpa o storage', async () => {
+  it('sessão guardada que não pôde ser confirmada conta como aberta: aviso, e "Sair" NÃO apaga o storage (pode ser de outra aba)', async () => {
     server.use(http.post('*/auth/refresh', () => new HttpResponse(null, { status: 503 })))
     saveTokens({ accessToken: EXPIRED, refreshToken: 'r1' })
     renderAt('/redefinir-senha#tok-A')
@@ -202,7 +202,7 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
 
     await preencherDepoisDeSair()
     await waitFor(() => expect(confirmBody).toMatchObject({ token: 'tok-A' }))
-    expect(getTokens()).toBeNull()
+    expect(getTokens()).toEqual({ accessToken: EXPIRED, refreshToken: 'r1' })
     // "Sair" limpou também o aviso da restauração: o login não o mostra.
     expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
     expect(screen.queryByText(/Não foi possível confirmar sua sessão/)).toBeNull()
@@ -331,25 +331,60 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     expect(confirmBody).toBeNull()
   })
 
-  it('erro de rede no confirm: diz que a senha PODE ter mudado', async () => {
+  it.each([
+    ['rede', () => HttpResponse.error()],
+    ['502', () => new HttpResponse(null, { status: 502 })],
+    ['504', () => new HttpResponse(null, { status: 504 })],
+    ['429', () => new HttpResponse(null, { status: 429 })],
+  ])(
+    'sem resposta confiável (%s): campos travados com a senha enviada e "Tentar de novo" com ela',
+    async (_label, reply) => {
+      let calls = 0
+      const bodies: unknown[] = []
+      server.use(
+        http.post('*/auth/password-reset/confirm', async ({ request }) => {
+          calls += 1
+          bodies.push(await request.json())
+          return calls === 1 ? reply() : new HttpResponse(null, { status: 204 })
+        }),
+      )
+      renderAt('/redefinir-senha#t')
+      const user = await preencher('nova-senha-1', 'nova-senha-1')
+      expect(
+        await screen.findByText(
+          'Não tivemos resposta. Tente entrar com a senha que você digitou; se não funcionar, peça um novo link.',
+        ),
+      ).toBeInTheDocument()
+      expect(screen.getByLabelText('Nova senha')).toHaveAttribute('readonly')
+      await user.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+      await waitFor(() => expect(calls).toBe(2))
+      expect(bodies[1]).toEqual({
+        token: 't',
+        newPassword: 'nova-senha-1',
+        confirmPassword: 'nova-senha-1',
+      })
+    },
+  )
+
+  it('"Usar outra senha" destrava os campos', async () => {
     server.use(http.post('*/auth/password-reset/confirm', () => HttpResponse.error()))
     renderAt('/redefinir-senha#t')
-    await preencher('nova-senha-1', 'nova-senha-1')
-    await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith(
-        'Redefinir senha',
-        'Não tivemos resposta. Tente entrar com a nova senha; se não funcionar, peça um novo link.',
-      ),
+    const user = await preencher('nova-senha-1', 'nova-senha-1')
+    await screen.findByText(
+      'Não tivemos resposta. Tente entrar com a senha que você digitou; se não funcionar, peça um novo link.',
     )
+    await user.click(screen.getByRole('button', { name: 'Usar outra senha' }))
+    expect(screen.getByLabelText('Nova senha')).not.toHaveAttribute('readonly')
+    expect(screen.getByRole('button', { name: 'Salvar nova senha' })).toBeInTheDocument()
   })
 
-  it('TOKEN_INVALID logo depois de uma falha de rede: a mesma orientação, não "link expirou"', async () => {
+  it('TOKEN_INVALID logo depois de uma falha sem resposta: a mesma orientação, não "link expirou"', async () => {
     let calls = 0
     server.use(
       http.post('*/auth/password-reset/confirm', () => {
         calls += 1
         return calls === 1
-          ? HttpResponse.error()
+          ? new HttpResponse(null, { status: 503 })
           : HttpResponse.json(
               { code: 'PASSWORD_RESET_TOKEN_INVALID', message: 'x' },
               { status: 400 },
@@ -358,11 +393,10 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     )
     renderAt('/redefinir-senha#t')
     const user = await preencher('nova-senha-1', 'nova-senha-1')
-    await waitFor(() => expect(notify.error).toHaveBeenCalled())
-    await user.click(screen.getByRole('button', { name: 'Salvar nova senha' }))
+    await user.click(await screen.findByRole('button', { name: 'Tentar de novo' }))
     expect(
       await screen.findByText(
-        'Não tivemos resposta. Tente entrar com a nova senha; se não funcionar, peça um novo link.',
+        'Não tivemos resposta. Tente entrar com a senha que você digitou; se não funcionar, peça um novo link.',
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText('Este link expirou ou já foi usado.')).toBeNull()

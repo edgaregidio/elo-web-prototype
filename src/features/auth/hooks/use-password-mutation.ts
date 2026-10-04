@@ -12,9 +12,9 @@ import { useMutation } from '@tanstack/react-query'
  * - desfechos nos callbacks do `mutate`, que não rodam depois que a tela
  *   desmonta (a resposta de uma tela que já saiu não navega nem avisa).
  */
-export function usePasswordMutation<TVariables>(
-  mutationFn: (variables: TVariables) => Promise<unknown>,
-  callbacks: { onSuccess?: () => void; onError?: (error: unknown) => void },
+export function usePasswordMutation<TVariables, TData = unknown>(
+  mutationFn: (variables: TVariables) => Promise<TData>,
+  callbacks: { onSuccess?: (data: TData) => void; onError?: (error: unknown) => void },
 ) {
   const locked = useRef(false)
   const mutation = useMutation({ mutationFn, gcTime: 1000, networkMode: 'always' })
@@ -22,7 +22,7 @@ export function usePasswordMutation<TVariables>(
     if (locked.current) return
     locked.current = true
     mutation.mutate(variables, {
-      onSuccess: () => callbacks.onSuccess?.(),
+      onSuccess: (data) => callbacks.onSuccess?.(data),
       onError: (error) => callbacks.onError?.(error),
       onSettled: () => {
         locked.current = false

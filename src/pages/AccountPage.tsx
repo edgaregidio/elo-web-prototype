@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { notify } from '../components/@core/CustomToast'
+import { FormError } from '../features/auth/components/AuthPageShell'
 import { useAuth } from '../features/auth/context/use-auth'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
 import {
@@ -116,11 +117,7 @@ export function AccountPage() {
           onChange={(e) => setConfirmPassword(e.target.value)}
           className={inputClass}
         />
-        {fieldError && (
-          <p role="alert" className="text-sm font-semibold text-red-500">
-            {fieldError}
-          </p>
-        )}
+        <FormError message={fieldError} />
         <button
           type="submit"
           disabled={change.isPending}

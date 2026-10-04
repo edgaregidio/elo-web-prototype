@@ -24,7 +24,8 @@ export function LoginVoucher() {
         password,
       })
 
-      // Com troca pendente, `LoginRoute` manda para `/trocar-senha` sozinho.
+      // Com troca pendente, o `PendingPasswordChangeGate` manda para
+      // `/trocar-senha` sozinho.
       if (outcome === 'session') {
         notify.success('Acesso autorizado!', 'Bem-vindo ao portal Voucher.')
       }
@@ -33,7 +34,7 @@ export function LoginVoucher() {
         error instanceof ApiError && error.isTemporaryPasswordExpired
           ? PASSWORD_MESSAGES.temporaryExpired
           : error instanceof ApiError && error.isUnauthorized
-            ? 'Verifique o e-mail e a senha informados.'
+            ? 'Verifique o e-mail ou login e a senha informados.'
             : 'Não foi possível entrar. Tente novamente em instantes.'
 
       notify.error('Falha ao entrar', description)

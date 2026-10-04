@@ -29,7 +29,7 @@ const ACCEPTED = 'Se a conta existir, enviaremos um link para o e-mail cadastrad
 const server = setupServer(
   http.post('*/auth/password-reset/request', async ({ request }) => {
     requests.push(await request.json())
-    return HttpResponse.json({ message: ACCEPTED }, { status: 202 })
+    return HttpResponse.json({ message: ACCEPTED, expiresInMinutes: 30 }, { status: 202 })
   }),
   http.get('*/auth/me', () => HttpResponse.json({ id: 'user-123', permissions: [] })),
 )
@@ -120,7 +120,24 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     expect(logins).toEqual(['  Op@X.com '])
   })
 
-  it('202 sem mensagem: texto neutro do front, com a validade do link', async () => {
+  it.each([
+    [60, 'O link vale por 1 hora.'],
+    [1, 'O link vale por 1 minuto.'],
+    [90, 'O link vale por 90 minutos.'],
+  ])('validade de %i minutos no 202: "%s"', async (minutes, text) => {
+    server.use(
+      http.post('*/auth/password-reset/request', () =>
+        HttpResponse.json({ message: ACCEPTED, expiresInMinutes: minutes }, { status: 202 }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderAt('/esqueci-senha')
+    await user.type(await screen.findByLabelText('E-mail ou login'), 'a@b.com')
+    await user.click(screen.getByRole('button', { name: 'Enviar link' }))
+    expect(await screen.findByText(`${ACCEPTED} ${text}`)).toBeInTheDocument()
+  })
+
+  it('202 sem mensagem nem validade: textos neutros do front, sem número', async () => {
     server.use(
       http.post('*/auth/password-reset/request', () => new HttpResponse(null, { status: 202 })),
     )
@@ -130,7 +147,7 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     await user.click(screen.getByRole('button', { name: 'Enviar link' }))
     expect(
       await screen.findByText(
-        'Se o e-mail estiver cadastrado, você receberá um link de redefinição. O link vale por 30 minutos.',
+        'Se o e-mail estiver cadastrado, você receberá um link de redefinição. O link vale por tempo limitado.',
       ),
     ).toBeInTheDocument()
   })
@@ -200,7 +217,7 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
       http.post('*/auth/password-reset/request', async ({ request }) => {
         requests.push(await request.json())
         await new Promise<void>((r) => (release = r))
-        return HttpResponse.json({ message: ACCEPTED }, { status: 202 })
+        return HttpResponse.json({ message: ACCEPTED, expiresInMinutes: 30 }, { status: 202 })
       }),
     )
     const user = userEvent.setup()

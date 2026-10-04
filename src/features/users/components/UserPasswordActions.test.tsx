@@ -393,7 +393,7 @@ describe('UserPasswordActions (PP-46)', () => {
       return event.defaultPrevented
     }
 
-    it('pede confirmação ao fechar/recarregar a aba só enquanto a geração está em voo', async () => {
+    it('pede confirmação ao fechar/recarregar a aba com a geração em voo e com a senha na tela', async () => {
       const call = deferred()
       vi.mocked(issueTemporaryPassword).mockReturnValueOnce(call.promise)
       renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
@@ -410,6 +410,9 @@ describe('UserPasswordActions (PP-46)', () => {
         })
       })
       await screen.findByText(TEMP)
+      // O modal com a senha única aberto também segura a saída.
+      expect(beforeUnloadCancelled()).toBe(true)
+      fireEvent.click(screen.getByRole('button', { name: 'Fechar' }))
       expect(beforeUnloadCancelled()).toBe(false)
     })
 
@@ -623,6 +626,67 @@ describe('UserPasswordActions (PP-46)', () => {
     expect(screen.getByText(/ative a conta e gere uma nova senha temporária/)).toBeInTheDocument()
   })
 
+  it('troca já exigida: "Exigir nova senha" desabilitado com a dica', () => {
+    renderWithProviders(<UserPasswordActions user={target({ mustChangePassword: true })} />, {
+      user: admin(),
+    })
+    const reset = screen.getByRole('button', { name: 'Exigir nova senha no próximo login' })
+    expect(reset).toBeDisabled()
+    expect(reset).toHaveAttribute('title', 'A troca já está exigida')
+  })
+
+  it('409 TEMPORARY_PASSWORD_PENDING com a conta inativa: mensagem com o caminho completo', async () => {
+    // "Gerar" fica desabilitado com a conta inativa: dispara pelo "Exigir" de
+    // uma conta inativa cuja temporária a tela ainda não conhecia.
+    vi.mocked(requirePasswordChange).mockRejectedValueOnce(
+      apiError(409, 'TEMPORARY_PASSWORD_PENDING'),
+    )
+    renderWithProviders(<UserPasswordActions user={target({ active: false })} />, {
+      user: admin(),
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Exigir nova senha no próximo login' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Senha e acesso',
+        'Esta conta tem uma senha temporária pendente e está inativa: ative a conta e gere uma nova senha temporária.',
+      ),
+    )
+  })
+
+  it('falha ao carregar a trilha mostra o aviso', async () => {
+    vi.mocked(listAudit).mockRejectedValueOnce(apiError(500))
+    renderWithProviders(<UserPasswordActions user={target()} />, {
+      user: admin(['canManageUsers', 'canViewAudit']),
+    })
+    expect(
+      await screen.findByText('Não foi possível carregar o histórico de senha.'),
+    ).toBeInTheDocument()
+  })
+
+  it('rótulos das ações de redefinição por e-mail (PP-40)', async () => {
+    vi.mocked(listAudit).mockResolvedValueOnce({
+      items: [
+        {
+          id: 'r1',
+          entity: 'User',
+          entityId: 'target-1',
+          action: 'user.password_reset_completed',
+          actorUserId: 'target-1',
+          payload: {},
+          occurredAt: '2026-09-24T12:00:00.000Z',
+        },
+      ],
+      total: 1,
+      limit: 5,
+      offset: 0,
+    })
+    renderWithProviders(<UserPasswordActions user={target()} />, {
+      user: admin(['canManageUsers', 'canViewAudit']),
+    })
+    expect(await screen.findByText('Senha redefinida por e-mail')).toBeInTheDocument()
+  })
+
   it('recusa 403 não revalida o usuário', async () => {
     vi.mocked(issueTemporaryPassword).mockRejectedValueOnce(apiError(403))
     const queryClient = createTestQueryClient()
@@ -700,6 +764,8 @@ describe('UserPasswordActions (PP-46)', () => {
           'user.password_change_required',
           'user.temporary_password_issued',
           'user.password_changed',
+          'user.password_reset_requested',
+          'user.password_reset_completed',
         ],
         limit: 5,
       })

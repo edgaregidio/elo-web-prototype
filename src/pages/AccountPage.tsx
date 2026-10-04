@@ -3,11 +3,9 @@ import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
 import {
   PASSWORD_MESSAGES,
-  PasswordAlreadyChangedError,
-  passwordFieldError,
+  classifyPasswordChangeError,
   validateNewPassword,
 } from '../features/auth/password-rules'
-import { ApiError } from '../lib/api/api-error'
 
 const inputClass =
   'w-full rounded-2xl border border-border bg-page px-4 py-3 text-text-base font-semibold outline-none focus:border-primary'
@@ -45,25 +43,26 @@ export function AccountPage() {
       setNewPassword('')
       setConfirmPassword('')
     } catch (error) {
-      const fieldMessage = passwordFieldError(error)
-      if (fieldMessage) {
-        setFieldError(fieldMessage)
-      } else if (error instanceof ApiError && error.isCurrentPasswordInvalid) {
-        setFieldError(PASSWORD_MESSAGES.currentInvalid)
-      } else if (error instanceof PasswordAlreadyChangedError) {
-        // Troca aceita, sessão não continuou: o provider já encerrou e deixou
-        // o aviso "senha já alterada" no login.
-      } else if (error instanceof ApiError && error.isUnauthorized && !error.code) {
-        // 401 sem código: o refresh compartilhado foi recusado (o provider já
-        // encerrou a sessão e deixou o aviso no login) ou a sessão acabou com
-        // a troca em voo (ex.: "Sair"). Em nenhum dos dois cabe outro toast.
-      } else {
-        // Inclui um 401 com `code` de domínio que esta tela não conhece: a
-        // sessão segue, e o operador precisa saber que não deu certo.
-        notify.error(
-          'Alterar senha',
-          'Não foi possível alterar a senha. Tente novamente em instantes.',
-        )
+      const failure = classifyPasswordChangeError(error)
+      switch (failure.kind) {
+        case 'field':
+          setFieldError(failure.message)
+          break
+        case 'currentInvalid':
+          setFieldError(PASSWORD_MESSAGES.currentInvalid)
+          break
+        case 'alreadyChanged':
+        case 'sessionEnded':
+          // O provider já encerrou a sessão e deixou o aviso no login (ou a
+          // sessão acabou com a troca em voo, ex.: "Sair"): nada de toast.
+          break
+        default:
+          // Inclui um 401 com `code` de domínio que esta tela não conhece: a
+          // sessão segue, e o operador precisa saber que não deu certo.
+          notify.error(
+            'Alterar senha',
+            'Não foi possível alterar a senha. Tente novamente em instantes.',
+          )
       }
     } finally {
       setSaving(false)

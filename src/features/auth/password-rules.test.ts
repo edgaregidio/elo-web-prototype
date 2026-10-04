@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { PASSWORD_MESSAGES, passwordFieldError, validateNewPassword } from './password-rules'
+import {
+  PASSWORD_MESSAGES,
+  PasswordAlreadyChangedError,
+  classifyPasswordChangeError,
+  passwordFieldError,
+  validateNewPassword,
+} from './password-rules'
 import { ApiError } from '../../lib/api/api-error'
 
 describe('validateNewPassword', () => {
@@ -85,5 +91,22 @@ describe('passwordFieldError', () => {
     ).toBeNull()
     expect(passwordFieldError(new ApiError({ message: 'x', status: 401 }))).toBeNull()
     expect(passwordFieldError(new Error('x'))).toBeNull()
+  })
+})
+
+describe('classifyPasswordChangeError', () => {
+  const api = (status: number | undefined, code?: string, body?: unknown) =>
+    new ApiError({ message: 'x', status, code, responseBody: body })
+
+  it.each([
+    [new PasswordAlreadyChangedError(), { kind: 'alreadyChanged' }],
+    [api(422, 'PASSWORD_UNCHANGED'), { kind: 'field', message: PASSWORD_MESSAGES.unchanged }],
+    [api(422, 'CURRENT_PASSWORD_INVALID'), { kind: 'currentInvalid' }],
+    [api(401, 'TEMPORARY_PASSWORD_EXPIRED'), { kind: 'temporaryExpired' }],
+    [api(401), { kind: 'sessionEnded' }],
+    [api(401, 'ALGUM_CODIGO'), { kind: 'failed' }],
+    [api(undefined), { kind: 'failed' }],
+  ])('%s → %o', (error, expected) => {
+    expect(classifyPasswordChangeError(error)).toEqual(expected)
   })
 })

@@ -4,11 +4,9 @@ import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
 import {
   PASSWORD_MESSAGES,
-  PasswordAlreadyChangedError,
-  passwordFieldError,
+  classifyPasswordChangeError,
   validateNewPassword,
 } from '../features/auth/password-rules'
-import { ApiError } from '../lib/api/api-error'
 
 const SUBTITLE = {
   ADMIN_RESET: 'O administrador pediu que você troque sua senha.',
@@ -47,30 +45,36 @@ export function ForcedPasswordChangePage() {
       notify.success('Senha alterada!')
     } catch (error) {
       setSaving(false)
-      const fieldMessage = passwordFieldError(error)
-      if (error instanceof PasswordAlreadyChangedError) {
-        // O provider já encerrou a sessão e deixou o aviso no login
-        // (`PASSWORD_MESSAGES.alreadyChanged`): a rota volta para lá sozinha.
-      } else if (fieldMessage) {
-        setFieldError(fieldMessage)
-      } else if (error instanceof ApiError && error.isCurrentPasswordInvalid) {
-        // A senha do login (guardada no provider) já não confere — ex.: o
-        // administrador gerou outra temporária enquanto esta tela estava
-        // aberta. Não adianta tentar de novo daqui: volta ao login.
-        cancelPasswordChange()
-        notify.error('Troca de senha', PASSWORD_MESSAGES.currentChangedSinceLogin)
-      } else if (error instanceof ApiError && error.isTemporaryPasswordExpired) {
-        cancelPasswordChange()
-        notify.error('Troca de senha', PASSWORD_MESSAGES.temporaryExpired)
-      } else if (error instanceof ApiError && error.isUnauthorized && !error.code) {
-        // 401 sem código: o próprio token restrito venceu ou foi revogado.
-        cancelPasswordChange()
-        notify.error('Troca de senha', PASSWORD_MESSAGES.restrictedExpired)
-      } else {
-        notify.error(
-          'Troca de senha',
-          'Não foi possível salvar a senha. Tente novamente em instantes.',
-        )
+      const failure = classifyPasswordChangeError(error)
+      switch (failure.kind) {
+        case 'alreadyChanged':
+          // O provider já encerrou a sessão e deixou o aviso no login
+          // (`PASSWORD_MESSAGES.alreadyChanged`): a rota volta para lá sozinha.
+          break
+        case 'field':
+          setFieldError(failure.message)
+          break
+        case 'currentInvalid':
+          // A senha do login (guardada no provider) já não confere — ex.: o
+          // administrador gerou outra temporária enquanto esta tela estava
+          // aberta. Não adianta tentar de novo daqui: volta ao login.
+          cancelPasswordChange()
+          notify.error('Troca de senha', PASSWORD_MESSAGES.currentChangedSinceLogin)
+          break
+        case 'temporaryExpired':
+          cancelPasswordChange()
+          notify.error('Troca de senha', PASSWORD_MESSAGES.temporaryExpired)
+          break
+        case 'sessionEnded':
+          // 401 sem código: o próprio token restrito venceu ou foi revogado.
+          cancelPasswordChange()
+          notify.error('Troca de senha', PASSWORD_MESSAGES.restrictedExpired)
+          break
+        default:
+          notify.error(
+            'Troca de senha',
+            'Não foi possível salvar a senha. Tente novamente em instantes.',
+          )
       }
     }
   }

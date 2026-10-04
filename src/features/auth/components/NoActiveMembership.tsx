@@ -1,5 +1,5 @@
-import { Building2, LogOut } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { Building2, KeyRound, LogOut } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/use-auth'
 
 /**
@@ -35,6 +35,14 @@ export function NoActiveMembership() {
             </p>
           )}
         </div>
+
+        <Link
+          to="/conta"
+          className="w-full inline-flex items-center justify-center gap-2 rounded-2xl border border-border text-text-base font-bold py-4 hover:bg-border/40 transition-colors"
+        >
+          <KeyRound size={18} aria-hidden="true" />
+          Trocar minha senha
+        </Link>
 
         <button
           type="button"

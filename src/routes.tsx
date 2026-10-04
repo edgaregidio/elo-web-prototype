@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate, Outlet } from 'react-router-dom'
+import { Routes, Route, Navigate, Outlet, Link, useLocation } from 'react-router-dom'
 import { LoginVoucher } from './pages/LoginVoucher'
 import { Dashboard } from './pages/Dashboard'
 import { DefaultLayout } from './components/@core/DefaultLayout'
@@ -22,6 +22,7 @@ import { getFirstAllowedRoute } from './features/auth/permissions/first-allowed-
 
 function ProtectedRoute() {
   const { isAuthenticated, isInitializing, noActiveMembership, pendingPasswordChange } = useAuth()
+  const location = useLocation()
 
   if (isInitializing) return null
 
@@ -36,7 +37,19 @@ function ProtectedRoute() {
 
   // Sessão válida, mas sem vínculo: nenhuma rota do app funciona. Uma tela
   // só, no lugar do layout, em vez do mesmo 403 repetido em cada lista.
+  // Exceção: trocar a própria senha (`/auth/*` não exige vínculo) — fora do
+  // layout, cujas listas responderiam 403.
   if (noActiveMembership) {
+    if (location.pathname === '/conta') {
+      return (
+        <div className="min-h-screen w-full bg-page p-8 flex flex-col items-center gap-6">
+          <AccountPage />
+          <Link to="/" className="text-sm font-bold text-text-muted hover:text-primary">
+            Voltar
+          </Link>
+        </div>
+      )
+    }
     return <NoActiveMembership />
   }
 

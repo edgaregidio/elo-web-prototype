@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { USER_ACCESS_STATUS_MESSAGES } from '../user-errors'
+import { useNavigate } from 'react-router-dom'
+import { OWN_PASSWORD_HINT, USER_ACCESS_STATUS_MESSAGES } from '../user-errors'
 import { KeyRound, Timer } from 'lucide-react'
 import { usePermission } from '../../auth/hooks/use-permission'
 import { getUser, issueTemporaryPassword, requirePasswordChange } from '../api/users-api'
@@ -71,7 +72,7 @@ const ERRORS = {
     // Neutra: o `active` em cache pode estar velho (o 409 diz justamente que
     // a conta mudou), então a mensagem cobre os dois casos.
     TEMPORARY_PASSWORD_PENDING: temporaryPendingMessage(undefined),
-    CANNOT_RESET_OWN_PASSWORD: 'Para trocar a sua própria senha, use Minha conta.',
+    CANNOT_RESET_OWN_PASSWORD: OWN_PASSWORD_HINT,
   },
   byStatus: USER_ACCESS_STATUS_MESSAGES,
   fallback: 'Não foi possível concluir a ação de senha.',
@@ -165,6 +166,7 @@ const buttonBase =
 export function UserPasswordActions({ user }: { user: User }) {
   const { user: currentUser, hasPermission, isPagana } = usePermission()
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const [dialog, setDialog] = useState<DialogState>(null)
   // `null` enquanto nenhuma resposta disse a hora do servidor: aí o selo não
   // afirma "válida"/"expirada" com base no relógio do navegador.
@@ -223,6 +225,11 @@ export function UserPasswordActions({ user }: { user: User }) {
     onSuccess: () => {
       setDialog(null)
       notify.success('Troca de senha exigida')
+      // A marca entra no cache na hora (o "Exigir" fica desabilitado sem
+      // esperar o refetch).
+      queryClient.setQueryData<User>(queryKeys.users.detail(user.id), (previous) =>
+        previous ? { ...previous, mustChangePassword: true } : previous,
+      )
       revalidate()
     },
     onError: (err) => handleError(err, 'reset'),
@@ -288,9 +295,12 @@ export function UserPasswordActions({ user }: { user: User }) {
   // O mesmo vale com o modal da senha aberto: fechar a aba perde a senha.
   const showingSecret = typeof dialog === 'object' && dialog !== null
   const guardLeave = issuing || showingSecret
+  // Saída já confirmada pelo "Voltar": o `beforeunload` não pergunta de novo.
+  const leaveConfirmed = useRef(false)
   useEffect(() => {
     if (!guardLeave) return
     const confirmLeave = (event: BeforeUnloadEvent) => {
+      if (leaveConfirmed.current) return
       event.preventDefault()
       // Navegadores antigos só pedem confirmação com `returnValue` preenchido.
       event.returnValue = ''
@@ -303,15 +313,20 @@ export function UserPasswordActions({ user }: { user: User }) {
   // inertes), então só o histórico tira o operador daqui. Uma entrada extra
   // com o MESMO endereço absorve o primeiro "Voltar"; ele confirma antes de
   // sair de verdade. Fechado o modal, a entrada extra sai do histórico.
+  // (Dívida: com data router, `useBlocker` substitui este mecanismo.)
   useEffect(() => {
     if (!showingSecret) return
     let leaving = false
     const href = window.location.href
+    // Aba aberta direto nesta página: não há para onde "voltar".
+    const hasPrevious = window.history.length > 1
     window.history.pushState(window.history.state, '', href)
     const onPopState = () => {
       if (window.confirm(LEAVE_WITH_SECRET_MESSAGE)) {
         leaving = true
-        window.history.back()
+        leaveConfirmed.current = true
+        if (hasPrevious) window.history.back()
+        else navigate('/users', { replace: true })
       } else {
         window.history.pushState(window.history.state, '', href)
       }
@@ -323,7 +338,7 @@ export function UserPasswordActions({ user }: { user: User }) {
       // ex.: sessão encerrada, já trocou o endereço).
       if (!leaving && window.location.href === href) window.history.back()
     }
-  }, [showingSecret])
+  }, [showingSecret, navigate])
 
   const expiresAt = user.temporaryPasswordExpiresAt
   // A API recusa (403) as duas ações sobre uma conta Pagana vindas de quem
@@ -356,9 +371,7 @@ export function UserPasswordActions({ user }: { user: User }) {
         <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">
           Senha e acesso
         </h2>
-        <p className="mt-1 text-sm font-medium text-text-muted">
-          Para trocar a sua senha, use Minha conta.
-        </p>
+        <p className="mt-1 text-sm font-medium text-text-muted">{OWN_PASSWORD_HINT}</p>
       </section>
     )
   }
@@ -556,8 +569,13 @@ export function UserPasswordActions({ user }: { user: User }) {
 const SYSTEM_AUTHOR = 'Sistema'
 /** Senha definida pela CLI de emergência (`author: 'break_glass'`, sem ator). */
 const BREAK_GLASS_AUTHOR = 'Recuperação de emergência'
+/** Pedido de redefinição sem ator: veio da tela pública de recuperação. */
+const RECOVERY_SCREEN_AUTHOR = 'Pedido pela tela de recuperação'
 
 function authorLabel(entry: AuditEntry, authorOf: (actorUserId: string | null) => string): string {
+  if (entry.action === 'user.password_reset_requested' && entry.actorUserId === null) {
+    return RECOVERY_SCREEN_AUTHOR
+  }
   if (
     entry.action === 'user.password_set_by_admin' &&
     (entry.payload?.author === 'break_glass' || entry.actorUserId === null)

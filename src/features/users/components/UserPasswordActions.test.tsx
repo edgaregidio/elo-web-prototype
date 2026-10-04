@@ -70,7 +70,9 @@ describe('UserPasswordActions (PP-46)', () => {
   it('na própria conta mostra só o aviso de Minha conta', () => {
     renderWithProviders(<UserPasswordActions user={target({ id: 'admin-1' })} />, { user: admin() })
     expect(screen.queryByRole('button', { name: /Exigir nova senha/ })).toBeNull()
-    expect(screen.getByText('Para trocar a sua senha, use Minha conta.')).toBeInTheDocument()
+    expect(
+      screen.getByText('Para trocar a sua própria senha, use Minha conta.'),
+    ).toBeInTheDocument()
   })
 
   it('mostra os badges de estado', () => {
@@ -292,6 +294,21 @@ describe('UserPasswordActions (PP-46)', () => {
     expect(notify.success).toHaveBeenCalledWith('Troca de senha exigida')
   })
 
+  it('exigir com sucesso marca mustChangePassword no cache na hora', async () => {
+    vi.mocked(requirePasswordChange).mockResolvedValueOnce(undefined)
+    const targetUser = target()
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.users.detail(targetUser.id), targetUser)
+    renderWithProviders(<UserPasswordActions user={targetUser} />, { user: admin(), queryClient })
+    fireEvent.click(screen.getByRole('button', { name: 'Exigir nova senha no próximo login' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+    await waitFor(() =>
+      expect(queryClient.getQueryData(queryKeys.users.detail(targetUser.id))).toMatchObject({
+        mustChangePassword: true,
+      }),
+    )
+  })
+
   it('senha temporária aparece uma vez, copia e some ao fechar — sem ir ao cache', async () => {
     const targetUser = target()
     const detailKey = queryKeys.users.detail(targetUser.id)
@@ -416,6 +433,28 @@ describe('UserPasswordActions (PP-46)', () => {
       } finally {
         confirm.mockRestore()
         push.mockRestore()
+      }
+    })
+
+    it('"Voltar" confirmado: o beforeunload não pergunta de novo', async () => {
+      vi.mocked(issueTemporaryPassword).mockResolvedValueOnce({
+        temporaryPassword: 'Tmp-123456789',
+        expiresAt: '2099-01-01T00:00:00.000Z',
+      })
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+      const back = vi.spyOn(window.history, 'back').mockImplementation(() => {})
+      try {
+        renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
+        fireEvent.click(screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Gerar' }))
+        expect(await screen.findByText('Tmp-123456789')).toBeInTheDocument()
+        await act(async () => {
+          window.dispatchEvent(new PopStateEvent('popstate'))
+        })
+        expect(beforeUnloadCancelled()).toBe(false)
+      } finally {
+        confirm.mockRestore()
+        back.mockRestore()
       }
     })
 
@@ -829,6 +868,12 @@ describe('UserPasswordActions (PP-46)', () => {
       vi.mocked(listAudit).mockResolvedValue(page([entry(1, 'constructor')], 0))
       renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer() })
       expect(await screen.findByText('Ação de senha')).toBeInTheDocument()
+    })
+
+    it('pedido de redefinição sem ator: "Pedido pela tela de recuperação"', async () => {
+      vi.mocked(listAudit).mockResolvedValue(page([entry(1, 'user.password_reset_requested')], 0))
+      renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer() })
+      expect(await screen.findByText(/· Pedido pela tela de recuperação/)).toBeInTheDocument()
     })
 
     it('senha definida pela CLI de emergência: autor "Recuperação de emergência"', async () => {

@@ -43,7 +43,8 @@ async function fetchPasswordTrail(userId: string): Promise<AuditEntry[]> {
     actions: Object.keys(PASSWORD_ACTIONS),
     limit: TRAIL_SIZE,
   })
-  // Defesa contra um voucher-api que ainda ignore o filtro: só ações de senha.
+  // O filtro é do servidor (o voucher-api com `action` no GET /audit sobe
+  // antes desta tela); aqui só se descarta o que não teria rótulo.
   return items.filter((entry) => Object.hasOwn(PASSWORD_ACTIONS, entry.action))
 }
 
@@ -76,15 +77,27 @@ const MAX_TIMEOUT_MS = 2 ** 31 - 1
  *   dormindo nem é pontual em aba de segundo plano — ao voltar, reavalia.
  */
 function useIsPast(expiresAt: string | null | undefined, offset: number): boolean {
-  const expiresMs = expiresAt ? new Date(expiresAt).getTime() : null
+  const parsed = expiresAt ? new Date(expiresAt).getTime() : NaN
+  // Data inválida não tem "depois": sem isto o timer viraria NaN (0 ms) e
+  // dispararia sem parar.
+  const expiresMs = Number.isFinite(parsed) ? parsed : null
   const subscribe = useCallback(
     (onChange: () => void) => {
       if (expiresMs === null) return () => {}
       let timer: ReturnType<typeof setTimeout> | undefined
+      const stop = () => {
+        clearTimeout(timer)
+        document.removeEventListener('visibilitychange', wake)
+        window.removeEventListener('focus', wake)
+      }
+      // Agenda até a validade; já vencida, não há mais o que vigiar.
       const schedule = () => {
         clearTimeout(timer)
         const remaining = expiresMs - (Date.now() + offset)
-        if (remaining <= 0) return
+        if (remaining <= 0) {
+          stop()
+          return
+        }
         timer = setTimeout(
           () => {
             onChange()
@@ -93,19 +106,16 @@ function useIsPast(expiresAt: string | null | undefined, offset: number): boolea
           Math.min(remaining, MAX_TIMEOUT_MS),
         )
       }
-      const wake = () => {
+      function wake() {
         if (document.visibilityState === 'hidden') return
         onChange()
         schedule()
       }
-      schedule()
+      if (expiresMs - (Date.now() + offset) <= 0) return () => {}
       document.addEventListener('visibilitychange', wake)
       window.addEventListener('focus', wake)
-      return () => {
-        clearTimeout(timer)
-        document.removeEventListener('visibilitychange', wake)
-        window.removeEventListener('focus', wake)
-      }
+      schedule()
+      return stop
     },
     [expiresMs, offset],
   )
@@ -138,6 +148,7 @@ export function UserPasswordActions({ user }: { user: User }) {
   const temporaryExpired = useIsPast(user.temporaryPasswordExpiresAt, clockOffset ?? 0)
   const heading = useRef<HTMLHeadingElement>(null)
   const temporaryButton = useRef<HTMLButtonElement>(null)
+  const resetButton = useRef<HTMLButtonElement>(null)
   const canViewAudit = hasPermission('canViewAudit')
   const isSelf = currentUser?.id === user.id
 
@@ -145,7 +156,7 @@ export function UserPasswordActions({ user }: { user: User }) {
     queryKey: queryKeys.audit.passwordTrail(user.id),
     queryFn: () => fetchPasswordTrail(user.id),
     enabled: canViewAudit && !isSelf && hasPermission('canManageUsers'),
-    // Até 3 páginas por busca: não refaz a cada foco da janela. As ações de
+    // Não refaz a cada foco da janela. As ações de
     // senha desta tela invalidam a chave e a recarregam na hora.
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
@@ -257,15 +268,22 @@ export function UserPasswordActions({ user }: { user: User }) {
   // não é Pagana: nem oferece o botão.
   const paganaOnly = Boolean(user.pagana) && !isPagana
   const temporaryDisabled = paganaOnly || !user.active
+  // Com senha temporária (vigente ou vencida) a API recusa a marcação
+  // (409 TEMPORARY_PASSWORD_PENDING): o caminho é gerar outra.
+  const resetDisabled = paganaOnly || Boolean(expiresAt)
 
-  // O "Gerar" que fica desabilitado com o foco nele (ex.: 409 USER_INACTIVE
-  // seguido do refetch que traz `active: false`) jogaria o foco no `body`:
-  // leva-o ao título do bloco antes de o navegador fazer isso.
+  // Um botão que fica desabilitado com o foco nele (ex.: 409 seguido do
+  // refetch que traz a conta inativa ou com temporária) jogaria o foco no
+  // `body`: leva-o ao título do bloco antes de o navegador fazer isso.
   useLayoutEffect(() => {
-    if (temporaryDisabled && document.activeElement === temporaryButton.current) {
+    const active = document.activeElement
+    if (
+      (temporaryDisabled && active === temporaryButton.current) ||
+      (resetDisabled && active === resetButton.current)
+    ) {
       heading.current?.focus()
     }
-  }, [temporaryDisabled])
+  }, [temporaryDisabled, resetDisabled])
 
   if (!hasPermission('canManageUsers')) return null
 
@@ -318,10 +336,9 @@ export function UserPasswordActions({ user }: { user: User }) {
       <div className="mt-6 flex flex-wrap gap-3">
         <button
           type="button"
+          ref={resetButton}
           onClick={() => setDialog('confirmReset')}
-          disabled={paganaOnly || Boolean(expiresAt)}
-          // Com senha temporária (vigente ou vencida) a API recusa a marcação
-          // (409 TEMPORARY_PASSWORD_PENDING): o caminho é gerar outra.
+          disabled={resetDisabled}
           title={paganaHint ?? (expiresAt ? TEMPORARY_PENDING_HINT : undefined)}
           className={`${buttonBase} bg-primary text-white hover:bg-primary-hover`}
         >
@@ -338,6 +355,16 @@ export function UserPasswordActions({ user }: { user: User }) {
           <Timer size={16} /> Gerar senha temporária ({TEMPORARY_PASSWORD_TTL_SHORT})
         </button>
       </div>
+
+      {expiresAt && !paganaOnly && (
+        // O motivo de "Exigir nova senha" estar desabilitado, visível (não só
+        // no tooltip) e com o caminho que resolve.
+        <p className="mt-3 text-xs font-medium text-text-muted">
+          {user.active
+            ? 'Esta conta tem uma senha temporária pendente: para trocá-la, gere uma nova senha temporária.'
+            : 'Esta conta tem uma senha temporária pendente e está inativa: ative a conta e gere uma nova senha temporária.'}
+        </p>
+      )}
 
       {canViewAudit && passwordEntries.length > 0 && (
         <ul className="mt-6 space-y-2 text-sm">

@@ -87,11 +87,9 @@ export default function UserCreatePage() {
   const [generatedPassword, setGeneratedPassword] = useState<string | null>(null)
   const passwordVisible =
     showPassword || (generatedPassword !== null && form.password === generatedPassword)
-  // userId já hidratado no formulário, e se o operador já mexeu nele desde
-  // então. Dados novos do servidor só reidratam um formulário intocado: um
-  // refetch/atualização de cache (ex.: ações de senha) não pode apagar o que
-  // o operador digitou.
-  const hydratedFor = useRef<string | null>(null)
+  // Se o operador já mexeu no formulário desde a hidratação. Dados novos do
+  // servidor só reidratam um formulário intocado: um refetch/atualização de
+  // cache (ex.: ações de senha) não pode apagar o que o operador digitou.
   const dirty = useRef(false)
   // Os valores do servidor na última hidratação — o formulário e o
   // estabelecimento tirados do MESMO `User` —, com o usuário a que se
@@ -272,7 +270,6 @@ export default function UserCreatePage() {
 
   useEffect(() => {
     if (!userId) {
-      hydratedFor.current = null
       baseline.current = null
       dirty.current = false
       const defaultPartnerId = !canManageMasterData
@@ -290,10 +287,9 @@ export default function UserCreatePage() {
     // refetch traz dado mais novo — mas só um formulário intocado: o que o
     // operador digitou nunca é sobrescrito. (`users.detail` só é escrito por
     // esta página e pelas ações de senha; ninguém o semeia de fora.)
-    if (hydratedFor.current !== userId && !userQuery.data) {
+    if (baseline.current?.userId !== userId && !userQuery.data) {
       // Trocou de usuário na mesma rota (A → B) e B ainda não chegou: nada do
       // formulário nem da base de A pode sobrar para B.
-      hydratedFor.current = null
       baseline.current = null
       dirty.current = false
       setForm(createEmptyUserForm())
@@ -301,8 +297,7 @@ export default function UserCreatePage() {
     }
     if (!userQuery.data) return
     // Primeira hidratação deste userId sempre; depois, só se intocado.
-    if (hydratedFor.current === userId && dirty.current) return
-    hydratedFor.current = userId
+    if (baseline.current?.userId === userId && dirty.current) return
     dirty.current = false
     const fetchedUser = userQuery.data
     const extractedRoleId =
@@ -402,7 +397,7 @@ export default function UserCreatePage() {
       // em silêncio o que outro admin mudou nesse meio-tempo (ex.: reativar
       // uma conta que ele desativou).
       const base = baseline.current
-      if (!base || base.userId !== userId || hydratedFor.current !== userId) {
+      if (!base || base.userId !== userId) {
         // Ainda sem os dados deste usuário: nada a comparar, nada a enviar.
         notify.warning('Aguarde', 'Os dados do usuário ainda estão carregando.')
         return

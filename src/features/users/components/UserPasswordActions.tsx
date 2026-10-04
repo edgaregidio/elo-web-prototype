@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { OWN_PASSWORD_HINT, USER_ACCESS_STATUS_MESSAGES } from '../user-errors'
@@ -15,6 +15,8 @@ import { formatDateTime } from '../../../lib/format'
 import { TEMPORARY_PASSWORD_TTL_LONG, TEMPORARY_PASSWORD_TTL_SHORT } from '../temporary-password'
 import type { TemporaryPasswordResponse, User } from '../types/user.types'
 import { Dialog } from '../../../components/common/Dialog'
+import { copySecret } from '../copy-secret'
+import { useMountedRef } from '../../../hooks/use-mounted-ref'
 import { useLeaveGuard } from '../../../hooks/use-leave-guard'
 
 const PASSWORD_ACTIONS: Record<string, string> = {
@@ -77,18 +79,6 @@ const ERRORS = {
   },
   byStatus: USER_ACCESS_STATUS_MESSAGES,
   fallback: 'Não foi possível concluir a ação de senha.',
-}
-
-async function copyPassword(password: string) {
-  try {
-    await navigator.clipboard.writeText(password)
-    notify.success('Senha copiada', 'A senha temporária foi copiada para a área de transferência.')
-  } catch {
-    notify.error(
-      'Erro ao copiar',
-      'Não foi possível copiar a senha. Copie manualmente antes de fechar.',
-    )
-  }
 }
 
 /** Maior atraso que `setTimeout` aceita (2^31 - 1 ms, ~24,8 dias). */
@@ -248,13 +238,7 @@ export function UserPasswordActions({ user }: { user: User }) {
   // "Gerar" fora do React Query: a senha em claro nunca passa pela mutation
   // cache — vai direto da resposta para o estado do modal. A checagem de
   // montagem cobre a página que saiu com a geração em voo.
-  const mounted = useRef(true)
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
+  const mounted = useMountedRef()
   const [issuing, setIssuing] = useState(false)
   // Trava síncrona: o `issuing` só chega no render seguinte.
   const issuingNow = useRef(false)
@@ -517,7 +501,12 @@ export function UserPasswordActions({ user }: { user: User }) {
               <button
                 type="button"
                 className={`${buttonBase} border border-border`}
-                onClick={() => void copyPassword(dialog.result.temporaryPassword)}
+                onClick={() =>
+                  void copySecret(dialog.result.temporaryPassword, {
+                    success: 'A senha temporária foi copiada para a área de transferência.',
+                    failure: 'Não foi possível copiar a senha. Copie manualmente antes de fechar.',
+                  })
+                }
               >
                 Copiar
               </button>

@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
-import { ArrowRight, Eye, EyeOff, KeyRound } from 'lucide-react'
+import { ArrowRight, KeyRound } from 'lucide-react'
+import { PasswordInput } from '../components/common/PasswordInput'
 import { LoginField } from '../features/auth/components/LoginField'
 import { loginFieldError } from '../features/auth/components/login-field-rule'
 import { FormError } from '../features/auth/components/form'
@@ -14,7 +15,6 @@ export function LoginVoucher() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fieldMessage, setFieldMessage] = useState<string | null>(null)
-  const [showPassword, setShowPassword] = useState(false)
 
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -136,26 +136,17 @@ export function LoginVoucher() {
                   size={20}
                   className="text-text-muted mr-4 group-focus-within:text-primary transition-colors"
                 />
-                <input
+                <PasswordInput
                   required
                   id="login-password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   name="password"
-                  type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
+                  iconSize={20}
                   placeholder="Digite sua senha"
                   className="w-full text-lg outline-none bg-transparent text-text-base font-semibold placeholder:text-text-muted/20"
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((isVisible) => !isVisible)}
-                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                  aria-pressed={showPassword}
-                  className="ml-3 text-text-muted hover:text-primary transition-colors cursor-pointer"
-                >
-                  {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-                </button>
               </div>
             </div>
 

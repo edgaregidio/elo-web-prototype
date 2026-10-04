@@ -2,6 +2,7 @@ import { apiRequest } from '../../../lib/api/api-client'
 import type { PageResult } from '../../../types/pagination.types'
 import type {
   CreateUserInput,
+  PasswordGeneratorResponse,
   TemporaryPasswordResponse,
   UpdateUserInput,
   User,
@@ -96,4 +97,16 @@ export function issueTemporaryPassword(id: string): Promise<TemporaryPasswordRes
   return apiRequest<TemporaryPasswordResponse>(`/users/${id}/temporary-password`, {
     method: 'POST',
   })
+}
+
+/**
+ * Gera uma senha candidata para preencher o campo na criação (PP-204).
+ * Sem estado: nada é salvo, e cada chamada devolve uma senha diferente.
+ * Rota `GET /password-generator` (antes `/users/password-generator`; o
+ * backend sobe antes desta tela).
+ */
+export function generateCandidatePassword(): Promise<PasswordGeneratorResponse> {
+  // `no-store`: credencial em claro — nenhum cache HTTP do navegador pode
+  // guardá-la nem devolvê-la de novo (a API também manda `no-store`).
+  return apiRequest<PasswordGeneratorResponse>('/password-generator', { cache: 'no-store' })
 }

@@ -159,6 +159,17 @@ function ForcedPasswordChangeRoute() {
   return <Navigate to="/login" replace />
 }
 
+/**
+ * Uma instância da página por contexto: outro usuário, ou edição × criação
+ * (cada caminho de criação conta como um contexto), remonta o formulário do
+ * zero — sem reset manual de estado dentro dela.
+ */
+export function UserFormRoute() {
+  const { userId } = useParams()
+  const { pathname } = useLocation()
+  return <UserCreatePage key={userId ? `user:${userId}` : `new:${pathname}`} />
+}
+
 export function MainRoutes() {
   return (
     <Routes>
@@ -203,9 +214,9 @@ export function MainRoutes() {
               {/* Users */}
               <Route element={<RequirePermission permission="canManageUsers" />}>
                 <Route path="users" element={<Users />} />
-                <Route path="users/:userId/edit" element={<UserCreatePage />} />
-                <Route path="create" element={<UserCreatePage />} />
-                <Route path="createuser" element={<UserCreatePage />} />
+                <Route path="users/:userId/edit" element={<UserFormRoute />} />
+                <Route path="create" element={<UserFormRoute />} />
+                <Route path="createuser" element={<UserFormRoute />} />
               </Route>
 
               {/* Verification */}

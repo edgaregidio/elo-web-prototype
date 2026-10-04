@@ -6,11 +6,7 @@ import { confirmPasswordResetApi } from '../features/auth/api/auth-api'
 import { AuthPageShell } from '../features/auth/components/AuthPageShell'
 import { NewPasswordFields } from '../features/auth/components/NewPasswordFields'
 import { useSubmitLock } from '../features/auth/hooks/use-submit-lock'
-import {
-  passwordFieldError,
-  passwordLength,
-  validateNewPassword,
-} from '../features/auth/password-rules'
+import { passwordFieldError, validateNewPassword } from '../features/auth/password-rules'
 import { ApiError } from '../lib/api/api-error'
 import { describeApiError } from '../lib/api/describe-api-error'
 
@@ -30,7 +26,13 @@ export const RESET_PASSWORD_MAX_LENGTH = 128
  */
 export function ResetPasswordPage() {
   const { hash } = useLocation()
-  const token = hash.startsWith('#') ? decodeURIComponent(hash.slice(1)) : ''
+  // Sem decodificar: o token é base64url (só caracteres seguros na URL).
+  const token = hash.startsWith('#') ? hash.slice(1) : ''
+  // Outro link aberto na mesma aba (só o fragmento muda): formulário novo.
+  return <ResetPasswordForm key={token} token={token} />
+}
+
+function ResetPasswordForm({ token }: { token: string }) {
   const navigate = useNavigate()
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -54,9 +56,9 @@ export function ResetPasswordPage() {
       if (error instanceof ApiError && error.isPasswordResetTokenInvalid) {
         setTokenInvalid(true)
       } else if (fieldMessage) {
-        // Confirmação diferente, nova igual à atual ou outra recusa de
-        // validação da senha (ex.: acima do limite do DTO): a mensagem vai
-        // para o campo e o link continua valendo.
+        // Confirmação diferente ou outra recusa de validação da senha (ex.:
+        // acima do limite do DTO): a mensagem vai para o campo e o link
+        // continua valendo.
         setFieldError(fieldMessage)
       } else {
         notify.error(
@@ -67,20 +69,23 @@ export function ResetPasswordPage() {
         )
       }
     },
-    onSettled: lock.release,
+    // A senha nova vai em `variables`: `reset()` ao terminar e `gcTime`
+    // curto para a mutation cache não guardá-la.
+    gcTime: 1000,
+    onSettled: () => {
+      lock.release()
+      confirm.reset()
+    },
   })
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (passwordLength(newPassword) > RESET_PASSWORD_MAX_LENGTH) {
-      setFieldError(`A senha pode ter no máximo ${RESET_PASSWORD_MAX_LENGTH} caracteres.`)
-      return
-    }
     // Sem sessão não há senha atual a comparar: a regra "diferente da atual" fica com a API.
     const localError = validateNewPassword({
       newPassword,
       confirmPassword,
       isSameAsCurrent: () => false,
+      maxLength: RESET_PASSWORD_MAX_LENGTH,
     })
     if (localError) {
       setFieldError(localError)

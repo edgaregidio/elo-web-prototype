@@ -330,11 +330,17 @@ describe('/trocar-senha (PP-45)', () => {
     )
   })
 
-  it('com troca pendente, o link de redefinição do e-mail abre (não some no gate)', async () => {
+  it('com troca pendente, o link de redefinição oferece sair e então abre (não some no gate)', async () => {
     renderAppWithProbe()
     const user = await entrar()
     await screen.findByRole('heading', { name: 'Defina uma nova senha' })
     await user.click(screen.getByRole('button', { name: 'ir /redefinir-senha#tok-x' }))
+    // A troca pendente conta como sessão aberta: o link não some — a tela
+    // oferece sair, e sair descarta a pendente e abre a redefinição.
+    expect(
+      await screen.findByText(/Há uma troca de senha obrigatória em andamento nesta aba/),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Sair e redefinir a senha' }))
     expect(await screen.findByRole('heading', { name: 'Crie uma nova senha' })).toBeInTheDocument()
   })
 

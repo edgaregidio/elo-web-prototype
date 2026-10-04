@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
 import { notify } from '../components/@core/CustomToast'
 import { AuthPageShell } from '../features/auth/components/AuthPageShell'
 import { NewPasswordFields } from '../features/auth/components/NewPasswordFields'
@@ -28,29 +29,17 @@ export function ForcedPasswordChangePage() {
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-  // Dois submits no mesmo tick (antes de `saving` desabilitar o botão)
-  // mandariam duas trocas.
   const lock = useSubmitLock()
 
-  if (!pendingPasswordChange) return null
-
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    // A senha atual não chega à página: o provider responde se é a mesma.
-    const localError = validateNewPassword({ newPassword, confirmPassword, isSameAsCurrent })
-    if (localError) {
-      setFieldError(localError)
-      return
-    }
-    if (!lock.acquire()) return
-    setFieldError(null)
-    setSaving(true)
-    try {
-      await completePasswordChange(newPassword, confirmPassword)
-      notify.success('Senha alterada!')
-    } catch (error) {
-      setSaving(false)
+  // Mesmo padrão das outras telas de senha: useMutation + trava síncrona.
+  // A senha nova vai em `variables`: `reset()` ao terminar e `gcTime` curto
+  // para a mutation cache não guardá-la.
+  const change = useMutation({
+    mutationFn: (input: { newPassword: string; confirmPassword: string }) =>
+      completePasswordChange(input.newPassword, input.confirmPassword),
+    gcTime: 1000,
+    onSuccess: () => notify.success('Senha alterada!'),
+    onError: (error) => {
       const failure = classifyPasswordChangeError(error)
       switch (failure.kind) {
         case 'alreadyChanged':
@@ -82,9 +71,26 @@ export function ForcedPasswordChangePage() {
             'Não foi possível salvar a senha. Tente novamente em instantes.',
           )
       }
-    } finally {
+    },
+    onSettled: () => {
       lock.release()
+      change.reset()
+    },
+  })
+
+  if (!pendingPasswordChange) return null
+
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    // A senha atual não chega à página: o provider responde se é a mesma.
+    const localError = validateNewPassword({ newPassword, confirmPassword, isSameAsCurrent })
+    if (localError) {
+      setFieldError(localError)
+      return
     }
+    if (!lock.acquire()) return
+    setFieldError(null)
+    change.mutate({ newPassword, confirmPassword })
   }
 
   return (
@@ -101,7 +107,7 @@ export function ForcedPasswordChangePage() {
 
         <button
           type="submit"
-          disabled={saving}
+          disabled={change.isPending}
           className="w-full bg-primary hover:bg-primary-hover disabled:opacity-60 text-white h-16 rounded-xl font-bold text-lg"
         >
           Salvar e entrar
@@ -109,7 +115,7 @@ export function ForcedPasswordChangePage() {
         <button
           type="button"
           onClick={cancelPasswordChange}
-          disabled={saving}
+          disabled={change.isPending}
           className="self-center text-sm font-bold text-text-muted hover:text-primary disabled:opacity-60"
         >
           Sair

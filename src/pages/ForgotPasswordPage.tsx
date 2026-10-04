@@ -8,10 +8,7 @@ import {
   PASSWORD_RESET_ACCEPTED_FALLBACK,
   PASSWORD_RESET_TTL_TEXT,
 } from '../features/auth/password-reset'
-import { ApiError } from '../lib/api/api-error'
 import { describeApiError } from '../lib/api/describe-api-error'
-
-const SERVER = 'O servidor não conseguiu processar o pedido agora. Tente novamente em instantes.'
 
 /**
  * Como a falha do pedido aparece. A API responde SEMPRE o mesmo 202, exista a
@@ -24,6 +21,7 @@ const REQUEST_ERRORS = {
     408: 'O pedido não foi processado. Tente novamente.',
     429: 'Muitos pedidos seguidos. Aguarde alguns minutos e tente novamente.',
   },
+  serverError: 'O servidor não conseguiu processar o pedido agora. Tente novamente em instantes.',
   fallback: 'Não foi possível enviar o pedido. Confira o e-mail digitado e tente novamente.',
 }
 
@@ -43,11 +41,7 @@ export function ForgotPasswordPage() {
     mutationFn: requestPasswordResetApi,
     onSuccess: (result) => setSent(result?.message?.trim() || PASSWORD_RESET_ACCEPTED_FALLBACK),
     onError: (err) => {
-      setError(
-        err instanceof ApiError && err.isServerError
-          ? SERVER
-          : describeApiError(err, REQUEST_ERRORS),
-      )
+      setError(describeApiError(err, REQUEST_ERRORS))
     },
     onSettled: lock.release,
   })

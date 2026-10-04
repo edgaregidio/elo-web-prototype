@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, useLocation } from 'react-router-dom'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -38,6 +38,15 @@ afterEach(() => {
 })
 afterAll(() => server.close())
 
+function GoToOtherLink() {
+  const navigate = useNavigate()
+  return (
+    <button type="button" onClick={() => navigate('/redefinir-senha#tok-novo')}>
+      ir para outro link
+    </button>
+  )
+}
+
 function LocationProbe() {
   const { pathname, hash } = useLocation()
   return <output data-testid="location">{`${pathname}${hash}`}</output>
@@ -53,6 +62,7 @@ function renderAt(path: string) {
         <AuthProvider>
           <MainRoutes />
           <LocationProbe />
+          <GoToOtherLink />
         </AuthProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -167,6 +177,26 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/redefinir-senha#tok-velho$/)
     await preencher('nova-senha-1', 'nova-senha-1')
     await waitFor(() => expect(confirmBody).toMatchObject({ token: 'tok-velho' }))
+  })
+
+  it('outro link aberto na mesma aba (só o fragmento muda): o formulário recomeça', async () => {
+    server.use(
+      http.post('*/auth/password-reset/confirm', () =>
+        HttpResponse.json({ code: 'PASSWORD_RESET_TOKEN_INVALID', message: 'x' }, { status: 400 }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderAt('/redefinir-senha#tok-velho-usado')
+    await preencher('nova-senha-1', 'nova-senha-1')
+    expect(await screen.findByText('Este link expirou ou já foi usado.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'ir para outro link' }))
+    expect(await screen.findByLabelText('Nova senha')).toHaveValue('')
+  })
+
+  it('token com % no fragmento não derruba a tela (não é decodificado)', async () => {
+    renderAt('/redefinir-senha#abc%E0%A4%A')
+    await preencher('nova-senha-1', 'nova-senha-1')
+    await waitFor(() => expect(confirmBody).toMatchObject({ token: 'abc%E0%A4%A' }))
   })
 
   it('/redefinir-senha sem token: link incompleto, sem formulário', async () => {

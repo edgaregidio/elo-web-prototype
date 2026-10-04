@@ -4,6 +4,7 @@ export const PASSWORD_MIN_LENGTH = 8
 
 export const PASSWORD_MESSAGES = {
   tooShort: `A senha precisa ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres.`,
+  tooLong: (max: number) => `A senha pode ter no máximo ${max} caracteres.`,
   mismatch: 'As senhas não conferem.',
   unchanged: 'A nova senha precisa ser diferente da atual.',
   currentInvalid: 'Senha atual incorreta.',
@@ -134,8 +135,14 @@ export function validateNewPassword(input: {
   newPassword: string
   confirmPassword: string
   isSameAsCurrent: (password: string) => boolean
+  /** Teto do DTO da rota, quando houver (ex.: 128 no confirm do reset). */
+  maxLength?: number
 }): string | null {
-  if (passwordLength(input.newPassword) < PASSWORD_MIN_LENGTH) return PASSWORD_MESSAGES.tooShort
+  const length = passwordLength(input.newPassword)
+  if (length < PASSWORD_MIN_LENGTH) return PASSWORD_MESSAGES.tooShort
+  if (input.maxLength !== undefined && length > input.maxLength) {
+    return PASSWORD_MESSAGES.tooLong(input.maxLength)
+  }
   if (input.newPassword !== input.confirmPassword) return PASSWORD_MESSAGES.mismatch
   if (input.isSameAsCurrent(input.newPassword)) return PASSWORD_MESSAGES.unchanged
   return null

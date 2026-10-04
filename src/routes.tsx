@@ -126,29 +126,35 @@ function PasswordResetRoute({
   children: ReactElement
   whenSignedIn: 'redirect' | 'offerSignOut'
 }) {
-  const { isAuthenticated, isInitializing } = useAuth()
+  const { isAuthenticated, isInitializing, pendingPasswordChange } = useAuth()
   const { hasPermission } = usePermission()
   const location = useLocation()
   if (isInitializing) return null
-  if (isAuthenticated) {
+  // A troca obrigatória pendente (sessão restrita, em memória) conta como
+  // sessão aberta: redefinir por cima dela e voltar ao login cairia de novo
+  // em /trocar-senha. O aviso oferece sair (o que descarta a pendente).
+  if (isAuthenticated || pendingPasswordChange) {
     // Sem token no link não há o que preservar: nada de oferecer "Sair".
     if (whenSignedIn === 'offerSignOut' && location.hash.length > 1) {
       return <SignedInResetNotice />
     }
+    if (pendingPasswordChange) return <Navigate to="/trocar-senha" replace />
     return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
   }
   return children
 }
 
 function SignedInResetNotice() {
-  const { user, logout } = useAuth()
+  const { user, logout, pendingPasswordChange } = useAuth()
   const { hasPermission } = usePermission()
   const who = user?.login ?? user?.email ?? user?.name ?? 'outra conta'
   return (
     <AuthPageShell title="Redefinir senha">
       <div role="alert" className="flex flex-col gap-6">
         <p className="font-semibold text-text-base">
-          Você está conectado como {who}. Saia para usar este link de redefinição.
+          {pendingPasswordChange && !user
+            ? 'Há uma troca de senha obrigatória em andamento nesta aba. Saia para usar este link de redefinição.'
+            : `Você está conectado como ${who}. Saia para usar este link de redefinição.`}
         </p>
         <button
           type="button"
@@ -158,11 +164,11 @@ function SignedInResetNotice() {
           Sair e redefinir a senha
         </button>
         <Link
-          to={getFirstAllowedRoute(hasPermission)}
+          to={pendingPasswordChange ? '/trocar-senha' : getFirstAllowedRoute(hasPermission)}
           replace
           className="self-center text-sm font-bold text-text-muted hover:text-primary"
         >
-          Voltar ao painel
+          {pendingPasswordChange ? 'Voltar à troca de senha' : 'Voltar ao painel'}
         </Link>
       </div>
     </AuthPageShell>

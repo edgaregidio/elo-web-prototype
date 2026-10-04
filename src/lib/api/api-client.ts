@@ -217,8 +217,12 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
 
-    // Relógio do servidor para validades vindas da API (ver server-clock.ts).
-    recordServerDate(response.headers.get('date'))
+    // Relógio do servidor para validades vindas da API (ver server-clock.ts):
+    // só resposta que nenhum cache HTTP poderia ter servido.
+    const method = (requestOptions.method ?? 'GET').toUpperCase()
+    if (response.ok && (method !== 'GET' || requestOptions.cache === 'no-store')) {
+      recordServerDate(response.headers.get('date'))
+    }
 
     const responseBody = await parseResponseBody(response)
 

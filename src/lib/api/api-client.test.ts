@@ -337,24 +337,38 @@ describe('apiRequest — relógio do servidor', () => {
     resetServerClock()
   })
 
-  it('registra a diferença de relógio a partir do cabeçalho Date da resposta', async () => {
+  const datedResponse = (status = 200) => {
     const serverDate = new Date(Date.now() + 3 * 3600_000)
-    serverDate.setMilliseconds(0)
-    vi.mocked(fetch).mockResolvedValueOnce(
-      new Response('{}', {
-        status: 200,
-        headers: { 'content-type': 'application/json', date: serverDate.toUTCString() },
-      }),
-    )
-    await apiRequest('/qualquer', { skipHealthNotification: true })
+    return new Response('{}', {
+      status,
+      headers: { 'content-type': 'application/json', date: serverDate.toUTCString() },
+    })
+  }
+
+  it.each([
+    ['POST', { method: 'POST' }],
+    ['GET no-store', { cache: 'no-store' as const }],
+  ])('registra a diferença de relógio pelo cabeçalho Date (%s)', async (_label, options) => {
+    vi.mocked(fetch).mockResolvedValueOnce(datedResponse())
+    await apiRequest('/qualquer', { skipHealthNotification: true, ...options })
     const offset = serverClockOffset()
     expect(offset).not.toBeNull()
     expect(Math.abs(offset! - 3 * 3600_000)).toBeLessThan(2_000)
   })
 
+  it('GET que um cache HTTP poderia servir e resposta de erro não contam', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(datedResponse())
+    await apiRequest('/qualquer', { skipHealthNotification: true })
+    vi.mocked(fetch).mockResolvedValueOnce(datedResponse(500))
+    await apiRequest('/qualquer', { method: 'POST', skipHealthNotification: true }).catch(
+      () => undefined,
+    )
+    expect(serverClockOffset()).toBeNull()
+  })
+
   it('sem cabeçalho Date, o relógio do servidor continua desconhecido', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, {}))
-    await apiRequest('/qualquer', { skipHealthNotification: true })
+    await apiRequest('/qualquer', { method: 'POST', skipHealthNotification: true })
     expect(serverClockOffset()).toBeNull()
   })
 })

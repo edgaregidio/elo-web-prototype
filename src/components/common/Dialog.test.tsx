@@ -142,4 +142,20 @@ describe('Dialog', () => {
     expect(screen.getByRole('button', { name: 'Abrir' })).toBeDisabled()
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Bloco' })).toHaveFocus())
   })
+
+  it('não descartável: Esc não tira o foco do modal', async () => {
+    const user = userEvent.setup()
+    render(
+      <Dialog title="t" actions={actions} onClose={vi.fn()} dismissible={false}>
+        x
+      </Dialog>,
+    )
+    const first = screen.getByRole('button', { name: 'Primeiro' })
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus())
+    await user.tab()
+    expect(first).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(first).toHaveFocus()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
 })

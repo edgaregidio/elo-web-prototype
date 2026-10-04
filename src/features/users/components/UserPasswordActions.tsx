@@ -9,7 +9,9 @@ import { queryKeys } from '../../../lib/query/query-keys'
 import { notify } from '../../../components/@core/CustomToast'
 import { ApiError } from '../../../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
-import { recordServerTime, serverClockOffset } from '../../../lib/api/server-clock'
+import { useServerClockOffset } from '../../../lib/api/server-clock'
+import { formatDateTime } from '../../../lib/format'
+import { TEMPORARY_PASSWORD_TTL_LONG, TEMPORARY_PASSWORD_TTL_SHORT } from '../temporary-password'
 import type { TemporaryPasswordResponse, User } from '../types/user.types'
 import { Dialog } from '../../../components/common/Dialog'
 
@@ -23,9 +25,6 @@ const TRAIL_SIZE = 5
 /** Máximo que `GET /audit` aceita em `limit`. */
 const AUDIT_PAGE_SIZE = 200
 const AUDIT_MAX_PAGES = 3
-
-/** Validade da senha temporária no voucher-api (`TEMPORARY_PASSWORD_TTL_MS`, PP-42). */
-const TEMPORARY_PASSWORD_TTL_MS = 2 * 60 * 60 * 1000
 
 interface PasswordTrail {
   entries: AuditEntry[]
@@ -49,18 +48,20 @@ async function fetchPasswordTrail(userId: string): Promise<PasswordTrail> {
   const found = new Map<string, AuditEntry>()
   let exhausted = false
   for (let pageIndex = 0; pageIndex < AUDIT_MAX_PAGES; pageIndex++) {
-    const { items } = await listAudit({
+    const page = await listAudit({
       entity: 'User',
       entityId: userId,
       limit: AUDIT_PAGE_SIZE,
       offset: pageIndex * AUDIT_PAGE_SIZE,
     })
+    const { items, total } = page
     for (const entry of items) {
       if (Object.hasOwn(PASSWORD_ACTIONS, entry.action) && !found.has(entry.id)) {
         found.set(entry.id, entry)
       }
     }
-    if (items.length < AUDIT_PAGE_SIZE) exhausted = true
+    // `total` diz quando a lista acabou — uma página cheia pode ser a última.
+    if (pageIndex * AUDIT_PAGE_SIZE + items.length >= total || items.length === 0) exhausted = true
     if (found.size >= TRAIL_SIZE || exhausted) break
   }
   return {
@@ -93,9 +94,6 @@ async function copyPassword(password: string) {
     )
   }
 }
-
-const hourOf = (iso: string) =>
-  new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 
 /** Maior atraso que `setTimeout` aceita (2^31 - 1 ms, ~24,8 dias). */
 const MAX_TIMEOUT_MS = 2 ** 31 - 1
@@ -153,7 +151,7 @@ export function UserPasswordActions({ user }: { user: User }) {
   const [dialog, setDialog] = useState<DialogState>(null)
   // `null` enquanto nenhuma resposta disse a hora do servidor: aí o selo não
   // afirma "válida"/"expirada" com base no relógio do navegador.
-  const clockOffset = serverClockOffset()
+  const clockOffset = useServerClockOffset()
   const now = useNow(user.temporaryPasswordExpiresAt, clockOffset ?? 0)
   const heading = useRef<HTMLHeadingElement>(null)
   const temporaryButton = useRef<HTMLButtonElement>(null)
@@ -164,6 +162,10 @@ export function UserPasswordActions({ user }: { user: User }) {
     queryKey: queryKeys.audit.passwordTrail(user.id),
     queryFn: () => fetchPasswordTrail(user.id),
     enabled: canViewAudit && !isSelf && hasPermission('canManageUsers'),
+    // Até 3 páginas por busca: não refaz a cada foco da janela. As ações de
+    // senha desta tela invalidam a chave e a recarregam na hora.
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
   })
 
   const passwordEntries = trail.data?.entries ?? []
@@ -228,9 +230,6 @@ export function UserPasswordActions({ user }: { user: User }) {
     // GC a cada disparo, e 0 viraria um laço de timers até a resposta chegar.
     gcTime: 1000,
     onSuccess: (result) => {
-      // A senha vence exatamente TTL depois do instante da geração no
-      // servidor: isso dá a hora do servidor sem depender do cabeçalho `Date`.
-      recordServerTime(new Date(result.expiresAt).getTime() - TEMPORARY_PASSWORD_TTL_MS)
       void queryClient.invalidateQueries({ queryKey: queryKeys.audit.forEntity('User', user.id) })
       if (!mounted.current) {
         // A página saiu com o "Gerar" em voo: a senha antiga já foi trocada e
@@ -316,9 +315,9 @@ export function UserPasswordActions({ user }: { user: User }) {
     ? null
     : clockOffset === null
       ? // Hora do servidor desconhecida: só o horário, sem afirmar validade.
-        `Senha temporária com validade até ${hourOf(expiresAt)}`
+        `Senha temporária com validade até ${formatDateTime(expiresAt)}`
       : temporaryValid
-        ? `Senha temporária válida até ${hourOf(expiresAt)}`
+        ? `Senha temporária válida até ${formatDateTime(expiresAt)}`
         : 'Senha temporária expirada'
 
   return (
@@ -361,7 +360,7 @@ export function UserPasswordActions({ user }: { user: User }) {
           title={paganaHint ?? (user.active ? undefined : 'Ative a conta primeiro')}
           className={`${buttonBase} border border-border text-text-base hover:bg-border/40`}
         >
-          <Timer size={16} /> Gerar senha temporária (2 h)
+          <Timer size={16} /> Gerar senha temporária ({TEMPORARY_PASSWORD_TTL_SHORT})
         </button>
       </div>
 
@@ -439,8 +438,8 @@ export function UserPasswordActions({ user }: { user: User }) {
             </>
           }
         >
-          A senha atual deixa de funcionar agora. A nova vale por 2 horas, e no primeiro login o
-          usuário terá de criar a própria.
+          A senha atual deixa de funcionar agora. A nova vale por {TEMPORARY_PASSWORD_TTL_LONG}, e
+          no primeiro login o usuário terá de criar a própria.
         </Dialog>
       )}
 
@@ -473,8 +472,8 @@ export function UserPasswordActions({ user }: { user: User }) {
           }
         >
           <p>
-            Senha temporária gerada. Ela vale até {hourOf(dialog.result.expiresAt)} e só aparece
-            agora — copie e entregue ao usuário.
+            Senha temporária gerada. Ela vale até {formatDateTime(dialog.result.expiresAt)} e só
+            aparece agora — copie e entregue ao usuário.
           </p>
           <p className="my-4 select-all rounded-xl bg-border/40 p-4 text-center font-mono text-lg tracking-wider text-text-base">
             {dialog.result.temporaryPassword}
@@ -518,16 +517,17 @@ function useActorNames(
       queryKey: queryKeys.users.label(id),
       queryFn: async () => {
         const actor = await getUser(id)
-        return actor.name ?? actor.login
+        // Nome vazio ("") cai para o login: nunca um rótulo em branco.
+        return actor.name || actor.login
       },
       retry: false,
     })),
   })
   const labels = new Map<string, string>()
-  labels.set(target.id, target.name ?? target.login)
+  labels.set(target.id, target.name || target.login)
   actorIds.forEach((id, index) => {
     const result = results[index]
-    if (result?.data) labels.set(id, result.data)
+    if (result?.data !== undefined) labels.set(id, result.data)
     else if (result?.isError) labels.set(id, UNKNOWN_AUTHOR)
   })
   return (actorUserId) =>
@@ -539,7 +539,7 @@ function AuditRow({ entry, who }: { entry: AuditEntry; who: string }) {
     <li className="flex justify-between gap-4 text-text-muted">
       <span className="font-bold text-text-base">{PASSWORD_ACTIONS[entry.action]}</span>
       <span>
-        {new Date(entry.occurredAt).toLocaleString('pt-BR')} · {who}
+        {formatDateTime(entry.occurredAt)} · {who}
       </span>
     </li>
   )

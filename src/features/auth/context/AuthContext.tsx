@@ -176,15 +176,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   /**
    * `/auth/me` em segundo plano, normal (com refresh e timeout padrão): mescla
-   * o perfil no usuário da tela quando chegar e aplica "sem vínculo".
+   * o perfil no usuário da tela quando chegar e aplica "sem vínculo" — só se
+   * a entrada que o disparou (`shown`) ainda é a da tela, da mesma conta. Um
+   * logout seguido de login (mesmo da mesma conta) põe outro usuário na tela
+   * e descarta a resposta antiga; o refresh que a própria busca fizer não.
    */
   const loadProfile = useCallback(
-    async (of: SessionSnapshot) => {
+    async (of: SessionSnapshot, shown: User) => {
       try {
         const profile = await getMeApi()
-        if (!profile || !isSameOwner(of)) return
-        const current = userRef.current
-        if (current) setUserState(mergeProfile(current, profile))
+        if (!profile || !isSameOwner(of) || userRef.current !== shown) return
+        setUserState(mergeProfile(shown, profile))
         if (profileHasNoActiveMembership(profile)) setNoActiveMembership(true)
       } catch {
         // Mantém os dados do token.
@@ -235,7 +237,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     (entry: ProfiledEntry, of: SessionSnapshot) => {
       if (entry.noActiveMembership) setNoActiveMembership(true)
       setUserState(entry.user)
-      if (!entry.profiled) void loadProfile(of)
+      if (!entry.profiled) void loadProfile(of, entry.user)
     },
     [loadProfile, setUserState],
   )
@@ -438,20 +440,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // O usuário só entra na tela DEPOIS do /auth/me (ver `profiledUser`).
         const entry = await profiledUser(opened.session, opened.user)
         if (entry === 'ended') {
-          // A sessão acabou nessa espera: o login diz por quê (ou nada, se
-          // foi logout), não um erro cru.
+          // A sessão acabou nessa espera: o login diz por quê, não um erro
+          // cru. Logout: nada — a tela só volta ao formulário.
+          const notice = currentEndNotice()
           resetUiOnly()
-          setSessionNotice(currentEndNotice())
+          setSessionNotice(notice)
+          if (notice) setLoginError(notice)
           throw new SessionEndedError()
         }
         enter(entry, opened.session)
         return 'session'
       } catch (error) {
-        setLoginError(
-          error instanceof Error
-            ? error.message
-            : 'Falha na autenticação. Verifique suas credenciais.',
-        )
+        // `SessionEndedError`: o aviso (ou o silêncio) já foi decidido acima.
+        if (!(error instanceof SessionEndedError)) {
+          setLoginError(
+            error instanceof Error
+              ? error.message
+              : 'Falha na autenticação. Verifique suas credenciais.',
+          )
+        }
         throw error
       } finally {
         setIsLoggingIn(false)
@@ -487,10 +494,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       })
       const entry = await profiledUser(opened.session, opened.user)
       if (entry === 'ended') {
-        // A senha JÁ mudou; a sessão nova acabou na espera do /auth/me. O
-        // aviso segue o motivo gravado, como nas outras entradas.
+        // A senha JÁ mudou; a sessão nova acabou na espera do /auth/me.
+        // Qualquer que seja o motivo gravado, o aviso é o do
+        // `PasswordAlreadyChangedError`: a senha foi alterada.
         resetUiOnly()
-        setSessionNotice(currentEndNotice())
+        setSessionNotice(PASSWORD_MESSAGES.alreadyChanged)
         throw new PasswordAlreadyChangedError()
       }
       enter(entry, opened.session)

@@ -35,6 +35,15 @@ export function readApiErrorBody(body: unknown): {
   }
 }
 
+/** Códigos de domínio da autenticação que o front trata pelo nome — um lugar só. */
+export const AUTH_ERROR_CODES = {
+  CURRENT_PASSWORD_INVALID: 'CURRENT_PASSWORD_INVALID',
+  TEMPORARY_PASSWORD_EXPIRED: 'TEMPORARY_PASSWORD_EXPIRED',
+  PASSWORD_UNCHANGED: 'PASSWORD_UNCHANGED',
+  PASSWORD_CONFIRMATION_MISMATCH: 'PASSWORD_CONFIRMATION_MISMATCH',
+  NO_ACTIVE_MEMBERSHIP: 'NO_ACTIVE_MEMBERSHIP',
+} as const
+
 export class ApiError extends Error {
   readonly status?: number
   /**
@@ -92,6 +101,16 @@ export class ApiError extends Error {
    * um estado da sessão, e quem trata é o AuthProvider.
    */
   get isNoActiveMembership(): boolean {
-    return this.status === 403 && this.code === 'NO_ACTIVE_MEMBERSHIP'
+    return this.status === 403 && this.code === AUTH_ERROR_CODES.NO_ACTIVE_MEMBERSHIP
+  }
+
+  /** Senha CERTA, mas era temporária e venceu (PP-42). */
+  get isTemporaryPasswordExpired(): boolean {
+    return this.status === 401 && this.code === AUTH_ERROR_CODES.TEMPORARY_PASSWORD_EXPIRED
+  }
+
+  /** Senha atual errada numa troca (422 na API atual; 401 em versões anteriores). */
+  get isCurrentPasswordInvalid(): boolean {
+    return this.code === AUTH_ERROR_CODES.CURRENT_PASSWORD_INVALID
   }
 }

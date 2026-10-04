@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { OWN_PASSWORD_HINT, USER_ACCESS_STATUS_MESSAGES } from '../user-errors'
 import { KeyRound, Timer } from 'lucide-react'
 import { usePermission } from '../../auth/hooks/use-permission'
@@ -341,7 +342,12 @@ export function UserPasswordActions({ user }: { user: User }) {
         <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">
           Senha e acesso
         </h2>
-        <p className="mt-1 text-sm font-medium text-text-muted">{OWN_PASSWORD_HINT}</p>
+        <p className="mt-1 text-sm font-medium text-text-muted">
+          {OWN_PASSWORD_HINT}{' '}
+          <Link to="/conta" className="font-bold text-primary hover:underline">
+            Abrir Minha conta
+          </Link>
+        </p>
       </section>
     )
   }

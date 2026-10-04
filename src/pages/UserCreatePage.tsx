@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, X } from 'lucide-react'
 import { RoleCard } from '../components/common/users/RoleCard'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
+import { PASSWORD_MIN_LENGTH } from '../features/auth/password-rules'
 // import { PermissionSwitch } from '../components/common/users/PermissionSwitch'
 // import { MOCK_USER_PERMISSIONS } from '../mocks/userPermissionsMock'
 import {
@@ -258,8 +259,11 @@ export default function UserCreatePage() {
       return
     }
 
-    if (!isEditing && (!form.password || form.password.length < 8)) {
-      notify.error('Senha obrigatória', 'Informe uma senha válida com no mínimo 8 caracteres.')
+    if (!isEditing && (!form.password || form.password.length < PASSWORD_MIN_LENGTH)) {
+      notify.error(
+        'Senha obrigatória',
+        `Informe uma senha válida com no mínimo ${PASSWORD_MIN_LENGTH} caracteres.`,
+      )
       return
     }
 
@@ -452,11 +456,12 @@ export default function UserCreatePage() {
                     setForm((prev) => ({ ...prev, password }))
                   }}
                   className={`h-12 w-full rounded-xl border bg-input px-4 text-text-base outline-none transition-all placeholder:text-text-muted/50 focus:border-primary ${
-                    submitAttempted && (!form.password || form.password.length < 8)
+                    submitAttempted &&
+                    (!form.password || form.password.length < PASSWORD_MIN_LENGTH)
                       ? 'border-red-300 focus:border-red-400'
                       : 'border-border'
                   }`}
-                  placeholder="Mínimo 8 caracteres"
+                  placeholder={`Mínimo ${PASSWORD_MIN_LENGTH} caracteres`}
                 />
               </div>
             )}

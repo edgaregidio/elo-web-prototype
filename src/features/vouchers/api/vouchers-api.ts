@@ -154,35 +154,37 @@ export async function sendVoucherEmail(
 }
 
 export async function downloadVoucherPdf(voucherId: string, filename?: string): Promise<void> {
+  // Pelo api-client (resposta `Blob`): token vencido é renovado e a
+  // requisição refeita, como em qualquer outra chamada autenticada.
   const path = voucherPath(voucherId, '/pdf')
-  const tokens = (await import('../../auth/storage/token-storage')).getTokens()
-  const { createRequestUrl } = await import('../../../lib/api/api-client')
-
-  const response = await fetch(createRequestUrl(path), {
-    headers: {
-      Accept: 'application/pdf',
-      ...(tokens?.accessToken && { Authorization: `Bearer ${tokens.accessToken}` }),
-    },
-  })
-
-  if (!response.ok) {
-    let errorData: any
-    try {
-      errorData = await response.json()
-    } catch {
-      // PDF error responses aren't guaranteed to be JSON (e.g. an upstream
-      // proxy's HTML error page) — errorData stays undefined and the
-      // generic fallback message below is used.
-    }
-    const msg =
-      errorData?.code === 'VOUCHER_NOT_RENDERABLE'
+  const failure = 'Não foi possível baixar o PDF do voucher.'
+  let blob: unknown
+  try {
+    blob = await apiRequest<unknown>(path, {
+      blob: true,
+      headers: { Accept: 'application/pdf' },
+      // Gerar o PDF pode demorar; a falha aparece só nesta ação, sem o aviso
+      // global de "API fora do ar".
+      timeoutMs: 60_000,
+      skipHealthNotification: true,
+    })
+  } catch (error) {
+    throw new Error(
+      error instanceof ApiError && error.code === 'VOUCHER_NOT_RENDERABLE'
         ? 'Este voucher não pode ser gerado em PDF (somente vouchers ISSUED ou AVAILABLE).'
-        : 'Não foi possível baixar o PDF do voucher.'
-    throw new Error(msg)
+        : failure,
+      { cause: error },
+    )
   }
+  // 204 (ou corpo que não é arquivo) não tem o que baixar.
+  if (!(blob instanceof Blob)) throw new Error(failure)
 
-  const blob = await response.blob()
-  const url = window.URL.createObjectURL(blob)
+  let url: string
+  try {
+    url = window.URL.createObjectURL(blob)
+  } catch (error) {
+    throw new Error(failure, { cause: error })
+  }
   const a = document.createElement('a')
   a.href = url
   a.download = filename || `voucher-${voucherId.slice(0, 8)}.pdf`

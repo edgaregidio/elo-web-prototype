@@ -7,7 +7,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from '../../routes'
 import { AuthProvider } from './context/AuthContext'
-import { clearTokens } from './storage/token-storage'
+import { clearTokens } from './storage/token-store'
 
 // sub user-123, tenant gav, establishmentId null, permissions [], exp 9999999999
 const MOCK_ACCESS_TOKEN =
@@ -91,6 +91,18 @@ describe('Conta sem vínculo (NO_ACTIVE_MEMBERSHIP)', () => {
     await user.click(screen.getByRole('button', { name: 'Sair' }))
 
     expect(await screen.findByLabelText('E-mail')).toBeInTheDocument()
+  })
+
+  it('conta sem vínculo ainda troca a própria senha em /conta', async () => {
+    server.use(
+      http.get('*/auth/me', () => HttpResponse.json({ ...ME_BASE, memberships: [], cities: [] })),
+    )
+    renderApp()
+    const user = await entrar()
+    await screen.findByText(/Sua conta ainda não está vinculada a nenhuma empresa/)
+    await user.click(screen.getByRole('link', { name: /Trocar minha senha/ }))
+    expect(await screen.findByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Senha atual')).toBeInTheDocument()
   })
 
   it('com `memberships: []` no /auth/me, a tela aparece sem esperar um 403', async () => {

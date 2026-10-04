@@ -1,13 +1,12 @@
 import React, { useState } from 'react'
 import { ArrowRight, Eye, EyeOff, KeyRound, Mail } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
+import { PASSWORD_MESSAGES, SessionEndedError } from '../features/auth/password-rules'
 import { ApiError } from '../lib/api/api-error'
 
 export function LoginVoucher() {
-  const navigate = useNavigate()
-  const { login, isLoggingIn } = useAuth()
+  const { login, isLoggingIn, sessionNotice, restoreFailed, retrySessionRestore } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -15,19 +14,27 @@ export function LoginVoucher() {
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
 
+    // O aviso de sessão encerrada some sozinho: `login()` o limpa ao começar.
     try {
-      await login({
+      const outcome = await login({
         login: email.trim().toLowerCase(),
         password,
       })
 
-      notify.success('Acesso autorizado!', 'Bem-vindo ao portal Voucher.')
-      navigate('/dashboard', { replace: true })
+      // Com troca pendente, `LoginRoute` manda para `/trocar-senha` sozinho.
+      if (outcome === 'session') {
+        notify.success('Acesso autorizado!', 'Bem-vindo ao portal Voucher.')
+      }
     } catch (error) {
+      // A sessão acabou enquanto o /auth/me segurava a entrada: o aviso do
+      // login (sessão expirada) já explica; um toast de falha seria ruído.
+      if (error instanceof SessionEndedError) return
       const description =
-        error instanceof ApiError && error.isUnauthorized
-          ? 'Verifique o e-mail e a senha informados.'
-          : 'Não foi possível entrar. Tente novamente em instantes.'
+        error instanceof ApiError && error.isTemporaryPasswordExpired
+          ? PASSWORD_MESSAGES.temporaryExpired
+          : error instanceof ApiError && error.isUnauthorized
+            ? 'Verifique o e-mail e a senha informados.'
+            : 'Não foi possível entrar. Tente novamente em instantes.'
 
       notify.error('Falha ao entrar', description)
     }
@@ -73,6 +80,24 @@ export function LoginVoucher() {
               Informe seu e-mail e senha para acessar o portal.
             </p>
           </header>
+
+          {sessionNotice && (
+            <p
+              role="alert"
+              className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm font-semibold text-amber-700"
+            >
+              {sessionNotice}
+              {restoreFailed && (
+                <button
+                  type="button"
+                  onClick={retrySessionRestore}
+                  className="mt-3 block cursor-pointer rounded-lg border border-amber-600/40 px-4 py-2 font-bold text-amber-800 hover:bg-amber-500/10"
+                >
+                  Tentar de novo
+                </button>
+              )}
+            </p>
+          )}
 
           <form onSubmit={handleLogin} className="flex flex-col gap-10">
             <div className="flex flex-col gap-4 group">

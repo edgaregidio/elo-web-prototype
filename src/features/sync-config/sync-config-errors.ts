@@ -60,13 +60,22 @@ export class PreReadError extends Error {
   }
 }
 
+/**
+ * No reenvio, o PATCH do publicado JÁ tinha gravado quando a versão nova de
+ * outro superadmin apareceu: `restored` = o rascunho foi devolvido à versão
+ * nova; `left` = não deu, e o rascunho do servidor ficou com a versão antiga.
+ */
+export type RetryDraftOutcome = 'restored' | 'left'
+
 /** O servidor já não é o que a escrita supunha (ver `serverMatches`). */
 export class ConfigChangedError extends Error {
   readonly view: SyncConfigView
+  readonly retryDraft?: RetryDraftOutcome
 
-  constructor(view: SyncConfigView) {
+  constructor(view: SyncConfigView, retryDraft?: RetryDraftOutcome) {
     super('A configuração mudou no servidor')
     this.view = view
+    this.retryDraft = retryDraft
   }
 }
 

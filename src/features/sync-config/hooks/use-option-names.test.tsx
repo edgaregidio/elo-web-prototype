@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { listSyncConfigOptions } from '../api/sync-config-api'
 import {
   NAME_LOOKUP_CHUNK,
+  NAME_RETRY_LIMIT,
   rememberOptionName,
   retryUnknownNames,
   useOptionNames,
@@ -85,6 +86,26 @@ describe('useOptionNames', () => {
       queryKeys.syncConfig.nameMap('tenants'),
     )
     expect(map).not.toHaveProperty('9')
+  })
+
+  it('esgotadas as tentativas inconclusivas, o id vira "nome indisponível"', async () => {
+    vi.mocked(listSyncConfigOptions).mockResolvedValue({
+      items: [{ id: '7', name: 'Nome 7' }],
+      total: 1,
+      limit: 1,
+      offset: 0,
+      complete: false,
+    })
+    const { queryClient, wrapper } = setup()
+    // O '9' já teve todas as tentativas menos uma, há muito tempo (está na vez).
+    queryClient.setQueryData(queryKeys.syncConfig.nameAttempts('tenants'), {
+      '9': { count: NAME_RETRY_LIMIT - 1, at: 0 },
+    })
+    const { result } = renderHook(() => useOptionNames('tenants', ['7', '9']), { wrapper })
+
+    await waitFor(() => expect(result.current.get('9')).toBeNull())
+    expect(result.current.get('7')).toBe('Nome 7')
+    expect(queryClient.getQueryData(queryKeys.syncConfig.nameAttempts('tenants'))).toEqual({})
   })
 
   it('servidor que ignora o filtro `ids` não faz ninguém virar desconhecido', async () => {

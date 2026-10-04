@@ -8,9 +8,13 @@ import type { SyncConfigOption, SyncConfigOptionDimension } from '../types/sync-
 /** Ids por requisição de nomes — nunca acima do teto de `limit` das listagens da API. */
 export const NAME_LOOKUP_CHUNK = WIDE_PICKER_PAGE_SIZE
 
-/** Depois de uma falha, a consulta de nomes tenta de novo neste intervalo, até este limite. */
+/**
+ * Depois de uma resposta inconclusiva (falha, ou incompleta), o id é
+ * perguntado de novo neste intervalo; esgotado o limite, vira "nome
+ * indisponível" (`null`) até o "Atualizar status".
+ */
 const NAME_RETRY_MS = 30_000
-const NAME_RETRY_LIMIT = 4
+export const NAME_RETRY_LIMIT = 4
 
 /** Quantos pedidos de lote rodam ao mesmo tempo, por dimensão. */
 const NAME_LOOKUP_CONCURRENCY = 3
@@ -45,8 +49,25 @@ function dueForAttempt(attempt: Attempts[string] | undefined, now: number): bool
   return !attempt || (attempt.count < NAME_RETRY_LIMIT && now - attempt.at >= NAME_RETRY_MS)
 }
 
-function bump(attempt: Attempts[string] | undefined, now: number): Attempts[string] {
-  return { count: (attempt?.count ?? 0) + 1, at: now }
+/**
+ * Conta mais uma tentativa inconclusiva do id. Na última, desiste: o id entra
+ * no mapa como desconhecido (`null`) — a etiqueta diz "nome indisponível" em
+ * vez de "ID x" para sempre — e sai das tentativas.
+ */
+function recordInconclusive(
+  id: string,
+  attempts: Attempts,
+  now: number,
+  entries: NameMap,
+  nextAttempts: Attempts,
+) {
+  const count = (attempts[id]?.count ?? 0) + 1
+  if (count >= NAME_RETRY_LIMIT) {
+    entries[id] = null
+    delete nextAttempts[id]
+  } else {
+    nextAttempts[id] = { count, at: now }
+  }
 }
 
 /** `Promise.allSettled`, mas com no máximo `limit` tarefas ao mesmo tempo. */
@@ -117,9 +138,11 @@ export function rememberOptionName(
  * seletor — aparece aqui na hora.
  *
  * Só os ids AUSENTES do mapa vão à API, numa consulta de lote em pedaços de
- * {@link NAME_LOOKUP_CHUNK}, em paralelo. Como o desconhecido também entra no
- * mapa, nem a chegada dos nomes nem uma edição o perguntam de novo; ele volta
- * a ser perguntado numa visita seguinte, quando o mapa já saiu do cache.
+ * {@link NAME_LOOKUP_CHUNK}, poucos por vez. Uma resposta inconclusiva conta
+ * uma tentativa por id, espaçadas; esgotado o limite, o id vira desconhecido.
+ * Como o desconhecido também entra no mapa, nem a chegada dos nomes nem uma
+ * edição o perguntam de novo; volta a ser perguntado pelo "Atualizar status"
+ * ou numa visita seguinte, quando o mapa já saiu do cache.
  *
  * Devolve id → nome, ou `null` para o desconhecido; o que ainda não se
  * sabe (carregando, ou a consulta falhou) fica fora do mapa.
@@ -179,7 +202,7 @@ export function useOptionNames(
         const chunk = chunks[index]
         if (outcome.status === 'rejected') {
           failure = outcome.reason
-          for (const id of chunk) nextAttempts[id] = bump(attempts[id], now)
+          for (const id of chunk) recordInconclusive(id, attempts, now, entries, nextAttempts)
           return
         }
         const page = outcome.value
@@ -202,7 +225,7 @@ export function useOptionNames(
           } else {
             // Não veio, e não dá para dizer que é desconhecido: conta como
             // tentativa, para não repetir a cada edição.
-            nextAttempts[id] = bump(attempts[id], now)
+            recordInconclusive(id, attempts, now, entries, nextAttempts)
           }
         }
       })
@@ -218,15 +241,10 @@ export function useOptionNames(
     // Uma camada só de novas tentativas (o ritmo por id, abaixo), e não ela
     // multiplicada pelo `retry` padrão.
     retry: false,
-    // Volta enquanto houver id faltando ainda dentro do limite de tentativas;
-    // esgotado o limite, quem repergunta é o "Atualizar status"
-    // (`retryUnknownNames`), que zera as tentativas.
-    refetchInterval: () => {
-      const attempts = readAttempts(queryClient, dimension, partner)
-      return missing.some((id) => (attempts[id]?.count ?? 0) < NAME_RETRY_LIMIT)
-        ? NAME_RETRY_MS
-        : false
-    },
+    // Volta enquanto houver id faltando: quem esgota o limite sai de
+    // `missing` (vira `null`), e quem repergunta é o "Atualizar status"
+    // (`retryUnknownNames`), que tira as marcas e zera as tentativas.
+    refetchInterval: () => (missing.length > 0 ? NAME_RETRY_MS : false),
   })
 
   return names

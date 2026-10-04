@@ -622,6 +622,45 @@ describe('SyncConfig', () => {
     expect(sessionStorage.getItem('pagana:sync-config:local-edit:outro-superadmin')).toBeNull()
   })
 
+  it('troca de usuário fecha a confirmação aberta pelo anterior', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    function Harness() {
+      const [current, setCurrent] = useState<User>(paganaUser())
+      return (
+        <QueryClientProvider client={queryClient}>
+          <AuthContext.Provider
+            value={{
+              user: current,
+              isAuthenticated: true,
+              isInitializing: false,
+              isLoggingIn: false,
+              loginError: null,
+              noActiveMembership: false,
+              login: async () => {},
+              logout: () => {},
+            }}
+          >
+            <button onClick={() => setCurrent(paganaUser({ id: 'outro-superadmin' }))}>
+              trocar usuário
+            </button>
+            <SyncConfig />
+          </AuthContext.Provider>
+        </QueryClientProvider>
+      )
+    }
+    const user = userEvent.setup()
+    render(<Harness />)
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'trocar usuário' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(processSyncConfig).not.toHaveBeenCalled()
+  })
+
   it('edição guardada igual ao rascunho do servidor volta a acompanhar o servidor', async () => {
     sessionStorage.setItem(
       'pagana:sync-config:local-edit:test-user-id',
@@ -1113,41 +1152,71 @@ describe('SyncConfig', () => {
     expect(await screen.findByRole('option', { name: /PORTO ALTO RESORT/ })).toBeInTheDocument()
   })
 
-  it('reenvio para se a resposta do PATCH mostra outra versão publicada', async () => {
-    vi.mocked(getSyncConfig).mockResolvedValue(
-      processedView({
-        lastPush: {
-          version: 3,
-          requestedAt: minutesAgo(5),
-          acceptedAt: minutesAgo(5),
-          error: 'UNCONFIRMED:get-failed',
-        },
-        appliedVersion: 2,
-      }),
-    )
-    // Outro superadmin publicou a v4 no meio: a resposta do PATCH revela.
-    vi.mocked(saveSyncConfigDraft).mockResolvedValue({
-      ...savedDraftView(PUBLISHED_DOC),
-      published: {
-        version: 4,
-        document: PUBLISHED_DOC,
-        publishedAt: minutesAgo(0),
-        publishedBy: null,
-      },
+  describe('reenvio quando outro superadmin publica no meio', () => {
+    const NEWER_DOC = doc({ tenants: ['9'] })
+    const newerPublished = {
+      version: 4,
+      document: NEWER_DOC,
+      publishedAt: minutesAgo(0),
+      publishedBy: null,
+    }
+
+    beforeEach(() => {
+      vi.mocked(getSyncConfig).mockResolvedValue(
+        processedView({
+          lastPush: {
+            version: 3,
+            requestedAt: minutesAgo(5),
+            acceptedAt: minutesAgo(5),
+            error: 'UNCONFIRMED:get-failed',
+          },
+          appliedVersion: 2,
+        }),
+      )
+      // O PATCH do reenvio gravou o publicado ANTIGO como rascunho, e a
+      // resposta revela a v4 de outro superadmin.
+      vi.mocked(saveSyncConfigDraft).mockResolvedValueOnce({
+        ...savedDraftView(PUBLISHED_DOC),
+        published: newerPublished,
+      })
     })
-    const user = userEvent.setup()
-    renderPage()
 
-    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
-    await user.click(await screen.findByRole('button', { name: 'Sim, processar e aplicar' }))
+    async function confirmRetry() {
+      const user = userEvent.setup()
+      renderPage()
+      await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+      await user.click(await screen.findByRole('button', { name: 'Sim, processar e aplicar' }))
+    }
 
-    await waitFor(() =>
-      expect(notify.warning).toHaveBeenCalledWith(
-        'O rascunho mudou',
-        expect.stringMatching(/reenvio/),
-      ),
-    )
-    expect(processSyncConfig).not.toHaveBeenCalled()
+    it('para sem processar e devolve o rascunho à versão nova', async () => {
+      vi.mocked(saveSyncConfigDraft).mockResolvedValueOnce({
+        ...savedDraftView(NEWER_DOC),
+        published: newerPublished,
+      })
+      await confirmRetry()
+
+      await waitFor(() =>
+        expect(notify.warning).toHaveBeenCalledWith(
+          'O rascunho mudou',
+          expect.stringMatching(/o rascunho voltou a ser a v4/),
+        ),
+      )
+      expect(saveSyncConfigDraft).toHaveBeenLastCalledWith(NEWER_DOC)
+      expect(processSyncConfig).not.toHaveBeenCalled()
+    })
+
+    it('se não consegue devolver, diz que o rascunho ficou antigo e não deve ser processado', async () => {
+      vi.mocked(saveSyncConfigDraft).mockRejectedValueOnce(new Error('rede'))
+      await confirmRetry()
+
+      await waitFor(() =>
+        expect(notify.error).toHaveBeenCalledWith(
+          'O rascunho mudou',
+          expect.stringMatching(/NÃO o processe \(desfaria a v4\)/),
+        ),
+      )
+      expect(processSyncConfig).not.toHaveBeenCalled()
+    })
   })
 
   it('recusa do POST num reenvio não manda revisar rascunho', async () => {

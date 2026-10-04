@@ -76,18 +76,18 @@ function emptyListLabel(hasPublished: boolean, all: string): string {
  * publica e empurra ao gav-tse.
  */
 export function SyncConfig() {
-  const queryClient = useQueryClient()
   const { user } = usePermission()
   const userId = user?.id ?? 'anonymous'
+  // Uma montagem POR usuário: se a sessão trocar de usuário com a tela
+  // aberta, nada do anterior — a edição local, a confirmação aberta e o que
+  // ela conferiu — passa para o novo (nem é gravado como dele).
+  return <SyncConfigScreen key={userId} userId={userId} />
+}
+
+function SyncConfigScreen({ userId }: { userId: string }) {
+  const queryClient = useQueryClient()
   // `null` = nenhuma edição local: a tela mostra o rascunho do servidor.
   const [local, setLocal] = useState<LocalEdit | null>(() => loadLocalEdit(userId))
-  // A edição é POR usuário: se a sessão trocar de usuário com a tela aberta,
-  // a do anterior não pode ser gravada (nem mostrada) como a do novo.
-  const [localOwner, setLocalOwner] = useState(userId)
-  if (localOwner !== userId) {
-    setLocalOwner(userId)
-    setLocal(loadLocalEdit(userId))
-  }
   // Desde quando esta aba vê o push atual pendente (relógio do navegador).
   // No cache da consulta (sem expirar) e semeado/gravado em sessionStorage
   // por usuário (ver `pending-watch-storage`): sair, voltar ou recarregar
@@ -189,9 +189,8 @@ export function SyncConfig() {
 
   // A edição pendente acompanha o armazenamento da aba (ver `local-edit-storage`).
   useEffect(() => {
-    // Só grava a edição de quem a fez (o ajuste acima recarrega na troca).
-    if (localOwner === userId) storeLocalEdit(userId, local)
-  }, [userId, localOwner, local])
+    storeLocalEdit(userId, local)
+  }, [userId, local])
 
   // Fechar a aba com alterações não salvas, ou com uma escrita em voo (cujo
   // desfecho ninguém veria), pede confirmação. Recarregar também pergunta:

@@ -200,10 +200,22 @@ export function useSyncConfigActions({
         // gravamos, parar aqui — antes do POST republicar uma versão antiga.
         // (Um rascunho que outro salvou entre a conferência e este PATCH já
         // foi sobrescrito por ele; só a pré-condição no backend evita isso.)
-        if (
-          (prepared.published?.version ?? null) !== previousVersion ||
-          !documentsEqual(prepared.draft.document, retryDocument)
-        ) {
+        const ours = documentsEqual(prepared.draft.document, retryDocument)
+        const newer = prepared.published
+        if (newer && newer.version !== previousVersion && ours) {
+          // O PATCH gravou o publicado ANTIGO como rascunho, por cima de uma
+          // versão nova: processá-lo a desfaria. Devolver o rascunho à
+          // versão nova (nada a processar) antes de relatar.
+          let restored: SyncConfigView | null = null
+          try {
+            restored = await saveSyncConfigDraft(newer.document)
+          } catch {
+            // Relatado abaixo como `left`: a tela relê o estado real.
+          }
+          const ok = restored?.draft && documentsEqual(restored.draft.document, newer.document)
+          throw new ConfigChangedError(restored ?? prepared, ok ? 'restored' : 'left')
+        }
+        if ((newer?.version ?? null) !== previousVersion || !ours) {
           throw new ConfigChangedError(prepared)
         }
       }
@@ -235,9 +247,20 @@ export function useSyncConfigActions({
         // Só o reenvio chega aqui: a resposta do PATCH mostrou outra versão
         // publicada ou outro rascunho. Nada foi processado.
         await storeView(err.view)
+        const newer = err.view.published?.version
+        if (err.retryDraft === 'left') {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.syncConfig.detail() })
+          notify.error(
+            CONFIG_CHANGED_TITLE,
+            `Outro superadmin publicou a v${newer} durante o reenvio. Nada foi processado, mas o rascunho do servidor ficou com o conteúdo da versão antiga e não pôde ser desfeito: NÃO o processe (desfaria a v${newer}). Salve a configuração desejada antes.`,
+          )
+          return
+        }
         notify.warning(
           CONFIG_CHANGED_TITLE,
-          'Outro superadmin alterou a configuração durante o reenvio. Nada foi processado; confira a tela.',
+          err.retryDraft === 'restored'
+            ? `Outro superadmin publicou a v${newer} durante o reenvio. Nada foi processado, e o rascunho voltou a ser a v${newer}.`
+            : 'Outro superadmin alterou a configuração durante o reenvio. Nada foi processado; confira a tela.',
         )
         return
       }

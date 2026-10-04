@@ -1602,16 +1602,35 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     ...overrides,
   })
 
+  const fakeLock = { session: { tokens: null, generation: 0, owner: null }, save() {}, clear() {} }
+
   /**
-   * O `endOwnSessionAfter` do provider é um `vi.fn` que roda a escrita com
-   * uma trava falsa e devolve o resultado: o que a página faz em volta dele
-   * é o que se testa aqui (o provider tem os próprios testes).
+   * O `writeOwnAccount` do provider vira um `vi.fn` que roda a escrita com
+   * uma trava falsa e devolve o desfecho escolhido (`sessionEnded`): o que se
+   * testa aqui é a página em volta dele (o provider tem os próprios testes).
    */
-  function renderEditSelf(endOwnSessionAfter = vi.fn(), userId = 'u-eu') {
+  const ownWrite = (sessionEnded: boolean) =>
+    vi.fn(
+      async (
+        write: (lock: typeof fakeLock) => Promise<unknown>,
+        options: { deactivates: boolean },
+      ) => {
+        void options
+        return { sessionEnded, result: await write(fakeLock) }
+      },
+    )
+
+  function renderEditSelf({
+    writeOwnAccount = ownWrite(false),
+    userId = 'u-eu',
+    roles = [{ id: 'role-central', name: 'GAV CENTRAL', label: 'GAV Central' }],
+  }: {
+    writeOwnAccount?: ReturnType<typeof vi.fn>
+    userId?: string
+    roles?: { id: string; name: string; label: string }[]
+  } = {}) {
     const queryClient = createTestQueryClient()
-    queryClient.setQueryData(queryKeys.roles.list(), [
-      { id: 'role-central', name: 'GAV CENTRAL', label: 'GAV Central' },
-    ])
+    queryClient.setQueryData(queryKeys.roles.list(), roles)
     renderWithProviders(
       <Routes>
         <Route path="/users" element={<div>Lista de usuários</div>} />
@@ -1621,35 +1640,28 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
         user: paganaUser({ id: 'u-eu', permissions: ['canManageMasterData', 'canManageUsers'] }),
         initialEntries: [`/users/${userId}/edit`],
         queryClient,
-        auth: { endOwnSessionAfter },
+        auth: { writeOwnAccount: writeOwnAccount as never },
       },
     )
     return queryClient
   }
 
-  const fakeLock = { session: { tokens: null, generation: 0, owner: null }, save() {}, clear() {} }
-  const runsWrite = () =>
-    vi.fn((write: (lock: typeof fakeLock) => Promise<unknown>, reason: string) => {
-      void reason
-      return write(fakeLock)
-    })
-
   const toggleOf = (label: string) =>
     screen.getByText(label).closest('div.rounded-3xl, div.rounded-xl')!.querySelector('button')!
 
-  it('desativar a própria conta: o PATCH vai pelo provider (encerra a sessão) e a página não avisa, não navega nem toca o cache', async () => {
+  it('desativar a própria conta que o servidor encerrou: nada de aviso, navegação ou cache depois', async () => {
     vi.mocked(getUser).mockResolvedValueOnce(me())
     vi.mocked(updateUser).mockResolvedValueOnce(me({ active: false }))
-    const endOwnSessionAfter = runsWrite()
-    const queryClient = renderEditSelf(endOwnSessionAfter)
+    const writeOwnAccount = ownWrite(true)
+    const queryClient = renderEditSelf({ writeOwnAccount })
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
     await screen.findByDisplayValue('Eu Mesmo')
 
     fireEvent.click(toggleOf('Status do Usuário'))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
-    await waitFor(() => expect(endOwnSessionAfter).toHaveBeenCalledTimes(1))
-    expect(endOwnSessionAfter.mock.calls[0][1]).toBe('deactivated')
+    await waitFor(() => expect(writeOwnAccount).toHaveBeenCalledTimes(1))
+    expect(writeOwnAccount.mock.calls[0][1]).toEqual({ deactivates: true })
     expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-eu', { active: false }, fakeLock])
     await new Promise((resolve) => setTimeout(resolve, 20))
     // Nada que mandaria o token já revogado: nem invalidate nem a lista.
@@ -1659,40 +1671,131 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     expect(notify.error).not.toHaveBeenCalled()
   })
 
-  it('retirar o próprio pagana encerra a sessão com "acessos mudaram"', async () => {
+  it('mover a própria conta para a GAV central (establishmentId: null) passa pelo provider', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce(
+      me({
+        roleId: 'role-parceiro',
+        role: 'PARCEIRO',
+        establishmentId: 'est-x',
+        establishment: { id: 'est-x', name: 'Parceiro X' },
+      }),
+    )
+    vi.mocked(updateUser).mockResolvedValueOnce(me())
+    const writeOwnAccount = ownWrite(true)
+    renderEditSelf({
+      writeOwnAccount,
+      roles: [
+        { id: 'role-central', name: 'GAV CENTRAL', label: 'GAV Central' },
+        { id: 'role-parceiro', name: 'PARCEIRO', label: 'Parceiro' },
+      ],
+    })
+    await screen.findByDisplayValue('Eu Mesmo')
+
+    fireEvent.click(screen.getByText('GAV Central'))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(writeOwnAccount).toHaveBeenCalledTimes(1))
+    expect(writeOwnAccount.mock.calls[0][1]).toEqual({ deactivates: false })
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({
+      roleId: 'role-central',
+      establishmentId: null,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(screen.queryByText('Lista de usuários')).toBeNull()
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('retirar o próprio pagana passa pelo provider', async () => {
     vi.mocked(getUser).mockResolvedValueOnce(me())
     vi.mocked(updateUser).mockResolvedValueOnce(me({ pagana: false }))
-    const endOwnSessionAfter = runsWrite()
-    renderEditSelf(endOwnSessionAfter)
+    const writeOwnAccount = ownWrite(true)
+    renderEditSelf({ writeOwnAccount })
     await screen.findByDisplayValue('Eu Mesmo')
 
     fireEvent.click(toggleOf('Conta Interna Pagana'))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
-    await waitFor(() => expect(endOwnSessionAfter).toHaveBeenCalledTimes(1))
-    expect(endOwnSessionAfter.mock.calls[0][1]).toBe('access_changed')
+    await waitFor(() => expect(writeOwnAccount).toHaveBeenCalledTimes(1))
     expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ pagana: false })
     expect(notify.error).not.toHaveBeenCalled()
   })
 
-  it('a sessão acabou durante o PATCH (SessionEndedError): nada de "Erro ao atualizar"', async () => {
+  it('sessão viva depois do PATCH da própria conta (sondagem 200): sucesso e volta à lista', async () => {
     vi.mocked(getUser).mockResolvedValueOnce(me())
-    const endOwnSessionAfter = vi.fn(() => Promise.reject(new SessionEndedError()))
-    renderEditSelf(endOwnSessionAfter)
+    vi.mocked(updateUser).mockResolvedValueOnce(me({ name: 'Eu Renomeado' }))
+    const writeOwnAccount = ownWrite(false)
+    renderEditSelf({ writeOwnAccount })
+    fireEvent.change(await screen.findByDisplayValue('Eu Mesmo'), {
+      target: { value: 'Eu Renomeado' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    expect(await screen.findByText('Lista de usuários')).toBeInTheDocument()
+    expect(writeOwnAccount).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual([
+      'u-eu',
+      { name: 'Eu Renomeado' },
+      fakeLock,
+    ])
+    expect(notify.success).toHaveBeenCalledWith('Usuário atualizado', expect.any(String))
+  })
+
+  it('id da própria conta com outra caixa na URL ainda é a própria conta', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce(me({ id: 'U-EU' }))
+    vi.mocked(updateUser).mockResolvedValueOnce(me({ active: false }))
+    const writeOwnAccount = ownWrite(true)
+    renderEditSelf({ writeOwnAccount, userId: 'U-EU' })
     await screen.findByDisplayValue('Eu Mesmo')
 
     fireEvent.click(toggleOf('Status do Usuário'))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
-    await waitFor(() => expect(endOwnSessionAfter).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(writeOwnAccount).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][0]).toBe('U-EU')
+  })
+
+  it('a sessão acabou durante o PATCH (SessionEndedError): nada de "Erro ao atualizar"', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce(me())
+    const writeOwnAccount = vi.fn(() => Promise.reject(new SessionEndedError()))
+    renderEditSelf({ writeOwnAccount })
+    await screen.findByDisplayValue('Eu Mesmo')
+
+    fireEvent.click(toggleOf('Status do Usuário'))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(writeOwnAccount).toHaveBeenCalledTimes(1))
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(notify.error).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['rede/timeout', new ApiError({ message: 'Tempo limite da requisição excedido' })],
+    ['503', new ApiError({ message: 'x', status: 503 })],
+  ])(
+    'PATCH da própria conta sem resposta (%s) e sessão de pé: "não foi possível confirmar"',
+    async (_label, error) => {
+      vi.mocked(getUser).mockResolvedValueOnce(me())
+      vi.mocked(updateUser).mockRejectedValueOnce(error)
+      renderEditSelf()
+      await screen.findByDisplayValue('Eu Mesmo')
+
+      fireEvent.click(toggleOf('Status do Usuário'))
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+      await waitFor(() =>
+        expect(notify.error).toHaveBeenCalledWith(
+          'Erro ao atualizar',
+          'Não foi possível confirmar a alteração; confira o usuário.',
+        ),
+      )
+      expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled()
+    },
+  )
+
   it('PATCH da própria conta recusado (400): erro de sempre e a trava solta', async () => {
     vi.mocked(getUser).mockResolvedValueOnce(me())
     vi.mocked(updateUser).mockRejectedValueOnce(new ApiError({ message: 'x', status: 400 }))
-    renderEditSelf(runsWrite())
+    renderEditSelf()
     await screen.findByDisplayValue('Eu Mesmo')
 
     fireEvent.click(toggleOf('Status do Usuário'))
@@ -1704,43 +1807,27 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled()
   })
 
-  it('só o nome da própria conta: não revoga — PATCH direto, aviso de sucesso e volta à lista', async () => {
-    vi.mocked(getUser).mockResolvedValueOnce(me())
-    vi.mocked(updateUser).mockResolvedValueOnce(me({ name: 'Eu Renomeado' }))
-    const endOwnSessionAfter = runsWrite()
-    renderEditSelf(endOwnSessionAfter)
-    fireEvent.change(await screen.findByDisplayValue('Eu Mesmo'), {
-      target: { value: 'Eu Renomeado' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-
-    expect(await screen.findByText('Lista de usuários')).toBeInTheDocument()
-    expect(endOwnSessionAfter).not.toHaveBeenCalled()
-    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-eu', { name: 'Eu Renomeado' }])
-    expect(notify.success).toHaveBeenCalledWith('Usuário atualizado', expect.any(String))
-  })
-
   it('desativar OUTRO usuário: a sessão de quem salva não está em jogo — PATCH direto', async () => {
     vi.mocked(getUser).mockResolvedValueOnce(me({ id: 'u-outro', name: 'Outro' }))
     vi.mocked(updateUser).mockResolvedValueOnce(me({ id: 'u-outro', active: false }))
-    const endOwnSessionAfter = runsWrite()
-    renderEditSelf(endOwnSessionAfter, 'u-outro')
+    const writeOwnAccount = ownWrite(false)
+    renderEditSelf({ writeOwnAccount, userId: 'u-outro' })
     await screen.findByDisplayValue('Outro')
 
     fireEvent.click(toggleOf('Status do Usuário'))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
     expect(await screen.findByText('Lista de usuários')).toBeInTheDocument()
-    expect(endOwnSessionAfter).not.toHaveBeenCalled()
+    expect(writeOwnAccount).not.toHaveBeenCalled()
     expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-outro', { active: false }])
   })
 
-  it('PATCH comum que falha porque a sessão acabou (401, par já limpo): nada de "Erro ao atualizar"', async () => {
-    vi.mocked(getUser).mockResolvedValueOnce(me())
+  it('PATCH de outro usuário que falha porque a sessão acabou (par já limpo): nada de "Erro ao atualizar"', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce(me({ id: 'u-outro', name: 'Outro' }))
     vi.mocked(updateUser).mockRejectedValueOnce(new SessionGoneError())
-    renderEditSelf(runsWrite())
-    fireEvent.change(await screen.findByDisplayValue('Eu Mesmo'), {
-      target: { value: 'Eu Renomeado' },
+    renderEditSelf({ userId: 'u-outro' })
+    fireEvent.change(await screen.findByDisplayValue('Outro'), {
+      target: { value: 'Outro Renomeado' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 

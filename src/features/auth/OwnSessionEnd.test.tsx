@@ -32,13 +32,35 @@ const NEW_ACCESS = accessToken(1785443999)
 const revoked = () =>
   HttpResponse.json({ statusCode: 401, message: 'Token has been revoked' }, { status: 401 })
 
+// Access token legível de OUTRA conta.
+const OTHER_ACCOUNT = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
+  JSON.stringify({
+    sub: 'user-999',
+    tenant: 'gav',
+    establishmentId: null,
+    permissions: [],
+    tokenVersion: 0,
+    iat: 1785443691,
+    exp: 9999999999,
+  }),
+).replace(/=+$/, '')}.signature`
+
 let patchAuth: string | null = null
+/** O que o `/auth/me` responde DEPOIS da entrada (a sondagem). */
+let probe: () => Response = () => HttpResponse.json({ id: 'user-123', permissions: [] })
+let meCalls = 0
 
 const server = setupServer(
-  http.get('*/auth/me', () => HttpResponse.json({ id: 'user-123', permissions: [] })),
+  http.get('*/auth/me', () => {
+    meCalls += 1
+    // A primeira chamada é a da entrada (restauração): sessão viva.
+    return meCalls === 1
+      ? HttpResponse.json({ id: 'user-123', name: 'Nome antigo', permissions: [] })
+      : probe()
+  }),
   http.patch('*/users/user-123', ({ request }) => {
     patchAuth = request.headers.get('Authorization')
-    return HttpResponse.json({ id: 'user-123', login: 'eu@gav.com.br', active: false })
+    return HttpResponse.json({ id: 'user-123', login: 'eu@gav.com.br' })
   }),
 )
 
@@ -48,17 +70,21 @@ afterEach(() => {
   clearTokens()
   localStorage.clear()
   patchAuth = null
+  meCalls = 0
+  probe = () => HttpResponse.json({ id: 'user-123', permissions: [] })
 })
 afterAll(() => server.close())
 
 function Probe() {
   const auth = useAuth()
   const [outcome, setOutcome] = useState('')
-  const run = (input: Parameters<typeof updateUser>[1], reason: 'access_changed' | 'deactivated') =>
+  const run = (input: Parameters<typeof updateUser>[1]) =>
     auth
-      .endOwnSessionAfter((lock) => updateUser('user-123', input, lock), reason)
+      .writeOwnAccount((lock) => updateUser('user-123', input, lock), {
+        deactivates: input.active === false,
+      })
       .then(
-        () => setOutcome('ok'),
+        (result) => setOutcome(result.sessionEnded ? 'encerrada' : 'segue'),
         (error: unknown) => setOutcome(error instanceof Error ? error.name : String(error)),
       )
   return (
@@ -66,8 +92,11 @@ function Probe() {
       <div data-testid="status">{auth.isAuthenticated ? 'auth' : 'guest'}</div>
       <div data-testid="notice">{auth.sessionNotice ?? ''}</div>
       <div data-testid="outcome">{outcome}</div>
-      <button onClick={() => void run({ active: false }, 'deactivated')}>desativar a mim</button>
-      <button onClick={() => void run({ pagana: false }, 'access_changed')}>tirar pagana</button>
+      <div data-testid="name">{auth.user?.name ?? '-'}</div>
+      <button onClick={() => void run({ active: false })}>desativar a mim</button>
+      <button onClick={() => void run({ pagana: false })}>tirar pagana</button>
+      <button onClick={() => void run({ establishmentId: null })}>ir para a central</button>
+      <button onClick={() => void run({ name: 'Nome novo' })}>renomear</button>
       <button onClick={auth.logout}>sair da sessão</button>
       <button
         onClick={() =>
@@ -94,34 +123,64 @@ async function renderSignedIn() {
     </AuthProvider>,
   )
   await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+  await waitFor(() => expect(screen.getByTestId('name')).toHaveTextContent('Nome antigo'))
 }
 
-describe('AuthProvider — escrita do próprio usuário que encerra a sessão (PP-203)', () => {
-  it('desativar a própria conta: o PATCH vale, a sessão acaba com o aviso de conta desativada', async () => {
-    await renderSignedIn()
-    await act(async () => screen.getByText('desativar a mim').click())
+async function click(label: string) {
+  await act(async () => screen.getByText(label).click())
+}
 
-    await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('ok'))
-    expect(patchAuth).toBe(`Bearer ${OLD_ACCESS}`)
-    expect(getTokens()).toBeNull()
-    expect(readEndReason()).toBe('deactivated')
-    expect(screen.getByTestId('status')).toHaveTextContent('guest')
-    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.ownAccountDeactivated)
+describe('AuthProvider — escrita da própria conta (PP-203)', () => {
+  it.each([
+    ['desativar a mim', 'deactivated', PASSWORD_MESSAGES.ownAccountDeactivated],
+    ['tirar pagana', 'access_changed', PASSWORD_MESSAGES.accessChanged],
+    // `establishmentId: null` (ir para a GAV central) também move o estabelecimento.
+    ['ir para a central', 'access_changed', PASSWORD_MESSAGES.accessChanged],
+  ] as const)(
+    '"%s": PATCH aceito e sondagem 401 — encerra com o motivo %s e o aviso certo',
+    async (label, reason, notice) => {
+      probe = revoked
+      await renderSignedIn()
+      await click(label)
+
+      await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('encerrada'))
+      expect(patchAuth).toBe(`Bearer ${OLD_ACCESS}`)
+      expect(getTokens()).toBeNull()
+      expect(readEndReason()).toBe(reason)
+      expect(screen.getByTestId('status')).toHaveTextContent('guest')
+      expect(screen.getByTestId('notice')).toHaveTextContent(notice)
+    },
+  )
+
+  it('sondagem 200: a sessão segue, o par fica e o perfil da tela é atualizado', async () => {
+    probe = () => HttpResponse.json({ id: 'user-123', name: 'Nome novo', permissions: [] })
+    const refresh = vi.fn(revoked)
+    server.use(http.post('*/auth/refresh', refresh))
+    await renderSignedIn()
+    await click('renomear')
+
+    await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('segue'))
+    expect(screen.getByTestId('name')).toHaveTextContent('Nome novo')
+    expect(getTokens()).toEqual({ accessToken: OLD_ACCESS, refreshToken: 'r1' })
+    expect(screen.getByTestId('status')).toHaveTextContent('auth')
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    expect(refresh).not.toHaveBeenCalled()
   })
 
-  it('retirar o próprio pagana: "Seus acessos mudaram", não "sessão expirou"', async () => {
+  it('sondagem com erro de rede: não encerra (a próxima requisição decide)', async () => {
+    probe = () => HttpResponse.error()
     await renderSignedIn()
-    await act(async () => screen.getByText('tirar pagana').click())
+    await click('tirar pagana')
 
-    await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('ok'))
-    expect(readEndReason()).toBe('access_changed')
-    expect(screen.getByTestId('status')).toHaveTextContent('guest')
-    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.accessChanged)
+    await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('segue'))
+    expect(getTokens()).toEqual({ accessToken: OLD_ACCESS, refreshToken: 'r1' })
+    expect(screen.getByTestId('status')).toHaveTextContent('auth')
   })
 
   it('requisição que leva 401 (token revogado) durante o PATCH espera por ele e desiste sem refresh nem "sessão expirou"', async () => {
     let releasePatch: () => void = () => {}
     const refresh = vi.fn(revoked)
+    probe = revoked
     server.use(
       http.patch('*/users/user-123', async () => {
         await new Promise<void>((resolve) => {
@@ -134,7 +193,7 @@ describe('AuthProvider — escrita do próprio usuário que encerra a sessão (P
       http.post('*/auth/refresh', refresh),
     )
     await renderSignedIn()
-    await act(async () => screen.getByText('tirar pagana').click())
+    await click('tirar pagana')
     let failure: unknown
     const request = apiRequest('/vouchers').catch((error: unknown) => {
       failure = error
@@ -156,25 +215,58 @@ describe('AuthProvider — escrita do próprio usuário que encerra a sessão (P
     expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.accessChanged)
   })
 
-  it('PATCH recusado (400): a sessão segue e o erro volta como veio', async () => {
+  it.each([
+    ['erro de rede', () => HttpResponse.error()],
+    ['503', () => new HttpResponse(null, { status: 503 })],
+  ])(
+    'PATCH sem resposta (%s) e sondagem 401: a alteração pode ter valido — encerra e diz isso',
+    async (_label, patchResponse) => {
+      server.use(http.patch('*/users/user-123', patchResponse))
+      probe = revoked
+      await renderSignedIn()
+      await click('desativar a mim')
+
+      await waitFor(() =>
+        expect(screen.getByTestId('outcome')).toHaveTextContent('SessionEndedError'),
+      )
+      expect(getTokens()).toBeNull()
+      expect(readEndReason()).toBe('deactivated')
+      expect(screen.getByTestId('status')).toHaveTextContent('guest')
+      expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.accessMayHaveChanged)
+    },
+  )
+
+  it('PATCH sem resposta e sondagem 200: o erro volta como veio e a sessão segue', async () => {
+    server.use(http.patch('*/users/user-123', () => HttpResponse.error()))
+    await renderSignedIn()
+    await click('tirar pagana')
+
+    await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('ApiError'))
+    expect(meCalls).toBe(2)
+    expect(getTokens()).toEqual({ accessToken: OLD_ACCESS, refreshToken: 'r1' })
+    expect(screen.getByTestId('status')).toHaveTextContent('auth')
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+  })
+
+  it('PATCH recusado (400): não sonda, a sessão segue e o erro volta como veio', async () => {
     server.use(
       http.patch('*/users/user-123', () =>
         HttpResponse.json({ statusCode: 400, message: 'bad' }, { status: 400 }),
       ),
     )
     await renderSignedIn()
-    await act(async () => screen.getByText('tirar pagana').click())
+    await click('tirar pagana')
 
     await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('ApiError'))
+    expect(meCalls).toBe(1)
     expect(getTokens()).toEqual({ accessToken: OLD_ACCESS, refreshToken: 'r1' })
     expect(screen.getByTestId('status')).toHaveTextContent('auth')
-    expect(screen.getByTestId('notice')).toHaveTextContent('')
   })
 
   it('PATCH com a sessão já revogada (401 e refresh recusado): SessionEndedError, aviso de sessão expirada', async () => {
     server.use(http.patch('*/users/user-123', revoked), http.post('*/auth/refresh', revoked))
     await renderSignedIn()
-    await act(async () => screen.getByText('desativar a mim').click())
+    await click('desativar a mim')
 
     await waitFor(() =>
       expect(screen.getByTestId('outcome')).toHaveTextContent('SessionEndedError'),
@@ -184,7 +276,7 @@ describe('AuthProvider — escrita do próprio usuário que encerra a sessão (P
     expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired)
   })
 
-  it('"Sair" com o PATCH em voo: o fim fica silencioso', async () => {
+  it('"Sair" com o PATCH em voo: não sonda e o fim fica silencioso', async () => {
     let releasePatch: () => void = () => {}
     server.use(
       http.patch('*/users/user-123', async () => {
@@ -195,16 +287,51 @@ describe('AuthProvider — escrita do próprio usuário que encerra a sessão (P
       }),
     )
     await renderSignedIn()
-    await act(async () => screen.getByText('desativar a mim').click())
-    await act(async () => screen.getByText('sair da sessão').click())
+    await click('desativar a mim')
+    await click('sair da sessão')
     await act(async () => {
       releasePatch()
       await new Promise((resolve) => setTimeout(resolve, 20))
     })
+    expect(meCalls).toBe(1)
     expect(getTokens()).toBeNull()
     expect(readEndReason()).toBe('logout')
     expect(screen.getByTestId('status')).toHaveTextContent('guest')
     expect(screen.getByTestId('notice')).toHaveTextContent('')
+  })
+
+  it('par da MESMA conta renovado no meio (outra aba sem Web Locks) e sondagem 401: ele morreu junto e sai também', async () => {
+    probe = revoked
+    server.use(
+      http.patch('*/users/user-123', () => {
+        saveTokens({ accessToken: NEW_ACCESS, refreshToken: 'r-outra-aba' })
+        return HttpResponse.json({ id: 'user-123', login: 'eu@gav.com.br' })
+      }),
+    )
+    await renderSignedIn()
+    await click('tirar pagana')
+
+    await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('encerrada'))
+    expect(getTokens()).toBeNull()
+    expect(readEndReason()).toBe('access_changed')
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.accessChanged)
+  })
+
+  it('OUTRA conta entrou no meio do PATCH: o par dela fica e não há sondagem', async () => {
+    server.use(
+      http.patch('*/users/user-123', () => {
+        saveTokens({ accessToken: OTHER_ACCOUNT, refreshToken: 'r-outra-conta' })
+        return HttpResponse.json({ id: 'user-123', login: 'eu@gav.com.br' })
+      }),
+    )
+    await renderSignedIn()
+    await click('tirar pagana')
+
+    await waitFor(() => expect(screen.getByTestId('outcome')).toHaveTextContent('encerrada'))
+    expect(meCalls).toBe(1)
+    expect(getTokens()).toEqual({ accessToken: OTHER_ACCOUNT, refreshToken: 'r-outra-conta' })
+    expect(readEndReason()).toBeNull()
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
   })
 
   it.each([

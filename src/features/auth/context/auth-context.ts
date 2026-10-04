@@ -1,11 +1,18 @@
 import { createContext } from 'react'
-import type { AuthLock, OwnSessionEndReason } from '../storage/token-store'
+import type { AuthLock } from '../storage/token-store'
 import type {
   ChangePasswordInput,
   LoginCredentials,
   PasswordChangeReason,
   User,
 } from '../types/auth.types'
+
+/** O desfecho de `writeOwnAccount` quando a escrita valeu. */
+export interface OwnAccountWriteOutcome<T> {
+  /** A sessão acabou com a escrita: a tela já é a do login, com o aviso. */
+  sessionEnded: boolean
+  result: T
+}
 
 export interface AuthContextType {
   user: User | null
@@ -32,16 +39,19 @@ export interface AuthContextType {
   isSameAsCurrent: (password: string) => boolean
   changeOwnPassword: (input: ChangePasswordInput) => Promise<void>
   /**
-   * Roda uma escrita do próprio usuário sobre a sua conta que a API faz
-   * revogar a sessão (PP-180) e, aceita, encerra a sessão com o aviso de
-   * `reason` no login — sem nenhuma requisição sair depois com o token
-   * antigo. A escrita recebe a trava (passe-a ao `apiRequest`). Falha de
-   * sessão vira `SessionEndedError` (já avisada); outra falha volta como veio.
+   * `PATCH /users/{eu}` e afins (PP-203): roda a escrita sob a trava de
+   * credencial (passe o `lock` ao `apiRequest`) e, depois, pergunta ao
+   * `/auth/me` se a sessão sobreviveu — quem decide é o servidor (PP-180).
+   * Revogada: encerra com o aviso no login (`deactivates` escolhe o motivo) e
+   * devolve `sessionEnded: true` — a tela não faz mais nenhuma requisição.
+   * Viva: atualiza o perfil da tela e devolve `sessionEnded: false`.
+   * Falha de sessão vira `SessionEndedError` (já avisada); resposta perdida
+   * com a sessão revogada também; outra falha volta como veio.
    */
-  endOwnSessionAfter: <T>(
+  writeOwnAccount: <T>(
     write: (lock: AuthLock) => Promise<T>,
-    reason: OwnSessionEndReason,
-  ) => Promise<T>
+    options: { deactivates: boolean },
+  ) => Promise<OwnAccountWriteOutcome<T>>
   /** Aviso para a tela de login depois de uma sessão encerrada pelo sistema. */
   sessionNotice: string | null
   /**

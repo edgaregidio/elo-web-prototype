@@ -34,8 +34,9 @@ import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { useAuth } from '../features/auth/context/use-auth'
 import { SessionEndedError } from '../features/auth/password-rules'
-import { ownPatchSessionEnd } from '../features/users/own-session-end'
+import { sameUserId } from '../features/users/same-user-id'
 import { isSessionEndError } from '../lib/api/api-client'
+import { ApiError } from '../lib/api/api-error'
 import type { User as AuthUser } from '../features/auth/types/auth.types'
 import { notify } from '../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
@@ -82,6 +83,9 @@ const USER_WRITE_STATUS_MESSAGES = {
   400: 'Revise os dados informados.',
   ...USER_ACCESS_STATUS_MESSAGES,
 } as const
+
+/** PATCH da própria conta sem resposta confiável e com a sessão de pé. */
+const OWN_WRITE_UNCONFIRMED = 'Não foi possível confirmar a alteração; confira o usuário.'
 
 /**
  * A regra da senha da criação, num lugar só (submit, borda vermelha e
@@ -137,7 +141,7 @@ export default function UserCreatePage() {
   const queryClient = useQueryClient()
   const isEditing = Boolean(userId)
   const { user: currentUser, hasPermission, isPagana: isCurrentUserPagana } = usePermission()
-  const { endOwnSessionAfter } = useAuth()
+  const { writeOwnAccount } = useAuth()
   const canManageMasterData = hasPermission('canManageMasterData')
   // Quem não gerencia cadastros não escolhe parceiro: `form.partnerId` nem é
   // usado (o envio e a exibição usam o estabelecimento do operador).
@@ -163,7 +167,7 @@ export default function UserCreatePage() {
   // manda só o que o operador mudou em relação a ele (ver `handleSubmit`).
   const baseline = useRef<UserFormState | null>(null)
 
-  const isEditingSelf = isEditing && userId === currentUser?.id
+  const isEditingSelf = isEditing && sameUserId(userId, currentUser?.id)
   // Quem não gerencia cadastros cria/edita no PRÓPRIO escopo: sem o perfil
   // do operador ainda, não há escopo a enviar (nada de `null` por falta de
   // dados). Salvar fica travado até ele chegar.
@@ -382,22 +386,38 @@ export default function UserCreatePage() {
         notify.info('Nada a salvar', 'Nenhum dado do usuário foi alterado.')
         return
       }
-      // A própria conta: mover o estabelecimento, retirar `pagana` ou desativar
-      // encerra a sessão de quem salva (PP-180). O PATCH roda sob a trava e,
-      // aceito, o provider encerra a sessão com o aviso no login — sem
-      // atualizar cache nem navegar, que mandariam o token já revogado.
-      const sessionEnd = isEditingSelf ? ownPatchSessionEnd(changes) : null
       await runSubmit(async () => {
         // O `try` cobre só o PATCH: o que vem depois não é "Erro ao atualizar".
         let updated: Awaited<ReturnType<typeof updateUser>>
         try {
-          updated = sessionEnd
-            ? await endOwnSessionAfter((lock) => updateUser(userId, changes, lock), sessionEnd)
-            : await updateUser(userId, changes)
+          if (isEditingSelf) {
+            // A própria conta: a escrita pode revogar a sessão de quem salva
+            // (PP-180 — estabelecimento, `pagana` retirado, desativação). Quem
+            // decide é o servidor: o provider roda o PATCH sob a trava e
+            // pergunta ao `/auth/me` em seguida. Encerrada, a tela já é a do
+            // login com o aviso — nada de cache nem navegação, que mandariam
+            // o token revogado.
+            const outcome = await writeOwnAccount((lock) => updateUser(userId, changes, lock), {
+              deactivates: changes.active === false,
+            })
+            if (outcome.sessionEnded) return true
+            updated = outcome.result
+          } else {
+            updated = await updateUser(userId, changes)
+          }
         } catch (err) {
           // A sessão acabou (aqui ou antes): o login já diz por quê — nada de
           // "Erro ao atualizar" por cima.
           if (err instanceof SessionEndedError || isSessionEndError(err)) return false
+          // Resposta perdida na própria conta, com a sessão ainda de pé (o
+          // provider perguntou): a alteração pode ter valido ou não.
+          if (
+            isEditingSelf &&
+            (!(err instanceof ApiError) || err.isNetworkError || err.isServerError)
+          ) {
+            notify.error('Erro ao atualizar', OWN_WRITE_UNCONFIRMED)
+            return false
+          }
           notify.error(
             'Erro ao atualizar',
             describeApiError(err, {
@@ -408,8 +428,6 @@ export default function UserCreatePage() {
           )
           return false
         }
-        // A sessão acabou com o PATCH: a tela já é a do login, com o aviso.
-        if (sessionEnd) return true
         // O PATCH valeu: uma falha no cache não desfaz isso nem segura a
         // página (a lista se refaz na próxima visita).
         try {

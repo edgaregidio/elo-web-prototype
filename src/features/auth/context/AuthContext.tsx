@@ -16,8 +16,10 @@ import {
   expireIfStillMine,
   isRefreshRefusal,
   isSessionEndError,
+  isSessionUnauthorizedError,
   refreshAccessToken,
 } from '../../../lib/api/api-client'
+import { ApiError } from '../../../lib/api/api-error'
 import { getUserFromToken, readFreshTokens, validateAuthTokens } from '../storage/token-storage'
 import {
   isSameOwner,
@@ -39,7 +41,7 @@ import {
   type PasswordChangeReason,
   type User,
 } from '../types/auth.types'
-import { AuthContext } from './auth-context'
+import { AuthContext, type OwnAccountWriteOutcome } from './auth-context'
 import { queryClient } from '../../../lib/query/query-client'
 import {
   PASSWORD_MESSAGES,
@@ -59,10 +61,9 @@ const PROFILE_GATE_TIMEOUT_MS = 5_000
  * mesmo `END_REASON_OUTCOME` que decide o evento. `ownerChanged`: há um par
  * de OUTRA conta no storage. `null` = fim silencioso (logout).
  */
-const NOTICE_BY_OUTCOME: Record<
-  (typeof END_REASON_OUTCOME)[keyof typeof END_REASON_OUTCOME],
-  string | null
-> = {
+type EndOutcome = (typeof END_REASON_OUTCOME)[keyof typeof END_REASON_OUTCOME]
+
+const NOTICE_BY_OUTCOME: Record<EndOutcome, string | null> = {
   [AUTH_SESSION_EXPIRED_EVENT]: PASSWORD_MESSAGES.sessionExpired,
   [AUTH_SESSION_PASSWORD_CHANGED_EVENT]: PASSWORD_MESSAGES.alreadyChanged,
   [AUTH_SESSION_ACCESS_CHANGED_EVENT]: PASSWORD_MESSAGES.accessChanged,
@@ -349,46 +350,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [restoreSession])
 
   useEffect(() => {
-    // Refresh recusado pela API: o login diz por quê. Sem sessão na tela
-    // (logout nesta aba com requisição em voo, restauração) não há aviso.
-    const expireSession = () => {
+    // Fim anunciado (evento do api-client ou `storage` de outra aba) com um
+    // aviso: recusa do refresh ("expirou"), troca de senha de outra aba
+    // ("a senha já foi alterada"), escrita do próprio usuário que revogou a
+    // sessão (PP-180: "seus acessos mudaram", "conta desativada"). Quem
+    // encerrou já limpou o par (sob a trava, conferindo o snapshot). Sem
+    // sessão na tela (logout nesta aba com requisição em voo, restauração)
+    // não há aviso.
+    const endWith = (notice: string | null) => () => {
       if (!hasSession()) return
-      // A recusa já limpou o par (sob a trava, conferindo o snapshot).
       resetUiOnly()
-      setSessionNotice(PASSWORD_MESSAGES.sessionExpired)
+      setSessionNotice(notice)
     }
-    // Tokens sumidos sem recusa (logout aqui ou em outra aba): fim silencioso.
+    // Tokens sumidos sem recusa (logout aqui ou em outra aba): fim silencioso
+    // — o caso especial, que também limpa o que restar do par.
     const endQuietly = () => {
       if (hasSession()) logoutAndReset()
     }
-    // A troca voluntária de outra aba foi aceita, mas lá a sessão não
-    // continuou: esta aba sai com "a senha já foi alterada", não "expirou".
-    const endByPasswordChange = () => {
-      if (!hasSession()) return
-      resetUiOnly()
-      setSessionNotice(PASSWORD_MESSAGES.alreadyChanged)
-    }
-    // Outra aba encerrou a sessão por uma escrita do próprio usuário sobre a
-    // sua conta (PP-180): esta aba sai com o mesmo aviso que aquela.
-    const endByOwnWrite = (reason: OwnSessionEndReason) => () => {
-      if (!hasSession()) return
-      resetUiOnly()
-      setSessionNotice(noticeFor(reason, false))
-    }
-    // Outra aba mexeu no par: limpo lá encerra aqui na hora — com "expirou"
-    // se ela limpou por recusa, "a senha já foi alterada" se pela troca, em
-    // silêncio se por logout; OUTRA conta entrando encerra esta aba com
-    // aviso, sem apagar o par dela.
+    // OUTRA conta entrando (em outra aba) encerra esta aba com aviso, sem
+    // apagar o par dela (ver `followOtherTab`).
     // Cada desfecho de `END_REASON_OUTCOME`: o mesmo handler para o evento
     // do api-client e para o `storage` de outra aba.
-    const onEnd: Record<(typeof END_REASON_OUTCOME)[keyof typeof END_REASON_OUTCOME], () => void> =
-      {
-        [AUTH_SESSION_EXPIRED_EVENT]: expireSession,
-        [AUTH_SESSION_ENDED_EVENT]: endQuietly,
-        [AUTH_SESSION_PASSWORD_CHANGED_EVENT]: endByPasswordChange,
-        [AUTH_SESSION_ACCESS_CHANGED_EVENT]: endByOwnWrite('access_changed'),
-        [AUTH_SESSION_DEACTIVATED_EVENT]: endByOwnWrite('deactivated'),
-      }
+    const onEnd = Object.fromEntries(
+      Object.values(END_REASON_OUTCOME).map((outcome) => [
+        outcome,
+        outcome === AUTH_SESSION_ENDED_EVENT ? endQuietly : endWith(NOTICE_BY_OUTCOME[outcome]),
+      ]),
+    ) as Record<EndOutcome, () => void>
     const followOtherTab = (event: StorageEvent) => {
       if (event.storageArea !== localStorage || pendingRef.current) return
       const now = readSession()
@@ -528,32 +516,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [pending],
   )
 
-  const changeOwnPassword = useCallback(
-    async (input: ChangePasswordInput) => {
-      // A API revoga os outros refresh tokens da conta (`tokenVersion`); o par
-      // devolvido é a sessão que continua valendo aqui. Sob a trava, nenhum
-      // outro refresh corre junto (as requisições concorrentes esperam e
-      // refazem com o par novo); um 401 da própria troca renova inline.
+  /**
+   * Toda escrita da própria credencial ou da própria conta (troca voluntária,
+   * `PATCH /users/{eu}`): sob a trava de credencial, em nome da sessão que
+   * estava na tela ao começar. Nenhum refresh corre junto (as requisições que
+   * levarem 401 esperam e, depois, acham o par que a escrita deixou), e um
+   * 401 da própria escrita renova inline (o `lock` vai ao `apiRequest`).
+   * Sessão sumida ou de outra conta ao tomar a trava, refresh recusado ou 401
+   * mesmo renovado (o api-client já limpou e anunciou): `SessionEndedError`,
+   * com a tela já resetada. Um 401 de domínio não toca o storage.
+   */
+  const runOwnCredentialWrite = useCallback(
+    <T,>(run: (lock: AuthLock) => Promise<T>): Promise<T> => {
       const owner = readSession()
-      await withAuthLock(async (lock) => {
+      return withAuthLock(async (lock) => {
         if (!lock.session.tokens || (owner.owner && !isSameOwner(owner))) {
           resetUiOnly()
           throw new SessionEndedError()
         }
-        let tokens: AuthTokens
         try {
-          tokens = await changePasswordApi(input, lock)
+          return await run(lock)
         } catch (error) {
-          // Refresh recusado ou 401 mesmo renovado: o api-client já limpou e
-          // anunciou (aviso no login). Sessão sumida no meio: fim silencioso.
-          // Um 401 de domínio (`CURRENT_PASSWORD_INVALID`) não toca o storage.
-          // Recusa do refresh (401 ou 403) conta igual ao 401 de sessão.
           if (isSessionEndError(error)) {
             resetUiOnly()
             throw new SessionEndedError({ cause: error })
           }
           throw error
         }
+      })
+    },
+    [resetUiOnly],
+  )
+
+  const changeOwnPassword = useCallback(
+    (input: ChangePasswordInput) =>
+      // A API revoga os outros refresh tokens da conta (`tokenVersion`); o par
+      // devolvido é a sessão que continua valendo aqui.
+      runOwnCredentialWrite(async (lock) => {
+        const tokens = await changePasswordApi(input, lock)
         // "Sair" com a troca em voo (o logout limpa sem esperar a trava):
         // gravar agora ressuscitaria a sessão. (Outra sessão gravando no meio
         // só acontece sem Web Locks — risco aceito.)
@@ -574,53 +574,96 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           throw new PasswordAlreadyChangedError()
         }
         lock.save(tokens)
+      }),
+    [runOwnCredentialWrite, resetUiOnly],
+  )
+
+  /**
+   * A sessão desta conta ainda vale no servidor? `GET /auth/me` com o par
+   * guardado, SEM refresh (depois de uma revogação o refresh token também
+   * morreu) e com o prazo curto da entrada — roda segurando a trava. Com a
+   * PP-180 o `/auth/me` aplica o mesmo `sessionState` do guard e do refresh.
+   * - o perfil: a sessão segue;
+   * - `'revoked'`: 401 de sessão — acabou;
+   * - `null`: rede, timeout, 5xx ou outra resposta — não se sabe.
+   */
+  const probeOwnSession = useCallback(async (): Promise<User | 'revoked' | null> => {
+    try {
+      return await getMeApi({
+        timeoutMs: PROFILE_GATE_TIMEOUT_MS,
+        skipRefresh: true,
+        skipHealthNotification: true,
       })
+    } catch (error) {
+      return isSessionUnauthorizedError(error) ? 'revoked' : null
+    }
+  }, [])
+
+  /**
+   * Encerra, sob a trava, a sessão que uma escrita própria revogou. O par do
+   * snapshot sai com o motivo; se ele já não é o guardado mas o guardado é da
+   * MESMA conta (renovado por outra aba sem Web Locks durante a escrita), foi
+   * emitido antes da revogação e morreu junto: sai também. Par de OUTRA conta
+   * ou storage vazio (logout): fica como está, e o fim é silencioso aqui.
+   */
+  const endRevokedOwnSession = useCallback(
+    async (lock: AuthLock, reason: OwnSessionEndReason, notice: string | null) => {
+      let ended = await expireIfStillMine(lock.session, { lock, reason })
+      if (!ended && isSameOwner(lock.session)) {
+        lock.clear(reason)
+        ended = true
+      }
+      resetUiOnly()
+      if (ended) setSessionNotice(notice)
     },
     [resetUiOnly],
   )
 
-  /**
-   * Escrita do próprio usuário sobre a sua conta que a API faz revogar a
-   * sessão (PP-180: o `tokenVersion` sobe, e o access token antigo leva 401
-   * já na PRÓXIMA requisição — o refresh token também morre, então renovar não
-   * adianta). A escrita roda sob a trava de credencial, como a troca
-   * voluntária: nenhum refresh corre junto (as requisições que levarem 401
-   * esperam por ela) e um 401 da própria escrita renova inline. Aceita, o par
-   * é limpo AINDA sob a trava, com o motivo: as requisições que esperavam
-   * acham o storage vazio e desistem sem mandar o token antigo nem tentar o
-   * refresh (nada de "sua sessão expirou" nem erro genérico), as outras abas
-   * saem com o mesmo aviso, e o login diz o que houve.
-   * Falha da escrita: nada é encerrado (o 401 de sessão segue o caminho de
-   * sempre e vira `SessionEndedError`, já avisado).
-   */
-  const endOwnSessionAfter = useCallback(
-    async <T,>(write: (lock: AuthLock) => Promise<T>, reason: OwnSessionEndReason): Promise<T> => {
-      const owner = readSession()
-      return withAuthLock(async (lock) => {
-        if (!lock.session.tokens || (owner.owner && !isSameOwner(owner))) {
-          resetUiOnly()
-          throw new SessionEndedError()
-        }
+  const writeOwnAccount = useCallback(
+    <T,>(
+      write: (lock: AuthLock) => Promise<T>,
+      { deactivates }: { deactivates: boolean },
+    ): Promise<OwnAccountWriteOutcome<T>> =>
+      runOwnCredentialWrite(async (lock) => {
+        const reason: OwnSessionEndReason = deactivates ? 'deactivated' : 'access_changed'
         let result: T
         try {
           result = await write(lock)
         } catch (error) {
-          if (isSessionEndError(error)) {
-            resetUiOnly()
-            throw new SessionEndedError({ cause: error })
+          // Resposta perdida (rede, timeout, 5xx): a escrita pode ter valido
+          // no servidor e revogado a sessão. Pergunta antes de mostrar erro.
+          const outcomeUnknown =
+            !isSessionEndError(error) &&
+            (!(error instanceof ApiError) || error.isNetworkError || error.isServerError)
+          if (outcomeUnknown && isSameOwner(lock.session)) {
+            if ((await probeOwnSession()) === 'revoked') {
+              await endRevokedOwnSession(lock, reason, PASSWORD_MESSAGES.accessMayHaveChanged)
+              throw new SessionEndedError({ cause: error })
+            }
           }
           throw error
         }
-        // A escrita valeu: o par deste snapshot já não vale no servidor.
-        // "Sair" com ela em voo (o logout não espera a trava): o par já foi
-        // limpo, e o fim fica silencioso, como o usuário pediu.
-        const ended = await expireIfStillMine(lock.session, { lock, reason })
-        resetUiOnly()
-        if (ended) setSessionNotice(noticeFor(reason, false))
-        return result
-      })
-    },
-    [resetUiOnly],
+        // O par desta conta já não está no storage: logout com a escrita em
+        // voo (silêncio) ou outra conta entrou (o `storage` avisa).
+        if (!isSameOwner(lock.session)) {
+          resetUiOnly()
+          return { sessionEnded: true, result }
+        }
+        const probe = await probeOwnSession()
+        if (probe === 'revoked') {
+          await endRevokedOwnSession(lock, reason, noticeFor(reason, false))
+          return { sessionEnded: true, result }
+        }
+        if (probe && userRef.current && isSameOwner(lock.session)) {
+          // A sessão segue: o perfil da tela passa a ser o que a escrita deixou.
+          setUserState(mergeProfile(userRef.current, probe))
+          if (profileHasNoActiveMembership(probe)) setNoActiveMembership(true)
+        }
+        // `null` (sondagem sem resposta): segue; a próxima requisição decide
+        // pelo caminho de sempre.
+        return { sessionEnded: false, result }
+      }),
+    [runOwnCredentialWrite, probeOwnSession, endRevokedOwnSession, resetUiOnly, setUserState],
   )
 
   const dismissRestoreNotice = useCallback(() => {
@@ -648,7 +691,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         cancelPasswordChange,
         isSameAsCurrent,
         changeOwnPassword,
-        endOwnSessionAfter,
+        writeOwnAccount,
         sessionNotice,
         restoreFailed,
         retrySessionRestore,

@@ -97,6 +97,7 @@ export function ForcedPasswordChangePage() {
           onNewPasswordChange={setNewPassword}
           onConfirmPasswordChange={setConfirmPassword}
           error={fieldError}
+          disabled={change.isPending}
         />
 
         <AuthSubmitButton pending={change.isPending}>Salvar e entrar</AuthSubmitButton>

@@ -6,6 +6,7 @@ import { AuthPageShell } from '../features/auth/components/AuthPageShell'
 import { AuthSubmitButton } from '../features/auth/components/form'
 import { NewPasswordFields } from '../features/auth/components/NewPasswordFields'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
+import { useAuth } from '../features/auth/context/use-auth'
 import { RESET_PASSWORD_MAX_LENGTH } from '../features/auth/password-reset'
 import { passwordFieldError, validateNewPassword } from '../features/auth/password-rules'
 import { ApiError, isNoReliableAnswer } from '../lib/api/api-error'
@@ -18,12 +19,6 @@ const NO_ANSWER_MESSAGE =
 /** TOKEN_INVALID depois de uma falha sem resposta: o link pode ter sido usado por ela. */
 const MAYBE_USED_MESSAGE =
   'Este link já foi usado — talvez pela tentativa anterior. Tente entrar com a nova senha ou peça um novo link. Se você tentou outra senha depois, a que vale pode ser a PRIMEIRA que você enviou.'
-
-/**
- * 400/422 sem `code`: nunca o texto cru (em inglês) do ValidationPipe, nem um
- * tamanho que o servidor pode não usar.
- */
-const REJECTED_PASSWORD_MESSAGE = 'A senha não foi aceita. Confira as regras e tente de novo.'
 
 /**
  * Aberta pelo link do e-mail (PP-40). Público: não pede sessão e não cria uma —
@@ -46,6 +41,7 @@ export function ResetPasswordPage() {
 
 function ResetPasswordForm({ token }: { token: string }) {
   const navigate = useNavigate()
+  const { restoreFailed, logout } = useAuth()
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
@@ -56,6 +52,9 @@ function ResetPasswordForm({ token }: { token: string }) {
 
   const confirm = usePasswordMutation(confirmPasswordResetApi, {
     onSuccess: () => {
+      // Sessão guardada que não se confirmou: a redefinição revogou as
+      // sessões da conta — o par e o aviso de "não confirmada" saem.
+      if (restoreFailed) logout()
       setNewPassword('')
       setConfirmPassword('')
       notify.success('Senha redefinida', 'Entre com a nova senha.')
@@ -64,23 +63,22 @@ function ResetPasswordForm({ token }: { token: string }) {
     },
     onError: (error) => {
       // Rede/timeout/5xx (429 é recusa antes do handler: não conta).
-      if (!(error instanceof ApiError) || isNoReliableAnswer(error)) {
+      if (isNoReliableAnswer(error)) {
         noAnswerBefore.current = true
         setFieldError(NO_ANSWER_MESSAGE)
         return
       }
+      // `isNoReliableAnswer` já cobriu o que não é ApiError.
+      const apiError = error as ApiError
       // Token inexistente, usado, vencido ou mal formado: a API responde
       // `PASSWORD_RESET_TOKEN_INVALID` para todos — decide só pelo `code`.
-      if (error.isPasswordResetTokenInvalid) {
+      if (apiError.isPasswordResetTokenInvalid) {
         setTokenInvalid(noAnswerBefore.current ? 'maybeUsed' : 'expired')
         return
       }
-      if ((error.status === 400 || error.status === 422) && !error.code) {
-        setFieldError(REJECTED_PASSWORD_MESSAGE)
-        return
-      }
-      // Confirmação diferente, nova igual à atual: a mensagem vai para o
-      // campo e o link continua valendo.
+      // Validação (400/422 sem `code`) ou confirmação diferente: a mensagem
+      // traduzida vai para o campo e o link continua valendo. (O confirm não
+      // diz se a senha é igual à anterior, de propósito: seria um oráculo.)
       const fieldMessage = passwordFieldError(error)
       if (fieldMessage) {
         setFieldError(fieldMessage)

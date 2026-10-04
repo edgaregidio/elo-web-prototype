@@ -7,6 +7,7 @@ export const PASSWORD_MESSAGES = {
   tooShort: `A senha precisa ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres.`,
   tooLong: (max: number) => `A senha pode ter no máximo ${max} caracteres.`,
   mismatch: 'As senhas não conferem.',
+  rejected: 'A senha não foi aceita. Confira as regras e tente de novo.',
   unchanged: 'A nova senha precisa ser diferente da atual.',
   currentInvalid: 'Senha atual incorreta.',
   currentRequired: 'Informe a senha atual.',
@@ -48,17 +49,12 @@ export class SessionEndedError extends Error {
 
 /**
  * Recusa de validação da API (400/422 SEM `code` de domínio — o
- * ValidationPipe do Nest) que a checagem local não previu: a mensagem do
- * servidor vai para o campo, em vez de um toast genérico que a descarta.
+ * ValidationPipe do Nest) que a checagem local não previu: vai para o campo
+ * uma mensagem traduzida, nunca o texto cru (em inglês) do servidor.
  */
 export function apiValidationMessage(error: unknown): string | null {
-  if (
-    error instanceof ApiError &&
-    (error.status === 400 || error.status === 422) &&
-    !error.code &&
-    error.serverMessage
-  ) {
-    return error.serverMessage
+  if (error instanceof ApiError && (error.status === 400 || error.status === 422) && !error.code) {
+    return PASSWORD_MESSAGES.rejected
   }
   return null
 }

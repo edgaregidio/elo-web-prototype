@@ -5,7 +5,7 @@ import { AuthSubmitButton, FormError } from '../features/auth/components/form'
 import { LoginField } from '../features/auth/components/LoginField'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
 import { PASSWORD_RESET_ACCEPTED_FALLBACK, linkValidityText } from '../features/auth/password-reset'
-import { describeApiError } from '../lib/api/describe-api-error'
+import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 
 /**
  * Como a falha do pedido aparece. A API responde SEMPRE o mesmo 202, exista a
@@ -14,6 +14,7 @@ import { describeApiError } from '../lib/api/describe-api-error'
  * poder tentar de novo. Rede (`describeApiError`) e 5xx têm frase própria.
  */
 const REQUEST_ERRORS = {
+  byCode: COMMON_API_ERROR_MESSAGES,
   byStatus: {
     408: 'O pedido não foi processado. Tente novamente.',
     429: 'Muitos pedidos seguidos. Aguarde alguns minutos e tente novamente.',

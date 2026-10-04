@@ -93,10 +93,6 @@ async function parseResponseBody(response: Response, blob: boolean): Promise<unk
   return response.text() || undefined
 }
 
-function shouldNotifyHealth(error: ApiError): boolean {
-  return isNoReliableAnswer(error)
-}
-
 /**
  * O par mudou depois de `snapshot`: o vigente vale se for da mesma conta.
  * Logout ou outra conta: não há mais esta sessão (e a resposta antiga não a
@@ -292,7 +288,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
         responseBody,
       })
 
-      if (!skipHealthNotification && shouldNotifyHealth(error)) {
+      if (!skipHealthNotification && isNoReliableAnswer(error)) {
         reportApiUnavailable()
       }
 

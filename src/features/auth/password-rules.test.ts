@@ -71,9 +71,9 @@ describe('passwordFieldError', () => {
   it('mapeia as recusas de campo comuns às duas trocas', () => {
     expect(
       passwordFieldError(
-        new ApiError({ message: 'x', status: 400, responseBody: { message: 'muito longa' } }),
+        new ApiError({ message: 'x', status: 400, responseBody: { message: 'too long' } }),
       ),
-    ).toBe('muito longa')
+    ).toBe(PASSWORD_MESSAGES.rejected)
     expect(
       passwordFieldError(
         new ApiError({ message: 'x', status: 422, code: 'PASSWORD_CONFIRMATION_MISMATCH' }),

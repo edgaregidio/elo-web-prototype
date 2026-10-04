@@ -189,7 +189,7 @@ describe('/trocar-senha (PP-45)', () => {
   })
 
   it.each([400, 422])(
-    '%i de validação sem código mostra a mensagem da API no campo',
+    '%i de validação sem código: mensagem traduzida no campo, nunca o texto cru',
     async (status) => {
       server.use(
         http.post('*/auth/change-password', () =>
@@ -210,8 +210,9 @@ describe('/trocar-senha (PP-45)', () => {
       await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
       await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
       expect(await screen.findByRole('alert')).toHaveTextContent(
-        'newPassword must be shorter than or equal to 72 characters',
+        'A senha não foi aceita. Confira as regras e tente de novo.',
       )
+      expect(screen.queryByText(/must be shorter/)).toBeNull()
       expect(notify.error).not.toHaveBeenCalled()
     },
   )

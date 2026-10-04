@@ -185,7 +185,7 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     expect(getTokens()).toBeNull()
   })
 
-  it('sessão guardada que não pôde ser confirmada NÃO bloqueia o link: o formulário abre e o storage fica', async () => {
+  it('sessão guardada que não pôde ser confirmada NÃO bloqueia o link; o sucesso descarta o par e o aviso', async () => {
     server.use(http.post('*/auth/refresh', () => new HttpResponse(null, { status: 503 })))
     saveTokens({ accessToken: EXPIRED, refreshToken: 'r1' })
     renderAt('/redefinir-senha#tok-A')
@@ -193,7 +193,11 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     await screen.findByLabelText('Nova senha', {}, { timeout: 4000 })
     await preencher('nova-senha-1', 'nova-senha-1')
     await waitFor(() => expect(confirmBody).toMatchObject({ token: 'tok-A' }))
-    expect(getTokens()).toEqual({ accessToken: EXPIRED, refreshToken: 'r1' })
+    // A redefinição revogou as sessões da conta: o par guardado e o aviso de
+    // "não confirmada" saem; o login abre limpo.
+    expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
+    expect(getTokens()).toBeNull()
+    expect(screen.queryByText(/Não foi possível confirmar sua sessão/)).toBeNull()
   })
 
   it('"conectado como" usa o primeiro identificador não vazio', async () => {
@@ -268,21 +272,6 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/vouchers'))
     expect(screen.queryByRole('button', { name: 'Sair e redefinir a senha' })).toBeNull()
     expect(getTokens()).toEqual({ accessToken: ACCESS, refreshToken: 'r1' })
-  })
-
-  it('422 PASSWORD_UNCHANGED (contrato do PP-40) vira mensagem no campo e o link continua valendo', async () => {
-    server.use(
-      http.post('*/auth/password-reset/confirm', () =>
-        HttpResponse.json({ code: 'PASSWORD_UNCHANGED', message: 'x' }, { status: 422 }),
-      ),
-    )
-    renderAt('/redefinir-senha#t')
-    await preencher('nova-senha-1', 'nova-senha-1')
-    expect(
-      await screen.findByText('A nova senha precisa ser diferente da atual.'),
-    ).toBeInTheDocument()
-    expect(screen.getByLabelText('Nova senha')).toBeInTheDocument()
-    expect(notify.error).not.toHaveBeenCalled()
   })
 
   it('400 sem código sobre a senha (ex.: MaxLength): mensagem traduzida no campo, não o texto cru nem link inválido', async () => {

@@ -153,7 +153,7 @@ describe('/conta (PP-45)', () => {
   })
 
   it.each([400, 422])(
-    '%i de validação sem código mostra a mensagem da API no campo',
+    '%i de validação sem código: mensagem traduzida no campo, nunca o texto cru',
     async (status) => {
       server.use(
         http.post('*/auth/change-password', () =>
@@ -170,8 +170,9 @@ describe('/conta (PP-45)', () => {
       renderConta()
       await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
       expect(await screen.findByRole('alert')).toHaveTextContent(
-        'newPassword must be shorter than or equal to 72 characters',
+        'A senha não foi aceita. Confira as regras e tente de novo.',
       )
+      expect(screen.queryByText(/must be shorter/)).toBeNull()
       expect(notify.error).not.toHaveBeenCalled()
     },
   )

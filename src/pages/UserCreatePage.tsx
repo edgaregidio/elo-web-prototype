@@ -122,7 +122,7 @@ export default function UserCreatePage() {
     mutationFn: (input: Parameters<typeof updateUser>[1]) => updateUser(userId!, input),
     onSuccess: async (updated) => {
       queryClient.setQueryData(queryKeys.users.detail(userId!), updated)
-      await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
       notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
       navigate('/users')
     },
@@ -142,7 +142,7 @@ export default function UserCreatePage() {
   const createMutation = useMutation({
     mutationFn: createUser,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
       notify.success('Usuário criado', 'O novo usuário foi cadastrado com sucesso.')
       navigate('/users')
     },

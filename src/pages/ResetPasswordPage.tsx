@@ -8,8 +8,12 @@ import { NewPasswordFields } from '../features/auth/components/NewPasswordFields
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
 import { useAuth } from '../features/auth/context/use-auth'
 import { RESET_PASSWORD_MAX_LENGTH } from '../features/auth/password-reset'
-import { passwordFieldError, validateNewPassword } from '../features/auth/password-rules'
-import { ApiError, isNoReliableAnswer } from '../lib/api/api-error'
+import {
+  PASSWORD_MESSAGES,
+  apiValidationMessage,
+  validateNewPassword,
+} from '../features/auth/password-rules'
+import { AUTH_ERROR_CODES, ApiError, isNoReliableAnswer } from '../lib/api/api-error'
 import { describeApiError } from '../lib/api/describe-api-error'
 
 /** Rede, timeout ou 5xx: a troca pode ter sido aplicada no servidor. */
@@ -41,7 +45,7 @@ export function ResetPasswordPage() {
 
 function ResetPasswordForm({ token }: { token: string }) {
   const navigate = useNavigate()
-  const { restoreFailed, logout } = useAuth()
+  const { restoreFailed, dismissRestoreNotice } = useAuth()
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
@@ -52,13 +56,13 @@ function ResetPasswordForm({ token }: { token: string }) {
 
   const confirm = usePasswordMutation(confirmPasswordResetApi, {
     onSuccess: () => {
-      // Sessão guardada que não se confirmou: a redefinição revogou as
-      // sessões da conta — o par e o aviso de "não confirmada" saem.
-      if (restoreFailed) logout()
+      // Sessão guardada que não se confirmou: sai só o aviso de "não
+      // confirmada". O par fica — pode ser de outra conta ou de outra aba.
+      if (restoreFailed) dismissRestoreNotice()
       setNewPassword('')
       setConfirmPassword('')
       notify.success('Senha redefinida', 'Entre com a nova senha.')
-      // Sem logout: a rota só abre sem sessão (`ResetPasswordRoute`).
+      // Sem logout: a rota só abre sem sessão na tela (`ResetPasswordRoute`).
       navigate('/login', { replace: true })
     },
     onError: (error) => {
@@ -68,18 +72,21 @@ function ResetPasswordForm({ token }: { token: string }) {
         setFieldError(NO_ANSWER_MESSAGE)
         return
       }
-      // `isNoReliableAnswer` já cobriu o que não é ApiError.
-      const apiError = error as ApiError
       // Token inexistente, usado, vencido ou mal formado: a API responde
       // `PASSWORD_RESET_TOKEN_INVALID` para todos — decide só pelo `code`.
-      if (apiError.isPasswordResetTokenInvalid) {
+      if (error instanceof ApiError && error.isPasswordResetTokenInvalid) {
         setTokenInvalid(noAnswerBefore.current ? 'maybeUsed' : 'expired')
         return
       }
       // Validação (400/422 sem `code`) ou confirmação diferente: a mensagem
       // traduzida vai para o campo e o link continua valendo. (O confirm não
-      // diz se a senha é igual à anterior, de propósito: seria um oráculo.)
-      const fieldMessage = passwordFieldError(error)
+      // diz se a senha é igual à anterior, de propósito: seria um oráculo —
+      // por isso nada de `PASSWORD_UNCHANGED` aqui.)
+      const fieldMessage =
+        apiValidationMessage(error) ??
+        (error instanceof ApiError && error.code === AUTH_ERROR_CODES.PASSWORD_CONFIRMATION_MISMATCH
+          ? PASSWORD_MESSAGES.mismatch
+          : null)
       if (fieldMessage) {
         setFieldError(fieldMessage)
         return

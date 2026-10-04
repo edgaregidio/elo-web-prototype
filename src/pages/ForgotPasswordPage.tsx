@@ -3,6 +3,7 @@ import { requestPasswordResetApi } from '../features/auth/api/auth-api'
 import { AuthPageShell } from '../features/auth/components/AuthPageShell'
 import { AuthSubmitButton, FormError } from '../features/auth/components/form'
 import { LoginField } from '../features/auth/components/LoginField'
+import { loginFieldError } from '../features/auth/components/login-field-rule'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
 import { PASSWORD_RESET_ACCEPTED_FALLBACK, linkValidityText } from '../features/auth/password-reset'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
@@ -44,9 +45,9 @@ export function ForgotPasswordPage() {
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    // Só espaços não identifica ninguém; o valor enviado continua cru.
-    if (email.trim() === '') {
-      setError('Informe o e-mail ou login.')
+    const fieldError = loginFieldError(email)
+    if (fieldError) {
+      setError(fieldError)
       return
     }
     setError(null)
@@ -60,15 +61,29 @@ export function ForgotPasswordPage() {
       backToLogin
     >
       {sent ? (
-        <p
-          role="status"
-          className="rounded-xl border border-border bg-card p-4 font-semibold text-text-base"
-        >
-          {sent}
-        </p>
+        <div className="flex flex-col gap-4">
+          <p
+            role="status"
+            className="rounded-xl border border-border bg-card p-4 font-semibold text-text-base"
+          >
+            {sent}
+          </p>
+          {/* Volta ao formulário com o valor preservado (e-mail não chegou,
+              digitou errado). */}
+          <AuthSubmitButton type="button" onClick={() => setSent(null)}>
+            Enviar de novo
+          </AuthSubmitButton>
+        </div>
       ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-          <LoginField id="forgot-email" value={email} onChange={setEmail} />
+          <LoginField
+            id="forgot-email"
+            value={email}
+            onChange={(value) => {
+              setEmail(value)
+              setError(null)
+            }}
+          />
           <FormError message={error} />
           <AuthSubmitButton pending={request.isPending}>Enviar link</AuthSubmitButton>
         </form>

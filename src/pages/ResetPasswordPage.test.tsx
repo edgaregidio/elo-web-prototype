@@ -185,7 +185,7 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     expect(getTokens()).toBeNull()
   })
 
-  it('sessão guardada que não pôde ser confirmada NÃO bloqueia o link; o sucesso descarta o par e o aviso', async () => {
+  it('sessão guardada que não pôde ser confirmada NÃO bloqueia o link; o sucesso tira só o aviso, o par fica', async () => {
     server.use(http.post('*/auth/refresh', () => new HttpResponse(null, { status: 503 })))
     saveTokens({ accessToken: EXPIRED, refreshToken: 'r1' })
     renderAt('/redefinir-senha#tok-A')
@@ -193,10 +193,9 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     await screen.findByLabelText('Nova senha', {}, { timeout: 4000 })
     await preencher('nova-senha-1', 'nova-senha-1')
     await waitFor(() => expect(confirmBody).toMatchObject({ token: 'tok-A' }))
-    // A redefinição revogou as sessões da conta: o par guardado e o aviso de
-    // "não confirmada" saem; o login abre limpo.
+    // O par pode ser de outra conta ou aba: fica. Sai só o aviso.
     expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
-    expect(getTokens()).toBeNull()
+    expect(getTokens()).toEqual({ accessToken: EXPIRED, refreshToken: 'r1' })
     expect(screen.queryByText(/Não foi possível confirmar sua sessão/)).toBeNull()
   })
 

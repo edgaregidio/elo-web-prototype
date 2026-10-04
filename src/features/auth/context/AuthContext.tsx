@@ -438,6 +438,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [resetUiOnly, expireIfStillMine],
   )
 
+  const dismissRestoreNotice = useCallback(() => {
+    setSessionNotice(null)
+    setRestoreFailed(false)
+  }, [])
+
   const logout = useCallback(() => {
     setSessionNotice(null)
     logoutAndReset()
@@ -461,6 +466,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         sessionNotice,
         restoreFailed,
         retrySessionRestore,
+        dismissRestoreNotice,
         logout,
       }}
     >

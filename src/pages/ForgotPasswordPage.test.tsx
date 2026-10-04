@@ -94,6 +94,25 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     expect(logins).toEqual([])
   })
 
+  it('o erro do campo some quando o usuário edita (esqueci e login)', async () => {
+    const user = userEvent.setup()
+    renderAt('/esqueci-senha')
+    await user.type(await screen.findByLabelText('E-mail ou login'), '   ')
+    await user.click(screen.getByRole('button', { name: 'Enviar link' }))
+    expect(await screen.findByText('Informe o e-mail ou login.')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('E-mail ou login'), 'a')
+    expect(screen.queryByText('Informe o e-mail ou login.')).toBeNull()
+  })
+
+  it('depois do 202, "Enviar de novo" volta ao formulário com o valor preservado', async () => {
+    const user = userEvent.setup()
+    renderAt('/esqueci-senha')
+    await user.type(await screen.findByLabelText('E-mail ou login'), 'a@b.com')
+    await user.click(screen.getByRole('button', { name: 'Enviar link' }))
+    await user.click(await screen.findByRole('button', { name: 'Enviar de novo' }))
+    expect(screen.getByLabelText('E-mail ou login')).toHaveValue('a@b.com')
+  })
+
   it('login só com espaços: erro local, sem pedido', async () => {
     const user = userEvent.setup()
     renderAt('/esqueci-senha')

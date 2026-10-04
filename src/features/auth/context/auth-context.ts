@@ -39,6 +39,8 @@ export interface AuthContextType {
   restoreFailed: boolean
   /** Reexecuta a restauração da sessão guardada. */
   retrySessionRestore: () => void
+  /** Tira o aviso de "sessão não confirmada" sem tocar no par guardado. */
+  dismissRestoreNotice: () => void
   logout: () => void
 }
 

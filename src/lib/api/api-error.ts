@@ -126,5 +126,6 @@ export class ApiError extends Error {
  * ou 5xx. A mesma regra do aviso global de "API fora do ar".
  */
 export function isNoReliableAnswer(error: unknown): boolean {
-  return !(error instanceof ApiError) || error.isNetworkError || error.isServerError
+  // Um erro que não é ApiError é bug de cliente, não falta de resposta.
+  return error instanceof ApiError && (error.isNetworkError || error.isServerError)
 }

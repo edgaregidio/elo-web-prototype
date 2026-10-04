@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { ArrowRight, Eye, EyeOff, KeyRound } from 'lucide-react'
 import { LoginField } from '../features/auth/components/LoginField'
+import { loginFieldError } from '../features/auth/components/login-field-rule'
 import { FormError } from '../features/auth/components/form'
 import { Link } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
@@ -12,17 +13,17 @@ export function LoginVoucher() {
   const { login, isLoggingIn, sessionNotice, restoreFailed, retrySessionRestore } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [loginFieldError, setLoginFieldError] = useState<string | null>(null)
+  const [fieldMessage, setFieldMessage] = useState<string | null>(null)
   const [showPassword, setShowPassword] = useState(false)
 
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    // Só espaços não identifica ninguém (igual ao esqueci); o valor vai cru.
-    if (email.trim() === '') {
-      setLoginFieldError('Informe o e-mail ou login.')
+    const invalid = loginFieldError(email)
+    if (invalid) {
+      setFieldMessage(invalid)
       return
     }
-    setLoginFieldError(null)
+    setFieldMessage(null)
 
     // O aviso de sessão encerrada some sozinho: `login()` o limpa ao começar.
     try {
@@ -112,10 +113,13 @@ export function LoginVoucher() {
             <LoginField
               id="login-email"
               value={email}
-              onChange={setEmail}
+              onChange={(value) => {
+                setEmail(value)
+                setFieldMessage(null)
+              }}
               placeholder="seuemail@empresa.com.br"
             />
-            <FormError message={loginFieldError} />
+            <FormError message={fieldMessage} />
 
             <div className="flex flex-col gap-4 group">
               <label

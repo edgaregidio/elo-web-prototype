@@ -5,6 +5,7 @@ import type {
   ChangePasswordInput,
   LoginCredentials,
   LoginResponse,
+  PasswordResetAccepted,
   User,
 } from '../types/auth.types'
 
@@ -66,20 +67,15 @@ export async function getMeApi(): Promise<User> {
  * caixa — normalizar aqui faria dois logins que diferem só nisso caírem na
  * conta errada.
  */
-export async function requestPasswordResetApi(
-  login: string,
-): Promise<{ message?: string; expiresInMinutes?: number }> {
-  return apiRequest<{ message?: string; expiresInMinutes?: number }>(
-    '/auth/password-reset/request',
-    {
-      method: 'POST',
-      body: { login },
-      skipAuth: true,
-      // A página mostra a falha no próprio formulário (rede ≠ 5xx): o aviso
-      // global de "API fora do ar" seria a mesma mensagem duas vezes.
-      skipHealthNotification: true,
-    },
-  )
+export async function requestPasswordResetApi(login: string): Promise<PasswordResetAccepted> {
+  return apiRequest<PasswordResetAccepted>('/auth/password-reset/request', {
+    method: 'POST',
+    body: { login },
+    skipAuth: true,
+    // A página mostra a falha no próprio formulário (rede ≠ 5xx): o aviso
+    // global de "API fora do ar" seria a mesma mensagem duas vezes.
+    skipHealthNotification: true,
+  })
 }
 
 /** PP-40. Público; 204 em sucesso. Não autentica — o usuário volta ao login. */

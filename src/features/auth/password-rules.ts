@@ -48,12 +48,20 @@ export class SessionEndedError extends Error {
 }
 
 /**
- * Recusa de validação da API (400/422 SEM `code` de domínio — o
- * ValidationPipe do Nest) que a checagem local não previu: vai para o campo
- * uma mensagem traduzida, nunca o texto cru (em inglês) do servidor.
+ * Recusa de validação da API que a checagem local não previu: 400/422 SEM
+ * `code` de domínio e com corpo de ValidationPipe do Nest (`message` texto ou
+ * lista, lido em `serverMessage`). Vai para o campo uma mensagem traduzida,
+ * nunca o texto cru (em inglês) do servidor. Qualquer outro 400/422 sem
+ * `code` (proxy, HTML, corpo vazio) não é sobre a senha: `null`, e a tela
+ * mostra a falha genérica.
  */
 export function apiValidationMessage(error: unknown): string | null {
-  if (error instanceof ApiError && (error.status === 400 || error.status === 422) && !error.code) {
+  if (
+    error instanceof ApiError &&
+    (error.status === 400 || error.status === 422) &&
+    !error.code &&
+    Boolean(error.serverMessage)
+  ) {
     return PASSWORD_MESSAGES.rejected
   }
   return null

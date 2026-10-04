@@ -7,6 +7,7 @@ import { loginFieldError } from '../features/auth/components/login-field-rule'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
 import { PASSWORD_RESET_ACCEPTED_FALLBACK, linkValidityText } from '../features/auth/password-reset'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
+import type { PasswordResetAccepted } from '../features/auth/types/auth.types'
 
 /**
  * Como a falha do pedido aparece. A API responde SEMPRE o mesmo 202, exista a
@@ -36,7 +37,7 @@ export function ForgotPasswordPage() {
   const [sent, setSent] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const request = usePasswordMutation(requestPasswordResetApi, {
-    onSuccess: (result) =>
+    onSuccess: (result: PasswordResetAccepted | undefined) =>
       setSent(
         `${result?.message?.trim() || PASSWORD_RESET_ACCEPTED_FALLBACK} ${linkValidityText(result?.expiresInMinutes)}`,
       ),

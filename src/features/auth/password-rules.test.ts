@@ -84,6 +84,24 @@ describe('passwordFieldError', () => {
     ).toBe(PASSWORD_MESSAGES.unchanged)
   })
 
+  it('400/422 sem `code` só é recusa de campo com corpo de ValidationPipe (mensagem ou lista)', () => {
+    expect(
+      passwordFieldError(
+        new ApiError({ message: 'x', status: 422, responseBody: { message: ['a', 'b'] } }),
+      ),
+    ).toBe(PASSWORD_MESSAGES.rejected)
+    // Proxy, HTML, corpo vazio: não é sobre a senha.
+    expect(passwordFieldError(new ApiError({ message: 'x', status: 400 }))).toBeNull()
+    expect(
+      passwordFieldError(
+        new ApiError({ message: 'x', status: 400, responseBody: '<html>Bad Request</html>' }),
+      ),
+    ).toBeNull()
+    expect(
+      passwordFieldError(new ApiError({ message: 'x', status: 422, responseBody: {} })),
+    ).toBeNull()
+  })
+
   it('o resto não é recusa de campo', () => {
     expect(
       passwordFieldError(

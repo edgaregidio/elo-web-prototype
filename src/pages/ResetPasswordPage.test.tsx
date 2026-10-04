@@ -189,8 +189,8 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     server.use(http.post('*/auth/refresh', () => new HttpResponse(null, { status: 503 })))
     saveTokens({ accessToken: EXPIRED, refreshToken: 'r1' })
     renderAt('/redefinir-senha#tok-A')
-    // A restauração só desiste depois da nova tentativa automática (1,5 s).
-    await screen.findByLabelText('Nova senha', {}, { timeout: 4000 })
+    // A restauração tenta o refresh UMA vez e desiste ("não confirmada").
+    await screen.findByLabelText('Nova senha')
     await preencher('nova-senha-1', 'nova-senha-1')
     await waitFor(() => expect(confirmBody).toMatchObject({ token: 'tok-A' }))
     // O par pode ser de outra conta ou aba: fica. Sai só o aviso.
@@ -291,6 +291,22 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/vouchers'))
     expect(screen.queryByRole('button', { name: 'Sair e redefinir a senha' })).toBeNull()
     expect(getTokens()).toEqual({ accessToken: ACCESS, refreshToken: 'r1' })
+  })
+
+  it('400 sem código e sem corpo de validação (proxy, corpo vazio): falha genérica, não erro de campo', async () => {
+    server.use(
+      http.post('*/auth/password-reset/confirm', () => new HttpResponse(null, { status: 400 })),
+    )
+    renderAt('/redefinir-senha#t')
+    await preencher('nova-senha-1', 'nova-senha-1')
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Redefinir senha',
+        'Não foi possível salvar a senha. Tente novamente em instantes.',
+      ),
+    )
+    expect(screen.queryByText(/A senha não foi aceita/)).toBeNull()
+    expect(screen.getByLabelText('Nova senha')).toBeInTheDocument()
   })
 
   it('400 sem código sobre a senha (ex.: MaxLength): mensagem traduzida no campo, não o texto cru nem link inválido', async () => {

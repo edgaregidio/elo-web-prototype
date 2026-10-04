@@ -117,7 +117,7 @@ export class ApiError extends Error {
 
   /** Link de redefinição inexistente, usado, expirado ou de conta desativada (PP-40). */
   get isPasswordResetTokenInvalid(): boolean {
-    return this.status === 400 && this.code === AUTH_ERROR_CODES.PASSWORD_RESET_TOKEN_INVALID
+    return this.code === AUTH_ERROR_CODES.PASSWORD_RESET_TOKEN_INVALID
   }
 }
 

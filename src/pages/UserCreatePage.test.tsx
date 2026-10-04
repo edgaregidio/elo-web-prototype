@@ -317,6 +317,60 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     )
   })
 
+  it('criação com papel de parceiro e Parceiro vazio: não envia', async () => {
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.roles.list(), [
+      { id: 'role-parceiro', name: 'PARCEIRO', label: 'Parceiro' },
+    ])
+    renderWithProviders(
+      <Routes>
+        <Route path="/users/create" element={<UserFormRoute />} />
+      </Routes>,
+      {
+        user: paganaUser({
+          permissions: ['canManageMasterData', 'canManageUsers'],
+          capabilities: withCapabilities(),
+        }),
+        initialEntries: ['/users/create'],
+        queryClient,
+      },
+    )
+    await screen.findByText('Parceiro', { selector: 'h3' })
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+      target: { value: 'Ana Operadora' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+      target: { value: 'senha-forte-123' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(notify.error).toHaveBeenCalledWith('Erro de validação', 'Revise os campos destacados.')
+    expect(createUser).not.toHaveBeenCalled()
+  })
+
+  it('nome vazio: não envia (nada de login derivado vazio)', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/users/create" element={<UserFormRoute />} />
+      </Routes>,
+      {
+        user: paganaUser({
+          permissions: ['canManageMasterData', 'canManageUsers'],
+          capabilities: withCapabilities(),
+        }),
+        initialEntries: ['/users/create'],
+        queryClient: queryClientWithRoles(),
+      },
+    )
+    await screen.findByText('GAV Central')
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), { target: { value: '   ' } })
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+      target: { value: 'senha-forte-123' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(notify.error).toHaveBeenCalledWith('Erro de validação', 'Revise os campos destacados.')
+    expect(createUser).not.toHaveBeenCalled()
+  })
+
   it('login derivado do nome usa o nome aparado', async () => {
     vi.mocked(createUser).mockResolvedValueOnce({ id: 'u-novo' } as never)
     renderWithProviders(
@@ -685,8 +739,24 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith(
         'Erro ao criar',
-        'Senha temporária precisa ter pelo menos 12 caracteres. Use "Gerar senha" para uma.',
+        'A senha temporária é curta demais para este ambiente. Use "Gerar senha".',
       ),
+    )
+  })
+
+  it('400 TEMPORARY_PASSWORD_TOO_SHORT com mensagem do servidor: mostra a do servidor, não o número do cliente', async () => {
+    vi.mocked(createUser).mockRejectedValueOnce(
+      new ApiError({
+        message: 'x',
+        status: 400,
+        code: 'TEMPORARY_PASSWORD_TOO_SHORT',
+        responseBody: { code: 'TEMPORARY_PASSWORD_TOO_SHORT', message: 'Mínimo de 16 caracteres.' },
+      }),
+    )
+    renderCreate()
+    await preencherECriar()
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith('Erro ao criar', 'Mínimo de 16 caracteres.'),
     )
   })
 
@@ -1091,6 +1161,39 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
         queryClient,
       },
     )
+
+  it('CRÍTICO: operador sem cadastros muda só o papel de um usuário do parceiro X — o PATCH não leva establishmentId', async () => {
+    const roles = [
+      { id: 'role-parceiro', name: 'PARCEIRO', label: 'Parceiro' },
+      { id: 'role-parceiro-2', name: 'PARCEIRO OPERADOR', label: 'Operador do parceiro' },
+    ]
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.roles.list(), roles)
+    vi.mocked(getUser).mockResolvedValueOnce({
+      ...serverUser('u-1', 'Usuário do X'),
+      roleId: 'role-parceiro',
+      role: 'PARCEIRO',
+      establishmentId: 'est-x',
+      establishment: { id: 'est-x', name: 'Parceiro X' },
+    } as never)
+    vi.mocked(updateUser).mockReturnValueOnce(new Promise(() => {}))
+    renderWithProviders(
+      <Routes>
+        <Route path="/users/:userId/edit" element={<UserFormRoute />} />
+      </Routes>,
+      {
+        // Operador central: sem cadastros e sem estabelecimento.
+        user: paganaUser({ permissions: ['canManageUsers'], establishmentId: null }),
+        initialEntries: ['/users/u-1/edit'],
+        queryClient,
+      },
+    )
+    await screen.findByDisplayValue('Usuário do X')
+    fireEvent.click(screen.getByText('Operador do parceiro'))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', { roleId: 'role-parceiro-2' }])
+  })
 
   it('com o usuário em cache hidrata na hora (sem formulário vazio) e o refetch não apaga o que foi digitado', async () => {
     const queryClient = createTestQueryClient()

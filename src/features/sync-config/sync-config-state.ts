@@ -527,7 +527,13 @@ export function findWidening(
   published: SyncFilterDocument | null | undefined,
   next: SyncFilterDocument,
 ): Widening[] {
-  if (!published) return []
+  // Primeira publicação: o que roda hoje é o filtro de ambiente, que a tela
+  // não conhece — cada dimensão vazia PASSA a ser "todos", e isso é dito.
+  if (!published) {
+    return (['tenants', 'units', 'partners'] as const)
+      .filter((dimension) => next[dimension].length === 0)
+      .map((dimension) => ({ dimension }))
+  }
 
   const result: Widening[] = []
   for (const dimension of ['tenants', 'units', 'partners'] as const) {

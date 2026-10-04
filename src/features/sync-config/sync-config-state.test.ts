@@ -392,7 +392,12 @@ describe('findWidening', () => {
   it('acrescentar ids ou continuar vazia não é o alargamento perigoso', () => {
     expect(findWidening(PUBLISHED, doc({ tenants: ['7', '9', '11'] }))).toEqual([])
     expect(findWidening(doc(), doc())).toEqual([])
-    expect(findWidening(null, doc())).toEqual([])
+    // Primeira publicação: cada dimensão vazia passa a ser TODOS (o que roda
+    // hoje é o filtro de ambiente, desconhecido da tela).
+    expect(findWidening(null, doc({ tenants: ['7'] }))).toEqual([
+      { dimension: 'units' },
+      { dimension: 'partners' },
+    ])
   })
 
   it('retirar a restrição de tipos de um parceiro sincronizado é alargar', () => {

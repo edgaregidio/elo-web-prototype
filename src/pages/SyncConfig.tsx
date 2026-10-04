@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
+import { skipToken, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { Play, RotateCcw, Save } from 'lucide-react'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
@@ -12,7 +12,10 @@ import { SyncDimensionField } from '../features/sync-config/components/SyncDimen
 import { SyncStatusPanel } from '../features/sync-config/components/SyncStatusPanel'
 import { UnappliedBaselineNote } from '../features/sync-config/components/UnappliedBaselineNote'
 import { WideningWarning } from '../features/sync-config/components/WideningWarning'
-import { describeSyncConfigError } from '../features/sync-config/sync-config-errors'
+import {
+  describeSyncConfigError,
+  UnexpectedSyncConfigResponseError,
+} from '../features/sync-config/sync-config-errors'
 import { useOptionNames } from '../features/sync-config/hooks/use-option-names'
 import { useSyncConfigActions } from '../features/sync-config/hooks/use-sync-config-actions'
 import {
@@ -49,6 +52,31 @@ function pendingPollInterval(watchedForMs: number): number {
   return 30_000
 }
 
+/** A política de novas tentativas configurada no QueryClient, para uma falha. */
+function defaultRetry(queryClient: QueryClient, failureCount: number, error: unknown): boolean {
+  const retry = queryClient.getDefaultOptions().queries?.retry
+  if (typeof retry === 'function') return Boolean(retry(failureCount, error as Error))
+  if (typeof retry === 'number') return failureCount < retry
+  // `undefined` é o padrão do TanStack (3 tentativas); `false`/`true` valem como estão.
+  return retry === undefined ? failureCount < 3 : retry
+}
+
+/** Começa a acompanhar um pendente agora (chamada só de dentro de efeito). */
+function startWatch(key: string): PendingWatch {
+  return { key, since: Date.now() }
+}
+
+/**
+ * O que dizer de uma lista vazia. No estado vazio (nada publicado por esta
+ * tela) o gav-tse usa o filtro de ambiente, que a tela não conhece: dizer
+ * "todas sincronizam" seria falso — é o que ACONTECERIA se publicada assim.
+ */
+function emptyListLabel(state: DraftState, all: string): string {
+  return state === 'empty'
+    ? `Lista vazia: publicada assim, ${all} sincronizariam.`
+    : `Sem restrição: ${all} sincronizam.`
+}
+
 /**
  * Configuração GLOBAL de sincronização (PP-235): quais empresas, unidades,
  * parceiros e tipos de brinde do TSE entram no Elo. Só superadmin Pagana —
@@ -58,22 +86,6 @@ function pendingPollInterval(watchedForMs: number): number {
  * grava sem aplicar nada; "Processar configuração" (com confirmação)
  * publica e empurra ao gav-tse.
  */
-/**
- * O que dizer de uma lista vazia. No estado vazio (nada publicado por esta
- * tela) o gav-tse usa o filtro de ambiente, que a tela não conhece: dizer
- * "todas sincronizam" seria falso — é o que ACONTECERIA se publicada assim.
- */
-/** Começa a acompanhar um pendente agora (chamada só de dentro de efeito). */
-function startWatch(key: string): PendingWatch {
-  return { key, since: Date.now() }
-}
-
-function emptyListLabel(state: DraftState, all: string): string {
-  return state === 'empty'
-    ? `Lista vazia: publicada assim, ${all} sincronizariam.`
-    : `Sem restrição: ${all} sincronizam.`
-}
-
 export function SyncConfig() {
   const queryClient = useQueryClient()
   const { user } = usePermission()
@@ -103,6 +115,11 @@ export function SyncConfig() {
     // afirmado com dados desta montagem (abaixo), e sem esta leitura a tela
     // ficaria presa num "Pendente" sem polling ao voltar dentro do staleTime.
     refetchOnMount: 'always',
+    // Formato desconhecido não melhora tentando de novo: mostra o erro já.
+    // O resto segue a política configurada no QueryClient.
+    retry: (failureCount, error) =>
+      !(error instanceof UnexpectedSyncConfigResponseError) &&
+      defaultRetry(queryClient, failureCount, error),
     // Polling só enquanto o push está pendente e ainda não travou.
     // O instante de observação inclui as tentativas que FALHARAM: com a API
     // fora, o corte de travado continua correndo e o polling termina.
@@ -389,8 +406,9 @@ export function SyncConfig() {
       {confirmBaseline && (
         <ProcessConfirmModal
           // Os avisos são do rascunho CONFERIDO, não do que a tela mostra agora.
-          narrowings={findNarrowing(published, confirmBaseline.draft)}
-          widenings={findWidening(published, confirmBaseline.draft)}
+          // ...contra o publicado visto ao abrir, não o que o polling trouxe depois.
+          narrowings={findNarrowing(confirmBaseline.publishedDocument, confirmBaseline.draft)}
+          widenings={findWidening(confirmBaseline.publishedDocument, confirmBaseline.draft)}
           names={names}
           isRetry={confirmBaseline.retry}
           baselineNote={<UnappliedBaselineNote view={view} pushStatus={pushStatus} />}

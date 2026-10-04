@@ -225,6 +225,12 @@ interface ComboboxAsyncBaseProps<T> extends ComboboxBaseProps {
    * — para quem precisa dele sem outro round-trip.
    */
   onSelectItem?: (item: T) => void
+  /**
+   * Esconde itens da lista NA EXIBIÇÃO (ex.: os já escolhidos num picker que
+   * acrescenta). Filtrar na busca contaminaria o cache, que é por termo
+   * buscado: um item removido do filtro continuaria escondido.
+   */
+  filterOption?: (item: T) => boolean
 }
 
 /**
@@ -253,6 +259,7 @@ function AsyncCombobox<T>({
   value,
   onChange,
   onSelectItem,
+  filterOption,
   namespace,
   fetchOptions,
   fetchById,
@@ -295,12 +302,17 @@ function AsyncCombobox<T>({
     hint: getHint?.(item),
   })
 
+  const visibleResults = useMemo(
+    () => (filterOption ? results.filter(filterOption) : results),
+    [results, filterOption],
+  )
+
   const options = useMemo(
-    () => results.map(toOption),
+    () => visibleResults.map(toOption),
     // `toOption` é recriado a cada render de propósito: fechar sobre getLabel
     // em um useCallback só moveria a mesma dependência de lugar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [results, getId, getLabel, getHint],
+    [visibleResults, getId, getLabel, getHint],
   )
 
   const byId = useMemo(() => {

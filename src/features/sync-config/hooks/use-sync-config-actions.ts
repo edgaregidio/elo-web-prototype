@@ -36,6 +36,8 @@ export interface SaveRequest {
 /** O que o operador conferiu ao abrir a confirmação. */
 export interface ConfirmBaseline extends ExpectedServerState {
   publishedVersion: number | null
+  /** O documento publicado visto ao abrir: os avisos do modal comparam com ele. */
+  publishedDocument: SyncFilterDocument | null
   /** A conferência ao abrir concluiu que é um reenvio da versão publicada. */
   retry?: boolean
 }
@@ -349,6 +351,7 @@ export function useSyncConfigActions({
     const baseline: ConfirmBaseline = {
       draft: serverDraftDocument(view),
       publishedVersion: view?.published?.version ?? null,
+      publishedDocument: view?.published?.document ?? null,
     }
     return whileChecking(async () => {
       const request = await confirmStillProcessable(baseline)

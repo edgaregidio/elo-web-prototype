@@ -1,9 +1,9 @@
 import type { ListDimension } from './sync-config-state'
 
-/** Nomes por dimensão em lista, resolvidos uma vez pela página. */
 /** id → nome; `null` = o backend não conhece o id; ausente = ainda não se sabe. */
 export type OptionNames = ReadonlyMap<string, string | null>
 
+/** Nomes por dimensão em lista, resolvidos uma vez pela página. */
 export type DimensionNames = Record<ListDimension, OptionNames>
 
 /**

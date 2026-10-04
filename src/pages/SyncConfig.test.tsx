@@ -1078,6 +1078,23 @@ describe('SyncConfig', () => {
     )
   })
 
+  it('item tirado da lista volta a ser oferecido no seletor na hora (sem esperar o cache)', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    const user = userEvent.setup()
+    renderPage()
+
+    const tenants = await screen.findByRole('region', { name: 'Empresas' })
+    await user.click(within(tenants).getByRole('combobox'))
+    await screen.findByRole('option', { name: /CALDAS NOVAS/ })
+    expect(screen.queryByRole('option', { name: /PORTO ALTO RESORT/ })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+
+    await user.click(screen.getByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
+    await user.click(within(tenants).getByRole('combobox'))
+
+    expect(await screen.findByRole('option', { name: /PORTO ALTO RESORT/ })).toBeInTheDocument()
+  })
+
   it('422 no processamento diz que nada foi publicado', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
     vi.mocked(processSyncConfig).mockRejectedValueOnce(

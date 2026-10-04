@@ -1,10 +1,6 @@
 import { X } from 'lucide-react'
 import { Combobox } from '../../../components/common/Combobox'
-import { PICKER_PAGE_SIZE } from '../../../constants/pagination'
-import { useQueryClient } from '@tanstack/react-query'
-
-/** Teto do pedido de opções (as listagens da API não passam disso). */
-const PICKER_MAX_PAGE = 200
+import { PICKER_MAX_PAGE_SIZE, PICKER_PAGE_SIZE } from '../../../constants/pagination'
 import { listSyncConfigOptions } from '../api/sync-config-api'
 import { optionLabel, type OptionNames } from '../sync-config-labels'
 import type { SyncConfigOption, SyncConfigOptionDimension } from '../types/sync-config.types'
@@ -68,33 +64,27 @@ export function OptionPicker({
   placeholder: string
   disabled?: boolean
 }) {
-  const queryClient = useQueryClient()
   const namespace = `sync-config-${dimension}${partner ? `-${partner}` : ''}`
+  const excluded = new Set(exclude)
   return (
     <Combobox<SyncConfigOption>
       namespace={namespace}
       value={null}
       onChange={() => {}}
-      onSelectItem={(item) => {
-        onPick(item)
-        // A lista em cache ainda traz o item recém-escolhido: na próxima
-        // abertura ela é refeita (com ele já excluído).
-        void queryClient.invalidateQueries({
-          queryKey: ['searchable-options', namespace, 'list'],
-        })
-      }}
-      fetchOptions={async (search) => {
-        // Pede a mais o que vai ser descartado (até o teto), para os já
+      onSelectItem={onPick}
+      fetchOptions={(search) =>
+        // Pede a mais o que vai ser escondido (até o teto), para os já
         // escolhidos não esvaziarem a página e esconderem os demais.
-        const page = await listSyncConfigOptions(dimension, {
+        listSyncConfigOptions(dimension, {
           search: search || undefined,
           partner,
-          limit: Math.min(PICKER_PAGE_SIZE + exclude.length, PICKER_MAX_PAGE),
+          limit: Math.min(PICKER_PAGE_SIZE + exclude.length, PICKER_MAX_PAGE_SIZE),
         })
-        const chosen = new Set(exclude)
-        const items = page.items.filter((item) => !chosen.has(item.id))
-        return { ...page, items, total: page.total - (page.items.length - items.length) }
-      }}
+      }
+      // Os já escolhidos saem NA EXIBIÇÃO, não na busca: o cache (por termo)
+      // fica intacto — remover uma etiqueta faz o item voltar à lista na hora,
+      // e dois pickers da mesma dimensão não leem um o filtro do outro.
+      filterOption={(item) => !excluded.has(item.id)}
       getId={(item) => item.id}
       getLabel={(item) => item.name}
       getHint={(item) => item.description ?? `ID ${item.id}`}

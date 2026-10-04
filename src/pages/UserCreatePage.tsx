@@ -414,15 +414,15 @@ export default function UserCreatePage() {
           // "Erro ao atualizar" por cima.
           if (err instanceof SessionEndedError || isSessionEndError(err)) return false
           // Resposta perdida na própria conta, com a sessão ainda de pé (o
-          // provider perguntou): a alteração pode ter valido ou não. O
-          // formulário volta ao que o servidor tem AGORA (base incluída), para
-          // o "confira" mostrar o estado real.
+          // provider perguntou): a alteração pode ter valido ou não.
           if (isEditingSelf && isNoReliableAnswer(err)) {
             notify.error('Erro ao atualizar', OWN_WRITE_UNCONFIRMED)
-            // Em segundo plano: a trava de envio solta já (`return false`), e
-            // a releitura — que pode demorar, ou pendurar offline — só repõe o
-            // formulário se der certo.
-            void reloadFromServer()
+            // Só invalida o detalhe, sem esperar (a trava de envio solta já,
+            // com `return false`; offline, a releitura pode pendurar). Quando
+            // ela chegar, o rebase sobre `userQuery.data` aplica o estado real:
+            // campo intocado passa ao valor do servidor e a base acompanha;
+            // o que o operador editou (antes ou depois do aviso) fica.
+            void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId) })
             return false
           }
           notify.error(
@@ -521,21 +521,6 @@ export default function UserCreatePage() {
       )
       return true
     })
-  }
-
-  /**
-   * Relê o usuário e põe o formulário (e a base do PATCH) no estado do
-   * servidor, descartando o que foi editado. Falhou a leitura: fica como está.
-   */
-  async function reloadFromServer() {
-    // `refetch` não lança e, se falhar, devolve o dado ANTIGO do cache: só
-    // uma leitura bem-sucedida repõe o formulário. Falhou, ele fica como está
-    // e o "confira o usuário" do aviso continua valendo.
-    const { data, isSuccess } = await userQuery.refetch()
-    if (!isSuccess || !mounted.current) return
-    const state = toFormState(data)
-    baseline.current = state
-    setForm(state)
   }
 
   /**

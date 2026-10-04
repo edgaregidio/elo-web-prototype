@@ -1801,48 +1801,139 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     },
   )
 
-  it('resposta perdida com a sessão de pé: o formulário e a base voltam ao que o servidor tem agora', async () => {
+  /** Uma resposta do `getUser` que o teste resolve quando quiser. */
+  function deferredUser() {
+    let resolve: (user: ReturnType<typeof me>) => void = () => {}
+    const promise = new Promise<ReturnType<typeof me>>((settle) => {
+      resolve = settle
+    })
+    return { promise, resolve }
+  }
+
+  it('resposta perdida, edição depois do aviso e releitura chegando depois: as edições ficam e o próximo Salvar manda a diferença certa', async () => {
+    const refetch = deferredUser()
     vi.mocked(getUser)
       .mockResolvedValueOnce(me())
-      // A releitura depois da falha: o servidor aplicou só o nome (outra aba).
-      .mockResolvedValueOnce(me({ name: 'Nome no servidor' }))
-    vi.mocked(updateUser).mockRejectedValueOnce(new ApiError({ message: 'timeout' }))
+      .mockReturnValueOnce(refetch.promise as never)
+    vi.mocked(updateUser)
+      .mockRejectedValueOnce(new ApiError({ message: 'timeout' }))
+      .mockReturnValueOnce(new Promise(() => {}))
     renderEditSelf()
     await screen.findByDisplayValue('Eu Mesmo')
 
     fireEvent.click(toggleOf('Status do Usuário'))
-    expect(screen.getByText('Inativo')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-
-    expect(await screen.findByDisplayValue('Nome no servidor')).toBeInTheDocument()
-    expect(notify.error).toHaveBeenCalledWith(
-      'Erro ao atualizar',
-      'Não foi possível confirmar a alteração; confira o usuário.',
-    )
-    // O switch voltou ao estado real, e a base também: salvar agora não
-    // manda nada.
-    expect(screen.getByText('Ativo')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() =>
-      expect(notify.info).toHaveBeenCalledWith('Nada a salvar', expect.any(String)),
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao atualizar',
+        'Não foi possível confirmar a alteração; confira o usuário.',
+      ),
     )
-    expect(updateUser).toHaveBeenCalledTimes(1)
+    // Depois do aviso, o operador segue editando.
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+      target: { value: 'Nome novo' },
+    })
+
+    // A releitura chega: o servidor TINHA aplicado a desativação (e outra
+    // aba mudou o e-mail — o sinal visível de que o rebase rodou).
+    await act(async () => {
+      refetch.resolve(me({ active: false, email: 'novo@gav.com.br' }))
+      await refetch.promise
+    })
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('Digite o e-mail')).toHaveValue('novo@gav.com.br'),
+    )
+    expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue('Nome novo')
+    expect(screen.getByText('Inativo')).toBeInTheDocument()
+
+    // A base acompanhou o servidor: só o nome vai.
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({ name: 'Nome novo' })
   })
 
-  it('resposta perdida e a releitura também falha: o formulário fica como está (nada do dado velho do cache)', async () => {
+  it('campo intocado passa ao valor do servidor na releitura (a base acompanha)', async () => {
+    const refetch = deferredUser()
     vi.mocked(getUser)
       .mockResolvedValueOnce(me())
-      .mockRejectedValueOnce(new ApiError({ message: 'rede' }))
-    vi.mocked(updateUser).mockRejectedValueOnce(new ApiError({ message: 'timeout' }))
+      .mockReturnValueOnce(refetch.promise as never)
+    vi.mocked(updateUser)
+      .mockRejectedValueOnce(new ApiError({ message: 'timeout' }))
+      .mockReturnValueOnce(new Promise(() => {}))
     renderEditSelf()
-    fireEvent.change(await screen.findByDisplayValue('Eu Mesmo'), {
+    await screen.findByDisplayValue('Eu Mesmo')
+
+    fireEvent.click(toggleOf('Status do Usuário'))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+
+    // O servidor não aplicou a desativação, mas outra aba mudou o e-mail.
+    await act(async () => {
+      refetch.resolve(me({ email: 'novo@gav.com.br' }))
+      await refetch.promise
+    })
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('Digite o e-mail')).toHaveValue('novo@gav.com.br'),
+    )
+    // A desativação editada fica, e vai de novo; o e-mail não (é a base).
+    expect(screen.getByText('Inativo')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({ active: false })
+  })
+
+  it('dois envios seguidos com resposta perdida e a primeira releitura cancelada: nada volta ao snapshot velho', async () => {
+    const first = deferredUser()
+    const second = deferredUser()
+    vi.mocked(getUser)
+      .mockResolvedValueOnce(me())
+      .mockReturnValueOnce(first.promise as never)
+      .mockReturnValueOnce(second.promise as never)
+    vi.mocked(updateUser)
+      .mockRejectedValueOnce(new ApiError({ message: 'timeout' }))
+      .mockRejectedValueOnce(new ApiError({ message: 'timeout' }))
+    const queryClient = renderEditSelf()
+    await screen.findByDisplayValue('Eu Mesmo')
+
+    fireEvent.click(toggleOf('Status do Usuário'))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled())
+
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Nome digitado' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    // O segundo envio leva o que ainda difere da base (nada foi relido).
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({
+      name: 'Nome digitado',
+      active: false,
+    })
+    // A segunda invalidação cancela a primeira releitura e começa outra.
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(3))
 
-    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled())
+    // A releitura cancelada chega por último com o snapshot velho: é ignorada.
+    await act(async () => {
+      second.resolve(me({ active: false, email: 'novo@gav.com.br' }))
+      await second.promise
+    })
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('Digite o e-mail')).toHaveValue('novo@gav.com.br'),
+    )
+    await act(async () => {
+      first.resolve(me())
+      await first.promise
+    })
+    // O snapshot velho não entrou: nem no cache (a gravação é síncrona ao
+    // resolver) nem na tela.
+    expect(queryClient.getQueryData(queryKeys.users.detail('u-eu'))).toMatchObject({
+      email: 'novo@gav.com.br',
+      active: false,
+    })
+    expect(screen.getByPlaceholderText('Digite o e-mail')).toHaveValue('novo@gav.com.br')
     expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue('Nome digitado')
+    expect(screen.getByText('Inativo')).toBeInTheDocument()
   })
 
   it('resposta perdida e a releitura pendurada (offline): o Salvar volta a ficar habilitado sem esperar por ela', async () => {

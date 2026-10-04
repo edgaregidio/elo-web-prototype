@@ -9,8 +9,8 @@ interface NewPasswordFieldsProps {
   onNewPasswordChange: (value: string) => void
   onConfirmPasswordChange: (value: string) => void
   error: string | null
-  /** Campos travados (ex.: senha já enviada sem resposta confiável). */
-  readOnly?: boolean
+  /** Campos desabilitados (ex.: envio em voo). */
+  disabled?: boolean
 }
 
 /**
@@ -26,7 +26,7 @@ export function NewPasswordFields({
   onNewPasswordChange,
   onConfirmPasswordChange,
   error,
-  readOnly = false,
+  disabled = false,
 }: NewPasswordFieldsProps) {
   return (
     <>
@@ -35,14 +35,14 @@ export function NewPasswordFields({
         label="Nova senha"
         value={newPassword}
         onChange={onNewPasswordChange}
-        readOnly={readOnly}
+        disabled={disabled}
       />
       <PasswordField
         id={`${idPrefix}-confirm`}
         label="Confirmar nova senha"
         value={confirmPassword}
         onChange={onConfirmPasswordChange}
-        readOnly={readOnly}
+        disabled={disabled}
       />
       <FormError message={error} />
     </>
@@ -54,13 +54,13 @@ function PasswordField({
   label,
   value,
   onChange,
-  readOnly,
+  disabled,
 }: {
   id: string
   label: string
   value: string
   onChange: (value: string) => void
-  readOnly: boolean
+  disabled: boolean
 }) {
   return (
     <div className="flex flex-col gap-2">
@@ -75,7 +75,7 @@ function PasswordField({
           autoComplete="new-password"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          readOnly={readOnly}
+          disabled={disabled}
           className="w-full text-lg outline-none bg-transparent text-text-base font-semibold"
         />
       </div>

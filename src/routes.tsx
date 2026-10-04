@@ -98,29 +98,17 @@ function RequirePermission({
   return <Outlet />
 }
 
-function LoginRoute() {
-  const { isAuthenticated, isInitializing } = useAuth()
-  const { hasPermission } = usePermission()
-
-  if (isInitializing) return null
-  if (isAuthenticated) {
-    return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
-  }
-
-  return <LoginVoucher />
-}
-
 /**
- * `/esqueci-senha` (PP-45 parte 2): quem está logado troca a senha em
- * `/conta` → painel. Fica dentro de `PendingPasswordChangeGate`: aqui nunca
- * há troca pendente.
+ * Páginas só para quem não está logado (`/login`, `/esqueci-senha`): com
+ * sessão, vão ao painel — quem está logado troca a senha em `/conta`. Ficam
+ * dentro de `PendingPasswordChangeGate`: aqui nunca há troca pendente.
  */
-function ForgotPasswordRoute() {
+function PublicOnlyRoute() {
   const { isAuthenticated, isInitializing } = useAuth()
   const { hasPermission } = usePermission()
   if (isInitializing) return null
   if (isAuthenticated) return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
-  return <ForgotPasswordPage />
+  return <Outlet />
 }
 
 /** O que há nesta aba que impede redefinir pelo link. */
@@ -234,9 +222,11 @@ export function MainRoutes() {
       <Route path="/redefinir-senha/:token" element={<LegacyResetLink />} />
 
       <Route element={<PendingPasswordChangeGate />}>
-        {/* Rota pública */}
-        <Route path="/login" element={<LoginRoute />} />
-        <Route path="/esqueci-senha" element={<ForgotPasswordRoute />} />
+        {/* Rotas públicas */}
+        <Route element={<PublicOnlyRoute />}>
+          <Route path="/login" element={<LoginVoucher />} />
+          <Route path="/esqueci-senha" element={<ForgotPasswordPage />} />
+        </Route>
 
         {/* Rotas protegidas */}
         <Route element={<ProtectedRoute />}>

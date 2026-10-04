@@ -3,8 +3,7 @@
  * (`PasswordResetAcceptedDto`, PP-40). Sem o campo (ou fora do formato), um
  * texto neutro, sem número — o front não guarda cópia do valor do servidor.
  */
-export function linkValidityText(expiresInMinutes: unknown): string {
-  const minutes = expiresInMinutes
+export function linkValidityText(minutes: unknown): string {
   if (typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes <= 0) {
     return 'O link vale por tempo limitado.'
   }

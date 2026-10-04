@@ -14,21 +14,17 @@ import {
 import { ApiError } from '../lib/api/api-error'
 import { describeApiError } from '../lib/api/describe-api-error'
 
-/** Sem resposta confiável do confirm: a senha PODE ter mudado no servidor. */
+/** Rede, timeout ou 5xx: a troca pode ter sido aplicada no servidor. */
 const NO_ANSWER_MESSAGE =
-  'Não tivemos resposta. Tente entrar com a senha que você digitou; se não funcionar, peça um novo link.'
+  'Não tivemos resposta do servidor. Se a senha tiver sido alterada, entre com ela; senão, tente de novo.'
 
-/**
- * Falhas que não dizem se a troca foi aplicada: rede/timeout, 5xx (502/504 de
- * um proxy inclusive) e 429. Depois de uma delas, a senha enviada pode valer.
- */
+/** TOKEN_INVALID depois de uma falha sem resposta: o link pode ter sido usado por ela. */
+const MAYBE_USED_MESSAGE =
+  'Este link já foi usado — talvez pela tentativa anterior. Tente entrar com a nova senha ou peça um novo link.'
+
+/** Falhas que não dizem se a troca foi aplicada (429 é recusa antes do handler: não conta). */
 function isUncertainOutcome(error: unknown): boolean {
-  return (
-    !(error instanceof ApiError) ||
-    error.isNetworkError ||
-    error.isServerError ||
-    error.status === 429
-  )
+  return !(error instanceof ApiError) || error.isNetworkError || error.isServerError
 }
 
 /** 400/422 sem `code`: nunca o texto cru (em inglês) do ValidationPipe. */
@@ -58,38 +54,29 @@ function ResetPasswordForm({ token }: { token: string }) {
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
-  // `expired`: link vencido/usado; `maybeChanged`: TOKEN_INVALID logo depois de
-  // uma falha de rede — o envio anterior pode ter trocado a senha.
-  const [tokenInvalid, setTokenInvalid] = useState<'expired' | 'maybeChanged' | null>(null)
-  // Uma falha sem resposta confiável já aconteceu: a senha enviada pode valer.
-  // Só sobe; nenhum erro posterior prova que ela não mudou.
+  // `expired`: link vencido/usado; `maybeUsed`: TOKEN_INVALID depois de uma
+  // falha sem resposta nesta página — a tentativa anterior pode tê-lo usado.
+  const [tokenInvalid, setTokenInvalid] = useState<'expired' | 'maybeUsed' | null>(null)
   const noAnswerBefore = useRef(false)
-  // A senha enviada na falha sem resposta: os campos travam com ela, e o
-  // usuário tenta de novo COM ELA ou escolhe usar outra.
-  const [pendingAttempt, setPendingAttempt] = useState<{
-    newPassword: string
-    confirmPassword: string
-  } | null>(null)
 
   const confirm = usePasswordMutation(confirmPasswordResetApi, {
     onSuccess: () => {
       setNewPassword('')
       setConfirmPassword('')
       notify.success('Senha redefinida', 'Entre com a nova senha.')
-      // Sem logout: a rota só abre sem sessão (`PasswordResetRoute`).
+      // Sem logout: a rota só abre sem sessão (`ResetPasswordRoute`).
       navigate('/login', { replace: true })
     },
     onError: (error) => {
-      if (isUncertainOutcome(error)) {
+      if (!(error instanceof ApiError) || isUncertainOutcome(error)) {
         noAnswerBefore.current = true
-        setPendingAttempt((current) => current ?? { newPassword, confirmPassword })
+        setFieldError(NO_ANSWER_MESSAGE)
         return
       }
-      if (!(error instanceof ApiError)) return
       // Token inexistente, usado, vencido ou mal formado: a API responde
       // `PASSWORD_RESET_TOKEN_INVALID` para todos — decide só pelo `code`.
       if (error.isPasswordResetTokenInvalid) {
-        setTokenInvalid(noAnswerBefore.current ? 'maybeChanged' : 'expired')
+        setTokenInvalid(noAnswerBefore.current ? 'maybeUsed' : 'expired')
         return
       }
       if ((error.status === 400 || error.status === 422) && !error.code) {
@@ -134,8 +121,8 @@ function ResetPasswordForm({ token }: { token: string }) {
       {tokenInvalid || !token ? (
         <div role="alert" className="flex flex-col gap-4">
           <p className="font-semibold text-text-base">
-            {tokenInvalid === 'maybeChanged'
-              ? NO_ANSWER_MESSAGE
+            {tokenInvalid === 'maybeUsed'
+              ? MAYBE_USED_MESSAGE
               : token
                 ? 'Este link expirou ou já foi usado.'
                 : 'Este link está incompleto. Abra de novo o link do e-mail ou peça um novo.'}
@@ -152,29 +139,10 @@ function ResetPasswordForm({ token }: { token: string }) {
             confirmPassword={confirmPassword}
             onNewPasswordChange={setNewPassword}
             onConfirmPasswordChange={setConfirmPassword}
-            error={pendingAttempt ? NO_ANSWER_MESSAGE : fieldError}
-            readOnly={pendingAttempt !== null}
+            error={fieldError}
+            disabled={confirm.isPending}
           />
-          {pendingAttempt ? (
-            <>
-              <AuthSubmitButton
-                type="button"
-                pending={confirm.isPending}
-                onClick={() => confirm.submit({ token, ...pendingAttempt })}
-              >
-                Tentar de novo
-              </AuthSubmitButton>
-              <button
-                type="button"
-                onClick={() => setPendingAttempt(null)}
-                className="self-center text-sm font-bold text-text-muted hover:text-primary"
-              >
-                Usar outra senha
-              </button>
-            </>
-          ) : (
-            <AuthSubmitButton pending={confirm.isPending}>Salvar nova senha</AuthSubmitButton>
-          )}
+          <AuthSubmitButton pending={confirm.isPending}>Salvar nova senha</AuthSubmitButton>
         </form>
       )}
     </AuthPageShell>

@@ -104,5 +104,7 @@ export function issueTemporaryPassword(id: string): Promise<TemporaryPasswordRes
  * Sem estado: nada é salvo, e cada chamada devolve uma senha diferente.
  */
 export function generateCandidatePassword(): Promise<PasswordGeneratorResponse> {
-  return apiRequest<PasswordGeneratorResponse>('/users/password-generator')
+  // `no-store`: credencial em claro — nenhum cache HTTP do navegador pode
+  // guardá-la nem devolvê-la de novo (a API também manda `no-store`).
+  return apiRequest<PasswordGeneratorResponse>('/users/password-generator', { cache: 'no-store' })
 }

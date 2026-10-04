@@ -19,6 +19,8 @@ import {
   updateUser,
 } from '../features/users/api/users-api'
 import { UserPasswordActions } from '../features/users/components/UserPasswordActions'
+import { copySecret } from '../features/users/copy-secret'
+import { TEMPORARY_PASSWORD_TTL_LONG } from '../features/users/temporary-password'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { notify } from '../components/@core/CustomToast'
@@ -136,16 +138,20 @@ export default function UserCreatePage() {
   const createMutation = useMutation({
     mutationFn: createUser,
     // `variables.password` é a senha em claro: a mutation cache não pode
-    // guardá-la. `reset()` no sucesso solta a mutation e um `gcTime` curto a
+    // guardá-la. `reset()` ao terminar solta a mutation e um `gcTime` curto a
     // descarta (não 0 — ver o comentário em UserPasswordActions).
     gcTime: 1000,
+    // Sucesso ou erro: a senha não fica em `variables`.
+    onSettled: () => {
+      createMutation.reset()
+    },
     onSuccess: async (created, variables) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() })
       notify.success('Usuário criado', 'O novo usuário foi cadastrado com sucesso.')
-      createMutation.reset()
       // Com senha temporária, segue para a tela de edição. O POST devolve o
-      // mesmo `UserResponseDto` do GET: semeado no cache, ele vale como dado
-      // fresco (`staleTime` do queryClient), então o formulário e o selo de
+      // mesmo `UserResponseDto` do GET (`toUserResponse` nos dois, com papel e
+      // estabelecimento carregados — users.controller do voucher-api):
+      // semeado no cache, ele vale como dado fresco (`staleTime` do queryClient), então o formulário e o selo de
       // validade do `UserPasswordActions` aparecem na hora, sem GET extra.
       // Um refetch posterior (foco da janela, invalidação) segue normal.
       if (variables.temporaryPassword) {
@@ -167,12 +173,44 @@ export default function UserCreatePage() {
     },
   })
 
-  const generatePasswordMutation = useMutation({
-    mutationFn: generateCandidatePassword,
-    // A senha gerada vai só para o formulário: `reset()` logo depois de
-    // copiá-la e `gcTime` curto para a mutation cache não guardá-la.
-    gcTime: 1000,
-    onError: (err) => {
+  // Gerador fora do React Query: a senha candidata nunca passa pela mutation
+  // cache — vai direto do retorno da chamada para o formulário.
+  const [generating, setGenerating] = useState(false)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  // Estado ATUAL para a resposta que chega depois do clique decidir se ainda
+  // pode escrever no formulário.
+  const latest = useRef({ password: form.password, isEditing })
+  useEffect(() => {
+    latest.current = { password: form.password, isEditing }
+  })
+  // O operador mexeu no checkbox "temporária" nesta criação: gerar de novo
+  // não passa por cima da escolha dele.
+  const temporaryTouched = useRef(false)
+
+  async function handleGeneratePassword() {
+    const passwordAtClick = form.password
+    setGenerating(true)
+    try {
+      const result = await generateCandidatePassword()
+      if (!mounted.current) return
+      const { password, isEditing: leftCreation } = latest.current
+      // A página já saiu da criação (mesma instância em /users/:id/edit) ou
+      // o operador digitou durante a espera: não sobrescreve.
+      if (leftCreation || password !== passwordAtClick) return
+      editForm((prev) => ({
+        ...prev,
+        password: result.password,
+        temporaryPassword: temporaryTouched.current ? prev.temporaryPassword : true,
+      }))
+      setShowPassword(true)
+    } catch (err) {
+      if (!mounted.current) return
       notify.error(
         'Erro ao gerar senha',
         describeApiError(err, {
@@ -180,41 +218,8 @@ export default function UserCreatePage() {
           fallback: 'Não foi possível gerar uma senha.',
         }),
       )
-    },
-  })
-
-  // Espelhos para o callback da geração, que chega depois do clique: ele
-  // precisa do estado ATUAL (não o da hora do clique) para decidir se ainda
-  // pode escrever no formulário.
-  const latest = useRef({ password: form.password, isEditing })
-  const lastGenerated = useRef<string | null>(null)
-  useEffect(() => {
-    latest.current = { password: form.password, isEditing }
-  })
-
-  function handleGeneratePassword() {
-    generatePasswordMutation.mutate(undefined, {
-      // Callback por chamada: não roda se a página desmontar antes da resposta.
-      onSuccess: (result) => {
-        generatePasswordMutation.reset()
-        const { password, isEditing: leftCreation } = latest.current
-        // A página já saiu da criação (mesma instância em /users/:id/edit) ou
-        // o operador digitou outra senha enquanto esperava: não sobrescreve.
-        if (leftCreation) return
-        if (password && password !== lastGenerated.current) return
-        lastGenerated.current = result.password
-        editForm((prev) => ({ ...prev, password: result.password, temporaryPassword: true }))
-        setShowPassword(true)
-      },
-    })
-  }
-
-  async function copyFormPassword() {
-    try {
-      await navigator.clipboard.writeText(form.password)
-      notify.success('Senha copiada', 'A senha foi copiada para a área de transferência.')
-    } catch {
-      notify.error('Erro ao copiar', 'Não foi possível copiar a senha. Copie manualmente.')
+    } finally {
+      if (mounted.current) setGenerating(false)
     }
   }
 
@@ -227,6 +232,8 @@ export default function UserCreatePage() {
 
   useEffect(() => {
     if (!userId) {
+      // Nova criação (ou volta da edição): o checkbox volta a ser automático.
+      temporaryTouched.current = false
       hydratedFor.current = null
       hydratedForm.current = null
       dirty.current = false
@@ -350,7 +357,8 @@ export default function UserCreatePage() {
 
     createMutation.mutate({
       login: form.email.trim() || form.name.toLowerCase().replace(/\s+/g, '.'),
-      password: form.password.trim(),
+      // Senha é literal: vai exatamente o que foi digitado/copiado.
+      password: form.password,
       roleId: form.roleId,
       name: form.name.trim() || null,
       email: form.email.trim() || null,
@@ -487,7 +495,12 @@ export default function UserCreatePage() {
                     {form.password && (
                       <button
                         type="button"
-                        onClick={() => void copyFormPassword()}
+                        onClick={() =>
+                          void copySecret(
+                            form.password,
+                            'A senha foi copiada para a área de transferência.',
+                          )
+                        }
                         className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-primary hover:text-primary-hover transition-colors cursor-pointer"
                       >
                         <Copy size={14} />
@@ -496,12 +509,12 @@ export default function UserCreatePage() {
                     )}
                     <button
                       type="button"
-                      onClick={handleGeneratePassword}
-                      disabled={generatePasswordMutation.isPending || createMutation.isPending}
+                      onClick={() => void handleGeneratePassword()}
+                      disabled={generating || createMutation.isPending}
                       className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-primary hover:text-primary-hover transition-colors disabled:opacity-60 cursor-pointer"
                     >
                       <Sparkles size={14} />
-                      {generatePasswordMutation.isPending ? 'Gerando...' : 'Gerar senha'}
+                      {generating ? 'Gerando...' : 'Gerar senha'}
                     </button>
                   </div>
                 </div>
@@ -535,14 +548,16 @@ export default function UserCreatePage() {
                   <input
                     type="checkbox"
                     checked={form.temporaryPassword}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      temporaryTouched.current = true
                       editForm((prev) => ({ ...prev, temporaryPassword: e.target.checked }))
-                    }
+                    }}
                     className="mt-0.5 h-4 w-4 rounded border-border accent-primary cursor-pointer"
                   />
                   <span className="text-xs text-text-muted">
                     <span className="font-bold text-text-base">Marcar como senha temporária</span> —
-                    o usuário precisará trocá-la no primeiro acesso; vale por 2 horas.
+                    o usuário precisará trocá-la no primeiro acesso; vale por{' '}
+                    {TEMPORARY_PASSWORD_TTL_LONG}.
                   </span>
                 </label>
                 {form.temporaryPassword && (

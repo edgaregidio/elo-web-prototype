@@ -13,6 +13,7 @@ import { formatDateTime } from '../../../lib/format'
 import { TEMPORARY_PASSWORD_TTL_LONG, TEMPORARY_PASSWORD_TTL_SHORT } from '../temporary-password'
 import type { TemporaryPasswordResponse, User } from '../types/user.types'
 import { Dialog } from '../../../components/common/Dialog'
+import { copySecret } from '../copy-secret'
 
 const PASSWORD_ACTIONS: Record<string, string> = {
   'user.password_change_required': 'Troca de senha exigida',
@@ -80,18 +81,6 @@ const ERRORS = {
     404: 'Este usuário não existe mais ou está fora do seu escopo.',
   },
   fallback: 'Não foi possível concluir a ação de senha.',
-}
-
-async function copyPassword(password: string) {
-  try {
-    await navigator.clipboard.writeText(password)
-    notify.success('Senha copiada', 'A senha temporária foi copiada para a área de transferência.')
-  } catch {
-    notify.error(
-      'Erro ao copiar',
-      'Não foi possível copiar a senha. Copie manualmente antes de fechar.',
-    )
-  }
 }
 
 /** Maior atraso que `setTimeout` aceita (2^31 - 1 ms, ~24,8 dias). */
@@ -449,7 +438,12 @@ export function UserPasswordActions({ user }: { user: User }) {
               <button
                 type="button"
                 className={`${buttonBase} border border-border`}
-                onClick={() => void copyPassword(dialog.result.temporaryPassword)}
+                onClick={() =>
+                  void copySecret(
+                    dialog.result.temporaryPassword,
+                    'A senha temporária foi copiada para a área de transferência.',
+                  )
+                }
               >
                 Copiar
               </button>

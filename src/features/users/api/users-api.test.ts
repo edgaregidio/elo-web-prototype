@@ -3,6 +3,7 @@ import { apiRequest } from '../../../lib/api/api-client'
 import {
   createUser,
   deactivateUser,
+  generateCandidatePassword,
   getUser,
   issueTemporaryPassword,
   listUsers,
@@ -63,5 +64,10 @@ describe('usersApi', () => {
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/users/user-id-123/temporary-password', {
       method: 'POST',
     })
+  })
+
+  it('o gerador de senha pede no-store: a credencial não fica no cache HTTP', () => {
+    void generateCandidatePassword()
+    expect(apiRequest).toHaveBeenCalledWith('/users/password-generator', { cache: 'no-store' })
   })
 })

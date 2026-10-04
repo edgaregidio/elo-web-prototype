@@ -90,16 +90,17 @@ function useIsPast(expiresAt: string | null | undefined, offset: number): boolea
   // dispararia sem parar.
   const expiresMs = Number.isFinite(parsed) ? parsed : null
   const store = useMemo(() => {
-    let value: boolean | null = null
+    // Objeto mutável (e não `let`): o valor guardado muda fora do render.
+    const cache: { value: boolean | null } = { value: null }
     const compute = () => expiresMs !== null && expiresMs <= Date.now() + offset
-    const get = () => (value ??= compute())
+    const get = () => (cache.value ??= compute())
     const subscribe = (onChange: () => void) => {
       if (expiresMs === null) return () => {}
       let timer: ReturnType<typeof setTimeout> | undefined
       const refresh = () => {
         const next = compute()
-        if (next !== value) {
-          value = next
+        if (next !== cache.value) {
+          cache.value = next
           onChange()
         }
         clearTimeout(timer)
@@ -117,7 +118,7 @@ function useIsPast(expiresAt: string | null | undefined, offset: number): boolea
       }
       refresh()
       // Já vencida: nada mais a vigiar.
-      if (value) return () => {}
+      if (cache.value) return () => {}
       document.addEventListener('visibilitychange', wake)
       window.addEventListener('focus', wake)
       return stop

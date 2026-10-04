@@ -72,12 +72,25 @@ export type PushStatus = 'success' | 'pending' | 'error'
 export const UNCONFIRMED_PREFIX = 'UNCONFIRMED:'
 
 /**
+ * O gav-tse informa ter aplicada a versão publicada (ou uma posterior). É a
+ * conferência ao vivo (`GET /tse/admin/sync-filter`) e vale por si: confirma
+ * a versão mesmo sem linha de push para ela (versão anterior à tabela de
+ * push, ou linha expurgada).
+ */
+function isPublishedApplied(view: SyncConfigView | undefined): boolean {
+  const published = view?.published
+  const applied = view?.appliedVersion ?? null
+  return !!published && applied !== null && applied >= published.version
+}
+
+/**
  * Há versão publicada sem push registrado para ela — nenhum push, ou só o de
- * uma versão anterior: o evento está na fila e o consumidor ainda não gravou.
+ * uma versão anterior — e o gav-tse ainda não a confirma: o evento está na
+ * fila e o consumidor ainda não gravou.
  */
 export function isAwaitingPush(view: SyncConfigView | undefined): boolean {
   const published = view?.published
-  if (!published) return false
+  if (!published || isPublishedApplied(view)) return false
   const push = view?.lastPush
   return !push || push.version < published.version
 }
@@ -87,19 +100,23 @@ export function isAwaitingPush(view: SyncConfigView | undefined): boolean {
  *
  * - aguardando o push da versão publicada ({@link isAwaitingPush}): pendente.
  *   Um push antigo bem-sucedido NÃO vale pela versão nova;
- * - `error` preenchido é erro, inclusive `UNCONFIRMED:` ("aceito mas não
- *   conferido" — o operador precisa olhar);
- * - `acceptedAt` sem erro é sucesso; nenhum dos dois é pendente.
+ * - com push registrado para ela: `error` preenchido é erro, inclusive
+ *   `UNCONFIRMED:` ("aceito mas não conferido" — o operador precisa olhar);
+ *   `acceptedAt` sem erro é sucesso; nenhum dos dois é pendente;
+ * - sem push para ela, mas o gav-tse a confirma aplicada: sucesso.
  *
  * `null` quando nunca houve publicação nem push.
  */
 export function derivePushStatus(view: SyncConfigView | undefined): PushStatus | null {
   if (isAwaitingPush(view)) return 'pending'
   const push = view?.lastPush
-  if (!push) return null
-  if (push.error) return 'error'
-  if (push.acceptedAt) return 'success'
-  return 'pending'
+  const published = view?.published
+  if (push && (!published || push.version >= published.version)) {
+    if (push.error) return 'error'
+    if (push.acceptedAt) return 'success'
+    return 'pending'
+  }
+  return isPublishedApplied(view) ? 'success' : null
 }
 
 /**
@@ -306,9 +323,11 @@ export function addId(
 }
 
 /**
- * Remover um parceiro leva junto a restrição de tipos dele: com outros
- * parceiros na lista, a chave órfã seria recusada pelo gav-tse; sem nenhum,
- * ela sobreviveria a uma remoção que o operador fez justamente para tirá-lo.
+ * Remover um parceiro leva junto a restrição de tipos dele QUANDO sobram
+ * outros parceiros na lista: ali a chave órfã seria recusada pelo gav-tse.
+ * Se ele era o último, a lista vazia passa a ser TODOS — o parceiro continua
+ * sincronizando, e apagar a restrição o faria trazer todos os tipos, o
+ * oposto do que o operador quis. Nesse caso ela fica (o gav-tse a aceita).
  */
 export function removeId(
   doc: SyncFilterDocument,
@@ -316,7 +335,7 @@ export function removeId(
   id: string,
 ): SyncFilterDocument {
   const next = { ...doc, [dimension]: doc[dimension].filter((item) => item !== id) }
-  if (dimension === 'partners' && id in doc.giftTypes) {
+  if (dimension === 'partners' && id in doc.giftTypes && next.partners.length > 0) {
     const giftTypes = { ...doc.giftTypes }
     delete giftTypes[id]
     next.giftTypes = giftTypes

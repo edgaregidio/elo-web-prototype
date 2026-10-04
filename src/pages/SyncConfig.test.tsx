@@ -412,6 +412,51 @@ describe('SyncConfig', () => {
     expect(screen.queryByText('GRAMADO PARKS (9)')).not.toBeInTheDocument()
   })
 
+  it('confirma contra o rascunho CONFERIDO ao abrir o modal, mesmo que a tela recarregue', async () => {
+    const seen = savedDraftView(doc({ tenants: ['9'] }))
+    const theirs = savedDraftView(doc({ tenants: ['11'] }))
+    vi.mocked(getSyncConfig)
+      .mockResolvedValueOnce(seen) // carga
+      .mockResolvedValueOnce(seen) // conferência ao abrir
+      .mockResolvedValue(theirs) // recarga com o modal aberto, e a conferência ao confirmar
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+    await screen.findByRole('dialog', { name: 'Processar configuração?' })
+    await user.click(screen.getByRole('button', { name: 'Atualizar status' }))
+    expect(await screen.findByText('CALDAS NOVAS (11)')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Sim, processar e aplicar' }))
+
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith('O rascunho mudou', expect.any(String)),
+    )
+    expect(processSyncConfig).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('repetir um envio que falhou, sem rascunho salvo, salva o publicado e processa', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      processedView({
+        lastPush: { version: 3, requestedAt: minutesAgo(5), acceptedAt: null, error: '400' },
+      }),
+    )
+    vi.mocked(saveSyncConfigDraft).mockResolvedValue(savedDraftView(PUBLISHED_DOC))
+    vi.mocked(processSyncConfig).mockResolvedValue(processedView())
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+    await user.click(await screen.findByRole('button', { name: 'Sim, processar e aplicar' }))
+
+    await waitFor(() => expect(processSyncConfig).toHaveBeenCalledTimes(1))
+    expect(saveSyncConfigDraft).toHaveBeenCalledWith(PUBLISHED_DOC)
+    expect(vi.mocked(saveSyncConfigDraft).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(processSyncConfig).mock.invocationCallOrder[0],
+    )
+  })
+
   it('422 no processamento diz que nada foi publicado', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
     vi.mocked(processSyncConfig).mockRejectedValueOnce(

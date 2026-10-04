@@ -1,24 +1,22 @@
 import { AlertTriangle } from 'lucide-react'
 import { useOptionNames } from '../hooks/use-option-names'
-import { DIMENSION_LABELS, optionLabel } from '../sync-config-labels'
+import { DIMENSION_LABELS, optionLabel, type DimensionNames } from '../sync-config-labels'
 import type { Narrowing } from '../sync-config-state'
 
-function NarrowingItem({ narrowing }: { narrowing: Narrowing }) {
+function NarrowingItem({ narrowing, names }: { narrowing: Narrowing; names: DimensionNames }) {
   const isGiftTypes = narrowing.dimension === 'giftTypes'
-  const names = useOptionNames(
-    narrowing.dimension === 'giftTypes' ? 'gift-types' : narrowing.dimension,
-    narrowing.ids,
+  // Tipos de brinde são POR parceiro: os nomes deles não estão nos mapas da página.
+  const giftTypeNames = useOptionNames(
+    'gift-types',
+    isGiftTypes ? narrowing.ids : [],
     narrowing.partner,
   )
-  const partnerNames = useOptionNames(
-    'partners',
-    isGiftTypes && narrowing.partner ? [narrowing.partner] : [],
-  )
+  const idNames = narrowing.dimension === 'giftTypes' ? giftTypeNames : names[narrowing.dimension]
 
   const dimension = isGiftTypes
-    ? `${DIMENSION_LABELS.giftTypes} de ${optionLabel(narrowing.partner ?? '', partnerNames)}`
+    ? `${DIMENSION_LABELS.giftTypes} de ${optionLabel(narrowing.partner ?? '', names.partners)}`
     : DIMENSION_LABELS[narrowing.dimension]
-  const list = narrowing.ids.map((id) => optionLabel(id, names)).join(', ')
+  const list = narrowing.ids.map((id) => optionLabel(id, idNames)).join(', ')
 
   return (
     <li>
@@ -36,7 +34,14 @@ function NarrowingItem({ narrowing }: { narrowing: Narrowing }) {
  * no Elo não somem sozinhos — a limpeza continua manual (decisão da epic
  * PP-232: estreitar pode estourar o `TAIL_HARD_DELETE_CAP` do gav-tse).
  */
-export function NarrowingWarning({ narrowings }: { narrowings: Narrowing[] }) {
+export function NarrowingWarning({
+  narrowings,
+  names,
+}: {
+  narrowings: Narrowing[]
+  /** Nomes resolvidos pela página, inclusive dos ids que estão saindo. */
+  names: DimensionNames
+}) {
   if (narrowings.length === 0) return null
 
   return (
@@ -54,6 +59,7 @@ export function NarrowingWarning({ narrowings }: { narrowings: Narrowing[] }) {
               <NarrowingItem
                 key={`${narrowing.dimension}-${narrowing.partner ?? ''}`}
                 narrowing={narrowing}
+                names={names}
               />
             ))}
           </ul>

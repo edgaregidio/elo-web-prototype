@@ -1,5 +1,4 @@
 import { Info } from 'lucide-react'
-import { useOptionNames } from '../hooks/use-option-names'
 import { DIMENSION_LABELS, optionLabel } from '../sync-config-labels'
 import type { Widening } from '../sync-config-state'
 
@@ -9,9 +8,13 @@ const TO_ALL: Record<Exclude<Widening['dimension'], 'giftTypes'>, string> = {
   partners: 'passa a sincronizar TODOS os parceiros (sem restrição).',
 }
 
-function WideningItem({ widening }: { widening: Widening }) {
-  const partnerNames = useOptionNames('partners', widening.partner ? [widening.partner] : [])
-
+function WideningItem({
+  widening,
+  partnerNames,
+}: {
+  widening: Widening
+  partnerNames: ReadonlyMap<string, string>
+}) {
   if (widening.dimension === 'giftTypes') {
     return (
       <li>
@@ -35,7 +38,14 @@ function WideningItem({ widening }: { widening: Widening }) {
  * deixa vazia de efeito — no gav-tse, lista vazia é TODOS. Um clique a mais
  * num "x" pode passar a sincronizar o TSE inteiro de uma dimensão.
  */
-export function WideningWarning({ widenings }: { widenings: Widening[] }) {
+export function WideningWarning({
+  widenings,
+  partnerNames,
+}: {
+  widenings: Widening[]
+  /** Nomes de parceiros resolvidos pela página. */
+  partnerNames: ReadonlyMap<string, string>
+}) {
   if (widenings.length === 0) return null
 
   return (
@@ -53,6 +63,7 @@ export function WideningWarning({ widenings }: { widenings: Widening[] }) {
               <WideningItem
                 key={`${widening.dimension}-${widening.partner ?? ''}`}
                 widening={widening}
+                partnerNames={partnerNames}
               />
             ))}
           </ul>

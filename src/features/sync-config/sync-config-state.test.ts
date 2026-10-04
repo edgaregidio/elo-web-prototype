@@ -112,6 +112,20 @@ describe('derivePushStatus / isPushStuck', () => {
     expect(derivePushStatus(at(null, 4))).toBe('pending')
   })
 
+  it('a versão que o gav-tse confirma aplicada vale mesmo sem push registrado para ela', () => {
+    const v = view({ lastPush: null, published: published(3), appliedVersion: 3 })
+    expect(isAwaitingPush(v)).toBe(false)
+    expect(derivePushStatus(v)).toBe('success')
+    expect(isPushStuck(v, Date.now(), null)).toBe(false)
+    // O push registrado PARA a versão continua mandando: erro é erro.
+    const failed = view({
+      lastPush: { ...base, error: '400' },
+      published: published(3),
+      appliedVersion: 3,
+    })
+    expect(derivePushStatus(failed)).toBe('error')
+  })
+
   it('sem publicação nem push não há status', () => {
     expect(derivePushStatus(at(null, null))).toBeNull()
   })
@@ -261,6 +275,11 @@ describe('addId / removeId', () => {
     const d = doc({ tenants: ['7'] })
     expect(addId(d, 'tenants', '7')).toBe(d)
     expect(addId(d, 'tenants', '9').tenants).toEqual(['7', '9'])
+  })
+
+  it('remover o ÚLTIMO parceiro mantém a restrição: lista vazia é todos, e ele continua', () => {
+    const d = doc({ partners: ['1026'], giftTypes: { '1026': ['12'] } })
+    expect(removeId(d, 'partners', '1026')).toEqual(doc({ giftTypes: { '1026': ['12'] } }))
   })
 
   it('remover um parceiro leva junto a restrição de tipos dele', () => {

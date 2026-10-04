@@ -1,5 +1,6 @@
 import { AlertTriangle, X } from 'lucide-react'
 import { useEscapeKey } from '../../../hooks/use-escape-key'
+import type { DimensionNames } from '../sync-config-labels'
 import type { Narrowing, Widening } from '../sync-config-state'
 import { NarrowingWarning } from './NarrowingWarning'
 import { WideningWarning } from './WideningWarning'
@@ -16,12 +17,14 @@ export function ProcessConfirmModal({
   isProcessing,
   narrowings,
   widenings,
+  names,
 }: {
   onConfirm: () => void
   onCancel: () => void
   isProcessing: boolean
   narrowings: Narrowing[]
   widenings: Widening[]
+  names: DimensionNames
 }) {
   useEscapeKey(onCancel, !isProcessing)
 
@@ -67,8 +70,8 @@ export function ProcessConfirmModal({
           </p>
         </div>
 
-        <NarrowingWarning narrowings={narrowings} />
-        <WideningWarning widenings={widenings} />
+        <NarrowingWarning narrowings={narrowings} names={names} />
+        <WideningWarning widenings={widenings} partnerNames={names.partners} />
 
         <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
           <button

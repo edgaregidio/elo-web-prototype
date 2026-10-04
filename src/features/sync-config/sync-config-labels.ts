@@ -1,5 +1,8 @@
 import type { ListDimension } from './sync-config-state'
 
+/** Nomes por dimensão em lista, resolvidos uma vez pela página. */
+export type DimensionNames = Record<ListDimension, ReadonlyMap<string, string>>
+
 /** O rótulo de um id: o nome quando conhecido, o id cru (marcado) quando não. */
 export function optionLabel(id: string, names: ReadonlyMap<string, string>): string {
   const name = names.get(id)

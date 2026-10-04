@@ -17,7 +17,7 @@ import { SyncDimensionField } from '../features/sync-config/components/SyncDimen
 import { SyncStatusPanel } from '../features/sync-config/components/SyncStatusPanel'
 import { WideningWarning } from '../features/sync-config/components/WideningWarning'
 import { useOptionNames } from '../features/sync-config/hooks/use-option-names'
-import { DIMENSION_LABELS } from '../features/sync-config/sync-config-labels'
+import { DIMENSION_LABELS, type DimensionNames } from '../features/sync-config/sync-config-labels'
 import {
   addId,
   deriveDraftState,
@@ -80,7 +80,8 @@ export function SyncConfig() {
   const queryClient = useQueryClient()
   // `null` = nenhuma edição local: a tela mostra o rascunho do servidor.
   const [local, setLocal] = useState<LocalEdit | null>(null)
-  const [showConfirm, setShowConfirm] = useState(false)
+  // O rascunho que o operador conferiu ao abrir a confirmação; `null` = fechada.
+  const [confirmBaseline, setConfirmBaseline] = useState<SyncFilterDocument | null>(null)
   const [isCheckingDraft, setIsCheckingDraft] = useState(false)
   // Desde quando ESTA tela vê o push atual pendente (relógio do navegador).
   const [pendingWatch, setPendingWatch] = useState<{ key: string; since: number } | null>(null)
@@ -126,14 +127,20 @@ export function SyncConfig() {
   const pushStuck = isPushStuck(view, configQuery.dataUpdatedAt, watchingSince(view))
   const { canProcess, canRetryPush } = processability(view, working, pushStuck)
 
-  // Nomes resolvidos aqui, uma vez, e repassados: parceiros aparecem na
-  // própria lista E nas restrições de tipos de brinde.
-  const tenantNames = useOptionNames('tenants', working.tenants)
-  const unitNames = useOptionNames('units', working.units)
-  const partnerNames = useOptionNames('partners', [
-    ...working.partners,
-    ...Object.keys(working.giftTypes),
-  ])
+  // Nomes resolvidos aqui, uma vez, e repassados a todas as seções e avisos.
+  // Incluem os ids da versão PUBLICADA: os avisos de estreitamento nomeiam
+  // justamente o que está saindo da tela.
+  const published = view?.published?.document
+  const names: DimensionNames = {
+    tenants: useOptionNames('tenants', [...working.tenants, ...(published?.tenants ?? [])]),
+    units: useOptionNames('units', [...working.units, ...(published?.units ?? [])]),
+    partners: useOptionNames('partners', [
+      ...working.partners,
+      ...Object.keys(working.giftTypes),
+      ...(published?.partners ?? []),
+      ...Object.keys(published?.giftTypes ?? {}),
+    ]),
+  }
 
   // Fechar a aba com alterações não salvas as perderia sem aviso.
   useEffect(() => {
@@ -179,8 +186,12 @@ export function SyncConfig() {
     onError: async (err) => {
       if (err instanceof DraftChangedError) {
         await storeView(err.view)
-        // A nova base é o rascunho atual: salvar de novo é sobrescrevê-lo de propósito.
-        setLocal((prev) => prev && { ...prev, base: serverDraftDocument(err.view) })
+        // A nova base é o rascunho atual: salvar de novo é sobrescrevê-lo de
+        // propósito. Se o outro salvou exatamente isto, não há o que salvar.
+        const current = serverDraftDocument(err.view)
+        setLocal((prev) =>
+          prev && !documentsEqual(prev.document, current) ? { ...prev, base: current } : null,
+        )
         notify.warning(
           DRAFT_CHANGED_TITLE,
           'Outro superadmin salvou um rascunho enquanto você editava. Suas alterações NÃO foram salvas: descarte-as para ver o rascunho atual, ou salve de novo para sobrescrevê-lo.',
@@ -203,17 +214,26 @@ export function SyncConfig() {
   })
 
   const processMutation = useMutation({
-    mutationFn: () => processSyncConfig(),
+    /**
+     * `retryDocument`: repetir o envio da versão publicada quando NÃO há
+     * rascunho salvo. O POST publica o rascunho salvo, então primeiro o
+     * publicado vira rascunho — o mesmo fluxo rascunho → processar, sem
+     * depender de o backend aceitar um POST sem rascunho.
+     */
+    mutationFn: async (retryDocument: SyncFilterDocument | null) => {
+      if (retryDocument) await saveSyncConfigDraft(retryDocument)
+      return processSyncConfig()
+    },
     onSuccess: async (updated) => {
       await storeView(updated)
-      setShowConfirm(false)
+      setConfirmBaseline(null)
       notify.success(
         'Processamento iniciado',
         `Versão ${updated.published ? `v${updated.published.version} ` : ''}publicada. O envio ao gav-tse está em andamento: acompanhe no painel de status.`,
       )
     },
     onError: (err) => {
-      setShowConfirm(false)
+      setConfirmBaseline(null)
       // O que quer que tenha dado errado, a tela volta a mostrar o estado real.
       void queryClient.invalidateQueries({ queryKey: queryKeys.syncConfig.detail() })
       notify.error(
@@ -253,8 +273,9 @@ export function SyncConfig() {
    * antes de abrir a confirmação E antes de disparar: se outro superadmin
    * salvou ou já processou no meio, nada é enviado e a tela mostra o atual.
    */
-  async function confirmStillProcessable(): Promise<boolean> {
-    const shown = serverDraftDocument(view)
+  async function confirmStillProcessable(
+    shown: SyncFilterDocument,
+  ): Promise<SyncConfigView | null> {
     setIsCheckingDraft(true)
     const result = await configQuery.refetch()
     setIsCheckingDraft(false)
@@ -267,16 +288,17 @@ export function SyncConfig() {
           fallback: 'Não foi possível conferir o rascunho atual. Nada foi publicado.',
         }),
       )
-      return false
+      return null
     }
     const fresh = result.data
+    if (!fresh) return null
     const freshDraft = serverDraftDocument(fresh)
     if (!documentsEqual(freshDraft, shown)) {
       notify.warning(
         DRAFT_CHANGED_TITLE,
         'Outro superadmin alterou o rascunho. Confira a versão atualizada na tela antes de processar.',
       )
-      return false
+      return null
     }
     const freshStuck = isPushStuck(fresh, result.dataUpdatedAt, watchingSince(fresh))
     if (!processability(fresh, freshDraft, freshStuck).canProcess) {
@@ -284,22 +306,29 @@ export function SyncConfig() {
         'Nada a processar',
         'Esta configuração já foi processada, talvez por outro superadmin. Confira o painel de status.',
       )
-      return false
+      return null
     }
-    return true
+    return fresh
   }
 
   async function requestProcess() {
-    if (await confirmStillProcessable()) setShowConfirm(true)
+    const shown = serverDraftDocument(view)
+    if (await confirmStillProcessable(shown)) setConfirmBaseline(shown)
   }
 
   function editList(dimension: ListDimension, action: 'add' | 'remove', id: string) {
     edit(action === 'add' ? addId(working, dimension, id) : removeId(working, dimension, id))
   }
 
+  /** Confere contra o que o operador VIU ao abrir a confirmação, não contra o render atual. */
   async function confirmProcess() {
-    if (await confirmStillProcessable()) processMutation.mutate()
-    else setShowConfirm(false)
+    if (!confirmBaseline) return
+    const fresh = await confirmStillProcessable(confirmBaseline)
+    if (!fresh) {
+      setConfirmBaseline(null)
+      return
+    }
+    processMutation.mutate(fresh.draft === null ? (fresh.published?.document ?? null) : null)
   }
 
   if (configQuery.isPending) {
@@ -352,7 +381,7 @@ export function SyncConfig() {
             allLabel="Sem restrição: todas as empresas sincronizam."
             placeholder="Buscar empresa pelo nome..."
             ids={working.tenants}
-            names={tenantNames}
+            names={names.tenants}
             onAdd={(id) => editList('tenants', 'add', id)}
             onRemove={(id) => editList('tenants', 'remove', id)}
             disabled={isBusy}
@@ -364,7 +393,7 @@ export function SyncConfig() {
             allLabel="Sem restrição: todas as unidades sincronizam."
             placeholder="Buscar unidade pelo nome..."
             ids={working.units}
-            names={unitNames}
+            names={names.units}
             onAdd={(id) => editList('units', 'add', id)}
             onRemove={(id) => editList('units', 'remove', id)}
             disabled={isBusy}
@@ -376,14 +405,14 @@ export function SyncConfig() {
             allLabel="Sem restrição: todos os parceiros sincronizam."
             placeholder="Buscar parceiro pelo nome..."
             ids={working.partners}
-            names={partnerNames}
+            names={names.partners}
             onAdd={(id) => editList('partners', 'add', id)}
             onRemove={(id) => editList('partners', 'remove', id)}
             disabled={isBusy}
           />
           <GiftTypesSection
             document={working}
-            partnerNames={partnerNames}
+            partnerNames={names.partners}
             onChange={edit}
             disabled={isBusy}
           />
@@ -399,8 +428,8 @@ export function SyncConfig() {
         </div>
       </div>
 
-      <NarrowingWarning narrowings={narrowings} />
-      <WideningWarning widenings={widenings} />
+      <NarrowingWarning narrowings={narrowings} names={names} />
+      <WideningWarning widenings={widenings} partnerNames={names.partners} />
 
       {issueKinds.size > 0 && (
         <div role="alert" aria-label="Problemas na configuração" className="space-y-1">
@@ -464,12 +493,13 @@ export function SyncConfig() {
         </div>
       </div>
 
-      {showConfirm && (
+      {confirmBaseline && (
         <ProcessConfirmModal
           narrowings={narrowings}
           widenings={widenings}
+          names={names}
           isProcessing={processMutation.isPending || isCheckingDraft}
-          onCancel={() => setShowConfirm(false)}
+          onCancel={() => setConfirmBaseline(null)}
           onConfirm={() => void confirmProcess()}
         />
       )}

@@ -10,8 +10,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchableOptions } from '../../hooks/use-searchable-options'
 import type { PageResult } from '../../types/pagination.types'
 
-/** Tamanho de página de todo picker que busca no servidor. */
-export const PICKER_PAGE_SIZE = 20
+// Mora em `constants/` para a camada de API usá-lo sem depender deste componente.
+export { PICKER_PAGE_SIZE } from '../../constants/pagination'
 
 /**
  * Acima disso, o modo estático liga a busca sozinho. Abaixo, digitar sobre uma

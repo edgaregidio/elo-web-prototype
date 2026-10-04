@@ -1,4 +1,4 @@
-import { PICKER_PAGE_SIZE } from '../../../components/common/Combobox'
+import { PICKER_PAGE_SIZE } from '../../../constants/pagination'
 import { apiRequest } from '../../../lib/api/api-client'
 import { normalizePage } from '../../../lib/api/normalize-page'
 import type { PageResult } from '../../../types/pagination.types'
@@ -106,5 +106,8 @@ export async function listSyncConfigOptions(
   const response = await apiRequest<PageResult<SyncConfigOption> | undefined>(
     `/sync-config/options/${dimension}${queryStr ? `?${queryStr}` : ''}`,
   )
-  return normalizePage(response, params, PICKER_PAGE_SIZE)
+  const page = normalizePage(response, params, PICKER_PAGE_SIZE)
+  // Ids sempre string, como os do documento: um id numérico na resposta não
+  // casaria com `includes('153')` nem com a chave do cache de nomes.
+  return { ...page, items: page.items.map((item) => ({ ...item, id: String(item.id) })) }
 }

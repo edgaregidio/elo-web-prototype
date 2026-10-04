@@ -69,5 +69,8 @@ export const queryKeys = {
     /** id → nome de uma dimensão, gravado por quem o descobriu (ver `useOptionNames`). */
     nameMap: (dimension: string, partner?: string) =>
       [...queryKeys.syncConfig.all, 'name-map', dimension, partner ?? ''] as const,
+    /** Tentativas sem resposta conclusiva por id (ritmo e limite da busca de nomes). */
+    nameAttempts: (dimension: string, partner?: string) =>
+      [...queryKeys.syncConfig.all, 'name-attempts', dimension, partner ?? ''] as const,
   },
 } as const

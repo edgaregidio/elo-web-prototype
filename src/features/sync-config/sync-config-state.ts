@@ -261,8 +261,12 @@ export function pendingPushKey(
   pushStatus: PushStatus | null,
 ): string | null {
   if (pushStatus !== 'pending') return null
-  const version = view?.published?.version ?? view?.lastPush?.version
-  return version === undefined ? null : `v${version}`
+  // Versão + quando foi publicada: um contador de versões reiniciado (banco
+  // restaurado) não faz um push novo herdar a contagem de um antigo.
+  const published = view?.published
+  if (published) return `v${published.version}@${published.publishedAt}`
+  const push = view?.lastPush
+  return push ? `push:v${push.version}@${push.requestedAt}` : null
 }
 
 /**

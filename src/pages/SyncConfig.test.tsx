@@ -169,6 +169,24 @@ describe('SyncConfig', () => {
     )
   })
 
+  it('o servidor gravar outro rascunho que o enviado não é anunciado como "salvo"', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    vi.mocked(saveSyncConfigDraft).mockResolvedValue(savedDraftView(doc({ tenants: ['8'] })))
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith(
+        'Rascunho salvo diferente do enviado',
+        expect.stringMatching(/Confira antes de processar/),
+      ),
+    )
+    expect(notify.success).not.toHaveBeenCalled()
+  })
+
   it('estreitar avisa que a limpeza dos dados no Elo continua manual', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(processedView())
     const user = userEvent.setup()

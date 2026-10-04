@@ -6,6 +6,7 @@ import type { PageResult } from '../../../types/pagination.types'
 import type {
   SyncConfigOption,
   SyncConfigOptionDimension,
+  SyncConfigActor,
   SyncConfigPush,
   SyncConfigView,
   SyncFilterDocument,
@@ -37,10 +38,17 @@ function normalizeView(raw: SyncConfigView | undefined): SyncConfigView {
     throw new UnexpectedSyncConfigResponseError('published.publishedAt ausente ou ilegível')
   }
   return {
-    draft: draft ? { ...draft, document: requireDocument(draft.document, 'draft') } : null,
+    draft: draft
+      ? {
+          document: requireDocument(draft.document, 'draft'),
+          updatedAt: draft.updatedAt,
+          updatedBy: parseActor(draft.updatedBy),
+        }
+      : null,
     published: published
       ? {
-          ...published,
+          publishedAt: published.publishedAt,
+          publishedBy: parseActor(published.publishedBy),
           // Obrigatória: todas as comparações de versão partem dela.
           version: requireVersion(published.version, 'published.version'),
           document: requireDocument(published.document, 'published'),
@@ -49,6 +57,18 @@ function normalizeView(raw: SyncConfigView | undefined): SyncConfigView {
     lastPush: parsePush(raw.lastPush),
     appliedVersion: parseVersion(raw.appliedVersion ?? null, 'appliedVersion'),
   }
+}
+
+/**
+ * Quem salvou/publicou. Cosmético: um formato inesperado vira `null` (o
+ * nome some da tela) em vez de "[object Object]" ou de um erro de render.
+ */
+function parseActor(raw: unknown): SyncConfigActor | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const actor = raw as { id?: unknown; name?: unknown }
+  const id = typeof actor.id === 'string' || typeof actor.id === 'number' ? String(actor.id) : null
+  if (id === null) return null
+  return { id, name: typeof actor.name === 'string' ? actor.name : null }
 }
 
 function requireVersion(value: unknown, where: string): number {

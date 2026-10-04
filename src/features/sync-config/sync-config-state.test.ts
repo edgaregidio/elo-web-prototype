@@ -240,12 +240,25 @@ describe('derivePushStatus / isPushStuck', () => {
     ).toBe(false)
   })
 
-  it('a identidade do pendente é a versão: não muda quando a linha de push aparece', () => {
+  it('a identidade do pendente é a versão publicada: não muda quando a linha de push aparece', () => {
     // Aguardando o push da v4 e, depois, push da v4 registrado: a mesma contagem.
-    expect(pendingPushKey(at(accepted, 4), derivePushStatus(at(accepted, 4)))).toBe('v4')
+    const awaiting = at(accepted, 4)
+    const key = `v4@${awaiting.published?.publishedAt}`
+    expect(pendingPushKey(awaiting, derivePushStatus(awaiting))).toBe(key)
     const pushed = at({ ...base, version: 4 }, 4)
-    expect(pendingPushKey(pushed, derivePushStatus(pushed))).toBe('v4')
+    expect(pendingPushKey(pushed, derivePushStatus(pushed))).toBe(key)
     expect(pendingPushKey(at(accepted, 3), derivePushStatus(at(accepted, 3)))).toBeNull()
+  })
+
+  it('a mesma versão publicada em outro instante (contador reiniciado) é outro pendente', () => {
+    const first = at(accepted, 4)
+    const restarted: SyncConfigView = {
+      ...first,
+      published: first.published && { ...first.published, publishedAt: '2030-01-01T00:00:00.000Z' },
+    }
+    expect(pendingPushKey(restarted, derivePushStatus(restarted))).not.toBe(
+      pendingPushKey(first, derivePushStatus(first)),
+    )
   })
 })
 

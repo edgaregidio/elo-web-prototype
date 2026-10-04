@@ -103,9 +103,18 @@ export function useSyncConfigActions({
       if (!serverMatches(fresh, { draft: edit.base })) throw new ConfigChangedError(fresh)
       return saveSyncConfigDraft(edit.document)
     },
-    onSuccess: async (updated) => {
+    onSuccess: async (updated, { edit }) => {
       await storeView(updated)
       setLocal(() => null)
+      // A tela passa a mostrar o que o servidor DIZ ter gravado: se não é o
+      // que foi enviado, "salvo" seria mentira — avisar antes de processar.
+      if (!updated.draft || !documentsEqual(updated.draft.document, edit.document)) {
+        notify.warning(
+          'Rascunho salvo diferente do enviado',
+          'O servidor gravou um rascunho diferente do enviado; a tela mostra o que foi gravado. Confira antes de processar.',
+        )
+        return
+      }
       notify.success(
         'Rascunho salvo',
         'Nada foi aplicado em produção. Use "Processar configuração" para publicar.',

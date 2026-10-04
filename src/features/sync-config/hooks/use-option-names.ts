@@ -12,10 +12,64 @@ export const NAME_LOOKUP_CHUNK = WIDE_PICKER_PAGE_SIZE
 const NAME_RETRY_MS = 30_000
 const NAME_RETRY_LIMIT = 4
 
+/** Quantos pedidos de lote rodam ao mesmo tempo, por dimensão. */
+const NAME_LOOKUP_CONCURRENCY = 3
+
 /** id → nome, ou `null` para "o backend não conhece este id". */
 type NameMap = Record<string, string | null>
 
+/** id → tentativas sem resposta conclusiva (falha, ou resposta incompleta). */
+type Attempts = Record<string, { count: number; at: number }>
+
 const NO_NAMES: NameMap = {}
+
+function readNames(
+  queryClient: QueryClient,
+  dimension: SyncConfigOptionDimension,
+  partner: string | undefined,
+): NameMap {
+  return queryClient.getQueryData<NameMap>(queryKeys.syncConfig.nameMap(dimension, partner)) ?? {}
+}
+
+function readAttempts(
+  queryClient: QueryClient,
+  dimension: SyncConfigOptionDimension,
+  partner: string | undefined,
+): Attempts {
+  return (
+    queryClient.getQueryData<Attempts>(queryKeys.syncConfig.nameAttempts(dimension, partner)) ?? {}
+  )
+}
+
+function dueForAttempt(attempt: Attempts[string] | undefined, now: number): boolean {
+  return !attempt || (attempt.count < NAME_RETRY_LIMIT && now - attempt.at >= NAME_RETRY_MS)
+}
+
+function bump(attempt: Attempts[string] | undefined, now: number): Attempts[string] {
+  return { count: (attempt?.count ?? 0) + 1, at: now }
+}
+
+/** `Promise.allSettled`, mas com no máximo `limit` tarefas ao mesmo tempo. */
+async function settleWithLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  task: (item: T) => Promise<R>,
+): Promise<PromiseSettledResult<R>[]> {
+  const results: PromiseSettledResult<R>[] = new Array(items.length)
+  let next = 0
+  async function worker() {
+    while (next < items.length) {
+      const index = next++
+      try {
+        results[index] = { status: 'fulfilled', value: await task(items[index]) }
+      } catch (reason) {
+        results[index] = { status: 'rejected', reason }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  return results
+}
 
 function mergeNames(
   queryClient: QueryClient,
@@ -38,6 +92,8 @@ export function retryUnknownNames(queryClient: QueryClient) {
     { queryKey: [...queryKeys.syncConfig.all, 'name-map'] },
     (prev) => prev && Object.fromEntries(Object.entries(prev).filter(([, name]) => name !== null)),
   )
+  // As tentativas esgotadas também recomeçam: "Atualizar" é pedir de novo.
+  queryClient.removeQueries({ queryKey: [...queryKeys.syncConfig.all, 'name-attempts'] })
   void queryClient.invalidateQueries({ queryKey: [...queryKeys.syncConfig.all, 'names'] })
 }
 
@@ -96,69 +152,81 @@ export function useOptionNames(
   }, [unique, known])
 
   useQuery({
-    // A chave é o CONJUNTO de ids, não o que falta: um pedaço que falhe
-    // enquanto outros chegam não troca a chave — a nova tentativa segue o
-    // ritmo e o limite abaixo, em vez de disparar na hora.
+    // A chave é o CONJUNTO de ids: uma edição troca a chave, mas o ritmo e o
+    // limite de novas tentativas são POR ID (`nameAttempts`), compartilhados
+    // por todas as consultas — trocar a chave não os zera.
     queryKey: queryKeys.syncConfig.names(dimension, unique, partner),
     queryFn: async () => {
-      // O que falta é lido AGORA, não do render: as novas tentativas do
-      // TanStack reusam esta função, e os pedaços já gravados não se repetem.
-      const known =
-        queryClient.getQueryData<NameMap>(queryKeys.syncConfig.nameMap(dimension, partner)) ??
-        NO_NAMES
-      const todo = unique.filter((id) => !(id in known))
+      // O que perguntar é decidido AGORA (não no render): o que ainda falta
+      // e cuja última tentativa já respirou o intervalo, dentro do limite.
+      const now = Date.now()
+      const known = readNames(queryClient, dimension, partner)
+      const attempts = readAttempts(queryClient, dimension, partner)
+      const todo = unique.filter((id) => !(id in known) && dueForAttempt(attempts[id], now))
       const chunks: string[][] = []
       for (let start = 0; start < todo.length; start += NAME_LOOKUP_CHUNK) {
         chunks.push(todo.slice(start, start + NAME_LOOKUP_CHUNK))
       }
-      // Cada pedaço por si: um que falhe não descarta os nomes dos outros.
-      const settled = await Promise.allSettled(
-        chunks.map((chunk) =>
-          listSyncConfigOptions(dimension, { ids: chunk, partner, limit: chunk.length }),
-        ),
+      // Cada pedaço por si (um que falhe não descarta os outros), poucos de
+      // cada vez: um documento grande não dispara dezenas de pedidos juntos.
+      const settled = await settleWithLimit(chunks, NAME_LOOKUP_CONCURRENCY, (chunk) =>
+        listSyncConfigOptions(dimension, { ids: chunk, partner, limit: chunk.length }),
       )
       const entries: NameMap = {}
+      const nextAttempts: Attempts = { ...attempts }
       let failure: unknown = null
       settled.forEach((outcome, index) => {
+        const chunk = chunks[index]
         if (outcome.status === 'rejected') {
           failure = outcome.reason
+          for (const id of chunk) nextAttempts[id] = bump(attempts[id], now)
           return
         }
         const page = outcome.value
-        const chunk = chunks[index]
         const found = new Map(page.items.map((item) => [item.id, item.name]))
         // "Desconhecido" só quando a resposta veio COMPLETA: com itens
         // descartados, ou cortada por um teto de `limit` menor que o pedaço,
-        // o id que falta pode simplesmente não ter vindo.
-        // E se veio algum id FORA do pedaço, o servidor ignorou o filtro `ids`
-        // (devolveu uma página qualquer): nada ali diz quem é desconhecido.
+        // o id que falta pode simplesmente não ter vindo. E se veio algum id
+        // FORA do pedaço, o servidor ignorou o filtro `ids` (página qualquer).
         const requested = new Set(chunk)
         const filtered = page.items.every((item) => requested.has(item.id))
         const complete = page.complete && filtered
         for (const id of chunk) {
           const name = found.get(id)
-          if (name !== undefined) entries[id] = name
-          else if (complete) entries[id] = null
+          if (name !== undefined) {
+            entries[id] = name
+            delete nextAttempts[id]
+          } else if (complete) {
+            entries[id] = null
+            delete nextAttempts[id]
+          } else {
+            // Não veio, e não dá para dizer que é desconhecido: conta como
+            // tentativa, para não repetir a cada edição.
+            nextAttempts[id] = bump(attempts[id], now)
+          }
         }
       })
       mergeNames(queryClient, dimension, partner, entries)
-      // Os pedaços que falharam continuam fora do mapa; o erro faz a consulta
-      // tentar de novo (ver `refetchInterval`).
+      queryClient.setQueryData<Attempts>(
+        queryKeys.syncConfig.nameAttempts(dimension, partner),
+        nextAttempts,
+      )
       if (failure) throw failure
       return todo.length
     },
     enabled: missing.length > 0,
-    // Uma camada só de novas tentativas (a do `refetchInterval` abaixo), e
-    // não ela multiplicada pelo `retry` padrão.
+    // Uma camada só de novas tentativas (o ritmo por id, abaixo), e não ela
+    // multiplicada pelo `retry` padrão.
     retry: false,
-    // Uma falha (rede, API fora) tenta de novo sozinha, sem pressa, até
-    // NAME_RETRY_LIMIT falhas deste conjunto de ids — para um erro permanente
-    // não virar polling eterno. Depois disso, quem repergunta é o foco na
-    // janela, uma nova montagem ou o "Atualizar status" (`retryUnknownNames`).
-    refetchInterval: (query) =>
-      query.state.status === 'error' && query.state.errorUpdateCount < NAME_RETRY_LIMIT
+    // Volta enquanto houver id faltando ainda dentro do limite de tentativas;
+    // esgotado o limite, quem repergunta é o "Atualizar status"
+    // (`retryUnknownNames`), que zera as tentativas.
+    refetchInterval: () => {
+      const attempts = readAttempts(queryClient, dimension, partner)
+      return missing.some((id) => (attempts[id]?.count ?? 0) < NAME_RETRY_LIMIT)
         ? NAME_RETRY_MS
-        : false,
+        : false
+    },
   })
 
   return names

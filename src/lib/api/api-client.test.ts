@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AUTH_SESSION_EXPIRED_EVENT, apiRequest } from './api-client'
+import { AUTH_SESSION_ENDED_EVENT, AUTH_SESSION_EXPIRED_EVENT, apiRequest } from './api-client'
 import { ApiError } from './api-error'
 import { resetServerClock, serverClockOffset } from './server-clock'
 import { clearTokens } from '../../features/auth/storage/token-storage'
@@ -126,16 +126,20 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     (init?.headers as Record<string, string> | undefined)?.Authorization
 
   let sessionExpired: ReturnType<typeof vi.fn<(event: Event) => void>>
+  let sessionEnded: ReturnType<typeof vi.fn<(event: Event) => void>>
 
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn())
     storage.tokens = { accessToken: 'a-vencido', refreshToken: 'r1' }
     sessionExpired = vi.fn<(event: Event) => void>()
+    sessionEnded = vi.fn<(event: Event) => void>()
     window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, sessionExpired)
+    window.addEventListener(AUTH_SESSION_ENDED_EVENT, sessionEnded)
   })
 
   afterEach(() => {
     window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, sessionExpired)
+    window.removeEventListener(AUTH_SESSION_ENDED_EVENT, sessionEnded)
     vi.unstubAllGlobals()
     vi.mocked(clearTokens).mockClear()
     storage.tokens = null
@@ -358,7 +362,7 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
       expect(storage.tokens).toEqual({ accessToken: 'a-novo', refreshToken: 'r-novo' })
     })
 
-    it('par apagado durante o refresh: a resposta não ressuscita a sessão e o fim de sessão é anunciado (o provider decide se avisa)', async () => {
+    it('par apagado durante o refresh: a resposta não ressuscita a sessão e o fim é silencioso', async () => {
       const release = holdRefresh(() =>
         jsonResponse(200, { accessToken: 'a-velho', refreshToken: 'r-velho' }),
       )
@@ -369,11 +373,12 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
 
       await expect(request).rejects.toMatchObject({ status: 401 })
       expect(storage.tokens).toBeNull()
-      expect(sessionExpired).toHaveBeenCalledTimes(1)
+      expect(sessionExpired).not.toHaveBeenCalled()
+      expect(sessionEnded).toHaveBeenCalledTimes(1)
     })
   })
 
-  it('401 com o storage vazio (logout nesta aba ou em outra) não tenta refresh e anuncia o fim de sessão', async () => {
+  it('401 com o storage vazio (logout nesta aba ou em outra) não tenta refresh e encerra em silêncio', async () => {
     storage.tokens = null
     vi.mocked(fetch).mockResolvedValue(
       jsonResponse(401, { statusCode: 401, message: 'Unauthorized' }),
@@ -382,7 +387,8 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 401 })
 
     expect(refreshCalls()).toHaveLength(0)
-    expect(sessionExpired).toHaveBeenCalledTimes(1)
+    expect(sessionExpired).not.toHaveBeenCalled()
+    expect(sessionEnded).toHaveBeenCalledTimes(1)
   })
 })
 

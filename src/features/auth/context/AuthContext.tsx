@@ -7,7 +7,9 @@ import {
 } from '../api/auth-api'
 import {
   AUTH_NO_ACTIVE_MEMBERSHIP_EVENT,
+  AUTH_SESSION_ENDED_EVENT,
   AUTH_SESSION_EXPIRED_EVENT,
+  deferSessionRefusalsUntil,
   isRefreshRefusal,
   refreshAccessToken,
 } from '../../../lib/api/api-client'
@@ -30,7 +32,11 @@ import {
 } from '../types/auth.types'
 import { AuthContext } from './auth-context'
 import { queryClient } from '../../../lib/query/query-client'
-import { PASSWORD_MESSAGES, PasswordAlreadyChangedError } from '../password-rules'
+import {
+  PASSWORD_MESSAGES,
+  PasswordAlreadyChangedError,
+  PasswordChangedElsewhereError,
+} from '../password-rules'
 
 /**
  * A troca obrigatória pendente. Vive SÓ neste `useState`: nunca storage, nunca
@@ -193,27 +199,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return
         }
         // 408, 429, 5xx ou rede: nada diz que a sessão acabou, então os tokens
-        // ficam — mas o usuário só entra depois de o servidor confirmar a
-        // sessão. O /auth/me passa pelo ciclo de refresh do api-client: se
-        // responder, a sessão vale (e o perfil vem junto); se não, o login
-        // explica, e os tokens seguem guardados para a próxima tentativa.
-        try {
-          const profile = await getMeApi()
-          const confirmed = getTokens()
-          const confirmedUser = confirmed ? getUserFromToken(confirmed.accessToken) : null
-          if (!active) return
-          if (!confirmedUser) throw new Error('Sessão não confirmada', { cause: error })
-          setUserState(mergeProfile(confirmedUser, profile))
-          if (profileHasNoActiveMembership(profile)) setNoActiveMembership(true)
-        } catch {
-          if (!active) return
-          if (getTokens() === null) {
-            endSession()
-            setSessionNotice(PASSWORD_MESSAGES.sessionExpired)
-          } else {
-            setSessionNotice(PASSWORD_MESSAGES.sessionUnconfirmed)
-          }
-        }
+        // ficam para a próxima tentativa — mas o usuário não entra sem uma
+        // sessão confirmada (o access token guardado já está vencido; chamar
+        // a API com ele só repetiria o refresh que acabou de falhar). O login
+        // explica.
+        setSessionNotice(PASSWORD_MESSAGES.sessionUnconfirmed)
       } finally {
         if (active) setIsInitializing(false)
       }
@@ -235,8 +225,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       endSession()
       setSessionNotice(PASSWORD_MESSAGES.sessionExpired)
     }
+    // Tokens sumidos sem recusa da API (logout nesta aba com requisição em
+    // voo, ou em outra aba): fim silencioso, sem "sua sessão expirou".
+    const endQuietly = () => {
+      if (!hasSession()) return
+      endSession()
+    }
+    // Logout em outra aba apaga o par do localStorage compartilhado: esta
+    // aba acompanha na hora, sem esperar a próxima requisição.
+    const followOtherTab = (event: StorageEvent) => {
+      if (event.storageArea === localStorage && getTokens() === null && !pendingRef.current) {
+        endQuietly()
+      }
+    }
     window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, expireSession)
-    return () => window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, expireSession)
+    window.addEventListener(AUTH_SESSION_ENDED_EVENT, endQuietly)
+    window.addEventListener('storage', followOtherTab)
+    return () => {
+      window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, expireSession)
+      window.removeEventListener(AUTH_SESSION_ENDED_EVENT, endQuietly)
+      window.removeEventListener('storage', followOtherTab)
+    }
   }, [endSession, hasSession])
 
   useEffect(() => {
@@ -258,9 +267,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const parsedUser = validateAuthTokens(tokens)
       if (!parsedUser) throw new Error('Resposta de autenticação inválida')
       bumpSessionEpoch()
+      const epoch = currentSessionEpoch()
       saveTokens(tokens)
       setUserState(parsedUser)
-      await loadProfile(() => true)
+      // O perfil só entra se ESTA sessão ainda é a da tela (um logout ou novo
+      // login durante o /auth/me não recebe o perfil da sessão anterior).
+      await loadProfile(() => currentSessionEpoch() === epoch)
     },
     [loadProfile, setUserState],
   )
@@ -276,6 +288,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const response = await loginApi(credentials)
         if (isPasswordChangeRequired(response)) {
+          // Começa outra "sessão" (a restrita): nenhum par de uma sessão
+          // anterior fica no storage, e respostas antigas são descartadas.
+          clearTokens()
+          bumpSessionEpoch()
           setPendingState({
             passwordChangeToken: response.passwordChangeToken,
             reason: response.reason,
@@ -336,28 +352,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // devolvido é a sessão que continua valendo aqui.
       const epoch = currentSessionEpoch()
       const subject = tokenSubject(getTokens()?.accessToken)
-      const tokens = await changePasswordApi(input)
-      // A sessão que pediu a troca acabou com ela em voo ("Sair", fim de
-      // sessão anunciado, ou até um novo login depois disso): gravar o par
-      // agora a ressuscitaria — ou trocaria a sessão de outra pessoa. A senha
-      // mudou no servidor, mas não há sessão para continuar: 401 calado.
-      const stored = getTokens()
-      if (
-        currentSessionEpoch() !== epoch ||
-        stored === null ||
-        tokenSubject(stored.accessToken) !== subject
-      ) {
-        throw new ApiError({ message: 'Sessão encerrada', status: 401 })
-      }
-      if (!validateAuthTokens(tokens)) {
-        // A troca foi ACEITA, mas o par devolvido não serve: a sessão antiga
-        // foi revogada pela própria troca. Mesmo desfecho da troca obrigatória:
-        // login com o aviso de que a senha já mudou.
-        endSession()
-        setSessionNotice(PASSWORD_MESSAGES.alreadyChanged)
-        throw new PasswordAlreadyChangedError()
-      }
-      saveTokens(tokens)
+      // Enquanto a troca está em voo, uma recusa de refresh (o par velho que
+      // a própria troca revoga) só é decidida quando ela terminar.
+      await deferSessionRefusalsUntil(
+        (async () => {
+          const tokens = await changePasswordApi(input)
+          const stored = getTokens()
+          if (stored === null) {
+            // "Sair" com a troca em voo: gravar o par agora ressuscitaria a
+            // sessão. A senha mudou no servidor, mas não há sessão: 401 calado.
+            throw new ApiError({ message: 'Sessão encerrada', status: 401 })
+          }
+          if (
+            currentSessionEpoch() !== epoch ||
+            (subject !== null && tokenSubject(stored.accessToken) !== subject)
+          ) {
+            // Outra sessão entrou no meio (novo login aqui, outra conta em
+            // outra aba): o par não é desta. A senha MUDOU no servidor.
+            throw new PasswordChangedElsewhereError()
+          }
+          if (!validateAuthTokens(tokens)) {
+            // A troca foi ACEITA, mas o par devolvido não serve: a sessão
+            // antiga foi revogada pela própria troca. Mesmo desfecho da troca
+            // obrigatória: login com o aviso de que a senha já mudou.
+            endSession()
+            setSessionNotice(PASSWORD_MESSAGES.alreadyChanged)
+            throw new PasswordAlreadyChangedError()
+          }
+          saveTokens(tokens)
+        })(),
+      )
       // Trocar a senha não muda quem o usuário é: o `user` em tela (perfil do
       // /auth/me) fica como está — o JWT não traz nome nem papel. Sem
       // `loadProfile`: o "Senha alterada" não espera uma requisição a mais.

@@ -1,4 +1,4 @@
-import { ApiError } from '../../lib/api/api-error'
+import { AUTH_ERROR_CODES, ApiError } from '../../lib/api/api-error'
 
 export const PASSWORD_MIN_LENGTH = 8
 
@@ -13,6 +13,8 @@ export const PASSWORD_MESSAGES = {
   restrictedExpired: 'Sua sessão para trocar a senha expirou. Entre novamente.',
   temporaryExpired: 'Sua senha temporária expirou. Peça uma nova ao administrador.',
   sessionExpired: 'Sua sessão expirou. Entre novamente.',
+  changedSignInAgain: 'Sua senha foi alterada. Entre novamente com a nova senha.',
+  sessionNotConfirmed: 'Não foi possível confirmar sua sessão. Tente novamente.',
   sessionUnconfirmed:
     'Não foi possível confirmar sua sessão agora. Tente novamente em instantes ou entre de novo.',
   alreadyChanged: 'Sua senha já foi alterada, mas não foi possível entrar. Entre com a nova senha.',
@@ -27,6 +29,19 @@ export class PasswordAlreadyChangedError extends Error {
   constructor(options?: { cause?: unknown }) {
     super(PASSWORD_MESSAGES.alreadyChanged, options)
     this.name = 'PasswordAlreadyChangedError'
+  }
+}
+
+/**
+ * A troca voluntária foi ACEITA pela API, mas outra sessão entrou nesta aba
+ * enquanto ela voava (novo login, outra conta em outra aba): o par devolvido
+ * não é gravado. Quem recebe avisa que a senha mudou e que é preciso entrar
+ * de novo.
+ */
+export class PasswordChangedElsewhereError extends Error {
+  constructor() {
+    super(PASSWORD_MESSAGES.changedSignInAgain)
+    this.name = 'PasswordChangedElsewhereError'
   }
 }
 
@@ -56,10 +71,10 @@ export function apiValidationMessage(error: unknown): string | null {
 export function passwordFieldError(error: unknown): string | null {
   const validationMessage = apiValidationMessage(error)
   if (validationMessage) return validationMessage
-  if (error instanceof ApiError && error.code === 'PASSWORD_CONFIRMATION_MISMATCH') {
+  if (error instanceof ApiError && error.code === AUTH_ERROR_CODES.PASSWORD_CONFIRMATION_MISMATCH) {
     return PASSWORD_MESSAGES.mismatch
   }
-  if (error instanceof ApiError && error.code === 'PASSWORD_UNCHANGED') {
+  if (error instanceof ApiError && error.code === AUTH_ERROR_CODES.PASSWORD_UNCHANGED) {
     return PASSWORD_MESSAGES.unchanged
   }
   return null
@@ -74,6 +89,7 @@ export function passwordFieldError(error: unknown): string | null {
  * - `temporaryExpired`: a temporária venceu;
  * - `alreadyChanged`: a troca foi ACEITA, mas a sessão não continuou (o
  *   provider já encerrou e deixou o aviso no login);
+ * - `changedElsewhere`: a troca foi ACEITA, mas outra sessão entrou no meio;
  * - `sessionEnded`: 401 sem `code` — sessão (ou token restrito) acabou;
  * - `failed`: qualquer outra coisa (rede, 5xx, `code` desconhecido).
  */
@@ -82,11 +98,13 @@ export type PasswordChangeFailure =
   | { kind: 'currentInvalid' }
   | { kind: 'temporaryExpired' }
   | { kind: 'alreadyChanged' }
+  | { kind: 'changedElsewhere' }
   | { kind: 'sessionEnded' }
   | { kind: 'failed' }
 
 export function classifyPasswordChangeError(error: unknown): PasswordChangeFailure {
   if (error instanceof PasswordAlreadyChangedError) return { kind: 'alreadyChanged' }
+  if (error instanceof PasswordChangedElsewhereError) return { kind: 'changedElsewhere' }
   const fieldMessage = passwordFieldError(error)
   if (fieldMessage) return { kind: 'field', message: fieldMessage }
   if (error instanceof ApiError) {

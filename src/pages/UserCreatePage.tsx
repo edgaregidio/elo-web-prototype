@@ -14,6 +14,7 @@ import {
 import { listRoles } from '../features/roles/api/roles-api'
 import { createUser, getUser, updateUser } from '../features/users/api/users-api'
 import { UserPasswordActions } from '../features/users/components/UserPasswordActions'
+import { USER_ACCESS_STATUS_MESSAGES } from '../features/users/user-errors'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { notify } from '../components/@core/CustomToast'
@@ -55,8 +56,7 @@ function createEmptyUserForm(): UserFormState {
 const USER_WRITE_STATUS_MESSAGES = {
   409: 'Este login (e-mail) já está em uso por outro usuário.',
   400: 'Revise os dados: perfil de acesso ou parceiro desconhecido.',
-  403: 'Seu usuário não tem permissão para gerenciar este usuário.',
-  404: 'Este usuário não existe mais ou está fora do seu escopo.',
+  ...USER_ACCESS_STATUS_MESSAGES,
 } as const
 
 /** Campo a campo: intocado (igual à base antiga) segue o servidor; editado fica. */
@@ -155,13 +155,6 @@ export default function UserCreatePage() {
   })
 
   useEffect(() => {
-    if (roles.length > 0 && !form.roleId && !isEditing) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing derived-state pattern, out of scope for the CI-gate task (2026-08-25); tracked as follow-up debt
-      setForm((prev) => ({ ...prev, roleId: roles[0].id }))
-    }
-  }, [roles, form.roleId, isEditing])
-
-  useEffect(() => {
     if (!userId) {
       baseline.current = null
       const defaultPartnerId = !canManageMasterData
@@ -216,6 +209,16 @@ export default function UserCreatePage() {
     }
     setForm((current) => (previous ? rebaseForm(current, previous, hydrated) : hydrated))
   }, [userId, userQuery.data, canManageMasterData, currentUser?.establishmentId])
+
+  // Perfil padrão da criação. DEPOIS do effect de hidratação/reset: com os
+  // perfis já em cache no primeiro render, o reset rodaria por cima e o
+  // formulário ficaria sem perfil ("Selecione um perfil" ao salvar).
+  useEffect(() => {
+    if (roles.length > 0 && !form.roleId && !isEditing) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing derived-state pattern, out of scope for the CI-gate task (2026-08-25); tracked as follow-up debt
+      setForm((prev) => ({ ...prev, roleId: roles[0].id }))
+    }
+  }, [roles, form.roleId, isEditing])
 
   function hasFieldError(field: RequiredField) {
     if (!submitAttempted) {

@@ -45,12 +45,16 @@ export function Dialog({
   useEffect(
     () => () => {
       // O Headless UI devolve o foco ao gatilho depois da desmontagem; se ele
-      // não aceitou (desabilitado, fora do DOM), o foco ficou no `body`.
-      window.setTimeout(() => {
+      // não aceitou (desabilitado, fora do DOM), o foco ficou no `body`. Só
+      // depois do frame, e só sem outro diálogo aberto: com um modal novo por
+      // cima, o fallback focaria um título inerte atrás dele.
+      window.requestAnimationFrame(() => {
         const target = returnFocusFallback?.current
-        const active = document.activeElement
-        if (target && (!active || active === document.body)) target.focus()
-      }, 0)
+        const otherDialogOpen = document.querySelector('[role="dialog"]') !== null
+        if (target && !otherDialogOpen && document.activeElement === document.body) {
+          target.focus()
+        }
+      })
     },
     [returnFocusFallback],
   )

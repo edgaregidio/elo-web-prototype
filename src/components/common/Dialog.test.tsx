@@ -143,6 +143,53 @@ describe('Dialog', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Bloco' })).toHaveFocus())
   })
 
+  it('fechar um diálogo abrindo outro: o fallback não rouba o foco do novo', async () => {
+    const user = userEvent.setup()
+    function Host() {
+      const [step, setStep] = useState<'none' | 'first' | 'second'>('none')
+      const heading = useRef<HTMLHeadingElement>(null)
+      return (
+        <>
+          <h2 ref={heading} tabIndex={-1}>
+            Bloco
+          </h2>
+          <button type="button" disabled={step !== 'none'} onClick={() => setStep('first')}>
+            Abrir
+          </button>
+          {step === 'first' && (
+            <Dialog
+              title="primeiro"
+              returnFocusFallback={heading}
+              actions={
+                <button type="button" onClick={() => setStep('second')}>
+                  Seguir
+                </button>
+              }
+              onClose={() => setStep('none')}
+            >
+              x
+            </Dialog>
+          )}
+          {step === 'second' && (
+            <Dialog
+              title="segundo"
+              actions={<button type="button">Ok</button>}
+              onClose={() => setStep('none')}
+            >
+              y
+            </Dialog>
+          )}
+        </>
+      )
+    }
+    render(<Host />)
+    await user.click(screen.getByRole('button', { name: 'Abrir' }))
+    await user.click(await screen.findByRole('button', { name: 'Seguir' }))
+    await screen.findByRole('dialog', { name: 'segundo' })
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 20)))
+    expect(screen.getByRole('heading', { name: 'Bloco', hidden: true })).not.toHaveFocus()
+  })
+
   it('não descartável: Esc não tira o foco do modal', async () => {
     const user = userEvent.setup()
     render(

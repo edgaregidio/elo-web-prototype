@@ -393,6 +393,32 @@ describe('UserPasswordActions (PP-46)', () => {
       return event.defaultPrevented
     }
 
+    it('"Voltar" do navegador com a senha na tela pede confirmação; recusar mantém o modal', async () => {
+      vi.mocked(issueTemporaryPassword).mockResolvedValueOnce({
+        temporaryPassword: 'Tmp-123456789',
+        expiresAt: '2099-01-01T00:00:00.000Z',
+      })
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+      const push = vi.spyOn(window.history, 'pushState')
+      try {
+        renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
+        fireEvent.click(screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Gerar' }))
+        expect(await screen.findByText('Tmp-123456789')).toBeInTheDocument()
+        expect(push).toHaveBeenCalledTimes(1)
+        await act(async () => {
+          window.dispatchEvent(new PopStateEvent('popstate'))
+        })
+        expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/Sair mesmo assim/))
+        // Recusou: a entrada extra volta e o modal continua.
+        expect(push).toHaveBeenCalledTimes(2)
+        expect(screen.getByText('Tmp-123456789')).toBeInTheDocument()
+      } finally {
+        confirm.mockRestore()
+        push.mockRestore()
+      }
+    })
+
     it('pede confirmação ao fechar/recarregar a aba com a geração em voo e com a senha na tela', async () => {
       const call = deferred()
       vi.mocked(issueTemporaryPassword).mockReturnValueOnce(call.promise)
@@ -598,7 +624,7 @@ describe('UserPasswordActions (PP-46)', () => {
     expect(reset).toBeDisabled()
     expect(reset).toHaveAttribute(
       'title',
-      'A conta tem uma senha temporária pendente: gere uma nova senha temporária',
+      'Esta conta tem uma senha temporária pendente: para trocá-la, gere uma nova senha temporária.',
     )
     expect(screen.getByRole('button', { name: /Gerar senha temporária/ })).toBeEnabled()
   })
@@ -719,7 +745,7 @@ describe('UserPasswordActions (PP-46)', () => {
   })
 
   it.each([
-    [apiError(403), 'Você não pode administrar a senha desta conta.'],
+    [apiError(403), 'Seu usuário não tem permissão para gerenciar este usuário.'],
     [apiError(409, 'USER_INACTIVE'), 'Ative a conta antes de gerar uma senha temporária.'],
     [
       apiError(422, 'CANNOT_RESET_OWN_PASSWORD'),
@@ -766,6 +792,7 @@ describe('UserPasswordActions (PP-46)', () => {
           'user.password_changed',
           'user.password_reset_requested',
           'user.password_reset_completed',
+          'user.password_set_by_admin',
         ],
         limit: 5,
       })
@@ -798,12 +825,16 @@ describe('UserPasswordActions (PP-46)', () => {
       await waitFor(() => expect(listAudit).toHaveBeenCalledTimes(2))
     })
 
-    it("'constructor' como action não casa com uma ação de senha", async () => {
+    it('ação sem rótulo (inclusive \'constructor\') aparece como "Ação de senha", sem filtro no cliente', async () => {
       vi.mocked(listAudit).mockResolvedValue(page([entry(1, 'constructor')], 0))
       renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer() })
-      await waitFor(() => expect(listAudit).toHaveBeenCalled())
-      await new Promise((resolve) => setTimeout(resolve, 20))
-      expect(screen.queryByRole('listitem')).toBeNull()
+      expect(await screen.findByText('Ação de senha')).toBeInTheDocument()
+    })
+
+    it('senha definida por administrador tem rótulo próprio', async () => {
+      vi.mocked(listAudit).mockResolvedValue(page([entry(1, 'user.password_set_by_admin')], 0))
+      renderWithProviders(<UserPasswordActions user={target()} />, { user: viewer() })
+      expect(await screen.findByText('Senha definida por administrador')).toBeInTheDocument()
     })
   })
 
@@ -937,7 +968,8 @@ describe('UserPasswordActions (PP-46)', () => {
       user: admin(['canManageUsers', 'canViewAudit']),
     })
     expect(await screen.findByText('Senha temporária gerada')).toBeInTheDocument()
-    expect(await screen.findByText(/Ana Admin/)).toBeInTheDocument()
+    // O filtro é do servidor: o que vier aparece (sem rótulo, como "Ação de senha").
+    expect((await screen.findAllByText(/Ana Admin/)).length).toBeGreaterThan(0)
     expect(screen.queryByText('user.updated')).toBeNull()
     unmount()
 

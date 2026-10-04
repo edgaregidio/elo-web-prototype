@@ -232,6 +232,8 @@ describe('/trocar-senha (PP-45)', () => {
     // '/vouchers' — confirma que a rota certa realmente montou, não só que a
     // tela de troca sumiu.
     expect(await screen.findByRole('heading', { name: 'Vouchers' })).toBeInTheDocument()
+    // O aviso sai mesmo com a tela de troca já desmontada pela sessão aberta.
+    expect(notify.success).toHaveBeenCalledWith('Senha alterada!')
   })
 
   it('troca aceita mas sessão que não sobe avisa que a senha JÁ foi alterada e volta ao login', async () => {

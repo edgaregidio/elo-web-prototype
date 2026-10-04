@@ -15,14 +15,15 @@ vi.mock('../../../lib/api/api-client', () => ({ apiRequest: vi.fn() }))
 describe('auth-api (PP-45)', () => {
   beforeEach(() => vi.mocked(apiRequest).mockReset())
 
-  it('changePasswordApi (troca voluntária) é autenticada e sem refresh automático (roda sob a trava de credencial)', () => {
+  it('changePasswordApi (troca voluntária) é autenticada e leva a trava que o chamador segura', () => {
     const body = { currentPassword: 'a', newPassword: 'b', confirmPassword: 'b' }
-    void changePasswordApi(body)
-    expect(apiRequest).toHaveBeenCalledWith('/auth/change-password', {
-      method: 'POST',
-      body,
-      refreshOn401: false,
-    })
+    const lock = {
+      session: { tokens: null, generation: 0, owner: null },
+      save: vi.fn(),
+      clear: vi.fn(),
+    }
+    void changePasswordApi(body, lock)
+    expect(apiRequest).toHaveBeenCalledWith('/auth/change-password', { method: 'POST', body, lock })
   })
 
   it('changePasswordWithRestrictedTokenApi manda o token restrito explícito e pula o ciclo de refresh', () => {

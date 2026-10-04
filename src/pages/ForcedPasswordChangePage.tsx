@@ -30,10 +30,14 @@ export function ForcedPasswordChangePage() {
   const [fieldError, setFieldError] = useState<string | null>(null)
 
   const change = usePasswordMutation(
-    (input: { newPassword: string; confirmPassword: string }) =>
-      completePasswordChange(input.newPassword, input.confirmPassword),
+    async (input: { newPassword: string; confirmPassword: string }) => {
+      await completePasswordChange(input.newPassword, input.confirmPassword)
+      // Aqui, e não num `onSuccess` do `mutate`: a sessão aberta já tira o
+      // usuário desta tela (que desmonta), e os callbacks do `mutate` não
+      // rodam depois disso.
+      notify.success('Senha alterada!')
+    },
     {
-      onSuccess: () => notify.success('Senha alterada!'),
       onError: (error) => {
         const failure = classifyPasswordChangeError(error)
         switch (failure.kind) {

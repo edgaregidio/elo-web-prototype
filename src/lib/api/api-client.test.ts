@@ -26,7 +26,9 @@ vi.mock('../../features/auth/storage/token-storage', () => ({
     typeof tokens?.accessToken === 'string' ? { id: 'u' } : null,
   // Tokens de teste não são JWT: `outra:<id>` simula o access token de
   // outra conta; qualquer outro valor é do mesmo dono (`u`).
-  getUserFromToken: (token: string) => ({ id: token.startsWith('outra:') ? token.slice(6) : 'u' }),
+  // `ilegivel` simula um token sem `sub` legível.
+  getUserFromToken: (token: string) =>
+    token === 'ilegivel' ? null : { id: token.startsWith('outra:') ? token.slice(6) : 'u' },
 }))
 
 // O par guardado, como os testes o leem e gravam (cada gravação passa pelo
@@ -198,13 +200,17 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     expect(sessionExpired).not.toHaveBeenCalled()
   })
 
-  it('par pela metade no storage: o refresh limpa o resto e anuncia', async () => {
+  it('par pela metade no storage: sem token no envio, o 401 volta como veio, sem limpar', async () => {
     storage.tokens = null
-    localStorage.setItem('sobra', 'x')
-    vi.mocked(fetch).mockResolvedValue(jsonResponse(401, { statusCode: 401, message: 'x' }))
-    await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 401 })
-    expect(clearTokens).toHaveBeenCalled()
-    localStorage.removeItem('sobra')
+    localStorage.setItem('pagana_access_token', 'só-o-access')
+    vi.mocked(fetch).mockResolvedValue(jsonResponse(401, { code: 'ALGUM_CODIGO', message: 'x' }))
+    await expect(apiRequest('/vouchers')).rejects.toMatchObject({
+      status: 401,
+      code: 'ALGUM_CODIGO',
+    })
+    expect(clearTokens).not.toHaveBeenCalled()
+    expect(refreshCalls()).toHaveLength(0)
+    localStorage.removeItem('pagana_access_token')
   })
 
   it.each([
@@ -424,6 +430,23 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     expect(refreshCalls()).toHaveLength(0)
   })
 
+  it('par de dono ilegível: outro caminho renovou, mas o par novo não é entregue', async () => {
+    storage.tokens = { accessToken: 'ilegivel', refreshToken: 'r1' }
+    const sent = readSession()
+    storage.tokens = { accessToken: 'a-novo', refreshToken: 'r2' }
+    await expect(refreshAccessToken(sent)).rejects.toMatchObject({ status: 401 })
+    expect(refreshCalls()).toHaveLength(0)
+  })
+
+  it('trava reentrante: quem já a segura roda inline (o refresh dentro da troca não espera por si)', async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      jsonResponse(200, { accessToken: 'a-r', refreshToken: 'r-r' }),
+    )
+    await expect(
+      withAuthLock(async (lock) => refreshAccessToken(lock.session, lock)),
+    ).resolves.toBe('a-r')
+  })
+
   it('com Web Locks, o refresh roda sob a trava "pagana-auth-refresh" (entre abas)', async () => {
     const request = vi.fn((_name: string, run: () => Promise<unknown>) => run())
     vi.stubGlobal('navigator', { ...navigator, locks: { request } })
@@ -525,7 +548,7 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     })
   })
 
-  it('401 com o storage vazio (logout nesta aba ou em outra) não tenta refresh e encerra em silêncio', async () => {
+  it('401 com o storage vazio no envio: não tenta refresh, não limpa nem anuncia', async () => {
     storage.tokens = null
     vi.mocked(fetch).mockResolvedValue(
       jsonResponse(401, { statusCode: 401, message: 'Unauthorized' }),
@@ -535,7 +558,7 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
 
     expect(refreshCalls()).toHaveLength(0)
     expect(sessionExpired).not.toHaveBeenCalled()
-    expect(sessionEnded).toHaveBeenCalledTimes(1)
+    expect(sessionEnded).not.toHaveBeenCalled()
   })
 })
 

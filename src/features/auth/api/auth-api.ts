@@ -1,4 +1,5 @@
 import { apiRequest } from '../../../lib/api/api-client'
+import type { AuthLock } from '../storage/token-store'
 import type {
   AuthTokens,
   ChangePasswordInput,
@@ -22,16 +23,15 @@ export async function loginApi(credentials: LoginCredentials): Promise<LoginResp
 }
 
 /**
- * Troca VOLUNTÁRIA (`/conta`): roda sob a trava de credencial
- * (`withAuthLock`), por isso sem refresh automático — um 401 de
- * sessão volta para o provider, que renova FORA da trava e tenta de novo.
+ * Troca VOLUNTÁRIA (`/conta`): roda sob a trava de credencial, que vai junto
+ * (`lock`) — um access token vencido é renovado inline, dentro dela, pelo
+ * caminho normal do `apiRequest`.
  */
-export async function changePasswordApi(body: ChangePasswordInput): Promise<AuthTokens> {
-  return apiRequest<AuthTokens>('/auth/change-password', {
-    method: 'POST',
-    body,
-    refreshOn401: false,
-  })
+export async function changePasswordApi(
+  body: ChangePasswordInput,
+  lock?: AuthLock,
+): Promise<AuthTokens> {
+  return apiRequest<AuthTokens>('/auth/change-password', { method: 'POST', body, lock })
 }
 
 /**

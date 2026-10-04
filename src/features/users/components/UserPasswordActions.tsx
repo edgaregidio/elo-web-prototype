@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { OWN_PASSWORD_HINT, USER_ACCESS_STATUS_MESSAGES } from '../user-errors'
 import { KeyRound, Timer } from 'lucide-react'
 import { usePermission } from '../../auth/hooks/use-permission'
@@ -15,6 +15,7 @@ import { formatDateTime } from '../../../lib/format'
 import { TEMPORARY_PASSWORD_TTL_LONG, TEMPORARY_PASSWORD_TTL_SHORT } from '../temporary-password'
 import type { TemporaryPasswordResponse, User } from '../types/user.types'
 import { Dialog } from '../../../components/common/Dialog'
+import { useLeaveGuard } from '../../../hooks/use-leave-guard'
 
 const PASSWORD_ACTIONS: Record<string, string> = {
   'user.password_change_required': 'Troca de senha exigida',
@@ -148,8 +149,6 @@ function useIsPast(expiresAt: string | null | undefined, offset: number): boolea
 }
 
 const CHANGE_ALREADY_REQUIRED_HINT = 'A troca já está exigida'
-const LEAVE_WITH_SECRET_MESSAGE =
-  'A senha temporária ainda está na tela e não será mostrada de novo. Sair mesmo assim?'
 const PAGANA_ONLY_HINT = 'Só um operador Pagana administra a senha desta conta'
 
 type DialogState =
@@ -166,7 +165,6 @@ const buttonBase =
 export function UserPasswordActions({ user }: { user: User }) {
   const { user: currentUser, hasPermission, isPagana } = usePermission()
   const queryClient = useQueryClient()
-  const navigate = useNavigate()
   const [dialog, setDialog] = useState<DialogState>(null)
   // `null` enquanto nenhuma resposta disse a hora do servidor: aí o selo não
   // afirma "válida"/"expirada" com base no relógio do navegador.
@@ -287,58 +285,11 @@ export function UserPasswordActions({ user }: { user: User }) {
     }
   }
 
-  // Sair da página com o "Gerar" em voo perde a senha nova (a antiga já não
-  // vale). O app usa <BrowserRouter> (não um data router), então `useBlocker`
-  // não está disponível: fica o `beforeunload` para fechar/recarregar a aba,
-  // a guarda do "Voltar" abaixo e, se a página sair mesmo assim, o aviso
-  // quando a geração termina.
-  // O mesmo vale com o modal da senha aberto: fechar a aba perde a senha.
+  // Fechar/recarregar a aba com o "Gerar" em voo ou com a senha na tela perde
+  // a senha nova (a antiga já não vale). A navegação interna não é bloqueada
+  // (sem data router); perdida a senha, o remédio é gerar outra.
   const showingSecret = typeof dialog === 'object' && dialog !== null
-  const guardLeave = issuing || showingSecret
-  // Saída já confirmada pelo "Voltar": o `beforeunload` não pergunta de novo.
-  const leaveConfirmed = useRef(false)
-  useEffect(() => {
-    if (!guardLeave) return
-    const confirmLeave = (event: BeforeUnloadEvent) => {
-      if (leaveConfirmed.current) return
-      event.preventDefault()
-      // Navegadores antigos só pedem confirmação com `returnValue` preenchido.
-      event.returnValue = ''
-    }
-    window.addEventListener('beforeunload', confirmLeave)
-    return () => window.removeEventListener('beforeunload', confirmLeave)
-  }, [guardLeave])
-
-  // "Voltar" do navegador com a senha na tela: o modal cobre a página (links
-  // inertes), então só o histórico tira o operador daqui. Uma entrada extra
-  // com o MESMO endereço absorve o primeiro "Voltar"; ele confirma antes de
-  // sair de verdade. Fechado o modal, a entrada extra sai do histórico.
-  // (Dívida: com data router, `useBlocker` substitui este mecanismo.)
-  useEffect(() => {
-    if (!showingSecret) return
-    let leaving = false
-    const href = window.location.href
-    // Aba aberta direto nesta página: não há para onde "voltar".
-    const hasPrevious = window.history.length > 1
-    window.history.pushState(window.history.state, '', href)
-    const onPopState = () => {
-      if (window.confirm(LEAVE_WITH_SECRET_MESSAGE)) {
-        leaving = true
-        leaveConfirmed.current = true
-        if (hasPrevious) window.history.back()
-        else navigate('/users', { replace: true })
-      } else {
-        window.history.pushState(window.history.state, '', href)
-      }
-    }
-    window.addEventListener('popstate', onPopState)
-    return () => {
-      window.removeEventListener('popstate', onPopState)
-      // Só se ainda estamos na entrada extra (uma navegação por outro motivo,
-      // ex.: sessão encerrada, já trocou o endereço).
-      if (!leaving && window.location.href === href) window.history.back()
-    }
-  }, [showingSecret, navigate])
+  useLeaveGuard(issuing || showingSecret)
 
   const expiresAt = user.temporaryPasswordExpiresAt
   // A API recusa (403) as duas ações sobre uma conta Pagana vindas de quem

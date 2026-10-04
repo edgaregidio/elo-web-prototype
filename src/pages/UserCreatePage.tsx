@@ -88,7 +88,6 @@ export default function UserCreatePage() {
   const baseline = useRef<{
     userId: string
     form: UserFormState
-    establishmentId: string | null
   } | null>(null)
 
   const { user: currentUser, hasPermission, isPagana: isCurrentUserPagana } = usePermission()
@@ -205,7 +204,6 @@ export default function UserCreatePage() {
     baseline.current = {
       userId,
       form: hydrated,
-      establishmentId: fetchedUser.establishment?.id ?? fetchedUser.establishmentId ?? null,
     }
     setForm((current) => (previous ? rebaseForm(current, previous, hydrated) : hydrated))
   }, [userId, userQuery.data, canManageMasterData, currentUser?.establishmentId])
@@ -283,7 +281,7 @@ export default function UserCreatePage() {
         return
       }
       const original = base.form
-      const originalEstablishmentId = base.establishmentId
+      const originalEstablishmentId = original.partnerId || null
       const nameValue = form.name.trim() || null
       const emailValue = form.email.trim() || null
       const changes: Parameters<typeof updateUser>[1] = {
@@ -301,8 +299,8 @@ export default function UserCreatePage() {
       }
       if (Object.keys(changes).length === 0) {
         // Nada mudou: não há o que mandar (um PATCH vazio só gastaria uma ida).
-        notify.success('Nada a salvar', 'Nenhum dado do usuário foi alterado.')
-        navigate('/users')
+        // Fica na página: o operador pode ter esperado salvar algo.
+        notify.info('Nada a salvar', 'Nenhum dado do usuário foi alterado.')
         return
       }
       updateMutation.mutate(changes)

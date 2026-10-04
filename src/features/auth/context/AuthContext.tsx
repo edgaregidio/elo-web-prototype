@@ -172,23 +172,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (isActive: () => boolean) => {
       const stored = readSession()
       if (stored.tokens && !validateAuthTokens(stored.tokens)) {
-        // Access token vencido: renova. Falha transitória ganha UMA nova
-        // tentativa curta antes de desistir.
-        try {
-          await refreshAccessToken(stored).catch(async (error: unknown) => {
-            // Recusa e "sessão não está mais aqui" são definitivas: sem retry.
-            if (
-              isRefreshRefusal(error) ||
-              error instanceof SessionGoneError ||
-              !readSession().tokens
-            ) {
-              throw error
-            }
+        // Access token vencido: renova, com no máximo UMA nova tentativa
+        // curta. Recusa e "sessão não está mais aqui" são definitivas.
+        let failure: { error: unknown } | null = null
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (attempt > 0) {
             await new Promise((resolve) => setTimeout(resolve, RESTORE_RETRY_DELAY_MS))
-            if (!isActive()) throw error
-            return refreshAccessToken(stored)
-          })
-        } catch (error) {
+            if (!isActive()) return
+          }
+          try {
+            await refreshAccessToken(stored)
+            failure = null
+            break
+          } catch (error) {
+            failure = { error }
+            const definitive =
+              isRefreshRefusal(error) || error instanceof SessionGoneError || !readSession().tokens
+            if (definitive) break
+          }
+        }
+        // Uma classificação só, depois das tentativas.
+        if (failure) {
+          const { error } = failure
           if (!isActive()) return
           const now = readSession()
           if (isRefreshRefusal(error) || (!now.tokens && readEndReason() === 'expired')) {
@@ -318,7 +323,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           })
           return 'mustChangePassword'
         }
-        await loadProfile(await withAuthLock(async (lock) => saveNewSession(response, lock)))
+        const session = await withAuthLock(async (lock) => saveNewSession(response, lock))
+        // Sem esperar o /auth/me: a sessão já vale; o perfil chega depois.
+        void loadProfile(session)
         return 'session'
       } catch (error) {
         setLoginError(
@@ -343,13 +350,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         { currentPassword: pending.currentPassword, newPassword, confirmPassword },
         pending.passwordChangeToken,
       )
-      // A troca foi aceita: a senha em `pending` já não vale — nenhuma nova
-      // tentativa pode reenviá-la.
-      setPendingState(null)
+      // A troca foi aceita: a senha em `pending` já não vale. Ela sai no MESMO
+      // passo em que o usuário entra (sem passar por um estado sem sessão nem
+      // pendente, que levaria a /login); até lá, a trava de envio da tela
+      // impede reenviá-la.
       const session = await withAuthLock(async (lock) => {
         try {
-          return saveNewSession(tokens, lock)
+          const opened = saveNewSession(tokens, lock)
+          setPendingState(null)
+          return opened
         } catch (error) {
+          // `endSession` também descarta a pendente.
           // O par não foi gravado: o storage (se houver algo) não é desta aba.
           endSession('keep')
           setSessionNotice(PASSWORD_MESSAGES.alreadyChanged)

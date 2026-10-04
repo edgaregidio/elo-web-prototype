@@ -298,6 +298,26 @@ describe('UserPasswordActions (PP-46)', () => {
     expect(notify.success).toHaveBeenCalledWith('Troca de senha exigida')
   })
 
+  it('confirmar "Exigir" duas vezes no mesmo tick faz uma chamada só', async () => {
+    vi.mocked(requirePasswordChange).mockReturnValueOnce(new Promise(() => {}))
+    renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
+    fireEvent.click(screen.getByRole('button', { name: 'Exigir nova senha no próximo login' }))
+    const confirm = screen.getByRole('button', { name: 'Confirmar' })
+    fireEvent.click(confirm)
+    fireEvent.click(confirm)
+    await waitFor(() => expect(requirePasswordChange).toHaveBeenCalledTimes(1))
+  })
+
+  it('validade ilegível: selo neutro, sem "válida" nem "Invalid Date"', () => {
+    recordServerTime(Date.now())
+    renderWithProviders(
+      <UserPasswordActions user={target({ temporaryPasswordExpiresAt: 'não-é-data' })} />,
+      { user: admin() },
+    )
+    expect(screen.getByText('Senha temporária com validade desconhecida')).toBeInTheDocument()
+    expect(screen.queryByText(/Invalid Date|válida até/)).toBeNull()
+  })
+
   it('exigir com sucesso marca mustChangePassword no cache na hora', async () => {
     vi.mocked(requirePasswordChange).mockResolvedValueOnce(undefined)
     const targetUser = target()

@@ -426,6 +426,13 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(getTokens()?.refreshToken).toBe('r2')
   })
 
+  it('login não espera o /auth/me: a sessão entra antes dele', async () => {
+    server.use(http.get('*/auth/me', () => new Promise<never>(() => {})))
+    renderProbe()
+    await act(async () => screen.getByText('login normal').click())
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+  })
+
   it('reload: o /auth/me não segura a tela — a sessão do token entra antes dele', async () => {
     server.use(http.get('*/auth/me', () => new Promise<never>(() => {})))
     saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })

@@ -5,6 +5,7 @@ import { recordServerDate } from './server-clock'
 import {
   isSameOwner,
   isStillMine,
+  readEndReason,
   readSession,
   withAuthLock,
   type AuthLock,
@@ -104,7 +105,11 @@ function shouldNotifyHealth(error: ApiError): boolean {
 function currentOf(snapshot: SessionSnapshot): string {
   const now = readSession()
   if (now.tokens && isSameOwner(snapshot)) return now.tokens.accessToken
-  if (!now.tokens) report(AUTH_SESSION_ENDED_EVENT)
+  // Par limpo: o motivo gravado decide o aviso (recusa em outra aba =
+  // "expirou"; logout = silêncio). Par de outra conta: sem evento.
+  if (!now.tokens) {
+    report(readEndReason() === 'expired' ? AUTH_SESSION_EXPIRED_EVENT : AUTH_SESSION_ENDED_EVENT)
+  }
   throw new SessionGoneError()
 }
 
@@ -259,12 +264,9 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
         // mais novo depois deste envio? Refaz UMA vez com ele (no máximo 2
         // repetições ao todo). Senão, a sessão acabou.
         if (!isStillMine(sent)) {
-          // Par sumido ou de outra conta: não há mais esta sessão (como no
-          // `currentOf`). Mesmo dono, mas já repetida duas vezes: 401 normal.
-          if (!isSameOwner(sent)) {
-            if (!readSession().tokens) report(AUTH_SESSION_ENDED_EVENT)
-            throw new SessionGoneError()
-          }
+          // Par sumido ou de outra conta: `currentOf` lança. Mesmo dono, mas
+          // já repetida duas vezes: 401 normal.
+          currentOf(sent)
           if (authRetries >= 2) {
             throw new ApiError({ message: 'Sessão expirada', status: 401, responseBody })
           }

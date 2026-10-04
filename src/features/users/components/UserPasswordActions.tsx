@@ -218,8 +218,14 @@ export function UserPasswordActions({ user }: { user: User }) {
     notify.error('Senha e acesso', describeApiError(err, ERRORS))
   }
 
+  // Trava síncrona contra clique duplo no "Confirmar" (o `isPending` só chega
+  // no render seguinte), como a do "Gerar".
+  const requiringNow = useRef(false)
   const reset = useMutation({
     mutationFn: () => requirePasswordChange(user.id),
+    onSettled: () => {
+      requiringNow.current = false
+    },
     onSuccess: () => {
       setDialog(null)
       notify.success('Troca de senha exigida')
@@ -334,14 +340,18 @@ export function UserPasswordActions({ user }: { user: User }) {
 
   const paganaHint = paganaOnly ? PAGANA_ONLY_HINT : undefined
   const temporaryValid = Boolean(expiresAt) && !temporaryExpired
+  const expiresKnown = Boolean(expiresAt) && Number.isFinite(new Date(expiresAt ?? '').getTime())
   const temporaryBadge = !expiresAt
     ? null
-    : clockOffset === null
-      ? // Hora do servidor desconhecida: só o horário, sem afirmar validade.
-        `Senha temporária com validade até ${formatDateTime(expiresAt)}`
-      : temporaryValid
-        ? `Senha temporária válida até ${formatDateTime(expiresAt)}`
-        : 'Senha temporária expirada'
+    : !expiresKnown
+      ? // Data que não se lê: nem "válida" nem "Invalid Date".
+        'Senha temporária com validade desconhecida'
+      : clockOffset === null
+        ? // Hora do servidor desconhecida: só o horário, sem afirmar validade.
+          `Senha temporária com validade até ${formatDateTime(expiresAt)}`
+        : temporaryValid
+          ? `Senha temporária válida até ${formatDateTime(expiresAt)}`
+          : 'Senha temporária expirada'
 
   return (
     <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
@@ -436,7 +446,11 @@ export function UserPasswordActions({ user }: { user: User }) {
                 type="button"
                 className={`${buttonBase} bg-primary text-white`}
                 disabled={reset.isPending}
-                onClick={() => reset.mutate()}
+                onClick={() => {
+                  if (requiringNow.current) return
+                  requiringNow.current = true
+                  reset.mutate()
+                }}
               >
                 Confirmar
               </button>

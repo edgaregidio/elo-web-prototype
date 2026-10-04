@@ -5,6 +5,7 @@ import { useAuth } from '../features/auth/context/use-auth'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
 import {
   PASSWORD_MESSAGES,
+  SessionEndedError,
   classifyPasswordChangeError,
   validateNewPassword,
 } from '../features/auth/password-rules'
@@ -37,9 +38,14 @@ export function AccountPage() {
           setFieldError(PASSWORD_MESSAGES.currentInvalid)
           break
         case 'alreadyChanged':
+          // O provider já encerrou a sessão e deixou o aviso no login.
+          break
         case 'sessionEnded':
-          // O provider já encerrou a sessão e, se era o caso, deixou o aviso
-          // no login. Nada a dizer aqui.
+          // `SessionEndedError`: o provider já encerrou a sessão. Um 401 que
+          // não passou por ele (a sessão segue guardada): a tela avisa.
+          if (!(error instanceof SessionEndedError)) {
+            notify.error('Alterar senha', 'Não foi possível confirmar sua sessão. Tente de novo.')
+          }
           break
         default:
           // Rede, 5xx, `code` desconhecido fora de 401: a sessão segue, e o

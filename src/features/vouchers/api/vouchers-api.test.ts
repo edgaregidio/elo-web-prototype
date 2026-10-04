@@ -122,6 +122,8 @@ describe('vouchersApi', () => {
     expect(apiRequest).toHaveBeenCalledWith('/vouchers/v-123/pdf', {
       blob: true,
       headers: { Accept: 'application/pdf' },
+      timeoutMs: 60_000,
+      skipHealthNotification: true,
     })
     expect(URL.createObjectURL).toHaveBeenCalledWith(mockBlob)
   })

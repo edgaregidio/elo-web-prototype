@@ -1,5 +1,5 @@
 import { env } from '../../../config/env'
-import { AUTH_ERROR_CODES, ApiError, readApiErrorBody } from './api-error'
+import { AUTH_ERROR_CODES, ApiError, isNoReliableAnswer, readApiErrorBody } from './api-error'
 import { reportApiUnavailable } from './api-events'
 import { recordServerDate } from './server-clock'
 import {
@@ -93,7 +93,7 @@ async function parseResponseBody(response: Response, blob: boolean): Promise<unk
 }
 
 function shouldNotifyHealth(error: ApiError): boolean {
-  return error.isNetworkError || error.isServerError
+  return isNoReliableAnswer(error)
 }
 
 /**

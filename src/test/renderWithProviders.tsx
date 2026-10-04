@@ -79,7 +79,6 @@ export function renderWithProviders(ui: ReactElement, options?: RenderWithProvid
             sessionNotice: null,
             restoreFailed: false,
             retrySessionRestore: () => {},
-            dismissUnconfirmedSession: () => {},
             logout: () => {},
           }}
         >

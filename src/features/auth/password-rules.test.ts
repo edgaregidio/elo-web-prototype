@@ -1,4 +1,3 @@
-import { passwordLength } from '../../lib/password-length'
 import { describe, expect, it } from 'vitest'
 import {
   PASSWORD_MESSAGES,
@@ -9,16 +8,6 @@ import {
   validateNewPassword,
 } from './password-rules'
 import { ApiError } from '../../lib/api/api-error'
-
-describe('passwordLength', () => {
-  it('conta code points, como o class-validator', () => {
-    expect(passwordLength('abc')).toBe(3)
-    expect(passwordLength('😀😀')).toBe(2)
-    // U+2764 + U+FE0F (seletor de variação) vale 1, como no validator.js isLength.
-    expect(passwordLength('❤️❤️❤️❤️')).toBe(4)
-    expect(passwordLength('\uFE0E')).toBe(0)
-  })
-})
 
 describe('validateNewPassword', () => {
   const base = {

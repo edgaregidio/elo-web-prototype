@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { notify } from '../components/@core/CustomToast'
-import { AuthPageShell, AuthSubmitButton } from '../features/auth/components/AuthPageShell'
+import { AuthPageShell } from '../features/auth/components/AuthPageShell'
+import { AuthSubmitButton } from '../features/auth/components/form'
 import { NewPasswordFields } from '../features/auth/components/NewPasswordFields'
 import { useAuth } from '../features/auth/context/use-auth'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'

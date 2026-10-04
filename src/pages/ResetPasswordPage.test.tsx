@@ -185,28 +185,15 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     expect(getTokens()).toBeNull()
   })
 
-  it('sessão guardada que não pôde ser confirmada conta como aberta: aviso, e "Sair" NÃO apaga o storage (pode ser de outra aba)', async () => {
+  it('sessão guardada que não pôde ser confirmada NÃO bloqueia o link: o formulário abre e o storage fica', async () => {
     server.use(http.post('*/auth/refresh', () => new HttpResponse(null, { status: 503 })))
     saveTokens({ accessToken: EXPIRED, refreshToken: 'r1' })
     renderAt('/redefinir-senha#tok-A')
-    expect(
-      await screen.findByText(
-        /sessão guardada neste navegador que não pôde ser confirmada/,
-        {},
-        {
-          timeout: 4000,
-        },
-      ),
-    ).toBeInTheDocument()
-    expect(screen.queryByLabelText('Nova senha')).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Voltar ao login' })).toBeInTheDocument()
-
-    await preencherDepoisDeSair()
+    // A restauração só desiste depois da nova tentativa automática (1,5 s).
+    await screen.findByLabelText('Nova senha', {}, { timeout: 4000 })
+    await preencher('nova-senha-1', 'nova-senha-1')
     await waitFor(() => expect(confirmBody).toMatchObject({ token: 'tok-A' }))
     expect(getTokens()).toEqual({ accessToken: EXPIRED, refreshToken: 'r1' })
-    // "Sair" limpou também o aviso da restauração: o login não o mostra.
-    expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
-    expect(screen.queryByText(/Não foi possível confirmar sua sessão/)).toBeNull()
   })
 
   it('"conectado como" usa o primeiro identificador não vazio', async () => {
@@ -313,7 +300,7 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     renderAt('/redefinir-senha#t')
     await preencher('nova-senha-1', 'nova-senha-1')
     expect(
-      await screen.findByText('A senha não foi aceita. Use entre 8 e 128 caracteres.'),
+      await screen.findByText('A senha não foi aceita. Confira as regras e tente de novo.'),
     ).toBeInTheDocument()
     expect(screen.queryByText(/must be shorter/)).toBeNull()
     expect(screen.queryByText('Este link expirou ou já foi usado.')).not.toBeInTheDocument()
@@ -393,7 +380,7 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     await user.click(screen.getByRole('button', { name: 'Salvar nova senha' }))
     expect(
       await screen.findByText(
-        'Este link já foi usado — talvez pela tentativa anterior. Tente entrar com a nova senha ou peça um novo link.',
+        'Este link já foi usado — talvez pela tentativa anterior. Tente entrar com a nova senha ou peça um novo link. Se você tentou outra senha depois, a que vale pode ser a PRIMEIRA que você enviou.',
       ),
     ).toBeInTheDocument()
   })
@@ -453,7 +440,7 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     renderAt('/redefinir-senha#t')
     await preencher('nova-senha-1', 'nova-senha-1')
     expect(
-      await screen.findByText('A senha não foi aceita. Use entre 8 e 128 caracteres.'),
+      await screen.findByText('A senha não foi aceita. Confira as regras e tente de novo.'),
     ).toBeInTheDocument()
     expect(screen.queryByText('Este link expirou ou já foi usado.')).not.toBeInTheDocument()
   })

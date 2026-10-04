@@ -1,10 +1,7 @@
 import React, { useState } from 'react'
 import { requestPasswordResetApi } from '../features/auth/api/auth-api'
-import {
-  AuthPageShell,
-  AuthSubmitButton,
-  FormError,
-} from '../features/auth/components/AuthPageShell'
+import { AuthPageShell } from '../features/auth/components/AuthPageShell'
+import { AuthSubmitButton, FormError } from '../features/auth/components/form'
 import { LoginField } from '../features/auth/components/LoginField'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
 import { PASSWORD_RESET_ACCEPTED_FALLBACK, linkValidityText } from '../features/auth/password-reset'
@@ -22,7 +19,8 @@ const REQUEST_ERRORS = {
     429: 'Muitos pedidos seguidos. Aguarde alguns minutos e tente novamente.',
   },
   serverError: 'O servidor não conseguiu processar o pedido agora. Tente novamente em instantes.',
-  fallback: 'Não foi possível enviar o pedido. Confira o e-mail digitado e tente novamente.',
+  fallback:
+    'Não foi possível enviar o pedido. Confira o e-mail ou login digitado e tente novamente.',
 }
 
 /**

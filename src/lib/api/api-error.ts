@@ -120,3 +120,11 @@ export class ApiError extends Error {
     return this.status === 400 && this.code === AUTH_ERROR_CODES.PASSWORD_RESET_TOKEN_INVALID
   }
 }
+
+/**
+ * A falha não diz se o servidor aplicou o pedido: rede/timeout (sem status)
+ * ou 5xx. A mesma regra do aviso global de "API fora do ar".
+ */
+export function isNoReliableAnswer(error: unknown): boolean {
+  return !(error instanceof ApiError) || error.isNetworkError || error.isServerError
+}

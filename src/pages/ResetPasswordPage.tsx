@@ -2,16 +2,13 @@ import React, { useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { confirmPasswordResetApi } from '../features/auth/api/auth-api'
-import { AuthPageShell, AuthSubmitButton } from '../features/auth/components/AuthPageShell'
+import { AuthPageShell } from '../features/auth/components/AuthPageShell'
+import { AuthSubmitButton } from '../features/auth/components/form'
 import { NewPasswordFields } from '../features/auth/components/NewPasswordFields'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
 import { RESET_PASSWORD_MAX_LENGTH } from '../features/auth/password-reset'
-import {
-  PASSWORD_MIN_LENGTH,
-  passwordFieldError,
-  validateNewPassword,
-} from '../features/auth/password-rules'
-import { ApiError } from '../lib/api/api-error'
+import { passwordFieldError, validateNewPassword } from '../features/auth/password-rules'
+import { ApiError, isNoReliableAnswer } from '../lib/api/api-error'
 import { describeApiError } from '../lib/api/describe-api-error'
 
 /** Rede, timeout ou 5xx: a troca pode ter sido aplicada no servidor. */
@@ -20,15 +17,13 @@ const NO_ANSWER_MESSAGE =
 
 /** TOKEN_INVALID depois de uma falha sem resposta: o link pode ter sido usado por ela. */
 const MAYBE_USED_MESSAGE =
-  'Este link já foi usado — talvez pela tentativa anterior. Tente entrar com a nova senha ou peça um novo link.'
+  'Este link já foi usado — talvez pela tentativa anterior. Tente entrar com a nova senha ou peça um novo link. Se você tentou outra senha depois, a que vale pode ser a PRIMEIRA que você enviou.'
 
-/** Falhas que não dizem se a troca foi aplicada (429 é recusa antes do handler: não conta). */
-function isUncertainOutcome(error: unknown): boolean {
-  return !(error instanceof ApiError) || error.isNetworkError || error.isServerError
-}
-
-/** 400/422 sem `code`: nunca o texto cru (em inglês) do ValidationPipe. */
-const REJECTED_PASSWORD_MESSAGE = `A senha não foi aceita. Use entre ${PASSWORD_MIN_LENGTH} e ${RESET_PASSWORD_MAX_LENGTH} caracteres.`
+/**
+ * 400/422 sem `code`: nunca o texto cru (em inglês) do ValidationPipe, nem um
+ * tamanho que o servidor pode não usar.
+ */
+const REJECTED_PASSWORD_MESSAGE = 'A senha não foi aceita. Confira as regras e tente de novo.'
 
 /**
  * Aberta pelo link do e-mail (PP-40). Público: não pede sessão e não cria uma —
@@ -68,7 +63,8 @@ function ResetPasswordForm({ token }: { token: string }) {
       navigate('/login', { replace: true })
     },
     onError: (error) => {
-      if (!(error instanceof ApiError) || isUncertainOutcome(error)) {
+      // Rede/timeout/5xx (429 é recusa antes do handler: não conta).
+      if (!(error instanceof ApiError) || isNoReliableAnswer(error)) {
         noAnswerBefore.current = true
         setFieldError(NO_ANSWER_MESSAGE)
         return

@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { notify } from '../components/@core/CustomToast'
-import { FormError } from '../features/auth/components/AuthPageShell'
+import { FormError } from '../features/auth/components/form'
 import { useAuth } from '../features/auth/context/use-auth'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
 import {

@@ -147,7 +147,7 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     await user.click(screen.getByRole('button', { name: 'Enviar link' }))
     expect(
       await screen.findByText(
-        'Se o e-mail estiver cadastrado, você receberá um link de redefinição. O link vale por tempo limitado.',
+        'Se o e-mail ou login estiver cadastrado, você receberá um link de redefinição. O link vale por tempo limitado.',
       ),
     ).toBeInTheDocument()
   })
@@ -168,7 +168,7 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
       await user.click(screen.getByRole('button', { name: 'Enviar link' }))
       expect(
         await screen.findByText(
-          'Não foi possível enviar o pedido. Confira o e-mail digitado e tente novamente.',
+          'Não foi possível enviar o pedido. Confira o e-mail ou login digitado e tente novamente.',
         ),
       ).toBeInTheDocument()
       expect(screen.queryByText(NEUTRAL)).not.toBeInTheDocument()

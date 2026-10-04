@@ -1,4 +1,4 @@
-import { FormError } from './AuthPageShell'
+import { FormError } from './form'
 import { KeyRound } from 'lucide-react'
 
 interface NewPasswordFieldsProps {

@@ -39,11 +39,6 @@ export interface AuthContextType {
   restoreFailed: boolean
   /** Reexecuta a restauração da sessão guardada. */
   retrySessionRestore: () => void
-  /**
-   * Sai da sessão guardada que a restauração não confirmou SEM apagar o
-   * storage (pode ser a sessão viva de outra aba).
-   */
-  dismissUnconfirmedSession: () => void
   logout: () => void
 }
 

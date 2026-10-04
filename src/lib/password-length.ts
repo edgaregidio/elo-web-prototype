@@ -1,9 +1,12 @@
 /**
- * Tamanho de senha como o class-validator conta (`MinLength`/`MaxLength`, via
- * `isLength` do validator.js): em code points, não em unidades UTF-16 — um
- * emoji vale 1, não 2 —, e sem contar os seletores de variação U+FE0E/U+FE0F
- * ("❤️" é U+2764 + U+FE0F e vale 1). O voucher-api conta igual.
+ * Tamanho de senha exatamente como o `isLength` do validator.js 13.15 (o que
+ * o class-validator do voucher-api usa em `MinLength`/`MaxLength`), sobre a
+ * string UTF-16: desconta cada par substituto (emoji vale 1) e cada seletor
+ * de variação U+FE0E/U+FE0F logo depois de outro caractere ("❤️" vale 1).
+ * Um seletor no início ou repetido conta.
  */
 export function passwordLength(password: string): number {
-  return [...password].filter((char) => char !== '\uFE0E' && char !== '\uFE0F').length
+  const presentationSequences = password.match(/[^️︎][️︎]/g) || []
+  const surrogatePairs = password.match(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g) || []
+  return password.length - presentationSequences.length - surrogatePairs.length
 }

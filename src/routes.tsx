@@ -17,7 +17,8 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { AccountPage } from './pages/AccountPage'
 import { useAuth } from './features/auth/context/use-auth'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
-import { AuthPageShell, AuthSubmitButton } from './features/auth/components/AuthPageShell'
+import { AuthPageShell } from './features/auth/components/AuthPageShell'
+import { AuthSubmitButton } from './features/auth/components/form'
 
 import { usePermission } from './features/auth/hooks/use-permission'
 import type { PermissionFlag } from './features/auth/permissions/permissions.catalog'
@@ -114,7 +115,7 @@ function PublicOnlyRoute() {
 }
 
 /** O que há nesta aba que impede redefinir pelo link. */
-type OpenSessionKind = 'session' | 'pending' | 'unconfirmed'
+type OpenSessionKind = 'session' | 'pending'
 
 /**
  * `/redefinir-senha#<token>` (link do e-mail). Com sessão aberta não abre: o
@@ -122,10 +123,11 @@ type OpenSessionKind = 'session' | 'pending' | 'unconfirmed'
  * quem é a sessão em memória. O link não some em silêncio: a tela diz o que
  * está aberto e oferece sair; o token segue no fragmento. Contam como sessão
  * aberta a troca obrigatória pendente (redefinir por cima dela cairia de novo
- * em /trocar-senha) e a sessão guardada que a restauração não confirmou.
+ * em /trocar-senha). Uma sessão guardada que a restauração não confirmou NÃO
+ * conta: não há sessão na tela, e o storage pode ser de outra aba.
  */
 function ResetPasswordRoute() {
-  const { isAuthenticated, isInitializing, pendingPasswordChange, restoreFailed } = useAuth()
+  const { isAuthenticated, isInitializing, pendingPasswordChange } = useAuth()
   const { hasPermission } = usePermission()
   const location = useLocation()
   if (isInitializing) return null
@@ -133,25 +135,21 @@ function ResetPasswordRoute() {
     ? 'session'
     : pendingPasswordChange
       ? 'pending'
-      : restoreFailed
-        ? 'unconfirmed'
-        : null
+      : null
   if (!kind) return <ResetPasswordPage />
   if (location.hash.length > 1) return <SignedInResetNotice kind={kind} />
   // Sem token no link não há o que preservar: nada de oferecer "Sair".
   if (kind === 'pending') return <Navigate to="/trocar-senha" replace />
-  if (kind === 'session') return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
-  return <ResetPasswordPage />
+  return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
 }
 
 function SignedInResetNotice({ kind }: { kind: OpenSessionKind }) {
-  const { user, logout, cancelPasswordChange, dismissUnconfirmedSession } = useAuth()
+  const { user, logout, cancelPasswordChange } = useAuth()
   const { hasPermission } = usePermission()
   // Primeiro valor não vazio (string vazia não identifica ninguém).
   const who = [user?.login, user?.email, user?.name].find((value) => value?.trim()) ?? 'outra conta'
-  // Sair só apaga o storage com a sessão desta aba. A troca pendente vive em
-  // memória, e a sessão não confirmada pode ser a sessão viva de outra aba:
-  // nos dois casos, o storage fica.
+  // Sair da sessão desta aba é logout da conta. A troca pendente vive em
+  // memória: descartá-la não toca o storage.
   const notice = {
     session: {
       message: `Você está conectado como ${who}.`,
@@ -162,11 +160,6 @@ function SignedInResetNotice({ kind }: { kind: OpenSessionKind }) {
       message: 'Há uma troca de senha obrigatória em andamento nesta aba.',
       signOut: cancelPasswordChange,
       back: { to: '/trocar-senha', label: 'Voltar à troca de senha' },
-    },
-    unconfirmed: {
-      message: 'Há uma sessão guardada neste navegador que não pôde ser confirmada.',
-      signOut: dismissUnconfirmedSession,
-      back: { to: '/login', label: 'Voltar ao login' },
     },
   }[kind]
   return (

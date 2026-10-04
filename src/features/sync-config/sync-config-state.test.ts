@@ -7,6 +7,7 @@ import {
   EMPTY_SYNC_FILTER,
   findNarrowing,
   findWidening,
+  parseDocument,
   isAppliedBehind,
   isAwaitingPush,
   isPushForPublished,
@@ -43,6 +44,21 @@ function publishedView(draft: SyncFilterDocument | null): SyncConfigView {
     draft: draft && { document: draft, updatedAt: '2026-10-02T12:00:00Z', updatedBy: null },
   })
 }
+
+describe('parseDocument', () => {
+  it('aceita ids numéricos (grafia de saída do gav-tse) e os torna string', () => {
+    expect(parseDocument({ tenants: [7], units: [], partners: [], giftTypes: { 1: [3] } })).toEqual(
+      doc({ tenants: ['7'], giftTypes: { '1': ['3'] } }),
+    )
+  })
+
+  it('dimensão ausente ou de outro tipo é rejeitada, NUNCA completada com vazio (= todos)', () => {
+    expect(parseDocument({ tenants: ['7'], units: [], partners: [] })).toBeNull()
+    expect(parseDocument({ tenants: ['7'], units: [], partners: [], giftTypes: null })).toBeNull()
+    expect(parseDocument({ filter: { tenants: ['7'] } })).toBeNull()
+    expect(parseDocument(undefined)).toBeNull()
+  })
+})
 
 describe('documentsEqual', () => {
   it('ignora ordem e repetição dos ids e a ordem das chaves de giftTypes', () => {
@@ -207,7 +223,12 @@ describe('derivePushStatus / isPushStuck', () => {
 })
 
 describe('processability', () => {
-  const input = { state: 'processed' as const, valid: true, retryablePush: false }
+  const input = {
+    state: 'processed' as const,
+    valid: true,
+    retryablePush: false,
+    pushInFlight: false,
+  }
 
   it('rascunho salvo e válido pode ser processado', () => {
     expect(processability({ ...input, state: 'saved' }).canProcess).toBe(true)
@@ -219,6 +240,10 @@ describe('processability', () => {
       canProcess: true,
       canRetryPush: true,
     })
+  })
+
+  it('rascunho salvo não processa com o push da versão anterior ainda a caminho', () => {
+    expect(processability({ ...input, state: 'saved', pushInFlight: true }).canProcess).toBe(false)
   })
 
   it('rascunho com problema apontado, ou não salvo, não processa', () => {

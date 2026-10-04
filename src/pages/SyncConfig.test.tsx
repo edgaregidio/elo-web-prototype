@@ -16,6 +16,7 @@ import type {
   SyncFilterDocument,
 } from '../features/sync-config/types/sync-config.types'
 import { ApiError } from '../lib/api/api-error'
+import { UnexpectedSyncConfigResponseError } from '../features/sync-config/sync-config-errors'
 import { notify } from '../components/@core/CustomToast'
 
 vi.mock('../features/sync-config/api/sync-config-api', () => ({
@@ -401,7 +402,7 @@ describe('SyncConfig', () => {
     await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
 
     await waitFor(() =>
-      expect(notify.warning).toHaveBeenCalledWith('Nada a processar', expect.any(String)),
+      expect(notify.warning).toHaveBeenCalledWith('O rascunho mudou', expect.any(String)),
     )
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(processSyncConfig).not.toHaveBeenCalled()
@@ -598,8 +599,7 @@ describe('SyncConfig', () => {
     vi.mocked(getSyncConfig)
       .mockResolvedValueOnce(failedPush) // carga
       .mockResolvedValueOnce(failedPush) // conferência ao abrir
-      .mockResolvedValueOnce(failedPush) // conferência ao confirmar
-      .mockResolvedValue(savedDraftView(doc({ tenants: ['11'] }))) // releitura antes do PATCH
+      .mockResolvedValue(savedDraftView(doc({ tenants: ['11'] }))) // conferência ao confirmar
     const user = userEvent.setup()
     renderPage()
 
@@ -611,6 +611,67 @@ describe('SyncConfig', () => {
     )
     expect(saveSyncConfigDraft).not.toHaveBeenCalled()
     expect(processSyncConfig).not.toHaveBeenCalled()
+  })
+
+  it('o reenvio não republica uma versão antiga sobre uma mais nova de outro superadmin', async () => {
+    const failedPush = processedView({
+      lastPush: {
+        version: 3,
+        requestedAt: minutesAgo(5),
+        acceptedAt: minutesAgo(5),
+        error: 'UNCONFIRMED:get-failed',
+      },
+      appliedVersion: 2,
+    })
+    const newer = processedView({
+      published: {
+        version: 4,
+        document: PUBLISHED_DOC,
+        publishedAt: minutesAgo(0),
+        publishedBy: null,
+      },
+      lastPush: { version: 4, requestedAt: minutesAgo(0), acceptedAt: null, error: null },
+      appliedVersion: 2,
+    })
+    vi.mocked(getSyncConfig)
+      .mockResolvedValueOnce(failedPush) // carga
+      .mockResolvedValueOnce(failedPush) // conferência ao abrir
+      .mockResolvedValue(newer) // conferência ao confirmar: outro processou a v4
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+    await user.click(await screen.findByRole('button', { name: 'Sim, processar e aplicar' }))
+
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith('O rascunho mudou', expect.any(String)),
+    )
+    expect(saveSyncConfigDraft).not.toHaveBeenCalled()
+    expect(processSyncConfig).not.toHaveBeenCalled()
+  })
+
+  it('não processa um rascunho novo com o envio da versão anterior ainda a caminho', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue({
+      ...savedDraftView(doc({ tenants: ['9'] })),
+      lastPush: { version: 3, requestedAt: minutesAgo(2), acceptedAt: null, error: null },
+      appliedVersion: 2,
+    })
+    renderPage()
+
+    expect(await screen.findByText(/O envio da versão anterior ainda está a caminho/)).toBeVisible()
+    expect(processButton()).toBeDisabled()
+  })
+
+  it('resposta fora do formato conhecido para a tela, sem mostrar "sem restrição"', async () => {
+    vi.mocked(getSyncConfig).mockRejectedValue(
+      new UnexpectedSyncConfigResponseError('draft sem documento válido'),
+    )
+    renderPage()
+
+    expect(
+      await screen.findByText(/formato que esta tela não reconhece\. Nada foi alterado/),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Sem restrição/)).not.toBeInTheDocument()
   })
 
   it('422 no processamento diz que nada foi publicado', async () => {

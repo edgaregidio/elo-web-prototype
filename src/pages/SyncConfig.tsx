@@ -10,6 +10,7 @@ import {
   processSyncConfig,
   saveSyncConfigDraft,
 } from '../features/sync-config/api/sync-config-api'
+import { UnexpectedSyncConfigResponseError } from '../features/sync-config/sync-config-errors'
 import { DraftStateBanner } from '../features/sync-config/components/DraftStateBanner'
 import { GiftTypesSection } from '../features/sync-config/components/GiftTypesSection'
 import { NarrowingWarning } from '../features/sync-config/components/NarrowingWarning'
@@ -35,6 +36,8 @@ import {
   pendingPushKey,
   removeId,
   serverDraftDocument,
+  serverMatches,
+  type ExpectedServerState,
   type ListDimension,
 } from '../features/sync-config/sync-config-state'
 import type {
@@ -45,21 +48,51 @@ import type {
 /** Enquanto o push está pendente, o painel de status se atualiza neste intervalo. */
 const PENDING_PUSH_POLL_MS = 5_000
 
-const SYNC_CONFIG_STATUS_MESSAGES = {
-  403: 'Somente superadmin Pagana pode gerenciar a configuração global de sincronização.',
-} as const
+/**
+ * A frase de um erro desta tela: a resposta fora do formato conhecido tem a
+ * sua (nada foi alterado), o resto segue `describeApiError` com o 403 de
+ * superadmin e o que cada operação acrescentar.
+ */
+function describeSyncConfigError(
+  err: unknown,
+  fallback: string,
+  byStatus: Partial<Record<number, string>> = {},
+): string {
+  if (err instanceof UnexpectedSyncConfigResponseError) {
+    return 'A API respondeu num formato que esta tela não reconhece. Nada foi alterado.'
+  }
+  return describeApiError(err, {
+    byCode: COMMON_API_ERROR_MESSAGES,
+    byStatus: {
+      403: 'Somente superadmin Pagana pode gerenciar a configuração global de sincronização.',
+      ...byStatus,
+    },
+    fallback,
+  })
+}
 
-/** O rascunho do servidor já não é aquele sobre o qual a edição começou. */
-class DraftChangedError extends Error {
+/** O servidor já não é o que a escrita supunha (ver `serverMatches`). */
+class ConfigChangedError extends Error {
   readonly view: SyncConfigView
 
   constructor(view: SyncConfigView) {
-    super('O rascunho mudou no servidor')
+    super('A configuração mudou no servidor')
     this.view = view
   }
 }
 
-const DRAFT_CHANGED_TITLE = 'O rascunho mudou'
+const CONFIG_CHANGED_TITLE = 'O rascunho mudou'
+
+/** O que o operador conferiu ao abrir a confirmação. */
+interface ConfirmBaseline extends ExpectedServerState {
+  publishedVersion: number | null
+}
+
+/** O que o "Processar" dispara: o rascunho salvo, ou o reenvio da versão publicada. */
+interface ProcessRequest {
+  /** O documento publicado a regravar como rascunho antes do POST; `null` = rascunho salvo. */
+  retryDocument: SyncFilterDocument | null
+}
 
 /**
  * Configuração GLOBAL de sincronização (PP-235): quais empresas, unidades,
@@ -76,8 +109,8 @@ export function SyncConfig() {
   const userId = user?.id ?? 'anonymous'
   // `null` = nenhuma edição local: a tela mostra o rascunho do servidor.
   const [local, setLocal] = useState<LocalEdit | null>(() => loadLocalEdit(userId))
-  // O rascunho que o operador conferiu ao abrir a confirmação; `null` = fechada.
-  const [confirmBaseline, setConfirmBaseline] = useState<SyncFilterDocument | null>(null)
+  // O que o operador conferiu ao abrir a confirmação; `null` = fechada.
+  const [confirmBaseline, setConfirmBaseline] = useState<ConfirmBaseline | null>(null)
   const [isCheckingDraft, setIsCheckingDraft] = useState(false)
   // Só o "Atualizar status" manual gira o botão; o polling não.
   const [isManualRefresh, setIsManualRefresh] = useState(false)
@@ -128,14 +161,14 @@ export function SyncConfig() {
       currentPendingKey ? { key: currentPendingKey, since: configQuery.dataUpdatedAt } : null,
     )
   }
-  const narrowings = findNarrowing(view?.published?.document, working)
-  const widenings = findWidening(view?.published?.document, working)
+  const published = view?.published?.document
+  const narrowings = findNarrowing(published, working)
+  const widenings = findWidening(published, working)
   const issueKinds = new Set(issues.map((issue) => issue.kind))
 
   // Nomes resolvidos aqui, uma vez, e repassados a todas as seções e avisos.
   // Incluem os ids da versão PUBLICADA: os avisos de estreitamento nomeiam
   // justamente o que está saindo da tela.
-  const published = view?.published?.document
   const names: DimensionNames = {
     tenants: useOptionNames('tenants', [...working.tenants, ...(published?.tenants ?? [])]),
     units: useOptionNames('units', [...working.units, ...(published?.units ?? [])]),
@@ -173,14 +206,12 @@ export function SyncConfig() {
   }
 
   const saveMutation = useMutation({
-    // O PATCH não carrega pré-condição (o PP-234 não define uma), então a
-    // conferência é aqui: se o rascunho do servidor já não é a base desta
-    // edição, outro superadmin salvou no meio — não sobrescrever às cegas.
+    // O PATCH não carrega pré-condição (o PP-234 não define uma): se o
+    // rascunho do servidor já não é a base desta edição, outro superadmin
+    // salvou no meio — não sobrescrever às cegas.
     mutationFn: async (edit: LocalEdit) => {
       const fresh = await getSyncConfig()
-      if (!documentsEqual(serverDraftDocument(fresh), edit.base)) {
-        throw new DraftChangedError(fresh)
-      }
+      if (!serverMatches(fresh, { draft: edit.base })) throw new ConfigChangedError(fresh)
       return saveSyncConfigDraft(edit.document)
     },
     onSuccess: async (updated) => {
@@ -192,7 +223,7 @@ export function SyncConfig() {
       )
     },
     onError: async (err) => {
-      if (err instanceof DraftChangedError) {
+      if (err instanceof ConfigChangedError) {
         await storeView(err.view)
         // A nova base é o rascunho atual: salvar de novo é sobrescrevê-lo de
         // propósito. Se o outro salvou exatamente isto, não há o que salvar.
@@ -201,21 +232,17 @@ export function SyncConfig() {
           prev && !documentsEqual(prev.document, current) ? { ...prev, base: current } : null,
         )
         notify.warning(
-          DRAFT_CHANGED_TITLE,
+          CONFIG_CHANGED_TITLE,
           'Outro superadmin salvou um rascunho enquanto você editava. Suas alterações NÃO foram salvas: descarte-as para ver o rascunho atual, ou salve de novo para sobrescrevê-lo.',
         )
         return
       }
+      const invalid = 'O servidor recusou o formato da configuração. Revise os itens escolhidos.'
       notify.error(
         'Erro ao salvar',
-        describeApiError(err, {
-          byCode: COMMON_API_ERROR_MESSAGES,
-          byStatus: {
-            ...SYNC_CONFIG_STATUS_MESSAGES,
-            400: 'O servidor recusou o formato da configuração. Revise os itens escolhidos.',
-            422: 'O servidor recusou o formato da configuração. Revise os itens escolhidos.',
-          },
-          fallback: 'Não foi possível salvar o rascunho.',
+        describeSyncConfigError(err, 'Não foi possível salvar o rascunho.', {
+          400: invalid,
+          422: invalid,
         }),
       )
     },
@@ -223,20 +250,12 @@ export function SyncConfig() {
 
   const processMutation = useMutation({
     /**
-     * `retryDocument`: repetir o envio da versão publicada. O POST publica o
-     * rascunho SALVO, então o publicado é gravado como rascunho e processado
-     * — sempre o mesmo caminho, exista ou não um rascunho igual a ele.
+     * Reenvio (`retryDocument`): o POST publica o rascunho SALVO, então o
+     * publicado é gravado como rascunho e processado. A conferência do
+     * servidor já foi feita em `confirmStillProcessable`, imediatamente antes.
      */
-    mutationFn: async (retryDocument: SyncFilterDocument | null) => {
-      if (retryDocument) {
-        // A mesma conferência do salvar: um rascunho DIFERENTE salvo desde a
-        // última leitura seria apagado por esta gravação.
-        const fresh = await getSyncConfig()
-        if (fresh.draft !== null && !documentsEqual(fresh.draft.document, retryDocument)) {
-          throw new DraftChangedError(fresh)
-        }
-        await saveSyncConfigDraft(retryDocument)
-      }
+    mutationFn: async ({ retryDocument }: ProcessRequest) => {
+      if (retryDocument) await saveSyncConfigDraft(retryDocument)
       return processSyncConfig()
     },
     onSuccess: async (updated) => {
@@ -247,31 +266,21 @@ export function SyncConfig() {
         `Versão ${updated.published ? `v${updated.published.version} ` : ''}publicada. O envio ao gav-tse está em andamento: acompanhe no painel de status.`,
       )
     },
-    onError: async (err) => {
+    onError: (err) => {
       setConfirmBaseline(null)
-      if (err instanceof DraftChangedError) {
-        await storeView(err.view)
-        notify.warning(
-          DRAFT_CHANGED_TITLE,
-          'Outro superadmin salvou um rascunho e nada foi processado. Confira o rascunho atual na tela.',
-        )
-        return
-      }
       // O que quer que tenha dado errado, a tela volta a mostrar o estado real.
       void queryClient.invalidateQueries({ queryKey: queryKeys.syncConfig.detail() })
       notify.error(
         'Erro ao processar',
-        describeApiError(err, {
-          byCode: COMMON_API_ERROR_MESSAGES,
-          byStatus: {
-            ...SYNC_CONFIG_STATUS_MESSAGES,
+        describeSyncConfigError(
+          err,
+          'Não foi possível processar a configuração. Nada foi publicado.',
+          {
             422: 'O rascunho foi recusado pela validação do gav-tse e nada foi publicado. Revise, salve e processe de novo.',
-            // Para quando o backend recusar um rascunho trocado (pré-condição):
-            // o contrato do PP-234 ainda não a define.
+            // Para quando o backend recusar um rascunho trocado (pré-condição).
             409: 'A configuração mudou enquanto você processava e nada foi publicado. A tela foi atualizada: confira e processe de novo.',
           },
-          fallback: 'Não foi possível processar a configuração. Nada foi publicado.',
-        }),
+        ),
       )
     },
   })
@@ -289,43 +298,44 @@ export function SyncConfig() {
     setLocal((prev) => ({ document: next, base: prev?.base ?? server }))
   }
 
+  function editList(dimension: ListDimension, action: 'add' | 'remove', id: string) {
+    edit(action === 'add' ? addId(working, dimension, id) : removeId(working, dimension, id))
+  }
+
   /**
    * O POST processa o rascunho que o SERVIDOR tem, e não manda nada que
    * permita a ele recusar um rascunho trocado (o PP-234 não define uma
    * pré-condição; é o conserto de verdade, no backend). Até lá, a tela relê
-   * antes de abrir a confirmação E antes de disparar: se outro superadmin
-   * salvou ou já processou no meio, nada é enviado e a tela mostra o atual.
+   * antes de abrir a confirmação E antes de disparar: se o rascunho ou a
+   * versão publicada mudaram, ou já não há o que processar, nada é enviado.
    */
   async function confirmStillProcessable(
-    shown: SyncFilterDocument,
-  ): Promise<{ fresh: SyncConfigView; retry: boolean } | null> {
+    expected: ConfirmBaseline,
+  ): Promise<ProcessRequest | null> {
     setIsCheckingDraft(true)
     const result = await configQuery.refetch()
     setIsCheckingDraft(false)
-    if (result.isError) {
+    const fresh = result.data
+    if (result.isError || !fresh) {
       notify.error(
         'Erro ao processar',
-        describeApiError(result.error, {
-          byCode: COMMON_API_ERROR_MESSAGES,
-          byStatus: SYNC_CONFIG_STATUS_MESSAGES,
-          fallback: 'Não foi possível conferir o rascunho atual. Nada foi publicado.',
-        }),
+        describeSyncConfigError(
+          result.error,
+          'Não foi possível conferir o rascunho atual. Nada foi publicado.',
+        ),
       )
       return null
     }
-    const fresh = result.data
-    if (!fresh) return null
-    const freshDraft = serverDraftDocument(fresh)
-    if (!documentsEqual(freshDraft, shown)) {
+    if (!serverMatches(fresh, expected)) {
       notify.warning(
-        DRAFT_CHANGED_TITLE,
-        'Outro superadmin alterou o rascunho. Confira a versão atualizada na tela antes de processar.',
+        CONFIG_CHANGED_TITLE,
+        'Outro superadmin alterou o rascunho ou processou uma versão. Confira a tela antes de processar.',
       )
       return null
     }
     const freshStatus = deriveScreenStatus(
       fresh,
-      freshDraft,
+      serverDraftDocument(fresh),
       Math.max(result.dataUpdatedAt, result.errorUpdatedAt),
       watchingSince(fresh),
     )
@@ -334,13 +344,17 @@ export function SyncConfig() {
         'Nada a processar',
         freshStatus.issues.length > 0
           ? 'O rascunho salvo tem problemas apontados na tela. Corrija, salve e processe de novo.'
-          : freshStatus.state === 'processed'
-            ? 'Esta configuração já foi processada, talvez por outro superadmin. Confira o painel de status.'
-            : 'Não há o que processar agora. Confira o rascunho e o painel de status.',
+          : freshStatus.pushInFlight
+            ? 'O envio da versão anterior ainda está a caminho. Aguarde o resultado no painel de status.'
+            : freshStatus.state === 'processed'
+              ? 'Esta configuração já foi processada, talvez por outro superadmin. Confira o painel de status.'
+              : 'Não há o que processar agora. Confira o rascunho e o painel de status.',
       )
       return null
     }
-    return { fresh, retry: freshStatus.canRetryPush }
+    return {
+      retryDocument: freshStatus.canRetryPush ? (fresh.published?.document ?? null) : null,
+    }
   }
 
   async function refreshManually() {
@@ -350,33 +364,48 @@ export function SyncConfig() {
     if (result.isError) {
       notify.error(
         'Não foi possível atualizar',
-        describeApiError(result.error, {
-          byCode: COMMON_API_ERROR_MESSAGES,
-          byStatus: SYNC_CONFIG_STATUS_MESSAGES,
-          fallback: 'O status mostrado pode estar desatualizado. Tente de novo em instantes.',
-        }),
+        describeSyncConfigError(
+          result.error,
+          'O status mostrado pode estar desatualizado. Tente de novo em instantes.',
+        ),
       )
     }
   }
 
   async function requestProcess() {
-    const shown = serverDraftDocument(view)
-    if (await confirmStillProcessable(shown)) setConfirmBaseline(shown)
-  }
-
-  function editList(dimension: ListDimension, action: 'add' | 'remove', id: string) {
-    edit(action === 'add' ? addId(working, dimension, id) : removeId(working, dimension, id))
+    const baseline: ConfirmBaseline = {
+      draft: serverDraftDocument(view),
+      publishedVersion: view?.published?.version ?? null,
+    }
+    if (await confirmStillProcessable(baseline)) setConfirmBaseline(baseline)
   }
 
   /** Confere contra o que o operador VIU ao abrir a confirmação, não contra o render atual. */
   async function confirmProcess() {
     if (!confirmBaseline) return
-    const checked = await confirmStillProcessable(confirmBaseline)
-    if (!checked) {
+    const request = await confirmStillProcessable(confirmBaseline)
+    if (!request) {
       setConfirmBaseline(null)
       return
     }
-    processMutation.mutate(checked.retry ? (checked.fresh.published?.document ?? null) : null)
+    processMutation.mutate(request)
+  }
+
+  /** Por que o "Processar" está (ou não) disponível, em uma frase. */
+  function processHint(): string {
+    if (state === 'unsaved') return 'Salve o rascunho antes de processar.'
+    if (issues.length > 0) return 'Corrija os problemas apontados antes de processar.'
+    if (state === 'saved' && status.pushInFlight) {
+      return 'O envio da versão anterior ainda está a caminho: aguarde o resultado antes de processar outra.'
+    }
+    if (state === 'processed' && status.pushRejected) {
+      return 'O gav-tse recusou esta versão: corrija o rascunho, salve e processe uma versão nova.'
+    }
+    if (canRetryPush) {
+      return 'O envio da versão publicada não foi aplicado: processe novamente para repetir.'
+    }
+    if (canProcess) return 'O rascunho salvo está pronto para ser processado.'
+    return 'Nada a processar: a configuração salva já é a versão publicada.'
   }
 
   if (configQuery.isPending) {
@@ -389,11 +418,10 @@ export function SyncConfig() {
     return (
       <div className="rounded-3xl border border-red-200 bg-red-500/5 p-6 space-y-3">
         <p className="text-sm font-bold text-red-500">
-          {describeApiError(configQuery.error, {
-            byCode: COMMON_API_ERROR_MESSAGES,
-            byStatus: SYNC_CONFIG_STATUS_MESSAGES,
-            fallback: 'Não foi possível carregar a configuração de sincronização.',
-          })}
+          {describeSyncConfigError(
+            configQuery.error,
+            'Não foi possível carregar a configuração de sincronização.',
+          )}
         </p>
         <button
           type="button"
@@ -510,19 +538,7 @@ export function SyncConfig() {
       )}
 
       <div className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-xs font-semibold text-text-muted">
-          {state === 'unsaved'
-            ? 'Salve o rascunho antes de processar.'
-            : issues.length > 0
-              ? 'Corrija os problemas apontados antes de processar.'
-              : state === 'processed' && status.pushRejected
-                ? 'O gav-tse recusou esta versão: corrija o rascunho, salve e processe uma versão nova.'
-                : canRetryPush
-                  ? 'O envio da versão publicada não foi aplicado: processe novamente para repetir.'
-                  : canProcess
-                    ? 'O rascunho salvo está pronto para ser processado.'
-                    : 'Nada a processar: a configuração salva já é a versão publicada.'}
-        </p>
+        <p className="text-xs font-semibold text-text-muted">{processHint()}</p>
         <div className="flex flex-col gap-3 sm:flex-row">
           {state === 'unsaved' && (
             <button
@@ -558,8 +574,9 @@ export function SyncConfig() {
 
       {confirmBaseline && (
         <ProcessConfirmModal
-          narrowings={narrowings}
-          widenings={widenings}
+          // Os avisos são do rascunho CONFERIDO, não do que a tela mostra agora.
+          narrowings={findNarrowing(published, confirmBaseline.draft)}
+          widenings={findWidening(published, confirmBaseline.draft)}
           names={names}
           isProcessing={processMutation.isPending || isCheckingDraft}
           onCancel={() => setConfirmBaseline(null)}

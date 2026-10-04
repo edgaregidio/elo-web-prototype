@@ -1,7 +1,8 @@
 import { PICKER_PAGE_SIZE } from '../../../constants/pagination'
 import { apiRequest } from '../../../lib/api/api-client'
 import { normalizePage } from '../../../lib/api/normalize-page'
-import { coerceDocument } from '../sync-config-state'
+import { UnexpectedSyncConfigResponseError } from '../sync-config-errors'
+import { parseDocument } from '../sync-config-state'
 import type { PageResult } from '../../../types/pagination.types'
 import type {
   SyncConfigOption,
@@ -12,19 +13,31 @@ import type {
 
 // Contrato ASSUMIDO a partir do texto do PP-234 — ver `../types/sync-config.types.ts`.
 
+function requireDocument(raw: unknown, where: string): SyncFilterDocument {
+  const doc = parseDocument(raw)
+  if (!doc) throw new UnexpectedSyncConfigResponseError(`${where} sem documento válido`)
+  return doc
+}
+
 /**
- * A resposta, completa. Como o contrato é suposto, um campo ausente ou nulo
- * (`giftTypes: null`, `draft` faltando) vira o vazio correspondente aqui, na
- * borda, em vez de derrubar a tela no render.
+ * A resposta, conferida na borda. O contrato é suposto (PP-234 ainda não
+ * mesclado): o que é opcional por natureza (`draft`, `published`,
+ * `lastPush`, `appliedVersion`) pode vir nulo; um documento que veio, veio
+ * inteiro — senão é erro, nunca o vazio.
  */
 function normalizeView(raw: SyncConfigView | undefined): SyncConfigView {
+  if (typeof raw !== 'object' || raw === null) {
+    throw new UnexpectedSyncConfigResponseError('corpo ausente')
+  }
   return {
-    draft: raw?.draft ? { ...raw.draft, document: coerceDocument(raw.draft.document) } : null,
-    published: raw?.published
-      ? { ...raw.published, document: coerceDocument(raw.published.document) }
+    draft: raw.draft
+      ? { ...raw.draft, document: requireDocument(raw.draft.document, 'draft') }
       : null,
-    lastPush: raw?.lastPush ?? null,
-    appliedVersion: raw?.appliedVersion ?? null,
+    published: raw.published
+      ? { ...raw.published, document: requireDocument(raw.published.document, 'published') }
+      : null,
+    lastPush: raw.lastPush ?? null,
+    appliedVersion: raw.appliedVersion ?? null,
   }
 }
 
@@ -89,7 +102,15 @@ export async function listSyncConfigOptions(
     `/sync-config/options/${dimension}${queryStr ? `?${queryStr}` : ''}`,
   )
   const page = normalizePage(response, params, PICKER_PAGE_SIZE)
-  // Ids sempre string, como os do documento: um id numérico na resposta não
-  // casaria com `includes('153')` nem com a chave do cache de nomes.
-  return { ...page, items: page.items.map((item) => ({ ...item, id: String(item.id) })) }
+  // Ids sempre string, como os do documento (um id numérico não casaria com
+  // `includes('153')` nem com o cache de nomes). Item sem id ou sem nome é
+  // erro: `String(undefined)` poria o id "undefined" no filtro.
+  const items = page.items.map((item: Partial<SyncConfigOption> & { id?: unknown }) => {
+    const validId = typeof item.id === 'string' || typeof item.id === 'number'
+    if (!validId || typeof item.name !== 'string') {
+      throw new UnexpectedSyncConfigResponseError(`opção de ${dimension} sem id ou nome`)
+    }
+    return { ...item, id: String(item.id), name: item.name }
+  })
+  return { ...page, items }
 }

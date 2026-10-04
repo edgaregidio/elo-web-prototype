@@ -6,6 +6,7 @@ import {
   processSyncConfig,
   saveSyncConfigDraft,
 } from './sync-config-api'
+import { UnexpectedSyncConfigResponseError } from '../sync-config-errors'
 
 vi.mock('../../../lib/api/api-client', () => ({
   apiRequest: vi.fn(),
@@ -63,10 +64,10 @@ describe('syncConfigApi', () => {
     )
   })
 
-  it('completa a resposta na borda: campo ausente ou nulo vira o vazio, id numérico vira string', async () => {
+  it('confere a resposta na borda: id numérico vira string; opcionais nulos ficam nulos', async () => {
     vi.mocked(apiRequest).mockResolvedValue({
       draft: {
-        document: { tenants: [7, 9], giftTypes: null },
+        document: { tenants: [7, 9], units: [], partners: [], giftTypes: {} },
         updatedAt: '2026-10-02T09:00:00Z',
         updatedBy: null,
       },
@@ -83,6 +84,29 @@ describe('syncConfigApi', () => {
       lastPush: null,
       appliedVersion: null,
     })
+  })
+
+  it('documento fora do formato é ERRO, nunca o vazio (que no gav-tse é "todos")', async () => {
+    // Ex.: a forma do branch do PP-234, com o rascunho achatado.
+    vi.mocked(apiRequest).mockResolvedValue({
+      draft: { tenants: ['7'], units: [], partners: [], giftTypes: {}, revision: 3 },
+      published: null,
+    })
+
+    await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
+  })
+
+  it('opção sem id é erro, e não o id "undefined" no filtro', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({
+      items: [{ tseId: '153', name: 'X' }],
+      total: 1,
+      limit: 20,
+      offset: 0,
+    })
+
+    await expect(listSyncConfigOptions('tenants')).rejects.toBeInstanceOf(
+      UnexpectedSyncConfigResponseError,
+    )
   })
 
   it('normaliza uma resposta vazia do seletor para uma página vazia', async () => {

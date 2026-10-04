@@ -12,6 +12,9 @@ import type { SyncConfigOption, SyncConfigOptionDimension } from '../types/sync-
 /** Ids por requisição de nomes — abaixo do teto de `limit` das listagens da API. */
 export const NAME_LOOKUP_CHUNK = 50
 
+/** Depois de uma falha, a consulta de nomes tenta de novo neste intervalo. */
+const NAME_RETRY_MS = 30_000
+
 /** O operador acabou de escolher o item: o nome já é conhecido, sem consulta. */
 export function rememberOptionName(
   queryClient: QueryClient,
@@ -48,19 +51,23 @@ export function useOptionNames(
   const queryClient = useQueryClient()
   const unique = [...new Set(ids)].sort()
 
-  const perId = useQueries({
+  // `combine` monta o mapa e a lista do que falta dentro do observador do
+  // TanStack, que só o refaz quando alguma entrada muda.
+  const { names, missing } = useQueries({
     queries: unique.map((id) => ({
       queryKey: queryKeys.syncConfig.name(dimension, id, partner),
       queryFn: skipToken,
     })),
-  })
-
-  const names = new Map<string, string>()
-  const missing: string[] = []
-  unique.forEach((id, index) => {
-    const entry = perId[index]?.data
-    if (typeof entry === 'string') names.set(id, entry)
-    else if (entry === undefined) missing.push(id)
+    combine: (results) => {
+      const found = new Map<string, string>()
+      const absent: string[] = []
+      results.forEach((result, index) => {
+        const entry = result.data
+        if (typeof entry === 'string') found.set(unique[index], entry)
+        else if (entry === undefined) absent.push(unique[index])
+      })
+      return { names: found, missing: absent }
+    },
   })
 
   useQuery({
@@ -86,6 +93,9 @@ export function useOptionNames(
       return missing.length
     },
     enabled: missing.length > 0,
+    // Uma falha (rede, API fora) não deve deixar os nomes "indisponíveis"
+    // até a próxima montagem: tenta de novo sozinha, sem pressa.
+    refetchInterval: (query) => (query.state.status === 'error' ? NAME_RETRY_MS : false),
   })
 
   return names

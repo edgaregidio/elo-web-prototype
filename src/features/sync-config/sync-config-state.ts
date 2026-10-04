@@ -17,28 +17,38 @@ function normalizeIds(ids: readonly string[]): string[] {
   return [...new Set(ids)].sort(byNumericId)
 }
 
-function toIds(value: unknown): string[] {
-  // `String` também absorve ids numéricos, a grafia de SAÍDA do schema do gav-tse.
-  return Array.isArray(value) ? value.map(String) : []
+function parseIds(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null
+  // Número também vale: é a grafia de SAÍDA do schema do gav-tse.
+  if (!value.every((id) => typeof id === 'string' || typeof id === 'number')) return null
+  return value.map(String)
 }
 
 /**
- * Um documento completo a partir de algo que só se SUPÕE ser um — a resposta
- * de um contrato ainda não confirmado, ou o que ficou guardado no navegador.
- * Campo ausente ou nulo vira o vazio correspondente, em vez de derrubar a tela.
+ * Um documento a partir de algo que só se SUPÕE ser um — a resposta de um
+ * contrato ainda não confirmado, ou o que ficou guardado no navegador.
+ *
+ * ESTRITO de propósito: qualquer dimensão ausente ou de outro tipo devolve
+ * `null`, nunca o vazio. No gav-tse vazio é TODOS — completar um campo que
+ * não veio faria a tela mostrar "sem restrição" para um filtro que existe, e
+ * um salvar seguinte apagaria a restrição real.
  */
-export function coerceDocument(raw: unknown): SyncFilterDocument {
-  const doc = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
+export function parseDocument(raw: unknown): SyncFilterDocument | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const doc = raw as Record<string, unknown>
+  const tenants = parseIds(doc.tenants)
+  const units = parseIds(doc.units)
+  const partners = parseIds(doc.partners)
+  if (!tenants || !units || !partners) return null
+  if (typeof doc.giftTypes !== 'object' || doc.giftTypes === null) return null
+  if (Array.isArray(doc.giftTypes)) return null
   const giftTypes: Record<string, string[]> = {}
-  if (typeof doc.giftTypes === 'object' && doc.giftTypes !== null) {
-    for (const [partner, types] of Object.entries(doc.giftTypes)) giftTypes[partner] = toIds(types)
+  for (const [partner, types] of Object.entries(doc.giftTypes)) {
+    const parsed = parseIds(types)
+    if (!parsed) return null
+    giftTypes[partner] = parsed
   }
-  return {
-    tenants: toIds(doc.tenants),
-    units: toIds(doc.units),
-    partners: toIds(doc.partners),
-    giftTypes,
-  }
+  return { tenants, units, partners, giftTypes }
 }
 
 /**
@@ -66,6 +76,24 @@ export function documentsEqual(a: SyncFilterDocument, b: SyncFilterDocument): bo
 /** O documento que o servidor tem como rascunho: o salvo, ou o publicado se não há rascunho. */
 export function serverDraftDocument(view: SyncConfigView | undefined): SyncFilterDocument {
   return view?.draft?.document ?? view?.published?.document ?? EMPTY_SYNC_FILTER
+}
+
+/** O que uma escrita supõe do servidor: o rascunho visto e, se importa, a versão publicada. */
+export interface ExpectedServerState {
+  draft: SyncFilterDocument
+  publishedVersion?: number | null
+}
+
+/**
+ * Se o servidor ainda é o que a escrita supõe. A MESMA regra para salvar,
+ * abrir/confirmar o processamento e reenviar — um lugar só para elas não
+ * divergirem. (Mitigação no cliente: o conserto é uma pré-condição no
+ * backend, que o contrato do PP-234 ainda não define.)
+ */
+export function serverMatches(fresh: SyncConfigView, expected: ExpectedServerState): boolean {
+  if (!documentsEqual(serverDraftDocument(fresh), expected.draft)) return false
+  if (expected.publishedVersion === undefined) return true
+  return (fresh.published?.version ?? null) === expected.publishedVersion
 }
 
 /**
@@ -246,18 +274,22 @@ export function isPushUnconfirmed(
 
 /**
  * Se dá para processar: um rascunho salvo e diferente do publicado, sem
- * problema apontado; ou repetir o envio da versão publicada quando ele
- * travou ou não foi conferido (`retryablePush`). Uma RECUSA do gav-tse não
- * se repete: pede um rascunho novo.
+ * problema apontado e sem o push da versão anterior ainda a caminho
+ * (`pushInFlight` — publicar outra versão com ele em fila é o que o corte de
+ * travado existe para evitar); ou repetir o envio da versão publicada quando
+ * ele travou ou não foi conferido (`retryablePush`). Uma RECUSA do gav-tse
+ * não se repete: pede um rascunho novo.
  */
 export function processability(input: {
   state: DraftState
   valid: boolean
   retryablePush: boolean
+  pushInFlight: boolean
 }): { canProcess: boolean; canRetryPush: boolean } {
-  const { state, valid, retryablePush } = input
+  const { state, valid, retryablePush, pushInFlight } = input
   const canRetryPush = state === 'processed' && retryablePush
-  return { canRetryPush, canProcess: valid && (state === 'saved' || canRetryPush) }
+  const canProcessDraft = state === 'saved' && !pushInFlight
+  return { canRetryPush, canProcess: valid && (canProcessDraft || canRetryPush) }
 }
 
 export interface ScreenStatus {
@@ -267,6 +299,8 @@ export interface ScreenStatus {
   stuck: boolean
   /** O gav-tse recusou a versão publicada (erro que não é `UNCONFIRMED:`). */
   pushRejected: boolean
+  /** O push da versão publicada ainda está a caminho (pendente, não travado). */
+  pushInFlight: boolean
   appliedBehind: boolean
   canProcess: boolean
   canRetryPush: boolean
@@ -294,11 +328,13 @@ export function deriveScreenStatus(
     pushStatus,
     stuck,
     pushRejected: pushStatus === 'error' && !unconfirmed,
+    pushInFlight: pushStatus === 'pending' && !stuck,
     appliedBehind: isAppliedBehind(view),
     ...processability({
       state,
       valid: issues.length === 0,
       retryablePush: stuck || unconfirmed,
+      pushInFlight: pushStatus === 'pending' && !stuck,
     }),
   }
 }

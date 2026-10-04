@@ -50,32 +50,25 @@ function SmartHomeRedirect() {
   return <Navigate to={target} replace />
 }
 
+/**
+ * Guarda de rota: sem permissão (a flag pedida e, com `requirePagana`, ser
+ * superadmin Pagana), cai na primeira rota permitida — a tela nem monta.
+ */
 function RequirePermission({
   permission,
+  requirePagana = false,
   redirectTo,
 }: {
-  permission: PermissionFlag
+  permission?: PermissionFlag
+  requirePagana?: boolean
   redirectTo?: string
 }) {
-  const { hasPermission } = usePermission()
+  const { hasPermission, isPagana } = usePermission()
 
-  if (!hasPermission(permission)) {
+  const allowed = (!permission || hasPermission(permission)) && (!requirePagana || isPagana)
+  if (!allowed) {
     const fallback = redirectTo ?? getFirstAllowedRoute(hasPermission)
     return <Navigate to={fallback} replace />
-  }
-
-  return <Outlet />
-}
-
-/**
- * Rotas só de superadmin Pagana (`pagana: true`). Quem não é cai na primeira
- * rota permitida, como em `RequirePermission` — a tela nem chega a montar.
- */
-function RequirePagana() {
-  const { isPagana, hasPermission } = usePermission()
-
-  if (!isPagana) {
-    return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
   }
 
   return <Outlet />
@@ -128,7 +121,7 @@ export function MainRoutes() {
           </Route>
 
           {/* Superadmin Pagana */}
-          <Route element={<RequirePagana />}>
+          <Route element={<RequirePermission requirePagana />}>
             <Route path="sync-config" element={<SyncConfig />} />
           </Route>
 

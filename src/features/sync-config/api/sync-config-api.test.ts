@@ -112,17 +112,42 @@ describe('syncConfigApi', () => {
     await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
   })
 
-  it('opção sem id é erro, e não o id "undefined" no filtro', async () => {
-    vi.mocked(apiRequest).mockResolvedValue({
+  it('opção sem id canônico ou nome fica de fora; página sem nenhuma opção válida é erro', async () => {
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      items: [
+        { id: '153', name: 'Gramado' },
+        { id: '154', name: null },
+        { tseId: '155', name: 'Sem id' },
+      ],
+      total: 3,
+      limit: 20,
+      offset: 0,
+    })
+    await expect(listSyncConfigOptions('units')).resolves.toMatchObject({
+      items: [{ id: '153', name: 'Gramado' }],
+    })
+
+    vi.mocked(apiRequest).mockResolvedValueOnce({
       items: [{ tseId: '153', name: 'X' }],
       total: 1,
       limit: 20,
       offset: 0,
     })
-
     await expect(listSyncConfigOptions('tenants')).rejects.toBeInstanceOf(
       UnexpectedSyncConfigResponseError,
     )
+  })
+
+  it('versão publicada ausente é erro: todas as comparações de versão partem dela', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({
+      draft: null,
+      published: {
+        document: { tenants: [], units: [], partners: [], giftTypes: {} },
+        publishedAt: '2026-10-01T12:00:00Z',
+        publishedBy: null,
+      },
+    })
+    await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
   })
 
   it('normaliza uma resposta vazia do seletor para uma página vazia', async () => {

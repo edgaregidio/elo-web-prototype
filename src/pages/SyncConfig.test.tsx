@@ -893,6 +893,52 @@ describe('SyncConfig', () => {
     )
   })
 
+  it('falha na releitura antes de salvar diz que nada foi gravado', async () => {
+    vi.mocked(getSyncConfig)
+      .mockResolvedValueOnce(processedView())
+      .mockRejectedValueOnce(
+        new ApiError({ message: 'A API respondeu com status 503', status: 503 }),
+      )
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao salvar',
+        expect.stringMatching(/Nada foi gravado/),
+      ),
+    )
+    expect(saveSyncConfigDraft).not.toHaveBeenCalled()
+  })
+
+  it('a primeira versão publicada conta como nova mesmo que seja a v0', async () => {
+    const draft = doc({ tenants: ['7'] })
+    vi.mocked(getSyncConfig).mockResolvedValue({
+      draft: { document: draft, updatedAt: minutesAgo(1), updatedBy: null },
+      published: null,
+      lastPush: null,
+      appliedVersion: null,
+    })
+    vi.mocked(processSyncConfig).mockResolvedValue({
+      draft: null,
+      published: { version: 0, document: draft, publishedAt: minutesAgo(0), publishedBy: null },
+      lastPush: { version: 0, requestedAt: minutesAgo(0), acceptedAt: null, error: null },
+      appliedVersion: null,
+    })
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+    await user.click(await screen.findByRole('button', { name: 'Sim, processar e aplicar' }))
+
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith('Processamento iniciado', expect.any(String)),
+    )
+  })
+
   it('422 no processamento diz que nada foi publicado', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
     vi.mocked(processSyncConfig).mockRejectedValueOnce(

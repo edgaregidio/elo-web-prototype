@@ -1,12 +1,5 @@
-import {
-  skipToken,
-  useQueries,
-  useQuery,
-  useQueryClient,
-  type QueryClient,
-  type UseQueryResult,
-} from '@tanstack/react-query'
-import { useCallback, useMemo } from 'react'
+import { skipToken, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useMemo } from 'react'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { listSyncConfigOptions } from '../api/sync-config-api'
 import type { SyncConfigOption, SyncConfigOptionDimension } from '../types/sync-config.types'
@@ -18,6 +11,23 @@ export const NAME_LOOKUP_CHUNK = 50
 const NAME_RETRY_MS = 30_000
 const NAME_RETRY_LIMIT = 4
 
+/** id → nome, ou `null` para "o backend não conhece este id". */
+type NameMap = Record<string, string | null>
+
+const NO_NAMES: NameMap = {}
+
+function mergeNames(
+  queryClient: QueryClient,
+  dimension: SyncConfigOptionDimension,
+  partner: string | undefined,
+  entries: NameMap,
+) {
+  queryClient.setQueryData<NameMap>(queryKeys.syncConfig.nameMap(dimension, partner), (prev) => ({
+    ...prev,
+    ...entries,
+  }))
+}
+
 /** O operador acabou de escolher o item: o nome já é conhecido, sem consulta. */
 export function rememberOptionName(
   queryClient: QueryClient,
@@ -25,24 +35,22 @@ export function rememberOptionName(
   item: SyncConfigOption,
   partner?: string,
 ) {
-  queryClient.setQueryData(queryKeys.syncConfig.name(dimension, item.id, partner), item.name)
+  mergeNames(queryClient, dimension, partner, { [item.id]: item.name })
 }
 
 /**
  * Nomes dos ids que já estão no documento.
  *
- * Cada id tem a sua entrada no cache (`syncConfig.name`): o nome, ou `null`
- * para "o backend não conhece" (ainda não espelhado no Elo). Este hook as
- * OBSERVA sem nunca buscá-las sozinho (`skipToken`): um nome gravado por
- * qualquer parte da tela — outra seção, ou o item recém-escolhido no
+ * Uma entrada de cache por dimensão (`syncConfig.nameMap`) guarda id → nome,
+ * ou `null` para "o backend não conhece" (ainda não espelhado no Elo). Este
+ * hook a OBSERVA sem nunca buscá-la sozinho (`skipToken`): um nome gravado
+ * por qualquer parte da tela — outra seção, ou o item recém-escolhido no
  * seletor — aparece aqui na hora.
  *
- * Só os ids SEM entrada vão à API, numa consulta de lote dividida em
- * pedaços de {@link NAME_LOOKUP_CHUNK} feitos em paralelo. Como o
- * desconhecido também ganha entrada, nem a chegada dos nomes nem uma edição
- * da lista o perguntam de novo. Ele volta a ser perguntado numa visita
- * seguinte: a entrada sai do cache alguns minutos depois de ninguém mais a
- * mostrar (`gcTime` padrão).
+ * Só os ids AUSENTES do mapa vão à API, numa consulta de lote em pedaços de
+ * {@link NAME_LOOKUP_CHUNK}, em paralelo. Como o desconhecido também entra no
+ * mapa, nem a chegada dos nomes nem uma edição o perguntam de novo; ele volta
+ * a ser perguntado numa visita seguinte, quando o mapa já saiu do cache.
  *
  * Devolve id → nome; quem exibe mostra o id cru para o que faltar.
  */
@@ -52,34 +60,30 @@ export function useOptionNames(
   partner?: string,
 ): Map<string, string> {
   const queryClient = useQueryClient()
-  // Identidade estável para o mesmo conjunto: o `combine` abaixo só é refeito
-  // quando o conjunto ou alguma entrada muda, não a cada render.
   const idsKey = [...new Set(ids)].sort().join(',')
   const unique = useMemo(() => (idsKey ? idsKey.split(',') : []), [idsKey])
-  const combine = useCallback(
-    (results: UseQueryResult<unknown>[]) => {
-      const found = new Map<string, string>()
-      const absent: string[] = []
-      results.forEach((result, index) => {
-        const entry = result.data
-        if (typeof entry === 'string') found.set(unique[index], entry)
-        else if (entry === undefined) absent.push(unique[index])
-      })
-      return { names: found, missing: absent }
-    },
-    [unique],
-  )
 
-  const { names, missing } = useQueries({
-    queries: unique.map((id) => ({
-      queryKey: queryKeys.syncConfig.name(dimension, id, partner),
-      queryFn: skipToken,
-    })),
-    combine,
+  const { data: known = NO_NAMES } = useQuery<NameMap>({
+    queryKey: queryKeys.syncConfig.nameMap(dimension, partner),
+    queryFn: skipToken,
   })
 
+  const { names, missing } = useMemo(() => {
+    const found = new Map<string, string>()
+    const absent: string[] = []
+    for (const id of unique) {
+      const entry = known[id]
+      if (typeof entry === 'string') found.set(id, entry)
+      else if (entry === undefined) absent.push(id)
+    }
+    return { names: found, missing: absent }
+  }, [unique, known])
+
   useQuery({
-    queryKey: queryKeys.syncConfig.names(dimension, missing, partner),
+    // A chave é o CONJUNTO de ids, não o que falta: um pedaço que falhe
+    // enquanto outros chegam não troca a chave — a nova tentativa segue o
+    // ritmo e o limite abaixo, em vez de disparar na hora.
+    queryKey: queryKeys.syncConfig.names(dimension, unique, partner),
     queryFn: async () => {
       const chunks: string[][] = []
       for (let start = 0; start < missing.length; start += NAME_LOOKUP_CHUNK) {
@@ -91,6 +95,7 @@ export function useOptionNames(
           listSyncConfigOptions(dimension, { ids: chunk, partner, limit: chunk.length }),
         ),
       )
+      const entries: NameMap = {}
       let failure: unknown = null
       settled.forEach((outcome, index) => {
         if (outcome.status === 'rejected') {
@@ -98,14 +103,10 @@ export function useOptionNames(
           return
         }
         const found = new Map(outcome.value.items.map((item) => [item.id, item.name]))
-        for (const id of chunks[index]) {
-          queryClient.setQueryData(
-            queryKeys.syncConfig.name(dimension, id, partner),
-            found.get(id) ?? null,
-          )
-        }
+        for (const id of chunks[index]) entries[id] = found.get(id) ?? null
       })
-      // Os pedaços que falharam continuam sem entrada; o erro faz a consulta
+      mergeNames(queryClient, dimension, partner, entries)
+      // Os pedaços que falharam continuam fora do mapa; o erro faz a consulta
       // tentar de novo (ver `refetchInterval`).
       if (failure) throw failure
       return missing.length

@@ -30,16 +30,32 @@ function normalizeView(raw: SyncConfigView | undefined): SyncConfigView {
   if (typeof raw !== 'object' || raw === null) {
     throw new UnexpectedSyncConfigResponseError('corpo ausente')
   }
+  const { draft, published } = raw
+  if (draft && typeof draft.updatedAt !== 'string') {
+    throw new UnexpectedSyncConfigResponseError('draft.updatedAt ausente')
+  }
+  if (published && typeof published.publishedAt !== 'string') {
+    throw new UnexpectedSyncConfigResponseError('published.publishedAt ausente')
+  }
   return {
-    draft: raw.draft
-      ? { ...raw.draft, document: requireDocument(raw.draft.document, 'draft') }
-      : null,
-    published: raw.published
-      ? { ...raw.published, document: requireDocument(raw.published.document, 'published') }
+    draft: draft ? { ...draft, document: requireDocument(draft.document, 'draft') } : null,
+    published: published
+      ? {
+          ...published,
+          // Obrigatória: todas as comparações de versão partem dela.
+          version: requireVersion(published.version, 'published.version'),
+          document: requireDocument(published.document, 'published'),
+        }
       : null,
     lastPush: parsePush(raw.lastPush),
     appliedVersion: parseVersion(raw.appliedVersion ?? null, 'appliedVersion'),
   }
+}
+
+function requireVersion(value: unknown, where: string): number {
+  const version = parseVersion(value ?? null, where)
+  if (version === null) throw new UnexpectedSyncConfigResponseError(`${where} ausente`)
+  return version
 }
 
 function parseVersion(value: unknown, where: string): number | null {
@@ -138,12 +154,16 @@ export async function listSyncConfigOptions(
   // Ids sempre string, como os do documento (um id numérico não casaria com
   // `includes('153')` nem com o cache de nomes). Item sem id ou sem nome é
   // erro: `String(undefined)` poria o id "undefined" no filtro.
-  const items = page.items.map((item: Partial<SyncConfigOption> & { id?: unknown }) => {
+  // Item sem id canônico ou sem nome fica de fora (`String(undefined)` poria
+  // o id "undefined" no filtro); os demais seguem utilizáveis. Uma página em
+  // que NENHUM item serve é forma desconhecida, e aí é erro.
+  const items: SyncConfigOption[] = []
+  for (const item of page.items as Array<Partial<SyncConfigOption> & { id?: unknown }>) {
     const id = canonicalId(item.id)
-    if (id === null || typeof item.name !== 'string') {
-      throw new UnexpectedSyncConfigResponseError(`opção de ${dimension} sem id canônico ou nome`)
-    }
-    return { ...item, id, name: item.name }
-  })
+    if (id !== null && typeof item.name === 'string') items.push({ ...item, id, name: item.name })
+  }
+  if (page.items.length > 0 && items.length === 0) {
+    throw new UnexpectedSyncConfigResponseError(`opções de ${dimension} sem id canônico ou nome`)
+  }
   return { ...page, items }
 }

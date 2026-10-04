@@ -62,6 +62,18 @@ function pendingPollInterval(watchedForMs: number): number {
  * sua (nada foi alterado), o resto segue `describeApiError` com o 403 de
  * superadmin e o que cada operação acrescentar.
  */
+/**
+ * Uma escrita que falhou sem recusa 4xx (rede, 5xx, resposta ilegível): o
+ * servidor pode já tê-la aplicado. A mesma regra para a mensagem e para
+ * recarregar a tela.
+ */
+function isUncertainWriteError(err: unknown): boolean {
+  return (
+    err instanceof UnexpectedSyncConfigResponseError ||
+    !(err instanceof ApiError && err.status !== undefined && err.status < 500)
+  )
+}
+
 function describeSyncConfigError(
   err: unknown,
   fallback: string,
@@ -69,11 +81,7 @@ function describeSyncConfigError(
   /** O erro veio de uma ESCRITA: sem recusa 4xx, o servidor pode já tê-la aplicado. */
   afterWrite = false,
 ): string {
-  const uncertainWrite =
-    afterWrite &&
-    (err instanceof UnexpectedSyncConfigResponseError ||
-      !(err instanceof ApiError && err.status !== undefined && err.status < 500))
-  if (uncertainWrite) {
+  if (afterWrite && isUncertainWriteError(err)) {
     return 'Não foi possível confirmar o resultado — a alteração pode ter sido aplicada. A tela foi recarregada: confira antes de repetir.'
   }
   if (err instanceof UnexpectedSyncConfigResponseError) {
@@ -87,6 +95,13 @@ function describeSyncConfigError(
     },
     fallback,
   })
+}
+
+/** A releitura que antecede uma escrita falhou: nada foi gravado. */
+class PreReadError extends Error {
+  constructor(cause: unknown) {
+    super('Falha ao reler a configuração antes de gravar', { cause })
+  }
 }
 
 /** O servidor já não é o que a escrita supunha (ver `serverMatches`). */
@@ -245,7 +260,12 @@ export function SyncConfig() {
     // rascunho do servidor já não é a base desta edição, outro superadmin
     // salvou no meio — não sobrescrever às cegas.
     mutationFn: async ({ edit }: SaveRequest) => {
-      const fresh = await getSyncConfig()
+      let fresh: SyncConfigView
+      try {
+        fresh = await getSyncConfig()
+      } catch (cause) {
+        throw new PreReadError(cause)
+      }
       if (!serverMatches(fresh, { draft: edit.base })) throw new ConfigChangedError(fresh)
       return saveSyncConfigDraft(edit.document)
     },
@@ -286,12 +306,20 @@ export function SyncConfig() {
         )
         return
       }
+      if (err instanceof PreReadError) {
+        notify.error(
+          'Erro ao salvar',
+          describeSyncConfigError(
+            err.cause,
+            'Não foi possível conferir o rascunho atual antes de salvar. Nada foi gravado.',
+          ),
+        )
+        return
+      }
       const invalid = 'O servidor recusou o formato da configuração. Revise os itens escolhidos.'
       // Rede/5xx ou resposta ilegível: a gravação pode ter chegado. A tela
       // relê; um novo "Salvar" reconhece o rascunho já gravado (acima).
-      const afterWrite =
-        err instanceof UnexpectedSyncConfigResponseError ||
-        !(err instanceof ApiError && err.status !== undefined && err.status < 500)
+      const afterWrite = isUncertainWriteError(err)
       if (afterWrite) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.syncConfig.detail() })
       }
@@ -328,7 +356,10 @@ export function SyncConfig() {
       setConfirmBaseline(null)
       // Sem versão nova na resposta, nada foi publicado — não anunciar sucesso.
       const publishedVersion = updated.published?.version ?? null
-      if (publishedVersion === null || publishedVersion <= (request.previousVersion ?? 0)) {
+      const isNewVersion =
+        publishedVersion !== null &&
+        (request.previousVersion === null || publishedVersion > request.previousVersion)
+      if (!isNewVersion) {
         notify.warning(
           'Nenhuma versão nova publicada',
           'O servidor respondeu sem publicar uma versão nova. Confira o painel de status.',
@@ -337,7 +368,7 @@ export function SyncConfig() {
       }
       notify.success(
         'Processamento iniciado',
-        `Versão ${updated.published ? `v${updated.published.version} ` : ''}publicada. O envio ao gav-tse está em andamento: acompanhe no painel de status.`,
+        `Versão v${publishedVersion} publicada. O envio ao gav-tse está em andamento: acompanhe no painel de status.`,
       )
     },
     onError: (err) => {
@@ -359,9 +390,7 @@ export function SyncConfig() {
       // Só uma recusa 4xx garante que nada foi publicado. Rede/5xx podem ter
       // chegado depois do commit: dizer "nada foi publicado" convidaria a
       // processar de novo por cima de uma versão que existe.
-      const definiteRejection =
-        err instanceof ApiError && err.status !== undefined && err.status < 500
-      if (!definiteRejection && !(err instanceof UnexpectedSyncConfigResponseError)) {
+      if (isUncertainWriteError(err) && !(err instanceof UnexpectedSyncConfigResponseError)) {
         notify.error(
           'Resultado incerto',
           'Não foi possível confirmar o processamento: a versão pode ter sido publicada. A tela foi recarregada — confira o painel de status antes de repetir.',

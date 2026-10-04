@@ -110,7 +110,9 @@ describe('SyncConfig', () => {
   })
 
   afterEach(() => {
-    vi.clearAllMocks()
+    // reset (e não clear): um `mockResolvedValueOnce` não consumido não vaza
+    // para o teste seguinte.
+    vi.resetAllMocks()
     // A edição não salva sobrevive em sessionStorage; um teste não herda a do outro.
     sessionStorage.clear()
   })
@@ -211,7 +213,7 @@ describe('SyncConfig', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('mostra o erro do último push e permite reprocessar', async () => {
+  it('recusa do gav-tse aparece como erro e NÃO oferece reenviar a mesma versão', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(
       processedView({
         lastPush: {
@@ -235,7 +237,8 @@ describe('SyncConfig', () => {
     expect(screen.getByText('Detalhe técnico')).toBeInTheDocument()
     // O topo da tela não diz "processado" em verde quando o gav-tse recusou.
     expect(stateBanner()).toHaveTextContent('Versão 3 publicada, mas NÃO aplicada no gav-tse')
-    expect(processButton()).toBeEnabled()
+    expect(screen.getByText(/Corrija o rascunho e processe uma versão nova/)).toBeInTheDocument()
+    expect(processButton()).toBeDisabled()
   })
 
   it('versão aplicada DESCONHECIDA não é anunciada como divergente', async () => {
@@ -449,10 +452,15 @@ describe('SyncConfig', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('repetir um envio que falhou, sem rascunho salvo, salva o publicado e processa', async () => {
+  it('repetir um envio não conferido, sem rascunho salvo, salva o publicado e processa', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(
       processedView({
-        lastPush: { version: 3, requestedAt: minutesAgo(5), acceptedAt: null, error: '400' },
+        lastPush: {
+          version: 3,
+          requestedAt: minutesAgo(5),
+          acceptedAt: minutesAgo(5),
+          error: 'UNCONFIRMED:get-failed',
+        },
         appliedVersion: 2,
       }),
     )
@@ -529,6 +537,37 @@ describe('SyncConfig', () => {
     expect(stateBanner()).toHaveTextContent('Alterações não salvas')
   })
 
+  it('outro superadmin na mesma aba não herda a edição não salva', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    const user = userEvent.setup()
+    const first = renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
+    first.unmount()
+    renderWithProviders(<SyncConfig />, { user: paganaUser({ id: 'outro-superadmin' }) })
+
+    expect(await screen.findByText('PORTO ALTO RESORT (7)')).toBeInTheDocument()
+    expect(stateBanner()).toHaveTextContent('Processado')
+  })
+
+  it('edição guardada igual ao rascunho do servidor volta a acompanhar o servidor', async () => {
+    sessionStorage.setItem(
+      'pagana:sync-config:local-edit:test-user-id',
+      JSON.stringify({ document: PUBLISHED_DOC, base: doc({ tenants: ['7'] }) }),
+    )
+    vi.mocked(getSyncConfig).mockResolvedValueOnce(processedView())
+    const user = userEvent.setup()
+    renderPage()
+
+    await screen.findByText('PORTO ALTO RESORT (7)')
+    expect(stateBanner()).toHaveTextContent('Processado')
+
+    vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['11'] })))
+    await user.click(screen.getByRole('button', { name: 'Atualizar status' }))
+
+    expect(await screen.findByText('CALDAS NOVAS (11)')).toBeInTheDocument()
+  })
+
   it('"Atualizar status" que falha avisa e marca o painel como desatualizado', async () => {
     vi.mocked(getSyncConfig).mockResolvedValueOnce(processedView())
     const user = userEvent.setup()
@@ -548,7 +587,12 @@ describe('SyncConfig', () => {
 
   it('o reenvio não apaga um rascunho que outro superadmin salvou no meio', async () => {
     const failedPush = processedView({
-      lastPush: { version: 3, requestedAt: minutesAgo(5), acceptedAt: null, error: '400' },
+      lastPush: {
+        version: 3,
+        requestedAt: minutesAgo(5),
+        acceptedAt: minutesAgo(5),
+        error: 'UNCONFIRMED:get-failed',
+      },
       appliedVersion: 2,
     })
     vi.mocked(getSyncConfig)
@@ -655,7 +699,9 @@ describe('SyncConfig — acesso só de superadmin', () => {
   })
 
   afterEach(() => {
-    vi.clearAllMocks()
+    // reset (e não clear): um `mockResolvedValueOnce` não consumido não vaza
+    // para o teste seguinte.
+    vi.resetAllMocks()
     // A edição não salva sobrevive em sessionStorage; um teste não herda a do outro.
     sessionStorage.clear()
   })

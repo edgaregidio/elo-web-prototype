@@ -16,6 +16,19 @@
  *   publica uma versão nova e enfileira o push (assíncrono).
  * - `GET /sync-config/options/{dimension}` → `PageResult<SyncConfigOption>`
  *   (ver {@link SyncConfigOptionDimension}), o seletor por nome.
+ *
+ * ## Divergências já conhecidas do branch do PP-234 (ainda não mesclado)
+ *
+ * O branch `pp-234-global-sync-config` do voucher-api apareceu depois desta
+ * tela e difere do texto do ticket. Ajustar é o follow-up esperado, nesta
+ * camada: `draft` vem achatado com `revision`; `published.filter` no lugar
+ * de `document`; `push.status` é um enum (`NEVER_PUBLISHED|PENDING|CONFIRMED|
+ * UNCONFIRMED|REJECTED|STALE`); a versão aplicada vem de `GET /sync-config/
+ * status` (`remote.version`); `POST /process` exige `draftRevision` (409
+ * `SYNC_CONFIG_DRAFT_STALE` — a pré-condição que dispensa as releituras da
+ * tela) e `confirmUnfiltered` para publicar tudo vazio; `PATCH` substitui
+ * por dimensão; as opções trazem `tseId`, filtram tipos por `partnerTseId`
+ * e não têm filtro `ids` (a resolução de nomes precisa de outro caminho).
  */
 
 /**

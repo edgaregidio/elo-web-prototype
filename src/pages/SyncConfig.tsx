@@ -4,6 +4,7 @@ import { Play, RotateCcw, Save } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { queryKeys } from '../lib/query/query-keys'
+import { usePermission } from '../features/auth/hooks/use-permission'
 import {
   getSyncConfig,
   processSyncConfig,
@@ -71,8 +72,10 @@ const DRAFT_CHANGED_TITLE = 'O rascunho mudou'
  */
 export function SyncConfig() {
   const queryClient = useQueryClient()
+  const { user } = usePermission()
+  const userId = user?.id ?? 'anonymous'
   // `null` = nenhuma edição local: a tela mostra o rascunho do servidor.
-  const [local, setLocal] = useState<LocalEdit | null>(loadLocalEdit)
+  const [local, setLocal] = useState<LocalEdit | null>(() => loadLocalEdit(userId))
   // O rascunho que o operador conferiu ao abrir a confirmação; `null` = fechada.
   const [confirmBaseline, setConfirmBaseline] = useState<SyncFilterDocument | null>(null)
   const [isCheckingDraft, setIsCheckingDraft] = useState(false)
@@ -81,7 +84,7 @@ export function SyncConfig() {
   // Desde quando ESTA tela vê o push atual pendente (relógio do navegador).
   const [pendingWatch, setPendingWatch] = useState<{ key: string; since: number } | null>(null)
   const watchingSince = (data: SyncConfigView | undefined) => {
-    const key = pendingPushKey(data)
+    const key = pendingPushKey(data, derivePushStatus(data))
     return key !== null && pendingWatch?.key === key ? pendingWatch.since : null
   }
 
@@ -91,31 +94,40 @@ export function SyncConfig() {
     // Polling só enquanto o push está pendente e ainda não travou.
     // O instante de observação inclui as tentativas que FALHARAM: com a API
     // fora, o corte de travado continua correndo e o polling termina.
-    refetchInterval: (query) =>
-      derivePushStatus(query.state.data) === 'pending' &&
-      !isPushStuck(
-        query.state.data,
-        Math.max(query.state.dataUpdatedAt, query.state.errorUpdatedAt),
-        watchingSince(query.state.data),
-      )
+    refetchInterval: (query) => {
+      const data = query.state.data
+      const pushStatus = derivePushStatus(data)
+      const observed = Math.max(query.state.dataUpdatedAt, query.state.errorUpdatedAt)
+      return pushStatus === 'pending' &&
+        !isPushStuck(data, pushStatus, observed, watchingSince(data))
         ? PENDING_PUSH_POLL_MS
-        : false,
+        : false
+    },
   })
   const view = configQuery.data
   const observedAt = Math.max(configQuery.dataUpdatedAt, configQuery.errorUpdatedAt)
 
+  // Uma edição guardada (ou deixada para trás) que é igual ao rascunho do
+  // servidor não tem o que salvar: volta a acompanhar o servidor. Só com os
+  // dados carregados — antes disso o "rascunho do servidor" é o vazio.
+  const localMatchesServer =
+    local !== null &&
+    view !== undefined &&
+    documentsEqual(local.document, serverDraftDocument(view))
+  if (localMatchesServer) setLocal(null)
+
+  const working = local && !localMatchesServer ? local.document : serverDraftDocument(view)
+  const status = deriveScreenStatus(view, working, observedAt, watchingSince(view))
+  const { state, issues, pushStatus, canProcess, canRetryPush } = status
+
   // Ajuste de estado durante o render (padrão do React para estado derivado
   // de props): um push pendente novo reinicia a contagem; nenhum a zera.
-  const currentPendingKey = pendingPushKey(view)
+  const currentPendingKey = pendingPushKey(view, pushStatus)
   if ((pendingWatch?.key ?? null) !== currentPendingKey) {
     setPendingWatch(
       currentPendingKey ? { key: currentPendingKey, since: configQuery.dataUpdatedAt } : null,
     )
   }
-
-  const working = local?.document ?? serverDraftDocument(view)
-  const status = deriveScreenStatus(view, working, observedAt, watchingSince(view))
-  const { state, issues, pushStatus, canProcess, canRetryPush } = status
   const narrowings = findNarrowing(view?.published?.document, working)
   const widenings = findWidening(view?.published?.document, working)
   const issueKinds = new Set(issues.map((issue) => issue.kind))
@@ -136,7 +148,7 @@ export function SyncConfig() {
   }
 
   // A edição pendente acompanha o armazenamento da aba (ver `local-edit-storage`).
-  useEffect(() => storeLocalEdit(local), [local])
+  useEffect(() => storeLocalEdit(userId, local), [userId, local])
 
   // Fechar a aba com alterações não salvas as perderia sem aviso.
   useEffect(() => {
@@ -211,17 +223,18 @@ export function SyncConfig() {
 
   const processMutation = useMutation({
     /**
-     * `retryDocument`: repetir o envio da versão publicada quando NÃO há
-     * rascunho salvo. O POST publica o rascunho salvo, então primeiro o
-     * publicado vira rascunho — o mesmo fluxo rascunho → processar, sem
-     * depender de o backend aceitar um POST sem rascunho.
+     * `retryDocument`: repetir o envio da versão publicada. O POST publica o
+     * rascunho SALVO, então o publicado é gravado como rascunho e processado
+     * — sempre o mesmo caminho, exista ou não um rascunho igual a ele.
      */
     mutationFn: async (retryDocument: SyncFilterDocument | null) => {
       if (retryDocument) {
-        // A mesma conferência do salvar: se alguém salvou um rascunho desde a
-        // última leitura, gravar o publicado por cima o apagaria.
+        // A mesma conferência do salvar: um rascunho DIFERENTE salvo desde a
+        // última leitura seria apagado por esta gravação.
         const fresh = await getSyncConfig()
-        if (fresh.draft !== null) throw new DraftChangedError(fresh)
+        if (fresh.draft !== null && !documentsEqual(fresh.draft.document, retryDocument)) {
+          throw new DraftChangedError(fresh)
+        }
         await saveSyncConfigDraft(retryDocument)
       }
       return processSyncConfig()
@@ -285,7 +298,7 @@ export function SyncConfig() {
    */
   async function confirmStillProcessable(
     shown: SyncFilterDocument,
-  ): Promise<SyncConfigView | null> {
+  ): Promise<{ fresh: SyncConfigView; retry: boolean } | null> {
     setIsCheckingDraft(true)
     const result = await configQuery.refetch()
     setIsCheckingDraft(false)
@@ -327,7 +340,7 @@ export function SyncConfig() {
       )
       return null
     }
-    return fresh
+    return { fresh, retry: freshStatus.canRetryPush }
   }
 
   async function refreshManually() {
@@ -358,12 +371,12 @@ export function SyncConfig() {
   /** Confere contra o que o operador VIU ao abrir a confirmação, não contra o render atual. */
   async function confirmProcess() {
     if (!confirmBaseline) return
-    const fresh = await confirmStillProcessable(confirmBaseline)
-    if (!fresh) {
+    const checked = await confirmStillProcessable(confirmBaseline)
+    if (!checked) {
       setConfirmBaseline(null)
       return
     }
-    processMutation.mutate(fresh.draft === null ? (fresh.published?.document ?? null) : null)
+    processMutation.mutate(checked.retry ? (checked.fresh.published?.document ?? null) : null)
   }
 
   if (configQuery.isPending) {
@@ -410,6 +423,7 @@ export function SyncConfig() {
         view={view}
         pushStatus={pushStatus}
         pushStuck={status.stuck}
+        pushRejected={status.pushRejected}
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -501,11 +515,13 @@ export function SyncConfig() {
             ? 'Salve o rascunho antes de processar.'
             : issues.length > 0
               ? 'Corrija os problemas apontados antes de processar.'
-              : canRetryPush
-                ? 'O envio da versão publicada não foi aplicado: processe novamente para repetir.'
-                : canProcess
-                  ? 'O rascunho salvo está pronto para ser processado.'
-                  : 'Nada a processar: a configuração salva já é a versão publicada.'}
+              : state === 'processed' && status.pushRejected
+                ? 'O gav-tse recusou esta versão: corrija o rascunho, salve e processe uma versão nova.'
+                : canRetryPush
+                  ? 'O envio da versão publicada não foi aplicado: processe novamente para repetir.'
+                  : canProcess
+                    ? 'O rascunho salvo está pronto para ser processado.'
+                    : 'Nada a processar: a configuração salva já é a versão publicada.'}
         </p>
         <div className="flex flex-col gap-3 sm:flex-row">
           {state === 'unsaved' && (

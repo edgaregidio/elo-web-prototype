@@ -138,9 +138,8 @@ export function SyncStatusPanel({
         <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-3">
           <p className="text-xs font-black text-red-600">
             {unconfirmed
-              ? 'O gav-tse aceitou, mas a conferência não confirmou a versão aplicada.'
-              : 'O gav-tse recusou a configuração.'}{' '}
-            Processe novamente depois de revisar.
+              ? 'O gav-tse aceitou, mas a conferência não confirmou a versão aplicada. Processe novamente para repetir o envio.'
+              : 'O gav-tse recusou a configuração. Corrija o rascunho e processe uma versão nova: reenviar a mesma seria recusado de novo.'}
           </p>
           {/* O texto de origem é a única pista do que o gav-tse recusou; fica
               recolhido, como diagnóstico para o superadmin, não como mensagem. */}

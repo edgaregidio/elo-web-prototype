@@ -174,24 +174,31 @@ export function derivePushStatus(view: SyncConfigView | undefined): PushStatus |
 
 /**
  * Pendente, SOB OS OLHOS desta tela, há mais que isto: travado — para o
- * polling e libera reprocessar.
+ * polling e libera reprocessar. Acima dos ~30 min que um push pode levar
+ * em retentativa normal (fila com backoff, gav-tse fora, rotação de token)
+ * antes de ir à DLQ: liberar antes faria publicar uma versão nova com a
+ * anterior ainda a caminho.
  */
-export const PUSH_STUCK_AFTER_MS = 10 * 60_000
+export const PUSH_STUCK_AFTER_MS = 35 * 60_000
 
 /**
  * Pendente, pela idade que o SERVIDOR carimbou, há mais que isto: travado
  * mesmo sem ter sido observado (tela aberta muito depois). Folgado de
  * propósito: compara relógio do servidor com o do navegador, e só um
- * desvio de mais de uma hora o faria disparar antes da hora.
+ * desvio de mais de meia hora além do corte o faria disparar antes da hora.
  */
 export const PUSH_STUCK_BY_SERVER_AGE_MS = 60 * 60_000
 
 /**
  * A identidade do push pendente — muda quando outra versão é publicada ou
- * outro push é pedido. `null` quando nada está pendente.
+ * outro push é pedido. `null` quando nada está pendente. Recebe o status já
+ * derivado, para não recalculá-lo.
  */
-export function pendingPushKey(view: SyncConfigView | undefined): string | null {
-  if (derivePushStatus(view) !== 'pending') return null
+export function pendingPushKey(
+  view: SyncConfigView | undefined,
+  pushStatus: PushStatus | null,
+): string | null {
+  if (pushStatus !== 'pending') return null
   return isAwaitingPush(view)
     ? `published:${view?.published?.version}`
     : `push:${view?.lastPush?.version}:${view?.lastPush?.requestedAt}`
@@ -204,16 +211,17 @@ export function pendingPushKey(view: SyncConfigView | undefined): string | null 
  *
  * A medida principal usa SÓ o relógio do navegador: `watchingSince` é quando
  * esta tela viu este push pendente pela primeira vez, `observedAt` é o
- * instante da resposta mais recente (o `dataUpdatedAt`). Comparar com os
- * carimbos do servidor deslocaria o corte pelo desvio entre os relógios;
- * isso só entra no corte folgado de {@link PUSH_STUCK_BY_SERVER_AGE_MS}.
+ * instante da tentativa de leitura mais recente. Comparar com os carimbos do
+ * servidor deslocaria o corte pelo desvio entre os relógios; isso só entra
+ * no corte folgado de {@link PUSH_STUCK_BY_SERVER_AGE_MS}.
  */
 export function isPushStuck(
   view: SyncConfigView | undefined,
+  pushStatus: PushStatus | null,
   observedAt: number,
   watchingSince: number | null,
 ): boolean {
-  if (derivePushStatus(view) !== 'pending') return false
+  if (pushStatus !== 'pending') return false
   if (watchingSince !== null && observedAt - watchingSince > PUSH_STUCK_AFTER_MS) return true
   const since = isAwaitingPush(view) ? view?.published?.publishedAt : view?.lastPush?.requestedAt
   const sinceMs = since ? Date.parse(since) : NaN
@@ -221,18 +229,34 @@ export function isPushStuck(
 }
 
 /**
+ * O erro do push é "aceito mas não conferido" (`UNCONFIRMED:`) — o único que
+ * vale repetir. A recusa do gav-tse (400) é permanente: reenviar o mesmo
+ * documento só queimaria versões novas com o mesmo desfecho.
+ */
+export function isPushUnconfirmed(
+  view: SyncConfigView | undefined,
+  pushStatus: PushStatus | null,
+): boolean {
+  return (
+    pushStatus === 'error' &&
+    isPushForPublished(view) &&
+    (view?.lastPush?.error?.startsWith(UNCONFIRMED_PREFIX) ?? false)
+  )
+}
+
+/**
  * Se dá para processar: um rascunho salvo e diferente do publicado, sem
  * problema apontado; ou repetir o envio da versão publicada quando ele
- * falhou ou travou.
+ * travou ou não foi conferido (`retryablePush`). Uma RECUSA do gav-tse não
+ * se repete: pede um rascunho novo.
  */
 export function processability(input: {
   state: DraftState
   valid: boolean
-  pushStatus: PushStatus | null
-  stuck: boolean
+  retryablePush: boolean
 }): { canProcess: boolean; canRetryPush: boolean } {
-  const { state, valid, pushStatus, stuck } = input
-  const canRetryPush = state === 'processed' && (pushStatus === 'error' || stuck)
+  const { state, valid, retryablePush } = input
+  const canRetryPush = state === 'processed' && retryablePush
   return { canRetryPush, canProcess: valid && (state === 'saved' || canRetryPush) }
 }
 
@@ -241,6 +265,8 @@ export interface ScreenStatus {
   issues: SyncFilterIssue[]
   pushStatus: PushStatus | null
   stuck: boolean
+  /** O gav-tse recusou a versão publicada (erro que não é `UNCONFIRMED:`). */
+  pushRejected: boolean
   appliedBehind: boolean
   canProcess: boolean
   canRetryPush: boolean
@@ -260,14 +286,20 @@ export function deriveScreenStatus(
   const state = deriveDraftState(view, working)
   const issues = validateDocument(working)
   const pushStatus = derivePushStatus(view)
-  const stuck = isPushStuck(view, observedAt, watchingSince)
+  const stuck = isPushStuck(view, pushStatus, observedAt, watchingSince)
+  const unconfirmed = isPushUnconfirmed(view, pushStatus)
   return {
     state,
     issues,
     pushStatus,
     stuck,
+    pushRejected: pushStatus === 'error' && !unconfirmed,
     appliedBehind: isAppliedBehind(view),
-    ...processability({ state, valid: issues.length === 0, pushStatus, stuck }),
+    ...processability({
+      state,
+      valid: issues.length === 0,
+      retryablePush: stuck || unconfirmed,
+    }),
   }
 }
 

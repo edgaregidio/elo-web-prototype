@@ -11,7 +11,10 @@ export interface LocalEdit {
   base: SyncFilterDocument
 }
 
-const STORAGE_KEY = 'pagana:sync-config:local-edit'
+/** Por usuário: outro superadmin que entre na mesma aba não herda a edição. */
+function storageKey(userId: string): string {
+  return `pagana:sync-config:local-edit:${userId}`
+}
 
 /**
  * A edição não salva sobrevive a sair da tela pelo menu (o app usa
@@ -20,9 +23,9 @@ const STORAGE_KEY = 'pagana:sync-config:local-edit'
  * recusar se o rascunho do servidor mudou nesse meio-tempo. Qualquer falha
  * de armazenamento (aba privada, cota) só desliga a conveniência.
  */
-export function loadLocalEdit(): LocalEdit | null {
+export function loadLocalEdit(userId: string): LocalEdit | null {
   try {
-    const raw = sessionStorage.getItem(STORAGE_KEY)
+    const raw = sessionStorage.getItem(storageKey(userId))
     if (!raw) return null
     const parsed = JSON.parse(raw) as { document?: unknown; base?: unknown }
     if (!parsed?.document || !parsed.base) return null
@@ -32,10 +35,10 @@ export function loadLocalEdit(): LocalEdit | null {
   }
 }
 
-export function storeLocalEdit(edit: LocalEdit | null): void {
+export function storeLocalEdit(userId: string, edit: LocalEdit | null): void {
   try {
-    if (edit) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(edit))
-    else sessionStorage.removeItem(STORAGE_KEY)
+    if (edit) sessionStorage.setItem(storageKey(userId), JSON.stringify(edit))
+    else sessionStorage.removeItem(storageKey(userId))
   } catch {
     // Sem armazenamento, a edição só não sobrevive à navegação.
   }

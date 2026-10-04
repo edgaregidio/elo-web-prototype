@@ -19,16 +19,18 @@ import { useSyncExternalStore } from 'react'
 let offsetMs: number | null = null
 const listeners = new Set<() => void>()
 
-/** Mudanças menores que isto não notificam ninguém (o `Date` só tem 1 s de resolução). */
+/** Mudanças menores que isto são ignoradas (o `Date` só tem 1 s de resolução). */
 const NOTIFY_THRESHOLD_MS = 1000
 
 /** Registra um instante do servidor observado em `receivedAt` (relógio local). */
 export function recordServerTime(serverMs: number, receivedAt: number = Date.now()): void {
   if (!Number.isFinite(serverMs)) return
   const next = serverMs - receivedAt
-  const changed = offsetMs === null || Math.abs(next - offsetMs) >= NOTIFY_THRESHOLD_MS
+  // Só troca o valor quando a mudança passa do limiar: o snapshot lido pelo
+  // useSyncExternalStore e a notificação andam juntos.
+  if (offsetMs !== null && Math.abs(next - offsetMs) < NOTIFY_THRESHOLD_MS) return
   offsetMs = next
-  if (changed) listeners.forEach((listener) => listener())
+  listeners.forEach((listener) => listener())
 }
 
 /** Registra o cabeçalho HTTP `Date` de uma resposta (ignora ausente ou inválido). */

@@ -147,6 +147,27 @@ describe('UserPasswordActions (PP-46)', () => {
     }
   })
 
+  it('aba que volta do segundo plano (timer atrasado) reavalia a validade no foco', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    recordServerTime(Date.now())
+    try {
+      const expiresAt = new Date(Date.now() + 60_000).toISOString()
+      renderWithProviders(
+        <UserPasswordActions user={target({ temporaryPasswordExpiresAt: expiresAt })} />,
+        { user: admin() },
+      )
+      expect(screen.getByText(/Senha temporária válida até/)).toBeInTheDocument()
+      // A máquina dormiu: o relógio andou 2 h, mas nenhum timer disparou.
+      vi.setSystemTime(Date.now() + 2 * 3600_000)
+      act(() => {
+        window.dispatchEvent(new Event('focus'))
+      })
+      expect(screen.getByText('Senha temporária expirada')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('timer que dispara alguns ms antes da validade reagenda e o badge vira "expirada"', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     recordServerTime(Date.now())

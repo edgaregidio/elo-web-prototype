@@ -1435,6 +1435,20 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled()
   })
 
+  it('editar invalida as listas de usuários com qualquer filtro', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
+    vi.mocked(updateUser).mockResolvedValueOnce(serverUser('u-1', 'Nome novo'))
+    const queryClient = createTestQueryClient()
+    const listKey = queryKeys.users.list({ page: 2, active: true })
+    queryClient.setQueryData(listKey, { items: [], total: 0 })
+    renderEdit(queryClient)
+    const nameInput = await screen.findByDisplayValue('Nome do servidor')
+    fireEvent.change(nameInput, { target: { value: 'Nome novo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(notify.success).toHaveBeenCalled())
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true)
+  })
+
   it('salvar sem mudar nada não chama a API: aviso neutro e fica na página', async () => {
     vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
     renderEdit()

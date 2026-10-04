@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { KeyRound, Timer } from 'lucide-react'
 import { usePermission } from '../../auth/hooks/use-permission'
@@ -98,37 +105,51 @@ async function copyPassword(password: string) {
 const MAX_TIMEOUT_MS = 2 ** 31 - 1
 
 /**
- * "Agora" (no relógio do servidor: `Date.now() + offset`) que se atualiza
- * sozinho quando `expiresAt` é ultrapassado. O `setState` só roda no
- * callback de um `setTimeout` (a regra `react-hooks/set-state-in-effect`
- * proíbe fazê-lo no corpo do effect):
- * - toda validade ou diferença de relógio nova dispara um timer de 0 ms, para
- *   o `now` deixar de ser o da montagem (ex.: refetch que traz validade já
- *   vencida; geração que acabou de acertar o relógio);
- * - timer que dispara antes da hora (ou acima do teto do `setTimeout`):
- *   reagenda enquanto o agora < validade.
+ * `expiresAt` já passou, no relógio do servidor (`Date.now() + offset`)?
+ * Lido por `useSyncExternalStore`: o snapshot é calculado na hora em que o
+ * React lê (uma validade ou um offset novos valem no mesmo render) e a
+ * assinatura só acorda o componente quando a resposta pode mudar:
+ * - um `setTimeout` até a validade (reagendado se disparar antes, ou se a
+ *   validade passar do teto do `setTimeout`);
+ * - `visibilitychange`/`focus`: um timer longo não dispara com a máquina
+ *   dormindo nem é pontual em aba de segundo plano — ao voltar, reavalia.
  */
-function useNow(expiresAt: string | null | undefined, offset: number): number {
-  const [now, setNow] = useState(() => Date.now() + offset)
-  useEffect(() => {
-    if (!expiresAt) return
-    const expiresMs = new Date(expiresAt).getTime()
-    let timer: ReturnType<typeof setTimeout>
-    const schedule = () => {
-      const remaining = Math.max(expiresMs - (Date.now() + offset), 0)
-      timer = setTimeout(tick, Math.min(remaining, MAX_TIMEOUT_MS))
-    }
-    const tick = () => {
-      const current = Date.now() + offset
-      setNow(current)
-      if (current < expiresMs) schedule()
-    }
-    // Primeiro disparo imediato: `now` acompanha na hora uma validade ou uma
-    // diferença de relógio novas (ex.: a geração acabou de acertar o relógio).
-    timer = setTimeout(tick, 0)
-    return () => clearTimeout(timer)
-  }, [expiresAt, offset])
-  return now
+function useIsPast(expiresAt: string | null | undefined, offset: number): boolean {
+  const expiresMs = expiresAt ? new Date(expiresAt).getTime() : null
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      if (expiresMs === null) return () => {}
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const schedule = () => {
+        clearTimeout(timer)
+        const remaining = expiresMs - (Date.now() + offset)
+        if (remaining <= 0) return
+        timer = setTimeout(
+          () => {
+            onChange()
+            schedule()
+          },
+          Math.min(remaining, MAX_TIMEOUT_MS),
+        )
+      }
+      const wake = () => {
+        if (document.visibilityState === 'hidden') return
+        onChange()
+        schedule()
+      }
+      schedule()
+      document.addEventListener('visibilitychange', wake)
+      window.addEventListener('focus', wake)
+      return () => {
+        clearTimeout(timer)
+        document.removeEventListener('visibilitychange', wake)
+        window.removeEventListener('focus', wake)
+      }
+    },
+    [expiresMs, offset],
+  )
+  const isPast = () => expiresMs !== null && expiresMs <= Date.now() + offset
+  return useSyncExternalStore(subscribe, isPast, isPast)
 }
 
 const PAGANA_ONLY_HINT = 'Só um operador Pagana administra a senha desta conta'
@@ -151,7 +172,7 @@ export function UserPasswordActions({ user }: { user: User }) {
   // `null` enquanto nenhuma resposta disse a hora do servidor: aí o selo não
   // afirma "válida"/"expirada" com base no relógio do navegador.
   const clockOffset = useServerClockOffset()
-  const now = useNow(user.temporaryPasswordExpiresAt, clockOffset ?? 0)
+  const temporaryExpired = useIsPast(user.temporaryPasswordExpiresAt, clockOffset ?? 0)
   const heading = useRef<HTMLHeadingElement>(null)
   const temporaryButton = useRef<HTMLButtonElement>(null)
   const canViewAudit = hasPermission('canViewAudit')
@@ -305,7 +326,7 @@ export function UserPasswordActions({ user }: { user: User }) {
   }
 
   const paganaHint = paganaOnly ? PAGANA_ONLY_HINT : undefined
-  const temporaryValid = expiresAt ? new Date(expiresAt).getTime() > now : false
+  const temporaryValid = Boolean(expiresAt) && !temporaryExpired
   const temporaryBadge = !expiresAt
     ? null
     : clockOffset === null
@@ -516,6 +537,9 @@ function useActorNames(
         return actor.name || actor.login
       },
       retry: false,
+      // Nome de autor quase não muda: não refaz a cada foco nem a cada visita.
+      staleTime: 30 * 60_000,
+      refetchOnWindowFocus: false,
     })),
   })
   const labels = new Map<string, string>()

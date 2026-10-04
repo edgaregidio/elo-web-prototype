@@ -267,6 +267,37 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
       },
     )
 
+  it('CRÍTICO: operador sem cadastros muda só o papel de um usuário do parceiro X — o PATCH não leva establishmentId', async () => {
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.roles.list(), [
+      { id: 'role-parceiro', name: 'PARCEIRO', label: 'Parceiro' },
+      { id: 'role-parceiro-2', name: 'PARCEIRO OPERADOR', label: 'Operador do parceiro' },
+    ])
+    vi.mocked(getUser).mockResolvedValueOnce({
+      ...serverUser('u-1', 'Usuário do X'),
+      roleId: 'role-parceiro',
+      role: 'PARCEIRO',
+      establishmentId: 'est-x',
+      establishment: { id: 'est-x', name: 'Parceiro X' },
+    } as never)
+    vi.mocked(updateUser).mockReturnValueOnce(new Promise(() => {}))
+    renderWithProviders(
+      <Routes>
+        <Route path="/users/:userId/edit" element={<UserCreatePage />} />
+      </Routes>,
+      {
+        user: paganaUser({ permissions: ['canManageUsers'], establishmentId: null }),
+        initialEntries: ['/users/u-1/edit'],
+        queryClient,
+      },
+    )
+    await screen.findByDisplayValue('Usuário do X')
+    fireEvent.click(screen.getByText('Operador do parceiro'))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', { roleId: 'role-parceiro-2' }])
+  })
+
   it('com o usuário em cache hidrata na hora (sem formulário vazio) e o refetch não apaga o que foi digitado', async () => {
     const queryClient = createTestQueryClient()
     queryClient.setQueryData(queryKeys.users.detail('u-1'), serverUser('u-1', 'Nome em cache'))

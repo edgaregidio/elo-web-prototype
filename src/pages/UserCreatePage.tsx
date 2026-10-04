@@ -270,7 +270,6 @@ export default function UserCreatePage() {
       : currentUser?.establishmentId || null
 
     if (isEditing && userId) {
-      const isChangingSelfWithoutPermission = isEditingSelf && !canManageMasterData
       // Só o que o operador mudou desde a hidratação. Um formulário já
       // editado não reidrata com o refetch (para não apagar o que foi
       // digitado); mandar os campos intocados com o valor antigo reverteria
@@ -290,7 +289,10 @@ export default function UserCreatePage() {
         ...(form.name.trim() !== original.name.trim() && { name: nameValue }),
         ...(form.email.trim() !== original.email.trim() && { email: emailValue }),
         ...(form.roleId !== original.roleId && { roleId: form.roleId }),
-        ...(!isChangingSelfWithoutPermission &&
+        // O estabelecimento só vai quando o operador PODE editá-lo (gerencia
+        // cadastros) e ele mudou: quem não gerencia nunca move o usuário de
+        // escopo, mesmo trocando o papel.
+        ...(canManageMasterData &&
           (form.partnerId !== original.partnerId || form.roleId !== original.roleId) &&
           targetEstablishmentId !== originalEstablishmentId && {
             establishmentId: targetEstablishmentId,

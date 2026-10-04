@@ -143,6 +143,20 @@ describe('SyncConfig', () => {
     expect(processButton()).toBeDisabled()
   })
 
+  it('lista esvaziada só na tela não diz que "todas sincronizam" (ainda não vale)', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
+    await user.click(screen.getByRole('button', { name: 'Remover GRAMADO PARKS (9)' }))
+
+    expect(
+      screen.getByText('Lista vazia: publicada assim, todas as empresas sincronizariam.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Sem restrição: todas as empresas sincronizam.')).toBeNull()
+  })
+
   it('editar e salvar o rascunho NÃO processa nada, e os três estados são distintos', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(processedView())
     const saved = savedDraftView(doc({ tenants: ['9'] }))
@@ -185,6 +199,23 @@ describe('SyncConfig', () => {
       ),
     )
     expect(notify.success).not.toHaveBeenCalled()
+  })
+
+  it('salvar de volta exatamente o publicado aceita rascunho nulo como "salvo"', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['7', '9', '5'] })))
+    // Servidor que recolhe o rascunho igual ao publicado: `draft: null`.
+    vi.mocked(saveSyncConfigDraft).mockResolvedValue(processedView())
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: /^Remover ID 5/ }))
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+
+    await waitFor(() => expect(saveSyncConfigDraft).toHaveBeenCalledWith(PUBLISHED_DOC))
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith('Rascunho salvo', expect.any(String)),
+    )
+    expect(notify.warning).not.toHaveBeenCalled()
   })
 
   it('estreitar avisa que a limpeza dos dados no Elo continua manual', async () => {

@@ -113,8 +113,12 @@ export function retryUnknownNames(queryClient: QueryClient) {
     { queryKey: [...queryKeys.syncConfig.all, 'name-map'] },
     (prev) => prev && Object.fromEntries(Object.entries(prev).filter(([, name]) => name !== null)),
   )
-  // As tentativas esgotadas também recomeçam: "Atualizar" é pedir de novo.
-  queryClient.removeQueries({ queryKey: [...queryKeys.syncConfig.all, 'name-attempts'] })
+  // As tentativas também recomeçam: "Atualizar" é pedir de novo. Zeradas no
+  // lugar (não removidas): a entrada é observada pela tela.
+  queryClient.setQueriesData<Attempts>(
+    { queryKey: [...queryKeys.syncConfig.all, 'name-attempts'] },
+    (prev) => prev && {},
+  )
   void queryClient.invalidateQueries({ queryKey: [...queryKeys.syncConfig.all, 'names'] })
 }
 
@@ -158,6 +162,13 @@ export function useOptionNames(
 
   const { data: known = NO_NAMES } = useQuery<NameMap>({
     queryKey: queryKeys.syncConfig.nameMap(dimension, partner),
+    queryFn: skipToken,
+  })
+  // As tentativas por id também ficam numa entrada observada: sem observador,
+  // o cache a descartaria depois do `gcTime` com a tela aberta, e o limite de
+  // tentativas recomeçaria sozinho. Nenhum campo lido = nenhum re-render.
+  useQuery<Attempts>({
+    queryKey: queryKeys.syncConfig.nameAttempts(dimension, partner),
     queryFn: skipToken,
   })
 

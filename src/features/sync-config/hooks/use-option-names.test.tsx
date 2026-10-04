@@ -106,6 +106,11 @@ describe('useOptionNames', () => {
     await waitFor(() => expect(result.current.get('9')).toBeNull())
     expect(result.current.get('7')).toBe('Nome 7')
     expect(queryClient.getQueryData(queryKeys.syncConfig.nameAttempts('tenants'))).toEqual({})
+    // Observada enquanto a tela está aberta: o cache não a descarta no meio.
+    const attempts = queryClient
+      .getQueryCache()
+      .find({ queryKey: queryKeys.syncConfig.nameAttempts('tenants'), exact: true })
+    expect(attempts?.getObserversCount()).toBeGreaterThan(0)
   })
 
   it('servidor que ignora o filtro `ids` não faz ninguém virar desconhecido', async () => {

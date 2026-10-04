@@ -108,7 +108,9 @@ export function useSyncConfigActions({
       setLocal(() => null)
       // A tela passa a mostrar o que o servidor DIZ ter gravado: se não é o
       // que foi enviado, "salvo" seria mentira — avisar antes de processar.
-      if (!updated.draft || !documentsEqual(updated.draft.document, edit.document)) {
+      // Rascunho nulo = igual ao publicado (`serverDraftDocument`): salvar
+      // de volta exatamente o publicado pode, legitimamente, voltar assim.
+      if (!documentsEqual(serverDraftDocument(updated), edit.document)) {
         notify.warning(
           'Rascunho salvo diferente do enviado',
           'O servidor gravou um rascunho diferente do enviado; a tela mostra o que foi gravado. Confira antes de processar.',

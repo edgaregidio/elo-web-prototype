@@ -56,12 +56,14 @@ function startWatch(key: string): PendingWatch {
 }
 
 /**
- * O que dizer de uma lista vazia. Sem versão publicada por esta tela, o
- * gav-tse usa o filtro de ambiente, que ela não conhece: dizer "todas
- * sincronizam" seria falso — é o que ACONTECERIA se publicada assim.
+ * O que dizer de uma lista vazia. No presente ("sincronizam") só quando a
+ * versão PUBLICADA também está vazia nesta dimensão. Uma lista esvaziada só
+ * na tela ou no rascunho ainda não vale em produção; e sem versão publicada
+ * por esta tela o gav-tse usa o filtro de ambiente, que ela não conhece —
+ * nos dois casos é o que ACONTECERIA se publicada assim.
  */
-function emptyListLabel(hasPublished: boolean, all: string): string {
-  return hasPublished
+function emptyListLabel(publishedEmpty: boolean, all: string): string {
+  return publishedEmpty
     ? `Sem restrição: ${all} sincronizam.`
     : `Lista vazia: publicada assim, ${all} sincronizariam.`
 }
@@ -268,7 +270,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
             dimension="tenants"
             title={DIMENSION_LABELS.tenants}
             description="Empresas (tenants do TSE) cujos dados sincronizam."
-            allLabel={emptyListLabel(view?.published != null, 'todas as empresas')}
+            allLabel={emptyListLabel(published?.tenants.length === 0, 'todas as empresas')}
             placeholder="Buscar empresa pelo nome..."
             ids={working.tenants}
             names={names.tenants}
@@ -280,7 +282,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
             dimension="units"
             title={DIMENSION_LABELS.units}
             description="Salas de vendas. Não alcança brindes PJ, que não têm unidade — para esses, restrinja por empresa."
-            allLabel={emptyListLabel(view?.published != null, 'todas as unidades')}
+            allLabel={emptyListLabel(published?.units.length === 0, 'todas as unidades')}
             placeholder="Buscar unidade pelo nome..."
             ids={working.units}
             names={names.units}
@@ -292,7 +294,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
             dimension="partners"
             title={DIMENSION_LABELS.partners}
             description="Fornecedores cujos brindes sincronizam."
-            allLabel={emptyListLabel(view?.published != null, 'todos os parceiros')}
+            allLabel={emptyListLabel(published?.partners.length === 0, 'todos os parceiros')}
             placeholder="Buscar parceiro pelo nome..."
             ids={working.partners}
             names={names.partners}
@@ -302,7 +304,9 @@ function SyncConfigScreen({ userId }: { userId: string }) {
           />
           <GiftTypesSection
             document={working}
-            hasPublished={view?.published != null}
+            publishedUnrestricted={
+              published !== undefined && Object.keys(published.giftTypes).length === 0
+            }
             partnerNames={names.partners}
             onChange={edit}
             disabled={isBusy}

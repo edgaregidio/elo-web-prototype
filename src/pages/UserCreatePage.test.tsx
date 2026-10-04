@@ -9,7 +9,12 @@ import {
 } from '../test/renderWithProviders'
 import { queryKeys } from '../lib/query/query-keys'
 import UserCreatePage from './UserCreatePage'
-import { createUser, generateCandidatePassword, getUser } from '../features/users/api/users-api'
+import {
+  createUser,
+  generateCandidatePassword,
+  getUser,
+  updateUser,
+} from '../features/users/api/users-api'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
 
@@ -571,6 +576,30 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
 
     expect(getUser).toHaveBeenCalledWith('u-1')
     expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue('Nome digitado')
+  })
+
+  it('formulário editado: o PATCH manda só o que mudou e não reverte o que outro admin alterou', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
+    vi.mocked(updateUser).mockResolvedValueOnce(serverUser('u-1', 'Nome digitado'))
+    const queryClient = createTestQueryClient()
+    renderEdit(queryClient)
+    const nameInput = await screen.findByDisplayValue('Nome do servidor')
+    fireEvent.change(nameInput, { target: { value: 'Nome digitado' } })
+
+    // Outro admin desativa a conta; o refetch chega, mas o formulário sujo
+    // não reidrata.
+    vi.mocked(getUser).mockResolvedValueOnce({
+      ...serverUser('u-1', 'Nome do servidor'),
+      active: false,
+    })
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail('u-1') })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', { name: 'Nome digitado' }])
   })
 
   it('formulário intocado reidrata quando chega uma versão mais nova do servidor', async () => {

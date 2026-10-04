@@ -81,6 +81,9 @@ export default function UserCreatePage() {
   // o operador digitou.
   const hydratedFor = useRef<string | null>(null)
   const dirty = useRef(false)
+  // Os valores do servidor na última hidratação: o PATCH manda só o que o
+  // operador mudou em relação a eles (ver `handleSubmit`).
+  const hydratedForm = useRef<UserFormState | null>(null)
   const editForm: typeof setForm = (update) => {
     dirty.current = true
     setForm(update)
@@ -225,6 +228,7 @@ export default function UserCreatePage() {
   useEffect(() => {
     if (!userId) {
       hydratedFor.current = null
+      hydratedForm.current = null
       dirty.current = false
       const defaultPartnerId = !canManageMasterData
         ? (currentUser?.establishment?.id ?? currentUser?.establishmentId ?? '')
@@ -255,7 +259,7 @@ export default function UserCreatePage() {
           ? fetchedUser.role
           : '')
 
-    setForm({
+    const hydrated: UserFormState = {
       partnerId: fetchedUser.establishment?.id ?? fetchedUser.establishmentId ?? '',
       name: fetchedUser.name ?? fetchedUser.login,
       email: fetchedUser.email ?? '',
@@ -264,7 +268,9 @@ export default function UserCreatePage() {
       temporaryPassword: false,
       isPagana: Boolean(fetchedUser.pagana),
       isActive: fetchedUser.active,
-    })
+    }
+    hydratedForm.current = hydrated
+    setForm(hydrated)
   }, [userId, userQuery.data, canManageMasterData, currentUser?.establishmentId])
 
   function hasFieldError(field: RequiredField) {
@@ -315,13 +321,29 @@ export default function UserCreatePage() {
 
     if (isEditing && userId) {
       const isChangingSelfWithoutPermission = isEditingSelf && !canManageMasterData
+      // Só o que o operador mudou desde a hidratação. Um formulário já
+      // editado não reidrata com o refetch (para não apagar o que foi
+      // digitado); mandar os campos intocados com o valor antigo reverteria
+      // em silêncio o que outro admin mudou nesse meio-tempo (ex.: reativar
+      // uma conta que ele desativou).
+      const original = hydratedForm.current ?? form
+      const originalEstablishmentId = userQuery.data
+        ? (userQuery.data.establishment?.id ?? userQuery.data.establishmentId ?? null)
+        : null
+      const nameValue = form.name.trim() || null
+      const emailValue = form.email.trim() || null
       updateMutation.mutate({
-        name: form.name.trim() || null,
-        email: form.email.trim() || null,
-        roleId: form.roleId,
-        ...(!isChangingSelfWithoutPermission && { establishmentId: targetEstablishmentId }),
-        ...(isCurrentUserPagana && { pagana: form.isPagana }),
-        active: form.isActive,
+        ...(form.name.trim() !== original.name.trim() && { name: nameValue }),
+        ...(form.email.trim() !== original.email.trim() && { email: emailValue }),
+        ...(form.roleId !== original.roleId && { roleId: form.roleId }),
+        ...(!isChangingSelfWithoutPermission &&
+          (form.partnerId !== original.partnerId || form.roleId !== original.roleId) &&
+          targetEstablishmentId !== originalEstablishmentId && {
+            establishmentId: targetEstablishmentId,
+          }),
+        ...(isCurrentUserPagana &&
+          form.isPagana !== original.isPagana && { pagana: form.isPagana }),
+        ...(form.isActive !== original.isActive && { active: form.isActive }),
       })
       return
     }

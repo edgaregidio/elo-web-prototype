@@ -1,30 +1,42 @@
+import { useSyncExternalStore } from 'react'
+
 /**
  * Diferença entre o relógio do servidor e o do navegador. Validades que vêm
  * da API (ex.: `temporaryPasswordExpiresAt`) não podem ser comparadas com o
  * `Date.now()` do cliente: estações de atendimento com o relógio adiantado ou
  * atrasado diriam "expirada" logo após gerar, ou "válida" depois de vencer.
  *
- * Duas fontes alimentam a diferença:
- * - o cabeçalho `Date` das respostas, quando o navegador pode lê-lo (mesma
- *   origem, ou a API o expondo em `Access-Control-Expose-Headers`);
- * - um instante do servidor conhecido por contrato (ex.: a senha temporária
- *   recém-gerada vence exatamente 2 h depois do instante da geração).
+ * Fonte única: o cabeçalho `Date` das respostas (o voucher-api o expõe por
+ * CORS). Só conta resposta que com certeza veio do servidor agora — `ok` e de
+ * requisição que nenhum cache HTTP responde (método diferente de GET, ou GET
+ * com `cache: 'no-store'`): um GET servido do cache traria o `Date` de quando
+ * foi guardado. O `Date` tem resolução de 1 s (truncado): soma-se meio
+ * segundo para ficar no meio do intervalo.
  *
- * Enquanto nenhuma chegou, `serverClockOffset()` é `null`: quem depende dela
- * não deve afirmar nada que dependa do relógio.
+ * Enquanto nenhuma resposta serviu, o offset é `null`: quem depende dele não
+ * afirma nada que dependa do relógio.
  */
 let offsetMs: number | null = null
+const listeners = new Set<() => void>()
 
-/** Registra um instante do servidor observado agora (`receivedAt`, relógio local). */
+/** Mudanças menores que isto não notificam ninguém (o `Date` só tem 1 s de resolução). */
+const NOTIFY_THRESHOLD_MS = 1000
+
+/** Registra um instante do servidor observado em `receivedAt` (relógio local). */
 export function recordServerTime(serverMs: number, receivedAt: number = Date.now()): void {
   if (!Number.isFinite(serverMs)) return
-  offsetMs = serverMs - receivedAt
+  const next = serverMs - receivedAt
+  const changed = offsetMs === null || Math.abs(next - offsetMs) >= NOTIFY_THRESHOLD_MS
+  offsetMs = next
+  if (changed) listeners.forEach((listener) => listener())
 }
 
 /** Registra o cabeçalho HTTP `Date` de uma resposta (ignora ausente ou inválido). */
 export function recordServerDate(header: string | null | undefined, receivedAt?: number): void {
   if (!header) return
-  recordServerTime(Date.parse(header), receivedAt)
+  const serverMs = Date.parse(header)
+  if (!Number.isFinite(serverMs)) return
+  recordServerTime(serverMs + 500, receivedAt)
 }
 
 /** Quanto somar ao `Date.now()` local para obter o horário do servidor; `null` se desconhecido. */
@@ -32,7 +44,18 @@ export function serverClockOffset(): number | null {
   return offsetMs
 }
 
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+/** O offset como estado React: re-renderiza quando ele passa a ser conhecido ou muda. */
+export function useServerClockOffset(): number | null {
+  return useSyncExternalStore(subscribe, serverClockOffset, serverClockOffset)
+}
+
 /** Só para testes: volta ao estado "desconhecido". */
 export function resetServerClock(): void {
   offsetMs = null
+  listeners.forEach((listener) => listener())
 }

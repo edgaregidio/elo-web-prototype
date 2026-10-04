@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode, type RefObject } from 'react'
+import { useEffect, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import {
   Dialog as HeadlessDialog,
   DialogBackdrop,
@@ -56,7 +56,20 @@ export function Dialog({
   )
 
   return (
-    <HeadlessDialog open onClose={dismissible ? onClose : noop} className="relative z-50">
+    <HeadlessDialog
+      open
+      onClose={dismissible ? onClose : noop}
+      // Não descartável: o Headless UI ainda trataria o Esc (tira o foco do
+      // elemento ativo antes de chamar o `onClose`), e o foco sairia do modal.
+      // O Esc para aqui, antes de chegar ao listener dele na `window`.
+      onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
+        if (!dismissible && event.key === 'Escape') {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+      }}
+      className="relative z-50"
+    >
       <DialogBackdrop
         data-testid="dialog-backdrop"
         className="fixed inset-0 bg-black/60 backdrop-blur-sm"

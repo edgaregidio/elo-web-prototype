@@ -43,6 +43,24 @@ export function apiValidationMessage(error: unknown): string | null {
 }
 
 /**
+ * Mensagem de campo para as recusas de senha comuns às duas trocas (`/conta`
+ * e `/trocar-senha`): validação sem `code` (400/422), confirmação diferente e
+ * nova igual à atual. `null` = não é recusa de campo; cada tela trata o resto
+ * (`CURRENT_PASSWORD_INVALID`, 401, `PasswordAlreadyChangedError`).
+ */
+export function passwordFieldError(error: unknown): string | null {
+  const validationMessage = apiValidationMessage(error)
+  if (validationMessage) return validationMessage
+  if (error instanceof ApiError && error.code === 'PASSWORD_CONFIRMATION_MISMATCH') {
+    return PASSWORD_MESSAGES.mismatch
+  }
+  if (error instanceof ApiError && error.code === 'PASSWORD_UNCHANGED') {
+    return PASSWORD_MESSAGES.unchanged
+  }
+  return null
+}
+
+/**
  * Mesma regra da API (`ChangePasswordDto`), checada antes da chamada. Quem
  * sabe a senha atual é cada tela: `/conta` compara com o campo digitado,
  * `/trocar-senha` pergunta ao provider (a senha não sai dele).

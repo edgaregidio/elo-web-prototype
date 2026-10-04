@@ -5,6 +5,7 @@ import { Dashboard } from './pages/Dashboard'
 import { DefaultLayout } from './components/@core/DefaultLayout'
 import { Partners } from './pages/Partners'
 import { PartnerDetails } from './pages/PartnerDetails'
+import { VoucherDetails } from './pages/VoucherDetails'
 import { Vouchers } from './pages/Vouchers'
 import { Users } from './pages/Users'
 import { Beneficiaries } from './pages/Beneficiaries'
@@ -121,14 +122,29 @@ export function MainRoutes() {
       <Route element={<PendingPasswordChangeGate />}>
         {/* Rota pública */}
         <Route path="/login" element={<LoginRoute />} />
-        <Route path="/esqueci-senha" element={<PasswordResetRoute><ForgotPasswordPage /></PasswordResetRoute>} />
-        <Route path="/redefinir-senha/:token" element={<PasswordResetRoute><ResetPasswordPage /></PasswordResetRoute>} />
+        <Route
+          path="/esqueci-senha"
+          element={
+            <PasswordResetRoute>
+              <ForgotPasswordPage />
+            </PasswordResetRoute>
+          }
+        />
+        <Route
+          path="/redefinir-senha/:token"
+          element={
+            <PasswordResetRoute>
+              <ResetPasswordPage />
+            </PasswordResetRoute>
+          }
+        />
 
         {/* Rotas protegidas */}
         <Route element={<ProtectedRoute />}>
           <Route path="/" element={<DefaultLayout />}>
             <Route index element={<SmartHomeRedirect />} />
             <Route path="vouchers" element={<Vouchers />} />
+            <Route path="vouchers/:idOrCode" element={<VoucherDetails />} />
 
             {/* Minha conta — todo perfil troca a própria senha (PP-45) */}
             <Route path="conta" element={<AccountPage />} />

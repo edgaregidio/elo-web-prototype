@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   changePasswordApi,
   changePasswordWithRestrictedTokenApi,
@@ -88,6 +88,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [noActiveMembership, setNoActiveMembership] = useState(false)
   const [pending, setPending] = useState<PendingPasswordChange | null>(null)
   const [sessionNotice, setSessionNotice] = useState<string | null>(null)
+  // Para o listener de fim de sessão saber se ainda há sessão na tela: um
+  // usuário logado ou uma troca obrigatória pendente.
+  const hasSession = useRef(false)
+  useEffect(() => {
+    hasSession.current = user !== null || pending !== null
+  }, [user, pending])
 
   /**
    * O ÚNICO teardown de sessão do provider: logout, sessão expirada (inclui a
@@ -165,7 +171,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             void loadProfile(isActive)
           }
         } else if (active) {
+          // Teardown da restauração fica SÓ aqui: durante ela ainda não há
+          // usuário na tela, e o listener de AUTH_SESSION_EXPIRED_EVENT ignora
+          // o evento que o refresh recusado dispara. Refresh recusado (401/403)
+          // é sessão vencida, e o login diz isso.
           endSession()
+          if (error instanceof ApiError && (error.isUnauthorized || error.isForbidden)) {
+            setSessionNotice(PASSWORD_MESSAGES.sessionExpired)
+          }
         } else {
           clearTokens()
         }
@@ -181,8 +194,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [loadProfile, endSession])
 
   useEffect(() => {
-    // Sessão encerrada pela API (refresh recusado): o login diz por quê.
+    // Sessão encerrada pela API (refresh recusado) ou storage limpo por outra
+    // aba: o login diz por quê. Sem sessão na tela (logout nesta aba com
+    // requisição em voo, ou restauração em andamento) não há o que encerrar
+    // nem aviso a dar — "sessão expirou" seria falso para quem clicou Sair.
     const expireSession = () => {
+      if (!hasSession.current) return
       endSession()
       setSessionNotice(PASSWORD_MESSAGES.sessionExpired)
     }
@@ -277,25 +294,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [pending],
   )
 
-  const changeOwnPassword = useCallback(
-    async (input: ChangePasswordInput) => {
-      // Chamada autenticada normal: access token vencido (sessão ociosa em
-      // /conta) é renovado pelo refresh compartilhado do api-client, e o fim
-      // de sessão, se o refresh for recusado, vem pelo evento de sempre.
-      // A API revoga os outros refresh tokens da conta (`tokenVersion`); o par
-      // devolvido é a sessão que continua valendo aqui.
-      const tokens = await changePasswordApi(input)
-      const parsedUser = validateAuthTokens(tokens)
-      if (!parsedUser) throw new Error('Resposta de autenticação inválida')
-      saveTokens(tokens)
-      // Trocar a senha não muda quem o usuário é: nome, papel, permissões e
-      // vínculos continuam os do perfil já carregado (o JWT não traz nome nem
-      // papel, e mesclá-lo apagaria o que veio do /auth/me). Sem `loadProfile`:
-      // o "Senha alterada" não espera uma requisição a mais.
-      setUser((prev) => prev ?? parsedUser)
-    },
-    [],
-  )
+  const changeOwnPassword = useCallback(async (input: ChangePasswordInput) => {
+    // Chamada autenticada normal: access token vencido (sessão ociosa em
+    // /conta) é renovado pelo refresh compartilhado do api-client, e o fim
+    // de sessão, se o refresh for recusado, vem pelo evento de sempre.
+    // A API revoga os outros refresh tokens da conta (`tokenVersion`); o par
+    // devolvido é a sessão que continua valendo aqui.
+    const tokens = await changePasswordApi(input)
+    // A sessão acabou com a troca em voo ("Sair", ou fim de sessão anunciado
+    // pelo refresh): gravar o par agora a ressuscitaria. A senha mudou no
+    // servidor, mas não há sessão para continuar — 401 calado, sem toast.
+    if (getTokens() === null) {
+      throw new ApiError({ message: 'Sessão encerrada', status: 401 })
+    }
+    if (!validateAuthTokens(tokens)) throw new Error('Resposta de autenticação inválida')
+    saveTokens(tokens)
+    // Trocar a senha não muda quem o usuário é: o `user` em tela (perfil do
+    // /auth/me) fica como está — o JWT não traz nome nem papel. Sem
+    // `loadProfile`: o "Senha alterada" não espera uma requisição a mais.
+  }, [])
 
   const logout = endSession
 

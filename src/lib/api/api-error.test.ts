@@ -57,7 +57,11 @@ describe('ApiError', () => {
 
 describe('getters de troca de senha (PP-45)', () => {
   it('isTemporaryPasswordExpired = 401 + TEMPORARY_PASSWORD_EXPIRED', () => {
-    const err = new ApiError({ message: 'x', status: 401, responseBody: { code: 'TEMPORARY_PASSWORD_EXPIRED', message: 'y' } })
+    const err = new ApiError({
+      message: 'x',
+      status: 401,
+      responseBody: { code: 'TEMPORARY_PASSWORD_EXPIRED', message: 'y' },
+    })
     expect(err.isTemporaryPasswordExpired).toBe(true)
     expect(new ApiError({ message: 'x', status: 401 }).isTemporaryPasswordExpired).toBe(false)
   })

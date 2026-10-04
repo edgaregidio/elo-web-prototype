@@ -23,7 +23,11 @@ vi.mock('../components/@core/CustomToast', () => ({
 
 const server = setupServer(
   http.get('*/auth/me', () =>
-    HttpResponse.json({ id: 'user-123', permissions: [], memberships: [{ company: { id: 'c', name: 'C' }, allUnits: true, units: [] }] }),
+    HttpResponse.json({
+      id: 'user-123',
+      permissions: [],
+      memberships: [{ company: { id: 'c', name: 'C' }, allUnits: true, units: [] }],
+    }),
   ),
 )
 
@@ -37,7 +41,9 @@ afterAll(() => server.close())
 
 function renderConta() {
   saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/conta']}>
@@ -72,26 +78,35 @@ describe('/conta (PP-45)', () => {
     expect(screen.getByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
   })
 
-  it.each([400, 422])('%i de validação sem código mostra a mensagem da API no campo', async (status) => {
-    server.use(
-      http.post('*/auth/change-password', () =>
-        HttpResponse.json(
-          { statusCode: status, message: ['newPassword must be shorter than or equal to 72 characters'], error: 'x' },
-          { status },
+  it.each([400, 422])(
+    '%i de validação sem código mostra a mensagem da API no campo',
+    async (status) => {
+      server.use(
+        http.post('*/auth/change-password', () =>
+          HttpResponse.json(
+            {
+              statusCode: status,
+              message: ['newPassword must be shorter than or equal to 72 characters'],
+              error: 'x',
+            },
+            { status },
+          ),
         ),
-      ),
-    )
-    renderConta()
-    await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'newPassword must be shorter than or equal to 72 characters',
-    )
-    expect(notify.error).not.toHaveBeenCalled()
-  })
+      )
+      renderConta()
+      await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'newPassword must be shorter than or equal to 72 characters',
+      )
+      expect(notify.error).not.toHaveBeenCalled()
+    },
+  )
 
   it('sucesso grava o par novo e avisa', async () => {
     server.use(
-      http.post('*/auth/change-password', () => HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-novo' })),
+      http.post('*/auth/change-password', () =>
+        HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-novo' }),
+      ),
     )
     renderConta()
     await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
@@ -105,7 +120,7 @@ describe('/conta (PP-45)', () => {
     expect(screen.getByText('A nova senha precisa ser diferente da atual.')).toBeInTheDocument()
   })
 
-  it('401 sem código com refresh recusado desloga com aviso, sem erro no campo', async () => {
+  it('401 sem código com refresh recusado desloga com o aviso só no login, sem toast nem erro no campo', async () => {
     const refresh = vi.fn(() => new HttpResponse(null, { status: 401 }))
     server.use(
       http.post('*/auth/change-password', () => new HttpResponse(null, { status: 401 })),
@@ -114,11 +129,13 @@ describe('/conta (PP-45)', () => {
     renderConta()
     await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
     await waitFor(() => expect(getTokens()).toBeNull())
-    expect(notify.error).toHaveBeenCalledWith('Alterar senha', 'Sua sessão expirou. Entre novamente.')
     expect(screen.queryByText('Senha atual incorreta.')).not.toBeInTheDocument()
     // O 401 sem código passou pelo ciclo de refresh do api-client.
     expect(refresh).toHaveBeenCalledTimes(1)
     expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
+    // "Sessão expirou" aparece uma vez só: no login, não num toast a mais.
+    expect(screen.getByText('Sua sessão expirou. Entre novamente.')).toBeInTheDocument()
+    expect(notify.error).not.toHaveBeenCalled()
   })
 
   it('access token vencido (sessão ociosa) é renovado sozinho antes de trocar a senha', async () => {
@@ -160,6 +177,7 @@ describe('/conta (PP-45)', () => {
     await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
 
     await waitFor(() => expect(getTokens()).toBeNull())
-    expect(notify.error).toHaveBeenCalledWith('Alterar senha', 'Sua sessão expirou. Entre novamente.')
+    expect(await screen.findByText('Sua sessão expirou. Entre novamente.')).toBeInTheDocument()
+    expect(notify.error).not.toHaveBeenCalled()
   })
 })

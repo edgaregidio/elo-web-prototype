@@ -3,10 +3,6 @@ export interface LoginCredentials {
   password: string
 }
 
-export interface RefreshTokenCredentials {
-  refreshToken: string
-}
-
 export interface AuthTokens {
   accessToken: string
   refreshToken: string
@@ -27,7 +23,9 @@ export interface PasswordChangeRequired {
 
 export type LoginResponse = AuthTokens | PasswordChangeRequired
 
-export function isPasswordChangeRequired(response: LoginResponse): response is PasswordChangeRequired {
+export function isPasswordChangeRequired(
+  response: LoginResponse,
+): response is PasswordChangeRequired {
   return (response as PasswordChangeRequired).mustChangePassword === true
 }
 

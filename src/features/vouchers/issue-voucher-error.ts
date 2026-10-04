@@ -22,6 +22,14 @@ const TITLED_ISSUE_ERRORS: Record<string, IssueVoucherErrorMessage> = {
     description:
       'Seu vínculo cobre mais de uma sala de vendas. Escolha em qual delas este voucher de casal está sendo emitido.',
   },
+  VOUCHER_VALUE_REQUIRED: {
+    title: 'Escolha o valor',
+    description: 'Este benefício tem mais de um valor possível. Escolha um antes de emitir.',
+  },
+  VOUCHER_VALUE_NOT_ALLOWED: {
+    title: 'Valor fora da lista',
+    description: 'Escolha um dos valores oferecidos por este benefício.',
+  },
   ISSUER_COMPANY_REQUIRED: {
     title: 'Empresa emissora obrigatória',
     description:
@@ -54,6 +62,9 @@ export function describeIssueVoucherError(
       BENEFIT_NOT_ELIGIBLE_FOR_KIND:
         `Este benefício não pode ser emitido para beneficiário ${alvo}. ` +
         'Escolha um benefício que atenda a este tipo de beneficiário.',
+      // A API em produção ainda emite este código até o rollout da lista de
+      // valores (PP-217); ele sai do dicionário no PP-218, junto com o
+      // `valueTierCents` deprecated (backlog 2026-10-01, frente L).
       BENEFIT_NOT_PRICED:
         'Este benefício está sem valor definido, então não há o que carimbar no voucher.',
       ESTABLISHMENT_DEACTIVATED:

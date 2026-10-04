@@ -1,6 +1,7 @@
 import { env } from '../../../config/env'
 import { ApiError, readApiErrorBody } from './api-error'
 import { reportApiUnavailable } from './api-events'
+import { recordServerDate } from './server-clock'
 import {
   getTokens,
   saveTokens,
@@ -88,18 +89,20 @@ function supersededAccessToken(sentRefreshToken: string): string | undefined {
   const current = getTokens()
   if (current?.refreshToken === sentRefreshToken) return undefined
   if (current?.accessToken) return current.accessToken
+  // O par sumiu durante o refresh: logout nesta aba ou em outra. Anuncia
+  // sempre — o AuthProvider ignora o evento quando já não há usuário na tela
+  // (logout aqui) e leva ao login quando ainda há (storage limpo por outra aba).
+  reportSessionExpired()
   throw new ApiError({ message: 'Sessão encerrada', status: 401 })
 }
 
 async function executeRefresh(): Promise<string> {
   const tokens = getTokens()
-  if (!tokens?.refreshToken) {
-    // Sem sessão nenhuma (ex.: requisição em voo depois do logout) não há o
-    // que anunciar: o aviso "sessão expirou" no login seria falso.
-    if (tokens) {
-      clearTokens()
-      reportSessionExpired()
-    }
+  if (!tokens) {
+    // Storage vazio (`getTokens` só devolve o par completo): logout nesta aba
+    // com requisição em voo, ou em outra aba. Mesma regra de cima: anuncia, e
+    // o AuthProvider decide pelo usuário que ainda está (ou não) na tela.
+    reportSessionExpired()
     throw new ApiError({ message: 'Sessão expirada', status: 401 })
   }
 
@@ -157,13 +160,22 @@ export function refreshAccessToken(): Promise<string> {
 }
 
 /**
- * Um 401 com `code` de domínio (`CURRENT_PASSWORD_INVALID`,
- * `TEMPORARY_PASSWORD_EXPIRED`) é resposta da operação, não sessão vencida:
- * o guard de JWT do voucher-api responde 401 SEM `code` (corpo padrão do
- * Nest). Só esse entra no ciclo de refresh.
+ * 401 com estes `code`s é resposta da operação, não sessão vencida: não entra
+ * no ciclo de refresh. Lista explícita (e não "qualquer 401 com `code`"): se
+ * um filtro global um dia embrulhar o 401 do guard de JWT num corpo com
+ * `code`, o token vencido continua sendo renovado.
+ * - `TEMPORARY_PASSWORD_EXPIRED`: login com temporária vencida (PP-42).
+ * - `CURRENT_PASSWORD_INVALID`: a API atual responde 422, mas versões
+ *   anteriores do contrato respondiam 401 — nunca é sessão vencida.
  */
+const DOMAIN_UNAUTHORIZED_CODES: ReadonlySet<string> = new Set([
+  'TEMPORARY_PASSWORD_EXPIRED',
+  'CURRENT_PASSWORD_INVALID',
+])
+
 function isSessionUnauthorized(responseBody: unknown): boolean {
-  return readApiErrorBody(responseBody).code === undefined
+  const { code } = readApiErrorBody(responseBody)
+  return code === undefined || !DOMAIN_UNAUTHORIZED_CODES.has(code)
 }
 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
@@ -204,6 +216,9 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
+
+    // Relógio do servidor para validades vindas da API (ver server-clock.ts).
+    recordServerDate(response.headers.get('date'))
 
     const responseBody = await parseResponseBody(response)
 

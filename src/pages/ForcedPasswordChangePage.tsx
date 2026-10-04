@@ -5,7 +5,7 @@ import { useAuth } from '../features/auth/context/use-auth'
 import {
   PASSWORD_MESSAGES,
   PasswordAlreadyChangedError,
-  apiValidationMessage,
+  passwordFieldError,
   validateNewPassword,
 } from '../features/auth/password-rules'
 import { ApiError } from '../lib/api/api-error'
@@ -47,23 +47,22 @@ export function ForcedPasswordChangePage() {
       notify.success('Senha alterada!')
     } catch (error) {
       setSaving(false)
-      const validationMessage = apiValidationMessage(error)
+      const fieldMessage = passwordFieldError(error)
       if (error instanceof PasswordAlreadyChangedError) {
         // O provider já encerrou a sessão e deixou o aviso no login
         // (`PASSWORD_MESSAGES.alreadyChanged`): a rota volta para lá sozinha.
-      } else if (validationMessage) {
-        setFieldError(validationMessage)
-      } else if (error instanceof ApiError && error.code === 'PASSWORD_CONFIRMATION_MISMATCH') {
-        setFieldError(PASSWORD_MESSAGES.mismatch)
-      } else if (error instanceof ApiError && error.code === 'PASSWORD_UNCHANGED') {
-        setFieldError(PASSWORD_MESSAGES.unchanged)
+      } else if (fieldMessage) {
+        setFieldError(fieldMessage)
       } else if (error instanceof ApiError && error.isUnauthorized) {
         // Com o token restrito a API não reconfere a validade da temporária:
         // um 401 aqui é sempre o próprio token restrito vencido/revogado.
         cancelPasswordChange()
         notify.error('Troca de senha', PASSWORD_MESSAGES.restrictedExpired)
       } else {
-        notify.error('Troca de senha', 'Não foi possível salvar a senha. Tente novamente em instantes.')
+        notify.error(
+          'Troca de senha',
+          'Não foi possível salvar a senha. Tente novamente em instantes.',
+        )
       }
     }
   }
@@ -72,7 +71,9 @@ export function ForcedPasswordChangePage() {
     <div className="min-h-screen w-full flex items-center justify-center bg-page p-8">
       <form onSubmit={handleSubmit} className="w-full max-w-[400px] flex flex-col gap-8">
         <header>
-          <h1 className="text-4xl font-bold tracking-tighter text-text-base mb-2">Defina uma nova senha</h1>
+          <h1 className="text-4xl font-bold tracking-tighter text-text-base mb-2">
+            Defina uma nova senha
+          </h1>
           <p className="text-text-muted font-medium">{SUBTITLE[pendingPasswordChange.reason]}</p>
         </header>
 

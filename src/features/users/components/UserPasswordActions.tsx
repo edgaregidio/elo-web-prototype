@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { KeyRound, Timer } from 'lucide-react'
@@ -9,6 +9,7 @@ import { queryKeys } from '../../../lib/query/query-keys'
 import { notify } from '../../../components/@core/CustomToast'
 import { ApiError } from '../../../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
+import { recordServerTime, serverClockOffset } from '../../../lib/api/server-clock'
 import type { TemporaryPasswordResponse, User } from '../types/user.types'
 import { Dialog } from '../../../components/common/Dialog'
 
@@ -23,6 +24,15 @@ const TRAIL_SIZE = 5
 const AUDIT_PAGE_SIZE = 200
 const AUDIT_MAX_PAGES = 3
 
+/** Validade da senha temporária no voucher-api (`TEMPORARY_PASSWORD_TTL_MS`, PP-42). */
+const TEMPORARY_PASSWORD_TTL_MS = 2 * 60 * 60 * 1000
+
+interface PasswordTrail {
+  entries: AuditEntry[]
+  /** O teto de páginas acabou antes de juntar `TRAIL_SIZE` entradas: pode haver mais antigas. */
+  truncated: boolean
+}
+
 /**
  * `GET /audit` não filtra por ação: pagina do mais recente para o mais antigo
  * até juntar `TRAIL_SIZE` entradas de senha, esgotar a lista ou bater o teto
@@ -30,10 +40,14 @@ const AUDIT_MAX_PAGES = 3
  * outros tipos. A paginação é por `offset` sobre uma lista que cresce: uma
  * entrada nova entre duas requisições empurra a última da página anterior
  * para a seguinte, então as páginas são mescladas por `id`.
- * (O filtro por ação, que acabaria com a paginação, é do voucher-api.)
+ * Se o teto acaba antes de completar a trilha, ela volta marcada como
+ * `truncated` — a tela avisa em vez de sugerir que não há mais nada.
+ * (O filtro por ação, que acabaria com a paginação e o teto, é do
+ * voucher-api: `GET /audit` ainda não filtra por `action`.)
  */
-async function fetchPasswordTrail(userId: string): Promise<AuditEntry[]> {
+async function fetchPasswordTrail(userId: string): Promise<PasswordTrail> {
   const found = new Map<string, AuditEntry>()
+  let exhausted = false
   for (let pageIndex = 0; pageIndex < AUDIT_MAX_PAGES; pageIndex++) {
     const { items } = await listAudit({
       entity: 'User',
@@ -46,9 +60,13 @@ async function fetchPasswordTrail(userId: string): Promise<AuditEntry[]> {
         found.set(entry.id, entry)
       }
     }
-    if (found.size >= TRAIL_SIZE || items.length < AUDIT_PAGE_SIZE) break
+    if (items.length < AUDIT_PAGE_SIZE) exhausted = true
+    if (found.size >= TRAIL_SIZE || exhausted) break
   }
-  return [...found.values()].slice(0, TRAIL_SIZE)
+  return {
+    entries: [...found.values()].slice(0, TRAIL_SIZE),
+    truncated: found.size < TRAIL_SIZE && !exhausted,
+  }
 }
 
 const ERRORS = {
@@ -69,7 +87,10 @@ async function copyPassword(password: string) {
     await navigator.clipboard.writeText(password)
     notify.success('Senha copiada', 'A senha temporária foi copiada para a área de transferência.')
   } catch {
-    notify.error('Erro ao copiar', 'Não foi possível copiar a senha. Copie manualmente antes de fechar.')
+    notify.error(
+      'Erro ao copiar',
+      'Não foi possível copiar a senha. Copie manualmente antes de fechar.',
+    )
   }
 }
 
@@ -80,39 +101,43 @@ const hourOf = (iso: string) =>
 const MAX_TIMEOUT_MS = 2 ** 31 - 1
 
 /**
- * "Agora" que se atualiza sozinho quando `expiresAt` é ultrapassado. O
- * `setState` só roda no callback de um `setTimeout` (a regra
- * `react-hooks/set-state-in-effect` proíbe fazê-lo no corpo do effect):
- * - validade já vencida quando chega (ex.: refetch no foco da janela): timer
- *   de 0 ms, para o `now` deixar de ser o da montagem;
+ * "Agora" (no relógio do servidor: `Date.now() + offset`) que se atualiza
+ * sozinho quando `expiresAt` é ultrapassado. O `setState` só roda no
+ * callback de um `setTimeout` (a regra `react-hooks/set-state-in-effect`
+ * proíbe fazê-lo no corpo do effect):
+ * - toda validade ou diferença de relógio nova dispara um timer de 0 ms, para
+ *   o `now` deixar de ser o da montagem (ex.: refetch que traz validade já
+ *   vencida; geração que acabou de acertar o relógio);
  * - timer que dispara antes da hora (ou acima do teto do `setTimeout`):
- *   reagenda enquanto `Date.now()` < validade.
- * Reagenda do zero quando `expiresAt` muda (ex.: nova senha temporária).
+ *   reagenda enquanto o agora < validade.
  */
-function useNow(expiresAt: string | null | undefined): number {
-  const [now, setNow] = useState(() => Date.now())
+function useNow(expiresAt: string | null | undefined, offset: number): number {
+  const [now, setNow] = useState(() => Date.now() + offset)
   useEffect(() => {
     if (!expiresAt) return
     const expiresMs = new Date(expiresAt).getTime()
     let timer: ReturnType<typeof setTimeout>
     const schedule = () => {
-      const remaining = Math.max(expiresMs - Date.now(), 0)
+      const remaining = Math.max(expiresMs - (Date.now() + offset), 0)
       timer = setTimeout(tick, Math.min(remaining, MAX_TIMEOUT_MS))
     }
     const tick = () => {
-      const current = Date.now()
+      const current = Date.now() + offset
       setNow(current)
       if (current < expiresMs) schedule()
     }
-    schedule()
+    // Primeiro disparo imediato: `now` acompanha na hora uma validade ou uma
+    // diferença de relógio novas (ex.: a geração acabou de acertar o relógio).
+    timer = setTimeout(tick, 0)
     return () => clearTimeout(timer)
-  }, [expiresAt])
+  }, [expiresAt, offset])
   return now
 }
 
 const PAGANA_ONLY_HINT = 'Só um operador Pagana administra a senha desta conta'
 
-type DialogState = 'confirmReset' | 'confirmTemporary' | { result: TemporaryPasswordResponse } | null
+type DialogState =
+  'confirmReset' | 'confirmTemporary' | { result: TemporaryPasswordResponse } | null
 
 const buttonBase =
   'flex cursor-pointer items-center gap-2 rounded-2xl px-5 py-3 text-sm font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50'
@@ -126,7 +151,12 @@ export function UserPasswordActions({ user }: { user: User }) {
   const { user: currentUser, hasPermission, isPagana } = usePermission()
   const queryClient = useQueryClient()
   const [dialog, setDialog] = useState<DialogState>(null)
-  const now = useNow(user.temporaryPasswordExpiresAt)
+  // `null` enquanto nenhuma resposta disse a hora do servidor: aí o selo não
+  // afirma "válida"/"expirada" com base no relógio do navegador.
+  const clockOffset = serverClockOffset()
+  const now = useNow(user.temporaryPasswordExpiresAt, clockOffset ?? 0)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const temporaryButton = useRef<HTMLButtonElement>(null)
   const canViewAudit = hasPermission('canViewAudit')
   const isSelf = currentUser?.id === user.id
 
@@ -136,18 +166,36 @@ export function UserPasswordActions({ user }: { user: User }) {
     enabled: canViewAudit && !isSelf && hasPermission('canManageUsers'),
   })
 
-  const passwordEntries = trail.data ?? []
+  const passwordEntries = trail.data?.entries ?? []
   const authorOf = useActorNames(passwordEntries, user)
 
-  const onError = (err: unknown) => {
+  const revalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(user.id) })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.audit.forEntity('User', user.id) })
+  }
+
+  const handleError = (err: unknown, action: 'reset' | 'temporary') => {
     setDialog(null)
-    notify.error('Senha e acesso', describeApiError(err, ERRORS))
-    // 409 (USER_INACTIVE) e 404 dizem que o cache está desatualizado (conta
-    // desativada ou removida por outro admin): revalida para a tela refletir
-    // o estado real (ex.: "Ative a conta primeiro").
-    if (err instanceof ApiError && (err.status === 409 || err.status === 404)) {
+    // Rede/timeout ou 5xx: a requisição pode ter sido aplicada no servidor e
+    // a resposta, perdida. O estado real é desconhecido — revalida e, no
+    // "Gerar", avisa que a senha anterior pode já não valer.
+    const outcomeUnknown = !(err instanceof ApiError) || err.isNetworkError || err.isServerError
+    if (outcomeUnknown) {
+      revalidate()
+      if (action === 'temporary') {
+        notify.error(
+          'Senha e acesso',
+          `${describeApiError(err, ERRORS)} A senha anterior pode já ter sido invalidada: confira o estado da conta antes de gerar outra.`,
+        )
+        return
+      }
+    } else if (err.status === 409 || err.status === 404) {
+      // 409 (USER_INACTIVE) e 404 dizem que o cache está desatualizado (conta
+      // desativada ou removida por outro admin): revalida para a tela refletir
+      // o estado real (ex.: "Ative a conta primeiro").
       void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(user.id) })
     }
+    notify.error('Senha e acesso', describeApiError(err, ERRORS))
   }
 
   const reset = useMutation({
@@ -155,10 +203,9 @@ export function UserPasswordActions({ user }: { user: User }) {
     onSuccess: () => {
       setDialog(null)
       notify.success('Troca de senha exigida')
-      void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(user.id) })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.audit.forEntity('User', user.id) })
+      revalidate()
     },
-    onError,
+    onError: (err) => handleError(err, 'reset'),
   })
 
   // Se a página sair com o "Gerar" em voo, o `onSuccess` ainda roda (callback
@@ -176,9 +223,14 @@ export function UserPasswordActions({ user }: { user: User }) {
     // TanStack v5 mantém `mutation.state.data` na mutation cache enquanto
     // montado e por `gcTime` depois — sem isto a senha em claro sobreviveria
     // ali mesmo depois do modal fechar. `reset()` no "Fechar" cuida do
-    // enquanto-montado; `gcTime: 0` garante que nada sobra após o unmount.
-    gcTime: 0,
+    // enquanto-montado; um `gcTime` curto descarta o que sobra após o
+    // unmount. Não é 0: com a mutation ainda em voo, o query-core reagenda o
+    // GC a cada disparo, e 0 viraria um laço de timers até a resposta chegar.
+    gcTime: 1000,
     onSuccess: (result) => {
+      // A senha vence exatamente TTL depois do instante da geração no
+      // servidor: isso dá a hora do servidor sem depender do cabeçalho `Date`.
+      recordServerTime(new Date(result.expiresAt).getTime() - TEMPORARY_PASSWORD_TTL_MS)
       void queryClient.invalidateQueries({ queryKey: queryKeys.audit.forEntity('User', user.id) })
       if (!mounted.current) {
         // A página saiu com o "Gerar" em voo: a senha antiga já foi trocada e
@@ -205,7 +257,7 @@ export function UserPasswordActions({ user }: { user: User }) {
       }
       setDialog({ result })
     },
-    onError,
+    onError: (err) => handleError(err, 'temporary'),
   })
 
   // Sair da página com o "Gerar" em voo perde a senha nova (a antiga já não
@@ -224,39 +276,69 @@ export function UserPasswordActions({ user }: { user: User }) {
     return () => window.removeEventListener('beforeunload', confirmLeave)
   }, [temporary.isPending])
 
+  const expiresAt = user.temporaryPasswordExpiresAt
+  // A API recusa (403) as duas ações sobre uma conta Pagana vindas de quem
+  // não é Pagana: nem oferece o botão.
+  const paganaOnly = Boolean(user.pagana) && !isPagana
+  const temporaryDisabled = paganaOnly || !user.active
+
+  // O "Gerar" que fica desabilitado com o foco nele (ex.: 409 USER_INACTIVE
+  // seguido do refetch que traz `active: false`) jogaria o foco no `body`:
+  // leva-o ao título do bloco antes de o navegador fazer isso.
+  useLayoutEffect(() => {
+    if (temporaryDisabled && document.activeElement === temporaryButton.current) {
+      heading.current?.focus()
+    }
+  }, [temporaryDisabled])
+
   if (!hasPermission('canManageUsers')) return null
 
   if (isSelf) {
     return (
       <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
-        <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">Senha e acesso</h2>
+        <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">
+          Senha e acesso
+        </h2>
         <p className="mt-1 text-sm font-medium text-text-muted">
           Para trocar a sua senha, use{' '}
-          <Link to="/conta" className="font-bold text-primary hover:underline">Minha conta</Link>.
+          <Link to="/conta" className="font-bold text-primary hover:underline">
+            Minha conta
+          </Link>
+          .
         </p>
       </section>
     )
   }
 
-  const expiresAt = user.temporaryPasswordExpiresAt
-  // A API recusa (403) as duas ações sobre uma conta Pagana vindas de quem
-  // não é Pagana: nem oferece o botão.
-  const paganaOnly = Boolean(user.pagana) && !isPagana
   const paganaHint = paganaOnly ? PAGANA_ONLY_HINT : undefined
   const temporaryValid = expiresAt ? new Date(expiresAt).getTime() > now : false
+  const temporaryBadge = !expiresAt
+    ? null
+    : clockOffset === null
+      ? // Hora do servidor desconhecida: só o horário, sem afirmar validade.
+        `Senha temporária com validade até ${hourOf(expiresAt)}`
+      : temporaryValid
+        ? `Senha temporária válida até ${hourOf(expiresAt)}`
+        : 'Senha temporária expirada'
 
   return (
     <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
-      <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">Senha e acesso</h2>
+      <h2
+        ref={heading}
+        tabIndex={-1}
+        className="text-lg font-black uppercase tracking-tighter text-text-base outline-none"
+      >
+        Senha e acesso
+      </h2>
       <div className="mt-3 flex flex-wrap gap-2">
         {user.mustChangePassword && (
           <span className="rounded-lg bg-amber-500/10 px-3 py-1 text-[10px] font-black uppercase text-amber-600">
             Troca de senha pendente
           </span>
         )}
-        {expiresAt && (
+        {temporaryBadge && (
           <span className="rounded-lg bg-primary/10 px-3 py-1 text-[10px] font-black uppercase text-primary">
-            {temporaryValid ? `Senha temporária válida até ${hourOf(expiresAt)}` : 'Senha temporária expirada'}
+            {temporaryBadge}
           </span>
         )}
       </div>
@@ -273,8 +355,9 @@ export function UserPasswordActions({ user }: { user: User }) {
         </button>
         <button
           type="button"
+          ref={temporaryButton}
           onClick={() => setDialog('confirmTemporary')}
-          disabled={paganaOnly || !user.active}
+          disabled={temporaryDisabled}
           title={paganaHint ?? (user.active ? undefined : 'Ative a conta primeiro')}
           className={`${buttonBase} border border-border text-text-base hover:bg-border/40`}
         >
@@ -289,16 +372,38 @@ export function UserPasswordActions({ user }: { user: User }) {
           ))}
         </ul>
       )}
+      {canViewAudit && trail.data?.truncated && (
+        <p className="mt-3 text-xs font-medium text-text-muted">
+          {passwordEntries.length > 0
+            ? 'Mostrando só as ações de senha mais recentes encontradas; pode haver outras mais antigas.'
+            : 'Nenhuma ação de senha entre os eventos mais recentes da conta; pode haver outras mais antigas.'}
+        </p>
+      )}
 
       {dialog === 'confirmReset' && (
         <Dialog
           title="Exigir nova senha"
+          returnFocusFallback={heading}
           dismissible={!reset.isPending}
           onClose={() => setDialog(null)}
           actions={
             <>
-              <button type="button" className={`${buttonBase} border border-border`} disabled={reset.isPending} onClick={() => setDialog(null)}>Cancelar</button>
-              <button type="button" className={`${buttonBase} bg-primary text-white`} disabled={reset.isPending} onClick={() => reset.mutate()}>Confirmar</button>
+              <button
+                type="button"
+                className={`${buttonBase} border border-border`}
+                disabled={reset.isPending}
+                onClick={() => setDialog(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className={`${buttonBase} bg-primary text-white`}
+                disabled={reset.isPending}
+                onClick={() => reset.mutate()}
+              >
+                Confirmar
+              </button>
             </>
           }
         >
@@ -310,12 +415,27 @@ export function UserPasswordActions({ user }: { user: User }) {
       {dialog === 'confirmTemporary' && (
         <Dialog
           title="Gerar senha temporária"
+          returnFocusFallback={heading}
           dismissible={!temporary.isPending}
           onClose={() => setDialog(null)}
           actions={
             <>
-              <button type="button" className={`${buttonBase} border border-border`} disabled={temporary.isPending} onClick={() => setDialog(null)}>Cancelar</button>
-              <button type="button" className={`${buttonBase} bg-primary text-white`} disabled={temporary.isPending} onClick={() => temporary.mutate()}>Gerar</button>
+              <button
+                type="button"
+                className={`${buttonBase} border border-border`}
+                disabled={temporary.isPending}
+                onClick={() => setDialog(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className={`${buttonBase} bg-primary text-white`}
+                disabled={temporary.isPending}
+                onClick={() => temporary.mutate()}
+              >
+                Gerar
+              </button>
             </>
           }
         >
@@ -327,6 +447,7 @@ export function UserPasswordActions({ user }: { user: User }) {
       {typeof dialog === 'object' && dialog !== null && (
         <Dialog
           title="Senha temporária gerada"
+          returnFocusFallback={heading}
           dismissible={false}
           onClose={() => setDialog(null)}
           actions={
@@ -375,7 +496,8 @@ const PENDING_AUTHOR = '…'
 /**
  * Resolve UMA vez os autores distintos das entradas exibidas (em vez de uma
  * consulta por linha). O usuário-alvo — autor de `user.password_changed` —
- * vem da prop, sem requisição (e sem refetch da chave que o formulário usa).
+ * vem da prop, sem requisição. Cada autor fica em `users.label(id)`, só o
+ * rótulo: nunca semeia `users.detail`, a base do PATCH da página de edição.
  * Devolve o rótulo de cada `actorUserId`: nome, "Sistema" (null), um marcador
  * neutro enquanto carrega ou "Usuário desconhecido" se a leitura falhou —
  * nunca um "Administrador" inventado.
@@ -393,8 +515,11 @@ function useActorNames(
   ]
   const results = useQueries({
     queries: actorIds.map((id) => ({
-      queryKey: queryKeys.users.detail(id),
-      queryFn: () => getUser(id),
+      queryKey: queryKeys.users.label(id),
+      queryFn: async () => {
+        const actor = await getUser(id)
+        return actor.name ?? actor.login
+      },
       retry: false,
     })),
   })
@@ -402,7 +527,7 @@ function useActorNames(
   labels.set(target.id, target.name ?? target.login)
   actorIds.forEach((id, index) => {
     const result = results[index]
-    if (result?.data) labels.set(id, result.data.name ?? result.data.login)
+    if (result?.data) labels.set(id, result.data)
     else if (result?.isError) labels.set(id, UNKNOWN_AUTHOR)
   })
   return (actorUserId) =>

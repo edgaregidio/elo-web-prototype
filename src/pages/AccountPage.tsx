@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
@@ -14,7 +15,7 @@ const inputClass =
 
 /** Troca voluntária da própria senha (PP-45). Todo perfil tem acesso. */
 export function AccountPage() {
-  const { changeOwnPassword } = useAuth()
+  const { changeOwnPassword, noActiveMembership } = useAuth()
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -132,6 +133,16 @@ export function AccountPage() {
           Alterar senha
         </button>
       </form>
+      {/* Sem vínculo, o layout vem sem menu: a própria página dá o caminho de
+          volta (para a tela que explica a falta de vínculo). */}
+      {noActiveMembership && (
+        <Link
+          to="/"
+          className="block text-center text-sm font-bold text-text-muted hover:text-primary"
+        >
+          Voltar
+        </Link>
+      )}
     </div>
   )
 }

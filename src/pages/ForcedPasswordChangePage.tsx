@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { KeyRound } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
+import type { PasswordChangeReason } from '../features/auth/types/auth.types'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
 import {
   PASSWORD_MESSAGES,
@@ -9,11 +10,14 @@ import {
   validateNewPassword,
 } from '../features/auth/password-rules'
 
-const SUBTITLE: Partial<Record<string, string>> = {
+const SUBTITLE: Record<PasswordChangeReason, string> = {
   ADMIN_RESET: 'O administrador pediu que você troque sua senha.',
   TEMPORARY_PASSWORD: 'Você entrou com uma senha temporária. Defina sua nova senha para continuar.',
 }
-/** Motivo que o front ainda não conhece (o servidor pode mandar um novo). */
+/**
+ * Motivo que o front ainda não conhece: o servidor pode mandar um novo, e o
+ * tipo não protege em runtime.
+ */
 const SUBTITLE_FALLBACK = 'Defina sua nova senha para continuar.'
 
 /**

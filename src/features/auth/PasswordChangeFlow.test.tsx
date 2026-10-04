@@ -378,15 +378,13 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
       server.use(http.post('*/auth/refresh', refresh), http.get('*/auth/me', me))
       saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
       renderProbe()
-      // Uma nova tentativa automática, com espera curta, antes de desistir.
-      await waitFor(
-        () =>
-          expect(screen.getByTestId('notice')).toHaveTextContent(
-            PASSWORD_MESSAGES.sessionUnconfirmed,
-          ),
-        { timeout: 4000 },
+      // Uma tentativa só: repetir o refresh token pode bater num já rotacionado.
+      await waitFor(() =>
+        expect(screen.getByTestId('notice')).toHaveTextContent(
+          PASSWORD_MESSAGES.sessionUnconfirmed,
+        ),
       )
-      expect(refresh).toHaveBeenCalledTimes(2)
+      expect(refresh).toHaveBeenCalledTimes(1)
       expect(screen.getByTestId('restore-failed')).toHaveTextContent('sim')
       expect(screen.getByTestId('status')).toHaveTextContent('guest')
       expect(getTokens()).toEqual({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
@@ -395,24 +393,43 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     },
   )
 
-  it('reload com refresh que falha uma vez e volta na segunda tentativa automática: entra', async () => {
+  it('reload com refresh que falha (503): UMA tentativa só — sem repetir o refresh token, "não confirmada" com "Tentar de novo"', async () => {
     let calls = 0
     server.use(
       http.post('*/auth/refresh', () => {
         calls += 1
-        return calls === 1
-          ? new HttpResponse(null, { status: 503 })
-          : HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r2' })
+        return new HttpResponse(null, { status: 503 })
       }),
     )
     saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
     renderProbe()
-    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'), {
-      timeout: 4000,
-    })
-    expect(calls).toBe(2)
-    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    await waitFor(() => expect(screen.getByTestId('restore-failed')).toHaveTextContent('sim'))
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionUnconfirmed)
+    // Nenhuma repetição automática depois de um tempo.
+    await new Promise((resolve) => setTimeout(resolve, 1800))
+    expect(calls).toBe(1)
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(getTokens()).toEqual({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
   })
+
+  it('"Tentar de novo" relê o storage: o par novo que outra aba gravou vale, sem refresh', async () => {
+    let calls = 0
+    server.use(
+      http.post('*/auth/refresh', () => {
+        calls += 1
+        return new HttpResponse(null, { status: 503 })
+      }),
+    )
+    saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('restore-failed')).toHaveTextContent('sim'))
+    // Outra aba renovou enquanto isso.
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r-outra-aba' })
+    await act(async () => screen.getByText('tentar de novo').click())
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    expect(calls).toBe(1)
+    expect(getTokens()?.refreshToken).toBe('r-outra-aba')
+  }, 10000)
 
   it('"Tentar de novo" depois de uma restauração sem confirmação reexecuta a restauração', async () => {
     let available = false
@@ -425,9 +442,7 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     )
     saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
     renderProbe()
-    await waitFor(() => expect(screen.getByTestId('restore-failed')).toHaveTextContent('sim'), {
-      timeout: 4000,
-    })
+    await waitFor(() => expect(screen.getByTestId('restore-failed')).toHaveTextContent('sim'))
     available = true
     await act(async () => screen.getByText('tentar de novo').click())
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
@@ -436,8 +451,52 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(getTokens()?.refreshToken).toBe('r2')
   })
 
-  it('login não espera o /auth/me: a sessão entra antes dele', async () => {
-    server.use(http.get('*/auth/me', () => new Promise<never>(() => {})))
+  it('login espera o /auth/me antes de pôr a sessão na tela (nada de redirecionar antes do perfil)', async () => {
+    let release: () => void = () => {}
+    server.use(
+      http.get('*/auth/me', async () => {
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        return HttpResponse.json({ id: 'user-123', name: 'Ana do perfil', permissions: [] })
+      }),
+    )
+    renderProbe()
+    await act(async () => screen.getByText('login normal').click())
+    await waitFor(() => expect(getTokens()?.refreshToken).toBe('r1'))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    await act(async () => release())
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    expect(screen.getByTestId('profile')).toHaveTextContent('Ana do perfil')
+  })
+
+  it('login de conta sem vínculo: a sessão entra já marcada como sem vínculo (sem piscar listas)', async () => {
+    server.use(
+      http.get('*/auth/me', () =>
+        HttpResponse.json({ id: 'user-123', permissions: [], memberships: [] }),
+      ),
+    )
+    const seen: string[] = []
+    function Recorder() {
+      const auth = useAuth()
+      if (auth.isAuthenticated) seen.push(auth.noActiveMembership ? 'sem-vinculo' : 'com-vinculo')
+      return null
+    }
+    render(
+      <AuthProvider>
+        <Probe />
+        <Recorder />
+      </AuthProvider>,
+    )
+    await act(async () => screen.getByText('login normal').click())
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen).not.toContain('com-vinculo')
+  })
+
+  it('login com /auth/me fora do ar: entra com os dados do token', async () => {
+    server.use(http.get('*/auth/me', () => new HttpResponse(null, { status: 503 })))
     renderProbe()
     await act(async () => screen.getByText('login normal').click())
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))

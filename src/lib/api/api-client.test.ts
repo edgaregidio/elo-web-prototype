@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AUTH_SESSION_ENDED_EVENT,
   AUTH_SESSION_EXPIRED_EVENT,
+  AUTH_SESSION_PASSWORD_CHANGED_EVENT,
   SessionGoneError,
   apiRequest,
   expireIfStillMine,
@@ -366,26 +367,22 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     expect(storage.tokens).toEqual({ accessToken: 'a-vencido', refreshToken: 'r1' })
   })
 
-  it('expireIfStillMine: um só fim de sessão — com `resetUi` reseta a tela de quem chama, sem o evento; sem ela, anuncia', async () => {
-    const resetUi = vi.fn()
+  it('expireIfStillMine: um só fim de sessão — limpa com o motivo e devolve só se limpou, sem anunciar', async () => {
     const mine = readSession()
-    await expect(expireIfStillMine(mine, { reason: 'password_changed', resetUi })).resolves.toBe(
-      true,
-    )
-    expect(resetUi).toHaveBeenCalledTimes(1)
+    await expect(expireIfStillMine(mine, { reason: 'password_changed' })).resolves.toBe(true)
     expect(storage.tokens).toBeNull()
     expect(readEndReason()).toBe('password_changed')
-    expect(sessionExpired).not.toHaveBeenCalled()
 
     storage.tokens = { accessToken: 'a-novo', refreshToken: 'r2' }
-    // Par novo de outro escritor: não é apagado, mas a tela de quem chama sai.
-    await expect(expireIfStillMine(mine, { resetUi })).resolves.toBe(false)
-    expect(resetUi).toHaveBeenCalledTimes(2)
+    // Par novo de outro escritor: não é apagado.
+    await expect(expireIfStillMine(mine)).resolves.toBe(false)
     expect(storage.tokens).toEqual({ accessToken: 'a-novo', refreshToken: 'r2' })
 
     await expect(expireIfStillMine(readSession())).resolves.toBe(true)
     expect(readEndReason()).toBe('expired')
-    expect(sessionExpired).toHaveBeenCalledTimes(1)
+    // Anunciar fica com quem chama (o apiRequest, o provider).
+    expect(sessionExpired).not.toHaveBeenCalled()
+    expect(sessionEnded).not.toHaveBeenCalled()
   })
 
   it('refresh 401 encerra a sessão com o evento genérico de sessão expirada', async () => {
@@ -464,6 +461,28 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
       await expect(request).rejects.toBeInstanceOf(SessionGoneError)
       expect(sessionExpired).toHaveBeenCalledTimes(1)
       expect(sessionEnded).not.toHaveBeenCalled()
+    })
+
+    it('par limpo pela TROCA DE SENHA em outra aba durante o refresh: anuncia "a senha já foi alterada"', async () => {
+      const passwordChanged = vi.fn()
+      window.addEventListener(AUTH_SESSION_PASSWORD_CHANGED_EVENT, passwordChanged)
+      try {
+        const release = holdRefresh(() =>
+          jsonResponse(200, { accessToken: 'a-velho', refreshToken: 'r-velho' }),
+        )
+        const request = apiRequest('/vouchers')
+        await waitForRefreshCall()
+        localStorage.setItem('pagana_auth_end_reason', 'password_changed')
+        storage.tokens = null
+        release()
+
+        await expect(request).rejects.toBeInstanceOf(SessionGoneError)
+        expect(passwordChanged).toHaveBeenCalledTimes(1)
+        expect(sessionExpired).not.toHaveBeenCalled()
+        expect(sessionEnded).not.toHaveBeenCalled()
+      } finally {
+        window.removeEventListener(AUTH_SESSION_PASSWORD_CHANGED_EVENT, passwordChanged)
+      }
     })
 
     it('par apagado durante o refresh: a resposta não ressuscita a sessão e o fim é silencioso', async () => {

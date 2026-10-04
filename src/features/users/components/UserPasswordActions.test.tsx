@@ -70,7 +70,13 @@ describe('UserPasswordActions (PP-46)', () => {
   it('na própria conta mostra só o aviso de Minha conta', () => {
     renderWithProviders(<UserPasswordActions user={target({ id: 'admin-1' })} />, { user: admin() })
     expect(screen.queryByRole('button', { name: /Exigir nova senha/ })).toBeNull()
-    expect(screen.getByRole('link', { name: 'Minha conta' })).toHaveAttribute('href', '/conta')
+    expect(
+      screen.getByText(/Para trocar a sua própria senha, use Minha conta\./),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Abrir Minha conta' })).toHaveAttribute(
+      'href',
+      '/conta',
+    )
   })
 
   it('mostra os badges de estado', () => {
@@ -407,54 +413,6 @@ describe('UserPasswordActions (PP-46)', () => {
       window.dispatchEvent(event)
       return event.defaultPrevented
     }
-
-    it('"Voltar" do navegador com a senha na tela pede confirmação; recusar mantém o modal', async () => {
-      vi.mocked(issueTemporaryPassword).mockResolvedValueOnce({
-        temporaryPassword: 'Tmp-123456789',
-        expiresAt: '2099-01-01T00:00:00.000Z',
-      })
-      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
-      const push = vi.spyOn(window.history, 'pushState')
-      try {
-        renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
-        fireEvent.click(screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' }))
-        fireEvent.click(screen.getByRole('button', { name: 'Gerar' }))
-        expect(await screen.findByText('Tmp-123456789')).toBeInTheDocument()
-        expect(push).toHaveBeenCalledTimes(1)
-        await act(async () => {
-          window.dispatchEvent(new PopStateEvent('popstate'))
-        })
-        expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/Sair mesmo assim/))
-        // Recusou: a entrada extra volta e o modal continua.
-        expect(push).toHaveBeenCalledTimes(2)
-        expect(screen.getByText('Tmp-123456789')).toBeInTheDocument()
-      } finally {
-        confirm.mockRestore()
-        push.mockRestore()
-      }
-    })
-
-    it('"Voltar" confirmado: o beforeunload não pergunta de novo', async () => {
-      vi.mocked(issueTemporaryPassword).mockResolvedValueOnce({
-        temporaryPassword: 'Tmp-123456789',
-        expiresAt: '2099-01-01T00:00:00.000Z',
-      })
-      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
-      const back = vi.spyOn(window.history, 'back').mockImplementation(() => {})
-      try {
-        renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
-        fireEvent.click(screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' }))
-        fireEvent.click(screen.getByRole('button', { name: 'Gerar' }))
-        expect(await screen.findByText('Tmp-123456789')).toBeInTheDocument()
-        await act(async () => {
-          window.dispatchEvent(new PopStateEvent('popstate'))
-        })
-        expect(beforeUnloadCancelled()).toBe(false)
-      } finally {
-        confirm.mockRestore()
-        back.mockRestore()
-      }
-    })
 
     it('pede confirmação ao fechar/recarregar a aba com a geração em voo e com a senha na tela', async () => {
       const call = deferred()

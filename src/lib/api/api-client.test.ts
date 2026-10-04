@@ -10,11 +10,11 @@ import { ApiError } from './api-error'
 import { resetServerClock, serverClockOffset } from './server-clock'
 import {
   clearTokens,
-  getTokens,
   readSession,
   saveTokens,
   withAuthLock,
 } from '../../features/auth/storage/token-store'
+import { getTokens } from '../../test/stored-tokens'
 
 // O token-store de verdade (localStorage do jsdom), com `clearTokens` espiado.
 vi.mock('../../features/auth/storage/token-store', async (importOriginal) => {
@@ -200,6 +200,22 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     await expect(apiRequest('/vouchers')).resolves.toEqual({ ok: true })
     expect(storage.tokens).toEqual({ accessToken: 'a-outro', refreshToken: 'r-outro' })
     expect(sessionExpired).not.toHaveBeenCalled()
+  })
+
+  it('401 na repetição com o par de OUTRA conta gravado: SessionGoneError, sem refazer com ele', async () => {
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/auth/refresh')) {
+        return jsonResponse(200, { accessToken: 'a-r', refreshToken: 'r-r' })
+      }
+      if (authOf(init) === 'Bearer a-r') {
+        storage.tokens = { accessToken: 'outra:v', refreshToken: 'r-v' }
+      }
+      return jsonResponse(401, { statusCode: 401, message: 'expired' })
+    })
+    await expect(apiRequest('/vouchers')).rejects.toBeInstanceOf(SessionGoneError)
+    expect(
+      vi.mocked(fetch).mock.calls.filter(([, init]) => authOf(init) === 'Bearer outra:v'),
+    ).toHaveLength(0)
   })
 
   it('no máximo duas repetições: o par mudando a cada 401 não vira laço', async () => {

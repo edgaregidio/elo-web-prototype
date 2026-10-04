@@ -57,7 +57,9 @@ function ProtectedRoute() {
   // Sessão válida, mas sem vínculo: nenhuma rota do app funciona. Uma tela
   // só, no lugar do layout, em vez do mesmo 403 repetido em cada lista —
   // exceto nas `ROUTES_WITHOUT_MEMBERSHIP`.
-  if (noActiveMembership && !ROUTES_WITHOUT_MEMBERSHIP.has(pathname)) {
+  // `/conta/` (barra no fim) é a mesma rota que `/conta`.
+  const route = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
+  if (noActiveMembership && !ROUTES_WITHOUT_MEMBERSHIP.has(route)) {
     return <NoActiveMembership />
   }
 

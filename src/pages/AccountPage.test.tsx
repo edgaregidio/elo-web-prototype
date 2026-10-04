@@ -14,9 +14,18 @@ const ACCESS =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature'
 
 // Mesmo token expirado usado em AuthIntegration.test.tsx (iat/exp no passado).
-const MOCK_EXPIRED_ACCESS_TOKEN =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJpYXQiOjEwMDAwMDAwMDAsImV4cCI6MTAwMDAwMDAxMH0.signature'
-
+// Vencido, com todas as claims (dono legível).
+const MOCK_EXPIRED_ACCESS_TOKEN = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
+  JSON.stringify({
+    sub: 'user-123',
+    tenant: 'gav',
+    establishmentId: null,
+    permissions: [],
+    tokenVersion: 0,
+    iat: 1000000000,
+    exp: 1000000010,
+  }),
+).replace(/=+$/, '')}.signature`
 vi.mock('../components/@core/CustomToast', () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))

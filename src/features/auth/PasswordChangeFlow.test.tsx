@@ -12,10 +12,6 @@ import { PASSWORD_MESSAGES } from './password-rules'
 const ACCESS =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature'
 
-// Mesmo token vencido de AuthIntegration.test.tsx (exp no passado).
-const EXPIRED =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJpYXQiOjEwMDAwMDAwMDAsImV4cCI6MTAwMDAwMDAxMH0.signature'
-
 // Vencido, mas com todas as claims (inclui `tokenVersion`): um token real de
 // sessão ociosa, que o provider consegue ler sem validar a expiração.
 const EXPIRED_COMPLETE = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
@@ -308,7 +304,7 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     renderProbe()
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
     // Sessão ociosa: o access token guardado venceu, o refresh token não.
-    saveTokens({ accessToken: EXPIRED, refreshToken: 'r1' })
+    saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
 
     await act(async () => {
       screen.getByText('trocar propria').click()
@@ -436,6 +432,59 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
   })
 
+  it('reload: storage limpo por RECUSA em outra aba durante a restauração: "Sua sessão expirou"', async () => {
+    server.use(
+      http.post('*/auth/refresh', () => {
+        clearTokens('expired')
+        return HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r2' })
+      }),
+    )
+    saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() =>
+      expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired),
+    )
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+  })
+
+  it('outra aba limpa o par por recusa (evento storage): esta aba mostra "Sua sessão expirou"', async () => {
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    clearTokens('expired')
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage }))
+    })
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired)
+  })
+
+  it('troca aceita com outra conta entrando no meio: o login mostra os dois avisos', async () => {
+    let release: () => void = () => {}
+    server.use(
+      http.post('*/auth/change-password', async () => {
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        return HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-da-troca' })
+      }),
+    )
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    await act(async () => screen.getByText('trocar propria').click())
+    saveTokens({ accessToken: OTHER_ACCOUNT, refreshToken: 'r-outra-conta' })
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage }))
+    })
+    await act(async () => {
+      release()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.changedSignInAgain)
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.otherAccountSignedIn)
+  })
+
   it('reload: storage limpo por outra aba durante a restauração é logout silencioso, sem aviso', async () => {
     server.use(
       http.post('*/auth/refresh', () => {
@@ -480,7 +529,7 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(screen.getByTestId('notice')).toHaveTextContent('')
   })
 
-  it('logout e novo login com a troca voluntária em voo: a resposta não troca o par da sessão nova', async () => {
+  it('logout e novo login com a troca voluntária em voo: tudo pela trava, e o par final é o do login', async () => {
     let release: () => void = () => {}
     server.use(
       http.post('*/auth/change-password', async () => {
@@ -489,23 +538,25 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
         })
         return HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-da-troca' })
       }),
+      http.post('*/auth/login', () =>
+        HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-login' }),
+      ),
     )
     saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
     renderProbe()
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
     await act(async () => screen.getByText('trocar propria').click())
     await act(async () => screen.getByText('sair da sessão').click())
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    // O login grava o par só depois que a troca (dona da trava) termina e o
+    // logout limpa: a ordem é a da fila da trava.
     await act(async () => screen.getByText('login normal').click())
-    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
-    expect(getTokens()?.refreshToken).toBe('r1')
-
     await act(async () => {
       release()
       await new Promise((resolve) => setTimeout(resolve, 20))
     })
-    // O par da sessão nova (do login) continua; o da troca antiga é descartado.
-    expect(getTokens()?.refreshToken).toBe('r1')
-    expect(screen.getByTestId('error')).toHaveTextContent(PASSWORD_MESSAGES.changedSignInAgain)
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    expect(getTokens()?.refreshToken).toBe('r-login')
   })
 
   it('outra conta entra (outra aba) com a troca voluntária em voo: a resposta não troca o par dela', async () => {
@@ -578,7 +629,7 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
             ),
       ),
     )
-    saveTokens({ accessToken: EXPIRED, refreshToken: 'r1' })
+    saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
     const pendingRequest = apiRequest('/vouchers')
     renderProbe()
     await act(async () => {
@@ -623,7 +674,7 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired)
   })
 
-  it('troca voluntária em voo e "Sair": a resposta não ressuscita a sessão', async () => {
+  it('troca voluntária em voo e "Sair": o logout limpa depois da troca, e a sessão não volta', async () => {
     let release: () => void = () => {}
     server.use(
       http.post('*/auth/change-password', async () => {
@@ -644,10 +695,10 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
       release()
       await new Promise((resolve) => setTimeout(resolve, 20))
     })
+    // A limpeza do logout esperou a troca (dona da trava) e veio por último.
     expect(getTokens()).toBeNull()
     expect(screen.getByTestId('status')).toHaveTextContent('guest')
     expect(screen.getByTestId('notice')).toHaveTextContent('')
-    expect(screen.getByTestId('error')).toHaveTextContent('SessionEndedError')
   })
 
   it('requisição em voo que volta 401 depois do logout nesta aba não deixa aviso de sessão', async () => {
@@ -673,17 +724,22 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(screen.getByTestId('notice')).toHaveTextContent('')
   })
 
-  it('storage limpo por outra aba (logout lá): a próxima requisição encerra esta aba em silêncio', async () => {
+  it('requisição saindo com o storage vazio (logout em outra aba): o 401 volta como veio, sem limpar nem anunciar', async () => {
     server.use(http.get('*/vouchers', () => new HttpResponse(null, { status: 401 })))
     saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
     renderProbe()
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
     // Logout na outra aba: o localStorage é compartilhado.
     clearTokens()
+    let failure: unknown
     await act(async () => {
-      await apiRequest('/vouchers').catch(() => undefined)
+      await apiRequest('/vouchers').catch((error: unknown) => {
+        failure = error
+      })
     })
-    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(failure).toMatchObject({ status: 401 })
+    // Quem encerra esta aba é o evento `storage` da outra (teste abaixo).
+    expect(screen.getByTestId('status')).toHaveTextContent('auth')
     expect(screen.getByTestId('notice')).toHaveTextContent('')
   })
 

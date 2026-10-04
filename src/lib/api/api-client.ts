@@ -8,7 +8,6 @@ import {
   clearTokens,
   validateAuthTokens,
 } from '../../features/auth/storage/token-storage'
-import { currentSessionEpoch, tokenSubject } from '../../features/auth/storage/session-epoch'
 
 const DEFAULT_TIMEOUT_MS = env.apiTimeoutMs ?? 15_000
 export const AUTH_SESSION_EXPIRED_EVENT = 'pagana:auth-session-expired'
@@ -79,82 +78,75 @@ function shouldNotifyHealth(error: ApiError): boolean {
 }
 
 /**
- * O par guardado mudou enquanto o refresh estava em voo — a troca voluntária
- * de senha gravou um par novo (e o `tokenVersion` incrementado faz o refresh
- * antigo voltar 401), ou houve logout. A resposta do refresh antigo não
- * decide mais nada: nem apaga, nem sobrescreve, nem anuncia fim de sessão.
- * Devolve o access token vigente para a requisição seguir com ele; sem
- * sessão, lança 401 calado. `undefined` = o par não mudou, segue o fluxo.
+ * O refresh recusou a sessão? Qualquer 4xx (refresh token vencido, revogado
+ * — inclusive pela conta marcada pelo administrador, que só incrementa o
+ * `tokenVersion` —, mal formado), exceto 408 e 429, que dizem só que o
+ * pedido não foi processado agora. Rede, timeout e 5xx também não decidem
+ * nada: o refresh token pode continuar valendo. A restauração da sessão no
+ * AuthProvider usa a MESMA regra.
  */
-function supersededAccessToken(sent: RefreshStart): string | undefined {
-  const current = getTokens()
-  if (current?.refreshToken === sent.refreshToken) return undefined
-  if (current?.accessToken) {
-    // Outra sessão (logout + novo login nesta aba, ou outra conta entrando
-    // em outra aba): a requisição era da sessão anterior e não pode ser
-    // refeita com a credencial de outra. 401 calado — sem anunciar fim de
-    // sessão, que derrubaria a sessão nova.
-    if (
-      currentSessionEpoch() !== sent.epoch ||
-      tokenSubject(current.accessToken) !== sent.subject
-    ) {
-      throw new ApiError({ message: 'Sessão trocada', status: 401 })
-    }
-    return current.accessToken
-  }
-  // O par sumiu durante o refresh: logout nesta aba ou em outra. Anuncia
-  // sempre — o AuthProvider ignora o evento quando já não há usuário na tela
-  // (logout aqui) e leva ao login quando ainda há (storage limpo por outra aba).
-  reportSessionExpired()
-  throw new ApiError({ message: 'Sessão encerrada', status: 401 })
+export function isRefreshRefusal(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status !== undefined &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    error.status !== 408 &&
+    error.status !== 429
+  )
 }
 
-/** A sessão que pediu o refresh: o par enviado, sua época e seu dono. */
-interface RefreshStart {
-  refreshToken: string
-  epoch: number
-  subject: string | null
+/**
+ * Outro caminho gravou um par novo enquanto este refresh estava em voo (a
+ * troca voluntária de senha — cujo `tokenVersion` novo faz o refresh antigo
+ * voltar 401 —, outro refresh ou outra aba). A resposta do refresh antigo não
+ * decide mais nada: devolve o access token vigente para a requisição seguir
+ * com ele. `undefined` = o par não mudou (ou sumiu), segue o fluxo normal.
+ */
+function replacedAccessToken(sentRefreshToken: string): string | undefined {
+  const current = getTokens()
+  if (!current || current.refreshToken === sentRefreshToken) return undefined
+  return current.accessToken
 }
 
 async function executeRefresh(): Promise<string> {
   const tokens = getTokens()
   if (!tokens) {
-    // Storage vazio (`getTokens` só devolve o par completo): logout nesta aba
-    // com requisição em voo, ou em outra aba. Mesma regra de cima: anuncia, e
-    // o AuthProvider decide pelo usuário que ainda está (ou não) na tela.
+    // Storage vazio ou com o par pela metade (`getTokens` só devolve o par
+    // completo): limpa o resto e anuncia — logout nesta aba com requisição
+    // em voo, ou em outra aba. O AuthProvider decide pelo usuário que ainda
+    // está (ou não) na tela.
+    clearTokens()
     reportSessionExpired()
     throw new ApiError({ message: 'Sessão expirada', status: 401 })
   }
 
-  const sent: RefreshStart = {
-    refreshToken: tokens.refreshToken,
-    epoch: currentSessionEpoch(),
-    subject: tokenSubject(tokens.accessToken),
-  }
+  const sentRefreshToken = tokens.refreshToken
   let responseBody: unknown
   try {
     responseBody = await apiRequest<unknown>('/auth/refresh', {
       method: 'POST',
-      body: { refreshToken: sent.refreshToken },
+      body: { refreshToken: sentRefreshToken },
       skipAuth: true,
     })
   } catch (error) {
-    const superseded = supersededAccessToken(sent)
-    if (superseded !== undefined) return superseded
-    // Só 401/403 dizem que a sessão acabou. Rede, timeout e 5xx relançam e
-    // MANTÊM os tokens: o refresh token pode continuar valendo.
-    // Conta marcada pelo administrador durante a sessão também cai aqui: a API
-    // só incrementa o `tokenVersion`, e o refresh volta 401 SEM `code` — o
-    // login mostra o aviso genérico de sessão encerrada (PP-45).
-    if (error instanceof ApiError && (error.isUnauthorized || error.isForbidden)) {
+    const replaced = replacedAccessToken(sentRefreshToken)
+    if (replaced !== undefined) return replaced
+    if (isRefreshRefusal(error) && getTokens()?.refreshToken === sentRefreshToken) {
       clearTokens()
       reportSessionExpired()
     }
     throw error
   }
 
-  const superseded = supersededAccessToken(sent)
-  if (superseded !== undefined) return superseded
+  const replaced = replacedAccessToken(sentRefreshToken)
+  if (replaced !== undefined) return replaced
+  if (getTokens() === null) {
+    // Logout (aqui ou em outra aba) durante o refresh: a resposta não
+    // ressuscita a sessão.
+    reportSessionExpired()
+    throw new ApiError({ message: 'Sessão encerrada', status: 401 })
+  }
 
   const newTokens = responseBody as { accessToken: string; refreshToken: string }
   if (!validateAuthTokens(newTokens)) {
@@ -225,6 +217,10 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     : timeoutController.signal
 
   const tokens = !skipAuth ? getTokens() : null
+  // O access token que ESTA requisição leva (o da repetição vem nos headers).
+  const sentAuthorization =
+    (customHeaders as Record<string, string> | undefined)?.Authorization ??
+    (tokens?.accessToken ? `Bearer ${tokens.accessToken}` : undefined)
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -256,9 +252,24 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       path !== '/auth/refresh' &&
       isSessionUnauthorized(responseBody)
     ) {
+      // Outro caminho já gravou um par novo depois do envio (refresh, troca
+      // voluntária, outra aba)? O 401 é do token velho: repete UMA vez com o
+      // vigente, sem gastar refresh — e, se já repetiu, não derruba a sessão
+      // que o outro caminho acabou de gravar.
+      const current = getTokens()
+      const pairChanged = current !== null && `Bearer ${current.accessToken}` !== sentAuthorization
+      if (pairChanged && !authRetryAttempted) {
+        return await apiRequest<T>(path, {
+          ...options,
+          authRetryAttempted: true,
+          headers: { ...customHeaders, Authorization: `Bearer ${current.accessToken}` },
+        })
+      }
       if (authRetryAttempted) {
-        clearTokens()
-        reportSessionExpired()
+        if (!pairChanged) {
+          clearTokens()
+          reportSessionExpired()
+        }
         throw new ApiError({
           message: 'Sessão expirada',
           status: 401,

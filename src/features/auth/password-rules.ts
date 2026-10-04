@@ -13,6 +13,8 @@ export const PASSWORD_MESSAGES = {
   restrictedExpired: 'Sua sessão para trocar a senha expirou. Entre novamente.',
   temporaryExpired: 'Sua senha temporária expirou. Peça uma nova ao administrador.',
   sessionExpired: 'Sua sessão expirou. Entre novamente.',
+  sessionUnconfirmed:
+    'Não foi possível confirmar sua sessão agora. Tente novamente em instantes ou entre de novo.',
   alreadyChanged: 'Sua senha já foi alterada, mas não foi possível entrar. Entre com a nova senha.',
 } as const
 
@@ -61,6 +63,38 @@ export function passwordFieldError(error: unknown): string | null {
     return PASSWORD_MESSAGES.unchanged
   }
   return null
+}
+
+/**
+ * Desfecho de uma troca de senha que falhou, comum a `/conta` e
+ * `/trocar-senha` — cada tela decide só o que fazer com cada caso.
+ * - `field`: recusa de campo (validação 400/422, confirmação diferente,
+ *   nova igual à atual), com a mensagem;
+ * - `currentInvalid`: a senha atual não confere;
+ * - `temporaryExpired`: a temporária venceu;
+ * - `alreadyChanged`: a troca foi ACEITA, mas a sessão não continuou (o
+ *   provider já encerrou e deixou o aviso no login);
+ * - `sessionEnded`: 401 sem `code` — sessão (ou token restrito) acabou;
+ * - `failed`: qualquer outra coisa (rede, 5xx, `code` desconhecido).
+ */
+export type PasswordChangeFailure =
+  | { kind: 'field'; message: string }
+  | { kind: 'currentInvalid' }
+  | { kind: 'temporaryExpired' }
+  | { kind: 'alreadyChanged' }
+  | { kind: 'sessionEnded' }
+  | { kind: 'failed' }
+
+export function classifyPasswordChangeError(error: unknown): PasswordChangeFailure {
+  if (error instanceof PasswordAlreadyChangedError) return { kind: 'alreadyChanged' }
+  const fieldMessage = passwordFieldError(error)
+  if (fieldMessage) return { kind: 'field', message: fieldMessage }
+  if (error instanceof ApiError) {
+    if (error.isCurrentPasswordInvalid) return { kind: 'currentInvalid' }
+    if (error.isTemporaryPasswordExpired) return { kind: 'temporaryExpired' }
+    if (error.isUnauthorized && !error.code) return { kind: 'sessionEnded' }
+  }
+  return { kind: 'failed' }
 }
 
 /**

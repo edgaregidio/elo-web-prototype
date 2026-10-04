@@ -93,6 +93,18 @@ describe('Conta sem vínculo (NO_ACTIVE_MEMBERSHIP)', () => {
     expect(await screen.findByLabelText('E-mail')).toBeInTheDocument()
   })
 
+  it('conta sem vínculo ainda troca a própria senha em /conta', async () => {
+    server.use(
+      http.get('*/auth/me', () => HttpResponse.json({ ...ME_BASE, memberships: [], cities: [] })),
+    )
+    renderApp()
+    const user = await entrar()
+    await screen.findByText(/Sua conta ainda não está vinculada a nenhuma empresa/)
+    await user.click(screen.getByRole('link', { name: /Trocar minha senha/ }))
+    expect(await screen.findByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Senha atual')).toBeInTheDocument()
+  })
+
   it('com `memberships: []` no /auth/me, a tela aparece sem esperar um 403', async () => {
     const vouchersHandler = vi.fn(() =>
       HttpResponse.json({ items: [], total: 0, limit: 50, offset: 0 }),

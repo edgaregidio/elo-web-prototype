@@ -72,9 +72,15 @@ export default function UserCreatePage() {
   // o operador digitou.
   const hydratedFor = useRef<string | null>(null)
   const dirty = useRef(false)
-  // Os valores do servidor na última hidratação: o PATCH manda só o que o
-  // operador mudou em relação a eles (ver `handleSubmit`).
-  const hydratedForm = useRef<UserFormState | null>(null)
+  // Os valores do servidor na última hidratação — o formulário e o
+  // estabelecimento tirados do MESMO `User` —, com o usuário a que se
+  // referem: o PATCH manda só o que o operador mudou em relação a eles (ver
+  // `handleSubmit`).
+  const baseline = useRef<{
+    userId: string
+    form: UserFormState
+    establishmentId: string | null
+  } | null>(null)
   const editForm: typeof setForm = (update) => {
     dirty.current = true
     setForm(update)
@@ -153,7 +159,7 @@ export default function UserCreatePage() {
   useEffect(() => {
     if (!userId) {
       hydratedFor.current = null
-      hydratedForm.current = null
+      baseline.current = null
       dirty.current = false
       const defaultPartnerId = !canManageMasterData
         ? (currentUser?.establishment?.id ?? currentUser?.establishmentId ?? '')
@@ -170,6 +176,15 @@ export default function UserCreatePage() {
     // refetch traz dado mais novo — mas só um formulário intocado: o que o
     // operador digitou nunca é sobrescrito. (`users.detail` só é escrito por
     // esta página e pelas ações de senha; ninguém o semeia de fora.)
+    if (hydratedFor.current !== userId && !userQuery.data) {
+      // Trocou de usuário na mesma rota (A → B) e B ainda não chegou: nada do
+      // formulário nem da base de A pode sobrar para B.
+      hydratedFor.current = null
+      baseline.current = null
+      dirty.current = false
+      setForm(createEmptyUserForm())
+      return
+    }
     if (!userQuery.data) return
     // Primeira hidratação deste userId sempre; depois, só se intocado.
     if (hydratedFor.current === userId && dirty.current) return
@@ -193,7 +208,11 @@ export default function UserCreatePage() {
       isPagana: Boolean(fetchedUser.pagana),
       isActive: fetchedUser.active,
     }
-    hydratedForm.current = hydrated
+    baseline.current = {
+      userId,
+      form: hydrated,
+      establishmentId: fetchedUser.establishment?.id ?? fetchedUser.establishmentId ?? null,
+    }
     setForm(hydrated)
   }, [userId, userQuery.data, canManageMasterData, currentUser?.establishmentId])
 
@@ -253,13 +272,17 @@ export default function UserCreatePage() {
       // digitado); mandar os campos intocados com o valor antigo reverteria
       // em silêncio o que outro admin mudou nesse meio-tempo (ex.: reativar
       // uma conta que ele desativou).
-      const original = hydratedForm.current ?? form
-      const originalEstablishmentId = userQuery.data
-        ? (userQuery.data.establishment?.id ?? userQuery.data.establishmentId ?? null)
-        : null
+      const base = baseline.current
+      if (!base || base.userId !== userId || hydratedFor.current !== userId) {
+        // Ainda sem os dados deste usuário: nada a comparar, nada a enviar.
+        notify.warning('Aguarde', 'Os dados do usuário ainda estão carregando.')
+        return
+      }
+      const original = base.form
+      const originalEstablishmentId = base.establishmentId
       const nameValue = form.name.trim() || null
       const emailValue = form.email.trim() || null
-      updateMutation.mutate({
+      const changes: Parameters<typeof updateUser>[1] = {
         ...(form.name.trim() !== original.name.trim() && { name: nameValue }),
         ...(form.email.trim() !== original.email.trim() && { email: emailValue }),
         ...(form.roleId !== original.roleId && { roleId: form.roleId }),
@@ -271,7 +294,14 @@ export default function UserCreatePage() {
         ...(isCurrentUserPagana &&
           form.isPagana !== original.isPagana && { pagana: form.isPagana }),
         ...(form.isActive !== original.isActive && { active: form.isActive }),
-      })
+      }
+      if (Object.keys(changes).length === 0) {
+        // Nada mudou: não há o que mandar (um PATCH vazio só gastaria uma ida).
+        notify.success('Nada a salvar', 'Nenhum dado do usuário foi alterado.')
+        navigate('/users')
+        return
+      }
+      updateMutation.mutate(changes)
       return
     }
 
@@ -561,7 +591,9 @@ export default function UserCreatePage() {
         <div className="flex justify-end pt-2">
           <button
             type="submit"
-            className="flex cursor-pointer items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-8 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
+            // Em edição, só com os dados do usuário carregados.
+            disabled={isEditing && !userQuery.data}
+            className="flex cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-8 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
           >
             Salvar
           </button>

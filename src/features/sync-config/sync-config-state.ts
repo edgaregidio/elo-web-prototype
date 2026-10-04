@@ -227,11 +227,8 @@ export function derivePushStatus(view: SyncConfigView | undefined): PushStatus |
   const push = view?.lastPush
   if (!push || !isPushForPublished(view)) return null
   if (push.error) return 'error'
-  if (push.acceptedAt) {
-    if (isAppliedBehind(view)) return 'pending'
-    // Aceito, mas o gav-tse informa uma versão MAIS NOVA: não é sucesso.
-    return isAppliedAhead(view) ? 'error' : 'success'
-  }
+  // (Versão aplicada mais nova já saiu acima, como 'error'.)
+  if (push.acceptedAt) return isAppliedBehind(view) ? 'pending' : 'success'
   return 'pending'
 }
 

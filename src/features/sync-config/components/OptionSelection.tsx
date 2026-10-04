@@ -54,26 +54,34 @@ export function OptionPicker({
   onPick,
   placeholder,
   disabled = false,
+  exclude = [],
 }: {
   dimension: SyncConfigOptionDimension
   partner?: string
+  /** Ids já escolhidos: não aparecem como opção (escolhê-los não faria nada). */
+  exclude?: readonly string[]
   onPick: (item: SyncConfigOption) => void
   placeholder: string
   disabled?: boolean
 }) {
   return (
     <Combobox<SyncConfigOption>
-      namespace={`sync-config-${dimension}${partner ? `-${partner}` : ''}`}
+      // Os excluídos fazem parte da chave: a lista em cache de antes de uma
+      // escolha não volta a oferecer o item recém-escolhido.
+      namespace={`sync-config-${dimension}${partner ? `-${partner}` : ''}:${[...exclude].sort().join(',')}`}
       value={null}
       onChange={() => {}}
       onSelectItem={onPick}
-      fetchOptions={(search) =>
-        listSyncConfigOptions(dimension, {
+      fetchOptions={async (search) => {
+        const page = await listSyncConfigOptions(dimension, {
           search: search || undefined,
           partner,
           limit: PICKER_PAGE_SIZE,
         })
-      }
+        const chosen = new Set(exclude)
+        const items = page.items.filter((item) => !chosen.has(item.id))
+        return { ...page, items, total: page.total - (page.items.length - items.length) }
+      }}
       getId={(item) => item.id}
       getLabel={(item) => item.name}
       getHint={(item) => item.description ?? `ID ${item.id}`}

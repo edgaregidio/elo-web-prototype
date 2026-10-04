@@ -1,6 +1,5 @@
 import { PICKER_PAGE_SIZE } from '../../../constants/pagination'
 import { apiRequest } from '../../../lib/api/api-client'
-import { normalizePage } from '../../../lib/api/normalize-page'
 import { UnexpectedSyncConfigResponseError } from '../sync-config-errors'
 import { canonicalId, parseDocument } from '../sync-config-state'
 import type { PageResult } from '../../../types/pagination.types'
@@ -81,7 +80,8 @@ function parsePush(raw: unknown): SyncConfigPush | null {
     version === null ||
     !isIsoDate(push.requestedAt) ||
     !isIsoOrNull(push.acceptedAt ?? null) ||
-    !isIsoOrNull(push.error ?? null)
+    // `error` é TEXTO livre (a recusa do gav-tse, `UNCONFIRMED:…`), não data.
+    !(push.error === undefined || push.error === null || typeof push.error === 'string')
   ) {
     throw new UnexpectedSyncConfigResponseError('lastPush fora do formato')
   }
@@ -168,7 +168,14 @@ export async function listSyncConfigOptions(
   if (typeof response !== 'object' || response === null || !Array.isArray(response.items)) {
     throw new UnexpectedSyncConfigResponseError(`opções de ${dimension} sem lista de itens`)
   }
-  const page = normalizePage(response, params, PICKER_PAGE_SIZE)
+  // A resposta é suposta: os itens são lidos como dados desconhecidos, e a
+  // página é montada daqui — `limit`/`total` só valem se o servidor os mandou.
+  const raw = response as unknown as {
+    items: Array<Record<string, unknown>>
+    limit?: unknown
+    total?: unknown
+    offset?: unknown
+  }
   // Cada item conferido: id canônico em string (como os do documento — um id
   // numérico não casaria com `includes('153')` nem com o cache de nomes),
   // nome em texto, descrição em texto ou ausente. Item que não confere fica
@@ -176,27 +183,28 @@ export async function listSyncConfigOptions(
   // `total`; os demais seguem utilizáveis. Uma página em que NENHUM item
   // serve é forma desconhecida, e aí é erro.
   const items: SyncConfigOption[] = []
-  // A resposta é suposta: os itens são lidos como dados desconhecidos.
-  for (const raw of page.items as unknown as Array<Record<string, unknown>>) {
-    const id = canonicalId(raw.id)
-    if (id === null || typeof raw.name !== 'string') continue
-    const description = typeof raw.description === 'string' ? raw.description : null
-    items.push({ id, name: raw.name, description })
+  for (const item of raw.items) {
+    const id = canonicalId(item.id)
+    if (id === null || typeof item.name !== 'string') continue
+    const description = typeof item.description === 'string' ? item.description : null
+    items.push({ id, name: item.name, description })
   }
-  if (page.items.length > 0 && items.length === 0) {
+  if (raw.items.length > 0 && items.length === 0) {
     throw new UnexpectedSyncConfigResponseError(`opções de ${dimension} sem id canônico ou nome`)
   }
-  const dropped = page.items.length - items.length
-  const raw = response as { limit?: unknown; total?: unknown; items: unknown[] }
+  const dropped = raw.items.length - items.length
+  const echoedLimit = typeof raw.limit === 'number' ? raw.limit : null
+  const echoedTotal = typeof raw.total === 'number' ? raw.total : null
   const complete =
     dropped === 0 &&
-    typeof raw.limit === 'number' &&
-    raw.limit >= (params.limit ?? 0) &&
-    (typeof raw.total !== 'number' || raw.total <= raw.items.length)
+    echoedLimit !== null &&
+    echoedLimit >= (params.limit ?? 0) &&
+    (echoedTotal === null || echoedTotal <= raw.items.length)
   return {
-    ...page,
     items,
-    total: Math.max(page.total - dropped, items.length),
+    total: Math.max((echoedTotal ?? raw.items.length) - dropped, items.length),
+    limit: echoedLimit ?? params.limit ?? PICKER_PAGE_SIZE,
+    offset: typeof raw.offset === 'number' ? raw.offset : (params.offset ?? 0),
     complete,
   }
 }

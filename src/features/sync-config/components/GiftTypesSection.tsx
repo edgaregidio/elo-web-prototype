@@ -96,6 +96,7 @@ export function GiftTypesSection({
         ) : (
           <OptionPicker
             dimension="partners"
+            exclude={restricted}
             onPick={handlePickPartner}
             placeholder="Buscar parceiro pelo nome..."
             disabled={disabled}
@@ -172,6 +173,7 @@ function PartnerGiftTypes({
 
       <OptionPicker
         dimension="gift-types"
+        exclude={types}
         partner={partner}
         onPick={handlePick}
         placeholder="Buscar tipo de brinde pelo nome..."

@@ -1061,6 +1061,18 @@ describe('SyncConfig', () => {
     expect(processSyncConfig).not.toHaveBeenCalled()
   })
 
+  it('o seletor não oferece o que já está escolhido', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    const user = userEvent.setup()
+    renderPage()
+
+    const tenants = await screen.findByRole('region', { name: 'Empresas' })
+    await user.click(within(tenants).getByRole('combobox'))
+
+    expect(await screen.findByRole('option', { name: /CALDAS NOVAS/ })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /PORTO ALTO RESORT/ })).not.toBeInTheDocument()
+  })
+
   it('422 no processamento diz que nada foi publicado', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
     vi.mocked(processSyncConfig).mockRejectedValueOnce(

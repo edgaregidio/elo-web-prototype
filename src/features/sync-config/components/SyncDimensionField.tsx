@@ -67,6 +67,7 @@ export function SyncDimensionField({
 
       <OptionPicker
         dimension={dimension}
+        exclude={ids}
         onPick={handlePick}
         placeholder={placeholder}
         disabled={disabled}

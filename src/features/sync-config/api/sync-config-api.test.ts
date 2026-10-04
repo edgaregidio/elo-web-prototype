@@ -141,6 +141,22 @@ describe('syncConfigApi', () => {
     )
   })
 
+  it('erro do push é texto livre: recusa e UNCONFIRMED passam (a tela precisa mostrá-los)', async () => {
+    for (const error of ['partner 1026 has a gift type list', 'UNCONFIRMED:get-failed']) {
+      vi.mocked(apiRequest).mockResolvedValueOnce({
+        draft: null,
+        published: null,
+        lastPush: {
+          version: 3,
+          requestedAt: '2026-10-01T12:00:00Z',
+          acceptedAt: null,
+          error,
+        },
+      })
+      await expect(getSyncConfig()).resolves.toMatchObject({ lastPush: { error } })
+    }
+  })
+
   it('data ilegível é erro (desligaria o corte de travado e mostraria "Invalid Date")', async () => {
     vi.mocked(apiRequest).mockResolvedValue({
       draft: null,

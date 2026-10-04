@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './context/use-auth'
 import { clearTokens, readEndReason, saveTokens } from './storage/token-store'
 import { getTokens } from '../../test/stored-tokens'
 import { AUTH_SESSION_EXPIRED_EVENT, apiRequest } from '../../lib/api/api-client'
 import { PASSWORD_MESSAGES } from './password-rules'
+import { subscribeToApiUnavailable } from '../../lib/api/api-events'
 
 const ACCESS =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature'
@@ -85,6 +86,7 @@ function Probe() {
       <div data-testid="pending">{auth.pendingPasswordChange?.reason ?? 'none'}</div>
       <div data-testid="notice">{auth.sessionNotice ?? ''}</div>
       <div data-testid="restore-failed">{auth.restoreFailed ? 'sim' : 'não'}</div>
+      <div data-testid="no-membership">{auth.noActiveMembership ? 'sim' : 'não'}</div>
       <div data-testid="login-error">{auth.loginError ?? ''}</div>
       <button
         onClick={() =>
@@ -509,40 +511,166 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
   })
 
-  it('reload: o /auth/me segura a entrada no máximo 5 s; estourou, entra com os dados do token', async () => {
-    server.use(http.get('*/auth/me', () => new Promise<never>(() => {})))
+  // `/auth/me` que segura a entrada: a 1ª chamada é a do gate; as seguintes,
+  // o `loadProfile` normal em segundo plano.
+  function meGateThen(gate: () => Response | Promise<Response>) {
+    let calls = 0
+    const me = vi.fn(() => {
+      calls += 1
+      return calls === 1
+        ? gate()
+        : HttpResponse.json({
+            id: 'user-123',
+            name: 'Ana do perfil',
+            permissions: [],
+            memberships: [],
+          })
+    })
+    server.use(http.get('*/auth/me', me))
+    return me
+  }
+
+  it('reload: o /auth/me do gate estoura em 5 s (relógio falso) — entra com o token e o perfil chega em segundo plano', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const me = meGateThen(() => new Promise<never>(() => {}))
     saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
     renderProbe()
-    await new Promise((resolve) => setTimeout(resolve, 1000))
-    expect(screen.getByTestId('status')).toHaveTextContent('guest')
-    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'), {
-      timeout: 6000,
+    await waitFor(() => expect(me).toHaveBeenCalledTimes(1))
+    await act(async () => {
+      vi.advanceTimersByTime(4900)
     })
-    expect(screen.getByTestId('notice')).toHaveTextContent('')
-  }, 10000)
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    await act(async () => {
+      vi.advanceTimersByTime(200)
+    })
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    // Sem ficar só com o token: o `loadProfile` normal mescla o perfil.
+    await waitFor(() => expect(screen.getByTestId('profile')).toHaveTextContent('Ana do perfil'))
+    expect(screen.getByTestId('no-membership')).toHaveTextContent('sim')
+    expect(me).toHaveBeenCalledTimes(2)
+  })
 
-  it('login: /auth/me que não responde segura no máximo 5 s; estourou, entra com o token', async () => {
-    server.use(http.get('*/auth/me', () => new Promise<never>(() => {})))
+  it('login: o /auth/me do gate estoura em 5 s (relógio falso) — entra e busca o perfil em segundo plano', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const me = meGateThen(() => new Promise<never>(() => {}))
+    // O gate não acende o aviso global de "API fora do ar".
+    const unavailable = vi.fn()
+    onTestFinished(subscribeToApiUnavailable(unavailable))
     renderProbe()
     await act(async () => screen.getByText('login normal').click())
-    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'), {
-      timeout: 6000,
+    await waitFor(() => expect(me).toHaveBeenCalledTimes(1))
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    await act(async () => {
+      vi.advanceTimersByTime(5100)
     })
-  }, 10000)
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
+    await waitFor(() => expect(screen.getByTestId('profile')).toHaveTextContent('Ana do perfil'))
+    expect(screen.getByTestId('no-membership')).toHaveTextContent('sim')
+    expect(unavailable).not.toHaveBeenCalled()
+  })
 
-  it('login: 401 no /auth/me que segura a entrada não dispara refresh em cadeia — entra com o token', async () => {
+  it('login: 401 no /auth/me do gate não renova ali; entra com o token e o loadProfile normal renova e mescla o perfil', async () => {
     const refresh = vi.fn(() => HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r2' }))
+    server.use(http.post('*/auth/refresh', refresh))
+    // 1ª chamada: o gate (401, não renova ali). 2ª: o loadProfile em segundo
+    // plano, que recebe 401, renova e refaz (3ª).
+    let background = 0
     server.use(
-      http.post('*/auth/refresh', refresh),
-      http.get('*/auth/me', () =>
-        HttpResponse.json({ statusCode: 401, message: 'Unauthorized' }, { status: 401 }),
-      ),
+      http.get('*/auth/me', () => {
+        background += 1
+        return background <= 2
+          ? HttpResponse.json({ statusCode: 401, message: 'Unauthorized' }, { status: 401 })
+          : HttpResponse.json({
+              id: 'user-123',
+              name: 'Ana do perfil',
+              permissions: [],
+              memberships: [],
+            })
+      }),
     )
     renderProbe()
     await act(async () => screen.getByText('login normal').click())
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
-    expect(refresh).not.toHaveBeenCalled()
-    expect(getTokens()?.refreshToken).toBe('r1')
+    await waitFor(() => expect(screen.getByTestId('profile')).toHaveTextContent('Ana do perfil'))
+    expect(screen.getByTestId('no-membership')).toHaveTextContent('sim')
+    // Só o loadProfile em segundo plano renovou (uma vez); o gate não.
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(getTokens()?.refreshToken).toBe('r2')
+    expect(background).toBe(3)
+  })
+
+  it('login: outra conta entra durante a espera do /auth/me — o login avisa "outra conta", sem adotar o par', async () => {
+    server.use(
+      http.get('*/auth/me', () => {
+        saveTokens({ accessToken: OTHER_ACCOUNT, refreshToken: 'r-outra' })
+        return HttpResponse.json({ id: 'user-123', permissions: [] })
+      }),
+    )
+    renderProbe()
+    await act(async () => screen.getByText('login normal tratado').click())
+    await waitFor(() =>
+      expect(screen.getByTestId('notice')).toHaveTextContent(
+        PASSWORD_MESSAGES.otherAccountSignedIn,
+      ),
+    )
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(getTokens()?.refreshToken).toBe('r-outra')
+  })
+
+  it('login: logout em outra aba durante a espera do /auth/me — fim silencioso, sem aviso', async () => {
+    server.use(
+      http.get('*/auth/me', () => {
+        clearTokens('logout')
+        return HttpResponse.json({ id: 'user-123', permissions: [] })
+      }),
+    )
+    renderProbe()
+    await act(async () => screen.getByText('login normal tratado').click())
+    await waitFor(() => expect(screen.getByTestId('login-error')).not.toHaveTextContent(''))
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+  })
+
+  it('troca obrigatória: a troca de senha de outra aba encerra a espera do /auth/me — "a senha já foi alterada"', async () => {
+    server.use(
+      http.get('*/auth/me', () => {
+        clearTokens('password_changed')
+        return HttpResponse.json({ id: 'user-123', permissions: [] })
+      }),
+    )
+    renderProbe()
+    await act(async () => screen.getByText('login marcada').click())
+    await waitFor(() =>
+      expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'),
+    )
+    await act(async () => screen.getByText('trocar').click())
+    await waitFor(() =>
+      expect(screen.getByTestId('error')).toHaveTextContent('PasswordAlreadyChangedError'),
+    )
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.alreadyChanged)
+    expect(screen.getByTestId('pending')).toHaveTextContent('none')
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
+  })
+
+  it('reload: sessão expirada (recusa em outra aba) durante a espera do /auth/me — "sua sessão expirou"', async () => {
+    server.use(
+      http.get('*/auth/me', () => {
+        clearTokens('expired')
+        return HttpResponse.json({ id: 'user-123', permissions: [] })
+      }),
+    )
+    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+    renderProbe()
+    await waitFor(() =>
+      expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired),
+    )
+    expect(screen.getByTestId('status')).toHaveTextContent('guest')
   })
 
   it('login: a sessão acaba durante a espera do /auth/me — o login mostra "sessão expirada", não um erro cru', async () => {

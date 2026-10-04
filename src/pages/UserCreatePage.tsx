@@ -113,6 +113,10 @@ export default function UserCreatePage() {
 
   const userEstablishmentName = userQuery.data?.establishment?.name
 
+  // Trava síncrona de envio (o `isPending` só chega no render seguinte e serve
+  // à UI): presa do clique até a navegação; solta só em erro.
+  const submitting = useRef(false)
+
   const updateMutation = useMutation({
     mutationFn: (input: Parameters<typeof updateUser>[1]) => updateUser(userId!, input),
     onSuccess: async (updated) => {
@@ -122,6 +126,7 @@ export default function UserCreatePage() {
       navigate('/users')
     },
     onError: (err) => {
+      submitting.current = false
       notify.error(
         'Erro ao atualizar',
         describeApiError(err, {
@@ -141,6 +146,7 @@ export default function UserCreatePage() {
       navigate('/users')
     },
     onError: (err) => {
+      submitting.current = false
       notify.error(
         'Erro ao criar',
         describeApiError(err, {
@@ -299,10 +305,14 @@ export default function UserCreatePage() {
         notify.info('Nada a salvar', 'Nenhum dado do usuário foi alterado.')
         return
       }
+      if (submitting.current) return
+      submitting.current = true
       updateMutation.mutate(changes)
       return
     }
 
+    if (submitting.current) return
+    submitting.current = true
     createMutation.mutate({
       login: form.email.trim() || form.name.toLowerCase().replace(/\s+/g, '.'),
       password: form.password.trim(),
@@ -589,7 +599,9 @@ export default function UserCreatePage() {
           <button
             type="submit"
             // Em edição, só com os dados do usuário carregados.
-            disabled={isEditing && !userQuery.data}
+            disabled={
+              (isEditing && !userQuery.data) || updateMutation.isPending || createMutation.isPending
+            }
             className="flex cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-8 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
           >
             Salvar

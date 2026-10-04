@@ -56,7 +56,7 @@ export async function changePasswordWithRestrictedTokenApi(
 // api-client, sob o lock compartilhado (single-flight).
 
 export async function getMeApi(
-  options: { timeoutMs?: number; skipRefresh?: boolean } = {},
+  options: { timeoutMs?: number; skipRefresh?: boolean; skipHealthNotification?: boolean } = {},
 ): Promise<User> {
   // `no-store`: roda a cada abertura do app e é a primeira resposta cujo
   // `Date` pode acertar o relógio do servidor (ver server-clock.ts).

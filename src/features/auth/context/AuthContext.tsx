@@ -14,7 +14,6 @@ import {
   expireIfStillMine,
   isRefreshRefusal,
   isSessionEndError,
-  SessionGoneError,
   refreshAccessToken,
 } from '../../../lib/api/api-client'
 import { getUserFromToken, readFreshTokens, validateAuthTokens } from '../storage/token-storage'
@@ -26,6 +25,7 @@ import {
   readSession,
   withAuthLock,
   type AuthLock,
+  type SessionEndReason,
   type SessionSnapshot,
 } from '../storage/token-store'
 import {
@@ -49,6 +49,39 @@ import {
  * restauração): estourou, entra com os dados do token.
  */
 const PROFILE_GATE_TIMEOUT_MS = 5_000
+
+/**
+ * O aviso do login para uma sessão que terminou enquanto a entrada esperava
+ * (restauração, login, troca obrigatória), a partir do motivo gravado — o
+ * mesmo `END_REASON_OUTCOME` que decide o evento. `ownerChanged`: há um par
+ * de OUTRA conta no storage. `null` = fim silencioso (logout).
+ */
+const NOTICE_BY_OUTCOME: Record<
+  (typeof END_REASON_OUTCOME)[keyof typeof END_REASON_OUTCOME],
+  string | null
+> = {
+  [AUTH_SESSION_EXPIRED_EVENT]: PASSWORD_MESSAGES.sessionExpired,
+  [AUTH_SESSION_PASSWORD_CHANGED_EVENT]: PASSWORD_MESSAGES.alreadyChanged,
+  [AUTH_SESSION_ENDED_EVENT]: null,
+}
+
+function noticeFor(reason: SessionEndReason | null, ownerChanged: boolean): string | null {
+  if (ownerChanged) return PASSWORD_MESSAGES.otherAccountSignedIn
+  return NOTICE_BY_OUTCOME[END_REASON_OUTCOME[reason ?? 'logout']]
+}
+
+/** O desfecho do fim de sessão agora: o motivo gravado e se outra conta entrou. */
+function currentEndNotice(): string | null {
+  return noticeFor(readEndReason(), readSession().tokens !== null)
+}
+
+/** O usuário que a entrada põe na tela, com o que o `/auth/me` disse. */
+interface ProfiledEntry {
+  user: User
+  noActiveMembership: boolean
+  /** `false`: o `/auth/me` da entrada falhou ou estourou (dados do token). */
+  profiled: boolean
+}
 
 /**
  * A troca obrigatória pendente. Vive SÓ neste `useState`: nunca storage, nunca
@@ -142,45 +175,87 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [resetUiOnly])
 
   /**
+   * `/auth/me` em segundo plano, normal (com refresh e timeout padrão): mescla
+   * o perfil no usuário da tela quando chegar e aplica "sem vínculo".
+   */
+  const loadProfile = useCallback(
+    async (of: SessionSnapshot) => {
+      try {
+        const profile = await getMeApi()
+        if (!profile || !isSameOwner(of)) return
+        const current = userRef.current
+        if (current) setUserState(mergeProfile(current, profile))
+        if (profileHasNoActiveMembership(profile)) setNoActiveMembership(true)
+      } catch {
+        // Mantém os dados do token.
+      }
+    },
+    [setUserState],
+  )
+
+  /**
    * O usuário a pôr na tela: o do token (`base`) com o `/auth/me` por cima. A
    * entrada (login, troca obrigatória, restauração) ESPERA por ele — a
    * primeira rota sai das permissões efetivas e uma conta sem vínculo cai
    * direto na tela dela, sem piscar listas com 403 —, mas no máximo
-   * `PROFILE_GATE_TIMEOUT_MS` e sem refresh em cadeia: estourou ou falhou,
-   * entra com os dados do token (as requisições seguintes renovam como
-   * sempre). `'ended'`: a sessão de `of` acabou durante a espera.
+   * `PROFILE_GATE_TIMEOUT_MS`, sem refresh em cadeia e sem o aviso global de
+   * "API fora do ar": estourou ou falhou, entra com os dados do token
+   * (`profiled: false`, e `enter` busca o perfil em segundo plano).
+   * `'ended'`: a sessão de `of` acabou durante a espera.
    */
   const profiledUser = useCallback(
-    async (of: SessionSnapshot, base: User): Promise<User | 'ended'> => {
+    async (of: SessionSnapshot, base: User): Promise<ProfiledEntry | 'ended'> => {
       let profile: User | undefined
       try {
-        profile = await getMeApi({ timeoutMs: PROFILE_GATE_TIMEOUT_MS, skipRefresh: true })
-      } catch (error) {
-        if (error instanceof SessionGoneError) return 'ended'
+        profile = await getMeApi({
+          timeoutMs: PROFILE_GATE_TIMEOUT_MS,
+          skipRefresh: true,
+          skipHealthNotification: true,
+        })
+      } catch {
+        profile = undefined
       }
       if (!isSameOwner(of)) return 'ended'
-      if (!profile) return base
-      if (profileHasNoActiveMembership(profile)) setNoActiveMembership(true)
-      return mergeProfile(base, profile)
+      if (!profile) return { user: base, noActiveMembership: false, profiled: false }
+      return {
+        user: mergeProfile(base, profile),
+        noActiveMembership: profileHasNoActiveMembership(profile),
+        profiled: true,
+      }
     },
     [],
   )
 
   /**
+   * Põe a entrada na tela: usuário e "sem vínculo" juntos. Sem o perfil (o
+   * `/auth/me` da entrada falhou), busca-o LOGO em segundo plano: a sessão
+   * nunca fica só com os dados do token.
+   */
+  const enter = useCallback(
+    (entry: ProfiledEntry, of: SessionSnapshot) => {
+      if (entry.noActiveMembership) setNoActiveMembership(true)
+      setUserState(entry.user)
+      if (!entry.profiled) void loadProfile(of)
+    },
+    [loadProfile, setUserState],
+  )
+
+  /**
    * Põe na tela a sessão guardada agora, depois do `/auth/me` (ver
-   * `profiledUser`). `unreadable`: par sem usuário legível.
+   * `profiledUser`), só se a restauração ainda estiver ativa. `unreadable`:
+   * par sem usuário legível.
    */
   const showStoredSession = useCallback(
     async (isActive: () => boolean): Promise<'shown' | 'unreadable' | 'ended'> => {
       const now = readSession()
       const storedUser = now.tokens ? getUserFromToken(now.tokens.accessToken) : null
       if (!storedUser) return 'unreadable'
-      const shown = await profiledUser(now, storedUser)
-      if (shown === 'ended') return 'ended'
-      if (isActive()) setUserState(shown)
+      const entry = await profiledUser(now, storedUser)
+      if (entry === 'ended') return 'ended'
+      if (isActive()) enter(entry, now)
       return 'shown'
     },
-    [profiledUser, setUserState],
+    [profiledUser, enter],
   )
 
   const restoreSession = useCallback(
@@ -197,31 +272,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } catch (error) {
           if (!isActive()) return
           const now = readSession()
-          if (isRefreshRefusal(error) || (!now.tokens && readEndReason() === 'expired')) {
-            // Recusado aqui ou em outra aba: quem recusou já limpou o par.
+          if (isRefreshRefusal(error)) {
+            // Recusado aqui: quem recusou já limpou o par.
             resetUiOnly()
-            setSessionNotice(PASSWORD_MESSAGES.sessionExpired)
-          } else if (!now.tokens && readEndReason() === 'password_changed') {
-            // Outra aba trocou a senha e não continuou: a senha já mudou.
+            setSessionNotice(noticeFor('expired', false))
+          } else if (!now.tokens) {
+            // Limpo no meio (aqui ou em outra aba): o motivo gravado decide —
+            // recusa, troca de senha ou logout (silêncio).
             resetUiOnly()
-            setSessionNotice(PASSWORD_MESSAGES.alreadyChanged)
-          } else if (now.tokens && !isStillMine(stored)) {
+            setSessionNotice(noticeFor(readEndReason(), false))
+          } else if (!isStillMine(stored)) {
             // Outra aba gravou um par novo durante a restauração: ele vale —
             // ilegível, é o mesmo fim de um par ilegível guardado.
             const outcome = await showStoredSession(isActive)
             if (!isActive()) return
-            if (outcome !== 'shown') {
+            if (outcome === 'unreadable') {
               resetUiOnly()
-              if (outcome === 'unreadable') void expireIfStillMine(now)
+              void expireIfStillMine(now)
               setSessionNotice(PASSWORD_MESSAGES.sessionExpired)
+            } else if (outcome === 'ended') {
+              resetUiOnly()
+              setSessionNotice(currentEndNotice())
             }
-          } else if (now.tokens) {
+          } else {
             // 5xx, rede, outro 4xx: os tokens ficam, mas não se entra sem
             // sessão confirmada — o login explica e oferece "Tentar de novo".
             setSessionNotice(PASSWORD_MESSAGES.sessionUnconfirmed)
             setRestoreFailed(true)
           }
-          // Sem tokens por logout (aqui ou em outra aba): fim silencioso.
           setIsInitializing(false)
           return
         }
@@ -235,10 +313,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           resetUiOnly()
           void expireIfStillMine(current)
           setSessionNotice(PASSWORD_MESSAGES.sessionExpired)
-        } else if (outcome === 'ended' && readEndReason() !== 'logout') {
-          // A sessão acabou enquanto o `/auth/me` segurava a entrada (logout
-          // em outra aba: fim silencioso).
-          setSessionNotice(PASSWORD_MESSAGES.sessionExpired)
+        } else if (outcome === 'ended') {
+          // A sessão acabou enquanto o `/auth/me` segurava a entrada.
+          resetUiOnly()
+          setSessionNotice(currentEndNotice())
         }
       }
       setIsInitializing(false)
@@ -358,14 +436,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         const opened = await withAuthLock(async (lock) => saveNewSession(response, lock))
         // O usuário só entra na tela DEPOIS do /auth/me (ver `profiledUser`).
-        const shown = await profiledUser(opened.session, opened.user)
-        if (shown === 'ended') {
-          // A sessão acabou nessa espera: o login diz isso, não um erro cru.
+        const entry = await profiledUser(opened.session, opened.user)
+        if (entry === 'ended') {
+          // A sessão acabou nessa espera: o login diz por quê (ou nada, se
+          // foi logout), não um erro cru.
           resetUiOnly()
-          setSessionNotice(PASSWORD_MESSAGES.sessionExpired)
+          setSessionNotice(currentEndNotice())
           throw new SessionEndedError()
         }
-        setUserState(shown)
+        enter(entry, opened.session)
         return 'session'
       } catch (error) {
         setLoginError(
@@ -378,7 +457,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsLoggingIn(false)
       }
     },
-    [saveNewSession, profiledUser, resetUiOnly, setPendingState, setUserState],
+    [saveNewSession, profiledUser, enter, resetUiOnly, setPendingState],
   )
 
   const completePasswordChange = useCallback(
@@ -406,17 +485,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           throw new PasswordAlreadyChangedError({ cause: error })
         }
       })
-      const shown = await profiledUser(opened.session, opened.user)
-      if (shown === 'ended') {
-        // A senha JÁ mudou; a sessão nova acabou na espera do /auth/me.
+      const entry = await profiledUser(opened.session, opened.user)
+      if (entry === 'ended') {
+        // A senha JÁ mudou; a sessão nova acabou na espera do /auth/me. O
+        // aviso segue o motivo gravado, como nas outras entradas.
         resetUiOnly()
-        setSessionNotice(PASSWORD_MESSAGES.alreadyChanged)
+        setSessionNotice(currentEndNotice())
         throw new PasswordAlreadyChangedError()
       }
-      setUserState(shown)
+      enter(entry, opened.session)
       setPendingState(null)
     },
-    [pending, saveNewSession, profiledUser, resetUiOnly, setPendingState, setUserState],
+    [pending, saveNewSession, profiledUser, enter, resetUiOnly, setPendingState],
   )
 
   const cancelPasswordChange = useCallback(() => setPendingState(null), [setPendingState])

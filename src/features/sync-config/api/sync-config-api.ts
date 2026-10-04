@@ -2,7 +2,7 @@ import { PICKER_PAGE_SIZE } from '../../../constants/pagination'
 import { apiRequest } from '../../../lib/api/api-client'
 import { normalizePage } from '../../../lib/api/normalize-page'
 import { UnexpectedSyncConfigResponseError } from '../sync-config-errors'
-import { parseDocument } from '../sync-config-state'
+import { canonicalId, parseDocument } from '../sync-config-state'
 import type { PageResult } from '../../../types/pagination.types'
 import type {
   SyncConfigOption,
@@ -106,11 +106,11 @@ export async function listSyncConfigOptions(
   // `includes('153')` nem com o cache de nomes). Item sem id ou sem nome é
   // erro: `String(undefined)` poria o id "undefined" no filtro.
   const items = page.items.map((item: Partial<SyncConfigOption> & { id?: unknown }) => {
-    const validId = typeof item.id === 'string' || typeof item.id === 'number'
-    if (!validId || typeof item.name !== 'string') {
-      throw new UnexpectedSyncConfigResponseError(`opção de ${dimension} sem id ou nome`)
+    const id = canonicalId(item.id)
+    if (id === null || typeof item.name !== 'string') {
+      throw new UnexpectedSyncConfigResponseError(`opção de ${dimension} sem id canônico ou nome`)
     }
-    return { ...item, id: String(item.id), name: item.name }
+    return { ...item, id, name: item.name }
   })
   return { ...page, items }
 }

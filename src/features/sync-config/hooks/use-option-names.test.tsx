@@ -35,6 +35,22 @@ describe('useOptionNames', () => {
     expect(limits).toEqual([NAME_LOOKUP_CHUNK, NAME_LOOKUP_CHUNK, 5])
   })
 
+  it('um pedaço que falha não descarta os nomes dos outros', async () => {
+    const ids = Array.from({ length: NAME_LOOKUP_CHUNK + 1 }, (_, i) => String(i + 1))
+    vi.mocked(listSyncConfigOptions).mockImplementation(async (_dimension, params = {}) => {
+      if ((params.ids ?? []).length === 1) throw new Error('falhou')
+      const items = (params.ids ?? []).map((id) => ({ id, name: `Nome ${id}` }))
+      return { items, total: items.length, limit: params.limit ?? 0, offset: 0 }
+    })
+    const { wrapper } = setup()
+
+    const { result } = renderHook(() => useOptionNames('units', ids), { wrapper })
+
+    await waitFor(() => expect(result.current.size).toBe(NAME_LOOKUP_CHUNK))
+    // O pedaço que falhou (um id só) fica sem nome; os outros chegaram.
+    expect(ids.filter((id) => !result.current.has(id))).toHaveLength(1)
+  })
+
   it('acrescentar um id só consulta o id novo', async () => {
     const { wrapper } = setup()
     const { result, rerender } = renderHook(({ ids }) => useOptionNames('tenants', ids), {

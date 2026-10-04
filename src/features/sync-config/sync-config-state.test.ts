@@ -8,6 +8,7 @@ import {
   findNarrowing,
   findWidening,
   parseDocument,
+  canonicalId,
   isAppliedBehind,
   isAwaitingPush,
   isPushForPublished,
@@ -50,6 +51,15 @@ describe('parseDocument', () => {
     expect(parseDocument({ tenants: [7], units: [], partners: [], giftTypes: { 1: [3] } })).toEqual(
       doc({ tenants: ['7'], giftTypes: { '1': ['3'] } }),
     )
+  })
+
+  it('só aceita ids na grafia canônica do gav-tse', () => {
+    expect(canonicalId('153')).toBe('153')
+    expect(canonicalId(153)).toBe('153')
+    for (const bad of ['0153', ' 153', 'abc', '', 1e21, -1, 1.5, null]) {
+      expect(canonicalId(bad)).toBeNull()
+    }
+    expect(parseDocument({ tenants: ['0153'], units: [], partners: [], giftTypes: {} })).toBeNull()
   })
 
   it('dimensão ausente ou de outro tipo é rejeitada, NUNCA completada com vazio (= todos)', () => {

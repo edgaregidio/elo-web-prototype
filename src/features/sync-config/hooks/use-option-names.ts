@@ -14,8 +14,9 @@ import type { SyncConfigOption, SyncConfigOptionDimension } from '../types/sync-
 /** Ids por requisição de nomes — abaixo do teto de `limit` das listagens da API. */
 export const NAME_LOOKUP_CHUNK = 50
 
-/** Depois de uma falha, a consulta de nomes tenta de novo neste intervalo. */
+/** Depois de uma falha, a consulta de nomes tenta de novo neste intervalo, até este limite. */
 const NAME_RETRY_MS = 30_000
+const NAME_RETRY_LIMIT = 4
 
 /** O operador acabou de escolher o item: o nome já é conhecido, sem consulta. */
 export function rememberOptionName(
@@ -84,25 +85,39 @@ export function useOptionNames(
       for (let start = 0; start < missing.length; start += NAME_LOOKUP_CHUNK) {
         chunks.push(missing.slice(start, start + NAME_LOOKUP_CHUNK))
       }
-      const pages = await Promise.all(
+      // Cada pedaço por si: um que falhe não descarta os nomes dos outros.
+      const settled = await Promise.allSettled(
         chunks.map((chunk) =>
           listSyncConfigOptions(dimension, { ids: chunk, partner, limit: chunk.length }),
         ),
       )
-      const found = new Map<string, string>()
-      for (const page of pages) for (const item of page.items) found.set(item.id, item.name)
-      for (const id of missing) {
-        queryClient.setQueryData(
-          queryKeys.syncConfig.name(dimension, id, partner),
-          found.get(id) ?? null,
-        )
-      }
+      let failure: unknown = null
+      settled.forEach((outcome, index) => {
+        if (outcome.status === 'rejected') {
+          failure = outcome.reason
+          return
+        }
+        const found = new Map(outcome.value.items.map((item) => [item.id, item.name]))
+        for (const id of chunks[index]) {
+          queryClient.setQueryData(
+            queryKeys.syncConfig.name(dimension, id, partner),
+            found.get(id) ?? null,
+          )
+        }
+      })
+      // Os pedaços que falharam continuam sem entrada; o erro faz a consulta
+      // tentar de novo (ver `refetchInterval`).
+      if (failure) throw failure
       return missing.length
     },
     enabled: missing.length > 0,
     // Uma falha (rede, API fora) não deve deixar os nomes "indisponíveis"
-    // até a próxima montagem: tenta de novo sozinha, sem pressa.
-    refetchInterval: (query) => (query.state.status === 'error' ? NAME_RETRY_MS : false),
+    // até a próxima montagem: tenta de novo sozinha, sem pressa — e desiste
+    // depois de algumas vezes, para um erro permanente não virar polling eterno.
+    refetchInterval: (query) =>
+      query.state.status === 'error' && query.state.errorUpdateCount < NAME_RETRY_LIMIT
+        ? NAME_RETRY_MS
+        : false,
   })
 
   return names

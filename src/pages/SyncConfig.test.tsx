@@ -796,6 +796,45 @@ describe('SyncConfig', () => {
     )
   })
 
+  it('falha de servidor no processamento não afirma que nada foi publicado', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
+    vi.mocked(processSyncConfig).mockRejectedValueOnce(
+      new ApiError({ message: 'A API respondeu com status 504', status: 504 }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+    await user.click(await screen.findByRole('button', { name: 'Sim, processar e aplicar' }))
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Resultado incerto',
+        expect.stringMatching(/pode ter sido publicada/),
+      ),
+    )
+  })
+
+  it('salvar o filtro vazio com conflito não fala de alterações que o operador não fez', async () => {
+    const empty = { draft: null, published: null, lastPush: null, appliedVersion: null }
+    vi.mocked(getSyncConfig)
+      .mockResolvedValueOnce(empty)
+      .mockResolvedValue(savedDraftView(doc({ tenants: ['11'] })))
+    const user = userEvent.setup()
+    renderPage()
+
+    await screen.findByText(/Nada salvo ainda/)
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith(
+        'O rascunho mudou',
+        expect.stringMatching(/Nada foi gravado/),
+      ),
+    )
+    expect(saveSyncConfigDraft).not.toHaveBeenCalled()
+  })
+
   it('422 no processamento diz que nada foi publicado', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
     vi.mocked(processSyncConfig).mockRejectedValueOnce(

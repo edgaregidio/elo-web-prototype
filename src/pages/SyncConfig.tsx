@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Play, RotateCcw, Save } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
+import { ApiError } from '../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
@@ -45,8 +46,17 @@ import type {
   SyncFilterDocument,
 } from '../features/sync-config/types/sync-config.types'
 
-/** Enquanto o push está pendente, o painel de status se atualiza neste intervalo. */
-const PENDING_PUSH_POLL_MS = 5_000
+/**
+ * Intervalo do polling enquanto o push está pendente: rápido no começo (o
+ * caso normal resolve em segundos) e mais espaçado depois — a espera longa é
+ * justamente quando o gav-tse está com problema, e cada leitura também o
+ * consulta. Por tempo de observação nesta tela.
+ */
+function pendingPollInterval(watchedForMs: number): number {
+  if (watchedForMs < 60_000) return 5_000
+  if (watchedForMs < 5 * 60_000) return 15_000
+  return 30_000
+}
 
 /**
  * A frase de um erro desta tela: a resposta fora do formato conhecido tem a
@@ -92,6 +102,13 @@ class RetryPrepareError extends Error {
   constructor(cause: unknown) {
     super('Falha ao preparar o reenvio', { cause })
   }
+}
+
+/** O que o "Salvar" grava: a edição local, ou o filtro vazio explícito do estado vazio. */
+interface SaveRequest {
+  edit: LocalEdit
+  /** Sem edição local: é o "salvar o filtro vazio (tudo)" do estado vazio. */
+  explicitEmpty: boolean
 }
 
 /** O que o operador conferiu ao abrir a confirmação. */
@@ -145,7 +162,9 @@ export function SyncConfig() {
         observed,
         pendingWatch,
       )
-      return pushInFlight ? PENDING_PUSH_POLL_MS : false
+      if (!pushInFlight) return false
+      // Callback do TanStack, fora do render: ler o relógio aqui é seguro.
+      return pendingPollInterval(pendingWatch ? Date.now() - pendingWatch.since : 0)
     },
   })
   const view = configQuery.data
@@ -220,7 +239,7 @@ export function SyncConfig() {
     // O PATCH não carrega pré-condição (o PP-234 não define uma): se o
     // rascunho do servidor já não é a base desta edição, outro superadmin
     // salvou no meio — não sobrescrever às cegas.
-    mutationFn: async (edit: LocalEdit) => {
+    mutationFn: async ({ edit }: SaveRequest) => {
       const fresh = await getSyncConfig()
       if (!serverMatches(fresh, { draft: edit.base })) throw new ConfigChangedError(fresh)
       return saveSyncConfigDraft(edit.document)
@@ -233,9 +252,16 @@ export function SyncConfig() {
         'Nada foi aplicado em produção. Use "Processar configuração" para publicar.',
       )
     },
-    onError: async (err) => {
+    onError: async (err, { explicitEmpty }) => {
       if (err instanceof ConfigChangedError) {
         await storeView(err.view)
+        if (explicitEmpty) {
+          notify.warning(
+            CONFIG_CHANGED_TITLE,
+            'Outro superadmin salvou um rascunho antes. Nada foi gravado; a tela mostra o rascunho atual.',
+          )
+          return
+        }
         // A nova base é o rascunho atual: salvar de novo é sobrescrevê-lo de
         // propósito. Se o outro salvou exatamente isto, não há o que salvar.
         const current = serverDraftDocument(err.view)
@@ -310,6 +336,18 @@ export function SyncConfig() {
             {},
             err.cause instanceof UnexpectedSyncConfigResponseError,
           ),
+        )
+        return
+      }
+      // Só uma recusa 4xx garante que nada foi publicado. Rede/5xx podem ter
+      // chegado depois do commit: dizer "nada foi publicado" convidaria a
+      // processar de novo por cima de uma versão que existe.
+      const definiteRejection =
+        err instanceof ApiError && err.status !== undefined && err.status < 500
+      if (!definiteRejection && !(err instanceof UnexpectedSyncConfigResponseError)) {
+        notify.error(
+          'Resultado incerto',
+          'Não foi possível confirmar o processamento: a versão pode ter sido publicada. A tela foi recarregada — confira o painel de status antes de repetir.',
         )
         return
       }
@@ -602,7 +640,14 @@ export function SyncConfig() {
             type="button"
             // No estado vazio, salvar grava explicitamente o filtro vazio ("tudo").
             onClick={() =>
-              saveMutation.mutate(local ?? { document: working, base: serverDraftDocument(view) })
+              saveMutation.mutate(
+                local
+                  ? { edit: local, explicitEmpty: false }
+                  : {
+                      edit: { document: working, base: serverDraftDocument(view) },
+                      explicitEmpty: true,
+                    },
+              )
             }
             disabled={(state !== 'unsaved' && state !== 'empty') || issues.length > 0 || isBusy}
             className="flex items-center justify-center gap-2 px-6 py-3 rounded-2xl border border-primary text-primary hover:bg-primary/10 font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"

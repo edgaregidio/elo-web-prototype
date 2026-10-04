@@ -17,11 +17,24 @@ function normalizeIds(ids: readonly string[]): string[] {
   return [...new Set(ids)].sort(byNumericId)
 }
 
+const CANONICAL_ID = /^(?:0|[1-9][0-9]*)$/
+
+/**
+ * Um id do TSE na grafia canônica do gav-tse (dígitos, sem zero à esquerda,
+ * inteiro seguro); número também vale — é a grafia de SAÍDA do schema dele.
+ * Qualquer outra coisa (`'0153'`, `' 153'`, `1e21`) é `null`: duas grafias do
+ * mesmo id fariam a tela ver diferença onde não há.
+ */
+export function canonicalId(value: unknown): string | null {
+  const id = typeof value === 'number' ? String(value) : value
+  if (typeof id !== 'string' || !CANONICAL_ID.test(id)) return null
+  return Number.isSafeInteger(Number(id)) ? id : null
+}
+
 function parseIds(value: unknown): string[] | null {
   if (!Array.isArray(value)) return null
-  // Número também vale: é a grafia de SAÍDA do schema do gav-tse.
-  if (!value.every((id) => typeof id === 'string' || typeof id === 'number')) return null
-  return value.map(String)
+  const ids = value.map(canonicalId)
+  return ids.every((id): id is string => id !== null) ? ids : null
 }
 
 /**
@@ -45,7 +58,7 @@ export function parseDocument(raw: unknown): SyncFilterDocument | null {
   const giftTypes: Record<string, string[]> = {}
   for (const [partner, types] of Object.entries(doc.giftTypes)) {
     const parsed = parseIds(types)
-    if (!parsed) return null
+    if (!parsed || canonicalId(partner) === null) return null
     giftTypes[partner] = parsed
   }
   return { tenants, units, partners, giftTypes }

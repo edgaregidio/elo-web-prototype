@@ -31,11 +31,11 @@ function normalizeView(raw: SyncConfigView | undefined): SyncConfigView {
     throw new UnexpectedSyncConfigResponseError('corpo ausente')
   }
   const { draft, published } = raw
-  if (draft && typeof draft.updatedAt !== 'string') {
-    throw new UnexpectedSyncConfigResponseError('draft.updatedAt ausente')
+  if (draft && !isIsoDate(draft.updatedAt)) {
+    throw new UnexpectedSyncConfigResponseError('draft.updatedAt ausente ou ilegível')
   }
-  if (published && typeof published.publishedAt !== 'string') {
-    throw new UnexpectedSyncConfigResponseError('published.publishedAt ausente')
+  if (published && !isIsoDate(published.publishedAt)) {
+    throw new UnexpectedSyncConfigResponseError('published.publishedAt ausente ou ilegível')
   }
   return {
     draft: draft ? { ...draft, document: requireDocument(draft.document, 'draft') } : null,
@@ -66,8 +66,11 @@ function parseVersion(value: unknown, where: string): number | null {
   return value
 }
 
-const isIsoOrNull = (value: unknown): value is string | null =>
-  value === null || typeof value === 'string'
+/** Data ISO legível: texto que o `Date.parse` entende (vazio ou lixo não). */
+const isIsoDate = (value: unknown): value is string =>
+  typeof value === 'string' && !Number.isNaN(Date.parse(value))
+
+const isIsoOrNull = (value: unknown): value is string | null => value === null || isIsoDate(value)
 
 /** O último push, conferido: as comparações de versão não podem receber `null` nem texto. */
 function parsePush(raw: unknown): SyncConfigPush | null {
@@ -76,7 +79,7 @@ function parsePush(raw: unknown): SyncConfigPush | null {
   const version = parseVersion(push.version ?? null, 'lastPush.version')
   if (
     version === null ||
-    typeof push.requestedAt !== 'string' ||
+    !isIsoDate(push.requestedAt) ||
     !isIsoOrNull(push.acceptedAt ?? null) ||
     !isIsoOrNull(push.error ?? null)
   ) {

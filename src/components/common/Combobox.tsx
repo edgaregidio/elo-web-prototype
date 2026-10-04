@@ -328,15 +328,16 @@ function AsyncCombobox<T>({
     )
   }
 
-  // Falha de busca é dita como falha: "nenhum resultado" faria o operador
-  // concluir que o item não existe.
+  // Falha de busca SEM nada para mostrar é dita como falha ("nenhum
+  // resultado" faria concluir que o item não existe). Com resultados ainda em
+  // cache (uma recarga em segundo plano que falhou), eles continuam na lista.
   const statusMessage = isSearching
     ? 'Buscando...'
-    : isResultsError
-      ? 'Não foi possível buscar as opções. Tente de novo.'
-      : options.length === 0
-        ? emptyMessage
-        : null
+    : options.length > 0
+      ? null
+      : isResultsError
+        ? 'Não foi possível buscar as opções. Tente de novo.'
+        : emptyMessage
 
   return (
     <ComboboxView

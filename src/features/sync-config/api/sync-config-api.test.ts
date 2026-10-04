@@ -141,6 +141,15 @@ describe('syncConfigApi', () => {
     )
   })
 
+  it('data ilegível é erro (desligaria o corte de travado e mostraria "Invalid Date")', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({
+      draft: null,
+      published: null,
+      lastPush: { version: 3, requestedAt: '', acceptedAt: null, error: null },
+    })
+    await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
+  })
+
   it('versão publicada ausente é erro: todas as comparações de versão partem dela', async () => {
     vi.mocked(apiRequest).mockResolvedValue({
       draft: null,

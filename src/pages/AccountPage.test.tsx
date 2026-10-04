@@ -98,7 +98,7 @@ describe('/conta (PP-45)', () => {
     expect(screen.getByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
   })
 
-  it('/auth/me que chega depois dizendo "sem vínculo" troca só a moldura: o que foi digitado fica', async () => {
+  it('/auth/me "sem vínculo" segura a entrada: a /conta já abre na moldura enxuta, com "Voltar"', async () => {
     let releaseMe: () => void = () => {}
     server.use(
       http.get('*/auth/me', async () => {
@@ -109,12 +109,12 @@ describe('/conta (PP-45)', () => {
       }),
     )
     renderConta()
-    const user = userEvent.setup()
-    await screen.findByRole('heading', { name: 'Minha conta' })
-    await user.type(screen.getByLabelText('Senha atual'), 'atual-1234')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    // Nada na tela antes do perfil: nem a página com menu, nem listas.
+    expect(screen.queryByRole('heading', { name: 'Minha conta' })).toBeNull()
     releaseMe()
-    expect(await screen.findByRole('link', { name: 'Voltar' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Senha atual')).toHaveValue('atual-1234')
+    expect(await screen.findByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Voltar' })).toBeInTheDocument()
   })
 
   it('dois envios no mesmo tick geram uma troca só', async () => {

@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { ArrowRight, Eye, EyeOff, KeyRound, Mail } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
-import { PASSWORD_MESSAGES } from '../features/auth/password-rules'
+import { PASSWORD_MESSAGES, SessionEndedError } from '../features/auth/password-rules'
 import { ApiError } from '../lib/api/api-error'
 
 export function LoginVoucher() {
@@ -26,6 +26,9 @@ export function LoginVoucher() {
         notify.success('Acesso autorizado!', 'Bem-vindo ao portal Voucher.')
       }
     } catch (error) {
+      // A sessão acabou enquanto o /auth/me segurava a entrada: o aviso do
+      // login (sessão expirada) já explica; um toast de falha seria ruído.
+      if (error instanceof SessionEndedError) return
       const description =
         error instanceof ApiError && error.isTemporaryPasswordExpired
           ? PASSWORD_MESSAGES.temporaryExpired

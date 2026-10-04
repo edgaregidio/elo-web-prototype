@@ -300,6 +300,18 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     expect(storage.tokens?.refreshToken).toBe('r1')
   })
 
+  it('`skipRefresh`: o 401 de sessão volta como veio, sem refresh em cadeia nem limpar o par', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      jsonResponse(401, { statusCode: 401, message: 'Invalid or expired token' }),
+    )
+    await expect(apiRequest('/auth/me', { skipRefresh: true })).rejects.toMatchObject({
+      status: 401,
+    })
+    expect(refreshCalls()).toHaveLength(0)
+    expect(storage.tokens).toEqual({ accessToken: 'a-vencido', refreshToken: 'r1' })
+    expect(sessionExpired).not.toHaveBeenCalled()
+  })
+
   it('401 sem `code` (guard de JWT) renova e repete com o token novo', async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(

@@ -183,10 +183,10 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     expect(getTokens()).toEqual({ accessToken: ACCESS, refreshToken: 'r1' })
   })
 
-  it('PASSWORD_UNCHANGED vira mensagem no campo e o link continua valendo', async () => {
+  it('422 PASSWORD_UNCHANGED (contrato do PP-40) vira mensagem no campo e o link continua valendo', async () => {
     server.use(
       http.post('*/auth/password-reset/confirm', () =>
-        HttpResponse.json({ code: 'PASSWORD_UNCHANGED', message: 'x' }, { status: 400 }),
+        HttpResponse.json({ code: 'PASSWORD_UNCHANGED', message: 'x' }, { status: 422 }),
       ),
     )
     renderAt('/redefinir-senha#t')

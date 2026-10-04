@@ -71,9 +71,9 @@ describe('passwordFieldError', () => {
   it('mapeia as recusas de campo comuns às duas trocas', () => {
     expect(
       passwordFieldError(
-        new ApiError({ message: 'x', status: 400, responseBody: { message: 'muito longa' } }),
+        new ApiError({ message: 'x', status: 400, responseBody: { message: 'too long' } }),
       ),
-    ).toBe('muito longa')
+    ).toBe(PASSWORD_MESSAGES.rejected)
     expect(
       passwordFieldError(
         new ApiError({ message: 'x', status: 422, code: 'PASSWORD_CONFIRMATION_MISMATCH' }),
@@ -82,6 +82,24 @@ describe('passwordFieldError', () => {
     expect(
       passwordFieldError(new ApiError({ message: 'x', status: 422, code: 'PASSWORD_UNCHANGED' })),
     ).toBe(PASSWORD_MESSAGES.unchanged)
+  })
+
+  it('400/422 sem `code` só é recusa de campo com corpo de ValidationPipe (mensagem ou lista)', () => {
+    expect(
+      passwordFieldError(
+        new ApiError({ message: 'x', status: 422, responseBody: { message: ['a', 'b'] } }),
+      ),
+    ).toBe(PASSWORD_MESSAGES.rejected)
+    // Proxy, HTML, corpo vazio: não é sobre a senha.
+    expect(passwordFieldError(new ApiError({ message: 'x', status: 400 }))).toBeNull()
+    expect(
+      passwordFieldError(
+        new ApiError({ message: 'x', status: 400, responseBody: '<html>Bad Request</html>' }),
+      ),
+    ).toBeNull()
+    expect(
+      passwordFieldError(new ApiError({ message: 'x', status: 422, responseBody: {} })),
+    ).toBeNull()
   })
 
   it('o resto não é recusa de campo', () => {

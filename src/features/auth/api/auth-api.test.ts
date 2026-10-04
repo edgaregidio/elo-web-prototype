@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../../../lib/api/api-client'
-import { changePasswordApi, changePasswordWithRestrictedTokenApi } from './auth-api'
+import {
+  changePasswordApi,
+  changePasswordWithRestrictedTokenApi,
+  confirmPasswordResetApi,
+  loginApi,
+  requestPasswordResetApi,
+} from './auth-api'
+import { ApiError } from '../../../lib/api/api-error'
 import { isPasswordChangeRequired } from '../types/auth.types'
 
 vi.mock('../../../lib/api/api-client', () => ({ apiRequest: vi.fn() }))
@@ -39,5 +46,38 @@ describe('auth-api (PP-45)', () => {
       }),
     ).toBe(true)
     expect(isPasswordChangeRequired({ accessToken: 'a', refreshToken: 'r' })).toBe(false)
+  })
+
+  it('requestPasswordResetApi é público, manda o login cru (a API apara e resolve a caixa) e erra só na tela', () => {
+    void requestPasswordResetApi('  Op@X.com ')
+    expect(apiRequest).toHaveBeenCalledWith('/auth/password-reset/request', {
+      method: 'POST',
+      body: { login: '  Op@X.com ' },
+      skipAuth: true,
+      skipHealthNotification: true,
+    })
+  })
+
+  it('confirmPasswordResetApi é público', () => {
+    const body = { token: 'a-b_c', newPassword: 'nova-senha-1', confirmPassword: 'nova-senha-1' }
+    void confirmPasswordResetApi(body)
+    expect(apiRequest).toHaveBeenCalledWith('/auth/password-reset/confirm', {
+      method: 'POST',
+      body,
+      skipAuth: true,
+      skipHealthNotification: true,
+    })
+  })
+
+  it('loginApi manda o login cru, numa tentativa só', async () => {
+    vi.mocked(apiRequest).mockRejectedValueOnce(new ApiError({ message: 'x', status: 401 }))
+    await expect(loginApi({ login: ' Op@X.com ', password: 'p' })).rejects.toBeInstanceOf(ApiError)
+    expect(apiRequest).toHaveBeenCalledTimes(1)
+    expect(apiRequest).toHaveBeenCalledWith('/auth/login', {
+      method: 'POST',
+      body: { login: ' Op@X.com ', password: 'p' },
+      skipHealthNotification: false,
+      skipAuth: true,
+    })
   })
 })

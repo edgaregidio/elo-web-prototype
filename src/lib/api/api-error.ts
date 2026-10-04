@@ -39,6 +39,7 @@ export function readApiErrorBody(body: unknown): {
 export const AUTH_ERROR_CODES = {
   CURRENT_PASSWORD_INVALID: 'CURRENT_PASSWORD_INVALID',
   TEMPORARY_PASSWORD_EXPIRED: 'TEMPORARY_PASSWORD_EXPIRED',
+  PASSWORD_RESET_TOKEN_INVALID: 'PASSWORD_RESET_TOKEN_INVALID',
   PASSWORD_UNCHANGED: 'PASSWORD_UNCHANGED',
   PASSWORD_CONFIRMATION_MISMATCH: 'PASSWORD_CONFIRMATION_MISMATCH',
   NO_ACTIVE_MEMBERSHIP: 'NO_ACTIVE_MEMBERSHIP',
@@ -113,4 +114,18 @@ export class ApiError extends Error {
   get isCurrentPasswordInvalid(): boolean {
     return this.code === AUTH_ERROR_CODES.CURRENT_PASSWORD_INVALID
   }
+
+  /** Link de redefinição inexistente, usado, expirado ou de conta desativada (PP-40). */
+  get isPasswordResetTokenInvalid(): boolean {
+    return this.code === AUTH_ERROR_CODES.PASSWORD_RESET_TOKEN_INVALID
+  }
+}
+
+/**
+ * A falha não diz se o servidor aplicou o pedido: rede/timeout (sem status)
+ * ou 5xx. A mesma regra do aviso global de "API fora do ar".
+ */
+export function isNoReliableAnswer(error: unknown): boolean {
+  // Um erro que não é ApiError é bug de cliente, não falta de resposta.
+  return error instanceof ApiError && (error.isNetworkError || error.isServerError)
 }

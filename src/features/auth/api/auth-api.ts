@@ -5,9 +5,15 @@ import type {
   ChangePasswordInput,
   LoginCredentials,
   LoginResponse,
+  PasswordResetAccepted,
   User,
 } from '../types/auth.types'
 
+/**
+ * Login com o valor CRU, como digitado: o voucher-api é o dono da
+ * normalização (`resolveLoginUser`: cru → aparado → minúsculas), a mesma do
+ * pedido de redefinição.
+ */
 export async function loginApi(credentials: LoginCredentials): Promise<LoginResponse> {
   return apiRequest<LoginResponse>('/auth/login', {
     method: 'POST',
@@ -55,4 +61,37 @@ export async function getMeApi(
   // `no-store`: roda a cada abertura do app e é a primeira resposta cujo
   // `Date` pode acertar o relógio do servidor (ver server-clock.ts).
   return apiRequest<User>('/auth/me', { cache: 'no-store', ...options })
+}
+
+/**
+ * PP-40. Público; a API responde sempre o mesmo 202 (anti-enumeração).
+ * Valor CRU: a API tenta primeiro o login exato e só depois aparado e sem
+ * caixa — normalizar aqui faria dois logins que diferem só nisso caírem na
+ * conta errada.
+ */
+export async function requestPasswordResetApi(login: string): Promise<PasswordResetAccepted> {
+  return apiRequest<PasswordResetAccepted>('/auth/password-reset/request', {
+    method: 'POST',
+    body: { login },
+    skipAuth: true,
+    // A página mostra a falha no próprio formulário (rede ≠ 5xx): o aviso
+    // global de "API fora do ar" seria a mesma mensagem duas vezes.
+    skipHealthNotification: true,
+  })
+}
+
+/** PP-40. Público; 204 em sucesso. Não autentica — o usuário volta ao login. */
+export async function confirmPasswordResetApi(body: {
+  token: string
+  newPassword: string
+  confirmPassword: string
+}): Promise<void> {
+  return apiRequest<void>('/auth/password-reset/confirm', {
+    method: 'POST',
+    body,
+    skipAuth: true,
+    // A página mostra a falha num toast próprio: o aviso global de "API fora
+    // do ar" seria a mesma mensagem duas vezes.
+    skipHealthNotification: true,
+  })
 }

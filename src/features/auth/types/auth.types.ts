@@ -24,6 +24,15 @@ export interface PasswordChangeRequired {
 export type LoginResponse = AuthTokens | PasswordChangeRequired
 
 /**
+ * `POST /auth/password-reset/request` (PP-40): o 202 de sempre
+ * (`PasswordResetAcceptedDto`), com a frase neutra e a validade do link.
+ */
+export interface PasswordResetAccepted {
+  message?: string
+  expiresInMinutes?: number
+}
+
+/**
  * Corpo vazio (204, resposta sem JSON) não é troca pendente: segue como par e
  * cai em "Resposta de autenticação inválida" na leitura dos tokens.
  */

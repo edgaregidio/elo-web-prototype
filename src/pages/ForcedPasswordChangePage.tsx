@@ -1,6 +1,8 @@
 import React, { useState } from 'react'
-import { KeyRound } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
+import { AuthPageShell } from '../features/auth/components/AuthPageShell'
+import { AuthSubmitButton } from '../features/auth/components/form'
+import { NewPasswordFields } from '../features/auth/components/NewPasswordFields'
 import { useAuth } from '../features/auth/context/use-auth'
 import type { PasswordChangeReason } from '../features/auth/types/auth.types'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
@@ -92,66 +94,22 @@ export function ForcedPasswordChangePage() {
   }
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-page p-8">
-      <form onSubmit={handleSubmit} className="w-full max-w-[400px] flex flex-col gap-8">
-        <header>
-          <h1 className="text-4xl font-bold tracking-tighter text-text-base mb-2">
-            Defina uma nova senha
-          </h1>
-          <p className="text-text-muted font-medium">
-            {SUBTITLE[pendingPasswordChange.reason] ?? SUBTITLE_FALLBACK}
-          </p>
-        </header>
-
-        <label
-          htmlFor="forced-new"
-          className="text-[11px] font-bold uppercase tracking-[3px] text-primary"
-        >
-          Nova senha
-        </label>
-        <div className="flex items-center border-b-2 border-border focus-within:border-primary pb-4 -mt-6">
-          <KeyRound size={20} className="text-text-muted mr-4" />
-          <input
-            id="forced-new"
-            type="password"
-            autoComplete="new-password"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            className="w-full text-lg outline-none bg-transparent text-text-base font-semibold"
-          />
-        </div>
-
-        <label
-          htmlFor="forced-confirm"
-          className="text-[11px] font-bold uppercase tracking-[3px] text-primary"
-        >
-          Confirmar nova senha
-        </label>
-        <div className="flex items-center border-b-2 border-border focus-within:border-primary pb-4 -mt-6">
-          <KeyRound size={20} className="text-text-muted mr-4" />
-          <input
-            id="forced-confirm"
-            type="password"
-            autoComplete="new-password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            className="w-full text-lg outline-none bg-transparent text-text-base font-semibold"
-          />
-        </div>
-
-        {fieldError && (
-          <p role="alert" className="text-sm font-semibold text-red-500">
-            {fieldError}
-          </p>
-        )}
-
-        <button
-          type="submit"
+    <AuthPageShell
+      title="Defina uma nova senha"
+      subtitle={SUBTITLE[pendingPasswordChange.reason] ?? SUBTITLE_FALLBACK}
+    >
+      <form onSubmit={handleSubmit} className="flex flex-col gap-8">
+        <NewPasswordFields
+          idPrefix="forced"
+          newPassword={newPassword}
+          confirmPassword={confirmPassword}
+          onNewPasswordChange={setNewPassword}
+          onConfirmPasswordChange={setConfirmPassword}
+          error={fieldError}
           disabled={change.isPending}
-          className="w-full bg-primary hover:bg-primary-hover disabled:opacity-60 text-white h-16 rounded-xl font-bold text-lg"
-        >
-          Salvar e entrar
-        </button>
+        />
+
+        <AuthSubmitButton pending={change.isPending}>Salvar e entrar</AuthSubmitButton>
         <button
           type="button"
           onClick={cancelPasswordChange}
@@ -161,6 +119,6 @@ export function ForcedPasswordChangePage() {
           Sair
         </button>
       </form>
-    </div>
+    </AuthPageShell>
   )
 }

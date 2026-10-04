@@ -1,5 +1,9 @@
 import React, { useState } from 'react'
-import { ArrowRight, Eye, EyeOff, KeyRound, Mail } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, KeyRound } from 'lucide-react'
+import { LoginField } from '../features/auth/components/LoginField'
+import { loginFieldError } from '../features/auth/components/login-field-rule'
+import { FormError } from '../features/auth/components/form'
+import { Link } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
 import { PASSWORD_MESSAGES, SessionEndedError } from '../features/auth/password-rules'
@@ -9,19 +13,28 @@ export function LoginVoucher() {
   const { login, isLoggingIn, sessionNotice, restoreFailed, retrySessionRestore } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [fieldMessage, setFieldMessage] = useState<string | null>(null)
   const [showPassword, setShowPassword] = useState(false)
 
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    const invalid = loginFieldError(email)
+    if (invalid) {
+      setFieldMessage(invalid)
+      return
+    }
+    setFieldMessage(null)
 
     // O aviso de sessão encerrada some sozinho: `login()` o limpa ao começar.
     try {
+      // Valor cru: espaços e maiúsculas quem resolve é a API.
       const outcome = await login({
-        login: email.trim().toLowerCase(),
+        login: email,
         password,
       })
 
-      // Com troca pendente, `LoginRoute` manda para `/trocar-senha` sozinho.
+      // Com troca pendente, o `PendingPasswordChangeGate` manda para
+      // `/trocar-senha` sozinho.
       if (outcome === 'session') {
         notify.success('Acesso autorizado!', 'Bem-vindo ao portal Voucher.')
       }
@@ -33,7 +46,7 @@ export function LoginVoucher() {
         error instanceof ApiError && error.isTemporaryPasswordExpired
           ? PASSWORD_MESSAGES.temporaryExpired
           : error instanceof ApiError && error.isUnauthorized
-            ? 'Verifique o e-mail e a senha informados.'
+            ? 'Verifique o e-mail ou login e a senha informados.'
             : 'Não foi possível entrar. Tente novamente em instantes.'
 
       notify.error('Falha ao entrar', description)
@@ -77,7 +90,7 @@ export function LoginVoucher() {
           <header className="hidden lg:block">
             <h1 className="text-5xl font-bold tracking-tighter text-text-base mb-2">Login</h1>
             <p className="text-text-muted font-medium">
-              Informe seu e-mail e senha para acessar o portal.
+              Informe seu e-mail ou login e a senha para acessar o portal.
             </p>
           </header>
 
@@ -100,31 +113,16 @@ export function LoginVoucher() {
           )}
 
           <form onSubmit={handleLogin} className="flex flex-col gap-10">
-            <div className="flex flex-col gap-4 group">
-              <label
-                htmlFor="login-email"
-                className="text-[11px] font-bold uppercase tracking-[3px] text-primary ml-1"
-              >
-                E-mail
-              </label>
-              <div className="flex items-center border-b-2 border-border group-focus-within:border-primary transition-all pb-4">
-                <Mail
-                  size={20}
-                  className="text-text-muted mr-4 group-focus-within:text-primary transition-colors"
-                />
-                <input
-                  required
-                  id="login-email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="seuemail@empresa.com.br"
-                  className="w-full text-lg outline-none bg-transparent text-text-base font-semibold placeholder:text-text-muted/20"
-                />
-              </div>
-            </div>
+            <LoginField
+              id="login-email"
+              value={email}
+              onChange={(value) => {
+                setEmail(value)
+                setFieldMessage(null)
+              }}
+              placeholder="seuemail@empresa.com.br"
+            />
+            <FormError message={fieldMessage} />
 
             <div className="flex flex-col gap-4 group">
               <label
@@ -160,6 +158,13 @@ export function LoginVoucher() {
                 </button>
               </div>
             </div>
+
+            <Link
+              to="/esqueci-senha"
+              className="self-end -mt-6 text-sm font-bold text-primary hover:underline"
+            >
+              Esqueci minha senha
+            </Link>
 
             <button
               type="submit"

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, useNavigate } from 'react-router-dom'
@@ -73,7 +73,7 @@ function renderApp(initial = '/login') {
 
 async function entrar(login = 'marcada@example.com') {
   const user = userEvent.setup()
-  await user.type(screen.getByLabelText('E-mail'), login)
+  await user.type(screen.getByLabelText('E-mail ou login'), login)
   await user.type(screen.getByLabelText('Senha'), 'senha-atual')
   await user.click(screen.getByRole('button', { name: /entrar no sistema/i }))
   return user
@@ -83,7 +83,14 @@ function NavigateProbe() {
   const navigate = useNavigate()
   return (
     <div>
-      {['/dashboard', '/conta', '/login', '/qualquer-coisa'].map((path) => (
+      {[
+        '/dashboard',
+        '/conta',
+        '/login',
+        '/qualquer-coisa',
+        '/esqueci-senha',
+        '/redefinir-senha#tok-x',
+      ].map((path) => (
         <button key={path} type="button" onClick={() => navigate(path)}>{`ir ${path}`}</button>
       ))}
     </div>
@@ -115,6 +122,26 @@ describe('/trocar-senha (PP-45)', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('O administrador pediu que você troque sua senha.')).toBeInTheDocument()
     expect(getTokens()).toBeNull()
+  })
+
+  it('dois envios no mesmo tick geram uma troca só', async () => {
+    let calls = 0
+    server.use(
+      http.post('*/auth/change-password', async () => {
+        calls += 1
+        return new HttpResponse(null, { status: 503 })
+      }),
+    )
+    renderApp()
+    const user = await entrar()
+    await screen.findByRole('heading', { name: 'Defina uma nova senha' })
+    await user.type(screen.getByLabelText('Nova senha'), 'nova-senha-1')
+    await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
+    const form = screen.getByRole('button', { name: 'Salvar e entrar' }).closest('form')!
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    expect(calls).toBe(1)
   })
 
   it('valida localmente antes de chamar a API', async () => {
@@ -162,7 +189,7 @@ describe('/trocar-senha (PP-45)', () => {
   })
 
   it.each([400, 422])(
-    '%i de validação sem código mostra a mensagem da API no campo',
+    '%i de validação sem código: mensagem traduzida no campo, nunca o texto cru',
     async (status) => {
       server.use(
         http.post('*/auth/change-password', () =>
@@ -183,8 +210,9 @@ describe('/trocar-senha (PP-45)', () => {
       await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
       await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
       expect(await screen.findByRole('alert')).toHaveTextContent(
-        'newPassword must be shorter than or equal to 72 characters',
+        'A senha não foi aceita. Confira as regras e tente de novo.',
       )
+      expect(screen.queryByText(/must be shorter/)).toBeNull()
       expect(notify.error).not.toHaveBeenCalled()
     },
   )
@@ -360,11 +388,28 @@ describe('/trocar-senha (PP-45)', () => {
     )
   })
 
+  it('com troca pendente, o link de redefinição oferece sair e então abre (não some no gate)', async () => {
+    renderAppWithProbe()
+    const user = await entrar()
+    await screen.findByRole('heading', { name: 'Defina uma nova senha' })
+    await user.click(screen.getByRole('button', { name: 'ir /redefinir-senha#tok-x' }))
+    // A troca pendente conta como sessão aberta: o link não some — a tela
+    // oferece sair, e sair descarta a pendente e abre a redefinição.
+    expect(
+      await screen.findByText(/Há uma troca de senha obrigatória em andamento nesta aba/),
+    ).toBeInTheDocument()
+    // Outra aba entrou com a sessão dela: sair da pendente não apaga o par dela.
+    saveTokens({ accessToken: 'outra-aba', refreshToken: 'r-outra-aba' })
+    await user.click(screen.getByRole('button', { name: 'Sair e redefinir a senha' }))
+    expect(await screen.findByRole('heading', { name: 'Crie uma nova senha' })).toBeInTheDocument()
+    expect(getTokens()).toEqual({ accessToken: 'outra-aba', refreshToken: 'r-outra-aba' })
+  })
+
   it('com troca pendente, qualquer rota volta para /trocar-senha', async () => {
     renderAppWithProbe()
     const user = await entrar()
     await screen.findByRole('heading', { name: 'Defina uma nova senha' })
-    for (const path of ['/dashboard', '/conta', '/login', '/qualquer-coisa']) {
+    for (const path of ['/dashboard', '/conta', '/login', '/qualquer-coisa', '/esqueci-senha']) {
       await user.click(screen.getByRole('button', { name: `ir ${path}` }))
       expect(
         await screen.findByRole('heading', { name: 'Defina uma nova senha' }),

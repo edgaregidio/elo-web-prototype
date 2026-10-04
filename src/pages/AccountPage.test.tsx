@@ -180,4 +180,51 @@ describe('/conta (PP-45)', () => {
     expect(await screen.findByText('Sua sessão expirou. Entre novamente.')).toBeInTheDocument()
     expect(notify.error).not.toHaveBeenCalled()
   })
+
+  it('senha atual vazia: erro local, sem requisição', async () => {
+    const change = vi.fn(() => HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r2' }))
+    server.use(http.post('*/auth/change-password', change))
+    renderConta()
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: 'Minha conta' })
+    await user.type(screen.getByLabelText('Nova senha'), 'nova-senha-1')
+    await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
+    await user.click(screen.getByRole('button', { name: 'Alterar senha' }))
+    expect(await screen.findByText('Informe a senha atual.')).toBeInTheDocument()
+    expect(change).not.toHaveBeenCalled()
+  })
+
+  it('401 com code de domínio desconhecido não é engolido: avisa e mantém a sessão', async () => {
+    server.use(
+      http.post('*/auth/change-password', () =>
+        HttpResponse.json({ code: 'ALGUM_CODIGO_NOVO', message: 'x' }, { status: 401 }),
+      ),
+    )
+    renderConta()
+    await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Alterar senha',
+        'Não foi possível alterar a senha. Tente novamente em instantes.',
+      ),
+    )
+    expect(getTokens()).not.toBeNull()
+  })
+
+  it('troca aceita com par inválido: login com o aviso de que a senha já mudou', async () => {
+    server.use(
+      http.post('*/auth/change-password', () =>
+        HttpResponse.json({ accessToken: 'nao-e-jwt', refreshToken: 'r2' }),
+      ),
+    )
+    renderConta()
+    await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
+    expect(
+      await screen.findByText(
+        'Sua senha já foi alterada, mas não foi possível entrar. Entre com a nova senha.',
+      ),
+    ).toBeInTheDocument()
+    expect(getTokens()).toBeNull()
+    expect(notify.error).not.toHaveBeenCalled()
+  })
 })

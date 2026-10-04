@@ -3,6 +3,7 @@ import { AUTH_SESSION_EXPIRED_EVENT, apiRequest } from './api-client'
 import { ApiError } from './api-error'
 import { resetServerClock, serverClockOffset } from './server-clock'
 import { clearTokens } from '../../features/auth/storage/token-storage'
+import { bumpSessionEpoch } from '../../features/auth/storage/session-epoch'
 
 // Estado do storage controlável por teste: `null` (padrão) = sem sessão.
 const storage = vi.hoisted(() => ({
@@ -19,6 +20,9 @@ vi.mock('../../features/auth/storage/token-storage', () => ({
   }),
   validateAuthTokens: (tokens: { accessToken?: unknown }) =>
     typeof tokens?.accessToken === 'string' ? { id: 'u' } : null,
+  // Tokens de teste não são JWT: `outra:<id>` simula o access token de
+  // outra conta; qualquer outro valor é do mesmo dono (`u`).
+  parseJwt: (token: string) => ({ sub: token.startsWith('outra:') ? token.slice(6) : 'u' }),
 }))
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -285,6 +289,37 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
       expect(sessionExpired).not.toHaveBeenCalled()
     })
 
+    it('outra conta entrou (outra aba) durante o refresh: a requisição não é refeita com a credencial dela', async () => {
+      const release = holdRefresh(() =>
+        jsonResponse(401, { statusCode: 401, message: 'Token has been revoked' }),
+      )
+      const request = apiRequest('/vouchers')
+      await waitForRefreshCall()
+      storage.tokens = { accessToken: 'outra:u2', refreshToken: 'r-outra' }
+      release()
+
+      await expect(request).rejects.toMatchObject({ status: 401 })
+      // Só a chamada original e o refresh: nada refeito com o token da outra conta.
+      expect(vi.mocked(fetch).mock.calls).toHaveLength(2)
+      expect(storage.tokens).toEqual({ accessToken: 'outra:u2', refreshToken: 'r-outra' })
+      expect(sessionExpired).not.toHaveBeenCalled()
+    })
+
+    it('logout e novo login nesta aba durante o refresh (época nova): não refaz nem anuncia', async () => {
+      const release = holdRefresh(() =>
+        jsonResponse(401, { statusCode: 401, message: 'Token has been revoked' }),
+      )
+      const request = apiRequest('/vouchers')
+      await waitForRefreshCall()
+      bumpSessionEpoch()
+      storage.tokens = { accessToken: 'a-novo', refreshToken: 'r-novo' }
+      release()
+
+      await expect(request).rejects.toMatchObject({ status: 401 })
+      expect(vi.mocked(fetch).mock.calls).toHaveLength(2)
+      expect(sessionExpired).not.toHaveBeenCalled()
+    })
+
     it('refresh antigo aceito não sobrescreve o par novo', async () => {
       const release = holdRefresh(() =>
         jsonResponse(200, { accessToken: 'a-velho', refreshToken: 'r-velho' }),
@@ -337,24 +372,38 @@ describe('apiRequest — relógio do servidor', () => {
     resetServerClock()
   })
 
-  it('registra a diferença de relógio a partir do cabeçalho Date da resposta', async () => {
+  const datedResponse = (status = 200) => {
     const serverDate = new Date(Date.now() + 3 * 3600_000)
-    serverDate.setMilliseconds(0)
-    vi.mocked(fetch).mockResolvedValueOnce(
-      new Response('{}', {
-        status: 200,
-        headers: { 'content-type': 'application/json', date: serverDate.toUTCString() },
-      }),
-    )
-    await apiRequest('/qualquer', { skipHealthNotification: true })
+    return new Response('{}', {
+      status,
+      headers: { 'content-type': 'application/json', date: serverDate.toUTCString() },
+    })
+  }
+
+  it.each([
+    ['POST', { method: 'POST' }],
+    ['GET no-store', { cache: 'no-store' as const }],
+  ])('registra a diferença de relógio pelo cabeçalho Date (%s)', async (_label, options) => {
+    vi.mocked(fetch).mockResolvedValueOnce(datedResponse())
+    await apiRequest('/qualquer', { skipHealthNotification: true, ...options })
     const offset = serverClockOffset()
     expect(offset).not.toBeNull()
     expect(Math.abs(offset! - 3 * 3600_000)).toBeLessThan(2_000)
   })
 
+  it('GET que um cache HTTP poderia servir e resposta de erro não contam', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(datedResponse())
+    await apiRequest('/qualquer', { skipHealthNotification: true })
+    vi.mocked(fetch).mockResolvedValueOnce(datedResponse(500))
+    await apiRequest('/qualquer', { method: 'POST', skipHealthNotification: true }).catch(
+      () => undefined,
+    )
+    expect(serverClockOffset()).toBeNull()
+  })
+
   it('sem cabeçalho Date, o relógio do servidor continua desconhecido', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, {}))
-    await apiRequest('/qualquer', { skipHealthNotification: true })
+    await apiRequest('/qualquer', { method: 'POST', skipHealthNotification: true })
     expect(serverClockOffset()).toBeNull()
   })
 })

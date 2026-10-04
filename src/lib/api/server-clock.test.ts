@@ -1,9 +1,11 @@
+import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   recordServerDate,
   recordServerTime,
   resetServerClock,
   serverClockOffset,
+  useServerClockOffset,
 } from './server-clock'
 
 describe('server-clock', () => {
@@ -18,12 +20,19 @@ describe('server-clock', () => {
     expect(serverClockOffset()).toBe(6_000)
   })
 
-  it('lê o cabeçalho Date e ignora ausente ou inválido', () => {
+  it('lê o cabeçalho Date (meio do segundo truncado) e ignora ausente ou inválido', () => {
     const receivedAt = Date.parse('2026-10-04T12:00:00Z')
     recordServerDate('Sun, 04 Oct 2026 14:00:00 GMT', receivedAt)
-    expect(serverClockOffset()).toBe(2 * 3600_000)
+    expect(serverClockOffset()).toBe(2 * 3600_000 + 500)
     recordServerDate(null)
     recordServerDate('não é data')
-    expect(serverClockOffset()).toBe(2 * 3600_000)
+    expect(serverClockOffset()).toBe(2 * 3600_000 + 500)
+  })
+
+  it('o hook re-renderiza quando o offset passa a ser conhecido', () => {
+    const { result } = renderHook(() => useServerClockOffset())
+    expect(result.current).toBeNull()
+    act(() => recordServerTime(10_000, 4_000))
+    expect(result.current).toBe(6_000)
   })
 })

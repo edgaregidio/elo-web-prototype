@@ -7,6 +7,9 @@ export const PASSWORD_MESSAGES = {
   mismatch: 'As senhas não conferem.',
   unchanged: 'A nova senha precisa ser diferente da atual.',
   currentInvalid: 'Senha atual incorreta.',
+  currentRequired: 'Informe a senha atual.',
+  currentChangedSinceLogin:
+    'A senha usada no login não vale mais. Entre novamente com a senha atual.',
   restrictedExpired: 'Sua sessão para trocar a senha expirou. Entre novamente.',
   temporaryExpired: 'Sua senha temporária expirou. Peça uma nova ao administrador.',
   sessionExpired: 'Sua sessão expirou. Entre novamente.',

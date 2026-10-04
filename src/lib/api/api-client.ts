@@ -1,5 +1,5 @@
 import { env } from '../../../config/env'
-import { ApiError, readApiErrorBody } from './api-error'
+import { AUTH_ERROR_CODES, ApiError, readApiErrorBody } from './api-error'
 import { reportApiUnavailable } from './api-events'
 import { recordServerDate } from './server-clock'
 import {
@@ -8,6 +8,7 @@ import {
   clearTokens,
   validateAuthTokens,
 } from '../../features/auth/storage/token-storage'
+import { currentSessionEpoch, tokenSubject } from '../../features/auth/storage/session-epoch'
 
 const DEFAULT_TIMEOUT_MS = env.apiTimeoutMs ?? 15_000
 export const AUTH_SESSION_EXPIRED_EVENT = 'pagana:auth-session-expired'
@@ -85,15 +86,34 @@ function shouldNotifyHealth(error: ApiError): boolean {
  * Devolve o access token vigente para a requisição seguir com ele; sem
  * sessão, lança 401 calado. `undefined` = o par não mudou, segue o fluxo.
  */
-function supersededAccessToken(sentRefreshToken: string): string | undefined {
+function supersededAccessToken(sent: RefreshStart): string | undefined {
   const current = getTokens()
-  if (current?.refreshToken === sentRefreshToken) return undefined
-  if (current?.accessToken) return current.accessToken
+  if (current?.refreshToken === sent.refreshToken) return undefined
+  if (current?.accessToken) {
+    // Outra sessão (logout + novo login nesta aba, ou outra conta entrando
+    // em outra aba): a requisição era da sessão anterior e não pode ser
+    // refeita com a credencial de outra. 401 calado — sem anunciar fim de
+    // sessão, que derrubaria a sessão nova.
+    if (
+      currentSessionEpoch() !== sent.epoch ||
+      tokenSubject(current.accessToken) !== sent.subject
+    ) {
+      throw new ApiError({ message: 'Sessão trocada', status: 401 })
+    }
+    return current.accessToken
+  }
   // O par sumiu durante o refresh: logout nesta aba ou em outra. Anuncia
   // sempre — o AuthProvider ignora o evento quando já não há usuário na tela
   // (logout aqui) e leva ao login quando ainda há (storage limpo por outra aba).
   reportSessionExpired()
   throw new ApiError({ message: 'Sessão encerrada', status: 401 })
+}
+
+/** A sessão que pediu o refresh: o par enviado, sua época e seu dono. */
+interface RefreshStart {
+  refreshToken: string
+  epoch: number
+  subject: string | null
 }
 
 async function executeRefresh(): Promise<string> {
@@ -106,16 +126,20 @@ async function executeRefresh(): Promise<string> {
     throw new ApiError({ message: 'Sessão expirada', status: 401 })
   }
 
-  const sentRefreshToken = tokens.refreshToken
+  const sent: RefreshStart = {
+    refreshToken: tokens.refreshToken,
+    epoch: currentSessionEpoch(),
+    subject: tokenSubject(tokens.accessToken),
+  }
   let responseBody: unknown
   try {
     responseBody = await apiRequest<unknown>('/auth/refresh', {
       method: 'POST',
-      body: { refreshToken: sentRefreshToken },
+      body: { refreshToken: sent.refreshToken },
       skipAuth: true,
     })
   } catch (error) {
-    const superseded = supersededAccessToken(sentRefreshToken)
+    const superseded = supersededAccessToken(sent)
     if (superseded !== undefined) return superseded
     // Só 401/403 dizem que a sessão acabou. Rede, timeout e 5xx relançam e
     // MANTÊM os tokens: o refresh token pode continuar valendo.
@@ -129,7 +153,7 @@ async function executeRefresh(): Promise<string> {
     throw error
   }
 
-  const superseded = supersededAccessToken(sentRefreshToken)
+  const superseded = supersededAccessToken(sent)
   if (superseded !== undefined) return superseded
 
   const newTokens = responseBody as { accessToken: string; refreshToken: string }
@@ -164,13 +188,13 @@ export function refreshAccessToken(): Promise<string> {
  * no ciclo de refresh. Lista explícita (e não "qualquer 401 com `code`"): se
  * um filtro global um dia embrulhar o 401 do guard de JWT num corpo com
  * `code`, o token vencido continua sendo renovado.
- * - `TEMPORARY_PASSWORD_EXPIRED`: login com temporária vencida (PP-42).
  * - `CURRENT_PASSWORD_INVALID`: a API atual responde 422, mas versões
  *   anteriores do contrato respondiam 401 — nunca é sessão vencida.
+ * (`TEMPORARY_PASSWORD_EXPIRED` não entra: só o `/auth/login` o devolve, e
+ * ele vai com `skipAuth`, fora deste ciclo.)
  */
 const DOMAIN_UNAUTHORIZED_CODES: ReadonlySet<string> = new Set([
-  'TEMPORARY_PASSWORD_EXPIRED',
-  'CURRENT_PASSWORD_INVALID',
+  AUTH_ERROR_CODES.CURRENT_PASSWORD_INVALID,
 ])
 
 function isSessionUnauthorized(responseBody: unknown): boolean {
@@ -217,8 +241,12 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
 
-    // Relógio do servidor para validades vindas da API (ver server-clock.ts).
-    recordServerDate(response.headers.get('date'))
+    // Relógio do servidor para validades vindas da API (ver server-clock.ts):
+    // só resposta que nenhum cache HTTP poderia ter servido.
+    const method = (requestOptions.method ?? 'GET').toUpperCase()
+    if (response.ok && (method !== 'GET' || requestOptions.cache === 'no-store')) {
+      recordServerDate(response.headers.get('date'))
+    }
 
     const responseBody = await parseResponseBody(response)
 

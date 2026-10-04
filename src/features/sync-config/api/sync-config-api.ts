@@ -151,19 +151,23 @@ export async function listSyncConfigOptions(
     `/sync-config/options/${dimension}${queryStr ? `?${queryStr}` : ''}`,
   )
   const page = normalizePage(response, params, PICKER_PAGE_SIZE)
-  // Ids sempre string, como os do documento (um id numérico não casaria com
-  // `includes('153')` nem com o cache de nomes). Item sem id ou sem nome é
-  // erro: `String(undefined)` poria o id "undefined" no filtro.
-  // Item sem id canônico ou sem nome fica de fora (`String(undefined)` poria
-  // o id "undefined" no filtro); os demais seguem utilizáveis. Uma página em
-  // que NENHUM item serve é forma desconhecida, e aí é erro.
+  // Cada item conferido: id canônico em string (como os do documento — um id
+  // numérico não casaria com `includes('153')` nem com o cache de nomes),
+  // nome em texto, descrição em texto ou ausente. Item que não confere fica
+  // de fora (`String(undefined)` poria o id "undefined" no filtro) e sai do
+  // `total`; os demais seguem utilizáveis. Uma página em que NENHUM item
+  // serve é forma desconhecida, e aí é erro.
   const items: SyncConfigOption[] = []
-  for (const item of page.items as Array<Partial<SyncConfigOption> & { id?: unknown }>) {
-    const id = canonicalId(item.id)
-    if (id !== null && typeof item.name === 'string') items.push({ ...item, id, name: item.name })
+  // A resposta é suposta: os itens são lidos como dados desconhecidos.
+  for (const raw of page.items as unknown as Array<Record<string, unknown>>) {
+    const id = canonicalId(raw.id)
+    if (id === null || typeof raw.name !== 'string') continue
+    const description = typeof raw.description === 'string' ? raw.description : null
+    items.push({ id, name: raw.name, description })
   }
   if (page.items.length > 0 && items.length === 0) {
     throw new UnexpectedSyncConfigResponseError(`opções de ${dimension} sem id canônico ou nome`)
   }
-  return { ...page, items }
+  const dropped = page.items.length - items.length
+  return { ...page, items, total: Math.max(page.total - dropped, items.length) }
 }

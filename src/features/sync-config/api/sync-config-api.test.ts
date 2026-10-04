@@ -115,7 +115,7 @@ describe('syncConfigApi', () => {
   it('opção sem id canônico ou nome fica de fora; página sem nenhuma opção válida é erro', async () => {
     vi.mocked(apiRequest).mockResolvedValueOnce({
       items: [
-        { id: '153', name: 'Gramado' },
+        { id: '153', name: 'Gramado', description: { tseId: '6' } },
         { id: '154', name: null },
         { tseId: '155', name: 'Sem id' },
       ],
@@ -124,7 +124,9 @@ describe('syncConfigApi', () => {
       offset: 0,
     })
     await expect(listSyncConfigOptions('units')).resolves.toMatchObject({
-      items: [{ id: '153', name: 'Gramado' }],
+      // Descrição que não é texto vira ausente (o picker a renderiza direto).
+      items: [{ id: '153', name: 'Gramado', description: null }],
+      total: 1,
     })
 
     vi.mocked(apiRequest).mockResolvedValueOnce({

@@ -58,11 +58,6 @@ function pendingPollInterval(watchedForMs: number): number {
 }
 
 /**
- * A frase de um erro desta tela: a resposta fora do formato conhecido tem a
- * sua (nada foi alterado), o resto segue `describeApiError` com o 403 de
- * superadmin e o que cada operação acrescentar.
- */
-/**
  * Uma escrita que falhou sem recusa 4xx (rede, 5xx, resposta ilegível): o
  * servidor pode já tê-la aplicado. A mesma regra para a mensagem e para
  * recarregar a tela.
@@ -74,6 +69,11 @@ function isUncertainWriteError(err: unknown): boolean {
   )
 }
 
+/**
+ * A frase de um erro desta tela: escrita de resultado incerto e resposta
+ * fora do formato conhecido têm a sua; o resto segue `describeApiError` com
+ * o 403 de superadmin e o que cada operação acrescentar.
+ */
 function describeSyncConfigError(
   err: unknown,
   fallback: string,
@@ -158,6 +158,13 @@ export function SyncConfig() {
   const userId = user?.id ?? 'anonymous'
   // `null` = nenhuma edição local: a tela mostra o rascunho do servidor.
   const [local, setLocal] = useState<LocalEdit | null>(() => loadLocalEdit(userId))
+  // A edição é POR usuário: se a sessão trocar de usuário com a tela aberta,
+  // a do anterior não pode ser gravada (nem mostrada) como a do novo.
+  const [localOwner, setLocalOwner] = useState(userId)
+  if (localOwner !== userId) {
+    setLocalOwner(userId)
+    setLocal(loadLocalEdit(userId))
+  }
   // O que o operador conferiu ao abrir a confirmação; `null` = fechada.
   const [confirmBaseline, setConfirmBaseline] = useState<ConfirmBaseline | null>(null)
   const [isCheckingDraft, setIsCheckingDraft] = useState(false)
@@ -231,7 +238,10 @@ export function SyncConfig() {
   }
 
   // A edição pendente acompanha o armazenamento da aba (ver `local-edit-storage`).
-  useEffect(() => storeLocalEdit(userId, local), [userId, local])
+  useEffect(() => {
+    // Só grava a edição de quem a fez (o ajuste acima recarrega na troca).
+    if (localOwner === userId) storeLocalEdit(userId, local)
+  }, [userId, localOwner, local])
 
   // Fechar a aba com alterações não salvas as perderia sem aviso.
   useEffect(() => {
@@ -538,7 +548,11 @@ export function SyncConfig() {
         setConfirmBaseline(null)
         return
       }
-      processMutation.mutate(request)
+      // `mutateAsync` dentro da guarda: a tela só é liberada quando o POST
+      // terminou — com `mutate`, haveria um quadro com a guarda solta e o
+      // `isPending` ainda não aplicado, e um segundo clique passaria. Os
+      // avisos de sucesso/erro ficam com os callbacks da mutação.
+      await processMutation.mutateAsync(request).catch(() => {})
     })
   }
 

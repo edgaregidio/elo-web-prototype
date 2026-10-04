@@ -1,4 +1,6 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
@@ -16,6 +18,8 @@ import type {
   SyncFilterDocument,
 } from '../features/sync-config/types/sync-config.types'
 import { ApiError } from '../lib/api/api-error'
+import { AuthContext } from '../features/auth/context/auth-context'
+import type { User } from '../features/auth/types/auth.types'
 import { UnexpectedSyncConfigResponseError } from '../features/sync-config/sync-config-errors'
 import { notify } from '../components/@core/CustomToast'
 
@@ -549,6 +553,47 @@ describe('SyncConfig', () => {
 
     expect(await screen.findByText('PORTO ALTO RESORT (7)')).toBeInTheDocument()
     expect(stateBanner()).toHaveTextContent('Processado')
+  })
+
+  it('troca de usuário com a tela aberta não leva a edição do anterior', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    // O mesmo componente montado, com o usuário da sessão trocado por fora.
+    function Harness() {
+      const [current, setCurrent] = useState<User>(paganaUser())
+      return (
+        <QueryClientProvider client={queryClient}>
+          <AuthContext.Provider
+            value={{
+              user: current,
+              isAuthenticated: true,
+              isInitializing: false,
+              isLoggingIn: false,
+              loginError: null,
+              noActiveMembership: false,
+              login: async () => {},
+              logout: () => {},
+            }}
+          >
+            <button onClick={() => setCurrent(paganaUser({ id: 'outro-superadmin' }))}>
+              trocar usuário
+            </button>
+            <SyncConfig />
+          </AuthContext.Provider>
+        </QueryClientProvider>
+      )
+    }
+    const user = userEvent.setup()
+    render(<Harness />)
+
+    await user.click(await screen.findByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
+    expect(stateBanner()).toHaveTextContent('Alterações não salvas')
+
+    await user.click(screen.getByRole('button', { name: 'trocar usuário' }))
+
+    expect(await screen.findByText('PORTO ALTO RESORT (7)')).toBeInTheDocument()
+    expect(stateBanner()).toHaveTextContent('Processado')
+    expect(sessionStorage.getItem('pagana:sync-config:local-edit:outro-superadmin')).toBeNull()
   })
 
   it('edição guardada igual ao rascunho do servidor volta a acompanhar o servidor', async () => {

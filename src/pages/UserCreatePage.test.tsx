@@ -118,7 +118,7 @@ describe('UserCreatePage — criar', () => {
 describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
   afterEach(() => vi.clearAllMocks())
 
-  function renderCreate() {
+  function renderCreate(queryClient = createTestQueryClient()) {
     return renderWithProviders(
       <Routes>
         <Route path="/users" element={<div>Lista de usuários</div>} />
@@ -131,6 +131,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
           capabilities: withCapabilities(),
         }),
         initialEntries: ['/users/create'],
+        queryClient,
       },
     )
   }
@@ -141,10 +142,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
 
     const checkbox = screen.getByRole('checkbox') as HTMLInputElement
     expect(checkbox.checked).toBe(false)
-    expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveAttribute(
-      'type',
-      'password',
-    )
+    expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveAttribute('type', 'password')
   })
 
   it('"Gerar senha" preenche o campo, marca o checkbox sozinho e revela a senha', async () => {
@@ -167,7 +165,9 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     await screen.findByText('GAV Central')
 
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
-    await waitFor(() => expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true))
+    await waitFor(() =>
+      expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true),
+    )
 
     fireEvent.click(screen.getByRole('checkbox'))
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
@@ -205,7 +205,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     await preencherECriar()
 
     expect(createUser).toHaveBeenCalledWith(
-      expect.objectContaining({ temporaryPassword: false }),
+      expect.not.objectContaining({ temporaryPassword: expect.anything() }),
       expect.anything(),
     )
     expect(await screen.findByText('Lista de usuários')).toBeInTheDocument()
@@ -251,6 +251,168 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
       ),
     )
     expect(await screen.findByText('Troca de senha pendente')).toBeInTheDocument()
+  })
+})
+
+describe('UserCreatePage — proteções da senha na criação (PP-204)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  function renderCreate(queryClient = createTestQueryClient()) {
+    return renderWithProviders(
+      <Routes>
+        <Route path="/users" element={<div>Lista de usuários</div>} />
+        <Route path="/users/create" element={<UserCreatePage />} />
+        <Route path="/users/:userId/edit" element={<UserCreatePage />} />
+      </Routes>,
+      {
+        user: paganaUser({
+          permissions: ['canManageMasterData', 'canManageUsers'],
+          capabilities: withCapabilities(),
+        }),
+        initialEntries: ['/users/create'],
+        queryClient,
+      },
+    )
+  }
+
+  const deferred = <T,>() => {
+    let resolve: (value: T) => void = () => {}
+    const promise = new Promise<T>((r) => {
+      resolve = r
+    })
+    return { promise, resolve }
+  }
+
+  it('campo de senha é de senha nova: sem autopreenchimento do operador nem corretor', async () => {
+    renderCreate()
+    await screen.findByText('GAV Central')
+    const input = screen.getByLabelText('Senha de Acesso')
+    expect(input).toHaveAttribute('autocomplete', 'new-password')
+    expect(input).toHaveAttribute('spellcheck', 'false')
+    expect(input).toHaveAttribute('autocapitalize', 'off')
+  })
+
+  it('senha vazia ao salvar pinta a moldura do campo de vermelho', async () => {
+    renderCreate()
+    await screen.findByText('GAV Central')
+    const frame = screen.getByLabelText('Senha de Acesso').parentElement!
+    expect(frame).toHaveClass('border-border')
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(frame).toHaveClass('border-red-300')
+    expect(frame).not.toHaveClass('border-border')
+  })
+
+  it('resposta de "Gerar senha" que chega depois de o operador digitar não apaga o que ele digitou', async () => {
+    const call = deferred<{ password: string }>()
+    vi.mocked(generateCandidatePassword).mockReturnValueOnce(call.promise)
+    renderCreate()
+    await screen.findByText('GAV Central')
+
+    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+      target: { value: 'minha-propria-senha' },
+    })
+    await act(async () => {
+      call.resolve({ password: 'Xk9-gerada-Pw2' })
+      await call.promise
+    })
+
+    expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('minha-propria-senha')
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('"Gerar senha" de novo substitui a senha gerada antes', async () => {
+    vi.mocked(generateCandidatePassword)
+      .mockResolvedValueOnce({ password: 'primeira-gerada' })
+      .mockResolvedValueOnce({ password: 'segunda-gerada' })
+    renderCreate()
+    await screen.findByText('GAV Central')
+    const button = screen.getByRole('button', { name: /gerar senha/i })
+    fireEvent.click(button)
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('primeira-gerada'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('segunda-gerada'),
+    )
+  })
+
+  it('a senha gerada não fica na mutation cache do React Query', async () => {
+    vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
+    const queryClient = createTestQueryClient()
+    renderCreate(queryClient)
+    await screen.findByText('GAV Central')
+    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('Xk9-gerada-Pw2'),
+    )
+    await waitFor(
+      () => {
+        const states = queryClient
+          .getMutationCache()
+          .getAll()
+          .map((m) => m.state)
+        expect(JSON.stringify(states)).not.toContain('Xk9-gerada-Pw2')
+      },
+      { timeout: 3000 },
+    )
+  })
+
+  it('a senha do POST de criação não fica na mutation cache depois do sucesso', async () => {
+    vi.mocked(createUser).mockResolvedValue({
+      id: 'u-plain',
+      login: 'ana@gav.com.br',
+      name: 'Ana Operadora',
+      email: 'ana@gav.com.br',
+      roleId: 'role-central',
+      role: 'GAV CENTRAL',
+      permissions: [],
+      establishmentId: null,
+      active: true,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    })
+    const queryClient = createTestQueryClient()
+    renderCreate(queryClient)
+    await preencherECriar()
+    await screen.findByText('Lista de usuários')
+    await waitFor(
+      () => {
+        const states = queryClient
+          .getMutationCache()
+          .getAll()
+          .map((m) => m.state)
+        expect(JSON.stringify(states)).not.toContain('senha-forte-123')
+      },
+      { timeout: 3000 },
+    )
+  })
+
+  it('"Gerar senha" fica desabilitado enquanto a criação está em voo', async () => {
+    vi.mocked(createUser).mockReturnValueOnce(new Promise(() => {}))
+    renderCreate()
+    await preencherECriar()
+    expect(screen.getByRole('button', { name: /gerar senha/i })).toBeDisabled()
+  })
+
+  it('"Copiar" copia a senha do campo e avisa; com "temporária" marcada, lembra de copiar antes de salvar', async () => {
+    Object.assign(navigator, { clipboard: { writeText: vi.fn(() => Promise.resolve()) } })
+    renderCreate()
+    await screen.findByText('GAV Central')
+    expect(screen.queryByRole('button', { name: 'Copiar' })).toBeNull()
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+      target: { value: 'senha-forte-123' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar' }))
+    await waitFor(() =>
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith('senha-forte-123'),
+    )
+    expect(notify.success).toHaveBeenCalledWith('Senha copiada', expect.any(String))
+
+    expect(screen.queryByText(/ela não é mostrada de novo/)).toBeNull()
+    fireEvent.click(screen.getByRole('checkbox'))
+    expect(screen.getByText(/ela não é mostrada de novo/)).toBeInTheDocument()
   })
 })
 

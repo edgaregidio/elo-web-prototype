@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, Eye, EyeOff, Sparkles, X } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Sparkles, X } from 'lucide-react'
 import { RoleCard } from '../components/common/users/RoleCard'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
+import { PasswordInput } from '../components/common/PasswordInput'
 // import { PermissionSwitch } from '../components/common/users/PermissionSwitch'
 // import { MOCK_USER_PERMISSIONS } from '../mocks/userPermissionsMock'
 import {
@@ -131,12 +132,19 @@ export default function UserCreatePage() {
 
   const createMutation = useMutation({
     mutationFn: createUser,
+    // `variables.password` é a senha em claro: a mutation cache não pode
+    // guardá-la. `reset()` no sucesso solta a mutation e um `gcTime` curto a
+    // descarta (não 0 — ver o comentário em UserPasswordActions).
+    gcTime: 1000,
     onSuccess: async (created, variables) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() })
       notify.success('Usuário criado', 'O novo usuário foi cadastrado com sucesso.')
-      // Com senha temporária, segue para a tela de edição: `UserPasswordActions`
-      // já mostra o selo de validade a partir dos dados que o próprio POST
-      // devolveu, sem precisar de um GET extra.
+      createMutation.reset()
+      // Com senha temporária, segue para a tela de edição. O POST devolve o
+      // mesmo `UserResponseDto` do GET: semeado no cache, ele vale como dado
+      // fresco (`staleTime` do queryClient), então o formulário e o selo de
+      // validade do `UserPasswordActions` aparecem na hora, sem GET extra.
+      // Um refetch posterior (foco da janela, invalidação) segue normal.
       if (variables.temporaryPassword) {
         queryClient.setQueryData(queryKeys.users.detail(created.id), created)
         navigate(`/users/${created.id}/edit`)
@@ -158,10 +166,9 @@ export default function UserCreatePage() {
 
   const generatePasswordMutation = useMutation({
     mutationFn: generateCandidatePassword,
-    onSuccess: (result) => {
-      editForm((prev) => ({ ...prev, password: result.password, temporaryPassword: true }))
-      setShowPassword(true)
-    },
+    // A senha gerada vai só para o formulário: `reset()` logo depois de
+    // copiá-la e `gcTime` curto para a mutation cache não guardá-la.
+    gcTime: 1000,
     onError: (err) => {
       notify.error(
         'Erro ao gerar senha',
@@ -172,6 +179,41 @@ export default function UserCreatePage() {
       )
     },
   })
+
+  // Espelhos para o callback da geração, que chega depois do clique: ele
+  // precisa do estado ATUAL (não o da hora do clique) para decidir se ainda
+  // pode escrever no formulário.
+  const latest = useRef({ password: form.password, isEditing })
+  const lastGenerated = useRef<string | null>(null)
+  useEffect(() => {
+    latest.current = { password: form.password, isEditing }
+  })
+
+  function handleGeneratePassword() {
+    generatePasswordMutation.mutate(undefined, {
+      // Callback por chamada: não roda se a página desmontar antes da resposta.
+      onSuccess: (result) => {
+        generatePasswordMutation.reset()
+        const { password, isEditing: leftCreation } = latest.current
+        // A página já saiu da criação (mesma instância em /users/:id/edit) ou
+        // o operador digitou outra senha enquanto esperava: não sobrescreve.
+        if (leftCreation) return
+        if (password && password !== lastGenerated.current) return
+        lastGenerated.current = result.password
+        editForm((prev) => ({ ...prev, password: result.password, temporaryPassword: true }))
+        setShowPassword(true)
+      },
+    })
+  }
+
+  async function copyFormPassword() {
+    try {
+      await navigator.clipboard.writeText(form.password)
+      notify.success('Senha copiada', 'A senha foi copiada para a área de transferência.')
+    } catch {
+      notify.error('Erro ao copiar', 'Não foi possível copiar a senha. Copie manualmente.')
+    }
+  }
 
   useEffect(() => {
     if (roles.length > 0 && !form.roleId && !isEditing) {
@@ -291,7 +333,9 @@ export default function UserCreatePage() {
       name: form.name.trim() || null,
       email: form.email.trim() || null,
       establishmentId: targetEstablishmentId,
-      temporaryPassword: form.temporaryPassword,
+      // Só quando marcado: o campo é opcional no contrato (PP-204) e não deve
+      // acoplar toda criação a um back que já o conheça.
+      ...(form.temporaryPassword && { temporaryPassword: true }),
       ...(isCurrentUserPagana && { pagana: form.isPagana }),
     })
   }
@@ -414,21 +458,44 @@ export default function UserCreatePage() {
             {!isEditing && (
               <div className="md:col-span-2">
                 <div className="mb-2 flex items-center justify-between">
-                  <label className="block text-sm font-bold text-text-base">Senha de Acesso</label>
-                  <button
-                    type="button"
-                    onClick={() => generatePasswordMutation.mutate()}
-                    disabled={generatePasswordMutation.isPending}
-                    className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-primary hover:text-primary-hover transition-colors disabled:opacity-60 cursor-pointer"
-                  >
-                    <Sparkles size={14} />
-                    {generatePasswordMutation.isPending ? 'Gerando...' : 'Gerar senha'}
-                  </button>
+                  <label htmlFor="user-password" className="block text-sm font-bold text-text-base">
+                    Senha de Acesso
+                  </label>
+                  <div className="flex items-center gap-4">
+                    {form.password && (
+                      <button
+                        type="button"
+                        onClick={() => void copyFormPassword()}
+                        className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-primary hover:text-primary-hover transition-colors cursor-pointer"
+                      >
+                        <Copy size={14} />
+                        Copiar
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleGeneratePassword}
+                      disabled={generatePasswordMutation.isPending || createMutation.isPending}
+                      className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-primary hover:text-primary-hover transition-colors disabled:opacity-60 cursor-pointer"
+                    >
+                      <Sparkles size={14} />
+                      {generatePasswordMutation.isPending ? 'Gerando...' : 'Gerar senha'}
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex items-center h-12 rounded-xl border bg-input px-4 focus-within:border-primary transition-all">
-                  <input
-                    type={showPassword ? 'text' : 'password'}
+                <div
+                  className={`flex items-center h-12 rounded-xl border bg-input px-4 transition-all ${
+                    submitAttempted && (!form.password || form.password.length < 8)
+                      ? 'border-red-300 focus-within:border-red-400'
+                      : 'border-border focus-within:border-primary'
+                  }`}
+                >
+                  <PasswordInput
+                    id="user-password"
+                    autoComplete="new-password"
+                    visible={showPassword}
+                    onVisibleChange={setShowPassword}
                     required
                     value={form.password}
                     onChange={(e) =>
@@ -437,22 +504,9 @@ export default function UserCreatePage() {
                         password: e.target.value,
                       })
                     }
-                    className={`h-full w-full bg-transparent text-text-base outline-none placeholder:text-text-muted/50 ${
-                      submitAttempted && (!form.password || form.password.length < 8)
-                        ? 'text-red-500'
-                        : ''
-                    }`}
+                    className="h-full w-full bg-transparent text-text-base outline-none placeholder:text-text-muted/50"
                     placeholder="Mínimo 8 caracteres"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((isVisible) => !isVisible)}
-                    aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                    aria-pressed={showPassword}
-                    className="ml-3 text-text-muted hover:text-primary transition-colors cursor-pointer"
-                  >
-                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
                 </div>
 
                 <label className="mt-3 flex items-start gap-2.5 cursor-pointer">
@@ -465,10 +519,16 @@ export default function UserCreatePage() {
                     className="mt-0.5 h-4 w-4 rounded border-border accent-primary cursor-pointer"
                   />
                   <span className="text-xs text-text-muted">
-                    <span className="font-bold text-text-base">Marcar como senha temporária</span>{' '}
-                    — o usuário precisará trocá-la no primeiro acesso; vale por 2 horas.
+                    <span className="font-bold text-text-base">Marcar como senha temporária</span> —
+                    o usuário precisará trocá-la no primeiro acesso; vale por 2 horas.
                   </span>
                 </label>
+                {form.temporaryPassword && (
+                  <p className="mt-2 text-xs font-bold text-amber-600">
+                    Copie a senha e entregue ao usuário antes de salvar: depois de criado, ela não é
+                    mostrada de novo.
+                  </p>
+                )}
               </div>
             )}
 

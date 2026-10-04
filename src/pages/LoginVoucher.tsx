@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
-import { ArrowRight, Eye, EyeOff, KeyRound, Mail } from 'lucide-react'
+import { ArrowRight, KeyRound, Mail } from 'lucide-react'
+import { PasswordInput } from '../components/common/PasswordInput'
 import { useNavigate } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
@@ -10,7 +11,6 @@ export function LoginVoucher() {
   const { login, isLoggingIn } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
 
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -113,26 +113,17 @@ export function LoginVoucher() {
                   size={20}
                   className="text-text-muted mr-4 group-focus-within:text-primary transition-colors"
                 />
-                <input
+                <PasswordInput
                   required
                   id="login-password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   name="password"
-                  type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
+                  iconSize={20}
                   placeholder="Digite sua senha"
                   className="w-full text-lg outline-none bg-transparent text-text-base font-semibold placeholder:text-text-muted/20"
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((isVisible) => !isVisible)}
-                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                  aria-pressed={showPassword}
-                  className="ml-3 text-text-muted hover:text-primary transition-colors cursor-pointer"
-                >
-                  {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-                </button>
               </div>
             </div>
 

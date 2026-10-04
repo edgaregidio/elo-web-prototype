@@ -673,6 +673,41 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', { name: 'Nome digitado' }])
   })
 
+  it('salvar sem mudar nada não chama a API: avisa e volta à lista', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
+    renderEdit()
+    await screen.findByDisplayValue('Nome do servidor')
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith('Nada a salvar', expect.any(String)),
+    )
+    expect(updateUser).not.toHaveBeenCalled()
+  })
+
+  it('trocar de usuário na mesma rota limpa o formulário de A enquanto B carrega', async () => {
+    vi.mocked(getUser).mockImplementation((id: string) =>
+      id === 'u-1' ? Promise.resolve(serverUser('u-1', 'Usuário A')) : new Promise(() => {}),
+    )
+    renderWithProviders(
+      <>
+        <Link to="/users/u-2/edit">trocar</Link>
+        <Routes>
+          <Route path="/users/:userId/edit" element={<UserCreatePage />} />
+        </Routes>
+      </>,
+      {
+        user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
+        initialEntries: ['/users/u-1/edit'],
+      },
+    )
+    const nameInput = await screen.findByDisplayValue('Usuário A')
+    fireEvent.change(nameInput, { target: { value: 'Editado em A' } })
+    fireEvent.click(screen.getByText('trocar'))
+    await waitFor(() => expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue(''))
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled()
+    expect(updateUser).not.toHaveBeenCalled()
+  })
+
   it('formulário intocado reidrata quando chega uma versão mais nova do servidor', async () => {
     vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
     const queryClient = createTestQueryClient()

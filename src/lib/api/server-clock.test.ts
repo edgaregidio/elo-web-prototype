@@ -35,4 +35,12 @@ describe('server-clock', () => {
     act(() => recordServerTime(10_000, 4_000))
     expect(result.current).toBe(6_000)
   })
+
+  it('mudança abaixo do limiar de 1 s não troca o valor (snapshot e notificação coerentes)', () => {
+    recordServerTime(10_000, 4_000)
+    recordServerTime(10_400, 4_000)
+    expect(serverClockOffset()).toBe(6_000)
+    recordServerTime(11_500, 4_000)
+    expect(serverClockOffset()).toBe(7_500)
+  })
 })

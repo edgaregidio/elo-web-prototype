@@ -22,7 +22,7 @@ import {
   requestTokenRefresh,
 } from '../../../lib/api/api-client'
 import { isWriteOutcomeUnknown } from '../../../lib/api/api-error'
-import { ownSessionEndReasonOf } from '../session-refusal'
+import { sessionEndReasonOf, type RefusalEndReason } from '../session-refusal'
 import { getUserFromToken, readFreshTokens, validateAuthTokens } from '../storage/token-storage'
 import {
   isSameOwner,
@@ -88,7 +88,7 @@ function currentEndNotice(): string | null {
 /** O que a sondagem depois de uma escrita própria concluiu (ver `checkOwnSession`). */
 interface OwnSessionState {
   alive?: User
-  ended?: OwnSessionEndReason
+  ended?: RefusalEndReason
 }
 
 /** O usuário que a entrada põe na tela, com o que o `/auth/me` disse. */
@@ -291,9 +291,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (!isActive()) return
           const now = readSession()
           if (isRefreshRefusal(error)) {
-            // Recusado aqui: quem recusou já limpou o par.
+            // Recusado aqui: quem recusou já limpou o par, com o motivo que o
+            // corpo da recusa deu.
             resetUiOnly()
-            setSessionNotice(noticeFor('expired', false))
+            setSessionNotice(noticeFor(readEndReason() ?? 'expired', false))
           } else if (!now.tokens) {
             // Limpo no meio (aqui ou em outra aba): o motivo gravado decide —
             // recusa, troca de senha ou logout (silêncio).
@@ -603,7 +604,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       })
       return { alive: profile }
     } catch (error) {
-      return isSessionUnauthorizedError(error) ? { ended: ownSessionEndReasonOf(error) } : {}
+      return isSessionUnauthorizedError(error) ? { ended: sessionEndReasonOf(error) } : {}
     }
   }, [])
 
@@ -621,14 +622,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (lock: AuthLock): Promise<OwnSessionState> => {
       const first = await probeOwnSession()
       if (!first.ended) return first
-      const refreshToken = readSession().tokens?.refreshToken
-      if (!refreshToken || !isSameOwner(lock.session)) return {}
+      const current = readSession()
+      if (!current.tokens || !isSameOwner(lock.session)) return {}
       let renewed: unknown
       try {
-        renewed = await requestTokenRefresh(refreshToken)
+        // Prazo curto (segura a trava) e sem o aviso global de "API fora do
+        // ar": quem decide o que fazer com a falha é a sondagem.
+        renewed = await requestTokenRefresh(current.tokens.refreshToken, {
+          timeoutMs: PROFILE_GATE_TIMEOUT_MS,
+          skipHealthNotification: true,
+        })
       } catch (error) {
-        return isRefreshRefusal(error) ? { ended: ownSessionEndReasonOf(error) } : {}
+        return isRefreshRefusal(error) ? { ended: sessionEndReasonOf(error) } : {}
       }
+      // "Sair" (ou outra gravação) durante o refresh: gravar agora
+      // ressuscitaria a sessão — como em `refreshAccessToken` e na troca.
+      if (!isStillMine(current)) return {}
       // Par que não se lê: nada a gravar, e nada provado.
       if (!readFreshTokens(renewed as AuthTokens)) return {}
       lock.save(renewed as AuthTokens)
@@ -655,7 +664,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * (logout): fica como está, e o fim é silencioso aqui.
    */
   const endRevokedOwnSession = useCallback(
-    (lock: AuthLock, reason: OwnSessionEndReason) => {
+    (lock: AuthLock, reason: RefusalEndReason | OwnSessionEndReason) => {
       const ended = isSameOwner(lock.session)
       if (ended) lock.clear(reason)
       resetUiOnly()
@@ -671,17 +680,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         try {
           result = await write(lock)
         } catch (error) {
+          // Fim de sessão (o api-client já limpou e anunciou): o
+          // `runOwnCredentialWrite` converte.
+          if (isSessionEndError(error)) throw error
+          // O par desta conta sumiu durante a escrita ("Sair", outra conta):
+          // fim silencioso, sem erro na tela que já não é desta sessão.
+          if (!isSameOwner(lock.session)) {
+            resetUiOnly()
+            throw new SessionEndedError({ cause: error })
+          }
           // Resposta perdida (rede, timeout, 5xx): a escrita pode ter valido
           // no servidor e revogado a sessão. Pergunta antes de mostrar erro.
-          if (
-            !isSessionEndError(error) &&
-            isWriteOutcomeUnknown(error) &&
-            isSameOwner(lock.session)
-          ) {
+          if (isWriteOutcomeUnknown(error)) {
             const state = await checkOwnSession(lock)
+            if (!isSameOwner(lock.session)) {
+              resetUiOnly()
+              throw new SessionEndedError({ cause: error })
+            }
             if (state.ended) {
-              // Motivo cauteloso: não se sabe o que a escrita mudou.
-              endRevokedOwnSession(lock, 'access_may_have_changed')
+              // Revogada sem saber o que a escrita mudou: motivo cauteloso.
+              // Desativada e "expirou" o corpo da recusa prova — ficam.
+              endRevokedOwnSession(
+                lock,
+                state.ended === 'access_changed' ? 'access_may_have_changed' : state.ended,
+              )
               throw new SessionEndedError({ cause: error })
             }
             if (state.alive) applyOwnProfile(lock, state.alive)
@@ -695,6 +717,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return { sessionEnded: true, result }
         }
         const state = await checkOwnSession(lock)
+        // "Sair" (ou outra conta) durante a sondagem: o mesmo fim silencioso
+        // — nada de sucesso, cache ou navegação.
+        if (!isSameOwner(lock.session)) {
+          resetUiOnly()
+          return { sessionEnded: true, result }
+        }
         if (state.ended) {
           endRevokedOwnSession(lock, state.ended)
           return { sessionEnded: true, result }

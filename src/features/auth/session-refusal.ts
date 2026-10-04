@@ -1,5 +1,5 @@
 import { ApiError } from '../../lib/api/api-error'
-import type { OwnSessionEndReason } from './storage/token-store'
+import type { SessionEndReason } from './storage/token-store'
 
 /**
  * Os corpos do 401 com que o voucher-api recusa uma sessão que não é mais a
@@ -15,13 +15,22 @@ export const SESSION_REFUSAL_MESSAGES = {
   inactive: 'Token is no longer valid',
 } as const
 
+/** Os motivos que uma recusa de sessão pode dar. */
+export type RefusalEndReason = Extract<
+  SessionEndReason,
+  'access_changed' | 'deactivated' | 'expired'
+>
+
 /**
- * O motivo do fim, pela recusa da API depois de uma escrita da própria conta:
- * conta desativada → `deactivated`; revogada, ou qualquer outro texto →
- * `access_changed`.
+ * O motivo do fim, pelo corpo de uma recusa de sessão (refresh ou
+ * `/auth/me`): só o 401 com um dos textos de `refuseSession` é prova —
+ * revogada → `access_changed`, desativada → `deactivated`. Qualquer outra
+ * recusa (refresh token vencido, assinatura inválida, 403, corpo sem texto)
+ * → `expired`, o aviso de sempre.
  */
-export function ownSessionEndReasonOf(error: unknown): OwnSessionEndReason {
-  return error instanceof ApiError && error.serverMessage === SESSION_REFUSAL_MESSAGES.inactive
-    ? 'deactivated'
-    : 'access_changed'
+export function sessionEndReasonOf(error: unknown): RefusalEndReason {
+  if (!(error instanceof ApiError) || error.status !== 401) return 'expired'
+  if (error.serverMessage === SESSION_REFUSAL_MESSAGES.revoked) return 'access_changed'
+  if (error.serverMessage === SESSION_REFUSAL_MESSAGES.inactive) return 'deactivated'
+  return 'expired'
 }

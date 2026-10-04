@@ -417,7 +417,7 @@ export default function UserCreatePage() {
           // o "confira" mostrar o estado real.
           if (isEditingSelf && isWriteOutcomeUnknown(err)) {
             notify.error('Erro ao atualizar', OWN_WRITE_UNCONFIRMED)
-            await reloadFromServer(userId)
+            await reloadFromServer()
             return false
           }
           notify.error(
@@ -522,20 +522,15 @@ export default function UserCreatePage() {
    * Relê o usuário e põe o formulário (e a base do PATCH) no estado do
    * servidor, descartando o que foi editado. Falhou a leitura: fica como está.
    */
-  async function reloadFromServer(id: string) {
-    try {
-      const fresh = await queryClient.fetchQuery({
-        queryKey: queryKeys.users.detail(id),
-        queryFn: () => getUser(id),
-        staleTime: 0,
-      })
-      if (!mounted.current) return
-      const state = toFormState(fresh)
-      baseline.current = state
-      setForm(state)
-    } catch {
-      // Sem a leitura, o "confira o usuário" do aviso continua valendo.
-    }
+  async function reloadFromServer() {
+    // `refetch` não lança e, se falhar, devolve o dado ANTIGO do cache: só
+    // uma leitura bem-sucedida repõe o formulário. Falhou, ele fica como está
+    // e o "confira o usuário" do aviso continua valendo.
+    const { data, isSuccess } = await userQuery.refetch()
+    if (!isSuccess || !mounted.current) return
+    const state = toFormState(data)
+    baseline.current = state
+    setForm(state)
   }
 
   /**

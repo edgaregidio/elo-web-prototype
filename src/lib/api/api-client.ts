@@ -13,6 +13,7 @@ import {
   type SessionSnapshot,
 } from '../../features/auth/storage/token-store'
 import { readFreshTokens } from '../../features/auth/storage/token-storage'
+import { sessionEndReasonOf } from '../../features/auth/session-refusal'
 
 const DEFAULT_TIMEOUT_MS = env.apiTimeoutMs ?? 15_000
 export const AUTH_SESSION_EXPIRED_EVENT = 'pagana:auth-session-expired'
@@ -186,11 +187,15 @@ export function isRefreshRefusal(error: unknown): boolean {
  * sondagem da escrita própria (`writeOwnAccount`), que decide o fim pelo
  * corpo da recusa em vez de anunciar "expirou".
  */
-export function requestTokenRefresh(refreshToken: string): Promise<unknown> {
+export function requestTokenRefresh(
+  refreshToken: string,
+  options: Pick<ApiRequestOptions, 'timeoutMs' | 'skipHealthNotification'> = {},
+): Promise<unknown> {
   return apiRequest<unknown>('/auth/refresh', {
     method: 'POST',
     body: { refreshToken },
     skipAuth: true,
+    ...options,
   })
 }
 
@@ -223,8 +228,12 @@ export function refreshAccessToken(
     } catch (error) {
       if (!isStillMine(current)) return currentOf(current)
       if (isRefreshRefusal(error)) {
-        lock.clear('expired')
-        report(AUTH_SESSION_EXPIRED_EVENT)
+        // O corpo da recusa diz por quê (PP-180): revogada por uma escrita
+        // (de outro admin, ou a mesma vista de outra aba) → "seus acessos
+        // mudaram"; conta desativada → aviso próprio; o resto → "expirou".
+        const reason = sessionEndReasonOf(error)
+        lock.clear(reason)
+        report(END_REASON_OUTCOME[reason])
       }
       throw error
     }

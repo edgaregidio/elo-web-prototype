@@ -1760,6 +1760,8 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     await waitFor(() => expect(writeOwnAccount).toHaveBeenCalledTimes(1))
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(notify.error).not.toHaveBeenCalled()
+    // Nem a releitura do usuário (resposta perdida + "Sair" também é isto).
+    expect(getUser).toHaveBeenCalledTimes(1)
   })
 
   it.each([
@@ -1812,6 +1814,22 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
       expect(notify.info).toHaveBeenCalledWith('Nada a salvar', expect.any(String)),
     )
     expect(updateUser).toHaveBeenCalledTimes(1)
+  })
+
+  it('resposta perdida e a releitura também falha: o formulário fica como está (nada do dado velho do cache)', async () => {
+    vi.mocked(getUser)
+      .mockResolvedValueOnce(me())
+      .mockRejectedValueOnce(new ApiError({ message: 'rede' }))
+    vi.mocked(updateUser).mockRejectedValueOnce(new ApiError({ message: 'timeout' }))
+    renderEditSelf()
+    fireEvent.change(await screen.findByDisplayValue('Eu Mesmo'), {
+      target: { value: 'Nome digitado' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled())
+    expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue('Nome digitado')
   })
 
   it('PATCH da própria conta recusado (400): erro de sempre e a trava solta', async () => {

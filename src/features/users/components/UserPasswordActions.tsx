@@ -27,6 +27,9 @@ const PASSWORD_ACTIONS: Record<string, string> = {
   'user.password_change_required': 'Troca de senha exigida',
   'user.temporary_password_issued': 'Senha temporária gerada',
   'user.password_changed': 'Senha alterada pelo usuário',
+  // Redefinição pelo link do e-mail (PP-40).
+  'user.password_reset_requested': 'Redefinição por e-mail solicitada',
+  'user.password_reset_completed': 'Senha redefinida por e-mail',
 }
 
 const TRAIL_SIZE = 5
@@ -90,13 +93,14 @@ function useIsPast(expiresAt: string | null | undefined, offset: number): boolea
         document.removeEventListener('visibilitychange', wake)
         window.removeEventListener('focus', wake)
       }
-      // Agenda até a validade; já vencida, não há mais o que vigiar.
-      const schedule = () => {
+      // Agenda até a validade; já vencida, não há mais o que vigiar (e
+      // devolve `false`).
+      const schedule = (): boolean => {
         clearTimeout(timer)
         const remaining = expiresMs - (Date.now() + offset)
         if (remaining <= 0) {
           stop()
-          return
+          return false
         }
         timer = setTimeout(
           () => {
@@ -105,16 +109,16 @@ function useIsPast(expiresAt: string | null | undefined, offset: number): boolea
           },
           Math.min(remaining, MAX_TIMEOUT_MS),
         )
+        return true
       }
       function wake() {
         if (document.visibilityState === 'hidden') return
         onChange()
         schedule()
       }
-      if (expiresMs - (Date.now() + offset) <= 0) return () => {}
+      if (!schedule()) return () => {}
       document.addEventListener('visibilitychange', wake)
       window.addEventListener('focus', wake)
-      schedule()
       return stop
     },
     [expiresMs, offset],
@@ -125,6 +129,9 @@ function useIsPast(expiresAt: string | null | undefined, offset: number): boolea
 
 const TEMPORARY_PENDING_HINT =
   'A conta tem uma senha temporária pendente: gere uma nova senha temporária'
+const CHANGE_ALREADY_REQUIRED_HINT = 'A troca já está exigida'
+const TEMPORARY_PENDING_INACTIVE_MESSAGE =
+  'Esta conta tem uma senha temporária pendente e está inativa: ative a conta e gere uma nova senha temporária.'
 const PAGANA_ONLY_HINT = 'Só um operador Pagana administra a senha desta conta'
 
 type DialogState =
@@ -186,10 +193,14 @@ export function UserPasswordActions({ user }: { user: User }) {
         return
       }
     } else if (err.status === 409 || err.status === 404) {
-      // 409 (USER_INACTIVE) e 404 dizem que o cache está desatualizado (conta
-      // desativada ou removida por outro admin): revalida para a tela refletir
-      // o estado real (ex.: "Ative a conta primeiro").
-      void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(user.id) })
+      // 409 (USER_INACTIVE, TEMPORARY_PASSWORD_PENDING) e 404 dizem que o
+      // cache está desatualizado (conta mudada ou removida por outro admin):
+      // revalida para a tela refletir o estado real.
+      revalidate()
+    }
+    if (err instanceof ApiError && err.code === 'TEMPORARY_PASSWORD_PENDING' && !user.active) {
+      notify.error('Senha e acesso', TEMPORARY_PENDING_INACTIVE_MESSAGE)
+      return
     }
     notify.error('Senha e acesso', describeApiError(err, ERRORS))
   }
@@ -218,11 +229,10 @@ export function UserPasswordActions({ user }: { user: User }) {
     // GC a cada disparo, e 0 viraria um laço de timers até a resposta chegar.
     gcTime: 1000,
     onSuccess: (result) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.audit.forEntity('User', user.id) })
       if (!mounted.current) {
         // A página saiu com o "Gerar" em voo: a senha antiga já foi trocada e
         // a nova não tem onde aparecer (e não vai para lugar nenhum).
-        void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(user.id) })
+        revalidate()
         notify.warning(
           'Senha temporária não exibida',
           'Uma senha temporária foi gerada depois que você saiu da página e não pôde ser mostrada. A senha anterior não vale mais. Gere outra.',
@@ -242,6 +252,7 @@ export function UserPasswordActions({ user }: { user: User }) {
           temporaryPasswordExpiresAt: result.expiresAt,
         })
       }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.audit.forEntity('User', user.id) })
       setDialog({ result })
     },
     onError: (err) => handleError(err, 'temporary'),
@@ -252,8 +263,11 @@ export function UserPasswordActions({ user }: { user: User }) {
   // não está disponível para segurar a navegação interna: fica o
   // `beforeunload` para fechar/recarregar a aba e, se a página sair mesmo
   // assim, o aviso no `onSuccess` da mutation.
+  // O mesmo vale com o modal da senha aberto: fechar a aba perde a senha.
+  const showingSecret = typeof dialog === 'object' && dialog !== null
+  const guardLeave = temporary.isPending || showingSecret
   useEffect(() => {
-    if (!temporary.isPending) return
+    if (!guardLeave) return
     const confirmLeave = (event: BeforeUnloadEvent) => {
       event.preventDefault()
       // Navegadores antigos só pedem confirmação com `returnValue` preenchido.
@@ -261,7 +275,7 @@ export function UserPasswordActions({ user }: { user: User }) {
     }
     window.addEventListener('beforeunload', confirmLeave)
     return () => window.removeEventListener('beforeunload', confirmLeave)
-  }, [temporary.isPending])
+  }, [guardLeave])
 
   const expiresAt = user.temporaryPasswordExpiresAt
   // A API recusa (403) as duas ações sobre uma conta Pagana vindas de quem
@@ -270,7 +284,8 @@ export function UserPasswordActions({ user }: { user: User }) {
   const temporaryDisabled = paganaOnly || !user.active
   // Com senha temporária (vigente ou vencida) a API recusa a marcação
   // (409 TEMPORARY_PASSWORD_PENDING): o caminho é gerar outra.
-  const resetDisabled = paganaOnly || Boolean(expiresAt)
+  // Já marcada, marcar de novo não muda nada (204 sem efeito).
+  const resetDisabled = paganaOnly || Boolean(expiresAt) || Boolean(user.mustChangePassword)
 
   // Um botão que fica desabilitado com o foco nele (ex.: 409 seguido do
   // refetch que traz a conta inativa ou com temporária) jogaria o foco no
@@ -339,7 +354,14 @@ export function UserPasswordActions({ user }: { user: User }) {
           ref={resetButton}
           onClick={() => setDialog('confirmReset')}
           disabled={resetDisabled}
-          title={paganaHint ?? (expiresAt ? TEMPORARY_PENDING_HINT : undefined)}
+          title={
+            paganaHint ??
+            (expiresAt
+              ? TEMPORARY_PENDING_HINT
+              : user.mustChangePassword
+                ? CHANGE_ALREADY_REQUIRED_HINT
+                : undefined)
+          }
           className={`${buttonBase} bg-primary text-white hover:bg-primary-hover`}
         >
           <KeyRound size={16} /> Exigir nova senha no próximo login
@@ -366,6 +388,11 @@ export function UserPasswordActions({ user }: { user: User }) {
         </p>
       )}
 
+      {canViewAudit && trail.isError && (
+        <p className="mt-6 text-xs font-medium text-text-muted">
+          Não foi possível carregar o histórico de senha.
+        </p>
+      )}
       {canViewAudit && passwordEntries.length > 0 && (
         <ul className="mt-6 space-y-2 text-sm">
           {passwordEntries.map((entry) => (

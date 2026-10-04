@@ -459,32 +459,6 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired)
   })
 
-  it('troca aceita com outra conta entrando no meio: o login mostra os dois avisos', async () => {
-    let release: () => void = () => {}
-    server.use(
-      http.post('*/auth/change-password', async () => {
-        await new Promise<void>((resolve) => {
-          release = resolve
-        })
-        return HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-da-troca' })
-      }),
-    )
-    saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
-    renderProbe()
-    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('auth'))
-    await act(async () => screen.getByText('trocar propria').click())
-    saveTokens({ accessToken: OTHER_ACCOUNT, refreshToken: 'r-outra-conta' })
-    await act(async () => {
-      window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage }))
-    })
-    await act(async () => {
-      release()
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    })
-    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.changedSignInAgain)
-    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.otherAccountSignedIn)
-  })
-
   it('reload: storage limpo por outra aba durante a restauração é logout silencioso, sem aviso', async () => {
     server.use(
       http.post('*/auth/refresh', () => {
@@ -579,8 +553,10 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
       release()
       await new Promise((resolve) => setTimeout(resolve, 20))
     })
+    // Sem Web Locks (jsdom), a gravação de fora no meio é o risco aceito; o
+    // par dela nunca é sobrescrito pela resposta da troca.
     expect(getTokens()).toEqual({ accessToken: OTHER_ACCOUNT, refreshToken: 'r-outra-conta' })
-    expect(screen.getByTestId('error')).toHaveTextContent(PASSWORD_MESSAGES.changedSignInAgain)
+    expect(screen.getByTestId('error')).toHaveTextContent('SessionEndedError')
   })
 
   it('fim de sessão anunciado logo após o logout, antes de re-renderizar, não deixa aviso', async () => {
@@ -690,6 +666,8 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     await act(async () => screen.getByText('trocar propria').click())
     await act(async () => screen.getByText('sair da sessão').click())
     expect(screen.getByTestId('status')).toHaveTextContent('guest')
+    // "Sair" limpa NA HORA, sem esperar a troca que segura a trava.
+    expect(getTokens()).toBeNull()
 
     await act(async () => {
       release()

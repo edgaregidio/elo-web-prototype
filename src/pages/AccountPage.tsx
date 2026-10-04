@@ -36,9 +36,6 @@ export function AccountPage() {
         case 'currentInvalid':
           setFieldError(PASSWORD_MESSAGES.currentInvalid)
           break
-        case 'changedElsewhere':
-          notify.warning('Senha alterada', PASSWORD_MESSAGES.changedSignInAgain)
-          break
         case 'alreadyChanged':
         case 'sessionEnded':
           // O provider já encerrou a sessão e, se era o caso, deixou o aviso

@@ -15,7 +15,6 @@ export const PASSWORD_MESSAGES = {
   restrictedExpired: 'Sua sessão para trocar a senha expirou. Entre novamente.',
   temporaryExpired: 'Sua senha temporária expirou. Peça uma nova ao administrador.',
   sessionExpired: 'Sua sessão expirou. Entre novamente.',
-  changedSignInAgain: 'Sua senha foi alterada. Entre novamente com a nova senha.',
   otherAccountSignedIn: 'Outra conta entrou neste navegador. Entre novamente.',
   sessionUnconfirmed:
     'Não foi possível confirmar sua sessão agora. Tente novamente em instantes ou entre de novo.',
@@ -31,19 +30,6 @@ export class PasswordAlreadyChangedError extends Error {
   constructor(options?: { cause?: unknown }) {
     super(PASSWORD_MESSAGES.alreadyChanged, options)
     this.name = 'PasswordAlreadyChangedError'
-  }
-}
-
-/**
- * A troca voluntária foi ACEITA pela API, mas outra sessão entrou nesta aba
- * enquanto ela voava (novo login, outra conta em outra aba): o par devolvido
- * não é gravado. Quem recebe avisa que a senha mudou e que é preciso entrar
- * de novo.
- */
-export class PasswordChangedElsewhereError extends Error {
-  constructor() {
-    super(PASSWORD_MESSAGES.changedSignInAgain)
-    this.name = 'PasswordChangedElsewhereError'
   }
 }
 
@@ -104,7 +90,6 @@ export function passwordFieldError(error: unknown): string | null {
  * - `temporaryExpired`: a temporária venceu;
  * - `alreadyChanged`: a troca foi ACEITA, mas a sessão não continuou (o
  *   provider já encerrou e deixou o aviso no login);
- * - `changedElsewhere`: a troca foi ACEITA, mas outra sessão entrou no meio;
  * - `sessionEnded`: `SessionEndedError` (o provider já encerrou) ou 401 que
  *   não é de domínio, com ou sem `code` — sessão (ou token restrito) acabou;
  * - `failed`: qualquer outra coisa (rede, 5xx, `code` desconhecido).
@@ -114,13 +99,11 @@ export type PasswordChangeFailure =
   | { kind: 'currentInvalid' }
   | { kind: 'temporaryExpired' }
   | { kind: 'alreadyChanged' }
-  | { kind: 'changedElsewhere' }
   | { kind: 'sessionEnded' }
   | { kind: 'failed' }
 
 export function classifyPasswordChangeError(error: unknown): PasswordChangeFailure {
   if (error instanceof PasswordAlreadyChangedError) return { kind: 'alreadyChanged' }
-  if (error instanceof PasswordChangedElsewhereError) return { kind: 'changedElsewhere' }
   if (error instanceof SessionEndedError) return { kind: 'sessionEnded' }
   const fieldMessage = passwordFieldError(error)
   if (fieldMessage) return { kind: 'field', message: fieldMessage }

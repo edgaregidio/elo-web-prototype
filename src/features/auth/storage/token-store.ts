@@ -72,10 +72,21 @@ export function saveTokens(tokens: AuthTokens): void {
 }
 
 export function clearTokens(reason: SessionEndReason = 'logout'): void {
-  localStorage.removeItem(ACCESS_TOKEN_KEY)
-  localStorage.removeItem(REFRESH_TOKEN_KEY)
+  // Motivo e generation ANTES de remover o par: quem reage ao evento
+  // `storage` da remoção já os encontra.
   localStorage.setItem(END_REASON_KEY, reason)
   localStorage.setItem(GENERATION_KEY, String(readGeneration() + 1))
+  localStorage.removeItem(ACCESS_TOKEN_KEY)
+  localStorage.removeItem(REFRESH_TOKEN_KEY)
+}
+
+/**
+ * "Sair": limpa o par NA HORA, sem esperar a trava — é o que o usuário espera
+ * ao clicar e recarregar. A única escrita fora da trava; uma troca ou um
+ * refresh em voo confere `isStillMine` e não grava por cima.
+ */
+export function logoutNow(): void {
+  clearTokens('logout')
 }
 
 /**

@@ -70,12 +70,11 @@ describe('vouchersApi', () => {
   })
 
   it('codifica o id no caminho do PDF', async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce({ ok: false, status: 500 } as Response)
+    vi.mocked(apiRequest).mockRejectedValueOnce(new Error('x'))
     await downloadVoucherPdf('a/b?c#d').catch(() => undefined)
-    expect(fetchSpy.mock.calls[0][0]).toBe(`/api/vouchers/${encodeURIComponent('a/b?c#d')}/pdf`)
-    fetchSpy.mockRestore()
+    expect(vi.mocked(apiRequest).mock.calls[0][0]).toBe(
+      `/vouchers/${encodeURIComponent('a/b?c#d')}/pdf`,
+    )
   })
 
   it('leva empresa emissora e sala de vendas no corpo da emissão, e só quando informadas', () => {
@@ -113,25 +112,17 @@ describe('vouchersApi', () => {
     })
   })
 
-  it('solicita o PDF do voucher via downloadVoucherPdf', async () => {
+  it('solicita o PDF do voucher pelo api-client (com renovação de token), como Blob', async () => {
     const mockBlob = new Blob(['pdf-content'], { type: 'application/pdf' })
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      blob: () => Promise.resolve(mockBlob),
-    } as Response)
-
+    vi.mocked(apiRequest).mockResolvedValueOnce(mockBlob)
     URL.createObjectURL = vi.fn().mockReturnValue('blob:http://localhost/pdf')
     URL.revokeObjectURL = vi.fn()
 
     await downloadVoucherPdf('v-123')
-    expect(fetchSpy).toHaveBeenCalledWith(
-      expect.stringContaining('/vouchers/v-123/pdf'),
-      expect.objectContaining({
-        headers: expect.objectContaining({
-          Accept: 'application/pdf',
-        }),
-      }),
-    )
-    fetchSpy.mockRestore()
+    expect(apiRequest).toHaveBeenCalledWith('/vouchers/v-123/pdf', {
+      blob: true,
+      headers: { Accept: 'application/pdf' },
+    })
+    expect(URL.createObjectURL).toHaveBeenCalledWith(mockBlob)
   })
 })

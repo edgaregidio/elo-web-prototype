@@ -37,8 +37,16 @@ function PendingPasswordChangeGate() {
   return <Outlet />
 }
 
-function ProtectedRoute({ allowWithoutMembership = false }: { allowWithoutMembership?: boolean }) {
+/**
+ * Rotas do painel que abrem mesmo sem vínculo: `/auth/*` não exige vínculo, e
+ * trocar a própria senha continua possível. (Sem data router não há `handle`
+ * de rota; a lista fica aqui, junto de quem decide.)
+ */
+const ROUTES_WITHOUT_MEMBERSHIP: ReadonlySet<string> = new Set(['/conta'])
+
+function ProtectedRoute() {
   const { isAuthenticated, isInitializing, noActiveMembership } = useAuth()
+  const { pathname } = useLocation()
 
   if (isInitializing) return null
 
@@ -48,9 +56,8 @@ function ProtectedRoute({ allowWithoutMembership = false }: { allowWithoutMember
 
   // Sessão válida, mas sem vínculo: nenhuma rota do app funciona. Uma tela
   // só, no lugar do layout, em vez do mesmo 403 repetido em cada lista —
-  // exceto nas rotas marcadas `allowWithoutMembership` (`/auth/*` não exige
-  // vínculo: trocar a própria senha continua possível).
-  if (noActiveMembership && !allowWithoutMembership) {
+  // exceto nas `ROUTES_WITHOUT_MEMBERSHIP`.
+  if (noActiveMembership && !ROUTES_WITHOUT_MEMBERSHIP.has(pathname)) {
     return <NoActiveMembership />
   }
 
@@ -58,11 +65,12 @@ function ProtectedRoute({ allowWithoutMembership = false }: { allowWithoutMember
 }
 
 /**
- * Layout de `/conta`: o de sempre; sem vínculo, só a moldura interna (o menu
- * levaria a listas que respondem 403). Mesma árvore: o /auth/me que chega
- * depois e decide "sem vínculo" não remonta a página.
+ * O layout do painel. Sem vínculo (só alcançável nas rotas que abrem assim,
+ * como `/conta`), só a moldura interna: o menu levaria a listas que
+ * respondem 403. Mesma árvore: o /auth/me que chega depois e decide "sem
+ * vínculo" não remonta o layout nem a página.
  */
-function AccountLayout() {
+function AppLayout() {
   const { noActiveMembership } = useAuth()
   return <DefaultLayout bare={noActiveMembership} />
 }
@@ -230,17 +238,12 @@ export function MainRoutes() {
         <Route path="/login" element={<LoginRoute />} />
         <Route path="/esqueci-senha" element={<ForgotPasswordRoute />} />
 
-        {/* Minha conta — todo perfil troca a própria senha (PP-45), com ou sem vínculo */}
-        <Route element={<ProtectedRoute allowWithoutMembership />}>
-          <Route path="/conta" element={<AccountLayout />}>
-            <Route index element={<AccountPage />} />
-          </Route>
-        </Route>
-
         {/* Rotas protegidas */}
         <Route element={<ProtectedRoute />}>
-          <Route path="/" element={<DefaultLayout />}>
+          <Route path="/" element={<AppLayout />}>
             <Route index element={<SmartHomeRedirect />} />
+            {/* Minha conta — todo perfil troca a própria senha (PP-45), com ou sem vínculo */}
+            <Route path="conta" element={<AccountPage />} />
             <Route path="vouchers" element={<Vouchers />} />
             <Route path="vouchers/:idOrCode" element={<VoucherDetails />} />
 

@@ -64,20 +64,6 @@ export function isTokenExpired(token: string): boolean {
   return Date.now() >= payload.exp * 1000 - 10_000
 }
 
-export function validateAuthTokens(tokens: AuthTokens): User | null {
-  if (
-    typeof tokens.accessToken !== 'string' ||
-    tokens.accessToken.length === 0 ||
-    typeof tokens.refreshToken !== 'string' ||
-    tokens.refreshToken.length === 0 ||
-    isTokenExpired(tokens.accessToken)
-  ) {
-    return null
-  }
-
-  return getUserFromToken(tokens.accessToken)
-}
-
 /**
  * Par que ACABOU de chegar do servidor (login, troca de senha, refresh): só a
  * forma é conferida. O `exp` não é comparado com o relógio local — o servidor
@@ -94,4 +80,10 @@ export function readFreshTokens(tokens: AuthTokens): User | null {
     return null
   }
   return getUserFromToken(tokens.accessToken)
+}
+
+/** Par guardado e ainda dentro da validade (o `exp` decide só a renovação). */
+export function validateAuthTokens(tokens: AuthTokens): User | null {
+  const user = readFreshTokens(tokens)
+  return user && !isTokenExpired(tokens.accessToken) ? user : null
 }

@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import {
   PASSWORD_MESSAGES,
   PasswordAlreadyChangedError,
-  PasswordChangedElsewhereError,
   SessionEndedError,
   classifyPasswordChangeError,
   passwordFieldError,
@@ -113,7 +112,6 @@ describe('classifyPasswordChangeError', () => {
 
   it.each([
     [new PasswordAlreadyChangedError(), { kind: 'alreadyChanged' }],
-    [new PasswordChangedElsewhereError(), { kind: 'changedElsewhere' }],
     [api(422, 'PASSWORD_UNCHANGED'), { kind: 'field', message: PASSWORD_MESSAGES.unchanged }],
     [api(422, 'CURRENT_PASSWORD_INVALID'), { kind: 'currentInvalid' }],
     [api(401, 'TEMPORARY_PASSWORD_EXPIRED'), { kind: 'temporaryExpired' }],

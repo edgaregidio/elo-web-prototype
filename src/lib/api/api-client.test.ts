@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AUTH_SESSION_ENDED_EVENT,
   AUTH_SESSION_EXPIRED_EVENT,
+  SessionGoneError,
   apiRequest,
   refreshAccessToken,
 } from './api-client'
@@ -185,18 +186,34 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     expect(vi.mocked(fetch).mock.calls).toHaveLength(2)
   })
 
-  it('repetição que volta 401 com o par trocado de novo não limpa nem anuncia', async () => {
+  it('401 na repetição com um par mais novo já gravado: refaz UMA vez com ele', async () => {
     vi.mocked(fetch).mockImplementation(async (url, init) => {
       if (String(url).endsWith('/auth/refresh')) {
         return jsonResponse(200, { accessToken: 'a-r', refreshToken: 'r-r' })
       }
+      if (authOf(init) === 'Bearer a-outro') return jsonResponse(200, { ok: true })
       if (authOf(init) === 'Bearer a-r') {
         storage.tokens = { accessToken: 'a-outro', refreshToken: 'r-outro' }
       }
       return jsonResponse(401, { statusCode: 401, message: 'expired' })
     })
-    await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 401 })
+    await expect(apiRequest('/vouchers')).resolves.toEqual({ ok: true })
     expect(storage.tokens).toEqual({ accessToken: 'a-outro', refreshToken: 'r-outro' })
+    expect(sessionExpired).not.toHaveBeenCalled()
+  })
+
+  it('no máximo duas repetições: o par mudando a cada 401 não vira laço', async () => {
+    let n = 0
+    vi.mocked(fetch).mockImplementation(async (url) => {
+      if (String(url).endsWith('/auth/refresh')) {
+        return jsonResponse(200, { accessToken: 'a-r', refreshToken: 'r-r' })
+      }
+      n += 1
+      storage.tokens = { accessToken: `a-${n}`, refreshToken: `r-${n}` }
+      return jsonResponse(401, { statusCode: 401, message: 'expired' })
+    })
+    await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 401 })
+    expect(n).toBe(3)
     expect(sessionExpired).not.toHaveBeenCalled()
   })
 
@@ -403,7 +420,7 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
       storage.tokens = null
       release()
 
-      await expect(request).rejects.toMatchObject({ status: 401 })
+      await expect(request).rejects.toBeInstanceOf(SessionGoneError)
       expect(storage.tokens).toBeNull()
       expect(sessionExpired).not.toHaveBeenCalled()
       expect(sessionEnded).toHaveBeenCalledTimes(1)
@@ -417,7 +434,7 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
       }
       return jsonResponse(401, { statusCode: 401, message: 'expired' })
     })
-    await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 401 })
+    await expect(apiRequest('/vouchers')).rejects.toBeInstanceOf(SessionGoneError)
     expect(vi.mocked(fetch).mock.calls).toHaveLength(1)
     expect(refreshCalls()).toHaveLength(0)
     expect(storage.tokens).toEqual({ accessToken: 'outra:v', refreshToken: 'r-v' })
@@ -434,7 +451,7 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     storage.tokens = { accessToken: 'ilegivel', refreshToken: 'r1' }
     const sent = readSession()
     storage.tokens = { accessToken: 'a-novo', refreshToken: 'r2' }
-    await expect(refreshAccessToken(sent)).rejects.toMatchObject({ status: 401 })
+    await expect(refreshAccessToken(sent)).rejects.toBeInstanceOf(SessionGoneError)
     expect(refreshCalls()).toHaveLength(0)
   })
 
@@ -542,7 +559,7 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
       await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls).toHaveLength(1))
       change.resolve()
 
-      await expect(request).rejects.toMatchObject({ status: 401 })
+      await expect(request).rejects.toBeInstanceOf(SessionGoneError)
       await changing
       expect(vi.mocked(fetch).mock.calls).toHaveLength(1)
     })

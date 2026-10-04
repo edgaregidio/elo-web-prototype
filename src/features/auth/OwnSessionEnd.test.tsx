@@ -162,6 +162,7 @@ function Probe() {
       <div data-testid="outcome">{outcome}</div>
       <div data-testid="name">{auth.user?.name ?? '-'}</div>
       <div data-testid="pending">{auth.pendingPasswordChange?.reason ?? 'none'}</div>
+      <div data-testid="login-error">{auth.loginError ?? ''}</div>
       <button
         onClick={() =>
           void auth.login({ login: 'outra@example.com', password: 'temp-1234' }).catch(() => {})
@@ -196,7 +197,10 @@ function Probe() {
               newPassword: 'nova-senha-2',
               confirmPassword: 'nova-senha-2',
             }),
-          ).then(() => setOutcome('senha ok'))
+          ).then(
+            () => setOutcome('senha ok'),
+            (error: unknown) => setOutcome(error instanceof Error ? error.name : String(error)),
+          )
         }
       >
         trocar propria
@@ -540,6 +544,64 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD')
     expect(screen.getByTestId('notice')).toHaveTextContent('')
     expect(meCalls).toBe(1)
+  })
+
+  it('A salva a própria conta, sai, B cai na troca obrigatória e o PATCH de A volta 401 (token vencido): a tela de B continua', async () => {
+    const patch = gate()
+    server.use(
+      http.patch('*/users/user-123', async () => {
+        await patch.hold()
+        return plain401()
+      }),
+    )
+    await renderSignedIn()
+    await click('tirar pagana')
+    await patch.started
+    await click('sair da sessão')
+    await click('entrar como outra conta')
+    await waitFor(() =>
+      expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD'),
+    )
+    patch.release()
+
+    await outcomeIs('SessionEndedError')
+    // O fim anunciado pela requisição velha não derruba a entrada nova.
+    expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD')
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('A troca a senha, sai, B começa a entrar e a troca de A é aceita: o aviso de A não aparece nem fica para B', async () => {
+    const change = gate()
+    const signIn = gate()
+    server.use(
+      http.post('*/auth/change-password', async () => {
+        await change.hold()
+        return HttpResponse.json({ accessToken: NEW_ACCESS, refreshToken: 'r-novo' })
+      }),
+      http.post('*/auth/login', async () => {
+        await signIn.hold()
+        return HttpResponse.json(
+          { statusCode: 401, message: 'Credenciais inválidas' },
+          { status: 401 },
+        )
+      }),
+    )
+    await renderSignedIn()
+    await click('trocar propria')
+    await change.started
+    await click('sair da sessão')
+    await click('entrar como outra conta')
+    await signIn.started
+    change.release()
+
+    // A troca foi aceita depois do "Sair", com o login de B em andamento.
+    await outcomeIs('SessionEndedError')
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    signIn.release()
+    await waitFor(() => expect(screen.getByTestId('login-error')).not.toHaveTextContent(''))
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    expect(getTokens()).toBeNull()
   })
 
   it('"Sair" com o PATCH em voo e resposta perdida: fim silencioso, sem sondagem', async () => {

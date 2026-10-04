@@ -303,15 +303,15 @@ describe('SyncConfig', () => {
     expect(processButton()).toBeDisabled()
   })
 
-  it('push pendente há mais de 10 minutos é tratado como travado e libera reprocessar', async () => {
+  it('push pendente há muito tempo é tratado como travado e libera reprocessar', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(
       processedView({
-        lastPush: { version: 3, requestedAt: minutesAgo(60), acceptedAt: null, error: null },
+        lastPush: { version: 3, requestedAt: minutesAgo(90), acceptedAt: null, error: null },
       }),
     )
     renderPage()
 
-    expect(await screen.findByText(/Sem resposta do gav-tse há mais de 10 minutos/)).toBeVisible()
+    expect(await screen.findByText(/Sem resposta do gav-tse/)).toBeVisible()
     expect(stateBanner()).toHaveTextContent('NÃO aplicada no gav-tse')
     expect(processButton()).toBeEnabled()
   })
@@ -367,6 +367,49 @@ describe('SyncConfig', () => {
     expect(processSyncConfig).not.toHaveBeenCalled()
     // A tela agora mostra o rascunho atual.
     expect(await screen.findByText('CALDAS NOVAS (11)')).toBeInTheDocument()
+  })
+
+  it('não processa de novo o que outro superadmin acabou de processar', async () => {
+    const draft = doc({ tenants: ['9'] })
+    vi.mocked(getSyncConfig)
+      .mockResolvedValueOnce(savedDraftView(draft))
+      .mockResolvedValue({
+        draft: null,
+        published: { version: 4, document: draft, publishedAt: minutesAgo(0), publishedBy: null },
+        lastPush: { version: 4, requestedAt: minutesAgo(0), acceptedAt: null, error: null },
+        appliedVersion: 3,
+      })
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith('Nada a processar', expect.any(String)),
+    )
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(processSyncConfig).not.toHaveBeenCalled()
+  })
+
+  it('edições que se anulam voltam a acompanhar o rascunho do servidor', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValueOnce(processedView())
+    const user = userEvent.setup()
+    renderPage()
+
+    const tenants = await screen.findByRole('region', { name: 'Empresas' })
+    await user.click(within(tenants).getByRole('combobox'))
+    await user.click(await screen.findByRole('option', { name: /CALDAS NOVAS/ }))
+    await user.click(screen.getByRole('button', { name: 'Remover CALDAS NOVAS (11)' }))
+    expect(stateBanner()).toHaveTextContent('Processado')
+
+    // Outro superadmin salva; a tela, sem edição pendente, acompanha.
+    vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['7'] })))
+    await user.click(screen.getByRole('button', { name: 'Atualizar status' }))
+
+    await waitFor(() =>
+      expect(stateBanner()).toHaveTextContent('Rascunho salvo — ainda NÃO aplicado'),
+    )
+    expect(screen.queryByText('GRAMADO PARKS (9)')).not.toBeInTheDocument()
   })
 
   it('422 no processamento diz que nada foi publicado', async () => {

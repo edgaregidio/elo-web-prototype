@@ -62,8 +62,12 @@ export function useOptionNames(
     else missing.push(id)
   })
 
+  // A chave é o conjunto INTEIRO, não só os que faltam: ela não muda quando
+  // os nomes chegam, então um id desconhecido não dispara uma segunda
+  // consulta só por ter sobrado sozinho. Acrescentar um id muda a chave, e
+  // a consulta busca só o que falta naquele momento.
   useQuery({
-    queryKey: queryKeys.syncConfig.names(dimension, missing, partner),
+    queryKey: queryKeys.syncConfig.names(dimension, unique, partner),
     queryFn: async () => {
       const chunks: string[][] = []
       for (let start = 0; start < missing.length; start += NAME_LOOKUP_CHUNK) {
@@ -79,6 +83,7 @@ export function useOptionNames(
       }
       return missing.length
     },
+    // `missing` muda a cada render; a consulta fica ligada enquanto faltar nome.
     enabled: missing.length > 0,
   })
 

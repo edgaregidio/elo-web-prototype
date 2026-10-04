@@ -17,6 +17,7 @@ import { SyncDimensionField } from '../features/sync-config/components/SyncDimen
 import { SyncStatusPanel } from '../features/sync-config/components/SyncStatusPanel'
 import { WideningWarning } from '../features/sync-config/components/WideningWarning'
 import { useOptionNames } from '../features/sync-config/hooks/use-option-names'
+import { DIMENSION_LABELS } from '../features/sync-config/sync-config-labels'
 import {
   addId,
   deriveDraftState,
@@ -25,6 +26,8 @@ import {
   findNarrowing,
   findWidening,
   isPushStuck,
+  pendingPushKey,
+  processability,
   removeId,
   serverDraftDocument,
   validateDocument,
@@ -79,6 +82,12 @@ export function SyncConfig() {
   const [local, setLocal] = useState<LocalEdit | null>(null)
   const [showConfirm, setShowConfirm] = useState(false)
   const [isCheckingDraft, setIsCheckingDraft] = useState(false)
+  // Desde quando ESTA tela vê o push atual pendente (relógio do navegador).
+  const [pendingWatch, setPendingWatch] = useState<{ key: string; since: number } | null>(null)
+  const watchingSince = (data: SyncConfigView | undefined) => {
+    const key = pendingPushKey(data)
+    return key !== null && pendingWatch?.key === key ? pendingWatch.since : null
+  }
 
   const configQuery = useQuery({
     queryKey: queryKeys.syncConfig.detail(),
@@ -86,11 +95,20 @@ export function SyncConfig() {
     // Polling só enquanto o push está pendente e ainda não travou.
     refetchInterval: (query) =>
       derivePushStatus(query.state.data) === 'pending' &&
-      !isPushStuck(query.state.data, query.state.dataUpdatedAt)
+      !isPushStuck(query.state.data, query.state.dataUpdatedAt, watchingSince(query.state.data))
         ? PENDING_PUSH_POLL_MS
         : false,
   })
   const view = configQuery.data
+
+  // Ajuste de estado durante o render (padrão do React para estado derivado
+  // de props): um push pendente novo reinicia a contagem; nenhum a zera.
+  const currentPendingKey = pendingPushKey(view)
+  if ((pendingWatch?.key ?? null) !== currentPendingKey) {
+    setPendingWatch(
+      currentPendingKey ? { key: currentPendingKey, since: configQuery.dataUpdatedAt } : null,
+    )
+  }
 
   const working = local?.document ?? serverDraftDocument(view)
   const state = deriveDraftState(view, working)
@@ -105,11 +123,8 @@ export function SyncConfig() {
   const issues = validateDocument(working)
   const issueKinds = new Set(issues.map((issue) => issue.kind))
   const pushStatus = derivePushStatus(view)
-  const pushStuck = isPushStuck(view, configQuery.dataUpdatedAt)
-  // Reprocessar o mesmo rascunho só faz sentido para repetir um push que
-  // falhou ou travou; e um rascunho que a própria tela aponta como inválido não vai.
-  const canRetryPush = state === 'processed' && (pushStatus === 'error' || pushStuck)
-  const canProcess = issues.length === 0 && (state === 'saved' || canRetryPush)
+  const pushStuck = isPushStuck(view, configQuery.dataUpdatedAt, watchingSince(view))
+  const { canProcess, canRetryPush } = processability(view, working, pushStuck)
 
   // Nomes resolvidos aqui, uma vez, e repassados: parceiros aparecem na
   // própria lista E nas restrições de tipos de brinde.
@@ -199,6 +214,8 @@ export function SyncConfig() {
     },
     onError: (err) => {
       setShowConfirm(false)
+      // O que quer que tenha dado errado, a tela volta a mostrar o estado real.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.syncConfig.detail() })
       notify.error(
         'Erro ao processar',
         describeApiError(err, {
@@ -206,6 +223,9 @@ export function SyncConfig() {
           byStatus: {
             ...SYNC_CONFIG_STATUS_MESSAGES,
             422: 'O rascunho foi recusado pela validação do gav-tse e nada foi publicado. Revise, salve e processe de novo.',
+            // Para quando o backend recusar um rascunho trocado (pré-condição):
+            // o contrato do PP-234 ainda não a define.
+            409: 'A configuração mudou enquanto você processava e nada foi publicado. A tela foi atualizada: confira e processe de novo.',
           },
           fallback: 'Não foi possível processar a configuração. Nada foi publicado.',
         }),
@@ -216,16 +236,24 @@ export function SyncConfig() {
   const isBusy = saveMutation.isPending || processMutation.isPending || isCheckingDraft
 
   function edit(next: SyncFilterDocument) {
-    setLocal((prev) => ({ document: next, base: prev?.base ?? serverDraftDocument(view) }))
+    const server = serverDraftDocument(view)
+    // Edições que se anulam voltam a acompanhar o servidor: um `local` igual
+    // ao rascunho ficaria preso a ele mesmo depois de o servidor mudar.
+    if (documentsEqual(next, server)) {
+      setLocal(null)
+      return
+    }
+    setLocal((prev) => ({ document: next, base: prev?.base ?? server }))
   }
 
   /**
    * O POST processa o rascunho que o SERVIDOR tem, e não manda nada que
-   * permita a ele recusar um rascunho trocado. Por isso a tela relê antes
-   * de abrir a confirmação: se outro superadmin salvou no meio, o operador
-   * confere a versão nova — e os avisos do modal são calculados sobre ela.
+   * permita a ele recusar um rascunho trocado (o PP-234 não define uma
+   * pré-condição; é o conserto de verdade, no backend). Até lá, a tela relê
+   * antes de abrir a confirmação E antes de disparar: se outro superadmin
+   * salvou ou já processou no meio, nada é enviado e a tela mostra o atual.
    */
-  async function requestProcess() {
+  async function confirmStillProcessable(): Promise<boolean> {
     const shown = serverDraftDocument(view)
     setIsCheckingDraft(true)
     const result = await configQuery.refetch()
@@ -239,20 +267,39 @@ export function SyncConfig() {
           fallback: 'Não foi possível conferir o rascunho atual. Nada foi publicado.',
         }),
       )
-      return
+      return false
     }
-    if (!documentsEqual(serverDraftDocument(result.data), shown)) {
+    const fresh = result.data
+    const freshDraft = serverDraftDocument(fresh)
+    if (!documentsEqual(freshDraft, shown)) {
       notify.warning(
         DRAFT_CHANGED_TITLE,
         'Outro superadmin alterou o rascunho. Confira a versão atualizada na tela antes de processar.',
       )
-      return
+      return false
     }
-    setShowConfirm(true)
+    const freshStuck = isPushStuck(fresh, result.dataUpdatedAt, watchingSince(fresh))
+    if (!processability(fresh, freshDraft, freshStuck).canProcess) {
+      notify.warning(
+        'Nada a processar',
+        'Esta configuração já foi processada, talvez por outro superadmin. Confira o painel de status.',
+      )
+      return false
+    }
+    return true
+  }
+
+  async function requestProcess() {
+    if (await confirmStillProcessable()) setShowConfirm(true)
   }
 
   function editList(dimension: ListDimension, action: 'add' | 'remove', id: string) {
     edit(action === 'add' ? addId(working, dimension, id) : removeId(working, dimension, id))
+  }
+
+  async function confirmProcess() {
+    if (await confirmStillProcessable()) processMutation.mutate()
+    else setShowConfirm(false)
   }
 
   if (configQuery.isPending) {
@@ -300,7 +347,7 @@ export function SyncConfig() {
         <div className="space-y-6 lg:col-span-2">
           <SyncDimensionField
             dimension="tenants"
-            title="Empresas"
+            title={DIMENSION_LABELS.tenants}
             description="Empresas (tenants do TSE) cujos dados sincronizam."
             allLabel="Sem restrição: todas as empresas sincronizam."
             placeholder="Buscar empresa pelo nome..."
@@ -312,7 +359,7 @@ export function SyncConfig() {
           />
           <SyncDimensionField
             dimension="units"
-            title="Unidades"
+            title={DIMENSION_LABELS.units}
             description="Salas de vendas. Não alcança brindes PJ, que não têm unidade — para esses, restrinja por empresa."
             allLabel="Sem restrição: todas as unidades sincronizam."
             placeholder="Buscar unidade pelo nome..."
@@ -324,7 +371,7 @@ export function SyncConfig() {
           />
           <SyncDimensionField
             dimension="partners"
-            title="Parceiros"
+            title={DIMENSION_LABELS.partners}
             description="Fornecedores cujos brindes sincronizam."
             allLabel="Sem restrição: todos os parceiros sincronizam."
             placeholder="Buscar parceiro pelo nome..."
@@ -421,9 +468,9 @@ export function SyncConfig() {
         <ProcessConfirmModal
           narrowings={narrowings}
           widenings={widenings}
-          isProcessing={processMutation.isPending}
+          isProcessing={processMutation.isPending || isCheckingDraft}
           onCancel={() => setShowConfirm(false)}
-          onConfirm={() => processMutation.mutate()}
+          onConfirm={() => void confirmProcess()}
         />
       )}
     </div>

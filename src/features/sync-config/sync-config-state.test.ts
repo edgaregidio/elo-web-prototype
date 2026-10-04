@@ -9,7 +9,10 @@ import {
   findWidening,
   isAwaitingPush,
   isPushStuck,
+  pendingPushKey,
+  processability,
   PUSH_STUCK_AFTER_MS,
+  PUSH_STUCK_BY_SERVER_AGE_MS,
   removeId,
   validateDocument,
 } from './sync-config-state'
@@ -113,13 +116,62 @@ describe('derivePushStatus / isPushStuck', () => {
     expect(derivePushStatus(at(null, null))).toBeNull()
   })
 
-  it('pendente há mais de 10 minutos está travado; sucesso nunca trava', () => {
+  it('travado pelo tempo OBSERVADO nesta tela, medido só no relógio do navegador', () => {
+    // Carimbos do servidor ignorados aqui: o navegador pode estar adiantado.
+    const watching = 1_000_000
+    const recent = at({ ...base, requestedAt: new Date(watching).toISOString() }, 3)
+    expect(isPushStuck(recent, watching + PUSH_STUCK_AFTER_MS - 1, watching)).toBe(false)
+    expect(isPushStuck(recent, watching + PUSH_STUCK_AFTER_MS + 1, watching)).toBe(true)
+  })
+
+  it('um relógio adiantado em minutos não trava um push recém-pedido', () => {
     const requested = Date.parse(base.requestedAt)
-    expect(isPushStuck(at(base, 3), requested + PUSH_STUCK_AFTER_MS - 1)).toBe(false)
-    expect(isPushStuck(at(base, 3), requested + PUSH_STUCK_AFTER_MS + 1)).toBe(true)
+    const skewed = requested + 15 * 60_000
+    expect(isPushStuck(at(base, 3), skewed, skewed)).toBe(false)
+  })
+
+  it('sem observação, só trava pela idade do servidor acima do corte folgado', () => {
+    const requested = Date.parse(base.requestedAt)
+    expect(isPushStuck(at(base, 3), requested + PUSH_STUCK_BY_SERVER_AGE_MS - 1, null)).toBe(false)
+    expect(isPushStuck(at(base, 3), requested + PUSH_STUCK_BY_SERVER_AGE_MS + 1, null)).toBe(true)
     // Aguardando o push da versão publicada: conta de quando ela foi publicada.
-    expect(isPushStuck(at(null, 4), requested + PUSH_STUCK_AFTER_MS + 1)).toBe(true)
-    expect(isPushStuck(at(accepted, 3), requested + PUSH_STUCK_AFTER_MS * 10)).toBe(false)
+    expect(isPushStuck(at(null, 4), requested + PUSH_STUCK_BY_SERVER_AGE_MS + 1, null)).toBe(true)
+    expect(isPushStuck(at(accepted, 3), requested + PUSH_STUCK_BY_SERVER_AGE_MS * 10, 0)).toBe(
+      false,
+    )
+  })
+
+  it('a identidade do pendente muda com o push ou a versão', () => {
+    expect(pendingPushKey(at(base, 3))).toBe(`push:3:${base.requestedAt}`)
+    expect(pendingPushKey(at(accepted, 4))).toBe('published:4')
+    expect(pendingPushKey(at(accepted, 3))).toBeNull()
+  })
+})
+
+describe('processability', () => {
+  const published = {
+    version: 3,
+    document: PUBLISHED,
+    publishedAt: '2026-10-01T12:00:00Z',
+    publishedBy: null,
+  }
+  const failed = { version: 3, requestedAt: '2026-10-01T12:00:00Z', acceptedAt: null, error: 'x' }
+
+  it('rascunho salvo e válido pode ser processado', () => {
+    const draft = doc({ tenants: ['7'] })
+    expect(processability(publishedView(draft), draft, false).canProcess).toBe(true)
+  })
+
+  it('já processado só reprocessa para repetir um push que falhou ou travou', () => {
+    const ok = view({ published, lastPush: { ...failed, error: null, acceptedAt: 'x' } })
+    expect(processability(ok, PUBLISHED, false)).toEqual({ canProcess: false, canRetryPush: false })
+    const bad = view({ published, lastPush: failed })
+    expect(processability(bad, PUBLISHED, false)).toEqual({ canProcess: true, canRetryPush: true })
+  })
+
+  it('rascunho com problema apontado não processa', () => {
+    const draft = doc({ giftTypes: { '1026': [] } })
+    expect(processability(publishedView(draft), draft, false).canProcess).toBe(false)
   })
 })
 

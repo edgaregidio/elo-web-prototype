@@ -102,23 +102,69 @@ export function derivePushStatus(view: SyncConfigView | undefined): PushStatus |
   return 'pending'
 }
 
-/** Pendente há mais que isto é tratado como travado: para o polling e libera reprocessar. */
+/**
+ * Pendente, SOB OS OLHOS desta tela, há mais que isto: travado — para o
+ * polling e libera reprocessar.
+ */
 export const PUSH_STUCK_AFTER_MS = 10 * 60_000
 
 /**
- * O push está pendente há mais de {@link PUSH_STUCK_AFTER_MS}, contados de
- * quando foi pedido (ou de quando a versão foi publicada, se nem isso). Sem
- * este corte, um consumidor parado deixaria a tela "Pendente" para sempre,
- * consultando a API a cada poucos segundos e sem deixar reprocessar.
- *
- * `observedAt` é o instante da resposta (o `dataUpdatedAt` da consulta), e
- * não o relógio do render: a função continua pura.
+ * Pendente, pela idade que o SERVIDOR carimbou, há mais que isto: travado
+ * mesmo sem ter sido observado (tela aberta muito depois). Folgado de
+ * propósito: compara relógio do servidor com o do navegador, e só um
+ * desvio de mais de uma hora o faria disparar antes da hora.
  */
-export function isPushStuck(view: SyncConfigView | undefined, observedAt: number): boolean {
+export const PUSH_STUCK_BY_SERVER_AGE_MS = 60 * 60_000
+
+/**
+ * A identidade do push pendente — muda quando outra versão é publicada ou
+ * outro push é pedido. `null` quando nada está pendente.
+ */
+export function pendingPushKey(view: SyncConfigView | undefined): string | null {
+  if (derivePushStatus(view) !== 'pending') return null
+  return isAwaitingPush(view)
+    ? `published:${view?.published?.version}`
+    : `push:${view?.lastPush?.version}:${view?.lastPush?.requestedAt}`
+}
+
+/**
+ * O push está pendente há tempo demais. Sem este corte, um consumidor parado
+ * deixaria a tela "Pendente" para sempre, consultando a API a cada poucos
+ * segundos e sem deixar reprocessar.
+ *
+ * A medida principal usa SÓ o relógio do navegador: `watchingSince` é quando
+ * esta tela viu este push pendente pela primeira vez, `observedAt` é o
+ * instante da resposta mais recente (o `dataUpdatedAt`). Comparar com os
+ * carimbos do servidor deslocaria o corte pelo desvio entre os relógios;
+ * isso só entra no corte folgado de {@link PUSH_STUCK_BY_SERVER_AGE_MS}.
+ */
+export function isPushStuck(
+  view: SyncConfigView | undefined,
+  observedAt: number,
+  watchingSince: number | null,
+): boolean {
   if (derivePushStatus(view) !== 'pending') return false
+  if (watchingSince !== null && observedAt - watchingSince > PUSH_STUCK_AFTER_MS) return true
   const since = isAwaitingPush(view) ? view?.published?.publishedAt : view?.lastPush?.requestedAt
   const sinceMs = since ? Date.parse(since) : NaN
-  return Number.isFinite(sinceMs) && observedAt - sinceMs > PUSH_STUCK_AFTER_MS
+  return Number.isFinite(sinceMs) && observedAt - sinceMs > PUSH_STUCK_BY_SERVER_AGE_MS
+}
+
+/**
+ * Se dá para processar: um rascunho salvo e diferente do publicado, sem
+ * problema apontado; ou repetir o envio da versão publicada quando ele
+ * falhou ou travou. Uma função só, para a tela e a conferência que ela faz
+ * com os dados recém-lidos antes de processar.
+ */
+export function processability(
+  view: SyncConfigView | undefined,
+  working: SyncFilterDocument,
+  stuck: boolean,
+): { canProcess: boolean; canRetryPush: boolean } {
+  const state = deriveDraftState(view, working)
+  const canRetryPush = state === 'processed' && (derivePushStatus(view) === 'error' || stuck)
+  const valid = validateDocument(working).length === 0
+  return { canRetryPush, canProcess: valid && (state === 'saved' || canRetryPush) }
 }
 
 /**

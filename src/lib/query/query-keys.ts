@@ -60,7 +60,7 @@ export const queryKeys = {
   syncConfig: {
     all: ['sync-config'] as const,
     detail: () => [...queryKeys.syncConfig.all, 'detail'] as const,
-    /** O lote de ids sem nome conhecido, numa consulta só. */
+    /** A busca em lote dos nomes de um conjunto de ids (ver `useOptionNames`). */
     names: (dimension: string, ids: readonly string[], partner?: string) =>
       [...queryKeys.syncConfig.all, 'names', dimension, { ids, partner }] as const,
     /** O nome de UM id, gravado por quem o descobriu (ver `useOptionNames`). */

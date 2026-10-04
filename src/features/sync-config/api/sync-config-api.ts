@@ -1,3 +1,4 @@
+import { PICKER_PAGE_SIZE } from '../../../components/common/Combobox'
 import { apiRequest } from '../../../lib/api/api-client'
 import { normalizePage } from '../../../lib/api/normalize-page'
 import type { PageResult } from '../../../types/pagination.types'
@@ -71,9 +72,6 @@ export async function processSyncConfig(): Promise<SyncConfigView> {
   )
 }
 
-/** O `limit` assumido quando nem a chamada nem a resposta dizem: a página de um seletor. */
-const OPTIONS_DEFAULT_LIMIT = 20
-
 export interface ListSyncConfigOptionsParams {
   search?: string
   /** Resolve os nomes destes ids (os já presentes no documento). */
@@ -108,5 +106,5 @@ export async function listSyncConfigOptions(
   const response = await apiRequest<PageResult<SyncConfigOption> | undefined>(
     `/sync-config/options/${dimension}${queryStr ? `?${queryStr}` : ''}`,
   )
-  return normalizePage(response, params, OPTIONS_DEFAULT_LIMIT)
+  return normalizePage(response, params, PICKER_PAGE_SIZE)
 }

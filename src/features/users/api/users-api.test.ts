@@ -68,6 +68,6 @@ describe('usersApi', () => {
 
   it('o gerador de senha pede no-store: a credencial não fica no cache HTTP', () => {
     void generateCandidatePassword()
-    expect(apiRequest).toHaveBeenCalledWith('/users/password-generator', { cache: 'no-store' })
+    expect(apiRequest).toHaveBeenCalledWith('/password-generator', { cache: 'no-store' })
   })
 })

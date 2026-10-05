@@ -4,18 +4,27 @@ interface RoleCardProps {
   title: string
   label?: string
   description?: string
+  disabled?: boolean
   selected: boolean
   onClick: () => void
 }
 
-export function RoleCard({ title, label, description, selected, onClick }: RoleCardProps) {
+export function RoleCard({
+  title,
+  label,
+  description,
+  selected,
+  onClick,
+  disabled = false,
+}: RoleCardProps) {
   return (
     <button
       type="button"
       role="radio"
       aria-checked={selected}
       onClick={onClick}
-      className={`w-full cursor-pointer rounded-2xl border p-5 text-left transition-all shadow-sm active:scale-[0.99] ${
+      disabled={disabled}
+      className={`w-full disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer rounded-2xl border p-5 text-left transition-all shadow-sm active:scale-[0.99] ${
         selected
           ? 'border-primary bg-primary/10 shadow-primary/10'
           : 'border-border bg-card/40 hover:border-primary/40 hover:bg-primary/5'

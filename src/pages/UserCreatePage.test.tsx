@@ -1,3 +1,4 @@
+import { listRoles } from '../features/roles/api/roles-api'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { notify } from '../components/@core/CustomToast'
@@ -218,7 +219,9 @@ describe('UserCreatePage — editar', () => {
         phone: '+55 54 99999-0000',
       }),
     )
-    vi.mocked(updateUser).mockResolvedValueOnce({ id: 'user-1' } as never)
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      loadedPartnerUser('role-operator', { id: 'user-1' }),
+    )
 
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({
@@ -265,7 +268,9 @@ describe('UserCreatePage — editar', () => {
         phone: null,
       }),
     )
-    vi.mocked(updateUser).mockResolvedValueOnce({ id: 'user-legacy' } as never)
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      loadedPartnerUser('role-operator', { id: 'user-legacy' }),
+    )
 
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({
@@ -291,8 +296,10 @@ describe('UserCreatePage — editar', () => {
 
   it.each([null, '', '   '])('permite salvar e-mail legado vazio (%j)', async (email) => {
     routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
-    vi.mocked(getUser).mockResolvedValueOnce(loadedPartnerUser('role-operator', { email }))
-    vi.mocked(updateUser).mockResolvedValueOnce({ id: 'user-1' } as never)
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-operator', { email }))
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      loadedPartnerUser('role-operator', { id: 'user-1' }),
+    )
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({
         permissions: ['canManageUsers'],
@@ -310,7 +317,7 @@ describe('UserCreatePage — editar', () => {
 
   it('bloqueia e destaca e-mail inválido de usuário legado', async () => {
     routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
-    vi.mocked(getUser).mockResolvedValueOnce(loadedPartnerUser('role-operator', { email: null }))
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-operator', { email: null }))
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({
         permissions: ['canManageUsers'],
@@ -331,7 +338,9 @@ describe('UserCreatePage — editar', () => {
     vi.mocked(getUser).mockResolvedValueOnce(
       loadedPartnerUser('role-operator', { email: undefined }),
     )
-    vi.mocked(updateUser).mockResolvedValueOnce({ id: 'user-1' } as never)
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      loadedPartnerUser('role-operator', { id: 'user-1' }),
+    )
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({
         permissions: ['canManageUsers'],
@@ -347,7 +356,7 @@ describe('UserCreatePage — editar', () => {
 
   it('mostra conflito de edição sem atribuir a falha ao login imutável', async () => {
     routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
-    vi.mocked(getUser).mockResolvedValueOnce(loadedPartnerUser('role-operator', { email: null }))
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-operator', { email: null }))
     vi.mocked(updateUser).mockRejectedValueOnce(new ApiError({ message: 'Conflict', status: 409 }))
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({
@@ -370,7 +379,7 @@ describe('UserCreatePage — editar', () => {
 
   it('salva mudança de perfil sem aplicar concessões implicitamente', async () => {
     routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
-    vi.mocked(getUser).mockResolvedValueOnce(loadedPartnerUser('role-operator'))
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-operator'))
     vi.mocked(updateUser).mockResolvedValueOnce(loadedPartnerUser('role-admin'))
 
     renderWithProviders(<UserCreatePage />, {
@@ -395,11 +404,19 @@ describe('UserCreatePage — editar', () => {
         expect.stringMatching(/concessões do perfil/i),
       ),
     )
+    expect(screen.getByPlaceholderText('Digite o nome')).toBeInTheDocument()
+    expect(screen.queryByText('Não foi possível carregar o usuário.')).not.toBeInTheDocument()
+    expect(getUser).toHaveBeenCalledTimes(1)
+    const applyButton = screen.getByRole('button', { name: 'Aplicar concessões do perfil salvo' })
+    expect(applyButton).toBeEnabled()
+    vi.mocked(grantUserProfile).mockResolvedValueOnce([])
+    fireEvent.click(applyButton)
+    await waitFor(() => expect(grantUserProfile).toHaveBeenCalledWith('user-1', 'role-admin'))
   })
 
   it('aplica concessões do perfil salvo por ação explícita', async () => {
     routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
-    vi.mocked(getUser).mockResolvedValueOnce(loadedPartnerUser('role-admin'))
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-admin'))
     vi.mocked(grantUserProfile).mockResolvedValueOnce([
       {
         id: 'grant-1',
@@ -433,7 +450,7 @@ describe('UserCreatePage — editar', () => {
 
   it('mostra erro próprio quando a aplicação de concessões falha', async () => {
     routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
-    vi.mocked(getUser).mockResolvedValueOnce(loadedPartnerUser('role-admin'))
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-admin'))
     vi.mocked(grantUserProfile).mockRejectedValueOnce(
       new ApiError({ message: 'A API respondeu com status 403', status: 403 }),
     )
@@ -460,7 +477,7 @@ describe('UserCreatePage — editar', () => {
 
   it('não aplica concessões quando o perfil fica inalterado', async () => {
     routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
-    vi.mocked(getUser).mockResolvedValueOnce(loadedPartnerUser('role-operator'))
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-operator'))
     vi.mocked(updateUser).mockResolvedValueOnce(loadedPartnerUser('role-operator'))
 
     renderWithProviders(<UserCreatePage />, {
@@ -478,9 +495,9 @@ describe('UserCreatePage — editar', () => {
     expect(notify.warning).not.toHaveBeenCalled()
   })
 
-  it('bloqueia mudança do próprio perfil antes de salvar', async () => {
+  it('bloqueia o seletor e a aplicação de concessões na própria conta', async () => {
     routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
-    vi.mocked(getUser).mockResolvedValueOnce(loadedPartnerUser('role-operator'))
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-operator'))
 
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({
@@ -491,14 +508,118 @@ describe('UserCreatePage — editar', () => {
     })
 
     await screen.findByText('Operador de Balcão')
-    fireEvent.click(screen.getByText('Administrador Parceiro'))
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-
+    const adminRole = screen.getByRole('radio', { name: /Administrador Parceiro/ })
+    expect(adminRole).toBeDisabled()
+    fireEvent.click(adminRole)
+    expect(screen.getByRole('radio', { name: /Operador de Balcão/ })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Aplicar concessões do perfil salvo' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByText(/O próprio perfil e suas concessões/)).toBeInTheDocument()
     expect(updateUser).not.toHaveBeenCalled()
     expect(grantUserProfile).not.toHaveBeenCalled()
-    expect(notify.error).toHaveBeenCalledWith(
-      'Alteração bloqueada',
-      expect.stringMatching(/próprio perfil/i),
+  })
+  it.each([
+    [409, 'PERMISSION_PREREQUISITE_MISSING', /Faltam permissões necessárias/],
+    [409, undefined, /conflito de permissões/],
+    [400, undefined, /não possui permissões válidas/],
+  ])('mostra erro de concessões para status %s e código %s', async (status, code, message) => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-admin'))
+    vi.mocked(grantUserProfile).mockRejectedValueOnce(
+      new ApiError({ message: 'Erro', status, code }),
     )
+    renderWithProviders(<UserCreatePage />)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Aplicar concessões do perfil salvo' }),
+    )
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao aplicar concessões',
+        expect.stringMatching(message),
+      ),
+    )
+    expect(screen.getByRole('button', { name: 'Aplicar concessões do perfil salvo' })).toBeEnabled()
+  })
+
+  it('bloqueia salvar e trocar perfil enquanto aplica concessões', async () => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-admin'))
+    let finish!: () => void
+    vi.mocked(grantUserProfile).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve([])
+        }),
+    )
+    renderWithProviders(<UserCreatePage />)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Aplicar concessões do perfil salvo' }),
+    )
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled())
+    const operatorRole = screen.getByRole('radio', { name: /Operador de Balcão/ })
+    expect(operatorRole).toBeDisabled()
+    fireEvent.click(operatorRole)
+    fireEvent.submit(screen.getByRole('button', { name: 'Salvar' }).closest('form')!)
+    expect(updateUser).not.toHaveBeenCalled()
+    expect(screen.getByRole('radio', { name: /Administrador Parceiro/ })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    finish()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled())
+  })
+
+  it('desabilita concessões quando o perfil salvo tem permissões vazias', async () => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-admin'))
+    vi.mocked(listRoles).mockResolvedValueOnce([
+      { id: 'role-admin', name: 'PARTNER_ADMIN', label: 'Administrador Parceiro', permissions: [] },
+    ])
+    renderWithProviders(<UserCreatePage />)
+    await screen.findByText('Este perfil não possui concessões a aplicar.')
+    const button = screen.getByRole('button', { name: 'Aplicar concessões do perfil salvo' })
+    expect(button).toBeDisabled()
+    fireEvent.click(button)
+    expect(grantUserProfile).not.toHaveBeenCalled()
+  })
+
+  it('mantém o fluxo de concessões ao atribuir o primeiro perfil', async () => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValue({
+      ...loadedPartnerUser(),
+      roleId: '',
+      role: undefined as never,
+    })
+    vi.mocked(updateUser).mockResolvedValueOnce(loadedPartnerUser('role-admin'))
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({ establishmentId: 'est-1', capabilities: withCapabilities() }),
+    })
+    await screen.findByText('Administrador Parceiro')
+    fireEvent.click(screen.getByRole('radio', { name: /Administrador Parceiro/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith(
+        'Usuário atualizado',
+        expect.stringMatching(/ação separada/),
+      ),
+    )
+    expect(screen.getByRole('button', { name: 'Aplicar concessões do perfil salvo' })).toBeEnabled()
+    expect(grantUserProfile).not.toHaveBeenCalled()
+  })
+
+  it('usa role.id quando roleId está vazio', async () => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValue({ ...loadedPartnerUser('role-admin'), roleId: '' })
+    renderWithProviders(<UserCreatePage />)
+    await screen.findByText('Administrador Parceiro')
+    expect(screen.getByRole('radio', { name: /Administrador Parceiro/ })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    expect(screen.getByRole('button', { name: 'Aplicar concessões do perfil salvo' })).toBeEnabled()
   })
 })

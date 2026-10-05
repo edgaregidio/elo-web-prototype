@@ -10,7 +10,11 @@ import { paganaUser, renderWithProviders } from './test/renderWithProviders'
 // a rota monta, e não o que cada uma busca.
 vi.mock('./pages/GavUserPage', () => ({ default: () => <h1>Formulário GAV</h1> }))
 vi.mock('./pages/UserCreatePage', () => ({ default: () => <h1>Formulário de parceiro</h1> }))
+vi.mock('./pages/Partners', () => ({ Partners: () => <h1>Lista de parceiros</h1> }))
 vi.mock('./pages/Users', () => ({ Users: () => <h1>Lista de usuários</h1> }))
+vi.mock('./pages/GrantRequests', () => ({
+  GrantRequests: () => <h1>Solicitações de permissão</h1>,
+}))
 vi.mock('./features/users/api/users-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./features/users/api/users-api')>()),
   getUser: vi.fn(),
@@ -35,6 +39,37 @@ describe('RBAC routes', () => {
     )
     expect(screen.queryByText('Vouchers')).not.toBeInTheDocument()
     expect(screen.getByText('Usuários')).toBeInTheDocument()
+  })
+
+  describe('/grant-requests', () => {
+    // O gate é o da flag que decide (`canApproveGrantRequests`), não `canManageMasterData`.
+    it('abre para quem gerencia usuários e aprova solicitações, sem canManageMasterData', async () => {
+      renderWithProviders(<MainRoutes />, {
+        user: paganaUser({
+          pagana: false,
+          permissions: ['canManageUsers', 'canApproveGrantRequests'],
+        }),
+        initialEntries: ['/grant-requests'],
+      })
+      expect(
+        await screen.findByRole('heading', { name: 'Solicitações de permissão' }),
+      ).toBeInTheDocument()
+    })
+
+    it('fecha para quem gerencia usuários e cadastros mas não aprova', async () => {
+      renderWithProviders(<MainRoutes />, {
+        user: paganaUser({
+          pagana: false,
+          permissions: ['canManageUsers', 'canManageMasterData'],
+        }),
+        initialEntries: ['/grant-requests'],
+      })
+      // Sem a flag, cai na primeira rota liberada (parceiros), não na tela.
+      await screen.findByRole('heading', { name: 'Lista de parceiros' })
+      expect(
+        screen.queryByRole('heading', { name: 'Solicitações de permissão' }),
+      ).not.toBeInTheDocument()
+    })
   })
 
   describe('rotas de usuário', () => {

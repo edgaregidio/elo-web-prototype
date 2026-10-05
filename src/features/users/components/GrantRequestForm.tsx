@@ -4,6 +4,7 @@ import { Send } from 'lucide-react'
 import { notify } from '../../../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
 import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
+import { queryKeys } from '../../../lib/query/query-keys'
 import { PERMISSION_PRESENTATION } from '../../profiles/permission-presentation'
 import { createGrantRequest } from '../api/grant-requests-api'
 
@@ -44,7 +45,7 @@ export function GrantRequestForm({ userId, flags }: GrantRequestFormProps) {
         justification: justification.trim(),
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['grant-requests'] })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.grantRequests.all })
       setSelected([])
       setExpiresAt('')
       setExpiryValid(false)

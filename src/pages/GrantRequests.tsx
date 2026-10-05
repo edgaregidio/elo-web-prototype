@@ -42,9 +42,10 @@ export function GrantRequests() {
   const { user, hasPermission } = usePermission()
   const canDecide = hasPermission('canApproveGrantRequests')
   const [status, setStatus] = useState<GrantRequestStatus | ''>('PENDING')
+  const [notes, setNotes] = useState<Record<string, string>>({})
 
   const requests = useQuery({
-    queryKey: ['grant-requests', status],
+    queryKey: queryKeys.grantRequests.list(status || undefined),
     queryFn: () => listGrantRequests(status || undefined),
   })
 
@@ -70,15 +71,19 @@ export function GrantRequests() {
   })
 
   const decide = useMutation({
-    mutationFn: ({ id, approve }: { id: string; approve: boolean }) =>
-      approve ? approveGrantRequest(id) : rejectGrantRequest(id),
+    mutationFn: ({ id, approve }: { id: string; approve: boolean }) => {
+      const note = notes[id]?.trim() || undefined
+      return approve ? approveGrantRequest(id, note) : rejectGrantRequest(id, note)
+    },
     onSuccess: async (_result, { approve }) => {
-      await queryClient.invalidateQueries({ queryKey: ['grant-requests'] })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.grantRequests.all })
       // Aprovar cria as concessões: o histórico do usuário precisa refazer.
       if (approve) await queryClient.invalidateQueries({ queryKey: ['users'] })
       notify.success(approve ? 'Solicitação aprovada' : 'Solicitação recusada')
     },
-    onError: (error) =>
+    onError: (error) => {
+      // 403/409 deixam a linha obsoleta: refaz a lista para os botões saírem.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.grantRequests.all })
       notify.error(
         'Não foi possível concluir a decisão',
         describeApiError(error, {
@@ -93,16 +98,18 @@ export function GrantRequests() {
           },
           fallback: 'Tente novamente em instantes.',
         }),
-      ),
+      )
+    },
   })
 
   const cancel = useMutation({
     mutationFn: (id: string) => cancelGrantRequest(id),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['grant-requests'] })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.grantRequests.all })
       notify.success('Solicitação cancelada')
     },
-    onError: (error) =>
+    onError: (error) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.grantRequests.all })
       notify.error(
         'Não foi possível cancelar',
         describeApiError(error, {
@@ -110,11 +117,13 @@ export function GrantRequests() {
           byStatus: { 409: 'Este pedido já foi decidido ou expirou. Atualize a lista.' },
           fallback: 'Tente novamente em instantes.',
         }),
-      ),
+      )
+    },
   })
 
   const busy = decide.isPending || cancel.isPending
   const items: GrantRequest[] = requests.data?.items ?? []
+  const truncated = (requests.data?.total ?? 0) > items.length
 
   return (
     <div className="flex flex-col gap-6 px-1 pb-10 animate-in fade-in slide-in-from-bottom-4 duration-500 md:gap-8">
@@ -129,21 +138,29 @@ export function GrantRequests() {
       </div>
 
       <div className="flex items-center gap-1 overflow-x-auto rounded-2xl border border-border bg-card/50 p-1.5 self-start">
-        {[{ id: '', label: 'Todas' }, ...GRANT_REQUEST_STATUSES.map((id) => ({ id, label: STATUS_LABEL[id] }))].map(
-          (tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setStatus(tab.id as GrantRequestStatus | '')}
-              className={`cursor-pointer whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
-                status === tab.id ? 'bg-primary text-white' : 'text-text-muted hover:bg-primary/10'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ),
-        )}
+        {[
+          { id: '', label: 'Todas' },
+          ...GRANT_REQUEST_STATUSES.map((id) => ({ id, label: STATUS_LABEL[id] })),
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setStatus(tab.id as GrantRequestStatus | '')}
+            className={`cursor-pointer whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+              status === tab.id ? 'bg-primary text-white' : 'text-text-muted hover:bg-primary/10'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
+
+      {truncated && (
+        <p role="status" className="text-xs font-bold text-amber-600">
+          Mostrando {items.length} de {requests.data?.total} solicitações. Use o filtro de status
+          para ver as demais.
+        </p>
+      )}
 
       <section className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
         {requests.isError ? (
@@ -173,7 +190,10 @@ export function GrantRequests() {
               const forMe = request.userId === user?.id
               const pending = request.status === 'PENDING'
               return (
-                <li key={request.id} className="flex flex-col gap-3 px-6 py-5 md:flex-row md:items-start md:justify-between">
+                <li
+                  key={request.id}
+                  className="flex flex-col gap-3 px-6 py-5 md:flex-row md:items-start md:justify-between"
+                >
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
@@ -203,7 +223,23 @@ export function GrantRequests() {
                     )}
                   </div>
                   {pending && (
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      {canDecide && !isMine && !forMe && (
+                        <input
+                          type="text"
+                          maxLength={500}
+                          value={notes[request.id] ?? ''}
+                          onChange={(event) =>
+                            setNotes((current) => ({
+                              ...current,
+                              [request.id]: event.target.value,
+                            }))
+                          }
+                          aria-label={`Nota da decisão para ${labels.get(request.userId) ?? 'usuário'}`}
+                          placeholder="Nota (opcional)"
+                          className="h-9 w-44 rounded-xl border border-border bg-input px-3 text-xs text-text-base"
+                        />
+                      )}
                       {canDecide && !isMine && !forMe && (
                         <>
                           <button

@@ -66,8 +66,8 @@ export function ProfileForm() {
         describeApiError(error, {
           byCode: COMMON_API_ERROR_MESSAGES,
           byStatus: {
-            409: 'Já existe um perfil com este identificador. Escolha outro nome.',
-            400: 'Revise os dados: perfis de parceiro só aceitam permissões de parceiro.',
+            409: 'Já existe um perfil com este identificador, ou ele mudou. Revise e tente de novo.',
+            400: 'Alguns dados não foram aceitos. Revise nome, tipo e permissões.',
           },
           fallback: 'Tente novamente em instantes.',
         }),

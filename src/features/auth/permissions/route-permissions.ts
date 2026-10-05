@@ -24,9 +24,10 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
   },
   {
     path: '/grant-requests',
-    // `canManageUsers` também é flag de parceiro, mas os pedidos só existem
-    // para contas da central: a mesma dupla do botão "Novo usuário GAV".
-    requirement: { all: ['canManageUsers', 'canManageMasterData'] },
+    // Quem decide os pedidos: `canApproveGrantRequests` é a flag que a API exige
+    // para aprovar/recusar, e `canManageUsers` a que abre a rota. Os pedidos só
+    // existem para contas da central, e a aprovação é só delas.
+    requirement: { all: ['canManageUsers', 'canApproveGrantRequests'] },
     menu: { label: 'Solicitações' },
     landingPriority: 7,
   },

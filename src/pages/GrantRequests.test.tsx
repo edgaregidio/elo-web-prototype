@@ -10,6 +10,7 @@ import {
   rejectGrantRequest,
   type GrantRequest,
 } from '../features/users/api/grant-requests-api'
+import { ApiError } from '../lib/api/api-error'
 import { getUser } from '../features/users/api/users-api'
 
 vi.mock('../features/users/api/grant-requests-api', async (importOriginal) => ({
@@ -39,6 +40,7 @@ const page = (items: GrantRequest[]) => ({ items, total: items.length, limit: 10
 
 describe('GrantRequests', () => {
   beforeEach(() => {
+    vi.mocked(listGrantRequests).mockReset()
     vi.mocked(approveGrantRequest).mockClear()
     vi.mocked(rejectGrantRequest).mockClear()
     vi.mocked(cancelGrantRequest).mockClear()
@@ -48,17 +50,50 @@ describe('GrantRequests', () => {
   it('aprova e recusa pedidos de outra pessoa para quem tem canApproveGrantRequests', async () => {
     vi.mocked(listGrantRequests).mockResolvedValue(page([request()]))
     renderWithProviders(<GrantRequests />, {
-      user: paganaUser({ id: 'approver', permissions: ['canManageUsers', 'canApproveGrantRequests'] }),
+      user: paganaUser({
+        id: 'approver',
+        permissions: ['canManageUsers', 'canApproveGrantRequests'],
+      }),
     })
 
     expect(await screen.findByText('Maria')).toBeInTheDocument()
     expect(screen.getByText(/Cobertura de férias/)).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: /Aprovar solicitação de Maria/ }))
-    await waitFor(() => expect(approveGrantRequest).toHaveBeenCalledWith('r1'))
+    await waitFor(() => expect(approveGrantRequest).toHaveBeenCalledWith('r1', undefined))
 
+    await userEvent.type(screen.getByLabelText(/Nota da decisão para Maria/), ' fora do escopo ')
     await userEvent.click(screen.getByRole('button', { name: /Recusar solicitação de Maria/ }))
-    await waitFor(() => expect(rejectGrantRequest).toHaveBeenCalledWith('r1'))
+    await waitFor(() => expect(rejectGrantRequest).toHaveBeenCalledWith('r1', 'fora do escopo'))
+  })
+
+  it('avisa quando a lista está truncada', async () => {
+    vi.mocked(listGrantRequests).mockResolvedValue({ ...page([request()]), total: 130 })
+    renderWithProviders(<GrantRequests />, {
+      user: paganaUser({
+        id: 'approver',
+        permissions: ['canManageUsers', 'canApproveGrantRequests'],
+      }),
+    })
+    expect(await screen.findByRole('status')).toHaveTextContent('Mostrando 1 de 130')
+  })
+
+  it('refaz a lista quando a decisão volta 409, para a linha obsoleta sair', async () => {
+    vi.mocked(listGrantRequests).mockResolvedValue(page([request()]))
+    vi.mocked(approveGrantRequest).mockRejectedValueOnce(
+      new ApiError({ message: 'já decidido', status: 409 }),
+    )
+    renderWithProviders(<GrantRequests />, {
+      user: paganaUser({
+        id: 'approver',
+        permissions: ['canManageUsers', 'canApproveGrantRequests'],
+      }),
+    })
+    await screen.findByText('Maria')
+    expect(listGrantRequests).toHaveBeenCalledTimes(1)
+
+    await userEvent.click(screen.getByRole('button', { name: /Aprovar solicitação de Maria/ }))
+    await waitFor(() => expect(listGrantRequests).toHaveBeenCalledTimes(2))
   })
 
   it('não oferece decidir sem canApproveGrantRequests', async () => {
@@ -78,7 +113,10 @@ describe('GrantRequests', () => {
       ]),
     )
     renderWithProviders(<GrantRequests />, {
-      user: paganaUser({ id: 'approver', permissions: ['canManageUsers', 'canApproveGrantRequests'] }),
+      user: paganaUser({
+        id: 'approver',
+        permissions: ['canManageUsers', 'canApproveGrantRequests'],
+      }),
     })
     await screen.findAllByText(/Cobertura de férias/)
     expect(screen.queryByRole('button', { name: /Aprovar/ })).not.toBeInTheDocument()
@@ -90,7 +128,10 @@ describe('GrantRequests', () => {
   it('só mostra ações em pedidos pendentes', async () => {
     vi.mocked(listGrantRequests).mockResolvedValue(page([request({ status: 'APPROVED' })]))
     renderWithProviders(<GrantRequests />, {
-      user: paganaUser({ id: 'approver', permissions: ['canManageUsers', 'canApproveGrantRequests'] }),
+      user: paganaUser({
+        id: 'approver',
+        permissions: ['canManageUsers', 'canApproveGrantRequests'],
+      }),
     })
     await screen.findByText('Aprovado', { selector: 'span' })
     expect(screen.queryByRole('button', { name: /Aprovar|Recusar/ })).not.toBeInTheDocument()

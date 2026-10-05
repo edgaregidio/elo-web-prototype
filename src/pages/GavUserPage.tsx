@@ -40,7 +40,7 @@ import {
   type Company,
   type UserMembership,
 } from '../features/users/api/user-access-api'
-import type { PermissionGrant, User } from '../features/users/types/user.types'
+import type { PermissionGrant, UpdateUserInput, User } from '../features/users/types/user.types'
 import { resolveRoleId } from '../features/users/resolve-role-id'
 import { Combobox } from '../components/common/Combobox'
 import { queryKeys } from '../lib/query/query-keys'
@@ -125,8 +125,13 @@ function GavUserForm({ userId }: { userId?: string }) {
   const editing = Boolean(userId)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { hasPermission, isPagana } = usePermission()
+  const { hasPermission, isPagana, user: currentUser } = usePermission()
   const canManageStructure = hasPermission('canManageCompanyMembers')
+  // Quem edita a PRÓPRIA conta não mexe no próprio acesso (perfil, situação,
+  // concessões, vínculos, cidades): se desativar, rebaixar ou se conceder algo,
+  // um administrador único tranca o tenant, e a trava de quatro olhos some.
+  // Nome, e-mail e telefone seguem editáveis, como no formulário de parceiro.
+  const isEditingSelf = editing && userId === currentUser?.id
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
@@ -150,6 +155,8 @@ function GavUserForm({ userId }: { userId?: string }) {
   const savedCityIds = useRef<string[] | null>(null)
   const [structureHydrated, setStructureHydrated] = useState({ memberships: false, cities: false })
   const [selectedCityLabels, setSelectedCityLabels] = useState<Record<string, string>>({})
+  /** O texto do campo de IDs enquanto ele tem o foco; `null` = segue `cityIds`. */
+  const [cityIdsDraft, setCityIdsDraft] = useState<string | null>(null)
   const [companyId, setCompanyId] = useState('')
   const [unitsForCompanyId, setUnitsForCompanyId] = useState('')
   const [attempted, setAttempted] = useState(false)
@@ -283,7 +290,7 @@ function GavUserForm({ userId }: { userId?: string }) {
     first.length === second.length && first.every((id) => second.includes(id))
 
   const saveStructure = async (id: string) => {
-    if (!canManageStructure) return
+    if (!canManageStructure || isEditingSelf) return
     if (membershipsReady) {
       const previous = savedMemberships.current ?? []
       for (const membership of memberships) {
@@ -339,15 +346,22 @@ function GavUserForm({ userId }: { userId?: string }) {
       // `active`, `roleId` ou o e-mail intactos reverteria, em silêncio, o que
       // outro administrador mudou nesse meio tempo.
       const loaded = loadedUser.current
-      const user = editing
-        ? await updateUser(userId!, {
+      const changes: UpdateUserInput = editing
+        ? {
             ...(name.trim() !== loaded?.name && { name: name.trim() }),
             ...(canEditEmail && email.trim() !== loaded?.email && { email: email.trim() || null }),
             ...(userQuery.data?.phone !== undefined &&
               phone.trim() !== loaded?.phone && { phone: phone.trim() || null }),
-            ...(roleId !== loaded?.roleId && { roleId }),
-            ...(active !== loaded?.active && { active }),
-          })
+            ...(!isEditingSelf && roleId !== loaded?.roleId && { roleId }),
+            ...(!isEditingSelf && active !== loaded?.active && { active }),
+          }
+        : {}
+      // Nada mudou nos dados da conta (a edição era só de vínculos ou cidades):
+      // um PATCH vazio gastaria uma ida e, se falhasse, abortaria a estrutura.
+      const user = editing
+        ? Object.keys(changes).length > 0
+          ? await updateUser(userId!, changes)
+          : userQuery.data!
         : await createUser({
             login: email.trim(),
             email: email.trim(),
@@ -518,9 +532,35 @@ function GavUserForm({ userId }: { userId?: string }) {
         const unitIds = membership.unitIds.includes(unitId)
           ? membership.unitIds.filter((id) => id !== unitId)
           : [...membership.unitIds, unitId]
-        return { ...membership, unitIds, allUnits: unitIds.length === 0 }
+        // Desmarcar a última sala NÃO vira "todas as salas": um PUT com a lista
+        // vazia libera todas, as atuais e as futuras. Fica sem salas, e salvar é
+        // bloqueado até o administrador escolher uma ou liberar todas de forma
+        // explícita (`allowAllUnits`).
+        return { ...membership, unitIds, allUnits: false }
       }),
     )
+  }
+
+  function allowAllUnits(company: Company) {
+    if (!membershipsReady) return
+    setMemberships((current) =>
+      current.map((membership) =>
+        membership.company.id === company.id && membership.active
+          ? { ...membership, unitIds: [], allUnits: true }
+          : membership,
+      ),
+    )
+  }
+
+  function commitCityIdsDraft() {
+    if (cityIdsDraft === null) return
+    setCityIds(
+      cityIdsDraft
+        .split(',')
+        .map((id) => id.trim())
+        .filter(Boolean),
+    )
+    setCityIdsDraft(null)
   }
 
   function addExplicitCity(cityId: string) {
@@ -530,7 +570,17 @@ function GavUserForm({ userId }: { userId?: string }) {
     setCityIds((current) => (current.includes(cityId) ? current : [...current, cityId]))
   }
 
-  const invalid = !name.trim() || emailInvalid || !roleId || (!editing && password.length < 8)
+  // Um vínculo ativo restrito sem nenhuma sala não se grava: iria como lista
+  // vazia, que a API entende como "todas as salas".
+  const membershipWithoutUnits = memberships.some(
+    (membership) => membership.active && !membership.allUnits && membership.unitIds.length === 0,
+  )
+  const invalid =
+    !name.trim() ||
+    emailInvalid ||
+    !roleId ||
+    (!editing && password.length < 8) ||
+    (!isEditingSelf && membershipWithoutUnits)
 
   return (
     <div className="mx-auto max-w-6xl w-full min-w-0 space-y-6 pb-10">
@@ -613,7 +663,9 @@ function GavUserForm({ userId }: { userId?: string }) {
           </div>
           {attempted && invalid && (
             <p className="mt-3 text-sm font-bold text-red-500">
-              Preencha os campos obrigatórios e use uma senha de ao menos 8 caracteres.
+              {membershipWithoutUnits && !isEditingSelf
+                ? 'Há um vínculo sem salas: escolha ao menos uma sala ou libere todas.'
+                : 'Preencha os campos obrigatórios e use uma senha de ao menos 8 caracteres.'}
             </p>
           )}
         </section>
@@ -628,10 +680,11 @@ function GavUserForm({ userId }: { userId?: string }) {
             {profiles.map((role) => (
               <RoleCard
                 key={role.id}
-                title={role.label ?? role.name}
-                label={role.name}
+                title={role.name}
+                label={role.label}
                 description={role.description}
                 selected={role.id === roleId}
+                disabled={isEditingSelf}
                 onClick={() => setRoleId(role.id)}
               />
             ))}
@@ -669,109 +722,116 @@ function GavUserForm({ userId }: { userId?: string }) {
                 )}
               </div>
             </div>
-            <div className="mt-5 grid gap-4 lg:grid-cols-2">
-              <div className="flex flex-col justify-between rounded-2xl border border-border bg-input/25 p-5">
-                <div>
-                  <h3 className="text-sm font-black text-text-base">Conceder por perfil</h3>
-                  <p className="mt-1 text-xs font-medium text-text-muted">
-                    Cria ou atualiza uma concessão para cada permissão do perfil selecionado.
-                  </p>
-                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                    <label className="block text-xs font-bold text-text-muted">
-                      Perfil
-                      <select
-                        value={profileGrantId}
-                        onChange={(event) => setProfileGrantId(event.target.value)}
-                        className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
-                        aria-label="Perfil para aplicar"
-                      >
-                        <option value="">Selecione um perfil</option>
-                        {profiles.map((profile) => (
-                          <option key={profile.id} value={profile.id}>
-                            {profile.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="block text-xs font-bold text-text-muted">
-                      Expiração (opcional)
-                      <input
-                        type="datetime-local"
-                        value={profileGrantExpiresAt}
-                        onChange={(event) => setProfileGrantExpiresAt(event.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') e.preventDefault()
-                        }}
-                        className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
-                        aria-label="Expiração do perfil"
-                      />
-                    </label>
+            {isEditingSelf ? (
+              <p className="mt-5 text-sm font-medium text-text-muted">
+                As próprias concessões não podem ser alteradas nesta tela. Peça a outro
+                administrador.
+              </p>
+            ) : (
+              <div className="mt-5 grid gap-4 lg:grid-cols-2">
+                <div className="flex flex-col justify-between rounded-2xl border border-border bg-input/25 p-5">
+                  <div>
+                    <h3 className="text-sm font-black text-text-base">Conceder por perfil</h3>
+                    <p className="mt-1 text-xs font-medium text-text-muted">
+                      Cria ou atualiza uma concessão para cada permissão do perfil selecionado.
+                    </p>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      <label className="block text-xs font-bold text-text-muted">
+                        Perfil
+                        <select
+                          value={profileGrantId}
+                          onChange={(event) => setProfileGrantId(event.target.value)}
+                          className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
+                          aria-label="Perfil para aplicar"
+                        >
+                          <option value="">Selecione um perfil</option>
+                          {profiles.map((profile) => (
+                            <option key={profile.id} value={profile.id}>
+                              {profile.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="block text-xs font-bold text-text-muted">
+                        Expiração (opcional)
+                        <input
+                          type="datetime-local"
+                          value={profileGrantExpiresAt}
+                          onChange={(event) => setProfileGrantExpiresAt(event.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.preventDefault()
+                          }}
+                          className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
+                          aria-label="Expiração do perfil"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                  <div className="mt-4">
+                    <button
+                      type="button"
+                      disabled={!profileGrantId || grantProfileMutation.isPending}
+                      onClick={() => grantProfileMutation.mutate()}
+                      className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <Plus size={16} /> Conceder perfil
+                    </button>
                   </div>
                 </div>
-                <div className="mt-4">
-                  <button
-                    type="button"
-                    disabled={!profileGrantId || grantProfileMutation.isPending}
-                    onClick={() => grantProfileMutation.mutate()}
-                    className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <Plus size={16} /> Conceder perfil
-                  </button>
-                </div>
-              </div>
 
-              <div className="flex flex-col justify-between rounded-2xl border border-border bg-input/25 p-5">
-                <div>
-                  <h3 className="text-sm font-black text-text-base">Conceder permissão avulsa</h3>
-                  <p className="mt-1 text-xs font-medium text-text-muted">
-                    Use quando o acesso não deve seguir exatamente um perfil-template.
-                  </p>
-                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                    <label className="block text-xs font-bold text-text-muted">
-                      Permissão
-                      <select
-                        value={permissionGrantFlag}
-                        onChange={(event) =>
-                          setPermissionGrantFlag(event.target.value as PermissionFlag | '')
-                        }
-                        className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
-                        aria-label="Permissão para adicionar"
-                      >
-                        <option value="">Selecione uma permissão</option>
-                        {gavPermissions.map((permission) => (
-                          <option key={permission.name} value={permission.name}>
-                            {PERMISSION_PRESENTATION[permission.name].label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="block text-xs font-bold text-text-muted">
-                      Expiração (opcional)
-                      <input
-                        type="datetime-local"
-                        value={permissionGrantExpiresAt}
-                        onChange={(event) => setPermissionGrantExpiresAt(event.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') e.preventDefault()
-                        }}
-                        className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
-                        aria-label="Expiração da permissão"
-                      />
-                    </label>
+                <div className="flex flex-col justify-between rounded-2xl border border-border bg-input/25 p-5">
+                  <div>
+                    <h3 className="text-sm font-black text-text-base">Conceder permissão avulsa</h3>
+                    <p className="mt-1 text-xs font-medium text-text-muted">
+                      Use quando o acesso não deve seguir exatamente um perfil-template.
+                    </p>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      <label className="block text-xs font-bold text-text-muted">
+                        Permissão
+                        <select
+                          value={permissionGrantFlag}
+                          onChange={(event) =>
+                            setPermissionGrantFlag(event.target.value as PermissionFlag | '')
+                          }
+                          className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
+                          aria-label="Permissão para adicionar"
+                        >
+                          <option value="">Selecione uma permissão</option>
+                          {gavPermissions.map((permission) => (
+                            <option key={permission.name} value={permission.name}>
+                              {PERMISSION_PRESENTATION[permission.name].label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="block text-xs font-bold text-text-muted">
+                        Expiração (opcional)
+                        <input
+                          type="datetime-local"
+                          value={permissionGrantExpiresAt}
+                          onChange={(event) => setPermissionGrantExpiresAt(event.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.preventDefault()
+                          }}
+                          className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
+                          aria-label="Expiração da permissão"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                  <div className="mt-4">
+                    <button
+                      type="button"
+                      disabled={!permissionGrantFlag || grantPermissionMutation.isPending}
+                      onClick={() => grantPermissionMutation.mutate()}
+                      className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <Plus size={16} /> Conceder permissão
+                    </button>
                   </div>
                 </div>
-                <div className="mt-4">
-                  <button
-                    type="button"
-                    disabled={!permissionGrantFlag || grantPermissionMutation.isPending}
-                    onClick={() => grantPermissionMutation.mutate()}
-                    className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <Plus size={16} /> Conceder permissão
-                  </button>
-                </div>
               </div>
-            </div>
+            )}
 
             <div className="mt-8">
               <div className="flex items-center justify-between">
@@ -899,7 +959,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                           </span>
                         </div>
 
-                        {isPagana && status === 'active' && (
+                        {isPagana && !isEditingSelf && status === 'active' && (
                           <button
                             type="button"
                             aria-label={`Remover ${presentation.label}`}
@@ -931,6 +991,11 @@ function GavUserForm({ userId }: { userId?: string }) {
             <p className="mt-3 text-sm text-text-muted">
               Seu perfil não possui permissão para administrar vínculos. O cadastro continua
               disponível sem alterar o escopo.
+            </p>
+          ) : isEditingSelf ? (
+            <p className="mt-3 text-sm text-text-muted">
+              Os próprios vínculos e cidades não podem ser alterados nesta tela. Peça a outro
+              administrador.
             </p>
           ) : (
             <>
@@ -1002,7 +1067,9 @@ function GavUserForm({ userId }: { userId?: string }) {
                     <p className="mt-1 text-xs text-text-muted">
                       {membership.allUnits
                         ? 'Todas as salas, inclusive futuras.'
-                        : 'Somente as salas selecionadas.'}
+                        : membership.unitIds.length === 0
+                          ? 'Nenhuma sala selecionada.'
+                          : 'Somente as salas selecionadas.'}
                       {!membership.active && ' Vínculo inativo.'}
                     </p>
                     <button
@@ -1013,6 +1080,15 @@ function GavUserForm({ userId }: { userId?: string }) {
                     >
                       Escolher salas específicas
                     </button>
+                    {membership.active && !membership.allUnits && (
+                      <button
+                        type="button"
+                        onClick={() => allowAllUnits(membership.company)}
+                        className="mt-3 ml-4 text-sm font-bold text-primary"
+                      >
+                        Liberar todas as salas
+                      </button>
+                    )}
                     {!membership.active && (
                       <button
                         type="button"
@@ -1150,15 +1226,18 @@ function GavUserForm({ userId }: { userId?: string }) {
                 <label className="mt-4 block text-xs font-bold text-text-muted">
                   IDs de cidades explícitas (fallback técnico)
                   <input
-                    value={cityIds.join(',')}
-                    onChange={(event) =>
-                      setCityIds(
-                        event.target.value
-                          .split(',')
-                          .map((id) => id.trim())
-                          .filter(Boolean),
-                      )
-                    }
+                    value={cityIdsDraft ?? cityIds.join(',')}
+                    onFocus={() => setCityIdsDraft(cityIds.join(','))}
+                    // O texto vira lista só ao sair do campo: a cada tecla, a
+                    // vírgula do ID seguinte sumia, e um ID pela metade já virava
+                    // restrição de cidade.
+                    onChange={(event) => setCityIdsDraft(event.target.value)}
+                    onBlur={commitCityIdsDraft}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter') return
+                      event.preventDefault()
+                      commitCityIdsDraft()
+                    }}
                     placeholder="Vazio = cidades das salas vinculadas"
                     className="mt-2 h-11 w-full rounded-xl border border-border bg-card px-3 text-sm font-normal text-text-base"
                   />
@@ -1178,8 +1257,9 @@ function GavUserForm({ userId }: { userId?: string }) {
             <button
               type="button"
               aria-label="Alternar situação"
+              disabled={isEditingSelf}
               onClick={() => setActive((value) => !value)}
-              className={`relative h-8 w-14 shrink-0 rounded-full transition-colors ${
+              className={`relative h-8 w-14 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
                 active ? 'bg-primary' : 'bg-border'
               }`}
             >

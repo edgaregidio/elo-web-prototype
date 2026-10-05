@@ -145,7 +145,7 @@ export function PartnerDetails() {
 
   // Pagina de verdade em vez de aceitar os 50 do padrao do servidor e
   // descartar o `total` que ele ja mandava.
-  const statementsList = useListState({ filters: [], defaultSort: '-period' })
+  const statementsList = useListState({ filters: [], defaultSort: '-period', persist: false })
 
   const statementsQuery = useQuery({
     queryKey: queryKeys.statements.list({

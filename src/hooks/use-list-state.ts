@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
+import {
+  LIST_STATE_PREFIX,
+  readStoredListState,
+  writeStoredListState,
+  removeStoredListState,
+} from '../lib/list-state-storage'
 import { useDebouncedValue } from './use-debounced-value'
 
 export interface UseListStateConfig {
   /** Advanced/quick filter param names this page serializes to the URL. */
   filters: readonly string[]
-  /** Filter names persisted in the URL but excluded from filters/query/chips. */
-  hiddenFilters?: readonly string[]
+  /** Disable session persistence for lists embedded in detail pages. */
+  persist?: boolean
   /** Params whose ABSENCE means this default (e.g. { status: 'AVAILABLE' }). */
   defaults?: Record<string, string>
   /** Filter names excluded from chips/activeFilterCount (quick filters). */
@@ -34,22 +40,36 @@ export interface ListState {
 }
 
 export function useListState(config: UseListStateConfig): ListState {
-  const { filters: filterNames, defaults = {}, quickFilters = [], hiddenFilters = [] } = config
+  const { filters: filterNames, defaults = {}, quickFilters = [] } = config
   const defaultLimit = config.defaultLimit ?? 10
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
-  const storageKey = `list-state:${location.pathname}`
+  const storageKey = config.persist === false ? null : `${LIST_STATE_PREFIX}${location.pathname}`
   const managedFilterKey = filterNames.join('\0')
   const managedParamNames = useMemo(
     () => ['q', 'sort', 'page', 'limit', ...filterNames],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [managedFilterKey],
   )
-  const effectiveSearchParams = useMemo(() => {
-    if (hasManagedParams(searchParams, managedParamNames)) return searchParams
-    const saved = readStoredListState(storageKey)
-    return saved ? new URLSearchParams(saved) : searchParams
-  }, [managedParamNames, searchParams, storageKey])
+  // Capture storage once per route entry. After any navigation commit the
+  // URL wins, including an empty URL produced by clearing the last filter.
+  const createEntry = () => {
+    const saved =
+      storageKey && !hasManagedParams(searchParams, managedParamNames)
+        ? readStoredListState(storageKey)
+        : null
+    const restored = pickManagedParams(new URLSearchParams(saved ?? ''), managedParamNames)
+    const params = new URLSearchParams(searchParams)
+    restored.forEach((value, name) => params.append(name, value))
+    return { storageKey, locationKey: location.key, params, restore: restored.size > 0 }
+  }
+  const [entry, setEntry] = useState(createEntry)
+  const activeEntry = entry.storageKey === storageKey ? entry : createEntry()
+  if (entry !== activeEntry) {
+    setEntry(activeEntry)
+  }
+  const isRestoring = activeEntry.restore && activeEntry.locationKey === location.key
+  const effectiveSearchParams = isRestoring ? activeEntry.params : searchParams
 
   /**
    * Latest config, read inside callbacks instead of closing over
@@ -63,10 +83,23 @@ export function useListState(config: UseListStateConfig): ListState {
   })
 
   // Local echo of `q` so typing is immediate; the URL follows debounced.
-  const [searchInput, setSearchInput] = useState(effectiveSearchParams.get('q') ?? '')
-  const debouncedSearch = useDebouncedValue(searchInput.trim())
-  const restoreAttemptedRef = useRef(false)
-  const restoringSavedSearchRef = useRef<string | null>(null)
+  const [search, setSearchInput] = useState(() => ({
+    storageKey,
+    value: effectiveSearchParams.get('q') ?? '',
+  }))
+  if (search.storageKey !== storageKey) {
+    setSearchInput({ storageKey, value: effectiveSearchParams.get('q') ?? '' })
+  }
+  const searchInput = search.value
+  const debounced = useDebouncedValue(search)
+  const debouncedSearch =
+    debounced.storageKey === storageKey
+      ? debounced.value.trim()
+      : (effectiveSearchParams.get('q') ?? '')
+  const setSearch = useCallback(
+    (value: string) => setSearchInput({ storageKey, value }),
+    [storageKey],
+  )
 
   /**
    * Tracks the params our own writes intend to produce. React Router's
@@ -84,37 +117,15 @@ export function useListState(config: UseListStateConfig): ListState {
   }, [effectiveSearchParams])
 
   useEffect(() => {
-    restoreAttemptedRef.current = false
-    restoringSavedSearchRef.current = null
-  }, [storageKey])
+    if (isRestoring) setSearchParams(activeEntry.params, { replace: true })
+  }, [activeEntry.params, isRestoring, setSearchParams])
 
   useEffect(() => {
-    if (restoreAttemptedRef.current) return
-    restoreAttemptedRef.current = true
-    if (hasManagedParams(searchParams, managedParamNames)) return
-
-    const saved = readStoredListState(storageKey)
-    if (!saved) return
-
-    const next = new URLSearchParams(saved)
-    restoringSavedSearchRef.current = next.toString()
-    searchParamsRef.current = next
-    setSearchParams(next, { replace: true })
-  }, [managedParamNames, searchParams, setSearchParams, storageKey])
-
-  useEffect(() => {
-    if (!restoreAttemptedRef.current) return
-    const current = searchParams.toString()
-    const restoring = restoringSavedSearchRef.current
-    if (restoring && current !== restoring) return
-    restoringSavedSearchRef.current = null
-
-    if (hasManagedParams(searchParams, managedParamNames)) {
-      writeStoredListState(storageKey, current)
-    } else {
-      removeStoredListState(storageKey)
-    }
-  }, [managedParamNames, searchParams, storageKey])
+    if (!storageKey || isRestoring) return
+    const managed = pickManagedParams(searchParams, managedParamNames)
+    if (managed.size) writeStoredListState(storageKey, managed.toString())
+    else removeStoredListState(storageKey)
+  }, [isRestoring, managedParamNames, searchParams, storageKey])
 
   /** Every write goes through here: mutate a copy, drop `page` unless kept. */
   const update = useCallback(
@@ -143,7 +154,6 @@ export function useListState(config: UseListStateConfig): ListState {
   const filters = useMemo(() => {
     const resolved: Record<string, string> = {}
     for (const name of filterNames) {
-      if (hiddenFilters.includes(name)) continue
       const value = effectiveSearchParams.get(name) ?? defaults[name]
       if (value) resolved[name] = value
     }
@@ -174,7 +184,6 @@ export function useListState(config: UseListStateConfig): ListState {
 
   const activeFilterCount = filterNames.filter(
     (name) =>
-      !hiddenFilters.includes(name) &&
       !quickFilters.includes(name) &&
       effectiveSearchParams.get(name) &&
       effectiveSearchParams.get(name) !== defaults[name],
@@ -216,7 +225,7 @@ export function useListState(config: UseListStateConfig): ListState {
 
   return {
     searchInput,
-    setSearch: setSearchInput,
+    setSearch,
     filters,
     setFilter,
     clearAdvancedFilters,
@@ -238,26 +247,10 @@ function hasManagedParams(
   return managedParamNames.some((name) => searchParams.has(name))
 }
 
-function readStoredListState(storageKey: string): string | null {
-  try {
-    return window.sessionStorage.getItem(storageKey)
-  } catch {
-    return null
-  }
-}
-
-function writeStoredListState(storageKey: string, value: string): void {
-  try {
-    window.sessionStorage.setItem(storageKey, value)
-  } catch {
-    // Ignore storage failures; URL state remains the source of truth.
-  }
-}
-
-function removeStoredListState(storageKey: string): void {
-  try {
-    window.sessionStorage.removeItem(storageKey)
-  } catch {
-    // Ignore storage failures; URL state remains the source of truth.
-  }
+function pickManagedParams(params: URLSearchParams, names: readonly string[]): URLSearchParams {
+  const managed = new URLSearchParams()
+  params.forEach((value, name) => {
+    if (names.includes(name)) managed.append(name, value)
+  })
+  return managed
 }

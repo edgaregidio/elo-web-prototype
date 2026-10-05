@@ -67,7 +67,11 @@ function pdfFile(name = 'nf.pdf', size = 1024) {
 
 function renderPanel(
   statement: StatementInvoicePanelStatement,
-  options: { permissions?: string[]; onChanged?: (d: StatementDetail) => void } = {},
+  options: {
+    permissions?: string[]
+    onChanged?: (d: StatementDetail) => void
+    onModalOpenChange?: (open: boolean) => void
+  } = {},
 ) {
   const onChanged = options.onChanged ?? vi.fn()
   renderWithProviders(
@@ -76,6 +80,7 @@ function renderPanel(
       establishmentName="LUGANO"
       period="2026-08"
       onChanged={onChanged}
+      onModalOpenChange={options.onModalOpenChange}
     />,
     { user: paganaUser({ permissions: options.permissions ?? ['canReviewStatements'] }) },
   )
@@ -320,5 +325,84 @@ describe('StatementInvoicePanel', () => {
     expect(screen.getByText('Arquivo não encontrado')).toBeInTheDocument()
     expect(screen.getByLabelText('Excluir NF')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /ver nf/i })).not.toBeInTheDocument()
+  })
+
+  it('o anexo já gravado mas sem SUBMIT oferece "Enviar para análise", chamando só o SUBMIT', async () => {
+    const user = userEvent.setup()
+    vi.mocked(transitionStatement).mockResolvedValue(detail({ status: 'SUBMITTED' }))
+    const { onChanged } = renderPanel({
+      id: 's1',
+      status: 'PENDING_ATTACHMENT',
+      attachment: { key: 'k', present: true },
+    })
+
+    const resend = screen.getByRole('button', { name: /enviar para análise/i })
+    // Nem "Enviar NF" (que pede um arquivo novo) nem "Substituir" fazem
+    // sentido aqui: o documento já está salvo, só o SUBMIT falhou antes.
+    expect(screen.queryByRole('button', { name: 'Enviar NF' })).not.toBeInTheDocument()
+    await user.click(resend)
+
+    await waitFor(() =>
+      expect(transitionStatement).toHaveBeenCalledWith('s1', { action: 'SUBMIT' }),
+    )
+    expect(presignUpload).not.toHaveBeenCalled()
+    expect(onChanged).toHaveBeenCalledWith(expect.objectContaining({ status: 'SUBMITTED' }))
+  })
+
+  it('canAttachFilesToGav sozinha libera enviar/substituir mas não excluir', () => {
+    renderPanel(
+      { id: 's1', status: 'SUBMITTED', attachment: { key: 'k', present: true } },
+      { permissions: ['canAttachFilesToGav'] },
+    )
+
+    expect(screen.getByRole('button', { name: /substituir/i })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Excluir NF')).not.toBeInTheDocument()
+  })
+
+  it('o Tab continua preso no diálogo depois de Substituir trocar para o envio', async () => {
+    const user = userEvent.setup()
+    vi.mocked(removeStatementAttachment).mockResolvedValue(
+      detail({ status: 'PENDING_ATTACHMENT', attachment: null }),
+    )
+    renderPanel({
+      id: 's1',
+      status: 'REJECTED',
+      attachment: { key: 'k', present: true },
+    })
+
+    await user.click(screen.getByRole('button', { name: /substituir/i }))
+    await user.click(screen.getByRole('button', { name: 'Excluir' }))
+    const sendDialog = await screen.findByRole('dialog')
+
+    // O modo trocou de `replace` para `send` sob o MESMO `dialogRef` — sem a
+    // chave de `useFocusTrap`, o listener antigo ficaria preso ao `<div>` já
+    // desmontado e o Tab escaparia para a tela de trás.
+    for (let i = 0; i < 6; i += 1) {
+      await user.tab()
+      expect(sendDialog.contains(document.activeElement)).toBe(true)
+    }
+  })
+
+  it('baixar um 403/404 avisa erro e não salva o XML de erro como PDF', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getStatementDetail).mockResolvedValue(
+      detail({ attachment: { key: 'k', present: true, url: 'https://s3.example/nf.pdf' } }),
+    )
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('<Error/>', { status: 403 }))
+    const createObjectURLSpy = vi.spyOn(URL, 'createObjectURL')
+
+    renderPanel({ id: 's1', status: 'SUBMITTED', attachment: { key: 'k', present: true } })
+
+    await user.click(screen.getByRole('button', { name: /baixar/i }))
+
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('https://s3.example/nf.pdf'))
+    expect(notify.error).toHaveBeenCalledWith(
+      'Falha ao baixar o arquivo',
+      expect.any(String),
+    )
+    expect(createObjectURLSpy).not.toHaveBeenCalled()
+    fetchSpy.mockRestore()
   })
 })

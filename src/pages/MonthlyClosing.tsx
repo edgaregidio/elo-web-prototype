@@ -9,7 +9,13 @@ import {
   getEstablishment,
   listEstablishments,
 } from '../features/establishments/api/establishments-api'
-import { listStatements, transitionStatementsBatch } from '../features/statements/api/statements-api'
+import { useEscapeKey } from '../hooks/use-escape-key'
+import { useFocusTrap } from '../hooks/use-focus-trap'
+import {
+  getStatementDetail,
+  listStatements,
+  transitionStatementsBatch,
+} from '../features/statements/api/statements-api'
 import {
   BATCH_ACTIONS,
   CLOSING_STAGES,
@@ -31,6 +37,7 @@ import {
   type ApprovalCandidate,
 } from '../features/statements/components/BatchConfirmDialog'
 import { StatementInvoicePanel } from '../features/statements/components/StatementInvoicePanel'
+import { statementDetailPatch } from '../features/statements/statement-mappers'
 import type {
   BatchStatementAction,
   BatchTransitionItem,
@@ -234,12 +241,32 @@ export function MonthlyClosing() {
   // `handleNfChanged` ou por um refetch.
   const [nfRowId, setNfRowId] = useState<string | null>(null)
 
+  // O DETALHE do extrato aberto — nunca a linha da lista. `StatementListItem`
+  // documenta `hasAttachment` como "a lista não resolve o anexo": alimentar o
+  // painel com `item.attachment` fazia um extrato SUBMITTED/IN_REVIEW com NF
+  // perder "Ver NF"/"Baixar"/"Substituir"/"Excluir", e um PENDING_ATTACHMENT
+  // com chave oferecer "Enviar NF" para um `STATEMENT_ATTACHMENT_EXISTS`.
+  const nfDetailQuery = useQuery({
+    queryKey: queryKeys.statements.detail(nfRowId ?? ''),
+    queryFn: () => getStatementDetail(nfRowId as string),
+    enabled: !!nfRowId,
+  })
+  // Se o modal interno do `StatementInvoicePanel` (enviar/excluir/substituir)
+  // está aberto — suprime o Esc deste painel enquanto ele estiver, pelo mesmo
+  // motivo do Esc duplo em `PartnerDetails`.
+  const [nfModalOpen, setNfModalOpen] = useState(false)
+
+  const nfDialogRef = useFocusTrap(!!nfRowId)
+  useEscapeKey(() => setNfRowId(null), !!nfRowId && !nfModalOpen)
+
   /**
-   * Funde a resposta de uma ação do painel de NF de volta no cache da lista,
-   * para a linha e o resumo refletirem na hora — sem esperar o refetch que a
-   * invalidação do próprio painel já dispara em paralelo.
+   * Funde a resposta de uma ação do painel de NF de volta no cache do
+   * DETALHE (o que o painel lê) e no cache da LISTA (a linha e o resumo), sem
+   * esperar o refetch que a invalidação do próprio painel já dispara em
+   * paralelo.
    */
   const handleNfChanged = (detail: StatementDetail) => {
+    queryClient.setQueryData(queryKeys.statements.detail(detail.id), detail)
     queryClient.setQueryData<PageResult<StatementListItem>>(
       queryKeys.statements.list(listParams),
       (prev) =>
@@ -249,12 +276,7 @@ export function MonthlyClosing() {
             it.id === detail.id
               ? {
                   ...it,
-                  status: detail.status,
-                  attachment: detail.attachment,
-                  hasAttachment: detail.attachment?.present,
-                  totalDueCents: detail.totalDueCents,
-                  billedTo: detail.billedTo,
-                  rejectionReason: detail.reason ?? detail.rejectionReason,
+                  ...statementDetailPatch(detail),
                   statusChangedAt: detail.statusChangedAt,
                 }
               : it,
@@ -652,7 +674,13 @@ export function MonthlyClosing() {
             if (e.target === e.currentTarget) setNfRowId(null)
           }}
         >
-          <div className="h-full w-full max-w-md overflow-y-auto bg-card border-l border-border p-6 shadow-2xl animate-in slide-in-from-right-8 duration-200">
+          <div
+            ref={nfDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Nota fiscal — ${nfRow.establishment?.name ?? 'Extrato'}`}
+            className="h-full w-full max-w-md overflow-y-auto bg-card border-l border-border p-6 shadow-2xl animate-in slide-in-from-right-8 duration-200"
+          >
             <div className="flex items-start justify-between gap-4 mb-5">
               <div>
                 <h3 className="text-lg font-black tracking-tight text-text-base">
@@ -670,16 +698,34 @@ export function MonthlyClosing() {
               </button>
             </div>
 
-            <StatementInvoicePanel
-              statement={{
-                id: nfRow.id,
-                status: nfRow.status,
-                attachment: nfRow.attachment ?? null,
-              }}
-              establishmentName={nfRow.establishment?.name}
-              period={nfRow.period}
-              onChanged={handleNfChanged}
-            />
+            {nfDetailQuery.data ? (
+              <StatementInvoicePanel
+                statement={{
+                  id: nfDetailQuery.data.id,
+                  status: nfDetailQuery.data.status,
+                  attachment: nfDetailQuery.data.attachment,
+                }}
+                establishmentName={nfRow.establishment?.name}
+                period={nfDetailQuery.data.period}
+                onChanged={handleNfChanged}
+                onModalOpenChange={setNfModalOpen}
+              />
+            ) : nfDetailQuery.isError ? (
+              <div className="rounded-2xl border border-red-400/60 bg-red-400/10 p-4 text-sm font-bold text-text-base">
+                Não foi possível carregar o detalhe deste extrato.
+                <button
+                  type="button"
+                  onClick={() => void nfDetailQuery.refetch()}
+                  className="ml-2 text-primary underline cursor-pointer"
+                >
+                  Tentar novamente
+                </button>
+              </div>
+            ) : (
+              <p className="text-sm font-bold text-text-muted">
+                {nfDetailQuery.isPending ? 'Carregando nota fiscal...' : null}
+              </p>
+            )}
           </div>
         </div>
       )}

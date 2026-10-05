@@ -10,12 +10,14 @@ import type {
   StatementListItem,
 } from '../features/statements/types/statement.types'
 import {
+  getStatementDetail,
   listStatements,
   transitionStatement,
   transitionStatementsBatch,
 } from '../features/statements/api/statements-api'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
+import { downloadBlob } from '../lib/download'
 
 const establishment: Establishment = {
   id: 'establishment-1',
@@ -63,6 +65,10 @@ vi.mock('../components/@core/CustomToast', () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
 
+vi.mock('../lib/download', () => ({
+  downloadBlob: vi.fn(),
+}))
+
 function page(items: StatementListItem[]) {
   return { items, total: items.length, limit: 10, offset: 0 }
 }
@@ -94,6 +100,7 @@ describe('PartnerDetails', () => {
     vi.mocked(listStatements).mockReset()
     vi.mocked(transitionStatement).mockReset()
     vi.mocked(transitionStatementsBatch).mockReset()
+    vi.mocked(getStatementDetail).mockReset()
   })
 
   it('mostra só dados reais do estabelecimento, sem contatos inventados', async () => {
@@ -205,6 +212,48 @@ describe('PartnerDetails', () => {
     )
     expect(screen.queryAllByText('Paga')).toHaveLength(0)
     expect(screen.getByRole('heading', { name: 'Confirmar pagamento?' })).toBeInTheDocument()
+  })
+
+  it('"Ver Detalhes" preenche o period do extrato — o nome do arquivo baixado usa o período, não o id', async () => {
+    const user = userEvent.setup()
+    vi.mocked(listStatements).mockResolvedValue(page([approved]))
+    vi.mocked(getStatementDetail).mockResolvedValue({
+      id: approved.id,
+      establishmentId: approved.establishmentId,
+      period: '2026-08',
+      status: 'SUBMITTED',
+      consumedCount: approved.consumedCount,
+      consumedTotalCents: 0,
+      exceptionsApprovedCount: 0,
+      exceptionsTotalCents: 0,
+      totalDueCents: approved.totalDueCents,
+      attachment: { key: 'k', present: true, url: 'https://s3.example/nf.pdf' },
+      statusChangedAt: '2026-09-01T00:00:00.000Z',
+    })
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(new Blob(['pdf']), { status: 200 }))
+
+    renderPage()
+
+    await user.click(await screen.findByTitle('Mais opções'))
+    // Duas vezes no DOM: jsdom não aplica `md:hidden`/`hidden md:block`, então
+    // a versão mobile e a desktop renderizam juntas — o mesmo `popoverOpenId`
+    // abre as duas. Qualquer uma chama o mesmo handler.
+    const [verDetalhes] = await screen.findAllByRole('button', { name: /ver detalhes/i })
+    await user.click(verDetalhes)
+    await screen.findByRole('heading', { name: /extrato de/i })
+
+    await user.click(await screen.findByRole('button', { name: /baixar/i }))
+
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalled())
+    const [, filename] = vi.mocked(downloadBlob).mock.calls[0]
+    // Antes da correção, `period` nunca era preenchido por este caminho e o
+    // `StatementInvoicePanel` caía no fallback `?? statement.id` do nome do
+    // arquivo — "NF-LUGANO-statement-1.pdf" em vez do período real.
+    expect(filename).toContain('2026-08')
+    expect(filename).not.toContain(approved.id)
+    fetchSpy.mockRestore()
   })
 
   it('404 ao rejeitar: recarrega da API e fecha o modal de rejeição', async () => {

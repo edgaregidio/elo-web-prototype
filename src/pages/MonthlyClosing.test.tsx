@@ -92,6 +92,29 @@ function page(items: StatementListItem[]) {
   return { items, total: items.length, limit: 200, offset: 0 }
 }
 
+/**
+ * O `GET /statements/{id}` que o painel de NF busca ao abrir — nunca a linha
+ * da lista (ver `nfDetailQuery` em `MonthlyClosing`). Precisa de valores
+ * próprios por teste porque `vi.clearAllMocks()` no `afterEach` limpa as
+ * CHAMADAS do mock, não o `mockResolvedValue` da vez anterior — sem um valor
+ * explícito aqui, um teste herdaria o detalhe do teste anterior.
+ */
+function detail(overrides: Partial<StatementDetail> & Pick<StatementDetail, 'id'>): StatementDetail {
+  return {
+    establishmentId: `est-${overrides.id}`,
+    period: '2026-08',
+    status: 'IN_REVIEW',
+    consumedCount: 3,
+    consumedTotalCents: 10_000,
+    exceptionsApprovedCount: 0,
+    exceptionsTotalCents: 0,
+    totalDueCents: 10_000,
+    attachment: null,
+    statusChangedAt: '2026-09-01T12:00:00.000Z',
+    ...overrides,
+  }
+}
+
 function result(items: BatchTransitionResult['items']): BatchTransitionResult {
   const applied = items.filter((i) => i.outcome === 'APPLIED').length
   return { items, applied, refused: items.length - applied }
@@ -144,6 +167,10 @@ afterEach(() => {
   // deixaria o relógio parado para o arquivo inteiro.
   vi.useRealTimers()
   vi.clearAllMocks()
+  // `clearAllMocks` não desfaz um `mockResolvedValue` anterior — sem isto, o
+  // detalhe de um teste do painel de NF "vaza" pro próximo que abre o painel
+  // mas não configura o seu próprio.
+  mockDetail.mockReset()
 })
 
 describe('MonthlyClosing — gate de permissão (3.1, 3.2)', () => {
@@ -730,14 +757,19 @@ describe('MonthlyClosing — coluna NF abre o painel lateral (PP-67 embutido)', 
         }),
       ]),
     )
+    mockDetail.mockResolvedValue(
+      detail({ id: 'a', status: 'PENDING_ATTACHMENT', attachment: null }),
+    )
     renderScreen()
 
     await user.click(await screen.findByRole('button', { name: /sem nf/i }))
 
     // "Aguardando NF" também é o rótulo do cartão de resumo; o botão "Enviar
     // NF" só existe dentro do painel, então ele sozinho já prova que abriu.
-    expect(screen.getByText('Nota fiscal')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /enviar nf/i })).toBeInTheDocument()
+    // `findBy*`, não `getBy*`: o painel só monta depois que `getStatementDetail`
+    // resolve, nunca com os campos (possivelmente incompletos) da LISTA.
+    expect(await screen.findByText('Nota fiscal')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /enviar nf/i })).toBeInTheDocument()
   })
 
   it('"Ver NF" na linha abre o painel; "Ver NF" DENTRO do painel busca o detalhe e abre o anexo', async () => {
@@ -781,12 +813,15 @@ describe('MonthlyClosing — coluna NF abre o painel lateral (PP-67 embutido)', 
         }),
       ]),
     )
+    mockDetail.mockResolvedValue(
+      detail({ id: 'a', status: 'SUBMITTED', attachment: { key: 'k', present: true } }),
+    )
     renderScreen()
 
     await user.click(await screen.findByRole('button', { name: /ver nf/i }))
     // "Nota fiscal" é o título do painel — único na tela, ao contrário de "NF
     // recebida", que também aparece no cartão do resumo e no badge da linha.
-    expect(screen.getByText('Nota fiscal')).toBeInTheDocument()
+    expect(await screen.findByText('Nota fiscal')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Fechar' }))
     expect(screen.queryByText('Nota fiscal')).not.toBeInTheDocument()
@@ -813,10 +848,15 @@ describe('MonthlyClosing — coluna NF abre o painel lateral (PP-67 embutido)', 
       attachment: { key: 'key-1', present: true },
       totalDueCents: 10_000,
     } as unknown as StatementDetail)
+    mockDetail.mockResolvedValue(
+      detail({ id: 'a', status: 'PENDING_ATTACHMENT', attachment: null }),
+    )
     renderScreen()
 
     await user.click(await screen.findByRole('button', { name: /sem nf/i }))
-    await user.click(screen.getByRole('button', { name: /enviar nf/i }))
+    // `findBy*`: o botão só existe depois que `getStatementDetail` resolve e
+    // o painel monta com o detalhe, não com a linha.
+    await user.click(await screen.findByRole('button', { name: /enviar nf/i }))
     const input = document.querySelector('input[type="file"]') as HTMLInputElement
     const file = new File([new Uint8Array(1)], 'nf.pdf', { type: 'application/pdf' })
     await user.upload(input, file)
@@ -832,6 +872,44 @@ describe('MonthlyClosing — coluna NF abre o painel lateral (PP-67 embutido)', 
       const row = screen.getAllByText('Parceiro a').find((el) => el.closest('tr'))?.closest('tr')
       expect(within(row as HTMLElement).getByText('NF recebida')).toBeInTheDocument()
     })
+  })
+
+  it('é um dialog acessível, e Esc fecha só o modal interno do painel quando ele está aberto', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(
+      page([
+        statement({
+          id: 'a',
+          status: 'PENDING_ATTACHMENT',
+          hasAttachment: false,
+          attachment: null,
+        }),
+      ]),
+    )
+    mockDetail.mockResolvedValue(
+      detail({ id: 'a', status: 'PENDING_ATTACHMENT', attachment: null }),
+    )
+    renderScreen()
+
+    await user.click(await screen.findByRole('button', { name: /sem nf/i }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+
+    // Abre o modal interno "Enviar NF" do painel — um Esc aqui não pode
+    // fechar os dois diálogos ao mesmo tempo (ver `nfModalOpen`).
+    await user.click(await screen.findByRole('button', { name: /enviar nf/i }))
+    expect(await screen.findByRole('heading', { name: 'Enviar Nota Fiscal' })).toBeInTheDocument()
+    expect(screen.getAllByRole('dialog')).toHaveLength(2)
+
+    await user.keyboard('{Escape}')
+
+    // O modal de envio fechou, mas o painel lateral continua aberto.
+    expect(screen.queryByRole('heading', { name: 'Enviar Nota Fiscal' })).not.toBeInTheDocument()
+    expect(screen.getByText('Nota fiscal')).toBeInTheDocument()
+
+    // Sem modal interno aberto, Esc fecha o painel lateral normalmente.
+    await user.keyboard('{Escape}')
+    expect(screen.queryByText('Nota fiscal')).not.toBeInTheDocument()
   })
 })
 

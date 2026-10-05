@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Download, Eye, FileUp, RefreshCw, Trash2 } from 'lucide-react'
 import { Can } from '../../auth/components/Can'
@@ -7,6 +7,7 @@ import { useEscapeKey } from '../../../hooks/use-escape-key'
 import { useFocusTrap } from '../../../hooks/use-focus-trap'
 import { ApiError } from '../../../lib/api/api-error'
 import { describeApiError } from '../../../lib/api/describe-api-error'
+import { downloadBlob } from '../../../lib/download'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { presignUpload, uploadFileToPresignedUrl } from '../../uploads/api/uploads-api'
 import {
@@ -38,6 +39,13 @@ interface StatementInvoicePanelProps {
   period?: string
   /** Chamado depois de qualquer ação bem-sucedida, com o extrato já atualizado. */
   onChanged: (detail: StatementDetail) => void
+  /**
+   * Avisa quem embute o painel (um popover, um painel lateral) se um dos
+   * modais internos (enviar/excluir/substituir) está aberto. Sem isto, um Esc
+   * durante o upload fecha os dois ao mesmo tempo — ver `useEscapeKey` de
+   * quem usa este painel.
+   */
+  onModalOpenChange?: (open: boolean) => void
 }
 
 /** Estados em que `DELETE /statements/{id}/attachment` é legal (espelha o backend, PP-64). */
@@ -106,6 +114,7 @@ export function StatementInvoicePanel({
   establishmentName,
   period,
   onChanged,
+  onModalOpenChange,
 }: StatementInvoicePanelProps) {
   const queryClient = useQueryClient()
   const [mode, setMode] = useState<Mode>('closed')
@@ -113,17 +122,33 @@ export function StatementInvoicePanel({
   const [fileError, setFileError] = useState<string | null>(null)
   const [deleteReason, setDeleteReason] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isResubmitting, setIsResubmitting] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Um só diálogo por vez (delete/replace ou send são mutuamente exclusivos),
-  // então um único trap serve aos dois blocos de modal abaixo.
-  const dialogRef = useFocusTrap(mode !== 'closed')
+  // então um único trap serve aos dois blocos de modal abaixo. `mode` como
+  // segunda chave: `active` continua `true` quando passa de `replace` para
+  // `send` (dois `<div>` distintos sob o mesmo `dialogRef`), e sem a chave o
+  // efeito não reroda para prender o foco no novo nó.
+  const dialogRef = useFocusTrap(mode !== 'closed', mode)
+
+  useEffect(() => {
+    onModalOpenChange?.(mode !== 'closed')
+    // O cleanup cobre o desmonte (popover/painel pai fechando com um modal
+    // interno ainda aberto) — sem isto, `onModalOpenChange(false)` nunca
+    // dispara e quem embute o painel ficaria com o Esc suprimido para sempre.
+    return () => onModalOpenChange?.(false)
+  }, [mode, onModalOpenChange])
 
   const { attachment, status } = statement
   const hasKey = attachment !== null
   const deleteLegal = hasKey && DELETE_ELIGIBLE_STATUSES.includes(status)
   const postLegal = status === 'PENDING_ATTACHMENT' || status === 'REJECTED'
   const canSend = postLegal && !hasKey
+  // O anexo foi gravado mas o extrato nunca chegou a `SUBMIT` — ex.: a chamada
+  // de envio falhou depois do `attachStatementDocument`. Sem este botão, a
+  // única saída era excluir e subir o arquivo de novo.
+  const canResubmit = postLegal && hasKey
   const canReplace = deleteLegal
   const canDelete = deleteLegal
   const canViewOrDownload = attachment?.present === true
@@ -170,15 +195,15 @@ export function StatementInvoicePanel({
     }
     try {
       const response = await fetch(url)
+      // `fetch` não lança em 403/404 — um XML de erro do S3 seria salvo como
+      // um ".pdf" corrompido sem isto, e sem toast nenhum avisando.
+      if (!response.ok) {
+        throw new Error(`download respondeu ${response.status}`)
+      }
       const blob = await response.blob()
       const ext = EXT_BY_MIME[blob.type] ?? urlExtension(url) ?? 'pdf'
       const name = `NF-${establishmentName ?? 'extrato'}-${period ?? statement.id}.${ext}`
-      const objectUrl = URL.createObjectURL(blob)
-      const anchor = document.createElement('a')
-      anchor.href = objectUrl
-      anchor.download = name
-      anchor.click()
-      URL.revokeObjectURL(objectUrl)
+      downloadBlob(blob, name)
     } catch {
       notify.error('Falha ao baixar o arquivo', 'Tente novamente em instantes.')
     }
@@ -226,6 +251,11 @@ export function StatementInvoicePanel({
       await attachStatementDocument(statement.id, { key: presign.key })
       attached = true
       const submitted = await transitionStatement(statement.id, { action: 'SUBMIT' })
+      // `refresh()` antes de `onChanged`: quem embute o painel funde este
+      // `StatementDetail` de volta no cache DA LISTA (`PartnerDetails.
+      // mergeStatementDetail`, `MonthlyClosing.handleNfChanged`) de propósito,
+      // pra linha refletir SEM esperar o refetch que a invalidação dispara em
+      // paralelo — por isso o patch precisa ser o último a escrever.
       await refresh()
       onChanged(submitted)
       notify.success('NF enviada', "O extrato está em 'NF recebida'.")
@@ -255,6 +285,21 @@ export function StatementInvoicePanel({
     }
   }
 
+  /** O botão que `canResubmit` libera — o anexo já está gravado, só o `SUBMIT` falhou antes. */
+  const handleResubmit = async () => {
+    setIsResubmitting(true)
+    try {
+      const submitted = await transitionStatement(statement.id, { action: 'SUBMIT' })
+      onChanged(submitted)
+      await refresh()
+      notify.success('NF enviada', "O extrato está em 'NF recebida'.")
+    } catch (err) {
+      notify.error('Erro ao enviar a NF', describeAttachError(err))
+    } finally {
+      setIsResubmitting(false)
+    }
+  }
+
   const describeDeleteError = (err: unknown) =>
     describeApiError(err, {
       byStatus: {
@@ -270,6 +315,8 @@ export function StatementInvoicePanel({
     try {
       const reason = deleteReason.trim() ? deleteReason.trim() : undefined
       const updated = await removeStatementAttachment(statement.id, { reason })
+      // Mesma ordem de `handleSend`: `onChanged` é quem faz a linha refletir
+      // sem esperar o refetch, então entra DEPOIS do `refresh()`.
       await refresh()
       onChanged(updated)
       if (goingToReplace) {
@@ -322,7 +369,11 @@ export function StatementInvoicePanel({
             </>
           )}
 
-          <Can perform="canReviewStatements">
+          {/* Anexar é `canAttachFilesToGav`, não `canReviewStatements` —
+              quem revisa não necessariamente deveria poder enviar/substituir
+              o documento, e vice-versa. Aceita qualquer uma das duas por
+              ora, até existir um perfil que combine só uma delas na prática. */}
+          <Can perform={['canAttachFilesToGav', 'canReviewStatements']}>
             <>
               {canSend && (
                 <button
@@ -331,6 +382,16 @@ export function StatementInvoicePanel({
                   className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-black uppercase text-white hover:bg-amber-600 transition-all cursor-pointer"
                 >
                   <FileUp size={14} /> Enviar NF
+                </button>
+              )}
+              {canResubmit && (
+                <button
+                  type="button"
+                  onClick={() => void handleResubmit()}
+                  disabled={isResubmitting}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-black uppercase text-white hover:bg-amber-600 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <FileUp size={14} /> {isResubmitting ? 'Enviando...' : 'Enviar para análise'}
                 </button>
               )}
               {canReplace && (
@@ -342,6 +403,15 @@ export function StatementInvoicePanel({
                   <RefreshCw size={14} /> Substituir
                 </button>
               )}
+            </>
+          </Can>
+
+          {/* Excluir fica só em `canReviewStatements`, de propósito: é uma
+              decisão de revisão (reverter o extrato), não um simples anexar —
+              avaliar se também cabe em `canAttachFilesToGav` é discussão em
+              aberto, não decidida aqui. */}
+          <Can perform="canReviewStatements">
+            <>
               {canDelete && (
                 <button
                   type="button"

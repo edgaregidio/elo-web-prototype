@@ -2,6 +2,7 @@ import { httpError } from '../../../lib/errors'
 import { apiRequest } from '../../../lib/api/api-client'
 import { ApiError } from '../../../lib/api/api-error'
 import type { ApiOperation } from '../../../lib/errors/operations'
+import { downloadBlob } from '../../../lib/download'
 import type { PageResult } from '../../../types/pagination.types'
 import type { BeneficiaryKind } from '../../beneficiaries/types/beneficiary.types'
 import type {
@@ -101,18 +102,6 @@ function appendVoucherFilters(
   if (params.consumedFrom) searchParams.set('consumedFrom', params.consumedFrom)
   if (params.consumedTo) searchParams.set('consumedTo', params.consumedTo)
   if (params.search) searchParams.set('search', params.search)
-}
-
-/** `<a download>` sintético — a MESMA sequência createObjectURL/click/revoke dos dois downloads. */
-function saveBlob(blob: Blob, filename: string): void {
-  const url = window.URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  window.URL.revokeObjectURL(url)
 }
 
 export async function listVouchers(params: ListVouchersParams = {}): Promise<ListVouchersResult> {
@@ -317,5 +306,5 @@ export async function downloadVoucherExport(
     blob: true,
   })
 
-  saveBlob(blob, filename || `extrato-detalhado.${format}`)
+  downloadBlob(blob, filename || `extrato-detalhado.${format}`)
 }

@@ -53,6 +53,7 @@ import {
   describeBatchItemFailure,
   describeBatchRequestRefusal,
 } from '../features/statements/batch-transition-error'
+import { statementDetailPatch } from '../features/statements/statement-mappers'
 import {
   BatchConfirmDialog,
   type ApprovalCandidate,
@@ -98,6 +99,27 @@ type MonthlyStatement = {
   billedTo?: BilledTo | null
   /** Espelha `attachment?.present` — é o que `approvalBlockersFor` lê. */
   hasAttachment?: boolean
+}
+
+/**
+ * Monta um `MonthlyStatement` a partir de um `StatementDetail` (`GET
+ * /statements/{id}`) — os dois handlers de "Ver Detalhes" chamavam isto
+ * campo a campo e esqueciam `period`, o que deixava `MonthlyStatement.period`
+ * (obrigatório) como `undefined` e quebrava o nome do arquivo baixado pelo
+ * `StatementInvoicePanel`.
+ */
+function toMonthlyStatement(detail: StatementDetail): MonthlyStatement {
+  const [, monthNum] = detail.period.split('-')
+  const monthIndex = parseInt(monthNum, 10) - 1
+  return {
+    id: detail.id,
+    month: months[monthIndex] ?? detail.period,
+    period: detail.period,
+    consumedGifts: detail.consumedCount,
+    invoiceAmount: detail.totalDueCents / 100,
+    invoiceCode: `FAT-${detail.period}`,
+    ...statementDetailPatch(detail),
+  }
 }
 
 export function PartnerDetails() {
@@ -195,6 +217,11 @@ export function PartnerDetails() {
   // A recusa da requisição de aprovação (senha ausente/errada/bloqueada):
   // mantém o modal aberto, ao contrário das outras recusas de transição.
   const [approveRefusal, setApproveRefusal] = useState<string | null>(null)
+  // Se o `StatementInvoicePanel` embutido no popover tem um modal próprio
+  // aberto (enviar/excluir/substituir NF). Os dois listeners de Esc vivem no
+  // `window` sem pilha; sem isto, um Esc durante o upload fecha o popover
+  // INTEIRO junto com o modal da NF, e o estado de envio vai embora com ele.
+  const [nfModalOpen, setNfModalOpen] = useState(false)
 
   useEscapeKey(() => setShowStatusModal(false), showStatusModal)
   useEscapeKey(() => setInvoiceToConfirm(null), !!invoiceToConfirm)
@@ -202,7 +229,7 @@ export function PartnerDetails() {
   // chama `onCancel` (abaixo) — dois listeners fechando o mesmo modal
   // divergiriam no dia em que um dos dois ganhasse um efeito colateral extra.
   useEscapeKey(() => setStatementToReject(null), !!statementToReject)
-  useEscapeKey(() => setActiveStatementDetail(null), !!activeStatementDetail)
+  useEscapeKey(() => setActiveStatementDetail(null), !!activeStatementDetail && !nfModalOpen)
 
   useEffect(() => {
     if (!popoverOpenId) return
@@ -338,17 +365,7 @@ export function PartnerDetails() {
 
   /** Funde a resposta de uma ação da NF (`StatementInvoicePanel`) de volta no popover aberto. */
   const mergeStatementDetail = (prev: MonthlyStatement | null, detail: StatementDetail) =>
-    prev?.id === detail.id
-      ? {
-          ...prev,
-          status: detail.status,
-          attachment: detail.attachment,
-          rejectionReason: detail.reason ?? detail.rejectionReason,
-          totalDueCents: detail.totalDueCents,
-          billedTo: detail.billedTo,
-          hasAttachment: detail.attachment?.present,
-        }
-      : prev
+    prev?.id === detail.id ? { ...prev, ...statementDetailPatch(detail) } : prev
 
   const monthlyStatements = useMemo<MonthlyStatement[]>(() => {
     if (!statementsQuery.data) return []
@@ -886,21 +903,7 @@ export function PartnerDetails() {
                               setPopoverOpenId(null)
                               try {
                                 const detail = await getStatementDetail(statement.id)
-                                const [, monthNum] = detail.period.split('-')
-                                const monthIndex = parseInt(monthNum, 10) - 1
-                                setActiveStatementDetail({
-                                  id: detail.id,
-                                  month: months[monthIndex] ?? detail.period,
-                                  consumedGifts: detail.consumedCount,
-                                  invoiceAmount: detail.totalDueCents / 100,
-                                  invoiceCode: `FAT-${detail.period}`,
-                                  status: detail.status,
-                                  attachment: detail.attachment,
-                                  rejectionReason: detail.reason ?? detail.rejectionReason,
-                                  totalDueCents: detail.totalDueCents,
-                                  billedTo: detail.billedTo,
-                                  hasAttachment: detail.attachment?.present,
-                                })
+                                setActiveStatementDetail(toMonthlyStatement(detail))
                               } catch {
                                 setActiveStatementDetail(statement)
                               }
@@ -1154,21 +1157,7 @@ export function PartnerDetails() {
                                     setPopoverOpenId(null)
                                     try {
                                       const detail = await getStatementDetail(statement.id)
-                                      const [, monthNum] = detail.period.split('-')
-                                      const monthIndex = parseInt(monthNum, 10) - 1
-                                      setActiveStatementDetail({
-                                        id: detail.id,
-                                        month: months[monthIndex] ?? detail.period,
-                                        consumedGifts: detail.consumedCount,
-                                        invoiceAmount: detail.totalDueCents / 100,
-                                        invoiceCode: `FAT-${detail.period}`,
-                                        status: detail.status,
-                                        attachment: detail.attachment,
-                                        rejectionReason: detail.reason ?? detail.rejectionReason,
-                                        totalDueCents: detail.totalDueCents,
-                                        billedTo: detail.billedTo,
-                                        hasAttachment: detail.attachment?.present,
-                                      })
+                                      setActiveStatementDetail(toMonthlyStatement(detail))
                                     } catch {
                                       setActiveStatementDetail(statement)
                                     }
@@ -1550,6 +1539,7 @@ export function PartnerDetails() {
                 onChanged={(detail) =>
                   setActiveStatementDetail((prev) => mergeStatementDetail(prev, detail))
                 }
+                onModalOpenChange={setNfModalOpen}
               />
             </div>
 

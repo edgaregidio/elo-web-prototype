@@ -1,0 +1,314 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { MainRoutes } from '../routes'
+import { AuthProvider } from '../features/auth/context/AuthContext'
+import { clearTokens, saveTokens } from '../features/auth/storage/token-store'
+import { getTokens } from '../test/stored-tokens'
+import { notify } from '../components/@core/CustomToast'
+
+const ACCESS =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature'
+
+// Mesmo token expirado usado em AuthIntegration.test.tsx (iat/exp no passado).
+// Vencido, com todas as claims (dono legível).
+const MOCK_EXPIRED_ACCESS_TOKEN = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
+  JSON.stringify({
+    sub: 'user-123',
+    tenant: 'gav',
+    establishmentId: null,
+    permissions: [],
+    tokenVersion: 0,
+    iat: 1000000000,
+    exp: 1000000010,
+  }),
+).replace(/=+$/, '')}.signature`
+vi.mock('../components/@core/CustomToast', () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
+
+const server = setupServer(
+  http.get('*/auth/me', () =>
+    HttpResponse.json({
+      id: 'user-123',
+      permissions: [],
+      memberships: [{ company: { id: 'c', name: 'C' }, allUnits: true, units: [] }],
+    }),
+  ),
+)
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }))
+afterEach(() => {
+  server.resetHandlers()
+  clearTokens()
+  vi.clearAllMocks()
+})
+afterAll(() => server.close())
+
+function renderConta(path = '/conta') {
+  saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[path]}>
+        <AuthProvider>
+          <MainRoutes />
+        </AuthProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+async function preencher(atual: string, nova: string, confirma: string) {
+  const user = userEvent.setup()
+  await screen.findByRole('heading', { name: 'Minha conta' })
+  await user.type(screen.getByLabelText('Senha atual'), atual)
+  await user.type(screen.getByLabelText('Nova senha'), nova)
+  await user.type(screen.getByLabelText('Confirmar nova senha'), confirma)
+  await user.click(screen.getByRole('button', { name: 'Alterar senha' }))
+}
+
+describe('/conta (PP-45)', () => {
+  it('sem vínculo fora da /conta: a tela explicativa sem "Voltar" (cairia nela mesma)', async () => {
+    server.use(
+      http.get('*/auth/me', () =>
+        HttpResponse.json({ id: 'user-123', permissions: [], memberships: [] }),
+      ),
+    )
+    renderConta('/vouchers')
+    expect(await screen.findByRole('heading', { name: 'Conta sem vínculo' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Voltar' })).toBeNull()
+  })
+
+  it('/conta/ (barra no fim) sem vínculo abre como /conta', async () => {
+    server.use(
+      http.get('*/auth/me', () =>
+        HttpResponse.json({ id: 'user-123', permissions: [], memberships: [] }),
+      ),
+    )
+    renderConta('/conta/')
+    expect(await screen.findByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Voltar' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+  })
+
+  it('/auth/me "sem vínculo" segura a entrada: a /conta já abre na moldura enxuta, com "Voltar"', async () => {
+    let releaseMe: () => void = () => {}
+    server.use(
+      http.get('*/auth/me', async () => {
+        await new Promise<void>((resolve) => {
+          releaseMe = resolve
+        })
+        return HttpResponse.json({ id: 'user-123', permissions: [], memberships: [] })
+      }),
+    )
+    renderConta()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    // Nada na tela antes do perfil: nem a página com menu, nem listas.
+    expect(screen.queryByRole('heading', { name: 'Minha conta' })).toBeNull()
+    releaseMe()
+    expect(await screen.findByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Voltar' })).toBeInTheDocument()
+  })
+
+  it('dois envios no mesmo tick geram uma troca só', async () => {
+    const change = vi.fn(() => HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r2' }))
+    server.use(http.post('*/auth/change-password', change))
+    renderConta()
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: 'Minha conta' })
+    await user.type(screen.getByLabelText('Senha atual'), 'atual-1234')
+    await user.type(screen.getByLabelText('Nova senha'), 'nova-senha-1')
+    await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
+    const form = screen.getByRole('button', { name: 'Alterar senha' }).closest('form')!
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Senha alterada'))
+    expect(change).toHaveBeenCalledTimes(1)
+  })
+
+  it('offline, a troca não fica pausada: sai e a falha aparece', async () => {
+    server.use(http.post('*/auth/change-password', () => HttpResponse.error()))
+    renderConta()
+    onlineManager.setOnline(false)
+    try {
+      await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
+      await waitFor(() =>
+        expect(notify.error).toHaveBeenCalledWith(
+          'Alterar senha',
+          'Não foi possível alterar a senha. Tente novamente em instantes.',
+        ),
+      )
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  it('senha atual errada mostra erro no campo e mantém a sessão', async () => {
+    server.use(
+      http.post('*/auth/change-password', () =>
+        HttpResponse.json({ code: 'CURRENT_PASSWORD_INVALID', message: 'x' }, { status: 401 }),
+      ),
+    )
+    renderConta()
+    await preencher('errada-123', 'nova-senha-1', 'nova-senha-1')
+    expect(await screen.findByText('Senha atual incorreta.')).toBeInTheDocument()
+    expect(getTokens()?.refreshToken).toBe('r1')
+    expect(screen.getByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+  })
+
+  it.each([400, 422])(
+    '%i de validação sem código: mensagem traduzida no campo, nunca o texto cru',
+    async (status) => {
+      server.use(
+        http.post('*/auth/change-password', () =>
+          HttpResponse.json(
+            {
+              statusCode: status,
+              message: ['newPassword must be shorter than or equal to 72 characters'],
+              error: 'x',
+            },
+            { status },
+          ),
+        ),
+      )
+      renderConta()
+      await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'A senha não foi aceita. Confira as regras e tente de novo.',
+      )
+      expect(screen.queryByText(/must be shorter/)).toBeNull()
+      expect(notify.error).not.toHaveBeenCalled()
+    },
+  )
+
+  it('sucesso grava o par novo e avisa', async () => {
+    server.use(
+      http.post('*/auth/change-password', () =>
+        HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-novo' }),
+      ),
+    )
+    renderConta()
+    await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
+    await waitFor(() => expect(getTokens()?.refreshToken).toBe('r-novo'))
+    expect(notify.success).toHaveBeenCalledWith('Senha alterada')
+  })
+
+  it('valida localmente: nova igual à atual', async () => {
+    renderConta()
+    await preencher('mesma-senha', 'mesma-senha', 'mesma-senha')
+    expect(screen.getByText('A nova senha precisa ser diferente da atual.')).toBeInTheDocument()
+  })
+
+  it('401 sem código com refresh recusado desloga com o aviso só no login, sem toast nem erro no campo', async () => {
+    const refresh = vi.fn(() => new HttpResponse(null, { status: 401 }))
+    server.use(
+      http.post('*/auth/change-password', () => new HttpResponse(null, { status: 401 })),
+      http.post('*/auth/refresh', refresh),
+    )
+    renderConta()
+    await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
+    await waitFor(() => expect(getTokens()).toBeNull())
+    expect(screen.queryByText('Senha atual incorreta.')).not.toBeInTheDocument()
+    // O 401 sem código passou pelo ciclo de refresh do api-client.
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
+    // "Sessão expirou" aparece uma vez só: no login, não num toast a mais.
+    expect(screen.getByText('Sua sessão expirou. Entre novamente.')).toBeInTheDocument()
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('access token vencido (sessão ociosa) é renovado sozinho antes de trocar a senha', async () => {
+    server.use(
+      http.post('*/auth/refresh', () =>
+        HttpResponse.json({ accessToken: ACCESS, refreshToken: 'refresh-renovado' }),
+      ),
+      http.post('*/auth/change-password', ({ request }) => {
+        const authHeader = request.headers.get('Authorization')
+        if (authHeader !== `Bearer ${ACCESS}`) {
+          return new HttpResponse(null, { status: 401 })
+        }
+        return HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-pos-troca' })
+      }),
+    )
+    renderConta()
+    await screen.findByRole('heading', { name: 'Minha conta' })
+    // Simula os 15 min de ociosidade em /conta: o access token guardado vence
+    // enquanto o refresh token (dias de validade) continua bom.
+    saveTokens({ accessToken: MOCK_EXPIRED_ACCESS_TOKEN, refreshToken: 'r1' })
+
+    await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
+
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Senha alterada'))
+    expect(screen.getByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+    expect(getTokens()?.refreshToken).toBe('r-pos-troca')
+  })
+
+  it('access token vencido cujo refresh também falha desloga com aviso de sessão expirada', async () => {
+    server.use(
+      http.post('*/auth/refresh', () => new HttpResponse(null, { status: 401 })),
+      // O guard de JWT recusa o access token vencido: 401 sem `code`.
+      http.post('*/auth/change-password', () => new HttpResponse(null, { status: 401 })),
+    )
+    renderConta()
+    await screen.findByRole('heading', { name: 'Minha conta' })
+    saveTokens({ accessToken: MOCK_EXPIRED_ACCESS_TOKEN, refreshToken: 'r1' })
+
+    await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
+
+    await waitFor(() => expect(getTokens()).toBeNull())
+    expect(await screen.findByText('Sua sessão expirou. Entre novamente.')).toBeInTheDocument()
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('senha atual vazia: erro local, sem requisição', async () => {
+    const change = vi.fn(() => HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r2' }))
+    server.use(http.post('*/auth/change-password', change))
+    renderConta()
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: 'Minha conta' })
+    await user.type(screen.getByLabelText('Nova senha'), 'nova-senha-1')
+    await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
+    await user.click(screen.getByRole('button', { name: 'Alterar senha' }))
+    expect(await screen.findByText('Informe a senha atual.')).toBeInTheDocument()
+    expect(change).not.toHaveBeenCalled()
+  })
+
+  it('401 com code desconhecido é a sessão: renova, tenta uma vez mais e, recusado de novo, desloga com o aviso', async () => {
+    const change = vi.fn(() =>
+      HttpResponse.json({ code: 'ALGUM_CODIGO_NOVO', message: 'x' }, { status: 401 }),
+    )
+    const refresh = vi.fn(() => HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r2' }))
+    server.use(http.post('*/auth/change-password', change), http.post('*/auth/refresh', refresh))
+    renderConta()
+    await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
+    expect(await screen.findByText('Sua sessão expirou. Entre novamente.')).toBeInTheDocument()
+    expect(change).toHaveBeenCalledTimes(2)
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(getTokens()).toBeNull()
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('troca aceita com par inválido: login com o aviso de que a senha já mudou', async () => {
+    server.use(
+      http.post('*/auth/change-password', () =>
+        HttpResponse.json({ accessToken: 'nao-e-jwt', refreshToken: 'r2' }),
+      ),
+    )
+    renderConta()
+    await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
+    expect(
+      await screen.findByText(
+        'Sua senha já foi alterada, mas não foi possível entrar. Entre com a nova senha.',
+      ),
+    ).toBeInTheDocument()
+    expect(getTokens()).toBeNull()
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+})

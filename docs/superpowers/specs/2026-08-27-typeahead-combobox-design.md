@@ -48,13 +48,13 @@ Não há nada a reaproveitar no projeto: as dependências de runtime são
 
 Levantamento em 2026-08-27:
 
-| Pacote | Versão | Publicado | React 19 no peer | Encaixe |
-|---|---|---|---|---|
-| **@headlessui/react** | 2.2.10 | 2026-04-13 | **sim** | Tailwind Labs; `Combobox` sem estilo |
-| downshift | 9.4.0 | 2026-06-30 | não (`>=16.12`) | headless, sem posicionamento |
-| cmdk | 1.1.1 | 2025-08-27 | sim | puxa 4 pacotes do Radix |
-| react-select | 5.10.2 | 2025-07-11 | sim | emotion (CSS-in-JS), estilo próprio |
-| react-bootstrap-typeahead | 6.4.1 | 2025-03-19 | não (`>=16.8`) | markup Bootstrap |
+| Pacote                    | Versão | Publicado  | React 19 no peer | Encaixe                              |
+| ------------------------- | ------ | ---------- | ---------------- | ------------------------------------ |
+| **@headlessui/react**     | 2.2.10 | 2026-04-13 | **sim**          | Tailwind Labs; `Combobox` sem estilo |
+| downshift                 | 9.4.0  | 2026-06-30 | não (`>=16.12`)  | headless, sem posicionamento         |
+| cmdk                      | 1.1.1  | 2025-08-27 | sim              | puxa 4 pacotes do Radix              |
+| react-select              | 5.10.2 | 2025-07-11 | sim              | emotion (CSS-in-JS), estilo próprio  |
+| react-bootstrap-typeahead | 6.4.1  | 2025-03-19 | não (`>=16.8`)   | markup Bootstrap                     |
 
 **Escolhida: `@headlessui/react` 2.2.10.**
 
@@ -83,7 +83,9 @@ API confirmada contra a documentação corrente, não de memória:
   <ComboboxInput displayValue={(i) => i?.name} onChange={(e) => setQuery(e.target.value)} />
   <ComboboxOptions anchor="bottom start" className="empty:invisible">
     {items.map((i) => (
-      <ComboboxOption key={i.id} value={i} className="data-focus:bg-primary/5">{i.name}</ComboboxOption>
+      <ComboboxOption key={i.id} value={i} className="data-focus:bg-primary/5">
+        {i.name}
+      </ComboboxOption>
     ))}
   </ComboboxOptions>
 </Combobox>
@@ -103,32 +105,32 @@ nenhum entra.
 **Conferência de completude dos filtros.** Cruzando o que cada `list-spec` do backend
 aceita com o que o painel de filtros oferece:
 
-| Lista | Backend aceita | UI oferece | |
-|---|---|---|---|
-| Vouchers | establishment, status, period, issued, consumed, beneficiaryKind | todos | ok |
-| Beneficiários | kind, classification | todos | ok |
-| Usuários | role, establishment, active, pagana | todos | ok |
-| Benefícios | establishment, segment | todos | ok |
-| **Parceiros** | active, **city**, **segment** | active nas abas; city e segment como **texto livre** | **lacuna** |
+| Lista         | Backend aceita                                                   | UI oferece                                           |            |
+| ------------- | ---------------------------------------------------------------- | ---------------------------------------------------- | ---------- |
+| Vouchers      | establishment, status, period, issued, consumed, beneficiaryKind | todos                                                | ok         |
+| Beneficiários | kind, classification                                             | todos                                                | ok         |
+| Usuários      | role, establishment, active, pagana                              | todos                                                | ok         |
+| Benefícios    | establishment, segment                                           | todos                                                | ok         |
+| **Parceiros** | active, **city**, **segment**                                    | active nas abas; city e segment como **texto livre** | **lacuna** |
 
 `Cidade` e `Segmento` são os únicos filtros do sistema que se alimentam de dados da API
 sem picker. Entram como sites 16 e 17.
 
 ### A. Carregam da API (11)
 
-| # | Local | Entidade | Hoje |
-|---|---|---|---|
-| 1 | `pages/Vouchers.tsx:428` filtro | Estabelecimento | `<select>` de `limit: 200`, **sem busca** |
-| 2 | `pages/Beneficiaries.tsx:482` modal emitir | Benefício | `<select>` nativo, `listBenefits()` sem `limit` → 50 do backend, **sem busca** |
-| 3 | `pages/Users.tsx:216` filtro | Perfil | `<select>` de `listRoles()` — 3 papéis semeados, vira vocabulário fechado |
-| 4 | `pages/Users.tsx:227` filtro | Parceiro | `SearchableSelect` |
-| 5 | `pages/Benefits.tsx:374` filtro | Estabelecimento | `SearchableSelect` |
-| 6 | `pages/Benefits.tsx:508` formulário | Estabelecimento | `SearchableSelect` |
-| 7 | `pages/Vouchers.tsx:591` modal emitir | Beneficiário | `SearchableSelect` |
-| 8 | `pages/Vouchers.tsx:614` modal emitir | Benefício | `SearchableSelect` |
-| 9 | `pages/UserCreatePage.tsx:282` formulário | Parceiro | `SearchableSelect` |
-| 10 | `pages/Partners.tsx:253` filtro | Cidade | **texto livre**, casado por igualdade exata |
-| 11 | `pages/Partners.tsx:254` filtro | Segmento | **texto livre**, casado por igualdade exata |
+| #   | Local                                      | Entidade        | Hoje                                                                           |
+| --- | ------------------------------------------ | --------------- | ------------------------------------------------------------------------------ |
+| 1   | `pages/Vouchers.tsx:428` filtro            | Estabelecimento | `<select>` de `limit: 200`, **sem busca**                                      |
+| 2   | `pages/Beneficiaries.tsx:482` modal emitir | Benefício       | `<select>` nativo, `listBenefits()` sem `limit` → 50 do backend, **sem busca** |
+| 3   | `pages/Users.tsx:216` filtro               | Perfil          | `<select>` de `listRoles()` — 3 papéis semeados, vira vocabulário fechado      |
+| 4   | `pages/Users.tsx:227` filtro               | Parceiro        | `SearchableSelect`                                                             |
+| 5   | `pages/Benefits.tsx:374` filtro            | Estabelecimento | `SearchableSelect`                                                             |
+| 6   | `pages/Benefits.tsx:508` formulário        | Estabelecimento | `SearchableSelect`                                                             |
+| 7   | `pages/Vouchers.tsx:591` modal emitir      | Beneficiário    | `SearchableSelect`                                                             |
+| 8   | `pages/Vouchers.tsx:614` modal emitir      | Benefício       | `SearchableSelect`                                                             |
+| 9   | `pages/UserCreatePage.tsx:282` formulário  | Parceiro        | `SearchableSelect`                                                             |
+| 10  | `pages/Partners.tsx:253` filtro            | Cidade          | **texto livre**, casado por igualdade exata                                    |
+| 11  | `pages/Partners.tsx:254` filtro            | Segmento        | **texto livre**, casado por igualdade exata                                    |
 
 O #2 é o pior caso funcional: pega 50 do backend e ainda aplica `.filter(isIssuable)`
 no cliente, então o operador pode ver bem menos que 50 benefícios emissíveis, sem
@@ -142,14 +144,14 @@ picker, e não relaxar o casamento para `contains`.
 
 ### B. Vocabulário fechado, estático no código (6)
 
-| # | Local | Campo |
-|---|---|---|
-| 12 | `pages/Vouchers.tsx:439` filtro | Tipo de beneficiário |
-| 13 | `pages/Users.tsx:243` filtro | Origem (`pagana`) |
-| 14 | `pages/Beneficiaries.tsx:419` filtro | Classificação (PJ) |
-| 15 | `pages/Benefits.tsx:388` filtro | Escopo (`segment`) |
-| 16 | `pages/Beneficiaries.tsx:698` formulário | Classificação |
-| 17 | `components/common/PaginationControl.tsx:36` | Itens por página |
+| #   | Local                                        | Campo                |
+| --- | -------------------------------------------- | -------------------- |
+| 12  | `pages/Vouchers.tsx:439` filtro              | Tipo de beneficiário |
+| 13  | `pages/Users.tsx:243` filtro                 | Origem (`pagana`)    |
+| 14  | `pages/Beneficiaries.tsx:419` filtro         | Classificação (PJ)   |
+| 15  | `pages/Benefits.tsx:388` filtro              | Escopo (`segment`)   |
+| 16  | `pages/Beneficiaries.tsx:698` formulário     | Classificação        |
+| 17  | `components/common/PaginationControl.tsx:36` | Itens por página     |
 
 Passam pelo mesmo componente, com a busca desligada. As abas de status/tipo no topo das
 listas (`quickFilters`) são grupos de botões, não selects, e continuam como estão.
@@ -310,7 +312,7 @@ front tolere as duas formas):
 ## Riscos
 
 - **`ComboboxOptions anchor` dentro dos modais.** Os modais deste app são `fixed
-  inset-0` com `z-50`; a Headless UI renderiza o menu em portal com posicionamento
+inset-0` com `z-50`; a Headless UI renderiza o menu em portal com posicionamento
   próprio. Precisa de verificação visual real nos dois modais de emissão, não só de
   teste em jsdom, que não calcula layout.
 - **Tailwind 4 e as variantes `data-*`.** O `data-focus:` dos exemplos depende da

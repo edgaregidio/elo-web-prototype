@@ -15,6 +15,7 @@ import {
   ChevronRight,
   X,
   AlertCircle,
+  UserCog,
 } from 'lucide-react'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { usePermission } from '../../features/auth/hooks/use-permission'
@@ -95,6 +96,7 @@ export function SidebarLeft({
       path: '/verification',
       permission: 'canValidateVouchers',
     },
+    { icon: <UserCog size={20} />, label: 'Minha conta', path: '/conta' },
   ]
 
   const menuItems = allMenuItems.filter(

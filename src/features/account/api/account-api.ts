@@ -1,6 +1,4 @@
-import { apiRequest, createRequestUrl } from '../../../lib/api/api-client'
-import { ApiError } from '../../../lib/api/api-error'
-import { readSession } from '../../auth/storage/token-store'
+import { apiRequest, downloadFile } from '../../../lib/api/api-client'
 import type { PageResult } from '../../../types/pagination.types'
 import type {
   AccountEntry,
@@ -74,6 +72,10 @@ export function createAccountAdjustment(
  * com o saldo de abertura do período inteiro, e o arquivo tem de bater com a tela.
  *
  * `params` aceita os filtros da listagem sem `limit`/`offset`: o export não pagina.
+ *
+ * Sem `filename`, o nome inclui o período do recorte (quando houver): dois
+ * exports do mesmo parceiro, em meses diferentes, não podem gerar o mesmo nome
+ * de arquivo — o operador não teria como distingui-los sem abrir os dois.
  */
 export async function downloadAccountExport(
   establishmentId: string,
@@ -84,48 +86,18 @@ export async function downloadAccountExport(
   const search = filterParams(params)
   search.set('format', format)
 
-  const { tokens } = readSession()
   const accept =
     format === 'pdf'
       ? 'application/pdf'
       : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
-  const response = await fetch(
-    createRequestUrl(`${accountPath(establishmentId)}/export?${search.toString()}`),
-    {
-      headers: {
-        Accept: accept,
-        ...(tokens?.accessToken && { Authorization: `Bearer ${tokens.accessToken}` }),
-      },
-    },
+  const defaultFilename = params.period
+    ? `conta-${establishmentId.slice(0, 8)}-${params.period}.${format}`
+    : `conta-${establishmentId.slice(0, 8)}.${format}`
+
+  await downloadFile(
+    `${accountPath(establishmentId)}/export?${search.toString()}`,
+    accept,
+    filename || defaultFilename,
   )
-
-  if (!response.ok) {
-    let body: unknown
-    try {
-      body = await response.json()
-    } catch {
-      // Corpo de erro não garantido em JSON (uma página de erro de proxy, por exemplo).
-    }
-    // `ApiError`, nunca um `Error` nu, e a tradução NÃO acontece aqui: a camada de
-    // API carrega `status` e `code`, e quem escolhe a frase é a tela.
-    throw new ApiError({
-      message: `A API respondeu com status ${response.status} ao gerar o export da conta`,
-      status: response.status,
-      responseBody: body,
-    })
-  }
-
-  const blob = await response.blob()
-  const url = window.URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename || `conta-${establishmentId.slice(0, 8)}.${format}`
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  // Revoga no próximo tick: revogar no mesmo tick do click() corre risco de
-  // invalidar a blob URL antes do navegador terminar de iniciar o download
-  // (principalmente no Firefox).
-  setTimeout(() => window.URL.revokeObjectURL(url), 0)
 }

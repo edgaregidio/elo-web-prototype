@@ -6,13 +6,12 @@ import { useEffect, useRef } from 'react'
  *
  * `aria-modal="true"` é uma PROMESSA ao leitor de tela — "o resto da página
  * está inerte" — e o atributo sozinho não a cumpre: sem isto, Tab sai do
- * diálogo e passeia pela tabela atrás dele, onde há caixas de seleção que
- * mudam justamente o lote prestes a ser confirmado. Numa caixa que libera
- * pagamento, isso não é detalhe de acessibilidade.
+ * diálogo e passeia pela página atrás dele.
  *
- * A lista de focáveis é recalculada a cada Tab em vez de memorizada: o botão
- * de confirmar nasce desabilitado e só habilita depois da conferência e da
- * senha, então uma lista tirada na montagem nunca o incluiria.
+ * A lista de focáveis é recalculada a cada Tab em vez de memorizada: um botão
+ * que nasce desabilitado e só habilita depois de alguma conferência do
+ * operador (ex.: `BatchConfirmDialog`) não entraria numa lista tirada na
+ * montagem.
  */
 export function useFocusTrap(active: boolean) {
   const ref = useRef<HTMLDivElement>(null)

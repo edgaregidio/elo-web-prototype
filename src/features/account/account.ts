@@ -35,6 +35,11 @@ export function currentMonth(reference: Date = new Date()): string {
   return `${reference.getFullYear()}-${String(reference.getMonth() + 1).padStart(2, '0')}`
 }
 
+/** `yyyy-mm-dd` de `reference`, em fuso local. */
+function localDateString(reference: Date): string {
+  return `${currentMonth(reference)}-${String(reference.getDate()).padStart(2, '0')}`
+}
+
 /**
  * A data com que o formulário de ajuste abre: hoje, quando o período em tela é o
  * corrente, e o ÚLTIMO dia dele quando não é.
@@ -43,14 +48,40 @@ export function currentMonth(reference: Date = new Date()): string {
  * hoje, lançado enquanto se olha um mês passado, moveria o saldo e não apareceria
  * na tabela que o operador tem à frente, e ele concluiria que nada aconteceu.
  * `yyyy-mm-dd`, em fuso local.
+ *
+ * Um período FUTURO ou que não case com `yyyy-mm` (a URL não é validada antes de
+ * chegar aqui) também cai em hoje — nunca num "último dia" que ainda não existe,
+ * ou em `abc-NaN`.
  */
 export function defaultAdjustmentDate(period: string, today: Date = new Date()): string {
-  if (period === currentMonth(today)) {
-    return `${period}-${String(today.getDate()).padStart(2, '0')}`
-  }
+  const isValidPeriod = /^\d{4}-(0[1-9]|1[0-2])$/.test(period)
+  if (!isValidPeriod || period >= currentMonth(today)) return localDateString(today)
+
   const [year, month] = period.split('-').map(Number)
   const lastDay = new Date(year, month, 0).getDate() // dia 0 do mês seguinte
   return `${period}-${String(lastDay).padStart(2, '0')}`
+}
+
+/**
+ * O `occurredAt` do ajuste manual, a partir da data escolhida no formulário.
+ *
+ * Hoje fica OMITIDO: o contrato diz que, sem o campo, a API assume o instante do
+ * lançamento — e é esse instante, não meio-dia de fuso nenhum, que ordena o
+ * ajuste certo entre os consumos do próprio dia (ver `AccountAdjustmentDialog`).
+ * Um `occurredAt` fixo de hoje podia cair no FUTURO (lançado de manhã, 12:00Z já
+ * é tarde em Brasília) ou ordenar o ajuste antes de consumos que já tinham
+ * acontecido.
+ *
+ * Para os outros dias, o fim do dia em BRT fixo (`-03:00` — o Brasil não observa
+ * horário de verão desde 2019, então não há ambiguidade de DST aqui nem
+ * dependência do fuso de quem roda o processo).
+ */
+export function occurredAtForAdjustment(
+  date: string,
+  today: Date = new Date(),
+): string | undefined {
+  if (date === localDateString(today)) return undefined
+  return `${date}T23:59:59.999-03:00`
 }
 
 export const KIND_LABELS: Record<AccountEntryKind, string> = {

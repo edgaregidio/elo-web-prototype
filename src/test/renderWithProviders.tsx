@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react'
 import { render } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, type InitialEntry } from 'react-router-dom'
 import { AuthContext } from '../features/auth/context/auth-context'
 import type { CapabilityName, User } from '../features/auth/types/auth.types'
 
@@ -49,7 +49,7 @@ interface RenderWithProvidersOptions {
    * parâmetros da URL (ex.: `:userId`). Sem isto, o `MemoryRouter` usa o
    * padrão de sempre (`['/']`).
    */
-  initialEntries?: string[]
+  initialEntries?: InitialEntry[]
   /**
    * Monta sob <StrictMode> NA RAIZ (`reactStrictMode` do Testing Library),
    * como `main.tsx` faz. Um <StrictMode> aninhado dentro dos providers NÃO

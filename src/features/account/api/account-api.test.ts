@@ -126,15 +126,15 @@ describe('downloadAccountExport', () => {
   })
 
   it('propaga status e code do export como ApiError, sem traduzir nada', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-      ok: false,
-      status: 422,
-      json: () =>
-        Promise.resolve({
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
           code: 'ACCOUNT_EXPORT_ROW_LIMIT_EXCEEDED',
           message: 'The recorte has 25000 entries, above the export’s limit of 20000.',
         }),
-    } as Response)
+        { status: 422, headers: { 'Content-Type': 'application/json' } },
+      ),
+    )
 
     const error = await downloadAccountExport('est-1', 'pdf').catch((err: unknown) => err)
 
@@ -143,11 +143,12 @@ describe('downloadAccountExport', () => {
   })
 
   it('um corpo de erro que não é JSON ainda vira ApiError com o status', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-      ok: false,
-      status: 502,
-      json: () => Promise.reject(new Error('not json')),
-    } as unknown as Response)
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response('<html>Bad Gateway</html>', {
+        status: 502,
+        headers: { 'Content-Type': 'text/html' },
+      }),
+    )
 
     const error = await downloadAccountExport('est-1', 'pdf').catch((err: unknown) => err)
 

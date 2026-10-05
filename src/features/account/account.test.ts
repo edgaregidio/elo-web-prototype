@@ -7,6 +7,7 @@ import {
   exportFiltersFrom,
   formatEntryAmount,
   hasAccountValues,
+  occurredAtForAdjustment,
   parseReaisToCents,
   readBalance,
 } from './account'
@@ -251,5 +252,29 @@ describe('defaultAdjustmentDate', () => {
     expect(defaultAdjustmentDate('2026-06', today)).toBe('2026-06-30')
     expect(defaultAdjustmentDate('2026-02', today)).toBe('2026-02-28')
     expect(defaultAdjustmentDate('2024-02', today)).toBe('2024-02-29')
+  })
+
+  it('num período FUTURO, cai em hoje — nunca numa data que ainda não existe', () => {
+    expect(defaultAdjustmentDate('2026-12', today)).toBe('2026-09-28')
+    expect(defaultAdjustmentDate('2027-01', today)).toBe('2026-09-28')
+  })
+
+  it('um período inválido cai em hoje, nunca em `abc-NaN`', () => {
+    expect(defaultAdjustmentDate('abc', today)).toBe('2026-09-28')
+    expect(defaultAdjustmentDate('2026-13', today)).toBe('2026-09-28')
+    expect(defaultAdjustmentDate('', today)).toBe('2026-09-28')
+  })
+})
+
+describe('occurredAtForAdjustment', () => {
+  const today = new Date(2026, 8, 28) // 28/09/2026
+
+  it('hoje fica omitido — a API assume o instante do lançamento', () => {
+    expect(occurredAtForAdjustment('2026-09-28', today)).toBeUndefined()
+  })
+
+  it('outro dia qualquer é o fim do dia em BRT fixo, nunca o meio-dia UTC', () => {
+    expect(occurredAtForAdjustment('2026-09-27', today)).toBe('2026-09-27T23:59:59.999-03:00')
+    expect(occurredAtForAdjustment('2026-06-30', today)).toBe('2026-06-30T23:59:59.999-03:00')
   })
 })

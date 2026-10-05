@@ -24,6 +24,25 @@ export function removeStoredListState(storageKey: string): void {
   }
 }
 
+const LIST_STATE_OWNER_KEY = 'list-state-owner'
+
+/**
+ * Tie this tab's stored filters to the account entering it, forgetting them
+ * when they belong to someone else. A session teardown clears them too, but a
+ * tab that was restored or duplicated after the session ended elsewhere never
+ * runs one, and would hand the previous account's search to the next.
+ */
+export function claimStoredListStates(ownerId: string): void {
+  try {
+    const storage = window.sessionStorage
+    if (storage.getItem(LIST_STATE_OWNER_KEY) === ownerId) return
+    clearStoredListStates()
+    storage.setItem(LIST_STATE_OWNER_KEY, ownerId)
+  } catch {
+    // Unavailable storage must not prevent sign-in.
+  }
+}
+
 /** Forget every route's filters when the authenticated session ends. */
 export function clearStoredListStates(): void {
   try {

@@ -161,7 +161,18 @@ export function ProfileForm() {
             <span className="mb-2 block">Tipo</span>
             <select
               value={kind}
-              onChange={(e) => setKind(e.target.value as 'gav' | 'partner')}
+              onChange={(e) => {
+                const next = e.target.value as 'gav' | 'partner'
+                setKind(next)
+                // Um perfil de parceiro só aceita flags de escopo parceiro: as
+                // de escopo GAV já marcadas ficariam selecionadas e travadas,
+                // e a API recusaria o salvamento.
+                if (next === 'partner') {
+                  setPermissions((current) =>
+                    current.filter((flag) => remoteDefinitions.get(flag)?.scope === 'partner'),
+                  )
+                }
+              }}
               disabled={editing || immutable}
               className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none transition-all focus:border-primary"
             >
@@ -201,7 +212,9 @@ export function ProfileForm() {
                       ? 'border-primary bg-primary/5 shadow-sm shadow-primary/10'
                       : 'border-border bg-input/25 hover:border-primary/40 hover:bg-primary/[0.02]'
                   } ${
-                    disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer active:scale-[0.99]'
+                    disabled
+                      ? 'cursor-not-allowed opacity-45'
+                      : 'cursor-pointer active:scale-[0.99]'
                   }`}
                 >
                   <input
@@ -238,7 +251,9 @@ export function ProfileForm() {
                     {definition?.exposesMonetaryTotals && (
                       <small className="font-semibold text-amber-700">Mostra totais</small>
                     )}
-                    <small className="break-words text-text-muted">{presentation.description}</small>
+                    <small className="break-words text-text-muted">
+                      {presentation.description}
+                    </small>
                   </span>
                 </label>
               )

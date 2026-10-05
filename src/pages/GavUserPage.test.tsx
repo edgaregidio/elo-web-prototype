@@ -168,13 +168,9 @@ describe('GavUserPage — editar', () => {
     const payload = vi.mocked(updateUser).mock.calls[0][1]
     expect(payload).not.toHaveProperty('email')
     expect(payload).not.toHaveProperty('login')
-    expect(payload).toEqual(
-      expect.objectContaining({
-        name: 'Financeiro GAV Atualizado',
-        roleId: 'role-gav',
-        active: true,
-      }),
-    )
+    // Só o campo alterado: `roleId` e `active` intactos não vão no PATCH,
+    // para não reverter o que outro administrador mudou nesse meio tempo.
+    expect(payload).toEqual({ name: 'Financeiro GAV Atualizado' })
   })
 
   it('aplica perfil, adiciona permissão e remove concessão usando as rotas de grants', async () => {
@@ -402,12 +398,45 @@ describe('GavUserPage — regressões da stack', () => {
     await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
     expect(screen.getByLabelText('Nome')).toHaveValue('Nome não salvo')
   })
-  it.each([null, '', '   '])('salva usuário legado com e-mail vazio (%j)', async (email) => {
-    vi.mocked(getUser).mockResolvedValue(loadedUser({ email }))
+  it.each([null, '', '   '])(
+    'salva usuário legado com e-mail vazio (%j) sem reenviar o e-mail intacto',
+    async (email) => {
+      vi.mocked(getUser).mockResolvedValue(loadedUser({ email }))
+      renderEditor()
+      await save()
+      // Campo editável mas não tocado: reenviar `null` apagaria o e-mail que
+      // outro administrador tenha preenchido nesse meio tempo.
+      expect(vi.mocked(updateUser).mock.calls[0][1]).not.toHaveProperty('email')
+      expect(vi.mocked(updateUser).mock.calls[0][1]).not.toHaveProperty('login')
+    },
+  )
+  it('envia o e-mail do usuário legado quando ele é preenchido', async () => {
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ email: null }))
     renderEditor()
-    await save()
-    expect(vi.mocked(updateUser).mock.calls[0][1]).toHaveProperty('email', null)
-    expect(vi.mocked(updateUser).mock.calls[0][1]).not.toHaveProperty('login')
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByLabelText('E-mail de contato'), {
+      target: { value: 'novo@gav.com.br' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ email: 'novo@gav.com.br' })
+  })
+  it('depois de salvar, tela e base seguem a resposta: o próximo PATCH não reverte outro admin', async () => {
+    // Outro administrador desativou a conta; a resposta do PATCH traz isso.
+    vi.mocked(updateUser).mockImplementation(async (_id, input) =>
+      loadedUser({ name: input.name ?? 'GAV Original', active: false }),
+    )
+    renderEditor()
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Primeiro nome' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalled())
+
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Segundo nome' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({ name: 'Segundo nome' })
   })
   it('omite email quando a API não disponibiliza a propriedade', async () => {
     vi.mocked(getUser).mockResolvedValue(loadedUser({ email: undefined }))
@@ -443,11 +472,61 @@ describe('GavUserPage — regressões da stack', () => {
     expect(setUserCities).not.toHaveBeenCalled()
     expect(removeUserMembership).not.toHaveBeenCalled()
   })
-  it('usa roleId mesmo quando role vem como nome de perfil', async () => {
+  it('não reenvia o perfil intacto, mesmo quando role vem como nome de perfil', async () => {
     vi.mocked(getUser).mockResolvedValue(loadedUser({ role: 'GAV_CENTRAL' }))
     renderEditor()
     await save()
-    expect(vi.mocked(updateUser).mock.calls[0][1]).toHaveProperty('roleId', 'role-gav')
+    // O nome foi resolvido para o id do perfil na carga; sem troca, nada vai.
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({})
+  })
+  it('envia active só quando o administrador o altera', async () => {
+    renderEditor()
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.click(screen.getByRole('button', { name: 'Alternar situação' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ active: false })
+  })
+  it('não grava as cidades quando a escrita de um vínculo falha', async () => {
+    vi.mocked(listUserMemberships).mockResolvedValue([
+      {
+        companyId: 'company-1',
+        companyName: 'Empresa Um',
+        active: true,
+        allUnits: true,
+        unitIds: [],
+      },
+    ])
+    vi.mocked(listUserCities).mockResolvedValue([{ id: 'city-1', name: 'Goiânia', uf: 'GO' }])
+    vi.mocked(removeUserMembership).mockRejectedValue(new Error('SUPERADMIN_REQUIRED'))
+    renderEditor(true)
+    await screen.findByText('Empresa Um')
+    await screen.findByText('Goiânia - GO')
+    fireEvent.click(screen.getByRole('button', { name: 'Remover Empresa Um' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remover cidade Goiânia - GO' }))
+    await save()
+    expect(removeUserMembership).toHaveBeenCalledWith('gav-user-1', 'company-1')
+    // Cidades estreitam a conta e dependem dos vínculos: sem eles, não vão.
+    expect(setUserCities).not.toHaveBeenCalled()
+  })
+  it('não oferece remover um vínculo já salvo a quem não é superadmin Pagana', async () => {
+    vi.mocked(listUserMemberships).mockResolvedValue([
+      {
+        companyId: 'company-1',
+        companyName: 'Empresa Um',
+        active: true,
+        allUnits: true,
+        unitIds: [],
+      },
+    ])
+    renderWithProviders(<GavUserPage />, {
+      user: paganaUser({
+        pagana: false,
+        permissions: ['canManageUsers', 'canManageCompanyMembers', 'canViewCompanyStructure'],
+      }),
+    })
+    await screen.findByText('Empresa Um')
+    expect(screen.queryByRole('button', { name: 'Remover Empresa Um' })).not.toBeInTheDocument()
   })
   it('não oferece revogação para concessão expirada ou inativa', async () => {
     vi.mocked(listUserGrants).mockResolvedValue([

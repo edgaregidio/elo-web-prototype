@@ -24,9 +24,12 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
   },
   {
     path: '/partners',
-    requirement: {
-      any: ['canManageMasterData', 'canReviewStatements', 'canViewPartnerStatementPage'],
-    },
+    // As duas flags que a API aceita nas LEITURAS de `/establishments`, de onde
+    // a lista e o detalhe do parceiro leem: `canManageMasterData` (cadastro) e
+    // `canReviewStatements` (a mesa de extratos trabalha a partir da página do
+    // parceiro). `canViewPartnerStatementPage` NÃO entra: é flag de parceiro, e
+    // a API de estabelecimentos não a aceita (abrir a rota levaria a um 403).
+    requirement: { any: ['canManageMasterData', 'canReviewStatements'] },
     menu: { label: 'Parceiros' },
     landingPriority: 2,
   },

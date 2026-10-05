@@ -204,10 +204,25 @@ function LegacyUserFormRoute() {
 }
 
 function RequireCatalog() {
-  const { isPermissionsCatalogLoading, hasPermissionsCatalogError } = usePermission()
+  const { isPermissionsCatalogLoading, hasPermissionsCatalogError, retryPermissionsCatalog } =
+    usePermission()
   if (isPermissionsCatalogLoading) return <p role="status">Carregando permissões...</p>
+  // Sem o catálogo nenhuma permissão vale, e a consulta não se refaz sozinha
+  // (sem refetch em foco ou reconexão): o botão é a única saída sem recarregar.
+  // Ao tentar de novo a consulta volta a `pending`, e a tela acima reaparece.
   if (hasPermissionsCatalogError)
-    return <p role="alert">Não foi possível carregar as permissões. Tente novamente.</p>
+    return (
+      <div role="alert" className="flex flex-col items-start gap-3 p-6">
+        <p>Não foi possível carregar as permissões.</p>
+        <button
+          type="button"
+          className="rounded-lg border border-border px-4 py-2 text-sm font-medium"
+          onClick={() => void retryPermissionsCatalog()}
+        >
+          Tentar novamente
+        </button>
+      </div>
+    )
   return <Outlet />
 }
 

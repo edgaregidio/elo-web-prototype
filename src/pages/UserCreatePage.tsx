@@ -13,6 +13,7 @@ import {
 import { listRoles } from '../features/roles/api/roles-api'
 import { isPartnerRole } from '../features/roles/types/role.types'
 import { createUser, getUser, grantUserProfile, updateUser } from '../features/users/api/users-api'
+import type { User } from '../features/users/types/user.types'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { notify } from '../components/@core/CustomToast'
@@ -31,16 +32,14 @@ interface UserFormState {
   isActive: boolean
 }
 
-type LoadedUser = NonNullable<Awaited<ReturnType<typeof getUser>>>
-
 function isValidEmail(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
 }
 
-function resolveRoleId(user: Pick<LoadedUser, 'roleId' | 'role'> | undefined): string {
+function resolveRoleId(user: Pick<User, 'roleId' | 'role'> | undefined): string {
   if (!user) return ''
   return (
-    user.roleId ??
+    user.roleId ||
     (typeof user.role === 'object' && user.role !== null
       ? user.role.id
       : typeof user.role === 'string'
@@ -72,6 +71,13 @@ const USER_WRITE_STATUS_MESSAGES = {
   400: 'Revise os dados: perfil de acesso ou parceiro desconhecido.',
   403: 'Seu usuário não tem permissão para gerenciar este usuário.',
   404: 'Este usuário não existe mais ou está fora do seu escopo.',
+} as const
+
+const GRANT_FROM_PROFILE_STATUS_MESSAGES = {
+  400: 'O perfil salvo não possui permissões válidas para aplicar.',
+  403: 'Seu usuário não tem permissão para aplicar estas concessões neste escopo.',
+  404: 'O usuário ou perfil salvo não está disponível.',
+  409: 'As concessões do perfil não puderam ser aplicadas por um conflito de permissões.',
 } as const
 
 export default function UserCreatePage() {
@@ -109,21 +115,22 @@ export default function UserCreatePage() {
       ? userQuery.data.role.name
       : userQuery.data?.role
   const editingNonPartner = Boolean(
-    isEditing && userQuery.data && !isPartnerRole({ name: fetchedRoleName ?? '' }),
+    isEditing && userQuery.data && fetchedRoleName && !isPartnerRole({ name: fetchedRoleName }),
   )
   const canEditPhone = !isEditing || userQuery.data?.phone !== undefined
   const canEditAppAccess = !isEditing || userQuery.data?.appAccessEnabled !== undefined
-  const hasUnsavedRoleChange = Boolean(isEditing && savedRoleId && form.roleId !== savedRoleId)
-  const canApplySavedProfileGrants = Boolean(isEditing && userId && savedRoleId)
+  const savedRole = roles.find((role) => role.id === savedRoleId)
+  const savedRoleHasNoPermissions = savedRole?.permissions?.length === 0
+  const isRoleChange = (roleId: string) => roleId !== savedRoleId
+  const hasUnsavedRoleChange = isRoleChange(form.roleId)
 
   const updateMutation = useMutation({
     mutationFn: (input: Parameters<typeof updateUser>[1]) => updateUser(userId!, input),
     onSuccess: async (updated, input) => {
-      const roleChanged = Boolean(input.roleId && savedRoleId && input.roleId !== savedRoleId)
+      const roleChanged = input.roleId !== undefined && isRoleChange(input.roleId)
       queryClient.setQueryData(queryKeys.users.detail(userId!), updated)
       await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() })
       if (roleChanged) {
-        await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId!) })
         notify.warning(
           'Usuário atualizado',
           'O perfil foi salvo. As concessões do perfil devem ser aplicadas em uma ação separada.',
@@ -158,8 +165,12 @@ export default function UserCreatePage() {
       notify.error(
         'Erro ao aplicar concessões',
         describeApiError(err, {
-          byCode: COMMON_API_ERROR_MESSAGES,
-          byStatus: USER_WRITE_STATUS_MESSAGES,
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            PERMISSION_PREREQUISITE_MISSING:
+              'Faltam permissões necessárias para aplicar as concessões deste perfil.',
+          },
+          byStatus: GRANT_FROM_PROFILE_STATUS_MESSAGES,
           fallback:
             'Os dados do usuário permanecem salvos, mas as concessões do perfil não foram aplicadas.',
         }),
@@ -185,6 +196,9 @@ export default function UserCreatePage() {
       )
     },
   })
+
+  const isBusy =
+    updateMutation.isPending || createMutation.isPending || grantProfileMutation.isPending
 
   useEffect(() => {
     if (roles.length > 0 && !form.roleId && !isEditing) {
@@ -259,6 +273,7 @@ export default function UserCreatePage() {
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (isBusy) return
     setSubmitAttempted(true)
 
     if (!form.roleId) {
@@ -534,10 +549,17 @@ export default function UserCreatePage() {
                   label={role.label}
                   description={role.description}
                   selected={form.roleId === role.id}
+                  disabled={isEditingSelf || isBusy}
                   onClick={() => setForm((prev) => ({ ...prev, roleId: role.id }))}
                 />
               ))}
             </div>
+          )}
+
+          {isEditingSelf && (
+            <p className="mt-3 text-sm text-text-muted">
+              O próprio perfil e suas concessões não podem ser alterados nesta tela.
+            </p>
           )}
 
           {selectedRole && (
@@ -566,7 +588,7 @@ export default function UserCreatePage() {
             </div>
           )}
 
-          {isEditing && savedRoleId && (
+          {isEditing && savedRoleId && !isEditingSelf && (
             <div className="mt-6 rounded-2xl border border-border bg-input/40 p-5">
               <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                 <div>
@@ -574,6 +596,11 @@ export default function UserCreatePage() {
                   <p className="mt-1 text-sm text-text-muted">
                     Alterar o perfil não remove permissões antigas automaticamente.
                   </p>
+                  {savedRoleHasNoPermissions && (
+                    <p className="mt-2 text-xs font-bold text-text-muted">
+                      Este perfil não possui concessões a aplicar.
+                    </p>
+                  )}
                   {hasUnsavedRoleChange && (
                     <p className="mt-2 text-xs font-bold text-amber-600">
                       Salve o novo perfil antes de aplicar as concessões dele.
@@ -583,12 +610,7 @@ export default function UserCreatePage() {
                 <button
                   type="button"
                   onClick={() => grantProfileMutation.mutate()}
-                  disabled={
-                    !canApplySavedProfileGrants ||
-                    hasUnsavedRoleChange ||
-                    updateMutation.isPending ||
-                    grantProfileMutation.isPending
-                  }
+                  disabled={savedRoleHasNoPermissions || hasUnsavedRoleChange || isBusy}
                   className="rounded-xl border border-primary px-4 py-3 text-sm font-black text-primary transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:border-border disabled:text-text-muted"
                 >
                   {grantProfileMutation.isPending
@@ -672,7 +694,7 @@ export default function UserCreatePage() {
         <div className="flex justify-end pt-2">
           <button
             type="submit"
-            disabled={updateMutation.isPending || createMutation.isPending}
+            disabled={isBusy}
             className="flex cursor-pointer items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-8 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base disabled:cursor-not-allowed disabled:opacity-60"
           >
             {updateMutation.isPending || createMutation.isPending ? 'Salvando...' : 'Salvar'}

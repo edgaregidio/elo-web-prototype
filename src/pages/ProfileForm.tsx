@@ -17,7 +17,7 @@ import {
   PERMISSION_CHANNEL_LABEL,
   PERMISSION_PRESENTATION,
 } from '../features/profiles/permission-presentation'
-import { describeApiError } from '../lib/api/describe-api-error'
+import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { notify } from '../components/@core/CustomToast'
 
 export function ProfileForm() {
@@ -60,7 +60,18 @@ export function ProfileForm() {
       notify.success('Perfil salvo')
       navigate('/profiles')
     },
-    onError: () => notify.error('Não foi possível salvar o perfil'),
+    onError: (error) =>
+      notify.error(
+        'Não foi possível salvar o perfil',
+        describeApiError(error, {
+          byCode: COMMON_API_ERROR_MESSAGES,
+          byStatus: {
+            409: 'Já existe um perfil com este identificador. Escolha outro nome.',
+            400: 'Revise os dados: perfis de parceiro só aceitam permissões de parceiro.',
+          },
+          fallback: 'Tente novamente em instantes.',
+        }),
+      ),
   })
   const archive = useMutation({
     mutationFn: () => archiveProfile(id!),
@@ -73,7 +84,10 @@ export function ProfileForm() {
       notify.error(
         'Não foi possível arquivar',
         describeApiError(error, {
-          byCode: { PROFILE_IN_USE: 'Este perfil está em uso e não pode ser arquivado.' },
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            PROFILE_IN_USE: 'Este perfil está em uso e não pode ser arquivado.',
+          },
           fallback: 'Tente novamente em instantes.',
         }),
       ),

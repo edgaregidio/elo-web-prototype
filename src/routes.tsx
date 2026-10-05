@@ -28,6 +28,7 @@ import { usePermission } from './features/auth/hooks/use-permission'
 import type { PermissionRequirement } from './features/auth/permissions/permission-requirement'
 import { requirementForPath } from './features/auth/permissions/route-permissions'
 import { Profiles } from './pages/Profiles'
+import { GrantRequests } from './pages/GrantRequests'
 import { ProfileForm } from './pages/ProfileForm'
 import GavUserPage from './pages/GavUserPage'
 import { useQuery } from '@tanstack/react-query'
@@ -285,6 +286,12 @@ export function MainRoutes() {
                 >
                   <Route path="partners" element={<Partners />} />
                   <Route path="partners/:partnerId" element={<PartnerDetails />} />
+                </Route>
+
+                <Route
+                  element={<RequirePermission permission={requirementForPath('/grant-requests')!} />}
+                >
+                  <Route path="grant-requests" element={<GrantRequests />} />
                 </Route>
 
                 {/* Users */}

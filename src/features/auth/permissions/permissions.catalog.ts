@@ -12,6 +12,7 @@ export const PERMISSION_FLAGS = [
   'canValidateVouchers',
   'canIssueVouchers',
   'canManageUsers',
+  'canApproveGrantRequests',
   'canAdjudicateExceptions',
   'canReviewStatements',
   'canManageMasterData',

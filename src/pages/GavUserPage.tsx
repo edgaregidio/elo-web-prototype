@@ -45,6 +45,7 @@ import { resolveRoleId } from '../features/users/resolve-role-id'
 import { Combobox } from '../components/common/Combobox'
 import { queryKeys } from '../lib/query/query-keys'
 import { notify } from '../components/@core/CustomToast'
+import { GrantRequestForm } from '../features/users/components/GrantRequestForm'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 
 interface MembershipDraft {
@@ -831,6 +832,13 @@ function GavUserForm({ userId }: { userId?: string }) {
                   </div>
                 </div>
               </div>
+            )}
+
+            {!isEditingSelf && (
+              <GrantRequestForm
+                userId={userId!}
+                flags={gavPermissions.map((permission) => permission.name)}
+              />
             )}
 
             <div className="mt-8">

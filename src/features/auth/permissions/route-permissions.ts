@@ -23,6 +23,14 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
     landingPriority: 3,
   },
   {
+    path: '/grant-requests',
+    // `canManageUsers` também é flag de parceiro, mas os pedidos só existem
+    // para contas da central: a mesma dupla do botão "Novo usuário GAV".
+    requirement: { all: ['canManageUsers', 'canManageMasterData'] },
+    menu: { label: 'Solicitações' },
+    landingPriority: 7,
+  },
+  {
     path: '/partners',
     // As duas flags que a API aceita nas LEITURAS de `/establishments`, de onde
     // a lista e o detalhe do parceiro leem: `canManageMasterData` (cadastro) e

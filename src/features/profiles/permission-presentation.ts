@@ -57,6 +57,11 @@ export const PERMISSION_PRESENTATION: Record<
     description: 'Permite criar, editar e desativar usuários.',
     channel: 'both',
   },
+  canApproveGrantRequests: {
+    label: 'Aprovar solicitações de permissão',
+    description: 'Permite aprovar ou recusar pedidos de permissão temporária da central.',
+    channel: 'web',
+  },
   canAdjudicateExceptions: {
     label: 'Julgar exceções',
     description: 'Permite analisar e decidir solicitações de exceção.',

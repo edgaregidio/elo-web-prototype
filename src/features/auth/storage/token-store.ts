@@ -157,11 +157,16 @@ let localQueue: Promise<unknown> = Promise.resolve()
 /**
  * SÓ PARA TESTES: esvazia a fila local da trava (sem Web Locks no jsdom).
  * Um teste que termina com uma escrita presa segurando a trava deixaria todos
- * os seguintes do arquivo esperando por ela.
+ * os seguintes do arquivo esperando por ela. Fora do modo de teste é
+ * `undefined` (o Vite troca `import.meta.env.MODE` no build e o corpo some):
+ * nenhum caminho de produção pode chamá-la.
  */
-export function resetAuthLockForTests(): void {
-  localQueue = Promise.resolve()
-}
+export const resetAuthLockForTests: (() => void) | undefined =
+  import.meta.env.MODE === 'test'
+    ? () => {
+        localQueue = Promise.resolve()
+      }
+    : undefined
 
 /**
  * Trava de credencial, entre abas: toda gravação ou limpeza do par (refresh,

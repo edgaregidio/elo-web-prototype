@@ -1588,11 +1588,7 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     vi.mocked(updateUser).mockReset()
   })
 
-  afterEach(() => {
-    vi.clearAllMocks()
-    vi.mocked(updateUser).mockReset()
-    vi.mocked(getUser).mockReset()
-  })
+  afterEach(() => vi.clearAllMocks())
 
   const me = (overrides: Record<string, unknown> = {}) => ({
     id: 'u-eu',

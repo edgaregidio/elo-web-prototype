@@ -22,6 +22,8 @@ export const PASSWORD_MESSAGES = {
   alreadyChanged: 'Sua senha já foi alterada, mas não foi possível entrar. Entre com a nova senha.',
   // Escrita do próprio usuário sobre a sua conta que encerra a sessão (PP-180).
   accessChanged: 'Seus acessos mudaram. Entre de novo.',
+  // A escrita própria foi aceita, mas a sessão já tinha vencido (não revogada).
+  savedButSessionExpired: 'Alteração salva. Sua sessão expirou; entre de novo.',
   // A resposta da escrita se perdeu, mas a sessão caiu: ela pode ter valido.
   accessMayHaveChanged:
     'Não foi possível confirmar a alteração, mas seus acessos podem ter mudado. Entre de novo.',

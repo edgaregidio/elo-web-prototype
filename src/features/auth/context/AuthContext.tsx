@@ -432,12 +432,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // apagar o par dela (ver `followOtherTab`).
     // Cada desfecho de `END_REASON_OUTCOME`: o mesmo handler para o evento
     // do api-client e para o `storage` de outra aba.
-    const onEnd = Object.fromEntries(
-      Object.values(END_REASON_OUTCOME).map((outcome) => [
-        outcome,
-        outcome === AUTH_SESSION_ENDED_EVENT ? endQuietly : endWith(NOTICE_BY_OUTCOME[outcome]),
-      ]),
-    ) as Record<EndOutcome, () => void>
+    // Checado pelo compilador: um desfecho novo em `END_REASON_OUTCOME` sem
+    // handler aqui (ou sem aviso em `NOTICE_BY_OUTCOME`) quebra o typecheck.
+    const onEnd: Record<EndOutcome, () => void> = {
+      [AUTH_SESSION_EXPIRED_EVENT]: endWith(NOTICE_BY_OUTCOME[AUTH_SESSION_EXPIRED_EVENT]),
+      [AUTH_SESSION_PASSWORD_CHANGED_EVENT]: endWith(
+        NOTICE_BY_OUTCOME[AUTH_SESSION_PASSWORD_CHANGED_EVENT],
+      ),
+      [AUTH_SESSION_ACCESS_CHANGED_EVENT]: endWith(
+        NOTICE_BY_OUTCOME[AUTH_SESSION_ACCESS_CHANGED_EVENT],
+      ),
+      [AUTH_SESSION_DEACTIVATED_EVENT]: endWith(NOTICE_BY_OUTCOME[AUTH_SESSION_DEACTIVATED_EVENT]),
+      [AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT]: endWith(
+        NOTICE_BY_OUTCOME[AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT],
+      ),
+      [AUTH_SESSION_ENDED_EVENT]: endQuietly,
+    }
     const followOtherTab = (event: StorageEvent) => {
       if (event.storageArea !== localStorage || pendingRef.current) return
       const now = readSession()
@@ -774,13 +784,48 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * abas esperam a trava para gravar.
    */
   const endRevokedOwnSession = useCallback(
-    ({ lock, endUi }: OwnWriteScope, reason: OwnSessionEndReason | 'expired'): boolean => {
+    (
+      { lock, endUi }: OwnWriteScope,
+      reason: OwnSessionEndReason | 'expired',
+      notice: string | null = noticeFor(reason, false),
+    ): boolean => {
       if (!isStillMine(lock.session)) return false
       lock.clear(reason)
-      endUi(noticeFor(reason, false))
+      endUi(notice)
       return true
     },
     [],
+  )
+
+  /**
+   * O que vem depois da escrita própria, igual com o PATCH aceito ou com a
+   * resposta perdida: o par desta conta sumiu? A sondagem diz se a sessão
+   * sobreviveu; sumiu no meio dela? Revogada: encerra (só o par desta
+   * trava). Viva: aplica o perfil. Devolve se a sessão acabou para a tela.
+   * Com o PATCH ACEITO e a sessão só vencida (`expired`, não revogada pela
+   * escrita), o aviso diz que a alteração foi salva.
+   */
+  const settleOwnWrite = useCallback(
+    async (
+      scope: OwnWriteScope,
+      context: { deactivates: boolean; outcomeLost: boolean },
+    ): Promise<'ended' | 'continues'> => {
+      if (ownSessionGone(scope)) return 'ended'
+      const state = await checkOwnSession(scope.lock, context)
+      if (ownSessionGone(scope)) return 'ended'
+      if (state.kind === 'ended') {
+        const notice =
+          !context.outcomeLost && state.reason === 'expired'
+            ? PASSWORD_MESSAGES.savedButSessionExpired
+            : undefined
+        if (endRevokedOwnSession(scope, state.reason, notice)) return 'ended'
+      }
+      if (state.kind === 'alive') applyOwnProfile(scope.lock, state.profile)
+      // Sem resposta da sondagem: segue; a próxima requisição decide pelo
+      // caminho de sempre.
+      return 'continues'
+    },
+    [ownSessionGone, checkOwnSession, endRevokedOwnSession, applyOwnProfile],
   )
 
   const writeOwnAccount = useCallback(
@@ -789,10 +834,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       { deactivates }: { deactivates: boolean },
     ): Promise<OwnAccountWriteOutcome<T>> =>
       runOwnCredentialWrite(async (scope) => {
-        const { lock } = scope
         let result: T
         try {
-          result = await write(lock)
+          result = await write(scope.lock)
         } catch (error) {
           // Fim de sessão (o api-client já limpou e anunciou): o
           // `runOwnCredentialWrite` converte.
@@ -801,28 +845,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // Resposta perdida (rede, timeout, 5xx): a escrita pode ter valido
           // no servidor e revogado a sessão. Pergunta antes de mostrar erro.
           // Qualquer outra falha (4xx, erro de código) é um erro de verdade.
-          if (isNoReliableAnswer(error)) {
-            const state = await checkOwnSession(lock, { deactivates, outcomeLost: true })
-            if (ownSessionGone(scope)) throw new SessionEndedError({ cause: error })
-            if (state.kind === 'ended' && endRevokedOwnSession(scope, state.reason)) {
-              throw new SessionEndedError({ cause: error })
-            }
-            if (state.kind === 'alive') applyOwnProfile(lock, state.profile)
+          if (
+            isNoReliableAnswer(error) &&
+            (await settleOwnWrite(scope, { deactivates, outcomeLost: true })) === 'ended'
+          ) {
+            throw new SessionEndedError({ cause: error })
           }
           throw error
         }
-        if (ownSessionGone(scope)) return { sessionEnded: true, result }
-        const state = await checkOwnSession(lock, { deactivates, outcomeLost: false })
-        if (ownSessionGone(scope)) return { sessionEnded: true, result }
-        if (state.kind === 'ended' && endRevokedOwnSession(scope, state.reason)) {
-          return { sessionEnded: true, result }
-        }
-        if (state.kind === 'alive') applyOwnProfile(lock, state.profile)
-        // Sem resposta da sondagem: segue; a próxima requisição decide pelo
-        // caminho de sempre.
-        return { sessionEnded: false, result }
+        const settled = await settleOwnWrite(scope, { deactivates, outcomeLost: false })
+        return { sessionEnded: settled === 'ended', result }
       }),
-    [runOwnCredentialWrite, checkOwnSession, ownSessionGone, applyOwnProfile, endRevokedOwnSession],
+    [runOwnCredentialWrite, ownSessionGone, settleOwnWrite],
   )
 
   const dismissRestoreNotice = useCallback(() => {
@@ -830,10 +864,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setRestoreFailed(false)
   }, [])
 
-  const logout = useCallback(() => {
-    setSessionNotice(null)
-    logoutAndReset()
-  }, [logoutAndReset])
+  // `logoutAndReset` já limpa o aviso.
+  const logout = useCallback(() => logoutAndReset(), [logoutAndReset])
 
   return (
     <AuthContext.Provider

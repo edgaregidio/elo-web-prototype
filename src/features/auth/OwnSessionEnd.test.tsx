@@ -134,9 +134,8 @@ afterEach(async () => {
   // A tela sai ANTES de o storage ser limpo (nenhum evento de fim de sessão
   // chega a um provider ainda montado), e nada preso passa para o próximo.
   cleanup()
-  resetAuthLockForTests()
+  resetAuthLockForTests?.()
   server.resetHandlers()
-  clearTokens()
   localStorage.clear()
   patchAuth = null
   meCalls = 0
@@ -351,14 +350,16 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     },
   )
 
-  it('sondagem 401 sem prova e refresh recusado sem prova (refresh vencido): "expirou"', async () => {
+  it('PATCH aceito, sondagem 401 sem prova e refresh recusado sem prova (sessão só vencida): o aviso diz que a alteração foi salva', async () => {
     probe = plain401
     refresh.mockImplementation(() => jwtExpired())
     await renderSignedIn()
     await click('desativar a mim')
 
     await outcomeIs('encerrada')
-    expectEnded('expired', PASSWORD_MESSAGES.sessionExpired)
+    // As outras abas leem o motivo de sempre ("expirou"); esta, que salvou,
+    // sabe que a alteração valeu.
+    expectEnded('expired', PASSWORD_MESSAGES.savedButSessionExpired)
   })
 
   it.each([

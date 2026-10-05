@@ -1,34 +1,56 @@
-import { Routes, Route, Navigate, Outlet, useParams } from 'react-router-dom'
+import { Routes, Route, Navigate, Outlet, useLocation, useParams } from 'react-router-dom'
 import { LoginVoucher } from './pages/LoginVoucher'
 import { Dashboard } from './pages/Dashboard'
 import { DefaultLayout } from './components/@core/DefaultLayout'
 import { Partners } from './pages/Partners'
 import { PartnerDetails } from './pages/PartnerDetails'
+import { VoucherDetails } from './pages/VoucherDetails'
 import { Vouchers } from './pages/Vouchers'
 import { Users } from './pages/Users'
 import { Beneficiaries } from './pages/Beneficiaries'
 import { Benefits } from './pages/Benefits'
 import { Verification } from './pages/Verification'
-import { Profiles } from './pages/Profiles'
-import { ProfileForm } from './pages/ProfileForm'
 import UserCreatePage from './pages/UserCreatePage'
-import GavUserPage from './pages/GavUserPage'
+import { ForcedPasswordChangePage } from './pages/ForcedPasswordChangePage'
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
+import { ResetPasswordPage } from './pages/ResetPasswordPage'
+import { AccountPage } from './pages/AccountPage'
 import { useAuth } from './features/auth/context/use-auth'
+import { NoAllowedRoute } from './features/auth/components/NoAllowedRoute'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
+import {
+  SignedInResetNotice,
+  type OpenSessionKind,
+} from './features/auth/components/SignedInResetNotice'
+import { readResetToken } from './features/auth/password-reset'
 
 import { usePermission } from './features/auth/hooks/use-permission'
-import {
-  PERMISSION_CATALOG,
-  type PermissionFlag,
-} from './features/auth/permissions/permissions.catalog'
-import { usePermissionsCatalog } from './features/auth/hooks/use-permissions-catalog'
-import {
-  canUseRequirement,
-  type PermissionRequirement,
-} from './features/auth/permissions/permission-requirement'
+import type { PermissionRequirement } from './features/auth/permissions/permission-requirement'
+import { requirementForPath } from './features/auth/permissions/route-permissions'
+import { Profiles } from './pages/Profiles'
+import { ProfileForm } from './pages/ProfileForm'
+import GavUserPage from './pages/GavUserPage'
+import { useQuery } from '@tanstack/react-query'
+import { queryKeys } from './lib/query/query-keys'
+import { getUser } from './features/users/api/users-api'
+import { getFirstAllowedRoute } from './features/auth/permissions/first-allowed-route'
+
+/**
+ * Troca obrigatória pendente: nenhuma rota abre — painel, login, esqueci a
+ * senha — até trocar ou sair. Envolve tudo menos `/trocar-senha`, para onde
+ * manda, e o link de redefinição do e-mail, que não pode sumir em silêncio.
+ */
+function PendingPasswordChangeGate() {
+  const { isInitializing, pendingPasswordChange } = useAuth()
+
+  if (isInitializing) return null
+  if (pendingPasswordChange) return <Navigate to="/trocar-senha" replace />
+
+  return <Outlet />
+}
 
 function ProtectedRoute() {
-  const { isAuthenticated, isInitializing, noActiveMembership } = useAuth()
+  const { isAuthenticated, isInitializing } = useAuth()
 
   if (isInitializing) return null
 
@@ -36,21 +58,35 @@ function ProtectedRoute() {
     return <Navigate to="/login" replace />
   }
 
-  // Sessão válida, mas sem vínculo: nenhuma rota do app funciona. Uma tela
-  // só, no lugar do layout, em vez do mesmo 403 repetido em cada lista.
-  if (noActiveMembership) {
-    return <NoActiveMembership />
-  }
-
   return <Outlet />
 }
 
-function getFirstAllowedRoute(hasPermission: (p: PermissionFlag) => boolean): string {
-  if (hasPermission('canViewMonthlyHistory')) return '/dashboard'
-  if (hasPermission('canValidateVouchers')) return '/verification'
-  if (hasPermission('canManageMasterData')) return '/partners'
-  if (hasPermission('canManageUsers')) return '/users'
-  return '/vouchers'
+/**
+ * Em volta das rotas que exigem vínculo. Sessão válida, mas sem vínculo: a API
+ * responde 403 em toda rota fora de `/auth/*`, então uma tela só explica, em
+ * vez do mesmo 403 repetido em cada lista. `/conta` fica fora deste layout:
+ * trocar a própria senha não exige vínculo.
+ */
+function RequireMembership() {
+  const { noActiveMembership } = useAuth()
+  return noActiveMembership ? <NoActiveMembership /> : <Outlet />
+}
+
+/**
+ * O layout do painel. Sem vínculo (só alcançável nas rotas que abrem assim,
+ * como `/conta`), só a moldura interna: o menu levaria a listas que
+ * respondem 403. Mesma árvore: o /auth/me que chega depois e decide "sem
+ * vínculo" não remonta o layout nem a página.
+ */
+function AppLayout() {
+  const { noActiveMembership } = useAuth()
+  return <DefaultLayout bare={noActiveMembership} />
+}
+
+function NoAccessRoute() {
+  const { hasPermission } = usePermission()
+  const target = getFirstAllowedRoute(hasPermission)
+  return target === '/no-access' ? <NoAllowedRoute /> : <Navigate to={target} replace />
 }
 
 function SmartHomeRedirect() {
@@ -61,32 +97,18 @@ function SmartHomeRedirect() {
 
 function RequirePermission({
   permission,
-  requirement,
   redirectTo,
 }: {
-  permission?: PermissionFlag
-  requirement?: PermissionRequirement
+  permission: PermissionRequirement
   redirectTo?: string
 }) {
-  const { hasPermission, user } = usePermission()
-  const permissionsCatalog = usePermissionsCatalog(true)
-  const catalog = new Map(
-    (permissionsCatalog.data ??
-      Object.entries(PERMISSION_CATALOG).map(([name, definition]) => ({
-        name: name as PermissionFlag,
-        channel: 'web' as const,
-        ...definition,
-      }))).map((definition) => [definition.name, definition]),
-  )
-  const resolvedRequirement = requirement ?? permission
+  const { can, hasPermission, isPermissionsCatalogLoading, hasPermissionsCatalogError } =
+    usePermission()
+  if (isPermissionsCatalogLoading) return <p role="status">Carregando permissões...</p>
+  if (hasPermissionsCatalogError)
+    return <p role="alert">Não foi possível carregar as permissões. Tente novamente.</p>
 
-  const allowed =
-    resolvedRequirement &&
-    (typeof resolvedRequirement === 'string'
-      ? hasPermission(resolvedRequirement)
-      : canUseRequirement(resolvedRequirement, user, catalog))
-
-  if (!allowed) {
+  if (!can(permission)) {
     const fallback = redirectTo ?? getFirstAllowedRoute(hasPermission)
     return <Navigate to={fallback} replace />
   }
@@ -94,112 +116,181 @@ function RequirePermission({
   return <Outlet />
 }
 
-function LoginRoute() {
+/**
+ * Páginas só para quem não está logado (`/login`, `/esqueci-senha`): com
+ * sessão, vão ao painel — quem está logado troca a senha em `/conta`. Ficam
+ * dentro de `PendingPasswordChangeGate`: aqui nunca há troca pendente.
+ */
+function PublicOnlyRoute() {
   const { isAuthenticated, isInitializing } = useAuth()
+  const { hasPermission } = usePermission()
+  if (isInitializing) return null
+  if (isAuthenticated) return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
+  return <Outlet />
+}
+
+/**
+ * `/redefinir-senha#<token>` (link do e-mail). Com sessão aberta não abre: o
+ * link pode ser de OUTRA conta, e concluir a redefinição aqui não diria de
+ * quem é a sessão em memória. O link não some em silêncio: a tela diz o que
+ * está aberto e oferece sair; o token segue no fragmento. Contam como sessão
+ * aberta a troca obrigatória pendente (redefinir por cima dela cairia de novo
+ * em /trocar-senha). Uma sessão guardada que a restauração não confirmou NÃO
+ * conta: não há sessão na tela, e o storage pode ser de outra aba.
+ */
+function ResetPasswordRoute() {
+  const { isAuthenticated, isInitializing, pendingPasswordChange } = useAuth()
+  const { hasPermission } = usePermission()
+  const location = useLocation()
+  if (isInitializing) return null
+  const kind: OpenSessionKind | null = isAuthenticated
+    ? 'session'
+    : pendingPasswordChange
+      ? 'pending'
+      : null
+  if (!kind) return <ResetPasswordPage />
+  if (readResetToken(location)) return <SignedInResetNotice kind={kind} />
+  // Sem token no link não há o que preservar: nada de oferecer "Sair".
+  if (kind === 'pending') return <Navigate to="/trocar-senha" replace />
+  return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
+}
+
+/**
+ * Link antigo, com o token no caminho (`/redefinir-senha/<token>`, e-mails
+ * enviados antes de `PASSWORD_RESET_URL` terminar em `#`): troca o endereço
+ * (`replace`, sem nova entrada no histórico) pelo formato com o token no
+ * fragmento, que a página lê.
+ */
+function LegacyResetLink() {
+  const { token = '' } = useParams()
+  return <Navigate to={{ pathname: '/redefinir-senha', hash: token }} replace />
+}
+
+function ForcedPasswordChangeRoute() {
+  const { isAuthenticated, isInitializing, pendingPasswordChange } = useAuth()
   const { hasPermission } = usePermission()
 
   if (isInitializing) return null
-  if (isAuthenticated) {
-    return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
-  }
+  if (pendingPasswordChange) return <ForcedPasswordChangePage />
+  // Troca concluída: `completePasswordChange` já abriu a sessão.
+  if (isAuthenticated) return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
+  return <Navigate to="/login" replace />
+}
 
-  return <LoginVoucher />
+/**
+ * Uma instância da página por contexto: outro usuário, ou edição × criação
+ * (cada caminho de criação conta como um contexto), remonta o formulário do
+ * zero — sem reset manual de estado dentro dela.
+ */
+export function UserFormRoute() {
+  const { userId } = useParams()
+  const { pathname } = useLocation()
+  return <UserCreatePage key={userId ? `user:${userId}` : `new:${pathname}`} />
+}
+
+function LegacyUserFormRoute() {
+  const { userId = '' } = useParams()
+  const query = useQuery({
+    queryKey: queryKeys.users.detail(userId),
+    queryFn: () => getUser(userId),
+  })
+  if (query.isPending) return <p role="status">Carregando usuário...</p>
+  if (query.isError) return <p role="alert">Não foi possível carregar o usuário.</p>
+  return (query.data.establishment?.id ?? query.data.establishmentId) ? (
+    <UserFormRoute />
+  ) : (
+    <GavUserPage />
+  )
+}
+
+function RequireCatalog() {
+  const { isPermissionsCatalogLoading, hasPermissionsCatalogError } = usePermission()
+  if (isPermissionsCatalogLoading) return <p role="status">Carregando permissões...</p>
+  if (hasPermissionsCatalogError)
+    return <p role="alert">Não foi possível carregar as permissões. Tente novamente.</p>
+  return <Outlet />
 }
 
 export function MainRoutes() {
   return (
     <Routes>
-      {/* Rota pública */}
-      <Route path="/login" element={<LoginRoute />} />
+      <Route path="/trocar-senha" element={<ForcedPasswordChangeRoute />} />
 
-      {/* Rotas protegidas */}
-      <Route element={<ProtectedRoute />}>
-        <Route path="/" element={<DefaultLayout />}>
-          <Route index element={<SmartHomeRedirect />} />
-          <Route
-            element={
-              <RequirePermission
-                requirement={{ any: ['canReadQrCodeAndCode', 'canIssueVouchers'] }}
-              />
-            }
-          >
-            <Route path="vouchers" element={<Vouchers />} />
-          </Route>
-          <Route
-            path="profiles"
-            element={
-              <RequirePagana>
-                <Profiles />
-              </RequirePagana>
-            }
-          />
-          <Route
-            path="profiles/new"
-            element={
-              <RequirePagana>
-                <ProfileForm />
-              </RequirePagana>
-            }
-          />
-          <Route
-            path="profiles/:id"
-            element={
-              <RequirePagana>
-                <ProfileForm />
-              </RequirePagana>
-            }
-          />
-          <Route path="perfis" element={<Navigate to="/profiles" replace />} />
-          <Route path="perfis/novo" element={<Navigate to="/profiles/new" replace />} />
-          <Route path="perfis/:id" element={<LegacyProfileRedirect />} />
+      {/* Link do e-mail: fora do gate da troca obrigatória, para o link não
+          sumir num redirecionamento — com uma troca pendente em memória,
+          `ResetPasswordRoute` mostra o aviso e oferece sair antes de redefinir. */}
+      <Route path="/redefinir-senha" element={<ResetPasswordRoute />} />
+      <Route path="/redefinir-senha/:token" element={<LegacyResetLink />} />
 
-          {/* Dashboard */}
-          <Route element={<RequirePermission permission="canViewMonthlyHistory" />}>
-            <Route path="dashboard" element={<Dashboard />} />
-          </Route>
+      <Route element={<PendingPasswordChangeGate />}>
+        {/* Rotas públicas */}
+        <Route element={<PublicOnlyRoute />}>
+          <Route path="/login" element={<LoginVoucher />} />
+          <Route path="/esqueci-senha" element={<ForgotPasswordPage />} />
+        </Route>
 
-          {/* Master Data */}
-          <Route element={<RequirePermission permission="canManageMasterData" />}>
-            <Route path="partners" element={<Partners />} />
-            <Route path="partners/:partnerId" element={<PartnerDetails />} />
-            <Route path="beneficiaries" element={<Beneficiaries />} />
-            <Route path="benefits" element={<Benefits />} />
-          </Route>
+        {/* Rotas protegidas */}
+        <Route element={<ProtectedRoute />}>
+          <Route path="/" element={<AppLayout />}>
+            {/* Minha conta — todo perfil troca a própria senha (PP-45), com ou sem vínculo */}
+            <Route path="conta" element={<AccountPage />} />
+            <Route element={<RequireMembership />}>
+              <Route element={<RequireCatalog />}>
+                <Route index element={<SmartHomeRedirect />} />
+                <Route path="no-access" element={<NoAccessRoute />} />
+                <Route
+                  element={<RequirePermission permission={requirementForPath('/vouchers')!} />}
+                >
+                  <Route path="vouchers" element={<Vouchers />} />
+                  <Route path="vouchers/:idOrCode" element={<VoucherDetails />} />
+                </Route>
+                <Route element={<RequirePermission permission={{ pagana: true }} />}>
+                  <Route path="profiles" element={<Profiles />} />
+                  <Route path="profiles/new" element={<ProfileForm />} />
+                  <Route path="profiles/:id" element={<ProfileForm />} />
+                </Route>
 
-          {/* Users */}
-          <Route element={<RequirePermission permission="canManageUsers" />}>
-            <Route path="users" element={<Users />} />
-            <Route path="users/gav/new" element={<GavUserPage />} />
-            <Route path="users/partner/new" element={<UserCreatePage />} />
-            <Route path="users/:userId" element={<GavUserPage />} />
-            <Route path="users/partner/:userId" element={<UserCreatePage />} />
-            <Route path="users/:userId/edit" element={<Navigate to="/users" replace />} />
-            <Route path="create" element={<Navigate to="/users/partner/new" replace />} />
-            <Route path="createuser" element={<Navigate to="/users/partner/new" replace />} />
-            <Route
-              path="usuarios/parceiro/novo"
-              element={<Navigate to="/users/partner/new" replace />}
-            />
-          </Route>
+                {/* Dashboard */}
+                <Route element={<RequirePermission permission="canViewMonthlyHistory" />}>
+                  <Route path="dashboard" element={<Dashboard />} />
+                </Route>
 
-          {/* Verification */}
-          <Route element={<RequirePermission permission="canValidateVouchers" />}>
-            <Route path="verification" element={<Verification />} />
+                {/* Master Data */}
+                <Route element={<RequirePermission permission="canManageMasterData" />}>
+                  <Route path="beneficiaries" element={<Beneficiaries />} />
+                  <Route path="benefits" element={<Benefits />} />
+                </Route>
+
+                <Route
+                  element={<RequirePermission permission={requirementForPath('/partners')!} />}
+                >
+                  <Route path="partners" element={<Partners />} />
+                  <Route path="partners/:partnerId" element={<PartnerDetails />} />
+                </Route>
+
+                {/* Users */}
+                <Route element={<RequirePermission permission="canManageUsers" />}>
+                  <Route path="users" element={<Users />} />
+                  <Route path="users/gav/new" element={<GavUserPage />} />
+                  <Route path="users/partner/new" element={<UserFormRoute />} />
+                  <Route path="users/partner/:userId" element={<UserFormRoute />} />
+                  <Route path="users/:userId/edit" element={<LegacyUserFormRoute />} />
+                  <Route path="users/:userId" element={<GavUserPage />} />
+                  <Route path="create" element={<UserFormRoute />} />
+                  <Route path="createuser" element={<UserFormRoute />} />
+                </Route>
+
+                {/* Verification */}
+                <Route element={<RequirePermission permission="canValidateVouchers" />}>
+                  <Route path="verification" element={<Verification />} />
+                </Route>
+              </Route>
+            </Route>
           </Route>
         </Route>
-      </Route>
 
-      <Route path="*" element={<Navigate to="/login" replace />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Route>
     </Routes>
   )
-}
-
-function RequirePagana({ children }: { children: React.ReactNode }) {
-  const { isPagana } = usePermission()
-  return isPagana ? children : <Navigate to="/" replace />
-}
-
-function LegacyProfileRedirect() {
-  const { id } = useParams()
-  return <Navigate to={`/profiles/${id}`} replace />
 }

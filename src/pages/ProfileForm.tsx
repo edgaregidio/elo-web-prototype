@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, ArrowLeft, Check, Save, ShieldCheck } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
-  PERMISSION_CATALOG,
   PERMISSION_FLAGS,
   type PermissionFlag,
 } from '../features/auth/permissions/permissions.catalog'
@@ -188,7 +187,7 @@ export function ProfileForm() {
 
           <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
             {PERMISSION_FLAGS.map((flag) => {
-              const definition = remoteDefinitions.get(flag) ?? PERMISSION_CATALOG[flag]
+              const definition = remoteDefinitions.get(flag)
               const scope = definition?.scope ?? 'gav'
               const selected = permissions.includes(flag)
               const disabled = immutable || (kind === 'partner' && scope === 'gav')

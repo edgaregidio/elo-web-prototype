@@ -1,12 +1,18 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
+import { notify } from '../components/@core/CustomToast'
+import type { User } from '../features/users/types/user.types'
 import GavUserPage from './GavUserPage'
-import { getUser, updateUser } from '../features/users/api/users-api'
+import { createUser, getUser, grantUserProfile, updateUser } from '../features/users/api/users-api'
 import {
   grantUserPermissions,
-  grantUserProfile,
   listUserGrants,
+  listUserCities,
+  listUserMemberships,
+  listAllCompanies,
+  listBusinessUnits,
+  setUserMembership,
   removeUserMembership,
   revokeUserPermission,
   setUserCities,
@@ -14,7 +20,7 @@ import {
 
 const routerMocks = vi.hoisted(() => ({
   navigate: vi.fn(),
-  useParams: vi.fn(() => ({ userId: 'gav-user-1' })),
+  useParams: vi.fn<() => { userId?: string }>(() => ({ userId: 'gav-user-1' })),
 }))
 
 vi.mock('react-router-dom', async () => {
@@ -46,13 +52,13 @@ vi.mock('../features/users/api/users-api', () => ({
   createUser: vi.fn(),
   updateUser: vi.fn(),
   getUser: vi.fn(),
+  grantUserProfile: vi.fn(() => Promise.resolve([])),
 }))
 
 vi.mock('../features/users/api/user-access-api', () => ({
   grantUserPermissions: vi.fn(() => Promise.resolve([])),
-  grantUserProfile: vi.fn(() => Promise.resolve([])),
   listBusinessUnits: vi.fn(() => Promise.resolve({ items: [], total: 0, limit: 0, offset: 0 })),
-  listCompanies: vi.fn(() => Promise.resolve({ items: [], total: 0, limit: 0, offset: 0 })),
+  listAllCompanies: vi.fn(() => Promise.resolve([])),
   listUserCities: vi.fn(() => Promise.resolve([])),
   listUserGrants: vi.fn(() => Promise.resolve([])),
   listUserMemberships: vi.fn(() => Promise.resolve([])),
@@ -61,6 +67,46 @@ vi.mock('../features/users/api/user-access-api', () => ({
   setUserCities: vi.fn(),
   setUserMembership: vi.fn(),
 }))
+
+vi.mock('../components/@core/CustomToast', () => ({
+  notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
+}))
+
+function loadedUser(overrides: Partial<User> = {}): User {
+  return {
+    id: 'gav-user-1',
+    login: 'gav@example.com',
+    name: 'GAV Original',
+    email: 'gav@example.com',
+    phone: null,
+    roleId: 'role-gav',
+    role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
+    permissions: [],
+    establishmentId: null,
+    establishment: null,
+    active: true,
+    createdAt: '',
+    updatedAt: '',
+    ...overrides,
+  }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  routerMocks.useParams.mockReturnValue({ userId: 'gav-user-1' })
+  vi.mocked(getUser).mockReset().mockResolvedValue(loadedUser())
+  vi.mocked(updateUser).mockReset().mockResolvedValue(loadedUser())
+  vi.mocked(createUser).mockReset().mockResolvedValue(loadedUser())
+  vi.mocked(listUserCities).mockReset().mockResolvedValue([])
+  vi.mocked(listUserMemberships).mockReset().mockResolvedValue([])
+  vi.mocked(listUserGrants).mockReset().mockResolvedValue([])
+  vi.mocked(listAllCompanies).mockReset().mockResolvedValue([])
+  vi.mocked(listBusinessUnits)
+    .mockReset()
+    .mockResolvedValue({ items: [], total: 0, limit: 0, offset: 0 })
+  vi.mocked(setUserCities).mockReset().mockResolvedValue(undefined)
+  vi.mocked(setUserMembership).mockReset().mockResolvedValue(undefined)
+})
 
 describe('GavUserPage — editar', () => {
   afterEach(() => {
@@ -302,7 +348,198 @@ describe('GavUserPage — editar', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
 
-    await waitFor(() => expect(removeUserMembership).toHaveBeenCalledWith('gav-user-1', 'company-1'))
+    await waitFor(() =>
+      expect(removeUserMembership).toHaveBeenCalledWith('gav-user-1', 'company-1'),
+    )
     await waitFor(() => expect(setUserCities).toHaveBeenCalledWith('gav-user-1', []))
+  })
+})
+
+describe('GavUserPage — regressões da stack', () => {
+  function renderEditor(structure = false) {
+    return renderWithProviders(<GavUserPage />, {
+      user: paganaUser({
+        permissions: structure
+          ? ['canManageUsers', 'canManageCompanyMembers', 'canViewCompanyStructure']
+          : ['canManageUsers'],
+      }),
+    })
+  }
+  async function save() {
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalled())
+  }
+  it('preserva cidades quando a consulta ainda está pendente', async () => {
+    vi.mocked(listUserCities).mockImplementation(() => new Promise(() => {}))
+    renderEditor(true)
+    await save()
+    expect(setUserCities).not.toHaveBeenCalled()
+  })
+  it('preserva cidades e vínculos quando as consultas falham', async () => {
+    vi.mocked(listUserCities).mockRejectedValue(new Error('offline'))
+    vi.mocked(listUserMemberships).mockRejectedValue(new Error('offline'))
+    renderEditor(true)
+    await save()
+    expect(setUserCities).not.toHaveBeenCalled()
+    expect(setUserMembership).not.toHaveBeenCalled()
+    expect(removeUserMembership).not.toHaveBeenCalled()
+  })
+  it('preserva edições não salvas após conceder permissão', async () => {
+    vi.mocked(getUser).mockImplementation(async () =>
+      loadedUser({
+        permissions: vi.mocked(getUser).mock.calls.length > 1 ? ['canManageUsers'] : [],
+      }),
+    )
+    renderEditor()
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Nome não salvo' } })
+    fireEvent.change(screen.getByLabelText('Permissão para adicionar'), {
+      target: { value: 'canManageUsers' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Conceder permissão' }))
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+    expect(screen.getByLabelText('Nome')).toHaveValue('Nome não salvo')
+  })
+  it.each([null, '', '   '])('salva usuário legado com e-mail vazio (%j)', async (email) => {
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ email }))
+    renderEditor()
+    await save()
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toHaveProperty('email', null)
+    expect(vi.mocked(updateUser).mock.calls[0][1]).not.toHaveProperty('login')
+  })
+  it('omite email quando a API não disponibiliza a propriedade', async () => {
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ email: undefined }))
+    renderEditor()
+    await save()
+    expect(screen.getByLabelText('E-mail de contato')).toBeDisabled()
+    expect(vi.mocked(updateUser).mock.calls[0][1]).not.toHaveProperty('email')
+  })
+  it('bloqueia e-mail inválido do usuário legado', async () => {
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ email: null }))
+    renderEditor()
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByLabelText('E-mail de contato'), { target: { value: 'abc' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    expect(updateUser).not.toHaveBeenCalled()
+  })
+  it('não regrava vínculo inativo nem cidades ao salvar dados pessoais', async () => {
+    vi.mocked(listUserMemberships).mockResolvedValue([
+      {
+        companyId: 'company-1',
+        companyName: 'Empresa Um',
+        active: false,
+        allUnits: false,
+        unitIds: ['unit-1'],
+      },
+    ])
+    vi.mocked(listUserCities).mockResolvedValue([{ id: 'city-1', name: 'Goiânia', uf: 'GO' }])
+    renderEditor(true)
+    await screen.findByText('Empresa Um')
+    await screen.findByText('Goiânia - GO')
+    await save()
+    expect(setUserMembership).not.toHaveBeenCalled()
+    expect(setUserCities).not.toHaveBeenCalled()
+    expect(removeUserMembership).not.toHaveBeenCalled()
+  })
+  it('usa roleId mesmo quando role vem como nome de perfil', async () => {
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ role: 'GAV_CENTRAL' }))
+    renderEditor()
+    await save()
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toHaveProperty('roleId', 'role-gav')
+  })
+  it('não oferece revogação para concessão expirada ou inativa', async () => {
+    vi.mocked(listUserGrants).mockResolvedValue([
+      {
+        id: 'expired',
+        permission: 'canManageUsers',
+        expiresAt: '2020-01-01T00:00:00Z',
+        grantedVia: null,
+        grantedBy: null,
+      },
+      {
+        id: 'inactive',
+        permission: 'canManageUsers',
+        effective: false,
+        expiresAt: null,
+        grantedVia: null,
+        grantedBy: null,
+      },
+      {
+        id: 'active',
+        permission: 'canManageUsers',
+        expiresAt: null,
+        grantedVia: null,
+        grantedBy: null,
+      },
+    ])
+    renderEditor()
+    await screen.findByText('Expirada')
+    expect(screen.getAllByRole('button', { name: 'Remover Gerenciar usuários' })).toHaveLength(1)
+  })
+  it('mostra rótulo da cidade adicionada a partir de uma sala', async () => {
+    vi.mocked(listUserMemberships).mockResolvedValue([
+      {
+        companyId: 'company-1',
+        companyName: 'Empresa Um',
+        active: true,
+        allUnits: true,
+        unitIds: [],
+      },
+    ])
+    vi.mocked(listBusinessUnits).mockResolvedValue({
+      items: [
+        {
+          id: 'unit-1',
+          name: 'Sala Um',
+          companyId: 'company-1',
+          active: true,
+          activatable: true,
+          cityId: 'city-new',
+          city: { id: 'city-new', name: 'Gramado', uf: 'RS' },
+        },
+      ],
+      total: 1,
+      limit: 1,
+      offset: 0,
+    })
+    renderEditor(true)
+    await screen.findByText('Empresa Um')
+    fireEvent.click(screen.getByRole('button', { name: 'Escolher salas específicas' }))
+    await screen.findByLabelText('Adicionar cidade das salas exibidas')
+    fireEvent.change(screen.getByLabelText('Adicionar cidade das salas exibidas'), {
+      target: { value: 'city-new' },
+    })
+    expect(screen.getByRole('button', { name: 'Remover cidade Gramado - RS' })).toBeInTheDocument()
+  })
+  async function create(structure = false) {
+    routerMocks.useParams.mockReturnValue({})
+    renderEditor(structure)
+    await screen.findByText('Central GAV')
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Novo GAV' } })
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'new@example.com' } })
+    fireEvent.change(screen.getByLabelText('Senha inicial'), { target: { value: '12345678' } })
+    if (structure)
+      fireEvent.change(screen.getByLabelText('IDs de cidades explícitas (fallback técnico)'), {
+        target: { value: 'city-new' },
+      })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(createUser).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalledWith('/users/gav-user-1'))
+  }
+  it('cria sem escrever estrutura quando o operador não possui permissão', async () => {
+    await create()
+    expect(setUserCities).not.toHaveBeenCalled()
+    expect(setUserMembership).not.toHaveBeenCalled()
+  })
+  it('avisa que a conta foi criada quando a estrutura falha, sem repetir POST', async () => {
+    vi.mocked(setUserCities).mockRejectedValueOnce(new Error('403'))
+    await create(true)
+    expect(notify.warning).toHaveBeenCalledWith(
+      'Usuário criado; vínculos não concluídos',
+      expect.any(String),
+    )
+    expect(createUser).toHaveBeenCalledTimes(1)
   })
 })

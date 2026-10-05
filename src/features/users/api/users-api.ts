@@ -1,6 +1,13 @@
 import { apiRequest } from '../../../lib/api/api-client'
 import type { PageResult } from '../../../types/pagination.types'
-import type { CreateUserInput, PermissionGrant, UpdateUserInput, User } from '../types/user.types'
+import type {
+  CreateUserInput,
+  PermissionGrant,
+  PasswordGeneratorResponse,
+  TemporaryPasswordResponse,
+  UpdateUserInput,
+  User,
+} from '../types/user.types'
 
 export interface ListUsersParams {
   role?: string
@@ -73,10 +80,14 @@ export function updateUser(id: string, input: UpdateUserInput): Promise<User> {
   })
 }
 
-export function grantUserProfile(id: string, profileId: string): Promise<PermissionGrant[]> {
+export function grantUserProfile(
+  id: string,
+  profileId: string,
+  expiresAt?: string,
+): Promise<PermissionGrant[]> {
   return apiRequest<PermissionGrant[]>(`/users/${id}/grants/from-profile`, {
     method: 'POST',
-    body: { profileId },
+    body: { profileId, ...(expiresAt && { expiresAt }) },
   })
 }
 
@@ -84,4 +95,30 @@ export function deactivateUser(id: string): Promise<User> {
   return apiRequest<User>(`/users/${id}`, {
     method: 'DELETE',
   })
+}
+
+export function requirePasswordChange(id: string): Promise<void> {
+  return apiRequest<void>(`/users/${id}/password-reset`, { method: 'POST' })
+}
+
+/**
+ * A resposta é a ÚNICA vez que a senha existe em claro. Quem chama guarda só
+ * em estado local de componente — nunca em React Query, storage ou log.
+ */
+export function issueTemporaryPassword(id: string): Promise<TemporaryPasswordResponse> {
+  return apiRequest<TemporaryPasswordResponse>(`/users/${id}/temporary-password`, {
+    method: 'POST',
+  })
+}
+
+/**
+ * Gera uma senha candidata para preencher o campo na criação (PP-204).
+ * Sem estado: nada é salvo, e cada chamada devolve uma senha diferente.
+ * Rota `GET /password-generator` (antes `/users/password-generator`; o
+ * backend sobe antes desta tela).
+ */
+export function generateCandidatePassword(): Promise<PasswordGeneratorResponse> {
+  // `no-store`: credencial em claro — nenhum cache HTTP do navegador pode
+  // guardá-la nem devolvê-la de novo (a API também manda `no-store`).
+  return apiRequest<PasswordGeneratorResponse>('/password-generator', { cache: 'no-store' })
 }

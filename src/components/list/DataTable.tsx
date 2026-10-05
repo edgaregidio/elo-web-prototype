@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react'
 import { ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react'
 import { flexRender, type RowData } from '@tanstack/react-table'
 import {
@@ -7,6 +8,8 @@ import {
 } from '@tanstack/react-table/legacy'
 import type { ListState } from '../../hooks/use-list-state'
 import { PaginationControl } from '../common/PaginationControl'
+import { usePermission } from '../../features/auth/hooks/use-permission'
+import type { PermissionRequirement } from '../../features/auth/permissions/permission-requirement'
 
 // NOTE: `@tanstack/react-table` is on v9 in this repo (see package.json),
 // whose native `useTable`/`ColumnDef<TFeatures, TData, TValue>` API is a
@@ -26,6 +29,19 @@ export interface ColumnMeta {
   sortKey?: string
   /** Right-aligns both the header and body cell (e.g. a trailing actions column). */
   align?: 'right'
+  /** Hides confidential columns from users without this requirement. */
+  requires?: PermissionRequirement
+}
+
+/**
+ * Só o clique simples "abre" a linha. Terminar uma seleção de texto (copiar o
+ * nome) também dispara `click` no `mouseup`; Ctrl/Cmd/Shift+clique e o botão
+ * do meio são de "abrir em outra aba", que a linha não sabe fazer — para isso
+ * existe o link dentro da linha.
+ */
+function isOpenRowClick(e: MouseEvent): boolean {
+  if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return false
+  return !window.getSelection()?.toString()
 }
 
 export interface DataTableProps<T extends RowData> {
@@ -36,6 +52,8 @@ export interface DataTableProps<T extends RowData> {
   isPending: boolean
   isError: boolean
   onRetry(): void
+  /** Torna a linha clicável (a navegação para o detalhe). */
+  onRowClick?: (row: T) => void
   emptyMessage: string
   minWidth?: string
 }
@@ -48,12 +66,18 @@ export function DataTable<T extends RowData>({
   isPending,
   isError,
   onRetry,
+  onRowClick,
   emptyMessage,
   minWidth = 'min-w-[900px]',
 }: DataTableProps<T>) {
+  const { can } = usePermission()
+  const allowedColumns = columns.filter((column) => {
+    const meta = column.meta as ColumnMeta | undefined
+    return !meta?.requires || can(meta.requires)
+  })
   const table = useReactTable({
     data,
-    columns,
+    columns: allowedColumns,
     getCoreRowModel: getCoreRowModel(),
     manualPagination: true,
     manualSorting: true,
@@ -118,7 +142,7 @@ export function DataTable<T extends RowData>({
                 {isPending
                   ? Array.from({ length: 6 }, (_, i) => (
                       <tr key={i} data-slot="skeleton-row">
-                        {columns.map((column, j) => {
+                        {allowedColumns.map((column, j) => {
                           const meta = column.meta as ColumnMeta | undefined
                           return (
                             <td
@@ -132,7 +156,19 @@ export function DataTable<T extends RowData>({
                       </tr>
                     ))
                   : table.getRowModel().rows.map((row) => (
-                      <tr key={row.id} className="hover:bg-primary/5 transition-colors">
+                      <tr
+                        key={row.id}
+                        onClick={
+                          onRowClick
+                            ? (e) => {
+                                if (isOpenRowClick(e)) onRowClick(row.original)
+                              }
+                            : undefined
+                        }
+                        className={`hover:bg-primary/5 transition-colors ${
+                          onRowClick ? 'cursor-pointer' : ''
+                        }`}
+                      >
                         {row.getVisibleCells().map((cell) => {
                           const meta = cell.column.columnDef.meta as ColumnMeta | undefined
                           return (

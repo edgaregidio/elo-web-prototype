@@ -4,16 +4,26 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { AuthContext } from '../features/auth/context/auth-context'
 import type { CapabilityName, User } from '../features/auth/types/auth.types'
+
 import { PERMISSION_FLAGS } from '../features/auth/permissions/permissions.catalog'
 import type { RemotePermissionDefinition } from '../features/auth/permissions/permission-requirement'
 import { queryKeys } from '../lib/query/query-keys'
 
 // Cada chamada ganha um QueryClient novo, com retry e refetch desligados —
 // um teste de página nunca deve bater rede nem esperar um retry de verdade.
-function createTestQueryClient() {
+// O relógio das queries é explícito: `staleTime: 0` (toda invalidação
+// refaz a busca de uma query ativa, sem depender de quanto tempo passou) e
+// `gcTime: Infinity` (nenhum timer de coleta pendente, que com timers falsos
+// dispararia num avanço de relógio e mudaria o que o teste conta).
+// Exportado para quem precisa semear o cache (`setQueryData`) ANTES do
+// render, ou espionar o client depois — passe-o como `queryClient` para
+// `renderWithProviders`.
+export function createTestQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
+        staleTime: 0,
+        gcTime: Infinity,
         retry: false,
         refetchOnMount: false,
         refetchOnWindowFocus: false,
@@ -28,27 +38,47 @@ function createTestQueryClient() {
 
 interface RenderWithProvidersOptions {
   user?: User | null
+  /**
+   * Um `QueryClient` já criado pelo teste — por exemplo para semear o cache
+   * antes do render, ou para inspecioná-lo depois. Sem isto, cada chamada
+   * continua ganhando um `QueryClient` novo (o padrão de sempre).
+   */
+  queryClient?: QueryClient
+  /**
+   * Rota inicial do `MemoryRouter` — necessário para páginas que leem
+   * parâmetros da URL (ex.: `:userId`). Sem isto, o `MemoryRouter` usa o
+   * padrão de sempre (`['/']`).
+   */
+  initialEntries?: string[]
+  /**
+   * Monta sob <StrictMode> NA RAIZ (`reactStrictMode` do Testing Library),
+   * como `main.tsx` faz. Um <StrictMode> aninhado dentro dos providers NÃO
+   * repete efeitos (montar → desmontar → montar) aqui: conferido com um
+   * efeito que registra setup/cleanup.
+   */
+  strictMode?: boolean
 }
 
 export function renderWithProviders(ui: ReactElement, options?: RenderWithProvidersOptions) {
   const user = options?.user ?? null
-  const queryClient = createTestQueryClient()
-  // Tests that do not care about catalogue contents get the complete API vocabulary;
-  // individual permission tests can replace this query with a narrower fixture.
-  queryClient.setQueryData<RemotePermissionDefinition[]>(
-    queryKeys.permissions.list(),
-    PERMISSION_FLAGS.map((name) => ({
-      name,
-      scope: 'gav',
-      channel: 'web',
-      exposesMonetaryTotals: false,
-      description: '',
-    })),
-  )
+  const queryClient = options?.queryClient ?? createTestQueryClient()
+
+  if (!queryClient.getQueryData(queryKeys.permissions.list())) {
+    queryClient.setQueryData<RemotePermissionDefinition[]>(
+      queryKeys.permissions.list(),
+      PERMISSION_FLAGS.map((name) => ({
+        name,
+        scope: 'gav',
+        channel: 'web',
+        exposesMonetaryTotals: false,
+        description: '',
+      })),
+    )
+  }
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={options?.initialEntries}>
         <AuthContext.Provider
           value={{
             user,
@@ -57,7 +87,16 @@ export function renderWithProviders(ui: ReactElement, options?: RenderWithProvid
             isLoggingIn: false,
             loginError: null,
             noActiveMembership: false,
-            login: async () => {},
+            login: async () => 'session' as const,
+            pendingPasswordChange: null,
+            completePasswordChange: async () => {},
+            cancelPasswordChange: () => {},
+            isSameAsCurrent: () => false,
+            changeOwnPassword: async () => {},
+            sessionNotice: null,
+            restoreFailed: false,
+            retrySessionRestore: () => {},
+            dismissRestoreNotice: () => {},
             logout: () => {},
           }}
         >
@@ -65,6 +104,7 @@ export function renderWithProviders(ui: ReactElement, options?: RenderWithProvid
         </AuthContext.Provider>
       </MemoryRouter>
     </QueryClientProvider>,
+    { reactStrictMode: options?.strictMode },
   )
 }
 

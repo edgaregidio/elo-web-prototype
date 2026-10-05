@@ -1,3 +1,4 @@
+import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 import type { Role } from '../../roles/types/role.types'
 
 export interface User {
@@ -6,8 +7,7 @@ export interface User {
   name: string | null
   email: string | null
   phone?: string | null
-  appAccessEnabled?: boolean
-  /** Not emitted by the API response; derive the id from the embedded role. */
+  avatarKey?: string | null
   roleId?: string
   role: string | Role
   permissions: string[]
@@ -18,7 +18,12 @@ export interface User {
     city?: string
   } | null
   pagana?: boolean
+  appAccessEnabled?: boolean
   active: boolean
+  /** O administrador exigiu senha nova no próximo login (PP-41). */
+  mustChangePassword?: boolean
+  /** Até quando vale a senha temporária gerada pelo administrador; null sem uma (PP-42). */
+  temporaryPasswordExpiresAt?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -30,25 +35,43 @@ export interface CreateUserInput {
   name?: string | null
   email?: string | null
   phone?: string | null
-  appAccessEnabled?: boolean
   establishmentId?: string | null
+  pagana?: boolean
+  /** Marca a senha acima como temporária já na criação (PP-204). Opcional. */
+  temporaryPassword?: boolean
+  appAccessEnabled?: boolean
 }
 
 export interface UpdateUserInput {
+  appAccessEnabled?: boolean
   login?: string
   password?: string
   roleId?: string
   name?: string | null
   email?: string | null
   phone?: string | null
-  appAccessEnabled?: boolean
   establishmentId?: string | null
+  pagana?: boolean
   active?: boolean
 }
 
+export interface TemporaryPasswordResponse {
+  temporaryPassword: string
+  expiresAt: string
+}
+
+export interface PasswordGeneratorResponse {
+  password: string
+  /** Mínimo vigente da senha temporária (backend novo; pode faltar). */
+  minLength?: number
+}
+
 export interface PermissionGrant {
-  id: string
-  permission: string
+  /** Older API releases omit the grant id and channel metadata. */
+  id?: string
+  permission: PermissionFlag
+  channel?: 'web' | 'app' | 'both'
+  effective?: boolean
   expiresAt: string | null
   grantedVia: string | null
   grantedBy: string | null

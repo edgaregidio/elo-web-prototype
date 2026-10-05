@@ -15,13 +15,24 @@
 
 ## PP-52 — perfis-template
 
-1. Como usuário não-Pagana, confirme que `/perfis` redireciona e que o item de menu não aparece.
+1. Como usuário não-Pagana, confirme que `/profiles` redireciona e que o item de menu não aparece.
 2. Como `pagana`, abra **Perfis**: a lista deve mostrar tipo, quantidade de permissões e situação.
 3. Crie um perfil GAV, selecione permissões e salve; confirme que volta à lista.
 4. Crie/edite um perfil Parceiro: flags de escopo GAV devem estar desabilitadas.
 5. Abra um perfil fixo: todos os campos e o botão Salvar devem ficar indisponíveis.
 6. Arquive um perfil sem uso; para um perfil em uso, confirme a mensagem de bloqueio.
 7. Em cada permissão, valide rótulo em pt-BR, canal e aviso de totais quando aplicável.
+
+## Integração da stack
+
+- Sem permissões de rota: `/no-access`, sem loop; menu e rotas usam os mesmos requisitos.
+- Parceiro: perfis `PARTNER_ADMIN` e `PARTNER_OPERATOR`; aplicar concessões é uma ação explícita depois de salvar o perfil.
+- E-mail preenchido fica somente leitura na administração (PP-206). E-mail legado vazio pode ser preenchido; login permanece independente. Isto não restringe a edição de contato pelo app (PP-19).
+- GAV: alterações de concessões preservam os dados digitados. Vínculos/cidades só são enviados depois de carregar e quando alterados; reativar vínculo exige uma ação explícita.
+- Falha de estrutura após criar conta: avisar que a conta foi criada e abrir sua edição; repetir não pode fazer outro POST de criação.
+- Empresas, unidades e listas de acesso: carregar todas as páginas; cidades selecionadas mantêm seus rótulos ao trocar de empresa.
+- Criação de parceiro: validar geração de senha, senha temporária e envio único. Na edição GAV e parceiro, validar as ações administrativas de senha.
+- Sessão: validar troca obrigatória, redefinição por link, Minha conta sem vínculo e limpeza dos filtros no logout.
 
 ## Evidências
 

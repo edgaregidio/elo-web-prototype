@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -24,12 +24,12 @@ import {
   PERMISSION_CHANNEL_LABEL,
   PERMISSION_PRESENTATION,
 } from '../features/profiles/permission-presentation'
-import { createUser, getUser, updateUser } from '../features/users/api/users-api'
+import { UserPasswordActions } from '../features/users/components/UserPasswordActions'
+import { createUser, getUser, grantUserProfile, updateUser } from '../features/users/api/users-api'
 import {
   grantUserPermissions,
-  grantUserProfile,
   listBusinessUnits,
-  listCompanies,
+  listAllCompanies,
   listUserCities,
   listUserGrants,
   listUserMemberships,
@@ -38,8 +38,11 @@ import {
   setUserCities,
   setUserMembership,
   type Company,
-  type PermissionGrant,
+  type UserMembership,
 } from '../features/users/api/user-access-api'
+import type { PermissionGrant } from '../features/users/types/user.types'
+import { resolveRoleId } from '../features/users/resolve-role-id'
+import { Combobox } from '../components/common/Combobox'
 import { queryKeys } from '../lib/query/query-keys'
 import { notify } from '../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
@@ -47,10 +50,12 @@ import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe
 interface MembershipDraft {
   company: Company
   unitIds: string[]
+  active: boolean
+  allUnits: boolean
 }
 
 const USER_WRITE_STATUS_MESSAGES = {
-  409: 'Este login (e-mail) já está em uso por outro usuário.',
+  409: 'Já existe outro usuário com os dados informados.',
   400: 'Revise os dados informados.',
   403: 'Seu usuário não tem permissão para gerenciar este usuário.',
   404: 'Este usuário não existe mais ou está fora do seu escopo.',
@@ -113,6 +118,10 @@ function getGrantStatus(grant: PermissionGrant): {
  * submetidos somente depois que a conta possui um id, como o contrato exige. */
 export default function GavUserPage() {
   const { userId } = useParams()
+  return <GavUserForm key={userId ?? 'new'} userId={userId} />
+}
+
+function GavUserForm({ userId }: { userId?: string }) {
   const editing = Boolean(userId)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -126,7 +135,11 @@ export default function GavUserPage() {
   const [active, setActive] = useState(true)
   const [memberships, setMemberships] = useState<MembershipDraft[]>([])
   const [cityIds, setCityIds] = useState<string[]>([])
-  const [loadedMembershipCompanyIds, setLoadedMembershipCompanyIds] = useState<string[]>([])
+  const hydratedUser = useRef(false)
+  const savedMemberships = useRef<UserMembership[] | null>(null)
+  const savedCityIds = useRef<string[] | null>(null)
+  const [structureHydrated, setStructureHydrated] = useState({ memberships: false, cities: false })
+  const [selectedCityLabels, setSelectedCityLabels] = useState<Record<string, string>>({})
   const [companyId, setCompanyId] = useState('')
   const [unitsForCompanyId, setUnitsForCompanyId] = useState('')
   const [attempted, setAttempted] = useState(false)
@@ -147,7 +160,7 @@ export default function GavUserPage() {
   )
   const companiesQuery = useQuery({
     queryKey: ['companies', 'for-gav-user'],
-    queryFn: () => listCompanies(),
+    queryFn: listAllCompanies,
     enabled: hasPermission('canViewCompanyStructure'),
   })
   const unitsQuery = useQuery({
@@ -170,11 +183,6 @@ export default function GavUserPage() {
     queryFn: () => listUserCities(userId!),
     enabled: editing && canManageStructure,
   })
-  const cityLabelById = useMemo(() => {
-    return Object.fromEntries(
-      (citiesQuery.data ?? []).map((city) => [city.id, `${city.name} - ${city.uf}`]),
-    )
-  }, [citiesQuery.data])
   const availableCities = useMemo(() => {
     const byId = new Map<string, { id: string; label: string }>()
     for (const unit of unitsQuery.data?.items ?? []) {
@@ -186,12 +194,21 @@ export default function GavUserPage() {
     }
     return [...byId.values()].sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'))
   }, [unitsQuery.data])
+  const cityLabelById = useMemo(() => {
+    return Object.fromEntries([
+      ...(citiesQuery.data ?? []).map((city) => [city.id, `${city.name} - ${city.uf}`]),
+      ...availableCities.map((city) => [city.id, city.label]),
+      ...Object.entries(selectedCityLabels),
+    ])
+  }, [citiesQuery.data, availableCities, selectedCityLabels])
   const grantsQuery = useQuery({
     queryKey: ['users', userId, 'grants'],
     queryFn: () => listUserGrants(userId!),
     enabled: editing,
   })
-  const canEditEmail = !editing || userQuery.data?.email == null
+  const loadedEmail = userQuery.data?.email
+  const canEditEmail = !editing || (loadedEmail !== undefined && !loadedEmail?.trim())
+  const emailInvalid = canEditEmail && (!editing || email.trim() !== '') && !isEmail(email.trim())
 
   // Hydrate editable drafts from remote user/access data.
   /* eslint-disable react-hooks/set-state-in-effect */
@@ -201,76 +218,132 @@ export default function GavUserPage() {
 
   useEffect(() => {
     const user = userQuery.data
-    if (!user) return
+    if (
+      !user ||
+      hydratedUser.current ||
+      (typeof user.role === 'string' && !user.roleId && profilesQuery.isPending)
+    )
+      return
+    hydratedUser.current = true
     setName(user.name ?? user.login)
     setEmail(user.email ?? '')
     setPhone(user.phone ?? '')
-    // GET /users/:id returns the complete `role` object, not a separate
-    // roleId. Reading the object is what restores the selected central role
-    // when the editor is opened from the user list.
-    setRoleId(typeof user.role === 'string' ? user.role : user.role.id)
+    setRoleId(resolveRoleId(user, profiles))
     setActive(user.active)
-  }, [userQuery.data])
+  }, [userQuery.data, profiles, profilesQuery.isPending])
 
   useEffect(() => {
-    if (!membershipsQuery.data) return
-    setLoadedMembershipCompanyIds(membershipsQuery.data.map((membership) => membership.companyId))
+    if (!membershipsQuery.data || savedMemberships.current !== null) return
+    savedMemberships.current = membershipsQuery.data
+    setStructureHydrated((value) => ({ ...value, memberships: true }))
     setMemberships(
       membershipsQuery.data.map((membership) => ({
         company: { id: membership.companyId, name: membership.companyName, acronym: null },
         unitIds: membership.unitIds,
+        active: membership.active,
+        allUnits: membership.allUnits,
       })),
     )
   }, [membershipsQuery.data])
 
   useEffect(() => {
-    if (citiesQuery.data) setCityIds(citiesQuery.data.map((city) => city.id))
+    if (!citiesQuery.data || savedCityIds.current !== null) return
+    savedCityIds.current = citiesQuery.data.map((city) => city.id)
+    setCityIds(savedCityIds.current)
+    setStructureHydrated((value) => ({ ...value, cities: true }))
   }, [citiesQuery.data])
   /* eslint-enable react-hooks/set-state-in-effect */
 
+  const membershipsReady = !editing || (membershipsQuery.isSuccess && structureHydrated.memberships)
+  const citiesReady = !editing || (citiesQuery.isSuccess && structureHydrated.cities)
+  const sameIds = (first: string[], second: string[]) =>
+    first.length === second.length && first.every((id) => second.includes(id))
+
   const saveStructure = async (id: string) => {
-    const currentCompanyIds = new Set(memberships.map((membership) => membership.company.id))
-    const removedCompanyIds = loadedMembershipCompanyIds.filter(
-      (companyId) => !currentCompanyIds.has(companyId),
-    )
-    await Promise.all([
-      ...memberships.map((membership) =>
-        setUserMembership(id, membership.company.id, membership.unitIds),
-      ),
-      ...removedCompanyIds.map((companyId) => removeUserMembership(id, companyId)),
-    ])
-    await setUserCities(id, cityIds)
+    if (!canManageStructure) return
+    if (membershipsReady) {
+      const previous = savedMemberships.current ?? []
+      for (const membership of memberships) {
+        const saved = previous.find((item) => item.companyId === membership.company.id)
+        if (
+          saved &&
+          saved.active === membership.active &&
+          saved.allUnits === membership.allUnits &&
+          sameIds(saved.unitIds, membership.unitIds)
+        )
+          continue
+        // PUT reactivates the membership. An inactive link is changed only by
+        // the explicit Reactivate action; the API has no active=false input.
+        if (!membership.active) continue
+        await setUserMembership(
+          id,
+          membership.company.id,
+          membership.allUnits ? [] : membership.unitIds,
+        )
+        savedMemberships.current = [
+          ...(savedMemberships.current ?? []).filter(
+            (item) => item.companyId !== membership.company.id,
+          ),
+          {
+            companyId: membership.company.id,
+            companyName: membership.company.name,
+            active: membership.active,
+            allUnits: membership.allUnits,
+            unitIds: membership.unitIds,
+          },
+        ]
+      }
+      for (const saved of previous) {
+        if (memberships.some((item) => item.company.id === saved.companyId)) continue
+        await removeUserMembership(id, saved.companyId)
+        savedMemberships.current = (savedMemberships.current ?? []).filter(
+          (item) => item.companyId !== saved.companyId,
+        )
+      }
+    }
+    if (citiesReady && !sameIds(savedCityIds.current ?? [], cityIds)) {
+      await setUserCities(id, cityIds)
+      savedCityIds.current = [...cityIds]
+    }
   }
 
   const writeMutation = useMutation({
     mutationFn: async () => {
-      if (editing) {
-        const updated = await updateUser(userId!, {
-          name: name.trim(),
-          ...(canEditEmail && { email: email.trim() || null }),
-          phone: phone.trim() || null,
-          roleId,
-          active,
-        })
-        if (canManageStructure) await saveStructure(userId!)
-        return updated
+      const user = editing
+        ? await updateUser(userId!, {
+            name: name.trim(),
+            ...(canEditEmail && { email: email.trim() || null }),
+            ...(userQuery.data?.phone !== undefined && { phone: phone.trim() || null }),
+            roleId,
+            active,
+          })
+        : await createUser({
+            login: email.trim(),
+            email: email.trim(),
+            name: name.trim(),
+            phone: phone.trim() || null,
+            password,
+            roleId,
+            establishmentId: null,
+          })
+      try {
+        await saveStructure(user.id)
+        return { user, structureError: false }
+      } catch {
+        return { user, structureError: true }
       }
-      const created = await createUser({
-        login: email.trim(),
-        email: email.trim(),
-        name: name.trim(),
-        phone: phone.trim() || null,
-        password,
-        roleId,
-        establishmentId: null,
-      })
-      await saveStructure(created.id)
-      return created
     },
-    onSuccess: async (user) => {
+    onSuccess: async ({ user, structureError }) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.users.list() })
       queryClient.setQueryData(queryKeys.users.detail(user.id), user)
-      if (!editing && memberships.length === 0) {
+      if (structureError) {
+        notify.warning(
+          editing
+            ? 'Usuário atualizado; vínculos não concluídos'
+            : 'Usuário criado; vínculos não concluídos',
+          'Os dados do usuário foram salvos. Revise os vínculos e cidades antes de tentar novamente.',
+        )
+      } else if (!editing && memberships.length === 0) {
         notify.warning(
           'Usuário criado sem vínculo',
           'Sem vínculo esta conta não enxerga nenhuma operação.',
@@ -377,38 +450,42 @@ export default function GavUserPage() {
   })
 
   function addCompany() {
-    const company = companiesQuery.data?.items.find((item) => item.id === companyId)
-    if (!company || memberships.some((membership) => membership.company.id === company.id)) return
-    setMemberships((current) => [...current, { company, unitIds: [] }])
+    const company = companiesQuery.data?.find((item) => item.id === companyId)
+    if (
+      !membershipsReady ||
+      !company ||
+      memberships.some((membership) => membership.company.id === company.id)
+    )
+      return
+    setMemberships((current) => [
+      ...current,
+      { company, unitIds: [], active: true, allUnits: true },
+    ])
     setUnitsForCompanyId(company.id)
     setCompanyId('')
   }
 
   function toggleUnit(company: Company, unitId: string) {
+    if (!membershipsReady) return
     setMemberships((current) =>
-      current.map((membership) =>
-        membership.company.id !== company.id
-          ? membership
-          : {
-              ...membership,
-              unitIds: membership.unitIds.includes(unitId)
-                ? membership.unitIds.filter((id) => id !== unitId)
-                : [...membership.unitIds, unitId],
-            },
-      ),
+      current.map((membership) => {
+        if (membership.company.id !== company.id || !membership.active) return membership
+        const unitIds = membership.unitIds.includes(unitId)
+          ? membership.unitIds.filter((id) => id !== unitId)
+          : [...membership.unitIds, unitId]
+        return { ...membership, unitIds, allUnits: unitIds.length === 0 }
+      }),
     )
   }
 
   function addExplicitCity(cityId: string) {
-    if (!cityId) return
+    if (!citiesReady || !cityId) return
+    const city = availableCities.find((item) => item.id === cityId)
+    if (city) setSelectedCityLabels((labels) => ({ ...labels, [cityId]: city.label }))
     setCityIds((current) => (current.includes(cityId) ? current : [...current, cityId]))
   }
 
-  const invalid =
-    !name.trim() ||
-    (canEditEmail && !isEmail(email)) ||
-    !roleId ||
-    (!editing && password.length < 8)
+  const invalid = !name.trim() || emailInvalid || !roleId || (!editing && password.length < 8)
 
   return (
     <div className="mx-auto max-w-6xl w-full min-w-0 space-y-6 pb-10">
@@ -430,7 +507,8 @@ export default function GavUserPage() {
         onSubmit={(event) => {
           event.preventDefault()
           setAttempted(true)
-          if (!invalid) writeMutation.mutate()
+          if (!invalid && !writeMutation.isPending && (!editing || userQuery.isSuccess))
+            writeMutation.mutate()
         }}
         className="space-y-6 w-full min-w-0"
       >
@@ -462,7 +540,8 @@ export default function GavUserPage() {
             </label>
             {editing && (
               <p className="text-sm text-text-muted md:col-span-2">
-                Login (imutável): <strong className="break-all">{userQuery.data?.login ?? '...'}</strong>
+                Login (imutável):{' '}
+                <strong className="break-all">{userQuery.data?.login ?? '...'}</strong>
               </p>
             )}
             <label className="text-sm font-bold">
@@ -521,18 +600,26 @@ export default function GavUserPage() {
                   Permissões concedidas
                 </h2>
                 <p className="mt-1 text-sm font-medium text-text-muted">
-                  O perfil de origem é só o modelo base. As concessões ativas e a vigência real ficam registradas abaixo.
+                  O perfil de origem é só o modelo base. As concessões ativas e a vigência real
+                  ficam registradas abaixo.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1.5 text-xs font-black text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                   <ShieldCheck size={14} />
-                  {grantsQuery.data?.filter((grant) => getGrantStatus(grant).status === 'active').length ?? 0} ativas
+                  {grantsQuery.data?.filter((grant) => getGrantStatus(grant).status === 'active')
+                    .length ?? 0}{' '}
+                  ativas
                 </span>
-                {(grantsQuery.data?.filter((grant) => getGrantStatus(grant).status !== 'active').length ?? 0) > 0 && (
+                {(grantsQuery.data?.filter((grant) => getGrantStatus(grant).status !== 'active')
+                  .length ?? 0) > 0 && (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-border/40 px-3 py-1.5 text-xs font-black text-text-muted border border-border/50">
                     <Clock size={14} />
-                    {grantsQuery.data?.filter((grant) => getGrantStatus(grant).status !== 'active').length} inativas/expiradas
+                    {
+                      grantsQuery.data?.filter((grant) => getGrantStatus(grant).status !== 'active')
+                        .length
+                    }{' '}
+                    inativas/expiradas
                   </span>
                 )}
               </div>
@@ -654,8 +741,14 @@ export default function GavUserPage() {
               </div>
 
               <div className="mt-4 space-y-3">
-                {grantsQuery.data?.map((grant) => {
+                {grantsQuery.data?.map((grant, index) => {
                   const { status, label: statusLabel, dateText } = getGrantStatus(grant)
+                  const channel =
+                    grant.channel ??
+                    permissionsCatalog.data?.find((item) => item.name === grant.permission)
+                      ?.channel ??
+                    PERMISSION_PRESENTATION[grant.permission]?.channel ??
+                    'both'
                   const presentation = PERMISSION_PRESENTATION[grant.permission] ?? {
                     label: grant.permission,
                     description: 'Permissão do sistema',
@@ -664,7 +757,11 @@ export default function GavUserPage() {
 
                   return (
                     <div
-                      key={grant.permission}
+                      key={
+                        grant.id ??
+                        `${grant.permission}:${grant.expiresAt}:${grant.grantedVia}:${index}`
+                      }
+
                       className={`group relative flex flex-col gap-4 rounded-2xl border p-4 sm:p-5 transition-all duration-200 min-w-0 md:flex-row md:items-center md:justify-between ${
                         status === 'active'
                           ? 'border-emerald-500/20 bg-emerald-500/[0.02] hover:border-emerald-500/40 hover:bg-emerald-500/[0.04]'
@@ -710,14 +807,14 @@ export default function GavUserPage() {
 
                           <div className="mt-2.5 flex flex-wrap items-center gap-2">
                             <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border/50">
-                              {grant.channel === 'web' ? (
+                              {channel === 'web' ? (
                                 <Monitor size={12} className="text-blue-500" />
-                              ) : grant.channel === 'app' ? (
+                              ) : channel === 'app' ? (
                                 <Smartphone size={12} className="text-purple-500" />
                               ) : (
                                 <Layers size={12} className="text-indigo-500" />
                               )}
-                              {PERMISSION_CHANNEL_LABEL[grant.channel] ?? grant.channel}
+                              {PERMISSION_CHANNEL_LABEL[channel]}
                             </span>
 
                             <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border/50">
@@ -757,7 +854,7 @@ export default function GavUserPage() {
                           </span>
                         </div>
 
-                        {isPagana && (
+                        {isPagana && status === 'active' && (
                           <button
                             type="button"
                             aria-label={`Remover ${presentation.label}`}
@@ -775,7 +872,8 @@ export default function GavUserPage() {
                 })}
                 {grantsQuery.isSuccess && grantsQuery.data.length === 0 && (
                   <div className="rounded-xl border border-dashed border-border px-4 py-6 text-sm font-medium text-text-muted text-center">
-                    Nenhuma concessão registrada. Aplique um perfil ou adicione uma permissão avulsa.
+                    Nenhuma concessão registrada. Aplique um perfil ou adicione uma permissão
+                    avulsa.
                   </div>
                 )}
               </div>
@@ -791,31 +889,51 @@ export default function GavUserPage() {
             </p>
           ) : (
             <>
+              {editing && (!membershipsReady || !citiesReady) && (
+                <p role="status" className="mt-3 text-sm text-text-muted">
+                  Os vínculos e cidades ainda não estão disponíveis para edição. Salvar os dados
+                  pessoais preserva o escopo atual.
+                </p>
+              )}
+              {companiesQuery.isError && <p role="alert">Não foi possível carregar as empresas.</p>}
               <div className="mt-4 flex flex-col sm:flex-row gap-3 min-w-0">
-                <select
-                  aria-label="Empresa do vínculo"
-                  value={companyId}
-                  onChange={(event) => setCompanyId(event.target.value)}
-                  className="h-11 flex-1 min-w-0 rounded-xl border border-border bg-input px-3 text-sm"
-                >
-                  <option value="">Selecione uma empresa</option>
-                  {companiesQuery.data?.items.map((company) => (
-                    <option key={company.id} value={company.id}>
-                      {company.name}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex-1 min-w-0">
+                  <label htmlFor="membership-company" className="sr-only">
+                    Empresa do vínculo
+                  </label>
+                  <Combobox
+                    id="membership-company"
+                    value={companyId || null}
+                    onChange={(value) => setCompanyId(value ?? '')}
+                    options={(companiesQuery.data ?? []).map((company) => ({
+                      value: company.id,
+                      label: company.name,
+                    }))}
+                    searchable
+                    disabled={
+                      !membershipsReady || companiesQuery.isPending || companiesQuery.isError
+                    }
+                    placeholder="Buscar empresa"
+                  />
+                </div>
                 <button
                   type="button"
+                  disabled={!membershipsReady || !companyId}
                   onClick={addCompany}
                   className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 h-11 font-bold text-white"
                 >
                   <Plus size={16} /> Adicionar
                 </button>
               </div>
-              <div className="mt-5 space-y-4">
+              <fieldset
+                disabled={!membershipsReady || writeMutation.isPending}
+                className="mt-5 space-y-4"
+              >
                 {memberships.map((membership) => (
-                  <div key={membership.company.id} className="rounded-2xl border border-border p-4 min-w-0">
+                  <div
+                    key={membership.company.id}
+                    className="rounded-2xl border border-border p-4 min-w-0"
+                  >
                     <div className="flex items-center justify-between gap-3 min-w-0">
                       <strong className="min-w-0 truncate">{membership.company.name}</strong>
                       <button
@@ -832,15 +950,36 @@ export default function GavUserPage() {
                       </button>
                     </div>
                     <p className="mt-1 text-xs text-text-muted">
-                      Nenhuma sala marcada = todas as salas, inclusive futuras.
+                      {membership.allUnits
+                        ? 'Todas as salas, inclusive futuras.'
+                        : 'Somente as salas selecionadas.'}
+                      {!membership.active && ' Vínculo inativo.'}
                     </p>
                     <button
                       type="button"
+                      disabled={!membership.active}
                       onClick={() => setUnitsForCompanyId(membership.company.id)}
                       className="mt-3 text-sm font-bold text-primary"
                     >
                       Escolher salas específicas
                     </button>
+                    {!membership.active && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMemberships((current) =>
+                            current.map((item) =>
+                              item.company.id === membership.company.id
+                                ? { ...item, active: true }
+                                : item,
+                            ),
+                          )
+                        }
+                        className="mt-3 text-sm font-bold text-primary"
+                      >
+                        Reativar vínculo
+                      </button>
+                    )}
                     {unitsForCompanyId === membership.company.id && (
                       <div className="mt-3 grid gap-2 sm:grid-cols-2">
                         {unitsQuery.data?.items.map((unit) => {
@@ -856,6 +995,7 @@ export default function GavUserPage() {
                             >
                               <input
                                 type="checkbox"
+                                disabled={!membership.active}
                                 checked={selected}
                                 onChange={() => toggleUnit(membership.company, unit.id)}
                                 className="peer sr-only"
@@ -893,8 +1033,11 @@ export default function GavUserPage() {
                     )}
                   </div>
                 ))}
-              </div>
-              <div className="mt-5 rounded-2xl border border-border bg-input/30 p-4">
+              </fieldset>
+              <fieldset
+                disabled={!citiesReady || writeMutation.isPending}
+                className="mt-5 rounded-2xl border border-border bg-input/30 p-4"
+              >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
                     <h3 className="text-sm font-black text-text-base">Escopo de cidades</h3>
@@ -970,7 +1113,7 @@ export default function GavUserPage() {
                     className="mt-2 h-11 w-full rounded-xl border border-border bg-card px-3 text-sm font-normal text-text-base"
                   />
                 </label>
-              </div>
+              </fieldset>
             </>
           )}
         </section>
@@ -1004,10 +1147,11 @@ export default function GavUserPage() {
             </button>
           </section>
         )}
+        {editing && userQuery.data && <UserPasswordActions key={userQuery.data.id} user={userQuery.data} />}
         <div className="flex justify-end">
           <button
             type="submit"
-            disabled={writeMutation.isPending}
+            disabled={writeMutation.isPending || (editing && !userQuery.isSuccess)}
             className="rounded-2xl bg-primary px-6 py-3 font-black text-white disabled:opacity-60"
           >
             {writeMutation.isPending ? 'Salvando...' : 'Salvar usuário GAV'}

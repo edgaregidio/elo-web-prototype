@@ -1,31 +1,7 @@
 import type { AuthTokens, JWTPayload, User } from '../types/auth.types'
 
-import { clearStoredListStates } from '../../../lib/list-state-storage'
-
-const ACCESS_TOKEN_KEY = 'pagana_access_token'
-const REFRESH_TOKEN_KEY = 'pagana_refresh_token'
-
-export function getTokens(): AuthTokens | null {
-  const accessToken = localStorage.getItem(ACCESS_TOKEN_KEY)
-  const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY)
-
-  if (!accessToken || !refreshToken) {
-    return null
-  }
-
-  return { accessToken, refreshToken }
-}
-
-export function saveTokens(tokens: AuthTokens): void {
-  localStorage.setItem(ACCESS_TOKEN_KEY, tokens.accessToken)
-  localStorage.setItem(REFRESH_TOKEN_KEY, tokens.refreshToken)
-}
-
-export function clearTokens(): void {
-  clearStoredListStates()
-  localStorage.removeItem(ACCESS_TOKEN_KEY)
-  localStorage.removeItem(REFRESH_TOKEN_KEY)
-}
+// Só leitura de JWT. O par de tokens em si vive no token-store
+// (`token-store.ts`), a única porta do localStorage da sessão.
 
 export function parseJwt(token: string): JWTPayload | null {
   try {
@@ -88,16 +64,26 @@ export function isTokenExpired(token: string): boolean {
   return Date.now() >= payload.exp * 1000 - 10_000
 }
 
-export function validateAuthTokens(tokens: AuthTokens): User | null {
+/**
+ * Par que ACABOU de chegar do servidor (login, troca de senha, refresh): só a
+ * forma é conferida. O `exp` não é comparado com o relógio local — o servidor
+ * acabou de emitir o token, e um relógio adiantado recusaria um par válido.
+ * O `exp` só serve para decidir renovação (`validateAuthTokens`).
+ */
+export function readFreshTokens(tokens: AuthTokens): User | null {
   if (
-    typeof tokens.accessToken !== 'string' ||
+    typeof tokens?.accessToken !== 'string' ||
     tokens.accessToken.length === 0 ||
     typeof tokens.refreshToken !== 'string' ||
-    tokens.refreshToken.length === 0 ||
-    isTokenExpired(tokens.accessToken)
+    tokens.refreshToken.length === 0
   ) {
     return null
   }
-
   return getUserFromToken(tokens.accessToken)
+}
+
+/** Par guardado e ainda dentro da validade (o `exp` decide só a renovação). */
+export function validateAuthTokens(tokens: AuthTokens): User | null {
+  const user = readFreshTokens(tokens)
+  return user && !isTokenExpired(tokens.accessToken) ? user : null
 }

@@ -56,11 +56,11 @@ export function Users() {
 
   const handleEdit = useCallback(
     (user: User) => {
-      // The list contract embeds `establishment`, but deliberately omits the
-      // write-only `establishmentId` field. Prefer the embedded id so partner
-      // users always go to their own editor after being listed.
-      const establishmentId = user.establishment?.id ?? user.establishmentId
-      navigate(establishmentId ? `/users/partner/${user.id}` : `/users/${user.id}`)
+      navigate(
+        (user.establishment?.id ?? user.establishmentId)
+          ? `/users/partner/${user.id}`
+          : `/users/${user.id}`,
+      )
     },
     [navigate],
   )
@@ -165,23 +165,23 @@ export function Users() {
           </p>
         </div>
 
-        <div className="flex flex-row gap-3">
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => navigate('/users/partner/new')}
+            className="rounded-2xl border border-border px-5 py-3 text-sm font-black"
+          >
+            Novo usuário parceiro
+          </button>
           {hasPermission('canManageMasterData') && (
             <button
               type="button"
               onClick={() => navigate('/users/gav/new')}
-              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-border px-5 py-3 text-sm font-black text-text-base transition-colors hover:border-primary hover:text-primary"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
             >
               <Plus size={18} /> Novo usuário GAV
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => navigate('/users/partner/new')}
-            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white transition-colors hover:bg-primary-hover"
-          >
-            <Plus size={18} /> Novo usuário de parceiro
-          </button>
         </div>
       </div>
 

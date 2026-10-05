@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, screen } from '@testing-library/react'
+import { paganaUser, renderWithProviders } from '../../test/renderWithProviders'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 // @tanstack/react-table is on v9 here; DataTable re-exports the v8-shaped
 // `ColumnDef<TData, TValue>` from the official legacy compatibility bridge
 // (see the comment in DataTable.tsx) so column defs stay two-generic.
@@ -22,28 +22,52 @@ const COLUMNS: ColumnDef<Row, unknown>[] = [
 
 function Harness(props: {
   data: Row[]
+  columns?: ColumnDef<Row, unknown>[]
   isPending?: boolean
   isError?: boolean
   onRetry?: () => void
+  onRowClick?: (row: Row) => void
 }) {
   const list = useListState({ filters: [], defaultSort: 'name' })
   return (
     <DataTable
-      columns={COLUMNS}
+      columns={props.columns ?? COLUMNS}
       data={props.data}
       total={props.data.length}
       list={list}
       isPending={props.isPending ?? false}
       isError={props.isError ?? false}
       onRetry={props.onRetry ?? (() => {})}
+      onRowClick={props.onRowClick}
       emptyMessage="Nenhum registro com esses filtros."
     />
   )
 }
 
-const mount = (ui: React.ReactElement) => render(<MemoryRouter>{ui}</MemoryRouter>)
+const mount = (ui: React.ReactElement) => renderWithProviders(ui, { user: paganaUser() })
 
 describe('DataTable', () => {
+  it.each([false, true])(
+    'omite cabeçalho e dados protegidos conforme permissão (%s)',
+    (allowed) => {
+      const columns: ColumnDef<Row, unknown>[] = [
+        ...COLUMNS,
+        {
+          id: 'secret',
+          header: 'Confidencial',
+          cell: () => 'Dado restrito',
+          meta: { requires: 'canManageUsers' },
+        },
+      ]
+      renderWithProviders(<Harness columns={columns} data={[{ id: '1', name: 'Maria' }]} />, {
+        user: paganaUser({ permissions: allowed ? ['canManageUsers'] : [] }),
+      })
+      expect(Boolean(screen.queryByText('Confidencial'))).toBe(allowed)
+      expect(Boolean(screen.queryByText('Dado restrito'))).toBe(allowed)
+      expect(screen.getByText('Maria')).toBeInTheDocument()
+    },
+  )
+
   it('renders rows and a sortable header button', () => {
     mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
     expect(screen.getByText('Maria')).toBeInTheDocument()
@@ -97,5 +121,39 @@ describe('DataTable', () => {
     expect(screen.getByText('x').closest('td')).toHaveClass('text-right')
     // The sortable "Nome" column stays unaffected — no align meta, no text-right.
     expect(screen.getByRole('columnheader', { name: /nome/i })).not.toHaveClass('text-right')
+  })
+
+  describe('linha clicável', () => {
+    afterEach(() => vi.restoreAllMocks())
+    const row = () => screen.getByText('Maria').closest('tr') as HTMLElement
+
+    it('clique simples abre a linha', () => {
+      const onRowClick = vi.fn()
+      mount(<Harness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} />)
+      fireEvent.click(row())
+      expect(onRowClick).toHaveBeenCalledWith({ id: '1', name: 'Maria' })
+    })
+
+    it('terminar uma seleção de texto na linha NÃO navega', () => {
+      const onRowClick = vi.fn()
+      vi.spyOn(window, 'getSelection').mockReturnValue({
+        toString: () => 'Maria',
+      } as unknown as Selection)
+      mount(<Harness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} />)
+      fireEvent.click(row())
+      expect(onRowClick).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['Ctrl', { ctrlKey: true }],
+      ['Cmd', { metaKey: true }],
+      ['Shift', { shiftKey: true }],
+      ['botão do meio', { button: 1 }],
+    ])('%s+clique NÃO navega na mesma aba', (_nome, init) => {
+      const onRowClick = vi.fn()
+      mount(<Harness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} />)
+      fireEvent.click(row(), init)
+      expect(onRowClick).not.toHaveBeenCalled()
+    })
   })
 })

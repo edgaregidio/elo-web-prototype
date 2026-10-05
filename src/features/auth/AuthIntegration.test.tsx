@@ -6,7 +6,8 @@ import { apiRequest } from '../../lib/api/api-client'
 import { subscribeToApiUnavailable } from '../../lib/api/api-events'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './context/use-auth'
-import { clearTokens, getTokens } from './storage/token-storage'
+import { clearTokens } from './storage/token-store'
+import { getTokens } from '../../test/stored-tokens'
 
 const MOCK_ACCESS_TOKEN =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature'
@@ -261,6 +262,10 @@ describe('Auth Integration', () => {
     await act(async () => {
       screen.getByText('Login Success').click()
     })
+    // Wait for the full login (/auth/me included) before teardown ends the session.
+    await waitFor(() =>
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated'),
+    )
     expect(window.sessionStorage.getItem('list-state:/users')).toBeNull()
   })
 })

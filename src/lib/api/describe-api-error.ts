@@ -12,6 +12,8 @@ import { ApiError } from './api-error'
 export interface ApiErrorTranslation {
   byCode?: Partial<Record<string, string>>
   byStatus?: Partial<Record<number, string>>
+  /** Frase para qualquer 5xx sem código nem status mapeados (o servidor falhou). */
+  serverError?: string
   fallback: string
 }
 
@@ -43,6 +45,8 @@ export function describeApiError(err: unknown, translation: ApiErrorTranslation)
 
   const byStatus = err.status !== undefined ? translation.byStatus?.[err.status] : undefined
   if (byStatus) return byStatus
+
+  if (err.isServerError && translation.serverError) return translation.serverError
 
   return translation.fallback
 }

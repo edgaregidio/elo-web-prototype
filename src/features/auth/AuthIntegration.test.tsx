@@ -262,6 +262,10 @@ describe('Auth Integration', () => {
     await act(async () => {
       screen.getByText('Login Success').click()
     })
+    // Wait for the full login (/auth/me included) before teardown ends the session.
+    await waitFor(() =>
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated'),
+    )
     expect(window.sessionStorage.getItem('list-state:/users')).toBeNull()
   })
 })

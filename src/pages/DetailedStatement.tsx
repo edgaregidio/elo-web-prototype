@@ -9,6 +9,7 @@ import {
   getEstablishment,
   listEstablishments,
 } from '../features/establishments/api/establishments-api'
+import { previousMonth } from '../features/statements/monthly-closing'
 import { downloadVoucherExport, listVouchers } from '../features/vouchers/api/vouchers-api'
 import type { ListVouchersParams, VoucherExportParams } from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
@@ -29,23 +30,6 @@ const STATUS_OPTIONS = [
 
 const TH_CLASS = 'px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted'
 const TD_CLASS = 'px-6 py-4 text-sm text-text-base'
-
-/**
- * `yyyy-mm` do mês ANTERIOR ao de `reference` — o padrão da tela.
- *
- * Duplicada de propósito: a versão compartilhada só existe em
- * `features/statements/monthly-closing.ts`, que a PP-73 introduz DEPOIS desta
- * branch na pilha (`feat/pp-73-fechamento-mensal-web` nasce de cima desta).
- * Esta branch precisa compilar e testar sozinha, então a função pequena e pura
- * vem duplicada em vez de criar uma dependência pra frente na pilha; quando a
- * PP-73 entrar na ancestralidade (merge), dá pra trocar por aquele import.
- */
-function previousMonth(reference: Date = new Date()): string {
-  const year = reference.getFullYear()
-  const month = reference.getMonth() // 0-based, então este já É o mês anterior
-  const target = month === 0 ? new Date(year - 1, 11, 1) : new Date(year, month - 1, 1)
-  return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}`
-}
 
 /**
  * O fuso em que `period` é resolvido no servidor (ver `ListVouchersParams`) —

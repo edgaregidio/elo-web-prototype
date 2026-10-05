@@ -1,6 +1,6 @@
 import { ApiError } from '../../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../lib/api/describe-api-error'
-import type { BatchTransitionItem } from './types/statement.types'
+import type { BatchStatementAction, BatchTransitionItem } from './types/statement.types'
 
 /**
  * A recusa de UM item do lote, em texto que o operador lê.
@@ -49,8 +49,15 @@ export interface BatchRequestRefusal {
  * um item recusado é resultado a apresentar (a ação aconteceu, parcialmente);
  * uma requisição recusada é um modal que continua aberto com a seleção
  * intacta. `password` é o que a tela lê para não fechar nada.
+ *
+ * `action` entra porque o 422 de nível de requisição não tem um único
+ * significado: "informe o motivo da rejeição" só faz sentido para `REJECT` —
+ * nas demais ações cai no fallback genérico.
  */
-export function describeBatchRequestRefusal(err: unknown): BatchRequestRefusal {
+export function describeBatchRequestRefusal(
+  err: unknown,
+  action: BatchStatementAction,
+): BatchRequestRefusal {
   const code = err instanceof ApiError ? err.code : undefined
 
   if (code === 'APPROVAL_PASSWORD_REQUIRED') {
@@ -83,7 +90,7 @@ export function describeBatchRequestRefusal(err: unknown): BatchRequestRefusal {
       byStatus: {
         400: 'O pedido não foi aceito — revise a seleção e tente de novo.',
         403: 'Seu perfil não tem permissão para revisar extratos.',
-        422: 'Informe o motivo da rejeição.',
+        ...(action === 'REJECT' ? { 422: 'Informe o motivo da rejeição.' } : {}),
       },
       fallback: 'Não foi possível concluir a ação. Nenhum extrato foi movido.',
     }),

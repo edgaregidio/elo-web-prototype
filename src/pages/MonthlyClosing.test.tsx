@@ -327,11 +327,11 @@ describe('MonthlyClosing — seleção e ações (3.5, 3.6)', () => {
     expect(slot('selection-count')).toHaveTextContent('0 selecionado(s)')
   })
 
-  it('a seleção sobrevive a a linha sair e voltar da tela', async () => {
-    // O requisito fala em "sobreviver à rolagem". Rolar não desmonta nada aqui
-    // — não há virtualização — então rolar provaria zero. O risco real é o
-    // mesmo com outra causa: a linha sai do DOM e volta. Filtrar por etapa faz
-    // exatamente isso, e uma seleção guardada na própria linha se perderia.
+  it('trocar de ETAPA limpa a seleção — o lote não pode incluir linhas que saíram da tela', async () => {
+    // Filtrar por etapa esconde a linha selecionada sem trocar de mês nem de
+    // parceiro. Se a seleção sobrevivesse, o contador mostraria "1
+    // selecionado(s)" com a linha fora da tela, e "Aprovar" agiria sobre um
+    // extrato que o operador não está vendo.
     const user = userEvent.setup()
     mockList.mockResolvedValue(
       page([statement({ id: 'a' }), statement({ id: 'b', status: 'PAID' })]),
@@ -343,10 +343,12 @@ describe('MonthlyClosing — seleção e ações (3.5, 3.6)', () => {
 
     await user.click(screen.getByRole('button', { name: /pagos/i }))
     await waitFor(() => expect(screen.queryByText('Parceiro a')).not.toBeInTheDocument())
-    expect(slot('selection-count')).toHaveTextContent('1 selecionado(s)')
+    expect(slot('selection-count')).toHaveTextContent('0 selecionado(s)')
 
     await user.click(screen.getByRole('button', { name: /pagos/i }))
-    expect(await screen.findByRole('checkbox', { name: 'Selecionar Parceiro a' })).toBeChecked()
+    expect(
+      await screen.findByRole('checkbox', { name: 'Selecionar Parceiro a' }),
+    ).not.toBeChecked()
   })
 
   it('trocar de MÊS limpa a seleção — os ids não existem no novo recorte', async () => {

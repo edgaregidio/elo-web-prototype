@@ -211,7 +211,7 @@ export function approvalBlockersFor(item: ApprovalBlockerInput): string[] {
   // Aqui é o contrário, e de propósito: `billedTo` é `null` EXPLÍCITO quando o
   // servidor não conseguiu resolver — ele nunca escolhe entre duas emissoras.
   // Um `null` é a resposta "não há CNPJ", não uma ausência de informação.
-  if (item.billedTo == null) {
+  if (item.billedTo === null) {
     blockers.push('sem CNPJ de faturamento')
   }
   return blockers

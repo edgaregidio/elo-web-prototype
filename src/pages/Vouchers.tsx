@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Check, Copy, FileText, Mail, Plus, Ticket, X } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
@@ -9,6 +10,8 @@ import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge, type BadgeTone } from '../components/list/StatusBadge'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { useWorkContext } from '../features/context/use-work-context'
+import { isValidPeriod } from '../features/context/current-period'
+import { PERIOD_PARAM } from '../features/context/context-params'
 import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.types'
 import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
 import {
@@ -125,6 +128,28 @@ export function Vouchers() {
   const canIssueDirectly = canIssueDirectlyFor(user, canIssueVouchers)
   const { period } = useWorkContext()
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null)
+
+  // Link antigo com `?period=` (o filtro avançado desta tela antes do
+  // cabeçalho de contexto, PP-98, unificar em `?periodo=`): traduz uma vez,
+  // numa escrita só (ela some e `?periodo=` aparece), em vez de a URL antiga
+  // ser lida silenciosamente como "nenhum filtro" — o favorito/link
+  // compartilhado passava a mostrar todos os períodos, sem aviso.
+  const [searchParams, setSearchParams] = useSearchParams()
+  useEffect(() => {
+    const legacy = searchParams.get('period')
+    if (legacy === null) return
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete('period')
+        if (isValidPeriod(legacy) && !next.has(PERIOD_PARAM)) next.set(PERIOD_PARAM, legacy)
+        return next
+      },
+      { replace: true },
+    )
+    // Só na montagem: `searchParams` mudaria a cada navegação e reabriria a migração.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Estado do Modal de Envio por E-mail
   const [emailModalVoucher, setEmailModalVoucher] = useState<Voucher | null>(null)

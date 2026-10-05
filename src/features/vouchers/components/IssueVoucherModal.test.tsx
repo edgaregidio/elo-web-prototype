@@ -189,7 +189,7 @@ describe('IssueVoucherModal', () => {
     const renderFixo = () =>
       renderWithProviders(
         <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
-        { user: paganaUser({ memberships: UM_VINCULO }) },
+        { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
       )
 
     it('benefício de um valor: sem seletor, POST sem valueCents', async () => {
@@ -313,13 +313,11 @@ describe('IssueVoucherModal', () => {
           id: 'u-1',
           name: 'Central',
           email: 'x@y.com',
-          profile: { classification: 'UNKNOWN', phone: null, avatarUrl: null },
+          tenant: 'test-tenant',
           permissions: ['canIssueVouchers'],
           memberships: UM_VINCULO,
           establishmentId: null,
           role: null,
-          createdAt: '',
-          updatedAt: '',
         },
       },
     )

@@ -95,7 +95,7 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
   const canGenerateCorporateGifts = hasPermission('canGenerateCorporateGifts')
   const canSubmit =
     canIssue &&
-    !!beneficiary && (beneficiary.kind !== 'COMPANY' || canGenerateCorporateGifts) &&
+    !!beneficiary && (beneficiary.kind !== 'COMPANY' || isPagana || canGenerateCorporateGifts) &&
     !!benefitId &&
     scope.isReady &&
     !mutation.isPending &&

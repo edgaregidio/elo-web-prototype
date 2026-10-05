@@ -422,7 +422,7 @@ export function Beneficiaries() {
                   modal abriria travado, sem ter o que escolher. */}
               {canIssue &&
                 (isPagana || beneficiary.kind === 'COMPANY') &&
-                (beneficiary.kind !== 'COMPANY' || hasPermission('canGenerateCorporateGifts')) && (
+                (beneficiary.kind !== 'COMPANY' || isPagana || hasPermission('canGenerateCorporateGifts')) && (
                   <button
                     type="button"
                     onClick={(e) => {

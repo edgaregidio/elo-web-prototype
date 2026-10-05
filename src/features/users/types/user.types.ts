@@ -1,3 +1,4 @@
+import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 import type { Role } from '../../roles/types/role.types'
 
 export interface User {
@@ -7,7 +8,7 @@ export interface User {
   email: string | null
   phone?: string | null
   avatarKey?: string | null
-  roleId: string
+  roleId?: string
   role: string | Role
   permissions: string[]
   establishmentId: string | null
@@ -42,6 +43,7 @@ export interface CreateUserInput {
 }
 
 export interface UpdateUserInput {
+  appAccessEnabled?: boolean
   login?: string
   password?: string
   roleId?: string
@@ -62,4 +64,15 @@ export interface PasswordGeneratorResponse {
   password: string
   /** Mínimo vigente da senha temporária (backend novo; pode faltar). */
   minLength?: number
+}
+
+export interface PermissionGrant {
+  /** Older API releases omit the grant id and channel metadata. */
+  id?: string
+  permission: PermissionFlag
+  channel?: 'web' | 'app' | 'both'
+  effective?: boolean
+  expiresAt: string | null
+  grantedVia: string | null
+  grantedBy: string | null
 }

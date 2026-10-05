@@ -24,6 +24,7 @@ import {
   PERMISSION_CHANNEL_LABEL,
   PERMISSION_PRESENTATION,
 } from '../features/profiles/permission-presentation'
+import { UserPasswordActions } from '../features/users/components/UserPasswordActions'
 import { createUser, getUser, grantUserProfile, updateUser } from '../features/users/api/users-api'
 import {
   grantUserPermissions,
@@ -1146,6 +1147,7 @@ function GavUserForm({ userId }: { userId?: string }) {
             </button>
           </section>
         )}
+        {editing && userQuery.data && <UserPasswordActions key={userQuery.data.id} user={userQuery.data} />}
         <div className="flex justify-end">
           <button
             type="submit"

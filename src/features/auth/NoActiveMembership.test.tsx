@@ -33,7 +33,7 @@ vi.mock('./hooks/use-permission', () => ({
   usePermission: () => ({
     user: null,
     isPagana: false,
-    hasPermission: () => false,
+    hasPermission: (flag: string) => flag === 'canIssueVouchers',
     hasAnyPermission: () => false,
     hasAllPermissions: () => false,
     hasCapability: () => false,

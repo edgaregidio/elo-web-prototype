@@ -2,6 +2,7 @@ import { apiRequest } from '../../../lib/api/api-client'
 import type { PageResult } from '../../../types/pagination.types'
 import type {
   CreateUserInput,
+  PermissionGrant,
   PasswordGeneratorResponse,
   TemporaryPasswordResponse,
   UpdateUserInput,
@@ -79,10 +80,14 @@ export function updateUser(id: string, input: UpdateUserInput): Promise<User> {
   })
 }
 
-export function grantUserProfile(id: string, profileId: string) {
-  return apiRequest(`/users/${id}/grants/from-profile`, {
+export function grantUserProfile(
+  id: string,
+  profileId: string,
+  expiresAt?: string,
+): Promise<PermissionGrant[]> {
+  return apiRequest<PermissionGrant[]>(`/users/${id}/grants/from-profile`, {
     method: 'POST',
-    body: { profileId },
+    body: { profileId, ...(expiresAt && { expiresAt }) },
   })
 }
 

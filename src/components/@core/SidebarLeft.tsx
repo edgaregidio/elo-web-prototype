@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { usePermission } from '../../features/auth/hooks/use-permission'
+import { BENEFICIARY_LIST_PRESETS } from '../../features/beneficiaries/components/beneficiary-list-presets'
 import type { PermissionFlag } from '../../features/auth/permissions/permissions.catalog'
 import { useEscapeKey } from '../../hooks/use-escape-key'
 
@@ -72,19 +73,19 @@ export function SidebarLeft({
     {
       icon: <Building2 size={20} />,
       label: 'Brindes · PJ',
-      path: '/brindes/pj',
+      path: BENEFICIARY_LIST_PRESETS.pj.path,
       permission: 'canManageMasterData',
     },
     {
       icon: <Heart size={20} />,
       label: 'Brindes · Casais',
-      path: '/brindes/casais',
+      path: BENEFICIARY_LIST_PRESETS.casais.path,
       permission: 'canManageMasterData',
     },
     {
       icon: <BadgeCheck size={20} />,
       label: 'Brindes · Funcionários',
-      path: '/brindes/funcionarios',
+      path: BENEFICIARY_LIST_PRESETS.funcionarios.path,
       permission: 'canManageMasterData',
     },
     { icon: <Ticket size={20} />, label: 'Vouchers', path: '/vouchers' },

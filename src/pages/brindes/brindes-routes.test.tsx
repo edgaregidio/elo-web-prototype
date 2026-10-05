@@ -125,6 +125,18 @@ describe('rotas de Brindes (PP-100)', () => {
         }),
       )
     })
+
+    it('descarta `page`: a paginação da lista antiga não corresponde a nada na de destino', async () => {
+      renderApp('/beneficiaries?kind=COMPANY&classification=EMPLOYEE&page=12', paganaUser())
+      await screen.findByRole('heading', { level: 1, name: /^Funcionários/ })
+      await waitFor(() =>
+        expect(vi.mocked(listBeneficiaries).mock.calls.at(-1)![0]).toMatchObject({
+          kind: 'COMPANY',
+          classification: ['EMPLOYEE'],
+          offset: 0,
+        }),
+      )
+    })
   })
 
   it('sem canManageMasterData: não vê os itens de menu e a URL redireciona', async () => {

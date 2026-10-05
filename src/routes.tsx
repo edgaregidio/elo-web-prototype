@@ -59,11 +59,16 @@ function SmartHomeRedirect() {
  * filtro de classificação da lista antiga só casava PJ, então ele sozinho
  * (sem `kind`) também é um link de PJ. Quem é funcionário e quem é PJ vem dos
  * presets, não de literais repetidos aqui.
+ *
+ * Um link SEM `kind` e SEM `classification` (o `/beneficiaries` nu, que a
+ * lista antiga abria em "Todos" — casais + PJ juntos) cai em PJ, não em
+ * Casais: a fila "a classificar" é o destino mais acionável agora que a
+ * lista não é mais única, e um operador de PJ com o link nos favoritos não
+ * pode cair numa lista onde a busca por uma PJ sempre volta vazia.
  */
 function legacyPresetFor(kind: string | null, classification: string | null) {
   const { funcionarios } = BENEFICIARY_LIST_PRESETS
-  const company = kind === 'COMPANY' || (kind === null && !!classification)
-  if (!company) return BENEFICIARY_LIST_PRESETS.casais
+  if (kind === 'COUPLE') return BENEFICIARY_LIST_PRESETS.casais
   // `fixed.classification`, não `classificationFilter`: aqui a pergunta é
   // "este link descreve a página de Funcionários?" (classificação FIXA da
   // página), não "este valor é um filtro opcional válido" — Funcionários não

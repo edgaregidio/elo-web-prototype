@@ -59,7 +59,14 @@ describe('rotas de Brindes (PP-100)', () => {
 
   describe('/beneficiaries legado', () => {
     it.each([
-      ['/beneficiaries', /^Casais/, { kind: 'COUPLE' }],
+      // Sem kind nem classification (o link "nu", que a lista antiga abria
+      // em "Todos"): cai em PJ, a fila mais acionável agora que a lista não
+      // é mais única — nunca em Casais, só porque é o default do `if`.
+      [
+        '/beneficiaries',
+        /^Prestadores PJ/,
+        { kind: 'COMPANY', classification: ['PARTNER', 'UNKNOWN'] },
+      ],
       ['/beneficiaries?kind=COUPLE', /^Casais/, { kind: 'COUPLE' }],
       [
         '/beneficiaries?kind=COMPANY&classification=EMPLOYEE',

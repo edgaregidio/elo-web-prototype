@@ -294,22 +294,35 @@ export function PartnerDetails() {
   const runApprove = async (extra: { password?: string }) => {
     if (!statementToApprove) return
     setApproveRefusal(null)
+    const approvedId = statementToApprove.id
     try {
       const result = await approveMutation.mutateAsync({
-        statementIds: [statementToApprove.id],
+        statementIds: [approvedId],
         action: 'APPROVE',
         password: extra.password,
       })
-      await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
       const [item] = result.items
+      // Fecha o modal ANTES de aguardar a invalidação: com o botão já
+      // reabilitado por `isPending` virar `false`, esperar o refetch inteiro
+      // deixava uma janela em que o operador clicava "Aprovar" de novo.
+      setStatementToApprove(null)
       if (item?.outcome === 'REFUSED') {
         notify.error('Fatura não aprovada', describeBatchItemFailure(item))
-        return
+        // Transição ilegal (409) ou fatura sumida (404): a linha ficou velha
+        // (outra aba já mudou o status). Fecha também o detalhe desta mesma
+        // fatura, igual ao `onError` do `transitionMutation` antigo.
+        if (item.code === 'STATEMENT_ILLEGAL_TRANSITION' || item.status === 404) {
+          const closeIfSame = (current: MonthlyStatement | null) =>
+            current?.id === approvedId ? null : current
+          setActiveStatementDetail(closeIfSame)
+          setInvoiceToConfirm(closeIfSame)
+        }
+      } else {
+        notify.success('Fatura aprovada')
       }
-      setStatementToApprove(null)
-      notify.success('Fatura aprovada')
+      void queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
     } catch (err) {
-      const described = describeBatchRequestRefusal(err)
+      const described = describeBatchRequestRefusal(err, 'APPROVE')
       // A recusa da senha mantém o modal ABERTO e a seleção intacta — fechá-lo
       // obrigaria a refazer a conferência inteira por um erro de digitação.
       if (described.password) {
@@ -399,7 +412,7 @@ export function PartnerDetails() {
         rejectionReason: stmt.reason ?? stmt.rejectionReason,
         totalDueCents: stmt.totalDueCents,
         billedTo: stmt.billedTo,
-        hasAttachment: stmt.hasAttachment,
+        hasAttachment: stmt.hasAttachment ?? stmt.attachment?.present,
       }
     })
   }, [statementsQuery.data])

@@ -165,6 +165,14 @@ describe('approvalBlockersFor', () => {
     expect(approvalBlockersFor(withoutField as StatementListItem)).toEqual([])
   })
 
+  it('NÃO bloqueia quando o servidor não mandou o campo do CNPJ faturado', () => {
+    // Mesma regra do anexo: `undefined` é "não sei", só o `null` EXPLÍCITO é
+    // "não há CNPJ". `== null` casaria os dois e bloquearia a aprovação toda
+    // vez que a resposta (lista ou fallback do detalhe) viesse sem o campo.
+    const { billedTo: _omit, ...withoutField } = statement()
+    expect(approvalBlockersFor(withoutField as StatementListItem)).toEqual([])
+  })
+
   it('acumula os dois', () => {
     expect(approvalBlockersFor(statement({ hasAttachment: false, billedTo: null }))).toEqual([
       'sem nota fiscal',

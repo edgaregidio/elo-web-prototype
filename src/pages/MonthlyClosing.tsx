@@ -164,16 +164,17 @@ export function MonthlyClosing() {
   const [pending, setPending] = useState<PendingAction>(null)
   const [results, setResults] = useState<BatchTransitionItem[] | null>(null)
 
-  // A seleção não sobrevive à troca de mês OU de parceiro: os ids do recorte
-  // anterior não existem no novo, e um lote montado sobre eles pediria
-  // extratos que o operador não está mais vendo.
+  // A seleção não sobrevive à troca de mês, de parceiro OU de etapa: os ids
+  // do recorte anterior não existem no novo (ou não estão mais visíveis), e um
+  // lote montado sobre eles pediria extratos que o operador não está mais
+  // vendo.
   //
   // Ajustado DURANTE a renderização e não num efeito. O reset tem de valer
   // também quando o filtro muda pelo endereço — voltar no histórico, colar um
   // link — e não só pelos seletores, então prendê-lo ao `onChange` deixaria o
   // caminho de trás sem reset. Um efeito faria o mesmo trabalho uma
   // renderização depois, com a lista nova já pintada sobre a seleção velha.
-  const selectionKey = `${period}:${establishment ?? ''}`
+  const selectionKey = `${period}:${establishment ?? ''}:${stage}`
   const [lastSelectionKey, setLastSelectionKey] = useState(selectionKey)
   if (lastSelectionKey !== selectionKey) {
     setLastSelectionKey(selectionKey)
@@ -188,17 +189,21 @@ export function MonthlyClosing() {
   )
 
   const toggle = (id: string) => {
-    setSelectedIds((current) => {
-      if (current.includes(id)) return current.filter((x) => x !== id)
-      if (current.length >= STATEMENT_BATCH_LIMIT) {
-        notify.warning(
-          'Limite do lote',
-          `Selecione no máximo ${STATEMENT_BATCH_LIMIT} extratos por vez.`,
-        )
-        return current
-      }
-      return [...current, id]
-    })
+    if (selectedIds.includes(id)) {
+      setSelectedIds((current) => current.filter((x) => x !== id))
+      return
+    }
+    // Checado fora do updater: updaters de `setState` rodam duas vezes em
+    // StrictMode (dev), e um efeito colateral (`notify.warning`) dentro dele
+    // sairia duplicado.
+    if (selectedIds.length >= STATEMENT_BATCH_LIMIT) {
+      notify.warning(
+        'Limite do lote',
+        `Selecione no máximo ${STATEMENT_BATCH_LIMIT} extratos por vez.`,
+      )
+      return
+    }
+    setSelectedIds((current) => [...current, id])
   }
 
   const toggleAllVisible = () => {
@@ -278,7 +283,7 @@ export function MonthlyClosing() {
         )
       }
     } catch (err) {
-      const described = describeBatchRequestRefusal(err)
+      const described = describeBatchRequestRefusal(err, input.action)
       // A recusa da senha mantém o modal ABERTO e a seleção intacta — fechá-lo
       // obrigaria o operador a refazer a conferência inteira por um erro de
       // digitação. Qualquer outra recusa fecha, porque não há o que corrigir
@@ -589,7 +594,7 @@ export function MonthlyClosing() {
                             finge ter o que não tem.
                           */}
                           <Link
-                            to={`/financeiro/detalhado?establishment=${item.establishment?.id ?? ''}&period=${item.period}`}
+                            to={`/financeiro/detalhado?establishment=${item.establishmentId}&period=${item.period}`}
                             className="inline-flex items-center gap-1 text-sm font-black text-primary"
                           >
                             Abrir <ExternalLink size={14} aria-hidden="true" />

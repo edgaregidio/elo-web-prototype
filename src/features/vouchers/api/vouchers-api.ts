@@ -72,8 +72,27 @@ export interface VoucherTotals {
 
 export type ListVouchersResult = PageResult<Voucher> & { totals?: VoucherTotals }
 
-export async function listVouchers(params: ListVouchersParams = {}): Promise<ListVouchersResult> {
-  const searchParams = new URLSearchParams()
+/**
+ * Os filtros de recorte compartilhados por `listVouchers` e
+ * `downloadVoucherExport` — a serialização vive AQUI, uma vez só, para os
+ * dois nunca divergirem silenciosamente quando um filtro novo entrar em
+ * `ListVouchersParams`/`VoucherExportParams` e for esquecido num dos dois.
+ */
+function appendVoucherFilters(
+  searchParams: URLSearchParams,
+  params: Pick<
+    ListVouchersParams,
+    | 'establishment'
+    | 'status'
+    | 'beneficiaryKind'
+    | 'period'
+    | 'issuedFrom'
+    | 'issuedTo'
+    | 'consumedFrom'
+    | 'consumedTo'
+    | 'search'
+  >,
+): void {
   if (params.establishment) searchParams.set('establishment', params.establishment)
   if (params.status) searchParams.set('status', params.status)
   if (params.beneficiaryKind) searchParams.set('beneficiaryKind', params.beneficiaryKind)
@@ -83,6 +102,23 @@ export async function listVouchers(params: ListVouchersParams = {}): Promise<Lis
   if (params.consumedFrom) searchParams.set('consumedFrom', params.consumedFrom)
   if (params.consumedTo) searchParams.set('consumedTo', params.consumedTo)
   if (params.search) searchParams.set('search', params.search)
+}
+
+/** `<a download>` sintético — a MESMA sequência createObjectURL/click/revoke dos dois downloads. */
+function saveBlob(blob: Blob, filename: string): void {
+  const url = window.URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.URL.revokeObjectURL(url)
+}
+
+export async function listVouchers(params: ListVouchersParams = {}): Promise<ListVouchersResult> {
+  const searchParams = new URLSearchParams()
+  appendVoucherFilters(searchParams, params)
   if (params.sort) searchParams.set('sort', params.sort)
   if (params.limit !== undefined) searchParams.set('limit', String(params.limit))
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
@@ -244,81 +280,39 @@ export type VoucherExportFormat = 'pdf' | 'xlsx'
  * (ver o comentário de `ExportVouchersService` no backend).
  *
  * `params` aceita os mesmos filtros de `ListVouchersParams`, exceto
- * `limit`/`offset`/`withTotals` — o export não pagina e sempre inclui o
- * total, então esses três não fazem sentido aqui.
+ * `limit`/`offset`/`sort`/`withTotals` — o export não pagina, não ordena (o
+ * arquivo cobre o recorte inteiro, não uma página) e sempre inclui o total,
+ * então esses quatro não fazem sentido aqui.
  */
 export type VoucherExportParams = Omit<
   ListVouchersParams,
   'limit' | 'offset' | 'withTotals' | 'sort'
 >
 
-const EXPORT_CONTENT_TYPE_EXTENSION: Record<VoucherExportFormat, string> = {
-  pdf: 'pdf',
-  xlsx: 'xlsx',
-}
-
 export async function downloadVoucherExport(
   format: VoucherExportFormat,
   params: VoucherExportParams = {},
   filename?: string,
 ): Promise<void> {
-  const { tokens } = (await import('../../auth/storage/token-store')).readSession()
-  const { createRequestUrl } = await import('../../../lib/api/api-client')
-
   const searchParams = new URLSearchParams()
   searchParams.set('format', format)
-  if (params.establishment) searchParams.set('establishment', params.establishment)
-  if (params.status) searchParams.set('status', params.status)
-  if (params.beneficiaryKind) searchParams.set('beneficiaryKind', params.beneficiaryKind)
-  if (params.period) searchParams.set('period', params.period)
-  if (params.issuedFrom) searchParams.set('issuedFrom', params.issuedFrom)
-  if (params.issuedTo) searchParams.set('issuedTo', params.issuedTo)
-  if (params.consumedFrom) searchParams.set('consumedFrom', params.consumedFrom)
-  if (params.consumedTo) searchParams.set('consumedTo', params.consumedTo)
-  if (params.search) searchParams.set('search', params.search)
+  appendVoucherFilters(searchParams, params)
 
   const accept =
     format === 'pdf'
       ? 'application/pdf'
       : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
-  const response = await fetch(createRequestUrl(`/vouchers/export?${searchParams.toString()}`), {
-    headers: {
-      Accept: accept,
-      ...(tokens?.accessToken && { Authorization: `Bearer ${tokens.accessToken}` }),
-    },
+  // `apiRequest` já lança `ApiError` com `status`/`code` do corpo — a
+  // tradução NÃO acontece aqui. Antes esta função escolhia a frase que o
+  // operador leria, e preferia `errorData.message` — a prosa do backend, que
+  // é INGLESA — à alternativa em português logo ao lado. A camada de API não
+  // fala com o operador: quem decide a frase é a tela, com
+  // `describeApiError`, como em todo o resto do repo.
+  const blob = await apiRequest<Blob>(`/vouchers/export?${searchParams.toString()}`, {
+    headers: { Accept: accept },
+    blob: true,
   })
 
-  if (!response.ok) {
-    let body: unknown
-    try {
-      body = await response.json()
-    } catch {
-      // Corpo de erro não garantido em JSON — ver downloadVoucherPdf.
-    }
-
-    // `ApiError`, nunca um `Error` nu, e a tradução NÃO acontece aqui.
-    //
-    // Antes esta função escolhia a frase que o operador leria, e preferia
-    // `errorData.message` — a prosa do backend, que é INGLESA — à alternativa
-    // em português logo ao lado. A camada de API não fala com o operador: ela
-    // carrega `status` e `code`, que é o que o backend promete estável, e
-    // quem decide a frase é a tela, com `describeApiError`, como em todo o
-    // resto do repo.
-    throw new ApiError({
-      message: `A API respondeu com status ${response.status} ao gerar o export`,
-      status: response.status,
-      responseBody: body,
-    })
-  }
-
-  const blob = await response.blob()
-  const url = window.URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename || `extrato-detalhado.${EXPORT_CONTENT_TYPE_EXTENSION[format]}`
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  window.URL.revokeObjectURL(url)
+  saveBlob(blob, filename || `extrato-detalhado.${format}`)
 }

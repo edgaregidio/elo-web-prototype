@@ -159,12 +159,9 @@ describe('vouchersApi', () => {
     })
   })
 
-  it('leva os filtros e o format para o export, nunca limit/offset/sort', async () => {
+  it('leva os filtros e o format para o export, nunca limit/offset/sort, passando por apiRequest', async () => {
     const mockBlob = new Blob(['xlsx-content'])
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      blob: () => Promise.resolve(mockBlob),
-    } as Response)
+    vi.mocked(apiRequest).mockResolvedValueOnce(mockBlob)
     URL.createObjectURL = vi.fn().mockReturnValue('blob:http://localhost/xlsx')
     URL.revokeObjectURL = vi.fn()
 
@@ -173,36 +170,37 @@ describe('vouchersApi', () => {
       status: 'CONSUMED',
     })
 
-    const [url, options] = fetchSpy.mock.calls[0]
-    expect(url).toContain('/vouchers/export?')
-    expect(url).toContain('format=xlsx')
-    expect(url).toContain('establishment=est-1')
-    expect(url).toContain('status=CONSUMED')
-    expect(url).not.toContain('limit=')
-    expect(url).not.toContain('offset=')
-    expect((options as RequestInit).headers).toMatchObject({
-      Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    const [path, options] = vi.mocked(apiRequest).mock.calls[0]
+    expect(path).toContain('/vouchers/export?')
+    expect(path).toContain('format=xlsx')
+    expect(path).toContain('establishment=est-1')
+    expect(path).toContain('status=CONSUMED')
+    expect(path).not.toContain('limit=')
+    expect(path).not.toContain('offset=')
+    expect(options).toMatchObject({
+      headers: { Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+      blob: true,
     })
-    fetchSpy.mockRestore()
   })
 
   it('propaga status e code do export como ApiError, sem traduzir nada', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-      ok: false,
-      status: 422,
-      json: () =>
-        Promise.resolve({
-          code: 'VOUCHER_EXPORT_ROW_LIMIT_EXCEEDED',
-          // A prosa que o backend manda de verdade — inglesa.
-          message: "The filtered recorte has 25000 rows, above the export's limit of 20000.",
-        }),
-    } as Response)
-
     // Este teste afirmava que a CAMADA DE API devolvia a frase em português.
     // Devolvia mesmo: ela preferia `errorData.message` — o inglês do
     // servidor — e caía numa frase pt-BR só quando o corpo vinha sem
     // mensagem. Quem escolhe a frase é a tela; aqui só se carrega o que o
-    // backend promete estável.
+    // backend promete estável — e agora é `apiRequest` quem monta o
+    // `ApiError`, não esta função.
+    vi.mocked(apiRequest).mockRejectedValueOnce(
+      new ApiError({
+        message: 'A API respondeu com status 422',
+        status: 422,
+        responseBody: {
+          code: 'VOUCHER_EXPORT_ROW_LIMIT_EXCEEDED',
+          message: "The filtered recorte has 25000 rows, above the export's limit of 20000.",
+        },
+      }),
+    )
+
     const error = await downloadVoucherExport('pdf').catch((err: unknown) => err)
 
     expect(error).toBeInstanceOf(ApiError)
@@ -210,6 +208,5 @@ describe('vouchersApi', () => {
       status: 422,
       code: 'VOUCHER_EXPORT_ROW_LIMIT_EXCEEDED',
     })
-    fetchSpy.mockRestore()
   })
 })

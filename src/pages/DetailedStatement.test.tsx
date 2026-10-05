@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes } from 'react-router-dom'
+import { Link, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
 import { DetailedStatement } from './DetailedStatement'
@@ -231,6 +231,46 @@ describe('DetailedStatement — recorte padrão ao abrir (5.4b)', () => {
       expect(ultimoRecorte()).toMatchObject({ status: 'VALIDATED', period: '2026-01' }),
     )
   })
+
+  it('a primeira consulta já sai com os defaults — nunca uma passada sem filtro nenhum antes', async () => {
+    mockListVouchers.mockResolvedValue(page([]))
+    renderTela()
+
+    await waitFor(() =>
+      expect(ultimoRecorte()).toMatchObject({ status: 'CONSUMED', period: previousMonth() }),
+    )
+    // A consulta mais cara possível (todo status, todo período, com
+    // withTotals) nunca chega a sair — nem como uma passada descartada antes
+    // da certa.
+    expect(mockListVouchers).toHaveBeenCalledTimes(1)
+  })
+
+  it('reentrar na mesma rota sem desmontar (clicar de novo no menu) volta ao padrão', async () => {
+    const user = userEvent.setup()
+    mockListVouchers.mockResolvedValue(page([]))
+    renderWithProviders(
+      <>
+        <Link to="/financeiro/detalhado">ir para Extrato Detalhado</Link>
+        <DetailedStatement />
+      </>,
+      {
+        user: COM_FLAG,
+        initialEntries: ['/financeiro/detalhado?status=VALIDATED&period=2026-01'],
+      },
+    )
+
+    await waitFor(() =>
+      expect(ultimoRecorte()).toMatchObject({ status: 'VALIDATED', period: '2026-01' }),
+    )
+
+    // O item do menu navega pro MESMO path, sem query string, sem desmontar
+    // a tela (mesma instância do `DetailedStatement`).
+    await user.click(screen.getByRole('link', { name: /ir para extrato detalhado/i }))
+
+    await waitFor(() =>
+      expect(ultimoRecorte()).toMatchObject({ status: 'CONSUMED', period: previousMonth() }),
+    )
+  })
 })
 
 describe('DetailedStatement — limpar o filtro depois do default (5.4c)', () => {
@@ -359,6 +399,45 @@ describe('DetailedStatement — subtotal por dia (5.7)', () => {
     expect(subtotais[1]).toMatch(/09\/03\/2026/)
     expect(subtotais[1]).toMatch(/R\$\s*50,00/)
   })
+
+  it('marca o ÚLTIMO grupo como parcial quando a página não chega ao fim do recorte', async () => {
+    mockListVouchers.mockResolvedValue({
+      items: [
+        voucher({ id: 'v1', code: 'D8-A', consumedAt: '2026-03-08T10:00:00.000Z' }),
+        voucher({ id: 'v2', code: 'D9-A', consumedAt: '2026-03-09T10:00:00.000Z' }),
+      ],
+      total: 50,
+      limit: 20,
+      offset: 0,
+    })
+    const { container } = renderTela()
+
+    await screen.findByText('D9-A')
+    const subtotais = Array.from(container.querySelectorAll('[data-slot="day-subtotal"]')).map(
+      (tr) => tr.textContent?.replace(/\s+/g, ' ').trim(),
+    )
+
+    expect(subtotais).toHaveLength(2)
+    // Primeira página (offset 0): o primeiro grupo não pode continuar nada anterior.
+    expect(subtotais[0]).not.toMatch(/parcial/i)
+    // Mas há recorte depois desta página: o último grupo pode continuar nela.
+    expect(subtotais[1]).toMatch(/parcial/i)
+  })
+
+  it('marca o PRIMEIRO grupo como parcial quando a página não é a primeira do recorte', async () => {
+    mockListVouchers.mockResolvedValue({
+      items: [voucher({ id: 'v1', code: 'D8-A', consumedAt: '2026-03-08T10:00:00.000Z' })],
+      total: 50,
+      limit: 20,
+      offset: 20,
+    })
+    const { container } = renderTela({ url: '/financeiro/detalhado?page=2' })
+
+    await screen.findByText('D8-A')
+    const subtotal = container.querySelector('[data-slot="day-subtotal"]')?.textContent
+
+    expect(subtotal).toMatch(/parcial/i)
+  })
 })
 
 describe('DetailedStatement — export (5.8)', () => {
@@ -427,6 +506,36 @@ describe('DetailedStatement — export (5.8)', () => {
     expect(description).toMatch(/estreite o filtro/i)
     // E nada do inglês do servidor chega ao operador.
     expect(description).not.toMatch(/recorte has|limit of|Narrow the filter/)
+  })
+
+  it('mostra "Gerando..." e desabilita os dois botões enquanto o export está em andamento', async () => {
+    const user = userEvent.setup()
+    mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'P-1' })]))
+    let resolveExport!: () => void
+    mockDownloadExport.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveExport = resolve
+        }),
+    )
+    renderTela()
+
+    await screen.findByText('P-1')
+    const botaoPlanilha = screen.getByRole('button', { name: /planilha/i })
+    const botaoPdf = screen.getByRole('button', { name: /pdf/i })
+
+    await user.click(botaoPlanilha)
+
+    expect(await screen.findByText(/gerando/i)).toBeInTheDocument()
+    expect(botaoPlanilha).toBeDisabled()
+    expect(botaoPdf).toBeDisabled()
+
+    // Um segundo clique nesse meio-tempo não dispara uma segunda chamada.
+    await user.click(botaoPlanilha)
+    expect(mockDownloadExport).toHaveBeenCalledTimes(1)
+
+    resolveExport()
+    await waitFor(() => expect(botaoPlanilha).not.toBeDisabled())
   })
 })
 

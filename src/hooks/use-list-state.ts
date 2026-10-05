@@ -15,6 +15,17 @@ export interface UseListStateConfig {
   persist?: boolean
   /** Params whose ABSENCE means this default (e.g. { status: 'AVAILABLE' }). */
   defaults?: Record<string, string>
+  /**
+   * Valores gravados de verdade na URL quando ela chega "limpa" — sem
+   * NENHUM destes parâmetros — seja no mount ou ao renavegar para a MESMA
+   * rota sem desmontar (ex.: clicar de novo no item do menu lateral, que o
+   * React Router trata como uma nova entrada de histórico mesmo sem troca
+   * de componente). Diferente de `defaults`: aqui o valor é escrito na URL,
+   * então limpar o filtro depois significa "nenhum", não "volta ao padrão" —
+   * e `defaultsReady` fica `false` entre a URL chegar limpa e o valor ser
+   * gravado, para a tela não consultar com o recorte errado nesse intervalo.
+   */
+  initial?: Record<string, string>
   /** Filter names excluded from chips/activeFilterCount (quick filters). */
   quickFilters?: readonly string[]
   defaultSort?: string
@@ -35,6 +46,12 @@ export interface ListState {
   limit: number
   setLimit(limit: number): void
   queryParams: Record<string, string | number>
+  /**
+   * `false` só no instante em que a URL chegou "limpa" e `initial` ainda não
+   * foi gravado nela. Sem `initial` configurado, é sempre `true`. A tela usa
+   * para não deixar a consulta disparar sobre `filters` vazios.
+   */
+  defaultsReady: boolean
 }
 
 export function useListState(config: UseListStateConfig): ListState {
@@ -125,6 +142,16 @@ export function useListState(config: UseListStateConfig): ListState {
     else removeStoredListState(storageKey)
   }, [isRestoring, managedParamNames, searchParams, storageKey])
 
+  /**
+   * `true` entre uma escrita feita por `update()` e o próximo efeito que
+   * reage à navegação resultante — é o que diferencia "a URL ficou sem
+   * `initial` porque o PRÓPRIO hook limpou um campo" (não reaplicar) de "a
+   * URL chegou sem `initial` porque é uma entrada nova" (reaplicar). Toda
+   * escrita do hook passa por `update()`, então é o único ponto que precisa
+   * marcar a flag.
+   */
+  const ownUpdateRef = useRef(false)
+
   /** Every write goes through here: mutate a copy, drop `page` unless kept. */
   const update = useCallback(
     (mutate: (next: URLSearchParams) => void, keepPage = false) => {
@@ -132,6 +159,7 @@ export function useListState(config: UseListStateConfig): ListState {
       mutate(next)
       if (!keepPage) next.delete('page')
       searchParamsRef.current = next
+      ownUpdateRef.current = true
       setSearchParams(next, { replace: true })
     },
     [setSearchParams],
@@ -158,6 +186,52 @@ export function useListState(config: UseListStateConfig): ListState {
     return resolved
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [effectiveSearchParams])
+
+  const initial = config.initial
+  /** Nenhum dos parâmetros de `initial` está na URL — o sinal de entrada nova. */
+  const isCleanEntry = useMemo(() => {
+    if (!initial) return false
+    return Object.keys(initial).every((name) => !effectiveSearchParams.get(name))
+  }, [effectiveSearchParams, initial])
+
+  const [defaultsReady, setDefaultsReady] = useState(!initial || !isCleanEntry)
+
+  useEffect(() => {
+    if (!initial) return
+
+    // `defaultsReady` sincroniza com a navegação do React Router — um
+    // sistema externo a este componente, não um valor derivável do render —
+    // então as três chamadas abaixo são exatamente o padrão que a regra
+    // tenta evitar (cascata a partir de outro estado), só que aqui a
+    // cascata É o ponto: cada navegação externa pode mudar a decisão.
+
+    // A navegação que acabou de comitar foi uma escrita NOSSA (setFilter,
+    // clearAdvancedFilters, paginação, busca...) — mesmo que o resultado
+    // pareça "limpo" (ex.: `clearAdvancedFilters` apagando o último filtro
+    // que restava), não é uma entrada nova e não deve reaplicar `initial`.
+    if (ownUpdateRef.current) {
+      ownUpdateRef.current = false
+      setDefaultsReady(true)
+      return
+    }
+
+    if (!isCleanEntry) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setDefaultsReady(true)
+      return
+    }
+
+    // Entrada nova (mount, ou renavegação para a mesma rota sem desmontar —
+    // `location.key` muda nos dois casos): grava `initial` de verdade antes
+    // de liberar a consulta, para ela nunca ver `filters` vazio.
+    setDefaultsReady(false)
+    update((next) => {
+      for (const [name, value] of Object.entries(initial)) {
+        if (!next.get(name)) next.set(name, value)
+      }
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key])
 
   const setFilter = useCallback(
     (name: string, value: string | null) => {
@@ -232,6 +306,7 @@ export function useListState(config: UseListStateConfig): ListState {
     toggleSort,
     page,
     setPage,
+    defaultsReady,
     limit,
     setLimit,
     queryParams,

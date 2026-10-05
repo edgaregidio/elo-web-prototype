@@ -133,7 +133,10 @@ describe('UserCreatePage — criar', () => {
     await preencherECriar()
 
     await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith('Erro ao criar', expect.stringMatching(/permissão/i)),
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao criar',
+        expect.stringMatching(/permissão/i),
+      ),
     )
   })
 
@@ -227,7 +230,7 @@ describe('UserCreatePage — editar', () => {
 
     const emailInput = await screen.findByDisplayValue('supervisor.parque@mundolugano.com.br')
     expect(emailInput).toBeDisabled()
-    expect(screen.getByDisplayValue('financeiro2@mundolugano.com.br')).toBeDisabled()
+    expect(screen.getByLabelText('Login')).toBeDisabled()
 
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Financeiro Mundo Lugano Atualizado' },
@@ -284,6 +287,85 @@ describe('UserCreatePage — editar', () => {
     const payload = vi.mocked(updateUser).mock.calls[0][1]
     expect(payload).toHaveProperty('email', 'operador.legado@mundolugano.com.br')
     expect(payload).not.toHaveProperty('login')
+  })
+
+  it.each([null, '', '   '])('permite salvar e-mail legado vazio (%j)', async (email) => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValueOnce(loadedPartnerUser('role-operator', { email }))
+    vi.mocked(updateUser).mockResolvedValueOnce({ id: 'user-1' } as never)
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers'],
+        establishmentId: 'est-1',
+        capabilities: withCapabilities(),
+      }),
+    })
+    expect(await screen.findByLabelText('E-mail de contato')).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    const payload = vi.mocked(updateUser).mock.calls[0][1]
+    expect(payload).toHaveProperty('email', null)
+    expect(payload).not.toHaveProperty('login')
+  })
+
+  it('bloqueia e destaca e-mail inválido de usuário legado', async () => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValueOnce(loadedPartnerUser('role-operator', { email: null }))
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers'],
+        establishmentId: 'est-1',
+        capabilities: withCapabilities(),
+      }),
+    })
+    const emailInput = await screen.findByLabelText('E-mail de contato')
+    fireEvent.change(emailInput, { target: { value: 'abc' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(updateUser).not.toHaveBeenCalled()
+    expect(emailInput).toHaveClass('border-red-300')
+    expect(notify.error).toHaveBeenCalledWith('Erro de validação', 'Informe um e-mail válido.')
+  })
+
+  it('omite e-mail quando a API não disponibiliza o campo', async () => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValueOnce(
+      loadedPartnerUser('role-operator', { email: undefined }),
+    )
+    vi.mocked(updateUser).mockResolvedValueOnce({ id: 'user-1' } as never)
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers'],
+        establishmentId: 'est-1',
+        capabilities: withCapabilities(),
+      }),
+    })
+    expect(await screen.findByLabelText('E-mail de contato')).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).not.toHaveProperty('email')
+  })
+
+  it('mostra conflito de edição sem atribuir a falha ao login imutável', async () => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValueOnce(loadedPartnerUser('role-operator', { email: null }))
+    vi.mocked(updateUser).mockRejectedValueOnce(new ApiError({ message: 'Conflict', status: 409 }))
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers'],
+        establishmentId: 'est-1',
+        capabilities: withCapabilities(),
+      }),
+    })
+    fireEvent.change(await screen.findByLabelText('E-mail de contato'), {
+      target: { value: 'contato@gav.com.br' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao atualizar',
+        'Já existe outro usuário com os dados informados.',
+      ),
+    )
   })
 
   it('salva mudança de perfil sem aplicar concessões implicitamente', async () => {

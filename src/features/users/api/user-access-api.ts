@@ -1,5 +1,7 @@
 import { apiRequest } from '../../../lib/api/api-client'
 import type { PageResult } from '../../../types/pagination.types'
+import type { PermissionGrant } from '../types/user.types'
+export type { PermissionGrant } from '../types/user.types'
 import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 
 export interface Company {
@@ -16,15 +18,6 @@ export interface BusinessUnit {
   activatable: boolean
   cityId: string | null
   city: UserCity | null
-}
-
-export interface PermissionGrant {
-  permission: PermissionFlag
-  channel: 'web' | 'app' | 'both'
-  expiresAt: string | null
-  grantedVia: string | null
-  grantedBy: string
-  effective: boolean
 }
 
 export interface UserMembership {
@@ -51,8 +44,28 @@ export function listCompanies(search?: string): Promise<PageResult<Company>> {
   return page(`/companies?${params}`)
 }
 
-export function listBusinessUnits(companyId: string): Promise<PageResult<BusinessUnit>> {
-  return page(`/companies/${companyId}/units?active=true&limit=100`)
+async function allPages<T>(path: string): Promise<T[]> {
+  const items: T[] = []
+  let offset = 0
+  while (true) {
+    const separator = path.includes('?') ? '&' : '?'
+    const response = await page<T>(`${path}${separator}limit=100&offset=${offset}`)
+    if (response.offset !== offset || (!response.items.length && offset < response.total)) {
+      throw new Error('A API não retornou a página de acesso solicitada.')
+    }
+    items.push(...response.items)
+    offset += response.items.length
+    if (offset >= response.total) return items
+  }
+}
+
+export function listAllCompanies(): Promise<Company[]> {
+  return allPages<Company>('/companies')
+}
+
+export async function listBusinessUnits(companyId: string): Promise<PageResult<BusinessUnit>> {
+  const items = await allPages<BusinessUnit>(`/companies/${companyId}/units?active=true`)
+  return { items, total: items.length, limit: items.length, offset: 0 }
 }
 
 export function setUserMembership(userId: string, companyId: string, unitIds: string[]) {
@@ -73,22 +86,15 @@ export function setUserCities(userId: string, cityIds: string[]) {
 }
 
 export async function listUserGrants(userId: string): Promise<PermissionGrant[]> {
-  return (await page<PermissionGrant>(`/users/${userId}/grants`)).items
+  return allPages<PermissionGrant>(`/users/${userId}/grants`)
 }
 
 export async function listUserMemberships(userId: string): Promise<UserMembership[]> {
-  return (await page<UserMembership>(`/users/${userId}/memberships`)).items
+  return allPages<UserMembership>(`/users/${userId}/memberships`)
 }
 
 export async function listUserCities(userId: string): Promise<UserCity[]> {
-  return (await page<UserCity>(`/users/${userId}/cities`)).items
-}
-
-export function grantUserProfile(userId: string, profileId: string, expiresAt?: string) {
-  return apiRequest<PermissionGrant[]>(`/users/${userId}/grants/from-profile`, {
-    method: 'POST',
-    body: { profileId, ...(expiresAt ? { expiresAt } : {}) },
-  })
+  return allPages<UserCity>(`/users/${userId}/cities`)
 }
 
 export function grantUserPermissions(

@@ -61,7 +61,9 @@ function page(items: StatementListItem[]) {
 }
 
 function renderPage() {
-  return renderWithProviders(<PartnerDetails />, { user: paganaUser() })
+  return renderWithProviders(<PartnerDetails />, {
+    user: paganaUser({ permissions: ['canManageMasterData', 'canReviewStatements'] }),
+  })
 }
 
 // A mesma fatura aparece na lista (mobile, "Confirmar Pagamento") e na tabela

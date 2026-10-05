@@ -17,8 +17,6 @@ export interface UseListStateConfig {
   defaults?: Record<string, string>
   /** Filter names excluded from chips/activeFilterCount (quick filters). */
   quickFilters?: readonly string[]
-  /** Filter names that should be ignored entirely (e.g., hidden by permissions). */
-  hiddenFilters?: readonly string[]
   defaultSort?: string
   defaultLimit?: number // 10
 }

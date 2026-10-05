@@ -1,21 +1,100 @@
 import type { PermissionFlag } from '../auth/permissions/permissions.catalog'
 
-export const PERMISSION_PRESENTATION: Record<PermissionFlag, { label: string; channel: 'web' | 'app' | 'both' }> = {
-  canReadQrCodeAndCode: { label: 'Ler QR Code e código', channel: 'both' },
-  canViewMonthlyHistory: { label: 'Ver histórico mensal', channel: 'both' },
-  canViewPartnerStatementPage: { label: 'Ver extrato do parceiro', channel: 'both' },
-  canAttachFilesToGav: { label: 'Anexar arquivos para GAV', channel: 'app' },
-  canGenerateCorporateGifts: { label: 'Gerar brindes corporativos', channel: 'web' },
-  canRegisterManualException: { label: 'Registrar exceção manual', channel: 'app' },
-  canValidateVouchers: { label: 'Validar vouchers', channel: 'app' },
-  canIssueVouchers: { label: 'Emitir vouchers', channel: 'web' },
-  canManageUsers: { label: 'Gerenciar usuários', channel: 'both' },
-  canAdjudicateExceptions: { label: 'Julgar exceções', channel: 'web' },
-  canReviewStatements: { label: 'Revisar extratos', channel: 'web' },
-  canManageMasterData: { label: 'Gerenciar dados mestres', channel: 'web' },
-  canViewSecurityEvents: { label: 'Ver eventos de segurança', channel: 'web' },
-  canViewAudit: { label: 'Ver trilha de auditoria', channel: 'web' },
-  canConfigureCompanySync: { label: 'Configurar sincronização da empresa', channel: 'web' },
-  canManageCompanyMembers: { label: 'Gerenciar vínculos de empresa', channel: 'web' },
-  canViewCompanyStructure: { label: 'Ver estrutura da empresa', channel: 'web' },
+export type PermissionChannel = 'web' | 'app' | 'both'
+
+export const PERMISSION_CHANNEL_LABEL: Record<PermissionChannel, string> = {
+  app: 'Aplicativo',
+  web: 'Portal web',
+  both: 'Aplicativo e portal web',
+}
+
+export const PERMISSION_PRESENTATION: Record<
+  PermissionFlag,
+  { label: string; description: string; channel: PermissionChannel }
+> = {
+  canReadQrCodeAndCode: {
+    label: 'Ler QR Code e código',
+    description: 'Permite consultar vouchers por QR Code ou código.',
+    channel: 'both',
+  },
+  canViewMonthlyHistory: {
+    label: 'Ver histórico mensal',
+    description: 'Permite consultar o histórico mensal de vouchers.',
+    channel: 'both',
+  },
+  canViewPartnerStatementPage: {
+    label: 'Ver extrato do parceiro',
+    description: 'Permite consultar o extrato do parceiro.',
+    channel: 'both',
+  },
+  canAttachFilesToGav: {
+    label: 'Anexar arquivos para GAV',
+    description: 'Permite enviar anexos para análise da GAV.',
+    channel: 'app',
+  },
+  canGenerateCorporateGifts: {
+    label: 'Gerar brindes corporativos',
+    description: 'Permite criar brindes corporativos.',
+    channel: 'web',
+  },
+  canRegisterManualException: {
+    label: 'Registrar exceção manual',
+    description: 'Permite registrar exceções manualmente.',
+    channel: 'app',
+  },
+  canValidateVouchers: {
+    label: 'Validar vouchers',
+    description: 'Permite validar vouchers no atendimento.',
+    channel: 'app',
+  },
+  canIssueVouchers: {
+    label: 'Emitir vouchers',
+    description: 'Permite emitir vouchers para beneficiários.',
+    channel: 'web',
+  },
+  canManageUsers: {
+    label: 'Gerenciar usuários',
+    description: 'Permite criar, editar e desativar usuários.',
+    channel: 'both',
+  },
+  canAdjudicateExceptions: {
+    label: 'Julgar exceções',
+    description: 'Permite analisar e decidir solicitações de exceção.',
+    channel: 'web',
+  },
+  canReviewStatements: {
+    label: 'Revisar extratos',
+    description: 'Permite revisar os extratos do parceiro.',
+    channel: 'web',
+  },
+  canManageMasterData: {
+    label: 'Gerenciar dados mestres',
+    description: 'Permite gerenciar cadastros e configurações centrais.',
+    channel: 'web',
+  },
+  canViewSecurityEvents: {
+    label: 'Ver eventos de segurança',
+    description: 'Permite consultar eventos de segurança.',
+    channel: 'web',
+  },
+  canViewAudit: {
+    label: 'Ver trilha de auditoria',
+    description: 'Permite consultar a trilha de auditoria.',
+    channel: 'web',
+  },
+  canConfigureCompanySync: {
+    label: 'Configurar sincronização da empresa',
+    description: 'Permite configurar a sincronização de dados da empresa.',
+    channel: 'web',
+  },
+  canManageCompanyMembers: {
+    label: 'Gerenciar vínculos de empresa',
+    description: 'Permite administrar os vínculos de usuários com empresas.',
+    channel: 'web',
+  },
+  canViewCompanyStructure: {
+    label: 'Ver estrutura da empresa',
+    description: 'Permite consultar empresas, unidades e seus vínculos.',
+    channel: 'web',
+  },
 }

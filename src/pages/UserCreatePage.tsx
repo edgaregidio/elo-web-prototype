@@ -61,13 +61,11 @@ function createEmptyUserForm(): UserFormState {
   }
 }
 
-/**
- * POST e PATCH de usuário recusam do mesmo jeito (users.controller): 409 é
- * SEMPRE "login já em uso" — o único conflito da rota —, 400 é perfil ou
- * estabelecimento desconhecido, 403 é permissão/escopo.
- */
+const READ_ONLY_INPUT_CLASS =
+  'h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed'
+
 const USER_WRITE_STATUS_MESSAGES = {
-  409: 'Este login (e-mail) já está em uso por outro usuário.',
+  409: 'Este login já está em uso por outro usuário.',
   400: 'Revise os dados: perfil de acesso ou parceiro desconhecido.',
   403: 'Seu usuário não tem permissão para gerenciar este usuário.',
   404: 'Este usuário não existe mais ou está fora do seu escopo.',
@@ -110,6 +108,10 @@ export default function UserCreatePage() {
   const selectedRole = roles.find((r) => r.id === form.roleId)
   const savedRoleId = resolveRoleId(userQuery.data)
   const userEstablishmentName = userQuery.data?.establishment?.name
+  const loadedEmail = userQuery.data?.email
+  const canEditEmail = !isEditing || (loadedEmail !== undefined && !loadedEmail?.trim())
+  const emailInvalid =
+    canEditEmail && (!isEditing || form.email.trim() !== '') && !isValidEmail(form.email.trim())
   const fetchedRoleName =
     typeof userQuery.data?.role === 'object' && userQuery.data.role !== null
       ? userQuery.data.role.name
@@ -145,7 +147,10 @@ export default function UserCreatePage() {
         'Erro ao atualizar',
         describeApiError(err, {
           byCode: COMMON_API_ERROR_MESSAGES,
-          byStatus: USER_WRITE_STATUS_MESSAGES,
+          byStatus: {
+            ...USER_WRITE_STATUS_MESSAGES,
+            409: 'Já existe outro usuário com os dados informados.',
+          },
           fallback: 'Não foi possível atualizar os dados do usuário.',
         }),
       )
@@ -253,7 +258,7 @@ export default function UserCreatePage() {
     const validators: Record<RequiredField, boolean> = {
       partnerId: canManageMasterData && !form.partnerId,
       name: !form.name.trim(),
-      email: !isValidEmail(form.email),
+      email: emailInvalid,
     }
 
     return validators[field]
@@ -281,8 +286,11 @@ export default function UserCreatePage() {
       return
     }
 
-    if (!form.name.trim() || !isValidEmail(form.email)) {
-      notify.error('Erro de validação', 'Informe nome e e-mail válidos.')
+    if (!form.name.trim() || emailInvalid) {
+      notify.error(
+        'Erro de validação',
+        emailInvalid ? 'Informe um e-mail válido.' : 'Informe um nome válido.',
+      )
       return
     }
 
@@ -313,7 +321,7 @@ export default function UserCreatePage() {
       const isChangingSelfWithoutPermission = isEditingSelf && !canManageMasterData
       updateMutation.mutate({
         name: form.name.trim() || null,
-        email: form.email.trim() || null,
+        ...(canEditEmail && { email: form.email.trim() || null }),
         roleId: form.roleId,
         ...(!isChangingSelfWithoutPermission && { establishmentId: targetEstablishmentId }),
         ...(canEditPhone && { phone: form.phone.trim() || null }),
@@ -410,7 +418,7 @@ export default function UserCreatePage() {
                           ? `Estabelecimento do operador (${(currentUser.establishment?.id || currentUser.establishmentId!).slice(0, 8)})`
                           : 'Estabelecimento não informado'))
                   }
-                  className="h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
+                  className={READ_ONLY_INPUT_CLASS}
                 />
               ) : (
                 <Combobox
@@ -446,21 +454,39 @@ export default function UserCreatePage() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-bold text-text-base">E-mail</label>
+              <label htmlFor="user-email" className="mb-2 block text-sm font-bold text-text-base">
+                {isEditing ? 'E-mail de contato' : 'E-mail'}
+              </label>
 
               <input
+                id="user-email"
                 type="email"
                 value={form.email}
+                disabled={!canEditEmail}
                 onChange={(e) =>
                   setForm({
                     ...form,
                     email: e.target.value,
                   })
                 }
-                className={inputClassName('email')}
-                placeholder="Digite o e-mail"
+                className={!canEditEmail ? READ_ONLY_INPUT_CLASS : inputClassName('email')}
+                placeholder={canEditEmail ? 'Digite o e-mail' : 'Não informado'}
               />
             </div>
+
+            {isEditing && (
+              <div>
+                <label htmlFor="user-login" className="mb-2 block text-sm font-bold text-text-base">
+                  Login
+                </label>
+                <input
+                  id="user-login"
+                  value={userQuery.data?.login ?? ''}
+                  disabled
+                  className={READ_ONLY_INPUT_CLASS}
+                />
+              </div>
+            )}
 
             {canEditPhone && (
               <div>

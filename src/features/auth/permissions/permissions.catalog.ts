@@ -119,3 +119,5 @@ export const PERMISSION_CATALOG: Record<PermissionFlag, PermissionFlagDefinition
       'Read companies, their business units and the pending-structure queue (GET /companies, GET /companies/{id}/units, GET /structure/pending).',
   },
 }
+
+export const PERMISSION_FLAGS = Object.keys(PERMISSION_CATALOG) as PermissionFlag[]

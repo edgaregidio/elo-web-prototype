@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
-import type { ReactNode } from 'react'
-import { MemoryRouter } from 'react-router-dom'
+import { StrictMode, useEffect, useRef, type ReactNode } from 'react'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useListState } from './use-list-state'
 
@@ -26,7 +26,6 @@ const CONFIG = {
 describe('useListState', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => {
-    window.sessionStorage.clear()
     vi.useRealTimers()
   })
 
@@ -181,5 +180,139 @@ describe('useListState', () => {
     expect(window.sessionStorage.getItem('list-state:/vouchers')).toBe(
       'q=new&establishment=new-establishment&page=2',
     )
+  })
+  it('clears a restored quick filter back to defaults without resurrecting it on pagination', () => {
+    window.sessionStorage.setItem('list-state:/vouchers', 'status=ALL')
+    const { result } = renderHook(() => useListState(CONFIG), { wrapper })
+    expect(result.current.filters.status).toBe('ALL')
+    act(() => result.current.setFilter('status', 'AVAILABLE'))
+    expect(result.current.filters.status).toBe('AVAILABLE')
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBeNull()
+    act(() => result.current.setPage(2))
+    expect(result.current.filters.status).toBe('AVAILABLE')
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBe('page=2')
+  })
+
+  it.each(['remove', 'clear'])('removes the last advanced filter using %s', (action) => {
+    window.sessionStorage.setItem('list-state:/vouchers', 'establishment=abc-123')
+    const { result } = renderHook(() => useListState(CONFIG), { wrapper })
+    act(() => {
+      if (action === 'remove') result.current.setFilter('establishment', null)
+      else result.current.clearAdvancedFilters()
+    })
+    expect(result.current.filters.establishment).toBeUndefined()
+    expect(result.current.activeFilterCount).toBe(0)
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBeNull()
+  })
+
+  it('merges restored managed params with the URL and excludes unrelated stored params', () => {
+    window.sessionStorage.setItem('list-state:/vouchers', 'status=ALL&tracking=old')
+    const { result } = renderHook(
+      () => ({
+        state: useListState(CONFIG),
+        location: useLocation(),
+      }),
+      { wrapper: wrapperWithEntry('/vouchers?foo=bar') },
+    )
+    expect(result.current.state.filters.status).toBe('ALL')
+    expect(new URLSearchParams(result.current.location.search).get('foo')).toBe('bar')
+    expect(new URLSearchParams(result.current.location.search).has('tracking')).toBe(false)
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBe('status=ALL')
+    act(() => result.current.state.setFilter('status', 'AVAILABLE'))
+    expect(result.current.location.search).toBe('?foo=bar')
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBeNull()
+  })
+
+  it('persists only managed parameters from an explicit deep link', () => {
+    const { result } = renderHook(() => useListState(CONFIG), {
+      wrapper: wrapperWithEntry('/vouchers?foo=bar&status=ALL'),
+    })
+    expect(result.current.filters.status).toBe('ALL')
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBe('status=ALL')
+  })
+
+  it('keeps persisting when a mount effect changes the restored URL', () => {
+    window.sessionStorage.setItem('list-state:/vouchers', 'status=ALL')
+    const { result } = renderHook(
+      () => {
+        const state = useListState(CONFIG)
+        const changed = useRef(false)
+        const { setFilter } = state
+        useEffect(() => {
+          if (changed.current) return
+          changed.current = true
+          setFilter('status', 'CONSUMED')
+        }, [setFilter])
+        return state
+      },
+      { wrapper },
+    )
+    expect(result.current.filters.status).toBe('CONSUMED')
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBe('status=CONSUMED')
+    act(() => result.current.setPage(3))
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBe('status=CONSUMED&page=3')
+  })
+
+  it('restores once in StrictMode and allows clearing afterwards', () => {
+    window.sessionStorage.setItem('list-state:/vouchers', 'status=ALL')
+    const strictWrapper = ({ children }: { children: ReactNode }) => (
+      <StrictMode>
+        <MemoryRouter initialEntries={['/vouchers']}>{children}</MemoryRouter>
+      </StrictMode>
+    )
+    const { result } = renderHook(() => useListState(CONFIG), { wrapper: strictWrapper })
+    expect(result.current.filters.status).toBe('ALL')
+    act(() => result.current.setFilter('status', 'AVAILABLE'))
+    expect(result.current.filters.status).toBe('AVAILABLE')
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBeNull()
+  })
+
+  it('restores the new route when the hook remains mounted across paths', () => {
+    window.sessionStorage.setItem('list-state:/vouchers', 'q=first&status=ALL')
+    window.sessionStorage.setItem('list-state:/users', 'q=second&establishment=other')
+    const { result } = renderHook(
+      () => ({
+        state: useListState(CONFIG),
+        navigate: useNavigate(),
+      }),
+      { wrapper },
+    )
+    act(() => result.current.navigate('/users'))
+    expect(result.current.state.filters.establishment).toBe('other')
+    expect(result.current.state.filters.status).toBe('AVAILABLE')
+    expect(result.current.state.searchInput).toBe('second')
+    act(() => vi.advanceTimersByTime(350))
+    expect(result.current.state.queryParams.search).toBe('second')
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBe('q=first&status=ALL')
+    act(() => {
+      result.current.state.clearAdvancedFilters()
+      result.current.state.setSearch('')
+    })
+    act(() => vi.advanceTimersByTime(350))
+    expect(window.sessionStorage.getItem('list-state:/users')).toBeNull()
+  })
+
+  it('can disable persistence for a list in a detail page', () => {
+    window.sessionStorage.setItem('list-state:/partners/abc', 'page=4')
+    const { result } = renderHook(() => useListState({ ...CONFIG, persist: false }), {
+      wrapper: wrapperWithEntry('/partners/abc'),
+    })
+    expect(result.current.page).toBe(1)
+    act(() => result.current.setPage(2))
+    expect(result.current.page).toBe(2)
+    expect(window.sessionStorage.getItem('list-state:/partners/abc')).toBe('page=4')
+  })
+
+  it('continues to use URL state when sessionStorage is unavailable', () => {
+    const spy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    try {
+      const { result } = renderHook(() => useListState(CONFIG), { wrapper })
+      act(() => result.current.setFilter('status', 'ALL'))
+      expect(result.current.filters.status).toBe('ALL')
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

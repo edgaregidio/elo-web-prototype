@@ -1,5 +1,7 @@
 import type { AuthTokens, JWTPayload, User } from '../types/auth.types'
 
+import { clearStoredListStates } from '../../../lib/list-state-storage'
+
 const ACCESS_TOKEN_KEY = 'pagana_access_token'
 const REFRESH_TOKEN_KEY = 'pagana_refresh_token'
 
@@ -20,6 +22,7 @@ export function saveTokens(tokens: AuthTokens): void {
 }
 
 export function clearTokens(): void {
+  clearStoredListStates()
   localStorage.removeItem(ACCESS_TOKEN_KEY)
   localStorage.removeItem(REFRESH_TOKEN_KEY)
 }

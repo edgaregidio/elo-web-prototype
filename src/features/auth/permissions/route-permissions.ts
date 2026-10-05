@@ -24,9 +24,10 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
   },
   {
     path: '/partners',
-    requirement: {
-      any: ['canManageMasterData', 'canReviewStatements', 'canViewPartnerStatementPage'],
-    },
+    // Só `canManageMasterData`: é o que a API exige em TODA rota de
+    // `/establishments`, de onde a lista e o detalhe do parceiro leem. Abrir o
+    // menu a quem só revisa extratos levava a uma tela de erro (403).
+    requirement: 'canManageMasterData',
     menu: { label: 'Parceiros' },
     landingPriority: 2,
   },

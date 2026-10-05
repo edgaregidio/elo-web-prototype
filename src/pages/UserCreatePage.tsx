@@ -366,7 +366,11 @@ export default function UserCreatePage() {
     if (generatingNow.current || operatorScopeUnknown || grantInFlight.current) return
     setSubmitAttempted(true)
 
-    if (!selectedProfile) {
+    // Na edição, manter o perfil que a conta já tem é sempre válido, mesmo
+    // que ele não esteja entre os oferecidos aqui (um perfil de parceiro
+    // criado em /profiles): renomear ou desativar não pode exigir trocá-lo.
+    const keepsSavedRole = isEditing && Boolean(form.roleId) && form.roleId === savedRoleId
+    if (!selectedProfile && !keepsSavedRole) {
       notify.error('Erro de validação', 'Selecione um perfil de acesso.')
       return
     }

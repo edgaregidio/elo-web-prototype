@@ -18,6 +18,8 @@ export function usePermission() {
     data,
     isPending: isPermissionsCatalogLoading,
     isError: isPermissionsCatalogError,
+    isFetching: isPermissionsCatalogFetching,
+    refetch: refetchPermissionsCatalog,
   } = usePermissionsCatalog(Boolean(user))
   const definitions = data ?? EMPTY_DEFINITIONS
   const catalog = useMemo(
@@ -51,8 +53,7 @@ export function usePermission() {
   )
 
   const can = useCallback(
-    (requirement: PermissionRequirement): boolean =>
-      canUseRequirement(requirement, user, catalog),
+    (requirement: PermissionRequirement): boolean => canUseRequirement(requirement, user, catalog),
     [catalog, user],
   )
 
@@ -77,5 +78,7 @@ export function usePermission() {
     canViewMonetaryTotals,
     isPermissionsCatalogLoading,
     hasPermissionsCatalogError: isPermissionsCatalogError && !data,
+    isPermissionsCatalogFetching,
+    retryPermissionsCatalog: refetchPermissionsCatalog,
   }
 }

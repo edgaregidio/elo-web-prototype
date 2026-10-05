@@ -168,13 +168,9 @@ describe('GavUserPage — editar', () => {
     const payload = vi.mocked(updateUser).mock.calls[0][1]
     expect(payload).not.toHaveProperty('email')
     expect(payload).not.toHaveProperty('login')
-    expect(payload).toEqual(
-      expect.objectContaining({
-        name: 'Financeiro GAV Atualizado',
-        roleId: 'role-gav',
-        active: true,
-      }),
-    )
+    // Só o campo alterado: `roleId` e `active` intactos não vão no PATCH,
+    // para não reverter o que outro administrador mudou nesse meio tempo.
+    expect(payload).toEqual({ name: 'Financeiro GAV Atualizado' })
   })
 
   it('aplica perfil, adiciona permissão e remove concessão usando as rotas de grants', async () => {
@@ -443,11 +439,60 @@ describe('GavUserPage — regressões da stack', () => {
     expect(setUserCities).not.toHaveBeenCalled()
     expect(removeUserMembership).not.toHaveBeenCalled()
   })
-  it('usa roleId mesmo quando role vem como nome de perfil', async () => {
+  it('não reenvia o perfil intacto, mesmo quando role vem como nome de perfil', async () => {
     vi.mocked(getUser).mockResolvedValue(loadedUser({ role: 'GAV_CENTRAL' }))
     renderEditor()
     await save()
-    expect(vi.mocked(updateUser).mock.calls[0][1]).toHaveProperty('roleId', 'role-gav')
+    // O nome foi resolvido para o id do perfil na carga; sem troca, nada vai.
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({})
+  })
+  it('envia active só quando o administrador o altera', async () => {
+    renderEditor()
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.click(screen.getByRole('button', { name: 'Alternar situação' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ active: false })
+  })
+  it('grava as cidades mesmo quando a remoção de um vínculo é recusada', async () => {
+    vi.mocked(listUserMemberships).mockResolvedValue([
+      {
+        companyId: 'company-1',
+        companyName: 'Empresa Um',
+        active: true,
+        allUnits: true,
+        unitIds: [],
+      },
+    ])
+    vi.mocked(listUserCities).mockResolvedValue([{ id: 'city-1', name: 'Goiânia', uf: 'GO' }])
+    vi.mocked(removeUserMembership).mockRejectedValue(new Error('SUPERADMIN_REQUIRED'))
+    renderEditor(true)
+    await screen.findByText('Empresa Um')
+    await screen.findByText('Goiânia - GO')
+    fireEvent.click(screen.getByRole('button', { name: 'Remover Empresa Um' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remover cidade Goiânia - GO' }))
+    await save()
+    expect(removeUserMembership).toHaveBeenCalledWith('gav-user-1', 'company-1')
+    expect(setUserCities).toHaveBeenCalledWith('gav-user-1', [])
+  })
+  it('não oferece remover um vínculo já salvo a quem não é superadmin Pagana', async () => {
+    vi.mocked(listUserMemberships).mockResolvedValue([
+      {
+        companyId: 'company-1',
+        companyName: 'Empresa Um',
+        active: true,
+        allUnits: true,
+        unitIds: [],
+      },
+    ])
+    renderWithProviders(<GavUserPage />, {
+      user: paganaUser({
+        pagana: false,
+        permissions: ['canManageUsers', 'canManageCompanyMembers', 'canViewCompanyStructure'],
+      }),
+    })
+    await screen.findByText('Empresa Um')
+    expect(screen.queryByRole('button', { name: 'Remover Empresa Um' })).not.toBeInTheDocument()
   })
   it('não oferece revogação para concessão expirada ou inativa', async () => {
     vi.mocked(listUserGrants).mockResolvedValue([

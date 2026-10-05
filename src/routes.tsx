@@ -188,7 +188,11 @@ export function UserFormRoute() {
   return <UserCreatePage key={userId ? `user:${userId}` : `new:${pathname}`} />
 }
 
-function LegacyUserFormRoute() {
+/**
+ * Uma conta de estabelecimento abre no formulário de parceiro, uma central no
+ * GAV: o formulário certo vem da própria conta, não de quem digitou a URL.
+ */
+function UserDetailRoute() {
   const { userId = '' } = useParams()
   const query = useQuery({
     queryKey: queryKeys.users.detail(userId),
@@ -286,11 +290,15 @@ export function MainRoutes() {
                 {/* Users */}
                 <Route element={<RequirePermission permission="canManageUsers" />}>
                   <Route path="users" element={<Users />} />
-                  <Route path="users/gav/new" element={<GavUserPage />} />
+                  {/* Mesmo gate do botão "Novo usuário GAV": canManageUsers é flag de
+                      parceiro também, e um admin de parceiro não cria conta central. */}
+                  <Route element={<RequirePermission permission="canManageMasterData" />}>
+                    <Route path="users/gav/new" element={<GavUserPage />} />
+                  </Route>
                   <Route path="users/partner/new" element={<UserFormRoute />} />
                   <Route path="users/partner/:userId" element={<UserFormRoute />} />
-                  <Route path="users/:userId/edit" element={<LegacyUserFormRoute />} />
-                  <Route path="users/:userId" element={<GavUserPage />} />
+                  <Route path="users/:userId/edit" element={<UserDetailRoute />} />
+                  <Route path="users/:userId" element={<UserDetailRoute />} />
                   <Route path="create" element={<UserFormRoute />} />
                   <Route path="createuser" element={<UserFormRoute />} />
                 </Route>

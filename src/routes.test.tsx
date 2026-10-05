@@ -1,8 +1,20 @@
 import { screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from './routes'
+import { getUser } from './features/users/api/users-api'
+import type { User } from './features/users/types/user.types'
 import { SidebarLeft } from './components/@core/SidebarLeft'
 import { paganaUser, renderWithProviders } from './test/renderWithProviders'
+
+// As páginas de usuário são trocadas por marcadores: aqui só importa QUAL delas
+// a rota monta, e não o que cada uma busca.
+vi.mock('./pages/GavUserPage', () => ({ default: () => <h1>Formulário GAV</h1> }))
+vi.mock('./pages/UserCreatePage', () => ({ default: () => <h1>Formulário de parceiro</h1> }))
+vi.mock('./pages/Users', () => ({ Users: () => <h1>Lista de usuários</h1> }))
+vi.mock('./features/users/api/users-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./features/users/api/users-api')>()),
+  getUser: vi.fn(),
+}))
 
 describe('RBAC routes', () => {
   it('encaminha conta sem permissões para uma tela neutra, sem loop', async () => {
@@ -23,5 +35,52 @@ describe('RBAC routes', () => {
     )
     expect(screen.queryByText('Vouchers')).not.toBeInTheDocument()
     expect(screen.getByText('Usuários')).toBeInTheDocument()
+  })
+
+  describe('rotas de usuário', () => {
+    const account = (overrides: Partial<User>): User =>
+      ({ id: 'u-1', login: 'u@example.com', active: true, ...overrides }) as User
+
+    beforeEach(() => vi.mocked(getUser).mockReset())
+
+    // `canManageUsers` também é flag de parceiro: sem este gate, um admin de
+    // parceiro abriria o formulário de conta central por link direto.
+    it('/users/gav/new pede canManageMasterData, como o botão que leva a ela', async () => {
+      renderWithProviders(<MainRoutes />, {
+        user: paganaUser({ pagana: false, permissions: ['canManageUsers'] }),
+        initialEntries: ['/users/gav/new'],
+      })
+      expect(await screen.findByRole('heading', { name: 'Lista de usuários' })).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Formulário GAV' })).not.toBeInTheDocument()
+    })
+
+    it('/users/gav/new abre para quem gerencia cadastros', async () => {
+      renderWithProviders(<MainRoutes />, {
+        user: paganaUser({ pagana: false, permissions: ['canManageUsers', 'canManageMasterData'] }),
+        initialEntries: ['/users/gav/new'],
+      })
+      expect(await screen.findByRole('heading', { name: 'Formulário GAV' })).toBeInTheDocument()
+    })
+
+    it('/users/:userId abre uma conta de estabelecimento no formulário de parceiro', async () => {
+      vi.mocked(getUser).mockResolvedValue(account({ establishmentId: 'est-1' }))
+      renderWithProviders(<MainRoutes />, {
+        user: paganaUser({ permissions: ['canManageUsers'] }),
+        initialEntries: ['/users/u-1'],
+      })
+      expect(
+        await screen.findByRole('heading', { name: 'Formulário de parceiro' }),
+      ).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Formulário GAV' })).not.toBeInTheDocument()
+    })
+
+    it('/users/:userId abre uma conta central no formulário GAV', async () => {
+      vi.mocked(getUser).mockResolvedValue(account({ establishmentId: null }))
+      renderWithProviders(<MainRoutes />, {
+        user: paganaUser({ permissions: ['canManageUsers'] }),
+        initialEntries: ['/users/u-1'],
+      })
+      expect(await screen.findByRole('heading', { name: 'Formulário GAV' })).toBeInTheDocument()
+    })
   })
 })

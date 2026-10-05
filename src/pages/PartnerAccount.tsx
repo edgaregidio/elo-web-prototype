@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Download, Plus } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
@@ -40,6 +40,19 @@ const SELECT_CLASS =
   'rounded-2xl border border-border bg-card px-4 py-3 text-sm font-bold text-text-base'
 
 const PAGE_SIZE = 50
+
+/** O nome do parceiro, pronto para entrar num nome de arquivo. */
+function slugify(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+/** Para onde "Voltar" leva quando a tela não chegou com uma origem no `state`. */
+const DEFAULT_BACK = { to: '/financeiro/fechamento', label: 'Voltar ao fechamento mensal' }
 
 /** A tradução da recusa da API, por código: a frase é da tela, nunca o texto cru do servidor. */
 const READ_ERRORS = {
@@ -205,6 +218,14 @@ export function PartnerAccount() {
   const queryClient = useQueryClient()
   const [adjusting, setAdjusting] = useState(false)
 
+  // Quem trouxe o operador até aqui — `PartnerDetails` ou `DetailedStatement` —
+  // repassa a própria rota pelo `state` do `Link`. Sem isso (link direto, aba
+  // nova), cai no fechamento mensal.
+  const location = useLocation()
+  const back = (location.state as { backTo?: string; backLabel?: string } | null) ?? {}
+  const backTo = back.backTo ?? DEFAULT_BACK.to
+  const backLabel = back.backLabel ?? DEFAULT_BACK.label
+
   // O recorte — período, tipo e direção — vive no ENDEREÇO: recarregar, compartilhar
   // o link e voltar pelo histórico reabrem o mesmo recorte. O período ausente da
   // URL vale o mês corrente, e é ele que vai à API, sempre explícito.
@@ -258,7 +279,13 @@ export function PartnerAccount() {
 
   const handleExport = async (format: AccountExportFormat) => {
     try {
-      await downloadAccountExport(partnerId, format, exportFiltersFrom(list.filters))
+      const slug = partnerName ? slugify(partnerName) : partnerId.slice(0, 8)
+      await downloadAccountExport(
+        partnerId,
+        format,
+        exportFiltersFrom(list.filters),
+        `conta-${slug}-${period}.${format}`,
+      )
       notify.success(
         'Download concluído',
         `Conta do parceiro gerada em ${format === 'pdf' ? 'PDF' : 'planilha'}.`,
@@ -286,11 +313,11 @@ export function PartnerAccount() {
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
       <header className="flex flex-col gap-4">
         <Link
-          to="/financeiro/fechamento"
+          to={backTo}
           className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary transition-colors"
         >
           <ArrowLeft size={16} />
-          Voltar ao fechamento mensal
+          {backLabel}
         </Link>
 
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6">

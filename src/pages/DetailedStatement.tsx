@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Download, Loader2 } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { Can } from '../features/auth/components/Can'
 import { accountPath } from '../features/account/account'
@@ -173,6 +173,7 @@ function VoucherRow({ voucher, dimmed }: { voucher: Voucher; dimmed?: boolean })
 }
 
 export function DetailedStatement() {
+  const location = useLocation()
   const list = useListState({
     filters: ['establishment', 'period', 'beneficiaryKind', 'status'],
     // A leitura crônológica pela data de USO é o contrato da tela
@@ -295,6 +296,10 @@ export function DetailedStatement() {
             <Can perform="canReviewStatements">
               <Link
                 to={accountPath(list.filters.establishment, list.filters.period)}
+                state={{
+                  backTo: `${location.pathname}${location.search}`,
+                  backLabel: 'Voltar ao extrato detalhado',
+                }}
                 data-slot="partner-account-shortcut"
                 className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-primary hover:border-primary transition-colors"
               >

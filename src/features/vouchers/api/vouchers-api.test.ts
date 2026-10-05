@@ -13,10 +13,12 @@ import {
   sendVoucherEmail,
 } from './vouchers-api'
 
-vi.mock('../../../lib/api/api-client', () => ({
-  apiRequest: vi.fn(),
-  createRequestUrl: (path: string) => `/api${path}`,
-}))
+// `downloadFile` e `createRequestUrl` ficam reais: os testes de export e de
+// PDF precisam de uma URL de verdade e do `fetch` que `downloadFile` dispara.
+vi.mock('../../../lib/api/api-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../lib/api/api-client')>()
+  return { ...actual, apiRequest: vi.fn() }
+})
 
 describe('vouchersApi', () => {
   beforeEach(() => vi.mocked(apiRequest).mockReset())

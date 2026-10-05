@@ -24,6 +24,7 @@ vi.mock('../features/statements/api/statements-api', () => ({
   listStatements: vi.fn(() => Promise.resolve({ items: [], total: 0, limit: 20, offset: 0 })),
   getStatementDetail: vi.fn(),
   transitionStatement: vi.fn(),
+  transitionStatementsBatch: vi.fn(),
 }))
 
 vi.mock('../components/@core/CustomToast', () => ({

@@ -545,6 +545,7 @@ export function PartnerDetails() {
             <Can perform="canReviewStatements">
               <Link
                 to={accountPath(partnerId)}
+                state={{ backTo: `/partners/${partnerId}`, backLabel: 'Voltar para o parceiro' }}
                 data-slot="partner-account-link"
                 className="inline-flex w-fit items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-primary hover:border-primary transition-colors"
               >

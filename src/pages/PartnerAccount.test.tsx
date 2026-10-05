@@ -401,7 +401,8 @@ describe('PartnerAccount — o ajuste (5.9, 5.10)', () => {
       note: 'Desconto negociado com o parceiro',
     })
     // A data abre no último dia do período em tela — o mês em que a linha vai aparecer.
-    expect(corpo.occurredAt).toBe('2026-06-30T12:00:00.000Z')
+    // E o instante é o fim do dia em BRT fixo, nunca o meio-dia UTC.
+    expect(corpo.occurredAt).toBe('2026-06-30T23:59:59.999-03:00')
   })
 
   it('um ajuste confirmado faz a linha aparecer e o saldo mudar, sem recarregar a página', async () => {
@@ -505,11 +506,12 @@ describe('PartnerAccount — o export leva o recorte (5.11)', () => {
     await userEvent.click(screen.getByRole('button', { name: /pdf/i }))
 
     await waitFor(() => expect(mockExport).toHaveBeenCalledTimes(1))
-    expect(mockExport).toHaveBeenCalledWith('est-1', 'pdf', {
-      period: PERIODO,
-      direction: 'DEBIT',
-      kind: undefined,
-    })
+    expect(mockExport).toHaveBeenCalledWith(
+      'est-1',
+      'pdf',
+      { period: PERIODO, direction: 'DEBIT', kind: undefined },
+      `conta-padaria-sao-joao-${PERIODO}.pdf`,
+    )
   })
 
   it('a planilha leva o filtro de tipo', async () => {
@@ -659,6 +661,40 @@ describe('PartnerAccount — carregando, vazio e erro (5.13)', () => {
     await userEvent.click(screen.getByRole('button', { name: /tentar novamente/i }))
 
     expect(await screen.findByText(/K7M2QX/)).toBeInTheDocument()
+  })
+})
+
+describe('PartnerAccount — "Voltar", pela origem de quem trouxe o operador', () => {
+  it('sem origem no `state` (link direto, aba nova), volta para o fechamento mensal', async () => {
+    comDados()
+    renderConta()
+
+    const voltar = await screen.findByRole('link', { name: /voltar ao fechamento mensal/i })
+    expect(voltar).toHaveAttribute('href', '/financeiro/fechamento')
+  })
+
+  it('com origem no `state`, volta para onde o operador estava — não para o fechamento', async () => {
+    comDados()
+    renderWithProviders(
+      <Routes>
+        <Route element={<RequirePermission permission="canReviewStatements" />}>
+          <Route path="/financeiro/parceiros/:partnerId/conta" element={<PartnerAccount />} />
+        </Route>
+      </Routes>,
+      {
+        user: REVISOR,
+        initialEntries: [
+          {
+            pathname: `/financeiro/parceiros/est-1/conta`,
+            search: `?period=${PERIODO}`,
+            state: { backTo: '/partners/est-1', backLabel: 'Voltar para o parceiro' },
+          },
+        ],
+      },
+    )
+
+    const voltar = await screen.findByRole('link', { name: /voltar para o parceiro/i })
+    expect(voltar).toHaveAttribute('href', '/partners/est-1')
   })
 })
 

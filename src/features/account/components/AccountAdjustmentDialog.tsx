@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { createAccountAdjustment } from '../api/account-api'
 import {
   ADJUSTMENT_NOTE_MAX_LENGTH,
+  ADJUSTMENT_NOTE_MIN_LENGTH,
   adjustmentBlockers,
   defaultAdjustmentDate,
+  occurredAtForAdjustment,
   parseReaisToCents,
   type AdjustmentDraft,
 } from '../account'
@@ -49,7 +51,9 @@ export function AccountAdjustmentDialog({
   const [date, setDate] = useState(() => defaultAdjustmentDate(period))
   const [refusal, setRefusal] = useState<string | null>(null)
   const dialogRef = useFocusTrap(true)
-  useEscapeKey(onCancel)
+  // `mutation.isPending` é o valor capturado na renderização — não cobre a janela
+  // entre o clique e o re-render que desabilita o botão. A ref é síncrona.
+  const submittingRef = useRef(false)
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -57,17 +61,21 @@ export function AccountAdjustmentDialog({
         direction: draft.direction as AccountDirection,
         amountCents: parseReaisToCents(draft.amount) as number,
         note: draft.note.trim(),
-        // O meio-dia UTC de um `yyyy-mm-dd`: o mesmo dia em qualquer fuso do
-        // Brasil, e o período que a API deriva do instante é o do mês escolhido.
-        occurredAt: `${date}T12:00:00.000Z`,
+        occurredAt: occurredAtForAdjustment(date),
       }),
   })
+
+  // Esc e "Cancelar" ficam travados enquanto o POST está em voo: fechar o
+  // diálogo não cancela a requisição, e quem acha que cancelou tende a
+  // lançar de novo, duplicando o ajuste.
+  useEscapeKey(onCancel, !mutation.isPending)
 
   const blockers = adjustmentBlockers(draft)
   const blocked = blockers.length > 0 || !date
 
   const submit = async () => {
-    if (blocked || mutation.isPending) return
+    if (blocked || submittingRef.current || mutation.isPending) return
+    submittingRef.current = true
     setRefusal(null)
     try {
       await mutation.mutateAsync()
@@ -77,7 +85,7 @@ export function AccountAdjustmentDialog({
         describeApiError(err, {
           byCode: {
             ...COMMON_API_ERROR_MESSAGES,
-            ACCOUNT_ADJUSTMENT_NOTE_INVALID: `A justificativa é obrigatória e precisa ter entre 10 e ${ADJUSTMENT_NOTE_MAX_LENGTH} caracteres.`,
+            ACCOUNT_ADJUSTMENT_NOTE_INVALID: `A justificativa é obrigatória e precisa ter entre ${ADJUSTMENT_NOTE_MIN_LENGTH} e ${ADJUSTMENT_NOTE_MAX_LENGTH} caracteres.`,
           },
           byStatus: {
             400: 'Confira o valor e a data do ajuste.',
@@ -87,6 +95,8 @@ export function AccountAdjustmentDialog({
           fallback: 'Não foi possível lançar o ajuste.',
         }),
       )
+    } finally {
+      submittingRef.current = false
     }
   }
 
@@ -201,7 +211,8 @@ export function AccountAdjustmentDialog({
             <button
               type="button"
               onClick={onCancel}
-              className="rounded-2xl border border-border px-4 py-3 text-sm font-black text-text-base cursor-pointer"
+              disabled={mutation.isPending}
+              className="rounded-2xl border border-border px-4 py-3 text-sm font-black text-text-base disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               Cancelar
             </button>

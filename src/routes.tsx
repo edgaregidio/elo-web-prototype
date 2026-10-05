@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate, Outlet } from 'react-router-dom'
+import { Routes, Route, Navigate, Outlet, useParams } from 'react-router-dom'
 import { LoginVoucher } from './pages/LoginVoucher'
 import { Dashboard } from './pages/Dashboard'
 import { DefaultLayout } from './components/@core/DefaultLayout'
@@ -12,11 +12,20 @@ import { Verification } from './pages/Verification'
 import { Profiles } from './pages/Profiles'
 import { ProfileForm } from './pages/ProfileForm'
 import UserCreatePage from './pages/UserCreatePage'
+import GavUserPage from './pages/GavUserPage'
 import { useAuth } from './features/auth/context/use-auth'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
 
 import { usePermission } from './features/auth/hooks/use-permission'
-import type { PermissionFlag } from './features/auth/permissions/permissions.catalog'
+import {
+  PERMISSION_CATALOG,
+  type PermissionFlag,
+} from './features/auth/permissions/permissions.catalog'
+import { usePermissionsCatalog } from './features/auth/hooks/use-permissions-catalog'
+import {
+  canUseRequirement,
+  type PermissionRequirement,
+} from './features/auth/permissions/permission-requirement'
 
 function ProtectedRoute() {
   const { isAuthenticated, isInitializing, noActiveMembership } = useAuth()
@@ -52,14 +61,32 @@ function SmartHomeRedirect() {
 
 function RequirePermission({
   permission,
+  requirement,
   redirectTo,
 }: {
-  permission: PermissionFlag
+  permission?: PermissionFlag
+  requirement?: PermissionRequirement
   redirectTo?: string
 }) {
-  const { hasPermission } = usePermission()
+  const { hasPermission, user } = usePermission()
+  const permissionsCatalog = usePermissionsCatalog(true)
+  const catalog = new Map(
+    (permissionsCatalog.data ??
+      Object.entries(PERMISSION_CATALOG).map(([name, definition]) => ({
+        name: name as PermissionFlag,
+        channel: 'web' as const,
+        ...definition,
+      }))).map((definition) => [definition.name, definition]),
+  )
+  const resolvedRequirement = requirement ?? permission
 
-  if (!hasPermission(permission)) {
+  const allowed =
+    resolvedRequirement &&
+    (typeof resolvedRequirement === 'string'
+      ? hasPermission(resolvedRequirement)
+      : canUseRequirement(resolvedRequirement, user, catalog))
+
+  if (!allowed) {
     const fallback = redirectTo ?? getFirstAllowedRoute(hasPermission)
     return <Navigate to={fallback} replace />
   }
@@ -89,10 +116,42 @@ export function MainRoutes() {
       <Route element={<ProtectedRoute />}>
         <Route path="/" element={<DefaultLayout />}>
           <Route index element={<SmartHomeRedirect />} />
-          <Route path="vouchers" element={<Vouchers />} />
-          <Route path="perfis" element={<RequirePagana><Profiles /></RequirePagana>} />
-          <Route path="perfis/novo" element={<RequirePagana><ProfileForm /></RequirePagana>} />
-          <Route path="perfis/:id" element={<RequirePagana><ProfileForm /></RequirePagana>} />
+          <Route
+            element={
+              <RequirePermission
+                requirement={{ any: ['canReadQrCodeAndCode', 'canIssueVouchers'] }}
+              />
+            }
+          >
+            <Route path="vouchers" element={<Vouchers />} />
+          </Route>
+          <Route
+            path="profiles"
+            element={
+              <RequirePagana>
+                <Profiles />
+              </RequirePagana>
+            }
+          />
+          <Route
+            path="profiles/new"
+            element={
+              <RequirePagana>
+                <ProfileForm />
+              </RequirePagana>
+            }
+          />
+          <Route
+            path="profiles/:id"
+            element={
+              <RequirePagana>
+                <ProfileForm />
+              </RequirePagana>
+            }
+          />
+          <Route path="perfis" element={<Navigate to="/profiles" replace />} />
+          <Route path="perfis/novo" element={<Navigate to="/profiles/new" replace />} />
+          <Route path="perfis/:id" element={<LegacyProfileRedirect />} />
 
           {/* Dashboard */}
           <Route element={<RequirePermission permission="canViewMonthlyHistory" />}>
@@ -110,10 +169,17 @@ export function MainRoutes() {
           {/* Users */}
           <Route element={<RequirePermission permission="canManageUsers" />}>
             <Route path="users" element={<Users />} />
-            <Route path="users/:userId/edit" element={<UserCreatePage />} />
-            <Route path="usuarios/parceiro/novo" element={<UserCreatePage />} />
-            <Route path="create" element={<Navigate to="/usuarios/parceiro/novo" replace />} />
-            <Route path="createuser" element={<Navigate to="/usuarios/parceiro/novo" replace />} />
+            <Route path="users/gav/new" element={<GavUserPage />} />
+            <Route path="users/partner/new" element={<UserCreatePage />} />
+            <Route path="users/:userId" element={<GavUserPage />} />
+            <Route path="users/partner/:userId" element={<UserCreatePage />} />
+            <Route path="users/:userId/edit" element={<Navigate to="/users" replace />} />
+            <Route path="create" element={<Navigate to="/users/partner/new" replace />} />
+            <Route path="createuser" element={<Navigate to="/users/partner/new" replace />} />
+            <Route
+              path="usuarios/parceiro/novo"
+              element={<Navigate to="/users/partner/new" replace />}
+            />
           </Route>
 
           {/* Verification */}
@@ -131,4 +197,9 @@ export function MainRoutes() {
 function RequirePagana({ children }: { children: React.ReactNode }) {
   const { isPagana } = usePermission()
   return isPagana ? children : <Navigate to="/" replace />
+}
+
+function LegacyProfileRedirect() {
+  const { id } = useParams()
+  return <Navigate to={`/profiles/${id}`} replace />
 }

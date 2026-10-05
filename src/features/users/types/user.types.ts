@@ -7,7 +7,8 @@ export interface User {
   email: string | null
   phone?: string | null
   appAccessEnabled?: boolean
-  roleId: string
+  /** Not emitted by the API response; derive the id from the embedded role. */
+  roleId?: string
   role: string | Role
   permissions: string[]
   establishmentId: string | null

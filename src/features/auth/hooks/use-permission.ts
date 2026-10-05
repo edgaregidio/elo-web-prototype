@@ -18,7 +18,6 @@ export function usePermission() {
     data,
     isPending: isPermissionsCatalogLoading,
     isError: isPermissionsCatalogError,
-    isFetching: isPermissionsCatalogFetching,
     refetch: refetchPermissionsCatalog,
   } = usePermissionsCatalog(Boolean(user))
   const definitions = data ?? EMPTY_DEFINITIONS
@@ -78,7 +77,6 @@ export function usePermission() {
     canViewMonetaryTotals,
     isPermissionsCatalogLoading,
     hasPermissionsCatalogError: isPermissionsCatalogError && !data,
-    isPermissionsCatalogFetching,
     retryPermissionsCatalog: refetchPermissionsCatalog,
   }
 }

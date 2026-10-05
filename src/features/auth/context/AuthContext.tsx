@@ -38,7 +38,7 @@ import {
 } from '../types/auth.types'
 import { AuthContext } from './auth-context'
 import { queryClient } from '../../../lib/query/query-client'
-import { clearStoredListStates } from '../../../lib/list-state-storage'
+import { claimStoredListStates, clearStoredListStates } from '../../../lib/list-state-storage'
 import {
   PASSWORD_MESSAGES,
   PasswordAlreadyChangedError,
@@ -147,6 +147,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const userRef = useRef<User | null>(null)
   const pendingRef = useRef<PendingPasswordChange | null>(null)
   const setUserState = useCallback((next: User | null) => {
+    // Antes de qualquer tela ler os filtros guardados: os de outra conta
+    // nesta aba não valem para quem entra.
+    if (next) claimStoredListStates(next.id)
     userRef.current = next
     setUser(next)
   }, [])

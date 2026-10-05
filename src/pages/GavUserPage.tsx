@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -40,7 +40,7 @@ import {
   type Company,
   type UserMembership,
 } from '../features/users/api/user-access-api'
-import type { PermissionGrant } from '../features/users/types/user.types'
+import type { PermissionGrant, User } from '../features/users/types/user.types'
 import { resolveRoleId } from '../features/users/resolve-role-id'
 import { Combobox } from '../components/common/Combobox'
 import { queryKeys } from '../lib/query/query-keys'
@@ -139,10 +139,13 @@ function GavUserForm({ userId }: { userId?: string }) {
   /** Os valores com que o formulário foi preenchido: a base do PATCH. */
   const loadedUser = useRef<{
     name: string
+    email: string
     phone: string
     roleId: string
     active: boolean
   } | null>(null)
+  /** Empresas cujo vínculo já existe no servidor (carga + salvamentos). */
+  const [savedCompanyIds, setSavedCompanyIds] = useState<ReadonlySet<string>>(new Set())
   const savedMemberships = useRef<UserMembership[] | null>(null)
   const savedCityIds = useRef<string[] | null>(null)
   const [structureHydrated, setStructureHydrated] = useState({ memberships: false, cities: false })
@@ -190,10 +193,6 @@ function GavUserForm({ userId }: { userId?: string }) {
     queryFn: () => listUserCities(userId!),
     enabled: editing && canManageStructure,
   })
-  const savedCompanyIds = useMemo(
-    () => new Set((membershipsQuery.data ?? []).map((membership) => membership.companyId)),
-    [membershipsQuery.data],
-  )
   const availableCities = useMemo(() => {
     const byId = new Map<string, { id: string; label: string }>()
     for (const unit of unitsQuery.data?.items ?? []) {
@@ -221,6 +220,22 @@ function GavUserForm({ userId }: { userId?: string }) {
   const canEditEmail = !editing || (loadedEmail !== undefined && !loadedEmail?.trim())
   const emailInvalid = canEditEmail && (!editing || email.trim() !== '') && !isEmail(email.trim())
 
+  /** Preenche o formulário e a base do PATCH com a MESMA versão da conta. */
+  const fillForm = useCallback((user: User, resolvedRoleId: string) => {
+    loadedUser.current = {
+      name: user.name ?? user.login,
+      email: (user.email ?? '').trim(),
+      phone: user.phone ?? '',
+      roleId: resolvedRoleId,
+      active: user.active,
+    }
+    setName(loadedUser.current.name)
+    setEmail(user.email ?? '')
+    setPhone(loadedUser.current.phone)
+    setRoleId(resolvedRoleId)
+    setActive(user.active)
+  }, [])
+
   // Hydrate editable drafts from remote user/access data.
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
@@ -236,22 +251,13 @@ function GavUserForm({ userId }: { userId?: string }) {
     )
       return
     hydratedUser.current = true
-    loadedUser.current = {
-      name: user.name ?? user.login,
-      phone: user.phone ?? '',
-      roleId: resolveRoleId(user, profiles),
-      active: user.active,
-    }
-    setName(loadedUser.current.name)
-    setEmail(user.email ?? '')
-    setPhone(loadedUser.current.phone)
-    setRoleId(loadedUser.current.roleId)
-    setActive(user.active)
-  }, [userQuery.data, profiles, profilesQuery.isPending])
+    fillForm(user, resolveRoleId(user, profiles))
+  }, [userQuery.data, profiles, profilesQuery.isPending, fillForm])
 
   useEffect(() => {
     if (!membershipsQuery.data || savedMemberships.current !== null) return
     savedMemberships.current = membershipsQuery.data
+    setSavedCompanyIds(new Set(membershipsQuery.data.map((membership) => membership.companyId)))
     setStructureHydrated((value) => ({ ...value, memberships: true }))
     setMemberships(
       membershipsQuery.data.map((membership) => ({
@@ -276,7 +282,8 @@ function GavUserForm({ userId }: { userId?: string }) {
   const sameIds = (first: string[], second: string[]) =>
     first.length === second.length && first.every((id) => second.includes(id))
 
-  const saveMemberships = async (id: string) => {
+  const saveStructure = async (id: string) => {
+    if (!canManageStructure) return
     if (membershipsReady) {
       const previous = savedMemberships.current ?? []
       for (const membership of memberships) {
@@ -317,35 +324,25 @@ function GavUserForm({ userId }: { userId?: string }) {
         )
       }
     }
-  }
-
-  const saveStructure = async (id: string) => {
-    if (!canManageStructure) return
-    // As cidades são gravadas mesmo que um vínculo falhe: são escritas
-    // independentes, e uma recusa nos vínculos não pode descartar as cidades.
-    let membershipsError: unknown
-    try {
-      await saveMemberships(id)
-    } catch (error) {
-      membershipsError = error
-    }
+    // Só depois dos vínculos, e nunca se um deles falhou: uma lista de
+    // cidades ESTREITA a conta, e as cidades oferecidas vêm das unidades da
+    // empresa que está sendo vinculada.
     if (citiesReady && !sameIds(savedCityIds.current ?? [], cityIds)) {
       await setUserCities(id, cityIds)
       savedCityIds.current = [...cityIds]
     }
-    if (membershipsError) throw membershipsError
   }
 
   const writeMutation = useMutation({
     mutationFn: async () => {
       // Só o que MUDOU em relação ao que o formulário carregou: reenviar
-      // `active` e `roleId` intactos reverteria, em silêncio, uma desativação
-      // ou troca de perfil feita por outro administrador nesse meio tempo.
+      // `active`, `roleId` ou o e-mail intactos reverteria, em silêncio, o que
+      // outro administrador mudou nesse meio tempo.
       const loaded = loadedUser.current
       const user = editing
         ? await updateUser(userId!, {
             ...(name.trim() !== loaded?.name && { name: name.trim() }),
-            ...(canEditEmail && { email: email.trim() || null }),
+            ...(canEditEmail && email.trim() !== loaded?.email && { email: email.trim() || null }),
             ...(userQuery.data?.phone !== undefined &&
               phone.trim() !== loaded?.phone && { phone: phone.trim() || null }),
             ...(roleId !== loaded?.roleId && { roleId }),
@@ -378,12 +375,12 @@ function GavUserForm({ userId }: { userId?: string }) {
       // ter respondido ainda.
       void queryClient.invalidateQueries({ queryKey: ['users', user.id, 'memberships'] })
       void queryClient.invalidateQueries({ queryKey: ['users', user.id, 'cities'] })
-      loadedUser.current = {
-        name: user.name ?? user.login,
-        phone: user.phone ?? '',
-        roleId,
-        active: user.active,
-      }
+      // A resposta é a conta como está AGORA no servidor, com o que outro
+      // administrador tenha mudado: o formulário e a base do próximo PATCH
+      // passam a ser ela, juntos. Atualizar só a base faria o salvamento
+      // seguinte reenviar o valor antigo da tela como se fosse uma alteração.
+      fillForm(user, resolveRoleId(user, profiles) || roleId)
+      setSavedCompanyIds(new Set((savedMemberships.current ?? []).map((item) => item.companyId)))
       if (structureError) {
         notify.warning(
           editing

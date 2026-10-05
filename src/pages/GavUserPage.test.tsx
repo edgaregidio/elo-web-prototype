@@ -398,12 +398,45 @@ describe('GavUserPage — regressões da stack', () => {
     await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
     expect(screen.getByLabelText('Nome')).toHaveValue('Nome não salvo')
   })
-  it.each([null, '', '   '])('salva usuário legado com e-mail vazio (%j)', async (email) => {
-    vi.mocked(getUser).mockResolvedValue(loadedUser({ email }))
+  it.each([null, '', '   '])(
+    'salva usuário legado com e-mail vazio (%j) sem reenviar o e-mail intacto',
+    async (email) => {
+      vi.mocked(getUser).mockResolvedValue(loadedUser({ email }))
+      renderEditor()
+      await save()
+      // Campo editável mas não tocado: reenviar `null` apagaria o e-mail que
+      // outro administrador tenha preenchido nesse meio tempo.
+      expect(vi.mocked(updateUser).mock.calls[0][1]).not.toHaveProperty('email')
+      expect(vi.mocked(updateUser).mock.calls[0][1]).not.toHaveProperty('login')
+    },
+  )
+  it('envia o e-mail do usuário legado quando ele é preenchido', async () => {
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ email: null }))
     renderEditor()
-    await save()
-    expect(vi.mocked(updateUser).mock.calls[0][1]).toHaveProperty('email', null)
-    expect(vi.mocked(updateUser).mock.calls[0][1]).not.toHaveProperty('login')
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByLabelText('E-mail de contato'), {
+      target: { value: 'novo@gav.com.br' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ email: 'novo@gav.com.br' })
+  })
+  it('depois de salvar, tela e base seguem a resposta: o próximo PATCH não reverte outro admin', async () => {
+    // Outro administrador desativou a conta; a resposta do PATCH traz isso.
+    vi.mocked(updateUser).mockImplementation(async (_id, input) =>
+      loadedUser({ name: input.name ?? 'GAV Original', active: false }),
+    )
+    renderEditor()
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Primeiro nome' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalled())
+
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Segundo nome' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({ name: 'Segundo nome' })
   })
   it('omite email quando a API não disponibiliza a propriedade', async () => {
     vi.mocked(getUser).mockResolvedValue(loadedUser({ email: undefined }))
@@ -454,7 +487,7 @@ describe('GavUserPage — regressões da stack', () => {
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
     expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ active: false })
   })
-  it('grava as cidades mesmo quando a remoção de um vínculo é recusada', async () => {
+  it('não grava as cidades quando a escrita de um vínculo falha', async () => {
     vi.mocked(listUserMemberships).mockResolvedValue([
       {
         companyId: 'company-1',
@@ -473,7 +506,8 @@ describe('GavUserPage — regressões da stack', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remover cidade Goiânia - GO' }))
     await save()
     expect(removeUserMembership).toHaveBeenCalledWith('gav-user-1', 'company-1')
-    expect(setUserCities).toHaveBeenCalledWith('gav-user-1', [])
+    // Cidades estreitam a conta e dependem dos vínculos: sem eles, não vão.
+    expect(setUserCities).not.toHaveBeenCalled()
   })
   it('não oferece remover um vínculo já salvo a quem não é superadmin Pagana', async () => {
     vi.mocked(listUserMemberships).mockResolvedValue([

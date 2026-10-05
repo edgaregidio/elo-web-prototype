@@ -86,8 +86,8 @@ export function Beneficiaries() {
       setShowCreateModal(false)
       setForm(emptyForm)
     },
-    onError: () => {
-      notify.error('Erro ao cadastrar', 'Não foi possível cadastrar o beneficiário.')
+    onError: (err) => {
+      notifyApiError('Erro ao cadastrar', err)
     },
   })
 
@@ -101,8 +101,8 @@ export function Beneficiaries() {
       setEditingBeneficiary(null)
       setForm(emptyForm)
     },
-    onError: () => {
-      notify.error('Erro ao atualizar', 'Não foi possível atualizar o beneficiário.')
+    onError: (err) => {
+      notifyApiError('Erro ao atualizar', err)
     },
   })
 
@@ -121,7 +121,7 @@ export function Beneficiaries() {
           'O backend recusou a exclusão direta (405). Use a atualização com pseudonimização.',
         )
       } else {
-        notify.error('Erro ao remover', 'Não foi possível remover o beneficiário.')
+        notifyApiError('Erro ao remover', err)
       }
       setDeletingBeneficiary(null)
     },

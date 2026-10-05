@@ -35,14 +35,14 @@ describe('notifyApiError — não duplica a notificação de indisponibilidade',
     notifyApiError(
       'Erro ao emitir voucher',
       httpError('voucher.issue', 422, {
-        technicalMessage: 'Benefit covers a segment',
-        code: 'SEGMENT_NOT_ISSUABLE',
+        technicalMessage: 'Benefit not eligible for beneficiary kind',
+        code: 'BENEFIT_NOT_ELIGIBLE_FOR_KIND',
       }),
     )
 
     expect(notify.error).toHaveBeenCalledWith(
       'Erro ao emitir voucher',
-      'Este benefício vale para um segmento inteiro, não para um estabelecimento específico, e por isso ainda não pode ser emitido.',
+      'Este benefício não pode ser emitido para esse tipo de beneficiário. Escolha outro benefício ou ajuste os tipos elegíveis.',
     )
   })
 

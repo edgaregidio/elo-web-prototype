@@ -23,6 +23,7 @@ import type {
 } from '../features/establishments/types/establishment.types'
 import type { ListEstablishmentsParams } from '../features/establishments/api/establishments-api'
 import { queryKeys } from '../lib/query/query-keys'
+import { notifyApiError } from '../lib/errors'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
 
@@ -76,7 +77,7 @@ export function Partners() {
       setShowCreate(false)
       notify.success('Parceiro criado', 'O estabelecimento foi cadastrado com sucesso.')
     },
-    onError: () => notify.error('Falha ao criar parceiro', 'Revise os dados e tente novamente.'),
+    onError: (err) => notifyApiError('Falha ao criar parceiro', err),
   })
 
   const statusMutation = useMutation({
@@ -93,8 +94,7 @@ export function Partners() {
         `O status do parceiro ${updated.name} foi atualizado.`,
       )
     },
-    onError: () =>
-      notify.error('Erro de atualização', 'Não foi possível alterar o status do parceiro.'),
+    onError: (err) => notifyApiError('Erro de atualização', err),
   })
 
   const handleCreateSubmit = (e: FormEvent<HTMLFormElement>) => {

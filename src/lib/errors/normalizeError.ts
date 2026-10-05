@@ -24,7 +24,13 @@ export function normalizeError(error: unknown): AppError {
 
   if (error instanceof ApiError) {
     return new AppError({
-      kind: kindFromStatus(error.status),
+      // `UploadError` nunca tem `status` (PUT direto pro storage), e
+      // `kindFromStatus(undefined)` devolve `NETWORK` — o que faria um upload
+      // falho acionar o mesmo título/retry de falha de conexão, contrariando
+      // `ApiError.isNetworkError`, que exclui `upload` de propósito (storage é
+      // outro serviço). `UNKNOWN` é o kind existente mais correto; não há
+      // classificação de negócio própria para isso (ver nota em `statusMapper.ts`).
+      kind: error.kind === 'upload' ? 'UNKNOWN' : kindFromStatus(error.status),
       message: error.userMessage,
       status: error.status,
       code: error.code,

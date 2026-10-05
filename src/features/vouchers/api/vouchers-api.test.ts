@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiRequest } from '../../../lib/api/api-client'
+import { apiRequest, shouldNotifyHealth } from '../../../lib/api/api-client'
+import { subscribeToApiUnavailable } from '../../../lib/api/api-events'
+import { NetworkError, TimeoutError } from '../../../lib/api/api-error'
 import {
   downloadVoucherPdf,
   getVoucher,
@@ -11,6 +13,11 @@ import {
 vi.mock('../../../lib/api/api-client', () => ({
   apiRequest: vi.fn(),
   createRequestUrl: (path: string) => `/api${path}`,
+  DEFAULT_TIMEOUT_MS: 15_000,
+  shouldNotifyHealth: vi.fn(
+    (error: { isNetworkError?: boolean; isServerError?: boolean }) =>
+      !!error.isNetworkError || !!error.isServerError,
+  ),
 }))
 
 describe('vouchersApi', () => {
@@ -78,6 +85,50 @@ describe('vouchersApi', () => {
         }),
       }),
     )
+    fetchSpy.mockRestore()
+  })
+
+  /**
+   * `downloadVoucherPdf` usa `fetch` direto, fora de `apiRequest` — antes
+   * desta correção, uma falha sem resposta (sem rede/DNS/CORS) virava um
+   * `TypeError` cru, sem timeout e sem acionar `reportApiUnavailable()`:
+   * `notifyApiError` cala o toast por engano (`isReportedGlobally` decide só
+   * pelo formato do erro) e o banner `SystemUnavailable` também não sobe.
+   * Ver RC do PR #61.
+   */
+  it('falha de rede no download do PDF vira NetworkError e aciona o aviso de indisponibilidade', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+
+    const onApiUnavailable = vi.fn()
+    const unsubscribe = subscribeToApiUnavailable(onApiUnavailable)
+
+    const error = await downloadVoucherPdf('v-123').catch((e: unknown) => e)
+    unsubscribe()
+
+    expect(error).toBeInstanceOf(NetworkError)
+    expect(error).not.toBeInstanceOf(TimeoutError)
+    expect(onApiUnavailable).toHaveBeenCalledTimes(1)
+    fetchSpy.mockRestore()
+  })
+
+  it('um 5xx no download do PDF aciona o aviso de indisponibilidade', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      json: () => Promise.reject(new Error('not json')),
+    } as Response)
+
+    const onApiUnavailable = vi.fn()
+    const unsubscribe = subscribeToApiUnavailable(onApiUnavailable)
+
+    const error = await downloadVoucherPdf('v-123').catch((e: unknown) => e)
+    unsubscribe()
+
+    expect((error as { status?: number }).status).toBe(503)
+    expect(vi.mocked(shouldNotifyHealth)).toHaveBeenCalled()
+    expect(onApiUnavailable).toHaveBeenCalledTimes(1)
     fetchSpy.mockRestore()
   })
 })

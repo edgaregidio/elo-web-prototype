@@ -117,7 +117,7 @@ export function PartnerDetails() {
       setIsEditing(false)
       notify.success('Parceiro atualizado')
     },
-    onError: () => notify.error('Falha ao atualizar parceiro'),
+    onError: (err) => notifyApiError('Falha ao atualizar parceiro', err),
   })
 
   const statusMutation = useMutation({
@@ -131,7 +131,7 @@ export function PartnerDetails() {
       notify.success(updated.active ? 'Parceiro ativado' : 'Parceiro desativado')
       navigate('/partners', { replace: true })
     },
-    onError: () => notify.error('Falha ao alterar status do parceiro'),
+    onError: (err) => notifyApiError('Falha ao alterar status do parceiro', err),
   })
 
   // Pagina de verdade em vez de aceitar os 50 do padrao do servidor e

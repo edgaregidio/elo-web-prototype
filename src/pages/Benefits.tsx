@@ -20,6 +20,7 @@ import {
 } from '../features/establishments/api/establishments-api'
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
+import { notifyApiError } from '../lib/errors'
 import { formatCentsBRL } from '../lib/format'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
@@ -86,9 +87,10 @@ export function Benefits() {
           'Valor inválido',
           'O valor do benefício em centavos deve ser estritamente positivo.',
         )
-      } else {
-        notify.error('Erro ao cadastrar', 'Não foi possível cadastrar o benefício.')
+        return
       }
+
+      notifyApiError('Erro ao cadastrar', err)
     },
   })
 
@@ -116,8 +118,8 @@ export function Benefits() {
       setEditingBenefit(null)
       setForm(emptyForm)
     },
-    onError: () => {
-      notify.error('Erro ao atualizar', 'Não foi possível atualizar o benefício.')
+    onError: (err) => {
+      notifyApiError('Erro ao atualizar', err)
     },
   })
 
@@ -129,15 +131,11 @@ export function Benefits() {
       notify.success('Benefício removido', 'O benefício foi excluído do catálogo.')
       setDeletingBenefit(null)
     },
+    // `DELETE /benefits/:id` sempre responde 405 — `Benefit` não tem coluna
+    // `active`, e `Voucher.benefit` é uma FK `restrict` — então o catálogo
+    // (`benefit.remove` 405) é quem resolve o texto, não um branch de status.
     onError: (err) => {
-      if (err instanceof ApiError && err.status === 409) {
-        notify.error(
-          'Benefício em uso',
-          'Não é possível remover um benefício que já possui vouchers vinculados.',
-        )
-      } else {
-        notify.error('Erro ao remover', 'Não foi possível excluir o benefício.')
-      }
+      notifyApiError('Erro ao remover', err)
       setDeletingBenefit(null)
     },
   })

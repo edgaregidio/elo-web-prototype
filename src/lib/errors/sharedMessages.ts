@@ -26,8 +26,6 @@
  * mensagem que precisa sobreviver a uma reescrita de prosa no backend.
  */
 export const API_CODE_MESSAGES = {
-  SEGMENT_NOT_ISSUABLE:
-    'Este benefício vale para um segmento inteiro, não para um estabelecimento específico, e por isso ainda não pode ser emitido.',
   VALUE_TIER_NOT_POSITIVE: 'O valor do benefício precisa ser maior que zero.',
   BENEFIT_NOT_PRICED:
     'Este benefício ainda não tem valor definido no catálogo. Defina o valor antes de emitir.',
@@ -37,8 +35,42 @@ export const API_CODE_MESSAGES = {
   ESTABLISHMENT_DEACTIVATED: 'Este estabelecimento está desativado e não aceita novas emissões.',
   ESTABLISHMENT_SCOPE_REQUIRED:
     'Seu usuário não está vinculado a nenhum estabelecimento. Peça ao GAV para fazer o vínculo.',
+  /**
+   * A API responde este 409 quando o registro da tentativa esbarra num índice
+   * único e não pode devolver o que está gravado com a chave — a regra exata
+   * de quando isso acontece é do backend, ver
+   * `pagana-catalog-apps/apps/voucher-api/src/validation/process-validation.service.ts#replay`.
+   * Em todos os casos ESTA tentativa foi desfeita inteira e nada dela ficou
+   * gravado. O texto é neutro de propósito — o código vem de mais de uma rota
+   * (`POST /validations`, na leitura e na entrega, e `POST /exceptions`), e o
+   * mesmo POST pode vir de telas diferentes —, então não fala em "entrega"
+   * nem aponta um botão de uma tela só.
+   *
+   * "Tente de novo" pressupõe que a tentativa seguinte vai com chave nova e
+   * que o conflito era da chave — e em ambas as rotas ele é: o código de
+   * protocolo repetido em `POST /exceptions`, que chave nova não resolve, tem
+   * código próprio desde a PP-185 (`PROTOCOL_CODE_ALREADY_USED`, abaixo).
+   */
   IDEMPOTENCY_KEY_CONFLICT:
-    'Esta validação já foi registrada por outra origem. Refaça a leitura do código.',
+    'Não foi possível concluir agora e nada foi registrado. Tente de novo.',
+  /**
+   * A API responde este 409 em `POST /exceptions` quando o código de
+   * protocolo enviado já pertence a outra ocorrência deste estabelecimento,
+   * emitido pelo próprio servidor (um código do lote já gasto, ou um que o
+   * servidor gerou) — ver PP-185,
+   * `pagana-catalog-apps/apps/voucher-api/src/exception/open-exception.service.ts#resolveCode`.
+   * Nada foi registrado, e reenviar com chave nova não resolve: o problema é
+   * o código. Segundo o backend, a ocorrência que já tem o código é quase
+   * sempre este mesmo incidente, registrado antes; se não for (um código
+   * gerado no aparelho que colidiu por acaso), é preciso reenviar com outro
+   * código. O texto cobre os dois caminhos, nessa ordem.
+   *
+   * Nenhum cliente chama `POST /exceptions` ainda (PP-190): a mensagem entra
+   * desde já para estar pronta no dia em que o app ou a Web passarem a chamar
+   * essa rota.
+   */
+  PROTOCOL_CODE_ALREADY_USED:
+    'Este código de protocolo já está em outra ocorrência deste estabelecimento, e nada foi registrado agora. Confira se a ocorrência já não foi registrada; se não foi, use outro código.',
   EXCEPTION_ALREADY_ADJUDICATED:
     'Esta ocorrência já foi julgada e não pode ser alterada. Registre uma correção.',
   SUPERSEDED_NOT_ADJUDICATED:
@@ -50,14 +82,6 @@ export const API_CODE_MESSAGES = {
     'Este voucher não está mais válido, então não é possível gerar o comprovante.',
   BENEFICIARY_HAS_NO_EMAIL:
     'Este beneficiário não tem e-mail cadastrado. Informe um endereço para enviar.',
-  /**
-   * Ainda NÃO emitido pelo backend — ver design.md, Decisão 6. Hoje
-   * `POST /auth/refresh` responde 401 tanto para conta desativada quanto para
-   * token revogado, sem distinção possível, e as duas situações levam o usuário
-   * a caminhos diferentes. A entrada fica pronta aqui: no dia em que o backend
-   * passar a emitir o código, a mensagem certa aparece sem tocar em mais nada.
-   */
-  AUTH_SESSION_REVOKED: 'Sua senha foi alterada ou sua sessão foi encerrada. Entre novamente.',
 } as const
 
 /**

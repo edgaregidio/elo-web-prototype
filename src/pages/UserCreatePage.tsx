@@ -15,6 +15,7 @@ import { createUser, getUser, updateUser } from '../features/users/api/users-api
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { notify } from '../components/@core/CustomToast'
+import { notifyApiError } from '../lib/errors'
 
 type RequiredField = 'partnerId' | 'name' | 'email'
 
@@ -85,8 +86,8 @@ export default function UserCreatePage() {
       notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
       navigate('/users')
     },
-    onError: () => {
-      notify.error('Erro ao atualizar', 'Não foi possível atualizar os dados do usuário.')
+    onError: (err) => {
+      notifyApiError('Erro ao atualizar', err)
     },
   })
 
@@ -98,8 +99,8 @@ export default function UserCreatePage() {
       notify.success('Usuário criado', 'O novo usuário foi cadastrado com sucesso.')
       navigate('/users')
     },
-    onError: () => {
-      notify.error('Erro ao criar', 'Não foi possível criar o usuário.')
+    onError: (err) => {
+      notifyApiError('Erro ao criar', err)
     },
   })
 

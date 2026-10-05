@@ -1,5 +1,6 @@
-import { httpError } from '../../../lib/errors'
-import { apiRequest } from '../../../lib/api/api-client'
+import { httpError, networkError, timeoutError } from '../../../lib/errors'
+import { apiRequest, DEFAULT_TIMEOUT_MS, shouldNotifyHealth } from '../../../lib/api/api-client'
+import { reportApiUnavailable } from '../../../lib/api/api-events'
 import type { PageResult } from '../../../types/pagination.types'
 import type { BeneficiaryKind } from '../../beneficiaries/types/beneficiary.types'
 import type { VerificationRequestInput, VerificationResult, Voucher } from '../types/voucher.types'
@@ -117,12 +118,37 @@ export async function downloadVoucherPdf(voucherId: string, filename?: string): 
   const tokens = (await import('../../auth/storage/token-storage')).getTokens()
   const { createRequestUrl } = await import('../../../lib/api/api-client')
 
-  const response = await fetch(createRequestUrl(`/vouchers/${voucherId}/pdf`), {
-    headers: {
-      Accept: 'application/pdf',
-      ...(tokens?.accessToken && { Authorization: `Bearer ${tokens.accessToken}` }),
-    },
-  })
+  // Esta rota não passa por `apiRequest` — precisa de `Accept: application/pdf`
+  // e de um blob na resposta —, mas precisa do mesmo tratamento de rede/timeout
+  // e da mesma notificação de saúde (`reportApiUnavailable`), senão uma falha
+  // de rede ou um 5xx aqui fica sem banner E sem toast (`isReportedGlobally`
+  // decide pelo formato do erro, não por `reportApiUnavailable` ter rodado de
+  // verdade).
+  const timeoutController = new AbortController()
+  let timedOut = false
+  const timeoutId = window.setTimeout(() => {
+    timedOut = true
+    timeoutController.abort(new DOMException('Tempo limite da requisição excedido', 'TimeoutError'))
+  }, DEFAULT_TIMEOUT_MS)
+
+  let response: Response
+  try {
+    response = await fetch(createRequestUrl(`/vouchers/${voucherId}/pdf`), {
+      signal: timeoutController.signal,
+      headers: {
+        Accept: 'application/pdf',
+        ...(tokens?.accessToken && { Authorization: `Bearer ${tokens.accessToken}` }),
+      },
+    })
+  } catch (error) {
+    const normalized = timedOut
+      ? timeoutError('voucher.pdf', DEFAULT_TIMEOUT_MS)
+      : networkError('voucher.pdf', error)
+    reportApiUnavailable()
+    throw normalized
+  } finally {
+    window.clearTimeout(timeoutId)
+  }
 
   if (!response.ok) {
     let errorData: { code?: string; message?: string } | undefined
@@ -134,16 +160,19 @@ export async function downloadVoucherPdf(voucherId: string, filename?: string): 
       // catálogo resolve a mensagem só pelo par (operação, status).
     }
 
-    // Esta rota não passa por `apiRequest` — precisa de `Accept: application/pdf`
-    // e de um blob na resposta — mas o erro dela é construído pela mesma
-    // fábrica, para que o texto venha do mesmo catálogo. As duas mensagens
-    // que existiam aqui, escritas à mão, viraram entradas de catálogo:
-    // `VOUCHER_NOT_RENDERABLE` na camada 1 e `voucher.pdf` 404 na camada 2.
-    throw httpError('voucher.pdf', response.status, {
+    // O erro é construído pela mesma fábrica de `api-client.ts`, para que o
+    // texto venha do mesmo catálogo. As duas mensagens que existiam aqui,
+    // escritas à mão, viraram entradas de catálogo: `VOUCHER_NOT_RENDERABLE`
+    // na camada 1 e `voucher.pdf` 404 na camada 2.
+    const error = httpError('voucher.pdf', response.status, {
       technicalMessage: errorData?.message ?? `HTTP ${response.status}`,
       code: errorData?.code,
       responseBody: errorData,
     })
+
+    if (shouldNotifyHealth(error)) reportApiUnavailable()
+
+    throw error
   }
 
   const blob = await response.blob()

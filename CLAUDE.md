@@ -84,9 +84,13 @@ compartilhados** — cada repo importa a hierarquia de erro local (`../api/api-e
 - `message` de um `AppError` é **sempre seguro pra tela** por construção —
   `normalizeError` é o único lugar que decide isso. Nunca escreva
   `err instanceof X ? err.message : 'fallback'` num componente.
-- `isCredentialRejection(error)` continua sendo a forma certa de distinguir "senha
-  errada" de "sessão expirada" num 401 — guarda por `op === 'auth.login'`, nunca só por
-  `status === 401`.
+- A Web não distingue hoje "senha errada" de "sessão expirada": `AuthContext.tsx` mostra o
+  texto do catálogo pro 401 de `auth.login` e não tem outro call site que precise separar
+  os dois casos, então não existe (nem deve existir só por paridade) um
+  `isCredentialRejection` aqui — o App tem o dele porque tem call sites reais (telas de
+  login por etapas). Se um dia a Web precisar, a forma certa é guardar por
+  `op === 'auth.login'`, nunca só por `status === 401` (ver `src/errors/isCredentialRejection.ts`
+  do App).
 
 ## Armadilhas específicas da Web (já nos morderam uma vez)
 

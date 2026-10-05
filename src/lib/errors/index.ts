@@ -20,7 +20,6 @@ export {
 
 export { userMessageOf } from './userMessageOf'
 export { notifyApiError, isReportedGlobally } from './notifyApiError'
-export { isCredentialRejection } from './isCredentialRejection'
 
 export { resolveUserMessage } from './resolveUserMessage'
 export type { ResolveInput } from './resolveUserMessage'

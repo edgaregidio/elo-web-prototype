@@ -1,5 +1,5 @@
 import { MutationCache, QueryClient } from '@tanstack/react-query'
-import { isRetryable, normalizeError, webErrorPresenter } from '../errors'
+import { isReportedGlobally, isRetryable, normalizeError, webErrorPresenter } from '../errors'
 
 declare module '@tanstack/react-query' {
   interface Register {
@@ -39,9 +39,16 @@ export const queryClient = new QueryClient({
      * tinham — sem isso o toast dobraria, porque o `onError` da própria
      * mutation também roda. Este default só passa a valer, na prática, para
      * mutations futuras que não escrevam `onError` próprio.
+     *
+     * A segunda guarda (`isReportedGlobally`) é a mesma que `notifyApiError`
+     * já aplica: uma mutation SEM `onError` próprio que falha por rede,
+     * timeout ou 5xx já levantou o banner `SystemUnavailable` dentro do
+     * `api-client.ts` — sem isto, este default ainda mostraria o toast de
+     * "Falha de conexão"/"Instabilidade no sistema" em cima do banner,
+     * exatamente a duplicação que o PR quer evitar.
      */
     onError: (error, _variables, _context, mutation) => {
-      if (mutation.meta?.skipGlobalErrorToast) return
+      if (mutation.meta?.skipGlobalErrorToast || isReportedGlobally(error)) return
       webErrorPresenter.present(normalizeError(error))
     },
   }),

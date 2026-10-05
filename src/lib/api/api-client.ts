@@ -10,7 +10,7 @@ import {
   validateAuthTokens,
 } from '../../features/auth/storage/token-storage'
 
-const DEFAULT_TIMEOUT_MS = env.apiTimeoutMs ?? 15_000
+export const DEFAULT_TIMEOUT_MS = Number(env.apiTimeoutMs ?? 15_000)
 export const AUTH_SESSION_EXPIRED_EVENT = 'pagana:auth-session-expired'
 
 let isRefreshing = false
@@ -81,6 +81,11 @@ async function parseResponseBody(response: Response, op: ApiOperation): Promise<
     try {
       return await response.json()
     } catch (error) {
+      // Um corpo malformado numa resposta de ERRO não pode impedir o caminho
+      // de `!response.ok` (saúde/refresh) de rodar — só a resposta de SUCESSO
+      // ilegível é, de fato, inesperada a ponto de merecer o tipo próprio.
+      if (!response.ok) return undefined
+
       throw unreadableResponseError(op, {
         status: response.status,
         cause: error,
@@ -92,9 +97,15 @@ async function parseResponseBody(response: Response, op: ApiOperation): Promise<
   const text = await response.text()
   if (!text) return undefined
 
-  // `apiRequest` só fala JSON: o único consumidor de resposta não-JSON é
-  // `downloadVoucherPdf`, que usa `fetch` direto. Um corpo em texto aqui é
-  // sempre página de erro de proxy ou o `index.html` do fallback de SPA.
+  // Mesma lógica: um corpo em texto (página HTML de proxy/balanceador) numa
+  // resposta de erro segue para `!response.ok` construir o `httpError` — é
+  // exatamente o "caso real" que este arquivo documenta, e precisa passar
+  // por `reportApiUnavailable()`/pelo refresh de 401 como qualquer outro erro
+  // HTTP. Só em sucesso (2xx) um corpo em texto é de fato ilegível: `apiRequest`
+  // só fala JSON, e o único consumidor de resposta não-JSON é
+  // `downloadVoucherPdf`, que usa `fetch` direto.
+  if (!response.ok) return text
+
   throw unreadableResponseError(op, {
     status: response.status,
     responseBody: text,
@@ -102,7 +113,12 @@ async function parseResponseBody(response: Response, op: ApiOperation): Promise<
   })
 }
 
-function shouldNotifyHealth(error: ApiError): boolean {
+/**
+ * Reusado por `downloadVoucherPdf` (`vouchers-api.ts`), que fala com a API
+ * direto por `fetch` em vez de `apiRequest` — precisa da mesma regra pra
+ * decidir quando acionar `reportApiUnavailable()`.
+ */
+export function shouldNotifyHealth(error: ApiError): boolean {
   return error.isNetworkError || error.isServerError
 }
 
@@ -148,7 +164,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions): P
   const {
     op,
     body,
-    timeoutMs = Number(DEFAULT_TIMEOUT_MS),
+    timeoutMs = DEFAULT_TIMEOUT_MS,
     skipHealthNotification = false,
     skipAuth = false,
     authRetryAttempted = false,
@@ -238,10 +254,18 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions): P
     }
 
     if (!response.ok) {
-      const parsed = responseBody as { message?: string | string[]; code?: string } | undefined
-      const technicalMessage = Array.isArray(parsed?.message)
-        ? parsed.message.join(', ')
-        : (parsed?.message ?? `HTTP ${response.status}`)
+      // `responseBody` chega como `string` quando o corpo não é JSON (página
+      // de proxy/balanceador) — `parsed` só faz sentido para o caso JSON.
+      const parsed =
+        typeof responseBody === 'string'
+          ? undefined
+          : (responseBody as { message?: string | string[]; code?: string } | undefined)
+      const technicalMessage =
+        typeof responseBody === 'string' && responseBody
+          ? responseBody.slice(0, 500)
+          : Array.isArray(parsed?.message)
+            ? parsed.message.join(', ')
+            : (parsed?.message ?? `HTTP ${response.status}`)
 
       const error = httpError(op, response.status, {
         technicalMessage,

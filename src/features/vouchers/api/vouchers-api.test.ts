@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../../../lib/api/api-client'
-import { downloadVoucherPdf, getVoucher, listVouchers, sendVoucherEmail, validateVoucher } from './vouchers-api'
+import {
+  downloadVoucherPdf,
+  getVoucher,
+  issueVoucher,
+  listVouchers,
+  sendVoucherEmail,
+  validateVoucher,
+} from './vouchers-api'
 
 vi.mock('../../../lib/api/api-client', () => ({
   apiRequest: vi.fn(),
@@ -36,6 +43,32 @@ describe('vouchersApi', () => {
     expect(apiRequest).toHaveBeenCalledWith('/verifications', {
       method: 'POST',
       body: input,
+    })
+  })
+
+  it('leva empresa emissora e sala de vendas no corpo da emissão, e só quando informadas', () => {
+    void issueVoucher({ beneficiaryId: 'b1', benefitId: 'bf1' })
+    void issueVoucher({
+      beneficiaryId: 'b1',
+      benefitId: 'bf1',
+      origin: 'MANUAL_EXCEPTION',
+      issuerCompanyId: 'c-par',
+      salesUnitId: 'u-dia',
+    })
+
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/vouchers', {
+      method: 'POST',
+      body: { beneficiaryId: 'b1', benefitId: 'bf1', origin: 'CORPORATE' },
+    })
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/vouchers', {
+      method: 'POST',
+      body: {
+        beneficiaryId: 'b1',
+        benefitId: 'bf1',
+        origin: 'MANUAL_EXCEPTION',
+        issuerCompanyId: 'c-par',
+        salesUnitId: 'u-dia',
+      },
     })
   })
 

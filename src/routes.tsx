@@ -11,17 +11,24 @@ import { Benefits } from './pages/Benefits'
 import { Verification } from './pages/Verification'
 import UserCreatePage from './pages/UserCreatePage'
 import { useAuth } from './features/auth/context/use-auth'
+import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
 
 import { usePermission } from './features/auth/hooks/use-permission'
 import type { PermissionFlag } from './features/auth/permissions/permissions.catalog'
 
 function ProtectedRoute() {
-  const { isAuthenticated, isInitializing } = useAuth()
+  const { isAuthenticated, isInitializing, noActiveMembership } = useAuth()
 
   if (isInitializing) return null
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />
+  }
+
+  // Sessão válida, mas sem vínculo: nenhuma rota do app funciona. Uma tela
+  // só, no lugar do layout, em vez do mesmo 403 repetido em cada lista.
+  if (noActiveMembership) {
+    return <NoActiveMembership />
   }
 
   return <Outlet />

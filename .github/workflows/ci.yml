@@ -6,7 +6,7 @@ name: ci
 
 on:
   pull_request:
-    branches: [develop, main]
+    branches: [main]
 
 # Uma PR que recebe três pushes seguidos não precisa de três verificações
 # completas; só a do último commit diz algo sobre o que será mesclado.

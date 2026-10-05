@@ -15,6 +15,10 @@ export type PermissionFlag =
   | 'canManageMasterData'
   | 'canViewSecurityEvents'
   | 'canViewAudit'
+  // estrutura (empresas, unidades e vínculos) — sem rota na web ainda
+  | 'canConfigureCompanySync'
+  | 'canManageCompanyMembers'
+  | 'canViewCompanyStructure'
 
 export interface PermissionFlagDefinition {
   readonly scope: 'gav' | 'partner'
@@ -37,26 +41,22 @@ export const PERMISSION_CATALOG: Record<PermissionFlag, PermissionFlagDefinition
   canViewPartnerStatementPage: {
     scope: 'partner',
     exposesMonetaryTotals: true,
-    description:
-      'Open the partner statement page, which shows the total amount due for a period.',
+    description: 'Open the partner statement page, which shows the total amount due for a period.',
   },
   canAttachFilesToGav: {
     scope: 'partner',
     exposesMonetaryTotals: false,
-    description:
-      'Attach supporting documents to a submission destined for GAV central.',
+    description: 'Attach supporting documents to a submission destined for GAV central.',
   },
   canGenerateCorporateGifts: {
     scope: 'partner',
     exposesMonetaryTotals: false,
-    description:
-      'Issue corporate gift vouchers. An issuance capability, not a totals view.',
+    description: 'Issue corporate gift vouchers. An issuance capability, not a totals view.',
   },
   canRegisterManualException: {
     scope: 'partner',
     exposesMonetaryTotals: false,
-    description:
-      'Record a manual exception when a voucher cannot be validated normally.',
+    description: 'Record a manual exception when a voucher cannot be validated normally.',
   },
   canValidateVouchers: {
     scope: 'partner',
@@ -89,19 +89,33 @@ export const PERMISSION_CATALOG: Record<PermissionFlag, PermissionFlagDefinition
   canManageMasterData: {
     scope: 'gav',
     exposesMonetaryTotals: false,
-    description:
-      'Create and maintain establishments, benefits and beneficiaries.',
+    description: 'Create and maintain establishments, benefits and beneficiaries.',
   },
   canViewSecurityEvents: {
     scope: 'gav',
     exposesMonetaryTotals: false,
-    description:
-      'Read the security event trail (signature failures, replays, expired attempts).',
+    description: 'Read the security event trail (signature failures, replays, expired attempts).',
   },
   canViewAudit: {
     scope: 'gav',
     exposesMonetaryTotals: true,
+    description: 'Read the append-only audit log.',
+  },
+  canConfigureCompanySync: {
+    scope: 'gav',
+    exposesMonetaryTotals: false,
+    description: 'Set the sync policy of a company or a business unit (PUT .../sync-policy).',
+  },
+  canManageCompanyMembers: {
+    scope: 'gav',
+    exposesMonetaryTotals: false,
     description:
-      'Read the append-only audit log.',
+      'Link and unlink accounts to companies and business units (PUT/DELETE /users/{id}/memberships/{companyId}).',
+  },
+  canViewCompanyStructure: {
+    scope: 'gav',
+    exposesMonetaryTotals: false,
+    description:
+      'Read companies, their business units and the pending-structure queue (GET /companies, GET /companies/{id}/units, GET /structure/pending).',
   },
 }

@@ -7,6 +7,18 @@ export interface IssueVoucherInput {
   beneficiaryId: string
   benefitId: string
   origin?: 'INTERNAL' | 'MANUAL_EXCEPTION' | 'CORPORATE'
+  /**
+   * A empresa a carimbar em `issuerCompany`. Só é necessária quando quem
+   * emite tem vínculo em mais de uma empresa (senão 422
+   * `ISSUER_COMPANY_REQUIRED`); com uma só, a API deduz.
+   */
+  issuerCompanyId?: string
+  /**
+   * A sala de vendas a carimbar em `salesUnit`. SÓ para beneficiário CASAL —
+   * para PJ informá-la é 400. Com uma única sala efetiva no vínculo, a API
+   * deduz; com mais de uma e sem este campo, 422 `SALES_UNIT_REQUIRED`.
+   */
+  salesUnitId?: string
 }
 
 export interface ListVouchersParams {

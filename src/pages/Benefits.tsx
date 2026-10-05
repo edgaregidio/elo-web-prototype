@@ -1,17 +1,14 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, Edit, Plus, Trash2, X } from 'lucide-react'
-import { useAuth } from '../features/auth/context/use-auth'
+import { Edit, Plus, X } from 'lucide-react'
+import { usePermission } from '../features/auth/hooks/use-permission'
+import { Can } from '../features/auth/components/Can'
 import { notify } from '../components/@core/CustomToast'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
+import { StatusBadge } from '../components/list/StatusBadge'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
-import {
-  createBenefit,
-  listBenefits,
-  removeBenefit,
-  updateBenefit,
-} from '../features/benefits/api/benefits-api'
+import { createBenefit, listBenefits, updateBenefit } from '../features/benefits/api/benefits-api'
 import type { ListBenefitsParams } from '../features/benefits/api/benefits-api'
 import type { Benefit } from '../features/benefits/types/benefit.types'
 import {
@@ -20,6 +17,7 @@ import {
 } from '../features/establishments/api/establishments-api'
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
+import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { formatCentsBRL } from '../lib/format'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
@@ -48,21 +46,56 @@ const emptyForm: BenefitFormData = {
   eligibleKinds: [...BENEFICIARY_KINDS],
 }
 
+/**
+ * POST e PATCH de benefício recusam pelos MESMOS motivos (benefits.controller):
+ * 422 `VALUE_TIER_NOT_POSITIVE`, 409 `TSE_OWNED_RESOURCE_READ_ONLY`, 400 por
+ * corpo/establishmentId desconhecido. Uma tradução para os dois — e por
+ * código, não "qualquer 422 é valor inválido".
+ */
+function describeBenefitWriteError(
+  err: unknown,
+  op: { titulo: string; fallback: string },
+): { title: string; description: string } {
+  if (err instanceof ApiError && err.code === 'VALUE_TIER_NOT_POSITIVE') {
+    return {
+      title: 'Valor inválido',
+      description: 'O valor do benefício deve ser maior que R$ 0,00.',
+    }
+  }
+  return {
+    title: op.titulo,
+    description: describeApiError(err, {
+      byCode: COMMON_API_ERROR_MESSAGES,
+      byStatus: {
+        400: 'Revise os campos: o servidor recusou o corpo do benefício (estabelecimento desconhecido?).',
+        403: 'Seu usuário não tem permissão para salvar benefícios.',
+        404: 'Este benefício não existe mais. Atualize a lista.',
+      },
+      fallback: op.fallback,
+    }),
+  }
+}
+
 export function Benefits() {
   const queryClient = useQueryClient()
-  const { user } = useAuth()
-  const isPagana = Boolean(user?.pagana)
+  const { isPagana, hasCapability, hasPermission } = usePermission()
+  // Fonte única para a visibilidade dos controles de edição: as MESMAS três
+  // condições que <Can perform="canManageMasterData" capability="benefitWrites"
+  // requirePagana> aplicaria, calculadas uma vez só aqui. Decide tanto se a
+  // coluna "Ações" existe quanto se os botões dentro dela aparecem -- por
+  // isso os botões não usam <Can> de novo lá embaixo: duas expressões que
+  // precisam concordar são o defeito, não a correção dele.
+  // Reativação: docs/tech-debt/2026-09-03-escrita-local-de-master-data-desligada.md
+  const canManageBenefits =
+    isPagana && hasCapability('benefitWrites') && hasPermission('canManageMasterData')
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingBenefit, setEditingBenefit] = useState<Benefit | null>(null)
-  const [deletingBenefit, setDeletingBenefit] = useState<Benefit | null>(null)
   const [form, setForm] = useState<BenefitFormData>(emptyForm)
 
   useEscapeKey(() => {
     setShowCreateModal(false)
     setEditingBenefit(null)
   }, showCreateModal || !!editingBenefit)
-
-  useEscapeKey(() => setDeletingBenefit(null), !!deletingBenefit)
 
   const list = useListState({ filters: ['establishment', 'segment'], defaultSort: 'name' })
 
@@ -80,14 +113,11 @@ export function Benefits() {
       setForm(emptyForm)
     },
     onError: (err) => {
-      if (err instanceof ApiError && err.status === 422) {
-        notify.error(
-          'Valor inválido',
-          'O valor do benefício em centavos deve ser estritamente positivo.',
-        )
-      } else {
-        notify.error('Erro ao cadastrar', 'Não foi possível cadastrar o benefício.')
-      }
+      const { title, description } = describeBenefitWriteError(err, {
+        titulo: 'Erro ao cadastrar',
+        fallback: 'Não foi possível cadastrar o benefício.',
+      })
+      notify.error(title, description)
     },
   })
 
@@ -114,28 +144,12 @@ export function Benefits() {
       setEditingBenefit(null)
       setForm(emptyForm)
     },
-    onError: () => {
-      notify.error('Erro ao atualizar', 'Não foi possível atualizar o benefício.')
-    },
-  })
-
-  const removeMutation = useMutation({
-    mutationFn: (id: string) => removeBenefit(id),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.benefits.all })
-      notify.success('Benefício removido', 'O benefício foi excluído do catálogo.')
-      setDeletingBenefit(null)
-    },
     onError: (err) => {
-      if (err instanceof ApiError && err.status === 409) {
-        notify.error(
-          'Benefício em uso',
-          'Não é possível remover um benefício que já possui vouchers vinculados.',
-        )
-      } else {
-        notify.error('Erro ao remover', 'Não foi possível excluir o benefício.')
-      }
-      setDeletingBenefit(null)
+      const { title, description } = describeBenefitWriteError(err, {
+        titulo: 'Erro ao atualizar',
+        fallback: 'Não foi possível atualizar o benefício.',
+      })
+      notify.error(title, description)
     },
   })
 
@@ -288,7 +302,7 @@ export function Benefits() {
       },
     ]
 
-    if (isPagana) {
+    if (canManageBenefits) {
       base.push({
         id: 'actions',
         header: 'Ações',
@@ -296,6 +310,18 @@ export function Benefits() {
         cell: ({ row }) => {
           const benefit = row.original
           return (
+            // Editar some por completo: o formulário desta tela envia name,
+            // valueTierCents, establishmentId e defaultValidityDays junto com
+            // eligibleKinds, e os quatro primeiros são do TSE — o PATCH
+            // resultante levaria um 409. Estreitar o formulário para só
+            // eligibleKinds é redesenho fora do escopo desta unidade.
+            //
+            // Sem <Can> aqui de propósito: a coluna já só existe quando
+            // `canManageBenefits` é true (acima), e essas mesmas três
+            // condições são as de <Can perform="canManageMasterData"
+            // capability="benefitWrites" requirePagana>. Repeti-las num
+            // segundo <Can> criaria duas expressões que precisam concordar --
+            // exatamente o defeito que este comentário existe para evitar.
             <div className="inline-flex items-center gap-2">
               <button
                 type="button"
@@ -309,18 +335,10 @@ export function Benefits() {
               >
                 <Edit size={18} />
               </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setDeletingBenefit(benefit)
-                }}
-                title="Excluir Benefício"
-                aria-label="Excluir Benefício"
-                className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-red-500 hover:text-red-500 cursor-pointer"
-              >
-                <Trash2 size={18} />
-              </button>
+              {/* Sem "Excluir" de propósito: o TSE é a fonte de verdade do
+                  catálogo, e a API não tem exclusão de benefício por design
+                  (`DELETE /benefits/:id` é 405 sempre). Um botão aqui só
+                  produzia recusa. */}
             </div>
           )
         },
@@ -328,21 +346,24 @@ export function Benefits() {
     }
 
     return base
-  }, [isPagana, handleOpenEdit])
+  }, [canManageBenefits, handleOpenEdit])
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
         <div>
-          <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
-            Benefícios
-          </h1>
+          <div className="flex items-center gap-3 flex-wrap">
+            <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
+              Benefícios
+            </h1>
+            <StatusBadge tone="slate" label="Sincronizado do TSE" />
+          </div>
           <p className="text-sm md:text-base text-text-muted font-medium mt-1">
             Gerencie o catálogo de benefícios e brindes oferecidos pelos estabelecimentos.
           </p>
         </div>
 
-        {isPagana && (
+        <Can perform="canManageMasterData" capability="benefitWrites" requirePagana>
           <button
             type="button"
             onClick={handleOpenCreate}
@@ -350,7 +371,7 @@ export function Benefits() {
           >
             <Plus size={18} /> Novo benefício
           </button>
-        )}
+        </Can>
       </div>
 
       <ListToolbar
@@ -547,52 +568,6 @@ export function Benefits() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal de Exclusão */}
-      {deletingBenefit && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => setDeletingBenefit(null)}
-          />
-          <div className="relative w-full max-w-md rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
-            <div className="flex flex-col items-center text-center gap-5">
-              <div className="w-14 h-14 bg-red-500/10 text-red-500 rounded-full flex items-center justify-center">
-                <AlertCircle size={30} />
-              </div>
-
-              <div>
-                <h3 className="text-xl font-bold text-text-base">Remover Benefício?</h3>
-                <p className="text-sm text-text-muted mt-2">
-                  Deseja solicitar a remoção do benefício <strong>{deletingBenefit.name}</strong>?
-                </p>
-                <p className="text-xs text-text-muted/80 mt-1 italic">
-                  Nota: Caso o benefício já possua vouchers emitidos vinculados, o backend
-                  responderá 405 (não permitido).
-                </p>
-              </div>
-
-              <div className="flex w-full gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setDeletingBenefit(null)}
-                  className="flex-1 py-3 rounded-2xl border border-border font-bold text-text-base hover:bg-border transition-colors cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => removeMutation.mutate(deletingBenefit.id)}
-                  disabled={removeMutation.isPending}
-                  className="flex-1 py-3 rounded-2xl bg-red-500 hover:bg-red-600 text-white font-bold transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {removeMutation.isPending ? 'Removendo...' : 'Confirmar'}
-                </button>
-              </div>
-            </div>
           </div>
         </div>
       )}

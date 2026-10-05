@@ -10,6 +10,12 @@ import {
 
 const DEFAULT_TIMEOUT_MS = env.apiTimeoutMs ?? 15_000
 export const AUTH_SESSION_EXPIRED_EVENT = 'pagana:auth-session-expired'
+/**
+ * Disparado no primeiro 403 `NO_ACTIVE_MEMBERSHIP` de uma requisição
+ * autenticada. É a sessão que está sem vínculo, não a tela que chamou — por
+ * isso vira evento para o AuthProvider e não um erro tratado lista a lista.
+ */
+export const AUTH_NO_ACTIVE_MEMBERSHIP_EVENT = 'pagana:auth-no-active-membership'
 
 let isRefreshing = false
 let failedQueue: Array<{
@@ -31,6 +37,10 @@ function processQueue(error: unknown, token: string | null = null) {
 
 function reportSessionExpired() {
   window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT))
+}
+
+function reportNoActiveMembership() {
+  window.dispatchEvent(new Event(AUTH_NO_ACTIVE_MEMBERSHIP_EVENT))
 }
 
 export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
@@ -213,6 +223,10 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
       if (!skipHealthNotification && shouldNotifyHealth(error)) {
         reportApiUnavailable()
+      }
+
+      if (!skipAuth && error.isNoActiveMembership) {
+        reportNoActiveMembership()
       }
 
       throw error

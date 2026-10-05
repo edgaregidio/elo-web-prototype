@@ -2,13 +2,55 @@ export interface ApiErrorOptions {
   message: string
   status?: number
   code?: string
+  serverMessage?: string
   cause?: unknown
   responseBody?: unknown
 }
 
+/**
+ * Lê `code` e `message` de um corpo de erro, aceitando as duas formas que o
+ * voucher-api produz: o `ApiErrorDto` (`{ code, message }`) e o corpo padrão
+ * do Nest (`{ statusCode, message, error }`, onde o ValidationPipe manda
+ * `message` como lista). Qualquer coisa fora disso vira `undefined` — nunca
+ * um `code` inventado a partir de um corpo que não segue o contrato.
+ */
+export function readApiErrorBody(body: unknown): {
+  code?: string
+  serverMessage?: string
+} {
+  if (typeof body !== 'object' || body === null) return {}
+
+  const { code, message } = body as { code?: unknown; message?: unknown }
+
+  const serverMessage =
+    typeof message === 'string'
+      ? message
+      : Array.isArray(message) && message.every((item) => typeof item === 'string')
+        ? message.join('; ')
+        : undefined
+
+  return {
+    code: typeof code === 'string' ? code : undefined,
+    serverMessage,
+  }
+}
+
 export class ApiError extends Error {
   readonly status?: number
+  /**
+   * O código estável do `ApiErrorDto` do voucher-api (`{ code, message }`).
+   * É NELE que a UI ramifica para escolher a mensagem — nunca em `message`,
+   * que o backend pode reescrever a qualquer momento. Ausente num erro sem
+   * código (404, 403 comum, corpo padrão do Nest) e num erro de rede.
+   */
   readonly code?: string
+  /**
+   * A `message` que o backend mandou no corpo, verbatim. Diferente de
+   * `Error.message`, que é a frase interna do client ("A API respondeu com
+   * status 422") e NÃO serve para exibir ao operador — foi mostrá-la como
+   * descrição de toast que produziu as telas dizendo só o status HTTP.
+   */
+  readonly serverMessage?: string
   readonly responseBody?: unknown
 
   constructor(options: ApiErrorOptions) {
@@ -16,9 +58,15 @@ export class ApiError extends Error {
       cause: options.cause,
     })
 
+    // A API sempre manda `{ code, message }` nos erros de domínio; ler daqui
+    // é o que permite às telas ramificarem por `err.code` em vez de
+    // vasculhar `responseBody` a cada uso.
+    const fromBody = readApiErrorBody(options.responseBody)
+
     this.name = 'ApiError'
     this.status = options.status
-    this.code = options.code
+    this.code = options.code ?? fromBody.code
+    this.serverMessage = options.serverMessage ?? fromBody.serverMessage
     this.responseBody = options.responseBody
   }
 
@@ -36,5 +84,14 @@ export class ApiError extends Error {
 
   get isForbidden(): boolean {
     return this.status === 403
+  }
+
+  /**
+   * Conta central sem vínculo ativo (e sem `pagana: true`): a API responde
+   * isto em TODA rota fora de `/auth/*`. Não é um erro da tela que chamou — é
+   * um estado da sessão, e quem trata é o AuthProvider.
+   */
+  get isNoActiveMembership(): boolean {
+    return this.status === 403 && this.code === 'NO_ACTIVE_MEMBERSHIP'
   }
 }

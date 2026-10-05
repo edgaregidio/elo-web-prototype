@@ -1,18 +1,45 @@
 import { describe, expect, it } from 'vitest'
+import { canUseRequirement, type RemotePermissionDefinition } from './permission-requirement'
+import type { PermissionFlag } from './permissions.catalog'
 import { getFirstAllowedRoute, requirementForPath } from './route-permissions'
 
+const catalog = new Map<PermissionFlag, RemotePermissionDefinition>(
+  (
+    [
+      'canManageMasterData',
+      'canReviewStatements',
+      'canViewPartnerStatementPage',
+      'canViewMonthlyHistory',
+    ] as const
+  ).map((name) => [
+    name,
+    { name, scope: 'gav', channel: 'web', exposesMonetaryTotals: false, description: '' },
+  ]),
+)
+
+const canWith = (...permissions: string[]) => {
+  const user = { permissions }
+  return (requirement: Parameters<typeof canUseRequirement>[0]) =>
+    canUseRequirement(requirement, user, catalog)
+}
+
 describe('route permissions', () => {
-  // A API exige `canManageMasterData` em toda rota de `/establishments`, de
-  // onde a tela de parceiros lê: abrir a rota a outra flag leva a um 403.
-  it('opens /partners only to canManageMasterData', () => {
-    expect(requirementForPath('/partners')).toBe('canManageMasterData')
+  // A API aceita `canManageMasterData` OU `canReviewStatements` nas leituras de
+  // `/establishments`, de onde a tela de parceiros lê. A mesa de extratos
+  // trabalha a partir da página do parceiro, então a rota é dela também.
+  it('opens /partners to the master-data desk and to the statement desk', () => {
+    const requirement = requirementForPath('/partners')!
+    expect(canWith('canManageMasterData')(requirement)).toBe(true)
+    expect(canWith('canReviewStatements')(requirement)).toBe(true)
   })
 
-  it('does not land a statement reviewer on /partners', () => {
-    const reviewer = new Set(['canReviewStatements', 'canViewPartnerStatementPage'])
-    const route = getFirstAllowedRoute(
-      (requirement) => typeof requirement === 'string' && reviewer.has(requirement),
-    )
-    expect(route).not.toBe('/partners')
+  // Flag de parceiro: a API de estabelecimentos não a aceita, e a rota
+  // levaria a um 403.
+  it('keeps /partners closed to a holder of canViewPartnerStatementPage alone', () => {
+    expect(canWith('canViewPartnerStatementPage')(requirementForPath('/partners')!)).toBe(false)
+  })
+
+  it('lands a statement reviewer on /partners when nothing earlier in the order is open', () => {
+    expect(getFirstAllowedRoute(canWith('canReviewStatements'))).toBe('/partners')
   })
 })

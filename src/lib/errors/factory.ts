@@ -19,7 +19,7 @@ import { CLIENT_CODE_MESSAGES } from './sharedMessages'
  */
 
 export function httpError(
-  op: ApiOperation,
+  op: ApiOperation | undefined,
   status: number,
   details: { technicalMessage: string; code?: string; responseBody?: unknown },
 ): ApiError {
@@ -33,7 +33,7 @@ export function httpError(
   })
 }
 
-export function networkError(op: ApiOperation, cause: unknown): NetworkError {
+export function networkError(op: ApiOperation | undefined, cause: unknown): NetworkError {
   return new NetworkError({
     op,
     cause,
@@ -42,7 +42,7 @@ export function networkError(op: ApiOperation, cause: unknown): NetworkError {
   })
 }
 
-export function timeoutError(op: ApiOperation, timeoutMs: number): TimeoutError {
+export function timeoutError(op: ApiOperation | undefined, timeoutMs: number): TimeoutError {
   return new TimeoutError({
     op,
     technicalMessage: `requisição abortada após ${timeoutMs}ms`,
@@ -51,7 +51,7 @@ export function timeoutError(op: ApiOperation, timeoutMs: number): TimeoutError 
 }
 
 export function unreadableResponseError(
-  op: ApiOperation,
+  op: ApiOperation | undefined,
   details: { technicalMessage: string; status?: number; cause?: unknown; responseBody?: unknown },
 ): UnreadableResponseError {
   return new UnreadableResponseError({

@@ -1,13 +1,21 @@
 import { apiRequest } from '../../../lib/api/api-client'
+import type { AuthLock } from '../storage/token-store'
 import type {
   AuthTokens,
+  ChangePasswordInput,
   LoginCredentials,
-  RefreshTokenCredentials,
+  LoginResponse,
+  PasswordResetAccepted,
   User,
 } from '../types/auth.types'
 
-export async function loginApi(credentials: LoginCredentials): Promise<AuthTokens> {
-  return apiRequest<AuthTokens>('/auth/login', {
+/**
+ * Login com o valor CRU, como digitado: o voucher-api é o dono da
+ * normalização (`resolveLoginUser`: cru → aparado → minúsculas), a mesma do
+ * pedido de redefinição.
+ */
+export async function loginApi(credentials: LoginCredentials): Promise<LoginResponse> {
+  return apiRequest<LoginResponse>('/auth/login', {
     op: 'auth.login',
     method: 'POST',
     body: credentials,
@@ -16,16 +24,83 @@ export async function loginApi(credentials: LoginCredentials): Promise<AuthToken
   })
 }
 
-export async function refreshTokenApi(credentials: RefreshTokenCredentials): Promise<AuthTokens> {
-  return apiRequest<AuthTokens>('/auth/refresh', {
-    op: 'auth.refresh',
+/**
+ * Troca VOLUNTÁRIA (`/conta`): roda sob a trava de credencial, que vai junto
+ * (`lock`) — um access token vencido é renovado inline, dentro dela, pelo
+ * caminho normal do `apiRequest`.
+ */
+export async function changePasswordApi(
+  body: ChangePasswordInput,
+  lock?: AuthLock,
+): Promise<AuthTokens> {
+  return apiRequest<AuthTokens>('/auth/change-password', {
+    op: 'auth.changePassword',
     method: 'POST',
-    body: credentials,
-    skipHealthNotification: false,
-    skipAuth: true,
+    body,
+    lock,
   })
 }
 
-export async function getMeApi(): Promise<User> {
-  return apiRequest<User>('/auth/me', { op: 'auth.me' })
+/**
+ * Troca OBRIGATÓRIA (`/trocar-senha`): `skipAuth` + o token RESTRITO como
+ * bearer explícito. Ele não renova — um 401 aqui é a troca expirada, nunca
+ * motivo para chamar `/auth/refresh`.
+ */
+export async function changePasswordWithRestrictedTokenApi(
+  body: ChangePasswordInput,
+  restrictedToken: string,
+): Promise<AuthTokens> {
+  return apiRequest<AuthTokens>('/auth/change-password', {
+    op: 'auth.changePassword',
+    method: 'POST',
+    body,
+    skipAuth: true,
+    headers: { Authorization: `Bearer ${restrictedToken}` },
+  })
+}
+
+// Sem `refreshTokenApi`: a renovação só acontece por `refreshAccessToken()` do
+// api-client, sob o lock compartilhado (single-flight).
+
+export async function getMeApi(
+  options: { timeoutMs?: number; skipRefresh?: boolean; skipHealthNotification?: boolean } = {},
+): Promise<User> {
+  // `no-store`: roda a cada abertura do app e é a primeira resposta cujo
+  // `Date` pode acertar o relógio do servidor (ver server-clock.ts).
+  return apiRequest<User>('/auth/me', { op: 'auth.me', cache: 'no-store', ...options })
+}
+
+/**
+ * PP-40. Público; a API responde sempre o mesmo 202 (anti-enumeração).
+ * Valor CRU: a API tenta primeiro o login exato e só depois aparado e sem
+ * caixa — normalizar aqui faria dois logins que diferem só nisso caírem na
+ * conta errada.
+ */
+export async function requestPasswordResetApi(login: string): Promise<PasswordResetAccepted> {
+  return apiRequest<PasswordResetAccepted>('/auth/password-reset/request', {
+    op: 'auth.passwordResetRequest',
+    method: 'POST',
+    body: { login },
+    skipAuth: true,
+    // A página mostra a falha no próprio formulário (rede ≠ 5xx): o aviso
+    // global de "API fora do ar" seria a mesma mensagem duas vezes.
+    skipHealthNotification: true,
+  })
+}
+
+/** PP-40. Público; 204 em sucesso. Não autentica — o usuário volta ao login. */
+export async function confirmPasswordResetApi(body: {
+  token: string
+  newPassword: string
+  confirmPassword: string
+}): Promise<void> {
+  return apiRequest<void>('/auth/password-reset/confirm', {
+    op: 'auth.passwordResetConfirm',
+    method: 'POST',
+    body,
+    skipAuth: true,
+    // A página mostra a falha num toast próprio: o aviso global de "API fora
+    // do ar" seria a mesma mensagem duas vezes.
+    skipHealthNotification: true,
+  })
 }

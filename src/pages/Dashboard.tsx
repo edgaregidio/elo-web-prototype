@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, type ReactNode } from 'react'
 import {
   Users,
   Ticket,
@@ -17,6 +17,8 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { getDashboardSummary } from '../features/dashboard/api/get-dashboard-summary'
 import { recentBillings } from '../features/dashboard/recent-billings'
+import { countEstablishments, inactiveNote } from '../features/dashboard/establishment-count'
+import { StatusBadge } from '../components/list/StatusBadge'
 import { formatCentsBRL, formatDateTime } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 
@@ -116,7 +118,7 @@ export function Dashboard() {
     const expiredCount = establishments.reduce((total, item) => total + item.expiredCount, 0)
 
     return {
-      establishmentCount: establishments.length,
+      establishmentCount: countEstablishments(establishments),
       issuedCount,
       consumedCount,
       expiredCount,
@@ -186,10 +188,23 @@ export function Dashboard() {
 
   const summaryValue = (value: string) => (summaryQuery.isPending ? '—' : value)
 
-  const stats = [
+  const stats: {
+    label: string
+    value: string
+    /**
+     * Linha discreta na linha do ícone (ver o card abaixo); hoje só o card de
+     * estabelecimentos usa.
+     */
+    note?: string | null
+    icon: ReactNode
+    color: string
+  }[] = [
     {
       label: 'Estabelecimentos',
-      value: summaryValue(summaryTotals.establishmentCount.toLocaleString('pt-BR')),
+      // Os listados, inativos inclusive (ver `countEstablishments`): são eles
+      // que os cards ao lado somam. Os inativos vão à parte, na nota.
+      value: summaryValue(summaryTotals.establishmentCount.listed.toLocaleString('pt-BR')),
+      note: summaryQuery.isPending ? null : inactiveNote(summaryTotals.establishmentCount.inactive),
       icon: <Users />,
       color: 'bg-blue-500',
     },
@@ -311,10 +326,25 @@ export function Dashboard() {
             key={index}
             className="bg-card p-6 rounded-3xl border border-border flex flex-col justify-between hover:border-primary/40 transition-all group shadow-sm min-h-[140px]"
           >
-            <div
-              className={`w-10 h-10 ${stat.color} rounded-2xl flex items-center justify-center text-white mb-4 shadow-lg`}
-            >
-              {stat.icon}
+            {/* A nota mora na linha do ícone, e não sob o valor: assim ela não
+                muda a altura do bloco de baixo, e o valor deste card continua
+                alinhado com o dos vizinhos na mesma linha da grade. */}
+            <div className="flex items-start justify-between gap-2 mb-4">
+              <div
+                className={`w-10 h-10 ${stat.color} rounded-2xl flex items-center justify-center text-white shadow-lg shrink-0`}
+              >
+                {stat.icon}
+              </div>
+              {/* Escondida do leitor de tela aqui, que a ouviria antes do rótulo;
+                  ela é repetida junto ao valor, só para o leitor. */}
+              {stat.note && (
+                <p
+                  aria-hidden="true"
+                  className="text-[10px] font-bold text-text-muted uppercase tracking-widest text-right leading-tight"
+                >
+                  {stat.note}
+                </p>
+              )}
             </div>
             <div>
               <p className="text-[10px] font-black text-text-muted uppercase tracking-widest text-left leading-none">
@@ -322,6 +352,7 @@ export function Dashboard() {
               </p>
               <h3 className="text-xl md:text-2xl font-black mt-2 text-text-base text-left leading-none tracking-tighter break-words">
                 {stat.value}
+                {stat.note && <span className="sr-only"> ({stat.note})</span>}
               </h3>
             </div>
           </div>
@@ -455,6 +486,15 @@ export function Dashboard() {
                           <Store size={14} />
                         </div>
                         <span>{partner.name}</span>
+                        {!partner.active && (
+                          // O separador é só para o leitor de tela: o flex já
+                          // afasta o selo visualmente, mas um espaço solto num
+                          // container flex nem chega a ser renderizado.
+                          <span className="shrink-0">
+                            <span className="sr-only">, </span>
+                            <StatusBadge tone="red" label="Inativo" />
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="p-4 text-xs font-bold text-center text-text-base whitespace-nowrap">

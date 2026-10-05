@@ -1,38 +1,66 @@
 import { env } from '../../../config/env'
-import { ApiError } from './api-error'
+import { AUTH_ERROR_CODES, ApiError, readApiErrorBody } from './api-error'
 import type { ApiOperation } from '../errors/operations'
 import { httpError, networkError, timeoutError, unreadableResponseError } from '../errors/factory'
 import { reportApiUnavailable } from './api-events'
+import { recordServerDate } from './server-clock'
 import {
-  getTokens,
-  saveTokens,
-  clearTokens,
-  validateAuthTokens,
-} from '../../features/auth/storage/token-storage'
+  isSameOwner,
+  isStillMine,
+  readEndReason,
+  readSession,
+  withAuthLock,
+  type AuthLock,
+  type SessionEndReason,
+  type SessionSnapshot,
+} from '../../features/auth/storage/token-store'
+import { readFreshTokens } from '../../features/auth/storage/token-storage'
 
 export const DEFAULT_TIMEOUT_MS = Number(env.apiTimeoutMs ?? 15_000)
 export const AUTH_SESSION_EXPIRED_EVENT = 'pagana:auth-session-expired'
+/**
+ * A sessão acabou sem ser recusada pela API: os tokens sumiram do storage
+ * (logout nesta aba com requisição em voo, ou em outra aba). Fim silencioso —
+ * sem o aviso "sua sessão expirou", que seria falso.
+ */
+export const AUTH_SESSION_ENDED_EVENT = 'pagana:auth-session-ended'
+/**
+ * O par foi limpo por uma troca voluntária de senha aceita (em outra aba) cujo
+ * par novo não serviu: o login avisa que a senha já mudou, não "expirou".
+ */
+export const AUTH_SESSION_PASSWORD_CHANGED_EVENT = 'pagana:auth-session-password-changed'
 
-let isRefreshing = false
-let failedQueue: Array<{
-  resolve: (token: string) => void
-  reject: (error: unknown) => void
-}> = []
+/**
+ * O motivo gravado na limpeza do par → o evento que o fim de sessão anuncia
+ * (e o aviso do login). A ÚNICA tabela: o api-client (`currentOf`) e o
+ * provider (evento `storage` de outra aba) leem daqui.
+ */
+export const END_REASON_OUTCOME = {
+  expired: AUTH_SESSION_EXPIRED_EVENT,
+  password_changed: AUTH_SESSION_PASSWORD_CHANGED_EVENT,
+  logout: AUTH_SESSION_ENDED_EVENT,
+} as const satisfies Record<SessionEndReason, string>
+/**
+ * Disparado no primeiro 403 `NO_ACTIVE_MEMBERSHIP` de uma requisição
+ * autenticada. É a sessão que está sem vínculo, não a tela que chamou — por
+ * isso vira evento para o AuthProvider e não um erro tratado lista a lista.
+ */
+export const AUTH_NO_ACTIVE_MEMBERSHIP_EVENT = 'pagana:auth-no-active-membership'
 
-function processQueue(error: unknown, token: string | null = null) {
-  for (const promise of failedQueue) {
-    if (error) {
-      promise.reject(error)
-    } else if (token) {
-      promise.resolve(token)
-    }
-  }
-
-  failedQueue = []
+function report(event: string) {
+  window.dispatchEvent(new Event(event))
 }
 
-function reportSessionExpired() {
-  window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT))
+/**
+ * Não há mais uma sessão desta conta no storage (logout ou outra conta
+ * entrou). Não é resposta HTTP: sem status. Determinístico — repetir não muda
+ * nada.
+ */
+export class SessionGoneError extends Error {
+  constructor() {
+    super('Sessão encerrada')
+    this.name = 'SessionGoneError'
+  }
 }
 
 export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
@@ -40,13 +68,31 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
    * Qual operação de domínio esta chamada é. É a chave da camada 2 do
    * dicionário de erros — sem ela, um 404 de extrato e um 404 de voucher
    * recebem a mesma frase genérica. Ver `src/lib/errors/operations.ts`.
+   *
+   * Toda função de `src/features/*\/api/` passa um `op` de verdade — nunca
+   * omita lá. Opcional aqui só para uma chamada crua de teste a `apiRequest`
+   * que não precisa de texto por operação; sem `op`, a cadeia de resolução
+   * ainda cai no status ou no genérico, nunca quebra.
    */
-  op: ApiOperation
+  op?: ApiOperation
   body?: unknown
   timeoutMs?: number
   skipHealthNotification?: boolean
   skipAuth?: boolean
-  authRetryAttempted?: boolean
+  /**
+   * Um 401 de sessão volta como veio, sem renovar nem refazer (sem refresh em
+   * cadeia): quem chama decide. Ex.: o `/auth/me` que segura a entrada.
+   */
+  skipRefresh?: boolean
+  /** Quantas vezes esta requisição já foi refeita por 401 de sessão (máx. 2). */
+  authRetries?: number
+  /** Resposta de sucesso como `Blob` (ex.: PDF), em vez de JSON/texto. */
+  blob?: boolean
+  /**
+   * A trava de credencial que o chamador já segura (ex.: a troca de senha):
+   * um 401 renova inline, dentro dela, em vez de esperar por si mesmo.
+   */
+  lock?: AuthLock
 }
 
 export function createRequestUrl(path: string): string {
@@ -70,10 +116,15 @@ export function createRequestUrl(path: string): string {
   return `${baseUrl}${normalizedPath}`
 }
 
-async function parseResponseBody(response: Response, op: ApiOperation): Promise<unknown> {
+async function parseResponseBody(
+  response: Response,
+  op: ApiOperation | undefined,
+  blob: boolean,
+): Promise<unknown> {
   if (response.status === 204) {
     return undefined
   }
+  if (blob && response.ok) return response.blob()
 
   const contentType = response.headers.get('content-type')
 
@@ -122,52 +173,158 @@ export function shouldNotifyHealth(error: ApiError): boolean {
   return error.isNetworkError || error.isServerError
 }
 
-async function executeRefresh(): Promise<string> {
-  const tokens = getTokens()
-  if (!tokens?.refreshToken) {
-    clearTokens()
-    reportSessionExpired()
-    throw httpError('auth.refresh', 401, { technicalMessage: 'no refresh token stored' })
-  }
-
-  let responseBody: unknown
-  try {
-    responseBody = await apiRequest<unknown>('/auth/refresh', {
-      op: 'auth.refresh',
-      method: 'POST',
-      body: { refreshToken: tokens.refreshToken },
-      skipAuth: true,
-    })
-  } catch (error) {
-    if (error instanceof ApiError && (error.isUnauthorized || error.isForbidden)) {
-      clearTokens()
-      reportSessionExpired()
-    }
-    throw error
-  }
-
-  const newTokens = responseBody as { accessToken: string; refreshToken: string }
-  if (!validateAuthTokens(newTokens)) {
-    clearTokens()
-    reportSessionExpired()
-    throw httpError('auth.refresh', 401, {
-      technicalMessage: 'refresh respondeu com um par de tokens inválido',
-      responseBody,
-    })
-  }
-
-  saveTokens(newTokens)
-  return newTokens.accessToken
+/**
+ * O par mudou depois de `snapshot`: o vigente vale se for da mesma conta.
+ * Logout ou outra conta: não há mais esta sessão (e a resposta antiga não a
+ * ressuscita).
+ */
+function currentOf(snapshot: SessionSnapshot): string {
+  const now = readSession()
+  if (now.tokens && isSameOwner(snapshot)) return now.tokens.accessToken
+  // Par limpo: o motivo gravado decide o aviso (recusa em outra aba =
+  // "expirou"; troca de senha = "a senha já foi alterada"; logout =
+  // silêncio). Par de outra conta: sem evento.
+  if (!now.tokens) report(END_REASON_OUTCOME[readEndReason() ?? 'logout'])
+  throw new SessionGoneError()
 }
 
-export async function apiRequest<T>(path: string, options: ApiRequestOptions): Promise<T> {
+export interface ExpireOptions {
+  /** A trava que o chamador já segura. */
+  lock?: AuthLock
+  /** O motivo gravado para as outras abas (padrão: `'expired'`). */
+  reason?: Exclude<SessionEndReason, 'logout'>
+}
+
+/**
+ * O ÚNICO fim de sessão por recusa: limpa o par se ele ainda é o do `snapshot`
+ * (conferido sob a trava; um par novo de outro escritor nunca é apagado).
+ * Devolve só se limpou: anunciar e resetar a tela fica com quem chama.
+ */
+export async function expireIfStillMine(
+  snapshot: SessionSnapshot,
+  { lock, reason = 'expired' }: ExpireOptions = {},
+): Promise<boolean> {
+  return withAuthLock(async (held) => {
+    if (!isStillMine(snapshot) || !snapshot.tokens) return false
+    held.clear(reason)
+    return true
+  }, lock)
+}
+
+/**
+ * O refresh recusou a sessão? Só 401/403: o refresh token vencido, revogado
+ * (inclusive pela conta marcada pelo administrador) ou de outra conta. Todo o
+ * resto — outro 4xx, 5xx, rede, timeout — não decide nada e mantém os tokens.
+ * A restauração da sessão no AuthProvider usa a MESMA regra.
+ */
+export function isRefreshRefusal(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 401 || error.status === 403)
+}
+
+/**
+ * Renova o access token sob a trava de credencial (entre abas). `sent` é o
+ * par com que o chamador falhou: se ele já não é o guardado (outro refresh,
+ * troca de senha, outra aba), o par vigente da MESMA conta é a resposta, sem
+ * gastar o refresh token — é isso que faz várias requisições simultâneas
+ * dispararem um único `POST /auth/refresh`. Nunca devolve o par de outra conta.
+ * É a única porta de renovação do app.
+ */
+export function refreshAccessToken(
+  sent: SessionSnapshot = readSession(),
+  held?: AuthLock,
+): Promise<string> {
+  return withAuthLock(async (lock) => {
+    if (!isStillMine(sent)) return currentOf(sent)
+    const current = readSession()
+    if (!current.tokens) {
+      // Storage vazio ou com o par pela metade: é logout (nesta aba com
+      // requisição em voo, ou em outra), não sessão expirada.
+      lock.clear('logout')
+      report(AUTH_SESSION_ENDED_EVENT)
+      throw new SessionGoneError()
+    }
+
+    let responseBody: unknown
+    try {
+      responseBody = await apiRequest<unknown>('/auth/refresh', {
+        op: 'auth.refresh',
+        method: 'POST',
+        body: { refreshToken: current.tokens.refreshToken },
+        skipAuth: true,
+      })
+    } catch (error) {
+      if (!isStillMine(current)) return currentOf(current)
+      if (isRefreshRefusal(error)) {
+        lock.clear('expired')
+        report(AUTH_SESSION_EXPIRED_EVENT)
+      }
+      throw error
+    }
+    if (!isStillMine(current)) return currentOf(current)
+    const newTokens = responseBody as { accessToken: string; refreshToken: string }
+    // Par que ACABOU de chegar: só a forma, não o `exp` contra o relógio local.
+    if (!readFreshTokens(newTokens)) {
+      lock.clear('expired')
+      report(AUTH_SESSION_EXPIRED_EVENT)
+      throw httpError('auth.refresh', 401, {
+        technicalMessage: 'refresh respondeu com um par de tokens inválido',
+        responseBody,
+      })
+    }
+    lock.save(newTokens)
+    return newTokens.accessToken
+  }, held)
+}
+
+/**
+ * 401 com estes `code`s é resposta da operação, não sessão vencida: não entra
+ * no ciclo de refresh. Lista explícita (e não "qualquer 401 com `code`"): se
+ * um filtro global um dia embrulhar o 401 do guard de JWT num corpo com
+ * `code`, o token vencido continua sendo renovado.
+ * - `CURRENT_PASSWORD_INVALID`: a API atual responde 422, mas versões
+ *   anteriores do contrato respondiam 401 — nunca é sessão vencida.
+ * (`TEMPORARY_PASSWORD_EXPIRED` não entra: só o `/auth/login` o devolve, e
+ * ele vai com `skipAuth`, fora deste ciclo.)
+ */
+const DOMAIN_UNAUTHORIZED_CODES: ReadonlySet<string> = new Set([
+  AUTH_ERROR_CODES.CURRENT_PASSWORD_INVALID,
+])
+
+function isSessionUnauthorized(responseBody: unknown): boolean {
+  const { code } = readApiErrorBody(responseBody)
+  return code === undefined || !DOMAIN_UNAUTHORIZED_CODES.has(code)
+}
+
+/** O erro é um 401 de SESSÃO (token vencido ou revogado), não de domínio? */
+export function isSessionUnauthorizedError(error: unknown): boolean {
+  return (
+    error instanceof ApiError && error.status === 401 && isSessionUnauthorized(error.responseBody)
+  )
+}
+
+/**
+ * O erro é o próprio fim da sessão, que já foi avisado (pelo login): a sessão
+ * sumiu, ou a recusa — 401 de sessão ou do refresh — já limpou o par. Quem
+ * chamou não mostra uma falha própria por cima.
+ */
+export function isSessionEndError(error: unknown): boolean {
+  return (
+    error instanceof SessionGoneError ||
+    ((isSessionUnauthorizedError(error) || isRefreshRefusal(error)) && !readSession().tokens)
+  )
+}
+
+export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const {
     op,
     body,
     timeoutMs = DEFAULT_TIMEOUT_MS,
     skipHealthNotification = false,
     skipAuth = false,
-    authRetryAttempted = false,
+    skipRefresh = false,
+    authRetries = 0,
+    blob = false,
+    lock,
     signal: externalSignal,
     headers: customHeaders,
     ...requestOptions
@@ -187,7 +344,9 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions): P
     ? AbortSignal.any([externalSignal, timeoutController.signal])
     : timeoutController.signal
 
-  const tokens = !skipAuth ? getTokens() : null
+  // O par com que ESTA requisição sai (a pergunta depois é `isStillMine`).
+  const sent = !skipAuth ? readSession() : null
+  const tokens = sent?.tokens
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -204,53 +363,43 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions): P
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
 
-    const responseBody = await parseResponseBody(response, op)
+    // Relógio do servidor para validades vindas da API (ver server-clock.ts):
+    // só resposta que nenhum cache HTTP poderia ter servido.
+    const method = (requestOptions.method ?? 'GET').toUpperCase()
+    if (response.ok && (method !== 'GET' || requestOptions.cache === 'no-store')) {
+      recordServerDate(response.headers.get('date'))
+    }
 
-    if (response.status === 401 && !skipAuth && path !== '/auth/refresh') {
-      if (authRetryAttempted) {
-        clearTokens()
-        reportSessionExpired()
-        throw httpError(op, 401, {
-          technicalMessage: 'ainda 401 depois de renovar o token',
-          responseBody,
-        })
-      }
+    const responseBody = await parseResponseBody(response, op, blob)
 
-      if (isRefreshing) {
-        return new Promise<string>((resolve, reject) => {
-          failedQueue.push({ resolve, reject })
-        }).then((newAccessToken) => {
-          return apiRequest<T>(path, {
-            ...options,
-            authRetryAttempted: true,
-            headers: {
-              ...customHeaders,
-              Authorization: `Bearer ${newAccessToken}`,
-            },
+    // Sem token no envio, não há sessão a renovar: o 401 vai como veio (com o
+    // `code` do servidor), sem limpar nada.
+    if (
+      response.status === 401 &&
+      sent?.tokens &&
+      !skipRefresh &&
+      isSessionUnauthorized(responseBody)
+    ) {
+      if (authRetries > 0) {
+        // Recusado de novo com o par renovado. Ainda é o par guardado (conferido
+        // sob a trava): a sessão acabou. Outro escritor gravou um par novo
+        // enquanto isso: refaz com ele se for da mesma conta (`currentOf` lança
+        // se o par sumiu ou é de outra), até o teto de 2 repetições — esgotado,
+        // a sessão acaba se o par ainda for o deste envio.
+        const ended = await expireIfStillMine(sent, { lock })
+        if (ended) report(AUTH_SESSION_EXPIRED_EVENT)
+        if (ended || authRetries >= 2) {
+          throw httpError(op, 401, {
+            technicalMessage: 'sessão expirada depois de esgotar as tentativas de renovação',
+            responseBody,
           })
-        })
+        }
+        currentOf(sent)
+        return await apiRequest<T>(path, { ...options, authRetries: authRetries + 1 })
       }
-
-      isRefreshing = true
-
-      try {
-        const newAccessToken = await executeRefresh()
-        processQueue(null, newAccessToken)
-
-        return await apiRequest<T>(path, {
-          ...options,
-          authRetryAttempted: true,
-          headers: {
-            ...customHeaders,
-            Authorization: `Bearer ${newAccessToken}`,
-          },
-        })
-      } catch (refreshError) {
-        processQueue(refreshError, null)
-        throw refreshError
-      } finally {
-        isRefreshing = false
-      }
+      await refreshAccessToken(sent, lock)
+      // Repete com o par vigente (o renovado, ou o que outro caminho gravou).
+      return await apiRequest<T>(path, { ...options, authRetries: 1 })
     }
 
     if (!response.ok) {
@@ -269,7 +418,12 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions): P
 
       const error = httpError(op, response.status, {
         technicalMessage,
-        code: parsed?.code,
+        // Só repassa `code` quando é mesmo string — um corpo fora do
+        // contrato (`{ code: 42 }`) não pode virar código de domínio; sem
+        // isto, o construtor nunca chegava a tentar o fallback validado
+        // (`readApiErrorBody`), porque um `options.code` explícito (mesmo
+        // inválido) sempre vence.
+        code: typeof parsed?.code === 'string' ? parsed.code : undefined,
         responseBody,
       })
 
@@ -277,12 +431,16 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions): P
         reportApiUnavailable()
       }
 
+      if (!skipAuth && error.isNoActiveMembership) {
+        report(AUTH_NO_ACTIVE_MEMBERSHIP_EVENT)
+      }
+
       throw error
     }
 
     return responseBody as T
   } catch (error) {
-    if (error instanceof ApiError) throw error
+    if (error instanceof ApiError || error instanceof SessionGoneError) throw error
 
     // Aqui o `fetch` rejeitou sem resposta nenhuma — ou o nosso abort disparou.
     const normalized = timedOut ? timeoutError(op, timeoutMs) : networkError(op, error)

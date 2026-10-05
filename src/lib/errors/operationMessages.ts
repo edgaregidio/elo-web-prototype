@@ -98,10 +98,6 @@ export const OPERATION_MESSAGES = {
     404: 'Benefício não encontrado.',
   },
 
-  'benefit.remove': {
-    405: 'Benefícios não podem ser excluídos, porque há vouchers vinculados a eles.',
-  },
-
   'beneficiary.create': {
     // Decisão 6: dois 400 distintos (perfil de empresa num beneficiário casal e
     // vice-versa). Uma frase cobre os dois, e a correção é a mesma.
@@ -111,10 +107,6 @@ export const OPERATION_MESSAGES = {
   'beneficiary.update': {
     400: 'Perfil incompatível com o tipo de beneficiário.',
     404: 'Beneficiário não encontrado.',
-  },
-
-  'beneficiary.remove': {
-    405: 'Beneficiários não podem ser excluídos. Edite o cadastro para anonimizá-lo.',
   },
 
   'establishment.get': {

@@ -8,7 +8,13 @@ import {
 } from './sharedMessages'
 
 export interface ResolveInput {
-  op: ApiOperation
+  /**
+   * Opcional só para chamadas cruas de teste a `apiRequest`, que não passam
+   * por uma função de `src/features/*\/api/`. Toda operação de produção real
+   * passa um `op` de verdade — sem ele, a camada 2 nunca resolve e a cadeia
+   * cai direto no status.
+   */
+  op?: ApiOperation
   status?: number
   code?: string
 }
@@ -40,7 +46,7 @@ export function resolveUserMessage({ op, status, code }: ResolveInput): string {
   }
 
   if (status !== undefined) {
-    const byOperation = OPERATION_TABLE[op]?.[status]
+    const byOperation = op ? OPERATION_TABLE[op]?.[status] : undefined
     if (byOperation) return byOperation
 
     const byStatus = STATUS_TABLE[status]

@@ -18,34 +18,105 @@ import type { ApiOperation } from '../errors/operations'
 export type ApiErrorKind = 'http' | 'network' | 'timeout' | 'unreadable' | 'upload'
 
 export interface ApiErrorOptions {
-  op: ApiOperation
+  /**
+   * Opcional só para permitir `message` (ver abaixo) em fixture de teste que
+   * constrói o erro direto, sem passar pela fábrica (`factory.ts`). Todo
+   * código de produção passa `op` de verdade — nunca omita fora de teste.
+   */
+  op?: ApiOperation
   /** Texto PT-BR resolvido pelo dicionário. Vira o `message` do `Error`. */
-  userMessage: string
+  userMessage?: string
   /** O que realmente aconteceu — para log e diagnóstico, nunca para a tela. */
-  technicalMessage: string
+  technicalMessage?: string
+  /**
+   * Atalho legado para fixture de teste: define `userMessage` E
+   * `technicalMessage` com o mesmo texto quando eles não vêm. Nenhum código
+   * de produção deveria usar isto — sempre `httpError`/`networkError`/etc.
+   * (`factory.ts`), que resolvem o texto certo pelo catálogo.
+   */
+  message?: string
   status?: number
   code?: string
+  serverMessage?: string
   cause?: unknown
   responseBody?: unknown
 }
 
+/**
+ * Lê `code` e `message` de um corpo de erro, aceitando as duas formas que o
+ * voucher-api produz: o `ApiErrorDto` (`{ code, message }`) e o corpo padrão
+ * do Nest (`{ statusCode, message, error }`, onde o ValidationPipe manda
+ * `message` como lista). Qualquer coisa fora disso vira `undefined` — nunca
+ * um `code` inventado a partir de um corpo que não segue o contrato.
+ */
+export function readApiErrorBody(body: unknown): {
+  code?: string
+  serverMessage?: string
+} {
+  if (typeof body !== 'object' || body === null) return {}
+
+  const { code, message } = body as { code?: unknown; message?: unknown }
+
+  const serverMessage =
+    typeof message === 'string'
+      ? message
+      : Array.isArray(message) && message.every((item) => typeof item === 'string')
+        ? message.join('; ')
+        : undefined
+
+  return {
+    code: typeof code === 'string' ? code : undefined,
+    serverMessage,
+  }
+}
+
+/** Códigos de domínio da autenticação que o front trata pelo nome — um lugar só. */
+export const AUTH_ERROR_CODES = {
+  CURRENT_PASSWORD_INVALID: 'CURRENT_PASSWORD_INVALID',
+  TEMPORARY_PASSWORD_EXPIRED: 'TEMPORARY_PASSWORD_EXPIRED',
+  PASSWORD_RESET_TOKEN_INVALID: 'PASSWORD_RESET_TOKEN_INVALID',
+  PASSWORD_UNCHANGED: 'PASSWORD_UNCHANGED',
+  PASSWORD_CONFIRMATION_MISMATCH: 'PASSWORD_CONFIRMATION_MISMATCH',
+  NO_ACTIVE_MEMBERSHIP: 'NO_ACTIVE_MEMBERSHIP',
+} as const
+
 export class ApiError extends Error {
   readonly kind: ApiErrorKind = 'http'
 
-  readonly op: ApiOperation
+  readonly op?: ApiOperation
   readonly technicalMessage: string
   readonly status?: number
+  /**
+   * O código estável do `ApiErrorDto` do voucher-api (`{ code, message }`).
+   * É NELE que a UI ramifica para escolher a mensagem — nunca em `message`,
+   * que o backend pode reescrever a qualquer momento. Ausente num erro sem
+   * código (404, 403 comum, corpo padrão do Nest) e num erro de rede.
+   */
   readonly code?: string
+  /**
+   * A `message` que o backend mandou no corpo, verbatim. Diferente de
+   * `Error.message`, que é a frase interna do client ("A API respondeu com
+   * status 422") e NÃO serve para exibir ao operador — foi mostrá-la como
+   * descrição de toast que produziu as telas dizendo só o status HTTP.
+   */
+  readonly serverMessage?: string
   readonly responseBody?: unknown
 
   constructor(options: ApiErrorOptions) {
-    super(options.userMessage, { cause: options.cause })
+    const userMessage = options.userMessage ?? options.message ?? 'Algo deu errado.'
+    super(userMessage, { cause: options.cause })
+
+    // A API sempre manda `{ code, message }` nos erros de domínio; ler daqui
+    // é o que permite às telas ramificarem por `err.code` em vez de
+    // vasculhar `responseBody` a cada uso.
+    const fromBody = readApiErrorBody(options.responseBody)
 
     this.name = 'ApiError'
     this.op = options.op
-    this.technicalMessage = options.technicalMessage
+    this.technicalMessage = options.technicalMessage ?? options.message ?? userMessage
     this.status = options.status
-    this.code = options.code
+    this.code = options.code ?? fromBody.code
+    this.serverMessage = options.serverMessage ?? fromBody.serverMessage
     this.responseBody = options.responseBody
   }
 
@@ -57,15 +128,24 @@ export class ApiError extends Error {
   /**
    * "Não conseguimos falar com a API."
    *
-   * Antes era `status === undefined`, o que só funcionava enquanto TODA falha
+   * Antes era só `status === undefined`, o que funcionava enquanto TODA falha
    * sem status fosse de rede. Com a hierarquia, o timeout também não tem
    * status — e ele deve continuar acionando o aviso de sistema indisponível,
    * porque do ponto de vista do usuário é a mesma coisa. Uma falha de upload,
    * que também não tem status, deliberadamente NÃO entra aqui: o storage é
    * outro serviço, e derrubar o banner global por causa dele seria mentira.
+   *
+   * A última condição (`kind === 'http'` sem `status`) é a forma legada:
+   * código que ainda constrói `ApiError` direto (fixture de teste, ou um
+   * `catch` que não passa pela fábrica) sem usar `NetworkError`/`TimeoutError`
+   * continua sendo reconhecido como falha de rede.
    */
   get isNetworkError(): boolean {
-    return this.kind === 'network' || this.kind === 'timeout'
+    return (
+      this.kind === 'network' ||
+      this.kind === 'timeout' ||
+      (this.kind === 'http' && this.status === undefined)
+    )
   }
 
   get isServerError(): boolean {
@@ -80,9 +160,33 @@ export class ApiError extends Error {
     return this.status === 403
   }
 
+  /**
+   * Conta central sem vínculo ativo (e sem `pagana: true`): a API responde
+   * isto em TODA rota fora de `/auth/*`. Não é um erro da tela que chamou — é
+   * um estado da sessão, e quem trata é o AuthProvider.
+   */
+  get isNoActiveMembership(): boolean {
+    return this.status === 403 && this.code === AUTH_ERROR_CODES.NO_ACTIVE_MEMBERSHIP
+  }
+
+  /** Senha CERTA, mas era temporária e venceu (PP-42). */
+  get isTemporaryPasswordExpired(): boolean {
+    return this.status === 401 && this.code === AUTH_ERROR_CODES.TEMPORARY_PASSWORD_EXPIRED
+  }
+
+  /** Senha atual errada numa troca (422 na API atual; 401 em versões anteriores). */
+  get isCurrentPasswordInvalid(): boolean {
+    return this.code === AUTH_ERROR_CODES.CURRENT_PASSWORD_INVALID
+  }
+
+  /** Link de redefinição inexistente, usado, expirado ou de conta desativada (PP-40). */
+  get isPasswordResetTokenInvalid(): boolean {
+    return this.code === AUTH_ERROR_CODES.PASSWORD_RESET_TOKEN_INVALID
+  }
+
   /** Uma linha só, para log — junta o que a tela não mostra. */
   describe(): string {
-    return `[${this.kind}:${this.op}] ${this.technicalMessage}`
+    return `[${this.kind}:${this.op ?? '?'}] ${this.technicalMessage}`
   }
 }
 
@@ -138,4 +242,17 @@ export class UploadError extends ApiError {
     super(options)
     this.name = 'UploadError'
   }
+}
+
+/**
+ * A falha não diz se o servidor aplicou o pedido: rede/timeout (sem status)
+ * ou 5xx. A mesma regra do aviso global de "API fora do ar".
+ *
+ * Equivalente a `shouldNotifyHealth` (`api-client.ts`) — mesma regra, duas
+ * bordas: esta função atende quem só tem o `ApiError` cru (`ResetPasswordPage.tsx`),
+ * `shouldNotifyHealth` é a versão reusada por `downloadVoucherPdf`.
+ */
+export function isNoReliableAnswer(error: unknown): boolean {
+  // Um erro que não é ApiError é bug de cliente, não falta de resposta.
+  return error instanceof ApiError && (error.isNetworkError || error.isServerError)
 }

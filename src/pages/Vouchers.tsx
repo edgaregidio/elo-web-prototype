@@ -1,87 +1,58 @@
 import { useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Copy, FileText, Mail, Plus, Ticket, X } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { Link, useNavigate } from 'react-router-dom'
+import { Check, Copy, FileText, Mail, Plus, Ticket } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
-import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
-import { StatusBadge, type BadgeTone } from '../components/list/StatusBadge'
+import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
+import { StatusBadge } from '../components/list/StatusBadge'
 import { usePermission } from '../features/auth/hooks/use-permission'
-import { getBeneficiary, listBeneficiaries } from '../features/beneficiaries/api/beneficiaries-api'
 import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.types'
 import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
-import { getBenefit, listBenefits } from '../features/benefits/api/benefits-api'
-import { isIssuable } from '../features/benefits/is-issuable'
 import {
   getEstablishment,
   listEstablishments,
 } from '../features/establishments/api/establishments-api'
-import {
-  downloadVoucherPdf,
-  issueVoucher,
-  listVouchers,
-  sendVoucherEmail,
-} from '../features/vouchers/api/vouchers-api'
+import { listVouchers } from '../features/vouchers/api/vouchers-api'
+import { downloadVoucherTicket } from '../features/vouchers/download-voucher-ticket'
 import type { ListVouchersParams } from '../features/vouchers/api/vouchers-api'
+import { canIssueDirectly as canIssueDirectlyFor } from '../features/vouchers/can-issue-directly'
+import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
+import { IssueVoucherModal } from '../features/vouchers/components/IssueVoucherModal'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
-import { ApiError } from '../lib/api/api-error'
-import { notifyApiError } from '../lib/errors'
+import {
+  VOUCHER_STATUS_BADGE,
+  isConsumedStatus,
+  isRenderableStatus,
+} from '../features/vouchers/voucher-status'
 import { formatDate } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
-import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
-
-/** Tamanho de página do picker de beneficiário/benefício do modal "Novo Voucher". */
-
-const VOUCHER_STATUS_BADGE: Record<string, { tone: BadgeTone; label: string }> = {
-  ISSUED: { tone: 'green', label: 'Disponível' },
-  AVAILABLE: { tone: 'green', label: 'Disponível' },
-  VALIDATED: { tone: 'amber', label: 'Consumido' },
-  CONSUMED: { tone: 'amber', label: 'Consumido' },
-  EXPIRED: { tone: 'red', label: 'Expirado' },
-  CANCELLED: { tone: 'red', label: 'Bloqueado' },
-  BLOCKED: { tone: 'red', label: 'Bloqueado' },
-}
 
 interface VoucherRowActionsProps {
   voucher: Voucher
-  isPagana: boolean
   canIssueVouchers: boolean
   onSendEmail: (voucher: Voucher) => void
 }
 
-function VoucherRowActions({
-  voucher,
-  isPagana,
-  canIssueVouchers,
-  onSendEmail,
-}: VoucherRowActionsProps) {
-  const renderable = voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
+function VoucherRowActions({ voucher, canIssueVouchers, onSendEmail }: VoucherRowActionsProps) {
+  const renderable = isRenderableStatus(voucher.status)
   return (
-    <div className="inline-flex items-center gap-2">
-      {isPagana && (
+    <div className="inline-flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+      {canIssueVouchers && (
         <button
           type="button"
-          onClick={async () => {
-            try {
-              await downloadVoucherPdf(
-                voucher.id,
-                `voucher-${voucher.code || voucher.id.slice(0, 8)}.pdf`,
-              )
-              notify.success('Download concluído', 'PDF gerado com sucesso.')
-            } catch (err) {
-              notifyApiError('Erro no PDF', err)
-            }
-          }}
+          onClick={() => void downloadVoucherTicket(voucher)}
           disabled={!renderable}
           title={
             renderable
-              ? 'Baixar ticket em PDF (Pagana)'
+              ? 'Baixar ticket em PDF'
               : 'PDF disponível somente para status emitido/disponível'
           }
           aria-label={
             renderable
-              ? 'Baixar ticket em PDF (Pagana)'
+              ? 'Baixar ticket em PDF'
               : 'PDF disponível somente para status emitido/disponível'
           }
           className={`rounded-xl border p-2 transition-colors cursor-pointer ${
@@ -123,25 +94,17 @@ function VoucherRowActions({
 }
 
 export function Vouchers() {
-  const queryClient = useQueryClient()
-  const { isPagana, hasPermission } = usePermission()
+  const { user, hasPermission } = usePermission()
   const canIssueVouchers = hasPermission('canIssueVouchers')
+  const navigate = useNavigate()
+  const canIssueDirectly = canIssueDirectlyFor(user)
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null)
 
   // Estado do Modal de Envio por E-mail
   const [emailModalVoucher, setEmailModalVoucher] = useState<Voucher | null>(null)
-  const [overrideEmail, setOverrideEmail] = useState('')
 
   // Estado do Modal de Novo Voucher (Pagana)
   const [showIssueModal, setShowIssueModal] = useState(false)
-  const [issueBeneficiary, setIssueBeneficiary] = useState<Beneficiary | null>(null)
-  const [issueBenefitId, setIssueBenefitId] = useState('')
-
-  useEscapeKey(() => setEmailModalVoucher(null), !!emailModalVoucher)
-  useEscapeKey(() => {
-    setShowIssueModal(false)
-    setIssueBeneficiary(null)
-  }, showIssueModal)
 
   const list = useListState({
     filters: [
@@ -173,66 +136,18 @@ export function Vouchers() {
     queryFn: () => listVouchers(apiParams as ListVouchersParams),
   })
 
-  const sendEmailMutation = useMutation({
-    mutationFn: sendVoucherEmail,
-    // Já trata seu próprio erro via `notifyApiError` — evita toast dobrado
-    // com o default global do `MutationCache` (design.md, Decisão D6).
-    meta: { skipGlobalErrorToast: true },
-    onSuccess: (_data, variables) => {
-      const codeOrId = emailModalVoucher?.code || variables.voucherId.slice(0, 8)
-      notify.success('E-mail enfileirado!', `O voucher ${codeOrId} foi enfileirado para envio.`)
-      setEmailModalVoucher(null)
-      setOverrideEmail('')
-    },
-    onError: (err) => {
-      // Lia `err.responseBody.code` porque `err.code` não era populado. Agora
-      // existe uma convenção só, e os dois códigos vêm do catálogo — inclusive
-      // a instrução de informar outro e-mail, que é a ação que resolve.
-      notifyApiError('Erro no envio', err)
-    },
-  })
-
-  const issueVoucherMutation = useMutation({
-    mutationFn: issueVoucher,
-    // Já trata seu próprio erro (inclusive o caso especial
-    // `BENEFIT_NOT_ELIGIBLE_FOR_KIND`) — evita toast dobrado com o default
-    // global do `MutationCache` (design.md, Decisão D6).
-    meta: { skipGlobalErrorToast: true },
-    onSuccess: async (voucher) => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
-      notify.success(
-        'Voucher emitido com sucesso!',
-        `Voucher #${voucher.code || voucher.id.slice(0, 8)} gerado para ${issueBeneficiary?.name}.`,
-      )
-      setShowIssueModal(false)
-      setIssueBeneficiary(null)
-      setIssueBenefitId('')
-    },
-    onError: (err) => {
-      // Mesma sobrescrita de borda de `Beneficiaries.tsx`, e pelo mesmo motivo:
-      // só aqui se sabe QUAL tipo de beneficiário o operador escolheu. Também
-      // era um branch morto antes de `api-client.ts` popular `code`.
-      if (err instanceof ApiError && err.code === 'BENEFIT_NOT_ELIGIBLE_FOR_KIND') {
-        const alvo = issueBeneficiary ? BENEFICIARY_KIND_LABELS[issueBeneficiary.kind] : 'este tipo'
-        notify.error(
-          'Benefício não elegível',
-          `Este benefício não pode ser emitido para beneficiário ${alvo}. ` +
-            'Ajuste os tipos elegíveis do benefício ou escolha outro.',
-        )
-        return
-      }
-
-      notifyApiError('Erro ao emitir voucher', err)
-    },
-  })
+  const handleVoucherIssued = (voucher: Voucher, beneficiary: Beneficiary) => {
+    notify.success(
+      'Voucher emitido com sucesso!',
+      `Voucher #${voucher.code || voucher.id.slice(0, 8)} gerado para ${beneficiary.name}.`,
+    )
+  }
 
   const handleOpenIssueModal = () => {
-    if (!isPagana) {
-      notify.error('Acesso restrito', 'Apenas usuários Pagana podem emitir vouchers diretamente.')
+    if (!canIssueDirectly) {
+      notify.error('Acesso restrito', 'Sua conta não pode emitir vouchers diretamente.')
       return
     }
-    setIssueBeneficiary(null)
-    setIssueBenefitId('')
     setShowIssueModal(true)
   }
 
@@ -259,7 +174,7 @@ export function Vouchers() {
         cell: ({ row }) => {
           const v = row.original
           const code = v.code || v.id.slice(0, 8)
-          const consumed = v.status === 'VALIDATED' || v.status === 'CONSUMED'
+          const consumed = isConsumedStatus(v.status)
           return (
             <div className="flex items-center gap-3">
               <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
@@ -267,10 +182,19 @@ export function Vouchers() {
               </div>
               <div>
                 <div className="flex items-center gap-2 font-mono font-black text-text-base">
-                  <span>{code}</span>
+                  <Link
+                    to={`/vouchers/${v.id}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="hover:text-primary"
+                  >
+                    {code}
+                  </Link>
                   <button
                     type="button"
-                    onClick={() => handleCopyCode(v.id, code)}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void handleCopyCode(v.id, code)
+                    }}
                     className="p-1 hover:bg-input rounded-lg transition-colors text-text-muted hover:text-text-base cursor-pointer"
                     title="Copiar código"
                     aria-label="Copiar código"
@@ -287,7 +211,9 @@ export function Vouchers() {
                 </p>
                 {consumed ? (
                   <p className="text-xs font-bold text-green-600">
-                    Utilizado em: {formatDate(v.validatedAt)}
+                    {/* CONSUMED sem data: o espelhado do TSE que nasceu baixado
+                        (sem consume()); "—" pareceria dado faltando. */}
+                    Utilizado em: {v.consumedAt ? formatDate(v.consumedAt) : 'Não registrado'}
                   </p>
                 ) : (
                   <p className="text-xs font-medium text-text-muted">
@@ -352,17 +278,15 @@ export function Vouchers() {
         cell: ({ row }) => (
           <VoucherRowActions
             voucher={row.original}
-            isPagana={isPagana}
             canIssueVouchers={canIssueVouchers}
             onSendEmail={(voucher) => {
               setEmailModalVoucher(voucher)
-              setOverrideEmail('')
             }}
           />
         ),
       },
     ],
-    [copiedCodeId, canIssueVouchers, isPagana],
+    [copiedCodeId, canIssueVouchers],
   )
 
   return (
@@ -377,7 +301,7 @@ export function Vouchers() {
           </p>
         </div>
 
-        {isPagana && (
+        {canIssueDirectly && (
           <button
             type="button"
             onClick={handleOpenIssueModal}
@@ -459,220 +383,23 @@ export function Vouchers() {
         isPending={vouchersQuery.isPending}
         isError={vouchersQuery.isError}
         onRetry={() => void vouchersQuery.refetch()}
+        onRowClick={(v) => navigate(`/vouchers/${v.id}`)}
         emptyMessage="Nenhum voucher com esses filtros."
       />
 
-      {/* Modal de Confirmação/Envio por E-mail */}
       {emailModalVoucher && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (sendEmailMutation.isPending) return
-              const trimmedEmail = overrideEmail.trim()
-              const targetEmail = (
-                trimmedEmail ||
-                emailModalVoucher.beneficiary?.email ||
-                ''
-              ).trim()
-
-              sendEmailMutation.mutate({
-                voucherId: emailModalVoucher.id,
-                email: targetEmail || undefined,
-              })
-            }}
-            className="w-full max-w-md bg-card border border-border rounded-3xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="size-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
-                  <Mail size={20} />
-                </div>
-                <div>
-                  <h3 className="font-black text-lg text-text-base">Enviar Voucher por E-mail</h3>
-                  <p className="text-xs text-text-muted font-medium">
-                    Código:{' '}
-                    <span className="font-mono font-bold text-primary">
-                      {emailModalVoucher.code}
-                    </span>
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEmailModalVoucher(null)}
-                className="p-2 text-text-muted hover:text-text-base rounded-xl hover:bg-input transition-colors cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-text-muted mb-1 uppercase tracking-wider">
-                  Beneficiário
-                </label>
-                <p className="text-sm font-bold text-text-base">
-                  {emailModalVoucher.beneficiary?.name ?? emailModalVoucher.beneficiaryName ?? '—'}
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-text-muted mb-1 uppercase tracking-wider">
-                  E-mail alternativo (opcional)
-                </label>
-                <input
-                  type="email"
-                  value={overrideEmail}
-                  onChange={(e) => setOverrideEmail(e.target.value)}
-                  placeholder="Deixe em branco para usar o e-mail cadastrado"
-                  className="w-full bg-input border border-border rounded-xl py-3 px-4 outline-none focus:border-primary text-sm text-text-base placeholder:text-text-muted/40"
-                />
-                <p className="text-[11px] text-text-muted mt-1">
-                  Se informado, o ticket será enviado temporariamente para este endereço.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setEmailModalVoucher(null)}
-                className="px-5 py-2.5 rounded-xl border border-border text-sm font-bold text-text-muted hover:bg-input transition-colors cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={sendEmailMutation.isPending}
-                className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-black transition-colors flex items-center gap-2 cursor-pointer shadow-lg shadow-primary/20"
-              >
-                {sendEmailMutation.isPending ? 'Enviando...' : 'Confirmar Envio'}
-              </button>
-            </div>
-          </form>
-        </div>
+        <SendVoucherEmailModal
+          voucher={emailModalVoucher}
+          onClose={() => setEmailModalVoucher(null)}
+        />
       )}
 
-      {/* Modal de Novo Voucher (Pagana) */}
+      {/* Modal de Novo Voucher (Pagana) — o mesmo de "Emitir Voucher" em Beneficiários */}
       {showIssueModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => {
-              setShowIssueModal(false)
-              setIssueBeneficiary(null)
-            }}
-          />
-          <div className="relative w-full max-w-lg rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between mb-6">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-primary/10 text-primary rounded-xl flex items-center justify-center">
-                  <Ticket size={22} />
-                </div>
-                <h2 className="text-xl font-black tracking-tighter text-text-base">Novo Voucher</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowIssueModal(false)
-                  setIssueBeneficiary(null)
-                }}
-                className="text-text-muted hover:text-text-base p-1 cursor-pointer"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <div className="space-y-5">
-              <div>
-                <label className="mb-2 block text-sm font-bold text-text-base">Beneficiário</label>
-                <Combobox<Beneficiary>
-                  namespace="issue-beneficiary"
-                  value={issueBeneficiary?.id ?? null}
-                  onChange={(value) => {
-                    if (!value) setIssueBeneficiary(null)
-                  }}
-                  onSelectItem={setIssueBeneficiary}
-                  fetchOptions={(search) =>
-                    listBeneficiaries({ search: search || undefined, limit: PICKER_PAGE_SIZE })
-                  }
-                  fetchById={getBeneficiary}
-                  getId={(b) => b.id}
-                  getLabel={(b) => b.name}
-                  getHint={(b) => BENEFICIARY_KIND_LABELS[b.kind]}
-                  placeholder="Buscar beneficiário por nome, e-mail ou telefone..."
-                  emptyMessage="Nenhum beneficiário encontrado."
-                />
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-bold text-text-base">
-                  Selecione o Benefício
-                </label>
-                <Combobox
-                  namespace="issue-benefit"
-                  value={issueBenefitId || null}
-                  onChange={(value) => setIssueBenefitId(value ?? '')}
-                  disabled={!issueBeneficiary}
-                  fetchOptions={async (search) => {
-                    const res = await listBenefits({
-                      search: search || undefined,
-                      limit: PICKER_PAGE_SIZE,
-                    })
-                    const items = res.items.filter(isIssuable)
-                    return { ...res, items, total: items.length }
-                  }}
-                  fetchById={getBenefit}
-                  getId={(benefit) => benefit.id}
-                  getLabel={(benefit) => {
-                    const priceStr = ((benefit.valueTierCents ?? 0) / 100).toLocaleString('pt-BR', {
-                      style: 'currency',
-                      currency: 'BRL',
-                    })
-                    return (
-                      benefit.displayLabel ||
-                      (benefit.establishment?.name
-                        ? `${benefit.name} [${benefit.establishment.name}]`
-                        : `${benefit.name} - ${priceStr}`)
-                    )
-                  }}
-                  placeholder="Buscar benefício..."
-                  emptyMessage="Nenhum benefício encontrado."
-                />
-              </div>
-
-              <div className="flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowIssueModal(false)
-                    setIssueBeneficiary(null)
-                  }}
-                  className="px-6 py-3 rounded-2xl border border-border font-bold text-text-muted hover:bg-border/50 transition-colors cursor-pointer text-sm"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  disabled={!issueBeneficiary || !issueBenefitId || issueVoucherMutation.isPending}
-                  onClick={() => {
-                    if (issueBeneficiary && issueBenefitId) {
-                      issueVoucherMutation.mutate({
-                        beneficiaryId: issueBeneficiary.id,
-                        benefitId: issueBenefitId,
-                        origin: 'MANUAL_EXCEPTION',
-                      })
-                    }
-                  }}
-                  className="px-6 py-3 rounded-2xl bg-primary hover:bg-primary-hover text-white font-bold transition-all shadow-lg shadow-primary/20 active:scale-95 cursor-pointer disabled:opacity-50 text-sm"
-                >
-                  {issueVoucherMutation.isPending ? 'Emitindo...' : 'Emitir Voucher'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <IssueVoucherModal
+          onClose={() => setShowIssueModal(false)}
+          onIssued={handleVoucherIssued}
+        />
       )}
     </div>
   )

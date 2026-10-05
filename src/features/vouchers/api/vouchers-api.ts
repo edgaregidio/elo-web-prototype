@@ -1,14 +1,37 @@
-import { httpError, networkError, timeoutError } from '../../../lib/errors'
-import { apiRequest, DEFAULT_TIMEOUT_MS, shouldNotifyHealth } from '../../../lib/api/api-client'
-import { reportApiUnavailable } from '../../../lib/api/api-events'
+import { httpError } from '../../../lib/errors'
+import { apiRequest } from '../../../lib/api/api-client'
+import { ApiError } from '../../../lib/api/api-error'
+import type { ApiOperation } from '../../../lib/errors/operations'
 import type { PageResult } from '../../../types/pagination.types'
 import type { BeneficiaryKind } from '../../beneficiaries/types/beneficiary.types'
-import type { VerificationRequestInput, VerificationResult, Voucher } from '../types/voucher.types'
+import type {
+  Voucher,
+  VoucherNotification,
+  VoucherTimeline,
+  VoucherTseInfo,
+} from '../types/voucher.types'
 
 export interface IssueVoucherInput {
   beneficiaryId: string
   benefitId: string
   origin?: 'INTERNAL' | 'MANUAL_EXCEPTION' | 'CORPORATE'
+  /**
+   * A empresa a carimbar em `issuerCompany`. Só é necessária quando quem
+   * emite tem vínculo em mais de uma empresa (senão 422
+   * `ISSUER_COMPANY_REQUIRED`); com uma só, a API deduz.
+   */
+  issuerCompanyId?: string
+  /**
+   * A sala de vendas a carimbar em `salesUnit`. SÓ para beneficiário CASAL —
+   * para PJ informá-la é 400. Com uma única sala efetiva no vínculo, a API
+   * deduz; com mais de uma e sem este campo, 422 `SALES_UNIT_REQUIRED`.
+   */
+  salesUnitId?: string
+  /**
+   * O valor escolhido entre `valueOptionsCents` do benefício. Obrigatório
+   * quando há vários (422 `VOUCHER_VALUE_REQUIRED`); com um só, omitir.
+   */
+  valueCents?: number
 }
 
 export interface ListVouchersParams {
@@ -74,16 +97,43 @@ export async function listVouchers(params: ListVouchersParams = {}): Promise<Pag
   }
 }
 
-export function getVoucher(idOrCode: string): Promise<Voucher> {
-  return apiRequest<Voucher>(`/vouchers/${idOrCode}`, { op: 'voucher.get' })
+/**
+ * `/vouchers/<id>` com o id/código codificado como UM segmento: "/", "?" e
+ * "#" não escapam da rota. "." e ".." não têm codificação que os salve (o
+ * URL trata `%2e` como ponto e resolveria o segmento), então são recusados
+ * como 404 pelo mesmo catálogo de `op` — nenhum voucher tem esse id ou
+ * código. Lança: quem chama é `async` (ou usa dentro de um), e o erro vira
+ * rejeição da promise.
+ */
+function voucherPath(op: ApiOperation, idOrCode: string, suffix = ''): string {
+  if (idOrCode === '.' || idOrCode === '..') {
+    throw httpError(op, 404, {
+      technicalMessage: `id/código "${idOrCode}" é um segmento de path traversal, nunca um voucher`,
+    })
+  }
+  return `/vouchers/${encodeURIComponent(idOrCode)}${suffix}`
 }
 
-export function validateVoucher(input: VerificationRequestInput): Promise<VerificationResult> {
-  return apiRequest<VerificationResult>('/verifications', {
-    op: 'voucher.validate',
-    method: 'POST',
-    body: input,
+export async function getVoucher(idOrCode: string): Promise<Voucher> {
+  return apiRequest<Voucher>(voucherPath('voucher.get', idOrCode), { op: 'voucher.get' })
+}
+
+/** 403 = o usuário não vê a seção; 404 = voucher fora do escopo. */
+export async function getVoucherTimeline(id: string): Promise<VoucherTimeline> {
+  return apiRequest<VoucherTimeline>(voucherPath('voucher.timeline', id, '/timeline'), {
+    op: 'voucher.timeline',
   })
+}
+
+export async function getVoucherNotifications(id: string): Promise<VoucherNotification[]> {
+  return apiRequest<VoucherNotification[]>(
+    voucherPath('voucher.notifications', id, '/notifications'),
+    { op: 'voucher.notifications' },
+  )
+}
+
+export async function getVoucherTse(id: string): Promise<VoucherTseInfo> {
+  return apiRequest<VoucherTseInfo>(voucherPath('voucher.tse', id, '/tse'), { op: 'voucher.tse' })
 }
 
 export function issueVoucher(input: IssueVoucherInput): Promise<Voucher> {
@@ -106,77 +156,54 @@ export interface SendVoucherEmailResponse {
   notificationId: string
 }
 
-export function sendVoucherEmail(input: SendVoucherEmailInput): Promise<SendVoucherEmailResponse> {
-  return apiRequest<SendVoucherEmailResponse>(`/vouchers/${input.voucherId}/send-email`, {
-    op: 'voucher.sendEmail',
-    method: 'POST',
-    body: input.email ? { email: input.email } : {},
-  })
+export async function sendVoucherEmail(
+  input: SendVoucherEmailInput,
+): Promise<SendVoucherEmailResponse> {
+  return apiRequest<SendVoucherEmailResponse>(
+    voucherPath('voucher.sendEmail', input.voucherId, '/send-email'),
+    {
+      op: 'voucher.sendEmail',
+      method: 'POST',
+      body: input.email ? { email: input.email } : {},
+    },
+  )
 }
 
 export async function downloadVoucherPdf(voucherId: string, filename?: string): Promise<void> {
-  const tokens = (await import('../../auth/storage/token-storage')).getTokens()
-  const { createRequestUrl } = await import('../../../lib/api/api-client')
-
-  // Esta rota não passa por `apiRequest` — precisa de `Accept: application/pdf`
-  // e de um blob na resposta —, mas precisa do mesmo tratamento de rede/timeout
-  // e da mesma notificação de saúde (`reportApiUnavailable`), senão uma falha
-  // de rede ou um 5xx aqui fica sem banner E sem toast (`isReportedGlobally`
-  // decide pelo formato do erro, não por `reportApiUnavailable` ter rodado de
-  // verdade).
-  const timeoutController = new AbortController()
-  let timedOut = false
-  const timeoutId = window.setTimeout(() => {
-    timedOut = true
-    timeoutController.abort(new DOMException('Tempo limite da requisição excedido', 'TimeoutError'))
-  }, DEFAULT_TIMEOUT_MS)
-
-  let response: Response
+  // Pelo api-client (resposta `Blob`): token vencido é renovado e a
+  // requisição refeita, como em qualquer outra chamada autenticada — e o
+  // mesmo caminho de `reportApiUnavailable()`/timeout do resto do app, sem
+  // duplicar nada aqui.
+  const path = voucherPath('voucher.pdf', voucherId, '/pdf')
+  const failure = 'Não foi possível baixar o PDF do voucher.'
+  let blob: unknown
   try {
-    response = await fetch(createRequestUrl(`/vouchers/${voucherId}/pdf`), {
-      signal: timeoutController.signal,
-      headers: {
-        Accept: 'application/pdf',
-        ...(tokens?.accessToken && { Authorization: `Bearer ${tokens.accessToken}` }),
-      },
+    blob = await apiRequest<unknown>(path, {
+      op: 'voucher.pdf',
+      blob: true,
+      headers: { Accept: 'application/pdf' },
+      // Gerar o PDF pode demorar; a falha aparece só nesta ação, sem o aviso
+      // global de "API fora do ar".
+      timeoutMs: 60_000,
+      skipHealthNotification: true,
     })
   } catch (error) {
-    const normalized = timedOut
-      ? timeoutError('voucher.pdf', DEFAULT_TIMEOUT_MS)
-      : networkError('voucher.pdf', error)
-    reportApiUnavailable()
-    throw normalized
-  } finally {
-    window.clearTimeout(timeoutId)
+    throw new Error(
+      error instanceof ApiError && error.code === 'VOUCHER_NOT_RENDERABLE'
+        ? 'Este voucher não pode ser gerado em PDF (somente vouchers ISSUED ou AVAILABLE).'
+        : failure,
+      { cause: error },
+    )
   }
+  // 204 (ou corpo que não é arquivo) não tem o que baixar.
+  if (!(blob instanceof Blob)) throw new Error(failure)
 
-  if (!response.ok) {
-    let errorData: { code?: string; message?: string } | undefined
-    try {
-      errorData = await response.json()
-    } catch {
-      // A resposta de erro do PDF não é garantidamente JSON (a página de erro
-      // HTML de um proxy, por exemplo) — `errorData` fica indefinido e o
-      // catálogo resolve a mensagem só pelo par (operação, status).
-    }
-
-    // O erro é construído pela mesma fábrica de `api-client.ts`, para que o
-    // texto venha do mesmo catálogo. As duas mensagens que existiam aqui,
-    // escritas à mão, viraram entradas de catálogo: `VOUCHER_NOT_RENDERABLE`
-    // na camada 1 e `voucher.pdf` 404 na camada 2.
-    const error = httpError('voucher.pdf', response.status, {
-      technicalMessage: errorData?.message ?? `HTTP ${response.status}`,
-      code: errorData?.code,
-      responseBody: errorData,
-    })
-
-    if (shouldNotifyHealth(error)) reportApiUnavailable()
-
-    throw error
+  let url: string
+  try {
+    url = window.URL.createObjectURL(blob)
+  } catch (error) {
+    throw new Error(failure, { cause: error })
   }
-
-  const blob = await response.blob()
-  const url = window.URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
   a.download = filename || `voucher-${voucherId.slice(0, 8)}.pdf`

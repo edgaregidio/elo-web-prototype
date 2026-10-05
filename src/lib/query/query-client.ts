@@ -1,5 +1,6 @@
 import { MutationCache, QueryClient } from '@tanstack/react-query'
 import { isReportedGlobally, isRetryable, normalizeError, webErrorPresenter } from '../errors'
+import { SessionGoneError } from '../api/api-client'
 
 declare module '@tanstack/react-query' {
   interface Register {
@@ -25,6 +26,9 @@ function shouldRetryRequest(failureCount: number, error: unknown): boolean {
   if (failureCount >= 2) {
     return false
   }
+
+  // Sem sessão aqui (logout, outra conta entrou): repetir não muda nada.
+  if (error instanceof SessionGoneError) return false
 
   return isRetryable(normalizeError(error))
 }

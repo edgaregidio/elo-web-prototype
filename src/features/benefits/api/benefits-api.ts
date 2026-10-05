@@ -71,10 +71,3 @@ export function updateBenefit(id: string, input: UpdateBenefitInput): Promise<Be
     body: input,
   })
 }
-
-export function removeBenefit(id: string): Promise<Benefit> {
-  return apiRequest<Benefit>(`/benefits/${id}`, {
-    op: 'benefit.remove',
-    method: 'DELETE',
-  })
-}

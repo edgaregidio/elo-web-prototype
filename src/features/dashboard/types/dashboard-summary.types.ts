@@ -12,6 +12,14 @@ export interface DashboardStatementSummary {
 
 export interface EstablishmentDashboardSummary {
   establishment: EstablishmentSummaryDto
+  /**
+   * O `active` ATUAL do estabelecimento. A API lista o estabelecimento ativo
+   * OU com extrato no período (PP-39); `false` só aparece no segundo caso —
+   * um inativo que ainda tem números no período, somados normalmente.
+   * Sempre presente aqui: `getDashboardSummary` completa com `true` quando a
+   * API (anterior ao PP-39) não o envia.
+   */
+  active: boolean
   issuedCount: number
   consumedCount: number
   expiredCount: number

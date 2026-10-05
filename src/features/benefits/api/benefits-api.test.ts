@@ -1,12 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../../../lib/api/api-client'
-import {
-  createBenefit,
-  getBenefit,
-  listBenefits,
-  removeBenefit,
-  updateBenefit,
-} from './benefits-api'
+import { createBenefit, getBenefit, listBenefits, updateBenefit } from './benefits-api'
 
 vi.mock('../../../lib/api/api-client', () => ({ apiRequest: vi.fn() }))
 
@@ -21,18 +15,19 @@ describe('benefitsApi', () => {
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/benefits/benefit-id-123', { op: 'benefit.get' })
   })
 
-  it('mapeia criação, atualização e remoção de benefícios', () => {
+  it('mapeia criação e atualização de benefícios', () => {
     const createInput = {
       name: 'Vale Refeição 50',
-      valueTierCents: 5000,
+      valueOptionsCents: [5000, 10000],
       establishmentId: 'est-123',
       defaultValidityDays: 7,
     }
-    const updateInput = { valueTierCents: 6000 }
+    // A edição leva só `eligibleKinds` (decisão do dono, 02/10): o resto é do
+    // TSE e a API recusa com 409 TSE_OWNED_RESOURCE_READ_ONLY.
+    const updateInput = { eligibleKinds: ['COUPLE' as const] }
 
     void createBenefit(createInput)
     void updateBenefit('benefit-id-123', updateInput)
-    void removeBenefit('benefit-id-123')
 
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/benefits', {
       op: 'benefit.create',
@@ -43,10 +38,6 @@ describe('benefitsApi', () => {
       op: 'benefit.update',
       method: 'PATCH',
       body: updateInput,
-    })
-    expect(apiRequest).toHaveBeenNthCalledWith(3, '/benefits/benefit-id-123', {
-      op: 'benefit.remove',
-      method: 'DELETE',
     })
   })
 })

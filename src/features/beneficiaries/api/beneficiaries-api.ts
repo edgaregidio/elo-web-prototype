@@ -81,10 +81,3 @@ export function updateBeneficiary(id: string, input: UpdateBeneficiaryInput): Pr
     body: input,
   })
 }
-
-export function removeBeneficiary(id: string): Promise<Beneficiary> {
-  return apiRequest<Beneficiary>(`/beneficiaries/${id}`, {
-    op: 'beneficiary.remove',
-    method: 'DELETE',
-  })
-}

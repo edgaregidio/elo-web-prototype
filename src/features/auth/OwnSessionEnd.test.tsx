@@ -52,6 +52,14 @@ const jwtExpired = unauthorized('jwt expired')
  * quando o handler COMEÇA (o pedido chegou), para o teste agir no momento
  * certo sem esperas fixas; o `afterEach` solta o que ficou preso.
  */
+/** A fila da trava esvaziada entre testes; sem o helper, falha alto. */
+function resetAuthLock() {
+  if (!resetAuthLockForTests) {
+    throw new Error('resetAuthLockForTests só existe no modo de teste (MODE=test)')
+  }
+  resetAuthLockForTests()
+}
+
 const pendingGates = new Set<() => void>()
 function gate() {
   let markStarted: () => void = () => {}
@@ -126,22 +134,33 @@ function track<T>(promise: Promise<T>): Promise<T> {
 }
 
 afterEach(async () => {
-  // Solta o que ficou preso e espera o que estava em voo terminar.
+  // Solta o que ficou preso e espera o que estava em voo terminar — com
+  // teto: uma escrita que não termina nunca não pode prender o arquivo.
   for (const release of pendingGates) release()
   pendingGates.clear()
-  await Promise.allSettled([...inflight])
-  inflight.clear()
-  // A tela sai ANTES de o storage ser limpo (nenhum evento de fim de sessão
-  // chega a um provider ainda montado), e nada preso passa para o próximo.
-  cleanup()
-  resetAuthLockForTests?.()
-  server.resetHandlers()
-  localStorage.clear()
-  patchAuth = null
-  meCalls = 0
-  probe = () => HttpResponse.json({ id: 'user-123', permissions: [] })
-  refresh.mockReset()
-  refresh.mockImplementation(() => revoked())
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      Promise.allSettled([...inflight]),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, 2_000)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+    inflight.clear()
+    // A tela sai ANTES de o storage ser limpo (nenhum evento de fim de
+    // sessão chega a um provider ainda montado), e a trava sempre é solta.
+    cleanup()
+    resetAuthLock()
+    server.resetHandlers()
+    localStorage.clear()
+    patchAuth = null
+    meCalls = 0
+    probe = () => HttpResponse.json({ id: 'user-123', permissions: [] })
+    refresh.mockReset()
+    refresh.mockImplementation(() => revoked())
+  }
 })
 afterAll(() => server.close())
 

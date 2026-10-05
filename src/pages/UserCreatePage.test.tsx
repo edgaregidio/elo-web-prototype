@@ -1588,7 +1588,13 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     vi.mocked(updateUser).mockReset()
   })
 
-  afterEach(() => vi.clearAllMocks())
+  afterEach(() => {
+    vi.clearAllMocks()
+    // `clearAllMocks` não desfaz implementação nem fila de `...Once`: com a
+    // ordem embaralhada, nada sobra para o próximo teste.
+    vi.mocked(getUser).mockReset()
+    vi.mocked(updateUser).mockReset()
+  })
 
   const me = (overrides: Record<string, unknown> = {}) => ({
     id: 'u-eu',

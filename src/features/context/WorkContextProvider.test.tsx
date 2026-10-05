@@ -175,6 +175,19 @@ describe('WorkContextProvider: modo e empresa', () => {
     expect(text('companies')).toBe('c-par')
   })
 
+  it('1 vínculo: resolve a empresa sem forçar ?empresa na URL (sem escolha, tela não suporta empresa)', async () => {
+    renderContext(user())
+
+    expect(text('company')).toBe('c-par')
+    // Nenhuma tela filtra por empresa ainda (até a PP-105), e modo `fixed`
+    // não tem seletor — nunca há uma escolha explícita para gravar.
+    // Escrever `?empresa` em toda navegação custaria uma navegação extra
+    // (e a janela de corrida com efeitos de filhos) por um parâmetro sem
+    // nenhum efeito.
+    await act(async () => {})
+    expect(searchParams().get('empresa')).toBeNull()
+  })
+
   it('2 vínculos, sem ?empresa e sem storage: choice, na primeira', () => {
     renderContext(user({ memberships: [PAR, SUL] }))
 
@@ -204,13 +217,17 @@ describe('WorkContextProvider: modo e empresa', () => {
     )
   })
 
-  it('storage com a segunda e URL sem empresa: usa a segunda e a URL recebe empresa', async () => {
+  it('storage com a segunda e URL sem empresa: usa a segunda, mas não força ?empresa (não é escolha explícita nesta sessão)', async () => {
     localStorage.setItem(COMPANY_STORAGE_KEY, 'c-sul')
 
     renderContext(user({ memberships: [PAR, SUL] }))
 
     expect(text('company')).toBe('c-sul')
-    await waitFor(() => expect(searchParams().get('empresa')).toBe('c-sul'))
+    // Nenhuma tela filtra por empresa ainda (até a PP-105): resolver da
+    // guardada, sem um `setCompanyId`/`?empresa` desta sessão, não é uma
+    // escolha explícita — só grava a URL quando é.
+    await act(async () => {})
+    expect(searchParams().get('empresa')).toBeNull()
     expect(notify.warning).not.toHaveBeenCalled()
   })
 
@@ -529,7 +546,7 @@ describe('WorkContextProvider: modo e empresa', () => {
     expect(text('company')).toBe('null')
   })
 
-  it('setCompanyId limpa sala, grava storage e invalida as consultas (exceto auth/health/permissions/companies)', async () => {
+  it('setCompanyId limpa sala, grava storage e NÃO invalida nada (nenhuma API lê companyId até a PP-105)', async () => {
     const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
 
     renderContext(user({ memberships: [PAR, SUL] }), '/?empresa=c-par&sala=u-1&sala=u-2&q=x')
@@ -541,17 +558,7 @@ describe('WorkContextProvider: modo e empresa', () => {
     expect(searchParams().getAll('sala')).toEqual([])
     expect(searchParams().get('q')).toBe('x')
     expect(localStorage.getItem(COMPANY_STORAGE_KEY)).toBe('c-sul')
-    expect(invalidate).toHaveBeenCalledTimes(1)
-
-    const { predicate } = invalidate.mock.calls[0][0] as unknown as {
-      predicate: (q: { queryKey: unknown[] }) => boolean
-    }
-    expect(predicate({ queryKey: ['vouchers', 'list'] })).toBe(true)
-    expect(predicate({ queryKey: ['auth'] })).toBe(false)
-    expect(predicate({ queryKey: ['health', 'readiness'] })).toBe(false)
-    expect(predicate({ queryKey: ['permissions', 'list'] })).toBe(false)
-    expect(predicate({ queryKey: ['companies', 'list', { limit: 200 }] })).toBe(false)
-    expect(predicate({ queryKey: ['companies', 'units', 'c-par', {}] })).toBe(false)
+    expect(invalidate).not.toHaveBeenCalled()
   })
 
   it('trocar de empresa não refaz o catálogo de empresas (nada nele depende da escolha)', async () => {

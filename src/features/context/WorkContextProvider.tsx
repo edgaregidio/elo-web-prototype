@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
@@ -13,15 +13,13 @@ import {
   listCompanyUnits,
 } from '../companies/api/companies-api'
 import { unitsComeFromApi } from '../companies/lib/units-from-api'
+import { COMPANY_PARAM, PERIOD_PARAM, UNIT_PARAM } from './context-params'
 import { contextSupportFor } from './context-support'
 import { isValidPeriod } from './current-period'
 import { WorkContextContext } from './use-work-context'
 import type { CompanyContextMode, WorkContext, WorkContextOption } from './use-work-context'
 import { readStoredCompany, writeStoredCompany } from './work-context-storage'
 
-const COMPANY_PARAM = 'empresa'
-const UNIT_PARAM = 'sala'
-const PERIOD_PARAM = 'periodo'
 const ALL_COMPANIES_LABEL = 'Todas as empresas'
 /**
  * `?empresa=todas`: a escolha explícita de "Todas as empresas" (Pagana sem
@@ -30,21 +28,6 @@ const ALL_COMPANIES_LABEL = 'Todas as empresas'
  * não conseguia voltar para a visão sem filtro.
  */
 const ALL_COMPANIES_PARAM = 'todas'
-
-/**
- * Consultas que não dependem da empresa e sobrevivem à troca: a sessão, a
- * saúde da API, o catálogo de permissões (PP-51) e a estrutura de empresas
- * (o catálogo não muda com a escolha, e as salas já trazem o id da empresa
- * na chave — trocar de empresa só passa a usar outra entrada do cache).
- */
-const COMPANY_INDEPENDENT_ROOTS: readonly string[] = [
-  // Nenhuma consulta usa a raiz 'auth' hoje (a sessão vive no AuthContext);
-  // fica reservada, como pede a spec, para quando alguma usar.
-  'auth',
-  queryKeys.health.all[0],
-  queryKeys.permissions.all[0],
-  queryKeys.companies.all[0],
-]
 
 const NO_MEMBERSHIPS: Membership[] = []
 
@@ -91,6 +74,7 @@ function resolveCompany(
   optionsKnown: boolean,
   fromUrl: string | null,
   sessionCompany: string | null | undefined,
+  supportsCompany: boolean,
 ): CompanyResolution {
   if (mode === 'establishment') return { companyId: null, rejected: false }
 
@@ -123,11 +107,28 @@ function resolveCompany(
   const defaultId = allowsAll ? null : companies[0].id
   const companyId = fallback ?? defaultId
   const rejected = fromUrl !== null
+  // Uma escolha de verdade nesta sessão — pelo seletor (`setCompanyId`) ou
+  // por um `?empresa` já validado antes (a captura abaixo, `urlCompanySeen`)
+  // — grava na URL mesmo sem a tela filtrar por empresa, porque é o que faz
+  // sobreviver a uma navegação sem `?empresa` (breadcrumb, `navigate()`...).
+  // SEM uma escolha (caindo na guardada ou no padrão só porque é o que há),
+  // só grava se a tela atual de fato usa `?empresa` — nenhuma o faz até a
+  // PP-105, então a maioria das navegações não ganha mais uma segunda,
+  // escrevendo um parâmetro sem efeito em troca de nada.
+  const explicitSessionChoice = explicitAll || sessionChoice !== null
+  const shouldWriteUrl = rejected || explicitSessionChoice || supportsCompany
   // Sem `?empresa` e caindo em "Todas as empresas" por padrão, a URL já está
   // certa; uma escolha (empresa ou "Todas" explícita) vai para a URL, para o
   // histórico guardar cada entrada com o seu valor.
-  const urlFix =
-    companyId !== null ? companyId : explicitAll ? ALL_COMPANIES_PARAM : rejected ? null : undefined
+  const urlFix = !shouldWriteUrl
+    ? undefined
+    : companyId !== null
+      ? companyId
+      : explicitAll
+        ? ALL_COMPANIES_PARAM
+        : rejected
+          ? null
+          : undefined
   return { companyId, urlFix, rejected }
 }
 
@@ -139,12 +140,26 @@ function sameIds(a: string[], b: string[]): boolean {
 export function WorkContextProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   const { can, isPermissionsCatalogLoading } = usePermission()
-  const queryClient = useQueryClient()
   const { pathname } = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const memberships = user?.memberships ?? NO_MEMBERSHIPS
   const mode = modeFor(user?.establishmentId, user?.pagana === true, memberships)
+  const supports = useMemo(() => contextSupportFor(pathname), [pathname])
+
+  /**
+   * Em vez do `prev` do updater funcional do `setSearchParams`: no React
+   * Router 7, `prev` é o snapshot da RENDERIZAÇÃO (não a URL do momento), e
+   * os efeitos dos filhos rodam antes do efeito de correção abaixo. Se um
+   * filho escreve a URL ao montar (por exemplo `BeneficiaryList` limpando um
+   * `?classification=` inválido), construir a correção a partir do `prev`
+   * desfaz essa escrita por cima — mesmo problema que `use-list-state.ts` já
+   * documenta e evita com este mesmo padrão de ref.
+   */
+  const searchParamsRef = useRef(searchParams)
+  useEffect(() => {
+    searchParamsRef.current = searchParams
+  })
 
   // `GET /companies` exige `canViewCompanyStructure`: sem ela, o pedido só
   // daria 403 em toda página. A Pagana sem vínculo e sem essa permissão fica
@@ -191,8 +206,16 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
   // entra na resolução durante a renderização, e um ref não pode ser lido aí.
   const [sessionCompany, setSessionCompany] = useState<string | null | undefined>(undefined)
   const resolution = useMemo(
-    () => resolveCompany(mode, companies, optionsKnown, companyFromUrl, sessionCompany),
-    [mode, companies, optionsKnown, companyFromUrl, sessionCompany],
+    () =>
+      resolveCompany(
+        mode,
+        companies,
+        optionsKnown,
+        companyFromUrl,
+        sessionCompany,
+        supports.company,
+      ),
+    [mode, companies, optionsKnown, companyFromUrl, sessionCompany, supports.company],
   )
   const { companyId } = resolution
 
@@ -227,7 +250,6 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
   // desativadas; senão, as do próprio vínculo.
   const unitsFromApi = companyId !== null && unitsComeFromApi(mode === 'all-allowed', membership)
 
-  const supports = useMemo(() => contextSupportFor(pathname), [pathname])
   // Só busca as salas onde a tela filtra por sala: até a PP-105 nenhuma
   // filtra, e a consulta seria um pedido desperdiçado em toda página.
   const fetchUnits = unitsFromApi && supports.unit
@@ -284,22 +306,18 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
       )
     }
 
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        if (companyNeedsFix) {
-          if (resolution.urlFix) next.set(COMPANY_PARAM, resolution.urlFix)
-          else next.delete(COMPANY_PARAM)
-        }
-        if (periodNeedsRemoval) next.delete(PERIOD_PARAM)
-        if (unitsNeedCleanup) {
-          next.delete(UNIT_PARAM)
-          for (const id of unitIds) next.append(UNIT_PARAM, id)
-        }
-        return next
-      },
-      { replace: true },
-    )
+    const next = new URLSearchParams(searchParamsRef.current)
+    if (companyNeedsFix) {
+      if (resolution.urlFix) next.set(COMPANY_PARAM, resolution.urlFix)
+      else next.delete(COMPANY_PARAM)
+    }
+    if (periodNeedsRemoval) next.delete(PERIOD_PARAM)
+    if (unitsNeedCleanup) {
+      next.delete(UNIT_PARAM)
+      for (const id of unitIds) next.append(UNIT_PARAM, id)
+    }
+    searchParamsRef.current = next
+    setSearchParams(next, { replace: true })
   }, [
     resolution,
     companyFromUrl,
@@ -331,11 +349,17 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
         next.delete('page')
         return next
       })
-      void queryClient.invalidateQueries({
-        predicate: (q) => !COMPANY_INDEPENDENT_ROOTS.includes(String(q.queryKey[0])),
-      })
+      // Nenhuma invalidação até a PP-105: nenhuma API lê `companyId` hoje
+      // (nem vouchers, nem dashboard, nem parceiros...), então invalidar
+      // tudo só pagava uma rodada de rede pra receber de volta os MESMOS
+      // dados — e ainda disparava o refetch falho que o comentário de
+      // `optionsKnown`/`unitsKnown` tem que contornar. Quando a PP-105 puser
+      // `companyId` nas chaves das consultas que de fato filtram por
+      // empresa, trocar passa a servir sozinho outra entrada do cache —
+      // sem precisar invalidar nada, do mesmo jeito que já vale para
+      // `companies`/`units` hoje.
     },
-    [mode, companyId, companies, setSearchParams, queryClient],
+    [mode, companyId, companies, setSearchParams],
   )
 
   const setUnitIds = useCallback(

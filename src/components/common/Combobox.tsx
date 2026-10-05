@@ -56,8 +56,7 @@ const SIZE_CLASS = { md: 'h-12', sm: 'h-11' } as const
  * 200px sempre aberto, parágrafo "Carregando..." e caixa com "Trocar", e o
  * layout saltava a cada troca; dentro do grid de filtros isso desalinhava as
  * células vizinhas.
- */
-/**
+ *
  * `pr-16` reserva espaço para os DOIS botões possíveis (limpar + abrir). Sem
  * `clearable`, só o chevron existe — reservar o mesmo espaço cortava o texto
  * em caixas estreitas como o seletor de itens-por-página (`w-24`, PaginationControl):

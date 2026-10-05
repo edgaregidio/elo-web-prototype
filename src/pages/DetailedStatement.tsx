@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useMemo } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Download } from 'lucide-react'
+import { Download, Loader2 } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { PaginationControl } from '../components/common/PaginationControl'
@@ -47,10 +47,32 @@ function previousMonth(reference: Date = new Date()): string {
   return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}`
 }
 
-/** `yyyy-mm-dd` em fuso local, a partir de um ISO — a chave do agrupamento por dia (task 5.7). */
+/**
+ * O fuso em que `period` é resolvido no servidor (ver `ListVouchersParams`) —
+ * nunca o fuso do navegador. Um uso perto da meia-noite agrupado pelo fuso
+ * local pode cair num dia (ou mês) diferente do que o filtro/export do
+ * servidor atribui ao mesmo voucher.
+ */
+const STATEMENT_TIMEZONE = 'America/Sao_Paulo'
+const DAY_KEY_FORMATTER = new Intl.DateTimeFormat('en-CA', { timeZone: STATEMENT_TIMEZONE })
+const DAY_LABEL_FORMATTER = new Intl.DateTimeFormat('pt-BR', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  timeZone: STATEMENT_TIMEZONE,
+})
+
+/**
+ * `yyyy-mm-dd` no fuso do negócio, a partir de um ISO — a chave do
+ * agrupamento por dia (task 5.7).
+ */
 function dayKey(iso: string): string {
-  const d = new Date(iso)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return DAY_KEY_FORMATTER.format(new Date(iso))
+}
+
+/** Rótulo `dd/mm/aaaa` no MESMO fuso de `dayKey` — nunca o fuso do navegador. */
+function dayLabel(iso: string): string {
+  return DAY_LABEL_FORMATTER.format(new Date(iso))
 }
 
 interface DayGroup {
@@ -58,6 +80,12 @@ interface DayGroup {
   label: string
   rows: Voucher[]
   subtotalCents: number
+  /**
+   * O grupo toca a borda da página (primeira linha de uma página que não é
+   * a primeira, ou última linha de uma página com mais depois) — o subtotal
+   * pode não ser o do dia inteiro, só o que coube nesta página.
+   */
+  partial: boolean
 }
 
 /**
@@ -80,8 +108,17 @@ function isQuantitativeReference(voucher: Voucher): boolean {
  * O subtotal do dia soma só as linhas financeiras: uma referência
  * quantitativa aparece no dia dela, mas não move o subtotal — do mesmo jeito
  * que não move o total do rodapé (`sumCents` vem sem ela do servidor).
+ *
+ * `page` identifica se o primeiro/último grupo pode ser só um PEDAÇO do dia
+ * (a outra parte ficou numa página vizinha): o primeiro grupo é parcial
+ * quando `offset > 0` (há página anterior, e o dia pode ter começado nela);
+ * o último é parcial quando a página não chega ao fim do recorte
+ * (`offset + items.length < total`, e o dia pode continuar na próxima).
  */
-function groupByDay(items: Voucher[]): { groups: DayGroup[]; undated: Voucher[] } {
+function groupByDay(
+  items: Voucher[],
+  page: { offset: number; total: number },
+): { groups: DayGroup[]; undated: Voucher[] } {
   const groups: DayGroup[] = []
   const undated: Voucher[] = []
   const indexByKey = new Map<string, number>()
@@ -98,14 +135,20 @@ function groupByDay(items: Voucher[]): { groups: DayGroup[]; undated: Voucher[] 
       indexByKey.set(key, groups.length)
       groups.push({
         key,
-        label: formatDate(voucher.consumedAt),
+        label: dayLabel(voucher.consumedAt),
         rows: [voucher],
         subtotalCents: cents,
+        partial: false,
       })
     } else {
       groups[existingIndex].rows.push(voucher)
       groups[existingIndex].subtotalCents += cents
     }
+  }
+
+  if (groups.length > 0) {
+    if (page.offset > 0) groups[0].partial = true
+    if (page.offset + items.length < page.total) groups[groups.length - 1].partial = true
   }
 
   return { groups, undated }
@@ -151,26 +194,16 @@ export function DetailedStatement() {
     // `consumedAt`; reordenar só a página corrente quebraria entre páginas.
     defaultSort: 'consumedAt',
     defaultLimit: 20,
+    // Spec, critério de aceite: abre com os CONSUMIDOS do mês anterior.
+    // `initial` (não `defaults` do hook) grava o valor de VERDADE na URL
+    // quando ela chega sem status/período — no mount, ou ao renavegar pra
+    // esta mesma rota sem desmontar (o item "Extrato Detalhado" no menu,
+    // clicado de novo) — e mantém a consulta desligada enquanto isso não
+    // acontece (`list.defaultsReady`), pra nunca disparar com `filters`
+    // vazio. Limpar Status/Período no painel depois passa a significar
+    // "todos os status"/"todo período", como em qualquer outro filtro.
+    initial: { status: 'CONSUMED', period: previousMonth() },
   })
-
-  /**
-   * Spec, critério de aceite: abre com os CONSUMIDOS do mês anterior. Grava o
-   * default UMA VEZ na própria URL, em vez de usar `defaults` do
-   * `useListState` — que funde "ausente" com "valor padrão" (mesmo `name` pra
-   * `searchParams.get(name) ?? defaults[name]` e pra `setFilter`'s guarda de
-   * remoção). Com `defaults`, limpar Status/Período no painel — ou no chip —
-   * não escreve nada na URL pra remover, e o filtro volta sozinho ao default:
-   * um X que não limpa nada. Gravando o valor de verdade na primeira
-   * renderização sem período/status na URL, limpar depois volta a significar
-   * "todos os status"/"todo período", como em qualquer outro filtro daqui.
-   */
-  useEffect(() => {
-    if (!list.filters.status) list.setFilter('status', 'CONSUMED')
-    if (!list.filters.period) list.setFilter('period', previousMonth())
-    // Só no mount: list.filters mudar depois (o usuário limpando de propósito)
-    // não deve reacionar o default.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   // Record aberto, como em `Vouchers.tsx`: `queryKeys.*.list` indexa por
   // string e um tipo fechado não satisfaz essa assinatura. O tipo do
@@ -183,24 +216,38 @@ export function DetailedStatement() {
   const query = useQuery({
     queryKey: queryKeys.vouchers.list(apiParams),
     queryFn: () => listVouchers(apiParams as ListVouchersParams),
+    enabled: list.defaultsReady,
   })
 
   const items = useMemo(() => query.data?.items ?? [], [query.data])
   const totals = query.data?.totals
-  const { groups, undated } = useMemo(() => groupByDay(items), [items])
+  const { groups, undated } = useMemo(
+    () =>
+      groupByDay(items, {
+        offset: query.data?.offset ?? 0,
+        total: query.data?.total ?? items.length,
+      }),
+    [items, query.data?.offset, query.data?.total],
+  )
+
+  const [exporting, setExporting] = useState<'pdf' | 'xlsx' | null>(null)
 
   const handleExport = async (format: 'pdf' | 'xlsx') => {
-    // O recorte, nunca a paginação: `list.filters` é exatamente o que os
-    // filtros da tela aplicaram, e o arquivo cobre o filtro inteiro.
-    const exportFilters: VoucherExportParams = {
-      establishment: list.filters.establishment,
-      beneficiaryKind: list.filters.beneficiaryKind as VoucherExportParams['beneficiaryKind'],
-      status: list.filters.status,
-      period: list.filters.period,
-      search: apiParams.search as string | undefined,
-    }
+    if (exporting) return
+    setExporting(format)
     try {
-      await downloadVoucherExport(format, exportFilters)
+      // O MESMO objeto da query, menos o que o export não aceita — nunca os
+      // filtros remontados campo a campo, que divergiriam silenciosamente da
+      // lista no dia em que um filtro novo entrar no `useListState` e for
+      // esquecido aqui.
+      const {
+        limit: _limit,
+        offset: _offset,
+        sort: _sort,
+        withTotals: _withTotals,
+        ...exportFilters
+      } = apiParams
+      await downloadVoucherExport(format, exportFilters as VoucherExportParams)
       notify.success(
         'Download concluído',
         `Extrato detalhado gerado em ${format === 'pdf' ? 'PDF' : 'planilha'}.`,
@@ -223,6 +270,8 @@ export function DetailedStatement() {
           fallback: 'Não foi possível gerar o extrato detalhado.',
         }),
       )
+    } finally {
+      setExporting(null)
     }
   }
 
@@ -255,16 +304,28 @@ export function DetailedStatement() {
           <button
             type="button"
             onClick={() => void handleExport('pdf')}
-            className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer"
+            disabled={exporting !== null}
+            className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Download size={18} /> PDF
+            {exporting === 'pdf' ? (
+              <Loader2 size={18} className="animate-spin" />
+            ) : (
+              <Download size={18} />
+            )}
+            {exporting === 'pdf' ? 'Gerando...' : 'PDF'}
           </button>
           <button
             type="button"
             onClick={() => void handleExport('xlsx')}
-            className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer"
+            disabled={exporting !== null}
+            className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Download size={18} /> Planilha
+            {exporting === 'xlsx' ? (
+              <Loader2 size={18} className="animate-spin" />
+            ) : (
+              <Download size={18} />
+            )}
+            {exporting === 'xlsx' ? 'Gerando...' : 'Planilha'}
           </button>
         </div>
       </div>
@@ -354,6 +415,11 @@ export function DetailedStatement() {
                               className="px-6 py-2 text-xs font-black text-text-muted uppercase tracking-wide"
                             >
                               Subtotal do dia {group.label}
+                              {group.partial && (
+                                <span className="ml-2 font-bold text-text-muted/80 normal-case tracking-normal">
+                                  (parcial — continua em outra página)
+                                </span>
+                              )}
                             </td>
                             <td className="px-6 py-2 text-xs font-black text-text-base text-right">
                               {formatCentsBRL(group.subtotalCents)}

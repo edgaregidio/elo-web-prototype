@@ -27,7 +27,7 @@ export function Dashboard() {
   // O backend (`DashboardQueryDto`) só aceita `YYYY-MM`, um mês calendário
   // inteiro por vez — nunca `YYYY-MM-DD`. `from` e `to` são o mesmo mês.
   const summaryQuery = useQuery({
-    queryKey: queryKeys.dashboard.summary(effectivePeriod, effectivePeriod),
+    queryKey: queryKeys.dashboard.summary(effectivePeriod),
     queryFn: () => getDashboardSummary({ from: effectivePeriod, to: effectivePeriod }),
   })
 

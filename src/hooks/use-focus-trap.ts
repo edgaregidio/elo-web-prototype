@@ -6,14 +6,24 @@ import { useEffect, useRef } from 'react'
  *
  * `aria-modal="true"` é uma PROMESSA ao leitor de tela — "o resto da página
  * está inerte" — e o atributo sozinho não a cumpre: sem isto, Tab sai do
- * diálogo e passeia pela página atrás dele.
+ * diálogo e passeia pela tela atrás dele. Extraído de `BatchConfirmDialog`
+ * (onde nasceu, para o modal de aprovação de extratos) porque
+ * `StatementInvoicePanel` precisa da mesma garantia para os modais de
+ * enviar/excluir/substituir NF.
  *
  * A lista de focáveis é recalculada a cada Tab em vez de memorizada: um botão
- * que nasce desabilitado e só habilita depois de alguma conferência do
- * operador (ex.: `BatchConfirmDialog`) não entraria numa lista tirada na
+ * de confirmar que nasce desabilitado e só habilita depois de uma condição
+ * (checklist, arquivo selecionado) não entraria numa lista tirada na
  * montagem.
+ *
+ * `key` é para quando `active` continua `true` mas o CONTEÚDO do diálogo
+ * troca de um nó para outro — ex.: `StatementInvoicePanel` saindo do modo
+ * `replace` para `send`, onde um `<div>` desmonta e outro monta com o mesmo
+ * `ref`. Sem uma chave que mude, o efeito (preso a `[active]`) não reroda, o
+ * listener de `keydown` fica pendurado no nó já desmontado e o Tab escapa
+ * para a tela de trás.
  */
-export function useFocusTrap(active: boolean) {
+export function useFocusTrap(active: boolean, key?: string | number) {
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -53,7 +63,7 @@ export function useFocusTrap(active: boolean) {
       // quem navega por teclado recomeça do topo da página a cada lote.
       previous?.focus?.()
     }
-  }, [active])
+  }, [active, key])
 
   return ref
 }

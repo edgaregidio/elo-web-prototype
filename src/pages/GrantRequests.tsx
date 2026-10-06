@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Check, ClipboardList, X } from 'lucide-react'
+import { Check, ClipboardList, Info, X } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { PERMISSION_PRESENTATION } from '../features/profiles/permission-presentation'
@@ -139,6 +139,24 @@ export function GrantRequests() {
         </p>
       </div>
 
+      {!canDecide && (
+        // Sem a flag, a tela é só acompanhamento: a API reserva
+        // `canApproveGrantRequests` (nenhum perfil da central a inclui e só um
+        // superadmin Pagana a concede), então quem chega aqui sem ela precisa
+        // saber o que pedir, e a quem, em vez de procurar um botão que não existe.
+        <div
+          role="note"
+          className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-700 dark:text-amber-400"
+        >
+          <Info size={16} className="mt-0.5 shrink-0" />
+          <p>
+            Sua conta só acompanha e cancela os próprios pedidos. Para aprovar ou recusar, ela
+            precisa da permissão “{PERMISSION_PRESENTATION.canApproveGrantRequests.label}”, que
+            só um superadmin Pagana concede, na página do usuário em “Conceder permissão avulsa”.
+          </p>
+        </div>
+      )}
+
       <div className="flex items-center gap-1 overflow-x-auto rounded-2xl border border-border bg-card/50 p-1.5 self-start">
         {[
           { id: '', label: 'Todas' },
@@ -273,6 +291,15 @@ export function GrantRequests() {
                         >
                           Cancelar pedido
                         </button>
+                      )}
+                      {canDecide && (isMine || forMe) && (
+                        // Quatro olhos: a API recusa (GRANT_SELF_APPROVAL) quem
+                        // pediu e a conta para quem o pedido é.
+                        <span className="text-xs font-medium text-text-muted">
+                          {isMine
+                            ? 'Quem pediu não decide: outro aprovador precisa avaliar.'
+                            : 'Pedido para a sua conta: outro aprovador precisa avaliar.'}
+                        </span>
                       )}
                     </div>
                   )}

@@ -96,13 +96,28 @@ describe('GrantRequests', () => {
     await waitFor(() => expect(listGrantRequests).toHaveBeenCalledTimes(2))
   })
 
-  it('não oferece decidir sem canApproveGrantRequests', async () => {
+  it('não oferece decidir sem canApproveGrantRequests e explica como obter a flag', async () => {
     vi.mocked(listGrantRequests).mockResolvedValue(page([request()]))
     renderWithProviders(<GrantRequests />, {
       user: paganaUser({ id: 'viewer', permissions: ['canManageUsers'] }),
     })
     await screen.findByText('Maria')
     expect(screen.queryByRole('button', { name: /Aprovar/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('note')).toHaveTextContent(
+      /Aprovar solicitações de permissão.*superadmin Pagana/,
+    )
+  })
+
+  it('não mostra o aviso de permissão para quem tem canApproveGrantRequests', async () => {
+    vi.mocked(listGrantRequests).mockResolvedValue(page([request()]))
+    renderWithProviders(<GrantRequests />, {
+      user: paganaUser({
+        id: 'approver',
+        permissions: ['canManageUsers', 'canApproveGrantRequests'],
+      }),
+    })
+    await screen.findByText('Maria')
+    expect(screen.queryByRole('note')).not.toBeInTheDocument()
   })
 
   it('não deixa decidir o próprio pedido nem um pedido feito para a própria conta; o solicitante pode cancelar', async () => {
@@ -120,6 +135,8 @@ describe('GrantRequests', () => {
     })
     await screen.findAllByText(/Cobertura de férias/)
     expect(screen.queryByRole('button', { name: /Aprovar/ })).not.toBeInTheDocument()
+    expect(screen.getByText(/Quem pediu não decide/)).toBeInTheDocument()
+    expect(screen.getByText(/Pedido para a sua conta/)).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Cancelar pedido' }))
     await waitFor(() => expect(cancelGrantRequest).toHaveBeenCalledWith('mine'))

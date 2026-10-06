@@ -24,10 +24,11 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
   },
   {
     path: '/grant-requests',
-    // Quem decide os pedidos: `canApproveGrantRequests` é a flag que a API exige
-    // para aprovar/recusar, e `canManageUsers` a que abre a rota. Os pedidos só
-    // existem para contas da central, e a aprovação é só delas.
-    requirement: { all: ['canManageUsers', 'canApproveGrantRequests'] },
+    // `canManageUsers` é a flag com que a API lista e cancela os pedidos: quem
+    // pede precisa acompanhar e cancelar o próprio pedido aqui.
+    // `canApproveGrantRequests` libera só os botões de aprovar/recusar, na
+    // própria tela.
+    requirement: 'canManageUsers',
     menu: { label: 'Solicitações' },
     landingPriority: 7,
   },

@@ -204,7 +204,7 @@ export default function UserCreatePage() {
       ])
       notify.success(
         'Concessões aplicadas',
-        'As permissões do perfil salvo foram adicionadas ao usuário.',
+        'O usuário passou a ter exatamente as permissões do perfil salvo.',
       )
     } catch (error) {
       notify.error(
@@ -375,6 +375,14 @@ export default function UserCreatePage() {
       return
     }
 
+    // Apagar o parceiro mandaria `establishmentId: null`, que a API lê como
+    // promover a conta para a central. Aqui a conta troca de estabelecimento,
+    // nunca fica sem.
+    if (isEditing && baseline.current?.partnerId && fieldInvalid('partnerId')) {
+      notify.error('Erro de validação', 'Selecione o parceiro do usuário.')
+      return
+    }
+
     // Criação: parceiro (quando o papel exige), nome e e-mail — os mesmos
     // campos que ficam vermelhos. Nada de criar sem parceiro nem derivar login
     // vazio. Na edição eles só pintam: quem valida é o servidor, e o nome pode
@@ -475,7 +483,7 @@ export default function UserCreatePage() {
         if (mounted.current && changes.roleId) {
           notify.warning(
             'Usuário atualizado',
-            'As concessões do perfil salvo são aplicadas em uma ação separada.',
+            'As concessões do perfil salvo são aplicadas em uma ação separada: até lá, as permissões do usuário continuam as anteriores.',
           )
           return false
         }
@@ -898,8 +906,9 @@ export default function UserCreatePage() {
               <p>Este perfil não possui concessões a aplicar.</p>
             )}
             <p className="text-sm text-text-muted">
-              Salve o perfil antes de aplicar suas permissões. A aplicação adiciona permissões, sem
-              revogar as existentes.
+              Salve o perfil antes de aplicar suas permissões. A aplicação deixa o usuário
+              exatamente com as permissões do perfil salvo: adiciona as que faltam e remove as que
+              não fazem parte dele.
             </p>
             <button
               type="button"

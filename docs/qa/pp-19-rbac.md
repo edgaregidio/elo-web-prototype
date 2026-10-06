@@ -26,7 +26,9 @@
 ## Integração da stack
 
 - Sem permissões de rota: `/no-access`, sem loop; menu e rotas usam os mesmos requisitos.
-- Parceiro: perfis `PARTNER_ADMIN` e `PARTNER_OPERATOR`; aplicar concessões é uma ação explícita depois de salvar o perfil.
+- Parceiro: perfis `PARTNER_ADMIN` e `PARTNER_OPERATOR`; aplicar concessões é uma ação explícita depois de salvar o perfil e deixa a conta exatamente com as permissões do perfil (adiciona as que faltam e remove as demais). Valide o rebaixamento: admin → operador, salvar, aplicar, e a conta perde as permissões de administrador no próximo login.
+- Parceiro: na edição, apagar o campo "Parceiro" e salvar deve ser recusado ("Selecione o parceiro do usuário."), sem enviar nada.
+- Solicitações (`/grant-requests`): entrada no menu para contas da central com `canManageUsers`; quem pediu vê e cancela o próprio pedido; aprovar/recusar só aparece com `canApproveGrantRequests`. Pré-requisito do ambiente: nenhum perfil traz essa flag, então um superadmin Pagana precisa concedê-la a pelo menos uma conta (permissão avulsa na tela do usuário GAV) antes do teste.
 - E-mail preenchido fica somente leitura na administração (PP-206). E-mail legado vazio pode ser preenchido; login permanece independente. Isto não restringe a edição de contato pelo app (PP-19).
 - GAV: alterações de concessões preservam os dados digitados. Vínculos/cidades só são enviados depois de carregar e quando alterados; reativar vínculo exige uma ação explícita.
 - Falha de estrutura após criar conta: avisar que a conta foi criada e abrir sua edição; repetir não pode fazer outro POST de criação.

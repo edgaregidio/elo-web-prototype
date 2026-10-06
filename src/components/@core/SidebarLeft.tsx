@@ -6,6 +6,7 @@ import {
   Store,
   Ticket,
   UserCheck,
+  ClipboardCheck,
   Gift,
   ShieldCheck,
   Settings,
@@ -43,7 +44,10 @@ export function SidebarLeft({
   const navigate = useNavigate()
   const location = useLocation()
   const { logout } = useAuth()
-  const { can, isPagana } = usePermission()
+  const { can, isPagana, user } = usePermission()
+  // Pedidos de permissão temporária só existem para contas da central: para
+  // quem é de um estabelecimento a lista viria sempre vazia.
+  const isCentral = !(user?.establishment?.id ?? user?.establishmentId)
   const [showLogoutModal, setShowLogoutModal] = useState(false)
 
   useEscapeKey(() => setShowLogoutModal(false), showLogoutModal)
@@ -56,6 +60,9 @@ export function SidebarLeft({
     },
     ...(isPagana ? [{ icon: <Settings size={20} />, label: 'Perfis', path: '/profiles' }] : []),
     { icon: <Users size={20} />, label: 'Usuários', path: '/users' },
+    ...(isCentral
+      ? [{ icon: <ClipboardCheck size={20} />, label: 'Solicitações', path: '/grant-requests' }]
+      : []),
     {
       icon: <Store size={20} />,
       label: 'Parceiros',

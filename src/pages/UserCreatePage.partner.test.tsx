@@ -418,6 +418,29 @@ describe('UserCreatePage — editar', () => {
     await waitFor(() => expect(grantUserProfile).toHaveBeenCalledWith('user-1', 'role-admin'))
   })
 
+  it('não salva a edição com o parceiro apagado, para não promover a conta à central', async () => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-operator'))
+
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers', 'canManageMasterData'],
+        capabilities: withCapabilities(),
+      }),
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Limpar seleção' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro de validação',
+        'Selecione o parceiro do usuário.',
+      ),
+    )
+    expect(updateUser).not.toHaveBeenCalled()
+  })
+
   it('aplica concessões do perfil salvo por ação explícita', async () => {
     routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
     vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-admin'))

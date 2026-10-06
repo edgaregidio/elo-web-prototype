@@ -42,7 +42,7 @@ describe('RBAC routes', () => {
   })
 
   describe('/grant-requests', () => {
-    // O gate é o da flag que decide (`canApproveGrantRequests`), não `canManageMasterData`.
+    // O gate é o da flag com que a API lista os pedidos (`canManageUsers`).
     it('abre para quem gerencia usuários e aprova solicitações, sem canManageMasterData', async () => {
       renderWithProviders(<MainRoutes />, {
         user: paganaUser({
@@ -56,12 +56,22 @@ describe('RBAC routes', () => {
       ).toBeInTheDocument()
     })
 
-    it('fecha para quem gerencia usuários e cadastros mas não aprova', async () => {
+    // Quem pede precisa acompanhar e cancelar o próprio pedido: a API lista e
+    // cancela só com `canManageUsers`.
+    it('abre para quem gerencia usuários mesmo sem aprovar, com a entrada no menu', async () => {
       renderWithProviders(<MainRoutes />, {
-        user: paganaUser({
-          pagana: false,
-          permissions: ['canManageUsers', 'canManageMasterData'],
-        }),
+        user: paganaUser({ pagana: false, permissions: ['canManageUsers'] }),
+        initialEntries: ['/grant-requests'],
+      })
+      expect(
+        await screen.findByRole('heading', { name: 'Solicitações de permissão' }),
+      ).toBeInTheDocument()
+      expect(screen.getByText('Solicitações')).toBeInTheDocument()
+    })
+
+    it('fecha para quem gerencia cadastros mas não usuários', async () => {
+      renderWithProviders(<MainRoutes />, {
+        user: paganaUser({ pagana: false, permissions: ['canManageMasterData'] }),
         initialEntries: ['/grant-requests'],
       })
       // Sem a flag, cai na primeira rota liberada (parceiros), não na tela.
@@ -69,6 +79,20 @@ describe('RBAC routes', () => {
       expect(
         screen.queryByRole('heading', { name: 'Solicitações de permissão' }),
       ).not.toBeInTheDocument()
+      expect(screen.queryByText('Solicitações')).not.toBeInTheDocument()
+    })
+
+    it('não mostra a entrada no menu para conta de estabelecimento', async () => {
+      renderWithProviders(<MainRoutes />, {
+        user: paganaUser({
+          pagana: false,
+          permissions: ['canManageUsers'],
+          establishmentId: 'est-1',
+        }),
+        initialEntries: ['/users'],
+      })
+      await screen.findByText('Usuários')
+      expect(screen.queryByText('Solicitações')).not.toBeInTheDocument()
     })
   })
 

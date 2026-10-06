@@ -44,6 +44,7 @@ export function GrantRequestForm({ userId, flags }: GrantRequestFormProps) {
         expiresAt: expiresDate!.toISOString(),
         justification: justification.trim(),
       }),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.grantRequests.all })
       setSelected([])

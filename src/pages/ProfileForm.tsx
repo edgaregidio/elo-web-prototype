@@ -55,6 +55,7 @@ export function ProfileForm() {
       editing
         ? updateProfile(id!, { label, description, permissions })
         : createProfile({ name, label, description, kind, permissions }),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['profiles'] })
       notify.success('Perfil salvo')
@@ -75,6 +76,7 @@ export function ProfileForm() {
   })
   const archive = useMutation({
     mutationFn: () => archiveProfile(id!),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['profiles'] })
       notify.success('Perfil arquivado')

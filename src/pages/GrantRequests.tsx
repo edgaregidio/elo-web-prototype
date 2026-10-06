@@ -75,6 +75,7 @@ export function GrantRequests() {
       const note = notes[id]?.trim() || undefined
       return approve ? approveGrantRequest(id, note) : rejectGrantRequest(id, note)
     },
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async (_result, { approve }) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.grantRequests.all })
       // Aprovar cria as concessões: o histórico do usuário precisa refazer.
@@ -104,6 +105,7 @@ export function GrantRequests() {
 
   const cancel = useMutation({
     mutationFn: (id: string) => cancelGrantRequest(id),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.grantRequests.all })
       notify.success('Solicitação cancelada')

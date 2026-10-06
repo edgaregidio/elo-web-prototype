@@ -379,6 +379,7 @@ function GavUserForm({ userId }: { userId?: string }) {
         return { user, structureError: true }
       }
     },
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async ({ user, structureError }) => {
       // `lists()` é o prefixo de todas as listas; `list()` sem filtro não
       // casa com nenhuma lista filtrada em cache.
@@ -442,6 +443,7 @@ function GavUserForm({ userId }: { userId?: string }) {
   const grantProfileMutation = useMutation({
     mutationFn: () =>
       grantUserProfile(userId!, profileGrantId, toIsoExpiresAt(profileGrantExpiresAt)),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       setProfileGrantExpiresAt('')
       await invalidateGrants()
@@ -465,6 +467,7 @@ function GavUserForm({ userId }: { userId?: string }) {
         permissions: permissionGrantFlag ? [permissionGrantFlag] : undefined,
         expiresAt: toIsoExpiresAt(permissionGrantExpiresAt),
       }),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       setPermissionGrantFlag('')
       setPermissionGrantExpiresAt('')
@@ -489,6 +492,7 @@ function GavUserForm({ userId }: { userId?: string }) {
 
   const revokePermissionMutation = useMutation({
     mutationFn: (permission: PermissionFlag) => revokeUserPermission(userId!, permission),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       await invalidateGrants()
       notify.success('Permissão removida', 'A concessão foi removida do usuário.')

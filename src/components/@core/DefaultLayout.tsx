@@ -55,7 +55,8 @@ export function DefaultLayout({ bare = false }: { bare?: boolean }) {
           />
         )}
 
-        <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-6 md:p-10">
+        {/* Contém os elementos absolutos (inclusive sr-only) na área de rolagem. */}
+        <main className="relative min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-6 md:p-10">
           <div className="max-w-7xl mx-auto">
             <Outlet />
           </div>

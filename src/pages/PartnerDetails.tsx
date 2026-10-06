@@ -97,6 +97,7 @@ export function PartnerDetails() {
 
   const updateMutation = useMutation({
     mutationFn: (input: UpdateEstablishmentInput) => updateEstablishment(partnerId, input),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async (updated) => {
       queryClient.setQueryData(queryKeys.establishments.detail(partnerId), updated)
       await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.list() })
@@ -124,6 +125,7 @@ export function PartnerDetails() {
       isCurrentlyActive
         ? deactivateEstablishment(partnerId)
         : updateEstablishment(partnerId, { active: true }),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async (updated) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.all })
       notify.success(updated.active ? 'Parceiro ativado' : 'Parceiro desativado')
@@ -208,6 +210,7 @@ export function PartnerDetails() {
       action: StatementTransitionAction
       reason?: string
     }) => transitionStatement(id, { action, reason }),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async (_, variables) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
       closeTransitionModals()

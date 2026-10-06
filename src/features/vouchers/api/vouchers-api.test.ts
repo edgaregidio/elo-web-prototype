@@ -22,7 +22,9 @@ describe('vouchersApi', () => {
   it('leva o filtro de tipo de beneficiário para a query da listagem', () => {
     void listVouchers({ beneficiaryKind: 'COMPANY' })
 
-    expect(apiRequest).toHaveBeenCalledWith('/vouchers?beneficiaryKind=COMPANY')
+    expect(apiRequest).toHaveBeenCalledWith('/vouchers?beneficiaryKind=COMPANY', {
+      op: 'voucher.list',
+    })
   })
 
   it('mapeia as rotas de consulta de vouchers', () => {
@@ -30,12 +32,13 @@ describe('vouchersApi', () => {
     void listVouchers({ status: 'AVAILABLE', period: '2026-03', sort: '-issuedAt' })
     void getVoucher('K7M2QX')
 
-    expect(apiRequest).toHaveBeenNthCalledWith(1, '/vouchers')
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/vouchers', { op: 'voucher.list' })
     expect(apiRequest).toHaveBeenNthCalledWith(
       2,
       '/vouchers?status=AVAILABLE&period=2026-03&sort=-issuedAt',
+      { op: 'voucher.list' },
     )
-    expect(apiRequest).toHaveBeenNthCalledWith(3, '/vouchers/K7M2QX')
+    expect(apiRequest).toHaveBeenNthCalledWith(3, '/vouchers/K7M2QX', { op: 'voucher.get' })
   })
 
   it('codifica id/código no caminho (sem "/", "?" ou "#" crus)', () => {
@@ -88,10 +91,12 @@ describe('vouchersApi', () => {
     })
 
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/vouchers', {
+      op: 'voucher.issue',
       method: 'POST',
       body: { beneficiaryId: 'b1', benefitId: 'bf1', origin: 'CORPORATE' },
     })
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/vouchers', {
+      op: 'voucher.issue',
       method: 'POST',
       body: {
         beneficiaryId: 'b1',
@@ -107,6 +112,7 @@ describe('vouchersApi', () => {
     void sendVoucherEmail({ voucherId: 'v-123', email: 'override@example.com' })
 
     expect(apiRequest).toHaveBeenCalledWith('/vouchers/v-123/send-email', {
+      op: 'voucher.sendEmail',
       method: 'POST',
       body: { email: 'override@example.com' },
     })
@@ -120,6 +126,7 @@ describe('vouchersApi', () => {
 
     await downloadVoucherPdf('v-123')
     expect(apiRequest).toHaveBeenCalledWith('/vouchers/v-123/pdf', {
+      op: 'voucher.pdf',
       blob: true,
       headers: { Accept: 'application/pdf' },
       timeoutMs: 60_000,

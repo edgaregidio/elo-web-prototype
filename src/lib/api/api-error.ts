@@ -1,5 +1,40 @@
+import type { ApiOperation } from '../errors/operations'
+
+/**
+ * Hierarquia de erros de chamada à Voucher API.
+ *
+ * O ponto de toda ela está numa linha só: `super(userMessage)`. `Error.message`
+ * passa a ser o texto PT-BR que o usuário pode ler, e o texto técnico do
+ * backend fica em `technicalMessage`. É o que torna o default seguro — as
+ * bordas que renderizam `err.message` param de mostrar
+ * "A API respondeu com status 422" sem que ninguém precise lembrar de mudá-las,
+ * e uma borda nova escrita amanhã nasce correta.
+ *
+ * `kind` é o discriminante: a camada de exibição decide o que fazer olhando
+ * para ele, nunca inspecionando texto de mensagem.
+ *
+ * Ver `openspec/changes/translate-api-errors-ptbr/design.md` — Decisões 3 e 5.
+ */
+export type ApiErrorKind = 'http' | 'network' | 'timeout' | 'unreadable' | 'upload'
+
 export interface ApiErrorOptions {
-  message: string
+  /**
+   * Opcional só para permitir `message` (ver abaixo) em fixture de teste que
+   * constrói o erro direto, sem passar pela fábrica (`factory.ts`). Todo
+   * código de produção passa `op` de verdade — nunca omita fora de teste.
+   */
+  op?: ApiOperation
+  /** Texto PT-BR resolvido pelo dicionário. Vira o `message` do `Error`. */
+  userMessage?: string
+  /** O que realmente aconteceu — para log e diagnóstico, nunca para a tela. */
+  technicalMessage?: string
+  /**
+   * Atalho legado para fixture de teste: define `userMessage` E
+   * `technicalMessage` com o mesmo texto quando eles não vêm. Nenhum código
+   * de produção deveria usar isto — sempre `httpError`/`networkError`/etc.
+   * (`factory.ts`), que resolvem o texto certo pelo catálogo.
+   */
+  message?: string
   status?: number
   code?: string
   serverMessage?: string
@@ -46,6 +81,10 @@ export const AUTH_ERROR_CODES = {
 } as const
 
 export class ApiError extends Error {
+  readonly kind: ApiErrorKind = 'http'
+
+  readonly op?: ApiOperation
+  readonly technicalMessage: string
   readonly status?: number
   /**
    * O código estável do `ApiErrorDto` do voucher-api (`{ code, message }`).
@@ -64,9 +103,8 @@ export class ApiError extends Error {
   readonly responseBody?: unknown
 
   constructor(options: ApiErrorOptions) {
-    super(options.message, {
-      cause: options.cause,
-    })
+    const userMessage = options.userMessage ?? options.message ?? 'Algo deu errado.'
+    super(userMessage, { cause: options.cause })
 
     // A API sempre manda `{ code, message }` nos erros de domínio; ler daqui
     // é o que permite às telas ramificarem por `err.code` em vez de
@@ -74,14 +112,40 @@ export class ApiError extends Error {
     const fromBody = readApiErrorBody(options.responseBody)
 
     this.name = 'ApiError'
+    this.op = options.op
+    this.technicalMessage = options.technicalMessage ?? options.message ?? userMessage
     this.status = options.status
     this.code = options.code ?? fromBody.code
     this.serverMessage = options.serverMessage ?? fromBody.serverMessage
     this.responseBody = options.responseBody
   }
 
+  /** O texto exibível. Igual a `message`, com o nome que diz o que ele é. */
+  get userMessage(): string {
+    return this.message
+  }
+
+  /**
+   * "Não conseguimos falar com a API."
+   *
+   * Antes era só `status === undefined`, o que funcionava enquanto TODA falha
+   * sem status fosse de rede. Com a hierarquia, o timeout também não tem
+   * status — e ele deve continuar acionando o aviso de sistema indisponível,
+   * porque do ponto de vista do usuário é a mesma coisa. Uma falha de upload,
+   * que também não tem status, deliberadamente NÃO entra aqui: o storage é
+   * outro serviço, e derrubar o banner global por causa dele seria mentira.
+   *
+   * A última condição (`kind === 'http'` sem `status`) é a forma legada:
+   * código que ainda constrói `ApiError` direto (fixture de teste, ou um
+   * `catch` que não passa pela fábrica) sem usar `NetworkError`/`TimeoutError`
+   * continua sendo reconhecido como falha de rede.
+   */
   get isNetworkError(): boolean {
-    return this.status === undefined
+    return (
+      this.kind === 'network' ||
+      this.kind === 'timeout' ||
+      (this.kind === 'http' && this.status === undefined)
+    )
   }
 
   get isServerError(): boolean {
@@ -119,11 +183,74 @@ export class ApiError extends Error {
   get isPasswordResetTokenInvalid(): boolean {
     return this.code === AUTH_ERROR_CODES.PASSWORD_RESET_TOKEN_INVALID
   }
+
+  /** Uma linha só, para log — junta o que a tela não mostra. */
+  describe(): string {
+    return `[${this.kind}:${this.op ?? '?'}] ${this.technicalMessage}`
+  }
+}
+
+/** A requisição não chegou a ter resposta: sem rede, DNS, recusa de conexão. */
+export class NetworkError extends ApiError {
+  override readonly kind = 'network' as const
+
+  constructor(options: Omit<ApiErrorOptions, 'status' | 'code' | 'responseBody'>) {
+    super(options)
+    this.name = 'NetworkError'
+  }
+}
+
+/**
+ * A requisição estourou o tempo limite.
+ *
+ * Separado de `NetworkError` porque a leitura do usuário é outra: sem rede é
+ * problema do lado dele e ele pode agir; timeout costuma ser lentidão do
+ * servidor, onde a única ação é tentar de novo.
+ */
+export class TimeoutError extends ApiError {
+  override readonly kind = 'timeout' as const
+
+  constructor(options: Omit<ApiErrorOptions, 'status' | 'code' | 'responseBody'>) {
+    super(options)
+    this.name = 'TimeoutError'
+  }
+}
+
+/**
+ * Veio resposta, mas não dá para lê-la.
+ *
+ * O caso real: a API não tem filtro global de exceção, então um gateway ou
+ * balanceador no meio do caminho responde HTML de erro — e em produção o
+ * próprio fallback de SPA responde `index.html` se a URL da API estiver errada
+ * (ver o comentário em `createRequestUrl`). Antes disso virar um tipo próprio,
+ * o corpo em texto ia adiante como se fosse o payload esperado.
+ */
+export class UnreadableResponseError extends ApiError {
+  override readonly kind = 'unreadable' as const
+
+  constructor(options: Omit<ApiErrorOptions, 'code'>) {
+    super(options)
+    this.name = 'UnreadableResponseError'
+  }
+}
+
+/** Falha no PUT direto para o storage, que não passa pela API. */
+export class UploadError extends ApiError {
+  override readonly kind = 'upload' as const
+
+  constructor(options: Omit<ApiErrorOptions, 'code' | 'responseBody'>) {
+    super(options)
+    this.name = 'UploadError'
+  }
 }
 
 /**
  * A falha não diz se o servidor aplicou o pedido: rede/timeout (sem status)
  * ou 5xx. A mesma regra do aviso global de "API fora do ar".
+ *
+ * Equivalente a `shouldNotifyHealth` (`api-client.ts`) — mesma regra, duas
+ * bordas: esta função atende quem só tem o `ApiError` cru (`ResetPasswordPage.tsx`),
+ * `shouldNotifyHealth` é a versão reusada por `downloadVoucherPdf`.
  */
 export function isNoReliableAnswer(error: unknown): boolean {
   // Um erro que não é ApiError é bug de cliente, não falta de resposta.

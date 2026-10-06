@@ -193,7 +193,7 @@ describe('Auth Integration', () => {
     localStorage.setItem('pagana_refresh_token', MOCK_REFRESH_TOKEN)
 
     // 2. Faz uma chamada a um recurso protegido
-    const result = await apiRequest<{ data: string }>('/protected-resource')
+    const result = await apiRequest<{ data: string }>('/protected-resource', { op: 'auth.me' })
 
     // 3. A requisição deve ter recuperado e retornado com o novo token
     expect(result.data).toBe('secret data')
@@ -215,7 +215,7 @@ describe('Auth Integration', () => {
     localStorage.setItem('pagana_refresh_token', MOCK_REFRESH_TOKEN)
 
     window.sessionStorage.setItem('list-state:/users', 'q=private-email')
-    await expect(apiRequest('/always-unauthorized')).rejects.toMatchObject({
+    await expect(apiRequest('/always-unauthorized', { op: 'auth.me' })).rejects.toMatchObject({
       status: 401,
     })
 
@@ -231,7 +231,7 @@ describe('Auth Integration', () => {
     const healthListener = vi.fn()
     const unsubscribe = subscribeToApiUnavailable(healthListener)
 
-    await expect(apiRequest('/protected-resource')).rejects.toMatchObject({
+    await expect(apiRequest('/protected-resource', { op: 'auth.me' })).rejects.toMatchObject({
       status: 503,
     })
 

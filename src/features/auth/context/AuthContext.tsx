@@ -38,6 +38,8 @@ import {
 } from '../types/auth.types'
 import { AuthContext } from './auth-context'
 import { queryClient } from '../../../lib/query/query-client'
+import { ApiError } from '../../../lib/api/api-error'
+import { userMessageOf } from '../../../lib/errors'
 import {
   PASSWORD_MESSAGES,
   PasswordAlreadyChangedError,
@@ -452,11 +454,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return 'session'
       } catch (error) {
         // `SessionEndedError`: o aviso (ou o silêncio) já foi decidido acima.
+        // Um `ApiError` nunca mostra `error.message` cru — `userMessageOf`
+        // resolve pelo catálogo (`auth.login`/401 já chega como "E-mail ou
+        // senha incorretos"). Qualquer outro `Error` lançado por este fluxo
+        // (ex.: "Resposta de autenticação inválida" de `saveNewSession`) já
+        // nasce com texto PT-BR seguro para a tela — mostra `error.message`
+        // direto. Só o totalmente desconhecido cai no genérico.
         if (!(error instanceof SessionEndedError)) {
           setLoginError(
-            error instanceof Error
-              ? error.message
-              : 'Falha na autenticação. Verifique suas credenciais.',
+            error instanceof ApiError
+              ? userMessageOf(error)
+              : error instanceof Error
+                ? error.message
+                : 'Falha na autenticação. Verifique suas credenciais.',
           )
         }
         throw error

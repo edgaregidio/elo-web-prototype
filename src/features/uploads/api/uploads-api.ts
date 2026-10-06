@@ -1,4 +1,5 @@
 import { apiRequest } from '../../../lib/api/api-client'
+import { uploadError } from '../../../lib/errors'
 
 export type UploadKind = 'EXCEPTION_EVIDENCE' | 'STATEMENT_ATTACHMENT'
 
@@ -16,21 +17,36 @@ export interface PresignResult {
 
 export function presignUpload(input: PresignUploadInput): Promise<PresignResult> {
   return apiRequest<PresignResult>('/uploads/presign', {
+    op: 'upload.presign',
     method: 'POST',
     body: input,
   })
 }
 
 export async function uploadFileToPresignedUrl(url: string, file: File): Promise<void> {
-  const response = await fetch(url, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': file.type,
-    },
-    body: file,
-  })
+  let response: Response
+
+  try {
+    response = await fetch(url, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': file.type,
+      },
+      body: file,
+    })
+  } catch (error) {
+    throw uploadError('upload.put', {
+      technicalMessage: error instanceof Error ? `${error.name}: ${error.message}` : 'falha no PUT',
+      cause: error,
+    })
+  }
 
   if (!response.ok) {
-    throw new Error(`Falha ao enviar o arquivo (${response.status})`)
+    // Tipicamente URL assinada expirada (403). O status entra na mensagem
+    // técnica, não na que o usuário lê.
+    throw uploadError('upload.put', {
+      status: response.status,
+      technicalMessage: `PUT no storage respondeu ${response.status}`,
+    })
   }
 }

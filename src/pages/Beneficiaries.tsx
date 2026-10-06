@@ -115,6 +115,7 @@ export function Beneficiaries() {
 
   const createMutation = useMutation({
     mutationFn: createBeneficiary,
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.beneficiaries.all })
       notify.success('Beneficiário cadastrado', 'O beneficiário foi adicionado com sucesso.')

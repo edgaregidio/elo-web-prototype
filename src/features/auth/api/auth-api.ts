@@ -58,9 +58,7 @@ export async function changePasswordWithRestrictedTokenApi(
 export async function getMeApi(
   options: { timeoutMs?: number; skipRefresh?: boolean; skipHealthNotification?: boolean } = {},
 ): Promise<User> {
-  // `no-store`: roda a cada abertura do app e é a primeira resposta cujo
-  // `Date` pode acertar o relógio do servidor (ver server-clock.ts).
-  return apiRequest<User>('/auth/me', { cache: 'no-store', ...options })
+  return apiRequest<User>('/auth/me', options)
 }
 
 /**

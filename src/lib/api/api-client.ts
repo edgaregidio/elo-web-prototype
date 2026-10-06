@@ -1,7 +1,6 @@
 import { env } from '../../../config/env'
 import { AUTH_ERROR_CODES, ApiError, isNoReliableAnswer, readApiErrorBody } from './api-error'
 import { reportApiUnavailable } from './api-events'
-import { recordServerDate } from './server-clock'
 import {
   isSameOwner,
   isStillMine,
@@ -294,13 +293,6 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
-
-    // Relógio do servidor para validades vindas da API (ver server-clock.ts):
-    // só resposta que nenhum cache HTTP poderia ter servido.
-    const method = (requestOptions.method ?? 'GET').toUpperCase()
-    if (response.ok && (method !== 'GET' || requestOptions.cache === 'no-store')) {
-      recordServerDate(response.headers.get('date'))
-    }
 
     const responseBody = await parseResponseBody(response, blob)
 

@@ -54,27 +54,10 @@ async function fetchPasswordTrail(userId: string): Promise<AuditEntry[]> {
   return items
 }
 
-/**
- * A conta tem senha temporária pendente: o caminho é gerar outra. `active`
- * desconhecido (ex.: o 409, que diz que o cache está velho) cobre os dois casos.
- */
-function temporaryPendingMessage(active: boolean | undefined): string {
-  const base = 'Esta conta tem uma senha temporária pendente'
-  if (active === undefined) {
-    return `${base}: gere uma nova senha temporária; se a conta estiver inativa, ative-a primeiro.`
-  }
-  return active
-    ? `${base}: para trocá-la, gere uma nova senha temporária.`
-    : `${base} e está inativa: ative a conta e gere uma nova senha temporária.`
-}
-
 const ERRORS = {
   byCode: {
     ...COMMON_API_ERROR_MESSAGES,
     USER_INACTIVE: 'Ative a conta antes de gerar uma senha temporária.',
-    // Neutra: o `active` em cache pode estar velho (o 409 diz justamente que
-    // a conta mudou), então a mensagem cobre os dois casos.
-    TEMPORARY_PASSWORD_PENDING: temporaryPendingMessage(undefined),
     CANNOT_RESET_OWN_PASSWORD: OWN_PASSWORD_HINT,
   },
   byStatus: USER_ACCESS_STATUS_MESSAGES,
@@ -206,9 +189,9 @@ export function UserPasswordActions({ user }: { user: User }) {
         return
       }
     } else if (err.status === 409 || err.status === 404) {
-      // 409 (USER_INACTIVE, TEMPORARY_PASSWORD_PENDING) e 404 dizem que o
-      // cache está desatualizado (conta mudada ou removida por outro admin):
-      // revalida para a tela refletir o estado real.
+      // 409 (USER_INACTIVE) e 404 dizem que o cache está desatualizado (conta
+      // mudada ou removida por outro admin): revalida para a tela refletir o
+      // estado real.
       revalidate()
     }
     notify.error('Senha e acesso', describeApiError(err, ERRORS))
@@ -300,10 +283,10 @@ export function UserPasswordActions({ user }: { user: User }) {
   // não é Pagana: nem oferece o botão.
   const paganaOnly = Boolean(user.pagana) && !isPagana
   const temporaryDisabled = paganaOnly || !user.active
-  // Com senha temporária (vigente ou vencida) a API recusa a marcação
-  // (409 TEMPORARY_PASSWORD_PENDING): o caminho é gerar outra.
-  // Já marcada, marcar de novo não muda nada (204 sem efeito).
-  const resetDisabled = paganaOnly || Boolean(expiresAt) || Boolean(user.mustChangePassword)
+  // Já marcada (com ou sem senha temporária em aberto), marcar de novo não
+  // muda nada (204 sem efeito, PP-241) — desabilitado só pra não convidar um
+  // clique que não faz nada, não porque a API recusaria.
+  const resetDisabled = paganaOnly || Boolean(user.mustChangePassword)
 
   // Um botão que fica desabilitado com o foco nele (ex.: 409 seguido do
   // refetch que traz a conta inativa ou com temporária) jogaria o foco no
@@ -377,14 +360,7 @@ export function UserPasswordActions({ user }: { user: User }) {
           ref={resetButton}
           onClick={() => setDialog('confirmReset')}
           disabled={resetDisabled}
-          title={
-            paganaHint ??
-            (expiresAt
-              ? temporaryPendingMessage(user.active)
-              : user.mustChangePassword
-                ? CHANGE_ALREADY_REQUIRED_HINT
-                : undefined)
-          }
+          title={paganaHint ?? (user.mustChangePassword ? CHANGE_ALREADY_REQUIRED_HINT : undefined)}
           className={`${buttonBase} bg-primary text-white hover:bg-primary-hover`}
         >
           <KeyRound size={16} /> Exigir nova senha no próximo login
@@ -400,14 +376,6 @@ export function UserPasswordActions({ user }: { user: User }) {
           <Timer size={16} /> Gerar senha temporária ({TEMPORARY_PASSWORD_TTL_SHORT})
         </button>
       </div>
-
-      {expiresAt && !paganaOnly && (
-        // O motivo de "Exigir nova senha" estar desabilitado, visível (não só
-        // no tooltip) e com o caminho que resolve.
-        <p className="mt-3 text-xs font-medium text-text-muted">
-          {temporaryPendingMessage(user.active)}
-        </p>
-      )}
 
       {canViewAudit && trail.isError && (
         <p className="mt-6 text-xs font-medium text-text-muted">

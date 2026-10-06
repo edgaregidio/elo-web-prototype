@@ -638,22 +638,11 @@ describe('UserPasswordActions (PP-46)', () => {
     expect(screen.getByRole('heading', { name: 'Senha e acesso' })).toHaveFocus()
   })
 
-  it('409 TEMPORARY_PASSWORD_PENDING ao exigir troca: mensagem neutra (cobre conta ativa e inativa)', async () => {
-    vi.mocked(requirePasswordChange).mockRejectedValueOnce(
-      apiError(409, 'TEMPORARY_PASSWORD_PENDING'),
-    )
-    renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
-    fireEvent.click(screen.getByRole('button', { name: 'Exigir nova senha no próximo login' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
-    await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith(
-        'Senha e acesso',
-        'Esta conta tem uma senha temporária pendente: gere uma nova senha temporária; se a conta estiver inativa, ative-a primeiro.',
-      ),
-    )
-  })
-
-  it('com senha temporária (vigente ou vencida), "Exigir nova senha" fica desabilitado com a dica', () => {
+  // PP-241: a API não recusa mais a marcação sobre uma conta com senha
+  // temporária (vigente ou vencida) — passou a responder 204 sem efeito.
+  // Sem `mustChangePassword`, "Exigir nova senha" fica habilitado mesmo com
+  // `temporaryPasswordExpiresAt` em aberto.
+  it('com senha temporária em aberto mas sem a marca, "Exigir nova senha" fica habilitado', () => {
     renderWithProviders(
       <UserPasswordActions
         user={target({ temporaryPasswordExpiresAt: '2020-01-01T00:00:00.000Z' })}
@@ -661,11 +650,8 @@ describe('UserPasswordActions (PP-46)', () => {
       { user: admin() },
     )
     const reset = screen.getByRole('button', { name: 'Exigir nova senha no próximo login' })
-    expect(reset).toBeDisabled()
-    expect(reset).toHaveAttribute(
-      'title',
-      'Esta conta tem uma senha temporária pendente: para trocá-la, gere uma nova senha temporária.',
-    )
+    expect(reset).toBeEnabled()
+    expect(reset).not.toHaveAttribute('title')
     expect(screen.getByRole('button', { name: /Gerar senha temporária/ })).toBeEnabled()
   })
 
@@ -678,18 +664,8 @@ describe('UserPasswordActions (PP-46)', () => {
     }
     renderWithProviders(<Harness />, { user: admin() })
     screen.getByRole('button', { name: 'Exigir nova senha no próximo login' }).focus()
-    act(() => setUser(target({ temporaryPasswordExpiresAt: '2020-01-01T00:00:00.000Z' })))
+    act(() => setUser(target({ mustChangePassword: true })))
     expect(screen.getByRole('heading', { name: 'Senha e acesso' })).toHaveFocus()
-  })
-
-  it('temporária pendente em conta inativa: dica visível com o caminho (ativar e gerar outra)', () => {
-    renderWithProviders(
-      <UserPasswordActions
-        user={target({ active: false, temporaryPasswordExpiresAt: '2020-01-01T00:00:00.000Z' })}
-      />,
-      { user: admin() },
-    )
-    expect(screen.getByText(/ative a conta e gere uma nova senha temporária/)).toBeInTheDocument()
   })
 
   it('troca já exigida: "Exigir nova senha" desabilitado com a dica', () => {
@@ -699,25 +675,6 @@ describe('UserPasswordActions (PP-46)', () => {
     const reset = screen.getByRole('button', { name: 'Exigir nova senha no próximo login' })
     expect(reset).toBeDisabled()
     expect(reset).toHaveAttribute('title', 'A troca já está exigida')
-  })
-
-  it('409 TEMPORARY_PASSWORD_PENDING com a conta inativa em cache: a mesma mensagem neutra', async () => {
-    // "Gerar" fica desabilitado com a conta inativa: dispara pelo "Exigir" de
-    // uma conta inativa cuja temporária a tela ainda não conhecia.
-    vi.mocked(requirePasswordChange).mockRejectedValueOnce(
-      apiError(409, 'TEMPORARY_PASSWORD_PENDING'),
-    )
-    renderWithProviders(<UserPasswordActions user={target({ active: false })} />, {
-      user: admin(),
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Exigir nova senha no próximo login' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
-    await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith(
-        'Senha e acesso',
-        'Esta conta tem uma senha temporária pendente: gere uma nova senha temporária; se a conta estiver inativa, ative-a primeiro.',
-      ),
-    )
   })
 
   it('falha ao carregar a trilha mostra o aviso', async () => {

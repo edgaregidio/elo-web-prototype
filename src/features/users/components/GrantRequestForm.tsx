@@ -1,0 +1,149 @@
+import { useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Send } from 'lucide-react'
+import { notify } from '../../../components/@core/CustomToast'
+import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
+import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
+import { queryKeys } from '../../../lib/query/query-keys'
+import { PERMISSION_PRESENTATION } from '../../profiles/permission-presentation'
+import { createGrantRequest } from '../api/grant-requests-api'
+
+const MAX_JUSTIFICATION = 500
+
+interface GrantRequestFormProps {
+  userId: string
+  /** As flags que o catálogo da API oferece para a central. */
+  flags: PermissionFlag[]
+}
+
+/**
+ * Pedido de permissão TEMPORÁRIA para uma conta da central: nada é concedido
+ * aqui, outro administrador (com `canApproveGrantRequests`) decide depois em
+ * "Solicitações". A validade é obrigatória e precisa estar no futuro.
+ */
+export function GrantRequestForm({ userId, flags }: GrantRequestFormProps) {
+  const queryClient = useQueryClient()
+  const [selected, setSelected] = useState<PermissionFlag[]>([])
+  const [expiresAt, setExpiresAt] = useState('')
+  const [justification, setJustification] = useState('')
+
+  // "Futuro" é decidido no evento (`Date.now()` não pode rodar no render): ao
+  // digitar a validade e de novo no clique, que é quando o relógio importa.
+  const [expiryValid, setExpiryValid] = useState(false)
+  const isFuture = (value: string) => {
+    const time = new Date(value).getTime()
+    return value !== '' && !Number.isNaN(time) && time > Date.now()
+  }
+  const expiresDate = expiresAt ? new Date(expiresAt) : null
+  const canSubmit = selected.length > 0 && expiryValid && justification.trim().length > 0
+
+  const request = useMutation({
+    mutationFn: () =>
+      createGrantRequest(userId, {
+        permissions: selected,
+        expiresAt: expiresDate!.toISOString(),
+        justification: justification.trim(),
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.grantRequests.all })
+      setSelected([])
+      setExpiresAt('')
+      setExpiryValid(false)
+      setJustification('')
+      notify.success('Solicitação enviada', 'Aguarde a decisão de outro administrador.')
+    },
+    onError: (error) =>
+      notify.error(
+        'Não foi possível enviar a solicitação',
+        describeApiError(error, {
+          byCode: COMMON_API_ERROR_MESSAGES,
+          byStatus: {
+            400: 'Revise as permissões e a validade: ela precisa estar no futuro.',
+            403: 'Você não pode solicitar permissões para esta conta.',
+          },
+          fallback: 'Tente novamente em instantes.',
+        }),
+      ),
+  })
+
+  const toggle = (flag: PermissionFlag) =>
+    setSelected((current) =>
+      current.includes(flag) ? current.filter((item) => item !== flag) : [...current, flag],
+    )
+
+  return (
+    <div className="mt-4 rounded-2xl border border-border bg-input/25 p-5">
+      <h3 className="text-sm font-black text-text-base">Solicitar permissão temporária</h3>
+      <p className="mt-1 text-xs font-medium text-text-muted">
+        O pedido só vale depois que outro administrador aprovar em Solicitações.
+      </p>
+      <fieldset className="mt-3 grid gap-2 sm:grid-cols-2">
+        <legend className="sr-only">Permissões solicitadas</legend>
+        {flags.map((flag) => (
+          <label key={flag} className="flex items-center gap-2 text-xs font-bold text-text-muted">
+            <input
+              type="checkbox"
+              checked={selected.includes(flag)}
+              onChange={() => toggle(flag)}
+            />
+            {PERMISSION_PRESENTATION[flag]?.label ?? flag}
+          </label>
+        ))}
+      </fieldset>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <label className="block text-xs font-bold text-text-muted">
+          Válido até
+          <input
+            type="datetime-local"
+            value={expiresAt}
+            onChange={(event) => {
+              setExpiresAt(event.target.value)
+              setExpiryValid(isFuture(event.target.value))
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.preventDefault()
+            }}
+            aria-label="Validade do pedido"
+            aria-invalid={expiresAt !== '' && !expiryValid}
+            className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
+          />
+          {expiresAt !== '' && !expiryValid && (
+            <span className="mt-1 block text-[11px] font-semibold text-red-600">
+              Escolha uma data futura.
+            </span>
+          )}
+        </label>
+        <label className="block text-xs font-bold text-text-muted">
+          Justificativa
+          <input
+            type="text"
+            value={justification}
+            maxLength={MAX_JUSTIFICATION}
+            onChange={(event) => setJustification(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.preventDefault()
+            }}
+            aria-label="Justificativa do pedido"
+            className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
+          />
+        </label>
+      </div>
+      <div className="mt-4">
+        <button
+          type="button"
+          disabled={!canSubmit || request.isPending}
+          onClick={() => {
+            if (!isFuture(expiresAt)) {
+              setExpiryValid(false)
+              return
+            }
+            request.mutate()
+          }}
+          className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <Send size={16} /> Enviar solicitação
+        </button>
+      </div>
+    </div>
+  )
+}

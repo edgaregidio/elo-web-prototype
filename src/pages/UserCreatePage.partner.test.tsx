@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { notify } from '../components/@core/CustomToast'
 import { ApiError } from '../lib/api/api-error'
 import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
-import { listRoles } from '../features/roles/api/roles-api'
 import { createUser, getUser, grantUserProfile, updateUser } from '../features/users/api/users-api'
 import UserCreatePage from './UserCreatePage'
 
@@ -607,22 +606,6 @@ describe('UserCreatePage — editar', () => {
     )
     finish()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled())
-  })
-
-  it('desabilita concessões quando o perfil salvo tem permissões vazias', async () => {
-    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
-    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-admin'))
-    vi.mocked(listRoles).mockResolvedValueOnce([
-      { id: 'role-admin', name: 'PARTNER_ADMIN', label: 'Administrador Parceiro', permissions: [] },
-    ])
-    renderWithProviders(<UserCreatePage />, {
-      user: paganaUser({ permissions: ['canManageUsers'], establishmentId: 'est-1' }),
-    })
-    await screen.findByText('Este perfil não possui concessões a aplicar.')
-    const button = screen.getByRole('button', { name: 'Aplicar concessões do perfil salvo' })
-    expect(button).toBeDisabled()
-    fireEvent.click(button)
-    expect(grantUserProfile).not.toHaveBeenCalled()
   })
 
   it('mantém o fluxo de concessões ao atribuir o primeiro perfil', async () => {

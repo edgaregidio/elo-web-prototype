@@ -57,7 +57,10 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
   },
   {
     path: '/vouchers',
-    requirement: { any: ['canReadQrCodeAndCode', 'canIssueVouchers'] },
+    // A flag de `GET /vouchers` na API. `canIssueVouchers` sozinha abre só a
+    // emissão (POST, PDF, e-mail), não a lista: com ela no gate, uma conta
+    // que só emite via concessão avulsa veria o menu e levaria 403 na tela.
+    requirement: 'canReadQrCodeAndCode',
     menu: { label: 'Vouchers' },
     landingPriority: 4,
   },

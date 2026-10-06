@@ -248,7 +248,6 @@ export default function UserCreatePage() {
     !isEditingSelf &&
     savedRoleId === form.roleId &&
     Boolean(selectedProfile) &&
-    selectedProfile?.permissions?.length !== 0 &&
     !saving &&
     !granting
   const generatingNow = useRef(false)
@@ -501,7 +500,10 @@ export default function UserCreatePage() {
       name: form.name.trim() || null,
       email: form.email.trim() || null,
       phone: form.phone.trim() || null,
-      appAccessEnabled: form.appAccessEnabled,
+      // A API só aceita `appAccessEnabled` em conta com estabelecimento (400
+      // sem ele): um operador central sem cadastro cria no próprio escopo,
+      // que é nulo, e o campo não vai.
+      ...(targetEstablishmentId && { appAccessEnabled: form.appAccessEnabled }),
       establishmentId: targetEstablishmentId,
       // Só quando marcado: o campo é opcional no contrato (PP-204) e não deve
       // acoplar toda criação a um back que já o conheça.
@@ -902,9 +904,6 @@ export default function UserCreatePage() {
         {isEditing && !isEditingSelf && (
           <div className="rounded-3xl border border-border bg-card p-6">
             <h2 className="font-bold">Aplicar permissões do perfil</h2>
-            {selectedProfile?.permissions?.length === 0 && (
-              <p>Este perfil não possui concessões a aplicar.</p>
-            )}
             <p className="text-sm text-text-muted">
               Salve o perfil antes de aplicar suas permissões. A aplicação deixa o usuário
               exatamente com as permissões do perfil salvo: adiciona as que faltam e remove as que

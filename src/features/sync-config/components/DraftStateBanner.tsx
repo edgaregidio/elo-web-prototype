@@ -79,14 +79,16 @@ function copyFor(
             'O envio não teve resposta registrada. Veja o painel de status e processe novamente.',
         }
       }
+      // O que fazer depende do caso (`status.recovery`), e o painel de status
+      // o diz: aqui, só o desfecho — um "processe novamente" genérico seria
+      // errado justamente nos casos em que o backend manda não reprocessar.
       switch (status.pushStatus) {
         case 'REJECTED':
           return {
             tone: 'red',
             icon: <AlertCircle size={20} />,
             title: `Versão ${version} publicada, mas NÃO aplicada no gav-tse`,
-            description:
-              'O gav-tse recusou esta versão. Corrija o rascunho, salve e processe uma versão nova.',
+            description: 'O gav-tse recusou esta versão. Veja no painel de status o que fazer.',
           }
         case 'UNCONFIRMED':
           return {
@@ -94,15 +96,14 @@ function copyFor(
             icon: <AlertCircle size={20} />,
             title: `Versão ${version} publicada, sem confirmação de que o gav-tse a aplicou`,
             description:
-              'O gav-tse aceitou, mas o envio não foi confirmado. Veja o painel de status e processe novamente.',
+              'O gav-tse aceitou, mas o envio não foi confirmado. Veja no painel de status o que fazer.',
           }
         case 'STALE':
           return {
             tone: 'red',
             icon: <AlertCircle size={20} />,
             title: `Versão ${version} publicada, mas o gav-tse a recusou como obsoleta`,
-            description:
-              'Lá vigora outra versão. Veja o detalhe no painel de status antes de processar novamente.',
+            description: 'Lá vigora outra versão. Veja no painel de status o que fazer.',
           }
         case 'PENDING':
           return {

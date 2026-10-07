@@ -16,6 +16,7 @@ import {
   deriveScreenStatus,
   pendingPushKey,
   processability,
+  pushRecovery,
   processHint,
   PUSH_STUCK_AFTER_MS,
   PUSH_STUCK_BY_SERVER_AGE_MS,
@@ -289,22 +290,72 @@ describe('processability', () => {
 })
 
 describe('deriveScreenStatus — os status reais do push', () => {
-  const at = (status: SyncConfigPushStatus) => publishedView(PUBLISHED, status)
-
-  it('REJECTED é permanente: não oferece reenviar o mesmo documento', () => {
-    const status = deriveScreenStatus(at('REJECTED'), null, PUBLISHED, 0, null)
-    expect(status.pushRejected).toBe(true)
-    expect(status.canRetryPush).toBe(false)
-    expect(processHint(status)).toMatch(/corrija o rascunho/)
+  const at = (status: SyncConfigPushStatus, error: string | null = null) => ({
+    ...publishedView(PUBLISHED, status),
+    push: push(status, { error }),
   })
 
-  it('UNCONFIRMED e STALE oferecem reenviar (resync)', () => {
-    for (const s of ['UNCONFIRMED', 'STALE'] as const) {
-      const status = deriveScreenStatus(at(s), null, PUBLISHED, 0, null)
-      expect(status.pushRejected).toBe(false)
-      expect(status.pushRetryable).toBe(true)
-      expect(status.canRetryPush).toBe(true)
+  it('REJECTED 413 (ou sem status legível) não oferece reenviar o mesmo documento', () => {
+    for (const error of ['413: request entity too large', null]) {
+      const status = deriveScreenStatus(at('REJECTED', error), null, PUBLISHED, 0, null)
+      expect(status.pushRejected).toBe(true)
+      expect(status.recovery).toBe('fixDraft')
+      expect(status.canRetryPush).toBe(false)
+      expect(processHint(status)).toMatch(/corrija \(ou estreite\) o rascunho/)
     }
+  })
+
+  it('REJECTED 400 oferece reenviar: o conserto pode ter sido do lado do TSE', () => {
+    const status = deriveScreenStatus(at('REJECTED', '400: incoerente'), null, PUBLISHED, 0, null)
+    expect(status.recovery).toBe('fixOrResend')
+    expect(status.canRetryPush).toBe(true)
+    expect(processHint(status)).toMatch(/se o problema foi corrigido no TSE/)
+  })
+
+  it('contador do Elo atrás (VERSÃO DE FORA / COLISÃO) oferece reenviar, dizendo a pré-condição', () => {
+    for (const [s, error] of [
+      ['UNCONFIRMED', 'superseded_by_unknown: VERSÃO DE FORA — versão 12 em vigor lá'],
+      ['STALE', '409 SYNC_FILTER_STALE: obsoleto (VERSÃO DE FORA: lá vigora a versão 12)'],
+      ['STALE', '409 SYNC_FILTER_STALE: obsoleto (COLISÃO DE VERSÃO: lá vigora a versão 3)'],
+    ] as const) {
+      const status = deriveScreenStatus(at(s, error), null, PUBLISHED, 0, null)
+      expect(status.recovery).toBe('resendAfterCounter')
+      expect(status.canRetryPush).toBe(true)
+      expect(processHint(status)).toMatch(/reposicione-o \(runbook\) e só então/)
+    }
+  })
+
+  it('casos em que o backend manda NÃO reprocessar não oferecem o reenvio', () => {
+    for (const [s, error] of [
+      ['UNCONFIRMED', 'filter_absent: GET respondeu 404 depois do 202'],
+      ['UNCONFIRMED', 'verify_failed: timeout'],
+      ['UNCONFIRMED', 'document_mismatch: versão relida menor'],
+      [
+        'UNCONFIRMED',
+        'superseded_by_unknown: VERSÃO DESCONHECIDA ABAIXO DA ÚLTIMA — lá vigora a 2',
+      ],
+      ['UNCONFIRMED', null],
+      ['STALE', '409 X: obsoleto (GET respondeu 404 depois do 409 — inconsistente)'],
+      ['STALE', '409 X: obsoleto (VERSÃO DESCONHECIDA ABAIXO DA ÚLTIMA: lá vigora a 2)'],
+      ['STALE', '409 X: obsoleto (versão em vigor lá: 2 — MENOR que a nossa)'],
+      ['STALE', null],
+    ] as const) {
+      const status = deriveScreenStatus(at(s, error), null, PUBLISHED, 0, null)
+      expect(status.recovery).toBe('investigate')
+      expect(status.canRetryPush).toBe(false)
+      expect(status.canProcess).toBe(false)
+      expect(processHint(status)).toMatch(/processar de novo não resolve/)
+    }
+  })
+
+  it('pushRecovery: travado reenvia; a caminho, confirmado e nada publicado não têm o que recuperar', () => {
+    expect(pushRecovery(push('PENDING'), true)).toBe('resend')
+    expect(pushRecovery(push('PENDING'), false)).toBeNull()
+    expect(
+      pushRecovery(push('CONFIRMED', { error: 'aceite reconhecido num 409' }), false),
+    ).toBeNull()
+    expect(pushRecovery(push('NEVER_PUBLISHED'), false)).toBeNull()
+    expect(pushRecovery(undefined, false)).toBeNull()
   })
 
   it('CONFIRMED não tem o que reenviar', () => {
@@ -358,7 +409,10 @@ describe('deriveScreenStatus — os status reais do push', () => {
   })
 
   it('reenviável mas sem rascunho no servidor: a dica manda salvar antes', () => {
-    const v = view({ published: published(), push: push('UNCONFIRMED') })
+    const v = view({
+      published: published(),
+      push: push('UNCONFIRMED', { error: 'superseded_by_unknown: VERSÃO DE FORA — v12' }),
+    })
     const status = deriveScreenStatus(v, null, PUBLISHED, 0, null)
     expect(status.canRetryPush).toBe(false)
     expect(processHint(status)).toMatch(/salve a configuração como rascunho/)
@@ -384,7 +438,10 @@ describe('leitura ao vivo do gav-tse (remote)', () => {
   })
 
   it('o gav-tse adiante não bloqueia o reenvio: o conserto documentado é reposicionar e reenviar', () => {
-    const stale = publishedView(PUBLISHED, 'STALE')
+    const stale = {
+      ...publishedView(PUBLISHED, 'STALE'),
+      push: push('STALE', { error: '409 X: obsoleto (VERSÃO DE FORA: lá vigora a versão 10)' }),
+    }
     const status = deriveScreenStatus(
       stale,
       remote({ version: 10, matchesPublished: false }),

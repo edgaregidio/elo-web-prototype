@@ -102,4 +102,10 @@ export const PERMISSION_PRESENTATION: Record<
     description: 'Permite consultar empresas, unidades e seus vínculos.',
     channel: 'web',
   },
+  canManageGlobalSyncConfig: {
+    label: 'Gerenciar a sincronização global',
+    description:
+      'Permite editar e publicar o filtro global de sincronização com o TSE. Só superadmin Pagana.',
+    channel: 'web',
+  },
 }

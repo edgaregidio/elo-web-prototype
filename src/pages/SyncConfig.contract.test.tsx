@@ -98,14 +98,15 @@ describe('SyncConfig — respostas reais passando pela conferência', () => {
     expect(screen.queryByText(/formato que esta tela não reconhece/)).not.toBeInTheDocument()
   })
 
-  it('aceito mas não confirmado (UNCONFIRMED) aparece e pode ser reenviado com `resync`', async () => {
+  it('aceito mas não confirmado por versão de FORA (UNCONFIRMED) pode ser reenviado com `resync`', async () => {
     serve({
       draft: DRAFT,
       published: PUBLISHED,
       draftDiffersFromPublished: false,
       push: push('UNCONFIRMED', {
         acceptedAt: '2026-10-01T12:00:02.000Z',
-        error: 'verify_failed: GET timed out',
+        error:
+          'superseded_by_unknown: VERSÃO DE FORA — versão 12 em vigor lá, maior que qualquer versão publicada pelo Elo (a última é 3)',
       }),
     })
     const user = userEvent.setup()
@@ -119,6 +120,7 @@ describe('SyncConfig — respostas reais passando pela conferência', () => {
 
     await waitFor(() =>
       expect(apiRequest).toHaveBeenCalledWith('/sync-config/process', {
+        op: 'syncConfig.process',
         method: 'POST',
         body: { draftRevision: 4, resync: true },
       }),
@@ -143,7 +145,7 @@ describe('SyncConfig — respostas reais passando pela conferência', () => {
     expect(screen.getByRole('status', { name: 'Estado da configuração' })).toHaveTextContent(
       'Processado — versão 3 publicada e aceita pelo gav-tse',
     )
-    expect(apiRequest).toHaveBeenCalledWith('/sync-config/status')
+    expect(apiRequest).toHaveBeenCalledWith('/sync-config/status', { op: 'syncConfig.status' })
   })
 
   it('a forma ASSUMIDA antes do PP-234 é recusada como formato desconhecido', async () => {

@@ -1,4 +1,5 @@
 import type {
+  SyncConfigPush,
   SyncConfigPushStatus,
   SyncConfigRemote,
   SyncConfigView,
@@ -268,22 +269,78 @@ export function isPushStuck(
 }
 
 /**
- * Os desfechos em que REENVIAR a versão publicada (`resync: true`) é o
- * conserto que o backend documenta: `UNCONFIRMED` (aceito, sem confirmação) e
- * `STALE` (409 obsoleto — depois de o contador do Elo ser reposicionado,
- * quando é ele). `REJECTED` fica de fora: o mesmo documento leva a mesma
- * recusa, e pede um rascunho novo. O `PENDING` travado entra pelo corte de
- * tempo ({@link isPushStuck}).
+ * O que fazer com um push que não deu certo, pelo que o backend documenta
+ * para cada desfecho (`SyncConfigPushDto` do voucher-api, PP-234). O
+ * `status` sozinho não basta: dentro de `UNCONFIRMED` e de `STALE` há casos
+ * de consertos OPOSTOS, e só o começo do `error` (motivos e diagnósticos com
+ * grafia fixa lá — `UNCONFIRMED_REASONS`, `VERSÃO DE FORA`…) os separa.
+ *
+ * - `resend`: reenviar (`resync: true`) é o conserto — o `PENDING` travado
+ *   (provavelmente na DLQ).
+ * - `resendAfterCounter`: o contador de versões do Elo está ATRÁS do gav-tse
+ *   (`VERSÃO DE FORA`, `COLISÃO DE VERSÃO`): reposicioná-lo (runbook) e só
+ *   então reenviar — antes disso o gav-tse recusa de novo.
+ * - `fixOrResend`: recusa `400` — corrigir o rascunho; ou, se o conserto foi
+ *   do lado do TSE (o rascunho não muda), reenviar.
+ * - `fixDraft`: recusa que o mesmo documento repete (`413`: estreitar) ou sem
+ *   status legível — só um rascunho novo.
+ * - `investigate`: NÃO reprocessar — deploy parcial do gav-tse
+ *   (`filter_absent`), gav-tse inconsistente (404/versão menor/ilegível), uma
+ *   versão desconhecida ABAIXO da última (o contador já está à frente), ou a
+ *   conferência que nem leu (`verify_failed`: a leitura ao vivo diz o que
+ *   vigora). Publicar de novo só empilharia versões.
+ * - `null`: nada a recuperar (confirmado, a caminho, nada publicado).
+ *
+ * Um motivo que esta tela não reconhece cai em `investigate`: na dúvida, não
+ * oferecer um reenvio que o backend pode estar mandando não fazer.
  */
-const RETRYABLE_PUSH_STATUSES: ReadonlySet<SyncConfigPushStatus> = new Set(['UNCONFIRMED', 'STALE'])
+export type PushRecovery =
+  'resend' | 'resendAfterCounter' | 'fixOrResend' | 'fixDraft' | 'investigate' | null
+
+/** Os diagnósticos em que o conserto é o contador do Elo (ver `sync-filter-push.service.ts`). */
+const COUNTER_BEHIND = ['VERSÃO DE FORA', 'COLISÃO DE VERSÃO']
+/** Abaixo da última do Elo: o contador NÃO está atrás — não mexer nele. */
+const STRAY_VERSION = 'VERSÃO DESCONHECIDA ABAIXO DA ÚLTIMA'
+
+export function pushRecovery(push: SyncConfigPush | undefined, stuck: boolean): PushRecovery {
+  if (!push) return null
+  const error = push.error ?? ''
+  switch (push.status) {
+    case 'PENDING':
+      return stuck ? 'resend' : null
+    case 'REJECTED':
+      // `error` é `<status>: <mensagem do gav-tse>`.
+      return error.startsWith('400:') ? 'fixOrResend' : 'fixDraft'
+    case 'UNCONFIRMED':
+      // `<motivo>: …`; só `superseded_by_unknown: VERSÃO DE FORA` é o contador.
+      return error.startsWith('superseded_by_unknown: VERSÃO DE FORA')
+        ? 'resendAfterCounter'
+        : 'investigate'
+    case 'STALE':
+      // `409 <código>: <mensagem> (<o que a releitura mostrou>)`.
+      if (error.includes(`(${STRAY_VERSION}`)) return 'investigate'
+      return COUNTER_BEHIND.some((diagnosis) => error.includes(`(${diagnosis}`))
+        ? 'resendAfterCounter'
+        : 'investigate'
+    default:
+      return null
+  }
+}
+
+/** Os consertos que passam por reenviar a versão publicada (`resync: true`). */
+const RESENDABLE: ReadonlySet<PushRecovery> = new Set<PushRecovery>([
+  'resend',
+  'resendAfterCounter',
+  'fixOrResend',
+])
 
 /**
  * Se dá para processar: um rascunho salvo e diferente do publicado, sem
  * problema apontado e sem o push da versão anterior ainda a caminho
- * (`blocked`); ou reenviar a versão publicada quando o push dela travou, não
- * foi confirmado ou ficou obsoleto (`retryablePush`) — o que exige um
+ * (`blocked`); ou reenviar a versão publicada quando o reenvio é o conserto
+ * documentado (`retryablePush`, ver {@link pushRecovery}) — o que exige um
  * rascunho no servidor (`hasDraft`): o `POST` publica o rascunho da revisão
- * conferida. Uma RECUSA do gav-tse não se repete: pede um rascunho novo.
+ * conferida.
  */
 export function processability(input: {
   state: DraftState
@@ -328,9 +385,11 @@ export interface ScreenStatus {
   pushStatus: SyncConfigPushStatus | null
   /** `PENDING` há tempo demais (ver {@link isPushStuck}). */
   stuck: boolean
-  /** O gav-tse recusou a versão publicada (`REJECTED`): permanente. */
+  /** O gav-tse recusou a versão publicada (`REJECTED`). */
   pushRejected: boolean
-  /** Reenviar a versão publicada é o conserto (travado, `UNCONFIRMED` ou `STALE`). */
+  /** O que fazer com o push da versão publicada (ver {@link pushRecovery}). */
+  recovery: PushRecovery
+  /** Reenviar a versão publicada é (parte do) conserto documentado. */
   pushRetryable: boolean
   /**
    * O push da versão publicada ainda a caminho: bloqueia processar outra
@@ -367,7 +426,8 @@ export function deriveScreenStatus(
   const issues = validateDocument(working)
   const { key, stuck, inFlight } = pushInFlightOf(view, observedAt, watch, stuckAllowed)
   const pushStatus = view?.push.status ?? null
-  const pushRetryable = stuck || (pushStatus !== null && RETRYABLE_PUSH_STATUSES.has(pushStatus))
+  const recovery = pushRecovery(view?.push, stuck)
+  const pushRetryable = RESENDABLE.has(recovery)
   const hasDraft = !!view?.draft
   return {
     state,
@@ -375,6 +435,7 @@ export function deriveScreenStatus(
     pushStatus,
     stuck,
     pushRejected: pushStatus === 'REJECTED',
+    recovery,
     pushRetryable,
     // Bloqueia processar OUTRA versão enquanto um push está a caminho —
     // inclusive o da primeira publicação. Travado já não bloqueia.
@@ -583,14 +644,24 @@ export function processHint(status: ScreenStatus): string {
   if (state === 'saved' && status.blocksProcessing) {
     return 'O envio da versão anterior ainda está a caminho: aguarde o resultado antes de processar outra.'
   }
-  if (state === 'processed' && status.pushRejected) {
-    return 'O gav-tse recusou esta versão: corrija o rascunho, salve e processe uma versão nova.'
+  if (state === 'processed' && status.recovery === 'fixDraft') {
+    return 'O gav-tse recusou esta versão: corrija (ou estreite) o rascunho, salve e processe uma versão nova.'
   }
-  if (status.canRetryPush) {
-    return 'O envio da versão publicada não foi confirmado pelo gav-tse: processe novamente para reenviá-la.'
+  if (state === 'processed' && status.recovery === 'investigate') {
+    return 'O gav-tse não confirmou esta versão por um motivo do lado de lá (veja o detalhe no painel de status): processar de novo não resolve.'
   }
   if (state === 'processed' && status.pushRetryable && !status.hasDraft) {
     return 'O servidor não tem rascunho salvo: salve a configuração como rascunho para poder reenviá-la.'
+  }
+  if (status.canRetryPush) {
+    switch (status.recovery) {
+      case 'fixOrResend':
+        return 'O gav-tse recusou esta versão: corrija o rascunho, salve e processe uma versão nova — ou, se o problema foi corrigido no TSE, processe novamente para reenviá-la.'
+      case 'resendAfterCounter':
+        return 'O contador de versões do Elo está atrás do gav-tse: reposicione-o (runbook) e só então processe novamente para reenviar a versão publicada.'
+      default:
+        return 'O envio da versão publicada não teve resposta registrada: processe novamente para reenviá-la.'
+    }
   }
   if (status.canProcess) return 'O rascunho salvo está pronto para ser processado.'
   return 'Nada a processar: a configuração salva já é a versão publicada.'

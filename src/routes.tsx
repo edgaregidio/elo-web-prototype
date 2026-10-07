@@ -297,9 +297,11 @@ export function MainRoutes() {
                   <Route path="grant-requests" element={<GrantRequests />} />
                 </Route>
 
-                {/* Superadmin Pagana */}
+                {/* Superadmin Pagana COM a flag: a API exige as duas (403 sem uma delas). */}
                 <Route element={<RequirePermission permission={{ pagana: true }} />}>
-                  <Route path="sync-config" element={<SyncConfig />} />
+                  <Route element={<RequirePermission permission="canManageGlobalSyncConfig" />}>
+                    <Route path="sync-config" element={<SyncConfig />} />
+                  </Route>
                 </Route>
 
                 {/* Users */}

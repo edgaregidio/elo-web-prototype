@@ -4,7 +4,7 @@ import { rememberOptionName, useOptionNames } from '../hooks/use-option-names'
 import { optionLabel, type OptionNames } from '../sync-config-labels'
 import { setPartnerGiftTypes } from '../sync-config-state'
 import type { SyncConfigOption, SyncFilterDocument } from '../types/sync-config.types'
-import { OptionChips, OptionPicker } from './OptionSelection'
+import { IdEntry, OptionChips, OptionPicker } from './OptionSelection'
 
 /**
  * Os tipos de brinde POR parceiro (`giftTypes` do gav-tse). Parceiro sem
@@ -102,13 +102,21 @@ export function GiftTypesSection({
             clearable={false}
           />
         ) : (
-          <OptionPicker
-            dimension="partners"
-            exclude={restricted}
-            onPick={handlePickPartner}
-            placeholder="Buscar parceiro pelo nome..."
-            disabled={disabled}
-          />
+          <div className="space-y-2">
+            <OptionPicker
+              dimension="partners"
+              exclude={restricted}
+              onPick={handlePickPartner}
+              placeholder="Buscar parceiro pelo nome..."
+              disabled={disabled}
+            />
+            <IdEntry
+              label="parceiro a restringir"
+              exclude={restricted}
+              onAdd={restrict}
+              disabled={disabled}
+            />
+          </div>
         )}
       </div>
     </section>
@@ -185,6 +193,12 @@ function PartnerGiftTypes({
         partner={partner}
         onPick={handlePick}
         placeholder="Buscar tipo de brinde pelo nome..."
+        disabled={disabled}
+      />
+      <IdEntry
+        label={`tipo de brinde de ${partnerLabel}`}
+        exclude={types}
+        onAdd={(id) => onChange([...types, id])}
         disabled={disabled}
       />
     </div>

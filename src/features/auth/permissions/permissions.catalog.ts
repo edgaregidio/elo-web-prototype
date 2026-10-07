@@ -21,6 +21,7 @@ export const PERMISSION_FLAGS = [
   'canConfigureCompanySync',
   'canManageCompanyMembers',
   'canViewCompanyStructure',
+  'canManageGlobalSyncConfig',
 ] as const
 
 export type PermissionFlag = (typeof PERMISSION_FLAGS)[number]

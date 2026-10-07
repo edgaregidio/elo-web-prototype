@@ -69,8 +69,9 @@ function emptyListLabel(publishedEmpty: boolean, all: string): string {
 
 /**
  * Configuração GLOBAL de sincronização (PP-235): quais empresas, unidades,
- * parceiros e tipos de brinde do TSE entram no Elo. Só superadmin Pagana —
- * a rota e o menu são escondidos para os demais (ver `routes.tsx`).
+ * parceiros e tipos de brinde do TSE entram no Elo. Só superadmin Pagana com
+ * `canManageGlobalSyncConfig` (a API exige as duas) — a rota e o menu são
+ * escondidos para os demais (ver `routes.tsx`).
  *
  * Fluxo rascunho → processar: editar só muda a tela; "Salvar rascunho"
  * grava sem aplicar nada; "Processar configuração" (com confirmação)
@@ -454,6 +455,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
           widenings={findWidening(confirmBaseline.publishedDocument, confirmBaseline.draft)}
           names={names}
           isRetry={confirmBaseline.retry}
+          retryAfterCounter={confirmBaseline.recovery === 'resendAfterCounter'}
           unfiltered={confirmBaseline.unfiltered}
           // Reenvio não muda conteúdo: não há aviso de estreitar/alargar a ressalvar.
           baselineNote={

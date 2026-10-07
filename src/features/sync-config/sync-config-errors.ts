@@ -1,28 +1,46 @@
-import { ApiError } from '../../lib/api/api-error'
+import { SessionGoneError } from '../../lib/api/api-client'
+import { ApiError, isNoReliableAnswer, UnreadableResponseError } from '../../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../lib/api/describe-api-error'
+import { CLIENT_CODE_MESSAGES } from '../../lib/errors/sharedMessages'
 import type { SyncConfigView } from './types/sync-config.types'
 
 /**
- * A resposta não tem o formato que a tela conhece. Melhor parar com um erro
- * do que adivinhar: um documento "completado" com vazios viraria TODOS.
+ * A resposta (2xx) não tem o formato que a tela conhece. Melhor parar com um
+ * erro do que adivinhar: um documento "completado" com vazios viraria TODOS.
+ *
+ * É uma resposta ILEGÍVEL como as outras (`UnreadableResponseError`): veio,
+ * com sucesso, e não dá para lê-la. Por isso não se repete (formato não
+ * melhora tentando de novo: `normalizeError` a lê como `UNKNOWN` com status)
+ * e, depois de uma escrita, o resultado é incerto. O status exato do 2xx
+ * não chega até aqui (`apiRequest` devolve só o corpo): 200 o representa.
  */
-export class UnexpectedSyncConfigResponseError extends Error {
-  /** Formato não melhora tentando de novo (ver `shouldRetryRequest`). */
-  readonly retryable = false
-
+export class UnexpectedSyncConfigResponseError extends UnreadableResponseError {
   constructor(detail: string) {
-    super(`Resposta de /sync-config fora do formato esperado: ${detail}`)
+    super({
+      status: 200,
+      userMessage: CLIENT_CODE_MESSAGES.UNREADABLE_RESPONSE,
+      technicalMessage: `Resposta de /sync-config fora do formato esperado: ${detail}`,
+    })
     this.name = 'UnexpectedSyncConfigResponseError'
   }
 }
 
 /**
- * Uma escrita que falhou sem recusa 4xx (rede, 5xx, resposta ilegível): o
- * servidor pode já tê-la aplicado. A mesma regra para a mensagem e para
- * recarregar a tela.
+ * Uma escrita que falhou sem uma recusa: o servidor pode já tê-la aplicado.
+ * A mesma regra para a mensagem e para recarregar a tela.
+ *
+ * - sem resposta confiável (rede, timeout, 5xx — `isNoReliableAnswer`);
+ * - resposta 2xx ILEGÍVEL (`kind: 'unreadable'`, inclusive fora do formato
+ *   desta tela): a escrita chegou, só não se sabe o que ela diz;
+ * - qualquer outra exceção (bug no caminho da resposta): na dúvida, incerta.
+ *
+ * `SessionGoneError` não: a sessão acabou ANTES de a requisição sair, ou
+ * depois de o servidor tê-la recusado com 401 — nada foi aplicado.
  */
 export function isUncertainWriteError(err: unknown): boolean {
-  return !(err instanceof ApiError) || err.isNetworkError || err.isServerError
+  if (err instanceof SessionGoneError) return false
+  if (err instanceof ApiError) return isNoReliableAnswer(err) || err.kind === 'unreadable'
+  return true
 }
 
 /**

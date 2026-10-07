@@ -175,6 +175,12 @@ const isBoolOrNull = (value: unknown): value is boolean | null =>
 /**
  * A leitura ao vivo do gav-tse. As versões e os booleanos que a tela
  * compara são conferidos; `source` fora do enum vira `null` (só informativo).
+ *
+ * `appliedAt`/`receivedAt` são texto: o voucher-api os repassa VERBATIM do
+ * gav-tse (`z.string().nullable()`, tolerante de propósito) e a tela só os
+ * exibe — nenhuma conta parte deles. Exigir o carimbo estrito aqui faria um
+ * fuso sem dois-pontos lá derrubar a leitura inteira, e com ela o aviso de
+ * versão divergente. `readAt` é do relógio do banco do Elo: esse é conferido.
  */
 function parseRemote(raw: unknown): SyncConfigRemote {
   const remote = requireObject<SyncConfigRemote>(raw, 'remote')
@@ -189,8 +195,8 @@ function parseRemote(raw: unknown): SyncConfigRemote {
     typeof remote.refreshing !== 'boolean' ||
     !isBoolOrNull(present) ||
     !isBoolOrNull(matchesPublished) ||
-    !isIsoOrNull(appliedAt) ||
-    !isIsoOrNull(receivedAt) ||
+    !isTextOrNull(appliedAt) ||
+    !isTextOrNull(receivedAt) ||
     !isTextOrNull(error) ||
     !isIsoDate(remote.readAt)
   ) {
@@ -212,7 +218,7 @@ function parseRemote(raw: unknown): SyncConfigRemote {
 
 /** `GET /sync-config` — rascunho, última versão publicada e o status do push (só o banco). */
 export async function getSyncConfig(): Promise<SyncConfigView> {
-  return normalizeView(await apiRequest<unknown>('/sync-config'))
+  return normalizeView(await apiRequest<unknown>('/sync-config', { op: 'syncConfig.get' }))
 }
 
 /**
@@ -222,7 +228,7 @@ export async function getSyncConfig(): Promise<SyncConfigView> {
  */
 export async function getSyncConfigStatus(): Promise<SyncConfigStatusResponse> {
   const raw = requireObject<SyncConfigStatusResponse>(
-    await apiRequest<unknown>('/sync-config/status'),
+    await apiRequest<unknown>('/sync-config/status', { op: 'syncConfig.status' }),
     'corpo de /status',
   )
   return { push: parsePush(raw.push), remote: parseRemote(raw.remote) }
@@ -236,6 +242,7 @@ export async function getSyncConfigStatus(): Promise<SyncConfigStatusResponse> {
 export async function saveSyncConfigDraft(document: SyncFilterDocument): Promise<SyncConfigView> {
   return normalizeView(
     await apiRequest<unknown>('/sync-config', {
+      op: 'syncConfig.saveDraft',
       method: 'PATCH',
       body: toFilterBody(document),
     }),
@@ -253,7 +260,11 @@ export async function processSyncConfig(body: ProcessSyncConfigBody): Promise<Sy
   if (body.confirmUnfiltered) payload.confirmUnfiltered = true
   if (body.resync) payload.resync = true
   return normalizeView(
-    await apiRequest<unknown>('/sync-config/process', { method: 'POST', body: payload }),
+    await apiRequest<unknown>('/sync-config/process', {
+      op: 'syncConfig.process',
+      method: 'POST',
+      body: payload,
+    }),
   )
 }
 
@@ -269,9 +280,16 @@ export interface ListSyncConfigOptionsParams {
 /** Uma página de opções, com o que quem resolve nomes por id precisa saber. */
 export interface SyncConfigOptionPage extends PageResult<SyncConfigOption> {
   /**
-   * A resposta veio comprovadamente INTEIRA para o pedido: nada descartado,
-   * o servidor ecoou um `limit` que cobre o pedido e, se informou `total`,
-   * mandou todos. Sem isso, um id que falta pode só não ter vindo.
+   * A página veio comprovadamente íntegra: nada descartado, e o servidor
+   * ecoou um `limit` que cobre o pedido.
+   */
+  intact: boolean
+  /** O servidor informou um `total` além do fim desta página: há mais a pedir (`offset`). */
+  hasMore: boolean
+  /**
+   * A resposta veio comprovadamente INTEIRA até o fim do resultado: íntegra
+   * e, se informou `total`, nada além desta página. Sem isso, um id que falta
+   * pode só não ter vindo.
    */
   complete: boolean
 }
@@ -297,6 +315,7 @@ export async function listSyncConfigOptions(
   const queryStr = searchParams.toString()
   const response = await apiRequest<unknown>(
     `/sync-config/options/${dimension}${queryStr ? `?${queryStr}` : ''}`,
+    { op: 'syncConfig.options' },
   )
   // Corpo sem `items` (HTML de fallback, 204, outra forma) é formato
   // desconhecido, não "nenhuma opção": viraria "nome indisponível" para tudo.
@@ -341,16 +360,16 @@ export async function listSyncConfigOptions(
   const dropped = rawCount - items.length
   const echoedLimit = typeof raw.limit === 'number' ? raw.limit : null
   const echoedTotal = typeof raw.total === 'number' ? raw.total : null
-  const complete =
-    dropped === 0 &&
-    echoedLimit !== null &&
-    echoedLimit >= (params.limit ?? 0) &&
-    (echoedTotal === null || echoedTotal <= rawCount)
+  const offset = typeof raw.offset === 'number' ? raw.offset : (params.offset ?? 0)
+  const intact = dropped === 0 && echoedLimit !== null && echoedLimit >= (params.limit ?? 0)
+  const hasMore = echoedTotal !== null && echoedTotal > offset + rawCount
   return {
     items,
     total: Math.max((echoedTotal ?? rawCount) - dropped, items.length),
     limit: echoedLimit ?? params.limit ?? PICKER_PAGE_SIZE,
-    offset: typeof raw.offset === 'number' ? raw.offset : (params.offset ?? 0),
-    complete,
+    offset,
+    intact,
+    hasMore,
+    complete: intact && !hasMore,
   }
 }

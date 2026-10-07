@@ -2,7 +2,13 @@ import type { OptionNames } from '../sync-config-labels'
 import { useQueryClient } from '@tanstack/react-query'
 import { rememberOptionName } from '../hooks/use-option-names'
 import type { SyncConfigOption, SyncConfigOptionDimension } from '../types/sync-config.types'
-import { OptionChips, OptionPicker } from './OptionSelection'
+import { IdEntry, OptionChips, OptionPicker } from './OptionSelection'
+
+const ENTRY_LABEL: Record<Exclude<SyncConfigOptionDimension, 'gift-types'>, string> = {
+  tenants: 'empresa',
+  units: 'unidade',
+  partners: 'parceiro',
+}
 
 /**
  * Uma dimensão do filtro em lista (empresas, unidades, parceiros). O vazio
@@ -72,6 +78,7 @@ export function SyncDimensionField({
         placeholder={placeholder}
         disabled={disabled}
       />
+      <IdEntry label={ENTRY_LABEL[dimension]} exclude={ids} onAdd={onAdd} disabled={disabled} />
     </section>
   )
 }

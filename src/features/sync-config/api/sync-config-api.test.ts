@@ -77,7 +77,7 @@ describe('syncConfigApi', () => {
 
     await expect(getSyncConfig()).resolves.toEqual(EMPTY_VIEW)
 
-    expect(apiRequest).toHaveBeenCalledWith('/sync-config')
+    expect(apiRequest).toHaveBeenCalledWith('/sync-config', { op: 'syncConfig.get' })
   })
 
   it('lê rascunho ACHATADO com revisão, versão publicada em `filter` e o push com status', async () => {
@@ -103,7 +103,11 @@ describe('syncConfigApi', () => {
     // (chave desconhecida é 400).
     await saveSyncConfigDraft(DRAFT)
 
-    expect(apiRequest).toHaveBeenCalledWith('/sync-config', { method: 'PATCH', body: DOCUMENT })
+    expect(apiRequest).toHaveBeenCalledWith('/sync-config', {
+      op: 'syncConfig.saveDraft',
+      method: 'PATCH',
+      body: DOCUMENT,
+    })
   })
 
   it('processa em POST /sync-config/process com a revisão conferida, e só as chaves ligadas', async () => {
@@ -114,14 +118,17 @@ describe('syncConfigApi', () => {
     await processSyncConfig({ draftRevision: 5, confirmUnfiltered: true, resync: true })
 
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/sync-config/process', {
+      op: 'syncConfig.process',
       method: 'POST',
       body: { draftRevision: 4 },
     })
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/sync-config/process', {
+      op: 'syncConfig.process',
       method: 'POST',
       body: { draftRevision: 4 },
     })
     expect(apiRequest).toHaveBeenNthCalledWith(3, '/sync-config/process', {
+      op: 'syncConfig.process',
       method: 'POST',
       body: { draftRevision: 5, confirmUnfiltered: true, resync: true },
     })
@@ -131,7 +138,7 @@ describe('syncConfigApi', () => {
     vi.mocked(apiRequest).mockResolvedValue({ push: CONFIRMED_PUSH, remote: REMOTE })
 
     await expect(getSyncConfigStatus()).resolves.toEqual({ push: CONFIRMED_PUSH, remote: REMOTE })
-    expect(apiRequest).toHaveBeenCalledWith('/sync-config/status')
+    expect(apiRequest).toHaveBeenCalledWith('/sync-config/status', { op: 'syncConfig.status' })
   })
 
   it('status com o gav-tse fora do ar (nulos, `reachable: false`) é lido, não recusado', async () => {
@@ -150,6 +157,25 @@ describe('syncConfigApi', () => {
     await expect(getSyncConfigStatus()).resolves.toMatchObject({
       remote: { reachable: false, version: null, error: 'ECONNREFUSED' },
     })
+  })
+
+  it('instantes que o gav-tse informa (repassados verbatim) não precisam ser ISO estrito', async () => {
+    // O voucher-api repassa `appliedAt`/`receivedAt` do gav-tse sem conferir o
+    // formato: um fuso sem dois-pontos lá não pode derrubar a leitura inteira.
+    const remote = {
+      ...REMOTE,
+      appliedAt: '2026-10-07T12:00:00+0000',
+      receivedAt: '2026-10-07 12:00:00+00',
+    }
+    vi.mocked(apiRequest).mockResolvedValue({ push: CONFIRMED_PUSH, remote })
+    await expect(getSyncConfigStatus()).resolves.toMatchObject({ remote })
+
+    // Tipo errado continua erro.
+    vi.mocked(apiRequest).mockResolvedValue({
+      push: CONFIRMED_PUSH,
+      remote: { ...REMOTE, appliedAt: 1696680000 },
+    })
+    await expect(getSyncConfigStatus()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
   })
 
   it('status com versão ao vivo de tipo errado é erro, não uma comparação com texto', async () => {
@@ -182,14 +208,17 @@ describe('syncConfigApi', () => {
     await listSyncConfigOptions('tenants', { search: 'porto', limit: 20 })
     await listSyncConfigOptions('gift-types', { partnerTseId: '1026', search: 'jantar' })
 
-    expect(apiRequest).toHaveBeenNthCalledWith(1, '/sync-config/options/tenants')
+    const op = { op: 'syncConfig.options' }
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/sync-config/options/tenants', op)
     expect(apiRequest).toHaveBeenNthCalledWith(
       2,
       '/sync-config/options/tenants?search=porto&limit=20',
+      op,
     )
     expect(apiRequest).toHaveBeenNthCalledWith(
       3,
       '/sync-config/options/gift-types?search=jantar&partnerTseId=1026',
+      op,
     )
   })
 
@@ -404,6 +433,19 @@ describe('syncConfigApi', () => {
     })
   })
 
+  it('completa conta o `offset`: a última página é completa, a do meio diz que há mais', async () => {
+    const items = [{ tseId: '5', name: 'A', orphaned: false }]
+    vi.mocked(apiRequest).mockResolvedValueOnce({ items, total: 201, limit: 200, offset: 200 })
+    await expect(
+      listSyncConfigOptions('units', { search: '5', limit: 200, offset: 200 }),
+    ).resolves.toMatchObject({ intact: true, hasMore: false, complete: true, offset: 200 })
+
+    vi.mocked(apiRequest).mockResolvedValueOnce({ items, total: 500, limit: 200, offset: 200 })
+    await expect(
+      listSyncConfigOptions('units', { search: '5', limit: 200, offset: 200 }),
+    ).resolves.toMatchObject({ intact: true, hasMore: true, complete: false })
+  })
+
   it('página sem itens é "nenhuma opção"; corpo sem lista de itens é formato desconhecido', async () => {
     vi.mocked(apiRequest).mockResolvedValueOnce({ items: [], total: 0 })
     await expect(listSyncConfigOptions('partners', { limit: 20 })).resolves.toEqual({
@@ -412,6 +454,8 @@ describe('syncConfigApi', () => {
       limit: 20,
       offset: 0,
       // Sem `limit` ecoado pelo servidor, não dá para afirmar que veio tudo.
+      intact: false,
+      hasMore: false,
       complete: false,
     })
 

@@ -112,11 +112,50 @@ async function settleWithLimit<T, R>(
  * item que não casa mostra que o servidor ignorou a busca (página qualquer):
  * a ausência do id não diz nada.
  */
-function honorsSearch(page: SyncConfigOptionPage, id: string): boolean {
+function honorsSearch(page: Pick<SyncConfigOptionPage, 'items'>, id: string): boolean {
   return page.items.every(
     (item) =>
       item.tseId.startsWith(id) || item.name.includes(id) || (item.acronym ?? '').includes(id),
   )
+}
+
+/**
+ * Quantas páginas de `NAME_LOOKUP_LIMIT` a busca de UM id percorre. A busca
+ * por um id curto (`5`) traz também todo id que começa com ele e todo nome
+ * que o contém, ordenados por NOME — o próprio id pode estar além da
+ * primeira página. Esgotado o teto sem achá-lo, a tentativa é inconclusiva.
+ */
+export const NAME_LOOKUP_MAX_PAGES = 5
+
+/** Nome achado, `null` (o backend não conhece), ou `undefined` (inconclusivo). */
+type LookupOutcome = string | null | undefined
+
+/**
+ * O nome de UM id: busca por ele e casa EXATAMENTE o `tseId`, página a
+ * página enquanto o servidor disser que há mais. "Desconhecido" só quando o
+ * resultado inteiro veio, íntegro e só com o que casa com a busca.
+ */
+async function lookupName(
+  dimension: SyncConfigOptionDimension,
+  id: string,
+  partner: string | undefined,
+): Promise<LookupOutcome> {
+  let allIntact = true
+  for (let page = 0; page < NAME_LOOKUP_MAX_PAGES; page++) {
+    const result = await listSyncConfigOptions(dimension, {
+      search: id,
+      partnerTseId: partner,
+      limit: NAME_LOOKUP_LIMIT,
+      offset: page * NAME_LOOKUP_LIMIT,
+    })
+    const match = result.items.find((item) => item.tseId === id)
+    if (match) return match.name
+    // O servidor ignorou a busca (página qualquer): a ausência não diz nada.
+    if (!honorsSearch(result, id)) return undefined
+    allIntact &&= result.intact
+    if (!result.hasMore) return result.complete && allIntact ? null : undefined
+  }
+  return undefined
 }
 
 function mergeNames(
@@ -247,11 +286,7 @@ export function useOptionNames(
       // vez: um documento grande não dispara dezenas de pedidos juntos, e uma
       // que falhe não descarta as outras.
       const settled = await settleWithLimit(todo, NAME_LOOKUP_CONCURRENCY, (id) =>
-        listSyncConfigOptions(dimension, {
-          search: id,
-          partnerTseId: partner,
-          limit: NAME_LOOKUP_LIMIT,
-        }),
+        lookupName(dimension, id, partner),
       )
       const entries: NameMap = {}
       // Só os ids DESTE pedido: ausente aqui = resolvido (sai das tentativas).
@@ -264,18 +299,14 @@ export function useOptionNames(
           recordInconclusive(id, attempts, now, nextAttempts)
           return
         }
-        const page = outcome.value
-        const match = page.items.find((item) => item.tseId === id)
-        if (match) {
-          entries[id] = match.name
-        } else if (page.complete && honorsSearch(page, id)) {
-          // A busca veio INTEIRA e só com o que casa com o id: se ele não
-          // está, o espelho do Elo não o conhece.
-          entries[id] = null
+        if (outcome.value !== undefined) {
+          // O nome, ou `null`: a busca veio INTEIRA e só com o que casa com o
+          // id, e ele não está — o espelho do Elo não o conhece.
+          entries[id] = outcome.value
         } else {
-          // Não veio, e não dá para dizer que é desconhecido (página cortada,
-          // itens descartados, ou o servidor ignorou a busca): conta como
-          // tentativa, para não repetir a cada edição.
+          // Não veio, e não dá para dizer que é desconhecido (resultado
+          // cortado, itens descartados, ou o servidor ignorou a busca): conta
+          // como tentativa, para não repetir a cada edição.
           recordInconclusive(id, attempts, now, nextAttempts)
         }
       })

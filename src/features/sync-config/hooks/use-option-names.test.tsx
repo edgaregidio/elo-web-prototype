@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { listSyncConfigOptions, type SyncConfigOptionPage } from '../api/sync-config-api'
 import {
   NAME_LOOKUP_LIMIT,
+  NAME_LOOKUP_MAX_PAGES,
   NAME_RETRY_LIMIT,
   rememberOptionName,
   retryUnknownNames,
@@ -26,7 +27,15 @@ const option = (tseId: string, name = `Nome ${tseId}`) => ({ tseId, name, orphan
 
 /** Uma página inteira: o servidor devolveu tudo o que casa com a busca. */
 function page(items: ReturnType<typeof option>[]): SyncConfigOptionPage {
-  return { items, total: items.length, limit: NAME_LOOKUP_LIMIT, offset: 0, complete: true }
+  return {
+    items,
+    total: items.length,
+    limit: NAME_LOOKUP_LIMIT,
+    offset: 0,
+    intact: true,
+    hasMore: false,
+    complete: true,
+  }
 }
 
 /**
@@ -63,6 +72,7 @@ describe('useOptionNames', () => {
       search: '7',
       partnerTseId: undefined,
       limit: NAME_LOOKUP_LIMIT,
+      offset: 0,
     })
   })
 
@@ -76,6 +86,7 @@ describe('useOptionNames', () => {
       search: '11',
       partnerTseId: '1026',
       limit: NAME_LOOKUP_LIMIT,
+      offset: 0,
     })
   })
 
@@ -93,10 +104,11 @@ describe('useOptionNames', () => {
     expect(result.current.has('9')).toBe(false)
   })
 
-  it('resposta incompleta (cortada pelo limite) não marca o id como desconhecido', async () => {
+  it('resposta incompleta (servidor cortou abaixo do limite pedido) não marca o id como desconhecido', async () => {
     vi.mocked(listSyncConfigOptions).mockResolvedValue({
       ...page([option('70'), option('71')]),
-      total: 500, // mais casam com '7' do que vieram
+      limit: 2, // o servidor não honrou o limite pedido
+      intact: false,
       complete: false,
     })
     const { queryClient, wrapper } = setup()
@@ -114,6 +126,61 @@ describe('useOptionNames', () => {
       queryKeys.syncConfig.nameMap('tenants'),
     )
     expect(map).not.toHaveProperty('7')
+  })
+
+  it('o id exato além da primeira página (busca curta, muitos casam) é achado nas seguintes', async () => {
+    // A busca por '5' casa centenas de ids e nomes, ordenados por NOME: o
+    // próprio '5' só vem na segunda página.
+    vi.mocked(listSyncConfigOptions).mockImplementation(async (_dimension, params = {}) => {
+      const offset = params.offset ?? 0
+      const items =
+        offset === 0
+          ? Array.from({ length: NAME_LOOKUP_LIMIT }, (_, i) => option(`5${i}`, `Loja 5${i}`))
+          : [option('5', 'Unidade Cinco')]
+      return {
+        ...page(items),
+        total: NAME_LOOKUP_LIMIT + 1,
+        offset,
+        hasMore: offset === 0,
+        complete: offset !== 0,
+      }
+    })
+    const { wrapper } = setup()
+    const { result } = renderHook(() => useOptionNames('units', ['5']), { wrapper })
+
+    await waitFor(() => expect(result.current.get('5')).toBe('Unidade Cinco'))
+    expect(listSyncConfigOptions).toHaveBeenCalledWith('units', {
+      search: '5',
+      partnerTseId: undefined,
+      limit: NAME_LOOKUP_LIMIT,
+      offset: NAME_LOOKUP_LIMIT,
+    })
+  })
+
+  it('o teto de páginas esgotado sem o id é inconclusivo, não "desconhecido"', async () => {
+    vi.mocked(listSyncConfigOptions).mockImplementation(async (_dimension, params = {}) => ({
+      ...page([option('70'), option('71')]),
+      total: 100_000, // sempre há mais
+      offset: params.offset ?? 0,
+      hasMore: true,
+      complete: false,
+    }))
+    const { queryClient, wrapper } = setup()
+    renderHook(() => useOptionNames('tenants', ['7']), { wrapper })
+
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryData<Record<string, { count: number }>>(
+          queryKeys.syncConfig.nameAttempts('tenants'),
+        )?.['7']?.count,
+      ).toBe(1),
+    )
+    expect(listSyncConfigOptions).toHaveBeenCalledTimes(NAME_LOOKUP_MAX_PAGES)
+    expect(
+      queryClient.getQueryData<Record<string, string | null>>(
+        queryKeys.syncConfig.nameMap('tenants'),
+      ),
+    ).not.toHaveProperty('7')
   })
 
   it('servidor que ignora a busca (vem item que não casa) não faz ninguém virar desconhecido', async () => {
@@ -147,7 +214,9 @@ describe('useOptionNames', () => {
 
   it('esgotadas as tentativas, para de perguntar SEM afirmar que o id é desconhecido', async () => {
     vi.mocked(listSyncConfigOptions).mockImplementation(async (_dimension, params = {}) =>
-      params.search === '7' ? page([option('7')]) : { ...page([]), limit: 1, complete: false },
+      params.search === '7'
+        ? page([option('7')])
+        : { ...page([]), limit: 1, intact: false, complete: false },
     )
     const { queryClient, wrapper } = setup()
     // O '9' já teve todas as tentativas menos uma, há muito tempo (está na vez).

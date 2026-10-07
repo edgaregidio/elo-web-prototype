@@ -2,7 +2,7 @@ import { RefreshCw } from 'lucide-react'
 import { StatusBadge, type BadgeTone } from '../../../components/list/StatusBadge'
 import { formatDateTime } from '../../../lib/format'
 import { useUserLabel } from '../hooks/use-user-label'
-import type { ScreenStatus } from '../sync-config-state'
+import type { PushRecovery, ScreenStatus } from '../sync-config-state'
 import type {
   SyncConfigPushStatus,
   SyncConfigRemote,
@@ -21,14 +21,23 @@ const PUSH_BADGE: Record<
   STALE: { tone: 'red', label: 'Obsoleto' },
 }
 
-/** O que explicar, em uma frase, para cada desfecho que não é sucesso nem espera. */
-const PUSH_PROBLEM: Partial<Record<SyncConfigPushStatus, string>> = {
-  UNCONFIRMED:
-    'O gav-tse aceitou, mas a conferência não confirmou a versão aplicada. Processe novamente para reenviá-la.',
-  REJECTED:
-    'O gav-tse recusou a configuração. Corrija o rascunho e processe uma versão nova: reenviar a mesma seria recusado de novo.',
-  STALE:
-    'O gav-tse respondeu que esta versão é obsoleta: lá vigora outra. Leia o detalhe técnico antes de reenviar — quando a causa é o contador de versões do Elo atrás do gav-tse, ele precisa ser reposicionado antes (ver o runbook).',
+/** O desfecho, em uma frase. */
+const PUSH_OUTCOME: Partial<Record<SyncConfigPushStatus, string>> = {
+  UNCONFIRMED: 'O gav-tse aceitou, mas a conferência não confirmou a versão aplicada.',
+  REJECTED: 'O gav-tse recusou a configuração.',
+  STALE: 'O gav-tse respondeu que esta versão é obsoleta: lá vigora outra.',
+}
+
+/** O que fazer, pelo conserto que o backend documenta para o caso (ver `pushRecovery`). */
+const RECOVERY_ADVICE: Record<Exclude<PushRecovery, 'resend' | null>, string> = {
+  resendAfterCounter:
+    'O contador de versões do Elo está atrás do gav-tse: reposicione-o (ver o runbook) e só então processe novamente para reenviá-la — antes disso, o gav-tse recusa de novo.',
+  fixOrResend:
+    'Corrija o rascunho e processe uma versão nova; se o problema foi corrigido no TSE (o rascunho não muda), processe novamente para reenviá-la.',
+  fixDraft:
+    'Corrija (ou estreite) o rascunho e processe uma versão nova: reenviar a mesma seria recusado de novo.',
+  investigate:
+    'A causa está do lado do gav-tse (veja o detalhe técnico e o runbook): processar de novo não resolve, só publicaria outra versão igual.',
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -38,6 +47,15 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
       <dd className="text-sm font-bold text-text-base text-right">{children}</dd>
     </div>
   )
+}
+
+/**
+ * Um instante que o gav-tse informa (repassado verbatim, sem formato
+ * garantido): formatado quando legível, senão o texto como veio — nunca
+ * "Invalid Date".
+ */
+function formatRemoteInstant(value: string): string {
+  return Number.isFinite(Date.parse(value)) ? formatDateTime(value) : value
 }
 
 /** A versão em vigor no gav-tse, pela leitura ao vivo — ou o porquê de não se saber. */
@@ -55,7 +73,7 @@ function RemoteVersion({
         v{remote.version}
         <span className="block text-xs font-medium text-text-muted">
           {remote.appliedAt
-            ? `Valendo desde ${formatDateTime(remote.appliedAt)}`
+            ? `Valendo desde ${formatRemoteInstant(remote.appliedAt)}`
             : 'Recebida; ainda não passou a valer'}
         </span>
       </>
@@ -109,7 +127,10 @@ export function SyncStatusPanel({
   const publishedBy = useUserLabel(published?.publishedBy)
   // Com o gav-tse numa versão mais nova, o parágrafo próprio abaixo explica;
   // a caixa do desfecho contradiria a orientação de investigar.
-  const problem = pushStatus && !status.appliedAhead ? PUSH_PROBLEM[pushStatus] : undefined
+  const outcome = pushStatus && !status.appliedAhead ? PUSH_OUTCOME[pushStatus] : undefined
+  const advice =
+    status.recovery && status.recovery !== 'resend' ? RECOVERY_ADVICE[status.recovery] : null
+  const problem = outcome ? (advice ? `${outcome} ${advice}` : outcome) : undefined
   const backfillJobs = push?.backfillJobs.length ?? 0
 
   return (

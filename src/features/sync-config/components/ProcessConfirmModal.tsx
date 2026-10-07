@@ -21,6 +21,7 @@ export function ProcessConfirmModal({
   names,
   baselineNote,
   isRetry = false,
+  retryAfterCounter = false,
   unfiltered = false,
 }: {
   onConfirm: () => void
@@ -33,6 +34,11 @@ export function ProcessConfirmModal({
   baselineNote?: ReactNode
   /** Reenvio da versão publicada (o conteúdo não muda), não um rascunho novo. */
   isRetry?: boolean
+  /**
+   * O reenvio conserta um contador de versões do Elo ATRÁS do gav-tse: só
+   * adianta depois de reposicioná-lo (runbook) — o modal diz isso antes.
+   */
+  retryAfterCounter?: boolean
   /**
    * O que vai ser publicado não filtra nada (as quatro dimensões vazias = todo
    * o TSE). Confirmar aqui é o `confirmUnfiltered` que o backend exige.
@@ -92,6 +98,17 @@ export function ProcessConfirmModal({
           </p>
         </div>
 
+        {isRetry && retryAfterCounter && (
+          <p
+            role="alert"
+            aria-label="Contador de versões"
+            className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm font-bold text-amber-800 dark:text-amber-300"
+          >
+            O contador de versões do Elo está atrás do gav-tse. Só confirme depois de reposicioná-lo
+            acima da versão em vigor lá (ver o runbook): sem isso, o gav-tse recusa o reenvio como
+            obsoleto e fica mais uma versão publicada.
+          </p>
+        )}
         {unfiltered && (
           <p
             role="alert"

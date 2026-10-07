@@ -1,10 +1,89 @@
-import { useMemo } from 'react'
-import { X } from 'lucide-react'
+import { useId, useMemo, useState, type FormEvent } from 'react'
+import { Plus, X } from 'lucide-react'
 import { Combobox } from '../../../components/common/Combobox'
 import { WIDE_PICKER_PAGE_SIZE } from '../../../constants/pagination'
 import { listSyncConfigOptions } from '../api/sync-config-api'
 import { optionLabel, type OptionNames } from '../sync-config-labels'
+import { canonicalId } from '../sync-config-state'
 import type { SyncConfigOption, SyncConfigOptionDimension } from '../types/sync-config.types'
+
+/** O teto `int4` dos ids do TSE que o voucher-api aceita (`syncFilterEndpointId`). */
+const MAX_TSE_ID = 2_147_483_647
+
+/**
+ * Acrescentar um id do TSE DIGITADO. Os seletores por nome listam só o que o
+ * Elo já espelha — o que o filtro em vigor admite —, então um tenant,
+ * unidade, parceiro ou tipo que o filtro nunca deixou passar não aparece
+ * neles. Alargar o filtro é por aqui: o `PATCH` aceita qualquer id canônico.
+ */
+export function IdEntry({
+  label,
+  exclude,
+  onAdd,
+  disabled = false,
+}: {
+  /** O que o id identifica, ex.: "empresa" — vai no rótulo acessível. */
+  label: string
+  exclude: readonly string[]
+  onAdd: (id: string) => void
+  disabled?: boolean
+}) {
+  const [value, setValue] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const errorId = useId()
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    const id = canonicalId(value.trim())
+    if (id === null || Number(id) > MAX_TSE_ID) {
+      setError('Digite o id do TSE: só dígitos, sem zero à esquerda.')
+      return
+    }
+    if (exclude.includes(id)) {
+      setError(`O ID ${id} já está na lista.`)
+      return
+    }
+    onAdd(id)
+    setValue('')
+    setError(null)
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-1">
+      <div className="flex gap-2">
+        <input
+          type="text"
+          inputMode="numeric"
+          value={value}
+          onChange={(event) => {
+            setValue(event.target.value)
+            setError(null)
+          }}
+          disabled={disabled}
+          placeholder="Ou digite o ID do TSE (para o que ainda não sincroniza)"
+          aria-label={`ID do TSE de ${label}`}
+          aria-invalid={error !== null}
+          aria-describedby={error ? errorId : undefined}
+          className="min-w-0 flex-1 rounded-xl border border-border bg-input px-3 py-2 text-sm font-medium text-text-base placeholder:text-text-muted disabled:opacity-50"
+        />
+        <button
+          type="submit"
+          disabled={disabled || value.trim() === ''}
+          aria-label={`Adicionar ${label} pelo ID`}
+          className="inline-flex items-center gap-1 rounded-xl border border-border px-3 py-2 text-xs font-bold text-text-base hover:bg-border cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <Plus size={14} />
+          Adicionar ID
+        </button>
+      </div>
+      {error && (
+        <p id={errorId} className="text-xs font-semibold text-red-500">
+          {error}
+        </p>
+      )}
+    </form>
+  )
+}
 
 /** Os ids escolhidos, como etiquetas removíveis — sempre pelo nome, nunca só o id. */
 export function OptionChips({

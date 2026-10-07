@@ -85,8 +85,9 @@ export function SidebarLeft({
       label: 'Verificação',
       path: '/verification',
     },
-    // Só superadmin Pagana: mesmo critério do guarda da rota (`{ pagana: true }`).
-    ...(isPagana
+    // Superadmin Pagana com `canManageGlobalSyncConfig`: o mesmo critério do
+    // guarda da rota, e o que a API exige em toda rota de `/sync-config`.
+    ...(isPagana && can('canManageGlobalSyncConfig')
       ? [
           {
             icon: <SlidersHorizontal size={20} />,

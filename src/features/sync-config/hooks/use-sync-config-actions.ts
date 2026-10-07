@@ -22,6 +22,7 @@ import {
   serverMatches,
   type ExpectedServerState,
   type PendingWatch,
+  type PushRecovery,
 } from '../sync-config-state'
 import type {
   ProcessSyncConfigBody,
@@ -53,6 +54,8 @@ export interface ConfirmBaseline extends ExpectedServerState {
   publishedDocument: SyncFilterDocument | null
   /** A conferência ao abrir concluiu que é um reenvio da versão publicada. */
   retry?: boolean
+  /** O conserto do push que o reenvio atende (o modal diz a pré-condição, se houver). */
+  recovery?: PushRecovery
   /** O rascunho conferido não filtra nada (= todo o TSE): o modal o diz, e o POST confirma. */
   unfiltered?: boolean
   /** A resposta lida na conferência ao abrir: a ressalva do modal fala dela. */
@@ -66,6 +69,8 @@ interface ProcessRequest {
   previousVersion: number | null
   /** A resposta lida na conferência (para o modal, não para o POST). */
   freshView: SyncConfigView
+  /** O conserto do push na conferência (para o modal). */
+  recovery: PushRecovery
 }
 
 /**
@@ -336,6 +341,7 @@ export function useSyncConfigActions({
       },
       previousVersion: fresh.published?.version ?? null,
       freshView: fresh,
+      recovery: freshStatus.recovery,
     }
   }
 
@@ -400,6 +406,7 @@ export function useSyncConfigActions({
         setConfirmBaseline({
           ...baseline,
           retry: request.body.resync,
+          recovery: request.recovery,
           unfiltered: request.body.confirmUnfiltered,
           viewAtOpen: request.freshView,
         })

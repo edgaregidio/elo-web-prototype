@@ -55,8 +55,12 @@ export function Users() {
   }, [rolesQuery.data])
 
   const handleEdit = useCallback(
-    (userId: string) => {
-      navigate(`/users/${userId}/edit`)
+    (user: User) => {
+      navigate(
+        (user.establishment?.id ?? user.establishmentId)
+          ? `/users/partner/${user.id}`
+          : `/users/${user.id}`,
+      )
     },
     [navigate],
   )
@@ -134,7 +138,7 @@ export function Users() {
               type="button"
               onClick={(e) => {
                 e.stopPropagation()
-                handleEdit(row.original.id)
+                handleEdit(row.original)
               }}
               title="Editar Usuário"
               aria-label="Editar Usuário"
@@ -161,13 +165,24 @@ export function Users() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => navigate('/createuser')}
-          className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
-        >
-          <Plus size={18} /> Novo usuário
-        </button>
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => navigate('/users/partner/new')}
+            className="rounded-2xl border border-border px-5 py-3 text-sm font-black"
+          >
+            Novo usuário parceiro
+          </button>
+          {hasPermission('canManageMasterData') && (
+            <button
+              type="button"
+              onClick={() => navigate('/users/gav/new')}
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
+            >
+              <Plus size={18} /> Novo usuário GAV
+            </button>
+          )}
+        </div>
       </div>
 
       <ListToolbar

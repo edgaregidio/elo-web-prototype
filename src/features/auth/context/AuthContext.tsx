@@ -38,6 +38,7 @@ import {
 } from '../types/auth.types'
 import { AuthContext } from './auth-context'
 import { queryClient } from '../../../lib/query/query-client'
+import { claimStoredListStates, clearStoredListStates } from '../../../lib/list-state-storage'
 import { ApiError } from '../../../lib/api/api-error'
 import { userMessageOf } from '../../../lib/errors'
 import {
@@ -148,6 +149,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const userRef = useRef<User | null>(null)
   const pendingRef = useRef<PendingPasswordChange | null>(null)
   const setUserState = useCallback((next: User | null) => {
+    // Antes de qualquer tela ler os filtros guardados: os de outra conta
+    // nesta aba não valem para quem entra.
+    if (next) claimStoredListStates(next.id)
     userRef.current = next
     setUser(next)
   }, [])
@@ -164,6 +168,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    */
   const resetUiOnly = useCallback(() => {
     queryClient.clear()
+    // Os filtros das listas são da sessão que acabou. Aqui, e não só em
+    // `clearTokens`: a aba que SEGUE o fim da sessão de outra aba passa só por
+    // este teardown, e a próxima conta herdaria a busca (nome, CPF) da anterior.
+    clearStoredListStates()
     setUserState(null)
     setNoActiveMembership(false)
     setPendingState(null)

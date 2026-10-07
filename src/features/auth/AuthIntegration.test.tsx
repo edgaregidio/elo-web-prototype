@@ -214,10 +214,12 @@ describe('Auth Integration', () => {
     localStorage.setItem('pagana_access_token', 'old-expired-token')
     localStorage.setItem('pagana_refresh_token', MOCK_REFRESH_TOKEN)
 
+    window.sessionStorage.setItem('list-state:/users', 'q=private-email')
     await expect(apiRequest('/always-unauthorized', { op: 'auth.me' })).rejects.toMatchObject({
       status: 401,
     })
 
+    expect(window.sessionStorage.getItem('list-state:/users')).toBeNull()
     expect(refreshHandler).toHaveBeenCalledTimes(1)
     expect(getTokens()).toBeNull()
   })
@@ -235,5 +237,35 @@ describe('Auth Integration', () => {
 
     expect(healthListener).toHaveBeenCalledTimes(1)
     unsubscribe()
+  })
+  it('clears saved list filters on logout while preserving other session data', async () => {
+    localStorage.setItem('pagana_access_token', MOCK_ACCESS_TOKEN)
+    localStorage.setItem('pagana_refresh_token', MOCK_REFRESH_TOKEN)
+    window.sessionStorage.setItem('list-state:/users', 'q=private-email')
+    window.sessionStorage.setItem('list-state:/vouchers', 'establishment=old-partner')
+    window.sessionStorage.setItem('other-feature', 'keep')
+    render(
+      <AuthProvider>
+        <TestAuthComponent />
+      </AuthProvider>,
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated'),
+    )
+    await act(async () => {
+      screen.getByText('Logout').click()
+    })
+    expect(window.sessionStorage.getItem('list-state:/users')).toBeNull()
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBeNull()
+    expect(window.sessionStorage.getItem('other-feature')).toBe('keep')
+    expect(getTokens()).toBeNull()
+    await act(async () => {
+      screen.getByText('Login Success').click()
+    })
+    // Wait for the full login (/auth/me included) before teardown ends the session.
+    await waitFor(() =>
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated'),
+    )
+    expect(window.sessionStorage.getItem('list-state:/users')).toBeNull()
   })
 })

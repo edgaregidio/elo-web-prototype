@@ -1,4 +1,7 @@
 import '@testing-library/jest-dom'
+import { beforeEach } from 'vitest'
+
+beforeEach(() => window.sessionStorage.clear())
 
 // Node's native, experimental Web Storage global (`--experimental-webstorage`)
 // behaves inconsistently across Node versions: off by default on Node 22

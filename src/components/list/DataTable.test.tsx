@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, screen } from '@testing-library/react'
+import { paganaUser, renderWithProviders } from '../../test/renderWithProviders'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 // @tanstack/react-table is on v9 here; DataTable re-exports the v8-shaped
 // `ColumnDef<TData, TValue>` from the official legacy compatibility bridge
@@ -22,6 +22,7 @@ const COLUMNS: ColumnDef<Row, unknown>[] = [
 
 function Harness(props: {
   data: Row[]
+  columns?: ColumnDef<Row, unknown>[]
   isPending?: boolean
   isError?: boolean
   onRetry?: () => void
@@ -30,7 +31,7 @@ function Harness(props: {
   const list = useListState({ filters: [], defaultSort: 'name' })
   return (
     <DataTable
-      columns={COLUMNS}
+      columns={props.columns ?? COLUMNS}
       data={props.data}
       total={props.data.length}
       list={list}
@@ -43,9 +44,30 @@ function Harness(props: {
   )
 }
 
-const mount = (ui: React.ReactElement) => render(<MemoryRouter>{ui}</MemoryRouter>)
+const mount = (ui: React.ReactElement) => renderWithProviders(ui, { user: paganaUser() })
 
 describe('DataTable', () => {
+  it.each([false, true])(
+    'omite cabeçalho e dados protegidos conforme permissão (%s)',
+    (allowed) => {
+      const columns: ColumnDef<Row, unknown>[] = [
+        ...COLUMNS,
+        {
+          id: 'secret',
+          header: 'Confidencial',
+          cell: () => 'Dado restrito',
+          meta: { requires: 'canManageUsers' },
+        },
+      ]
+      renderWithProviders(<Harness columns={columns} data={[{ id: '1', name: 'Maria' }]} />, {
+        user: paganaUser({ permissions: allowed ? ['canManageUsers'] : [] }),
+      })
+      expect(Boolean(screen.queryByText('Confidencial'))).toBe(allowed)
+      expect(Boolean(screen.queryByText('Dado restrito'))).toBe(allowed)
+      expect(screen.getByText('Maria')).toBeInTheDocument()
+    },
+  )
+
   it('renders rows and a sortable header button', () => {
     mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
     expect(screen.getByText('Maria')).toBeInTheDocument()

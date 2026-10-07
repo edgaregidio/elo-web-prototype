@@ -194,16 +194,29 @@ export function useListState(config: UseListStateConfig): ListState {
     return Object.keys(initial).every((name) => !effectiveSearchParams.get(name))
   }, [effectiveSearchParams, initial])
 
-  const [defaultsReady, setDefaultsReady] = useState(!initial || !isCleanEntry)
+  /**
+   * A `location.key` para a qual a decisão sobre `initial` já foi tomada.
+   *
+   * Uma chave, e não um booleano: a URL muda NO RENDER (o React Router entrega
+   * a nova `location` antes de qualquer efeito rodar), e um booleano que só o
+   * efeito corrige ainda diria `true` nesse render — tempo suficiente para a
+   * consulta disparar sobre a URL limpa (clicar de novo no item do menu saía
+   * com a consulta sem filtro nenhum antes da certa). Comparar com a chave
+   * atual faz toda navegação nova nascer "não pronta" até o efeito decidir.
+   */
+  const [readyKey, setReadyKey] = useState<string | null>(() =>
+    !initial || !isCleanEntry ? location.key : null,
+  )
+  const defaultsReady = !initial || readyKey === location.key
 
   useEffect(() => {
     if (!initial) return
 
-    // `defaultsReady` sincroniza com a navegação do React Router — um
-    // sistema externo a este componente, não um valor derivável do render —
-    // então as três chamadas abaixo são exatamente o padrão que a regra
-    // tenta evitar (cascata a partir de outro estado), só que aqui a
-    // cascata É o ponto: cada navegação externa pode mudar a decisão.
+    // `readyKey` sincroniza com a navegação do React Router — um sistema
+    // externo a este componente, não um valor derivável do render — então as
+    // chamadas abaixo são exatamente o padrão que a regra tenta evitar
+    // (cascata a partir de outro estado), só que aqui a cascata É o ponto:
+    // cada navegação externa pode mudar a decisão.
 
     // A navegação que acabou de comitar foi uma escrita NOSSA (setFilter,
     // clearAdvancedFilters, paginação, busca...) — mesmo que o resultado
@@ -211,20 +224,20 @@ export function useListState(config: UseListStateConfig): ListState {
     // que restava), não é uma entrada nova e não deve reaplicar `initial`.
     if (ownUpdateRef.current) {
       ownUpdateRef.current = false
-      setDefaultsReady(true)
+      setReadyKey(location.key)
       return
     }
 
     if (!isCleanEntry) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setDefaultsReady(true)
+      setReadyKey(location.key)
       return
     }
 
     // Entrada nova (mount, ou renavegação para a mesma rota sem desmontar —
     // `location.key` muda nos dois casos): grava `initial` de verdade antes
-    // de liberar a consulta, para ela nunca ver `filters` vazio.
-    setDefaultsReady(false)
+    // de liberar a consulta, para ela nunca ver `filters` vazio. A escrita é
+    // uma navegação com chave nova, e é ela que o próximo passe libera.
     update((next) => {
       for (const [name, value] of Object.entries(initial)) {
         if (!next.get(name)) next.set(name, value)

@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MutationCache, QueryClient } from '@tanstack/react-query'
 import { Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
@@ -83,7 +84,11 @@ function result(items: BatchTransitionResult['items']): BatchTransitionResult {
   return { items, applied, refused: items.length - applied }
 }
 
-function renderScreen(entry = '/financeiro/fechamento?period=2026-08', user = COM_FLAG) {
+function renderScreen(
+  entry = '/financeiro/fechamento?period=2026-08',
+  user = COM_FLAG,
+  queryClient?: QueryClient,
+) {
   return renderWithProviders(
     <Routes>
       <Route element={<RequirePermission permission="canReviewStatements" />}>
@@ -91,7 +96,7 @@ function renderScreen(entry = '/financeiro/fechamento?period=2026-08', user = CO
       </Route>
       <Route path="/vouchers" element={<div>fora do fechamento</div>} />
     </Routes>,
-    { user, initialEntries: [entry] },
+    { user, initialEntries: [entry], queryClient },
   )
 }
 
@@ -564,6 +569,39 @@ describe('MonthlyClosing — a recusa da senha (3.12, 3.13)', () => {
     expect(slot('selection-count')).toHaveTextContent('1 selecionado(s)')
   })
 
+  it('a recusa fica só no modal — o default global de erro de mutation não toasta por cima', async () => {
+    // Espelha a regra do `MutationCache` de `query-client.ts`: sem
+    // `skipGlobalErrorToast`, todo erro de mutation vira um toast global, que
+    // aqui apareceria em cima da recusa inline (e diria outra coisa).
+    const globalToast = vi.fn()
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      mutationCache: new MutationCache({
+        onError: (_error, _variables, _context, mutation) => {
+          if (!mutation.meta?.skipGlobalErrorToast) globalToast()
+        },
+      }),
+    })
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a' })]))
+    mockBatch.mockRejectedValue(
+      new ApiError({ status: 422, code: 'APPROVAL_PASSWORD_INVALID', message: 'bad' }),
+    )
+    renderScreen(undefined, undefined, queryClient)
+
+    await select(user, 'Parceiro a')
+    await user.click(screen.getByRole('button', { name: 'Aprovar' }))
+    const dialog = await screen.findByRole('dialog')
+    for (const checkbox of within(dialog).getAllByRole('checkbox')) {
+      await user.click(checkbox)
+    }
+    await user.type(within(dialog).getByLabelText(/sua senha/i), 'errada')
+    await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }))
+
+    expect(await findSlot('confirm-refusal')).toBeInTheDocument()
+    expect(globalToast).not.toHaveBeenCalled()
+  })
+
   it('bloqueio temporário: informa e orienta esperar', async () => {
     const user = userEvent.setup()
     await approveWith(
@@ -654,12 +692,18 @@ describe('MonthlyClosing — aprovar um só reusa a mesma conferência (3.15)', 
 })
 
 describe('MonthlyClosing — o atalho no lugar do painel de NF (3.16)', () => {
-  it('leva ao extrato detalhado daquele parceiro e mês', async () => {
+  it('leva ao extrato detalhado daquele parceiro e mês, só com os consumidos', async () => {
     mockList.mockResolvedValue(page([statement({ id: 'a', period: '2026-08' })]))
     renderScreen()
 
     const link = await screen.findByRole('link', { name: /abrir/i })
-    expect(link).toHaveAttribute('href', '/financeiro/detalhado?establishment=est-a&period=2026-08')
+    // Sem `status`, o Extrato Detalhado abriria com TODOS os status — o
+    // `period` na URL desliga o padrão CONSUMED dele — e o total do recorte
+    // não bateria com o do extrato.
+    expect(link).toHaveAttribute(
+      'href',
+      '/financeiro/detalhado?establishment=est-a&period=2026-08&status=CONSUMED',
+    )
   })
 })
 

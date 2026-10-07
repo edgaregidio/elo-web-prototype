@@ -225,6 +225,10 @@ export function MonthlyClosing() {
 
   const mutation = useMutation({
     mutationFn: transitionStatementsBatch,
+    // O erro é tratado no próprio `catch` de quem chama `mutateAsync` (recusa
+    // inline no modal, ou toast próprio). Sem a flag, o default do
+    // `MutationCache` mostraria um segundo toast por cima.
+    meta: { skipGlobalErrorToast: true },
   })
 
   const [refusal, setRefusal] = useState<string | null>(null)
@@ -592,9 +596,15 @@ export function MonthlyClosing() {
                             bloqueado). Levar à página do extrato é o fallback
                             que o próprio ticket prevê, e é honesto: a tela não
                             finge ter o que não tem.
+
+                            `status=CONSUMED` explícito: com `period` na URL o
+                            Extrato Detalhado não aplica o próprio padrão
+                            (`initial` só vale para entrada limpa) e abriria com
+                            TODOS os status — um total que não bate com o
+                            `totalDueCents` deste extrato.
                           */}
                           <Link
-                            to={`/financeiro/detalhado?establishment=${item.establishmentId}&period=${item.period}`}
+                            to={`/financeiro/detalhado?establishment=${item.establishmentId}&period=${item.period}&status=CONSUMED`}
                             className="inline-flex items-center gap-1 text-sm font-black text-primary"
                           >
                             Abrir <ExternalLink size={14} aria-hidden="true" />

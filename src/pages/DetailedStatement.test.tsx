@@ -270,6 +270,12 @@ describe('DetailedStatement — recorte padrão ao abrir (5.4b)', () => {
     await waitFor(() =>
       expect(ultimoRecorte()).toMatchObject({ status: 'CONSUMED', period: previousMonth() }),
     )
+    // Nem na reentrada a consulta sai sobre a URL limpa: o render em que a
+    // URL muda ainda não decidiu o padrão, e uma passada sem status/período
+    // é a consulta mais cara possível (todo o universo, com withTotals).
+    for (const [params] of mockListVouchers.mock.calls) {
+      expect(params).toMatchObject({ status: expect.any(String), period: expect.any(String) })
+    }
   })
 })
 

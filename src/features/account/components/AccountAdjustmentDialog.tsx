@@ -63,6 +63,10 @@ export function AccountAdjustmentDialog({
         note: draft.note.trim(),
         occurredAt: occurredAtForAdjustment(date),
       }),
+    // A recusa é mostrada DENTRO do diálogo (`refusal`), que fica aberto com o
+    // texto intacto. Sem a flag, o default do `MutationCache` mostraria também
+    // um toast por cima.
+    meta: { skipGlobalErrorToast: true },
   })
 
   // Esc e "Cancelar" ficam travados enquanto o POST está em voo: fechar o

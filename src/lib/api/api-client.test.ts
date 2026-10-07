@@ -898,9 +898,25 @@ describe('downloadFile — teto de tempo', () => {
     vi.restoreAllMocks()
   })
 
+  /**
+   * Uma resposta 200 cujo `blob()` devolve um `Blob` do jsdom — o mesmo
+   * `Blob` global que `downloadFile` testa com `instanceof`.
+   *
+   * O corpo NÃO é um `Blob`: `Response` é o do Node (undici) e, no Node 22
+   * (o do CI), construí-lo com o `Blob` do jsdom quebra em
+   * `TypeError: object.stream is not a function` — o Blob do jsdom não tem
+   * `.stream()`, que o undici chama ao embrulhar o corpo. No Node 24 passa, e
+   * foi assim que o teste ficou verde na máquina de dev e vermelho no CI.
+   */
+  function fileResponse(): Response {
+    const response = new Response('x', { status: 200 })
+    vi.spyOn(response, 'blob').mockResolvedValue(new Blob(['x']))
+    return response
+  }
+
   /** Os `delay` com que `window.setTimeout` foi chamado durante o download. */
   async function timeoutsArmedBy(options?: { timeoutMs?: number }): Promise<unknown[]> {
-    vi.mocked(fetch).mockResolvedValueOnce(new Response(new Blob(['x']), { status: 200 }))
+    vi.mocked(fetch).mockResolvedValueOnce(fileResponse())
     const setTimeoutSpy = vi.spyOn(window, 'setTimeout')
     await downloadFile('/vouchers/export?format=pdf', 'application/pdf', 'x.pdf', {
       skipHealthNotification: true,

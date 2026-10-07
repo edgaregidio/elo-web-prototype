@@ -112,13 +112,17 @@ describe('VoucherDetails', () => {
     expect(screen.getByText('Período').parentElement?.textContent).toContain('—')
   })
 
-  it('PP-300: origem INTERNAL (emissão pela tela) aparece como "Plataforma"', async () => {
-    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
-    renderPage()
-    await screen.findByRole('heading', { name: 'K7M2QX' })
-    expect(screen.getByText('Origem').parentElement?.textContent).toContain('Plataforma')
-    expect(screen.queryByText(/Exceção manual/)).not.toBeInTheDocument()
-  })
+  for (const [origin, rotulo] of [
+    ['INTERNAL', 'Plataforma'],
+    ['MANUAL_EXCEPTION', 'Exceção manual'],
+  ] as const) {
+    it(`PP-300: origem ${origin} aparece como "${rotulo}"`, async () => {
+      vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, origin })
+      renderPage()
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+      expect(screen.getByText('Origem').parentElement?.textContent).toContain(rotulo)
+    })
+  }
 
   it('resolve também por id', async () => {
     vi.mocked(getVoucher).mockResolvedValue(VOUCHER)

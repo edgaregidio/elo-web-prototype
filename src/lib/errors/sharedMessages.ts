@@ -32,6 +32,9 @@ export const API_CODE_MESSAGES = {
   BENEFIT_NOT_ELIGIBLE_FOR_KIND:
     'Este benefício não pode ser emitido para esse tipo de beneficiário. Escolha outro benefício ou ajuste os tipos elegíveis.',
   FORBIDDEN_ESTABLISHMENT: 'Você não tem acesso a esse estabelecimento.',
+  APP_ACCESS_DISABLED:
+    'Seu acesso ao aplicativo está desativado. Fale com o administrador do seu estabelecimento.',
+  TARGET_NOT_OPERATOR: 'Esta conta de usuário não é um operador do estabelecimento.',
   ESTABLISHMENT_DEACTIVATED: 'Este estabelecimento está desativado e não aceita novas emissões.',
   ESTABLISHMENT_SCOPE_REQUIRED:
     'Seu usuário não está vinculado a nenhum estabelecimento. Peça ao GAV para fazer o vínculo.',

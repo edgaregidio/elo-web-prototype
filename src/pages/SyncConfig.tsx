@@ -28,6 +28,7 @@ import {
   documentsEqual,
   findNarrowing,
   findWidening,
+  liveReadFor,
   processHint,
   pushInFlightOf,
   removeId,
@@ -35,7 +36,10 @@ import {
   type ListDimension,
   type PendingWatch,
 } from '../features/sync-config/sync-config-state'
-import type { SyncFilterDocument } from '../features/sync-config/types/sync-config.types'
+import type {
+  SyncConfigStatusResponse,
+  SyncFilterDocument,
+} from '../features/sync-config/types/sync-config.types'
 
 /**
  * Intervalo do polling enquanto o push está pendente: rápido no começo (o
@@ -52,6 +56,18 @@ function pendingPollInterval(watchedForMs: number): number {
 /** Começa a acompanhar um pendente agora (chamada só de dentro de efeito). */
 function startWatch(key: string): PendingWatch {
   return { key, since: Date.now() }
+}
+
+/** A resposta do `/status` com o instante em que foi PEDIDA (relógio do navegador). */
+interface TimedStatus extends SyncConfigStatusResponse {
+  requestedAt: number
+}
+
+async function fetchTimedStatus(): Promise<TimedStatus> {
+  // Antes de pedir: uma resposta pedida antes de a tela ler `/sync-config`
+  // pode ser de uma publicação anterior à que a tela mostra.
+  const requestedAt = Date.now()
+  return { ...(await getSyncConfigStatus()), requestedAt }
 }
 
 /**
@@ -132,7 +148,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
   // ao gav-tse, que o backend protege com uma leitura por 30 s.
   const statusQuery = useQuery({
     queryKey: queryKeys.syncConfig.status(),
-    queryFn: getSyncConfigStatus,
+    queryFn: fetchTimedStatus,
     refetchOnMount: 'always',
     // Uma falha aqui é só a versão em vigor desconhecida: a tela segue.
     retry: false,
@@ -143,7 +159,12 @@ function SyncConfigScreen({ userId }: { userId: string }) {
       return pushInFlightOf(view, observedAt, pendingWatch).inFlight ? 30_000 : false
     },
   })
-  const remote = statusQuery.data?.remote ?? null
+  const liveStatus = statusQuery.data
+  // A leitura ao vivo só vale contra a MESMA publicação que a tela mostra
+  // (`liveReadFor`): com versões diferentes, as duas consultas falam de
+  // publicações diferentes, e a tela relê a que estiver atrás (abaixo).
+  const remote = liveReadFor(view, liveStatus)
+  const remoteOutOfStep = view !== undefined && liveStatus !== undefined && remote === null
 
   // Uma edição guardada (ou deixada para trás) que é igual ao rascunho do
   // servidor não tem o que salvar: volta a acompanhar o servidor. Só com os
@@ -180,11 +201,11 @@ function SyncConfigScreen({ userId }: { userId: string }) {
     if (!first) void queryClient.invalidateQueries({ queryKey: queryKeys.syncConfig.status() })
   }, [pushKey, queryClient])
 
-  // O inverso: o status foi calculado contra uma versão publicada MAIS NOVA
-  // que a desta tela (outra aba ou outro superadmin processou, e só o status
-  // foi relido — o polling dele, o "consultando"). A tela está atrás: reler,
-  // em vez de julgar a leitura nova contra a versão velha.
-  const statusLatest = statusQuery.data?.push.version ?? null
+  // O status foi calculado contra uma versão publicada MAIS NOVA que a desta
+  // tela (outra aba ou outro superadmin processou, e só o status foi relido —
+  // o polling dele, o "consultando"). A tela está atrás: reler. Até lá a
+  // leitura ao vivo não é usada (`liveReadFor`).
+  const statusLatest = liveStatus?.push.version ?? null
   const viewLatest = view?.published?.version ?? null
   const viewBehindStatus =
     view !== undefined &&
@@ -195,6 +216,29 @@ function SyncConfigScreen({ userId }: { userId: string }) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.syncConfig.detail() })
     }
   }, [viewBehindStatus, statusLatest, queryClient])
+
+  // O inverso: o status é de ANTES da publicação que a tela mostra — pedido
+  // antes de a tela ler `/sync-config` (as duas cargas da montagem correm
+  // juntas). Depois da primeira carga, uma versão nova já pede o status (o
+  // efeito do `pushKey`); este cobre o resto. Só um status pedido ANTES da
+  // leitura da tela é relido: um pedido depois já reflete a publicação dela,
+  // e um backend que ainda assim respondesse atrás não vira laço. Sem
+  // cancelar a leitura em voo (a do `pushKey`, ou a da montagem): repetir a
+  // pergunta cairia no "outra consulta está lendo" (`refreshing`).
+  const statusRequestedAt = liveStatus?.requestedAt ?? null
+  const statusBehindView =
+    liveStatus !== undefined &&
+    viewLatest !== null &&
+    (statusLatest === null || statusLatest < viewLatest) &&
+    liveStatus.requestedAt < configQuery.dataUpdatedAt
+  useEffect(() => {
+    if (statusBehindView) {
+      void queryClient.invalidateQueries(
+        { queryKey: queryKeys.syncConfig.status() },
+        { cancelRefetch: false },
+      )
+    }
+  }, [statusBehindView, statusRequestedAt, queryClient])
 
   // Um push pendente novo (outra versão) reinicia a contagem; nenhum a zera.
   const currentPendingKey = status.pendingKey
@@ -212,7 +256,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
   }, [hasView, currentPendingKey, pendingWatch?.key, queryClient, userId])
   const actions = useSyncConfigActions({
     view,
-    remote,
+    liveStatus,
     refetch: () => configQuery.refetch(),
     pendingWatch,
     setLocal,
@@ -381,6 +425,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
             view={view}
             remote={remote}
             remoteFailed={statusQuery.isError}
+            remoteOutOfStep={remoteOutOfStep}
             status={status}
             staleSince={
               configQuery.isError && configQuery.dataUpdatedAt > 0
@@ -482,7 +527,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
               // mudar); se ela vigora lá é a leitura ao vivo mais recente.
               <UnappliedBaselineNote
                 view={confirmBaseline.viewAtOpen}
-                remote={remote}
+                remote={liveReadFor(confirmBaseline.viewAtOpen, liveStatus)}
                 pushStatus={confirmBaseline.viewAtOpen?.push.status ?? null}
               />
             )

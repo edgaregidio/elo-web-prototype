@@ -159,7 +159,7 @@ export function DraftStateBanner({
   status,
 }: {
   view: SyncConfigView | undefined
-  /** A leitura ao vivo do gav-tse (`GET /sync-config/status`), se houver. */
+  /** A leitura ao vivo do gav-tse PAREADA com `view` (`liveReadFor`), se houver. */
   remote: SyncConfigRemote | null
   /** Derivado pela tela (`deriveScreenStatus`). */
   status: ScreenStatus

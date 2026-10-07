@@ -13,6 +13,7 @@ import {
   isPushStuck,
   isRemoteDivergent,
   isUnfiltered,
+  liveReadFor,
   deriveScreenStatus,
   pendingPushKey,
   processability,
@@ -476,6 +477,45 @@ describe('deriveScreenStatus — os status reais do push', () => {
     const status = deriveScreenStatus(v, null, PUBLISHED, 0, null)
     expect(status.canRetryPush).toBe(false)
     expect(processHint(status)).toMatch(/salve a configuração como rascunho/)
+  })
+})
+
+describe('liveReadFor: a leitura ao vivo só contra a MESMA publicação', () => {
+  const v3 = publishedView(PUBLISHED, 'CONFIRMED')
+
+  it('usa a leitura quando o status foi julgado contra a versão que a tela mostra', () => {
+    const live = remote({ version: 10, matchesPublished: false })
+    expect(liveReadFor(v3, { push: push('CONFIRMED'), remote: live })).toBe(live)
+    // Nada publicado nos dois lados também pareia (a primeira publicação).
+    const first = remote({ version: 5, matchesPublished: null })
+    expect(liveReadFor(view(), { push: push('NEVER_PUBLISHED'), remote: first })).toBe(first)
+  })
+
+  it('status de OUTRA publicação (mais nova ou mais velha que a da tela) não é usado', () => {
+    // Outra aba publicou a v5; o push dela está a caminho e lá vigora a v4 —
+    // contra a v3 da tela, "v4 > v3" seria um falso contador atrás.
+    const newer = {
+      push: push('PENDING', { version: 5 }),
+      remote: remote({ version: 4, matchesPublished: false }),
+    }
+    expect(liveReadFor(v3, newer)).toBeNull()
+    const status = deriveScreenStatus(v3, liveReadFor(v3, newer), PUBLISHED, 0, null)
+    expect(status.appliedAhead).toBe(false)
+    expect(status.counterBehind).toBe(false)
+    expect(status.remoteDivergent).toBe(false)
+    // Status de antes da publicação da tela (esta aba acabou de processar).
+    const older = {
+      push: push('STALE', { version: 2 }),
+      remote: remote({ version: 2, matchesPublished: false }),
+    }
+    expect(liveReadFor(v3, older)).toBeNull()
+    // A tela sem nada publicado e o status já com uma versão: a tela atrás.
+    expect(liveReadFor(view(), { push: push('PENDING'), remote: remote() })).toBeNull()
+  })
+
+  it('sem tela ou sem status, nada', () => {
+    expect(liveReadFor(undefined, { push: push('CONFIRMED'), remote: remote() })).toBeNull()
+    expect(liveReadFor(v3, undefined)).toBeNull()
   })
 })
 

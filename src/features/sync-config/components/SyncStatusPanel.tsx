@@ -64,9 +64,11 @@ function formatRemoteInstant(value: string): string {
 function RemoteVersion({
   remote,
   remoteFailed,
+  remoteOutOfStep,
 }: {
   remote: SyncConfigRemote | null
   remoteFailed: boolean
+  remoteOutOfStep: boolean
 }) {
   if (remote?.refreshing) return <span className="text-text-muted">Consultando...</span>
   if (remote && remote.version !== null) {
@@ -86,7 +88,9 @@ function RemoteVersion({
       ? 'O gav-tse não respondeu à leitura.'
       : remoteFailed
         ? 'Não foi possível consultar o gav-tse.'
-        : null
+        : remoteOutOfStep
+          ? 'A última leitura é de outra versão publicada; atualizando.'
+          : null
   return (
     <>
       <span className="text-text-muted">Desconhecida</span>
@@ -106,16 +110,22 @@ export function SyncStatusPanel({
   view,
   remote,
   remoteFailed,
+  remoteOutOfStep,
   status,
   staleSince,
   onRefresh,
   isRefreshing,
 }: {
   view: SyncConfigView | undefined
-  /** A última leitura ao vivo do gav-tse, se houver. */
+  /** A leitura ao vivo do gav-tse PAREADA com `view` (`liveReadFor`), se houver. */
   remote: SyncConfigRemote | null
   /** A leitura ao vivo mais recente falhou. */
   remoteFailed: boolean
+  /**
+   * Há leitura ao vivo, mas de outra publicação que a desta tela (ver
+   * `liveReadFor`): `remote` é nulo até as duas consultas se alcançarem.
+   */
+  remoteOutOfStep: boolean
   /** Derivado pela tela (`deriveScreenStatus`): banner, painel e botões leem a mesma coisa. */
   status: ScreenStatus
   /** A última recarga falhou: o painel mostra dados desta hora (ISO). */
@@ -199,7 +209,11 @@ export function SyncStatusPanel({
           )}
         </Row>
         <Row label="Aplicada no gav-tse">
-          <RemoteVersion remote={remote} remoteFailed={remoteFailed} />
+          <RemoteVersion
+            remote={remote}
+            remoteFailed={remoteFailed}
+            remoteOutOfStep={remoteOutOfStep}
+          />
         </Row>
       </dl>
 

@@ -2,6 +2,7 @@ import type {
   SyncConfigPush,
   SyncConfigPushStatus,
   SyncConfigRemote,
+  SyncConfigStatusResponse,
   SyncConfigView,
   SyncFilterDocument,
 } from './types/sync-config.types'
@@ -183,15 +184,40 @@ export function deriveDraftState(
 }
 
 /**
+ * A leitura ao vivo do `/status`, SÓ quando ela fala da mesma publicação que
+ * `view` mostra; senão `null` — o mesmo "não se sabe" de um gav-tse
+ * inalcançável.
+ *
+ * O backend julga a leitura (`matchesPublished`) contra a última versão
+ * publicada NO MOMENTO do status, que é o `push.version` da MESMA resposta
+ * (nulo = nada publicado). `GET /sync-config` e `GET /sync-config/status` são
+ * consultas separadas, com cache e polling próprios: entre uma e outra, outra
+ * aba ou outro superadmin pode ter publicado, e julgar a versão em vigor lá
+ * contra a versão da tela seria comparar duas publicações diferentes — um
+ * "contador atrás", um "diverge" ou um "em vigor" que não são verdade. Com as
+ * versões diferentes, a tela relê a que estiver atrás (`SyncConfig.tsx`) e,
+ * até lá, nada se afirma a partir da leitura ao vivo.
+ *
+ * Toda decisão e todo texto que usam a leitura ao vivo recebem o resultado
+ * DESTA função, nunca o `remote` cru da resposta.
+ */
+export function liveReadFor(
+  view: SyncConfigView | undefined,
+  status: SyncConfigStatusResponse | null | undefined,
+): SyncConfigRemote | null {
+  if (!view || !status) return null
+  return status.push.version === (view.published?.version ?? null) ? status.remote : null
+}
+
+/**
  * O gav-tse informa uma versão MAIS NOVA que a publicada — contador do Elo
  * atrás, banco restaurado, ou outra origem. Nunca é sucesso: é o
  * desalinhamento que esta epic existe para mostrar. Vem da leitura ao vivo
- * (`GET /sync-config/status`).
+ * (`GET /sync-config/status`), pareada com `view` por {@link liveReadFor}.
  *
- * `matchesPublished: true` exclui: o backend o calcula contra a SUA última
- * versão publicada, então ela é a que vigora lá — uma versão maior que a da
- * tela é só a tela atrás (outra aba/superadmin publicou; as duas consultas
- * são independentes), nunca o contador. O caso real sempre vem com `false`.
+ * `matchesPublished: true` exclui (redundante com o pareamento, que já
+ * garante que o backend julgou contra esta mesma versão: uma versão maior lá
+ * nunca "confere"); fica como defesa.
  */
 export function isAppliedAhead(
   view: SyncConfigView | undefined,
@@ -488,7 +514,8 @@ export interface ScreenStatus {
  * Tudo o que a tela deriva das respostas, num lugar só — para o render e
  * para a conferência com os dados recém-lidos antes de processar, que não
  * podem discordar entre si. `remote` é a leitura ao vivo do gav-tse
- * (`GET /sync-config/status`); ausente, nada é afirmado sobre ela.
+ * (`GET /sync-config/status`) PAREADA com `view` ({@link liveReadFor});
+ * ausente, nada é afirmado sobre ela.
  */
 export function deriveScreenStatus(
   view: SyncConfigView | undefined,
@@ -514,9 +541,9 @@ export function deriveScreenStatus(
   const hasDraft = !!view?.draft
   // Nada publicado por esta tela, mas o gav-tse já tem um documento de versão
   // ≥ 1 (o secret vem como 0): a primeira publicação (v1) seria recusada como
-  // obsoleta — o `VERSÃO DE FORA` antes mesmo do primeiro push. Só com
-  // `matchesPublished` nulo: não nulo (com a versão legível), o BACKEND já tem
-  // uma versão publicada que esta tela ainda não leu — a tela está atrás.
+  // obsoleta — o `VERSÃO DE FORA` antes mesmo do primeiro push. Pareada
+  // (`liveReadFor`), a leitura é de um status que também não tinha nada
+  // publicado; `matchesPublished` nulo é a mesma garantia, como defesa.
   const firstPublicationBehind =
     !!view && !view.published && (remote?.version ?? 0) > 0 && remote?.matchesPublished == null
   return {

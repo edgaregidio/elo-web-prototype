@@ -38,9 +38,8 @@ export function UnappliedBaselineNote({
     )
   }
   // A leitura ao vivo diz que a publicada vigora lá; ou o push foi confirmado
-  // e ela não diz o contrário: a base dos avisos é o que roda. O `true` vale
-  // só para a MESMA versão (as duas consultas são independentes: uma leitura
-  // de antes da publicação mais nova confere a anterior).
+  // e ela não diz o contrário: a base dos avisos é o que roda. `remote` vem
+  // pareado com `view` (`liveReadFor`); a versão conferida aqui é defesa.
   if (remote?.matchesPublished === true && remote.version === published.version) return null
   if (pushStatus === 'CONFIRMED' && remote?.matchesPublished !== false) return null
   const applied = remote?.version ?? null

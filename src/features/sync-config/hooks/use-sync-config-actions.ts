@@ -17,6 +17,7 @@ import {
   deriveScreenStatus,
   documentsEqual,
   isUnfiltered,
+  liveReadFor,
   processHint,
   serverDraftDocument,
   serverMatches,
@@ -26,7 +27,7 @@ import {
 } from '../sync-config-state'
 import type {
   ProcessSyncConfigBody,
-  SyncConfigRemote,
+  SyncConfigStatusResponse,
   SyncConfigView,
   SyncFilterDocument,
 } from '../types/sync-config.types'
@@ -84,14 +85,18 @@ interface ProcessRequest {
  */
 export function useSyncConfigActions({
   view,
-  remote,
+  liveStatus,
   refetch,
   pendingWatch,
   setLocal,
 }: {
   view: SyncConfigView | undefined
-  /** A última leitura ao vivo do gav-tse (`GET /sync-config/status`), se houver. */
-  remote: SyncConfigRemote | null
+  /**
+   * A última resposta de `GET /sync-config/status`, se houver — inteira: a
+   * leitura ao vivo é pareada com a resposta RECÉM-LIDA da conferência
+   * ({@link liveReadFor}), não com a do render.
+   */
+  liveStatus: SyncConfigStatusResponse | undefined
   refetch: () => Promise<{ isError: boolean; error: unknown }>
   pendingWatch: PendingWatch | null
   setLocal: (update: (prev: LocalEdit | null) => LocalEdit | null) => void
@@ -333,7 +338,13 @@ export function useSyncConfigActions({
       return null
     }
     const document = serverDraftDocument(fresh)
-    const freshStatus = deriveScreenStatus(fresh, remote, document, Date.now(), pendingWatch)
+    const freshStatus = deriveScreenStatus(
+      fresh,
+      liveReadFor(fresh, liveStatus),
+      document,
+      Date.now(),
+      pendingWatch,
+    )
     if (!freshStatus.canProcess || !fresh.draft) {
       // A mesma frase da dica da tela, agora sobre os dados recém-lidos.
       notify.warning('Nada a processar', processHint(freshStatus))

@@ -1544,6 +1544,74 @@ describe('SyncConfig', () => {
     expect(screen.queryByText(/contador de versões do Elo está atrás/)).not.toBeInTheDocument()
   })
 
+  it('status de outra publicação, com a tela ainda relendo: nada é julgado contra a versão errada', async () => {
+    // A tela leu a v3. Outra aba publicou a v5 (push a caminho) e lá ainda
+    // vigora a v4: contra a v3 da tela, "v4 > v3" seria um falso contador
+    // atrás. A releitura da tela fica pendurada — é a janela entre as duas.
+    vi.mocked(getSyncConfig)
+      .mockResolvedValueOnce(processedView())
+      .mockReturnValue(new Promise(() => {}))
+    vi.mocked(getSyncConfigStatus).mockResolvedValue({
+      push: push('PENDING', { version: 5 }),
+      remote: remote({ version: 4, matchesPublished: false }),
+    })
+    renderPage()
+
+    await waitFor(() => expect(getSyncConfig).toHaveBeenCalledTimes(2))
+    await waitFor(() =>
+      expect(statusRow('Aplicada no gav-tse')).toMatch(/de outra versão publicada; atualizando/),
+    )
+    expect(screen.queryByText(/contador de versões do Elo está atrás/)).not.toBeInTheDocument()
+    expect(stateBanner()).not.toHaveTextContent('o gav-tse informa')
+    expect(stateBanner()).toHaveTextContent('versão 3 publicada e aceita pelo gav-tse')
+  })
+
+  it('status pedido antes da publicação que a tela mostra: relido, e não julgado até lá', async () => {
+    // A tela leu a v4, confirmada; o status da montagem saiu antes dela e
+    // ainda diz v3 — com um conteúdo que não confere com a v3. Contra a v4
+    // seria um falso "o gav-tse informa outra configuração".
+    const v4 = processedView({
+      published: publishedOf(4, PUBLISHED_DOC),
+      push: push('CONFIRMED', { version: 4 }),
+    })
+    vi.mocked(getSyncConfig).mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve(v4), 20)),
+    )
+    vi.mocked(getSyncConfigStatus)
+      .mockResolvedValueOnce({
+        push: push('CONFIRMED'),
+        remote: remote({ version: 3, matchesPublished: false }),
+      })
+      .mockReturnValue(new Promise(() => {}))
+    renderPage()
+
+    await waitFor(() => expect(getSyncConfigStatus).toHaveBeenCalledTimes(2))
+    await waitFor(() =>
+      expect(statusRow('Aplicada no gav-tse')).toMatch(/de outra versão publicada; atualizando/),
+    )
+    expect(stateBanner()).toHaveTextContent('versão 4 publicada e aceita pelo gav-tse')
+    expect(screen.queryByText(/não a v4 publicada/)).not.toBeInTheDocument()
+  })
+
+  it('status ainda atrás depois de relido não vira laço de releituras', async () => {
+    const v4 = processedView({
+      published: publishedOf(4, PUBLISHED_DOC),
+      push: push('CONFIRMED', { version: 4 }),
+    })
+    vi.mocked(getSyncConfig).mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve(v4), 20)),
+    )
+    vi.mocked(getSyncConfigStatus).mockResolvedValue({
+      push: push('CONFIRMED'),
+      remote: remote({ version: 3, matchesPublished: true }),
+    })
+    renderPage()
+
+    await waitFor(() => expect(getSyncConfigStatus).toHaveBeenCalledTimes(2))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(getSyncConfigStatus).toHaveBeenCalledTimes(2)
+  })
+
   it('leitura ao vivo que confere a versão ANTERIOR não esconde a ressalva da base dos avisos', async () => {
     const published = doc({ tenants: ['9'] })
     // v4 publicada, push ainda a caminho, e um rascunho novo por cima; o

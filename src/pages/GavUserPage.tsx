@@ -18,10 +18,8 @@ import {
 import { RoleCard } from '../components/common/users/RoleCard'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { useAuth } from '../features/auth/context/use-auth'
-import { SessionEndedError } from '../features/auth/password-rules'
 import { sameUserId } from '../features/users/same-user-id'
-import { isSessionEndError } from '../lib/api/api-client'
-import { isWriteOutcomeUnknown } from '../lib/api/api-error'
+import { handleOwnWriteError } from '../features/users/own-write-error'
 import { usePermissionsCatalog } from '../features/auth/hooks/use-permissions-catalog'
 import type { PermissionFlag } from '../features/auth/permissions/permissions.catalog'
 import { listProfiles } from '../features/profiles/api/profiles-api'
@@ -122,6 +120,17 @@ function getGrantStatus(grant: PermissionGrant): {
 
 /** Formulário central separado do fluxo parceiro. Vínculos e cidades são
  * submetidos somente depois que a conta possui um id, como o contrato exige. */
+/** A conta como o formulário a descreve: a base do PATCH. */
+function baseOf(user: User, resolvedRoleId: string) {
+  return {
+    name: user.name ?? user.login,
+    email: (user.email ?? '').trim(),
+    phone: user.phone ?? '',
+    roleId: resolvedRoleId,
+    active: user.active,
+  }
+}
+
 export default function GavUserPage() {
   const { userId } = useParams()
   return <GavUserForm key={userId ?? 'new'} userId={userId} />
@@ -236,13 +245,7 @@ function GavUserForm({ userId }: { userId?: string }) {
 
   /** Preenche o formulário e a base do PATCH com a MESMA versão da conta. */
   const fillForm = useCallback((user: User, resolvedRoleId: string) => {
-    loadedUser.current = {
-      name: user.name ?? user.login,
-      email: (user.email ?? '').trim(),
-      phone: user.phone ?? '',
-      roleId: resolvedRoleId,
-      active: user.active,
-    }
+    loadedUser.current = baseOf(user, resolvedRoleId)
     setName(loadedUser.current.name)
     setEmail(user.email ?? '')
     setPhone(loadedUser.current.phone)
@@ -258,14 +261,28 @@ function GavUserForm({ userId }: { userId?: string }) {
 
   useEffect(() => {
     const user = userQuery.data
-    if (
-      !user ||
-      hydratedUser.current ||
-      (typeof user.role === 'string' && !user.roleId && profilesQuery.isPending)
-    )
+    if (!user || (typeof user.role === 'string' && !user.roleId && profilesQuery.isPending)) {
       return
-    hydratedUser.current = true
-    fillForm(user, resolveRoleId(user, profiles))
+    }
+    if (!hydratedUser.current) {
+      hydratedUser.current = true
+      fillForm(user, resolveRoleId(user, profiles))
+      return
+    }
+    // Versão nova do servidor (ex.: a releitura depois de uma resposta
+    // perdida): rebase campo a campo, como na `UserCreatePage`. O que o
+    // operador não mudou em relação à base anterior passa ao valor do
+    // servidor; o que ele editou fica. A base acompanha o servidor, para o
+    // próximo PATCH não reenviar um valor velho.
+    const previous = loadedUser.current
+    const next = baseOf(user, resolveRoleId(user, profiles))
+    loadedUser.current = next
+    if (!previous) return
+    setName((current) => (current === previous.name ? next.name : current))
+    setEmail((current) => (current.trim() === previous.email ? (user.email ?? '') : current))
+    setPhone((current) => (current === previous.phone ? next.phone : current))
+    setRoleId((current) => (current === previous.roleId ? next.roleId : current))
+    setActive((current) => (current === previous.active ? next.active : current))
   }, [userQuery.data, profiles, profilesQuery.isPending, fillForm])
 
   useEffect(() => {
@@ -438,18 +455,16 @@ function GavUserForm({ userId }: { userId?: string }) {
       navigate(`/users/${user.id}`)
     },
     onError: (error) => {
-      // A sessão acabou (aqui ou antes): o login já diz por quê.
-      if (error instanceof SessionEndedError || isSessionEndError(error)) return
-      // Resposta perdida na própria conta, com a sessão de pé (o provider
-      // perguntou): a alteração pode ter valido ou não. Relê o detalhe e as
-      // listas, sem esperar e sem sobrescrever o formulário.
-      if (isEditingSelf && isWriteOutcomeUnknown(error)) {
-        notify.error(
-          'Não foi possível salvar',
-          'Não foi possível confirmar a alteração; confira o usuário.',
-        )
-        void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId ?? '') })
-        void queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
+      // Fim de sessão (silêncio) ou resposta perdida na própria conta
+      // (aviso + releitura, que o rebase aplica): ver `handleOwnWriteError`.
+      if (
+        handleOwnWriteError(error, {
+          isSelf: isEditingSelf,
+          userId: userId ?? '',
+          queryClient,
+          title: 'Não foi possível salvar',
+        })
+      ) {
         return
       }
       notify.error(

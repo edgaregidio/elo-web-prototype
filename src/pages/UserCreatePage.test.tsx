@@ -623,7 +623,9 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     await waitFor(() =>
       expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('Xk9-gerada-Pw2'),
     )
-    expect(cancelled()).toBe(true)
+    // A guarda entra num efeito, depois do commit que mostra a senha: com a
+    // máquina carregada o `waitFor` acima pode ver o campo antes dele.
+    await waitFor(() => expect(cancelled()).toBe(true))
   })
 
   it('a senha vai literal no POST, igual à que foi validada e copiada', async () => {
@@ -1670,6 +1672,11 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     // ordem embaralhada, nada sobra para o próximo teste.
     vi.mocked(getUser).mockReset()
     vi.mocked(updateUser).mockReset()
+    // O teste de troca de parceiro dá implementação a estes: não vaza.
+    vi.mocked(getEstablishment).mockReset()
+    vi.mocked(listEstablishments)
+      .mockReset()
+      .mockResolvedValue({ items: [], total: 0, limit: 0, offset: 0 } as never)
   })
 
   const me = (overrides: Record<string, unknown> = {}) => ({

@@ -680,6 +680,33 @@ describe('GavUserPage — regressões da stack', () => {
       expect(routerMocks.navigate).not.toHaveBeenCalled()
     })
 
+    it('resposta perdida, releitura com outra mudança e Salvar sem editar: o rebase evita reenviar o valor velho', async () => {
+      // A→B perdida (o servidor aplicou B) e outro admin mudou o telefone.
+      vi.mocked(updateUser)
+        .mockReset()
+        .mockRejectedValueOnce(new ApiError({ message: 'timeout' }))
+      vi.mocked(getUser)
+        .mockReset()
+        .mockResolvedValueOnce(loadedUser())
+        .mockResolvedValueOnce(loadedUser({ name: 'Meu nome novo', phone: '11988887777' }))
+      renderSelf()
+      await editOwnName()
+      await waitFor(() =>
+        expect(notify.error).toHaveBeenCalledWith(
+          'Não foi possível salvar',
+          'Não foi possível confirmar a alteração; confira o usuário.',
+        ),
+      )
+      // O campo intocado passa ao valor do servidor; o editado fica.
+      await waitFor(() => expect(screen.getByLabelText('Telefone')).toHaveValue('11988887777'))
+      expect(screen.getByLabelText('Nome')).toHaveValue('Meu nome novo')
+
+      // Salvar sem editar: a base acompanhou o servidor, nada a reenviar.
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+      await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalled())
+      expect(updateUser).toHaveBeenCalledTimes(1)
+    })
+
     it('segue editando nome, e-mail e telefone, sem mandar perfil nem situação', async () => {
       renderSelf()
       await screen.findByDisplayValue('GAV Original')

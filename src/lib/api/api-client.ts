@@ -273,9 +273,10 @@ export function refreshAccessToken(
       // Storage vazio ou com o par pela metade: é logout (nesta aba com
       // requisição em voo, ou em outra), não sessão expirada. Em `quiet`, só
       // o resultado: quem chamou decide (não limpa nem anuncia).
-      if (quiet) throw new SessionGoneError()
-      lock.clear('logout')
-      report(AUTH_SESSION_ENDED_EVENT)
+      if (!quiet) {
+        lock.clear('logout')
+        report(AUTH_SESSION_ENDED_EVENT)
+      }
       throw new SessionGoneError()
     }
 

@@ -24,7 +24,7 @@ export const SESSION_REFUSAL_MESSAGES = {
 } as const
 
 /** O 401 é uma das recusas de sessão de `refuseSession` — prova de que ela acabou? */
-export function isSessionRefusalProof(error: unknown): boolean {
+export function isSessionRefusalProof(error: unknown): error is ApiError {
   return (
     error instanceof ApiError &&
     error.status === 401 &&
@@ -51,7 +51,6 @@ export function ownWriteEndReason(
 ): OwnSessionEndReason | Extract<SessionEndReason, 'expired'> {
   if (!isSessionRefusalProof(error)) return 'expired'
   if (!outcomeLost) return deactivates ? 'deactivated' : 'access_changed'
-  const inactive =
-    error instanceof ApiError && error.serverMessage === SESSION_REFUSAL_MESSAGES.noLongerValid
+  const inactive = error.serverMessage === SESSION_REFUSAL_MESSAGES.noLongerValid
   return deactivates && inactive ? 'deactivated' : 'access_may_have_changed'
 }

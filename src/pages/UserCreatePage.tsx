@@ -36,10 +36,8 @@ import { USER_ACCESS_STATUS_MESSAGES } from '../features/users/user-errors'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { useAuth } from '../features/auth/context/use-auth'
-import { SessionEndedError } from '../features/auth/password-rules'
 import { sameUserId } from '../features/users/same-user-id'
-import { isSessionEndError } from '../lib/api/api-client'
-import { isWriteOutcomeUnknown } from '../lib/api/api-error'
+import { handleOwnWriteError } from '../features/users/own-write-error'
 import type { User as AuthUser } from '../features/auth/types/auth.types'
 import { notify } from '../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
@@ -90,9 +88,6 @@ const USER_WRITE_STATUS_MESSAGES = {
   400: 'Revise os dados informados.',
   ...USER_ACCESS_STATUS_MESSAGES,
 } as const
-
-/** PATCH da própria conta sem resposta confiável e com a sessão de pé. */
-const OWN_WRITE_UNCONFIRMED = 'Não foi possível confirmar a alteração; confira o usuário.'
 
 /**
  * A regra da senha da criação, num lugar só (submit, borda vermelha e
@@ -483,22 +478,16 @@ export default function UserCreatePage() {
             updated = await updateUser(userId, changes)
           }
         } catch (err) {
-          // A sessão acabou (aqui ou antes): o login já diz por quê — nada de
-          // "Erro ao atualizar" por cima.
-          if (err instanceof SessionEndedError || isSessionEndError(err)) return false
-          // Resposta perdida na própria conta, com a sessão ainda de pé (o
-          // provider perguntou): a alteração pode ter valido ou não.
-          if (isEditingSelf && isWriteOutcomeUnknown(err)) {
-            notify.error('Erro ao atualizar', OWN_WRITE_UNCONFIRMED)
-            // Só invalida o detalhe, sem esperar (a trava de envio solta já,
-            // com `return false`; offline, a releitura pode pendurar). Quando
-            // ela chegar, o rebase sobre `userQuery.data` aplica o estado real:
-            // campo intocado passa ao valor do servidor e a base acompanha;
-            // o que o operador editou (antes ou depois do aviso) fica.
-            void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId) })
-            // A lista também, como no caminho de sucesso: a alteração pode ter
-            // valido.
-            void queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
+          // Fim de sessão (silêncio) ou resposta perdida na própria conta
+          // (aviso + releitura, que o rebase aplica): ver `handleOwnWriteError`.
+          if (
+            handleOwnWriteError(err, {
+              isSelf: isEditingSelf,
+              userId,
+              queryClient,
+              title: 'Erro ao atualizar',
+            })
+          ) {
             return false
           }
           notify.error(

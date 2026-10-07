@@ -875,6 +875,11 @@ describe('MonthlyClosing — o mês que não coube na página (A2)', () => {
     const aviso = await findSlot('truncation-warning')
     expect(aviso).toHaveTextContent('250')
     expect(aviso).toHaveTextContent(/carrega no máximo/i)
+    // A orientação tem de ser um filtro que REDUZ o que a API devolve. A etapa
+    // é aplicada em memória sobre os 200 já carregados e não traria os que
+    // ficaram de fora; só o parceiro vai à consulta.
+    expect(aviso).toHaveTextContent(/filtre por parceiro/i)
+    expect(aviso).not.toHaveTextContent(/por etapa/i)
   })
 
   it('não avisa nada quando o mês cabe inteiro', async () => {

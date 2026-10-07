@@ -245,6 +245,26 @@ describe('DetailedStatement — recorte padrão ao abrir (5.4b)', () => {
     expect(mockListVouchers).toHaveBeenCalledTimes(1)
   })
 
+  it('a mesma garantia vale sob StrictMode, que é como main.tsx monta a app', async () => {
+    // Sem `strictMode: true` este caso passava enquanto, em dev, a primeira
+    // consulta saía SEM status nem período (ver `ownUpdateRef` em
+    // `use-list-state.ts`): o efeito de `initial` rodava duas vezes e a
+    // segunda liberava a consulta antes da URL receber os defaults.
+    mockListVouchers.mockResolvedValue(page([]))
+    renderWithProviders(<DetailedStatement />, {
+      user: COM_FLAG,
+      initialEntries: ['/financeiro/detalhado'],
+      strictMode: true,
+    })
+
+    await waitFor(() =>
+      expect(ultimoRecorte()).toMatchObject({ status: 'CONSUMED', period: previousMonth() }),
+    )
+    for (const [params] of mockListVouchers.mock.calls) {
+      expect(params).toMatchObject({ status: 'CONSUMED', period: previousMonth() })
+    }
+  })
+
   it('reentrar na mesma rota sem desmontar (clicar de novo no menu) volta ao padrão', async () => {
     const user = userEvent.setup()
     mockListVouchers.mockResolvedValue(page([]))

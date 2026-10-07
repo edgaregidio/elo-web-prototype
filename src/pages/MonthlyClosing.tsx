@@ -369,9 +369,15 @@ export function MonthlyClosing() {
         >
           <AlertTriangle size={18} className="shrink-0 text-amber-600" aria-hidden="true" />
           <span>
+            {/*
+              "Filtre por parceiro", e não "por etapa": a etapa é aplicada em
+              memória sobre o que já veio (os cartões de resumo precisam do mês
+              inteiro), então ela não traz os extratos que ficaram de fora. O
+              parceiro é o único filtro que vai à API e reduz o recorte.
+            */}
             Este mês tem {total} extratos e a tela carrega no máximo {PAGE_SIZE}. O resumo e a lista
-            abaixo cobrem só os {allItems.length} carregados — filtre por etapa para trabalhar o mês
-            em partes antes de aprovar.
+            abaixo cobrem só os {allItems.length} carregados — filtre por parceiro para trabalhar o
+            mês em partes antes de aprovar.
           </span>
         </div>
       )}

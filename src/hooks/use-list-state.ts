@@ -143,14 +143,23 @@ export function useListState(config: UseListStateConfig): ListState {
   }, [isRestoring, managedParamNames, searchParams, storageKey])
 
   /**
-   * `true` entre uma escrita feita por `update()` e o próximo efeito que
-   * reage à navegação resultante — é o que diferencia "a URL ficou sem
-   * `initial` porque o PRÓPRIO hook limpou um campo" (não reaplicar) de "a
-   * URL chegou sem `initial` porque é uma entrada nova" (reaplicar). Toda
+   * A query string que a última escrita de `update()` pediu, até o efeito que
+   * reage à navegação resultante consumi-la — é o que diferencia "a URL ficou
+   * sem `initial` porque o PRÓPRIO hook limpou um campo" (não reaplicar) de
+   * "a URL chegou sem `initial` porque é uma entrada nova" (reaplicar). Toda
    * escrita do hook passa por `update()`, então é o único ponto que precisa
-   * marcar a flag.
+   * marcar.
+   *
+   * A string gravada, e não um booleano: o efeito só trata a navegação como
+   * nossa quando a URL que ele vê É a que foi escrita. Com um booleano, a
+   * segunda passada que o StrictMode dá no efeito de `initial` — mesma
+   * `location.key`, URL ainda limpa, navegação ainda não comitada — lia a
+   * flag deixada pela primeira, concluía "escrita nossa" e liberava a
+   * consulta sobre a URL vazia: exatamente a passada sem filtro nenhum que
+   * `initial` existe para impedir. `null` é "nenhuma escrita pendente"
+   * (`''` é uma escrita legítima: limpar o último filtro).
    */
-  const ownUpdateRef = useRef(false)
+  const ownUpdateRef = useRef<string | null>(null)
 
   /** Every write goes through here: mutate a copy, drop `page` unless kept. */
   const update = useCallback(
@@ -159,7 +168,7 @@ export function useListState(config: UseListStateConfig): ListState {
       mutate(next)
       if (!keepPage) next.delete('page')
       searchParamsRef.current = next
-      ownUpdateRef.current = true
+      ownUpdateRef.current = next.toString()
       setSearchParams(next, { replace: true })
     },
     [setSearchParams],
@@ -222,8 +231,14 @@ export function useListState(config: UseListStateConfig): ListState {
     // clearAdvancedFilters, paginação, busca...) — mesmo que o resultado
     // pareça "limpo" (ex.: `clearAdvancedFilters` apagando o último filtro
     // que restava), não é uma entrada nova e não deve reaplicar `initial`.
-    if (ownUpdateRef.current) {
-      ownUpdateRef.current = false
+    // "Nossa" só quando a URL em tela é a que foi escrita: uma passada
+    // repetida do efeito ANTES da navegação comitar (StrictMode) ainda vê a
+    // URL anterior e cai nos ramos abaixo, que são idempotentes.
+    if (
+      ownUpdateRef.current !== null &&
+      ownUpdateRef.current === effectiveSearchParams.toString()
+    ) {
+      ownUpdateRef.current = null
       setReadyKey(location.key)
       return
     }

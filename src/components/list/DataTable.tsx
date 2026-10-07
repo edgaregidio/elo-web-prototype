@@ -6,12 +6,11 @@ import {
   useLegacyTable as useReactTable,
   type LegacyColumnDef as ColumnDef,
 } from '@tanstack/react-table/legacy'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import type { ListState } from '../../hooks/use-list-state'
 import { PaginationControl } from '../common/PaginationControl'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import type { PermissionRequirement } from '../../features/auth/permissions/permission-requirement'
-import { withCompany } from '../../features/context/with-company'
 
 // Interactive descendants a row-link/row-click must ignore: their own
 // handler runs instead of the row's (e.g. the "desativar" button inside a
@@ -57,13 +56,27 @@ function hasSelectionInside(row: Element): boolean {
  * - portals render outside the DOM subtree React's event target implies;
  *   anything not really inside this row is not ours (I3);
  * - an interactive descendant of the row handles its own event;
- * - releasing a text-selection drag inside the row is not a row activation.
+ * - releasing a text-selection drag inside the row is not a row activation
+ *   (`ignoreSelection`, below, is why auxclick/middle-mousedown skip this one).
+ *
+ * `ignoreSelection` (PP-101, revisão #88, achado 2 do round 2): the primary
+ * click's own `mousedown` collapses whatever selection it lands on BEFORE the
+ * `click` fires, so checking the selection there is what tells a
+ * selection-drag release apart from an ordinary click. The middle button
+ * does not collapse it — a selection made earlier (by the left button) is
+ * still open when `auxclick`/the middle `mousedown` run, and would block
+ * every middle-click on a row that merely has leftover selected text
+ * elsewhere in it. Middle-click never ends a drag of its own, so it has
+ * nothing to guard against here.
  */
-function shouldHandleRowEvent(event: React.MouseEvent<HTMLTableRowElement>): boolean {
+function shouldHandleRowEvent(
+  event: React.MouseEvent<HTMLTableRowElement>,
+  { ignoreSelection = false }: { ignoreSelection?: boolean } = {},
+): boolean {
   const row = event.currentTarget
   if (!row.contains(event.target as Node)) return false
   if (isInteractiveTarget(row, event)) return false
-  return !hasSelectionInside(row)
+  return ignoreSelection || !hasSelectionInside(row)
 }
 
 // NOTE: `@tanstack/react-table` is on v9 in this repo (see package.json),
@@ -124,8 +137,9 @@ export interface DataTableProps<T extends RowData> {
    * the row also navigates in-app (Ctrl/Cmd/middle-click there open a new
    * tab too, mirroring the Link), so the whole row still feels clickable;
    * clicks that land on the Link itself are left to the Link (no double
-   * navigation). `?empresa=` from the current URL is kept on every
-   * generated href (`withCompany`; `todas` passes through).
+   * navigation). `getRowHref(row)` is used as-is — no `?empresa` is added
+   * here; `WorkContextProvider` restores it on arrival (PP-101, revisão
+   * #88, achado 7 do round 2).
    */
   getRowHref?: (row: T) => string
   /**
@@ -155,18 +169,22 @@ export function DataTable<T extends RowData>({
 }: DataTableProps<T>) {
   const { can } = usePermission()
   const navigate = useNavigate()
-  // Raw `?empresa` (not `useWorkContext()`'s validated company): DataTable
-  // also renders outside a WorkContextProvider (its own tests, Partners and
-  // BeneficiaryList tests), where `useWorkContext()` throws. In the app every
-  // list page sits under DefaultLayout's provider, which keeps the URL in
-  // sync with the validated company.
-  const [searchParams] = useSearchParams()
-  const companyId = searchParams.get('empresa')
   const isClickableRow = Boolean(getRowHref) || Boolean(onRowClick)
 
-  /** `getRowHref(row)` com o `?empresa=` atual — calculado uma vez por linha no render. */
+  /**
+   * `getRowHref(row)` tal como veio — sem `?empresa` (PP-101, revisão #88,
+   * achado 7 do round 2). `WorkContextProvider` já restaura a empresa
+   * validada da sessão quando a URL chega sem `?empresa` (navegação sem o
+   * parâmetro — breadcrumb, atalho da Início, `navigate()`, redirecionamento
+   * de permissão — ver o comentário em `WorkContextProvider.tsx`), e
+   * reescreve a URL sozinho. Repassar o `?empresa` CRU daqui contraria o
+   * contrato de `contextHref` (`features/context/context-href.ts`: "nunca a
+   * query crua, para não repassar um `?empresa` ainda não validado ou já
+   * recusado") sem acrescentar garantia nenhuma, e acoplava este componente
+   * genérico de tabela ao contexto de trabalho.
+   */
   const hrefFor = (original: T): string | undefined =>
-    getRowHref ? withCompany(getRowHref(original), companyId) : undefined
+    getRowHref ? getRowHref(original) : undefined
 
   // Mouse-only (I2): the row is no longer a keyboard target once the Link
   // cell carries that responsibility, so there is no keydown handler here.
@@ -178,7 +196,11 @@ export function DataTable<T extends RowData>({
       if (!shouldHandleRowEvent(event)) return
       onRowClick?.(original)
       if (!href) return
-      if (event.ctrlKey || event.metaKey) {
+      // `shiftKey`/`altKey` ao lado de `ctrlKey`/`metaKey` (PP-101, revisão
+      // #88, achado 3 do round 2): no Link da própria célula, Shift+clique
+      // abre uma janela nova (comportamento nativo do navegador) — sem isto,
+      // o resto da linha navegava na MESMA aba para o mesmo gesto.
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
         window.open(href, '_blank', 'noopener')
         return
       }
@@ -187,7 +209,7 @@ export function DataTable<T extends RowData>({
 
   const handleRowAuxClick =
     (original: T, href: string) => (event: React.MouseEvent<HTMLTableRowElement>) => {
-      if (event.button !== 1 || !shouldHandleRowEvent(event)) return
+      if (event.button !== 1 || !shouldHandleRowEvent(event, { ignoreSelection: true })) return
       onRowClick?.(original)
       window.open(href, '_blank', 'noopener')
     }
@@ -195,7 +217,7 @@ export function DataTable<T extends RowData>({
   // Middle-click's default action is autoscroll; without preventing it here
   // the browser starts autoscroll an instant before `auxclick` opens the tab.
   const handleRowMouseDown = (event: React.MouseEvent<HTMLTableRowElement>) => {
-    if (event.button !== 1 || !shouldHandleRowEvent(event)) return
+    if (event.button !== 1 || !shouldHandleRowEvent(event, { ignoreSelection: true })) return
     event.preventDefault()
   }
 
@@ -335,6 +357,12 @@ export function DataTable<T extends RowData>({
                             return (
                               <td
                                 key={cell.id}
+                                // `data-row-ignore` na própria `<td>`, não só no conteúdo da
+                                // célula (PP-101, revisão #88, achado 5 do round 2): o padding
+                                // da célula (`px-6 py-5`) é onde um clique perto do controle
+                                // interativo realmente cai, e um `data-row-ignore` só no
+                                // wrapper interno do conteúdo não cobre essa margem.
+                                data-row-ignore={meta?.interactive ? '' : undefined}
                                 className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''}`}
                               >
                                 {isLinkCell && href ? (
@@ -342,6 +370,18 @@ export function DataTable<T extends RowData>({
                                     to={href}
                                     onClick={
                                       onRowClick ? () => onRowClick(row.original) : undefined
+                                    }
+                                    // Clique do meio não dispara `onClick` do React (PP-101,
+                                    // revisão #88, achado 4 do round 2): sem isto, a notificação
+                                    // de tracking sumia justo no gesto mais comum de "abrir em
+                                    // nova aba", só na célula do Link — o resto da linha já
+                                    // chama `onRowClick` no auxclick (`handleRowAuxClick`).
+                                    onAuxClick={
+                                      onRowClick
+                                        ? (event) => {
+                                            if (event.button === 1) onRowClick(row.original)
+                                          }
+                                        : undefined
                                     }
                                     className="block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
                                   >

@@ -183,6 +183,20 @@ describe('Partners: linha abre o parceiro (PP-101)', () => {
     expect(await screen.findByRole('button', { name: 'Confirmar' })).toBeInTheDocument()
     expect(navigateMock).not.toHaveBeenCalled()
   })
+
+  // PP-101, revisão #88, achado 5 do round 2: a coluna Ações não navegava o
+  // CLIQUE NO BOTÃO (teste acima), mas qualquer clique no resto da célula —
+  // errar o botão por poucos pixels — ainda caía no handler da linha. A
+  // coluna ganhou `data-row-ignore`.
+  it('clicar perto do botão, na célula de Ações mas fora dele, não navega', async () => {
+    renderWithProviders(<Partners />, {
+      user: paganaUser({ capabilities: withCapabilities('establishmentWrites') }),
+    })
+
+    const button = await screen.findByRole('button', { name: /desativar parceiro/i })
+    fireEvent.click(button.closest('td')!)
+    expect(navigateMock).not.toHaveBeenCalled()
+  })
 })
 
 describe('Partners: filtros na URL (PP-101)', () => {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import {
   AlertCircle,
   Ban,
@@ -39,7 +39,6 @@ import { PaginationControl } from '../components/common/PaginationControl'
 import { StatusBadge } from '../components/list/StatusBadge'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
-import { withCompany } from '../features/context/with-company'
 
 import {
   getStatementDetail,
@@ -83,14 +82,16 @@ export function PartnerDetails() {
   const { canViewMonetaryTotals, can } = usePermission()
   const { partnerId = '' } = useParams<{ partnerId: string }>()
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
-  const companyId = searchParams.get('empresa')
   const queryClient = useQueryClient()
   // A lista de parceiros exige canManageMasterData (PP-101); contas sem a
   // permissão (ex.: Financeiro, parceiro) voltam para o Início em vez de
   // um /parceiros que a rota vai redirecionar de qualquer forma.
   const canOpenPartnersList = can('canManageMasterData')
-  const partnersListDestination = withCompany(canOpenPartnersList ? '/parceiros' : '/', companyId)
+  // Sem `?empresa` (PP-101, revisão #88, achado 7 do round 2):
+  // `WorkContextProvider` restaura a empresa validada da sessão numa
+  // navegação sem o parâmetro, como já faz para os breadcrumbs abaixo —
+  // repassar a query crua daqui contraria o contrato de `contextHref`.
+  const partnersListDestination = canOpenPartnersList ? '/parceiros' : '/'
   const [isEditing, setIsEditing] = useState(false)
   const [showStatusModal, setShowStatusModal] = useState(false)
   const [establishmentDraft, setEstablishmentDraft] = useState<UpdateEstablishmentInput>({})

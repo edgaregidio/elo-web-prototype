@@ -31,8 +31,23 @@ export interface NavGroup {
 
 export type NavEntry = NavLeaf | NavGroup
 
+/**
+ * Quem pode ler `/parceiros/:id` (PP-101, revisão #88, achado 1 do round 2):
+ * exatamente os dois flags que `GET /establishments/:id` aceita no backend
+ * (`ESTABLISHMENT_READERS`, `apps/voucher-api/src/identity/establishments.controller.ts`
+ * — a classe inteira guarda com `canManageMasterData`, e esse ÚNICO handler
+ * troca por `RequireAnyPermission('canManageMasterData', 'canReviewStatements')`).
+ * `canViewPartnerStatementPage` SAIU: não está nesse allow-list da API, então
+ * mantê-lo aqui só deixava uma conta `PARTNER_ADMIN` (que tem esse flag, e
+ * só ele, entre os três) entrar na rota pelo front e cair num 403 da API —
+ * pior ainda, sem nenhum outro ponto de entrada no menu/lista desde que
+ * "Benefícios" saiu (mesma PR). Esse flag parece existir para uma tela de
+ * extrato própria do parceiro que ainda não foi construída; alinhar a API
+ * para aceitá-lo aqui é mudança de outro repositório (pagana-catalog-apps),
+ * fora do escopo deste PR.
+ */
 export const PARTNERS_READ: PermissionRequirement = {
-  any: ['canManageMasterData', 'canReviewStatements', 'canViewPartnerStatementPage'],
+  any: ['canManageMasterData', 'canReviewStatements'],
 }
 
 export const NAV_ITEMS: readonly NavEntry[] = [

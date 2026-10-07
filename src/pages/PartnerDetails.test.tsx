@@ -158,7 +158,7 @@ describe('PartnerDetails', () => {
     expect(within(trilha).queryByRole('link', { name: 'Parceiros' })).not.toBeInTheDocument()
   })
 
-  it('parceiro 404: com canManageMasterData vai para /parceiros, mantendo ?empresa= (PP-101 review)', async () => {
+  it('parceiro 404: com canManageMasterData vai para /parceiros, sem repassar o ?empresa cru (PP-101, revisão #88)', async () => {
     vi.mocked(listStatements).mockResolvedValue(page([]))
     vi.mocked(getEstablishment).mockRejectedValueOnce(
       new ApiError({ message: 'A API respondeu com status 404', status: 404 }),
@@ -170,10 +170,13 @@ describe('PartnerDetails', () => {
     })
 
     await waitFor(() => expect(location().pathname).toBe('/parceiros'))
-    expect(location().search).toBe('?empresa=c1')
+    // Sem `WorkContextProvider` neste harness (como o próprio DataTable
+    // documenta): quem restaura `?empresa` na navegação sem o parâmetro é o
+    // provider, em produção — não é mais responsabilidade desta página.
+    expect(location().search).toBe('')
   })
 
-  it('parceiro 404: sem canManageMasterData vai para /, mantendo ?empresa= (PP-101 review)', async () => {
+  it('parceiro 404: sem canManageMasterData vai para /, sem repassar o ?empresa cru (PP-101, revisão #88)', async () => {
     vi.mocked(listStatements).mockResolvedValue(page([]))
     vi.mocked(getEstablishment).mockRejectedValueOnce(
       new ApiError({ message: 'A API respondeu com status 404', status: 404 }),
@@ -185,10 +188,10 @@ describe('PartnerDetails', () => {
     })
 
     await waitFor(() => expect(location().pathname).toBe('/'))
-    expect(location().search).toBe('?empresa=c1')
+    expect(location().search).toBe('')
   })
 
-  it('desativar o parceiro: sucesso volta para /parceiros mantendo ?empresa= (PP-101 review)', async () => {
+  it('desativar o parceiro: sucesso volta para /parceiros sem repassar o ?empresa cru (PP-101, revisão #88)', async () => {
     vi.mocked(listStatements).mockResolvedValue(page([]))
     vi.mocked(deactivateEstablishment).mockResolvedValue({ ...establishment, active: false })
 
@@ -202,7 +205,7 @@ describe('PartnerDetails', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Desativar' }))
 
     await waitFor(() => expect(location().pathname).toBe('/parceiros'))
-    expect(location().search).toBe('?empresa=c1')
+    expect(location().search).toBe('')
   })
 
   it('mostra o cabeçalho (Início › Parceiros › Parceiro) enquanto carrega (PP-98)', () => {
@@ -224,9 +227,7 @@ describe('PartnerDetails', () => {
 
     renderPage()
 
-    expect(
-      await screen.findByText('Não foi possível carregar o parceiro.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Não foi possível carregar o parceiro.')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Parceiro' })).toBeInTheDocument()
     const trilha = screen.getByRole('navigation', { name: 'Trilha' })
     expect(within(trilha).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')

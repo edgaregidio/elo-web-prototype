@@ -184,7 +184,11 @@ export function Partners() {
       {
         id: 'actions',
         header: 'Ações',
-        meta: { align: 'right' },
+        // `interactive: true` tira esta coluna de hospedar o Link da linha e
+        // marca a própria `<td>` com `data-row-ignore` (DataTable.tsx) — sem
+        // isto, errar o botão por poucos pixels navegava para o detalhe
+        // (PP-101, revisão #88, achado 5 do round 2).
+        meta: { align: 'right', interactive: true },
         cell: ({ row }) => (
           <div className="inline-flex items-center gap-2">
             <Can perform="canManageMasterData" capability="establishmentWrites" requirePagana>

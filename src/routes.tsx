@@ -207,14 +207,21 @@ export function MainRoutes() {
           </Route>
 
           {/* Parceiros. A lista (GET /establishments) exige canManageMasterData
-              na API; o detalhe segue com PARTNERS_READ (mais amplo), pois é
-              onde contas de parceiro veem o próprio extrato (PP-51).
+              na API; o detalhe segue com PARTNERS_READ, que também aceita
+              canReviewStatements (FINANCEIRO) — o único outro flag que
+              GET /establishments/:id aceita no backend (nav-items.ts).
               "Benefícios" saiu do menu e da rota (PP-101, decisão do dono do
               produto): o caminho antigo cai na lista de parceiros. */}
           <Route element={<RequirePermission requirement="canManageMasterData" />}>
             <Route path="parceiros" element={<Partners />} />
           </Route>
-          <Route path="parceiros/beneficios" element={<RedirectTo to="/parceiros" />} />
+          {/* `<Navigate>` puro, não `RedirectTo` (PP-101, revisão #88,
+              achado 6 do round 2): mudou de ENTIDADE, não só de caminho —
+              `RedirectTo` preserva a query, e os filtros da tela antiga de
+              Benefícios (`segment`, `q`, `page`) colidem com os de Parceiros
+              (`segment` aqui é do PARCEIRO, não do benefício), produzindo
+              uma lista filtrada que o usuário não pediu. */}
+          <Route path="parceiros/beneficios" element={<Navigate to="/parceiros" replace />} />
           <Route element={<RequirePermission requirement={PARTNERS_READ} />}>
             <Route path="parceiros/:partnerId" element={<PartnerDetails />} />
           </Route>
@@ -235,7 +242,9 @@ export function MainRoutes() {
           <Route path="dashboard" element={<RedirectTo to="/relatorios" />} />
           <Route path="partners" element={<RedirectTo to="/parceiros" />} />
           <Route path="partners/:partnerId" element={<RedirectTo to="/parceiros/:partnerId" />} />
-          <Route path="benefits" element={<RedirectTo to="/parceiros" />} />
+          {/* Mesmo motivo do redirect de parceiros/beneficios acima: entidade
+              diferente, `<Navigate>` puro em vez de `RedirectTo`. */}
+          <Route path="benefits" element={<Navigate to="/parceiros" replace />} />
           <Route path="beneficiaries" element={<LegacyBeneficiariesRedirect />} />
           <Route path="verification" element={<RedirectTo to="/consultar" />} />
           <Route path="users" element={<RedirectTo to="/usuarios" />} />

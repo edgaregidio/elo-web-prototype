@@ -163,7 +163,8 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
   // da classe do controller); a busca segue o backend para nunca gerar 403
   // (C2, PP-98). Desde a PP-101 o menu/rota da lista de Parceiros exigem a
   // mesma permissão (só o detalhe `/parceiros/:id` segue com PARTNERS_READ,
-  // mais amplo, para contas de parceiro verem o próprio extrato).
+  // que também aceita `canReviewStatements` — o único outro flag que o
+  // handler de `GET /establishments/:id` troca pela classe, ver nav-items.ts).
   const canPartners = can('canManageMasterData')
   const canBeneficiaries = can('canManageMasterData')
 

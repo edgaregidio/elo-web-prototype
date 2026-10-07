@@ -200,6 +200,15 @@ describe('rotas em pt-BR (PP-98)', () => {
     )
   })
 
+  it.each(['/benefits', '/parceiros/beneficios'])(
+    '%s redireciona para /parceiros SEM a query antiga (PP-101, revisão #88): são entidades diferentes, e os filtros de Benefícios colidem com os de Parceiros',
+    async (from) => {
+      const { location } = renderAt(`${from}?segment=ALIMENTACAO&q=pizza&page=3`)
+      await waitFor(() => expect(location().pathname).toBe('/parceiros'))
+      expect(location().search).toBe('')
+    },
+  )
+
   it('/ abre Início com atalhos para as páginas visíveis, sem atalho para /', async () => {
     // Sem `canManageUsers`/`canReviewStatements`/`canIssueVouchers`: nenhum
     // bloco por perfil (PP-98, Home.test.tsx) se aplica, então o Início cai
@@ -244,9 +253,7 @@ describe('rotas em pt-BR (PP-98)', () => {
 
   it('/parceiros abre a lista de parceiros', async () => {
     renderAt('/parceiros')
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Parceiros' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Parceiros' })).toBeInTheDocument()
   })
 
   it('/consultar abre a Verificação', async () => {
@@ -258,9 +265,7 @@ describe('rotas em pt-BR (PP-98)', () => {
 
   it('/relatorios abre o Dashboard', async () => {
     const { location } = renderAt('/relatorios')
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Relatórios' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Relatórios' })).toBeInTheDocument()
     expect(location().pathname).toBe('/relatorios')
   })
 
@@ -349,9 +354,7 @@ describe('PageHeader: trilha e título por página (PP-98)', () => {
     renderAt('/usuarios')
     await screen.findByRole('heading', { level: 1, name: 'Usuários' })
     expect(within(trilha()).getByText('Administração').tagName).toBe('SPAN')
-    expect(
-      within(trilha()).queryByRole('link', { name: 'Administração' }),
-    ).not.toBeInTheDocument()
+    expect(within(trilha()).queryByRole('link', { name: 'Administração' })).not.toBeInTheDocument()
     expect(within(trilha()).getByText('Usuários')).toHaveAttribute('aria-current', 'page')
   })
 
@@ -380,12 +383,8 @@ describe('login volta para a página pedida (PP-98)', () => {
 
     await entrar()
 
-    await waitFor(() =>
-      expect(location().pathname + location().search).toBe('/parceiros?q=x'),
-    )
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Parceiros' }),
-    ).toBeInTheDocument()
+    await waitFor(() => expect(location().pathname + location().search).toBe('/parceiros?q=x'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Parceiros' })).toBeInTheDocument()
   })
 
   it('login sem from vai para /', async () => {
@@ -462,9 +461,7 @@ describe('login volta para a página pedida (PP-98)', () => {
   it('erro no catálogo mostra "Tentar novamente" e "Sair"', async () => {
     permState.catalogError = true
     const { location } = renderAt('/parceiros')
-    expect(
-      await screen.findByText('Não foi possível carregar suas permissões'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Não foi possível carregar suas permissões')).toBeInTheDocument()
 
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Tentar novamente' }))
@@ -482,17 +479,13 @@ describe('login volta para a página pedida (PP-98)', () => {
     await entrar()
 
     expect(await screen.findByText('Carregando permissões')).toBeInTheDocument()
-    expect(
-      screen.queryByRole('heading', { level: 1, name: 'Parceiros' }),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Parceiros' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 1, name: 'Início' })).not.toBeInTheDocument()
 
     permState.catalogLoading = false
     refresh()
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Parceiros' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Parceiros' })).toBeInTheDocument()
     expect(location().pathname).toBe('/parceiros')
   })
 })
@@ -542,20 +535,27 @@ describe('menu e guardas de rota concordam por perfil (PP-98)', () => {
 })
 
 describe('/parceiros/:partnerId segue PARTNERS_READ, independente de /parceiros (PP-101 review, I5)', () => {
-  // canViewPartnerStatementPage e canReviewStatements bastam para
-  // PARTNERS_READ (o detalhe do parceiro), mas nenhum dos dois é
-  // canManageMasterData (a lista, PP-101) — o extrato de um parceiro
-  // continua acessível a essas contas mesmo sem a lista.
-  it.each([['canViewPartnerStatementPage'], ['canReviewStatements']])(
-    'com %s: /parceiros/abc renderiza normalmente, /parceiros redireciona para /',
-    async (flag) => {
-      permState.flags = [flag as PermissionFlag]
+  // canReviewStatements basta para PARTNERS_READ (o detalhe do parceiro), e
+  // não é canManageMasterData (a lista, PP-101) — o extrato de um parceiro
+  // continua acessível a essa conta mesmo sem a lista.
+  it('com canReviewStatements: /parceiros/abc renderiza normalmente, /parceiros redireciona para /', async () => {
+    permState.flags = ['canReviewStatements']
 
-      const detail = renderAt('/parceiros/abc')
-      await waitFor(() => expect(detail.location().pathname).toBe('/parceiros/abc'))
+    const detail = renderAt('/parceiros/abc')
+    await waitFor(() => expect(detail.location().pathname).toBe('/parceiros/abc'))
 
-      const list = renderAt('/parceiros')
-      await waitFor(() => expect(list.location().pathname).toBe('/'))
-    },
-  )
+    const list = renderAt('/parceiros')
+    await waitFor(() => expect(list.location().pathname).toBe('/'))
+  })
+
+  // PP-101, revisão #88, achado 1 do round 2: `canViewPartnerStatementPage`
+  // SAIU de PARTNERS_READ — não está no allow-list que `GET
+  // /establishments/:id` aceita no backend (nav-items.ts), então deixá-lo
+  // aqui só deixava uma conta PARTNER_ADMIN entrar na rota e cair num 403.
+  it('com canViewPartnerStatementPage (e nenhum outro flag): /parceiros/abc redireciona para /', async () => {
+    permState.flags = ['canViewPartnerStatementPage']
+
+    const detail = renderAt('/parceiros/abc')
+    await waitFor(() => expect(detail.location().pathname).toBe('/'))
+  })
 })

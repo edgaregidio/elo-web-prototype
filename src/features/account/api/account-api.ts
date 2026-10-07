@@ -32,7 +32,9 @@ export function getAccountSummary(
   params: { period?: string } = {},
 ): Promise<AccountSummary> {
   const query = params.period ? `?period=${encodeURIComponent(params.period)}` : ''
-  return apiRequest<AccountSummary>(`${accountPath(establishmentId)}${query}`)
+  return apiRequest<AccountSummary>(`${accountPath(establishmentId)}${query}`, {
+    op: 'account.summary',
+  })
 }
 
 /** Uma página de lançamentos, em ordem cronológica, cada um com o saldo após ela. */
@@ -47,6 +49,7 @@ export async function listAccountEntries(
   const query = search.toString()
   const response = await apiRequest<PageResult<AccountEntry>>(
     `${accountPath(establishmentId)}/entries${query ? `?${query}` : ''}`,
+    { op: 'account.entries' },
   )
   return response ?? { items: [], total: 0, limit: params.limit ?? 0, offset: 0 }
 }
@@ -60,6 +63,7 @@ export function createAccountAdjustment(
   input: CreateAccountAdjustmentInput,
 ): Promise<AccountEntry> {
   return apiRequest<AccountEntry>(`${accountPath(establishmentId)}/entries`, {
+    op: 'account.adjust',
     method: 'POST',
     body: input,
   })
@@ -99,5 +103,6 @@ export async function downloadAccountExport(
     `${accountPath(establishmentId)}/export?${search.toString()}`,
     accept,
     filename || defaultFilename,
+    { op: 'account.export' },
   )
 }

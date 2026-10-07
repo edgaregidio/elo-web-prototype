@@ -27,7 +27,9 @@ describe('accountApi', () => {
       offset: 100,
     })
 
-    expect(apiRequest).toHaveBeenNthCalledWith(1, '/establishments/est-1/account?period=2026-06')
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/establishments/est-1/account?period=2026-06', {
+      op: 'account.summary',
+    })
     const listUrl = vi.mocked(apiRequest).mock.calls[1][0] as string
     expect(listUrl).toContain('/establishments/est-1/account/entries?')
     expect(listUrl).toContain('period=2026-06')
@@ -40,13 +42,17 @@ describe('accountApi', () => {
   it('o resumo sem período não manda parâmetro nenhum', () => {
     void getAccountSummary('est-1')
 
-    expect(apiRequest).toHaveBeenCalledWith('/establishments/est-1/account')
+    expect(apiRequest).toHaveBeenCalledWith('/establishments/est-1/account', {
+      op: 'account.summary',
+    })
   })
 
   it('a listagem sem filtro não põe ponto de interrogação na URL', () => {
     void listAccountEntries('est-1')
 
-    expect(apiRequest).toHaveBeenCalledWith('/establishments/est-1/account/entries')
+    expect(apiRequest).toHaveBeenCalledWith('/establishments/est-1/account/entries', {
+      op: 'account.entries',
+    })
   })
 
   it('devolve uma página vazia quando a API não devolve corpo', async () => {
@@ -69,6 +75,7 @@ describe('accountApi', () => {
     })
 
     expect(apiRequest).toHaveBeenCalledWith('/establishments/est-1/account/entries', {
+      op: 'account.adjust',
       method: 'POST',
       body: {
         direction: 'DEBIT',

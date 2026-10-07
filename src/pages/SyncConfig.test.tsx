@@ -163,11 +163,27 @@ function remote(partial: Partial<SyncConfigRemote> = {}): SyncConfigRemote {
   }
 }
 
+/**
+ * O push que o `/status` traz é o da última publicação do BACKEND — aqui, a
+ * da última leitura de `/sync-config` servida (o mesmo banco). Um push fixo
+ * contradiria a leitura servida, e a tela relê o que parece atrasado.
+ */
+async function lastServedPush(): Promise<SyncConfigPush> {
+  const last = vi.mocked(getSyncConfig).mock.results.at(-1)
+  try {
+    const served = last ? ((await last.value) as SyncConfigView | undefined) : undefined
+    if (served?.push) return served.push
+  } catch {
+    // A leitura servida falhou: nada a espelhar.
+  }
+  return push('NEVER_PUBLISHED')
+}
+
 function serveRemote(partial: Partial<SyncConfigRemote> = {}) {
-  vi.mocked(getSyncConfigStatus).mockResolvedValue({
-    push: push('CONFIRMED'),
+  vi.mocked(getSyncConfigStatus).mockImplementation(async () => ({
+    push: await lastServedPush(),
     remote: remote(partial),
-  })
+  }))
 }
 
 const stateBanner = () => screen.getByRole('status', { name: 'Estado da configuração' })
@@ -1213,6 +1229,23 @@ describe('SyncConfig', () => {
     expect(processSyncConfig).toHaveBeenCalledTimes(1)
   })
 
+  it('versão nova publicada: a leitura ao vivo é pedida de novo UMA vez (duas cairiam no "consultando")', async () => {
+    const draft = doc({ tenants: ['9'] })
+    vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(draft))
+    vi.mocked(processSyncConfig).mockResolvedValue(justProcessedView(draft))
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+    await waitFor(() => expect(getSyncConfigStatus).toHaveBeenCalledTimes(1))
+    await user.click(await screen.findByRole('button', { name: 'Sim, processar e aplicar' }))
+
+    await waitFor(() => expect(processSyncConfig).toHaveBeenCalled())
+    await waitFor(() => expect(getSyncConfigStatus).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(stateBanner()).toHaveTextContent(/versão 4 publicada/))
+    expect(getSyncConfigStatus).toHaveBeenCalledTimes(2)
+  })
+
   it('salvar o que o servidor já tem não é relatado como conflito', async () => {
     // Uma gravação anterior chegou, mas a resposta se perdeu: o servidor já tem o documento.
     vi.mocked(getSyncConfig)
@@ -1487,6 +1520,46 @@ describe('SyncConfig', () => {
     expect(screen.queryByText(/processar de novo não resolve/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Não confirmado/)).not.toBeInTheDocument()
     expect(processButton()).toBeDisabled()
+  })
+
+  it('status de uma publicação MAIS NOVA que a da tela (outra aba processou): relê a tela, sem "contador atrás"', async () => {
+    const next = doc({ tenants: ['9'] })
+    const newer = {
+      ...justProcessedView(next),
+      push: push('UNCONFIRMED', { version: 4, error: 'verify_failed: timeout' }),
+    }
+    // A tela leu a v3; o status (polling do "consultando", outra consulta)
+    // já foi calculado contra a v4, que vigora lá.
+    vi.mocked(getSyncConfig).mockResolvedValueOnce(processedView()).mockResolvedValue(newer)
+    vi.mocked(getSyncConfigStatus).mockResolvedValue({
+      push: newer.push,
+      remote: remote({ version: 4, matchesPublished: true }),
+    })
+    renderPage()
+
+    await waitFor(() =>
+      expect(stateBanner()).toHaveTextContent('versão 4 publicada e em vigor no gav-tse'),
+    )
+    expect(getSyncConfig).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText(/contador de versões do Elo está atrás/)).not.toBeInTheDocument()
+  })
+
+  it('leitura ao vivo que confere a versão ANTERIOR não esconde a ressalva da base dos avisos', async () => {
+    const published = doc({ tenants: ['9'] })
+    // v4 publicada, push ainda a caminho, e um rascunho novo por cima; o
+    // status ainda é o de antes (conferia a v3).
+    vi.mocked(getSyncConfig).mockResolvedValue({
+      ...justProcessedView(published),
+      draft: draftOf(doc({ tenants: ['9', '11'] }), 4),
+      draftDiffersFromPublished: true,
+    })
+    vi.mocked(getSyncConfigStatus).mockResolvedValue({
+      push: push('CONFIRMED'),
+      remote: remote({ version: 3, matchesPublished: true }),
+    })
+    renderPage()
+
+    await screen.findByRole('note', { name: 'Base dos avisos não confirmada' })
   })
 
   it('recusa 400 com o gav-tse adiante: a dica do reenvio diz reposicionar o contador antes', async () => {

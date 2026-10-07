@@ -488,6 +488,9 @@ describe('leitura ao vivo do gav-tse (remote)', () => {
     // Desconhecida (sem leitura, ou gav-tse fora) não afirma nada.
     expect(isAppliedAhead(v, null)).toBe(false)
     expect(isAppliedAhead(v, remote({ version: null, reachable: false }))).toBe(false)
+    // `matchesPublished: true` numa versão maior: o backend já publicou essa
+    // versão (a tela está atrás) — nunca o contador.
+    expect(isAppliedAhead(v, remote({ version: 10, matchesPublished: true }))).toBe(false)
   })
 
   it('divergente só quando o gav-tse DIZ que vigora outra coisa', () => {
@@ -637,6 +640,10 @@ describe('leitura ao vivo do gav-tse (remote)', () => {
       remote({ version: 0, source: 'secret', matchesPublished: null }),
       remote({ version: null }),
       null,
+      // `matchesPublished` não nulo: o backend já tem uma versão publicada que
+      // esta tela ainda não leu (outra aba processou) — a tela está atrás.
+      remote({ version: 5, matchesPublished: true }),
+      remote({ version: 5, matchesPublished: false }),
     ]) {
       expect(deriveScreenStatus(firstDraft, live, next, 0, null).counterBehind).toBe(false)
     }

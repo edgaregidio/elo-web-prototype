@@ -157,6 +157,30 @@ describe('useOptionNames', () => {
     })
   })
 
+  it('servidor que corta o limite pedido: a página seguinte começa onde esta terminou', async () => {
+    // Teto de 100 lá: a primeira página traz 0–99, e o id está na 150.
+    vi.mocked(listSyncConfigOptions).mockImplementation(async (_dimension, params = {}) => {
+      const offset = params.offset ?? 0
+      const items = Array.from({ length: 100 }, (_, i) =>
+        offset + i === 150 ? option('5', 'Unidade Cinco') : option(`5${offset + i}`),
+      )
+      return {
+        ...page(items),
+        total: 300,
+        limit: 100,
+        offset,
+        intact: false,
+        hasMore: offset + 100 < 300,
+        complete: false,
+      }
+    })
+    const { wrapper } = setup()
+    const { result } = renderHook(() => useOptionNames('units', ['5']), { wrapper })
+
+    await waitFor(() => expect(result.current.get('5')).toBe('Unidade Cinco'))
+    expect(vi.mocked(listSyncConfigOptions).mock.calls.map(([, p]) => p?.offset)).toEqual([0, 100])
+  })
+
   it('o teto de páginas esgotado sem o id é inconclusivo, não "desconhecido"', async () => {
     vi.mocked(listSyncConfigOptions).mockImplementation(async (_dimension, params = {}) => ({
       ...page([option('70'), option('71')]),

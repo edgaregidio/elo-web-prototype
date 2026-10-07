@@ -187,6 +187,11 @@ export function deriveDraftState(
  * atrás, banco restaurado, ou outra origem. Nunca é sucesso: é o
  * desalinhamento que esta epic existe para mostrar. Vem da leitura ao vivo
  * (`GET /sync-config/status`).
+ *
+ * `matchesPublished: true` exclui: o backend o calcula contra a SUA última
+ * versão publicada, então ela é a que vigora lá — uma versão maior que a da
+ * tela é só a tela atrás (outra aba/superadmin publicou; as duas consultas
+ * são independentes), nunca o contador. O caso real sempre vem com `false`.
  */
 export function isAppliedAhead(
   view: SyncConfigView | undefined,
@@ -194,7 +199,9 @@ export function isAppliedAhead(
 ): boolean {
   const published = view?.published
   const live = remote?.version ?? null
-  return !!published && live !== null && live > published.version
+  return (
+    !!published && live !== null && live > published.version && remote?.matchesPublished !== true
+  )
 }
 
 /**
@@ -507,8 +514,11 @@ export function deriveScreenStatus(
   const hasDraft = !!view?.draft
   // Nada publicado por esta tela, mas o gav-tse já tem um documento de versão
   // ≥ 1 (o secret vem como 0): a primeira publicação (v1) seria recusada como
-  // obsoleta — o `VERSÃO DE FORA` antes mesmo do primeiro push.
-  const firstPublicationBehind = !!view && !view.published && (remote?.version ?? 0) > 0
+  // obsoleta — o `VERSÃO DE FORA` antes mesmo do primeiro push. Só com
+  // `matchesPublished` nulo: não nulo (com a versão legível), o BACKEND já tem
+  // uma versão publicada que esta tela ainda não leu — a tela está atrás.
+  const firstPublicationBehind =
+    !!view && !view.published && (remote?.version ?? 0) > 0 && remote?.matchesPublished == null
   return {
     state,
     issues,

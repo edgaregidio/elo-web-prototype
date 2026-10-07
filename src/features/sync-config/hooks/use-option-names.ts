@@ -141,13 +141,17 @@ async function lookupName(
   partner: string | undefined,
 ): Promise<LookupOutcome> {
   let allIntact = true
+  let offset = 0
   for (let page = 0; page < NAME_LOOKUP_MAX_PAGES; page++) {
     const result = await listSyncConfigOptions(dimension, {
       search: id,
       partnerTseId: partner,
       limit: NAME_LOOKUP_LIMIT,
-      offset: page * NAME_LOOKUP_LIMIT,
+      offset,
     })
+    // A próxima página começa onde ESTA terminou pelo `limit` que o servidor
+    // ecoou: um teto menor que o pedido pularia os itens entre os dois.
+    offset = result.offset + result.limit
     const match = result.items.find((item) => item.tseId === id)
     if (match) return match.name
     // O servidor ignorou a busca (página qualquer): a ausência não diz nada.

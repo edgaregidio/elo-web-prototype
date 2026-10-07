@@ -180,6 +180,22 @@ function SyncConfigScreen({ userId }: { userId: string }) {
     if (!first) void queryClient.invalidateQueries({ queryKey: queryKeys.syncConfig.status() })
   }, [pushKey, queryClient])
 
+  // O inverso: o status foi calculado contra uma versão publicada MAIS NOVA
+  // que a desta tela (outra aba ou outro superadmin processou, e só o status
+  // foi relido — o polling dele, o "consultando"). A tela está atrás: reler,
+  // em vez de julgar a leitura nova contra a versão velha.
+  const statusLatest = statusQuery.data?.push.version ?? null
+  const viewLatest = view?.published?.version ?? null
+  const viewBehindStatus =
+    view !== undefined &&
+    statusLatest !== null &&
+    (viewLatest === null || statusLatest > viewLatest)
+  useEffect(() => {
+    if (viewBehindStatus) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.syncConfig.detail() })
+    }
+  }, [viewBehindStatus, statusLatest, queryClient])
+
   // Um push pendente novo (outra versão) reinicia a contagem; nenhum a zera.
   const currentPendingKey = status.pendingKey
   const hasView = view !== undefined

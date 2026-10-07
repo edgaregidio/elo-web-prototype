@@ -228,13 +228,17 @@ export function useSyncConfigActions({
     onSuccess: async (updated, request) => {
       await storeView(updated)
       setConfirmBaseline(null)
-      refreshRemote()
       // Sem versão nova na resposta, nada foi publicado — não anunciar sucesso.
       const publishedVersion = updated.published?.version ?? null
       const isNewVersion =
         publishedVersion !== null &&
         (request.previousVersion === null || publishedVersion > request.previousVersion)
+      // Versão nova = push novo: a tela já pede a leitura ao vivo de novo (o
+      // efeito do `pushKey`). Pedir aqui também cancelaria aquela no cliente
+      // sem cancelá-la no servidor, e a segunda cairia no "outra consulta está
+      // lendo" (`refreshing`) — mais uma volta de espera.
       if (!isNewVersion) {
+        refreshRemote()
         notify.warning(
           'Nenhuma versão nova publicada',
           request.body.resync

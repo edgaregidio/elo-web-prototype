@@ -131,7 +131,9 @@ describe('IssueVoucherModal', () => {
       expect(vi.mocked(issueVoucher).mock.calls[0][0]).toEqual({
         beneficiaryId: PJ.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        // PP-300: emissão comum é INTERNAL. `MANUAL_EXCEPTION` é o protocolo
+        // de exceção do balcão (PRD FR-EXC-*), um fluxo à parte.
+        origin: 'INTERNAL',
       })
     })
 
@@ -306,7 +308,29 @@ describe('IssueVoucherModal', () => {
     expect(onClose).toHaveBeenCalledTimes(2)
   })
 
-  it('bloqueia emissão para PJ sem canGenerateCorporateGifts', async () => {
+  it('bloqueia emissão para PJ sem canGenerateCorporateGifts (para não-Pagana)', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+      {
+        user: {
+          id: 'u-1',
+          name: 'Central',
+          email: 'x@y.com',
+          tenant: 'test-tenant',
+          permissions: ['canIssueVouchers'],
+          memberships: UM_VINCULO,
+          establishmentId: null,
+          role: null,
+        },
+      },
+    )
+
+    await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+    expect(botaoEmitir()).toBeDisabled()
+  })
+
+  it('permite emissão para PJ sem canGenerateCorporateGifts se for conta Pagana', async () => {
     const user = userEvent.setup()
     renderWithProviders(
       <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
@@ -314,6 +338,6 @@ describe('IssueVoucherModal', () => {
     )
 
     await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
-    expect(botaoEmitir()).toBeDisabled()
+    expect(botaoEmitir()).toBeEnabled()
   })
 })

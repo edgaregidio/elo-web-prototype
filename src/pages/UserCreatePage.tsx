@@ -13,11 +13,14 @@ import {
   getEstablishment,
   listEstablishments,
 } from '../features/establishments/api/establishments-api'
+import { isPartnerRole } from '../features/roles/types/role.types'
+import { resolveRoleId } from '../features/users/resolve-role-id'
 import { listRoles } from '../features/roles/api/roles-api'
 import {
   createUser,
   generateCandidatePassword,
   getUser,
+  grantUserProfile,
   updateUser,
 } from '../features/users/api/users-api'
 import { UserPasswordActions } from '../features/users/components/UserPasswordActions'
@@ -43,6 +46,8 @@ interface UserFormState {
   partnerId: string
   name: string
   email: string
+  phone: string
+  appAccessEnabled: boolean
   roleId: string
   isPagana: boolean
   isActive: boolean
@@ -62,6 +67,8 @@ function createEmptyUserForm(): UserFormState {
     partnerId: '',
     name: '',
     email: '',
+    phone: '',
+    appAccessEnabled: true,
     roleId: '',
     isPagana: false,
     isActive: true,
@@ -170,7 +177,7 @@ export default function UserCreatePage() {
     queryFn: listRoles,
   })
 
-  const roles = rolesQuery.data ?? []
+  const roles = (rolesQuery.data ?? []).filter(isPartnerRole)
 
   const userQuery = useQuery({
     queryKey: queryKeys.users.detail(userId ?? ''),
@@ -178,10 +185,52 @@ export default function UserCreatePage() {
     enabled: isEditing,
   })
 
-  const selectedRole = roles.find((r) => r.id === form.roleId)
-  const isGavCentral =
-    selectedRole?.name.toUpperCase().includes('GAV CENTRAL') ||
-    selectedRole?.name.toUpperCase().includes('CENTRAL')
+  const emailEditable =
+    !isEditing ||
+    (userQuery.isSuccess && userQuery.data.email !== undefined && !userQuery.data.email?.trim())
+  const savedRoleId = resolveRoleId(userQuery.data, rolesQuery.data)
+  const selectedProfile = roles.find((role) => role.id === form.roleId)
+  const [granting, setGranting] = useState(false)
+  const grantInFlight = useRef(false)
+
+  async function applyProfile() {
+    if (!canApplyProfile || grantInFlight.current || submitting.current) return
+    grantInFlight.current = true
+    setGranting(true)
+    try {
+      await grantUserProfile(userId!, form.roleId)
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId!) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() }),
+      ])
+      notify.success(
+        'Concessões aplicadas',
+        'O usuário passou a ter exatamente as permissões do perfil salvo.',
+      )
+    } catch (error) {
+      notify.error(
+        'Erro ao aplicar concessões',
+        describeApiError(error, {
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            PERMISSION_PREREQUISITE_MISSING:
+              'Faltam permissões necessárias para aplicar este perfil.',
+          },
+          byStatus: {
+            ...USER_ACCESS_STATUS_MESSAGES,
+            409: 'Há um conflito de permissões. Revise as concessões do usuário.',
+            400: 'O perfil não possui permissões válidas para aplicar.',
+          },
+          fallback: 'Não foi possível aplicar as permissões do perfil.',
+        }),
+      )
+    } finally {
+      grantInFlight.current = false
+      if (mounted.current) setGranting(false)
+    }
+  }
+
+  const isGavCentral = false
 
   const userEstablishmentName = userQuery.data?.establishment?.name
 
@@ -194,6 +243,14 @@ export default function UserCreatePage() {
   // seguinte, e servem só à UI): uma para o envio, outra para a geração.
   const submitting = useRef(false)
   const [saving, setSaving] = useState(false)
+  const canApplyProfile =
+    isEditing &&
+    userQuery.isSuccess &&
+    !isEditingSelf &&
+    savedRoleId === form.roleId &&
+    Boolean(selectedProfile) &&
+    !saving &&
+    !granting
   const generatingNow = useRef(false)
   async function handleGeneratePassword() {
     // Nem durante outra geração nem durante o envio (o campo fica travado).
@@ -246,18 +303,15 @@ export default function UserCreatePage() {
     // versão nova do servidor. A criação já nasce pronta no `useState`.
     if (!userQuery.data) return
     const fetchedUser = userQuery.data
-    const extractedRoleId =
-      fetchedUser.roleId ??
-      (typeof fetchedUser.role === 'object' && fetchedUser.role !== null
-        ? fetchedUser.role.id
-        : typeof fetchedUser.role === 'string'
-          ? fetchedUser.role
-          : '')
+    if (!fetchedUser.roleId && typeof fetchedUser.role === 'string' && !rolesQuery.isSuccess) return
+    const extractedRoleId = resolveRoleId(fetchedUser, rolesQuery.data)
 
     const hydrated: UserFormState = {
       partnerId: fetchedUser.establishment?.id ?? fetchedUser.establishmentId ?? '',
       name: fetchedUser.name ?? fetchedUser.login,
       email: fetchedUser.email ?? '',
+      phone: fetchedUser.phone ?? '',
+      appAccessEnabled: fetchedUser.appAccessEnabled ?? true,
       roleId: extractedRoleId ?? '',
       isPagana: Boolean(fetchedUser.pagana),
       isActive: fetchedUser.active,
@@ -268,13 +322,13 @@ export default function UserCreatePage() {
     const previous = baseline.current
     baseline.current = hydrated
     setForm((current) => (previous ? rebaseForm(current, previous, hydrated) : hydrated))
-  }, [userQuery.data])
+  }, [userQuery.data, rolesQuery.data, rolesQuery.isSuccess])
 
   // Fechar/recarregar a aba com uma senha a entregar ainda não salva (campo
   // preenchido, gerada ou marcada como temporária — ela não é mostrada de
-  // novo) ou com a criação em voo: o navegador pede confirmação.
-  // A navegação interna não é bloqueada (sem data router).
-  useLeaveGuard(
+  // novo) ou com a criação em voo: o navegador pede confirmação. Voltar ou
+  // navegar pelo menu pede a mesma coisa (PP-244, dentro do próprio hook).
+  const allowNextNavigation = useLeaveGuard(
     !isEditing && ((password.value !== '' && (temporaryPassword || generated)) || saving),
   )
 
@@ -309,11 +363,23 @@ export default function UserCreatePage() {
     e.preventDefault()
     // Simétrico ao gerador (que não roda durante o envio): com a geração em
     // voo, a senha do campo ainda vai ser trocada pela resposta.
-    if (generatingNow.current || operatorScopeUnknown) return
+    if (generatingNow.current || operatorScopeUnknown || grantInFlight.current) return
     setSubmitAttempted(true)
 
-    if (!form.roleId) {
+    // Na edição, manter o perfil que a conta já tem é sempre válido, mesmo
+    // que ele não esteja entre os oferecidos aqui (um perfil de parceiro
+    // criado em /profiles): renomear ou desativar não pode exigir trocá-lo.
+    const keepsSavedRole = isEditing && Boolean(form.roleId) && form.roleId === savedRoleId
+    if (!selectedProfile && !keepsSavedRole) {
       notify.error('Erro de validação', 'Selecione um perfil de acesso.')
+      return
+    }
+
+    // Apagar o parceiro mandaria `establishmentId: null`, que a API lê como
+    // promover a conta para a central. Aqui a conta troca de estabelecimento,
+    // nunca fica sem.
+    if (isEditing && baseline.current?.partnerId && fieldInvalid('partnerId')) {
+      notify.error('Erro de validação', 'Selecione o parceiro do usuário.')
       return
     }
 
@@ -323,6 +389,11 @@ export default function UserCreatePage() {
     // ser apagado (`name: null`, como o PATCH documenta).
     if (!isEditing && (['partnerId', 'name', 'email'] as const).some(fieldInvalid)) {
       notify.error('Erro de validação', 'Revise os campos destacados.')
+      return
+    }
+
+    if (isEditing && emailEditable && fieldInvalid('email')) {
+      notify.error('Erro de validação', 'Informe um e-mail válido.')
       return
     }
 
@@ -358,8 +429,14 @@ export default function UserCreatePage() {
       const emailValue = form.email.trim() || null
       const changes: Parameters<typeof updateUser>[1] = {
         ...(form.name.trim() !== original.name.trim() && { name: nameValue }),
-        ...(form.email.trim() !== original.email.trim() && { email: emailValue }),
-        ...(form.roleId !== original.roleId && { roleId: form.roleId }),
+        ...(emailEditable && form.email.trim() !== original.email.trim() && { email: emailValue }),
+        ...((!isEditing || userQuery.data?.phone !== undefined) &&
+          form.phone.trim() !== original.phone.trim() && { phone: form.phone.trim() || null }),
+        ...(userQuery.data?.appAccessEnabled !== undefined &&
+          form.appAccessEnabled !== original.appAccessEnabled && {
+            appAccessEnabled: form.appAccessEnabled,
+          }),
+        ...(!isEditingSelf && form.roleId !== original.roleId && { roleId: form.roleId }),
         // O estabelecimento só vai quando o operador PODE editá-lo (gerencia
         // cadastros) e ele mudou: quem não gerencia nunca move o usuário de
         // escopo, mesmo trocando o papel.
@@ -403,6 +480,13 @@ export default function UserCreatePage() {
           // Segue para o aviso de sucesso e a navegação.
         }
         notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
+        if (mounted.current && changes.roleId) {
+          notify.warning(
+            'Usuário atualizado',
+            'As concessões do perfil salvo são aplicadas em uma ação separada: até lá, as permissões do usuário continuam as anteriores.',
+          )
+          return false
+        }
         if (mounted.current) navigate('/usuarios')
         return true
       })
@@ -416,6 +500,11 @@ export default function UserCreatePage() {
       roleId: form.roleId,
       name: form.name.trim() || null,
       email: form.email.trim() || null,
+      phone: form.phone.trim() || null,
+      // A API só aceita `appAccessEnabled` em conta com estabelecimento (400
+      // sem ele): um operador central sem cadastro cria no próprio escopo,
+      // que é nulo, e o campo não vai.
+      ...(targetEstablishmentId && { appAccessEnabled: form.appAccessEnabled }),
       establishmentId: targetEstablishmentId,
       // Só quando marcado: o campo é opcional no contrato (PP-204) e não deve
       // acoplar toda criação a um back que já o conheça.
@@ -462,6 +551,7 @@ export default function UserCreatePage() {
           'Abra o usuário pela lista',
           'O usuário foi criado, mas a resposta do servidor veio incompleta.',
         )
+        allowNextNavigation()
         navigate('/usuarios')
         return true
       }
@@ -475,6 +565,7 @@ export default function UserCreatePage() {
           'O usuário foi criado, mas o servidor não marcou a senha como temporária. Se precisar, gere uma senha temporária na página do usuário.',
         )
       }
+      allowNextNavigation()
       navigate(
         markedTemporary || variables.temporaryPassword ? `/usuarios/${created.id}` : '/usuarios',
       )
@@ -499,6 +590,10 @@ export default function UserCreatePage() {
       setSaving(false)
     }
   }
+
+  if (isEditing && userQuery.isPending) return <p role="status">Carregando usuário...</p>
+  if (isEditing && userQuery.isError && !userQuery.data)
+    return <p role="alert">Não foi possível carregar o usuário.</p>
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -590,10 +685,16 @@ export default function UserCreatePage() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-bold text-text-base">E-mail</label>
+              <label htmlFor="user-email" className="mb-2 block text-sm font-bold text-text-base">
+                E-mail de contato
+              </label>
 
               <input
+                id="user-email"
                 type="email"
+                disabled={!emailEditable}
+                readOnly={!emailEditable}
+                aria-readonly={!emailEditable}
                 value={form.email}
                 onChange={(e) => {
                   const email = e.target.value
@@ -603,6 +704,54 @@ export default function UserCreatePage() {
                 placeholder="Digite o e-mail"
               />
             </div>
+
+            {isEditing && (
+              <div>
+                <label htmlFor="user-login" className="mb-2 block text-sm font-bold">
+                  Login
+                </label>
+                <input
+                  id="user-login"
+                  value={userQuery.data?.login ?? ''}
+                  disabled
+                  className="h-12 w-full rounded-xl border border-border bg-input px-4"
+                />
+              </div>
+            )}
+            <div>
+              <label htmlFor="user-phone" className="mb-2 block text-sm font-bold text-text-base">
+                Telefone
+              </label>
+              <input
+                id="user-phone"
+                type="tel"
+                placeholder="+55 11 99999-9999"
+                value={form.phone}
+                onChange={(event) =>
+                  setForm((previous) => ({ ...previous, phone: event.target.value }))
+                }
+                className="h-12 w-full rounded-xl border border-border bg-input px-4"
+              />
+            </div>
+            <label className="flex items-center gap-3">
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="Alternar acesso ao aplicativo"
+                aria-checked={form.appAccessEnabled}
+                disabled={isEditing && userQuery.data?.appAccessEnabled === undefined}
+                checked={form.appAccessEnabled}
+                onChange={(event) =>
+                  setForm((previous) => ({ ...previous, appAccessEnabled: event.target.checked }))
+                }
+              />
+              Acesso ao aplicativo
+            </label>
+            {isEditing && !emailEditable && (
+              <p className="text-sm text-text-muted">
+                O e-mail cadastrado não pode ser alterado nesta tela.
+              </p>
+            )}
 
             {!isEditing && (
               <div className="md:col-span-2">
@@ -737,12 +886,35 @@ export default function UserCreatePage() {
                   label={role.label}
                   description={role.description}
                   selected={form.roleId === role.id}
+                  disabled={isEditingSelf || saving || granting}
                   onClick={() => setForm((prev) => ({ ...prev, roleId: role.id }))}
                 />
               ))}
             </div>
           )}
         </div>
+
+        {isEditingSelf && (
+          <p>O próprio perfil e suas concessões não podem ser alterados nesta tela.</p>
+        )}
+        {isEditing && !isEditingSelf && (
+          <div className="rounded-3xl border border-border bg-card p-6">
+            <h2 className="font-bold">Aplicar permissões do perfil</h2>
+            <p className="text-sm text-text-muted">
+              Salve o perfil antes de aplicar suas permissões. A aplicação deixa o usuário
+              exatamente com as permissões do perfil salvo: adiciona as que faltam e remove as que
+              não fazem parte dele.
+            </p>
+            <button
+              type="button"
+              disabled={!canApplyProfile}
+              onClick={() => void applyProfile()}
+              className="mt-3 rounded-xl bg-primary px-5 py-3 font-bold text-white disabled:opacity-50"
+            >
+              {granting ? 'Aplicando...' : 'Aplicar concessões do perfil salvo'}
+            </button>
+          </div>
+        )}
 
         {/* 
         ========================================================================
@@ -824,7 +996,11 @@ export default function UserCreatePage() {
             type="submit"
             // Em edição, só com os dados do usuário carregados.
             disabled={
-              (isEditing && !userQuery.data) || operatorScopeUnknown || generating || saving
+              (isEditing && !userQuery.data) ||
+              operatorScopeUnknown ||
+              generating ||
+              saving ||
+              granting
             }
             className="flex cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-8 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
           >

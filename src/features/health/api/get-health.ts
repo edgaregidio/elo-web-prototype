@@ -5,6 +5,7 @@ const HEALTH_TIMEOUT_MS = 5_000
 
 export async function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
   return apiRequest<HealthResponse>('/health', {
+    op: 'health.get',
     method: 'GET',
     signal,
     timeoutMs: HEALTH_TIMEOUT_MS,

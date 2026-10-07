@@ -93,10 +93,7 @@ function emptyFormFor(preset: BeneficiaryListPreset): CreateBeneficiaryInput {
  * é o caminho para mudar de lista. A `current` entra só se um dado fora do
  * preset chegou aqui, para o campo não aparecer vazio.
  */
-function classificationOptionsFor(
-  preset: BeneficiaryListPreset,
-  current: CompanyClassification,
-) {
+function classificationOptionsFor(preset: BeneficiaryListPreset, current: CompanyClassification) {
   const allowed: readonly CompanyClassification[] =
     preset.fixed.classification ?? COMPANY_CLASSIFICATIONS
   const values = allowed.includes(current) ? allowed : [...allowed, current]
@@ -343,6 +340,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
 
   const createMutation = useMutation({
     mutationFn: createBeneficiary,
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.beneficiaries.all })
       notify.success(
@@ -698,7 +696,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                     modal abriria travado, sem ter o que escolher. */}
               {canIssue &&
                 (isPagana || beneficiary.kind === 'COMPANY') &&
-                (beneficiary.kind !== 'COMPANY' || canGenerateCorporateGifts) && (
+                (beneficiary.kind !== 'COMPANY' || isPagana || canGenerateCorporateGifts) && (
                   <button
                     type="button"
                     onClick={(e) => {

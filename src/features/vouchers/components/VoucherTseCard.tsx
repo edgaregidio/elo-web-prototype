@@ -23,8 +23,11 @@ type Settlement = { settledAt: string | null; applied: boolean | null; error: st
  *    TSE, mas não foi vinculado — o badge segue WRITTEN, e o texto do aviso
  *    aparece como "Aviso", não "Erro", ao lado);
  *  - `applied: false` → "não aplicada": o gav-tse respondeu sem mudar nada
- *    (ex.: a baixa de um brinde que o TSE já tinha baixado, disparada pelo
- *    próprio reflexo `consumeFromTse`); na emissão é o FAILED de
+ *    (ex.: consumo no balcão do Elo de um brinde que alguém baixou no TSE
+ *    antes de o espelho trazer essa baixa — a guarda `databaixa is null` do
+ *    gav-tse não casa linha nenhuma). A baixa feita NO TSE e espelhada aqui
+ *    não chega a este rótulo: desde a PP-301 (catalog-apps#406) a API não a
+ *    devolve ao TSE nem mostra os ecos antigos. Na emissão é o FAILED de
  *    `deriveTseState`;
  *  - `applied: null` com `settledAt` → "encerrada", sem afirmar resultado.
  *    NÃO é resposta antiga: é o que o backend grava hoje para um comando que

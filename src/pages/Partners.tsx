@@ -70,6 +70,7 @@ export function Partners() {
 
   const createMutation = useMutation({
     mutationFn: createEstablishment,
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.all })
       setForm(emptyForm)
@@ -95,6 +96,7 @@ export function Partners() {
       partner.active
         ? deactivateEstablishment(partner.id)
         : updateEstablishment(partner.id, { active: true }),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async (updated) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.all })
       setStatusTarget(null)

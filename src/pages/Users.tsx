@@ -57,6 +57,8 @@ export function Users() {
 
   const handleEdit = useCallback(
     (userId: string) => {
+      // `/usuarios/:userId` decide sozinha (UserDetailRoute): GavUserPage ou
+      // UserFormRoute, conforme o usuário tiver ou não estabelecimento.
       navigate(`/usuarios/${userId}`)
     },
     [navigate],
@@ -161,13 +163,24 @@ export function Users() {
         title="Usuários"
         subtitle="Gerencie usuários e perfis de acesso."
         primaryAction={
-          <button
-            type="button"
-            onClick={() => navigate('/usuarios/novo')}
-            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
-          >
-            <Plus size={18} /> Novo usuário
-          </button>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={() => navigate('/usuarios/novo')}
+              className="rounded-2xl border border-border px-5 py-3 text-sm font-black"
+            >
+              Novo usuário parceiro
+            </button>
+            {hasPermission('canManageMasterData') && (
+              <button
+                type="button"
+                onClick={() => navigate('/usuarios/gav/novo')}
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
+              >
+                <Plus size={18} /> Novo usuário GAV
+              </button>
+            )}
+          </div>
         }
       />
 

@@ -97,7 +97,7 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
   const canSubmit =
     canIssue &&
     !!beneficiary &&
-    (beneficiary.kind !== 'COMPANY' || canGenerateCorporateGifts) &&
+    (beneficiary.kind !== 'COMPANY' || isPagana || canGenerateCorporateGifts) &&
     !!benefitId &&
     scope.isReady &&
     !mutation.isPending &&
@@ -109,7 +109,9 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
     mutation.mutate({
       beneficiaryId: beneficiary.id,
       benefitId,
-      origin: 'MANUAL_EXCEPTION',
+      // Emissão comum (PP-300). `MANUAL_EXCEPTION` é do protocolo de exceção
+      // do balcão (PRD FR-EXC-*), não desta tela.
+      origin: 'INTERNAL',
       ...(needsValue && valueCents !== null ? { valueCents } : {}),
       ...scope.payload,
     })

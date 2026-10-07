@@ -37,6 +37,7 @@ describe('visibleNav', () => {
       'Início',
       'Parceiros',
       'Relatórios',
+      'Financeiro',
     ])
   })
 

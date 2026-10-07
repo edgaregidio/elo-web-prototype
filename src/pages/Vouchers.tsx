@@ -95,10 +95,15 @@ function VoucherRowActions({ voucher, canIssueVouchers, onSendEmail }: VoucherRo
 }
 
 export function Vouchers() {
-  const { user, hasPermission } = usePermission()
+  const { user, hasPermission, isPagana } = usePermission()
   const canIssueVouchers = hasPermission('canIssueVouchers')
   const navigate = useNavigate()
-  const canIssueDirectly = canIssueDirectlyFor(user, canIssueVouchers)
+  // Casal só a Pagana emite (ver BeneficiaryList.tsx); central sem
+  // `canGenerateCorporateGifts` também não emite PJ — sem nenhum dos dois,
+  // o botão "Novo Voucher" não teria o que abrir.
+  const canIssueDirectly =
+    canIssueDirectlyFor(user, canIssueVouchers) &&
+    (isPagana || hasPermission('canGenerateCorporateGifts'))
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null)
 
   // Estado do Modal de Envio por E-mail

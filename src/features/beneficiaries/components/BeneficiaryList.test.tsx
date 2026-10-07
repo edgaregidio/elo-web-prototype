@@ -370,7 +370,7 @@ describe('BeneficiaryList', () => {
       expect(vi.mocked(issueVoucher).mock.calls[0][0]).toEqual({
         beneficiaryId: companyNoEmailBeneficiary.id,
         benefitId: issuableBenefit.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         issuerCompanyId: 'c-gts',
       })
       expect(listCompanyUnits).not.toHaveBeenCalled()
@@ -397,7 +397,7 @@ describe('BeneficiaryList', () => {
       expect(vi.mocked(issueVoucher).mock.calls[0][0]).toEqual({
         beneficiaryId: syncedBeneficiary.id,
         benefitId: issuableBenefit.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         salesUnitId: 'u-luguito',
       })
     })
@@ -1200,7 +1200,8 @@ describe('BeneficiaryList', () => {
       expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(1)
       unmount2()
 
-      // PJ, conta central com canIssueVouchers: o botão aparece.
+      // PJ, conta central com canIssueVouchers + canGenerateCorporateGifts
+      // (COMPANY exige a segunda flag também): o botão aparece.
       listaSo(companyNoEmailBeneficiary)
       const { unmount: unmount3 } = renderWithProviders(
         <BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />,
@@ -1215,7 +1216,7 @@ describe('BeneficiaryList', () => {
       expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(1)
       unmount3()
 
-      // Funcionários, conta central com canIssueVouchers: também (é COMPANY).
+      // Funcionários, conta central com as mesmas duas flags: também (é COMPANY).
       listaSo(employeeBeneficiary)
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.funcionarios} />, {
         user: {

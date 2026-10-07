@@ -19,7 +19,8 @@ const ME_BASE = {
   name: 'Central Sem Vínculo',
   email: 'gav.central@example.com',
   role: { id: 'r1', name: 'GAV_CENTRAL', label: 'Central GAV' },
-  permissions: ['canIssueVouchers'],
+  // `GET /vouchers` (e a rota /vouchers) pedem canReadQrCodeAndCode.
+  permissions: ['canReadQrCodeAndCode', 'canIssueVouchers'],
   establishment: null,
   active: true,
   pagana: false,
@@ -43,6 +44,7 @@ vi.mock('./hooks/use-permission', () => ({
     hasPermissionsCatalogError: false,
   }),
 }))
+
 
 const server = setupServer(
   http.post('*/auth/login', () =>

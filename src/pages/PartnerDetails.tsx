@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import {
   AlertCircle,
   Ban,
@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { Can } from '../features/auth/components/Can'
 import { usePermission } from '../features/auth/hooks/use-permission'
+import { accountPath } from '../features/account/account'
 import { getEstablishment } from '../features/establishments/api/establishments-api'
 import {
   deactivateEstablishment,
@@ -46,9 +47,19 @@ import {
   getStatementDetail,
   listStatements,
   transitionStatement,
+  transitionStatementsBatch,
 } from '../features/statements/api/statements-api'
+import {
+  describeBatchItemFailure,
+  describeBatchRequestRefusal,
+} from '../features/statements/batch-transition-error'
+import {
+  BatchConfirmDialog,
+  type ApprovalCandidate,
+} from '../features/statements/components/BatchConfirmDialog'
 // import { presignUpload, uploadFileToPresignedUrl } from '../features/uploads/api/uploads-api'
 import type {
+  BilledTo,
   StatementAttachment,
   StatementStatus,
   StatementTransitionAction,
@@ -78,6 +89,12 @@ type MonthlyStatement = {
   status: StatementStatus
   attachment?: StatementAttachment | null
   rejectionReason?: string | null
+  /** Em centavos — o modal de aprovação soma e formata em cima disto, não de `invoiceAmount`. */
+  totalDueCents: number
+  /** A empresa faturada (PP-66). Bloqueia a aprovação quando ausente. */
+  billedTo?: BilledTo | null
+  /** Espelha `attachment?.present` — é o que `approvalBlockersFor` lê. */
+  hasAttachment?: boolean
 }
 
 export function PartnerDetails() {
@@ -97,6 +114,7 @@ export function PartnerDetails() {
 
   const updateMutation = useMutation({
     mutationFn: (input: UpdateEstablishmentInput) => updateEstablishment(partnerId, input),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async (updated) => {
       queryClient.setQueryData(queryKeys.establishments.detail(partnerId), updated)
       await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.list() })
@@ -124,6 +142,7 @@ export function PartnerDetails() {
       isCurrentlyActive
         ? deactivateEstablishment(partnerId)
         : updateEstablishment(partnerId, { active: true }),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async (updated) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.all })
       notify.success(updated.active ? 'Parceiro ativado' : 'Parceiro desativado')
@@ -149,7 +168,7 @@ export function PartnerDetails() {
 
   // Pagina de verdade em vez de aceitar os 50 do padrao do servidor e
   // descartar o `total` que ele ja mandava.
-  const statementsList = useListState({ filters: [], defaultSort: '-period' })
+  const statementsList = useListState({ filters: [], defaultSort: '-period', persist: false })
 
   const statementsQuery = useQuery({
     queryKey: queryKeys.statements.list({
@@ -171,10 +190,15 @@ export function PartnerDetails() {
   const [activeStatementDetail, setActiveStatementDetail] = useState<MonthlyStatement | null>(null)
   const [popoverOpenId, setPopoverOpenId] = useState<string | null>(null)
   const [rejectionReasonInput, setRejectionReasonInput] = useState('')
+  // A recusa da requisição de aprovação (senha ausente/errada/bloqueada):
+  // mantém o modal aberto, ao contrário das outras recusas de transição.
+  const [approveRefusal, setApproveRefusal] = useState<string | null>(null)
 
   useEscapeKey(() => setShowStatusModal(false), showStatusModal)
   useEscapeKey(() => setInvoiceToConfirm(null), !!invoiceToConfirm)
-  useEscapeKey(() => setStatementToApprove(null), !!statementToApprove)
+  // Sem binding de Escape aqui: `BatchConfirmDialog` já tem o próprio, e
+  // chama `onCancel` (abaixo) — dois listeners fechando o mesmo modal
+  // divergiriam no dia em que um dos dois ganhasse um efeito colateral extra.
   useEscapeKey(() => setStatementToReject(null), !!statementToReject)
   useEscapeKey(() => setStatementToAttach(null), !!statementToAttach)
   useEscapeKey(() => setActiveStatementDetail(null), !!activeStatementDetail)
@@ -208,6 +232,7 @@ export function PartnerDetails() {
       action: StatementTransitionAction
       reason?: string
     }) => transitionStatement(id, { action, reason }),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async (_, variables) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
       closeTransitionModals()
@@ -247,6 +272,72 @@ export function PartnerDetails() {
       if (variables.action === 'REJECT') setRejectionReasonInput('')
     },
   })
+
+  const approveMutation = useMutation({
+    mutationFn: transitionStatementsBatch,
+    // O erro é tratado no próprio `catch` de quem chama `mutateAsync` (recusa
+    // inline no modal, ou toast próprio). Sem a flag, o default do
+    // `MutationCache` mostraria um segundo toast por cima.
+    meta: { skipGlobalErrorToast: true },
+  })
+
+  /** O recorte de `MonthlyStatement` que `BatchConfirmDialog` precisa. */
+  const toApprovalCandidate = (s: MonthlyStatement): ApprovalCandidate => ({
+    id: s.id,
+    establishmentName: establishmentQuery.data?.name ?? s.id,
+    totalDueCents: s.totalDueCents,
+    billedTo: s.billedTo,
+    hasAttachment: s.hasAttachment,
+  })
+
+  /**
+   * A aprovação unitária passa pela MESMA rota de lote do fechamento mensal
+   * (`POST /statements/transitions`, PP-70), com um id só — é o que garante
+   * que esta tela e a tela de fechamento em lote nunca divergem na exigência
+   * de senha e checklist para aprovar.
+   */
+  const runApprove = async (extra: { password?: string }) => {
+    if (!statementToApprove) return
+    setApproveRefusal(null)
+    const approvedId = statementToApprove.id
+    try {
+      const result = await approveMutation.mutateAsync({
+        statementIds: [approvedId],
+        action: 'APPROVE',
+        password: extra.password,
+      })
+      const [item] = result.items
+      // Fecha o modal ANTES de aguardar a invalidação: com o botão já
+      // reabilitado por `isPending` virar `false`, esperar o refetch inteiro
+      // deixava uma janela em que o operador clicava "Aprovar" de novo.
+      setStatementToApprove(null)
+      if (item?.outcome === 'REFUSED') {
+        notify.error('Fatura não aprovada', describeBatchItemFailure(item))
+        // Transição ilegal (409) ou fatura sumida (404): a linha ficou velha
+        // (outra aba já mudou o status). Fecha também o detalhe desta mesma
+        // fatura, igual ao `onError` do `transitionMutation` antigo.
+        if (item.code === 'STATEMENT_ILLEGAL_TRANSITION' || item.status === 404) {
+          const closeIfSame = (current: MonthlyStatement | null) =>
+            current?.id === approvedId ? null : current
+          setActiveStatementDetail(closeIfSame)
+          setInvoiceToConfirm(closeIfSame)
+        }
+      } else {
+        notify.success('Fatura aprovada')
+      }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
+    } catch (err) {
+      const described = describeBatchRequestRefusal(err, 'APPROVE')
+      // A recusa da senha mantém o modal ABERTO e a seleção intacta — fechá-lo
+      // obrigaria a refazer a conferência inteira por um erro de digitação.
+      if (described.password) {
+        setApproveRefusal(described.description)
+      } else {
+        setStatementToApprove(null)
+        notify.error(described.title, described.description)
+      }
+    }
+  }
 
   // const [selectedFile, setSelectedFile] = useState<File | null>(null)
   // const [isUploading, setIsUploading] = useState(false)
@@ -324,6 +415,9 @@ export function PartnerDetails() {
         status: stmt.status,
         attachment: stmt.attachment,
         rejectionReason: stmt.reason ?? stmt.rejectionReason,
+        totalDueCents: stmt.totalDueCents,
+        billedTo: stmt.billedTo,
+        hasAttachment: stmt.hasAttachment ?? stmt.attachment?.present,
       }
     })
   }, [statementsQuery.data])
@@ -455,6 +549,19 @@ export function PartnerDetails() {
                 />
               </div>
             </div>
+
+            {/* Só quem revisa extratos — a rota da conta exige a mesma flag, e um
+                link para uma tela que redireciona é um beco sem saída. */}
+            <Can perform="canReviewStatements">
+              <Link
+                to={accountPath(partnerId)}
+                state={{ backTo: `/parceiros/${partnerId}`, backLabel: 'Voltar para o parceiro' }}
+                data-slot="partner-account-link"
+                className="inline-flex w-fit items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-primary hover:border-primary transition-colors"
+              >
+                Ver conta do parceiro
+              </Link>
+            </Can>
           </div>
         </div>
       </header>
@@ -669,17 +776,19 @@ export function PartnerDetails() {
                       />
                     </div>
 
-                    <div className="rounded-2xl bg-page/50 border border-border/50 p-4 mt-3">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
-                        Valor da fatura
-                      </p>
-                      <p className="text-xl font-black text-primary mt-1">
-                        {statement.invoiceAmount.toLocaleString('pt-BR', {
-                          style: 'currency',
-                          currency: 'BRL',
-                        })}
-                      </p>
-                    </div>
+                    {canViewMonetaryTotals && (
+                      <div className="rounded-2xl bg-page/50 border border-border/50 p-4 mt-3">
+                        <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+                          Valor da fatura
+                        </p>
+                        <p className="text-xl font-black text-primary mt-1">
+                          {statement.invoiceAmount.toLocaleString('pt-BR', {
+                            style: 'currency',
+                            currency: 'BRL',
+                          })}
+                        </p>
+                      </div>
+                    )}
 
                     {statement.rejectionReason && (
                       <div className="mt-3 rounded-2xl bg-red-500/10 border border-red-500/20 p-3.5">
@@ -841,6 +950,12 @@ export function PartnerDetails() {
                                   status: detail.status,
                                   attachment: detail.attachment,
                                   rejectionReason: detail.reason ?? detail.rejectionReason,
+                                  totalDueCents: detail.totalDueCents,
+                                  billedTo: detail.billedTo,
+                                  // O detalhe RESOLVE o anexo: `null` é "não há NF", não
+                                  // "não sei" — `?.present` daria `undefined`, e
+                                  // `approvalBlockersFor` deixaria a aprovação passar.
+                                  hasAttachment: detail.attachment?.present ?? false,
                                 })
                               } catch {
                                 setActiveStatementDetail(statement)
@@ -1106,6 +1221,10 @@ export function PartnerDetails() {
                                         status: detail.status,
                                         attachment: detail.attachment,
                                         rejectionReason: detail.reason ?? detail.rejectionReason,
+                                        totalDueCents: detail.totalDueCents,
+                                        billedTo: detail.billedTo,
+                                        // Mesmo motivo do mapeamento acima: `null` é "não há NF".
+                                        hasAttachment: detail.attachment?.present ?? false,
                                       })
                                     } catch {
                                       setActiveStatementDetail(statement)
@@ -1268,69 +1387,21 @@ export function PartnerDetails() {
         </div>
       )}
 
-      {/* Modal de Confirmação de Aprovação de Fatura (GAV) */}
+      {/* Aprovação de fatura (GAV): mesmo modal e mesma rota do fechamento
+          mensal em lote (PP-73) — checklist de conferência e senha, com um
+          id só. */}
       {statementToApprove && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-card border border-border rounded-[32px] p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-start justify-between gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-green-500/10 text-green-500 flex items-center justify-center shrink-0">
-                <CheckCircle2 size={24} />
-              </div>
-              <button
-                type="button"
-                onClick={() => setStatementToApprove(null)}
-                className="text-text-muted hover:text-primary transition-colors p-2 cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <h3 className="text-2xl font-black tracking-tighter text-text-base mt-5">
-              Aprovar Fatura?
-            </h3>
-            <p className="text-sm text-text-muted font-medium mt-2 leading-relaxed">
-              Confirma a aprovação da fatura referente ao extrato de{' '}
-              <strong className="text-text-base">{statementToApprove.month}</strong> (
-              {statementToApprove.invoiceCode})? O status da fatura será alterado para{' '}
-              <strong className="text-emerald-600 font-bold">Aprovado</strong>.
-            </p>
-
-            <div className="rounded-2xl bg-page/50 border border-border/50 p-4 mt-4">
-              <div className="flex justify-between gap-4 text-sm">
-                <span className="font-bold text-text-muted">Valor da Fatura:</span>
-                <span className="font-black text-primary">
-                  {statementToApprove.invoiceAmount.toLocaleString('pt-BR', {
-                    style: 'currency',
-                    currency: 'BRL',
-                  })}
-                </span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-6">
-              <button
-                type="button"
-                onClick={() => setStatementToApprove(null)}
-                className="cursor-pointer rounded-2xl border border-border px-5 py-3 text-xs font-black uppercase tracking-widest text-text-base hover:bg-page transition-all"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={transitionMutation.isPending}
-                onClick={() => {
-                  transitionMutation.mutate({
-                    id: statementToApprove.id,
-                    action: 'APPROVE',
-                  })
-                }}
-                className="cursor-pointer rounded-2xl bg-green-600 px-5 py-3 text-xs font-black uppercase tracking-widest text-white hover:bg-green-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {transitionMutation.isPending ? 'Aprovando...' : 'Confirmar Aprovação'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <BatchConfirmDialog
+          action="APPROVE"
+          statements={[toApprovalCandidate(statementToApprove)]}
+          refusal={approveRefusal}
+          submitting={approveMutation.isPending}
+          onCancel={() => {
+            setStatementToApprove(null)
+            setApproveRefusal(null)
+          }}
+          onConfirm={(extra) => void runApprove(extra)}
+        />
       )}
 
       {/* Modal de Rejeição de Fatura (GAV) */}
@@ -1596,17 +1667,19 @@ export function PartnerDetails() {
                   </p>
                 </div>
 
-                <div className="rounded-2xl bg-page/50 border border-border/50 p-3.5">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
-                    Valor a Repassar
-                  </p>
-                  <p className="text-lg font-black text-primary mt-0.5">
-                    {activeStatementDetail.invoiceAmount.toLocaleString('pt-BR', {
-                      style: 'currency',
-                      currency: 'BRL',
-                    })}
-                  </p>
-                </div>
+                {canViewMonetaryTotals && (
+                  <div className="rounded-2xl bg-page/50 border border-border/50 p-3.5">
+                    <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+                      Valor a Repassar
+                    </p>
+                    <p className="text-lg font-black text-primary mt-0.5">
+                      {activeStatementDetail.invoiceAmount.toLocaleString('pt-BR', {
+                        style: 'currency',
+                        currency: 'BRL',
+                      })}
+                    </p>
+                  </div>
+                )}
               </div>
 
               {/* Alerta de Rejeição */}

@@ -35,7 +35,10 @@ function renderApp(path: string, user: User) {
   return renderWithProviders(<MainRoutes />, { user, route: path })
 }
 
-// Conta central: só emite e consulta voucher, não mexe em cadastro.
+// Conta central: só emite e lista voucher, não mexe em cadastro.
+// `canIssueVouchers` sozinha não abre a LISTA (`/vouchers` exige
+// `canReadQrCodeAndCode`, ver `route-permissions.ts`) — sem ela,
+// `getFirstAllowedRoute` não teria nenhuma rota pra cair.
 const semMasterData = () =>
   paganaUser({ pagana: false, permissions: ['canIssueVouchers', 'canReadQrCodeAndCode'] })
 

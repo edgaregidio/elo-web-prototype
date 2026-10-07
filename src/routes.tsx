@@ -23,6 +23,9 @@ import { BrindesCasais } from './pages/brindes/BrindesCasais'
 import { BrindesFuncionarios } from './pages/brindes/BrindesFuncionarios'
 import { Benefits } from './pages/Benefits'
 import { Verification } from './pages/Verification'
+import { DetailedStatement } from './pages/DetailedStatement'
+import { MonthlyClosing } from './pages/MonthlyClosing'
+import { PartnerAccount } from './pages/PartnerAccount'
 import UserCreatePage from './pages/UserCreatePage'
 import {
   BENEFICIARY_LIST_PRESETS,
@@ -43,6 +46,13 @@ import { readResetToken } from './features/auth/password-reset'
 import { usePermission } from './features/auth/hooks/use-permission'
 import type { PermissionRequirement } from './features/auth/permissions/permission-requirement'
 import { loginRedirectTarget } from './features/auth/login-redirect'
+import { Profiles } from './pages/Profiles'
+import { GrantRequests } from './pages/GrantRequests'
+import { ProfileForm } from './pages/ProfileForm'
+import GavUserPage from './pages/GavUserPage'
+import { useQuery } from '@tanstack/react-query'
+import { queryKeys } from './lib/query/query-keys'
+import { getUser } from './features/users/api/users-api'
 import { getFirstAllowedRoute } from './features/auth/permissions/first-allowed-route'
 import { PARTNERS_READ } from './components/@core/nav-items'
 
@@ -205,11 +215,20 @@ function LegacyBeneficiariesRedirect() {
   return <Navigate to={search ? `${path}?${search}` : path} replace />
 }
 
-function RequirePermission({ requirement }: { requirement: PermissionRequirement }) {
-  const { can } = usePermission()
+export function RequirePermission({
+  requirement,
+  redirectTo,
+}: {
+  requirement: PermissionRequirement
+  redirectTo?: string
+}) {
+  const { can, isPermissionsCatalogLoading, hasPermissionsCatalogError } = usePermission()
+  if (isPermissionsCatalogLoading) return <p role="status">Carregando permissões...</p>
+  if (hasPermissionsCatalogError)
+    return <p role="alert">Não foi possível carregar as permissões. Tente novamente.</p>
 
   if (!can(requirement)) {
-    return <Navigate to="/" replace />
+    return <Navigate to={redirectTo ?? '/'} replace />
   }
 
   return <Outlet />
@@ -302,6 +321,25 @@ export function UserFormRoute() {
   return <UserCreatePage key={userId ? `user:${userId}` : `new:${pathname}`} />
 }
 
+/**
+ * Uma conta de estabelecimento abre no formulário de parceiro, uma central no
+ * GAV: o formulário certo vem da própria conta, não de quem digitou a URL.
+ */
+function UserDetailRoute() {
+  const { userId = '' } = useParams()
+  const query = useQuery({
+    queryKey: queryKeys.users.detail(userId),
+    queryFn: () => getUser(userId),
+  })
+  if (query.isPending) return <p role="status">Carregando usuário...</p>
+  if (query.isError) return <p role="alert">Não foi possível carregar o usuário.</p>
+  return (query.data.establishment?.id ?? query.data.establishmentId) ? (
+    <UserFormRoute />
+  ) : (
+    <GavUserPage />
+  )
+}
+
 export function MainRoutes() {
   return (
     <Routes>
@@ -337,12 +375,20 @@ export function MainRoutes() {
                 <Route path="consultar" element={<Verification />} />
               </Route>
 
+              {/* Perfis (contas internas Pagana) */}
+              <Route element={<RequirePermission requirement={{ pagana: true }} />}>
+                <Route path="perfis" element={<Profiles />} />
+                <Route path="perfis/novo" element={<ProfileForm />} />
+                <Route path="perfis/:id" element={<ProfileForm />} />
+              </Route>
+
               {/* Brindes (PP-100): uma página por preset. São componentes
                   distintos, então trocar entre elas já remonta a lista. */}
               <Route element={<RequirePermission requirement="canManageMasterData" />}>
                 <Route path="brindes/pj" element={<BrindesPj />} />
                 <Route path="brindes/casais" element={<BrindesCasais />} />
                 <Route path="brindes/funcionarios" element={<BrindesFuncionarios />} />
+                <Route path="beneficiaries" element={<LegacyBeneficiariesRedirect />} />
               </Route>
 
               {/* Parceiros. `parceiros/beneficios` vem antes de `parceiros/:partnerId`
@@ -356,16 +402,40 @@ export function MainRoutes() {
                 <Route path="parceiros/:partnerId" element={<PartnerDetails />} />
               </Route>
 
+              {/* Solicitações de permissão temporária */}
+              <Route element={<RequirePermission requirement="canManageUsers" />}>
+                <Route path="solicitacoes" element={<GrantRequests />} />
+              </Route>
+
               {/* Relatórios */}
               <Route element={<RequirePermission requirement="canViewMonthlyHistory" />}>
                 <Route path="relatorios" element={<Dashboard />} />
               </Route>
 
+              {/* Extrato detalhado (PP-72) */}
+              <Route element={<RequirePermission requirement="canViewDetailedStatement" />}>
+                <Route path="financeiro/detalhado" element={<DetailedStatement />} />
+              </Route>
+
+              {/* Fechamento mensal (PP-73). Mesma flag que a rota de lote da API
+                  exige — a tela não inventa um gate próprio. */}
+              <Route element={<RequirePermission requirement="canReviewStatements" />}>
+                <Route path="financeiro/fechamento" element={<MonthlyClosing />} />
+                {/* Conta do parceiro (PP-142). A mesma flag do fechamento: quem revisa
+                    extratos é quem lê e ajusta a conta. */}
+                <Route path="financeiro/parceiros/:partnerId/conta" element={<PartnerAccount />} />
+              </Route>
+
               {/* Administração */}
               <Route element={<RequirePermission requirement="canManageUsers" />}>
                 <Route path="usuarios" element={<Users />} />
+                {/* Mesmo gate do botão "Novo usuário GAV": canManageUsers é flag de
+                    parceiro também, e um admin de parceiro não cria conta central. */}
+                <Route element={<RequirePermission requirement="canManageMasterData" />}>
+                  <Route path="usuarios/gav/novo" element={<GavUserPage />} />
+                </Route>
                 <Route path="usuarios/novo" element={<UserFormRoute />} />
-                <Route path="usuarios/:userId" element={<UserFormRoute />} />
+                <Route path="usuarios/:userId" element={<UserDetailRoute />} />
               </Route>
 
               {/* Caminhos antigos: redirecionam mantendo query e hash. */}
@@ -376,7 +446,6 @@ export function MainRoutes() {
                 element={<RedirectTo to="/parceiros/:partnerId" />}
               />
               <Route path="benefits" element={<RedirectTo to="/parceiros/beneficios" />} />
-              <Route path="beneficiaries" element={<LegacyBeneficiariesRedirect />} />
               <Route path="verification" element={<RedirectTo to="/consultar" />} />
               <Route path="users" element={<RedirectTo to="/usuarios" />} />
               <Route path="users/:userId/edit" element={<RedirectTo to="/usuarios/:userId" />} />

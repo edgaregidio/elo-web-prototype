@@ -19,6 +19,7 @@ vi.mock('../../components/@core/CustomToast', () => ({
 }))
 
 const server = setupServer(
+  http.get('*/permissions', () => HttpResponse.json([])),
   http.post('*/auth/login', async ({ request }) => {
     const body = (await request.json()) as { login: string }
     if (body.login === 'vencida@example.com') {

@@ -1,0 +1,775 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
+import { notify } from '../components/@core/CustomToast'
+import type { User } from '../features/users/types/user.types'
+import GavUserPage from './GavUserPage'
+import { createUser, getUser, grantUserProfile, updateUser } from '../features/users/api/users-api'
+import {
+  grantUserPermissions,
+  listUserGrants,
+  listUserCities,
+  listUserMemberships,
+  listAllCompanies,
+  listBusinessUnits,
+  setUserMembership,
+  removeUserMembership,
+  revokeUserPermission,
+  setUserCities,
+} from '../features/users/api/user-access-api'
+
+const routerMocks = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  useParams: vi.fn<() => { userId?: string }>(() => ({ userId: 'gav-user-1' })),
+}))
+
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
+  return {
+    ...actual,
+    useNavigate: () => routerMocks.navigate,
+    useParams: routerMocks.useParams,
+  }
+})
+
+vi.mock('../features/profiles/api/profiles-api', () => ({
+  listProfiles: vi.fn(() =>
+    Promise.resolve([
+      {
+        id: 'role-gav',
+        name: 'GAV_CENTRAL',
+        label: 'Central GAV',
+        description: 'Central',
+        kind: 'gav',
+        immutable: false,
+        permissions: ['canManageUsers'],
+      },
+    ]),
+  ),
+}))
+
+vi.mock('../features/users/api/users-api', () => ({
+  createUser: vi.fn(),
+  updateUser: vi.fn(),
+  getUser: vi.fn(),
+  grantUserProfile: vi.fn(() => Promise.resolve([])),
+}))
+
+vi.mock('../features/users/api/user-access-api', () => ({
+  grantUserPermissions: vi.fn(() => Promise.resolve([])),
+  listBusinessUnits: vi.fn(() => Promise.resolve({ items: [], total: 0, limit: 0, offset: 0 })),
+  listAllCompanies: vi.fn(() => Promise.resolve([])),
+  listUserCities: vi.fn(() => Promise.resolve([])),
+  listUserGrants: vi.fn(() => Promise.resolve([])),
+  listUserMemberships: vi.fn(() => Promise.resolve([])),
+  removeUserMembership: vi.fn(() => Promise.resolve()),
+  revokeUserPermission: vi.fn(() => Promise.resolve()),
+  setUserCities: vi.fn(),
+  setUserMembership: vi.fn(),
+}))
+
+vi.mock('../components/@core/CustomToast', () => ({
+  notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
+}))
+
+function loadedUser(overrides: Partial<User> = {}): User {
+  return {
+    id: 'gav-user-1',
+    login: 'gav@example.com',
+    name: 'GAV Original',
+    email: 'gav@example.com',
+    phone: null,
+    roleId: 'role-gav',
+    role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
+    permissions: [],
+    establishmentId: null,
+    establishment: null,
+    active: true,
+    createdAt: '',
+    updatedAt: '',
+    ...overrides,
+  }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  routerMocks.useParams.mockReturnValue({ userId: 'gav-user-1' })
+  vi.mocked(getUser).mockReset().mockResolvedValue(loadedUser())
+  vi.mocked(updateUser).mockReset().mockResolvedValue(loadedUser())
+  vi.mocked(createUser).mockReset().mockResolvedValue(loadedUser())
+  vi.mocked(listUserCities).mockReset().mockResolvedValue([])
+  vi.mocked(listUserMemberships).mockReset().mockResolvedValue([])
+  vi.mocked(listUserGrants).mockReset().mockResolvedValue([])
+  vi.mocked(listAllCompanies).mockReset().mockResolvedValue([])
+  vi.mocked(listBusinessUnits)
+    .mockReset()
+    .mockResolvedValue({ items: [], total: 0, limit: 0, offset: 0 })
+  vi.mocked(setUserCities).mockReset().mockResolvedValue(undefined)
+  vi.mocked(setUserMembership).mockReset().mockResolvedValue(undefined)
+})
+
+describe('GavUserPage — editar', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+    routerMocks.useParams.mockReturnValue({ userId: 'gav-user-1' })
+  })
+
+  it('mostra o login imutável e não envia email nem login no PATCH', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce({
+      id: 'gav-user-1',
+      login: 'financeiro2@gav.com.br',
+      name: 'Financeiro GAV',
+      email: 'supervisor@gav.com.br',
+      phone: '+55 11 99999-0000',
+      appAccessEnabled: true,
+      roleId: 'role-gav',
+      role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
+      permissions: [],
+      establishmentId: null,
+      establishment: null,
+      active: true,
+      createdAt: '2026-09-30T00:00:00.000Z',
+      updatedAt: '2026-09-30T00:00:00.000Z',
+    })
+    vi.mocked(updateUser).mockResolvedValueOnce({
+      id: 'gav-user-1',
+      login: 'financeiro2@gav.com.br',
+      name: 'Financeiro GAV Atualizado',
+      email: 'supervisor@gav.com.br',
+      phone: '+55 11 99999-0000',
+      appAccessEnabled: true,
+      roleId: 'role-gav',
+      role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
+      permissions: [],
+      establishmentId: null,
+      establishment: null,
+      active: true,
+      createdAt: '2026-09-30T00:00:00.000Z',
+      updatedAt: '2026-09-30T00:00:00.000Z',
+    })
+
+    renderWithProviders(<GavUserPage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers'],
+        capabilities: withCapabilities(),
+      }),
+    })
+
+    expect(await screen.findByDisplayValue('supervisor@gav.com.br')).toBeDisabled()
+    expect(screen.getByText(/Login \(imutável\):/)).toBeInTheDocument()
+    expect(screen.getByText('financeiro2@gav.com.br')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Nome'), {
+      target: { value: 'Financeiro GAV Atualizado' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    const payload = vi.mocked(updateUser).mock.calls[0][1]
+    expect(payload).not.toHaveProperty('email')
+    expect(payload).not.toHaveProperty('login')
+    // Só o campo alterado: `roleId` e `active` intactos não vão no PATCH,
+    // para não reverter o que outro administrador mudou nesse meio tempo.
+    expect(payload).toEqual({ name: 'Financeiro GAV Atualizado' })
+  })
+
+  it('aplica perfil, adiciona permissão e remove concessão usando as rotas de grants', async () => {
+    vi.mocked(getUser).mockResolvedValue({
+      id: 'gav-user-1',
+      login: 'financeiro2@gav.com.br',
+      name: 'Financeiro GAV',
+      email: 'supervisor@gav.com.br',
+      phone: null,
+      appAccessEnabled: true,
+      roleId: 'role-gav',
+      role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
+      permissions: [],
+      establishmentId: null,
+      establishment: null,
+      active: true,
+      createdAt: '2026-09-30T00:00:00.000Z',
+      updatedAt: '2026-09-30T00:00:00.000Z',
+    })
+    vi.mocked(listUserGrants).mockResolvedValue([
+      {
+        permission: 'canManageUsers',
+        channel: 'both',
+        expiresAt: null,
+        grantedVia: 'GAV_CENTRAL',
+        grantedBy: 'pagana',
+        effective: true,
+      },
+    ])
+
+    renderWithProviders(<GavUserPage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers'],
+        capabilities: withCapabilities(),
+      }),
+    })
+
+    await screen.findByRole('option', { name: 'Central GAV' })
+    fireEvent.change(screen.getByLabelText('Perfil para aplicar'), {
+      target: { value: 'role-gav' },
+    })
+    const applyButton = screen.getByRole('button', { name: 'Conceder perfil' })
+    await waitFor(() => expect(applyButton).not.toBeDisabled())
+    fireEvent.click(applyButton)
+    await waitFor(() =>
+      expect(grantUserProfile).toHaveBeenCalledWith('gav-user-1', 'role-gav', undefined),
+    )
+
+    fireEvent.change(screen.getByLabelText('Permissão para adicionar'), {
+      target: { value: 'canManageUsers' },
+    })
+    const addButton = screen.getByRole('button', { name: 'Conceder permissão' })
+    await waitFor(() => expect(addButton).not.toBeDisabled())
+    fireEvent.click(addButton)
+    await waitFor(() =>
+      expect(grantUserPermissions).toHaveBeenCalledWith('gav-user-1', {
+        permissions: ['canManageUsers'],
+        expiresAt: undefined,
+      }),
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remover Gerenciar usuários' }))
+    await waitFor(() =>
+      expect(revokeUserPermission).toHaveBeenCalledWith('gav-user-1', 'canManageUsers'),
+    )
+  })
+
+  it('formata o campo datetime-local em ISO string ao aplicar perfil com data de expiração', async () => {
+    vi.mocked(getUser).mockResolvedValue({
+      id: 'gav-user-1',
+      login: 'financeiro2@gav.com.br',
+      name: 'Financeiro GAV',
+      email: 'supervisor@gav.com.br',
+      phone: null,
+      appAccessEnabled: true,
+      roleId: 'role-gav',
+      role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
+      permissions: [],
+      establishmentId: null,
+      establishment: null,
+      active: true,
+      createdAt: '2026-09-30T00:00:00.000Z',
+      updatedAt: '2026-09-30T00:00:00.000Z',
+    })
+
+    renderWithProviders(<GavUserPage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers'],
+        capabilities: withCapabilities(),
+      }),
+    })
+
+    await screen.findByRole('option', { name: 'Central GAV' })
+    fireEvent.change(screen.getByLabelText('Perfil para aplicar'), {
+      target: { value: 'role-gav' },
+    })
+    fireEvent.change(screen.getByLabelText('Expiração do perfil'), {
+      target: { value: '2026-10-15T14:30' },
+    })
+
+    const applyButton = screen.getByRole('button', { name: 'Conceder perfil' })
+    fireEvent.click(applyButton)
+
+    await waitFor(() =>
+      expect(grantUserProfile).toHaveBeenCalledWith(
+        'gav-user-1',
+        'role-gav',
+        new Date('2026-10-15T14:30').toISOString(),
+      ),
+    )
+  })
+
+  it('salva limpeza de cidades e remoção de vínculo do usuário', async () => {
+    vi.mocked(getUser).mockResolvedValue({
+      id: 'gav-user-1',
+      login: 'financeiro2@gav.com.br',
+      name: 'Financeiro GAV',
+      email: 'supervisor@gav.com.br',
+      phone: null,
+      appAccessEnabled: true,
+      roleId: 'role-gav',
+      role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
+      permissions: [],
+      establishmentId: null,
+      establishment: null,
+      active: true,
+      createdAt: '2026-09-30T00:00:00.000Z',
+      updatedAt: '2026-09-30T00:00:00.000Z',
+    })
+    const accessApi = await import('../features/users/api/user-access-api')
+    vi.mocked(accessApi.listUserMemberships).mockResolvedValue([
+      {
+        companyId: 'company-1',
+        companyName: 'Empresa Um',
+        allUnits: true,
+        unitIds: [],
+        active: true,
+      },
+    ])
+    vi.mocked(accessApi.listUserCities).mockResolvedValue([
+      { id: 'city-1', name: 'Goiânia', uf: 'GO' },
+    ])
+    vi.mocked(updateUser).mockResolvedValue({
+      id: 'gav-user-1',
+      login: 'financeiro2@gav.com.br',
+      name: 'Financeiro GAV',
+      email: 'supervisor@gav.com.br',
+      phone: null,
+      appAccessEnabled: true,
+      roleId: 'role-gav',
+      role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
+      permissions: [],
+      establishmentId: null,
+      establishment: null,
+      active: true,
+      createdAt: '2026-09-30T00:00:00.000Z',
+      updatedAt: '2026-09-30T00:00:00.000Z',
+    })
+
+    renderWithProviders(<GavUserPage />, {
+      user: paganaUser({
+        pagana: true,
+        permissions: ['canManageUsers', 'canManageCompanyMembers'],
+        capabilities: withCapabilities(),
+      }),
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remover Empresa Um' }))
+    const cityIdsField = screen.getByLabelText('IDs de cidades explícitas (fallback técnico)')
+    fireEvent.change(cityIdsField, { target: { value: '' } })
+    fireEvent.blur(cityIdsField)
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+
+    await waitFor(() =>
+      expect(removeUserMembership).toHaveBeenCalledWith('gav-user-1', 'company-1'),
+    )
+    await waitFor(() => expect(setUserCities).toHaveBeenCalledWith('gav-user-1', []))
+  })
+})
+
+describe('GavUserPage — regressões da stack', () => {
+  function renderEditor(structure = false) {
+    return renderWithProviders(<GavUserPage />, {
+      user: paganaUser({
+        permissions: structure
+          ? ['canManageUsers', 'canManageCompanyMembers', 'canViewCompanyStructure']
+          : ['canManageUsers'],
+      }),
+    })
+  }
+  async function save() {
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    // Sem alteração nos dados da conta não há PATCH (ver os testes de payload):
+    // o fim do salvamento é a navegação.
+    await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalled())
+  }
+  it('preserva cidades quando a consulta ainda está pendente', async () => {
+    vi.mocked(listUserCities).mockImplementation(() => new Promise(() => {}))
+    renderEditor(true)
+    await save()
+    expect(setUserCities).not.toHaveBeenCalled()
+  })
+  it('preserva cidades e vínculos quando as consultas falham', async () => {
+    vi.mocked(listUserCities).mockRejectedValue(new Error('offline'))
+    vi.mocked(listUserMemberships).mockRejectedValue(new Error('offline'))
+    renderEditor(true)
+    await save()
+    expect(setUserCities).not.toHaveBeenCalled()
+    expect(setUserMembership).not.toHaveBeenCalled()
+    expect(removeUserMembership).not.toHaveBeenCalled()
+  })
+  it('preserva edições não salvas após conceder permissão', async () => {
+    vi.mocked(getUser).mockImplementation(async () =>
+      loadedUser({
+        permissions: vi.mocked(getUser).mock.calls.length > 1 ? ['canManageUsers'] : [],
+      }),
+    )
+    renderEditor()
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Nome não salvo' } })
+    fireEvent.change(screen.getByLabelText('Permissão para adicionar'), {
+      target: { value: 'canManageUsers' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Conceder permissão' }))
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+    expect(screen.getByLabelText('Nome')).toHaveValue('Nome não salvo')
+  })
+  it.each([null, '', '   '])(
+    'salva usuário legado com e-mail vazio (%j) sem reenviar o e-mail intacto',
+    async (email) => {
+      vi.mocked(getUser).mockResolvedValue(loadedUser({ email }))
+      renderEditor()
+      await save()
+      // Campo editável mas não tocado: reenviar `null` apagaria o e-mail que
+      // outro administrador tenha preenchido nesse meio tempo.
+      expect(updateUser).not.toHaveBeenCalled()
+    },
+  )
+  it('envia o e-mail do usuário legado quando ele é preenchido', async () => {
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ email: null }))
+    renderEditor()
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByLabelText('E-mail de contato'), {
+      target: { value: 'novo@gav.com.br' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ email: 'novo@gav.com.br' })
+  })
+  it('depois de salvar, tela e base seguem a resposta: o próximo PATCH não reverte outro admin', async () => {
+    // Outro administrador desativou a conta; a resposta do PATCH traz isso.
+    vi.mocked(updateUser).mockImplementation(async (_id, input) =>
+      loadedUser({ name: input.name ?? 'GAV Original', active: false }),
+    )
+    renderEditor()
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Primeiro nome' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalled())
+
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Segundo nome' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({ name: 'Segundo nome' })
+  })
+  it('omite email quando a API não disponibiliza a propriedade', async () => {
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ email: undefined }))
+    renderEditor()
+    await save()
+    expect(screen.getByLabelText('E-mail de contato')).toBeDisabled()
+    expect(updateUser).not.toHaveBeenCalled()
+  })
+  it('bloqueia e-mail inválido do usuário legado', async () => {
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ email: null }))
+    renderEditor()
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByLabelText('E-mail de contato'), { target: { value: 'abc' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    expect(updateUser).not.toHaveBeenCalled()
+  })
+  it('não regrava vínculo inativo nem cidades ao salvar dados pessoais', async () => {
+    vi.mocked(listUserMemberships).mockResolvedValue([
+      {
+        companyId: 'company-1',
+        companyName: 'Empresa Um',
+        active: false,
+        allUnits: false,
+        unitIds: ['unit-1'],
+      },
+    ])
+    vi.mocked(listUserCities).mockResolvedValue([{ id: 'city-1', name: 'Goiânia', uf: 'GO' }])
+    renderEditor(true)
+    await screen.findByText('Empresa Um')
+    await screen.findByText('Goiânia - GO')
+    await save()
+    expect(setUserMembership).not.toHaveBeenCalled()
+    expect(setUserCities).not.toHaveBeenCalled()
+    expect(removeUserMembership).not.toHaveBeenCalled()
+  })
+  it('não reenvia o perfil intacto, mesmo quando role vem como nome de perfil', async () => {
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ role: 'GAV_CENTRAL' }))
+    renderEditor()
+    await save()
+    // O nome foi resolvido para o id do perfil na carga; sem troca, nada vai.
+    expect(updateUser).not.toHaveBeenCalled()
+  })
+  it('envia active só quando o administrador o altera', async () => {
+    renderEditor()
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.click(screen.getByRole('button', { name: 'Alternar situação' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ active: false })
+  })
+  it('não grava as cidades quando a escrita de um vínculo falha', async () => {
+    vi.mocked(listUserMemberships).mockResolvedValue([
+      {
+        companyId: 'company-1',
+        companyName: 'Empresa Um',
+        active: true,
+        allUnits: true,
+        unitIds: [],
+      },
+    ])
+    vi.mocked(listUserCities).mockResolvedValue([{ id: 'city-1', name: 'Goiânia', uf: 'GO' }])
+    vi.mocked(removeUserMembership).mockRejectedValue(new Error('SUPERADMIN_REQUIRED'))
+    renderEditor(true)
+    await screen.findByText('Empresa Um')
+    await screen.findByText('Goiânia - GO')
+    fireEvent.click(screen.getByRole('button', { name: 'Remover Empresa Um' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remover cidade Goiânia - GO' }))
+    await save()
+    expect(removeUserMembership).toHaveBeenCalledWith('gav-user-1', 'company-1')
+    // Cidades estreitam a conta e dependem dos vínculos: sem eles, não vão.
+    expect(setUserCities).not.toHaveBeenCalled()
+  })
+  describe('salas do vínculo', () => {
+    const restricted = {
+      companyId: 'company-1',
+      companyName: 'Empresa Um',
+      active: true,
+      allUnits: false,
+      unitIds: ['unit-1'],
+    }
+    async function openUnits() {
+      vi.mocked(listUserMemberships).mockResolvedValue([restricted])
+      vi.mocked(listBusinessUnits).mockResolvedValue({
+        items: [{ id: 'unit-1', name: 'Sala Um', city: null }],
+        total: 1,
+        limit: 50,
+        offset: 0,
+      } as never)
+      renderEditor(true)
+      await screen.findByText('Empresa Um')
+      fireEvent.click(screen.getByRole('button', { name: 'Escolher salas específicas' }))
+      return screen.findByRole('checkbox', { name: /Sala Um/ })
+    }
+
+    // Desmarcar a última sala não pode virar "todas as salas, inclusive
+    // futuras": um PUT com a lista vazia libera todas.
+    it('desmarcar a última sala deixa o vínculo sem salas e bloqueia o salvamento', async () => {
+      const unit = await openUnits()
+      fireEvent.click(unit)
+
+      expect(screen.getByText(/Nenhuma sala selecionada\./)).toBeInTheDocument()
+      expect(screen.queryByText(/Todas as salas, inclusive futuras\./)).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+      expect(await screen.findByText(/Há um vínculo sem salas/)).toBeInTheDocument()
+      expect(setUserMembership).not.toHaveBeenCalled()
+      expect(routerMocks.navigate).not.toHaveBeenCalled()
+    })
+
+    it('liberar todas as salas é uma ação explícita e grava a lista vazia', async () => {
+      const unit = await openUnits()
+      fireEvent.click(unit)
+      fireEvent.click(screen.getByRole('button', { name: 'Liberar todas as salas' }))
+
+      expect(screen.getByText(/Todas as salas, inclusive futuras\./)).toBeInTheDocument()
+      await save()
+      expect(setUserMembership).toHaveBeenCalledWith('gav-user-1', 'company-1', [])
+    })
+
+    it('escolher outra sala no lugar da última grava só a nova', async () => {
+      vi.mocked(listBusinessUnits).mockResolvedValue({
+        items: [
+          { id: 'unit-1', name: 'Sala Um', city: null },
+          { id: 'unit-2', name: 'Sala Dois', city: null },
+        ],
+        total: 2,
+        limit: 50,
+        offset: 0,
+      } as never)
+      vi.mocked(listUserMemberships).mockResolvedValue([restricted])
+      renderEditor(true)
+      await screen.findByText('Empresa Um')
+      fireEvent.click(screen.getByRole('button', { name: 'Escolher salas específicas' }))
+      fireEvent.click(await screen.findByRole('checkbox', { name: /Sala Dois/ }))
+      fireEvent.click(screen.getByRole('checkbox', { name: /Sala Um/ }))
+      await save()
+      expect(setUserMembership).toHaveBeenCalledWith('gav-user-1', 'company-1', ['unit-2'])
+    })
+  })
+  describe('edição da própria conta', () => {
+    function renderSelf() {
+      return renderWithProviders(<GavUserPage />, {
+        user: paganaUser({
+          id: 'gav-user-1',
+          permissions: ['canManageUsers', 'canManageCompanyMembers', 'canViewCompanyStructure'],
+        }),
+      })
+    }
+
+    it('trava perfil, situação, concessões, vínculos e cidades', async () => {
+      renderSelf()
+      await screen.findByDisplayValue('GAV Original')
+
+      for (const card of screen.getAllByRole('radio')) expect(card).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Alternar situação' })).toBeDisabled()
+      expect(screen.queryByRole('button', { name: 'Conceder perfil' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Conceder permissão' })).not.toBeInTheDocument()
+      expect(screen.getByText(/próprias concessões não podem ser alteradas/)).toBeInTheDocument()
+      expect(
+        screen.getByText(/próprios vínculos e cidades não podem ser alterados/),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByLabelText('IDs de cidades explícitas (fallback técnico)'),
+      ).not.toBeInTheDocument()
+    })
+
+    it('segue editando nome, e-mail e telefone, sem mandar perfil nem situação', async () => {
+      renderSelf()
+      await screen.findByDisplayValue('GAV Original')
+      fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Meu nome novo' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+      await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+      expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ name: 'Meu nome novo' })
+      expect(setUserMembership).not.toHaveBeenCalled()
+      expect(setUserCities).not.toHaveBeenCalled()
+    })
+  })
+  it('mostra o rótulo do perfil como título e o nome técnico como legenda', async () => {
+    renderEditor()
+    await screen.findByDisplayValue('GAV Original')
+    const card = screen.getByRole('radio', { name: /Central GAV/ })
+    expect(within(card).getByRole('heading', { name: 'Central GAV' })).toBeInTheDocument()
+    expect(within(card).getByText('GAV_CENTRAL')).toBeInTheDocument()
+  })
+  describe('campo de IDs de cidades', () => {
+    it('aceita a vírgula do ID seguinte e só vira lista ao sair do campo', async () => {
+      renderEditor(true)
+      await screen.findByDisplayValue('GAV Original')
+      const field = screen.getByLabelText('IDs de cidades explícitas (fallback técnico)')
+
+      fireEvent.focus(field)
+      fireEvent.change(field, { target: { value: 'city-a,' } })
+      expect(field).toHaveValue('city-a,')
+      fireEvent.change(field, { target: { value: 'city-a,city-b' } })
+      expect(field).toHaveValue('city-a,city-b')
+
+      fireEvent.blur(field)
+      await save()
+      expect(setUserCities).toHaveBeenCalledWith('gav-user-1', ['city-a', 'city-b'])
+    })
+
+    it('Enter confirma o texto sem enviar o formulário', async () => {
+      renderEditor(true)
+      await screen.findByDisplayValue('GAV Original')
+      const field = screen.getByLabelText('IDs de cidades explícitas (fallback técnico)')
+      fireEvent.focus(field)
+      fireEvent.change(field, { target: { value: 'city-a' } })
+      fireEvent.keyDown(field, { key: 'Enter' })
+      expect(setUserCities).not.toHaveBeenCalled()
+      expect(routerMocks.navigate).not.toHaveBeenCalled()
+    })
+  })
+  it('edição só de cidades não dispara PATCH vazio', async () => {
+    renderEditor(true)
+    await screen.findByDisplayValue('GAV Original')
+    const field = screen.getByLabelText('IDs de cidades explícitas (fallback técnico)')
+    fireEvent.change(field, { target: { value: 'city-a' } })
+    fireEvent.blur(field)
+    await save()
+    expect(updateUser).not.toHaveBeenCalled()
+    expect(setUserCities).toHaveBeenCalledWith('gav-user-1', ['city-a'])
+  })
+  it('não oferece remover um vínculo já salvo a quem não é superadmin Pagana', async () => {
+    vi.mocked(listUserMemberships).mockResolvedValue([
+      {
+        companyId: 'company-1',
+        companyName: 'Empresa Um',
+        active: true,
+        allUnits: true,
+        unitIds: [],
+      },
+    ])
+    renderWithProviders(<GavUserPage />, {
+      user: paganaUser({
+        pagana: false,
+        permissions: ['canManageUsers', 'canManageCompanyMembers', 'canViewCompanyStructure'],
+      }),
+    })
+    await screen.findByText('Empresa Um')
+    expect(screen.queryByRole('button', { name: 'Remover Empresa Um' })).not.toBeInTheDocument()
+  })
+  it('não oferece revogação para concessão expirada ou inativa', async () => {
+    vi.mocked(listUserGrants).mockResolvedValue([
+      {
+        id: 'expired',
+        permission: 'canManageUsers',
+        expiresAt: '2020-01-01T00:00:00Z',
+        grantedVia: null,
+        grantedBy: null,
+      },
+      {
+        id: 'inactive',
+        permission: 'canManageUsers',
+        effective: false,
+        expiresAt: null,
+        grantedVia: null,
+        grantedBy: null,
+      },
+      {
+        id: 'active',
+        permission: 'canManageUsers',
+        expiresAt: null,
+        grantedVia: null,
+        grantedBy: null,
+      },
+    ])
+    renderEditor()
+    await screen.findByText('Expirada')
+    expect(screen.getAllByRole('button', { name: 'Remover Gerenciar usuários' })).toHaveLength(1)
+  })
+  it('mostra rótulo da cidade adicionada a partir de uma sala', async () => {
+    vi.mocked(listUserMemberships).mockResolvedValue([
+      {
+        companyId: 'company-1',
+        companyName: 'Empresa Um',
+        active: true,
+        allUnits: true,
+        unitIds: [],
+      },
+    ])
+    vi.mocked(listBusinessUnits).mockResolvedValue({
+      items: [
+        {
+          id: 'unit-1',
+          name: 'Sala Um',
+          companyId: 'company-1',
+          active: true,
+          activatable: true,
+          cityId: 'city-new',
+          city: { id: 'city-new', name: 'Gramado', uf: 'RS' },
+        },
+      ],
+      total: 1,
+      limit: 1,
+      offset: 0,
+    })
+    renderEditor(true)
+    await screen.findByText('Empresa Um')
+    fireEvent.click(screen.getByRole('button', { name: 'Escolher salas específicas' }))
+    await screen.findByLabelText('Adicionar cidade das salas exibidas')
+    fireEvent.change(screen.getByLabelText('Adicionar cidade das salas exibidas'), {
+      target: { value: 'city-new' },
+    })
+    expect(screen.getByRole('button', { name: 'Remover cidade Gramado - RS' })).toBeInTheDocument()
+  })
+  async function create(structure = false) {
+    routerMocks.useParams.mockReturnValue({})
+    renderEditor(structure)
+    await screen.findByText('Central GAV')
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Novo GAV' } })
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'new@example.com' } })
+    fireEvent.change(screen.getByLabelText('Senha inicial'), { target: { value: '12345678' } })
+    if (structure) {
+      const cityIdsField = screen.getByLabelText('IDs de cidades explícitas (fallback técnico)')
+      fireEvent.change(cityIdsField, { target: { value: 'city-new' } })
+      fireEvent.blur(cityIdsField)
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(createUser).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalledWith('/usuarios/gav-user-1'))
+  }
+  it('cria sem escrever estrutura quando o operador não possui permissão', async () => {
+    await create()
+    expect(setUserCities).not.toHaveBeenCalled()
+    expect(setUserMembership).not.toHaveBeenCalled()
+  })
+  it('avisa que a conta foi criada quando a estrutura falha, sem repetir POST', async () => {
+    vi.mocked(setUserCities).mockRejectedValueOnce(new Error('403'))
+    await create(true)
+    expect(notify.warning).toHaveBeenCalledWith(
+      'Usuário criado; vínculos não concluídos',
+      expect.any(String),
+    )
+    expect(createUser).toHaveBeenCalledTimes(1)
+  })
+})

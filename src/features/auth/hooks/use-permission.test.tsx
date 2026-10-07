@@ -24,6 +24,7 @@ const CATALOG = [
   {
     name: 'canManageUsers' as const,
     scope: 'gav' as const,
+    channel: 'web' as const,
     exposesMonetaryTotals: false,
     description: '',
   },

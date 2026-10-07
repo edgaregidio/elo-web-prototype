@@ -1582,6 +1582,37 @@ describe('SyncConfig', () => {
     expect(stateBanner()).not.toHaveTextContent(/usa hoje o filtro da configuração de ambiente/)
   })
 
+  it('primeira publicação com um documento lá (source: database) de versão ilegível: painel, dica e modal mandam reposicionar o contador', async () => {
+    const first = doc({ tenants: ['9'] })
+    vi.mocked(getSyncConfig).mockResolvedValue({
+      ...EMPTY_VIEW,
+      draft: draftOf(first, 1),
+    })
+    serveRemote({
+      present: true,
+      version: null,
+      appliedAt: null,
+      receivedAt: null,
+      source: 'database',
+      matchesPublished: null,
+      error: 'version ilegível no GET',
+    })
+    const user = userEvent.setup()
+    renderPage()
+
+    expect(
+      await screen.findByText(/Nenhuma versão foi publicada por esta tela, mas/),
+    ).toHaveTextContent(/versão que não se conseguiu ler/)
+    expect(statusPanel()).not.toHaveTextContent(/vnull/)
+    expect(screen.getByText(/reposicione-o \(runbook\) antes de processar/)).toBeInTheDocument()
+
+    await user.click(processButton())
+    const dialog = await screen.findByRole('dialog', { name: 'Processar configuração?' })
+    expect(within(dialog).getByRole('alert', { name: 'Contador de versões' })).toHaveTextContent(
+      /recusa a versão nova como obsoleta/,
+    )
+  })
+
   it('estado vazio com um documento lá (source: database) de versão ilegível: o banner não oferece o filtro de ambiente', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(EMPTY_VIEW)
     serveRemote({
@@ -1599,7 +1630,11 @@ describe('SyncConfig', () => {
       expect(statusRow('Aplicada no gav-tse')).toMatch(/devolveu uma versão ilegível/),
     )
     expect(stateBanner()).toHaveTextContent(/já tem em vigor um filtro enviado a ele/)
-    expect(stateBanner()).not.toHaveTextContent(/configuração de ambiente/)
+    expect(stateBanner()).not.toHaveTextContent(/configuração de ambiente|vnull/)
+    // O "veja no painel o que fazer" tem o que fazer lá.
+    expect(screen.getByText(/Nenhuma versão foi publicada por esta tela, mas/)).toHaveTextContent(
+      /reposicione o contador acima dela/,
+    )
   })
 
   it('conferência que não leu (verify_failed) com a leitura ao vivo mostrando a publicada: em vigor, nada a investigar', async () => {

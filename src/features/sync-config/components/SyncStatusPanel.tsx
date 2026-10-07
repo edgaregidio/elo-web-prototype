@@ -317,14 +317,26 @@ export function SyncStatusPanel({
         </p>
       )}
 
-      {!published && status.counterBehind && remote?.version != null && (
-        <p className="text-xs font-semibold text-red-600">
-          Nenhuma versão foi publicada por esta tela, mas o gav-tse já tem a v{remote.version} em
-          vigor: o contador de versões do Elo está atrás do dele. Reposicione o contador acima da v
-          {remote.version} (ver o runbook) antes de processar — sem isso, o gav-tse recusa a
-          primeira versão como obsoleta.
-        </p>
-      )}
+      {!published &&
+        status.counterBehind &&
+        (remote?.version != null ? (
+          <p className="text-xs font-semibold text-red-600">
+            Nenhuma versão foi publicada por esta tela, mas o gav-tse já tem a v{remote.version} em
+            vigor: o contador de versões do Elo está atrás do dele. Reposicione o contador acima da
+            v{remote.version} (ver o runbook) antes de processar — sem isso, o gav-tse recusa a
+            primeira versão como obsoleta.
+          </p>
+        ) : (
+          // `database` de versão ilegível (ver `deriveScreenStatus`): um
+          // documento aceito lá é sempre v≥1, mas qual, a leitura não diz.
+          <p className="text-xs font-semibold text-red-600">
+            Nenhuma versão foi publicada por esta tela, mas o gav-tse já tem em vigor um filtro
+            enviado a ele, de versão que não se conseguiu ler: o contador de versões do Elo está
+            atrás do dele. Descubra a versão em vigor lá e reposicione o contador acima dela (ver o
+            runbook) antes de processar — sem isso, o gav-tse recusa a primeira versão como
+            obsoleta.
+          </p>
+        ))}
 
       {!status.appliedAhead && status.remoteDivergent && pushStatus === 'CONFIRMED' && (
         <p className="text-xs font-semibold text-amber-600">

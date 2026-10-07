@@ -676,10 +676,24 @@ describe('leitura ao vivo do gav-tse (remote)', () => {
     expect(behind.counterBehind).toBe(true)
     expect(processHint(behind)).toMatch(/reposicione-o \(runbook\) antes de processar/)
 
-    // O secret (versão 0) ou a versão desconhecida não afirmam nada.
+    // Um documento aceito lá (`database`) de versão ilegível também: aceito
+    // por `PUT`, é sempre v≥1 — a v1 daqui seria recusada do mesmo jeito.
+    const unreadable = deriveScreenStatus(
+      firstDraft,
+      remote({ version: null, source: 'database', matchesPublished: null }),
+      next,
+      0,
+      null,
+    )
+    expect(unreadable.counterBehind).toBe(true)
+    expect(processHint(unreadable)).toMatch(/reposicione-o \(runbook\) antes de processar/)
+
+    // O secret (versão 0) ou a versão desconhecida sem fonte não afirmam nada.
     for (const live of [
       remote({ version: 0, source: 'secret', matchesPublished: null }),
-      remote({ version: null }),
+      remote({ version: null, source: null, matchesPublished: null }),
+      remote({ version: null, source: 'secret', matchesPublished: null }),
+      remote({ version: null, source: null, reachable: false, present: null }),
       null,
       // `matchesPublished` não nulo: o backend já tem uma versão publicada que
       // esta tela ainda não leu (outra aba processou) — a tela está atrás.

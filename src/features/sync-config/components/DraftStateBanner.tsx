@@ -21,6 +21,27 @@ interface StateCopy {
 }
 
 /**
+ * O que o gav-tse usa antes da primeira publicação desta tela — afirmado só
+ * quando a leitura ao vivo o diz.
+ */
+function emptyDescription(remote: SyncConfigRemote | null, status: ScreenStatus): string {
+  // Um documento já aceito lá (v≥1, ou `database` de versão ilegível): o
+  // secret está fora de cena, e o painel de status diz o contador atrás.
+  if (status.counterBehind) {
+    return remote?.version != null
+      ? `O gav-tse já tem em vigor a v${remote.version}, que não saiu desta tela e não aparece aqui. Veja no painel de status o que fazer antes da primeira publicação.`
+      : 'O gav-tse já tem em vigor um filtro enviado a ele, que não saiu desta tela e cuja versão não se conseguiu ler. Veja no painel de status o que fazer antes da primeira publicação.'
+  }
+  // O filtro de ambiente é o que o gav-tse devolve como versão 0 (`source: secret`).
+  if (remote?.version === 0) {
+    return 'O gav-tse usa hoje o filtro da configuração de ambiente, que não aparece aqui. A primeira publicação o substitui.'
+  }
+  // Sem a leitura ao vivo (inalcançável, lendo, de outra publicação), não se
+  // sabe qual dos dois: nada é afirmado.
+  return 'O gav-tse usa hoje um filtro que não aparece aqui — o da configuração de ambiente, se nenhum outro lhe foi enviado. A primeira publicação o substitui.'
+}
+
+/**
  * Cada estado diz o que JÁ aconteceu e o que AINDA NÃO — em especial que
  * salvar não aplicou nada em produção. É o que o ticket pede: o operador
  * nunca pode confundir "salvei" com "apliquei".
@@ -146,20 +167,7 @@ function copyFor(
         tone: 'slate',
         icon: <CircleDashed size={20} />,
         title: 'Nenhuma configuração salva ou processada por esta tela',
-        // O filtro de ambiente é o que o gav-tse devolve como versão 0
-        // (`source: secret`); com um documento v≥1 lá, afirmá-lo seria falso
-        // — e o painel de status diz o contador atrás. `source: database` com a
-        // versão ilegível: um documento aceito lá, que tira o secret de cena —
-        // oferecer o filtro de ambiente seria apontar o que não vigora. Sem a
-        // leitura ao vivo (inalcançável, lendo, de outra publicação), também
-        // não se sabe qual dos dois: nada é afirmado.
-        description: status.counterBehind
-          ? `O gav-tse já tem em vigor a v${remote?.version}, que não saiu desta tela e não aparece aqui. Veja no painel de status o que fazer antes da primeira publicação.`
-          : remote?.version === 0
-            ? 'O gav-tse usa hoje o filtro da configuração de ambiente, que não aparece aqui. A primeira publicação o substitui.'
-            : remote?.source === 'database'
-              ? 'O gav-tse já tem em vigor um filtro enviado a ele, que não saiu desta tela e cuja versão não se conseguiu ler. Veja o painel de status antes da primeira publicação.'
-              : 'O gav-tse usa hoje um filtro que não aparece aqui — o da configuração de ambiente, se nenhum outro lhe foi enviado. A primeira publicação o substitui.',
+        description: emptyDescription(remote, status),
       }
   }
 }

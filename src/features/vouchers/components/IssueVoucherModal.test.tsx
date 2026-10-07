@@ -42,6 +42,7 @@ const BENEFICIO_VARIOS: Benefit = {
 }
 
 const VOUCHER = { id: 'v1', code: 'ABC123' } as Voucher
+const ISSUING_PERMISSIONS = ['canIssueVouchers', 'canGenerateCorporateGifts']
 
 // Um vínculo só, uma empresa só: a API deduz tudo e o modal não pergunta nada
 // além do benefício — o que deixa estes testes focados no CONTRATO do modal
@@ -96,7 +97,7 @@ describe('IssueVoucherModal', () => {
     it('mostra "Emitir Voucher" com o nome, sem picker de beneficiário', async () => {
       renderWithProviders(
         <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
-        { user: paganaUser({ memberships: UM_VINCULO }) },
+        { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
       )
 
       expect(screen.getByRole('heading', { name: 'Emitir Voucher' })).toBeInTheDocument()
@@ -118,7 +119,7 @@ describe('IssueVoucherModal', () => {
 
       renderWithProviders(
         <IssueVoucherModal fixedBeneficiary={PJ} onClose={onClose} onIssued={onIssued} />,
-        { user: paganaUser({ memberships: UM_VINCULO }) },
+        { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
       )
 
       await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
@@ -148,7 +149,7 @@ describe('IssueVoucherModal', () => {
 
       renderWithProviders(
         <IssueVoucherModal fixedBeneficiary={PJ} onClose={onClose} onIssued={onIssued} />,
-        { user: paganaUser({ memberships: UM_VINCULO }) },
+        { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
       )
 
       await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
@@ -170,7 +171,7 @@ describe('IssueVoucherModal', () => {
     it('mostra "Novo Voucher" com picker de beneficiário e trava o botão até escolher os dois', async () => {
       const user = userEvent.setup()
       renderWithProviders(<IssueVoucherModal onClose={vi.fn()} onIssued={vi.fn()} />, {
-        user: paganaUser({ memberships: UM_VINCULO }),
+        user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }),
       })
 
       expect(screen.getByRole('heading', { name: 'Novo Voucher' })).toBeInTheDocument()
@@ -188,7 +189,7 @@ describe('IssueVoucherModal', () => {
     const renderFixo = () =>
       renderWithProviders(
         <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
-        { user: paganaUser({ memberships: UM_VINCULO }) },
+        { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
       )
 
     it('benefício de um valor: sem seletor, POST sem valueCents', async () => {
@@ -293,7 +294,7 @@ describe('IssueVoucherModal', () => {
     const onClose = vi.fn()
     renderWithProviders(
       <IssueVoucherModal fixedBeneficiary={PJ} onClose={onClose} onIssued={vi.fn()} />,
-      { user: paganaUser({ memberships: UM_VINCULO }) },
+      { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
     )
 
     await user.keyboard('{Escape}')
@@ -301,5 +302,38 @@ describe('IssueVoucherModal', () => {
 
     await user.click(screen.getByRole('button', { name: 'Cancelar' }))
     expect(onClose).toHaveBeenCalledTimes(2)
+  })
+
+  it('bloqueia emissão para PJ sem canGenerateCorporateGifts (para não-Pagana)', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+      {
+        user: {
+          id: 'u-1',
+          name: 'Central',
+          email: 'x@y.com',
+          tenant: 'test-tenant',
+          permissions: ['canIssueVouchers'],
+          memberships: UM_VINCULO,
+          establishmentId: null,
+          role: null,
+        },
+      },
+    )
+
+    await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+    expect(botaoEmitir()).toBeDisabled()
+  })
+
+  it('permite emissão para PJ sem canGenerateCorporateGifts se for conta Pagana', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+      { user: paganaUser({ memberships: UM_VINCULO, permissions: ['canIssueVouchers'] }) },
+    )
+
+    await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+    expect(botaoEmitir()).toBeEnabled()
   })
 })

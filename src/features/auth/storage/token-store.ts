@@ -1,3 +1,4 @@
+import { clearStoredListStates } from '../../../lib/list-state-storage'
 import type { AuthTokens } from '../types/auth.types'
 import { getUserFromToken } from './token-storage'
 
@@ -74,6 +75,7 @@ export function saveTokens(tokens: AuthTokens): void {
 }
 
 export function clearTokens(reason: SessionEndReason = 'logout'): void {
+  clearStoredListStates()
   // Motivo e generation ANTES de remover o par: quem reage ao evento
   // `storage` da remoção já os encontra.
   localStorage.setItem(END_REASON_KEY, reason)

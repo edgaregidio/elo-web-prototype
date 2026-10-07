@@ -19,7 +19,8 @@ const ME_BASE = {
   name: 'Central Sem Vínculo',
   email: 'gav.central@example.com',
   role: { id: 'r1', name: 'GAV_CENTRAL', label: 'Central GAV' },
-  permissions: ['canIssueVouchers'],
+  // `GET /vouchers` (e a rota /vouchers) pedem canReadQrCodeAndCode.
+  permissions: ['canReadQrCodeAndCode', 'canIssueVouchers'],
   establishment: null,
   active: true,
   pagana: false,
@@ -27,6 +28,27 @@ const ME_BASE = {
 
 vi.mock('../../components/@core/CustomToast', () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
+
+vi.mock('./hooks/use-permission', () => ({
+  usePermission: () => ({
+    user: null,
+    isPagana: false,
+    hasPermission: (flag: string) => flag === 'canIssueVouchers' || flag === 'canReadQrCodeAndCode',
+    hasAnyPermission: () => false,
+    hasAllPermissions: () => false,
+    hasCapability: () => false,
+    canViewMonetaryTotals: false,
+    can: (requirement: unknown) =>
+      requirement === 'canReadQrCodeAndCode' ||
+      (typeof requirement === 'object' &&
+        requirement !== null &&
+        'any' in requirement &&
+        Array.isArray(requirement.any) &&
+        requirement.any.includes('canIssueVouchers')),
+    isPermissionsCatalogLoading: false,
+    hasPermissionsCatalogError: false,
+  }),
 }))
 
 const server = setupServer(
@@ -44,7 +66,10 @@ afterAll(() => server.close())
 
 function renderApp() {
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    defaultOptions: {
+      queries: { retry: false, networkMode: 'always' },
+      mutations: { retry: false },
+    },
   })
   return render(
     <QueryClientProvider client={queryClient}>

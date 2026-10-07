@@ -18,13 +18,15 @@ describe('getDashboardSummary', () => {
   it('deve enviar o intervalo selecionado na query string', async () => {
     await getDashboardSummary({ from: '2026-06', to: '2026-07' })
 
-    expect(apiRequest).toHaveBeenCalledWith('/dashboard/summary?from=2026-06&to=2026-07')
+    expect(apiRequest).toHaveBeenCalledWith('/dashboard/summary?from=2026-06&to=2026-07', {
+      op: 'dashboard.summary',
+    })
   })
 
   it('deve omitir a query string quando não houver intervalo', async () => {
     await getDashboardSummary()
 
-    expect(apiRequest).toHaveBeenCalledWith('/dashboard/summary')
+    expect(apiRequest).toHaveBeenCalledWith('/dashboard/summary', { op: 'dashboard.summary' })
   })
 
   it('deve tratar como ativo um item sem o campo active (API anterior ao PP-39)', async () => {

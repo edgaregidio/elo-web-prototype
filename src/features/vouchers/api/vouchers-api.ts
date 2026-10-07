@@ -1,5 +1,7 @@
+import { httpError } from '../../../lib/errors'
 import { apiRequest } from '../../../lib/api/api-client'
 import { ApiError } from '../../../lib/api/api-error'
+import type { ApiOperation } from '../../../lib/errors/operations'
 import type { PageResult } from '../../../types/pagination.types'
 import type { BeneficiaryKind } from '../../beneficiaries/types/beneficiary.types'
 import type {
@@ -66,6 +68,7 @@ export async function listVouchers(params: ListVouchersParams = {}): Promise<Pag
   const queryStr = searchParams.toString()
   const response = await apiRequest<PageResult<Voucher> | Voucher[]>(
     `/vouchers${queryStr ? `?${queryStr}` : ''}`,
+    { op: 'voucher.list' },
   )
 
   if (!response) {
@@ -98,35 +101,44 @@ export async function listVouchers(params: ListVouchersParams = {}): Promise<Pag
  * `/vouchers/<id>` com o id/código codificado como UM segmento: "/", "?" e
  * "#" não escapam da rota. "." e ".." não têm codificação que os salve (o
  * URL trata `%2e` como ponto e resolveria o segmento), então são recusados
- * como 404 — nenhum voucher tem esse id ou código. Lança: quem chama é
- * `async` (ou usa dentro de um), e o erro vira rejeição da promise.
+ * como 404 pelo mesmo catálogo de `op` — nenhum voucher tem esse id ou
+ * código. Lança: quem chama é `async` (ou usa dentro de um), e o erro vira
+ * rejeição da promise.
  */
-function voucherPath(idOrCode: string, suffix = ''): string {
+function voucherPath(op: ApiOperation, idOrCode: string, suffix = ''): string {
   if (idOrCode === '.' || idOrCode === '..') {
-    throw new ApiError({ message: 'Voucher não encontrado.', status: 404 })
+    throw httpError(op, 404, {
+      technicalMessage: `id/código "${idOrCode}" é um segmento de path traversal, nunca um voucher`,
+    })
   }
   return `/vouchers/${encodeURIComponent(idOrCode)}${suffix}`
 }
 
 export async function getVoucher(idOrCode: string): Promise<Voucher> {
-  return apiRequest<Voucher>(voucherPath(idOrCode))
+  return apiRequest<Voucher>(voucherPath('voucher.get', idOrCode), { op: 'voucher.get' })
 }
 
 /** 403 = o usuário não vê a seção; 404 = voucher fora do escopo. */
 export async function getVoucherTimeline(id: string): Promise<VoucherTimeline> {
-  return apiRequest<VoucherTimeline>(voucherPath(id, '/timeline'))
+  return apiRequest<VoucherTimeline>(voucherPath('voucher.timeline', id, '/timeline'), {
+    op: 'voucher.timeline',
+  })
 }
 
 export async function getVoucherNotifications(id: string): Promise<VoucherNotification[]> {
-  return apiRequest<VoucherNotification[]>(voucherPath(id, '/notifications'))
+  return apiRequest<VoucherNotification[]>(
+    voucherPath('voucher.notifications', id, '/notifications'),
+    { op: 'voucher.notifications' },
+  )
 }
 
 export async function getVoucherTse(id: string): Promise<VoucherTseInfo> {
-  return apiRequest<VoucherTseInfo>(voucherPath(id, '/tse'))
+  return apiRequest<VoucherTseInfo>(voucherPath('voucher.tse', id, '/tse'), { op: 'voucher.tse' })
 }
 
 export function issueVoucher(input: IssueVoucherInput): Promise<Voucher> {
   return apiRequest<Voucher>('/vouchers', {
+    op: 'voucher.issue',
     method: 'POST',
     body: {
       ...input,
@@ -147,20 +159,27 @@ export interface SendVoucherEmailResponse {
 export async function sendVoucherEmail(
   input: SendVoucherEmailInput,
 ): Promise<SendVoucherEmailResponse> {
-  return apiRequest<SendVoucherEmailResponse>(voucherPath(input.voucherId, '/send-email'), {
-    method: 'POST',
-    body: input.email ? { email: input.email } : {},
-  })
+  return apiRequest<SendVoucherEmailResponse>(
+    voucherPath('voucher.sendEmail', input.voucherId, '/send-email'),
+    {
+      op: 'voucher.sendEmail',
+      method: 'POST',
+      body: input.email ? { email: input.email } : {},
+    },
+  )
 }
 
 export async function downloadVoucherPdf(voucherId: string, filename?: string): Promise<void> {
   // Pelo api-client (resposta `Blob`): token vencido é renovado e a
-  // requisição refeita, como em qualquer outra chamada autenticada.
-  const path = voucherPath(voucherId, '/pdf')
+  // requisição refeita, como em qualquer outra chamada autenticada — e o
+  // mesmo caminho de `reportApiUnavailable()`/timeout do resto do app, sem
+  // duplicar nada aqui.
+  const path = voucherPath('voucher.pdf', voucherId, '/pdf')
   const failure = 'Não foi possível baixar o PDF do voucher.'
   let blob: unknown
   try {
     blob = await apiRequest<unknown>(path, {
+      op: 'voucher.pdf',
       blob: true,
       headers: { Accept: 'application/pdf' },
       // Gerar o PDF pode demorar; a falha aparece só nesta ação, sem o aviso

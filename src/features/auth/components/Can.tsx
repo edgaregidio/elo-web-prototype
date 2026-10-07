@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { usePermission } from '../hooks/use-permission'
 import type { PermissionFlag } from '../permissions/permissions.catalog'
+import type { PermissionRequirement } from '../permissions/permission-requirement'
 import type { CapabilityName } from '../types/auth.types'
 
 interface CanProps {
@@ -8,6 +9,8 @@ interface CanProps {
   requireAll?: boolean
   requirePagana?: boolean
   capability?: CapabilityName
+  /** Preferred common requirement shape used by routes, menus and list metadata. */
+  requirement?: PermissionRequirement
   children: ReactNode
   fallback?: ReactNode
 }
@@ -17,14 +20,16 @@ export function Can({
   requireAll = false,
   requirePagana = false,
   capability,
+  requirement,
   children,
   fallback = null,
 }: CanProps) {
-  const { canAccess, hasPermission, hasAnyPermission, hasAllPermissions, hasCapability } =
+  const { isPagana, hasPermission, hasAnyPermission, hasAllPermissions, hasCapability, can } =
     usePermission()
 
-  // A regra de superadmin é a mesma da rota e do menu (`canAccess`).
-  if (!canAccess({ requirePagana })) {
+  if (requirement && !can(requirement)) return <>{fallback}</>
+
+  if (requirePagana && !isPagana) {
     return <>{fallback}</>
   }
 

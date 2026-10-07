@@ -88,6 +88,9 @@ export function useSyncConfigActions({
   }
 
   const saveMutation = useMutation({
+    // `onError` próprio já avisa: sem isto, o default global do MutationCache
+    // mostraria um segundo toast.
+    meta: { skipGlobalErrorToast: true },
     // O PATCH não carrega pré-condição (o PP-234 não define uma): se o
     // rascunho do servidor já não é a base desta edição, outro superadmin
     // salvou no meio — não sobrescrever às cegas.
@@ -179,6 +182,9 @@ export function useSyncConfigActions({
   })
 
   const processMutation = useMutation({
+    // `onError` próprio já avisa: sem isto, o default global do MutationCache
+    // mostraria um segundo toast.
+    meta: { skipGlobalErrorToast: true },
     /**
      * Reenvio (`retryDocument`): o POST publica o rascunho SALVO, então o
      * publicado é gravado como rascunho e processado. A conferência do

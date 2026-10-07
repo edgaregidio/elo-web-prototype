@@ -1419,7 +1419,9 @@ describe('SyncConfig — acesso só de superadmin', () => {
 
   it('quem não é Pagana não vê o menu e é redirecionado ao acessar a rota direto', async () => {
     renderWithProviders(<MainRoutes />, {
-      user: paganaUser({ pagana: false, permissions: [] }),
+      // Com a flag da lista de vouchers, o redirecionamento cai numa tela
+      // real (`/vouchers`); sem nenhuma flag cairia em `/no-access`.
+      user: paganaUser({ pagana: false, permissions: ['canReadQrCodeAndCode'] }),
       initialEntries: ['/sync-config'],
     })
 

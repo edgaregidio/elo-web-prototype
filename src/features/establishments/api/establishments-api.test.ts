@@ -19,8 +19,10 @@ describe('establishmentsApi', () => {
     void listEstablishments()
     void getEstablishment('establishment-id')
 
-    expect(apiRequest).toHaveBeenNthCalledWith(1, '/establishments')
-    expect(apiRequest).toHaveBeenNthCalledWith(2, '/establishments/establishment-id')
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/establishments', { op: 'establishment.list' })
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/establishments/establishment-id', {
+      op: 'establishment.get',
+    })
   })
 
   it('mapeia criação, atualização e desativação', () => {
@@ -30,14 +32,17 @@ describe('establishmentsApi', () => {
     void deactivateEstablishment('establishment-id')
 
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/establishments', {
+      op: 'establishment.create',
       method: 'POST',
       body: input,
     })
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/establishments/establishment-id', {
+      op: 'establishment.update',
       method: 'PATCH',
       body: { invoicePaymentTermDays: 30 },
     })
     expect(apiRequest).toHaveBeenNthCalledWith(3, '/establishments/establishment-id', {
+      op: 'establishment.deactivate',
       method: 'DELETE',
     })
   })
@@ -46,7 +51,11 @@ describe('establishmentsApi', () => {
     void listEstablishmentCities({ search: 'goi', limit: 20 })
     void listEstablishmentSegments()
 
-    expect(apiRequest).toHaveBeenNthCalledWith(1, '/establishments/cities?search=goi&limit=20')
-    expect(apiRequest).toHaveBeenNthCalledWith(2, '/establishments/segments')
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/establishments/cities?search=goi&limit=20', {
+      op: 'establishment.facets',
+    })
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/establishments/segments', {
+      op: 'establishment.facets',
+    })
   })
 })

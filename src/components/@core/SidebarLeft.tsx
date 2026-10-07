@@ -6,19 +6,21 @@ import {
   Store,
   Ticket,
   UserCheck,
+  ClipboardCheck,
   Gift,
   ShieldCheck,
+  Settings,
   LogOut,
   ChevronLeft,
   ChevronRight,
   X,
   AlertCircle,
-  SlidersHorizontal,
   UserCog,
+  SlidersHorizontal,
 } from 'lucide-react'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { usePermission } from '../../features/auth/hooks/use-permission'
-import type { PermissionFlag } from '../../features/auth/permissions/permissions.catalog'
+import { ROUTE_PERMISSIONS } from '../../features/auth/permissions/route-permissions'
 import { useEscapeKey } from '../../hooks/use-escape-key'
 
 interface SidebarLeftProps {
@@ -32,9 +34,6 @@ interface MenuItem {
   icon: React.ReactNode
   label: string
   path: string
-  permission?: PermissionFlag
-  /** Só superadmin Pagana (`pagana: true`) vê a entrada. */
-  requirePagana?: boolean
 }
 
 export function SidebarLeft({
@@ -46,7 +45,10 @@ export function SidebarLeft({
   const navigate = useNavigate()
   const location = useLocation()
   const { logout } = useAuth()
-  const { canAccess } = usePermission()
+  const { can, isPagana, user } = usePermission()
+  // Pedidos de permissão temporária só existem para contas da central: para
+  // quem é de um estabelecimento a lista viria sempre vazia.
+  const isCentral = !(user?.establishment?.id ?? user?.establishmentId)
   const [showLogoutModal, setShowLogoutModal] = useState(false)
 
   useEscapeKey(() => setShowLogoutModal(false), showLogoutModal)
@@ -56,44 +58,50 @@ export function SidebarLeft({
       icon: <LayoutDashboard size={20} />,
       label: 'Dashboard',
       path: '/dashboard',
-      permission: 'canViewMonthlyHistory',
     },
-    { icon: <Users size={20} />, label: 'Usuários', path: '/users', permission: 'canManageUsers' },
+    ...(isPagana ? [{ icon: <Settings size={20} />, label: 'Perfis', path: '/profiles' }] : []),
+    { icon: <Users size={20} />, label: 'Usuários', path: '/users' },
+    ...(isCentral
+      ? [{ icon: <ClipboardCheck size={20} />, label: 'Solicitações', path: '/grant-requests' }]
+      : []),
     {
       icon: <Store size={20} />,
       label: 'Parceiros',
       path: '/partners',
-      permission: 'canManageMasterData',
     },
     {
       icon: <Gift size={20} />,
       label: 'Benefícios',
       path: '/benefits',
-      permission: 'canManageMasterData',
     },
     {
       icon: <UserCheck size={20} />,
       label: 'Beneficiários',
       path: '/beneficiaries',
-      permission: 'canManageMasterData',
     },
     { icon: <Ticket size={20} />, label: 'Vouchers', path: '/vouchers' },
     {
       icon: <ShieldCheck size={20} />,
       label: 'Verificação',
       path: '/verification',
-      permission: 'canValidateVouchers',
     },
-    {
-      icon: <SlidersHorizontal size={20} />,
-      label: 'Sincronização global',
-      path: '/sync-config',
-      requirePagana: true,
-    },
+    // Só superadmin Pagana: mesmo critério do guarda da rota (`{ pagana: true }`).
+    ...(isPagana
+      ? [
+          {
+            icon: <SlidersHorizontal size={20} />,
+            label: 'Sincronização global',
+            path: '/sync-config',
+          },
+        ]
+      : []),
     { icon: <UserCog size={20} />, label: 'Minha conta', path: '/conta' },
   ]
 
-  const menuItems = allMenuItems.filter((item) => canAccess(item))
+  const menuItems = allMenuItems.filter((item) => {
+    const requirement = ROUTE_PERMISSIONS.find((entry) => entry.path === item.path)?.requirement
+    return !requirement || can(requirement)
+  })
 
   const handleConfirmLogout = () => {
     setShowLogoutModal(false)

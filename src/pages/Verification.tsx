@@ -17,6 +17,9 @@ export function Verification() {
 
   const voucherMutation = useMutation({
     mutationFn: (code: string) => getVoucher(code),
+    // Erro tratado localmente (card "Inexistente" inline) — evita toast
+    // dobrado com o default global do `MutationCache` (design.md, D6).
+    meta: { skipGlobalErrorToast: true },
     onSuccess: (data) => {
       setValidationResult(data)
       setError(false)

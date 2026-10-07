@@ -1655,7 +1655,11 @@ describe('SyncConfig', () => {
     await reread(unreadable)
     await user.click(screen.getByRole('button', { name: 'Sim, processar e aplicar' }))
     await waitFor(() =>
-      expect(notify.warning).toHaveBeenCalledWith('A leitura do gav-tse mudou', expect.any(String)),
+      expect(notify.warning).toHaveBeenCalledWith(
+        'A leitura do gav-tse mudou',
+        // A mesma v5 lá, agora ilegível: muda a LEITURA, não (necessariamente) a versão.
+        expect.stringMatching(/^A leitura da versão em vigor no gav-tse mudou/),
+      ),
     )
     expect(processSyncConfig).not.toHaveBeenCalled()
     expect(counterAlert()).toHaveTextContent(/a versão em vigor lá é ilegível/)
@@ -1669,6 +1673,7 @@ describe('SyncConfig', () => {
     )
     expect(processSyncConfig).not.toHaveBeenCalled()
     expect(counterAlert()).not.toHaveTextContent(/ilegível/)
+    expect(counterAlert()).toHaveTextContent(/reposicioná-lo acima da versão em vigor lá/)
 
     // Visto o aviso, confirmar de novo envia.
     await user.click(screen.getByRole('button', { name: 'Sim, processar e aplicar' }))

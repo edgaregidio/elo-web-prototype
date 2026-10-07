@@ -472,7 +472,9 @@ export function useSyncConfigActions({
         if (request.previousVersion === null) {
           notify.warning(
             'A leitura do gav-tse mudou',
-            'A versão em vigor no gav-tse mudou enquanto o modal estava aberto. Nada foi publicado: confira os avisos atualizados antes de confirmar.',
+            // "A leitura da versão", não "a versão": a mesma versão lá que o GET
+            // passou a devolver ilegível (ou voltou a mostrar) também cai aqui.
+            'A leitura da versão em vigor no gav-tse mudou enquanto o modal estava aberto. Nada foi publicado: confira os avisos atualizados antes de confirmar.',
           )
         } else {
           notify.warning(

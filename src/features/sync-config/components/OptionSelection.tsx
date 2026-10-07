@@ -45,6 +45,19 @@ export function OptionChips({
 }
 
 /**
+ * O texto secundário de uma opção: de quem ela é (a sigla da empresa, a
+ * empresa da unidade, o parceiro do tipo de brinde), o id do TSE e, se for
+ * o caso, que ela foi apagada no TSE — selecionável, mas quase sempre o id
+ * errado.
+ */
+function optionHint(item: SyncConfigOption): string {
+  const owner = item.acronym ?? item.tenantName ?? item.partnerName
+  return [owner, `ID ${item.tseId}`, item.orphaned ? 'apagado no TSE' : null]
+    .filter((part): part is string => !!part)
+    .join(' · ')
+}
+
+/**
  * Busca por NOME na lista da dimensão e entrega o item escolhido. É o
  * `Combobox` assíncrono do sistema com `value` sempre nulo: escolher
  * ACRESCENTA à lista, e o campo volta vazio para a próxima busca.
@@ -58,6 +71,7 @@ export function OptionPicker({
   exclude = [],
 }: {
   dimension: SyncConfigOptionDimension
+  /** Em `gift-types`: o id do TSE do parceiro cujos tipos são listados. */
   partner?: string
   /** Ids já escolhidos: não aparecem como opção (escolhê-los não faria nada). */
   exclude?: readonly string[]
@@ -71,7 +85,7 @@ export function OptionPicker({
   const excludeKey = [...exclude].sort().join(',')
   const filterOption = useMemo(() => {
     const excluded = new Set(excludeKey ? excludeKey.split(',') : [])
-    return (item: SyncConfigOption) => !excluded.has(item.id)
+    return (item: SyncConfigOption) => !excluded.has(item.tseId)
   }, [excludeKey])
   return (
     <Combobox<SyncConfigOption>
@@ -85,7 +99,7 @@ export function OptionPicker({
         // não devem esvaziá-la — se esvaziarem, o Combobox pede para refinar.
         listSyncConfigOptions(dimension, {
           search: search || undefined,
-          partner,
+          partnerTseId: partner,
           limit: WIDE_PICKER_PAGE_SIZE,
         })
       }
@@ -93,9 +107,9 @@ export function OptionPicker({
       // fica intacto — remover uma etiqueta faz o item voltar à lista na hora,
       // e dois pickers da mesma dimensão não leem um o filtro do outro.
       filterOption={filterOption}
-      getId={(item) => item.id}
+      getId={(item) => item.tseId}
       getLabel={(item) => item.name}
-      getHint={(item) => item.description ?? `ID ${item.id}`}
+      getHint={optionHint}
       placeholder={placeholder}
       disabled={disabled}
       clearable={false}

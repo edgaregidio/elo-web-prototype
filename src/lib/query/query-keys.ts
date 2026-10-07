@@ -77,7 +77,9 @@ export const queryKeys = {
   syncConfig: {
     all: ['sync-config'] as const,
     detail: () => [...queryKeys.syncConfig.all, 'detail'] as const,
-    /** A busca em lote dos nomes de um conjunto de ids (ver `useOptionNames`). */
+    /** A leitura ao vivo do gav-tse (`GET /sync-config/status`). */
+    status: () => [...queryKeys.syncConfig.all, 'status'] as const,
+    /** A busca dos nomes de um conjunto de ids (ver `useOptionNames`). */
     names: (dimension: string, ids: readonly string[], partner?: string) =>
       [...queryKeys.syncConfig.all, 'names', dimension, { ids, partner }] as const,
     /** Desde quando a aba vê o push pendente atual, por usuário (ver `pending-watch-storage`). */

@@ -21,6 +21,7 @@ export function ProcessConfirmModal({
   names,
   baselineNote,
   isRetry = false,
+  unfiltered = false,
 }: {
   onConfirm: () => void
   onCancel: () => void
@@ -32,6 +33,11 @@ export function ProcessConfirmModal({
   baselineNote?: ReactNode
   /** Reenvio da versão publicada (o conteúdo não muda), não um rascunho novo. */
   isRetry?: boolean
+  /**
+   * O que vai ser publicado não filtra nada (as quatro dimensões vazias = todo
+   * o TSE). Confirmar aqui é o `confirmUnfiltered` que o backend exige.
+   */
+  unfiltered?: boolean
 }) {
   useEscapeKey(onCancel, !isProcessing)
 
@@ -70,9 +76,9 @@ export function ProcessConfirmModal({
         <div className="space-y-3 text-sm font-medium text-text-base">
           {isRetry ? (
             <p>
-              Isso vai <strong>reenviar a versão publicada ao gav-tse</strong> (gravando-a como
-              rascunho e processando de novo). O conteúdo não muda; um rascunho salvo diferente dela
-              não existe — senão não haveria reenvio.
+              Isso vai <strong>reenviar a versão publicada ao gav-tse</strong>, publicando-a de novo
+              como uma versão nova de mesmo conteúdo. O conteúdo não muda; um rascunho salvo
+              diferente dela não existe — senão não haveria reenvio.
             </p>
           ) : (
             <p>
@@ -86,6 +92,16 @@ export function ProcessConfirmModal({
           </p>
         </div>
 
+        {unfiltered && (
+          <p
+            role="alert"
+            aria-label="Filtro sem restrição"
+            className="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm font-bold text-red-700 dark:text-red-400"
+          >
+            Todas as listas estão vazias: o gav-tse passa a admitir TODO o TSE — toda empresa,
+            unidade, parceiro e tipo de brinde. Confirmar publica assim mesmo.
+          </p>
+        )}
         <NarrowingWarning narrowings={narrowings} names={names} />
         <WideningWarning widenings={widenings} partnerNames={names.partners} />
         {baselineNote}

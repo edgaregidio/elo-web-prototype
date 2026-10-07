@@ -8,12 +8,17 @@ import { SyncConfig } from './SyncConfig'
 import { MainRoutes } from '../routes'
 import {
   getSyncConfig,
+  getSyncConfigStatus,
   listSyncConfigOptions,
   processSyncConfig,
   saveSyncConfigDraft,
 } from '../features/sync-config/api/sync-config-api'
+import { getUser } from '../features/users/api/users-api'
 import type {
   SyncConfigOption,
+  SyncConfigPush,
+  SyncConfigPushStatus,
+  SyncConfigRemote,
   SyncConfigView,
   SyncFilterDocument,
 } from '../features/sync-config/types/sync-config.types'
@@ -25,10 +30,14 @@ import { notify } from '../components/@core/CustomToast'
 
 vi.mock('../features/sync-config/api/sync-config-api', () => ({
   getSyncConfig: vi.fn(),
+  getSyncConfigStatus: vi.fn(),
   saveSyncConfigDraft: vi.fn(),
   processSyncConfig: vi.fn(),
   listSyncConfigOptions: vi.fn(),
 }))
+
+// `updatedBy`/`publishedBy` são UUIDs: o nome sai de `GET /users/:id`.
+vi.mock('../features/users/api/users-api', () => ({ getUser: vi.fn() }))
 
 vi.mock('../components/@core/CustomToast', () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
@@ -38,22 +47,24 @@ vi.mock('../components/@core/CustomToast', () => ({
 // teste do gate não depender das chamadas da lista de vouchers.
 vi.mock('./Vouchers', () => ({ Vouchers: () => <h1>Vouchers</h1> }))
 
+const option = (tseId: string, name: string): SyncConfigOption => ({
+  tseId,
+  name,
+  orphaned: false,
+})
+
 const NAMES: Record<string, SyncConfigOption[]> = {
   tenants: [
-    { id: '7', name: 'PORTO ALTO RESORT' },
-    { id: '9', name: 'GRAMADO PARKS' },
-    { id: '11', name: 'CALDAS NOVAS' },
+    option('7', 'PORTO ALTO RESORT'),
+    option('9', 'GRAMADO PARKS'),
+    option('11', 'CALDAS NOVAS'),
   ],
   units: [],
-  partners: [
-    { id: '1026', name: 'Restaurante Serra' },
-    { id: '2001', name: 'Hotel Lago' },
-  ],
-  'gift-types': [
-    { id: '12', name: 'Jantar' },
-    { id: '34', name: 'Passeio' },
-  ],
+  partners: [option('1026', 'Restaurante Serra'), option('2001', 'Hotel Lago')],
+  'gift-types': [option('12', 'Jantar'), option('34', 'Passeio')],
 }
+
+const HUGO = '7b0c1f3e-8f62-4c1e-9d2a-0f3f0e9f4a11'
 
 function doc(partial: Partial<SyncFilterDocument> = {}): SyncFilterDocument {
   return { tenants: [], units: [], partners: [], giftTypes: {}, ...partial }
@@ -64,29 +75,87 @@ const PUBLISHED_DOC = doc({ tenants: ['7', '9'] })
 /** Instante recente: um push "pendente" com data fixa no passado já estaria travado. */
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
 
+function push(status: SyncConfigPushStatus, partial: Partial<SyncConfigPush> = {}): SyncConfigPush {
+  const attempted = status !== 'NEVER_PUBLISHED' && status !== 'PENDING'
+  return {
+    status,
+    version: status === 'NEVER_PUBLISHED' ? null : 3,
+    requestedAt: attempted ? '2026-10-01T12:00:01Z' : null,
+    acceptedAt: status === 'CONFIRMED' || status === 'UNCONFIRMED' ? '2026-10-01T12:00:04Z' : null,
+    error: null,
+    backfillJobs: [],
+    ...partial,
+  }
+}
+
+function draftOf(document: SyncFilterDocument, revision = 2) {
+  return { ...document, revision, updatedAt: '2026-10-02T09:00:00Z', updatedBy: HUGO }
+}
+
+function publishedOf(
+  version: number,
+  filter: SyncFilterDocument,
+  publishedAt = '2026-10-01T12:00:00Z',
+) {
+  return { version, filter, publishedAt, publishedBy: HUGO, draftRevision: 2 }
+}
+
+/** Processado: o rascunho (o backend o mantém depois de processar) é a versão publicada. */
 function processedView(overrides: Partial<SyncConfigView> = {}): SyncConfigView {
   return {
-    draft: null,
-    published: {
-      version: 3,
-      document: PUBLISHED_DOC,
-      publishedAt: '2026-10-01T12:00:00Z',
-      publishedBy: { id: 'u1', name: 'Hugo' },
-    },
-    lastPush: {
-      version: 3,
-      requestedAt: '2026-10-01T12:00:00Z',
-      acceptedAt: '2026-10-01T12:00:04Z',
-      error: null,
-    },
-    appliedVersion: 3,
+    draft: draftOf(PUBLISHED_DOC),
+    published: publishedOf(3, PUBLISHED_DOC),
+    draftDiffersFromPublished: false,
+    push: push('CONFIRMED'),
     ...overrides,
   }
 }
 
-function savedDraftView(document: SyncFilterDocument): SyncConfigView {
+function savedDraftView(document: SyncFilterDocument, revision = 3): SyncConfigView {
   return processedView({
-    draft: { document, updatedAt: '2026-10-02T09:00:00Z', updatedBy: { id: 'u1', name: 'Hugo' } },
+    draft: draftOf(document, revision),
+    draftDiffersFromPublished: JSON.stringify(document) !== JSON.stringify(PUBLISHED_DOC),
+  })
+}
+
+/** Uma versão nova (v4) recém-publicada, com o push ainda pendente. */
+function justProcessedView(document: SyncFilterDocument, version = 4): SyncConfigView {
+  return {
+    draft: draftOf(document, 3),
+    published: publishedOf(version, document, minutesAgo(0)),
+    draftDiffersFromPublished: false,
+    push: push('PENDING', { version }),
+  }
+}
+
+const EMPTY_VIEW: SyncConfigView = {
+  draft: null,
+  published: null,
+  draftDiffersFromPublished: false,
+  push: push('NEVER_PUBLISHED'),
+}
+
+/** A leitura ao vivo do gav-tse (`GET /sync-config/status`). */
+function remote(partial: Partial<SyncConfigRemote> = {}): SyncConfigRemote {
+  return {
+    reachable: true,
+    refreshing: false,
+    present: true,
+    version: 3,
+    appliedAt: '2026-10-01T12:05:00Z',
+    receivedAt: '2026-10-01T12:00:04Z',
+    source: 'database',
+    matchesPublished: true,
+    error: null,
+    readAt: minutesAgo(0),
+    ...partial,
+  }
+}
+
+function serveRemote(partial: Partial<SyncConfigRemote> = {}) {
+  vi.mocked(getSyncConfigStatus).mockResolvedValue({
+    push: push('CONFIRMED'),
+    remote: remote(partial),
   })
 }
 
@@ -101,23 +170,31 @@ function renderPage() {
   return renderWithProviders(<SyncConfig />, { user: paganaUser() })
 }
 
+function serveOptions() {
+  vi.mocked(listSyncConfigOptions).mockImplementation(async (dimension, params = {}) => {
+    const all = NAMES[dimension] ?? []
+    // Como a API: a busca casa o nome ou o COMEÇO do id do TSE.
+    const term = (params.search ?? '').toLowerCase()
+    const items = all.filter(
+      (item) => item.name.toLowerCase().includes(term) || item.tseId.startsWith(term),
+    )
+    return {
+      items,
+      total: items.length,
+      limit: params.limit ?? 20,
+      offset: 0,
+      complete: true,
+    }
+  })
+}
+
 describe('SyncConfig', () => {
   beforeEach(() => {
-    vi.mocked(listSyncConfigOptions).mockImplementation(async (dimension, params = {}) => {
-      const all = NAMES[dimension] ?? []
-      const items = params.ids
-        ? all.filter((item) => params.ids!.includes(item.id))
-        : all.filter((item) =>
-            item.name.toLowerCase().includes((params.search ?? '').toLowerCase()),
-          )
-      return {
-        items,
-        total: items.length,
-        limit: params.limit ?? 20,
-        offset: 0,
-        complete: true,
-      }
-    })
+    serveOptions()
+    serveRemote()
+    vi.mocked(getUser).mockResolvedValue({ name: 'Hugo', login: 'hugo' } as Awaited<
+      ReturnType<typeof getUser>
+    >)
   })
 
   afterEach(() => {
@@ -136,7 +213,10 @@ describe('SyncConfig', () => {
     expect(screen.getByText('GRAMADO PARKS (9)')).toBeInTheDocument()
     expect(stateBanner()).toHaveTextContent('Processado — versão 3 publicada')
     expect(within(statusPanel()).getByText('Sucesso')).toBeInTheDocument()
-    expect(statusRow('Aplicada no gav-tse')).toBe('v3')
+    // A versão em vigor vem da leitura ao vivo (`GET /sync-config/status`).
+    await waitFor(() => expect(statusRow('Aplicada no gav-tse')).toMatch(/^v3Valendo desde/))
+    // O autor é um UUID na API: na tela, o nome.
+    expect(statusRow('Versão publicada')).toMatch(/· Hugo$/)
     // Dimensão vazia é dita por extenso: "todos", nunca "nenhum".
     expect(screen.getByText('Sem restrição: todos os parceiros sincronizam.')).toBeInTheDocument()
     // Nada a processar: o rascunho é a própria versão publicada.
@@ -201,10 +281,12 @@ describe('SyncConfig', () => {
     expect(notify.success).not.toHaveBeenCalled()
   })
 
-  it('salvar de volta exatamente o publicado aceita rascunho nulo como "salvo"', async () => {
+  it('salvar de volta exatamente o publicado volta a "processado", sem aviso', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['7', '9', '5'] })))
-    // Servidor que recolhe o rascunho igual ao publicado: `draft: null`.
-    vi.mocked(saveSyncConfigDraft).mockResolvedValue(processedView())
+    // O rascunho volta a ser o publicado: o servidor diz que não difere.
+    vi.mocked(saveSyncConfigDraft).mockResolvedValue(
+      processedView({ draft: draftOf(PUBLISHED_DOC, 4) }),
+    )
     const user = userEvent.setup()
     renderPage()
 
@@ -216,6 +298,7 @@ describe('SyncConfig', () => {
       expect(notify.success).toHaveBeenCalledWith('Rascunho salvo', expect.any(String)),
     )
     expect(notify.warning).not.toHaveBeenCalled()
+    expect(stateBanner()).toHaveTextContent('Processado — versão 3 publicada')
   })
 
   it('estreitar avisa que a limpeza dos dados no Elo continua manual', async () => {
@@ -234,17 +317,7 @@ describe('SyncConfig', () => {
   it('"Processar configuração" pede confirmação explícita antes de chamar a API', async () => {
     const draft = doc({ tenants: ['9'] })
     vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(draft))
-    vi.mocked(processSyncConfig).mockResolvedValue({
-      draft: null,
-      published: {
-        version: 4,
-        document: draft,
-        publishedAt: minutesAgo(0),
-        publishedBy: { id: 'u1', name: 'Hugo' },
-      },
-      lastPush: { version: 4, requestedAt: minutesAgo(0), acceptedAt: null, error: null },
-      appliedVersion: 3,
-    })
+    vi.mocked(processSyncConfig).mockResolvedValue(justProcessedView(draft))
     const user = userEvent.setup()
     renderPage()
 
@@ -264,33 +337,38 @@ describe('SyncConfig', () => {
     await user.click(processButton())
     await user.click(await screen.findByRole('button', { name: 'Sim, processar e aplicar' }))
 
-    await waitFor(() => expect(processSyncConfig).toHaveBeenCalledTimes(1))
+    // Com a revisão CONFERIDA: o backend recusa (409) um rascunho salvo depois dela.
+    await waitFor(() =>
+      expect(processSyncConfig).toHaveBeenCalledWith({
+        draftRevision: 3,
+        confirmUnfiltered: false,
+        resync: false,
+      }),
+    )
+    expect(processSyncConfig).toHaveBeenCalledTimes(1)
     // 3. Processado; o push ainda está pendente no gav-tse.
     await waitFor(() => expect(stateBanner()).toHaveTextContent('Processado — versão 4 publicada'))
     expect(within(statusPanel()).getByText('Pendente')).toBeInTheDocument()
-    expect(statusRow('Versão enviada')).toBe('v4')
-    expect(statusRow('Aplicada no gav-tse')).toBe('v3')
+    expect(screen.getByText(/Aguardando o envio da versão v4 ao gav-tse/)).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(notify.success).toHaveBeenCalledWith('Processamento iniciado', expect.any(String))
   })
 
-  it('recusa do gav-tse aparece como erro e NÃO oferece reenviar a mesma versão', async () => {
+  it('recusa do gav-tse (REJECTED) aparece como erro e NÃO oferece reenviar a mesma versão', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(
       processedView({
-        lastPush: {
-          version: 3,
-          requestedAt: '2026-10-01T12:00:00Z',
-          acceptedAt: null,
-          error: 'partner 1026 has a gift type list but is not in `partners`',
-        },
-        appliedVersion: 2,
+        push: push('REJECTED', {
+          error: '400: partner 1026 has a gift type list but is not in `partners`',
+        }),
       }),
     )
+    serveRemote({ version: 2, matchesPublished: false })
     renderPage()
 
     expect(
       await within(
         await screen.findByRole('region', { name: 'Status do processamento' }),
-      ).findByText('Erro'),
+      ).findByText('Recusado'),
     ).toBeInTheDocument()
     expect(screen.getByText(/O gav-tse recusou a configuração\./)).toBeInTheDocument()
     // O texto de origem fica recolhido, como detalhe técnico.
@@ -301,50 +379,66 @@ describe('SyncConfig', () => {
     expect(processButton()).toBeDisabled()
   })
 
-  it('versão aplicada DESCONHECIDA não é anunciada como divergente', async () => {
-    vi.mocked(getSyncConfig).mockResolvedValue(processedView({ appliedVersion: null }))
+  it('versão aplicada DESCONHECIDA (gav-tse fora do ar) não é anunciada como divergente', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    serveRemote({
+      reachable: false,
+      present: null,
+      version: null,
+      appliedAt: null,
+      matchesPublished: null,
+      error: 'ECONNREFUSED',
+    })
     renderPage()
 
     await screen.findByText('PORTO ALTO RESORT (7)')
-    expect(statusRow('Aplicada no gav-tse')).toBe('Desconhecida')
-    expect(screen.queryByText(/informa a versão/)).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(statusRow('Aplicada no gav-tse')).toBe(
+        'DesconhecidaO gav-tse não respondeu à leitura.',
+      ),
+    )
+    expect(screen.queryByText(/informa a v/)).not.toBeInTheDocument()
+    expect(stateBanner()).toHaveTextContent('publicada e aceita pelo gav-tse')
   })
 
-  it('aplicada diferente da publicada, com push aceito, é apontada', async () => {
-    vi.mocked(getSyncConfig).mockResolvedValue(
-      processedView({
-        lastPush: {
-          version: 3,
-          requestedAt: minutesAgo(1),
-          acceptedAt: minutesAgo(1),
-          error: null,
-        },
-        appliedVersion: 2,
-      }),
+  it('a leitura ao vivo que falha deixa a versão em vigor desconhecida, sem derrubar a tela', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    vi.mocked(getSyncConfigStatus).mockRejectedValue(
+      new ApiError({ message: 'A API respondeu com status 503', status: 503 }),
     )
     renderPage()
 
-    expect(await screen.findByText(/o gav-tse ainda informa a v2, não a v3/)).toBeInTheDocument()
+    await screen.findByText('PORTO ALTO RESORT (7)')
+    await waitFor(() =>
+      expect(statusRow('Aplicada no gav-tse')).toBe(
+        'DesconhecidaNão foi possível consultar o gav-tse.',
+      ),
+    )
+    expect(screen.queryByText(/Não foi possível carregar/)).not.toBeInTheDocument()
   })
 
-  it('o sucesso de um push ANTERIOR não vale pela versão publicada', async () => {
-    // Publicada a v4, e o último push registrado ainda é o da v3 (aceito).
-    vi.mocked(getSyncConfig).mockResolvedValue(
-      processedView({
-        published: {
-          version: 4,
-          document: PUBLISHED_DOC,
-          publishedAt: minutesAgo(1),
-          publishedBy: null,
-        },
-      }),
-    )
+  it('push confirmado mas o gav-tse informando outra versão é apontado, não verde', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    serveRemote({ version: 2, matchesPublished: false })
+    renderPage()
+
+    expect(
+      await screen.findByText(/O gav-tse informa a v2, não a v3 publicada por esta tela/),
+    ).toBeInTheDocument()
+    expect(stateBanner()).toHaveTextContent('aceita, mas o gav-tse informa outra configuração')
+  })
+
+  it('versão recém-publicada sem resposta do gav-tse fica pendente, não verde', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(justProcessedView(PUBLISHED_DOC))
     renderPage()
 
     await screen.findByText('PORTO ALTO RESORT (7)')
     expect(within(statusPanel()).getByText('Pendente')).toBeInTheDocument()
     expect(screen.getByText(/Aguardando o envio da versão v4 ao gav-tse/)).toBeInTheDocument()
     expect(within(statusPanel()).queryByText('Sucesso')).not.toBeInTheDocument()
+    expect(stateBanner()).toHaveTextContent('aguardando o gav-tse aplicar')
+    // Sem tentativa registrada, não há "versão enviada" a mostrar.
+    expect(within(statusPanel()).queryByText('Versão enviada')).not.toBeInTheDocument()
   })
 
   it('uma recarga em segundo plano que falha mantém a tela e as edições', async () => {
@@ -378,29 +472,31 @@ describe('SyncConfig', () => {
     expect(processButton()).toBeDisabled()
   })
 
-  it('push pendente há muito tempo é tratado como travado e libera reprocessar', async () => {
+  it('push pendente há muito tempo é tratado como travado e libera o reenvio', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(
       processedView({
-        lastPush: { version: 3, requestedAt: minutesAgo(90), acceptedAt: null, error: null },
-        appliedVersion: 2,
+        published: publishedOf(3, PUBLISHED_DOC, minutesAgo(90)),
+        push: push('PENDING'),
       }),
     )
+    serveRemote({ version: 2, matchesPublished: false })
     renderPage()
 
     expect(await screen.findByText(/Pendente há tempo demais/)).toBeVisible()
     expect(within(statusPanel()).getByText('Travado')).toBeInTheDocument()
     expect(within(statusPanel()).queryByText('Pendente')).not.toBeInTheDocument()
-    expect(stateBanner()).toHaveTextContent('NÃO aplicada no gav-tse')
+    await waitFor(() => expect(stateBanner()).toHaveTextContent('NÃO aplicada no gav-tse'))
     expect(processButton()).toBeEnabled()
   })
 
   it('travado sem a versão aplicada conhecida diz "sem confirmação", não "NÃO aplicada"', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(
       processedView({
-        lastPush: { version: 3, requestedAt: minutesAgo(90), acceptedAt: null, error: null },
-        appliedVersion: null,
+        published: publishedOf(3, PUBLISHED_DOC, minutesAgo(90)),
+        push: push('PENDING'),
       }),
     )
+    serveRemote({ reachable: false, version: null, matchesPublished: null })
     renderPage()
 
     expect(await screen.findByText(/Pendente há tempo demais/)).toBeVisible()
@@ -465,12 +561,8 @@ describe('SyncConfig', () => {
     const draft = doc({ tenants: ['9'] })
     vi.mocked(getSyncConfig)
       .mockResolvedValueOnce(savedDraftView(draft))
-      .mockResolvedValue({
-        draft: null,
-        published: { version: 4, document: draft, publishedAt: minutesAgo(0), publishedBy: null },
-        lastPush: { version: 4, requestedAt: minutesAgo(0), acceptedAt: null, error: null },
-        appliedVersion: 3,
-      })
+      // Mesmo rascunho (mesma revisão), mas outro publicou a v4.
+      .mockResolvedValue(justProcessedView(draft))
     const user = userEvent.setup()
     renderPage()
 
@@ -528,44 +620,47 @@ describe('SyncConfig', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('repetir um envio não conferido, sem rascunho salvo, salva o publicado e processa', async () => {
-    vi.mocked(getSyncConfig).mockResolvedValue(
-      processedView({
-        lastPush: {
-          version: 3,
-          requestedAt: minutesAgo(5),
-          acceptedAt: minutesAgo(5),
-          error: 'UNCONFIRMED:get-failed',
-        },
-        appliedVersion: 2,
-      }),
-    )
-    vi.mocked(saveSyncConfigDraft).mockResolvedValue(savedDraftView(PUBLISHED_DOC))
-    vi.mocked(processSyncConfig).mockResolvedValue(processedView())
+  it('reenviar um envio não confirmado é o POST com `resync`, sem regravar o rascunho', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView({ push: push('UNCONFIRMED') }))
+    vi.mocked(processSyncConfig).mockResolvedValue(justProcessedView(PUBLISHED_DOC))
     const user = userEvent.setup()
     renderPage()
 
     await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
     await user.click(await screen.findByRole('button', { name: 'Sim, processar e aplicar' }))
 
-    await waitFor(() => expect(processSyncConfig).toHaveBeenCalledTimes(1))
-    expect(saveSyncConfigDraft).toHaveBeenCalledWith(PUBLISHED_DOC)
-    expect(vi.mocked(saveSyncConfigDraft).mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(processSyncConfig).mock.invocationCallOrder[0],
+    await waitFor(() =>
+      expect(processSyncConfig).toHaveBeenCalledWith({
+        draftRevision: 2,
+        confirmUnfiltered: false,
+        resync: true,
+      }),
+    )
+    expect(saveSyncConfigDraft).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith('Processamento iniciado', expect.any(String)),
     )
   })
 
-  it('a versão confirmada pelo gav-tse não exibe o erro de um push antigo', async () => {
+  it('STALE (409 obsoleto) também oferece o reenvio, com o detalhe da releitura', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(
       processedView({
-        published: {
-          version: 4,
-          document: PUBLISHED_DOC,
-          publishedAt: minutesAgo(5),
-          publishedBy: null,
-        },
-        lastPush: { version: 3, requestedAt: minutesAgo(60), acceptedAt: null, error: 'schema' },
-        appliedVersion: 4,
+        push: push('STALE', { error: '409 SYNC_FILTER_STALE: … (VERSÃO DE FORA: 12)' }),
+      }),
+    )
+    renderPage()
+
+    await screen.findByText('PORTO ALTO RESORT (7)')
+    expect(within(statusPanel()).getByText('Obsoleto')).toBeInTheDocument()
+    expect(screen.getByText(/contador de versões do Elo/)).toBeInTheDocument()
+    expect(screen.getByText(/VERSÃO DE FORA: 12/)).toBeInTheDocument()
+    expect(processButton()).toBeEnabled()
+  })
+
+  it('CONFIRMED com ressalva em `error` continua sucesso, sem caixa de erro', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      processedView({
+        push: push('CONFIRMED', { error: 'aceite reconhecido num 409: backfillJobs perdidos' }),
       }),
     )
     renderPage()
@@ -573,30 +668,23 @@ describe('SyncConfig', () => {
     await screen.findByText('PORTO ALTO RESORT (7)')
     expect(within(statusPanel()).getByText('Sucesso')).toBeInTheDocument()
     expect(screen.queryByText(/recusou a configuração/)).not.toBeInTheDocument()
-    expect(within(statusPanel()).queryByText('Versão enviada')).not.toBeInTheDocument()
+    expect(screen.queryByText('Detalhe técnico')).not.toBeInTheDocument()
     expect(processButton()).toBeDisabled()
   })
 
-  it('push aceito com o gav-tse ainda na versão anterior fica pendente, não verde', async () => {
-    // Logo após o 202 é só o atraso de o gav-tse recarregar: aguarda (e, se
-    // não resolver, cai no corte de travado) em vez de oferecer reprocessar já.
+  it('confirmado e ainda sem passe do gav-tse diz que a versão ainda não passou a valer', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(
-      processedView({
-        lastPush: {
-          version: 3,
-          requestedAt: minutesAgo(1),
-          acceptedAt: minutesAgo(1),
-          error: null,
-        },
-        appliedVersion: 2,
-      }),
+      processedView({ push: push('CONFIRMED', { backfillJobs: [{ id: 'j1' }, { id: 'j2' }] }) }),
     )
+    serveRemote({ appliedAt: null })
     renderPage()
 
     await screen.findByText('PORTO ALTO RESORT (7)')
-    expect(stateBanner()).toHaveTextContent('aguardando o gav-tse aplicar')
-    expect(within(statusPanel()).getByText('Pendente')).toBeInTheDocument()
-    expect(processButton()).toBeDisabled()
+    await waitFor(() =>
+      expect(statusRow('Aplicada no gav-tse')).toBe('v3Recebida; ainda não passou a valer'),
+    )
+    expect(statusRow('Jobs de backfill')).toBe('2')
+    expect(stateBanner()).toHaveTextContent('aceita pelo gav-tse')
   })
 
   it('a edição não salva volta ao reabrir a tela (navegação interna)', async () => {
@@ -720,15 +808,7 @@ describe('SyncConfig', () => {
   })
 
   it('o reenvio não apaga um rascunho que outro superadmin salvou no meio', async () => {
-    const failedPush = processedView({
-      lastPush: {
-        version: 3,
-        requestedAt: minutesAgo(5),
-        acceptedAt: minutesAgo(5),
-        error: 'UNCONFIRMED:get-failed',
-      },
-      appliedVersion: 2,
-    })
+    const failedPush = processedView({ push: push('UNCONFIRMED') })
     vi.mocked(getSyncConfig)
       .mockResolvedValueOnce(failedPush) // carga
       .mockResolvedValueOnce(failedPush) // conferência ao abrir
@@ -747,24 +827,11 @@ describe('SyncConfig', () => {
   })
 
   it('o reenvio não republica uma versão antiga sobre uma mais nova de outro superadmin', async () => {
-    const failedPush = processedView({
-      lastPush: {
-        version: 3,
-        requestedAt: minutesAgo(5),
-        acceptedAt: minutesAgo(5),
-        error: 'UNCONFIRMED:get-failed',
-      },
-      appliedVersion: 2,
-    })
+    const failedPush = processedView({ push: push('UNCONFIRMED') })
+    // Outro superadmin reenviou antes: a v4, de mesmo conteúdo.
     const newer = processedView({
-      published: {
-        version: 4,
-        document: PUBLISHED_DOC,
-        publishedAt: minutesAgo(0),
-        publishedBy: null,
-      },
-      lastPush: { version: 4, requestedAt: minutesAgo(0), acceptedAt: null, error: null },
-      appliedVersion: 2,
+      published: publishedOf(4, PUBLISHED_DOC, minutesAgo(0)),
+      push: push('PENDING', { version: 4 }),
     })
     vi.mocked(getSyncConfig)
       .mockResolvedValueOnce(failedPush) // carga
@@ -786,8 +853,8 @@ describe('SyncConfig', () => {
   it('não processa um rascunho novo com o envio da versão anterior ainda a caminho', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue({
       ...savedDraftView(doc({ tenants: ['9'] })),
-      lastPush: { version: 3, requestedAt: minutesAgo(2), acceptedAt: null, error: null },
-      appliedVersion: 2,
+      published: publishedOf(3, PUBLISHED_DOC, minutesAgo(2)),
+      push: push('PENDING'),
     })
     renderPage()
 
@@ -808,17 +875,11 @@ describe('SyncConfig', () => {
   })
 
   it('no estado vazio, salvar grava explicitamente o filtro vazio (tudo)', async () => {
-    vi.mocked(getSyncConfig).mockResolvedValue({
-      draft: null,
-      published: null,
-      lastPush: null,
-      appliedVersion: null,
-    })
+    vi.mocked(getSyncConfig).mockResolvedValue(EMPTY_VIEW)
     vi.mocked(saveSyncConfigDraft).mockResolvedValue({
-      draft: { document: doc(), updatedAt: minutesAgo(0), updatedBy: null },
-      published: null,
-      lastPush: null,
-      appliedVersion: null,
+      ...EMPTY_VIEW,
+      draft: { ...doc(), revision: 1, updatedAt: minutesAgo(0), updatedBy: null },
+      draftDiffersFromPublished: true,
     })
     const user = userEvent.setup()
     renderPage()
@@ -833,7 +894,8 @@ describe('SyncConfig', () => {
   it('processar sem versão nova na resposta não anuncia sucesso', async () => {
     const saved = savedDraftView(doc({ tenants: ['9'] }))
     vi.mocked(getSyncConfig).mockResolvedValue(saved)
-    vi.mocked(processSyncConfig).mockResolvedValue(saved) // ainda v3
+    // Idempotente por conteúdo: o servidor devolve a mesma visão (ainda v3).
+    vi.mocked(processSyncConfig).mockResolvedValue(saved)
     const user = userEvent.setup()
     renderPage()
 
@@ -852,23 +914,27 @@ describe('SyncConfig', () => {
   it('com a versão publicada não confirmada no gav-tse, os avisos dizem que a base é incerta', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue({
       ...savedDraftView(doc({ tenants: ['7', '9'], units: ['153'] })),
-      lastPush: { version: 3, requestedAt: minutesAgo(5), acceptedAt: null, error: '400' },
-      appliedVersion: 2,
+      push: push('REJECTED', { error: '400: x' }),
     })
+    serveRemote({ version: 2, matchesPublished: false })
     renderPage()
 
-    expect(
-      await screen.findByRole('note', { name: 'Base dos avisos não confirmada' }),
-    ).toHaveTextContent('não confirma aplicada (ele informa a v2)')
+    await screen.findByRole('note', { name: 'Base dos avisos não confirmada' })
+    await waitFor(() =>
+      expect(
+        screen.getByRole('note', { name: 'Base dos avisos não confirmada' }),
+      ).toHaveTextContent('não confirma aplicada (ele informa a v2)'),
+    )
   })
 
   it('a primeira publicação avisa que substitui o filtro que o gav-tse usa hoje', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue({
-      draft: { document: doc({ tenants: ['7'] }), updatedAt: minutesAgo(1), updatedBy: null },
-      published: null,
-      lastPush: null,
-      appliedVersion: null,
+      ...EMPTY_VIEW,
+      draft: { ...doc({ tenants: ['7'] }), revision: 1, updatedAt: minutesAgo(1), updatedBy: null },
+      draftDiffersFromPublished: true,
     })
+    // Antes da primeira publicação o gav-tse segue com o secret (versão 0).
+    serveRemote({ version: 0, source: 'secret', matchesPublished: null })
     const user = userEvent.setup()
     renderPage()
 
@@ -880,20 +946,14 @@ describe('SyncConfig', () => {
     )
   })
 
-  it('falha ao preparar o reenvio é dita como tal, não como recusa do processamento', async () => {
-    vi.mocked(getSyncConfig).mockResolvedValue(
-      processedView({
-        lastPush: {
-          version: 3,
-          requestedAt: minutesAgo(5),
-          acceptedAt: minutesAgo(5),
-          error: 'UNCONFIRMED:get-failed',
-        },
-        appliedVersion: 2,
+  it('409 SYNC_CONFIG_DRAFT_STALE diz que nada foi publicado e recarrega a tela', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
+    vi.mocked(processSyncConfig).mockRejectedValueOnce(
+      new ApiError({
+        message: 'O rascunho mudou desde a leitura',
+        status: 409,
+        code: 'SYNC_CONFIG_DRAFT_STALE',
       }),
-    )
-    vi.mocked(saveSyncConfigDraft).mockRejectedValue(
-      new ApiError({ message: 'A API respondeu com status 422', status: 422 }),
     )
     const user = userEvent.setup()
     renderPage()
@@ -903,39 +963,64 @@ describe('SyncConfig', () => {
 
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith(
-        'Erro ao reenviar',
-        expect.stringMatching(/preparar o reenvio/),
+        'Erro ao processar',
+        expect.stringMatching(/salvo de novo depois da sua conferência, e nada foi publicado/),
       ),
     )
-    expect(processSyncConfig).not.toHaveBeenCalled()
+    // A tela relê o estado real (carga + conferência ao abrir + ao confirmar + recarga).
+    await waitFor(() => expect(getSyncConfig).toHaveBeenCalledTimes(4))
   })
 
-  it('falha incerta ao preparar o reenvio avisa que o rascunho pode ter sido regravado', async () => {
-    vi.mocked(getSyncConfig).mockResolvedValue(
-      processedView({
-        lastPush: {
-          version: 3,
-          requestedAt: minutesAgo(5),
-          acceptedAt: minutesAgo(5),
-          error: 'UNCONFIRMED:get-failed',
-        },
-        appliedVersion: 2,
-      }),
-    )
-    vi.mocked(saveSyncConfigDraft).mockRejectedValue(new Error('rede'))
+  it('publicar o filtro todo vazio avisa no modal e vai com `confirmUnfiltered`', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc()))
+    vi.mocked(processSyncConfig).mockResolvedValue(justProcessedView(doc()))
     const user = userEvent.setup()
     renderPage()
 
     await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
-    await user.click(await screen.findByRole('button', { name: 'Sim, processar e aplicar' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Processar configuração?' })
+    expect(within(dialog).getByRole('alert', { name: 'Filtro sem restrição' })).toHaveTextContent(
+      /TODO o TSE/,
+    )
+
+    await user.click(within(dialog).getByRole('button', { name: 'Sim, processar e aplicar' }))
 
     await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith(
-        'Erro ao reenviar',
-        expect.stringMatching(/rascunho do servidor foi regravado/),
-      ),
+      expect(processSyncConfig).toHaveBeenCalledWith({
+        draftRevision: 3,
+        confirmUnfiltered: true,
+        resync: false,
+      }),
     )
-    expect(processSyncConfig).not.toHaveBeenCalled()
+  })
+
+  it('mostra quem salvou o rascunho pelo NOME; autor ilegível some, sem o UUID cru', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
+    const first = renderPage()
+
+    await waitFor(() => expect(stateBanner()).toHaveTextContent(/por Hugo\./))
+    expect(getUser).toHaveBeenCalledWith(HUGO)
+    first.unmount()
+
+    vi.mocked(getUser).mockRejectedValue(new ApiError({ message: 'x', status: 403 }))
+    renderWithProviders(<SyncConfig />, { user: paganaUser({ id: 'outro-superadmin' }) })
+    await screen.findByText('Rascunho salvo — ainda NÃO aplicado em produção')
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+    expect(stateBanner()).not.toHaveTextContent(' por ')
+    expect(document.body).not.toHaveTextContent(HUGO)
+  })
+
+  it('sem rascunho no servidor, o reenvio pede salvar antes (o POST exige a revisão)', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      processedView({ draft: null, push: push('UNCONFIRMED') }),
+    )
+    renderPage()
+
+    expect(
+      await screen.findByText(/salve a configuração como rascunho para poder reenviá-la/),
+    ).toBeInTheDocument()
+    expect(processButton()).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Salvar rascunho' })).toBeEnabled()
   })
 
   it('resposta ilegível DEPOIS de salvar não afirma que nada mudou', async () => {
@@ -977,9 +1062,8 @@ describe('SyncConfig', () => {
   })
 
   it('salvar o filtro vazio com conflito não fala de alterações que o operador não fez', async () => {
-    const empty = { draft: null, published: null, lastPush: null, appliedVersion: null }
     vi.mocked(getSyncConfig)
-      .mockResolvedValueOnce(empty)
+      .mockResolvedValueOnce(EMPTY_VIEW)
       .mockResolvedValue(savedDraftView(doc({ tenants: ['11'] })))
     const user = userEvent.setup()
     renderPage()
@@ -999,12 +1083,7 @@ describe('SyncConfig', () => {
   it('clicar duas vezes em confirmar dispara um processamento só', async () => {
     const draft = doc({ tenants: ['9'] })
     vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(draft))
-    vi.mocked(processSyncConfig).mockResolvedValue({
-      draft: null,
-      published: { version: 4, document: draft, publishedAt: minutesAgo(0), publishedBy: null },
-      lastPush: { version: 4, requestedAt: minutesAgo(0), acceptedAt: null, error: null },
-      appliedVersion: 3,
-    })
+    vi.mocked(processSyncConfig).mockResolvedValue(justProcessedView(draft))
     const user = userEvent.setup()
     renderPage()
 
@@ -1078,17 +1157,11 @@ describe('SyncConfig', () => {
   it('a primeira versão publicada conta como nova mesmo que seja a v0', async () => {
     const draft = doc({ tenants: ['7'] })
     vi.mocked(getSyncConfig).mockResolvedValue({
-      draft: { document: draft, updatedAt: minutesAgo(1), updatedBy: null },
-      published: null,
-      lastPush: null,
-      appliedVersion: null,
+      ...EMPTY_VIEW,
+      draft: { ...draft, revision: 1, updatedAt: minutesAgo(1), updatedBy: null },
+      draftDiffersFromPublished: true,
     })
-    vi.mocked(processSyncConfig).mockResolvedValue({
-      draft: null,
-      published: { version: 0, document: draft, publishedAt: minutesAgo(0), publishedBy: null },
-      lastPush: { version: 0, requestedAt: minutesAgo(0), acceptedAt: null, error: null },
-      appliedVersion: null,
-    })
+    vi.mocked(processSyncConfig).mockResolvedValue(justProcessedView(draft, 0))
     const user = userEvent.setup()
     renderPage()
 
@@ -1101,7 +1174,8 @@ describe('SyncConfig', () => {
   })
 
   it('gav-tse numa versão mais nova que a publicada é apontado, nunca verde', async () => {
-    vi.mocked(getSyncConfig).mockResolvedValue(processedView({ appliedVersion: 10 }))
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    serveRemote({ version: 10, matchesPublished: false })
     renderPage()
 
     expect(await screen.findByText(/mais nova que a v3 publicada/)).toBeInTheDocument()
@@ -1109,17 +1183,7 @@ describe('SyncConfig', () => {
   })
 
   it('o modal de reenvio diz que é reenvio, não um rascunho novo', async () => {
-    vi.mocked(getSyncConfig).mockResolvedValue(
-      processedView({
-        lastPush: {
-          version: 3,
-          requestedAt: minutesAgo(5),
-          acceptedAt: minutesAgo(5),
-          error: 'UNCONFIRMED:get-failed',
-        },
-        appliedVersion: 2,
-      }),
-    )
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView({ push: push('UNCONFIRMED') }))
     const user = userEvent.setup()
     renderPage()
 
@@ -1130,31 +1194,21 @@ describe('SyncConfig', () => {
     expect(dialog).not.toHaveTextContent(/publicar o rascunho salvo/)
   })
 
-  it('push aceito com o gav-tse numa versão MAIS NOVA não aparece como sucesso', async () => {
-    vi.mocked(getSyncConfig).mockResolvedValue(processedView({ appliedVersion: 7 }))
+  it('push confirmado com o gav-tse numa versão MAIS NOVA não aparece em verde', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    serveRemote({ version: 7, matchesPublished: false })
     renderPage()
 
     await screen.findByText('PORTO ALTO RESORT (7)')
-    expect(within(statusPanel()).queryByText('Sucesso')).not.toBeInTheDocument()
-    expect(stateBanner()).toHaveTextContent('o gav-tse informa a v7')
+    await waitFor(() => expect(stateBanner()).toHaveTextContent('o gav-tse informa a v7'))
+    expect(stateBanner()).not.toHaveTextContent('aceita pelo gav-tse')
     expect(screen.queryByText(/recusou/)).not.toBeInTheDocument()
   })
 
-  it('PATCH do reenvio com rascunho nulo (= o publicado) segue para o POST e diz o desfecho', async () => {
-    const stuck = processedView({
-      lastPush: {
-        version: 3,
-        requestedAt: minutesAgo(5),
-        acceptedAt: minutesAgo(5),
-        error: 'UNCONFIRMED:get-failed',
-      },
-      appliedVersion: 2,
-    })
-    vi.mocked(getSyncConfig).mockResolvedValue(stuck)
-    // O servidor recolhe o rascunho igual ao publicado...
-    vi.mocked(saveSyncConfigDraft).mockResolvedValue({ ...stuck, draft: null })
-    // ...e o POST não publica nada novo.
-    vi.mocked(processSyncConfig).mockResolvedValue(stuck)
+  it('reenvio respondido sem versão nova diz o desfecho, sem anunciar sucesso', async () => {
+    const unconfirmed = processedView({ push: push('UNCONFIRMED') })
+    vi.mocked(getSyncConfig).mockResolvedValue(unconfirmed)
+    vi.mocked(processSyncConfig).mockResolvedValue(unconfirmed)
     const user = userEvent.setup()
     renderPage()
 
@@ -1205,102 +1259,8 @@ describe('SyncConfig', () => {
     expect(await screen.findByRole('option', { name: /PORTO ALTO RESORT/ })).toBeInTheDocument()
   })
 
-  describe('reenvio quando outro superadmin publica no meio', () => {
-    const NEWER_DOC = doc({ tenants: ['9'] })
-    const newerPublished = {
-      version: 4,
-      document: NEWER_DOC,
-      publishedAt: minutesAgo(0),
-      publishedBy: null,
-    }
-
-    beforeEach(() => {
-      vi.mocked(getSyncConfig).mockResolvedValue(
-        processedView({
-          lastPush: {
-            version: 3,
-            requestedAt: minutesAgo(5),
-            acceptedAt: minutesAgo(5),
-            error: 'UNCONFIRMED:get-failed',
-          },
-          appliedVersion: 2,
-        }),
-      )
-      // O PATCH do reenvio gravou o publicado ANTIGO como rascunho, e a
-      // resposta revela a v4 de outro superadmin.
-      vi.mocked(saveSyncConfigDraft).mockResolvedValueOnce({
-        ...savedDraftView(PUBLISHED_DOC),
-        published: newerPublished,
-      })
-    })
-
-    async function confirmRetry() {
-      const user = userEvent.setup()
-      renderPage()
-      await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
-      await user.click(await screen.findByRole('button', { name: 'Sim, processar e aplicar' }))
-    }
-
-    it('para sem processar e devolve o rascunho à versão nova', async () => {
-      vi.mocked(saveSyncConfigDraft).mockResolvedValueOnce({
-        ...savedDraftView(NEWER_DOC),
-        published: newerPublished,
-      })
-      await confirmRetry()
-
-      await waitFor(() =>
-        expect(notify.warning).toHaveBeenCalledWith(
-          'O rascunho mudou',
-          expect.stringMatching(/o rascunho voltou a ser a v4/),
-        ),
-      )
-      expect(saveSyncConfigDraft).toHaveBeenLastCalledWith(NEWER_DOC)
-      expect(processSyncConfig).not.toHaveBeenCalled()
-    })
-
-    it('devolução respondida com rascunho nulo (= o publicado) conta como devolvida', async () => {
-      vi.mocked(saveSyncConfigDraft).mockResolvedValueOnce({
-        ...processedView(),
-        published: newerPublished,
-      })
-      await confirmRetry()
-
-      await waitFor(() =>
-        expect(notify.warning).toHaveBeenCalledWith(
-          'O rascunho mudou',
-          expect.stringMatching(/o rascunho voltou a ser a v4/),
-        ),
-      )
-      expect(notify.error).not.toHaveBeenCalled()
-    })
-
-    it('se não consegue devolver, diz que o rascunho ficou antigo e não deve ser processado', async () => {
-      vi.mocked(saveSyncConfigDraft).mockRejectedValueOnce(new Error('rede'))
-      await confirmRetry()
-
-      await waitFor(() =>
-        expect(notify.error).toHaveBeenCalledWith(
-          'O rascunho mudou',
-          expect.stringMatching(/NÃO o processe \(desfaria a v4\)/),
-        ),
-      )
-      expect(processSyncConfig).not.toHaveBeenCalled()
-    })
-  })
-
   it('recusa do POST num reenvio não manda revisar rascunho', async () => {
-    vi.mocked(getSyncConfig).mockResolvedValue(
-      processedView({
-        lastPush: {
-          version: 3,
-          requestedAt: minutesAgo(5),
-          acceptedAt: minutesAgo(5),
-          error: 'UNCONFIRMED:get-failed',
-        },
-        appliedVersion: 2,
-      }),
-    )
-    vi.mocked(saveSyncConfigDraft).mockResolvedValue(savedDraftView(PUBLISHED_DOC))
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView({ push: push('UNCONFIRMED') }))
     vi.mocked(processSyncConfig).mockRejectedValue(
       new ApiError({ message: 'A API respondeu com status 422', status: 422 }),
     )
@@ -1400,6 +1360,7 @@ describe('SyncConfig', () => {
 describe('SyncConfig — acesso só de superadmin', () => {
   beforeEach(() => {
     vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    serveRemote()
     vi.mocked(listSyncConfigOptions).mockResolvedValue({
       items: [],
       total: 0,
@@ -1431,6 +1392,7 @@ describe('SyncConfig — acesso só de superadmin', () => {
     ).not.toBeInTheDocument()
     expect(screen.queryByText('Sincronização global')).not.toBeInTheDocument()
     expect(getSyncConfig).not.toHaveBeenCalled()
+    expect(getSyncConfigStatus).not.toHaveBeenCalled()
   })
 
   it('superadmin Pagana vê o menu e a tela', async () => {

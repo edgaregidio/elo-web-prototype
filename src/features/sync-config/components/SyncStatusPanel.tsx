@@ -1,13 +1,34 @@
 import { RefreshCw } from 'lucide-react'
 import { StatusBadge, type BadgeTone } from '../../../components/list/StatusBadge'
 import { formatDateTime } from '../../../lib/format'
-import { UNCONFIRMED_PREFIX, type PushStatus, type ScreenStatus } from '../sync-config-state'
-import type { SyncConfigView } from '../types/sync-config.types'
+import { useUserLabel } from '../hooks/use-user-label'
+import type { ScreenStatus } from '../sync-config-state'
+import type {
+  SyncConfigPushStatus,
+  SyncConfigRemote,
+  SyncConfigView,
+} from '../types/sync-config.types'
 
-const PUSH_BADGE: Record<PushStatus, { tone: BadgeTone; label: string }> = {
-  success: { tone: 'green', label: 'Sucesso' },
-  pending: { tone: 'amber', label: 'Pendente' },
-  error: { tone: 'red', label: 'Erro' },
+/** O selo de cada status do push, como o backend o dá (`NEVER_PUBLISHED` não tem selo). */
+const PUSH_BADGE: Record<
+  Exclude<SyncConfigPushStatus, 'NEVER_PUBLISHED'>,
+  { tone: BadgeTone; label: string }
+> = {
+  CONFIRMED: { tone: 'green', label: 'Sucesso' },
+  PENDING: { tone: 'amber', label: 'Pendente' },
+  UNCONFIRMED: { tone: 'red', label: 'Não confirmado' },
+  REJECTED: { tone: 'red', label: 'Recusado' },
+  STALE: { tone: 'red', label: 'Obsoleto' },
+}
+
+/** O que explicar, em uma frase, para cada desfecho que não é sucesso nem espera. */
+const PUSH_PROBLEM: Partial<Record<SyncConfigPushStatus, string>> = {
+  UNCONFIRMED:
+    'O gav-tse aceitou, mas a conferência não confirmou a versão aplicada. Processe novamente para reenviá-la.',
+  REJECTED:
+    'O gav-tse recusou a configuração. Corrija o rascunho e processe uma versão nova: reenviar a mesma seria recusado de novo.',
+  STALE:
+    'O gav-tse respondeu que esta versão é obsoleta: lá vigora outra. Leia o detalhe técnico antes de reenviar — quando a causa é o contador de versões do Elo atrás do gav-tse, ele precisa ser reposicionado antes (ver o runbook).',
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -19,20 +40,62 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   )
 }
 
+/** A versão em vigor no gav-tse, pela leitura ao vivo — ou o porquê de não se saber. */
+function RemoteVersion({
+  remote,
+  remoteFailed,
+}: {
+  remote: SyncConfigRemote | null
+  remoteFailed: boolean
+}) {
+  if (remote?.refreshing) return <span className="text-text-muted">Consultando...</span>
+  if (remote && remote.version !== null) {
+    return (
+      <>
+        v{remote.version}
+        <span className="block text-xs font-medium text-text-muted">
+          {remote.appliedAt
+            ? `Valendo desde ${formatDateTime(remote.appliedAt)}`
+            : 'Recebida; ainda não passou a valer'}
+        </span>
+      </>
+    )
+  }
+  const why =
+    remote?.reachable === false
+      ? 'O gav-tse não respondeu à leitura.'
+      : remoteFailed
+        ? 'Não foi possível consultar o gav-tse.'
+        : null
+  return (
+    <>
+      <span className="text-text-muted">Desconhecida</span>
+      {why && <span className="block text-xs font-medium text-text-muted">{why}</span>}
+    </>
+  )
+}
+
 /**
  * O resultado do último "Processar": a versão publicada, o desfecho do push
- * ao gav-tse e a versão que o gav-tse diz ter aplicada. As duas versões são
- * mostradas lado a lado porque a divergência entre elas é exatamente o
+ * ao gav-tse (o status que o backend registra) e a versão que o gav-tse diz
+ * ter em vigor (leitura ao vivo, `GET /sync-config/status`). As duas versões
+ * são mostradas lado a lado porque a divergência entre elas é exatamente o
  * desalinhamento que esta epic existe para tornar visível.
  */
 export function SyncStatusPanel({
   view,
+  remote,
+  remoteFailed,
   status,
   staleSince,
   onRefresh,
   isRefreshing,
 }: {
   view: SyncConfigView | undefined
+  /** A última leitura ao vivo do gav-tse, se houver. */
+  remote: SyncConfigRemote | null
+  /** A leitura ao vivo mais recente falhou. */
+  remoteFailed: boolean
   /** Derivado pela tela (`deriveScreenStatus`): banner, painel e botões leem a mesma coisa. */
   status: ScreenStatus
   /** A última recarga falhou: o painel mostra dados desta hora (ISO). */
@@ -40,18 +103,14 @@ export function SyncStatusPanel({
   onRefresh: () => void
   isRefreshing: boolean
 }) {
-  const { pushStatus, stuck, appliedBehind, awaitingPush } = status
-  const push = view?.lastPush ?? null
+  const { pushStatus, stuck } = status
+  const push = view?.push ?? null
   const published = view?.published ?? null
-  // Detalhes da linha de push só quando ela é DA versão publicada: a de uma
-  // versão anterior (com o seu erro antigo) não descreve o estado atual.
-  const currentPush = status.pushForPublished ? push : null
-  const applied = view?.appliedVersion ?? null
+  const publishedBy = useUserLabel(published?.publishedBy)
   // Com o gav-tse numa versão mais nova, o parágrafo próprio abaixo explica;
-  // a caixa de "recusou"/"não conferido" contradiria a orientação de investigar.
-  const pushError =
-    pushStatus === 'error' && !status.appliedAhead ? (currentPush?.error ?? null) : null
-  const unconfirmed = status.pushUnconfirmed
+  // a caixa do desfecho contradiria a orientação de investigar.
+  const problem = pushStatus && !status.appliedAhead ? PUSH_PROBLEM[pushStatus] : undefined
+  const backfillJobs = push?.backfillJobs.length ?? 0
 
   return (
     <section
@@ -81,24 +140,25 @@ export function SyncStatusPanel({
           {stuck ? (
             // Pendente há tempo demais não é "aguarde": é o mesmo vermelho do banner.
             <StatusBadge tone="red" label="Travado" />
-          ) : pushStatus ? (
+          ) : pushStatus && pushStatus !== 'NEVER_PUBLISHED' ? (
             <StatusBadge {...PUSH_BADGE[pushStatus]} />
           ) : (
             <span className="text-text-muted">Nunca processado</span>
           )}
         </Row>
-        {currentPush && <Row label="Versão enviada">v{currentPush.version}</Row>}
-        {currentPush && <Row label="Solicitado em">{formatDateTime(currentPush.requestedAt)}</Row>}
-        {currentPush?.acceptedAt && (
-          <Row label="Aceito em">{formatDateTime(currentPush.acceptedAt)}</Row>
+        {push?.requestedAt && push.version !== null && (
+          <Row label="Versão enviada">v{push.version}</Row>
         )}
+        {push?.requestedAt && <Row label="Solicitado em">{formatDateTime(push.requestedAt)}</Row>}
+        {push?.acceptedAt && <Row label="Aceito em">{formatDateTime(push.acceptedAt)}</Row>}
+        {backfillJobs > 0 && <Row label="Jobs de backfill">{backfillJobs}</Row>}
         <Row label="Versão publicada">
           {published ? (
             <>
               v{published.version}
               <span className="block text-xs font-medium text-text-muted">
                 {formatDateTime(published.publishedAt)}
-                {published.publishedBy?.name ? ` · ${published.publishedBy.name}` : ''}
+                {publishedBy ? ` · ${publishedBy}` : ''}
               </span>
             </>
           ) : (
@@ -106,57 +166,53 @@ export function SyncStatusPanel({
           )}
         </Row>
         <Row label="Aplicada no gav-tse">
-          {applied !== null ? `v${applied}` : <span className="text-text-muted">Desconhecida</span>}
+          <RemoteVersion remote={remote} remoteFailed={remoteFailed} />
         </Row>
       </dl>
 
-      {pushStatus === 'pending' && !stuck && (
+      {pushStatus === 'PENDING' && !stuck && (
         <p className="text-xs font-semibold text-amber-600">
-          {awaitingPush
-            ? `Aguardando o envio da versão v${published?.version} ao gav-tse.`
-            : appliedBehind
-              ? `Envio aceito; o gav-tse ainda informa a v${applied}, não a v${published?.version}.`
-              : 'O push ao gav-tse é assíncrono: aguardando a resposta.'}{' '}
-          Este painel se atualiza sozinho.
+          Aguardando o envio da versão v{published?.version} ao gav-tse. Este painel se atualiza
+          sozinho.
         </p>
       )}
 
       {stuck && (
         <p className="text-xs font-semibold text-red-600">
-          {appliedBehind
-            ? `O gav-tse aceitou o envio da v${published?.version}, mas continua informando a v${applied}.`
-            : awaitingPush
-              ? `O envio da v${published?.version} não teve resposta registrada.`
-              : `O gav-tse não respondeu ao envio da v${published?.version}.`}{' '}
-          Pendente há tempo demais: o painel parou de se atualizar sozinho. Verifique o envio,
-          atualize, ou processe novamente.
+          O envio da v{published?.version} não teve resposta registrada. Pendente há tempo demais
+          (pode ter ido para a fila de falhas): o painel parou de se atualizar sozinho. Verifique o
+          envio, atualize, ou processe novamente para reenviá-la.
         </p>
       )}
 
-      {pushError && (
+      {problem && (
         <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-3">
-          <p className="text-xs font-black text-red-600">
-            {unconfirmed
-              ? 'O gav-tse aceitou, mas a conferência não confirmou a versão aplicada. Processe novamente para repetir o envio.'
-              : 'O gav-tse recusou a configuração. Corrija o rascunho e processe uma versão nova: reenviar a mesma seria recusado de novo.'}
-          </p>
-          {/* O texto de origem é a única pista do que o gav-tse recusou; fica
+          <p className="text-xs font-black text-red-600">{problem}</p>
+          {/* O texto de origem é a única pista do que aconteceu lá; fica
               recolhido, como diagnóstico para o superadmin, não como mensagem. */}
-          <details className="mt-2">
-            <summary className="cursor-pointer text-[11px] font-bold text-red-600/80">
-              Detalhe técnico
-            </summary>
-            <p className="mt-1 break-words font-mono text-[11px] text-red-600/80">
-              {unconfirmed ? pushError.slice(UNCONFIRMED_PREFIX.length).trim() : pushError}
-            </p>
-          </details>
+          {push?.error && (
+            <details className="mt-2">
+              <summary className="cursor-pointer text-[11px] font-bold text-red-600/80">
+                Detalhe técnico
+              </summary>
+              <p className="mt-1 break-words font-mono text-[11px] text-red-600/80">{push.error}</p>
+            </details>
+          )}
         </div>
       )}
 
       {status.appliedAhead && (
         <p className="text-xs font-semibold text-red-600">
-          O gav-tse informa a v{applied}, mais nova que a v{published?.version} publicada por esta
-          tela: ele roda uma configuração que não saiu daqui. Investigue antes de processar.
+          O gav-tse informa a v{remote?.version}, mais nova que a v{published?.version} publicada
+          por esta tela: ele roda uma configuração que não saiu daqui. Investigue antes de
+          processar.
+        </p>
+      )}
+
+      {!status.appliedAhead && status.remoteDivergent && pushStatus === 'CONFIRMED' && (
+        <p className="text-xs font-semibold text-amber-600">
+          O gav-tse informa {remote?.version != null ? `a v${remote.version}` : 'outro filtro'}, não
+          a v{published?.version} publicada por esta tela.
         </p>
       )}
 

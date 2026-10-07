@@ -1,4 +1,9 @@
-import type { SyncConfigView, SyncFilterDocument } from './types/sync-config.types'
+import type {
+  SyncConfigPushStatus,
+  SyncConfigRemote,
+  SyncConfigView,
+  SyncFilterDocument,
+} from './types/sync-config.types'
 
 export type ListDimension = 'tenants' | 'units' | 'partners'
 
@@ -40,8 +45,9 @@ function parseIds(value: unknown): string[] | null {
 }
 
 /**
- * Um documento a partir de algo que só se SUPÕE ser um — a resposta de um
- * contrato ainda não confirmado, ou o que ficou guardado no navegador.
+ * As quatro dimensões a partir de algo que só se SUPÕE tê-las — a resposta
+ * da API (o rascunho as traz achatadas, a versão publicada em `filter`) ou o
+ * que ficou guardado no navegador. Outras chaves são ignoradas.
  *
  * ESTRITO de propósito: qualquer dimensão ausente ou de outro tipo devolve
  * `null`, nunca o vazio. No gav-tse vazio é TODOS — completar um campo que
@@ -67,6 +73,20 @@ export function parseDocument(raw: unknown): SyncFilterDocument | null {
 }
 
 /**
+ * SÓ as quatro dimensões. O rascunho da API traz também `revision` e os
+ * autores: nada disso pode ir no corpo do `PATCH` (chave desconhecida é 400)
+ * nem entrar na edição local.
+ */
+export function toFilterBody(doc: SyncFilterDocument): SyncFilterDocument {
+  return {
+    tenants: doc.tenants,
+    units: doc.units,
+    partners: doc.partners,
+    giftTypes: doc.giftTypes,
+  }
+}
+
+/**
  * Forma canônica para COMPARAR documentos: ids sem repetição e ordenados,
  * chaves de `giftTypes` ordenadas. A ordem em que o operador clicou não é
  * uma mudança de configuração.
@@ -88,25 +108,51 @@ export function documentsEqual(a: SyncFilterDocument, b: SyncFilterDocument): bo
   return JSON.stringify(normalizeDocument(a)) === JSON.stringify(normalizeDocument(b))
 }
 
-/** O documento que o servidor tem como rascunho: o salvo, ou o publicado se não há rascunho. */
-export function serverDraftDocument(view: SyncConfigView | undefined): SyncFilterDocument {
-  return view?.draft?.document ?? view?.published?.document ?? EMPTY_SYNC_FILTER
+/**
+ * As quatro dimensões vazias: no gav-tse, admitir TODO o TSE. Publicar assim
+ * exige `confirmUnfiltered: true` no `POST /process`.
+ */
+export function isUnfiltered(doc: SyncFilterDocument): boolean {
+  return (
+    doc.tenants.length === 0 &&
+    doc.units.length === 0 &&
+    doc.partners.length === 0 &&
+    Object.keys(doc.giftTypes).length === 0
+  )
 }
 
-/** O que uma escrita supõe do servidor: o rascunho visto e, se importa, a versão publicada. */
+/** O documento que o servidor tem como rascunho: o salvo, ou o publicado se não há rascunho. */
+export function serverDraftDocument(view: SyncConfigView | undefined): SyncFilterDocument {
+  if (view?.draft) return toFilterBody(view.draft)
+  return view?.published?.filter ?? EMPTY_SYNC_FILTER
+}
+
+/**
+ * O que uma escrita supõe do servidor: o rascunho visto e, se importa, a
+ * revisão e a versão publicada.
+ */
 export interface ExpectedServerState {
   draft: SyncFilterDocument
+  /** A `draft.revision` vista (`null` = sem rascunho). Ausente = não conferir. */
+  draftRevision?: number | null
   publishedVersion?: number | null
 }
 
 /**
- * Se o servidor ainda é o que a escrita supõe. A MESMA regra para salvar,
- * abrir/confirmar o processamento e reenviar — um lugar só para elas não
- * divergirem. (Mitigação no cliente: o conserto é uma pré-condição no
- * backend, que o contrato do PP-234 ainda não define.)
+ * Se o servidor ainda é o que a escrita supõe — a MESMA regra para salvar e
+ * para abrir/confirmar o processamento. No processar, a revisão conferida
+ * também vai no `POST` (`draftRevision`), e o backend recusa com 409 o que
+ * esta releitura não pegou; ela fica para avisar ANTES de abrir o modal e de
+ * disparar.
  */
 export function serverMatches(fresh: SyncConfigView, expected: ExpectedServerState): boolean {
   if (!documentsEqual(serverDraftDocument(fresh), expected.draft)) return false
+  if (
+    expected.draftRevision !== undefined &&
+    (fresh.draft?.revision ?? null) !== expected.draftRevision
+  ) {
+    return false
+  }
   if (expected.publishedVersion === undefined) return true
   return (fresh.published?.version ?? null) === expected.publishedVersion
 }
@@ -119,8 +165,10 @@ export function serverMatches(fresh: SyncConfigView, expected: ExpectedServerSta
  * - `processed`: o rascunho é o próprio publicado. Foi processado.
  * - `empty`: nem rascunho nem versão publicada no servidor.
  *
- * A comparação é por CONTEÚDO, não por "existe rascunho": um rascunho salvo
- * idêntico ao publicado não tem nada a processar.
+ * `unsaved` é da tela (a edição local, que o servidor não conhece), por
+ * comparação de CONTEÚDO normalizado. `saved` x `processed` é do SERVIDOR
+ * (`draftDiffersFromPublished`): é a mesma comparação que decide se o
+ * `process` publica algo, e a tela não pode discordar dela.
  */
 export type DraftState = 'unsaved' | 'saved' | 'processed' | 'empty'
 
@@ -130,149 +178,73 @@ export function deriveDraftState(
 ): DraftState {
   if (!documentsEqual(working, serverDraftDocument(view))) return 'unsaved'
   if (!view?.published) return view?.draft ? 'saved' : 'empty'
-  if (view.draft && !documentsEqual(view.draft.document, view.published.document)) return 'saved'
-  return 'processed'
-}
-
-export type PushStatus = 'success' | 'pending' | 'error'
-
-export const UNCONFIRMED_PREFIX = 'UNCONFIRMED:'
-
-/**
- * O gav-tse informa ter aplicada exatamente a versão publicada. É a
- * conferência ao vivo (`GET /tse/admin/sync-filter`) e vale por si: confirma
- * a versão mesmo sem linha de push para ela (versão anterior à tabela de
- * push, ou linha expurgada).
- */
-function isPublishedApplied(view: SyncConfigView | undefined): boolean {
-  const published = view?.published
-  const applied = view?.appliedVersion ?? null
-  // Só a MESMA versão confirma. Uma maior não é "aplicada e mais um pouco":
-  // é o gav-tse rodando algo que esta tela não publicou (ver `isAppliedAhead`).
-  return !!published && applied !== null && applied === published.version
+  return view.draftDiffersFromPublished ? 'saved' : 'processed'
 }
 
 /**
- * O gav-tse informa uma versão MAIS NOVA que a publicada — contador
- * reiniciado, banco restaurado, ou outra origem. Nunca é sucesso: é o
- * desalinhamento que esta epic existe para mostrar.
+ * O gav-tse informa uma versão MAIS NOVA que a publicada — contador do Elo
+ * atrás, banco restaurado, ou outra origem. Nunca é sucesso: é o
+ * desalinhamento que esta epic existe para mostrar. Vem da leitura ao vivo
+ * (`GET /sync-config/status`).
  */
-export function isAppliedAhead(view: SyncConfigView | undefined): boolean {
+export function isAppliedAhead(
+  view: SyncConfigView | undefined,
+  remote: SyncConfigRemote | null | undefined,
+): boolean {
   const published = view?.published
-  const applied = view?.appliedVersion ?? null
-  return !!published && applied !== null && applied > published.version
+  const live = remote?.version ?? null
+  return !!published && live !== null && live > published.version
 }
 
 /**
- * Há versão publicada sem push registrado para ela — nenhum push, ou só o de
- * uma versão anterior — e o gav-tse ainda não a confirma: o evento está na
- * fila e o consumidor ainda não gravou.
+ * O gav-tse diz que o que vigora lá NÃO é a última versão publicada aqui
+ * (outra versão, ou a mesma com outro conteúdo). Desconhecido (`null`:
+ * inalcançável, lendo, nada publicado) não conta.
  */
-export function isAwaitingPush(view: SyncConfigView | undefined): boolean {
-  const published = view?.published
-  if (!published || isPublishedApplied(view)) return false
-  const push = view?.lastPush
-  return !push || push.version < published.version
-}
-
-/** O último push registrado é o da versão publicada (ou posterior), não de uma anterior. */
-export function isPushForPublished(view: SyncConfigView | undefined): boolean {
-  const push = view?.lastPush
-  const published = view?.published
-  return !!push && (!published || push.version >= published.version)
-}
-
-/**
- * O push da versão publicada foi aceito (sem erro), mas o gav-tse informa
- * uma versão aplicada ANTERIOR. Logo depois do 202 isso é só o atraso de o
- * gav-tse recarregar; se persistir, é o desalinhamento que esta epic existe
- * para tornar visível. Versão aplicada desconhecida (`null`) não conta.
- */
-export function isAppliedBehind(view: SyncConfigView | undefined): boolean {
-  const published = view?.published
-  const push = view?.lastPush
-  const applied = view?.appliedVersion ?? null
-  return (
-    !!published &&
-    !!push &&
-    isPushForPublished(view) &&
-    !push.error &&
-    !!push.acceptedAt &&
-    applied !== null &&
-    applied < published.version
-  )
-}
-
-/**
- * Status do push da versão PUBLICADA:
- *
- * - o gav-tse CONFIRMA a versão aplicada (`appliedVersion`): sucesso. A
- *   conferência ao vivo vence o que a linha de push disser — inclusive um
- *   `UNCONFIRMED:` que outra conferência, depois, resolveu;
- * - aguardando o push da versão publicada ({@link isAwaitingPush}): pendente.
- *   Um push antigo bem-sucedido NÃO vale pela versão nova;
- * - com push registrado para ela (campos de `SyncPolicyPush`): `error`
- *   preenchido é erro; aceito, mas com o gav-tse ainda numa versão anterior
- *   ({@link isAppliedBehind}), é pendente — segue o polling e, se não
- *   resolver, cai no corte de travado; aceito é sucesso; nada é pendente.
- *
- * `null` quando nunca houve publicação nem push.
- */
-export function derivePushStatus(view: SyncConfigView | undefined): PushStatus | null {
-  if (isPublishedApplied(view)) return 'success'
-  // O gav-tse numa versão MAIS NOVA vem antes de "aguardando": esperar o push
-  // da publicada não resolve um desalinhamento — investigar, sem polling.
-  if (isAppliedAhead(view)) return 'error'
-  if (isAwaitingPush(view)) return 'pending'
-  const push = view?.lastPush
-  if (!push || !isPushForPublished(view)) return null
-  if (push.error) return 'error'
-  // (Versão aplicada mais nova já saiu acima, como 'error'.)
-  if (push.acceptedAt) return isAppliedBehind(view) ? 'pending' : 'success'
-  return 'pending'
+export function isRemoteDivergent(
+  view: SyncConfigView | undefined,
+  remote: SyncConfigRemote | null | undefined,
+): boolean {
+  return !!view?.published && remote?.matchesPublished === false
 }
 
 /**
  * Pendente há mais que isto desde que a tela o viu pela primeira vez nesta
  * sessão (saindo e voltando, o tempo fora também conta): travado — para o
- * polling e libera reprocessar. Acima dos ~30 min que um push pode levar
- * em retentativa normal (fila com backoff, gav-tse fora, rotação de token)
- * antes de ir à DLQ: liberar antes faria publicar uma versão nova com a
- * anterior ainda a caminho.
+ * polling e libera o reenvio. O backend não distingue um `PENDING` em
+ * retentativa de um que já foi para a DLQ (ele diz só que "mais de ~30 min é
+ * DLQ"); liberar antes disso faria publicar uma versão nova com a anterior
+ * ainda a caminho.
  */
 export const PUSH_STUCK_AFTER_MS = 35 * 60_000
 
 /**
- * Pendente, pela idade que o SERVIDOR carimbou, há mais que isto: travado
- * mesmo sem ter sido observado (tela aberta muito depois). Folgado de
- * propósito: compara relógio do servidor com o do navegador, e só um
- * desvio de mais de meia hora além do corte o faria disparar antes da hora.
+ * Pendente, pela idade que o SERVIDOR carimbou (a publicação), há mais que
+ * isto: travado mesmo sem ter sido observado (tela aberta muito depois).
+ * Folgado de propósito: compara relógio do servidor com o do navegador, e só
+ * um desvio de mais de meia hora além do corte o faria disparar antes da hora.
  */
 export const PUSH_STUCK_BY_SERVER_AGE_MS = 60 * 60_000
 
 /**
- * A identidade do push pendente: a VERSÃO que está sendo empurrada. Não muda
- * quando a linha de push aparece para ela (aguardando → pendente) nem a cada
- * nova tentativa, então a contagem de travado não recomeça no meio. `null`
- * quando nada está pendente. Recebe o status já derivado.
+ * A identidade do push pendente: a VERSÃO publicada que está sendo empurrada,
+ * com o instante da publicação — um contador de versões reiniciado (banco
+ * restaurado) não faz um push novo herdar a contagem de um antigo. Não muda a
+ * cada nova tentativa, então a contagem de travado não recomeça no meio.
+ * `null` quando nada está pendente.
  */
-export function pendingPushKey(
-  view: SyncConfigView | undefined,
-  pushStatus: PushStatus | null,
-): string | null {
-  if (pushStatus !== 'pending') return null
-  // Versão + quando foi publicada: um contador de versões reiniciado (banco
-  // restaurado) não faz um push novo herdar a contagem de um antigo.
-  const published = view?.published
+export function pendingPushKey(view: SyncConfigView | undefined): string | null {
+  if (view?.push.status !== 'PENDING') return null
+  const published = view.published
   if (published) return `v${published.version}@${published.publishedAt}`
-  const push = view?.lastPush
-  return push ? `push:v${push.version}@${push.requestedAt}` : null
+  return view.push.version !== null ? `push:v${view.push.version}` : null
 }
 
 /**
- * O push está pendente há tempo demais. Sem este corte, um consumidor parado
- * deixaria a tela "Pendente" para sempre, consultando a API a cada poucos
- * segundos e sem deixar reprocessar.
+ * O push está `PENDING` há tempo demais — provavelmente na DLQ, que o backend
+ * não expõe como status. Sem este corte, um consumidor parado deixaria a tela
+ * "Pendente" para sempre, consultando a API a cada poucos segundos e sem
+ * deixar reenviar.
  *
  * A medida principal usa SÓ o relógio do navegador: `watchingSince` é quando
  * esta tela viu este push pendente pela primeira vez, `observedAt` é o
@@ -282,53 +254,47 @@ export function pendingPushKey(
  */
 export function isPushStuck(
   view: SyncConfigView | undefined,
-  pushStatus: PushStatus | null,
   observedAt: number,
   watchingSince: number | null,
 ): boolean {
-  if (pushStatus !== 'pending') return false
+  if (view?.push.status !== 'PENDING') return false
   if (watchingSince !== null && observedAt - watchingSince > PUSH_STUCK_AFTER_MS) return true
-  // Pela idade carimbada pelo servidor: desde a publicação enquanto não há
-  // push registrado para ela (inclusive nenhum registro, como logo após a
-  // primeira publicação), senão desde a tentativa registrada.
-  const since = isAwaitingPush(view) ? view?.published?.publishedAt : view?.lastPush?.requestedAt
+  // Pela idade carimbada pelo servidor: a última tentativa registrada, se
+  // houver; senão (o caso comum — a linha só é gravada quando o push
+  // termina), a publicação.
+  const since = view.push.requestedAt ?? view.published?.publishedAt
   const sinceMs = since ? Date.parse(since) : NaN
   return Number.isFinite(sinceMs) && observedAt - sinceMs > PUSH_STUCK_BY_SERVER_AGE_MS
 }
 
 /**
- * O erro do push é "aceito mas não conferido" (`UNCONFIRMED:`) — o único que
- * vale repetir. A recusa do gav-tse (400) é permanente: reenviar o mesmo
- * documento só queimaria versões novas com o mesmo desfecho.
+ * Os desfechos em que REENVIAR a versão publicada (`resync: true`) é o
+ * conserto que o backend documenta: `UNCONFIRMED` (aceito, sem confirmação) e
+ * `STALE` (409 obsoleto — depois de o contador do Elo ser reposicionado,
+ * quando é ele). `REJECTED` fica de fora: o mesmo documento leva a mesma
+ * recusa, e pede um rascunho novo. O `PENDING` travado entra pelo corte de
+ * tempo ({@link isPushStuck}).
  */
-export function isPushUnconfirmed(
-  view: SyncConfigView | undefined,
-  pushStatus: PushStatus | null,
-): boolean {
-  return (
-    pushStatus === 'error' &&
-    isPushForPublished(view) &&
-    (view?.lastPush?.error?.startsWith(UNCONFIRMED_PREFIX) ?? false)
-  )
-}
+const RETRYABLE_PUSH_STATUSES: ReadonlySet<SyncConfigPushStatus> = new Set(['UNCONFIRMED', 'STALE'])
 
 /**
  * Se dá para processar: um rascunho salvo e diferente do publicado, sem
- * problema apontado e sem nada que mande esperar ou investigar antes
- * (`blocked` — o push da versão anterior ainda a caminho, ou o gav-tse numa
- * versão mais nova que a publicada); ou repetir o envio da versão publicada
- * quando ele travou ou não foi conferido (`retryablePush`). Uma RECUSA do
- * gav-tse não se repete: pede um rascunho novo.
+ * problema apontado e sem o push da versão anterior ainda a caminho
+ * (`blocked`); ou reenviar a versão publicada quando o push dela travou, não
+ * foi confirmado ou ficou obsoleto (`retryablePush`) — o que exige um
+ * rascunho no servidor (`hasDraft`): o `POST` publica o rascunho da revisão
+ * conferida. Uma RECUSA do gav-tse não se repete: pede um rascunho novo.
  */
 export function processability(input: {
   state: DraftState
   valid: boolean
   retryablePush: boolean
   blocked: boolean
+  hasDraft: boolean
 }): { canProcess: boolean; canRetryPush: boolean } {
-  const { state, valid, retryablePush, blocked } = input
-  const canRetryPush = state === 'processed' && retryablePush
-  const canProcessDraft = state === 'saved' && !blocked
+  const { state, valid, retryablePush, blocked, hasDraft } = input
+  const canRetryPush = state === 'processed' && retryablePush && hasDraft
+  const canProcessDraft = state === 'saved' && !blocked && hasDraft
   return { canRetryPush, canProcess: valid && (canProcessDraft || canRetryPush) }
 }
 
@@ -339,7 +305,7 @@ export interface PendingWatch {
 }
 
 /**
- * O push da versão publicada ainda está a caminho (pendente e não travado) —
+ * O push da versão publicada ainda está a caminho (`PENDING` e não travado) —
  * a regra do polling, num lugar só com o `deriveScreenStatus`.
  */
 export function pushInFlightOf(
@@ -348,48 +314,50 @@ export function pushInFlightOf(
   watch: PendingWatch | null,
   /** `false` enquanto os dados são só os do cache (antes da primeira leitura da tela). */
   stuckAllowed = true,
-): { pushStatus: PushStatus | null; key: string | null; stuck: boolean; inFlight: boolean } {
-  const pushStatus = derivePushStatus(view)
-  const key = pendingPushKey(view, pushStatus)
+): { key: string | null; stuck: boolean; inFlight: boolean } {
+  const key = pendingPushKey(view)
   const watchingSince = key !== null && watch?.key === key ? watch.since : null
-  const stuck = stuckAllowed && isPushStuck(view, pushStatus, observedAt, watchingSince)
-  return { pushStatus, key, stuck, inFlight: pushStatus === 'pending' && !stuck }
+  const stuck = stuckAllowed && isPushStuck(view, observedAt, watchingSince)
+  return { key, stuck, inFlight: view?.push.status === 'PENDING' && !stuck }
 }
 
 export interface ScreenStatus {
   state: DraftState
   issues: SyncFilterIssue[]
-  pushStatus: PushStatus | null
+  /** O status do push da última versão publicada, como o backend o dá (`null` sem dados). */
+  pushStatus: SyncConfigPushStatus | null
+  /** `PENDING` há tempo demais (ver {@link isPushStuck}). */
   stuck: boolean
-  /** O gav-tse recusou a versão publicada (erro que não é `UNCONFIRMED:`). */
+  /** O gav-tse recusou a versão publicada (`REJECTED`): permanente. */
   pushRejected: boolean
+  /** Reenviar a versão publicada é o conserto (travado, `UNCONFIRMED` ou `STALE`). */
+  pushRetryable: boolean
   /**
-   * O push da versão publicada ainda a caminho (registrado ou ainda não):
-   * bloqueia processar outra versão. É o `inFlight` do polling.
+   * O push da versão publicada ainda a caminho: bloqueia processar outra
+   * versão. É o `inFlight` do polling.
    */
   blocksProcessing: boolean
-  /** Publicada sem push registrado para ela (ver `isAwaitingPush`). */
-  awaitingPush: boolean
-  /** A linha de push é DA versão publicada (não de uma anterior). */
-  pushForPublished: boolean
-  /** O erro do push é "aceito mas não conferido" (`UNCONFIRMED:`). */
-  pushUnconfirmed: boolean
   /** Identidade do push pendente (ver `pendingPushKey`); `null` sem pendência. */
   pendingKey: string | null
-  appliedBehind: boolean
   /** O gav-tse informa uma versão mais nova que a publicada (ver `isAppliedAhead`). */
   appliedAhead: boolean
+  /** O gav-tse diz que o que vigora lá não é a publicada (ver `isRemoteDivergent`). */
+  remoteDivergent: boolean
+  /** O servidor tem um rascunho salvo (o `POST` exige um, e a revisão dele). */
+  hasDraft: boolean
   canProcess: boolean
   canRetryPush: boolean
 }
 
 /**
- * Tudo o que a tela deriva de uma resposta, num lugar só — para o render e
+ * Tudo o que a tela deriva das respostas, num lugar só — para o render e
  * para a conferência com os dados recém-lidos antes de processar, que não
- * podem discordar entre si.
+ * podem discordar entre si. `remote` é a leitura ao vivo do gav-tse
+ * (`GET /sync-config/status`); ausente, nada é afirmado sobre ela.
  */
 export function deriveScreenStatus(
   view: SyncConfigView | undefined,
+  remote: SyncConfigRemote | null | undefined,
   working: SyncFilterDocument,
   observedAt: number,
   watch: PendingWatch | null,
@@ -397,40 +365,30 @@ export function deriveScreenStatus(
 ): ScreenStatus {
   const state = deriveDraftState(view, working)
   const issues = validateDocument(working)
-  const {
-    pushStatus,
-    key,
-    stuck,
-    inFlight: pushInFlight,
-  } = pushInFlightOf(view, observedAt, watch, stuckAllowed)
-  const unconfirmed = isPushUnconfirmed(view, pushStatus)
-  const appliedAhead = isAppliedAhead(view)
-  // Bloqueia processar OUTRA versão enquanto um push está a caminho —
-  // inclusive o da primeira publicação, ainda sem registro de push. Uma
-  // publicação antiga sem registro (linha expurgada) já passou do corte de
-  // travado pela idade do servidor e não bloqueia.
-  const blocksProcessing = pushInFlight
+  const { key, stuck, inFlight } = pushInFlightOf(view, observedAt, watch, stuckAllowed)
+  const pushStatus = view?.push.status ?? null
+  const pushRetryable = stuck || (pushStatus !== null && RETRYABLE_PUSH_STATUSES.has(pushStatus))
+  const hasDraft = !!view?.draft
   return {
     state,
     issues,
     pushStatus,
     stuck,
-    pushRejected: pushStatus === 'error' && !unconfirmed && !appliedAhead,
-    blocksProcessing,
-    awaitingPush: isAwaitingPush(view),
-    pushForPublished: isPushForPublished(view),
-    pushUnconfirmed: unconfirmed,
+    pushRejected: pushStatus === 'REJECTED',
+    pushRetryable,
+    // Bloqueia processar OUTRA versão enquanto um push está a caminho —
+    // inclusive o da primeira publicação. Travado já não bloqueia.
+    blocksProcessing: inFlight,
     pendingKey: key,
-    appliedBehind: isAppliedBehind(view),
-    appliedAhead,
+    appliedAhead: isAppliedAhead(view, remote),
+    remoteDivergent: isRemoteDivergent(view, remote),
+    hasDraft,
     ...processability({
       state,
       valid: issues.length === 0,
-      // Com o gav-tse numa versão mais nova, reenviar a publicada poria uma
-      // configuração antiga por cima da que roda: investigar antes.
-      retryablePush: (stuck || unconfirmed) && !appliedAhead,
-      // Com o gav-tse numa versão mais nova, nem rascunho novo: investigar antes.
-      blocked: blocksProcessing || appliedAhead,
+      retryablePush: pushRetryable,
+      blocked: inFlight,
+      hasDraft,
     }),
   }
 }
@@ -622,9 +580,6 @@ export function processHint(status: ScreenStatus): string {
     return 'Nada salvo ainda. Salvar agora grava o filtro vazio (que, publicado, sincroniza tudo) como rascunho.'
   }
   if (status.issues.length > 0) return 'Corrija os problemas apontados antes de processar.'
-  if (status.appliedAhead) {
-    return 'O gav-tse informa uma versão mais nova que a publicada: investigue antes de processar.'
-  }
   if (state === 'saved' && status.blocksProcessing) {
     return 'O envio da versão anterior ainda está a caminho: aguarde o resultado antes de processar outra.'
   }
@@ -632,7 +587,10 @@ export function processHint(status: ScreenStatus): string {
     return 'O gav-tse recusou esta versão: corrija o rascunho, salve e processe uma versão nova.'
   }
   if (status.canRetryPush) {
-    return 'O envio da versão publicada não foi aplicado: processe novamente para repetir.'
+    return 'O envio da versão publicada não foi confirmado pelo gav-tse: processe novamente para reenviá-la.'
+  }
+  if (state === 'processed' && status.pushRetryable && !status.hasDraft) {
+    return 'O servidor não tem rascunho salvo: salve a configuração como rascunho para poder reenviá-la.'
   }
   if (status.canProcess) return 'O rascunho salvo está pronto para ser processado.'
   return 'Nada a processar: a configuração salva já é a versão publicada.'

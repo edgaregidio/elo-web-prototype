@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import {
   addId,
   deriveDraftState,
-  derivePushStatus,
   documentsEqual,
   EMPTY_SYNC_FILTER,
   findNarrowing,
@@ -11,40 +10,97 @@ import {
   parseDocument,
   canonicalId,
   isAppliedAhead,
-  isAppliedBehind,
-  isAwaitingPush,
-  isPushForPublished,
   isPushStuck,
-  isPushUnconfirmed,
+  isRemoteDivergent,
+  isUnfiltered,
   deriveScreenStatus,
   pendingPushKey,
   processability,
+  processHint,
   PUSH_STUCK_AFTER_MS,
   PUSH_STUCK_BY_SERVER_AGE_MS,
   removeId,
+  serverDraftDocument,
+  serverMatches,
+  toFilterBody,
   validateDocument,
 } from './sync-config-state'
-import type { SyncConfigView, SyncFilterDocument } from './types/sync-config.types'
+import type {
+  SyncConfigPush,
+  SyncConfigPushStatus,
+  SyncConfigRemote,
+  SyncConfigView,
+  SyncFilterDocument,
+} from './types/sync-config.types'
 
 function doc(partial: Partial<SyncFilterDocument> = {}): SyncFilterDocument {
   return { ...EMPTY_SYNC_FILTER, ...partial }
 }
 
+function push(status: SyncConfigPushStatus, partial: Partial<SyncConfigPush> = {}): SyncConfigPush {
+  return {
+    status,
+    version: status === 'NEVER_PUBLISHED' ? null : 3,
+    requestedAt: null,
+    acceptedAt: null,
+    error: null,
+    backfillJobs: [],
+    ...partial,
+  }
+}
+
 function view(partial: Partial<SyncConfigView> = {}): SyncConfigView {
-  return { draft: null, published: null, lastPush: null, appliedVersion: null, ...partial }
+  return {
+    draft: null,
+    published: null,
+    draftDiffersFromPublished: false,
+    push: push('NEVER_PUBLISHED'),
+    ...partial,
+  }
+}
+
+function remote(partial: Partial<SyncConfigRemote> = {}): SyncConfigRemote {
+  return {
+    reachable: true,
+    refreshing: false,
+    present: true,
+    version: 3,
+    appliedAt: '2026-10-01T12:05:00Z',
+    receivedAt: '2026-10-01T12:00:02Z',
+    source: 'database',
+    matchesPublished: true,
+    error: null,
+    readAt: '2026-10-01T12:06:00Z',
+    ...partial,
+  }
 }
 
 const PUBLISHED = doc({ tenants: ['7', '9'] })
 
-function publishedView(draft: SyncFilterDocument | null): SyncConfigView {
+const published = (version = 3, publishedAt = '2026-10-01T12:00:00Z') => ({
+  version,
+  filter: PUBLISHED,
+  publishedAt,
+  publishedBy: null,
+  draftRevision: 1,
+})
+
+const draftOf = (document: SyncFilterDocument, revision = 2) => ({
+  ...document,
+  revision,
+  updatedAt: '2026-10-02T12:00:00Z',
+  updatedBy: null,
+})
+
+function publishedView(
+  draft: SyncFilterDocument | null,
+  pushStatus: SyncConfigPushStatus = 'CONFIRMED',
+): SyncConfigView {
   return view({
-    published: {
-      version: 3,
-      document: PUBLISHED,
-      publishedAt: '2026-10-01T12:00:00Z',
-      publishedBy: null,
-    },
-    draft: draft && { document: draft, updatedAt: '2026-10-02T12:00:00Z', updatedBy: null },
+    published: published(),
+    draft: draft && draftOf(draft),
+    draftDiffersFromPublished: draft !== null && !documentsEqual(draft, PUBLISHED),
+    push: push(pushStatus),
   })
 }
 
@@ -87,14 +143,47 @@ describe('documentsEqual', () => {
   })
 })
 
+describe('serverDraftDocument / toFilterBody', () => {
+  it('o rascunho achatado vira SÓ as quatro dimensões; sem rascunho, o publicado (`filter`)', () => {
+    const draft = doc({ tenants: ['7'] })
+    expect(serverDraftDocument(publishedView(draft))).toEqual(draft)
+    expect(Object.keys(serverDraftDocument(publishedView(draft)))).toEqual([
+      'tenants',
+      'units',
+      'partners',
+      'giftTypes',
+    ])
+    expect(serverDraftDocument(publishedView(null))).toEqual(PUBLISHED)
+    expect(serverDraftDocument(view())).toEqual(EMPTY_SYNC_FILTER)
+    expect(toFilterBody(draftOf(draft))).toEqual(draft)
+  })
+})
+
+describe('serverMatches', () => {
+  it('confere o documento e, quando pedida, a revisão do rascunho e a versão publicada', () => {
+    const draft = doc({ tenants: ['7'] })
+    const v = publishedView(draft)
+    expect(serverMatches(v, { draft })).toBe(true)
+    expect(serverMatches(v, { draft, draftRevision: 2, publishedVersion: 3 })).toBe(true)
+    // Outro salvou o MESMO conteúdo de novo: a revisão é que mostra.
+    expect(serverMatches(v, { draft, draftRevision: 1 })).toBe(false)
+    expect(serverMatches(v, { draft, publishedVersion: 2 })).toBe(false)
+    expect(serverMatches(v, { draft: doc() })).toBe(false)
+  })
+})
+
 describe('deriveDraftState', () => {
   it('tela diferente do rascunho salvo é "não salvo"', () => {
     expect(deriveDraftState(publishedView(null), doc({ tenants: ['7'] }))).toBe('unsaved')
   })
 
-  it('rascunho salvo diferente do publicado é "salvo, não processado"', () => {
+  it('"salvo" x "processado" é o que o SERVIDOR diz (draftDiffersFromPublished)', () => {
     const draft = doc({ tenants: ['7'] })
     expect(deriveDraftState(publishedView(draft), draft)).toBe('saved')
+    // Mesmo conteúdo, mas o servidor diz que difere: vale o servidor.
+    expect(
+      deriveDraftState({ ...publishedView(PUBLISHED), draftDiffersFromPublished: true }, PUBLISHED),
+    ).toBe('saved')
   })
 
   it('rascunho igual ao publicado é "processado"', () => {
@@ -105,169 +194,59 @@ describe('deriveDraftState', () => {
 
   it('rascunho salvo sem versão publicada nenhuma é "salvo"; nada no servidor é "vazio"', () => {
     const draft = doc({ tenants: ['7'] })
-    const v = view({
-      draft: { document: draft, updatedAt: '2026-10-02T12:00:00Z', updatedBy: null },
-    })
+    const v = view({ draft: draftOf(draft), draftDiffersFromPublished: true })
     expect(deriveDraftState(v, draft)).toBe('saved')
     expect(deriveDraftState(view(), EMPTY_SYNC_FILTER)).toBe('empty')
   })
 })
 
-describe('derivePushStatus / isPushStuck', () => {
-  const base = { version: 3, requestedAt: '2026-10-01T12:00:00Z', acceptedAt: null, error: null }
-  const accepted = { ...base, acceptedAt: '2026-10-01T12:00:05Z' }
-  const published = (version: number) => ({
-    version,
-    document: PUBLISHED,
-    publishedAt: '2026-10-01T12:00:00Z',
-    publishedBy: null,
+describe('isUnfiltered', () => {
+  it('só as quatro dimensões vazias são "todo o TSE"', () => {
+    expect(isUnfiltered(doc())).toBe(true)
+    expect(isUnfiltered(doc({ units: ['153'] }))).toBe(false)
+    expect(isUnfiltered(doc({ giftTypes: { '1026': ['12'] } }))).toBe(false)
   })
-  const at = (push: SyncConfigView['lastPush'], version: number | null) =>
-    view({ lastPush: push, published: version === null ? null : published(version) })
+})
 
-  it('sem aceite nem erro é pendente', () => {
-    expect(derivePushStatus(at(base, 3))).toBe('pending')
-  })
-
-  it('aceito sem erro é sucesso', () => {
-    expect(derivePushStatus(at(accepted, 3))).toBe('success')
-  })
-
-  it('erro é erro, inclusive o aceito-mas-não-conferido (UNCONFIRMED:)', () => {
-    expect(derivePushStatus(at({ ...base, error: '400 bad partner' }, 3))).toBe('error')
-    expect(derivePushStatus(at({ ...accepted, error: 'UNCONFIRMED:get-failed' }, 3))).toBe('error')
-  })
-
-  it('o sucesso de uma versão ANTERIOR não vale pela publicada: é pendente', () => {
-    expect(derivePushStatus(at(accepted, 4))).toBe('pending')
-    expect(isAwaitingPush(at(accepted, 4))).toBe(true)
-    expect(derivePushStatus(at(null, 4))).toBe('pending')
-  })
-
-  it('a versão que o gav-tse confirma aplicada vale mesmo sem push registrado para ela', () => {
-    const v = view({ lastPush: null, published: published(3), appliedVersion: 3 })
-    expect(isAwaitingPush(v)).toBe(false)
-    expect(derivePushStatus(v)).toBe('success')
-    expect(isPushStuck(v, derivePushStatus(v), Date.now(), null)).toBe(false)
-    // A conferência ao vivo vence a linha de push: um UNCONFIRMED resolvido depois.
-    const unconfirmed = view({
-      lastPush: { ...accepted, error: 'UNCONFIRMED:get-failed' },
-      published: published(3),
-      appliedVersion: 3,
+describe('isPushStuck / pendingPushKey', () => {
+  const pending = (publishedAt = '2026-10-01T12:00:00Z', version = 3) =>
+    view({
+      published: published(version, publishedAt),
+      push: push('PENDING', { version }),
     })
-    expect(derivePushStatus(unconfirmed)).toBe('success')
-    // Push antigo com erro não aparece como o da versão confirmada.
-    const old = view({
-      lastPush: { ...base, error: '400' },
-      published: published(4),
-      appliedVersion: 4,
-    })
-    expect(derivePushStatus(old)).toBe('success')
-    expect(isPushForPublished(old)).toBe(false)
-  })
 
-  it('versão aplicada MAIS NOVA que a publicada não é sucesso: é desalinhamento', () => {
-    const ahead = view({ lastPush: null, published: published(3), appliedVersion: 10 })
-    expect(isAppliedAhead(ahead)).toBe(true)
-    expect(derivePushStatus(ahead)).not.toBe('success')
-  })
-
-  it('sem publicação nem push não há status', () => {
-    expect(derivePushStatus(at(null, null))).toBeNull()
+  it('só PENDING trava; os demais status vêm do backend como são', () => {
+    for (const status of ['CONFIRMED', 'UNCONFIRMED', 'REJECTED', 'STALE'] as const) {
+      const v = view({ published: published(), push: push(status) })
+      expect(isPushStuck(v, Date.now() + PUSH_STUCK_BY_SERVER_AGE_MS * 10, 0)).toBe(false)
+      expect(pendingPushKey(v)).toBeNull()
+    }
   })
 
   it('travado pelo tempo OBSERVADO nesta tela, medido só no relógio do navegador', () => {
     // Carimbos do servidor ignorados aqui: o navegador pode estar adiantado.
     const watching = 1_000_000
-    const recent = at({ ...base, requestedAt: new Date(watching).toISOString() }, 3)
-    expect(
-      isPushStuck(recent, derivePushStatus(recent), watching + PUSH_STUCK_AFTER_MS - 1, watching),
-    ).toBe(false)
-    expect(
-      isPushStuck(recent, derivePushStatus(recent), watching + PUSH_STUCK_AFTER_MS + 1, watching),
-    ).toBe(true)
+    const recent = pending(new Date(watching).toISOString())
+    expect(isPushStuck(recent, watching + PUSH_STUCK_AFTER_MS - 1, watching)).toBe(false)
+    expect(isPushStuck(recent, watching + PUSH_STUCK_AFTER_MS + 1, watching)).toBe(true)
   })
 
-  it('um relógio adiantado em minutos não trava um push recém-pedido', () => {
-    const requested = Date.parse(base.requestedAt)
-    const skewed = requested + 15 * 60_000
-    expect(isPushStuck(at(base, 3), derivePushStatus(at(base, 3)), skewed, skewed)).toBe(false)
+  it('um relógio adiantado em minutos não trava um push recém-publicado', () => {
+    const publishedAt = Date.parse('2026-10-01T12:00:00Z')
+    const skewed = publishedAt + 15 * 60_000
+    expect(isPushStuck(pending(), skewed, skewed)).toBe(false)
   })
 
-  it('sem observação, só trava pela idade do servidor acima do corte folgado', () => {
-    const requested = Date.parse(base.requestedAt)
-    expect(
-      isPushStuck(
-        at(base, 3),
-        derivePushStatus(at(base, 3)),
-        requested + PUSH_STUCK_BY_SERVER_AGE_MS - 1,
-        null,
-      ),
-    ).toBe(false)
-    expect(
-      isPushStuck(
-        at(base, 3),
-        derivePushStatus(at(base, 3)),
-        requested + PUSH_STUCK_BY_SERVER_AGE_MS + 1,
-        null,
-      ),
-    ).toBe(true)
-    // Aguardando o push da v4 com o da v3 registrado: conta de quando a v4 foi publicada.
-    expect(
-      isPushStuck(
-        at(accepted, 4),
-        derivePushStatus(at(accepted, 4)),
-        requested + PUSH_STUCK_BY_SERVER_AGE_MS + 1,
-        null,
-      ),
-    ).toBe(true)
-    // Sem NENHUM registro de push (ex.: logo após a primeira publicação), conta
-    // de quando a versão foi publicada — também abaixo do corte, não trava.
-    expect(
-      isPushStuck(
-        at(null, 4),
-        derivePushStatus(at(null, 4)),
-        requested + PUSH_STUCK_BY_SERVER_AGE_MS - 1,
-        null,
-      ),
-    ).toBe(false)
-    expect(
-      isPushStuck(
-        at(null, 4),
-        derivePushStatus(at(null, 4)),
-        requested + PUSH_STUCK_BY_SERVER_AGE_MS + 1,
-        null,
-      ),
-    ).toBe(true)
-    expect(
-      isPushStuck(
-        at(accepted, 3),
-        derivePushStatus(at(accepted, 3)),
-        requested + PUSH_STUCK_BY_SERVER_AGE_MS * 10,
-        0,
-      ),
-    ).toBe(false)
+  it('sem observação, só trava pela idade da PUBLICAÇÃO acima do corte folgado', () => {
+    const publishedAt = Date.parse('2026-10-01T12:00:00Z')
+    expect(isPushStuck(pending(), publishedAt + PUSH_STUCK_BY_SERVER_AGE_MS - 1, null)).toBe(false)
+    expect(isPushStuck(pending(), publishedAt + PUSH_STUCK_BY_SERVER_AGE_MS + 1, null)).toBe(true)
   })
 
-  it('a identidade do pendente é a versão publicada: não muda quando a linha de push aparece', () => {
-    // Aguardando o push da v4 e, depois, push da v4 registrado: a mesma contagem.
-    const awaiting = at(accepted, 4)
-    const key = `v4@${awaiting.published?.publishedAt}`
-    expect(pendingPushKey(awaiting, derivePushStatus(awaiting))).toBe(key)
-    const pushed = at({ ...base, version: 4 }, 4)
-    expect(pendingPushKey(pushed, derivePushStatus(pushed))).toBe(key)
-    expect(pendingPushKey(at(accepted, 3), derivePushStatus(at(accepted, 3)))).toBeNull()
-  })
-
-  it('a mesma versão publicada em outro instante (contador reiniciado) é outro pendente', () => {
-    const first = at(accepted, 4)
-    const restarted: SyncConfigView = {
-      ...first,
-      published: first.published && { ...first.published, publishedAt: '2030-01-01T00:00:00.000Z' },
-    }
-    expect(pendingPushKey(restarted, derivePushStatus(restarted))).not.toBe(
-      pendingPushKey(first, derivePushStatus(first)),
-    )
+  it('a identidade do pendente é a versão publicada e o instante da publicação', () => {
+    expect(pendingPushKey(pending())).toBe('v3@2026-10-01T12:00:00Z')
+    // A mesma versão publicada em outro instante (contador reiniciado) é outro pendente.
+    expect(pendingPushKey(pending('2030-01-01T00:00:00.000Z'))).not.toBe(pendingPushKey(pending()))
   })
 })
 
@@ -277,17 +256,25 @@ describe('processability', () => {
     valid: true,
     retryablePush: false,
     blocked: false,
+    hasDraft: true,
   }
 
   it('rascunho salvo e válido pode ser processado', () => {
     expect(processability({ ...input, state: 'saved' }).canProcess).toBe(true)
   })
 
-  it('já processado só reprocessa para repetir um envio travado ou não conferido', () => {
+  it('já processado só reprocessa para reenviar um push travado, não confirmado ou obsoleto', () => {
     expect(processability(input)).toEqual({ canProcess: false, canRetryPush: false })
     expect(processability({ ...input, retryablePush: true })).toEqual({
       canProcess: true,
       canRetryPush: true,
+    })
+  })
+
+  it('sem rascunho no servidor não há revisão a mandar: nem processa nem reenvia', () => {
+    expect(processability({ ...input, retryablePush: true, hasDraft: false })).toEqual({
+      canProcess: false,
+      canRetryPush: false,
     })
   })
 
@@ -301,100 +288,112 @@ describe('processability', () => {
   })
 })
 
-describe('deriveScreenStatus — recusa x não conferido', () => {
-  const published = { version: 3, document: PUBLISHED, publishedAt: 'x', publishedBy: null }
-  const push = { version: 3, requestedAt: '2026-10-01T12:00:00Z', acceptedAt: null }
+describe('deriveScreenStatus — os status reais do push', () => {
+  const at = (status: SyncConfigPushStatus) => publishedView(PUBLISHED, status)
 
-  it('recusa do gav-tse é permanente: não oferece reprocessar o mesmo documento', () => {
-    const v = view({ published, lastPush: { ...push, error: '400 bad partner' } })
-    const status = deriveScreenStatus(v, PUBLISHED, 0, null)
+  it('REJECTED é permanente: não oferece reenviar o mesmo documento', () => {
+    const status = deriveScreenStatus(at('REJECTED'), null, PUBLISHED, 0, null)
     expect(status.pushRejected).toBe(true)
     expect(status.canRetryPush).toBe(false)
-    expect(isPushUnconfirmed(v, status.pushStatus)).toBe(false)
+    expect(processHint(status)).toMatch(/corrija o rascunho/)
   })
 
-  it('aceito mas não conferido pode ser repetido', () => {
-    const v = view({
-      published,
-      lastPush: { ...push, acceptedAt: 'y', error: 'UNCONFIRMED:get-failed' },
-    })
-    const status = deriveScreenStatus(v, PUBLISHED, 0, null)
-    expect(status.pushRejected).toBe(false)
-    expect(status.canRetryPush).toBe(true)
-  })
-})
-
-describe('isAppliedBehind', () => {
-  const published = { version: 4, document: PUBLISHED, publishedAt: 'x', publishedBy: null }
-  const accepted = { version: 4, requestedAt: 'x', acceptedAt: 'y', error: null }
-
-  it('aceito com o gav-tse numa versão anterior: atrás, e por isso PENDENTE (não sucesso)', () => {
-    const behind = view({ published, lastPush: accepted, appliedVersion: 3 })
-    expect(isAppliedBehind(behind)).toBe(true)
-    expect(derivePushStatus(behind)).toBe('pending')
-    expect(pendingPushKey(behind, derivePushStatus(behind))).not.toBeNull()
+  it('UNCONFIRMED e STALE oferecem reenviar (resync)', () => {
+    for (const s of ['UNCONFIRMED', 'STALE'] as const) {
+      const status = deriveScreenStatus(at(s), null, PUBLISHED, 0, null)
+      expect(status.pushRejected).toBe(false)
+      expect(status.pushRetryable).toBe(true)
+      expect(status.canRetryPush).toBe(true)
+    }
   })
 
-  it('versão aplicada desconhecida ou em dia não é atraso', () => {
-    expect(isAppliedBehind(view({ published, lastPush: accepted, appliedVersion: null }))).toBe(
-      false,
-    )
-    expect(isAppliedBehind(view({ published, lastPush: accepted, appliedVersion: 4 }))).toBe(false)
-  })
-})
-
-describe('deriveScreenStatus — casos de borda do push', () => {
-  const published = (version: number) => ({
-    version,
-    document: PUBLISHED,
-    publishedAt: '2026-10-01T12:00:00Z',
-    publishedBy: null,
-  })
-
-  it('não oferece reenviar quando o gav-tse informa uma versão mais nova', () => {
-    const v = view({
-      published: published(5),
-      lastPush: {
-        version: 5,
-        requestedAt: '2026-10-01T12:00:00Z',
-        acceptedAt: 'x',
-        error: 'UNCONFIRMED:get-failed',
-      },
-      appliedVersion: 7,
-    })
-    const status = deriveScreenStatus(v, PUBLISHED, 0, null)
-    expect(status.appliedAhead).toBe(true)
+  it('CONFIRMED não tem o que reenviar', () => {
+    const status = deriveScreenStatus(at('CONFIRMED'), remote(), PUBLISHED, 0, null)
+    expect(status.canProcess).toBe(false)
     expect(status.canRetryPush).toBe(false)
   })
 
-  it('primeira publicação aguardando o push (sem registro ainda) bloqueia processar outra', () => {
+  it('PENDING recente bloqueia processar outra versão; travado libera o reenvio', () => {
     const draft = doc({ tenants: ['7'] })
-    const publishedAt = Date.parse(published(1).publishedAt)
-    const v = view({
-      published: published(1),
-      draft: { document: draft, updatedAt: 'x', updatedBy: null },
-      lastPush: null,
-      appliedVersion: null,
-    })
-    const status = deriveScreenStatus(v, draft, publishedAt + 60_000, null)
-    expect(status.pushStatus).toBe('pending')
-    expect(status.blocksProcessing).toBe(true)
-    expect(status.canProcess).toBe(false)
+    const publishedAt = Date.parse('2026-10-01T12:00:00Z')
+    const v = { ...publishedView(draft, 'PENDING') }
+    const fresh = deriveScreenStatus(v, null, draft, publishedAt + 60_000, null)
+    expect(fresh.blocksProcessing).toBe(true)
+    expect(fresh.canProcess).toBe(false)
+    expect(processHint(fresh)).toMatch(/ainda está a caminho/)
+
+    const old = deriveScreenStatus(
+      v,
+      null,
+      draft,
+      publishedAt + PUSH_STUCK_BY_SERVER_AGE_MS + 1,
+      null,
+    )
+    expect(old.stuck).toBe(true)
+    expect(old.blocksProcessing).toBe(false)
+    expect(old.canProcess).toBe(true)
+
+    const stuckProcessed = deriveScreenStatus(
+      publishedView(PUBLISHED, 'PENDING'),
+      null,
+      PUBLISHED,
+      publishedAt + PUSH_STUCK_BY_SERVER_AGE_MS + 1,
+      null,
+    )
+    expect(stuckProcessed.canRetryPush).toBe(true)
   })
 
-  it('publicação antiga sem nenhum registro de push (expurgado) não bloqueia', () => {
-    const draft = doc({ tenants: ['7'] })
-    const publishedAt = Date.parse(published(3).publishedAt)
-    const v = view({
-      published: published(3),
-      draft: { document: draft, updatedAt: 'x', updatedBy: null },
-      lastPush: null,
-      appliedVersion: null,
-    })
-    const status = deriveScreenStatus(v, draft, publishedAt + PUSH_STUCK_BY_SERVER_AGE_MS + 1, null)
-    expect(status.stuck).toBe(true)
-    expect(status.blocksProcessing).toBe(false)
-    expect(status.canProcess).toBe(true)
+  it('"travado" só com dados lidos nesta montagem (stuckAllowed)', () => {
+    const publishedAt = Date.parse('2026-10-01T12:00:00Z')
+    const status = deriveScreenStatus(
+      publishedView(PUBLISHED, 'PENDING'),
+      null,
+      PUBLISHED,
+      publishedAt + PUSH_STUCK_BY_SERVER_AGE_MS + 1,
+      null,
+      false,
+    )
+    expect(status.stuck).toBe(false)
+    expect(status.blocksProcessing).toBe(true)
+  })
+
+  it('reenviável mas sem rascunho no servidor: a dica manda salvar antes', () => {
+    const v = view({ published: published(), push: push('UNCONFIRMED') })
+    const status = deriveScreenStatus(v, null, PUBLISHED, 0, null)
+    expect(status.canRetryPush).toBe(false)
+    expect(processHint(status)).toMatch(/salve a configuração como rascunho/)
+  })
+})
+
+describe('leitura ao vivo do gav-tse (remote)', () => {
+  const v = publishedView(PUBLISHED, 'CONFIRMED')
+
+  it('versão em vigor MAIS NOVA que a publicada é desalinhamento', () => {
+    expect(isAppliedAhead(v, remote({ version: 10, matchesPublished: false }))).toBe(true)
+    expect(isAppliedAhead(v, remote())).toBe(false)
+    // Desconhecida (sem leitura, ou gav-tse fora) não afirma nada.
+    expect(isAppliedAhead(v, null)).toBe(false)
+    expect(isAppliedAhead(v, remote({ version: null, reachable: false }))).toBe(false)
+  })
+
+  it('divergente só quando o gav-tse DIZ que vigora outra coisa', () => {
+    expect(isRemoteDivergent(v, remote({ matchesPublished: false, version: 2 }))).toBe(true)
+    expect(isRemoteDivergent(v, remote({ matchesPublished: null }))).toBe(false)
+    expect(isRemoteDivergent(v, null)).toBe(false)
+    expect(isRemoteDivergent(view(), remote({ matchesPublished: false }))).toBe(false)
+  })
+
+  it('o gav-tse adiante não bloqueia o reenvio: o conserto documentado é reposicionar e reenviar', () => {
+    const stale = publishedView(PUBLISHED, 'STALE')
+    const status = deriveScreenStatus(
+      stale,
+      remote({ version: 10, matchesPublished: false }),
+      PUBLISHED,
+      0,
+      null,
+    )
+    expect(status.appliedAhead).toBe(true)
+    expect(status.canRetryPush).toBe(true)
   })
 })
 
@@ -408,17 +407,6 @@ describe('optionLabel', () => {
     expect(optionLabel('404', names)).toBe('ID 404 (nome indisponível)')
     // Ainda carregando ou a consulta falhou: só o id, sem afirmar nada.
     expect(optionLabel('9', names)).toBe('ID 9')
-  })
-})
-
-describe('derivePushStatus — versão aplicada mais nova', () => {
-  it('vem antes de "aguardando": desalinhamento, sem polling', () => {
-    const v = view({
-      published: { version: 5, document: PUBLISHED, publishedAt: 'x', publishedBy: null },
-      lastPush: { version: 4, requestedAt: 'x', acceptedAt: 'y', error: null },
-      appliedVersion: 7,
-    })
-    expect(derivePushStatus(v)).toBe('error')
   })
 })
 

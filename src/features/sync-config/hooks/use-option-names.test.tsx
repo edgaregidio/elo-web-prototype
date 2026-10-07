@@ -2,9 +2,9 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { listSyncConfigOptions } from '../api/sync-config-api'
+import { listSyncConfigOptions, type SyncConfigOptionPage } from '../api/sync-config-api'
 import {
-  NAME_LOOKUP_CHUNK,
+  NAME_LOOKUP_LIMIT,
   NAME_RETRY_LIMIT,
   rememberOptionName,
   retryUnknownNames,
@@ -22,80 +22,133 @@ function setup() {
   return { queryClient, wrapper }
 }
 
+const option = (tseId: string, name = `Nome ${tseId}`) => ({ tseId, name, orphaned: false })
+
+/** Uma página inteira: o servidor devolveu tudo o que casa com a busca. */
+function page(items: ReturnType<typeof option>[]): SyncConfigOptionPage {
+  return { items, total: items.length, limit: NAME_LOOKUP_LIMIT, offset: 0, complete: true }
+}
+
+/**
+ * Um espelho falso: a `search` casa o COMEÇO do id (como a API), e o id
+ * '404' não existe nele.
+ */
+function mirror(ids: string[]) {
+  return async (_dimension: unknown, params: { search?: string } = {}) =>
+    page(ids.filter((id) => id.startsWith(params.search ?? '')).map((id) => option(id)))
+}
+
+const searched = () =>
+  vi.mocked(listSyncConfigOptions).mock.calls.map(([, params]) => params?.search)
+
 describe('useOptionNames', () => {
   beforeEach(() => {
     vi.mocked(listSyncConfigOptions).mockReset()
-    vi.mocked(listSyncConfigOptions).mockImplementation(async (_dimension, params = {}) => {
-      const items = (params.ids ?? []).map((id) => ({ id, name: `Nome ${id}` }))
-      return {
-        items,
-        total: items.length,
-        limit: params.limit ?? 0,
-        offset: 0,
-        complete: true,
-      }
+    vi.mocked(listSyncConfigOptions).mockImplementation(
+      mirror(['7', '9', '11', '70', '153', '1530']),
+    )
+  })
+
+  it('busca CADA id (a API não filtra por lista de ids) e casa o tseId exato', async () => {
+    const { wrapper } = setup()
+
+    const { result } = renderHook(() => useOptionNames('units', ['7', '153']), { wrapper })
+
+    // A busca por '7' também traz o '70', e a por '153' o '1530': só o exato vale.
+    await waitFor(() => expect(result.current.get('7')).toBe('Nome 7'))
+    await waitFor(() => expect(result.current.get('153')).toBe('Nome 153'))
+    expect(result.current.size).toBe(2)
+    expect(searched().sort()).toEqual(['153', '7'])
+    expect(listSyncConfigOptions).toHaveBeenCalledWith('units', {
+      search: '7',
+      partnerTseId: undefined,
+      limit: NAME_LOOKUP_LIMIT,
     })
   })
 
-  it('consulta em lotes, nunca com limit acima do teto', async () => {
-    const ids = Array.from({ length: NAME_LOOKUP_CHUNK * 2 + 5 }, (_, i) => String(i + 1))
+  it('tipos de brinde são buscados dentro do parceiro (`partnerTseId`)', async () => {
     const { wrapper } = setup()
 
-    const { result } = renderHook(() => useOptionNames('units', ids), { wrapper })
+    const { result } = renderHook(() => useOptionNames('gift-types', ['11'], '1026'), { wrapper })
 
-    await waitFor(() => expect(result.current.size).toBe(ids.length))
-    const limits = vi.mocked(listSyncConfigOptions).mock.calls.map(([, params]) => params?.limit)
-    expect(limits).toEqual([NAME_LOOKUP_CHUNK, NAME_LOOKUP_CHUNK, 5])
+    await waitFor(() => expect(result.current.get('11')).toBe('Nome 11'))
+    expect(listSyncConfigOptions).toHaveBeenCalledWith('gift-types', {
+      search: '11',
+      partnerTseId: '1026',
+      limit: NAME_LOOKUP_LIMIT,
+    })
   })
 
-  it('um pedaço que falha não descarta os nomes dos outros', async () => {
-    const ids = Array.from({ length: NAME_LOOKUP_CHUNK + 1 }, (_, i) => String(i + 1))
+  it('uma busca que falha não descarta os nomes das outras', async () => {
     vi.mocked(listSyncConfigOptions).mockImplementation(async (_dimension, params = {}) => {
-      if ((params.ids ?? []).length === 1) throw new Error('falhou')
-      const items = (params.ids ?? []).map((id) => ({ id, name: `Nome ${id}` }))
-      return {
-        items,
-        total: items.length,
-        limit: params.limit ?? 0,
-        offset: 0,
-        complete: true,
-      }
+      if (params.search === '9') throw new Error('falhou')
+      return page([option(params.search!)])
     })
     const { wrapper } = setup()
 
-    const { result } = renderHook(() => useOptionNames('units', ids), { wrapper })
+    const { result } = renderHook(() => useOptionNames('units', ['7', '9', '11']), { wrapper })
 
-    await waitFor(() => expect(result.current.size).toBe(NAME_LOOKUP_CHUNK))
-    // O pedaço que falhou (um id só) fica sem nome; os outros chegaram.
-    expect(ids.filter((id) => !result.current.has(id))).toHaveLength(1)
+    await waitFor(() => expect(result.current.size).toBe(2))
+    // O que falhou fica sem nome (nem `null`); os outros chegaram.
+    expect(result.current.has('9')).toBe(false)
   })
 
-  it('resposta incompleta (itens descartados ou cortada) não marca o que falta como desconhecido', async () => {
+  it('resposta incompleta (cortada pelo limite) não marca o id como desconhecido', async () => {
     vi.mocked(listSyncConfigOptions).mockResolvedValue({
-      items: [{ id: '7', name: 'Nome 7' }],
-      total: 1,
-      limit: 1, // teto do servidor menor que o pedaço pedido
-      offset: 0,
+      ...page([option('70'), option('71')]),
+      total: 500, // mais casam com '7' do que vieram
       complete: false,
     })
     const { queryClient, wrapper } = setup()
-    const { result } = renderHook(() => useOptionNames('tenants', ['7', '9']), { wrapper })
+    renderHook(() => useOptionNames('tenants', ['7']), { wrapper })
 
-    await waitFor(() => expect(result.current.get('7')).toBe('Nome 7'))
+    await waitFor(() => expect(listSyncConfigOptions).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryData<Record<string, { count: number }>>(
+          queryKeys.syncConfig.nameAttempts('tenants'),
+        )?.['7']?.count,
+      ).toBe(1),
+    )
     const map = queryClient.getQueryData<Record<string, string | null>>(
       queryKeys.syncConfig.nameMap('tenants'),
     )
-    expect(map).not.toHaveProperty('9')
+    expect(map).not.toHaveProperty('7')
+  })
+
+  it('servidor que ignora a busca (vem item que não casa) não faz ninguém virar desconhecido', async () => {
+    // Página "qualquer": nem o id começa com '9' nem o nome o contém.
+    vi.mocked(listSyncConfigOptions).mockResolvedValue(page([option('7', 'PORTO')]))
+    const { queryClient, wrapper } = setup()
+    renderHook(() => useOptionNames('tenants', ['9']), { wrapper })
+
+    await waitFor(() => expect(listSyncConfigOptions).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryData<Record<string, { count: number }>>(
+          queryKeys.syncConfig.nameAttempts('tenants'),
+        )?.['9']?.count,
+      ).toBe(1),
+    )
+    expect(
+      queryClient.getQueryData<Record<string, string | null>>(
+        queryKeys.syncConfig.nameMap('tenants'),
+      ),
+    ).not.toHaveProperty('9')
+  })
+
+  it('item cujo NOME contém o id casa com a busca: a página ainda vale como inteira', async () => {
+    vi.mocked(listSyncConfigOptions).mockResolvedValue(page([option('5', 'Loja 9 de Julho')]))
+    const { wrapper } = setup()
+    const { result } = renderHook(() => useOptionNames('partners', ['9']), { wrapper })
+
+    await waitFor(() => expect(result.current.get('9')).toBeNull())
   })
 
   it('esgotadas as tentativas, para de perguntar SEM afirmar que o id é desconhecido', async () => {
-    vi.mocked(listSyncConfigOptions).mockResolvedValue({
-      items: [{ id: '7', name: 'Nome 7' }],
-      total: 1,
-      limit: 1,
-      offset: 0,
-      complete: false,
-    })
+    vi.mocked(listSyncConfigOptions).mockImplementation(async (_dimension, params = {}) =>
+      params.search === '7' ? page([option('7')]) : { ...page([]), limit: 1, complete: false },
+    )
     const { queryClient, wrapper } = setup()
     // O '9' já teve todas as tentativas menos uma, há muito tempo (está na vez).
     queryClient.setQueryData(queryKeys.syncConfig.nameAttempts('tenants'), {
@@ -104,13 +157,15 @@ describe('useOptionNames', () => {
     const { result } = renderHook(() => useOptionNames('tenants', ['7', '9']), { wrapper })
 
     await waitFor(() => expect(result.current.get('7')).toBe('Nome 7'))
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryData<Record<string, { count: number }>>(
+          queryKeys.syncConfig.nameAttempts('tenants'),
+        )?.['9']?.count,
+      ).toBe(NAME_RETRY_LIMIT),
+    )
     // Sem nome ("ID 9"), não `null`: uma queda não prova que o backend não conhece.
     expect(result.current.has('9')).toBe(false)
-    expect(
-      queryClient.getQueryData<Record<string, { count: number }>>(
-        queryKeys.syncConfig.nameAttempts('tenants'),
-      )?.['9']?.count,
-    ).toBe(NAME_RETRY_LIMIT)
     // Observada enquanto a tela está aberta: o cache não a descarta no meio.
     const attempts = queryClient
       .getQueryCache()
@@ -129,7 +184,7 @@ describe('useOptionNames', () => {
     await waitFor(() =>
       expect(listSyncConfigOptions).toHaveBeenCalledWith(
         'tenants',
-        expect.objectContaining({ ids: ['9'] }),
+        expect.objectContaining({ search: '9' }),
       ),
     )
   })
@@ -141,81 +196,44 @@ describe('useOptionNames', () => {
     })
     vi.mocked(listSyncConfigOptions).mockImplementation(async (_dimension, params = {}) => {
       await gate
-      const items = (params.ids ?? []).map((id) => ({ id, name: `Nome ${id}` }))
-      return { items, total: items.length, limit: params.limit ?? 0, offset: 0, complete: true }
+      return page([option(params.search!)])
     })
     const { wrapper } = setup()
     const { result, rerender } = renderHook(({ ids }) => useOptionNames('tenants', ids), {
       wrapper,
       initialProps: { ids: ['1', '2'] },
     })
-    await waitFor(() => expect(listSyncConfigOptions).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(listSyncConfigOptions).toHaveBeenCalledTimes(2))
 
     rerender({ ids: ['1', '2', '3'] })
-    await waitFor(() => expect(listSyncConfigOptions).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(listSyncConfigOptions).toHaveBeenCalledTimes(3))
     release()
 
     await waitFor(() => expect(result.current.size).toBe(3))
-    const asked = vi.mocked(listSyncConfigOptions).mock.calls.map(([, params]) => params?.ids)
-    expect(asked).toEqual([['1', '2'], ['3']])
+    expect(searched()).toEqual(['1', '2', '3'])
   })
 
   it('id reservado por uma consulta ainda em voo não é pedido de novo, mesmo passado o intervalo', async () => {
     const { queryClient, wrapper } = setup()
-    // Reserva de 30 s atrás (pedaços em fila podem demorar mais que o intervalo).
+    // Reserva de 30 s atrás (buscas em fila podem demorar mais que o intervalo).
     queryClient.setQueryData(queryKeys.syncConfig.nameAttempts('tenants'), {
       '9': { count: 0, at: Date.now() - 30_000, pending: true },
     })
     const { result } = renderHook(() => useOptionNames('tenants', ['7', '9']), { wrapper })
 
     await waitFor(() => expect(result.current.get('7')).toBe('Nome 7'))
-    const asked = vi.mocked(listSyncConfigOptions).mock.calls.map(([, params]) => params?.ids)
-    expect(asked).toEqual([['7']])
-  })
-
-  it('servidor que ignora o filtro `ids` não faz ninguém virar desconhecido', async () => {
-    // Página "qualquer": vem um id que nem foi pedido.
-    vi.mocked(listSyncConfigOptions).mockResolvedValue({
-      items: [
-        { id: '7', name: 'Nome 7' },
-        { id: '999', name: 'Outro' },
-      ],
-      total: 2,
-      limit: 50,
-      offset: 0,
-      complete: true,
-    })
-    const { queryClient, wrapper } = setup()
-    const { result } = renderHook(() => useOptionNames('tenants', ['7', '9']), { wrapper })
-
-    await waitFor(() => expect(result.current.get('7')).toBe('Nome 7'))
-    const map = queryClient.getQueryData<Record<string, string | null>>(
-      queryKeys.syncConfig.nameMap('tenants'),
-    )
-    expect(map).not.toHaveProperty('9')
+    expect(searched()).toEqual(['7'])
   })
 
   it('"atualizar" volta a perguntar pelos desconhecidos', async () => {
     const lookup = vi.mocked(listSyncConfigOptions)
-    lookup.mockResolvedValueOnce({
-      items: [],
-      total: 0,
-      limit: 1,
-      offset: 0,
-      complete: true,
-    })
+    lookup.mockResolvedValueOnce(page([]))
     const { queryClient, wrapper } = setup()
     const { result } = renderHook(() => useOptionNames('partners', ['404']), { wrapper })
-    await waitFor(() => expect(lookup).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(result.current.get('404')).toBeNull())
 
     // O espelho alcançou: agora o backend conhece o id.
-    lookup.mockResolvedValueOnce({
-      items: [{ id: '404', name: 'Agora existe' }],
-      total: 1,
-      limit: 1,
-      offset: 0,
-      complete: true,
-    })
+    lookup.mockResolvedValueOnce(page([option('404', 'Agora existe')]))
     act(() => retryUnknownNames(queryClient))
 
     await waitFor(() => expect(result.current.get('404')).toBe('Agora existe'))
@@ -232,15 +250,12 @@ describe('useOptionNames', () => {
     rerender({ ids: ['7', '9', '11'] })
 
     await waitFor(() => expect(result.current.get('11')).toBe('Nome 11'))
-    expect(vi.mocked(listSyncConfigOptions).mock.calls.map(([, params]) => params?.ids)).toEqual([
-      ['7', '9'],
-      ['11'],
-    ])
+    expect(searched()).toEqual(['7', '9', '11'])
   })
 
   it('o nome de um item recém-escolhido vem do cache, sem consulta', () => {
     const { queryClient, wrapper } = setup()
-    rememberOptionName(queryClient, 'tenants', { id: '7', name: 'PORTO ALTO RESORT' })
+    rememberOptionName(queryClient, 'tenants', option('7', 'PORTO ALTO RESORT'))
 
     const { result } = renderHook(() => useOptionNames('tenants', ['7']), { wrapper })
 
@@ -249,18 +264,6 @@ describe('useOptionNames', () => {
   })
 
   it('id que o backend não conhece fica sem nome, e nem edições o perguntam de novo', async () => {
-    vi.mocked(listSyncConfigOptions).mockImplementation(async (_dimension, params = {}) => {
-      const items = (params.ids ?? [])
-        .filter((id) => id !== '404')
-        .map((id) => ({ id, name: `Nome ${id}` }))
-      return {
-        items,
-        total: items.length,
-        limit: params.limit ?? 0,
-        offset: 0,
-        complete: true,
-      }
-    })
     const { wrapper } = setup()
     const { result, rerender } = renderHook(({ ids }) => useOptionNames('partners', ids), {
       wrapper,
@@ -271,11 +274,8 @@ describe('useOptionNames', () => {
     rerender({ ids: ['404', '7', '9'] })
     await waitFor(() => expect(result.current.get('9')).toBe('Nome 9'))
 
-    // Desconhecido é `null` (o backend disse que não conhece), não ausente.
+    // Desconhecido é `null` (a busca inteira não o trouxe), não ausente.
     expect(result.current.get('404')).toBeNull()
-    expect(vi.mocked(listSyncConfigOptions).mock.calls.map(([, params]) => params?.ids)).toEqual([
-      ['404', '7'],
-      ['9'],
-    ])
+    expect(searched()).toEqual(['404', '7', '9'])
   })
 })

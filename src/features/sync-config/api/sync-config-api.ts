@@ -1,69 +1,78 @@
 import { PICKER_PAGE_SIZE } from '../../../constants/pagination'
 import { apiRequest } from '../../../lib/api/api-client'
 import { UnexpectedSyncConfigResponseError } from '../sync-config-errors'
-import { canonicalId, parseDocument } from '../sync-config-state'
+import { canonicalId, parseDocument, toFilterBody } from '../sync-config-state'
 import type { PageResult } from '../../../types/pagination.types'
-import type {
-  SyncConfigOption,
-  SyncConfigOptionDimension,
-  SyncConfigActor,
-  SyncConfigDraft,
-  SyncConfigPublished,
-  SyncConfigPush,
-  SyncConfigView,
-  SyncFilterDocument,
+import {
+  SYNC_CONFIG_PUSH_STATUSES,
+  type ProcessSyncConfigBody,
+  type SyncConfigDraft,
+  type SyncConfigOption,
+  type SyncConfigOptionDimension,
+  type SyncConfigPublished,
+  type SyncConfigPush,
+  type SyncConfigPushStatus,
+  type SyncConfigRemote,
+  type SyncConfigStatusResponse,
+  type SyncConfigView,
+  type SyncFilterDocument,
 } from '../types/sync-config.types'
 
-// Contrato ASSUMIDO a partir do texto do PP-234 — ver `../types/sync-config.types.ts`.
+// O contrato está descrito em `../types/sync-config.types.ts`.
 
 function requireDocument(raw: unknown, where: string): SyncFilterDocument {
   const doc = parseDocument(raw)
-  if (!doc) throw new UnexpectedSyncConfigResponseError(`${where} sem documento válido`)
+  if (!doc) throw new UnexpectedSyncConfigResponseError(`${where} sem as quatro dimensões válidas`)
   return doc
 }
 
-/**
- * A resposta, conferida na borda. O contrato é suposto (PP-234 ainda não
- * mesclado): o que é opcional por natureza (`draft`, `published`,
- * `lastPush`, `appliedVersion`) pode vir nulo; um documento que veio, veio
- * inteiro — senão é erro, nunca o vazio. `appliedVersion` tem de vir (nem que
- * nulo): ausente, a tela não veria o gav-tse numa versão diferente e
- * mostraria "aceita" em verde.
- */
-function normalizeView(raw: unknown): SyncConfigView {
-  if (typeof raw !== 'object' || raw === null) {
-    throw new UnexpectedSyncConfigResponseError('corpo ausente')
+/** Tem de ser um objeto (nem nulo, nem ausente). */
+function requireObject<T>(raw: unknown, where: string): Partial<Record<keyof T, unknown>> {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    throw new UnexpectedSyncConfigResponseError(`${where} ausente ou fora do formato`)
   }
-  if (!('appliedVersion' in raw)) {
-    throw new UnexpectedSyncConfigResponseError('appliedVersion ausente')
-  }
-  const view = raw as Partial<Record<keyof SyncConfigView, unknown>>
-  return {
-    draft: parseDraft(view.draft),
-    published: parsePublished(view.published),
-    lastPush: parsePush(view.lastPush),
-    appliedVersion: parseVersion(view.appliedVersion ?? null, 'appliedVersion'),
-  }
+  return raw as Partial<Record<keyof T, unknown>>
 }
 
 /** Ausente ou nulo = nenhum; qualquer outra coisa tem de ser um objeto. */
 function optionalObject<T>(raw: unknown, where: string): Partial<Record<keyof T, unknown>> | null {
   if (raw === null || raw === undefined) return null
-  if (typeof raw !== 'object')
-    throw new UnexpectedSyncConfigResponseError(`${where} fora do formato`)
-  return raw as Partial<Record<keyof T, unknown>>
+  return requireObject<T>(raw, where)
+}
+
+/**
+ * A resposta de `GET`/`PATCH /sync-config` e `POST /process`, conferida na
+ * borda: o que é opcional por natureza (`draft`, `published`) pode vir nulo;
+ * um filtro que veio, veio inteiro — senão é erro, nunca o vazio (que no
+ * gav-tse é TODOS). `push` e `draftDiffersFromPublished` têm de vir: sem
+ * eles a tela não saberia dizer se algo foi aplicado.
+ */
+function normalizeView(raw: unknown): SyncConfigView {
+  const view = requireObject<SyncConfigView>(raw, 'corpo')
+  if (typeof view.draftDiffersFromPublished !== 'boolean') {
+    throw new UnexpectedSyncConfigResponseError('draftDiffersFromPublished ausente')
+  }
+  return {
+    draft: parseDraft(view.draft),
+    published: parsePublished(view.published),
+    draftDiffersFromPublished: view.draftDiffersFromPublished,
+    push: parsePush(view.push),
+  }
 }
 
 function parseDraft(raw: unknown): SyncConfigDraft | null {
   const draft = optionalObject<SyncConfigDraft>(raw, 'draft')
   if (!draft) return null
-  if (!isIsoDate(draft.updatedAt)) {
-    throw new UnexpectedSyncConfigResponseError('draft.updatedAt ausente ou ilegível')
+  if (!isIsoOrNull(draft.updatedAt ?? null)) {
+    throw new UnexpectedSyncConfigResponseError('draft.updatedAt ilegível')
   }
   return {
-    document: requireDocument(draft.document, 'draft'),
-    updatedAt: draft.updatedAt,
-    updatedBy: parseActor(draft.updatedBy),
+    // As dimensões vêm ACHATADAS no próprio rascunho.
+    ...requireDocument(draft, 'draft'),
+    // `draftRevision` do POST tem de ser ≥ 1, e só um rascunho salvo existe.
+    revision: requireInteger(draft.revision, 'draft.revision', 1),
+    updatedBy: parseUserId(draft.updatedBy),
+    updatedAt: (draft.updatedAt ?? null) as string | null,
   }
 }
 
@@ -74,45 +83,41 @@ function parsePublished(raw: unknown): SyncConfigPublished | null {
     throw new UnexpectedSyncConfigResponseError('published.publishedAt ausente ou ilegível')
   }
   return {
-    publishedAt: published.publishedAt,
-    publishedBy: parseActor(published.publishedBy),
     // Obrigatória: todas as comparações de versão partem dela.
-    version: requireVersion(published.version, 'published.version'),
-    document: requireDocument(published.document, 'published'),
+    version: requireInteger(published.version, 'published.version', 0),
+    filter: requireDocument(published.filter, 'published.filter'),
+    publishedBy: parseUserId(published.publishedBy),
+    publishedAt: published.publishedAt,
+    draftRevision: requireInteger(published.draftRevision, 'published.draftRevision', 0),
   }
 }
 
 /**
- * Quem salvou/publicou. Cosmético: um formato inesperado vira `null` (o
- * nome some da tela) em vez de "[object Object]" ou de um erro de render.
+ * Quem salvou/publicou: o UUID do usuário. Cosmético — um formato
+ * inesperado vira `null` (o autor some da tela) em vez de "[object Object]"
+ * ou de derrubar a tela.
  */
-function parseActor(raw: unknown): SyncConfigActor | null {
-  if (typeof raw !== 'object' || raw === null) return null
-  const actor = raw as { id?: unknown; name?: unknown }
-  const id = typeof actor.id === 'string' || typeof actor.id === 'number' ? String(actor.id) : null
-  if (id === null) return null
-  return { id, name: typeof actor.name === 'string' ? actor.name : null }
+function parseUserId(raw: unknown): string | null {
+  return typeof raw === 'string' && raw.length > 0 ? raw : null
 }
 
-function requireVersion(value: unknown, where: string): number {
-  const version = parseVersion(value ?? null, where)
-  if (version === null) throw new UnexpectedSyncConfigResponseError(`${where} ausente`)
-  return version
-}
-
-function parseVersion(value: unknown, where: string): number | null {
-  if (value === null) return null
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
-    throw new UnexpectedSyncConfigResponseError(`${where} não é um número de versão`)
+function requireInteger(value: unknown, where: string, min: number): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min) {
+    throw new UnexpectedSyncConfigResponseError(`${where} ausente ou não é um inteiro ≥ ${min}`)
   }
   return value
+}
+
+function optionalVersion(value: unknown, where: string): number | null {
+  if (value === null || value === undefined) return null
+  return requireInteger(value, where, 0)
 }
 
 /**
  * Carimbo ISO 8601 com data, hora e fuso (`2026-10-04T09:00:00Z`, com ou sem
  * segundos/frações, `Z` ou `±hh:mm`) e uma data que existe. Não basta o
  * `Date.parse` entender: ele aceita `"1"` ou `"2024"`, e um carimbo assim
- * faria um push recém-enfileirado parecer travado há anos. O fuso SEM os
+ * faria um push recém-publicado parecer travado há anos. O fuso SEM os
  * dois-pontos (`+0300`) fica de fora: nem todo navegador o lê.
  */
 const ISO_TIMESTAMP =
@@ -130,58 +135,133 @@ const isIsoDate = (value: unknown): value is string => {
 
 const isIsoOrNull = (value: unknown): value is string | null => value === null || isIsoDate(value)
 
-/** O último push, conferido: as comparações de versão não podem receber `null` nem texto. */
-function parsePush(raw: unknown): SyncConfigPush | null {
-  const push = optionalObject<SyncConfigPush>(raw, 'lastPush')
-  if (!push) return null
-  const version = parseVersion(push.version ?? null, 'lastPush.version')
+const isTextOrNull = (value: unknown): value is string | null =>
+  value === null || typeof value === 'string'
+
+const isPushStatus = (value: unknown): value is SyncConfigPushStatus =>
+  (SYNC_CONFIG_PUSH_STATUSES as readonly unknown[]).includes(value)
+
+/**
+ * O push, conferido: o status é um enum FECHADO — um valor novo no backend
+ * é formato desconhecido, não "pendente" nem "sucesso" adivinhado.
+ */
+function parsePush(raw: unknown): SyncConfigPush {
+  const push = requireObject<SyncConfigPush>(raw, 'push')
+  const requestedAt = push.requestedAt ?? null
+  const acceptedAt = push.acceptedAt ?? null
+  const error = push.error ?? null
+  const backfillJobs = push.backfillJobs ?? []
   if (
-    version === null ||
-    !isIsoDate(push.requestedAt) ||
-    !isIsoOrNull(push.acceptedAt ?? null) ||
-    // `error` é TEXTO livre (a recusa do gav-tse, `UNCONFIRMED:…`), não data.
-    !(push.error === undefined || push.error === null || typeof push.error === 'string')
+    !isPushStatus(push.status) ||
+    !isIsoOrNull(requestedAt) ||
+    !isIsoOrNull(acceptedAt) ||
+    // `error` é TEXTO livre (a recusa do gav-tse, o motivo do não confirmado), não data.
+    !isTextOrNull(error) ||
+    !Array.isArray(backfillJobs)
   ) {
-    throw new UnexpectedSyncConfigResponseError('lastPush fora do formato')
+    throw new UnexpectedSyncConfigResponseError('push fora do formato')
+  }
+  const version = optionalVersion(push.version, 'push.version')
+  // Fora de `NEVER_PUBLISHED`, o status é DE uma versão: sem ela, não há do que falar.
+  if (push.status !== 'NEVER_PUBLISHED' && version === null) {
+    throw new UnexpectedSyncConfigResponseError('push.version ausente')
+  }
+  return { status: push.status, version, requestedAt, acceptedAt, error, backfillJobs }
+}
+
+const isBoolOrNull = (value: unknown): value is boolean | null =>
+  value === null || typeof value === 'boolean'
+
+/**
+ * A leitura ao vivo do gav-tse. As versões e os booleanos que a tela
+ * compara são conferidos; `source` fora do enum vira `null` (só informativo).
+ */
+function parseRemote(raw: unknown): SyncConfigRemote {
+  const remote = requireObject<SyncConfigRemote>(raw, 'remote')
+  const reachable = remote.reachable ?? null
+  const present = remote.present ?? null
+  const matchesPublished = remote.matchesPublished ?? null
+  const appliedAt = remote.appliedAt ?? null
+  const receivedAt = remote.receivedAt ?? null
+  const error = remote.error ?? null
+  if (
+    !isBoolOrNull(reachable) ||
+    typeof remote.refreshing !== 'boolean' ||
+    !isBoolOrNull(present) ||
+    !isBoolOrNull(matchesPublished) ||
+    !isIsoOrNull(appliedAt) ||
+    !isIsoOrNull(receivedAt) ||
+    !isTextOrNull(error) ||
+    !isIsoDate(remote.readAt)
+  ) {
+    throw new UnexpectedSyncConfigResponseError('remote fora do formato')
   }
   return {
-    version,
-    requestedAt: push.requestedAt,
-    acceptedAt: (push.acceptedAt ?? null) as string | null,
-    error: (push.error ?? null) as string | null,
+    reachable,
+    refreshing: remote.refreshing,
+    present,
+    version: optionalVersion(remote.version, 'remote.version'),
+    appliedAt,
+    receivedAt,
+    source: remote.source === 'database' || remote.source === 'secret' ? remote.source : null,
+    matchesPublished,
+    error,
+    readAt: remote.readAt,
   }
 }
 
-/** `GET /sync-config` — rascunho, última versão publicada e o status do último push. */
+/** `GET /sync-config` — rascunho, última versão publicada e o status do push (só o banco). */
 export async function getSyncConfig(): Promise<SyncConfigView> {
   return normalizeView(await apiRequest<unknown>('/sync-config'))
 }
 
-/** `PATCH /sync-config` — só salva o rascunho. Não publica nem empurra nada. */
+/**
+ * `GET /sync-config/status` — o push e a leitura AO VIVO do gav-tse: a
+ * versão em vigor lá, quando passou a valer e se é a publicada aqui. Responde
+ * 200 mesmo com o gav-tse fora do ar (`remote.reachable: false`).
+ */
+export async function getSyncConfigStatus(): Promise<SyncConfigStatusResponse> {
+  const raw = requireObject<SyncConfigStatusResponse>(
+    await apiRequest<unknown>('/sync-config/status'),
+    'corpo de /status',
+  )
+  return { push: parsePush(raw.push), remote: parseRemote(raw.remote) }
+}
+
+/**
+ * `PATCH /sync-config` — só salva o rascunho. Não publica nem empurra nada.
+ * Manda SEMPRE as quatro dimensões (cada chave substitui a dimensão inteira)
+ * e só elas: uma chave a mais seria 400.
+ */
 export async function saveSyncConfigDraft(document: SyncFilterDocument): Promise<SyncConfigView> {
   return normalizeView(
     await apiRequest<unknown>('/sync-config', {
       method: 'PATCH',
-      body: document,
+      body: toFilterBody(document),
     }),
   )
 }
 
 /**
  * `POST /sync-config/process` — o "Processar configuração". Publica o
- * rascunho SALVO (não o que está na tela) e enfileira o push ao gav-tse; a
- * resposta chega antes do push, que é assíncrono.
+ * rascunho SALVO na revisão conferida e enfileira o push ao gav-tse; a
+ * resposta (202) chega antes do push, que é assíncrono. As chaves opcionais
+ * só vão quando ligadas (o corpo é uma lista fechada de chaves).
  */
-export async function processSyncConfig(): Promise<SyncConfigView> {
-  return normalizeView(await apiRequest<unknown>('/sync-config/process', { method: 'POST' }))
+export async function processSyncConfig(body: ProcessSyncConfigBody): Promise<SyncConfigView> {
+  const payload: ProcessSyncConfigBody = { draftRevision: body.draftRevision }
+  if (body.confirmUnfiltered) payload.confirmUnfiltered = true
+  if (body.resync) payload.resync = true
+  return normalizeView(
+    await apiRequest<unknown>('/sync-config/process', { method: 'POST', body: payload }),
+  )
 }
 
 export interface ListSyncConfigOptionsParams {
+  /** Casa o NOME (e a sigla, em tenants) ou o COMEÇO do id do TSE. */
   search?: string
-  /** Resolve os nomes destes ids (os já presentes no documento). */
-  ids?: string[]
-  /** Obrigatório em `gift-types`: os tipos são POR parceiro. */
-  partner?: string
+  /** Em `gift-types`: só os tipos deste parceiro (o mapa `giftTypes` é por parceiro). */
+  partnerTseId?: string
   limit?: number
   offset?: number
 }
@@ -196,14 +276,13 @@ export interface SyncConfigOptionPage extends PageResult<SyncConfigOption> {
   complete: boolean
 }
 
+const optionalText = (value: unknown): string | null => (typeof value === 'string' ? value : null)
+
 /**
- * `GET /sync-config/options/{dimension}` — o seletor por nome.
- *
- * SUPOSIÇÃO (o PP-234 só diz "endpoint(s) auxiliares"): uma rota por
- * dimensão, paginada como o resto da API, com `search` para a digitação e
- * `ids` para resolver os nomes do que já está no documento. Um id que o
- * backend não conhece (ainda não espelhado no Elo) simplesmente não volta
- * — a tela mostra o id cru nesse caso, em vez de escondê-lo.
+ * `GET /sync-config/options/{dimension}` — o seletor por nome. Lista só o
+ * que o Elo ESPELHA do TSE (o que o filtro em vigor já admite), paginado,
+ * com `search` e, em `gift-types`, `partnerTseId`. Não há filtro por lista
+ * de ids: quem resolve nomes busca cada id (ver `useOptionNames`).
  */
 export async function listSyncConfigOptions(
   dimension: SyncConfigOptionDimension,
@@ -211,58 +290,65 @@ export async function listSyncConfigOptions(
 ): Promise<SyncConfigOptionPage> {
   const searchParams = new URLSearchParams()
   if (params.search) searchParams.set('search', params.search)
-  if (params.ids && params.ids.length > 0) searchParams.set('ids', params.ids.join(','))
-  if (params.partner) searchParams.set('partner', params.partner)
+  if (params.partnerTseId) searchParams.set('partnerTseId', params.partnerTseId)
   if (params.limit !== undefined) searchParams.set('limit', String(params.limit))
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
 
   const queryStr = searchParams.toString()
-  const response = await apiRequest<PageResult<SyncConfigOption> | undefined>(
+  const response = await apiRequest<unknown>(
     `/sync-config/options/${dimension}${queryStr ? `?${queryStr}` : ''}`,
   )
   // Corpo sem `items` (HTML de fallback, 204, outra forma) é formato
   // desconhecido, não "nenhuma opção": viraria "nome indisponível" para tudo.
-  if (typeof response !== 'object' || response === null || !Array.isArray(response.items)) {
-    throw new UnexpectedSyncConfigResponseError(`opções de ${dimension} sem lista de itens`)
-  }
-  // A resposta é suposta: os itens são lidos como dados desconhecidos, e a
-  // página é montada daqui — `limit`/`total` só valem se o servidor os mandou.
-  const raw = response as unknown as {
-    items: unknown[]
+  const raw = response as {
+    items?: unknown
     limit?: unknown
     total?: unknown
     offset?: unknown
+  } | null
+  if (typeof raw !== 'object' || raw === null || !Array.isArray(raw.items)) {
+    throw new UnexpectedSyncConfigResponseError(`opções de ${dimension} sem lista de itens`)
   }
-  // Cada item conferido: id canônico em string (como os do documento — um id
-  // numérico não casaria com `includes('153')` nem com o cache de nomes),
-  // nome em texto, descrição em texto ou ausente. Item que não confere fica
-  // de fora (`String(undefined)` poria o id "undefined" no filtro) e sai do
-  // `total`; os demais seguem utilizáveis. Uma página em que NENHUM item
-  // serve é forma desconhecida, e aí é erro.
+  // Cada item conferido: `tseId` canônico em string (como os do filtro — um
+  // id numérico não casaria com `includes('153')` nem com o cache de nomes),
+  // nome em texto. Item que não confere fica de fora (`String(undefined)`
+  // poria o id "undefined" no filtro) e sai do `total`; os demais seguem
+  // utilizáveis. Uma página em que NENHUM item serve é forma desconhecida.
   const items: SyncConfigOption[] = []
-  for (const entry of raw.items) {
+  for (const entry of raw.items as unknown[]) {
     // Item que nem objeto é (`null`, número) também só fica de fora.
     if (typeof entry !== 'object' || entry === null) continue
     const item = entry as Record<string, unknown>
-    const id = canonicalId(item.id)
-    if (id === null || typeof item.name !== 'string') continue
-    const description = typeof item.description === 'string' ? item.description : null
-    items.push({ id, name: item.name, description })
+    const tseId = canonicalId(item.tseId)
+    if (tseId === null || typeof item.name !== 'string') continue
+    const option: SyncConfigOption = { tseId, name: item.name, orphaned: item.orphaned === true }
+    // Os campos próprios de cada lista, só onde existem (texto ou nulo).
+    if (dimension === 'tenants') option.acronym = optionalText(item.acronym)
+    if (dimension === 'units') {
+      option.tenantTseId = canonicalId(item.tenantTseId)
+      option.tenantName = optionalText(item.tenantName)
+    }
+    if (dimension === 'gift-types') {
+      option.partnerTseId = canonicalId(item.partnerTseId)
+      option.partnerName = optionalText(item.partnerName)
+    }
+    items.push(option)
   }
-  if (raw.items.length > 0 && items.length === 0) {
-    throw new UnexpectedSyncConfigResponseError(`opções de ${dimension} sem id canônico ou nome`)
+  const rawCount = (raw.items as unknown[]).length
+  if (rawCount > 0 && items.length === 0) {
+    throw new UnexpectedSyncConfigResponseError(`opções de ${dimension} sem tseId canônico ou nome`)
   }
-  const dropped = raw.items.length - items.length
+  const dropped = rawCount - items.length
   const echoedLimit = typeof raw.limit === 'number' ? raw.limit : null
   const echoedTotal = typeof raw.total === 'number' ? raw.total : null
   const complete =
     dropped === 0 &&
     echoedLimit !== null &&
     echoedLimit >= (params.limit ?? 0) &&
-    (echoedTotal === null || echoedTotal <= raw.items.length)
+    (echoedTotal === null || echoedTotal <= rawCount)
   return {
     items,
-    total: Math.max((echoedTotal ?? raw.items.length) - dropped, items.length),
+    total: Math.max((echoedTotal ?? rawCount) - dropped, items.length),
     limit: echoedLimit ?? params.limit ?? PICKER_PAGE_SIZE,
     offset: typeof raw.offset === 'number' ? raw.offset : (params.offset ?? 0),
     complete,

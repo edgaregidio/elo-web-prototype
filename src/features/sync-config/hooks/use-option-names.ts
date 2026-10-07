@@ -1,12 +1,16 @@
 import { skipToken, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { WIDE_PICKER_PAGE_SIZE } from '../../../constants/pagination'
 import { queryKeys } from '../../../lib/query/query-keys'
-import { listSyncConfigOptions } from '../api/sync-config-api'
+import { listSyncConfigOptions, type SyncConfigOptionPage } from '../api/sync-config-api'
 import type { SyncConfigOption, SyncConfigOptionDimension } from '../types/sync-config.types'
 
-/** Ids por requisição de nomes — nunca acima do teto de `limit` das listagens da API. */
-export const NAME_LOOKUP_CHUNK = WIDE_PICKER_PAGE_SIZE
+/**
+ * `limit` de cada busca de nome: o teto das listagens de opções do voucher-api
+ * (`SYNC_CONFIG_*_OPTION_LIST_SPEC`). A busca por um id também traz os ids que
+ * COMEÇAM com ele e os nomes que o contêm; quanto maior a página, mais chance
+ * de ela vir inteira e o "não conhece" poder ser afirmado.
+ */
+export const NAME_LOOKUP_LIMIT = 200
 
 /**
  * Depois de uma resposta inconclusiva (falha, ou incompleta), o id é
@@ -17,7 +21,7 @@ export const NAME_LOOKUP_CHUNK = WIDE_PICKER_PAGE_SIZE
 const NAME_RETRY_MS = 30_000
 export const NAME_RETRY_LIMIT = 4
 
-/** Quantos pedidos de lote rodam ao mesmo tempo, por dimensão. */
+/** Quantas buscas de nome rodam ao mesmo tempo, por dimensão. */
 const NAME_LOOKUP_CONCURRENCY = 3
 
 /** id → nome, ou `null` para "o backend não conhece este id". */
@@ -102,6 +106,19 @@ async function settleWithLimit<T, R>(
   return results
 }
 
+/**
+ * Todos os itens casam com a busca pelo id — o começo do `tseId`, ou o id
+ * dentro do nome (ou da sigla, em tenants), como a `search` da API casa. Um
+ * item que não casa mostra que o servidor ignorou a busca (página qualquer):
+ * a ausência do id não diz nada.
+ */
+function honorsSearch(page: SyncConfigOptionPage, id: string): boolean {
+  return page.items.every(
+    (item) =>
+      item.tseId.startsWith(id) || item.name.includes(id) || (item.acronym ?? '').includes(id),
+  )
+}
+
 function mergeNames(
   queryClient: QueryClient,
   dimension: SyncConfigOptionDimension,
@@ -116,7 +133,7 @@ function mergeNames(
 
 /**
  * Volta a perguntar pelos ids marcados como desconhecidos (o espelho do Elo
- * pode ter alcançado): tira as marcas e refaz as consultas de lote ativas.
+ * pode ter alcançado): tira as marcas e refaz as consultas de nomes ativas.
  */
 export function retryUnknownNames(queryClient: QueryClient) {
   queryClient.setQueriesData<NameMap>(
@@ -141,7 +158,7 @@ export function rememberOptionName(
   item: SyncConfigOption,
   partner?: string,
 ) {
-  mergeNames(queryClient, dimension, partner, { [item.id]: item.name })
+  mergeNames(queryClient, dimension, partner, { [item.tseId]: item.name })
 }
 
 /**
@@ -153,12 +170,16 @@ export function rememberOptionName(
  * por qualquer parte da tela — outra seção, ou o item recém-escolhido no
  * seletor — aparece aqui na hora.
  *
- * Só os ids AUSENTES do mapa vão à API, numa consulta de lote em pedaços de
- * {@link NAME_LOOKUP_CHUNK}, poucos por vez. Uma resposta inconclusiva conta
- * uma tentativa por id, espaçadas; esgotado o limite, o id para de ser pedido.
- * Como o desconhecido também entra no mapa, nem a chegada dos nomes nem uma
- * edição o perguntam de novo; volta a ser perguntado pelo "Atualizar status"
- * ou numa visita seguinte, quando o mapa já saiu do cache.
+ * Só os ids AUSENTES do mapa vão à API. As rotas de opções não filtram por
+ * lista de ids; a `search` delas casa o COMEÇO do id do TSE, então cada id é
+ * buscado por si e casado EXATAMENTE (`tseId`) na resposta — poucas buscas
+ * por vez. "Desconhecido" só quando a resposta veio inteira e só com o que
+ * casa com a busca; senão a tentativa é inconclusiva e o id segue sem nome
+ * ("ID 123"). Uma resposta inconclusiva conta uma tentativa por id,
+ * espaçadas; esgotado o limite, o id para de ser pedido. Como o desconhecido
+ * também entra no mapa, nem a chegada dos nomes nem uma edição o perguntam
+ * de novo; volta a ser perguntado pelo "Atualizar status" ou numa visita
+ * seguinte, quando o mapa já saiu do cache.
  *
  * Devolve id → nome, ou `null` para o desconhecido; o que ainda não se
  * sabe (carregando, ou a consulta falhou) fica fora do mapa.
@@ -222,46 +243,40 @@ export function useOptionNames(
           return next
         })
       }
-      const chunks: string[][] = []
-      for (let start = 0; start < todo.length; start += NAME_LOOKUP_CHUNK) {
-        chunks.push(todo.slice(start, start + NAME_LOOKUP_CHUNK))
-      }
-      // Cada pedaço por si (um que falhe não descarta os outros), poucos de
-      // cada vez: um documento grande não dispara dezenas de pedidos juntos.
-      const settled = await settleWithLimit(chunks, NAME_LOOKUP_CONCURRENCY, (chunk) =>
-        listSyncConfigOptions(dimension, { ids: chunk, partner, limit: chunk.length }),
+      // Uma busca POR ID (a API não filtra por lista de ids), poucas de cada
+      // vez: um documento grande não dispara dezenas de pedidos juntos, e uma
+      // que falhe não descarta as outras.
+      const settled = await settleWithLimit(todo, NAME_LOOKUP_CONCURRENCY, (id) =>
+        listSyncConfigOptions(dimension, {
+          search: id,
+          partnerTseId: partner,
+          limit: NAME_LOOKUP_LIMIT,
+        }),
       )
       const entries: NameMap = {}
       // Só os ids DESTE pedido: ausente aqui = resolvido (sai das tentativas).
       const nextAttempts: Attempts = {}
       let failure: unknown = null
       settled.forEach((outcome, index) => {
-        const chunk = chunks[index]
+        const id = todo[index]
         if (outcome.status === 'rejected') {
           failure = outcome.reason
-          for (const id of chunk) recordInconclusive(id, attempts, now, nextAttempts)
+          recordInconclusive(id, attempts, now, nextAttempts)
           return
         }
         const page = outcome.value
-        const found = new Map(page.items.map((item) => [item.id, item.name]))
-        // "Desconhecido" só quando a resposta veio COMPLETA: com itens
-        // descartados, ou cortada por um teto de `limit` menor que o pedaço,
-        // o id que falta pode simplesmente não ter vindo. E se veio algum id
-        // FORA do pedaço, o servidor ignorou o filtro `ids` (página qualquer).
-        const requested = new Set(chunk)
-        const filtered = page.items.every((item) => requested.has(item.id))
-        const complete = page.complete && filtered
-        for (const id of chunk) {
-          const name = found.get(id)
-          if (name !== undefined) {
-            entries[id] = name
-          } else if (complete) {
-            entries[id] = null
-          } else {
-            // Não veio, e não dá para dizer que é desconhecido: conta como
-            // tentativa, para não repetir a cada edição.
-            recordInconclusive(id, attempts, now, nextAttempts)
-          }
+        const match = page.items.find((item) => item.tseId === id)
+        if (match) {
+          entries[id] = match.name
+        } else if (page.complete && honorsSearch(page, id)) {
+          // A busca veio INTEIRA e só com o que casa com o id: se ele não
+          // está, o espelho do Elo não o conhece.
+          entries[id] = null
+        } else {
+          // Não veio, e não dá para dizer que é desconhecido (página cortada,
+          // itens descartados, ou o servidor ignorou a busca): conta como
+          // tentativa, para não repetir a cada edição.
+          recordInconclusive(id, attempts, now, nextAttempts)
         }
       })
       mergeNames(queryClient, dimension, partner, entries)

@@ -39,7 +39,7 @@ export function GiftTypesSection({
 
   function handlePickPartner(item: SyncConfigOption) {
     rememberOptionName(queryClient, 'partners', item)
-    restrict(item.id)
+    restrict(item.tseId)
   }
 
   // Com a lista de parceiros preenchida, só eles podem ter restrição: o
@@ -137,7 +137,7 @@ function PartnerGiftTypes({
 
   function handlePick(item: SyncConfigOption) {
     rememberOptionName(queryClient, 'gift-types', item, partner)
-    if (!types.includes(item.id)) onChange([...types, item.id])
+    if (!types.includes(item.tseId)) onChange([...types, item.tseId])
   }
 
   return (

@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Play, RotateCcw, Save } from 'lucide-react'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
-import { getSyncConfig } from '../features/sync-config/api/sync-config-api'
+import { getSyncConfig, getSyncConfigStatus } from '../features/sync-config/api/sync-config-api'
 import { DraftStateBanner } from '../features/sync-config/components/DraftStateBanner'
 import { GiftTypesSection } from '../features/sync-config/components/GiftTypesSection'
 import { NarrowingWarning } from '../features/sync-config/components/NarrowingWarning'
@@ -24,7 +24,6 @@ import {
 import { DIMENSION_LABELS, type DimensionNames } from '../features/sync-config/sync-config-labels'
 import {
   addId,
-  derivePushStatus,
   deriveScreenStatus,
   documentsEqual,
   findNarrowing,
@@ -126,6 +125,25 @@ function SyncConfigScreen({ userId }: { userId: string }) {
   const view = configQuery.data
   const observedAt = Math.max(configQuery.dataUpdatedAt, configQuery.errorUpdatedAt)
 
+  // A leitura AO VIVO do gav-tse (`GET /sync-config/status`): o único lugar
+  // com a versão em vigor lá. O push em si é acompanhado pelo `GET
+  // /sync-config` (só o banco, como o backend recomenda); esta consulta vai
+  // ao gav-tse, que o backend protege com uma leitura por 30 s.
+  const statusQuery = useQuery({
+    queryKey: queryKeys.syncConfig.status(),
+    queryFn: getSyncConfigStatus,
+    refetchOnMount: 'always',
+    // Uma falha aqui é só a versão em vigor desconhecida: a tela segue.
+    retry: false,
+    refetchInterval: (query) => {
+      // Outra consulta está lendo o gav-tse agora: o backend pede para voltar em segundos.
+      if (query.state.data?.remote.refreshing) return 5_000
+      // Push a caminho: acompanhar também o lado de lá, devagar.
+      return pushInFlightOf(view, observedAt, pendingWatch).inFlight ? 30_000 : false
+    },
+  })
+  const remote = statusQuery.data?.remote ?? null
+
   // Uma edição guardada (ou deixada para trás) que é igual ao rascunho do
   // servidor não tem o que salvar: volta a acompanhar o servidor. Só com os
   // dados carregados — antes disso o "rascunho do servidor" é o vazio.
@@ -141,12 +159,25 @@ function SyncConfigScreen({ userId }: { userId: string }) {
   // anterior pode trazer um pendente que já se resolveu.
   const status = deriveScreenStatus(
     view,
+    remote,
     working,
     observedAt,
     pendingWatch,
     configQuery.isFetchedAfterMount,
   )
   const { state, issues, pushStatus, canProcess } = status
+
+  // O push mudou de desfecho (ou de versão): a leitura ao vivo do gav-tse
+  // também mudou — pedi-la de novo em vez de esperar o próximo intervalo.
+  const pushKey = view ? `${view.push.status}@${view.push.version ?? ''}` : null
+  const lastPushKey = useRef(pushKey)
+  useEffect(() => {
+    if (pushKey === null || pushKey === lastPushKey.current) return
+    const first = lastPushKey.current === null
+    lastPushKey.current = pushKey
+    // A primeira carga já pediu o status junto (`refetchOnMount`).
+    if (!first) void queryClient.invalidateQueries({ queryKey: queryKeys.syncConfig.status() })
+  }, [pushKey, queryClient])
 
   // Um push pendente novo (outra versão) reinicia a contagem; nenhum a zera.
   const currentPendingKey = status.pendingKey
@@ -164,13 +195,14 @@ function SyncConfigScreen({ userId }: { userId: string }) {
   }, [hasView, currentPendingKey, pendingWatch?.key, queryClient, userId])
   const actions = useSyncConfigActions({
     view,
+    remote,
     refetch: () => configQuery.refetch(),
     pendingWatch,
     setLocal,
   })
   const { confirmBaseline, isBusy } = actions
 
-  const published = view?.published?.document
+  const published = view?.published?.filter
   const narrowings = findNarrowing(published, working)
   const widenings = findWidening(published, working)
   const issueKinds = new Set(issues.map((issue) => issue.kind))
@@ -220,6 +252,8 @@ function SyncConfigScreen({ userId }: { userId: string }) {
     window.addEventListener('beforeunload', handler)
     return () => window.removeEventListener('beforeunload', handler)
   }, [guardUnload])
+
+  const canSave = state === 'unsaved' || (view !== undefined && view.draft === null)
 
   function edit(next: SyncFilterDocument) {
     const server = serverDraftDocument(view)
@@ -274,7 +308,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
         </p>
       </div>
 
-      <DraftStateBanner view={view} status={status} />
+      <DraftStateBanner view={view} remote={remote} status={status} />
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
@@ -328,6 +362,8 @@ function SyncConfigScreen({ userId }: { userId: string }) {
         <div className="space-y-6">
           <SyncStatusPanel
             view={view}
+            remote={remote}
+            remoteFailed={statusQuery.isError}
             status={status}
             staleSince={
               configQuery.isError && configQuery.dataUpdatedAt > 0
@@ -342,7 +378,9 @@ function SyncConfigScreen({ userId }: { userId: string }) {
 
       <NarrowingWarning narrowings={narrowings} names={names} />
       <WideningWarning widenings={widenings} partnerNames={names.partners} />
-      {state !== 'processed' && <UnappliedBaselineNote view={view} pushStatus={pushStatus} />}
+      {state !== 'processed' && (
+        <UnappliedBaselineNote view={view} remote={remote} pushStatus={pushStatus} />
+      )}
 
       {issueKinds.size > 0 && (
         <div role="alert" aria-label="Problemas na configuração" className="space-y-1">
@@ -377,7 +415,9 @@ function SyncConfigScreen({ userId }: { userId: string }) {
           )}
           <button
             type="button"
-            // No estado vazio, salvar grava explicitamente o filtro vazio ("tudo").
+            // Sem rascunho no servidor (estado vazio, ou só a versão publicada),
+            // salvar grava explicitamente o que a tela mostra — no vazio, o
+            // filtro vazio ("tudo"). Sem rascunho nada se processa nem se reenvia.
             onClick={() =>
               actions.save(
                 local
@@ -388,7 +428,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
                     },
               )
             }
-            disabled={(state !== 'unsaved' && state !== 'empty') || issues.length > 0 || isBusy}
+            disabled={!canSave || issues.length > 0 || isBusy}
             className="flex items-center justify-center gap-2 px-6 py-3 rounded-2xl border border-primary text-primary hover:bg-primary/10 font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Save size={16} />
@@ -414,13 +454,15 @@ function SyncConfigScreen({ userId }: { userId: string }) {
           widenings={findWidening(confirmBaseline.publishedDocument, confirmBaseline.draft)}
           names={names}
           isRetry={confirmBaseline.retry}
+          unfiltered={confirmBaseline.unfiltered}
           // Reenvio não muda conteúdo: não há aviso de estreitar/alargar a ressalvar.
           baselineNote={
             confirmBaseline.retry ? null : (
               // Da resposta lida ao abrir, como os avisos ao lado — não do polling.
               <UnappliedBaselineNote
                 view={confirmBaseline.viewAtOpen}
-                pushStatus={derivePushStatus(confirmBaseline.viewAtOpen)}
+                remote={remote}
+                pushStatus={confirmBaseline.viewAtOpen?.push.status ?? null}
               />
             )
           }

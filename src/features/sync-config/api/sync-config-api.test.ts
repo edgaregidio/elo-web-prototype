@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../../../lib/api/api-client'
 import {
   getSyncConfig,
+  getSyncConfigStatus,
   listSyncConfigOptions,
   processSyncConfig,
   saveSyncConfigDraft,
@@ -14,8 +15,59 @@ vi.mock('../../../lib/api/api-client', () => ({
 
 const DOCUMENT = { tenants: ['7'], units: [], partners: ['1026'], giftTypes: { '1026': ['12'] } }
 
-/** Resposta válida mínima: os testes de rota esperam a promessa (nada fica sem tratar). */
-const EMPTY_VIEW = { draft: null, published: null, lastPush: null, appliedVersion: null }
+const NEVER_PUBLISHED = {
+  status: 'NEVER_PUBLISHED',
+  version: null,
+  requestedAt: null,
+  acceptedAt: null,
+  error: null,
+  backfillJobs: [],
+}
+
+/** Resposta válida mínima (a forma real do voucher-api): nada salvo, nada publicado. */
+const EMPTY_VIEW = {
+  draft: null,
+  published: null,
+  draftDiffersFromPublished: false,
+  push: NEVER_PUBLISHED,
+}
+
+const DRAFT = {
+  ...DOCUMENT,
+  revision: 4,
+  updatedBy: '7b0c1f3e-8f62-4c1e-9d2a-0f3f0e9f4a11',
+  updatedAt: '2026-10-02T09:00:00.000Z',
+}
+
+const PUBLISHED = {
+  version: 3,
+  filter: DOCUMENT,
+  publishedBy: '7b0c1f3e-8f62-4c1e-9d2a-0f3f0e9f4a11',
+  publishedAt: '2026-10-01T12:00:00.000Z',
+  draftRevision: 4,
+}
+
+const CONFIRMED_PUSH = {
+  status: 'CONFIRMED',
+  version: 3,
+  requestedAt: '2026-10-01T12:00:01.000Z',
+  acceptedAt: '2026-10-01T12:00:02.000Z',
+  error: null,
+  backfillJobs: [{ resource: 'units', jobId: 'j1' }],
+}
+
+const REMOTE = {
+  reachable: true,
+  refreshing: false,
+  present: true,
+  version: 3,
+  appliedAt: '2026-10-01T12:05:00.000Z',
+  receivedAt: '2026-10-01T12:00:02.000Z',
+  source: 'database',
+  matchesPublished: true,
+  error: null,
+  readAt: '2026-10-01T12:06:00.000Z',
+}
 
 describe('syncConfigApi', () => {
   beforeEach(() => vi.mocked(apiRequest).mockReset())
@@ -28,41 +80,107 @@ describe('syncConfigApi', () => {
     expect(apiRequest).toHaveBeenCalledWith('/sync-config')
   })
 
-  it('salva o rascunho em PATCH /sync-config com o documento inteiro', async () => {
+  it('lê rascunho ACHATADO com revisão, versão publicada em `filter` e o push com status', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({
+      draft: DRAFT,
+      published: PUBLISHED,
+      draftDiffersFromPublished: false,
+      push: CONFIRMED_PUSH,
+    })
+
+    await expect(getSyncConfig()).resolves.toEqual({
+      draft: DRAFT,
+      published: PUBLISHED,
+      draftDiffersFromPublished: false,
+      push: CONFIRMED_PUSH,
+    })
+  })
+
+  it('salva o rascunho em PATCH /sync-config só com as quatro dimensões', async () => {
     vi.mocked(apiRequest).mockResolvedValue(EMPTY_VIEW)
 
-    await saveSyncConfigDraft(DOCUMENT)
+    // Um rascunho lido da API carrega `revision` e autores: nada disso vai no corpo
+    // (chave desconhecida é 400).
+    await saveSyncConfigDraft(DRAFT)
 
     expect(apiRequest).toHaveBeenCalledWith('/sync-config', { method: 'PATCH', body: DOCUMENT })
   })
 
-  it('processa em POST /sync-config/process, sem corpo', async () => {
+  it('processa em POST /sync-config/process com a revisão conferida, e só as chaves ligadas', async () => {
     vi.mocked(apiRequest).mockResolvedValue(EMPTY_VIEW)
 
-    await processSyncConfig()
+    await processSyncConfig({ draftRevision: 4 })
+    await processSyncConfig({ draftRevision: 4, confirmUnfiltered: false, resync: false })
+    await processSyncConfig({ draftRevision: 5, confirmUnfiltered: true, resync: true })
 
-    expect(apiRequest).toHaveBeenCalledWith('/sync-config/process', { method: 'POST' })
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/sync-config/process', {
+      method: 'POST',
+      body: { draftRevision: 4 },
+    })
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/sync-config/process', {
+      method: 'POST',
+      body: { draftRevision: 4 },
+    })
+    expect(apiRequest).toHaveBeenNthCalledWith(3, '/sync-config/process', {
+      method: 'POST',
+      body: { draftRevision: 5, confirmUnfiltered: true, resync: true },
+    })
+  })
+
+  it('lê o status ao vivo em GET /sync-config/status', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ push: CONFIRMED_PUSH, remote: REMOTE })
+
+    await expect(getSyncConfigStatus()).resolves.toEqual({ push: CONFIRMED_PUSH, remote: REMOTE })
+    expect(apiRequest).toHaveBeenCalledWith('/sync-config/status')
+  })
+
+  it('status com o gav-tse fora do ar (nulos, `reachable: false`) é lido, não recusado', async () => {
+    const unreachable = {
+      ...REMOTE,
+      reachable: false,
+      present: null,
+      version: null,
+      appliedAt: null,
+      receivedAt: null,
+      source: null,
+      matchesPublished: null,
+      error: 'ECONNREFUSED',
+    }
+    vi.mocked(apiRequest).mockResolvedValue({ push: CONFIRMED_PUSH, remote: unreachable })
+    await expect(getSyncConfigStatus()).resolves.toMatchObject({
+      remote: { reachable: false, version: null, error: 'ECONNREFUSED' },
+    })
+  })
+
+  it('status com versão ao vivo de tipo errado é erro, não uma comparação com texto', async () => {
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      push: CONFIRMED_PUSH,
+      remote: { ...REMOTE, version: '3' },
+    })
+    await expect(getSyncConfigStatus()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
+
+    vi.mocked(apiRequest).mockResolvedValueOnce({ push: CONFIRMED_PUSH })
+    await expect(getSyncConfigStatus()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
   })
 
   it('item que nem objeto é fica de fora, sem derrubar a página', async () => {
     vi.mocked(apiRequest).mockResolvedValue({
-      items: [null, 3, { id: 7, name: 'PORTO' }],
+      items: [null, 3, { tseId: 7, name: 'PORTO', orphaned: false, acronym: 'PAR' }],
       total: 3,
       limit: 20,
       offset: 0,
     })
     const page = await listSyncConfigOptions('tenants', { limit: 20 })
-    expect(page.items).toEqual([{ id: '7', name: 'PORTO', description: null }])
+    expect(page.items).toEqual([{ tseId: '7', name: 'PORTO', orphaned: false, acronym: 'PAR' }])
     expect(page.complete).toBe(false)
   })
 
-  it('mapeia o seletor por nome: busca, ids a resolver e parceiro dos tipos de brinde', async () => {
+  it('mapeia o seletor por nome: busca e parceiro (`partnerTseId`) dos tipos de brinde', async () => {
     vi.mocked(apiRequest).mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 })
 
     await listSyncConfigOptions('tenants')
     await listSyncConfigOptions('tenants', { search: 'porto', limit: 20 })
-    await listSyncConfigOptions('units', { ids: ['153', '154'], limit: 2 })
-    await listSyncConfigOptions('gift-types', { partner: '1026', search: 'jantar' })
+    await listSyncConfigOptions('gift-types', { partnerTseId: '1026', search: 'jantar' })
 
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/sync-config/options/tenants')
     expect(apiRequest).toHaveBeenNthCalledWith(
@@ -71,83 +189,194 @@ describe('syncConfigApi', () => {
     )
     expect(apiRequest).toHaveBeenNthCalledWith(
       3,
-      '/sync-config/options/units?ids=153%2C154&limit=2',
+      '/sync-config/options/gift-types?search=jantar&partnerTseId=1026',
     )
-    expect(apiRequest).toHaveBeenNthCalledWith(
-      4,
-      '/sync-config/options/gift-types?search=jantar&partner=1026',
-    )
+  })
+
+  it('cada lista traz os seus campos próprios; `orphaned` só é verdadeiro quando o servidor diz', async () => {
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      items: [{ tseId: '153', name: 'Gramado', tenantTseId: '6', tenantName: 'GRAMADO PARKS' }],
+      total: 1,
+      limit: 20,
+      offset: 0,
+    })
+    await expect(listSyncConfigOptions('units', { limit: 20 })).resolves.toMatchObject({
+      items: [
+        {
+          tseId: '153',
+          name: 'Gramado',
+          orphaned: false,
+          tenantTseId: '6',
+          tenantName: 'GRAMADO PARKS',
+        },
+      ],
+    })
+
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      items: [
+        { tseId: '12', name: 'Jantar', orphaned: true, partnerTseId: 1026, partnerName: null },
+      ],
+      total: 1,
+      limit: 20,
+      offset: 0,
+    })
+    await expect(listSyncConfigOptions('gift-types', { limit: 20 })).resolves.toMatchObject({
+      items: [
+        { tseId: '12', name: 'Jantar', orphaned: true, partnerTseId: '1026', partnerName: null },
+      ],
+    })
   })
 
   it('confere a resposta na borda: id numérico vira string; opcionais nulos ficam nulos', async () => {
     vi.mocked(apiRequest).mockResolvedValue({
-      draft: {
-        document: { tenants: [7, 9], units: [], partners: [], giftTypes: {} },
-        updatedAt: '2026-10-02T09:00:00Z',
-        updatedBy: null,
-      },
-      published: null,
-      appliedVersion: null,
+      ...EMPTY_VIEW,
+      draft: { ...DRAFT, tenants: [7, 9], updatedBy: null, updatedAt: null },
+      draftDiffersFromPublished: true,
     })
 
-    await expect(getSyncConfig()).resolves.toEqual({
-      draft: {
-        document: { tenants: ['7', '9'], units: [], partners: [], giftTypes: {} },
-        updatedAt: '2026-10-02T09:00:00Z',
-        updatedBy: null,
-      },
+    await expect(getSyncConfig()).resolves.toMatchObject({
+      draft: { tenants: ['7', '9'], revision: 4, updatedBy: null, updatedAt: null },
+      published: null,
+      draftDiffersFromPublished: true,
+    })
+  })
+
+  it('a forma ASSUMIDA antes do PP-234 (`document`, `lastPush`, `appliedVersion`) é recusada', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({
+      draft: { document: DOCUMENT, updatedAt: '2026-10-02T09:00:00Z', updatedBy: null },
       published: null,
       lastPush: null,
       appliedVersion: null,
     })
+
+    await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
   })
 
-  it('documento fora do formato é ERRO, nunca o vazio (que no gav-tse é "todos")', async () => {
-    // Ex.: a forma do branch do PP-234, com o rascunho achatado.
+  it('dimensão ausente é ERRO, nunca o vazio (que no gav-tse é "todos")', async () => {
+    const withoutUnits: Record<string, unknown> = { ...DRAFT }
+    delete withoutUnits.units
+    vi.mocked(apiRequest).mockResolvedValueOnce({ ...EMPTY_VIEW, draft: withoutUnits })
+    await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
+
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      ...EMPTY_VIEW,
+      published: { ...PUBLISHED, filter: undefined },
+    })
+    await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
+  })
+
+  it('rascunho sem revisão utilizável é erro: o POST não teria o que conferir', async () => {
+    for (const revision of [undefined, 0, '4', 1.5]) {
+      vi.mocked(apiRequest).mockResolvedValueOnce({ ...EMPTY_VIEW, draft: { ...DRAFT, revision } })
+      await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
+    }
+  })
+
+  it('autor fora do formato só some (cosmético), sem derrubar a tela', async () => {
     vi.mocked(apiRequest).mockResolvedValue({
-      draft: { tenants: ['7'], units: [], partners: [], giftTypes: {}, revision: 3 },
-      published: null,
+      ...EMPTY_VIEW,
+      draft: { ...DRAFT, updatedBy: { id: 'u1', name: 'Hugo' } },
+      published: { ...PUBLISHED, publishedBy: 42 },
+      push: CONFIRMED_PUSH,
     })
+    await expect(getSyncConfig()).resolves.toMatchObject({
+      draft: { updatedBy: null },
+      published: { publishedBy: null },
+    })
+  })
 
+  it('push ausente, status fora do enum ou sem versão é erro, não um status adivinhado', async () => {
+    for (const push of [
+      undefined,
+      { ...CONFIRMED_PUSH, status: 'ACCEPTED' },
+      { ...CONFIRMED_PUSH, version: null },
+      { ...CONFIRMED_PUSH, backfillJobs: 'x' },
+    ]) {
+      vi.mocked(apiRequest).mockResolvedValueOnce({ ...EMPTY_VIEW, published: PUBLISHED, push })
+      await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
+    }
+  })
+
+  it('draftDiffersFromPublished ausente é erro: sem ele, "processado" seria adivinhado', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ draft: null, published: null, push: NEVER_PUBLISHED })
     await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
   })
 
-  it('push ou versão aplicada de tipo errado é erro, não uma comparação com null/texto', async () => {
-    vi.mocked(apiRequest).mockResolvedValueOnce({
-      draft: null,
-      published: null,
-      lastPush: { version: null, requestedAt: null, acceptedAt: null, error: null },
-    })
-    await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
+  it('erro do push é texto livre: recusa e não confirmado passam (a tela precisa mostrá-los)', async () => {
+    for (const [status, error] of [
+      ['REJECTED', '400: partner 1026 has a gift type list'],
+      ['UNCONFIRMED', 'verify_failed: GET timed out'],
+      ['STALE', '409 SYNC_FILTER_STALE: … (VERSÃO DE FORA: 12)'],
+    ]) {
+      vi.mocked(apiRequest).mockResolvedValueOnce({
+        ...EMPTY_VIEW,
+        published: PUBLISHED,
+        push: { ...CONFIRMED_PUSH, status, error },
+      })
+      await expect(getSyncConfig()).resolves.toMatchObject({ push: { status, error } })
+    }
+  })
 
-    vi.mocked(apiRequest).mockResolvedValueOnce({
-      draft: null,
-      published: null,
-      appliedVersion: '3',
+  it('PENDING sem tentativa registrada (sem carimbos) é lido como tal', async () => {
+    const pending = { ...NEVER_PUBLISHED, status: 'PENDING', version: 3 }
+    vi.mocked(apiRequest).mockResolvedValue({ ...EMPTY_VIEW, published: PUBLISHED, push: pending })
+    await expect(getSyncConfig()).resolves.toMatchObject({ push: pending })
+  })
+
+  it('seção que não é objeto (nem nula) é erro, não "nenhuma"', async () => {
+    for (const bad of [{ draft: 'x' }, { published: 3 }, { push: true }]) {
+      vi.mocked(apiRequest).mockResolvedValueOnce({ ...EMPTY_VIEW, ...bad })
+      await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
+    }
+  })
+
+  it('carimbo que só o Date.parse entende ("2024") é erro, não uma data de anos atrás', async () => {
+    for (const publishedAt of [
+      '2024',
+      '1',
+      '2026-10-01',
+      '2026-10-01T12:00:00+0300',
+      '2026-02-30T00:00Z', // o Date.parse rolaria para 02/03
+      '2026-10-01T24:30:00Z',
+      '',
+    ]) {
+      vi.mocked(apiRequest).mockResolvedValueOnce({
+        ...EMPTY_VIEW,
+        published: { ...PUBLISHED, publishedAt },
+      })
+      await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
+    }
+  })
+
+  it('versão publicada ausente é erro: todas as comparações de versão partem dela', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({
+      ...EMPTY_VIEW,
+      published: { ...PUBLISHED, version: undefined },
     })
     await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
   })
 
-  it('opção sem id canônico ou nome fica de fora; página sem nenhuma opção válida é erro', async () => {
+  it('opção sem tseId canônico ou nome fica de fora; página sem nenhuma opção válida é erro', async () => {
     vi.mocked(apiRequest).mockResolvedValueOnce({
       items: [
-        { id: '153', name: 'Gramado', description: { tseId: '6' } },
-        { id: '154', name: null },
-        { tseId: '155', name: 'Sem id' },
+        { tseId: '153', name: 'Gramado', orphaned: false, tenantName: { x: 1 } },
+        { tseId: '154', name: null },
+        { id: '155', name: 'Sem tseId' },
       ],
       total: 3,
       limit: 20,
       offset: 0,
     })
     await expect(listSyncConfigOptions('units')).resolves.toMatchObject({
-      // Descrição que não é texto vira ausente (o picker a renderiza direto).
-      items: [{ id: '153', name: 'Gramado', description: null }],
+      // Campo próprio que não é texto vira nulo (o picker o renderiza direto).
+      items: [{ tseId: '153', name: 'Gramado', tenantName: null }],
       total: 1,
       complete: false,
     })
 
+    // A forma assumida antes do PP-234 (`id`): nenhum item serve.
     vi.mocked(apiRequest).mockResolvedValueOnce({
-      items: [{ tseId: '153', name: 'X' }],
+      items: [{ id: '153', name: 'X' }],
       total: 1,
       limit: 20,
       offset: 0,
@@ -157,87 +386,16 @@ describe('syncConfigApi', () => {
     )
   })
 
-  it('erro do push é texto livre: recusa e UNCONFIRMED passam (a tela precisa mostrá-los)', async () => {
-    for (const error of ['partner 1026 has a gift type list', 'UNCONFIRMED:get-failed']) {
-      vi.mocked(apiRequest).mockResolvedValueOnce({
-        draft: null,
-        published: null,
-        lastPush: {
-          version: 3,
-          requestedAt: '2026-10-01T12:00:00Z',
-          acceptedAt: null,
-          error,
-        },
-        appliedVersion: null,
-      })
-      await expect(getSyncConfig()).resolves.toMatchObject({ lastPush: { error } })
-    }
-  })
-
-  it('seção que não é objeto (nem nula) é erro, não "nenhuma"', async () => {
-    for (const bad of [{ draft: 'x' }, { published: 3 }, { lastPush: true }]) {
-      vi.mocked(apiRequest).mockResolvedValueOnce({ ...EMPTY_VIEW, ...bad })
-      await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
-    }
-  })
-
-  it('appliedVersion ausente é erro: sem ela, "aceita" apareceria em verde às cegas', async () => {
-    vi.mocked(apiRequest).mockResolvedValue({ draft: null, published: null, lastPush: null })
-    await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
-  })
-
-  it('carimbo que só o Date.parse entende ("2024") é erro, não uma data de anos atrás', async () => {
-    for (const requestedAt of [
-      '2024',
-      '1',
-      '2026-10-01',
-      '2026-10-01T12:00:00+0300',
-      '2026-02-30T00:00Z', // o Date.parse rolaria para 02/03
-      '2026-10-01T24:30:00Z',
-    ]) {
-      vi.mocked(apiRequest).mockResolvedValueOnce({
-        draft: null,
-        published: null,
-        lastPush: { version: 3, requestedAt, acceptedAt: null, error: null },
-        appliedVersion: null,
-      })
-      await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
-    }
-  })
-
-  it('data ilegível é erro (desligaria o corte de travado e mostraria "Invalid Date")', async () => {
-    vi.mocked(apiRequest).mockResolvedValue({
-      draft: null,
-      published: null,
-      lastPush: { version: 3, requestedAt: '', acceptedAt: null, error: null },
-    })
-    await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
-  })
-
-  it('versão publicada ausente é erro: todas as comparações de versão partem dela', async () => {
-    vi.mocked(apiRequest).mockResolvedValue({
-      draft: null,
-      published: {
-        document: { tenants: [], units: [], partners: [], giftTypes: {} },
-        publishedAt: '2026-10-01T12:00:00Z',
-        publishedBy: null,
-      },
-    })
-    await expect(getSyncConfig()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
-  })
-
   it('resposta inteira (limit ecoado cobre o pedido, total todo devolvido) é marcada completa', async () => {
     vi.mocked(apiRequest).mockResolvedValueOnce({
-      items: [{ id: '7', name: 'A' }],
+      items: [{ tseId: '7', name: 'A', orphaned: false }],
       total: 1,
-      limit: 2,
+      limit: 200,
       offset: 0,
     })
     await expect(
-      listSyncConfigOptions('tenants', { ids: ['7', '9'], limit: 2 }),
-    ).resolves.toMatchObject({
-      complete: true,
-    })
+      listSyncConfigOptions('tenants', { search: '7', limit: 200 }),
+    ).resolves.toMatchObject({ complete: true })
 
     // Servidor com teto: pediu 50, ecoou 20 — o que falta pode só não ter vindo.
     vi.mocked(apiRequest).mockResolvedValueOnce({ items: [], total: 0, limit: 20, offset: 0 })

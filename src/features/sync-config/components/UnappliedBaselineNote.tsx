@@ -1,21 +1,26 @@
-import type { PushStatus } from '../sync-config-state'
-import type { SyncConfigView } from '../types/sync-config.types'
+import type {
+  SyncConfigPushStatus,
+  SyncConfigRemote,
+  SyncConfigView,
+} from '../types/sync-config.types'
 
 /**
  * A ressalva sobre a BASE dos avisos de estreitar/alargar.
  *
  * Os avisos comparam com a versão PUBLICADA — a única
- * cujo documento a tela tem. Se o gav-tse não a confirma aplicada (recusou,
- * travou, não conferiu, ou informa outra), o que roda de fato pode ser outra
- * configuração, e um "nada muda" pode estar errado. Dizer isso é melhor do
- * que um aviso ausente parecer uma garantia.
+ * cujo documento a tela tem. Se o gav-tse não a confirma (recusou, travou,
+ * não conferiu, obsoleta, ou informa outra), o que roda de fato pode ser
+ * outra configuração, e um "nada muda" pode estar errado. Dizer isso é
+ * melhor do que um aviso ausente parecer uma garantia.
  */
 export function UnappliedBaselineNote({
   view,
+  remote,
   pushStatus,
 }: {
   view: SyncConfigView | undefined
-  pushStatus: PushStatus | null
+  remote: SyncConfigRemote | null
+  pushStatus: SyncConfigPushStatus | null
 }) {
   const published = view?.published
   if (!published) {
@@ -32,10 +37,11 @@ export function UnappliedBaselineNote({
       </p>
     )
   }
-  // Sucesso já implica versão aplicada igual à publicada ou desconhecida
-  // (`derivePushStatus`): a base dos avisos é o que roda.
-  if (pushStatus === 'success') return null
-  const applied = view?.appliedVersion ?? null
+  // A leitura ao vivo diz que a publicada vigora lá; ou o push foi confirmado
+  // e ela não diz o contrário: a base dos avisos é o que roda.
+  if (remote?.matchesPublished === true) return null
+  if (pushStatus === 'CONFIRMED' && remote?.matchesPublished !== false) return null
+  const applied = remote?.version ?? null
 
   return (
     <p

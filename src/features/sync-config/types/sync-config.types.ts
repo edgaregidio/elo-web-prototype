@@ -1,45 +1,30 @@
 /**
  * Configuração GLOBAL de sincronização (PP-234 no voucher-api, PP-235 aqui).
  *
- * ## Contrato ASSUMIDO
+ * ## Contrato
  *
- * Esta tela foi escrita ANTES de o PP-234 existir, a partir do texto do
- * ticket. Onde o ticket é vago, a forma abaixo é uma suposição deliberada,
- * marcada como tal — se o backend sair diferente, o ajuste fica aqui e em
- * `../api/sync-config-api.ts`, não espalhado pela tela.
+ * Espelha os DTOs do voucher-api (`apps/voucher-api/src/sync-config/dto/`,
+ * PP-234 mesclado). A resposta é conferida na borda, em
+ * `../api/sync-config-api.ts`: fora deste formato, a tela recusa em vez de
+ * adivinhar. Se o backend mudar, o ajuste é aqui e lá.
  *
- * - `GET /sync-config` → {@link SyncConfigView}
- * - `PATCH /sync-config` (corpo: {@link SyncFilterDocument}) → {@link SyncConfigView}.
- *   Salva rascunho; não publica nem empurra nada.
- * - `POST /sync-config/process` (sem corpo) → {@link SyncConfigView}. Valida
- *   o rascunho salvo contra o schema estrito do gav-tse (422 se inválido),
- *   publica uma versão nova e enfileira o push (assíncrono).
+ * - `GET /sync-config` → {@link SyncConfigView} (só lê o banco do Elo).
+ * - `PATCH /sync-config` (corpo: as quatro dimensões) → {@link SyncConfigView}.
+ *   Salva o rascunho; não publica nem empurra nada. Cada chave enviada
+ *   SUBSTITUI aquela dimensão; a tela manda sempre as quatro. Chave
+ *   desconhecida é 400.
+ * - `POST /sync-config/process` (corpo: {@link ProcessSyncConfigBody}) →
+ *   {@link SyncConfigView}. Publica o rascunho DA REVISÃO conferida (409
+ *   `SYNC_CONFIG_DRAFT_STALE` se outro salvou depois) e enfileira o push.
+ * - `GET /sync-config/status` → {@link SyncConfigStatusResponse}: o push mais a
+ *   leitura AO VIVO do gav-tse — o único lugar com a versão em vigor lá.
  * - `GET /sync-config/options/{dimension}` → `PageResult<SyncConfigOption>`
  *   (ver {@link SyncConfigOptionDimension}), o seletor por nome.
- *
- * ## Divergências já conhecidas do branch do PP-234 (ainda não mesclado)
- *
- * O branch `pp-234-global-sync-config` do voucher-api apareceu depois desta
- * tela e difere do texto do ticket. Ajustar é o follow-up esperado, nesta
- * camada: `draft` vem achatado com `revision`; `published.filter` no lugar
- * de `document`; `push.status` é um enum (`NEVER_PUBLISHED|PENDING|CONFIRMED|
- * UNCONFIRMED|REJECTED|STALE`); a versão aplicada vem de `GET /sync-config/
- * status` (`remote.version`); `POST /process` exige `draftRevision` (409
- * `SYNC_CONFIG_DRAFT_STALE` — a pré-condição que dispensa as releituras da
- * tela) e `confirmUnfiltered` para publicar tudo vazio (422
- * `SYNC_CONFIG_UNFILTERED_UNCONFIRMED` sem ele); o reenvio é `resync: true`
- * no mesmo POST (republicar o mesmo conteúdo é no-op), e 409
- * `SYNC_CONFIG_NO_DRAFT` quando não há rascunho; `draft.updatedAt` pode vir
- * nulo; a linha de push só é gravada quando o push TERMINA (no ticket,
- * como `SyncPolicyPush`, ao ser tentado — o que muda quanto dura "aguardando o
- * push da versão nova"); `PATCH` substitui por dimensão; as opções trazem `tseId`, filtram
- * tipos por `partnerTseId` e não têm filtro `ids` (a resolução de nomes
- * precisa de outro caminho).
  */
 
 /**
- * O documento do filtro, com os MESMOS quatro campos e a mesma grafia do
- * `sync_filter` do gav-tse (`apps/gav-tse/src/config/env.schema.ts`):
+ * As quatro dimensões do filtro, com a MESMA grafia do `sync_filter` do
+ * gav-tse (`SyncFilterDimensionsDto`):
  *
  * - ids do TSE como string de dígitos canônicos (`'153'`, nunca `153` nem `'0153'`);
  * - dimensão VAZIA = sem estreitamento nela (TUDO entra), nunca "nada";
@@ -54,60 +39,153 @@ export interface SyncFilterDocument {
   giftTypes: Record<string, string[]>
 }
 
-export interface SyncConfigActor {
-  id: string
-  name: string | null
+/**
+ * O rascunho salvo — as dimensões ACHATADAS, mais a revisão. Nulo enquanto
+ * ninguém salvou nenhum (depois de processar, o rascunho continua lá, igual
+ * à versão publicada).
+ */
+export interface SyncConfigDraft extends SyncFilterDocument {
+  /** Quantas vezes o rascunho foi salvo. Vai como `draftRevision` no `POST /process`. */
+  revision: number
+  /** UUID de quem salvou (só o id: o nome é outra consulta). */
+  updatedBy: string | null
+  updatedAt: string | null
 }
 
-/** O rascunho salvo. Nulo quando ninguém salvou nada desde o último processamento. */
-export interface SyncConfigDraft {
-  document: SyncFilterDocument
-  updatedAt: string
-  updatedBy: SyncConfigActor | null
-}
-
-/** A última versão publicada (a que "Processar configuração" produziu). */
+/** A última versão publicada (a que "Processar configuração" produziu). Imutável. */
 export interface SyncConfigPublished {
   version: number
-  document: SyncFilterDocument
+  filter: SyncFilterDocument
+  /**
+   * UUID de quem publicou. O backend sempre manda; `null` só quando veio
+   * fora do formato — é cosmético, e não derruba a tela.
+   */
+  publishedBy: string | null
   publishedAt: string
-  publishedBy: SyncConfigActor | null
+  /** A revisão do rascunho que virou esta versão. */
+  draftRevision: number
 }
 
 /**
- * O último push ao gav-tse. Campos ESPELHADOS de `SyncPolicyPush` (o PP-234
- * pede "campos análogos"): `acceptedAt` nulo até o 202; `error` preenchido
- * quando o gav-tse recusou, ou com prefixo `UNCONFIRMED:` quando aceitou e a
- * conferência pós-202 não confirmou. O status exibido é derivado disso em
- * `derivePushStatus` — o backend não precisa mandar um enum.
+ * O estado do push da ÚLTIMA versão publicada (`SYNC_CONFIG_PUSH_STATUSES`):
+ *
+ * - `NEVER_PUBLISHED` — nada publicado ainda;
+ * - `PENDING` — sem resposta do gav-tse registrada: em fila, em retentativa,
+ *   OU já na DLQ (o backend não distingue; um `PENDING` de mais de ~30 min é
+ *   DLQ — por isso o corte de "travado" no navegador);
+ * - `CONFIRMED` — 202 e a releitura conferiu (aceito, não necessariamente
+ *   aplicado: o `appliedAt` vem de `GET /sync-config/status`);
+ * - `UNCONFIRMED` — 202, mas a releitura não confirmou (`error` diz o motivo);
+ * - `REJECTED` — o gav-tse recusou o documento (400/413): permanente;
+ * - `STALE` — 409 obsoleto (lá vigora outra versão; `error` diz qual caso).
  */
+export const SYNC_CONFIG_PUSH_STATUSES = [
+  'NEVER_PUBLISHED',
+  'PENDING',
+  'CONFIRMED',
+  'UNCONFIRMED',
+  'REJECTED',
+  'STALE',
+] as const
+export type SyncConfigPushStatus = (typeof SYNC_CONFIG_PUSH_STATUSES)[number]
+
+/** O resultado do push da última versão publicada. */
 export interface SyncConfigPush {
-  version: number
-  requestedAt: string
+  status: SyncConfigPushStatus
+  /** A versão a que o status se refere — a última publicada. Nula em `NEVER_PUBLISHED`. */
+  version: number | null
+  /** Quando o push foi tentado. Nulo enquanto nenhuma tentativa terminou (`PENDING`). */
+  requestedAt: string | null
   acceptedAt: string | null
+  /** O detalhe do desfecho, em texto livre (a recusa, o motivo do não confirmado…). */
   error: string | null
+  /** Os jobs de backfill que o 202 trouxe, verbatim. */
+  backfillJobs: unknown[]
 }
 
+/** O `GET`/`PATCH /sync-config` e o `POST /sync-config/process`. */
 export interface SyncConfigView {
   draft: SyncConfigDraft | null
   published: SyncConfigPublished | null
-  lastPush: SyncConfigPush | null
   /**
-   * A versão que o gav-tse diz ter aplicada (`GET /tse/admin/sync-filter`).
-   * Nula quando o gav-tse não respondeu ou nunca recebeu nenhuma.
+   * O rascunho SALVO diz algo diferente da última versão publicada — "há
+   * mudanças não processadas". Calculado pelo servidor, com a mesma
+   * comparação que decide se o `process` publica algo.
    */
-  appliedVersion: number | null
+  draftDiffersFromPublished: boolean
+  push: SyncConfigPush
 }
 
-/** As quatro listas do seletor. `gift-types` exige o parceiro (`partner`). */
+/** O que o gav-tse diz, ao vivo, sobre o filtro em vigor lá. */
+export interface SyncConfigRemote {
+  /** `false` quando a leitura falhou (`error` diz por quê); nulo enquanto outra consulta lê. */
+  reachable: boolean | null
+  /** Outra consulta está lendo agora: consultar de novo em alguns segundos. */
+  refreshing: boolean
+  present: boolean | null
+  /** A versão em vigor lá. */
+  version: number | null
+  /** Quando um passe do gav-tse rodou sob a versão em vigor (o filtro passou a VALER). */
+  appliedAt: string | null
+  receivedAt: string | null
+  source: 'database' | 'secret' | null
+  /** O que vigora lá é a última versão publicada aqui. Nulo quando não há como comparar. */
+  matchesPublished: boolean | null
+  error: string | null
+  readAt: string
+}
+
+/** O `GET /sync-config/status`. */
+export interface SyncConfigStatusResponse {
+  push: SyncConfigPush
+  remote: SyncConfigRemote
+}
+
+/** O corpo do `POST /sync-config/process`. Só estas três chaves: outra é 400. */
+export interface ProcessSyncConfigBody {
+  /** A `draft.revision` conferida. Outra revisão no servidor = 409 `SYNC_CONFIG_DRAFT_STALE`. */
+  draftRevision: number
+  /** Obrigatório para publicar as quatro dimensões vazias (= todo o TSE). */
+  confirmUnfiltered?: boolean
+  /** Publica uma versão nova mesmo com o conteúdo igual ao da última (o reenvio). */
+  resync?: boolean
+}
+
+/** As quatro listas do seletor. `gift-types` filtra pelo parceiro (`partnerTseId`). */
 export type SyncConfigOptionDimension = 'tenants' | 'units' | 'partners' | 'gift-types'
 
-/**
- * Um item do seletor por nome. `description` é o texto secundário (a empresa
- * da unidade, o parceiro do tipo de brinde) quando o backend o tiver.
- */
-export interface SyncConfigOption {
-  id: string
+/** O que todo item de seletor carrega. */
+export interface SyncConfigOptionBase {
+  /** O id do TSE — o valor que vai no filtro. */
+  tseId: string
   name: string
-  description?: string | null
+  /** Apagado no TSE e mantido no espelho do Elo: selecionável, mas quase sempre o id errado. */
+  orphaned: boolean
 }
+
+export interface SyncConfigTenantOption extends SyncConfigOptionBase {
+  acronym: string | null
+}
+
+export interface SyncConfigUnitOption extends SyncConfigOptionBase {
+  tenantTseId: string | null
+  tenantName: string | null
+}
+
+export type SyncConfigPartnerOption = SyncConfigOptionBase
+
+export interface SyncConfigGiftTypeOption extends SyncConfigOptionBase {
+  partnerTseId: string | null
+  partnerName: string | null
+}
+
+/**
+ * Um item de qualquer das quatro listas: a base mais os campos próprios da
+ * dimensão de onde veio (ausentes nas outras).
+ */
+export type SyncConfigOption = SyncConfigOptionBase &
+  Partial<
+    Omit<SyncConfigTenantOption, keyof SyncConfigOptionBase> &
+      Omit<SyncConfigUnitOption, keyof SyncConfigOptionBase> &
+      Omit<SyncConfigGiftTypeOption, keyof SyncConfigOptionBase>
+  >

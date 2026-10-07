@@ -36,6 +36,8 @@ export function describeSyncConfigError(
   byStatus: Partial<Record<number, string>> = {},
   /** O erro veio de uma ESCRITA: sem recusa 4xx, o servidor pode já tê-la aplicado. */
   afterWrite = false,
+  /** Frases por `code` da operação (vencem as por status). */
+  byCode: Partial<Record<string, string>> = {},
 ): string {
   if (afterWrite && isUncertainWriteError(err)) {
     return 'Não foi possível confirmar o resultado — a alteração pode ter sido aplicada. A tela foi recarregada: confira antes de repetir.'
@@ -44,10 +46,11 @@ export function describeSyncConfigError(
     return 'A API respondeu num formato que esta tela não reconhece. Nada foi alterado.'
   }
   return describeApiError(err, {
-    byCode: COMMON_API_ERROR_MESSAGES,
+    byCode: { ...COMMON_API_ERROR_MESSAGES, ...byCode },
     byStatus: {
-      // Superadmin Pagana É a regra desta tela, mas o backend pode exigir
-      // também uma permissão própria: não afirmar só a primeira.
+      // Superadmin Pagana É a regra desta tela, mas o backend exige também a
+      // flag `canManageGlobalSyncConfig` (403 sem código): não afirmar só a
+      // primeira.
       403: 'Sem permissão para gerenciar a configuração global de sincronização: é preciso ser superadmin Pagana com acesso a esta configuração.',
       ...byStatus,
     },
@@ -62,30 +65,33 @@ export class PreReadError extends Error {
   }
 }
 
-/**
- * No reenvio, o PATCH do publicado JÁ tinha gravado quando a versão nova de
- * outro superadmin apareceu: `restored` = o rascunho foi devolvido à versão
- * nova; `left` = não deu, e o rascunho do servidor ficou com a versão antiga.
- */
-export type RetryDraftOutcome = 'restored' | 'left'
-
 /** O servidor já não é o que a escrita supunha (ver `serverMatches`). */
 export class ConfigChangedError extends Error {
   readonly view: SyncConfigView
-  readonly retryDraft?: RetryDraftOutcome
 
-  constructor(view: SyncConfigView, retryDraft?: RetryDraftOutcome) {
+  constructor(view: SyncConfigView) {
     super('A configuração mudou no servidor')
     this.view = view
-    this.retryDraft = retryDraft
   }
 }
 
 export const CONFIG_CHANGED_TITLE = 'O rascunho mudou'
 
-/** A gravação do publicado como rascunho, que prepara o reenvio, falhou: nada foi processado. */
-export class RetryPrepareError extends Error {
-  constructor(cause: unknown) {
-    super('Falha ao preparar o reenvio', { cause })
-  }
-}
+/**
+ * As recusas do `POST /sync-config/process` que têm `code` no voucher-api
+ * (`apps/voucher-api/src/common/api-error.ts`). Todas garantem que NADA foi
+ * publicado. Ficam aqui, e não no catálogo compartilhado com o App: só esta
+ * tela da Web fala com `/sync-config`.
+ */
+export const PROCESS_ERROR_MESSAGES = {
+  SYNC_CONFIG_DRAFT_STALE:
+    'O rascunho foi salvo de novo depois da sua conferência, e nada foi publicado. A tela foi atualizada: confira e processe de novo.',
+  SYNC_CONFIG_NO_DRAFT:
+    'O servidor não tem rascunho salvo para processar, e nada foi publicado. Salve a configuração como rascunho antes.',
+  SYNC_CONFIG_UNFILTERED_UNCONFIRMED:
+    'O filtro está todo vazio (= todo o TSE) e a publicação não foi confirmada como tal. Nada foi publicado.',
+  SYNC_CONFIG_SCHEMA_REJECTED:
+    'O rascunho foi recusado pela validação do gav-tse e nada foi publicado. Revise, salve e processe de novo.',
+  SYNC_CONFIG_DOCUMENT_TOO_LARGE:
+    'O filtro passaria do tamanho que o gav-tse aceita, e nada foi publicado. Estreite o filtro.',
+} as const

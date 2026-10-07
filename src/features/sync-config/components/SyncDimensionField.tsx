@@ -39,7 +39,7 @@ export function SyncDimensionField({
 
   function handlePick(item: SyncConfigOption) {
     rememberOptionName(queryClient, dimension, item)
-    onAdd(item.id)
+    onAdd(item.tseId)
   }
 
   return (

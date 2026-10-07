@@ -1,8 +1,9 @@
 import { AlertCircle, CheckCircle2, CircleDashed, Clock, PencilLine, Save } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { formatDateTime } from '../../../lib/format'
+import { useUserLabel } from '../hooks/use-user-label'
 import type { ScreenStatus } from '../sync-config-state'
-import type { SyncConfigView } from '../types/sync-config.types'
+import type { SyncConfigRemote, SyncConfigView } from '../types/sync-config.types'
 
 const TONE_CLASS = {
   amber: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400',
@@ -24,7 +25,12 @@ interface StateCopy {
  * salvar não aplicou nada em produção. É o que o ticket pede: o operador
  * nunca pode confundir "salvei" com "apliquei".
  */
-function copyFor(view: SyncConfigView | undefined, status: ScreenStatus): StateCopy {
+function copyFor(
+  view: SyncConfigView | undefined,
+  remote: SyncConfigRemote | null,
+  status: ScreenStatus,
+  savedBy: string | undefined,
+): StateCopy {
   const version = view?.published?.version ?? '—'
   switch (status.state) {
     case 'unsaved':
@@ -35,60 +41,92 @@ function copyFor(view: SyncConfigView | undefined, status: ScreenStatus): StateC
         description:
           'As mudanças desta tela ainda não foram salvas nem aplicadas. Salve o rascunho para não perdê-las.',
       }
-    case 'saved':
+    case 'saved': {
+      const savedAt = view?.draft?.updatedAt
       return {
         tone: 'blue',
         icon: <Save size={20} />,
         title: 'Rascunho salvo — ainda NÃO aplicado em produção',
-        description: `Salvo${
-          view?.draft ? ` em ${formatDateTime(view.draft.updatedAt)}` : ''
-        }${view?.draft?.updatedBy?.name ? ` por ${view.draft.updatedBy.name}` : ''}. Nada muda no que sincroniza até você clicar em "Processar configuração" e confirmar.`,
+        description: `Salvo${savedAt ? ` em ${formatDateTime(savedAt)}` : ''}${
+          savedBy ? ` por ${savedBy}` : ''
+        }. Nada muda no que sincroniza até você clicar em "Processar configuração" e confirmar.`,
       }
+    }
     // Processado = publicado. Se o gav-tse APLICOU é outra pergunta, e o
-    // banner a responde também: verde só com o push aceito.
+    // banner a responde também, pelo status do push que o backend dá: verde
+    // só com o push confirmado.
     case 'processed':
       if (status.appliedAhead) {
         return {
           tone: 'amber',
           icon: <AlertCircle size={20} />,
-          title: `Versão ${version} publicada, mas o gav-tse informa a v${view?.appliedVersion}`,
+          title: `Versão ${version} publicada, mas o gav-tse informa a v${remote?.version}`,
           description:
             'O gav-tse roda uma versão mais nova que esta tela não publicou. Investigue antes de processar.',
         }
       }
-      if (status.pushStatus === 'error' || status.stuck) {
-        // Travado sem a versão aplicada conhecida (o gav-tse não respondeu) não
-        // prova que NÃO aplicou: só que ninguém confirmou.
-        const unknownApplied = status.stuck && view?.appliedVersion == null
+      if (status.stuck) {
+        // Sem resposta registrada não prova que o gav-tse NÃO aplicou: só que
+        // ninguém confirmou — a não ser que ele diga que roda outra coisa.
         return {
           tone: 'red',
           icon: <AlertCircle size={20} />,
-          title: unknownApplied
-            ? `Versão ${version} publicada, sem confirmação de que o gav-tse a aplicou`
-            : `Versão ${version} publicada, mas NÃO aplicada no gav-tse`,
-          description: status.stuck
-            ? status.appliedBehind
-              ? 'O gav-tse aceitou o envio, mas não passou a informar esta versão. Veja o painel de status e processe novamente.'
-              : 'O envio não teve resposta registrada. Veja o painel de status e processe novamente.'
-            : status.pushRejected
-              ? 'O gav-tse recusou esta versão. Corrija o rascunho, salve e processe uma versão nova.'
-              : 'O gav-tse aceitou, mas o envio não foi confirmado. Veja o painel de status e processe novamente.',
+          title:
+            remote?.matchesPublished === false
+              ? `Versão ${version} publicada, mas NÃO aplicada no gav-tse`
+              : `Versão ${version} publicada, sem confirmação de que o gav-tse a aplicou`,
+          description:
+            'O envio não teve resposta registrada. Veja o painel de status e processe novamente.',
         }
       }
-      if (status.pushStatus === 'pending') {
+      switch (status.pushStatus) {
+        case 'REJECTED':
+          return {
+            tone: 'red',
+            icon: <AlertCircle size={20} />,
+            title: `Versão ${version} publicada, mas NÃO aplicada no gav-tse`,
+            description:
+              'O gav-tse recusou esta versão. Corrija o rascunho, salve e processe uma versão nova.',
+          }
+        case 'UNCONFIRMED':
+          return {
+            tone: 'red',
+            icon: <AlertCircle size={20} />,
+            title: `Versão ${version} publicada, sem confirmação de que o gav-tse a aplicou`,
+            description:
+              'O gav-tse aceitou, mas o envio não foi confirmado. Veja o painel de status e processe novamente.',
+          }
+        case 'STALE':
+          return {
+            tone: 'red',
+            icon: <AlertCircle size={20} />,
+            title: `Versão ${version} publicada, mas o gav-tse a recusou como obsoleta`,
+            description:
+              'Lá vigora outra versão. Veja o detalhe no painel de status antes de processar novamente.',
+          }
+        case 'PENDING':
+          return {
+            tone: 'blue',
+            icon: <Clock size={20} />,
+            title: `Processado — versão ${version} publicada, aguardando o gav-tse aplicar`,
+            description:
+              'O envio ao gav-tse é assíncrono. O painel de status mostra quando ele aceitar.',
+          }
+      }
+      if (status.remoteDivergent) {
         return {
-          tone: 'blue',
-          icon: <Clock size={20} />,
-          title: `Processado — versão ${version} publicada, aguardando o gav-tse aplicar`,
+          tone: 'amber',
+          icon: <AlertCircle size={20} />,
+          title: `Versão ${version} publicada e aceita, mas o gav-tse informa outra configuração`,
           description:
-            'O envio ao gav-tse é assíncrono. O painel de status mostra quando ele aceitar.',
+            'O envio foi confirmado, mas a leitura atual do gav-tse mostra outro filtro em vigor. Veja o painel de status.',
         }
       }
       return {
         tone: 'green',
         icon: <CheckCircle2 size={20} />,
         title: `Processado — versão ${version} publicada e aceita pelo gav-tse`,
-        description: 'A configuração da tela é a versão publicada, e o último envio foi aceito.',
+        description: 'A configuração da tela é a versão publicada, e o gav-tse confirmou o envio.',
       }
     case 'empty':
       return {
@@ -103,13 +141,18 @@ function copyFor(view: SyncConfigView | undefined, status: ScreenStatus): StateC
 
 export function DraftStateBanner({
   view,
+  remote,
   status,
 }: {
   view: SyncConfigView | undefined
+  /** A leitura ao vivo do gav-tse (`GET /sync-config/status`), se houver. */
+  remote: SyncConfigRemote | null
   /** Derivado pela tela (`deriveScreenStatus`). */
   status: ScreenStatus
 }) {
-  const copy = copyFor(view, status)
+  // A API manda só o UUID de quem salvou: o nome, quando dá para ler.
+  const savedBy = useUserLabel(status.state === 'saved' ? view?.draft?.updatedBy : null)
+  const copy = copyFor(view, remote, status, savedBy)
   return (
     <div
       role="status"

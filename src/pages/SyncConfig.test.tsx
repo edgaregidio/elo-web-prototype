@@ -1384,6 +1384,110 @@ describe('SyncConfig', () => {
     )
   })
 
+  it('reenvio cujo motivo muda com o modal aberto (travado → recusado): nada é enviado sem o aviso', async () => {
+    const stuck = processedView({
+      published: publishedOf(3, PUBLISHED_DOC, minutesAgo(90)),
+      push: push('PENDING'),
+    })
+    vi.mocked(getSyncConfig).mockResolvedValue(stuck)
+    vi.mocked(processSyncConfig).mockResolvedValue(justProcessedView(PUBLISHED_DOC))
+    serveRemote({ version: 2, matchesPublished: false })
+    const user = userEvent.setup()
+    renderPage()
+
+    await screen.findByText(/Pendente há tempo demais/)
+    await user.click(processButton())
+    const dialog = await screen.findByRole('dialog', { name: 'Processar configuração?' })
+    expect(dialog).toHaveTextContent(/reenviar a versão publicada ao gav-tse/)
+    expect(within(dialog).queryByRole('alert', { name: 'Versão recusada' })).toBeNull()
+
+    // O push travado voltou recusado (400): reenviar continua possível, mas
+    // só adianta com o problema corrigido no TSE — o operador precisa ver.
+    vi.mocked(getSyncConfig).mockResolvedValue({
+      ...stuck,
+      push: push('REJECTED', {
+        error: '400: SYNC_FILTER_INVALID: partner 1026 has a gift type list',
+      }),
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Sim, processar e aplicar' }))
+
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith('O status do envio mudou', expect.any(String)),
+    )
+    expect(processSyncConfig).not.toHaveBeenCalled()
+    expect(
+      within(screen.getByRole('dialog', { name: 'Processar configuração?' })).getByRole('alert', {
+        name: 'Versão recusada',
+      }),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Sim, processar e aplicar' }))
+    await waitFor(() =>
+      expect(processSyncConfig).toHaveBeenCalledWith({
+        draftRevision: 2,
+        confirmUnfiltered: false,
+        resync: true,
+      }),
+    )
+  })
+
+  it('primeira publicação com o gav-tse já num documento v5: painel, dica e modal mandam reposicionar o contador', async () => {
+    const first = doc({ tenants: ['9'] })
+    vi.mocked(getSyncConfig).mockResolvedValue({
+      ...EMPTY_VIEW,
+      draft: draftOf(first, 1),
+    })
+    serveRemote({ version: 5, matchesPublished: null })
+    const user = userEvent.setup()
+    renderPage()
+
+    expect(
+      await screen.findByText(/Nenhuma versão foi publicada por esta tela, mas/),
+    ).toHaveTextContent(/Reposicione o contador acima da v5/)
+    expect(screen.getByText(/reposicione-o \(runbook\) antes de processar/)).toBeInTheDocument()
+
+    await user.click(processButton())
+    const dialog = await screen.findByRole('dialog', { name: 'Processar configuração?' })
+    expect(within(dialog).getByRole('alert', { name: 'Contador de versões' })).toHaveTextContent(
+      /recusa a versão nova como obsoleta/,
+    )
+  })
+
+  it('recusa do documento com o gav-tse adiante: o painel mantém o conselho e o detalhe técnico', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      processedView({
+        push: push('REJECTED', { error: '413: PAYLOAD_TOO_LARGE: request entity too large' }),
+      }),
+    )
+    serveRemote({ version: 10, matchesPublished: false })
+    renderPage()
+
+    expect(await screen.findByText(/mais nova que a v3 publicada/)).toBeInTheDocument()
+    expect(
+      within(statusPanel()).getByText(/O gav-tse recusou a configuração\. Corrija \(ou estreite\)/),
+    ).toBeInTheDocument()
+    expect(within(statusPanel()).getByText('Detalhe técnico')).toBeInTheDocument()
+  })
+
+  it('mesma versão com outro conteúdo no gav-tse não vira "a v3, não a v3"', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    serveRemote({ version: 3, matchesPublished: false })
+    renderPage()
+
+    expect(
+      await screen.findByText(/O gav-tse informa a v3 com um conteúdo diferente do publicado/),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/não a v3 publicada/)).not.toBeInTheDocument()
+  })
+
+  it('appliedAt fora do formato ISO aparece como veio, sem data inventada', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    serveRemote({ appliedAt: '2024' })
+    renderPage()
+
+    await waitFor(() => expect(statusRow('Aplicada no gav-tse')).toBe('v3Valendo desde 2024'))
+  })
+
   it('reenvio respondido sem versão nova diz o desfecho, sem anunciar sucesso', async () => {
     const unconfirmed = processedView({ push: resendablePush() })
     vi.mocked(getSyncConfig).mockResolvedValue(unconfirmed)

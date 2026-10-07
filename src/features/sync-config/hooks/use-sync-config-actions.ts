@@ -433,11 +433,13 @@ export function useSyncConfigActions({
         return
       }
       // O rascunho e a versão são os mesmos (`serverMatches`), mas o push pode
-      // ter mudado com o modal aberto: um reenvio que não era, ou um contador
-      // atrás que o modal não disse. Nada é enviado sem o operador VER isso —
-      // o modal fica aberto, com os avisos de agora.
+      // ter mudado com o modal aberto: um reenvio que não era, um reenvio por
+      // OUTRO motivo (o travado que voltou recusado), ou um contador atrás que
+      // o modal não disse. Nada é enviado sem o operador VER isso — o modal
+      // fica aberto, com os avisos de agora.
       if (
         request.body.resync !== Boolean(baseline.retry) ||
+        (request.body.resync && request.recovery !== (baseline.recovery ?? null)) ||
         (request.counterBehind && !baseline.counterBehind)
       ) {
         setConfirmBaseline({ ...baseline, ...modalFacts(request) })

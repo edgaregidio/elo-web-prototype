@@ -455,6 +455,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
           widenings={findWidening(confirmBaseline.publishedDocument, confirmBaseline.draft)}
           names={names}
           isRetry={confirmBaseline.retry}
+          retryRejected={confirmBaseline.recovery === 'fixOrResend'}
           counterBehind={confirmBaseline.counterBehind}
           unfiltered={confirmBaseline.unfiltered}
           // Reenvio não muda conteúdo: não há aviso de estreitar/alargar a ressalvar.

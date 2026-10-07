@@ -1,6 +1,7 @@
 import { RefreshCw } from 'lucide-react'
 import { StatusBadge, type BadgeTone } from '../../../components/list/StatusBadge'
 import { formatDateTime } from '../../../lib/format'
+import { isIsoDate } from '../iso-timestamp'
 import { useUserLabel } from '../hooks/use-user-label'
 import type { PushRecovery, ScreenStatus } from '../sync-config-state'
 import type {
@@ -51,11 +52,12 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 /**
  * Um instante que o gav-tse informa (repassado verbatim, sem formato
- * garantido): formatado quando legível, senão o texto como veio — nunca
- * "Invalid Date".
+ * garantido): formatado só quando é um carimbo ISO de verdade, senão o texto
+ * como veio — nunca "Invalid Date", nem uma data inventada pelo `Date.parse`
+ * (que lê `"1"` como 2001 e `"2024"` como 1º de janeiro).
  */
 function formatRemoteInstant(value: string): string {
-  return Number.isFinite(Date.parse(value)) ? formatDateTime(value) : value
+  return isIsoDate(value) ? formatDateTime(value) : value
 }
 
 /** A versão em vigor no gav-tse, pela leitura ao vivo — ou o porquê de não se saber. */
@@ -125,11 +127,16 @@ export function SyncStatusPanel({
   const push = view?.push ?? null
   const published = view?.published ?? null
   const publishedBy = useUserLabel(published?.publishedBy)
-  // Com o gav-tse numa versão mais nova, o parágrafo próprio abaixo explica;
-  // a caixa do desfecho contradiria a orientação de investigar.
-  const outcome = pushStatus && !status.appliedAhead ? PUSH_OUTCOME[pushStatus] : undefined
+  const outcome = pushStatus ? PUSH_OUTCOME[pushStatus] : undefined
+  // Com o gav-tse numa versão mais nova, o parágrafo próprio abaixo já diz o
+  // conserto do contador. Uma recusa do DOCUMENTO continua com o seu conselho
+  // (e o detalhe técnico): o documento também é o problema.
   const advice =
-    status.recovery && status.recovery !== 'resend' ? RECOVERY_ADVICE[status.recovery] : null
+    status.recovery &&
+    status.recovery !== 'resend' &&
+    !(status.appliedAhead && status.recovery === 'resendAfterCounter')
+      ? RECOVERY_ADVICE[status.recovery]
+      : null
   const problem = outcome ? (advice ? `${outcome} ${advice}` : outcome) : undefined
   const backfillJobs = push?.backfillJobs.length ?? 0
 
@@ -232,10 +239,20 @@ export function SyncStatusPanel({
         </p>
       )}
 
+      {!published && status.counterBehind && remote?.version != null && (
+        <p className="text-xs font-semibold text-red-600">
+          Nenhuma versão foi publicada por esta tela, mas o gav-tse já tem a v{remote.version} em
+          vigor: o contador de versões do Elo está atrás do dele. Reposicione o contador acima da v
+          {remote.version} (ver o runbook) antes de processar — sem isso, o gav-tse recusa a
+          primeira versão como obsoleta.
+        </p>
+      )}
+
       {!status.appliedAhead && status.remoteDivergent && pushStatus === 'CONFIRMED' && (
         <p className="text-xs font-semibold text-amber-600">
-          O gav-tse informa {remote?.version != null ? `a v${remote.version}` : 'outro filtro'}, não
-          a v{published?.version} publicada por esta tela.
+          {remote?.version != null && remote.version === published?.version
+            ? `O gav-tse informa a v${remote.version} com um conteúdo diferente do publicado por esta tela.`
+            : `O gav-tse informa ${remote?.version != null ? `a v${remote.version}` : 'outro filtro'}, não a v${published?.version} publicada por esta tela.`}
         </p>
       )}
 

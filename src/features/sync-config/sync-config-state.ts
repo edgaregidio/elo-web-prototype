@@ -421,8 +421,9 @@ export interface ScreenStatus {
   appliedAhead: boolean
   /**
    * O contador de versões do Elo está atrás do gav-tse (o diagnóstico do
-   * backend, ou a leitura ao vivo adiante): QUALQUER versão que sair daqui —
-   * reenvio ou rascunho novo — é recusada como obsoleta até reposicioná-lo.
+   * backend, ou a leitura ao vivo adiante — também antes da primeira
+   * publicação): QUALQUER versão que sair daqui — reenvio ou rascunho novo — é
+   * recusada como obsoleta até reposicioná-lo.
    */
   counterBehind: boolean
   /** O gav-tse diz que o que vigora lá não é a publicada (ver `isRemoteDivergent`). */
@@ -455,6 +456,10 @@ export function deriveScreenStatus(
   const recovery = recoveryWithLiveRead(pushRecovery(view?.push, stuck), appliedAhead, inFlight)
   const pushRetryable = RESENDABLE.has(recovery)
   const hasDraft = !!view?.draft
+  // Nada publicado por esta tela, mas o gav-tse já tem um documento de versão
+  // ≥ 1 (o secret vem como 0): a primeira publicação (v1) seria recusada como
+  // obsoleta — o `VERSÃO DE FORA` antes mesmo do primeiro push.
+  const firstPublicationBehind = !!view && !view.published && (remote?.version ?? 0) > 0
   return {
     state,
     issues,
@@ -468,7 +473,7 @@ export function deriveScreenStatus(
     blocksProcessing: inFlight,
     pendingKey: key,
     appliedAhead,
-    counterBehind: appliedAhead || recovery === 'resendAfterCounter',
+    counterBehind: appliedAhead || firstPublicationBehind || recovery === 'resendAfterCounter',
     remoteDivergent: isRemoteDivergent(view, remote),
     hasDraft,
     ...processability({

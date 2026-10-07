@@ -565,6 +565,32 @@ describe('leitura ao vivo do gav-tse (remote)', () => {
     expect(status.counterBehind).toBe(true)
     expect(processHint(status)).toMatch(/reposicione-o \(runbook\) antes de processar/)
   })
+
+  it('primeira publicação com o gav-tse já num documento v≥1: o contador está atrás antes do primeiro push', () => {
+    const next = doc({ tenants: ['7'] })
+    const firstDraft = view({ draft: { ...next, revision: 1, updatedAt: null, updatedBy: null } })
+    const behind = deriveScreenStatus(
+      firstDraft,
+      remote({ version: 5, matchesPublished: null }),
+      next,
+      0,
+      null,
+    )
+    expect(behind.state).toBe('saved')
+    expect(behind.canProcess).toBe(true)
+    expect(behind.appliedAhead).toBe(false)
+    expect(behind.counterBehind).toBe(true)
+    expect(processHint(behind)).toMatch(/reposicione-o \(runbook\) antes de processar/)
+
+    // O secret (versão 0) ou a versão desconhecida não afirmam nada.
+    for (const live of [
+      remote({ version: 0, source: 'secret', matchesPublished: null }),
+      remote({ version: null }),
+      null,
+    ]) {
+      expect(deriveScreenStatus(firstDraft, live, next, 0, null).counterBehind).toBe(false)
+    }
+  })
 })
 
 describe('optionLabel', () => {

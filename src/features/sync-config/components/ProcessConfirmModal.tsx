@@ -21,6 +21,7 @@ export function ProcessConfirmModal({
   names,
   baselineNote,
   isRetry = false,
+  retryRejected = false,
   counterBehind = false,
   unfiltered = false,
 }: {
@@ -34,6 +35,11 @@ export function ProcessConfirmModal({
   baselineNote?: ReactNode
   /** Reenvio da versão publicada (o conteúdo não muda), não um rascunho novo. */
   isRetry?: boolean
+  /**
+   * O reenvio atende uma recusa `400` do gav-tse (`fixOrResend`): só adianta
+   * se o problema foi corrigido no TSE — o modal diz isso antes.
+   */
+  retryRejected?: boolean
   /**
    * O contador de versões do Elo está ATRÁS do gav-tse: a versão que sair
    * daqui (reenvio ou rascunho novo) só passa depois de reposicioná-lo
@@ -99,6 +105,16 @@ export function ProcessConfirmModal({
           </p>
         </div>
 
+        {isRetry && retryRejected && (
+          <p
+            role="alert"
+            aria-label="Versão recusada"
+            className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm font-bold text-amber-800 dark:text-amber-300"
+          >
+            O gav-tse recusou esta versão. Reenviá-la só adianta se o problema já foi corrigido no
+            TSE; senão, ela é recusada de novo — corrija o rascunho e processe uma versão nova.
+          </p>
+        )}
         {counterBehind && (
           <p
             role="alert"

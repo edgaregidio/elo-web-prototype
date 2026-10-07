@@ -2,6 +2,8 @@ import { apiRequest } from '../../../lib/api/api-client'
 import type { PageResult } from '../../../types/pagination.types'
 import type {
   AttachStatementInput,
+  BatchTransitionInput,
+  BatchTransitionResult,
   ListStatementsParams,
   StatementDetail,
   StatementListItem,
@@ -58,6 +60,28 @@ export function attachStatementDocument(
 ): Promise<StatementDetail> {
   return apiRequest<StatementDetail>(`/statements/${id}/attachment`, {
     op: 'statement.attach',
+    method: 'POST',
+    body: input,
+  })
+}
+
+/**
+ * Move vários extratos numa chamada (PP-70).
+ *
+ * **Responde 200 mesmo quando todos os itens falharam**, e é por isso que o
+ * retorno não é `void`: o lote não é uma transação, cada extrato tem o próprio
+ * resultado, e um chamador que só olhasse o status HTTP concluiria que tudo deu
+ * certo. Quem chama tem de ler `items`.
+ *
+ * As recusas que valem para a requisição inteira — sem permissão, rejeição sem
+ * motivo, senha ausente, errada ou bloqueada — continuam sendo 4xx e chegam
+ * como `ApiError`, porque aí nenhum extrato foi tocado.
+ */
+export function transitionStatementsBatch(
+  input: BatchTransitionInput,
+): Promise<BatchTransitionResult> {
+  return apiRequest<BatchTransitionResult>('/statements/transitions', {
+    op: 'statement.batchTransition',
     method: 'POST',
     body: input,
   })

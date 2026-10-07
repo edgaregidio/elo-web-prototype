@@ -102,4 +102,9 @@ export const PERMISSION_PRESENTATION: Record<
     description: 'Permite consultar empresas, unidades e seus vínculos.',
     channel: 'web',
   },
+  canViewDetailedStatement: {
+    label: 'Ver extrato detalhado',
+    description: 'Permite consultar e exportar o extrato detalhado, com valor por voucher e total.',
+    channel: 'web',
+  },
 }

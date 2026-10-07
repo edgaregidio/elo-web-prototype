@@ -77,18 +77,6 @@ const NOTICE_BY_OUTCOME: Record<EndOutcome, string | null> = {
   [AUTH_SESSION_ENDED_EVENT]: null,
 }
 
-/** Um valor por desfecho, a partir de outro `Record` de desfechos (mesmas chaves). */
-function mapOutcomes<V, W>(
-  byOutcome: Record<EndOutcome, V>,
-  map: (outcome: EndOutcome, value: V) => W,
-): Record<EndOutcome, W> {
-  const mapped = {} as Record<EndOutcome, W>
-  for (const outcome of Object.keys(byOutcome) as EndOutcome[]) {
-    mapped[outcome] = map(outcome, byOutcome[outcome])
-  }
-  return mapped
-}
-
 function noticeFor(reason: SessionEndReason | null, ownerChanged: boolean): string | null {
   if (ownerChanged) return PASSWORD_MESSAGES.otherAccountSignedIn
   return NOTICE_BY_OUTCOME[END_REASON_OUTCOME[reason ?? 'logout']]
@@ -454,14 +442,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // apagar o par dela (ver `followOtherTab`).
     // Cada desfecho de `END_REASON_OUTCOME`: o mesmo handler para o evento
     // do api-client e para o `storage` de outra aba.
-    // Um handler por desfecho, montado a partir de `NOTICE_BY_OUTCOME` (um
-    // `Record<EndOutcome, …>` checado pelo compilador: um desfecho novo em
-    // `END_REASON_OUTCOME` sem aviso lá quebra o typecheck). O logout é a
+    // Um handler por desfecho, num literal checado com `satisfies`: um
+    // desfecho novo em `END_REASON_OUTCOME` sem handler aqui quebra o
+    // typecheck. O aviso de cada um vem de `NOTICE_BY_OUTCOME`; o logout é a
     // exceção: fim silencioso que também limpa o que restar do par.
-    const onEnd: Record<EndOutcome, () => void> = mapOutcomes(
-      NOTICE_BY_OUTCOME,
-      (outcome, notice) => (outcome === AUTH_SESSION_ENDED_EVENT ? endQuietly : endWith(notice)),
-    )
+    const onEnd = {
+      [AUTH_SESSION_EXPIRED_EVENT]: endWith(NOTICE_BY_OUTCOME[AUTH_SESSION_EXPIRED_EVENT]),
+      [AUTH_SESSION_PASSWORD_CHANGED_EVENT]: endWith(
+        NOTICE_BY_OUTCOME[AUTH_SESSION_PASSWORD_CHANGED_EVENT],
+      ),
+      [AUTH_SESSION_ACCESS_CHANGED_EVENT]: endWith(
+        NOTICE_BY_OUTCOME[AUTH_SESSION_ACCESS_CHANGED_EVENT],
+      ),
+      [AUTH_SESSION_DEACTIVATED_EVENT]: endWith(NOTICE_BY_OUTCOME[AUTH_SESSION_DEACTIVATED_EVENT]),
+      [AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT]: endWith(
+        NOTICE_BY_OUTCOME[AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT],
+      ),
+      [AUTH_SESSION_ENDED_EVENT]: endQuietly,
+    } satisfies Record<EndOutcome, () => void>
     const followOtherTab = (event: StorageEvent) => {
       if (event.storageArea !== localStorage || pendingRef.current) return
       const now = readSession()
@@ -886,9 +884,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setRestoreFailed(false)
   }, [])
 
-  // `logoutAndReset` já limpa o aviso.
-  const logout = useCallback(() => logoutAndReset(), [logoutAndReset])
-
   return (
     <AuthContext.Provider
       value={{
@@ -909,7 +904,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         restoreFailed,
         retrySessionRestore,
         dismissRestoreNotice,
-        logout,
+        // `logoutAndReset` já limpa o aviso.
+        logout: logoutAndReset,
       }}
     >
       {children}

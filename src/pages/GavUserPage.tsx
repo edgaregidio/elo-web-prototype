@@ -44,6 +44,7 @@ import {
   type UserMembership,
 } from '../features/users/api/user-access-api'
 import type { PermissionGrant, UpdateUserInput, User } from '../features/users/types/user.types'
+import { rebaseForm } from '../features/users/rebase-form'
 import { resolveRoleId } from '../features/users/resolve-role-id'
 import { Combobox } from '../components/common/Combobox'
 import { queryKeys } from '../lib/query/query-keys'
@@ -120,13 +121,21 @@ function getGrantStatus(grant: PermissionGrant): {
 
 /** Formulário central separado do fluxo parceiro. Vínculos e cidades são
  * submetidos somente depois que a conta possui um id, como o contrato exige. */
-/** A conta como o formulário a descreve: a base do PATCH. */
-function baseOf(user: User, resolvedRoleId: string) {
+/** Os campos da conta no formulário; a mesma forma serve de base do PATCH. */
+interface AccountFields {
+  name: string
+  email: string
+  phone: string
+  roleId: string
+  active: boolean
+}
+
+function accountOf(user: User, roleId: string): AccountFields {
   return {
     name: user.name ?? user.login,
-    email: (user.email ?? '').trim(),
+    email: user.email ?? '',
     phone: user.phone ?? '',
-    roleId: resolvedRoleId,
+    roleId,
     active: user.active,
   }
 }
@@ -148,23 +157,24 @@ function GavUserForm({ userId }: { userId?: string }) {
   // Nome, e-mail e telefone seguem editáveis, como no formulário de parceiro.
   const isEditingSelf = editing && sameUserId(userId, currentUser?.id)
   const { writeOwnAccount } = useAuth()
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
-  const [phone, setPhone] = useState('')
+  const [account, setAccount] = useState<AccountFields>({
+    name: '',
+    email: '',
+    phone: '',
+    roleId: '',
+    active: true,
+  })
+  const { name, email, phone, roleId, active } = account
+  const setField = useCallback(
+    <K extends keyof AccountFields>(key: K, value: AccountFields[K]) =>
+      setAccount((current) => ({ ...current, [key]: value })),
+    [],
+  )
   const [password, setPassword] = useState('')
-  const [roleId, setRoleId] = useState('')
-  const [active, setActive] = useState(true)
   const [memberships, setMemberships] = useState<MembershipDraft[]>([])
   const [cityIds, setCityIds] = useState<string[]>([])
-  const hydratedUser = useRef(false)
-  /** Os valores com que o formulário foi preenchido: a base do PATCH. */
-  const loadedUser = useRef<{
-    name: string
-    email: string
-    phone: string
-    roleId: string
-    active: boolean
-  } | null>(null)
+  /** A última versão da conta vinda do servidor: a base do PATCH e do rebase. */
+  const loadedUser = useRef<AccountFields | null>(null)
   /** Empresas cujo vínculo já existe no servidor (carga + salvamentos). */
   const [savedCompanyIds, setSavedCompanyIds] = useState<ReadonlySet<string>>(new Set())
   const savedMemberships = useRef<UserMembership[] | null>(null)
@@ -243,47 +253,39 @@ function GavUserForm({ userId }: { userId?: string }) {
   const canEditEmail = !editing || (loadedEmail !== undefined && !loadedEmail?.trim())
   const emailInvalid = canEditEmail && (!editing || email.trim() !== '') && !isEmail(email.trim())
 
-  /** Preenche o formulário e a base do PATCH com a MESMA versão da conta. */
-  const fillForm = useCallback((user: User, resolvedRoleId: string) => {
-    loadedUser.current = baseOf(user, resolvedRoleId)
-    setName(loadedUser.current.name)
-    setEmail(user.email ?? '')
-    setPhone(loadedUser.current.phone)
-    setRoleId(resolvedRoleId)
-    setActive(user.active)
+  /**
+   * Aplica uma versão da conta vinda do servidor. Sem base (primeira carga),
+   * preenche tudo; com base, faz o rebase (`rebaseForm`, a mesma regra da
+   * `UserCreatePage`): o campo que o operador não mudou passa ao valor do
+   * servidor, o editado fica. A base passa a ser esta versão, para o próximo
+   * PATCH não reenviar um valor velho.
+   *
+   * `roleId` é o perfil já resolvido; quando a resposta não resolve contra os
+   * perfis GAV (`''`), vale o perfil que a página já tinha como base — nunca
+   * um perfil apagado só por isso.
+   */
+  const applyServerUser = useCallback((user: User, resolvedRoleId: string) => {
+    const previous = loadedUser.current
+    const next = accountOf(user, resolvedRoleId || previous?.roleId || '')
+    loadedUser.current = next
+    setAccount((current) => (previous ? rebaseForm(current, previous, next) : next))
   }, [])
 
   // Hydrate editable drafts from remote user/access data.
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
-    if (!editing && profiles.length && !roleId) setRoleId(profiles[0].id)
-  }, [editing, roleId, profiles])
+    if (!editing && profiles.length && !roleId) setField('roleId', profiles[0].id)
+  }, [editing, roleId, profiles, setField])
 
   useEffect(() => {
     const user = userQuery.data
     if (!user || (typeof user.role === 'string' && !user.roleId && profilesQuery.isPending)) {
       return
     }
-    if (!hydratedUser.current) {
-      hydratedUser.current = true
-      fillForm(user, resolveRoleId(user, profiles))
-      return
-    }
-    // Versão nova do servidor (ex.: a releitura depois de uma resposta
-    // perdida): rebase campo a campo, como na `UserCreatePage`. O que o
-    // operador não mudou em relação à base anterior passa ao valor do
-    // servidor; o que ele editou fica. A base acompanha o servidor, para o
-    // próximo PATCH não reenviar um valor velho.
-    const previous = loadedUser.current
-    const next = baseOf(user, resolveRoleId(user, profiles))
-    loadedUser.current = next
-    if (!previous) return
-    setName((current) => (current === previous.name ? next.name : current))
-    setEmail((current) => (current.trim() === previous.email ? (user.email ?? '') : current))
-    setPhone((current) => (current === previous.phone ? next.phone : current))
-    setRoleId((current) => (current === previous.roleId ? next.roleId : current))
-    setActive((current) => (current === previous.active ? next.active : current))
-  }, [userQuery.data, profiles, profilesQuery.isPending, fillForm])
+    // Primeira carga ou versão nova do servidor (ex.: a releitura depois de
+    // uma resposta perdida): `applyServerUser` preenche ou faz o rebase.
+    applyServerUser(user, resolveRoleId(user, profiles))
+  }, [userQuery.data, profiles, profilesQuery.isPending, applyServerUser])
 
   useEffect(() => {
     if (!membershipsQuery.data || savedMemberships.current !== null) return
@@ -370,10 +372,13 @@ function GavUserForm({ userId }: { userId?: string }) {
       // `active`, `roleId` ou o e-mail intactos reverteria, em silêncio, o que
       // outro administrador mudou nesse meio tempo.
       const loaded = loadedUser.current
+      // O que este salvamento leva: vira a base do rebase da resposta.
+      const sent = account
       const changes: UpdateUserInput = editing
         ? {
             ...(name.trim() !== loaded?.name && { name: name.trim() }),
-            ...(canEditEmail && email.trim() !== loaded?.email && { email: email.trim() || null }),
+            ...(canEditEmail &&
+              email.trim() !== loaded?.email.trim() && { email: email.trim() || null }),
             ...(userQuery.data?.phone !== undefined &&
               phone.trim() !== loaded?.phone && { phone: phone.trim() || null }),
             ...(!isEditingSelf && roleId !== loaded?.roleId && { roleId }),
@@ -391,7 +396,7 @@ function GavUserForm({ userId }: { userId?: string }) {
           deactivates: false,
         })
         if (outcome.sessionEnded) return { sessionEnded: true as const }
-        return { user: outcome.result, structureError: false }
+        return { user: outcome.result, sent, structureError: false }
       }
       const user = editing
         ? Object.keys(changes).length > 0
@@ -408,19 +413,24 @@ function GavUserForm({ userId }: { userId?: string }) {
           })
       try {
         await saveStructure(user.id)
-        return { user, structureError: false }
+        return { user, sent, structureError: false }
       } catch {
-        return { user, structureError: true }
+        return { user, sent, structureError: true }
       }
     },
     meta: { skipGlobalErrorToast: true },
     onSuccess: async (outcome) => {
       // A sessão acabou com a escrita própria: a tela já é a do login.
       if ('sessionEnded' in outcome) return
-      const { user, structureError } = outcome
+      const { user, sent, structureError } = outcome
       // `lists()` é o prefixo de todas as listas; `list()` sem filtro não
       // casa com nenhuma lista filtrada em cache.
       await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
+      // Um GET do detalhe que saiu antes desta resposta (releitura, foco da
+      // janela) pode trazer a conta de ANTES do PATCH: cancelado aqui, a
+      // resposta dele é descartada e não reverte o que acabou de ser salvo.
+      // Sem `await` entre o cancelamento e a escrita, nenhum GET novo entra.
+      await queryClient.cancelQueries({ queryKey: queryKeys.users.detail(user.id), exact: true })
       queryClient.setQueryData(queryKeys.users.detail(user.id), user)
       // Vínculos e cidades em cache são de ANTES deste salvamento: sem isto,
       // reabrir o usuário preencheria a tela com eles.
@@ -429,10 +439,12 @@ function GavUserForm({ userId }: { userId?: string }) {
       void queryClient.invalidateQueries({ queryKey: ['users', user.id, 'memberships'] })
       void queryClient.invalidateQueries({ queryKey: ['users', user.id, 'cities'] })
       // A resposta é a conta como está AGORA no servidor, com o que outro
-      // administrador tenha mudado: o formulário e a base do próximo PATCH
-      // passam a ser ela, juntos. Atualizar só a base faria o salvamento
-      // seguinte reenviar o valor antigo da tela como se fosse uma alteração.
-      fillForm(user, resolveRoleId(user, profiles) || roleId)
+      // administrador tenha mudado: rebase sobre o que foi ENVIADO. O que a
+      // tela ainda mostra como enviado passa ao valor do servidor (e a base
+      // do próximo PATCH acompanha); o que foi digitado durante o PATCH fica.
+      // Perfil que a resposta não resolve: fica o enviado (`applyServerUser`).
+      loadedUser.current = sent
+      applyServerUser(user, resolveRoleId(user, profiles))
       setSavedCompanyIds(new Set((savedMemberships.current ?? []).map((item) => item.companyId)))
       if (structureError) {
         notify.warning(
@@ -668,7 +680,7 @@ function GavUserForm({ userId }: { userId?: string }) {
               Nome
               <input
                 value={name}
-                onChange={(event) => setName(event.target.value)}
+                onChange={(event) => setField('name', event.target.value)}
                 className="mt-2 h-12 w-full rounded-xl border border-border bg-input px-4 font-normal"
               />
             </label>
@@ -678,7 +690,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                 type="email"
                 value={email}
                 disabled={!canEditEmail}
-                onChange={(event) => setEmail(event.target.value)}
+                onChange={(event) => setField('email', event.target.value)}
                 placeholder={canEditEmail ? undefined : 'Não informado'}
                 className={`mt-2 h-12 w-full rounded-xl border px-4 font-normal ${
                   canEditEmail
@@ -697,7 +709,7 @@ function GavUserForm({ userId }: { userId?: string }) {
               Telefone
               <input
                 value={phone}
-                onChange={(event) => setPhone(event.target.value)}
+                onChange={(event) => setField('phone', event.target.value)}
                 placeholder="+55 11 99999-9999"
                 className="mt-2 h-12 w-full rounded-xl border border-border bg-input px-4 font-normal"
               />
@@ -739,7 +751,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                 description={role.description}
                 selected={role.id === roleId}
                 disabled={isEditingSelf}
-                onClick={() => setRoleId(role.id)}
+                onClick={() => setField('roleId', role.id)}
               />
             ))}
           </div>
@@ -1319,7 +1331,7 @@ function GavUserForm({ userId }: { userId?: string }) {
               type="button"
               aria-label="Alternar situação"
               disabled={isEditingSelf}
-              onClick={() => setActive((value) => !value)}
+              onClick={() => setAccount((current) => ({ ...current, active: !current.active }))}
               className={`relative h-8 w-14 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
                 active ? 'bg-primary' : 'bg-border'
               }`}

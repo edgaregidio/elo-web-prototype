@@ -1,6 +1,12 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
+import {
+  createTestQueryClient,
+  paganaUser,
+  renderWithProviders,
+  withCapabilities,
+} from '../test/renderWithProviders'
+import { queryKeys } from '../lib/query/query-keys'
 import { notify } from '../components/@core/CustomToast'
 import { ApiError } from '../lib/api/api-error'
 import { SessionEndedError } from '../features/auth/password-rules'
@@ -705,6 +711,116 @@ describe('GavUserPage — regressões da stack', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
       await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalled())
       expect(updateUser).toHaveBeenCalledTimes(1)
+    })
+
+    it('resposta do PATCH sem perfil resolvível contra os perfis GAV: o perfil fica e o próximo salvamento segue', async () => {
+      // A resposta traz o perfil só pelo nome, e um nome fora dos perfis GAV:
+      // `resolveRoleId` dá '' — o perfil da tela não pode virar ''.
+      vi.mocked(updateUser)
+        .mockReset()
+        .mockResolvedValue(
+          loadedUser({
+            name: 'Meu nome novo',
+            roleId: null as never,
+            role: 'PERFIL_FORA_DA_LISTA' as never,
+          }),
+        )
+      renderSelf()
+      await editOwnName()
+      await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalledTimes(1))
+
+      expect(screen.getByRole('radio', { name: /Central GAV/ })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      )
+      expect(screen.getByLabelText('Nome')).toHaveValue('Meu nome novo')
+      // Perfil vazio bloquearia o botão (`!roleId`): o salvamento seguinte sai.
+      fireEvent.change(screen.getByLabelText('Telefone'), { target: { value: '11988887777' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+      await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
+      expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({ phone: '11988887777' })
+    })
+
+    it.each([
+      ['antes do PATCH', true],
+      ['durante o PATCH', false],
+    ])(
+      'GET antigo do detalhe que sai %s e chega depois do onSuccess: não reverte o nome',
+      async (_when, beforePatch) => {
+        const queryClient = createTestQueryClient()
+        let releaseStaleGet!: () => void
+        const staleGet = new Promise<User>((resolve) => {
+          releaseStaleGet = () => resolve(loadedUser())
+        })
+        let releasePatch!: () => void
+        const patch = new Promise<User>((resolve) => {
+          releasePatch = () => resolve(loadedUser({ name: 'Meu nome novo' }))
+        })
+        vi.mocked(getUser)
+          .mockReset()
+          .mockResolvedValueOnce(loadedUser())
+          .mockReturnValueOnce(staleGet)
+          .mockResolvedValue(loadedUser({ name: 'Meu nome novo' }))
+        vi.mocked(updateUser).mockReset().mockReturnValue(patch)
+        renderWithProviders(<GavUserPage />, {
+          queryClient,
+          user: paganaUser({
+            id: 'gav-user-1',
+            permissions: ['canManageUsers', 'canManageCompanyMembers', 'canViewCompanyStructure'],
+          }),
+        })
+        const refetchStale = () =>
+          void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail('gav-user-1') })
+
+        await screen.findByDisplayValue('GAV Original')
+        if (beforePatch) {
+          refetchStale()
+          await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+        }
+        fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Meu nome novo' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+        await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+        if (!beforePatch) {
+          refetchStale()
+          await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+        }
+        releasePatch()
+        await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalledTimes(1))
+
+        // A conta de ANTES do PATCH chega agora: descartada.
+        releaseStaleGet()
+        await staleGet
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        expect(queryClient.getQueryData<User>(queryKeys.users.detail('gav-user-1'))?.name).toBe(
+          'Meu nome novo',
+        )
+        expect(screen.getByLabelText('Nome')).toHaveValue('Meu nome novo')
+        // E a base acompanhou a resposta: salvar sem editar não reenvia nada.
+        fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+        await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalledTimes(2))
+        expect(updateUser).toHaveBeenCalledTimes(1)
+      },
+    )
+
+    it('o rebase da resposta parte do que foi enviado: o digitado durante o PATCH fica', async () => {
+      let releasePatch!: () => void
+      vi.mocked(updateUser)
+        .mockReset()
+        .mockReturnValue(
+          new Promise<User>((resolve) => {
+            // O servidor normaliza o nome enviado.
+            releasePatch = () => resolve(loadedUser({ name: 'Meu Nome Novo' }))
+          }),
+        )
+      renderSelf()
+      await editOwnName()
+      await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+      fireEvent.change(screen.getByLabelText('Telefone'), { target: { value: '11988887777' } })
+      releasePatch()
+      await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalledTimes(1))
+
+      expect(screen.getByLabelText('Nome')).toHaveValue('Meu Nome Novo')
+      expect(screen.getByLabelText('Telefone')).toHaveValue('11988887777')
     })
 
     it('segue editando nome, e-mail e telefone, sem mandar perfil nem situação', async () => {

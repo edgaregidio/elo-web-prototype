@@ -38,6 +38,7 @@ import { usePermission } from '../features/auth/hooks/use-permission'
 import { useAuth } from '../features/auth/context/use-auth'
 import { sameUserId } from '../features/users/same-user-id'
 import { handleOwnWriteError } from '../features/users/own-write-error'
+import { rebaseForm } from '../features/users/rebase-form'
 import type { User as AuthUser } from '../features/auth/types/auth.types'
 import { notify } from '../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
@@ -114,21 +115,6 @@ function createPasswordError(
 /** Estabelecimento do operador logado (as duas formas do perfil). */
 function operatorEstablishmentId(user: AuthUser | null | undefined): string | null {
   return user?.establishment?.id ?? user?.establishmentId ?? null
-}
-
-/** Campo a campo: intocado (igual à base antiga) segue o servidor; editado fica. */
-function rebaseForm(
-  current: UserFormState,
-  previousBase: UserFormState,
-  nextBase: UserFormState,
-): UserFormState {
-  const rebased = { ...current }
-  for (const key of Object.keys(nextBase) as (keyof UserFormState)[]) {
-    if (current[key] === previousBase[key]) {
-      ;(rebased as Record<string, unknown>)[key] = nextBase[key]
-    }
-  }
-  return rebased
 }
 
 /**

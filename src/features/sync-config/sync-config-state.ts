@@ -417,6 +417,30 @@ export function isVerifiedLive(
   )
 }
 
+/**
+ * O começo da nota que o backend acrescenta ao `error` de um 202 de corpo
+ * ilegível (`BACKFILL_JOBS_UNKNOWN_NOTE`, documentada no `backfillJobs` do
+ * `SyncConfigPushDto`) — num `CONFIRMED` OU num `UNCONFIRMED` (`<motivo>: … ·
+ * backfillJobs DESCONHECIDOS…`).
+ */
+const BACKFILL_JOBS_UNKNOWN = 'backfillJobs DESCONHECIDOS'
+
+/**
+ * O gav-tse aceitou (202), mas os ids dos jobs de backfill desse aceite se
+ * perderam — o backend manda conferir à mão se o backfill começou. Num
+ * `CONFIRMED`, todo `error` é essa ressalva (o 202 de corpo ilegível, ou o
+ * aceite reconhecido num 409 — o 202 original perdido); num `UNCONFIRMED`,
+ * ela vem anexada ao motivo, e sobrevive à leitura ao vivo que resolve o
+ * motivo (`verify_failed` em vigor): a conferência resolvida não traz os ids
+ * de volta.
+ */
+export function hasBackfillCaveat(push: SyncConfigPush | undefined): boolean {
+  const error = push?.error
+  if (!error) return false
+  if (push.status === 'CONFIRMED') return true
+  return push.status === 'UNCONFIRMED' && error.includes(BACKFILL_JOBS_UNKNOWN)
+}
+
 /** Os consertos que passam por reenviar a versão publicada (`resync: true`). */
 const RESENDABLE: ReadonlySet<PushRecovery> = new Set<PushRecovery>([
   'resend',

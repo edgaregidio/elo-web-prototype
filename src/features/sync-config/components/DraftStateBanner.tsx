@@ -2,7 +2,7 @@ import { AlertCircle, CheckCircle2, CircleDashed, Clock, PencilLine, Save } from
 import type { ReactNode } from 'react'
 import { formatDateTime } from '../../../lib/format'
 import { useUserLabel } from '../hooks/use-user-label'
-import type { ScreenStatus } from '../sync-config-state'
+import { hasBackfillCaveat, type ScreenStatus } from '../sync-config-state'
 import type { SyncConfigRemote, SyncConfigView } from '../types/sync-config.types'
 
 const TONE_CLASS = {
@@ -96,8 +96,9 @@ function copyFor(
               tone: 'green',
               icon: <CheckCircle2 size={20} />,
               title: `Processado — versão ${version} publicada e em vigor no gav-tse`,
-              description:
-                'A conferência do envio não conseguiu ler o gav-tse, mas a leitura atual mostra esta versão, com este conteúdo, em vigor.',
+              description: hasBackfillCaveat(view?.push)
+                ? 'A conferência do envio não conseguiu ler o gav-tse, mas a leitura atual mostra esta versão, com este conteúdo, em vigor — com uma ressalva sobre o backfill: veja o painel de status.'
+                : 'A conferência do envio não conseguiu ler o gav-tse, mas a leitura atual mostra esta versão, com este conteúdo, em vigor.',
             }
           }
           return {
@@ -136,7 +137,7 @@ function copyFor(
         tone: 'green',
         icon: <CheckCircle2 size={20} />,
         title: `Processado — versão ${version} publicada e aceita pelo gav-tse`,
-        description: view?.push.error
+        description: hasBackfillCaveat(view?.push)
           ? 'A configuração da tela é a versão publicada, e o gav-tse confirmou o envio — com uma ressalva sobre o backfill: veja o painel de status.'
           : 'A configuração da tela é a versão publicada, e o gav-tse confirmou o envio.',
       }
@@ -147,10 +148,14 @@ function copyFor(
         title: 'Nenhuma configuração salva ou processada por esta tela',
         // O filtro de ambiente é o que o gav-tse devolve como versão 0
         // (`source: secret`); com um documento v≥1 lá, afirmá-lo seria falso
-        // — e o painel de status diz o contador atrás.
+        // — e o painel de status diz o contador atrás. Sem a leitura ao vivo
+        // (inalcançável, lendo, de outra publicação), também não se sabe qual
+        // dos dois: nada é afirmado.
         description: status.counterBehind
           ? `O gav-tse já tem em vigor a v${remote?.version}, que não saiu desta tela e não aparece aqui. Veja no painel de status o que fazer antes da primeira publicação.`
-          : 'O gav-tse usa hoje o filtro da configuração de ambiente, que não aparece aqui. A primeira publicação o substitui.',
+          : remote?.version === 0
+            ? 'O gav-tse usa hoje o filtro da configuração de ambiente, que não aparece aqui. A primeira publicação o substitui.'
+            : 'O gav-tse usa hoje um filtro que não aparece aqui — o da configuração de ambiente, se nenhum outro lhe foi enviado. A primeira publicação o substitui.',
       }
   }
 }

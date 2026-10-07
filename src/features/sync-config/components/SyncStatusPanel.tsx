@@ -3,7 +3,7 @@ import { StatusBadge, type BadgeTone } from '../../../components/list/StatusBadg
 import { formatDateTime } from '../../../lib/format'
 import { isIsoDate } from '../iso-timestamp'
 import { useUserLabel } from '../hooks/use-user-label'
-import type { PushRecovery, ScreenStatus } from '../sync-config-state'
+import { hasBackfillCaveat, type PushRecovery, type ScreenStatus } from '../sync-config-state'
 import type {
   SyncConfigPushStatus,
   SyncConfigRemote,
@@ -266,22 +266,27 @@ export function SyncStatusPanel({
 
       {/* Aceito, mas com ressalva (os `backfillJobs` desconhecidos ou perdidos
           — num 202 ilegível, ou num aceite reconhecido num 409): o backend diz
-          como conferir o backfill, e só o detalhe tem isso. */}
-      {pushStatus === 'CONFIRMED' && push?.error && (
+          como conferir o backfill, e só o detalhe tem isso. Num UNCONFIRMED a
+          nota vem junto do motivo — e fica também quando a leitura ao vivo
+          resolve o motivo (`verifiedLive`). O detalhe só vai aqui quando
+          nenhuma outra caixa o mostra (o CONFIRMED). */}
+      {push && hasBackfillCaveat(push) && (
         <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
           <p className="text-xs font-black text-amber-700 dark:text-amber-400">
             O gav-tse aceitou a v{push.version}, mas os jobs de backfill desse envio não são
             conhecidos. Se a versão alargou o filtro, confira se o backfill começou — o detalhe
             técnico diz como (e o runbook).
           </p>
-          <details className="mt-2">
-            <summary className="cursor-pointer text-[11px] font-bold text-amber-700/80 dark:text-amber-400/80">
-              Detalhe técnico
-            </summary>
-            <p className="mt-1 break-words font-mono text-[11px] text-amber-700/80 dark:text-amber-400/80">
-              {push.error}
-            </p>
-          </details>
+          {pushStatus === 'CONFIRMED' && (
+            <details className="mt-2">
+              <summary className="cursor-pointer text-[11px] font-bold text-amber-700/80 dark:text-amber-400/80">
+                Detalhe técnico
+              </summary>
+              <p className="mt-1 break-words font-mono text-[11px] text-amber-700/80 dark:text-amber-400/80">
+                {push.error}
+              </p>
+            </details>
+          )}
         </div>
       )}
 

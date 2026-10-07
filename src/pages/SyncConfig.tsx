@@ -217,20 +217,38 @@ function SyncConfigScreen({ userId }: { userId: string }) {
     }
   }, [viewBehindStatus, statusLatest, queryClient])
 
+  // Quando a tela passou a mostrar a versão publicada ATUAL (a primeira
+  // leitura que a trouxe). Um status pedido depois disso foi calculado depois
+  // de uma leitura que já a tinha — não pode estar atrás dela. NÃO o
+  // `dataUpdatedAt` corrente: ele anda a cada polling e a cada escrita com a
+  // mesma versão, e um status já relido voltaria a parecer "pedido antes".
+  const [viewVersionSince, setViewVersionSince] = useState<{
+    version: number | null
+    at: number
+  } | null>(null)
+  if (
+    view !== undefined &&
+    (viewVersionSince === null || viewVersionSince.version !== viewLatest)
+  ) {
+    setViewVersionSince({ version: viewLatest, at: configQuery.dataUpdatedAt })
+  }
+
   // O inverso: o status é de ANTES da publicação que a tela mostra — pedido
   // antes de a tela ler `/sync-config` (as duas cargas da montagem correm
   // juntas). Depois da primeira carga, uma versão nova já pede o status (o
-  // efeito do `pushKey`); este cobre o resto. Só um status pedido ANTES da
-  // leitura da tela é relido: um pedido depois já reflete a publicação dela,
-  // e um backend que ainda assim respondesse atrás não vira laço. Sem
-  // cancelar a leitura em voo (a do `pushKey`, ou a da montagem): repetir a
-  // pergunta cairia no "outra consulta está lendo" (`refreshing`).
+  // efeito do `pushKey`); este cobre o resto. Só um status pedido ANTES de a
+  // tela mostrar esta versão é relido: um pedido depois já a reflete, e um
+  // backend que ainda assim respondesse atrás não vira laço — nem com o
+  // polling da tela. Sem cancelar a leitura em voo (a do `pushKey`, ou a da
+  // montagem): repetir a pergunta cairia no "outra consulta está lendo"
+  // (`refreshing`).
   const statusRequestedAt = liveStatus?.requestedAt ?? null
   const statusBehindView =
     liveStatus !== undefined &&
     viewLatest !== null &&
+    viewVersionSince?.version === viewLatest &&
     (statusLatest === null || statusLatest < viewLatest) &&
-    liveStatus.requestedAt < configQuery.dataUpdatedAt
+    liveStatus.requestedAt < viewVersionSince.at
   useEffect(() => {
     if (statusBehindView) {
       void queryClient.invalidateQueries(
@@ -238,7 +256,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
         { cancelRefetch: false },
       )
     }
-  }, [statusBehindView, statusRequestedAt, queryClient])
+  }, [statusBehindView, statusRequestedAt, viewLatest, queryClient])
 
   // Um push pendente novo (outra versão) reinicia a contagem; nenhum a zera.
   const currentPendingKey = status.pendingKey

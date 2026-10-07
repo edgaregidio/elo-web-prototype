@@ -7,6 +7,7 @@ import {
   EMPTY_SYNC_FILTER,
   findNarrowing,
   findWidening,
+  hasBackfillCaveat,
   parseDocument,
   canonicalId,
   isAppliedAhead,
@@ -687,6 +688,42 @@ describe('leitura ao vivo do gav-tse (remote)', () => {
     ]) {
       expect(deriveScreenStatus(firstDraft, live, next, 0, null).counterBehind).toBe(false)
     }
+  })
+})
+
+describe('hasBackfillCaveat', () => {
+  it('todo `error` de um CONFIRMED é a ressalva dos jobs (202 ilegível ou aceite reconhecido num 409)', () => {
+    expect(hasBackfillCaveat(push('CONFIRMED'))).toBe(false)
+    expect(
+      hasBackfillCaveat(
+        push('CONFIRMED', { error: 'aceite reconhecido num 409 X: o 202 original se perdeu' }),
+      ),
+    ).toBe(true)
+    expect(
+      hasBackfillCaveat(
+        push('CONFIRMED', { error: 'backfillJobs DESCONHECIDOS: o corpo do 202 veio ilegível' }),
+      ),
+    ).toBe(true)
+  })
+
+  it('num UNCONFIRMED, só com a nota anexada ao motivo', () => {
+    expect(hasBackfillCaveat(push('UNCONFIRMED', { error: 'verify_failed: timeout' }))).toBe(false)
+    expect(
+      hasBackfillCaveat(
+        push('UNCONFIRMED', {
+          error:
+            'verify_failed: timeout · backfillJobs DESCONHECIDOS: o corpo do 202 veio ilegível',
+        }),
+      ),
+    ).toBe(true)
+  })
+
+  it('recusas e obsoletos nunca (não houve aceite)', () => {
+    expect(hasBackfillCaveat(push('REJECTED', { error: '400: backfillJobs DESCONHECIDOS' }))).toBe(
+      false,
+    )
+    expect(hasBackfillCaveat(push('STALE', { error: '409 X: y' }))).toBe(false)
+    expect(hasBackfillCaveat(undefined)).toBe(false)
   })
 })
 

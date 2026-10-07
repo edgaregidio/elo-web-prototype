@@ -794,6 +794,45 @@ describe('SyncConfig', () => {
     expect(stateBanner()).toHaveTextContent(/ressalva sobre o backfill/)
   })
 
+  it('verify_failed resolvido pela leitura ao vivo não apaga a ressalva dos jobs de backfill desconhecidos', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      processedView({
+        push: push('UNCONFIRMED', {
+          error:
+            'verify_failed: 429 Too Many Requests · backfillJobs DESCONHECIDOS: o corpo do 202 veio ilegível — os ids dos jobs se perderam. Confira no log do gav-tse se o backfill começou',
+        }),
+      }),
+    )
+    serveRemote()
+    renderPage()
+
+    await waitFor(() =>
+      expect(stateBanner()).toHaveTextContent('versão 3 publicada e em vigor no gav-tse'),
+    )
+    expect(stateBanner()).toHaveTextContent(/ressalva sobre o backfill/)
+    expect(
+      within(statusPanel()).getByText(/os jobs de backfill desse envio não são conhecidos/),
+    ).toBeInTheDocument()
+    // O detalhe aparece uma vez só (na nota do em vigor), não repetido na ressalva.
+    expect(within(statusPanel()).getAllByText('Detalhe técnico')).toHaveLength(1)
+  })
+
+  it('verify_failed sem a nota de backfill não ganha a ressalva', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      processedView({
+        push: push('UNCONFIRMED', { error: 'verify_failed: 429 Too Many Requests' }),
+      }),
+    )
+    serveRemote()
+    renderPage()
+
+    await waitFor(() =>
+      expect(stateBanner()).toHaveTextContent('versão 3 publicada e em vigor no gav-tse'),
+    )
+    expect(stateBanner()).not.toHaveTextContent(/ressalva/)
+    expect(screen.queryByText(/jobs de backfill desse envio/)).not.toBeInTheDocument()
+  })
+
   it('confirmado e ainda sem passe do gav-tse diz que a versão ainda não passou a valer', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(
       processedView({ push: push('CONFIRMED', { backfillJobs: [{ id: 'j1' }, { id: 'j2' }] }) }),
@@ -1512,6 +1551,37 @@ describe('SyncConfig', () => {
     expect(screen.getByText(/Nenhuma versão foi publicada por esta tela, mas/)).toBeInTheDocument()
   })
 
+  it('estado vazio: o filtro de ambiente só é afirmado com o gav-tse devolvendo o secret (v0)', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(EMPTY_VIEW)
+    serveRemote({ version: 0, source: 'secret', matchesPublished: null })
+    renderPage()
+
+    await waitFor(() =>
+      expect(stateBanner()).toHaveTextContent(
+        'O gav-tse usa hoje o filtro da configuração de ambiente',
+      ),
+    )
+  })
+
+  it('estado vazio com o gav-tse inalcançável: o banner não afirma o filtro de ambiente', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(EMPTY_VIEW)
+    serveRemote({
+      reachable: false,
+      present: null,
+      version: null,
+      appliedAt: null,
+      receivedAt: null,
+      source: null,
+      matchesPublished: null,
+      error: 'ECONNREFUSED',
+    })
+    renderPage()
+
+    await waitFor(() => expect(statusRow('Aplicada no gav-tse')).toMatch(/não respondeu à leitura/))
+    expect(stateBanner()).toHaveTextContent(/se nenhum outro lhe foi enviado/)
+    expect(stateBanner()).not.toHaveTextContent(/usa hoje o filtro da configuração de ambiente/)
+  })
+
   it('conferência que não leu (verify_failed) com a leitura ao vivo mostrando a publicada: em vigor, nada a investigar', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(
       processedView({
@@ -1639,6 +1709,37 @@ describe('SyncConfig', () => {
     renderPage()
 
     await waitFor(() => expect(getSyncConfigStatus).toHaveBeenCalledTimes(2))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(getSyncConfigStatus).toHaveBeenCalledTimes(2)
+  })
+
+  it('status ainda atrás depois de relido não é relido de novo quando a tela recarrega a MESMA versão', async () => {
+    // A tela recarregar (polling, ou a resposta de um salvar) com a mesma v4
+    // não faz do status já relido um "pedido antes": senão cada recarga da
+    // tela seria mais uma leitura do gav-tse.
+    const v4 = processedView({
+      published: publishedOf(4, PUBLISHED_DOC),
+      push: push('CONFIRMED', { version: 4 }),
+    })
+    vi.mocked(getSyncConfig).mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve(v4), 20)),
+    )
+    vi.mocked(saveSyncConfigDraft).mockResolvedValue({
+      ...v4,
+      draft: draftOf(doc({ tenants: ['9'] }), 3),
+      draftDiffersFromPublished: true,
+    })
+    vi.mocked(getSyncConfigStatus).mockResolvedValue({
+      push: push('CONFIRMED'),
+      remote: remote({ version: 3, matchesPublished: true }),
+    })
+    const user = userEvent.setup()
+    renderPage()
+
+    await waitFor(() => expect(getSyncConfigStatus).toHaveBeenCalledTimes(2))
+    await user.click(await screen.findByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+    expect(await screen.findByText('Rascunho salvo — ainda NÃO aplicado em produção')).toBeVisible()
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(getSyncConfigStatus).toHaveBeenCalledTimes(2)
   })

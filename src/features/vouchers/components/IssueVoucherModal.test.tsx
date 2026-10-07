@@ -137,7 +137,6 @@ describe('IssueVoucherModal', () => {
       })
     })
 
-
     it('recusa da API: traduz o erro, não chama onIssued e o modal fica aberto', async () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockRejectedValueOnce(

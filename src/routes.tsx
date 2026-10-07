@@ -319,30 +319,30 @@ export function MainRoutes() {
                 <Route element={<RequirePermission permission="canValidateVouchers" />}>
                   <Route path="verification" element={<Verification />} />
                 </Route>
+
+                {/* Extrato detalhado (PP-72) */}
+                <Route
+                  element={
+                    <RequirePermission permission={requirementForPath('/financeiro/detalhado')!} />
+                  }
+                >
+                  <Route path="financeiro/detalhado" element={<DetailedStatement />} />
+                </Route>
+
+                {/* Fechamento mensal (PP-73). Mesma flag que a rota de lote da API
+                    exige — a tela não inventa um gate próprio. */}
+                <Route
+                  element={
+                    <RequirePermission permission={requirementForPath('/financeiro/fechamento')!} />
+                  }
+                >
+                  <Route path="financeiro/fechamento" element={<MonthlyClosing />} />
+                  {/* Conta do parceiro (PP-142). A mesma flag do fechamento: quem revisa
+                      extratos é quem lê e ajusta a conta. */}
+                  <Route path="financeiro/parceiros/:partnerId/conta" element={<PartnerAccount />} />
+                </Route>
               </Route>
             </Route>
-          </Route>
-
-          {/* Extrato detalhado (PP-72) */}
-          <Route
-            element={
-              <RequirePermission permission={requirementForPath('/financeiro/detalhado')!} />
-            }
-          >
-            <Route path="financeiro/detalhado" element={<DetailedStatement />} />
-          </Route>
-
-          {/* Fechamento mensal (PP-73). Mesma flag que a rota de lote da API
-              exige — a tela não inventa um gate próprio. */}
-          <Route
-            element={
-              <RequirePermission permission={requirementForPath('/financeiro/fechamento')!} />
-            }
-          >
-            <Route path="financeiro/fechamento" element={<MonthlyClosing />} />
-            {/* Conta do parceiro (PP-142). A mesma flag do fechamento: quem revisa
-                extratos é quem lê e ajusta a conta. */}
-            <Route path="financeiro/parceiros/:partnerId/conta" element={<PartnerAccount />} />
           </Route>
         </Route>
 

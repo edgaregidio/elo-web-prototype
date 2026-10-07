@@ -30,13 +30,6 @@ function shouldRetryRequest(failureCount: number, error: unknown): boolean {
   // Sem sessão aqui (logout, outra conta entrou): repetir não muda nada.
   if (error instanceof SessionGoneError) return false
 
-  // Erro que se declara não-repetível (ex.: resposta em formato
-  // desconhecido): tentar de novo não muda nada, só atrasa o aviso. Sem esta
-  // guarda, `normalizeError` o leria como UNKNOWN sem status — retryable.
-  if ((error as { retryable?: unknown } | null)?.retryable === false) {
-    return false
-  }
-
   return isRetryable(normalizeError(error))
 }
 

@@ -72,12 +72,9 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
   },
   {
     path: '/financeiro/detalhado',
-    // Gate interino (PP-72): até `canViewDetailedStatement` existir no
-    // catálogo do backend (PP-71), também libera as flags `gav` que já expõem
-    // agregado monetário — a mesma regra ampla com que o servidor decide se
-    // manda `sumCents` (design.md do PP-22/PP-72, "o gate começa amplo e
-    // estreita depois"). Remover as duas extras quando o PP-71 chegar em main.
-    requirement: { any: ['canViewDetailedStatement', 'canReviewStatements', 'canViewAudit'] },
+    // A mesma flag que a API exige para o `sumCents` da listagem e para o
+    // export (PP-71): abrir a tela sem ela daria lista sem total e 403 no export.
+    requirement: 'canViewDetailedStatement',
     menu: { label: 'Extrato Detalhado' },
     landingPriority: 8,
   },

@@ -946,7 +946,10 @@ export function PartnerDetails() {
                                   rejectionReason: detail.reason ?? detail.rejectionReason,
                                   totalDueCents: detail.totalDueCents,
                                   billedTo: detail.billedTo,
-                                  hasAttachment: detail.attachment?.present,
+                                  // O detalhe RESOLVE o anexo: `null` é "não há NF", não
+                                  // "não sei" — `?.present` daria `undefined`, e
+                                  // `approvalBlockersFor` deixaria a aprovação passar.
+                                  hasAttachment: detail.attachment?.present ?? false,
                                 })
                               } catch {
                                 setActiveStatementDetail(statement)
@@ -1214,7 +1217,8 @@ export function PartnerDetails() {
                                         rejectionReason: detail.reason ?? detail.rejectionReason,
                                         totalDueCents: detail.totalDueCents,
                                         billedTo: detail.billedTo,
-                                        hasAttachment: detail.attachment?.present,
+                                        // Mesmo motivo do mapeamento acima: `null` é "não há NF".
+                                        hasAttachment: detail.attachment?.present ?? false,
                                       })
                                     } catch {
                                       setActiveStatementDetail(statement)

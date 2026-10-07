@@ -10,6 +10,7 @@ import type {
   StatementListItem,
 } from '../features/statements/types/statement.types'
 import {
+  getStatementDetail,
   listStatements,
   transitionStatement,
   transitionStatementsBatch,
@@ -308,6 +309,40 @@ describe('PartnerDetails', () => {
 
       expect(await screen.findByText(/nenhum extrato foi aprovado/i)).toBeInTheDocument()
       expect(screen.getByRole('dialog')).toBeInTheDocument()
+    })
+
+    it('pelo painel de detalhe, `attachment: null` bloqueia a aprovação por falta de NF', async () => {
+      // O detalhe RESOLVE o anexo: `null` é "não há NF". Mapeado como
+      // `attachment?.present`, virava `undefined` ("não sei") e o modal deixava
+      // aprovar — irreversível — um extrato sem nota fiscal.
+      const detail: StatementDetail = {
+        id: inReview.id,
+        establishmentId: inReview.establishmentId,
+        period: inReview.period,
+        status: 'IN_REVIEW',
+        consumedCount: inReview.consumedCount,
+        exceptionsApprovedCount: 0,
+        totalDueCents: inReview.totalDueCents,
+        attachment: null,
+        statusChangedAt: inReview.statusChangedAt,
+        billedTo: inReview.billedTo,
+      } as StatementDetail
+      vi.mocked(getStatementDetail).mockResolvedValue(detail)
+      vi.mocked(listStatements).mockResolvedValue(page([inReview]))
+      renderPage()
+
+      // O botão "⋮" não tem nome acessível; a lista mobile e a tabela têm um cada.
+      await screen.findAllByRole('button', { name: 'Aprovar' })
+      const trigger = document.querySelector<HTMLElement>('[data-popover-trigger="true"]')!
+      fireEvent.click(trigger)
+      fireEvent.click((await screen.findAllByRole('button', { name: /ver detalhes/i }))[0])
+      // A tabela também tem um botão só-ícone com `title="Aprovar Fatura"`; o do
+      // painel é o que traz o rótulo visível.
+      const panelApprove = await screen.findByText(/aprovar fatura/i, { selector: 'button' })
+      fireEvent.click(panelApprove)
+
+      const dialog = await screen.findByRole('dialog')
+      expect(within(dialog).getByText(/sem nota fiscal/i)).toBeInTheDocument()
     })
   })
 })

@@ -5,6 +5,8 @@ import { AlertTriangle, ExternalLink, FileCheck, FileWarning } from 'lucide-reac
 import { notify } from '../components/@core/CustomToast'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge, type BadgeTone } from '../components/list/StatusBadge'
+import { Can } from '../features/auth/components/Can'
+import { requirementForPath } from '../features/auth/permissions/route-permissions'
 import {
   getEstablishment,
   listEstablishments,
@@ -76,6 +78,9 @@ function statusLabel(status: StatementStatus): string {
   if (status === 'CLOSED') return 'Fechado'
   return status
 }
+
+/** O que a rota `/financeiro/detalhado` exige — lido de `ROUTE_PERMISSIONS`, não repetido. */
+const DETAILED_STATEMENT_REQUIREMENT = requirementForPath('/financeiro/detalhado')!
 
 const TH_CLASS = 'px-5 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted'
 const TD_CLASS = 'px-5 py-4 text-sm text-text-base'
@@ -602,13 +607,22 @@ export function MonthlyClosing() {
                             (`initial` só vale para entrada limpa) e abriria com
                             TODOS os status — um total que não bate com o
                             `totalDueCents` deste extrato.
+
+                            Atrás do MESMO requisito da rota de destino (que não
+                            é o desta tela): sem ele, o link levaria a um
+                            redirect — um beco sem saída.
                           */}
-                          <Link
-                            to={`/financeiro/detalhado?establishment=${item.establishmentId}&period=${item.period}&status=CONSUMED`}
-                            className="inline-flex items-center gap-1 text-sm font-black text-primary"
+                          <Can
+                            requirement={DETAILED_STATEMENT_REQUIREMENT}
+                            fallback={<span className="text-text-muted">—</span>}
                           >
-                            Abrir <ExternalLink size={14} aria-hidden="true" />
-                          </Link>
+                            <Link
+                              to={`/financeiro/detalhado?establishment=${item.establishmentId}&period=${item.period}&status=CONSUMED`}
+                              className="inline-flex items-center gap-1 text-sm font-black text-primary"
+                            >
+                              Abrir <ExternalLink size={14} aria-hidden="true" />
+                            </Link>
+                          </Can>
                         </td>
                       </tr>
                     )

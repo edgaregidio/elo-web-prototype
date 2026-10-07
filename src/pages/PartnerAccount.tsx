@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Download, Plus } from 'lucide-react'
+import { ArrowLeft, Download, Loader2, Plus } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { PaginationControl } from '../components/common/PaginationControl'
 import { getEstablishment } from '../features/establishments/api/establishments-api'
@@ -277,7 +277,13 @@ export function PartnerAccount() {
 
   const partnerName = partnerQuery.data?.name
 
+  // Um export por vez: o arquivo do recorte inteiro demora, e sem a trava cada
+  // clique de "não aconteceu nada" disparava outro pedido e outro download.
+  const [exporting, setExporting] = useState<AccountExportFormat | null>(null)
+
   const handleExport = async (format: AccountExportFormat) => {
+    if (exporting) return
+    setExporting(format)
     try {
       const slug = partnerName ? slugify(partnerName) : partnerId.slice(0, 8)
       await downloadAccountExport(
@@ -304,6 +310,8 @@ export function PartnerAccount() {
           fallback: 'Não foi possível gerar a conta do parceiro.',
         }),
       )
+    } finally {
+      setExporting(null)
     }
   }
 
@@ -344,16 +352,28 @@ export function PartnerAccount() {
             <button
               type="button"
               onClick={() => void handleExport('pdf')}
-              className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer"
+              disabled={exporting !== null}
+              className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <Download size={18} /> PDF
+              {exporting === 'pdf' ? (
+                <Loader2 size={18} className="animate-spin" />
+              ) : (
+                <Download size={18} />
+              )}
+              {exporting === 'pdf' ? 'Gerando...' : 'PDF'}
             </button>
             <button
               type="button"
               onClick={() => void handleExport('xlsx')}
-              className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer"
+              disabled={exporting !== null}
+              className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <Download size={18} /> Planilha
+              {exporting === 'xlsx' ? (
+                <Loader2 size={18} className="animate-spin" />
+              ) : (
+                <Download size={18} />
+              )}
+              {exporting === 'xlsx' ? 'Gerando...' : 'Planilha'}
             </button>
           </div>
         </div>

@@ -455,9 +455,19 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
 export interface DownloadFileOptions {
   op?: ApiOperation
+  /** Padrão `DOWNLOAD_TIMEOUT_MS`, não o `DEFAULT_TIMEOUT_MS` das leituras JSON. */
   timeoutMs?: number
   skipHealthNotification?: boolean
 }
+
+/**
+ * Teto de um download gerado no servidor. Os exports (extrato detalhado, conta do
+ * parceiro) montam o arquivo do recorte INTEIRO — até ~20 mil linhas — antes de
+ * responder, e 15s (`DEFAULT_TIMEOUT_MS`) abortava o pedido no cliente enquanto o
+ * servidor continuava gerando: o operador via um erro genérico e clicava de novo,
+ * dobrando a carga.
+ */
+export const DOWNLOAD_TIMEOUT_MS = 120_000
 
 /**
  * Um download de arquivo (PDF, planilha) autenticado. Passa por `apiRequest`
@@ -473,6 +483,7 @@ export async function downloadFile(
 ): Promise<void> {
   const blob = await apiRequest<unknown>(path, {
     ...options,
+    timeoutMs: options.timeoutMs ?? DOWNLOAD_TIMEOUT_MS,
     blob: true,
     headers: { Accept: accept },
   })

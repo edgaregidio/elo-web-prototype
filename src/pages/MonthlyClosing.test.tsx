@@ -55,6 +55,10 @@ const mockBatch = vi.mocked(transitionStatementsBatch)
 /** Quem revisa extratos — a mesma flag que a rota de lote da API exige. */
 const COM_FLAG = paganaUser({ permissions: ['canReviewStatements'] })
 const SEM_FLAG = paganaUser({ permissions: ['canReadQrCodeAndCode'] })
+/** Revisa extratos E vê o extrato detalhado (o Financeiro do seed). */
+const COM_EXTRATO = paganaUser({
+  permissions: ['canReviewStatements', 'canViewDetailedStatement'],
+})
 
 function statement(
   overrides: Partial<StatementListItem> & Pick<StatementListItem, 'id'>,
@@ -311,7 +315,7 @@ describe('MonthlyClosing — seleção e ações (3.5, 3.6)', () => {
     // chega a mostrar.
     const describedBy = approve.getAttribute('aria-describedby')
     expect(describedBy).toBeTruthy()
-    expect(document.getElementById(describedBy!)?.textContent).toMatch(/PAID/)
+    expect(document.getElementById(describedBy!)?.textContent).toMatch(/"Pago"/)
   })
 
   it('impede passar do teto do lote, com aviso, em vez de mandar um pedido recusado', async () => {
@@ -694,7 +698,7 @@ describe('MonthlyClosing — aprovar um só reusa a mesma conferência (3.15)', 
 describe('MonthlyClosing — o atalho no lugar do painel de NF (3.16)', () => {
   it('leva ao extrato detalhado daquele parceiro e mês, só com os consumidos', async () => {
     mockList.mockResolvedValue(page([statement({ id: 'a', period: '2026-08' })]))
-    renderScreen()
+    renderScreen(undefined, COM_EXTRATO)
 
     const link = await screen.findByRole('link', { name: /abrir/i })
     // Sem `status`, o Extrato Detalhado abriria com TODOS os status — o
@@ -704,6 +708,16 @@ describe('MonthlyClosing — o atalho no lugar do painel de NF (3.16)', () => {
       'href',
       '/financeiro/detalhado?establishment=est-a&period=2026-08&status=CONSUMED',
     )
+  })
+
+  it('sem canViewDetailedStatement não há link — o destino só redirecionaria', async () => {
+    // Perfil é dado de runtime (PP-47): quem revisa extratos não necessariamente
+    // vê o extrato detalhado.
+    mockList.mockResolvedValue(page([statement({ id: 'a', period: '2026-08' })]))
+    renderScreen()
+
+    expect(await screen.findByRole('checkbox', { name: 'Selecionar Parceiro a' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /abrir/i })).toBeNull()
   })
 })
 

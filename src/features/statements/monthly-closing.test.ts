@@ -115,8 +115,21 @@ describe('availabilityFor', () => {
     expect(availability.enabled).toBe(false)
     // O motivo nomeia o status que atrapalha e o status de origem da ação —
     // sem os dois o operador não sabe se tira o item ou troca de ação.
-    expect(availability.reason).toContain('PAID')
-    expect(availability.reason).toContain('IN_REVIEW')
+    expect(availability.reason).toContain('"Pago"')
+    expect(availability.reason).toContain('"Em análise"')
+  })
+
+  it('nunca mostra o valor cru do status da API ao operador', () => {
+    for (const { action } of BATCH_ACTIONS) {
+      const selected = [
+        statement({ id: 'a', status: 'OPEN' }),
+        statement({ id: 'b', status: 'PENDING_ATTACHMENT' }),
+        statement({ id: 'c', status: 'REJECTED' }),
+      ]
+      // `IN_REVIEW`, `PAID`… — nenhum enum cru (palavras em caixa alta de 4+ letras).
+      const rawEnum = /\b[A-Z]+(_[A-Z]+)+\b|\b[A-Z]{4,}\b/
+      expect(availabilityFor(action, selected).reason).not.toMatch(rawEnum)
+    }
   })
 
   it('bloqueia a seleção vazia', () => {

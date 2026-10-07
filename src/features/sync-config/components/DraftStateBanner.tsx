@@ -91,6 +91,15 @@ function copyFor(
             description: 'O gav-tse recusou esta versão. Veja no painel de status o que fazer.',
           }
         case 'UNCONFIRMED':
+          if (status.verifiedLive) {
+            return {
+              tone: 'green',
+              icon: <CheckCircle2 size={20} />,
+              title: `Processado — versão ${version} publicada e em vigor no gav-tse`,
+              description:
+                'A conferência do envio não conseguiu ler o gav-tse, mas a leitura atual mostra esta versão, com este conteúdo, em vigor.',
+            }
+          }
           return {
             tone: 'red',
             icon: <AlertCircle size={20} />,
@@ -134,8 +143,12 @@ function copyFor(
         tone: 'slate',
         icon: <CircleDashed size={20} />,
         title: 'Nenhuma configuração salva ou processada por esta tela',
-        description:
-          'O gav-tse usa hoje o filtro da configuração de ambiente, que não aparece aqui. A primeira publicação o substitui.',
+        // O filtro de ambiente é o que o gav-tse devolve como versão 0
+        // (`source: secret`); com um documento v≥1 lá, afirmá-lo seria falso
+        // — e o painel de status diz o contador atrás.
+        description: status.counterBehind
+          ? `O gav-tse já tem em vigor a v${remote?.version}, que não saiu desta tela e não aparece aqui. Veja no painel de status o que fazer antes da primeira publicação.`
+          : 'O gav-tse usa hoje o filtro da configuração de ambiente, que não aparece aqui. A primeira publicação o substitui.',
       }
   }
 }

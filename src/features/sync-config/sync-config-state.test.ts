@@ -550,6 +550,56 @@ describe('leitura ao vivo do gav-tse (remote)', () => {
     expect(rejected.canRetryPush).toBe(false)
   })
 
+  it('verify_failed com a leitura ao vivo mostrando a publicada em vigor: nada a recuperar', () => {
+    const verifyFailed = {
+      ...publishedView(PUBLISHED, 'UNCONFIRMED'),
+      push: push('UNCONFIRMED', { error: 'verify_failed: 429' }),
+    }
+    const status = deriveScreenStatus(verifyFailed, remote(), PUBLISHED, 0, null)
+    expect(status.verifiedLive).toBe(true)
+    expect(status.recovery).toBeNull()
+    expect(status.canProcess).toBe(false)
+    expect(processHint(status)).toMatch(/Nada a processar/)
+
+    // Sem a leitura, ou com ela de OUTRA versão (as duas consultas correm
+    // separadas), a conferência continua por fazer.
+    for (const live of [null, remote({ matchesPublished: null }), remote({ version: 2 })]) {
+      const unknown = deriveScreenStatus(verifyFailed, live, PUBLISHED, 0, null)
+      expect(unknown.verifiedLive).toBe(false)
+      expect(unknown.recovery).toBe('investigate')
+    }
+
+    // Um motivo que LEU algo errado não é desfeito por uma leitura que agora confere.
+    const mismatch = {
+      ...verifyFailed,
+      push: push('UNCONFIRMED', { error: 'document_mismatch: versão relida 2 — MENOR' }),
+    }
+    const inconsistent = deriveScreenStatus(mismatch, remote(), PUBLISHED, 0, null)
+    expect(inconsistent.verifiedLive).toBe(false)
+    expect(inconsistent.recovery).toBe('investigate')
+  })
+
+  it('recusa 400 com o gav-tse adiante: a dica do reenvio diz o contador', () => {
+    const rejected = {
+      ...publishedView(PUBLISHED, 'REJECTED'),
+      push: push('REJECTED', { error: '400: incoerente' }),
+    }
+    const status = deriveScreenStatus(
+      rejected,
+      remote({ version: 10, matchesPublished: false }),
+      PUBLISHED,
+      0,
+      null,
+    )
+    expect(status.recovery).toBe('fixOrResend')
+    expect(status.canRetryPush).toBe(true)
+    expect(processHint(status)).toMatch(/contador de versões do Elo está atrás/)
+    // Sem o gav-tse adiante, a dica não fala do contador.
+    expect(processHint(deriveScreenStatus(rejected, remote(), PUBLISHED, 0, null))).not.toMatch(
+      /contador/,
+    )
+  })
+
   it('rascunho novo com o contador atrás: processável, mas a dica diz reposicionar antes', () => {
     const next = doc({ tenants: ['7'] })
     const status = deriveScreenStatus(

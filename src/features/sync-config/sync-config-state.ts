@@ -340,10 +340,48 @@ export function pushRecovery(push: SyncConfigPush | undefined, stuck: boolean): 
 function recoveryWithLiveRead(
   recovery: PushRecovery,
   appliedAhead: boolean,
+  verifiedLive: boolean,
   inFlight: boolean,
 ): PushRecovery {
-  if (!appliedAhead || inFlight) return recovery
+  if (inFlight) return recovery
+  // A conferência só não LEU (`verify_failed`), e a leitura ao vivo — o
+  // "confira à mão" que o backend manda — mostra a publicada em vigor: nada
+  // a recuperar nem a investigar.
+  if (verifiedLive) return null
+  if (!appliedAhead) return recovery
   return recovery === 'fixDraft' || recovery === 'fixOrResend' ? recovery : 'resendAfterCounter'
+}
+
+/**
+ * A leitura ao vivo mostra a ÚLTIMA versão publicada, com o mesmo conteúdo,
+ * em vigor no gav-tse (`matchesPublished`, conferido contra a MESMA versão
+ * que a tela tem — as duas consultas são independentes).
+ */
+function isLiveMatchingPublished(
+  view: SyncConfigView | undefined,
+  remote: SyncConfigRemote | null | undefined,
+): boolean {
+  const published = view?.published
+  return !!published && remote?.matchesPublished === true && remote.version === published.version
+}
+
+/**
+ * O push foi aceito (202) e só a CONFERÊNCIA falhou (`verify_failed`: o `GET`
+ * nem leu — um 429 do limitador que ela divide com a tela, um timeout), e a
+ * leitura ao vivo mostra a publicada em vigor: é a conferência que o backend
+ * manda fazer à mão ("Confira GET /tse/admin/sync-filter"), feita. Os outros
+ * motivos de `UNCONFIRMED` LERAM algo errado — uma leitura que agora confere
+ * não os desfaz (o gav-tse discordando de si mesmo).
+ */
+export function isVerifiedLive(
+  view: SyncConfigView | undefined,
+  remote: SyncConfigRemote | null | undefined,
+): boolean {
+  return (
+    view?.push.status === 'UNCONFIRMED' &&
+    (view.push.error ?? '').startsWith('verify_failed:') &&
+    isLiveMatchingPublished(view, remote)
+  )
 }
 
 /** Os consertos que passam por reenviar a versão publicada (`resync: true`). */
@@ -428,6 +466,11 @@ export interface ScreenStatus {
   counterBehind: boolean
   /** O gav-tse diz que o que vigora lá não é a publicada (ver `isRemoteDivergent`). */
   remoteDivergent: boolean
+  /**
+   * `UNCONFIRMED` só porque a conferência não leu, e a leitura ao vivo mostra
+   * a publicada em vigor (ver `isVerifiedLive`): nada a recuperar.
+   */
+  verifiedLive: boolean
   /** O servidor tem um rascunho salvo (o `POST` exige um, e a revisão dele). */
   hasDraft: boolean
   canProcess: boolean
@@ -453,7 +496,13 @@ export function deriveScreenStatus(
   const { key, stuck, inFlight } = pushInFlightOf(view, observedAt, watch, stuckAllowed)
   const pushStatus = view?.push.status ?? null
   const appliedAhead = isAppliedAhead(view, remote)
-  const recovery = recoveryWithLiveRead(pushRecovery(view?.push, stuck), appliedAhead, inFlight)
+  const verifiedLive = isVerifiedLive(view, remote)
+  const recovery = recoveryWithLiveRead(
+    pushRecovery(view?.push, stuck),
+    appliedAhead,
+    verifiedLive,
+    inFlight,
+  )
   const pushRetryable = RESENDABLE.has(recovery)
   const hasDraft = !!view?.draft
   // Nada publicado por esta tela, mas o gav-tse já tem um documento de versão
@@ -475,6 +524,7 @@ export function deriveScreenStatus(
     appliedAhead,
     counterBehind: appliedAhead || firstPublicationBehind || recovery === 'resendAfterCounter',
     remoteDivergent: isRemoteDivergent(view, remote),
+    verifiedLive,
     hasDraft,
     ...processability({
       state,
@@ -688,7 +738,12 @@ export function processHint(status: ScreenStatus): string {
   if (status.canRetryPush) {
     switch (status.recovery) {
       case 'fixOrResend':
-        return 'O gav-tse recusou esta versão: corrija o rascunho, salve e processe uma versão nova — ou, se o problema foi corrigido no TSE, processe novamente para reenviá-la.'
+        // A recusa do documento continua sendo o conserto — mas, com o gav-tse
+        // adiante, qualquer versão que sair daqui (reenvio ou nova) é recusada
+        // como obsoleta antes de o contador ser reposicionado.
+        return status.counterBehind
+          ? 'O gav-tse recusou esta versão, e o contador de versões do Elo está atrás do dele: reposicione o contador (runbook) e só então corrija o rascunho e processe uma versão nova — ou, se o problema foi corrigido no TSE, processe novamente para reenviá-la.'
+          : 'O gav-tse recusou esta versão: corrija o rascunho, salve e processe uma versão nova — ou, se o problema foi corrigido no TSE, processe novamente para reenviá-la.'
       case 'resendAfterCounter':
         return 'O contador de versões do Elo está atrás do gav-tse: reposicione-o (runbook) e só então processe novamente para reenviar a versão publicada.'
       default:

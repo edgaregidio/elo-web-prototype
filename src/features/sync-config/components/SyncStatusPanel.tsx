@@ -137,7 +137,10 @@ export function SyncStatusPanel({
     !(status.appliedAhead && status.recovery === 'resendAfterCounter')
       ? RECOVERY_ADVICE[status.recovery]
       : null
-  const problem = outcome ? (advice ? `${outcome} ${advice}` : outcome) : undefined
+  // A conferência só não leu, e a leitura ao vivo mostra a publicada em vigor:
+  // não é problema — vai como nota, com o detalhe técnico ao alcance.
+  const problem =
+    outcome && !status.verifiedLive ? (advice ? `${outcome} ${advice}` : outcome) : undefined
   const backfillJobs = push?.backfillJobs.length ?? 0
 
   return (
@@ -168,6 +171,8 @@ export function SyncStatusPanel({
           {stuck ? (
             // Pendente há tempo demais não é "aguarde": é o mesmo vermelho do banner.
             <StatusBadge tone="red" label="Travado" />
+          ) : status.verifiedLive ? (
+            <StatusBadge tone="green" label="Em vigor (leitura ao vivo)" />
           ) : pushStatus && pushStatus !== 'NEVER_PUBLISHED' ? (
             <StatusBadge {...PUSH_BADGE[pushStatus]} />
           ) : (
@@ -224,6 +229,23 @@ export function SyncStatusPanel({
                 Detalhe técnico
               </summary>
               <p className="mt-1 break-words font-mono text-[11px] text-red-600/80">{push.error}</p>
+            </details>
+          )}
+        </div>
+      )}
+
+      {status.verifiedLive && (
+        <div className="rounded-xl border border-border bg-input/40 p-3">
+          <p className="text-xs font-semibold text-text-muted">
+            O gav-tse aceitou a v{published?.version}, e a conferência logo depois não conseguiu
+            lê-lo; a leitura atual mostra esta versão, com este conteúdo, em vigor lá.
+          </p>
+          {push?.error && (
+            <details className="mt-2">
+              <summary className="cursor-pointer text-[11px] font-bold text-text-muted">
+                Detalhe técnico
+              </summary>
+              <p className="mt-1 break-words font-mono text-[11px] text-text-muted">{push.error}</p>
             </details>
           )}
         </div>

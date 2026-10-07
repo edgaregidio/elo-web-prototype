@@ -459,9 +459,13 @@ describe('SyncConfig', () => {
     '%s em que o backend manda NÃO reprocessar não oferece o reenvio (%s)',
     async (status, error) => {
       vi.mocked(getSyncConfig).mockResolvedValue(processedView({ push: push(status, { error }) }))
+      // A leitura ao vivo sem nada a afirmar: uma que mostrasse a publicada em
+      // vigor resolveria o `verify_failed` (teste próprio, abaixo).
+      serveRemote({ reachable: false, present: null, version: null, matchesPublished: null })
       renderPage()
 
       await screen.findByText('PORTO ALTO RESORT (7)')
+      await waitFor(() => expect(getSyncConfigStatus).toHaveBeenCalled())
       expect(screen.getByText(/processar de novo não resolve, só publicaria/)).toBeInTheDocument()
       expect(screen.getByText(/processar de novo não resolve\.$/)).toBeInTheDocument()
       expect(processButton()).toBeDisabled()
@@ -1451,6 +1455,51 @@ describe('SyncConfig', () => {
     expect(within(dialog).getByRole('alert', { name: 'Contador de versões' })).toHaveTextContent(
       /recusa a versão nova como obsoleta/,
     )
+  })
+
+  it('estado vazio com o gav-tse já num documento v5: o banner não afirma o filtro de ambiente', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(EMPTY_VIEW)
+    serveRemote({ version: 5, matchesPublished: null })
+    renderPage()
+
+    await waitFor(() => expect(stateBanner()).toHaveTextContent(/já tem em vigor a v5/))
+    expect(stateBanner()).not.toHaveTextContent(/configuração de ambiente/)
+    expect(screen.getByText(/Nenhuma versão foi publicada por esta tela, mas/)).toBeInTheDocument()
+  })
+
+  it('conferência que não leu (verify_failed) com a leitura ao vivo mostrando a publicada: em vigor, nada a investigar', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      processedView({
+        push: push('UNCONFIRMED', { error: 'verify_failed: 429 Too Many Requests' }),
+      }),
+    )
+    serveRemote()
+    renderPage()
+
+    await waitFor(() =>
+      expect(stateBanner()).toHaveTextContent('versão 3 publicada e em vigor no gav-tse'),
+    )
+    expect(within(statusPanel()).getByText('Em vigor (leitura ao vivo)')).toBeInTheDocument()
+    expect(
+      within(statusPanel()).getByText(/a leitura atual mostra esta versão/),
+    ).toBeInTheDocument()
+    expect(within(statusPanel()).getByText('Detalhe técnico')).toBeInTheDocument()
+    expect(screen.queryByText(/processar de novo não resolve/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Não confirmado/)).not.toBeInTheDocument()
+    expect(processButton()).toBeDisabled()
+  })
+
+  it('recusa 400 com o gav-tse adiante: a dica do reenvio diz reposicionar o contador antes', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(
+      processedView({ push: push('REJECTED', { error: '400: SYNC_FILTER_INVALID: incoerente' }) }),
+    )
+    serveRemote({ version: 10, matchesPublished: false })
+    renderPage()
+
+    expect(
+      await screen.findByText(/o contador de versões do Elo está atrás do dele: reposicione/),
+    ).toBeInTheDocument()
+    expect(processButton()).toBeEnabled()
   })
 
   it('recusa do documento com o gav-tse adiante: o painel mantém o conselho e o detalhe técnico', async () => {

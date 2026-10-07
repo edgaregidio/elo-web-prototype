@@ -47,6 +47,7 @@ import { queryKeys } from '../lib/query/query-keys'
 import { notify } from '../components/@core/CustomToast'
 import { GrantRequestForm } from '../features/users/components/GrantRequestForm'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
+import { ApiError } from '../lib/api/api-error'
 
 interface MembershipDraft {
   company: Company
@@ -60,6 +61,15 @@ const USER_WRITE_STATUS_MESSAGES = {
   400: 'Revise os dados informados.',
   403: 'Seu usuário não tem permissão para gerenciar este usuário.',
   404: 'Este usuário não existe mais ou está fora do seu escopo.',
+} as const
+
+/**
+ * Sobrescreve o 409 genérico de `USER_WRITE_STATUS_MESSAGES` quando a API
+ * manda o código (PP-240): `byCode` vence `byStatus` em `describeApiError`.
+ */
+const USER_WRITE_CODE_MESSAGES = {
+  USER_VERSION_CONFLICT:
+    'Este usuário foi alterado por outra pessoa enquanto você editava. A tela foi atualizada — revise os dados antes de salvar de novo.',
 } as const
 
 function isEmail(value: string) {
@@ -149,6 +159,8 @@ function GavUserForm({ userId }: { userId?: string }) {
     phone: string
     roleId: string
     active: boolean
+    /** Concorrência otimista (PP-240): a precondição do próximo PATCH. */
+    updatedAt: string
   } | null>(null)
   /** Empresas cujo vínculo já existe no servidor (carga + salvamentos). */
   const [savedCompanyIds, setSavedCompanyIds] = useState<ReadonlySet<string>>(new Set())
@@ -236,6 +248,7 @@ function GavUserForm({ userId }: { userId?: string }) {
       phone: user.phone ?? '',
       roleId: resolvedRoleId,
       active: user.active,
+      updatedAt: user.updatedAt,
     }
     setName(loadedUser.current.name)
     setEmail(user.email ?? '')
@@ -359,9 +372,12 @@ function GavUserForm({ userId }: { userId?: string }) {
         : {}
       // Nada mudou nos dados da conta (a edição era só de vínculos ou cidades):
       // um PATCH vazio gastaria uma ida e, se falhasse, abortaria a estrutura.
+      // `updatedAt` vai SÓ quando o PATCH de fato sai: ele é a precondição do
+      // envio, não um campo "alterado" — não deve ser o que decide se o PATCH
+      // vazio é pulado.
       const user = editing
         ? Object.keys(changes).length > 0
-          ? await updateUser(userId!, changes)
+          ? await updateUser(userId!, { ...changes, updatedAt: loaded?.updatedAt })
           : userQuery.data!
         : await createUser({
             login: email.trim(),
@@ -418,10 +434,17 @@ function GavUserForm({ userId }: { userId?: string }) {
       navigate(`/users/${user.id}`)
     },
     onError: (error) => {
+      // PP-240: outro administrador salvou uma alteração entre o GET que
+      // preencheu este formulário e este PATCH. Não limpa o que o operador
+      // digitou — só busca a conta de novo, pra o próximo salvamento (se ele
+      // tentar) já ir com `updatedAt` em dia.
+      if (error instanceof ApiError && error.code === 'USER_VERSION_CONFLICT') {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId ?? '') })
+      }
       notify.error(
         'Não foi possível salvar',
         describeApiError(error, {
-          byCode: COMMON_API_ERROR_MESSAGES,
+          byCode: { ...COMMON_API_ERROR_MESSAGES, ...USER_WRITE_CODE_MESSAGES },
           byStatus: USER_WRITE_STATUS_MESSAGES,
           fallback: 'Revise os dados e tente novamente.',
         }),

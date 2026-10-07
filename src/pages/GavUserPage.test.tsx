@@ -170,7 +170,10 @@ describe('GavUserPage — editar', () => {
     expect(payload).not.toHaveProperty('login')
     // Só o campo alterado: `roleId` e `active` intactos não vão no PATCH,
     // para não reverter o que outro administrador mudou nesse meio tempo.
-    expect(payload).toEqual({ name: 'Financeiro GAV Atualizado' })
+    expect(payload).toEqual({
+      name: 'Financeiro GAV Atualizado',
+      updatedAt: '2026-09-30T00:00:00.000Z',
+    })
   })
 
   it('aplica perfil, adiciona permissão e remove concessão usando as rotas de grants', async () => {
@@ -419,7 +422,10 @@ describe('GavUserPage — regressões da stack', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ email: 'novo@gav.com.br' })
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({
+      email: 'novo@gav.com.br',
+      updatedAt: '',
+    })
   })
   it('depois de salvar, tela e base seguem a resposta: o próximo PATCH não reverte outro admin', async () => {
     // Outro administrador desativou a conta; a resposta do PATCH traz isso.
@@ -436,7 +442,10 @@ describe('GavUserPage — regressões da stack', () => {
     fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Segundo nome' } })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
-    expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({ name: 'Segundo nome' })
+    expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({
+      name: 'Segundo nome',
+      updatedAt: '',
+    })
   })
   it('omite email quando a API não disponibiliza a propriedade', async () => {
     vi.mocked(getUser).mockResolvedValue(loadedUser({ email: undefined }))
@@ -485,7 +494,7 @@ describe('GavUserPage — regressões da stack', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Alternar situação' }))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ active: false })
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ active: false, updatedAt: '' })
   })
   it('não grava as cidades quando a escrita de um vínculo falha', async () => {
     vi.mocked(listUserMemberships).mockResolvedValue([
@@ -609,7 +618,10 @@ describe('GavUserPage — regressões da stack', () => {
       fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Meu nome novo' } })
       fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
       await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
-      expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ name: 'Meu nome novo' })
+      expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({
+        name: 'Meu nome novo',
+        updatedAt: '',
+      })
       expect(setUserMembership).not.toHaveBeenCalled()
       expect(setUserCities).not.toHaveBeenCalled()
     })

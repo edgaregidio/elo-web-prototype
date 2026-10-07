@@ -1418,7 +1418,10 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     fireEvent.click(screen.getByText('Operador do parceiro'))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', { roleId: 'role-parceiro-2' }])
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual([
+      'u-1',
+      { roleId: 'role-parceiro-2', updatedAt: '2026-01-01T00:00:00.000Z' },
+    ])
   })
 
   it('com o usuário em cache hidrata na hora (sem formulário vazio) e o refetch não apaga o que foi digitado', async () => {
@@ -1482,7 +1485,10 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', { name: 'Nome digitado' }])
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual([
+      'u-1',
+      { name: 'Nome digitado', updatedAt: '2026-01-01T00:00:00.000Z' },
+    ])
   })
 
   it('edição: dois Enter seguidos fazem um PATCH só', async () => {
@@ -1520,7 +1526,10 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', { name: 'Nome digitado!' }])
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual([
+      'u-1',
+      { name: 'Nome digitado!', updatedAt: '2026-01-01T00:00:00.000Z' },
+    ])
   })
 
   it('edição: apagar o nome não bloqueia — o PATCH leva name: null e o servidor valida', async () => {
@@ -1531,7 +1540,10 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     fireEvent.change(nameInput, { target: { value: '   ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', { name: null }])
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual([
+      'u-1',
+      { name: null, updatedAt: '2026-01-01T00:00:00.000Z' },
+    ])
     expect(notify.error).not.toHaveBeenCalledWith('Erro de validação', expect.any(String))
   })
 
@@ -1542,11 +1554,14 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     const nameInput = await screen.findByDisplayValue('Nome do servidor')
     const emailInput = screen.getByPlaceholderText('Digite o e-mail')
     expect(emailInput).toHaveAttribute('readonly')
-    fireEvent.change(emailInput, {target: {value: 'outro@gav.com.br'}})
-    fireEvent.change(nameInput, {target: {value: 'Nome atualizado'}})
-    fireEvent.click(screen.getByRole('button', {name: 'Salvar'}))
+    fireEvent.change(emailInput, { target: { value: 'outro@gav.com.br' } })
+    fireEvent.change(nameInput, { target: { value: 'Nome atualizado' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', {name: 'Nome atualizado'}])
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual([
+      'u-1',
+      { name: 'Nome atualizado', updatedAt: '2026-01-01T00:00:00.000Z' },
+    ])
   })
 
   it('edição: falha no cache depois do PATCH aceito não vira erro — avisa o sucesso e navega', async () => {

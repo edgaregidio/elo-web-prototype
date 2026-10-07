@@ -38,6 +38,7 @@ import { usePermission } from '../features/auth/hooks/use-permission'
 import type { User as AuthUser } from '../features/auth/types/auth.types'
 import { notify } from '../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
+import { ApiError } from '../lib/api/api-error'
 
 type RequiredField = 'partnerId' | 'name' | 'email'
 
@@ -50,6 +51,8 @@ interface UserFormState {
   roleId: string
   isPagana: boolean
   isActive: boolean
+  /** Concorrência otimista (PP-240): a precondição do próximo PATCH. */
+  updatedAt: string
 }
 
 /**
@@ -71,6 +74,7 @@ function createEmptyUserForm(): UserFormState {
     roleId: '',
     isPagana: false,
     isActive: true,
+    updatedAt: '',
   }
 }
 
@@ -84,6 +88,15 @@ const USER_WRITE_STATUS_MESSAGES = {
   409: 'Este login (e-mail) já está em uso por outro usuário.',
   400: 'Revise os dados informados.',
   ...USER_ACCESS_STATUS_MESSAGES,
+} as const
+
+/**
+ * Sobrescreve o 409 genérico de `USER_WRITE_STATUS_MESSAGES` quando a API
+ * manda o código (PP-240): `byCode` vence `byStatus` em `describeApiError`.
+ */
+const USER_WRITE_CODE_MESSAGES = {
+  USER_VERSION_CONFLICT:
+    'Este usuário foi alterado por outra pessoa enquanto você editava. A tela foi atualizada — revise os dados antes de salvar de novo.',
 } as const
 
 /**
@@ -314,6 +327,7 @@ export default function UserCreatePage() {
       roleId: extractedRoleId ?? '',
       isPagana: Boolean(fetchedUser.pagana),
       isActive: fetchedUser.active,
+      updatedAt: fetchedUser.updatedAt,
     }
     // Rebase: cada campo que o operador não mudou em relação à base anterior
     // passa para o valor novo do servidor; o que ele editou fica. Primeira
@@ -458,12 +472,22 @@ export default function UserCreatePage() {
         // O `try` cobre só o PATCH: o que vem depois não é "Erro ao atualizar".
         let updated: Awaited<ReturnType<typeof updateUser>>
         try {
-          updated = await updateUser(userId, changes)
+          // `updatedAt` vai SÓ quando o PATCH de fato sai: ele é a
+          // precondição do envio, não um campo "alterado" — não deve ser o
+          // que decide se o PATCH vazio é pulado (PP-240).
+          updated = await updateUser(userId, { ...changes, updatedAt: original.updatedAt })
         } catch (err) {
+          // PP-240: outro administrador salvou uma alteração entre o GET que
+          // hidratou este formulário e este PATCH. Não limpa o que o
+          // operador digitou — só busca a conta de novo, pra o próximo
+          // salvamento (se ele tentar) já ir com `updatedAt` em dia.
+          if (err instanceof ApiError && err.code === 'USER_VERSION_CONFLICT') {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId) })
+          }
           notify.error(
             'Erro ao atualizar',
             describeApiError(err, {
-              byCode: COMMON_API_ERROR_MESSAGES,
+              byCode: { ...COMMON_API_ERROR_MESSAGES, ...USER_WRITE_CODE_MESSAGES },
               byStatus: USER_WRITE_STATUS_MESSAGES,
               fallback: 'Não foi possível atualizar os dados do usuário.',
             }),

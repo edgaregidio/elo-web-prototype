@@ -53,6 +53,12 @@ export interface UpdateUserInput {
   establishmentId?: string | null
   pagana?: boolean
   active?: boolean
+  /**
+   * Concorrência otimista (PP-240): o `updatedAt` lido num `GET` anterior.
+   * Ausente pula a checagem no backend. Presente e desatualizado responde
+   * 409 `USER_VERSION_CONFLICT`.
+   */
+  updatedAt?: string
 }
 
 export interface TemporaryPasswordResponse {

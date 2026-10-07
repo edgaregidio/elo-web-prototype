@@ -131,7 +131,9 @@ describe('IssueVoucherModal', () => {
       expect(vi.mocked(issueVoucher).mock.calls[0][0]).toEqual({
         beneficiaryId: PJ.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        // PP-300: emissão comum é INTERNAL. `MANUAL_EXCEPTION` é o protocolo
+        // de exceção do balcão (PRD FR-EXC-*), um fluxo à parte.
+        origin: 'INTERNAL',
       })
     })
 

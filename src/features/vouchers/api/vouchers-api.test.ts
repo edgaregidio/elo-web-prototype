@@ -85,7 +85,7 @@ describe('vouchersApi', () => {
     void issueVoucher({
       beneficiaryId: 'b1',
       benefitId: 'bf1',
-      origin: 'MANUAL_EXCEPTION',
+      origin: 'INTERNAL',
       issuerCompanyId: 'c-par',
       salesUnitId: 'u-dia',
     })
@@ -93,7 +93,8 @@ describe('vouchersApi', () => {
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/vouchers', {
       op: 'voucher.issue',
       method: 'POST',
-      body: { beneficiaryId: 'b1', benefitId: 'bf1', origin: 'CORPORATE' },
+      // Sem origem, o corpo vai sem ela e a API aplica o padrão (INTERNAL).
+      body: { beneficiaryId: 'b1', benefitId: 'bf1' },
     })
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/vouchers', {
       op: 'voucher.issue',
@@ -101,7 +102,7 @@ describe('vouchersApi', () => {
       body: {
         beneficiaryId: 'b1',
         benefitId: 'bf1',
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         issuerCompanyId: 'c-par',
         salesUnitId: 'u-dia',
       },

@@ -27,10 +27,11 @@ interface StateCopy {
 function emptyDescription(remote: SyncConfigRemote | null, status: ScreenStatus): string {
   // Um documento já aceito lá (v≥1, ou `database` de versão ilegível): o
   // secret está fora de cena, e o painel de status diz o contador atrás.
+  if (status.counterBehindUnreadable) {
+    return 'O gav-tse já tem em vigor um filtro enviado a ele, que não saiu desta tela e cuja versão não se conseguiu ler. Veja no painel de status o que fazer antes da primeira publicação.'
+  }
   if (status.counterBehind) {
-    return remote?.version != null
-      ? `O gav-tse já tem em vigor a v${remote.version}, que não saiu desta tela e não aparece aqui. Veja no painel de status o que fazer antes da primeira publicação.`
-      : 'O gav-tse já tem em vigor um filtro enviado a ele, que não saiu desta tela e cuja versão não se conseguiu ler. Veja no painel de status o que fazer antes da primeira publicação.'
+    return `O gav-tse já tem em vigor a v${remote?.version}, que não saiu desta tela e não aparece aqui. Veja no painel de status o que fazer antes da primeira publicação.`
   }
   // O filtro de ambiente é o que o gav-tse devolve como versão 0 (`source: secret`).
   if (remote?.version === 0) {

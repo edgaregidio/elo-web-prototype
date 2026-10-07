@@ -674,6 +674,7 @@ describe('leitura ao vivo do gav-tse (remote)', () => {
     expect(behind.canProcess).toBe(true)
     expect(behind.appliedAhead).toBe(false)
     expect(behind.counterBehind).toBe(true)
+    expect(behind.counterBehindUnreadable).toBe(false)
     expect(processHint(behind)).toMatch(/reposicione-o \(runbook\) antes de processar/)
 
     // Um documento aceito lá (`database`) de versão ilegível também: aceito
@@ -686,7 +687,11 @@ describe('leitura ao vivo do gav-tse (remote)', () => {
       null,
     )
     expect(unreadable.counterBehind).toBe(true)
-    expect(processHint(unreadable)).toMatch(/reposicione-o \(runbook\) antes de processar/)
+    // ...mas sem número para reposicionar o contador, e versão ilegível é o
+    // contrato do GET no runbook: o conserto dito começa pelo GET.
+    expect(unreadable.counterBehindUnreadable).toBe(true)
+    expect(processHint(unreadable)).toMatch(/resolva o GET com o time do gav-tse/)
+    expect(processHint(unreadable)).not.toMatch(/reposicione-o \(runbook\)/)
 
     // O secret (versão 0) ou a versão desconhecida sem fonte não afirmam nada.
     for (const live of [
@@ -700,7 +705,9 @@ describe('leitura ao vivo do gav-tse (remote)', () => {
       remote({ version: 5, matchesPublished: true }),
       remote({ version: 5, matchesPublished: false }),
     ]) {
-      expect(deriveScreenStatus(firstDraft, live, next, 0, null).counterBehind).toBe(false)
+      const status = deriveScreenStatus(firstDraft, live, next, 0, null)
+      expect(status.counterBehind).toBe(false)
+      expect(status.counterBehindUnreadable).toBe(false)
     }
   })
 })

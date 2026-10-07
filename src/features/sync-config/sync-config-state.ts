@@ -521,6 +521,15 @@ export interface ScreenStatus {
    * recusada como obsoleta até reposicioná-lo.
    */
   counterBehind: boolean
+  /**
+   * O `counterBehind` da primeira publicação vem de um documento aceito lá
+   * (`source: database`) cuja versão o `GET` devolve ILEGÍVEL: o contador está
+   * atrás, mas o conserto do runbook ("reposicione acima da versão que o `GET`
+   * mostra") não tem número — e versão ilegível, no runbook, é o contrato do
+   * `GET` (o gav-tse), não o contador. Primeiro o `GET` volta ao contrato; aí a
+   * versão lida dá o número. Muda o que se DIZ, não o que se bloqueia.
+   */
+  counterBehindUnreadable: boolean
   /** O gav-tse diz que o que vigora lá não é a publicada (ver `isRemoteDivergent`). */
   remoteDivergent: boolean
   /**
@@ -568,14 +577,15 @@ export function deriveScreenStatus(
   // obsoleta — o `VERSÃO DE FORA` antes mesmo do primeiro push. Também com a
   // versão ILEGÍVEL, se a fonte é `database`: um documento aceito por `PUT`,
   // e o gav-tse só aceita versão mais nova que a que tem (o secret é a 0) —
-  // logo ≥ 1, e a v1 daqui é recusada do mesmo jeito. Pareada
+  // logo ≥ 1, e a v1 daqui é recusada do mesmo jeito (o mesmo `counterBehind`,
+  // que bloqueia o mesmo; o conserto dito é outro: `counterBehindUnreadable`). Pareada
   // (`liveReadFor`), a leitura é de um status que também não tinha nada
   // publicado; `matchesPublished` nulo é a mesma garantia, como defesa.
+  const firstPublication = !!view && !view.published && remote?.matchesPublished == null
+  const counterBehindUnreadable =
+    firstPublication && remote?.version === null && remote.source === 'database'
   const firstPublicationBehind =
-    !!view &&
-    !view.published &&
-    remote?.matchesPublished == null &&
-    ((remote?.version ?? 0) > 0 || (remote?.version === null && remote.source === 'database'))
+    (firstPublication && (remote?.version ?? 0) > 0) || counterBehindUnreadable
   return {
     state,
     issues,
@@ -590,6 +600,7 @@ export function deriveScreenStatus(
     pendingKey: key,
     appliedAhead,
     counterBehind: appliedAhead || firstPublicationBehind || recovery === 'resendAfterCounter',
+    counterBehindUnreadable,
     remoteDivergent: isRemoteDivergent(view, remote),
     verifiedLive,
     hasDraft,
@@ -816,6 +827,9 @@ export function processHint(status: ScreenStatus): string {
       default:
         return 'O envio da versão publicada não teve resposta registrada: processe novamente para reenviá-la.'
     }
+  }
+  if (status.canProcess && status.counterBehindUnreadable) {
+    return 'O gav-tse já tem um filtro enviado a ele, mas devolve a versão dele ilegível (o GET saiu do contrato): resolva o GET com o time do gav-tse e, com a versão legível, reposicione o contador acima dela (runbook) antes de processar — senão o gav-tse recusa a primeira versão como obsoleta.'
   }
   if (status.canProcess && status.counterBehind) {
     return 'O contador de versões do Elo está atrás do gav-tse: reposicione-o (runbook) antes de processar, senão o gav-tse recusa a versão nova como obsoleta.'

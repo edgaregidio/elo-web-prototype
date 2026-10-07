@@ -319,22 +319,24 @@ export function SyncStatusPanel({
 
       {!published &&
         status.counterBehind &&
-        (remote?.version != null ? (
-          <p className="text-xs font-semibold text-red-600">
-            Nenhuma versão foi publicada por esta tela, mas o gav-tse já tem a v{remote.version} em
-            vigor: o contador de versões do Elo está atrás do dele. Reposicione o contador acima da
-            v{remote.version} (ver o runbook) antes de processar — sem isso, o gav-tse recusa a
-            primeira versão como obsoleta.
-          </p>
-        ) : (
-          // `database` de versão ilegível (ver `deriveScreenStatus`): um
-          // documento aceito lá é sempre v≥1, mas qual, a leitura não diz.
+        (status.counterBehindUnreadable ? (
+          // `database` de versão ilegível (`counterBehindUnreadable`): um
+          // documento aceito lá é sempre v≥1, mas qual, a leitura não diz — e,
+          // no runbook, versão ilegível é o contrato do GET, não o contador.
           <p className="text-xs font-semibold text-red-600">
             Nenhuma versão foi publicada por esta tela, mas o gav-tse já tem em vigor um filtro
-            enviado a ele, de versão que não se conseguiu ler: o contador de versões do Elo está
-            atrás do dele. Descubra a versão em vigor lá e reposicione o contador acima dela (ver o
-            runbook) antes de processar — sem isso, o gav-tse recusa a primeira versão como
-            obsoleta.
+            enviado a ele, de versão que o GET devolve ilegível (fora do contrato — ver o detalhe
+            técnico acima): o contador de versões do Elo está atrás do dele, e ainda não há número
+            para reposicioná-lo. Resolva o GET com o time do gav-tse e, com a versão legível,
+            reposicione o contador acima dela (ver o runbook) antes de processar — sem isso, o
+            gav-tse recusa a primeira versão como obsoleta.
+          </p>
+        ) : (
+          <p className="text-xs font-semibold text-red-600">
+            Nenhuma versão foi publicada por esta tela, mas o gav-tse já tem a v{remote?.version} em
+            vigor: o contador de versões do Elo está atrás do dele. Reposicione o contador acima da
+            v{remote?.version} (ver o runbook) antes de processar — sem isso, o gav-tse recusa a
+            primeira versão como obsoleta.
           </p>
         ))}
 

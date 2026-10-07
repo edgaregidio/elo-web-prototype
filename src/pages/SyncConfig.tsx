@@ -536,6 +536,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
           isRetry={confirmBaseline.retry}
           retryRejected={confirmBaseline.recovery === 'fixOrResend'}
           counterBehind={confirmBaseline.counterBehind}
+          counterBehindUnreadable={confirmBaseline.counterBehindUnreadable}
           unfiltered={confirmBaseline.unfiltered}
           // Reenvio não muda conteúdo: não há aviso de estreitar/alargar a ressalvar.
           baselineNote={

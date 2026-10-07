@@ -1582,7 +1582,7 @@ describe('SyncConfig', () => {
     expect(stateBanner()).not.toHaveTextContent(/usa hoje o filtro da configuração de ambiente/)
   })
 
-  it('primeira publicação com um documento lá (source: database) de versão ilegível: painel, dica e modal mandam reposicionar o contador', async () => {
+  it('primeira publicação com um documento lá (source: database) de versão ilegível: painel, dica e modal mandam resolver o GET antes do contador', async () => {
     const first = doc({ tenants: ['9'] })
     vi.mocked(getSyncConfig).mockResolvedValue({
       ...EMPTY_VIEW,
@@ -1602,14 +1602,16 @@ describe('SyncConfig', () => {
 
     expect(
       await screen.findByText(/Nenhuma versão foi publicada por esta tela, mas/),
-    ).toHaveTextContent(/versão que não se conseguiu ler/)
+    ).toHaveTextContent(/versão que o GET devolve ilegível.*Resolva o GET com o time do gav-tse/)
     expect(statusPanel()).not.toHaveTextContent(/vnull/)
-    expect(screen.getByText(/reposicione-o \(runbook\) antes de processar/)).toBeInTheDocument()
+    expect(screen.getByText(/resolva o GET com o time do gav-tse/)).toBeInTheDocument()
 
     await user.click(processButton())
     const dialog = await screen.findByRole('dialog', { name: 'Processar configuração?' })
-    expect(within(dialog).getByRole('alert', { name: 'Contador de versões' })).toHaveTextContent(
-      /recusa a versão nova como obsoleta/,
+    const alert = within(dialog).getByRole('alert', { name: 'Contador de versões' })
+    expect(alert).toHaveTextContent(/a versão em vigor lá é ilegível/)
+    expect(alert).toHaveTextContent(
+      /\(ver o runbook\): sem isso, o gav-tse recusa a versão nova como obsoleta/,
     )
   })
 
@@ -1633,7 +1635,7 @@ describe('SyncConfig', () => {
     expect(stateBanner()).not.toHaveTextContent(/configuração de ambiente|vnull/)
     // O "veja no painel o que fazer" tem o que fazer lá.
     expect(screen.getByText(/Nenhuma versão foi publicada por esta tela, mas/)).toHaveTextContent(
-      /reposicione o contador acima dela/,
+      /Resolva o GET com o time do gav-tse e, com a versão legível, reposicione o contador/,
     )
   })
 

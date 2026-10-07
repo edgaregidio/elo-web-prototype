@@ -23,6 +23,7 @@ export function ProcessConfirmModal({
   isRetry = false,
   retryRejected = false,
   counterBehind = false,
+  counterBehindUnreadable = false,
   unfiltered = false,
 }: {
   onConfirm: () => void
@@ -46,6 +47,11 @@ export function ProcessConfirmModal({
    * (runbook) — o modal diz isso antes.
    */
   counterBehind?: boolean
+  /**
+   * ...e a versão em vigor lá é ILEGÍVEL (o `GET` fora do contrato): ainda não
+   * há número para reposicionar o contador acima — o `GET` vem antes.
+   */
+  counterBehindUnreadable?: boolean
   /**
    * O que vai ser publicado não filtra nada (as quatro dimensões vazias = todo
    * o TSE). Confirmar aqui é o `confirmUnfiltered` que o backend exige.
@@ -121,10 +127,11 @@ export function ProcessConfirmModal({
             aria-label="Contador de versões"
             className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm font-bold text-amber-800 dark:text-amber-300"
           >
-            O contador de versões do Elo está atrás do gav-tse. Só confirme depois de reposicioná-lo
-            acima da versão em vigor lá (ver o runbook): sem isso, o gav-tse recusa a versão{' '}
-            {isRetry ? 'reenviada' : 'nova'} como obsoleta e fica mais uma versão publicada que não
-            vale.
+            {counterBehindUnreadable
+              ? 'O contador de versões do Elo está atrás do gav-tse, e a versão em vigor lá é ilegível (o GET saiu do contrato). Só confirme depois de o GET voltar a mostrar a versão e de reposicionar o contador acima dela (ver o runbook)'
+              : 'O contador de versões do Elo está atrás do gav-tse. Só confirme depois de reposicioná-lo acima da versão em vigor lá (ver o runbook)'}
+            : sem isso, o gav-tse recusa a versão {isRetry ? 'reenviada' : 'nova'} como obsoleta e
+            fica mais uma versão publicada que não vale.
           </p>
         )}
         {unfiltered && (

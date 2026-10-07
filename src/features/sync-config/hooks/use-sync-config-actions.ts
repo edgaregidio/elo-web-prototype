@@ -59,6 +59,8 @@ export interface ConfirmBaseline extends ExpectedServerState {
   recovery?: PushRecovery
   /** O contador do Elo está atrás do gav-tse: o modal diz a pré-condição. */
   counterBehind?: boolean
+  /** ...a partir de um documento lá de versão ilegível (ver `ScreenStatus`). */
+  counterBehindUnreadable?: boolean
   /** O rascunho conferido não filtra nada (= todo o TSE): o modal o diz, e o POST confirma. */
   unfiltered?: boolean
   /** A resposta lida na conferência ao abrir: a ressalva do modal fala dela. */
@@ -76,6 +78,8 @@ interface ProcessRequest {
   recovery: PushRecovery
   /** O contador do Elo atrás do gav-tse, na conferência (para o modal). */
   counterBehind: boolean
+  /** ...a partir de um documento lá de versão ilegível (para o modal). */
+  counterBehindUnreadable: boolean
 }
 
 /**
@@ -362,6 +366,7 @@ export function useSyncConfigActions({
       freshView: fresh,
       recovery: freshStatus.recovery,
       counterBehind: freshStatus.counterBehind,
+      counterBehindUnreadable: freshStatus.counterBehindUnreadable,
     }
   }
 
@@ -371,6 +376,7 @@ export function useSyncConfigActions({
       retry: request.body.resync,
       recovery: request.recovery,
       counterBehind: request.counterBehind,
+      counterBehindUnreadable: request.counterBehindUnreadable,
       unfiltered: request.body.confirmUnfiltered,
       viewAtOpen: request.freshView,
     }
@@ -450,12 +456,15 @@ export function useSyncConfigActions({
       // O rascunho e a versão são os mesmos (`serverMatches`), mas o push pode
       // ter mudado com o modal aberto: um reenvio que não era, um reenvio por
       // OUTRO motivo (o travado que voltou recusado), ou um contador atrás que
-      // o modal não disse. Nada é enviado sem o operador VER isso — o modal
-      // fica aberto, com os avisos de agora.
+      // o modal não disse (ou disse com outro conserto: a versão de lá que
+      // ficou ilegível, ou voltou a ser lida). Nada é enviado sem o operador
+      // VER isso — o modal fica aberto, com os avisos de agora.
       if (
         request.body.resync !== Boolean(baseline.retry) ||
         (request.body.resync && request.recovery !== (baseline.recovery ?? null)) ||
-        (request.counterBehind && !baseline.counterBehind)
+        (request.counterBehind &&
+          (!baseline.counterBehind ||
+            request.counterBehindUnreadable !== Boolean(baseline.counterBehindUnreadable)))
       ) {
         setConfirmBaseline({ ...baseline, ...modalFacts(request) })
         notify.warning(

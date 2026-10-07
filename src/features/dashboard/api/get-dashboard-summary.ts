@@ -25,6 +25,7 @@ export async function getDashboardSummary(
   const query = searchParams.toString()
   const response = await apiRequest<WireSummary | undefined>(
     `/dashboard/summary${query ? `?${query}` : ''}`,
+    { op: 'dashboard.summary' },
   )
 
   // Sem uma lista para normalizar (corpo vazio, objeto sem `establishments`):

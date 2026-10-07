@@ -8,7 +8,8 @@ import {
   expireIfStillMine,
   refreshAccessToken,
 } from './api-client'
-import { ApiError } from './api-error'
+import { ApiError, NetworkError, UnreadableResponseError } from './api-error'
+import { subscribeToApiUnavailable } from './api-events'
 import {
   clearTokens,
   readEndReason,
@@ -145,6 +146,177 @@ describe('apiRequest — erro coded do backend', () => {
 
     expect(error.code).toBeUndefined()
     expect(error.serverMessage).toBeUndefined()
+  })
+
+  it('popula ApiError.code a partir do corpo da resposta (camada 2 do dicionário)', async () => {
+    const error = await requestError(
+      jsonResponse(422, {
+        code: 'BENEFIT_NOT_ELIGIBLE_FOR_KIND',
+        message: 'Benefit is not eligible for beneficiary kind COMPANY',
+      }),
+    )
+
+    expect(error.code).toBe('BENEFIT_NOT_ELIGIBLE_FOR_KIND')
+  })
+})
+
+describe('apiRequest — normalização de falhas sem resposta HTTP e corpo não-JSON', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn())
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('converte rejeição do fetch em NetworkError com mensagem PT-BR', async () => {
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+
+    const error = await apiRequest('/statements', {
+      op: 'statement.list',
+      skipHealthNotification: true,
+    }).catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(NetworkError)
+    expect((error as NetworkError).message).toBe(
+      'Sem conexão com a internet. Verifique sua rede e tente de novo.',
+    )
+    expect((error as NetworkError).technicalMessage).toContain('Failed to fetch')
+  })
+
+  /**
+   * Antes da correção, `parseResponseBody` lançava `UnreadableResponseError`
+   * para QUALQUER corpo não-JSON — inclusive numa resposta de erro — antes do
+   * `!response.ok` rodar. Um 502 de balanceador com página HTML (o "caso
+   * real" que este arquivo documenta) virava um erro relançado sem passar
+   * por `reportApiUnavailable()`, e como `isReportedGlobally()` olha só pro
+   * status (5xx ⇒ servidor), o toast também ficava mudo: falha
+   * completamente silenciosa. Ver RC do PR #61.
+   */
+  it('502 com corpo HTML vira ApiError comum (não UnreadableResponseError) e aciona o aviso de indisponibilidade', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response('<html><body>502 Bad Gateway</body></html>', {
+        status: 502,
+        headers: { 'Content-Type': 'text/html' },
+      }),
+    )
+
+    const onApiUnavailable = vi.fn()
+    const unsubscribe = subscribeToApiUnavailable(onApiUnavailable)
+
+    const error = await apiRequest('/statements', { op: 'statement.list' }).catch((e: unknown) => e)
+    unsubscribe()
+
+    expect(error).not.toBeInstanceOf(UnreadableResponseError)
+    expect(error).toBeInstanceOf(ApiError)
+    expect((error as ApiError).status).toBe(502)
+    expect((error as ApiError).isServerError).toBe(true)
+    expect((error as ApiError).message).toBe(
+      'O sistema está com instabilidade. Tente de novo em alguns instantes.',
+    )
+    expect((error as ApiError).message).not.toContain('html')
+    expect(onApiUnavailable).toHaveBeenCalledTimes(1)
+  })
+
+  it('corpo não-JSON numa resposta de SUCESSO continua UnreadableResponseError', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response('<html><body>ok</body></html>', {
+        status: 200,
+        headers: { 'Content-Type': 'text/html' },
+      }),
+    )
+
+    const error = await apiRequest('/statements', {
+      op: 'statement.list',
+      skipHealthNotification: true,
+    }).catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(UnreadableResponseError)
+    expect((error as UnreadableResponseError).message).toBe(
+      'Recebemos uma resposta inesperada do servidor. Tente de novo em instantes.',
+    )
+  })
+
+  it('401 com corpo não-JSON ainda aciona o refresh de token', async () => {
+    storage.tokens = { accessToken: 'a-vencido', refreshToken: 'r1' }
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(
+        new Response('<html><body>401 Unauthorized</body></html>', {
+          status: 401,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(200, { accessToken: 'access-2', refreshToken: 'refresh-2' }),
+      )
+      .mockResolvedValueOnce(jsonResponse(200, { items: [] }))
+
+    const result = await apiRequest('/statements', { op: 'statement.list' })
+
+    expect(result).toEqual({ items: [] })
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3)
+    expect(vi.mocked(fetch).mock.calls[1]?.[0]).toContain('/auth/refresh')
+    storage.tokens = null
+  })
+
+  it('nunca deixa "A API respondeu com status N" chegar ao usuário', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      jsonResponse(422, { message: 'Statement is OPEN; a nota fiscal is recorded while...' }),
+    )
+
+    const error = await apiRequest('/statements/1', {
+      op: 'statement.transition',
+      method: 'PATCH',
+      skipHealthNotification: true,
+    }).catch((e: unknown) => e)
+
+    expect((error as ApiError).message).toBe('Informe o motivo para concluir esta ação.')
+    expect((error as ApiError).message).not.toContain('status')
+    expect((error as ApiError).message).not.toContain('422')
+    // O texto do backend continua acessível para diagnóstico.
+    expect((error as ApiError).technicalMessage).toContain('Statement is OPEN')
+  })
+
+  it('a operação separa dois 409 que o status sozinho confunde', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(409, { message: 'not attachable' }))
+      .mockResolvedValueOnce(
+        jsonResponse(409, { code: 'STATEMENT_ILLEGAL_TRANSITION', message: 'illegal' }),
+      )
+
+    const attach = await apiRequest('/statements/1/attachment', {
+      op: 'statement.attach',
+      method: 'POST',
+      skipHealthNotification: true,
+    }).catch((e: unknown) => e)
+    const transition = await apiRequest('/statements/1', {
+      op: 'statement.transition',
+      method: 'PATCH',
+      skipHealthNotification: true,
+    }).catch((e: unknown) => e)
+
+    expect((attach as ApiError).message).toBe(
+      'Este extrato não aceita mais anexos na situação atual.',
+    )
+    expect((transition as ApiError).message).toBe(
+      'Esta ação não é permitida na situação atual do extrato. Atualize para ver a situação mais recente.',
+    )
+  })
+
+  it('código desconhecido cai na cadeia seguinte, sem vazar o código', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      jsonResponse(403, { code: 'CODIGO_QUE_NAO_EXISTE_AINDA', message: 'nope' }),
+    )
+
+    const error = await apiRequest('/statements', {
+      op: 'statement.list',
+      skipHealthNotification: true,
+    }).catch((e: unknown) => e)
+
+    expect((error as ApiError).message).toBe(
+      'Você não tem acesso aos extratos desse estabelecimento.',
+    )
+    expect((error as ApiError).message).not.toContain('CODIGO_QUE_NAO_EXISTE_AINDA')
   })
 })
 
@@ -663,4 +835,3 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     expect(sessionEnded).not.toHaveBeenCalled()
   })
 })
-

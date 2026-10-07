@@ -19,6 +19,7 @@ vi.mock('../../components/@core/CustomToast', () => ({
 }))
 
 const server = setupServer(
+  http.get('*/permissions', () => HttpResponse.json([])),
   http.post('*/auth/login', async ({ request }) => {
     const body = (await request.json()) as { login: string }
     if (body.login === 'vencida@example.com') {
@@ -230,10 +231,8 @@ describe('/trocar-senha (PP-45)', () => {
         screen.queryByRole('heading', { name: 'Defina uma nova senha' }),
       ).not.toBeInTheDocument(),
     )
-    // Token sem nenhuma permissão: getFirstAllowedRoute manda para
-    // '/vouchers' — confirma que a rota certa realmente montou, não só que a
-    // tela de troca sumiu.
-    expect(await screen.findByRole('heading', { name: 'Vouchers' })).toBeInTheDocument()
+    // Token sem nenhuma permissão: a sessão abre na tela neutra.
+    expect(await screen.findByRole('heading', { name: 'Sem acesso à plataforma' })).toBeInTheDocument()
     // O aviso sai mesmo com a tela de troca já desmontada pela sessão aberta.
     expect(notify.success).toHaveBeenCalledWith('Senha alterada!')
   })

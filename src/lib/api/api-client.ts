@@ -1,5 +1,7 @@
 import { env } from '../../../config/env'
-import { AUTH_ERROR_CODES, ApiError, isNoReliableAnswer, readApiErrorBody } from './api-error'
+import { AUTH_ERROR_CODES, ApiError, readApiErrorBody } from './api-error'
+import type { ApiOperation } from '../errors/operations'
+import { httpError, networkError, timeoutError, unreadableResponseError } from '../errors/factory'
 import { reportApiUnavailable } from './api-events'
 import {
   isSameOwner,
@@ -13,7 +15,7 @@ import {
 } from '../../features/auth/storage/token-store'
 import { readFreshTokens } from '../../features/auth/storage/token-storage'
 
-const DEFAULT_TIMEOUT_MS = env.apiTimeoutMs ?? 15_000
+export const DEFAULT_TIMEOUT_MS = Number(env.apiTimeoutMs ?? 15_000)
 export const AUTH_SESSION_EXPIRED_EVENT = 'pagana:auth-session-expired'
 /**
  * A sessão acabou sem ser recusada pela API: os tokens sumiram do storage
@@ -61,6 +63,17 @@ export class SessionGoneError extends Error {
 }
 
 export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
+  /**
+   * Qual operação de domínio esta chamada é. É a chave da camada 2 do
+   * dicionário de erros — sem ela, um 404 de extrato e um 404 de voucher
+   * recebem a mesma frase genérica. Ver `src/lib/errors/operations.ts`.
+   *
+   * Toda função de `src/features/*\/api/` passa um `op` de verdade — nunca
+   * omita lá. Opcional aqui só para uma chamada crua de teste a `apiRequest`
+   * que não precisa de texto por operação; sem `op`, a cadeia de resolução
+   * ainda cai no status ou no genérico, nunca quebra.
+   */
+  op?: ApiOperation
   body?: unknown
   timeoutMs?: number
   skipHealthNotification?: boolean
@@ -92,7 +105,9 @@ export function createRequestUrl(path: string): string {
    * CDN. Usar `/api` ali faria a chamada bater no próprio domínio do front,
    * que responde `index.html` para qualquer rota desconhecida (fallback de
    * SPA). O sintoma seria "a API devolveu HTML", que não parece um erro de
-   * configuração de URL.
+   * configuração de URL — e que agora vira um `UnreadableResponseError`
+   * explícito, em vez de um corpo de texto seguindo adiante como se fosse o
+   * payload esperado.
    */
   const useDevProxy = import.meta.env.DEV && env.apiUrl.startsWith('http')
   const baseUrl = useDevProxy ? '/api' : env.apiUrl
@@ -100,18 +115,61 @@ export function createRequestUrl(path: string): string {
   return `${baseUrl}${normalizedPath}`
 }
 
-async function parseResponseBody(response: Response, blob: boolean): Promise<unknown> {
+async function parseResponseBody(
+  response: Response,
+  op: ApiOperation | undefined,
+  blob: boolean,
+): Promise<unknown> {
   if (response.status === 204) {
     return undefined
   }
   if (blob && response.ok) return response.blob()
 
   const contentType = response.headers.get('content-type')
+
   if (contentType?.includes('application/json')) {
-    return response.json()
+    try {
+      return await response.json()
+    } catch (error) {
+      // Um corpo malformado numa resposta de ERRO não pode impedir o caminho
+      // de `!response.ok` (saúde/refresh) de rodar — só a resposta de SUCESSO
+      // ilegível é, de fato, inesperada a ponto de merecer o tipo próprio.
+      if (!response.ok) return undefined
+
+      throw unreadableResponseError(op, {
+        status: response.status,
+        cause: error,
+        technicalMessage: 'corpo anunciado como JSON não pôde ser interpretado',
+      })
+    }
   }
 
-  return response.text() || undefined
+  const text = await response.text()
+  if (!text) return undefined
+
+  // Mesma lógica: um corpo em texto (página HTML de proxy/balanceador) numa
+  // resposta de erro segue para `!response.ok` construir o `httpError` — é
+  // exatamente o "caso real" que este arquivo documenta, e precisa passar
+  // por `reportApiUnavailable()`/pelo refresh de 401 como qualquer outro erro
+  // HTTP. Só em sucesso (2xx) um corpo em texto é de fato ilegível: `apiRequest`
+  // só fala JSON, e o único consumidor de resposta não-JSON é
+  // `downloadVoucherPdf`, que usa `fetch` direto.
+  if (!response.ok) return text
+
+  throw unreadableResponseError(op, {
+    status: response.status,
+    responseBody: text,
+    technicalMessage: `resposta ${contentType ?? 'sem content-type'} onde se esperava JSON`,
+  })
+}
+
+/**
+ * Reusado por `downloadVoucherPdf` (`vouchers-api.ts`), que fala com a API
+ * direto por `fetch` em vez de `apiRequest` — precisa da mesma regra pra
+ * decidir quando acionar `reportApiUnavailable()`.
+ */
+export function shouldNotifyHealth(error: ApiError): boolean {
+  return error.isNetworkError || error.isServerError
 }
 
 /**
@@ -188,6 +246,7 @@ export function refreshAccessToken(
     let responseBody: unknown
     try {
       responseBody = await apiRequest<unknown>('/auth/refresh', {
+        op: 'auth.refresh',
         method: 'POST',
         body: { refreshToken: current.tokens.refreshToken },
         skipAuth: true,
@@ -206,7 +265,10 @@ export function refreshAccessToken(
     if (!readFreshTokens(newTokens)) {
       lock.clear('expired')
       report(AUTH_SESSION_EXPIRED_EVENT)
-      throw new ApiError({ message: 'Resposta de renovação inválida', status: 401, responseBody })
+      throw httpError('auth.refresh', 401, {
+        technicalMessage: 'refresh respondeu com um par de tokens inválido',
+        responseBody,
+      })
     }
     lock.save(newTokens)
     return newTokens.accessToken
@@ -253,8 +315,9 @@ export function isSessionEndError(error: unknown): boolean {
 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const {
+    op,
     body,
-    timeoutMs = Number(DEFAULT_TIMEOUT_MS),
+    timeoutMs = DEFAULT_TIMEOUT_MS,
     skipHealthNotification = false,
     skipAuth = false,
     skipRefresh = false,
@@ -268,7 +331,11 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
   const timeoutController = new AbortController()
 
+  // Guardar que o abort foi NOSSO é o que separa timeout de falha de rede:
+  // sem isso as duas chegam ao `catch` final como a mesma rejeição do `fetch`.
+  let timedOut = false
   const timeoutId = window.setTimeout(() => {
+    timedOut = true
     timeoutController.abort(new DOMException('Tempo limite da requisição excedido', 'TimeoutError'))
   }, timeoutMs)
 
@@ -286,6 +353,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     ...(tokens?.accessToken && { Authorization: `Bearer ${tokens.accessToken}` }),
     ...(customHeaders as Record<string, string>),
   }
+
   try {
     const response = await fetch(createRequestUrl(path), {
       ...requestOptions,
@@ -294,7 +362,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
 
-    const responseBody = await parseResponseBody(response, blob)
+    const responseBody = await parseResponseBody(response, op, blob)
 
     // Sem token no envio, não há sessão a renovar: o 401 vai como veio (com o
     // `code` do servidor), sem limpar nada.
@@ -313,7 +381,10 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
         const ended = await expireIfStillMine(sent, { lock })
         if (ended) report(AUTH_SESSION_EXPIRED_EVENT)
         if (ended || authRetries >= 2) {
-          throw new ApiError({ message: 'Sessão expirada', status: 401, responseBody })
+          throw httpError(op, 401, {
+            technicalMessage: 'sessão expirada depois de esgotar as tentativas de renovação',
+            responseBody,
+          })
         }
         currentOf(sent)
         return await apiRequest<T>(path, { ...options, authRetries: authRetries + 1 })
@@ -324,13 +395,31 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     }
 
     if (!response.ok) {
-      const error = new ApiError({
-        message: `A API respondeu com status ${response.status}`,
-        status: response.status,
+      // `responseBody` chega como `string` quando o corpo não é JSON (página
+      // de proxy/balanceador) — `parsed` só faz sentido para o caso JSON.
+      const parsed =
+        typeof responseBody === 'string'
+          ? undefined
+          : (responseBody as { message?: string | string[]; code?: string } | undefined)
+      const technicalMessage =
+        typeof responseBody === 'string' && responseBody
+          ? responseBody.slice(0, 500)
+          : Array.isArray(parsed?.message)
+            ? parsed.message.join(', ')
+            : (parsed?.message ?? `HTTP ${response.status}`)
+
+      const error = httpError(op, response.status, {
+        technicalMessage,
+        // Só repassa `code` quando é mesmo string — um corpo fora do
+        // contrato (`{ code: 42 }`) não pode virar código de domínio; sem
+        // isto, o construtor nunca chegava a tentar o fallback validado
+        // (`readApiErrorBody`), porque um `options.code` explícito (mesmo
+        // inválido) sempre vence.
+        code: typeof parsed?.code === 'string' ? parsed.code : undefined,
         responseBody,
       })
 
-      if (!skipHealthNotification && isNoReliableAnswer(error)) {
+      if (!skipHealthNotification && shouldNotifyHealth(error)) {
         reportApiUnavailable()
       }
 
@@ -345,14 +434,12 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   } catch (error) {
     if (error instanceof ApiError || error instanceof SessionGoneError) throw error
 
-    const apiError = new ApiError({
-      message: error instanceof Error ? error.message : 'Não foi possível realizar a requisição',
-      cause: error,
-    })
+    // Aqui o `fetch` rejeitou sem resposta nenhuma — ou o nosso abort disparou.
+    const normalized = timedOut ? timeoutError(op, timeoutMs) : networkError(op, error)
 
     if (!skipHealthNotification) reportApiUnavailable()
 
-    throw apiError
+    throw normalized
   } finally {
     window.clearTimeout(timeoutId)
   }

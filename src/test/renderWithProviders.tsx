@@ -5,6 +5,10 @@ import { MemoryRouter } from 'react-router-dom'
 import { AuthContext } from '../features/auth/context/auth-context'
 import type { CapabilityName, User } from '../features/auth/types/auth.types'
 
+import { PERMISSION_FLAGS } from '../features/auth/permissions/permissions.catalog'
+import type { RemotePermissionDefinition } from '../features/auth/permissions/permission-requirement'
+import { queryKeys } from '../lib/query/query-keys'
+
 // Cada chamada ganha um QueryClient novo, com retry e refetch desligados —
 // um teste de página nunca deve bater rede nem esperar um retry de verdade.
 // O relógio das queries é explícito: `staleTime: 0` (toda invalidação
@@ -58,6 +62,19 @@ interface RenderWithProvidersOptions {
 export function renderWithProviders(ui: ReactElement, options?: RenderWithProvidersOptions) {
   const user = options?.user ?? null
   const queryClient = options?.queryClient ?? createTestQueryClient()
+
+  if (!queryClient.getQueryData(queryKeys.permissions.list())) {
+    queryClient.setQueryData<RemotePermissionDefinition[]>(
+      queryKeys.permissions.list(),
+      PERMISSION_FLAGS.map((name) => ({
+        name,
+        scope: 'gav',
+        channel: 'web',
+        exposesMonetaryTotals: false,
+        description: '',
+      })),
+    )
+  }
 
   return render(
     <QueryClientProvider client={queryClient}>

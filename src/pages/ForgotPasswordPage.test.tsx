@@ -303,7 +303,7 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
   it('com sessão ativa, não abre: vai ao painel como o /login', async () => {
     saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
     renderAt('/esqueci-senha')
-    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/vouchers'))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/no-access'))
     expect(screen.queryByRole('heading', { name: 'Esqueci minha senha' })).not.toBeInTheDocument()
   })
 })

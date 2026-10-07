@@ -102,7 +102,7 @@ function central(memberships: Membership[]): User {
     tenant: 'gav',
     establishmentId: null,
     establishment: null,
-    permissions: ['canIssueVouchers'],
+    permissions: ['canIssueVouchers', 'canGenerateCorporateGifts'],
     pagana: false,
     memberships,
     cities: [],
@@ -208,6 +208,15 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
   })
 
   describe('conta central não-Pagana', () => {
+    it('não oferece Novo Voucher sem a permissão de presente corporativo', async () => {
+      renderWithProviders(<Vouchers />, {
+        user: { ...central(UMA_SALA), permissions: ['canIssueVouchers'] },
+      })
+
+      await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+      expect(screen.queryByRole('button', { name: /novo voucher/i })).not.toBeInTheDocument()
+    })
+
     it('só vê PJ na busca de beneficiário', async () => {
       const user = userEvent.setup()
       renderWithProviders(<Vouchers />, { user: central(UMA_SALA) })

@@ -23,13 +23,19 @@ describe('auth-api (PP-45)', () => {
       clear: vi.fn(),
     }
     void changePasswordApi(body, lock)
-    expect(apiRequest).toHaveBeenCalledWith('/auth/change-password', { method: 'POST', body, lock })
+    expect(apiRequest).toHaveBeenCalledWith('/auth/change-password', {
+      op: 'auth.changePassword',
+      method: 'POST',
+      body,
+      lock,
+    })
   })
 
   it('changePasswordWithRestrictedTokenApi manda o token restrito explícito e pula o ciclo de refresh', () => {
     const body = { currentPassword: 'a', newPassword: 'b', confirmPassword: 'b' }
     void changePasswordWithRestrictedTokenApi(body, 'token-x')
     expect(apiRequest).toHaveBeenCalledWith('/auth/change-password', {
+      op: 'auth.changePassword',
       method: 'POST',
       body,
       skipAuth: true,
@@ -51,6 +57,7 @@ describe('auth-api (PP-45)', () => {
   it('requestPasswordResetApi é público, manda o login cru (a API apara e resolve a caixa) e erra só na tela', () => {
     void requestPasswordResetApi('  Op@X.com ')
     expect(apiRequest).toHaveBeenCalledWith('/auth/password-reset/request', {
+      op: 'auth.passwordResetRequest',
       method: 'POST',
       body: { login: '  Op@X.com ' },
       skipAuth: true,
@@ -62,6 +69,7 @@ describe('auth-api (PP-45)', () => {
     const body = { token: 'a-b_c', newPassword: 'nova-senha-1', confirmPassword: 'nova-senha-1' }
     void confirmPasswordResetApi(body)
     expect(apiRequest).toHaveBeenCalledWith('/auth/password-reset/confirm', {
+      op: 'auth.passwordResetConfirm',
       method: 'POST',
       body,
       skipAuth: true,
@@ -70,10 +78,18 @@ describe('auth-api (PP-45)', () => {
   })
 
   it('loginApi manda o login cru, numa tentativa só', async () => {
-    vi.mocked(apiRequest).mockRejectedValueOnce(new ApiError({ message: 'x', status: 401 }))
+    vi.mocked(apiRequest).mockRejectedValueOnce(
+      new ApiError({
+        op: 'auth.login',
+        userMessage: 'x',
+        technicalMessage: 'x',
+        status: 401,
+      }),
+    )
     await expect(loginApi({ login: ' Op@X.com ', password: 'p' })).rejects.toBeInstanceOf(ApiError)
     expect(apiRequest).toHaveBeenCalledTimes(1)
     expect(apiRequest).toHaveBeenCalledWith('/auth/login', {
+      op: 'auth.login',
       method: 'POST',
       body: { login: ' Op@X.com ', password: 'p' },
       skipHealthNotification: false,

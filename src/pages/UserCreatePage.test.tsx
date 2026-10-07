@@ -21,7 +21,10 @@ import { notify } from '../components/@core/CustomToast'
 
 vi.mock('../features/roles/api/roles-api', () => ({
   listRoles: vi.fn(() =>
-    Promise.resolve([{ id: 'role-central', name: 'GAV CENTRAL', label: 'GAV Central' }]),
+    Promise.resolve([
+      { id: 'role-operator', name: 'PARTNER_OPERATOR', label: 'Operador de Balcão' },
+      { id: 'role-central', name: 'GAV_CENTRAL', label: 'GAV Central' },
+    ]),
   ),
 }))
 
@@ -29,6 +32,7 @@ vi.mock('../features/users/api/users-api', () => ({
   createUser: vi.fn(),
   updateUser: vi.fn(),
   getUser: vi.fn(),
+  grantUserProfile: vi.fn(),
   requirePasswordChange: vi.fn(),
   issueTemporaryPassword: vi.fn(),
   generateCandidatePassword: vi.fn(),
@@ -48,9 +52,7 @@ vi.mock('../components/@core/CustomToast', () => ({
 }))
 
 async function preencherECriar() {
-  // O perfil "GAV CENTRAL" dispensa parceiro; a página o seleciona sozinha
-  // assim que os perfis chegam.
-  await screen.findByText('GAV Central')
+  await screen.findByText('Operador de Balcão')
   fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
     target: { value: 'Ana Operadora' },
   })
@@ -70,13 +72,13 @@ async function preencherECriar() {
 function queryClientWithRoles() {
   const queryClient = createTestQueryClient()
   queryClient.setQueryData(queryKeys.roles.list(), [
-    { id: 'role-central', name: 'GAV CENTRAL', label: 'GAV Central' },
+    { id: 'role-operator', name: 'PARTNER_OPERATOR', label: 'Operador de Balcão' },
   ])
   return queryClient
 }
 
 async function preencherECriarSemEsperar() {
-  await screen.findByText('GAV Central')
+  await screen.findByText('Operador de Balcão')
   fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
     target: { value: 'Ana Operadora' },
   })
@@ -110,7 +112,8 @@ describe('UserCreatePage — criar', () => {
 
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({
-        permissions: ['canManageMasterData', 'canManageUsers'],
+        permissions: ['canManageUsers'],
+        establishmentId: 'est-1',
         capabilities: withCapabilities(),
       }),
       queryClient: queryClientWithRoles(),
@@ -134,7 +137,8 @@ describe('UserCreatePage — criar', () => {
 
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({
-        permissions: ['canManageMasterData', 'canManageUsers'],
+        permissions: ['canManageUsers'],
+        establishmentId: 'est-1',
         capabilities: withCapabilities(),
       }),
       queryClient: queryClientWithRoles(),
@@ -148,6 +152,67 @@ describe('UserCreatePage — criar', () => {
         expect.stringMatching(/permissão/i),
       ),
     )
+  })
+
+  it('envia telefone e acesso ao app, sem expor perfis GAV', async () => {
+    vi.mocked(createUser).mockResolvedValueOnce({ id: 'new-user' } as never)
+
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers'],
+        establishmentId: 'est-1',
+        capabilities: withCapabilities(),
+      }),
+    })
+
+    await screen.findByText('Operador de Balcão')
+    expect(screen.queryByText('GAV Central')).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByPlaceholderText('+55 11 99999-9999'), {
+      target: { value: '+55 11 99999-9999' },
+    })
+    const appAccessSwitch = screen.getByRole('switch', { name: /alternar acesso ao aplicativo/i })
+    expect(appAccessSwitch).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(appAccessSwitch)
+    expect(appAccessSwitch).toHaveAttribute('aria-checked', 'false')
+    await preencherECriar()
+
+    expect(vi.mocked(createUser).mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        establishmentId: 'est-1',
+        phone: '+55 11 99999-9999',
+        appAccessEnabled: false,
+      }),
+    )
+  })
+
+  it('exige a seleção de parceiro para administrador mestre', async () => {
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers', 'canManageMasterData'],
+        capabilities: withCapabilities(),
+      }),
+    })
+
+    await screen.findByText('Operador de Balcão')
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+      target: { value: 'Ana Operadora' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
+      target: { value: 'ana@gav.com.br' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
+      target: { value: 'senha-forte-123' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro de validação',
+        'Revise os campos destacados.',
+      ),
+    )
+    expect(createUser).not.toHaveBeenCalled()
   })
 })
 
@@ -163,7 +228,8 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
       </Routes>,
       {
         user: paganaUser({
-          permissions: ['canManageMasterData', 'canManageUsers'],
+          permissions: ['canManageUsers'],
+          establishmentId: 'est-1',
           capabilities: withCapabilities(),
         }),
         initialEntries: ['/users/create'],
@@ -174,7 +240,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
 
   it('o checkbox começa desmarcado e a senha some por padrão', async () => {
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
 
     const checkbox = screen.getByRole('checkbox') as HTMLInputElement
     expect(checkbox.checked).toBe(false)
@@ -184,7 +250,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
   it('"Gerar senha" preenche o campo, marca o checkbox sozinho e revela a senha', async () => {
     vi.mocked(generateCandidatePassword).mockResolvedValue({ password: 'Xk9-gerada-Pw2' })
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
 
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
 
@@ -198,7 +264,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
   it('o checkbox fica destravado: marcar sozinho não impede desmarcar depois', async () => {
     vi.mocked(generateCandidatePassword).mockResolvedValue({ password: 'Xk9-gerada-Pw2' })
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
 
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     await waitFor(() =>
@@ -211,7 +277,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
 
   it('o botão de olho alterna a visibilidade da senha', async () => {
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
 
     const input = screen.getByPlaceholderText('Mínimo 8 caracteres')
     expect(input).toHaveAttribute('type', 'password')
@@ -227,7 +293,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
       login: 'ana@gav.com.br',
       name: 'Ana Operadora',
       email: 'ana@gav.com.br',
-      roleId: 'role-central',
+      roleId: 'role-operator',
       role: 'GAV CENTRAL',
       permissions: [],
       establishmentId: null,
@@ -252,7 +318,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
       login: 'ana@gav.com.br',
       name: 'Ana Operadora',
       email: 'ana@gav.com.br',
-      roleId: 'role-central',
+      roleId: 'role-operator',
       role: 'GAV CENTRAL',
       permissions: [],
       establishmentId: null,
@@ -265,7 +331,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     vi.mocked(createUser).mockResolvedValue(created)
     vi.mocked(getUser).mockResolvedValue(created)
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
 
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
@@ -313,7 +379,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
   it('criação com papel de parceiro e Parceiro vazio: não envia', async () => {
     const queryClient = createTestQueryClient()
     queryClient.setQueryData(queryKeys.roles.list(), [
-      { id: 'role-parceiro', name: 'PARCEIRO', label: 'Parceiro' },
+      { id: 'role-parceiro', name: 'PARTNER_ADMIN', label: 'Parceiro' },
     ])
     renderWithProviders(
       <Routes>
@@ -347,14 +413,15 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
       </Routes>,
       {
         user: paganaUser({
-          permissions: ['canManageMasterData', 'canManageUsers'],
+          permissions: ['canManageUsers'],
+          establishmentId: 'est-1',
           capabilities: withCapabilities(),
         }),
         initialEntries: ['/users/create'],
         queryClient: queryClientWithRoles(),
       },
     )
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), { target: { value: '   ' } })
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'senha-forte-123' },
@@ -372,14 +439,15 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
       </Routes>,
       {
         user: paganaUser({
-          permissions: ['canManageMasterData', 'canManageUsers'],
+          permissions: ['canManageUsers'],
+          establishmentId: 'est-1',
           capabilities: withCapabilities(),
         }),
         initialEntries: ['/users/create'],
         queryClient: queryClientWithRoles(),
       },
     )
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: '  Ana Operadora  ' },
     })
@@ -405,7 +473,8 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       </Routes>,
       {
         user: paganaUser({
-          permissions: ['canManageMasterData', 'canManageUsers'],
+          permissions: ['canManageUsers'],
+          establishmentId: 'est-1',
           capabilities: withCapabilities(),
         }),
         initialEntries: ['/users/create'],
@@ -424,7 +493,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
 
   it('campo de senha é de senha nova: sem autopreenchimento do operador nem corretor', async () => {
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     const input = screen.getByLabelText('Senha de Acesso')
     expect(input).toHaveAttribute('autocomplete', 'new-password')
     expect(input).toHaveAttribute('spellcheck', 'false')
@@ -433,7 +502,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
 
   it('senha vazia ao salvar pinta a moldura do campo de vermelho', async () => {
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     const frame = screen.getByLabelText('Senha de Acesso').parentElement!
     expect(frame).toHaveClass('border-border')
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
@@ -445,7 +514,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     const call = deferred<{ password: string }>()
     vi.mocked(generateCandidatePassword).mockReturnValueOnce(call.promise)
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toBeDisabled()
     await act(async () => {
@@ -460,7 +529,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     vi.mocked(generateCandidatePassword).mockClear()
     vi.mocked(generateCandidatePassword).mockReturnValue(new Promise(() => {}))
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     const button = screen.getByRole('button', { name: /gerar senha/i })
     fireEvent.click(button)
     fireEvent.click(button)
@@ -469,7 +538,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
 
   it('mínimo da temporária em code points: 11 emojis não bastam', async () => {
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
@@ -491,7 +560,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
   it('"Gerar senha" com uma senha já digitada antes do clique a substitui', async () => {
     vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'digitada-antes' },
     })
@@ -506,7 +575,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       .mockResolvedValueOnce({ password: 'primeira-gerada' })
       .mockResolvedValueOnce({ password: 'segunda-gerada' })
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     await waitFor(() =>
       expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true),
@@ -522,7 +591,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
   it('"Gerar" marca "temporária" e revela; editar a senha depois não muda nenhum dos dois', async () => {
     vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     const input = screen.getByPlaceholderText('Mínimo 8 caracteres')
     await waitFor(() => expect(input).toHaveValue('Xk9-gerada-Pw2'))
@@ -536,7 +605,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
   it('senha gerada não salva: fechar a aba pede confirmação', async () => {
     vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     const cancelled = () => {
       const event = new Event('beforeunload', { cancelable: true })
       window.dispatchEvent(event)
@@ -553,7 +622,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
   it('a senha vai literal no POST, igual à que foi validada e copiada', async () => {
     vi.mocked(createUser).mockReturnValueOnce(new Promise(() => {}))
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
@@ -594,7 +663,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       .mockResolvedValueOnce({ password: 'primeira-gerada' })
       .mockResolvedValueOnce({ password: 'segunda-gerada' })
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     const button = screen.getByRole('button', { name: /gerar senha/i })
     fireEvent.click(button)
     await waitFor(() =>
@@ -610,7 +679,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
     const queryClient = createTestQueryClient()
     renderCreate(queryClient)
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     await waitFor(() =>
       expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('Xk9-gerada-Pw2'),
@@ -633,7 +702,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       login: 'ana@gav.com.br',
       name: 'Ana Operadora',
       email: 'ana@gav.com.br',
-      roleId: 'role-central',
+      roleId: 'role-operator',
       role: 'GAV CENTRAL',
       permissions: [],
       establishmentId: null,
@@ -668,7 +737,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     'senha com espaço nas pontas (%j) é recusada: vai literal, sem aparar',
     async (password) => {
       renderCreate()
-      await screen.findByText('GAV Central')
+      await screen.findByText('Operador de Balcão')
       fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
         target: { value: 'Ana Operadora' },
       })
@@ -689,7 +758,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
 
   it('temporária com menos de 12 caracteres é recusada antes de enviar', async () => {
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
@@ -713,7 +782,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       new ApiError({ message: 'x', status: 400, code: 'TEMPORARY_PASSWORD_TOO_SHORT' }),
     )
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
@@ -752,7 +821,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       }),
     )
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
@@ -788,7 +857,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     'e-mail sem TLD válido (%j) é recusado na criação',
     async (email) => {
       renderCreate()
-      await screen.findByText('GAV Central')
+      await screen.findByText('Operador de Balcão')
       fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
         target: { value: 'Ana Operadora' },
       })
@@ -809,7 +878,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     async (email) => {
       vi.mocked(createUser).mockReturnValueOnce(new Promise(() => {}))
       renderCreate()
-      await screen.findByText('GAV Central')
+      await screen.findByText('Operador de Balcão')
       fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
         target: { value: 'Ana Operadora' },
       })
@@ -831,7 +900,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
   it('envio com a geração em voo não sai (a senha do campo ainda vai mudar)', async () => {
     vi.mocked(generateCandidatePassword).mockReturnValueOnce(new Promise(() => {}))
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
@@ -853,7 +922,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       }),
     )
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     expect(screen.getByRole('checkbox')).toBeEnabled()
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     await waitFor(() => expect(screen.getByRole('checkbox')).toBeDisabled())
@@ -864,7 +933,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
 
   it('senha digitada com "temporária" marcada: fechar a aba pede confirmação', async () => {
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     const cancelled = () => {
       const event = new Event('beforeunload', { cancelable: true })
       window.dispatchEvent(event)
@@ -902,7 +971,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       </Routes>,
       { user: null, initialEntries: ['/users/create'], queryClient: queryClientWithRoles() },
     )
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
@@ -922,7 +991,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       login: 'ana@gav.com.br',
       name: 'Ana Operadora',
       email: 'ana@gav.com.br',
-      roleId: 'role-central',
+      roleId: 'role-operator',
       role: 'GAV CENTRAL',
       permissions: [],
       establishmentId: null,
@@ -942,7 +1011,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
   it('resposta do gerador sem senha vira erro, não campo vazio', async () => {
     vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: '' })
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith('Erro ao gerar senha', expect.any(String)),
@@ -955,7 +1024,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       .mockResolvedValueOnce({ password: ' com-espaco ' })
       .mockResolvedValueOnce({ password: 'curta-123' })
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith(
@@ -973,7 +1042,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
   it('esconder a senha gerada não a esquece: o aviso de copiar continua', async () => {
     vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     const input = screen.getByPlaceholderText('Mínimo 8 caracteres')
     await waitFor(() => expect(input).toHaveValue('Xk9-gerada-Pw2'))
@@ -986,7 +1055,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
 
   it('tamanho como o validator.js: seletores de variação (U+FE0F) não contam', async () => {
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
@@ -1008,7 +1077,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
   it('senha gerada sem "temporária" também lembra de copiar antes de salvar', async () => {
     vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     await waitFor(() =>
       expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true),
@@ -1034,13 +1103,14 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       </>,
       {
         user: paganaUser({
-          permissions: ['canManageMasterData', 'canManageUsers'],
+          permissions: ['canManageUsers'],
+          establishmentId: 'est-1',
           capabilities: withCapabilities(),
         }),
         initialEntries: ['/create'],
       },
     )
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     fireEvent.click(screen.getByText('outra criação'))
     await act(async () => {
@@ -1052,7 +1122,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
   it('Salvar fica desabilitado enquanto a senha é gerada', async () => {
     vi.mocked(generateCandidatePassword).mockReturnValueOnce(new Promise(() => {}))
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     expect(await screen.findByRole('button', { name: 'Salvar' })).toBeDisabled()
   })
@@ -1060,7 +1130,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
   it('dois envios no mesmo tick criam um usuário só', async () => {
     vi.mocked(createUser).mockReturnValue(new Promise(() => {}))
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
@@ -1086,7 +1156,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       .spyOn(queryClient, 'invalidateQueries')
       .mockImplementation(() => new Promise<void>((resolve) => (releaseInvalidate = resolve)))
     renderCreate(queryClient)
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
@@ -1112,7 +1182,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       minLength: 16,
     })
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     expect(await screen.findByText(/precisa de pelo menos 16/)).toBeInTheDocument()
   })
@@ -1123,7 +1193,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       login: 'ana@gav.com.br',
       name: 'Ana Operadora',
       email: 'ana@gav.com.br',
-      roleId: 'role-central',
+      roleId: 'role-operator',
       role: 'GAV CENTRAL',
       permissions: [],
       establishmentId: null,
@@ -1136,7 +1206,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     })
     vi.mocked(getUser).mockReturnValue(new Promise(() => {}))
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
@@ -1164,7 +1234,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       else Reflect.deleteProperty(navigator, 'clipboard')
     })
     renderCreate()
-    await screen.findByText('GAV Central')
+    await screen.findByText('Operador de Balcão')
     expect(screen.queryByRole('button', { name: 'Copiar' })).toBeNull()
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'senha-forte-123' },
@@ -1190,7 +1260,7 @@ describe('UserCreatePage — senha e acesso (PP-46)', () => {
       login: 'op@gav.com.br',
       name: 'Op',
       email: null,
-      roleId: 'role-central',
+      roleId: 'role-operator',
       role: 'GAV CENTRAL',
       permissions: [],
       establishmentId: null,
@@ -1216,7 +1286,7 @@ describe('UserCreatePage — senha e acesso (PP-46)', () => {
       login: `${id}@gav.com.br`,
       name: id === 'u-1' ? 'Primeiro' : 'Segundo',
       email: null,
-      roleId: 'role-central',
+      roleId: 'role-operator',
       role: 'GAV CENTRAL',
       permissions: [],
       establishmentId: null,
@@ -1258,7 +1328,7 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     login: `${id}@gav.com.br`,
     name,
     email: `${id}@gav.com.br`,
-    roleId: 'role-central',
+    roleId: 'role-operator',
     role: 'GAV CENTRAL',
     permissions: [],
     establishmentId: null,
@@ -1320,8 +1390,8 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
 
   it('CRÍTICO: operador sem cadastros muda só o papel de um usuário do parceiro X — o PATCH não leva establishmentId', async () => {
     const roles = [
-      { id: 'role-parceiro', name: 'PARCEIRO', label: 'Parceiro' },
-      { id: 'role-parceiro-2', name: 'PARCEIRO OPERADOR', label: 'Operador do parceiro' },
+      { id: 'role-parceiro', name: 'PARTNER_ADMIN', label: 'Parceiro' },
+      { id: 'role-parceiro-2', name: 'PARTNER_OPERATOR', label: 'Operador do parceiro' },
     ]
     const queryClient = createTestQueryClient()
     queryClient.setQueryData(queryKeys.roles.list(), roles)
@@ -1465,17 +1535,18 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     expect(notify.error).not.toHaveBeenCalledWith('Erro de validação', expect.any(String))
   })
 
-  it('edição: e-mail fora do formato só pinta o campo; o envio segue e o servidor decide', async () => {
+  it('edição: e-mail preenchido permanece somente leitura e não entra no PATCH', async () => {
     vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
     vi.mocked(updateUser).mockReturnValueOnce(new Promise(() => {}))
     renderEdit()
-    await screen.findByDisplayValue('Nome do servidor')
+    const nameInput = await screen.findByDisplayValue('Nome do servidor')
     const emailInput = screen.getByPlaceholderText('Digite o e-mail')
-    fireEvent.change(emailInput, { target: { value: 'sem-arroba' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(emailInput).toHaveAttribute('readonly')
+    fireEvent.change(emailInput, {target: {value: 'outro@gav.com.br'}})
+    fireEvent.change(nameInput, {target: {value: 'Nome atualizado'}})
+    fireEvent.click(screen.getByRole('button', {name: 'Salvar'}))
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', { email: 'sem-arroba' }])
-    expect(emailInput.className).toContain('border-red-300')
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', {name: 'Nome atualizado'}])
   })
 
   it('edição: falha no cache depois do PATCH aceito não vira erro — avisa o sucesso e navega', async () => {
@@ -1557,8 +1628,8 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     const nameInput = await screen.findByDisplayValue('Usuário A')
     fireEvent.change(nameInput, { target: { value: 'Editado em A' } })
     fireEvent.click(screen.getByText('trocar'))
-    await waitFor(() => expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue(''))
-    expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled()
+    expect(await screen.findByRole('status')).toHaveTextContent('Carregando usuário')
+    expect(screen.queryByPlaceholderText('Digite o nome')).not.toBeInTheDocument()
     expect(updateUser).not.toHaveBeenCalled()
   })
 

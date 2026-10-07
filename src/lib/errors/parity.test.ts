@@ -22,7 +22,7 @@ import { API_CODE_MESSAGES, CLIENT_CODE_MESSAGES, STATUS_MESSAGES } from './shar
  * `CANONICAL_DIGEST` nos dois.
  */
 
-const CANONICAL_DIGEST = 'ada81f2758e02'
+const CANONICAL_DIGEST = '8c413597b5ac2'
 
 const KNOWN_STATUSES = Object.keys(STATUS_MESSAGES).map(Number)
 

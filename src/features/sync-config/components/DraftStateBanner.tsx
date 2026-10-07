@@ -148,14 +148,18 @@ function copyFor(
         title: 'Nenhuma configuração salva ou processada por esta tela',
         // O filtro de ambiente é o que o gav-tse devolve como versão 0
         // (`source: secret`); com um documento v≥1 lá, afirmá-lo seria falso
-        // — e o painel de status diz o contador atrás. Sem a leitura ao vivo
-        // (inalcançável, lendo, de outra publicação), também não se sabe qual
-        // dos dois: nada é afirmado.
+        // — e o painel de status diz o contador atrás. `source: database` com a
+        // versão ilegível: um documento aceito lá, que tira o secret de cena —
+        // oferecer o filtro de ambiente seria apontar o que não vigora. Sem a
+        // leitura ao vivo (inalcançável, lendo, de outra publicação), também
+        // não se sabe qual dos dois: nada é afirmado.
         description: status.counterBehind
           ? `O gav-tse já tem em vigor a v${remote?.version}, que não saiu desta tela e não aparece aqui. Veja no painel de status o que fazer antes da primeira publicação.`
           : remote?.version === 0
             ? 'O gav-tse usa hoje o filtro da configuração de ambiente, que não aparece aqui. A primeira publicação o substitui.'
-            : 'O gav-tse usa hoje um filtro que não aparece aqui — o da configuração de ambiente, se nenhum outro lhe foi enviado. A primeira publicação o substitui.',
+            : remote?.source === 'database'
+              ? 'O gav-tse já tem em vigor um filtro enviado a ele, que não saiu desta tela e cuja versão não se conseguiu ler. Veja o painel de status antes da primeira publicação.'
+              : 'O gav-tse usa hoje um filtro que não aparece aqui — o da configuração de ambiente, se nenhum outro lhe foi enviado. A primeira publicação o substitui.',
       }
   }
 }

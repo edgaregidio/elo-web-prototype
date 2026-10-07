@@ -1582,6 +1582,26 @@ describe('SyncConfig', () => {
     expect(stateBanner()).not.toHaveTextContent(/usa hoje o filtro da configuração de ambiente/)
   })
 
+  it('estado vazio com um documento lá (source: database) de versão ilegível: o banner não oferece o filtro de ambiente', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(EMPTY_VIEW)
+    serveRemote({
+      present: true,
+      version: null,
+      appliedAt: null,
+      receivedAt: null,
+      source: 'database',
+      matchesPublished: null,
+      error: 'version ilegível no GET',
+    })
+    renderPage()
+
+    await waitFor(() =>
+      expect(statusRow('Aplicada no gav-tse')).toMatch(/devolveu uma versão ilegível/),
+    )
+    expect(stateBanner()).toHaveTextContent(/já tem em vigor um filtro enviado a ele/)
+    expect(stateBanner()).not.toHaveTextContent(/configuração de ambiente/)
+  })
+
   it('conferência que não leu (verify_failed) com a leitura ao vivo mostrando a publicada: em vigor, nada a investigar', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(
       processedView({

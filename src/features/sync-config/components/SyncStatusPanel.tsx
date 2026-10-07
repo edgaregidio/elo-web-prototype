@@ -275,7 +275,7 @@ export function SyncStatusPanel({
           <p className="text-xs font-black text-amber-700 dark:text-amber-400">
             O gav-tse aceitou a v{push.version}, mas os jobs de backfill desse envio não são
             conhecidos. Se a versão alargou o filtro, confira se o backfill começou — o detalhe
-            técnico diz como (e o runbook).
+            técnico do envio, neste painel, diz como (e o runbook).
           </p>
           {pushStatus === 'CONFIRMED' && (
             <details className="mt-2">

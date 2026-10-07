@@ -75,7 +75,14 @@ describe('rotas de Brindes (PP-100)', () => {
 
   describe('/beneficiaries legado', () => {
     it.each([
-      ['/beneficiaries', /^Casais/, { kind: 'COUPLE' }],
+      // Sem kind nem classification (o link "nu", que a lista antiga abria
+      // em "Todos"): cai em PJ, a fila mais acionável agora que a lista não
+      // é mais única — nunca em Casais, só porque é o default do `if`.
+      [
+        '/beneficiaries',
+        /^Prestadores PJ/,
+        { kind: 'COMPANY', classification: ['PARTNER', 'UNKNOWN'] },
+      ],
       ['/beneficiaries?kind=COUPLE', /^Casais/, { kind: 'COUPLE' }],
       [
         '/beneficiaries?kind=COMPANY&classification=EMPLOYEE',
@@ -138,6 +145,18 @@ describe('rotas de Brindes (PP-100)', () => {
           search: 'padaria',
           sort: '-name',
           limit: 20,
+        }),
+      )
+    })
+
+    it('descarta `page`: a paginação da lista antiga não corresponde a nada na de destino', async () => {
+      renderApp('/beneficiaries?kind=COMPANY&classification=EMPLOYEE&page=12', paganaUser())
+      await screen.findByRole('heading', { level: 1, name: /^Funcionários/ })
+      await waitFor(() =>
+        expect(vi.mocked(listBeneficiaries).mock.calls.at(-1)![0]).toMatchObject({
+          kind: 'COMPANY',
+          classification: ['EMPLOYEE'],
+          offset: 0,
         }),
       )
     })

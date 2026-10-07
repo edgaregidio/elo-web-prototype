@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -35,6 +35,8 @@ import { notify } from '../components/@core/CustomToast'
 import { PageHeader } from '../components/@core/PageHeader'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { describeStatementTransitionError } from '../features/statements/transition-statement-error'
+import { InfoRow } from '../components/detail/InfoRow'
+import { MiniMetric } from '../components/detail/MiniMetric'
 import { PaginationControl } from '../components/common/PaginationControl'
 import { StatusBadge } from '../components/list/StatusBadge'
 import { useEscapeKey } from '../hooks/use-escape-key'
@@ -1759,29 +1761,6 @@ export function PartnerDetails() {
           </div>
         </div>
       )}
-    </div>
-  )
-}
-
-function InfoRow({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
-  return (
-    <div className="flex items-center gap-3 rounded-2xl bg-page/50 border border-border/50 p-4 min-w-0">
-      <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-        {icon}
-      </div>
-      <div className="min-w-0">
-        <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">{label}</p>
-        <p className="text-sm font-bold text-text-base truncate mt-1">{value}</p>
-      </div>
-    </div>
-  )
-}
-
-function MiniMetric({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl bg-page/50 border border-border/50 p-3">
-      <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">{label}</p>
-      <p className="text-sm font-black text-text-base mt-1">{value}</p>
     </div>
   )
 }

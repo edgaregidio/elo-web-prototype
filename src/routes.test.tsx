@@ -104,7 +104,17 @@ function FakeAuthProvider({
         noActiveMembership,
         login: async () => {
           setUser(TEST_USER)
+          return 'session' as const
         },
+        pendingPasswordChange: null,
+        completePasswordChange: async () => {},
+        cancelPasswordChange: () => {},
+        isSameAsCurrent: () => false,
+        changeOwnPassword: async () => {},
+        sessionNotice: null,
+        restoreFailed: false,
+        retrySessionRestore: () => {},
+        dismissRestoreNotice: () => {},
         logout: () => setUser(null),
       }}
     >
@@ -161,7 +171,7 @@ function renderAt(
 
 async function entrar() {
   const user = userEvent.setup()
-  await user.type(await screen.findByLabelText('E-mail'), 'gav.central@example.com')
+  await user.type(await screen.findByLabelText('E-mail ou login'), 'gav.central@example.com')
   await user.type(screen.getByLabelText('Senha'), '12345678')
   await user.click(screen.getByRole('button', { name: /entrar no sistema/i }))
 }
@@ -179,7 +189,7 @@ describe('rotas em pt-BR (PP-98)', () => {
     ['/partners', '/parceiros'],
     ['/partners/abc', '/parceiros/abc'],
     ['/benefits', '/parceiros/beneficios'],
-    ['/beneficiaries', '/brindes/casais'],
+    ['/beneficiaries', '/brindes/pj'],
     ['/verification', '/consultar'],
     ['/users', '/usuarios'],
     ['/users/u1/edit', '/usuarios/u1'],
@@ -235,17 +245,13 @@ describe('rotas em pt-BR (PP-98)', () => {
 
   it('/parceiros/beneficios abre Benefícios, não o detalhe do parceiro', async () => {
     const { location } = renderAt('/parceiros/beneficios')
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Benefícios' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Benefícios' })).toBeInTheDocument()
     expect(location().pathname).toBe('/parceiros/beneficios')
   })
 
   it('/parceiros abre a lista de parceiros', async () => {
     renderAt('/parceiros')
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Parceiros' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Parceiros' })).toBeInTheDocument()
   })
 
   it('/consultar abre a Verificação', async () => {
@@ -257,9 +263,7 @@ describe('rotas em pt-BR (PP-98)', () => {
 
   it('/relatorios abre o Dashboard', async () => {
     const { location } = renderAt('/relatorios')
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Relatórios' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Relatórios' })).toBeInTheDocument()
     expect(location().pathname).toBe('/relatorios')
   })
 
@@ -358,9 +362,7 @@ describe('PageHeader: trilha e título por página (PP-98)', () => {
     renderAt('/usuarios')
     await screen.findByRole('heading', { level: 1, name: 'Usuários' })
     expect(within(trilha()).getByText('Administração').tagName).toBe('SPAN')
-    expect(
-      within(trilha()).queryByRole('link', { name: 'Administração' }),
-    ).not.toBeInTheDocument()
+    expect(within(trilha()).queryByRole('link', { name: 'Administração' })).not.toBeInTheDocument()
     expect(within(trilha()).getByText('Usuários')).toHaveAttribute('aria-current', 'page')
   })
 
@@ -389,12 +391,8 @@ describe('login volta para a página pedida (PP-98)', () => {
 
     await entrar()
 
-    await waitFor(() =>
-      expect(location().pathname + location().search).toBe('/parceiros?q=x'),
-    )
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Parceiros' }),
-    ).toBeInTheDocument()
+    await waitFor(() => expect(location().pathname + location().search).toBe('/parceiros?q=x'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Parceiros' })).toBeInTheDocument()
   })
 
   it('login sem from vai para /', async () => {
@@ -471,9 +469,7 @@ describe('login volta para a página pedida (PP-98)', () => {
   it('erro no catálogo mostra "Tentar novamente" e "Sair"', async () => {
     permState.catalogError = true
     const { location } = renderAt('/parceiros')
-    expect(
-      await screen.findByText('Não foi possível carregar suas permissões'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Não foi possível carregar suas permissões')).toBeInTheDocument()
 
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Tentar novamente' }))
@@ -491,17 +487,13 @@ describe('login volta para a página pedida (PP-98)', () => {
     await entrar()
 
     expect(await screen.findByText('Carregando permissões')).toBeInTheDocument()
-    expect(
-      screen.queryByRole('heading', { level: 1, name: 'Parceiros' }),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Parceiros' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 1, name: 'Início' })).not.toBeInTheDocument()
 
     permState.catalogLoading = false
     refresh()
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Parceiros' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Parceiros' })).toBeInTheDocument()
     expect(location().pathname).toBe('/parceiros')
   })
 })

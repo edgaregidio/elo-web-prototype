@@ -1170,6 +1170,14 @@ describe('BeneficiaryList', () => {
         phone: undefined,
         companyProfile: { document: null, legalName: null, classification: 'EMPLOYEE' },
       })
+      // O toast nomeia a lista ("Funcionário"), não o genérico "Beneficiário"
+      // que a UI deixou de usar neste preset.
+      await waitFor(() =>
+        expect(notify.success).toHaveBeenCalledWith(
+          'Funcionário cadastrado',
+          'O cadastro foi adicionado com sucesso.',
+        ),
+      )
     })
 
     it('emitir voucher de casal só para Pagana; em PJ aparece para conta central com canIssueVouchers', async () => {
@@ -1435,6 +1443,27 @@ describe('BeneficiaryList', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
 
+    it('Tab a partir do item fecha o menu (o foco sai dele pelo teclado)', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+      await screen.findByText('Mercearia do Zé')
+      const gatilho = () => {
+        const linha = screen.getByText('Mercearia do Zé').closest('tr')
+        if (!linha) throw new Error('linha da tabela não encontrada')
+        return within(linha).getByRole('button', { name: 'Mais ações' })
+      }
+
+      gatilho().focus()
+      await user.keyboard('{Enter}') // abre, foco vai para o item
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+
+      await user.tab() // o item é o único foco do menu; Tab sai dele
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+      expect(gatilho()).toHaveAttribute('aria-expanded', 'false')
+    })
+
     it('teclado: Enter no gatilho foca o item; Enter no item abre a confirmação', async () => {
       const user = userEvent.setup()
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
@@ -1556,6 +1585,34 @@ describe('BeneficiaryList', () => {
       for (const [p] of vi.mocked(listBeneficiaries).mock.calls) {
         expect(p).toMatchObject({ offset: 10 })
       }
+    })
+
+    it('o diálogo só fecha depois da releitura da lista, não antes', async () => {
+      const user = userEvent.setup()
+      vi.mocked(updateBeneficiary).mockResolvedValueOnce(reclassifiedMercearia)
+      let resolveRefetch: (value: Awaited<ReturnType<typeof listBeneficiaries>>) => void = () => {}
+      vi.mocked(listBeneficiaries).mockImplementation(listaMista)
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+      await abrirReclassificar(user, 'Mercearia do Zé', 'Classificar como funcionário')
+
+      // A releitura disparada pela invalidação é a próxima chamada: fica
+      // pendente até o teste decidir resolvê-la.
+      vi.mocked(listBeneficiaries).mockImplementationOnce(
+        () => new Promise((resolve) => (resolveRefetch = resolve)),
+      )
+      await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+
+      // O PATCH já voltou (Confirmar mostraria "Confirmando..." só enquanto
+      // ele estivesse em voo), mas a releitura ainda não — o diálogo tem que
+      // continuar na tela, com a linha ainda clicável, em vez de fechar e
+      // devolver o foco para um gatilho que está prestes a sumir.
+      await waitFor(() => expect(updateBeneficiary).toHaveBeenCalled())
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+      resolveRefetch({ items: [], total: 0, limit: 10, offset: 0 })
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     })
 
     it('teclado: Espaço no item também abre a confirmação', async () => {

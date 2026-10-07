@@ -9,7 +9,7 @@ import {
   useState,
   type FormEvent,
 } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Edit, MoreHorizontal, Plus, QrCode, X } from 'lucide-react'
 import { usePermission } from '../../auth/hooks/use-permission'
 import { Can } from '../../auth/components/Can'
@@ -46,6 +46,7 @@ import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/de
 import { useEscapeKey } from '../../../hooks/use-escape-key'
 import { useListState } from '../../../hooks/use-list-state'
 import {
+  allowsClassificationFilter,
   queryParamsFor,
   type BeneficiaryColumnId,
   type BeneficiaryListPreset,
@@ -316,8 +317,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
   // chip da toolbar. Limpeza silenciosa: a página do link fica.
   const urlClassification = list.filters.classification
   const invalidUrlClassification =
-    urlClassification !== undefined &&
-    !preset.classificationFilter?.some((c) => c === urlClassification)
+    urlClassification !== undefined && !allowsClassificationFilter(preset, urlClassification)
   const { setFilter } = list
   useEffect(() => {
     if (invalidUrlClassification) setFilter('classification', null, { keepPage: true })
@@ -329,6 +329,10 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
     // index signature, e não entra direto como `Record<string, unknown>`.
     queryKey: queryKeys.beneficiaries.list({ ...params }),
     queryFn: () => listBeneficiaries(params),
+    // Mantém `total`/linhas da página anterior visíveis enquanto a nova
+    // carrega — sem isto `data` fica `undefined` entre páginas/filtros e o
+    // título "Prestadores PJ (123)" pisca para "Prestadores PJ" a cada clique.
+    placeholderData: keepPreviousData,
     // Forma de função: só reagenda enquanto a página CARREGADA tiver alguma
     // linha PENDING (write-through em voo no gav-tse). Sem isso, toda tela de
     // beneficiários ficaria batendo rede de 30 em 30s pra sempre, mesmo
@@ -341,7 +345,10 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
     mutationFn: createBeneficiary,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.beneficiaries.all })
-      notify.success('Beneficiário cadastrado', 'O beneficiário foi adicionado com sucesso.')
+      notify.success(
+        preset.create?.successTitle ?? 'Beneficiário cadastrado',
+        'O cadastro foi adicionado com sucesso.',
+      )
       setShowCreateModal(false)
       setForm(emptyForm)
     },
@@ -371,15 +378,19 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         'Classificação atualizada',
         `${beneficiary.name} agora está em ${reclassifyTarget!.destinationTitle}.`,
       )
+      // Era a única linha de uma página que não é a primeira: sem ela a página
+      // ficaria vazia, então volta uma. Decidido sobre o snapshot ANTES da
+      // invalidação — é exatamente o que "só esta linha nesta página" quer dizer.
+      if (beneficiariesQuery.data?.items.length === 1 && list.page > 1) list.setPage(list.page - 1)
+      // A linha sai desta lista e aparece na outra sem recarregar a página.
+      // O diálogo só fecha DEPOIS: fechar antes deixaria a linha ainda
+      // clicável com o dado velho até o refetch voltar (o botão mostra
+      // "Confirmando..." enquanto esta promise não resolve).
+      await queryClient.invalidateQueries({ queryKey: queryKeys.beneficiaries.all })
       // A linha vai sumir desta lista: o foco não pode ficar num gatilho que
       // deixa de existir.
       focusHeadingAfterReclassifyRef.current = true
       setReclassifying(null)
-      // Era a única linha de uma página que não é a primeira: sem ela a página
-      // ficaria vazia, então volta uma.
-      if (beneficiariesQuery.data?.items.length === 1 && list.page > 1) list.setPage(list.page - 1)
-      // A linha sai desta lista e aparece na outra sem recarregar a página.
-      await queryClient.invalidateQueries({ queryKey: queryKeys.beneficiaries.all })
     },
     // A confirmação continua aberta: o operador pode repetir ou cancelar.
     onError: (err) => {
@@ -814,6 +825,21 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
           aria-label="Mais ações"
           style={{ top: rowMenuTop, right: rowMenu.right }}
           className="fixed z-50 min-w-56 rounded-2xl border border-border bg-card p-1.5 shadow-xl"
+          // O menu é renderizado fora da linha (fixed), então um Tab a partir
+          // do único item leva o foco para o que vier depois da TABELA no
+          // DOM, não para o gatilho — sem isto o menu fica aberto, flutuando
+          // sobre a linha, com aria-expanded="true" preso no gatilho.
+          //
+          // O próprio gatilho fica de fora: um clique nele para ALTERNAR
+          // (fechar) move o foco para ele ANTES do `onClick` do gatilho
+          // rodar, então fechar aqui também faria o toggle ver "já fechado"
+          // e abrir de novo — exatamente o oposto do clique.
+          onBlur={(event) => {
+            const next = event.relatedTarget as Element | null
+            if (next && rowMenuRef.current?.contains(next)) return
+            if (next?.closest('[data-row-menu-trigger]')) return
+            closeRowMenu()
+          }}
         >
           <button
             type="button"

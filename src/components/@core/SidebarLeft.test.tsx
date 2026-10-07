@@ -124,10 +124,7 @@ describe('SidebarLeft', () => {
 
     await user.click(screen.getByRole('button', { name: /Brindes/ }))
 
-    expect(screen.getByRole('button', { name: /Brindes/ })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    )
+    expect(screen.getByRole('button', { name: /Brindes/ })).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('/parceiros/abc ativa o item "Parceiros" com aria-current="page"', () => {
@@ -180,7 +177,10 @@ describe('SidebarLeft', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByRole('button', { name: /Brindes/ })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: /Brindes/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
 
     await user.click(screen.getByRole('button', { name: /navegar para \/brindes\/casais/ }))
 

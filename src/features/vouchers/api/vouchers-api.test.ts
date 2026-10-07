@@ -3,10 +3,12 @@ import { apiRequest } from '../../../lib/api/api-client'
 import {
   downloadVoucherPdf,
   getVoucher,
+  getVoucherNotifications,
+  getVoucherTimeline,
+  getVoucherTse,
   issueVoucher,
   listVouchers,
   sendVoucherEmail,
-  validateVoucher,
 } from './vouchers-api'
 
 vi.mock('../../../lib/api/api-client', () => ({
@@ -36,14 +38,43 @@ describe('vouchersApi', () => {
     expect(apiRequest).toHaveBeenNthCalledWith(3, '/vouchers/K7M2QX')
   })
 
-  it('mapeia a rota de validação de voucher', () => {
-    const input = { voucherCode: 'K7M2QX' }
-    void validateVoucher(input)
+  it('codifica id/código no caminho (sem "/", "?" ou "#" crus)', () => {
+    for (const raw of ['a/b', 'x?y=1', 'z#w', 'a/../b', '%2e%2e']) {
+      vi.mocked(apiRequest).mockReset()
+      const enc = encodeURIComponent(raw)
+      void getVoucher(raw)
+      void getVoucherTimeline(raw)
+      void getVoucherNotifications(raw)
+      void getVoucherTse(raw)
+      void sendVoucherEmail({ voucherId: raw })
+      expect(vi.mocked(apiRequest).mock.calls.map((c) => c[0])).toEqual([
+        `/vouchers/${enc}`,
+        `/vouchers/${enc}/timeline`,
+        `/vouchers/${enc}/notifications`,
+        `/vouchers/${enc}/tse`,
+        `/vouchers/${enc}/send-email`,
+      ])
+    }
+  })
 
-    expect(apiRequest).toHaveBeenCalledWith('/verifications', {
-      method: 'POST',
-      body: input,
-    })
+  it('recusa "." e ".." como id (segmento de ponto que o URL resolveria), sem chamar a API', async () => {
+    for (const raw of ['.', '..']) {
+      await expect(getVoucher(raw)).rejects.toMatchObject({ status: 404 })
+      await expect(getVoucherTimeline(raw)).rejects.toMatchObject({ status: 404 })
+      await expect(getVoucherNotifications(raw)).rejects.toMatchObject({ status: 404 })
+      await expect(getVoucherTse(raw)).rejects.toMatchObject({ status: 404 })
+      await expect(sendVoucherEmail({ voucherId: raw })).rejects.toMatchObject({ status: 404 })
+      await expect(downloadVoucherPdf(raw)).rejects.toMatchObject({ status: 404 })
+    }
+    expect(apiRequest).not.toHaveBeenCalled()
+  })
+
+  it('codifica o id no caminho do PDF', async () => {
+    vi.mocked(apiRequest).mockRejectedValueOnce(new Error('x'))
+    await downloadVoucherPdf('a/b?c#d').catch(() => undefined)
+    expect(vi.mocked(apiRequest).mock.calls[0][0]).toBe(
+      `/vouchers/${encodeURIComponent('a/b?c#d')}/pdf`,
+    )
   })
 
   it('leva empresa emissora e sala de vendas no corpo da emissão, e só quando informadas', () => {
@@ -81,25 +112,28 @@ describe('vouchersApi', () => {
     })
   })
 
-  it('solicita o PDF do voucher via downloadVoucherPdf', async () => {
+  it('solicita o PDF do voucher pelo api-client (com renovação de token), como Blob', async () => {
     const mockBlob = new Blob(['pdf-content'], { type: 'application/pdf' })
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      blob: () => Promise.resolve(mockBlob),
-    } as Response)
-
+    vi.mocked(apiRequest).mockResolvedValueOnce(mockBlob)
     URL.createObjectURL = vi.fn().mockReturnValue('blob:http://localhost/pdf')
     URL.revokeObjectURL = vi.fn()
 
     await downloadVoucherPdf('v-123')
-    expect(fetchSpy).toHaveBeenCalledWith(
-      expect.stringContaining('/vouchers/v-123/pdf'),
-      expect.objectContaining({
-        headers: expect.objectContaining({
-          Accept: 'application/pdf',
-        }),
-      }),
+    expect(apiRequest).toHaveBeenCalledWith('/vouchers/v-123/pdf', {
+      blob: true,
+      headers: { Accept: 'application/pdf' },
+      timeoutMs: 60_000,
+      skipHealthNotification: true,
+    })
+    expect(URL.createObjectURL).toHaveBeenCalledWith(mockBlob)
+  })
+
+  it('PDF com 204 (sem arquivo): erro tratado, sem tentar baixar', async () => {
+    vi.mocked(apiRequest).mockResolvedValueOnce(undefined)
+    URL.createObjectURL = vi.fn()
+    await expect(downloadVoucherPdf('v-123')).rejects.toThrow(
+      'Não foi possível baixar o PDF do voucher.',
     )
-    fetchSpy.mockRestore()
+    expect(URL.createObjectURL).not.toHaveBeenCalled()
   })
 })

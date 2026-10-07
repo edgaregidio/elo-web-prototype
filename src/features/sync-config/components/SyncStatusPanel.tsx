@@ -225,8 +225,10 @@ export function SyncStatusPanel({
       {status.appliedAhead && (
         <p className="text-xs font-semibold text-red-600">
           O gav-tse informa a v{remote?.version}, mais nova que a v{published?.version} publicada
-          por esta tela: ele roda uma configuração que não saiu daqui. Investigue antes de
-          processar.
+          por esta tela: ele roda uma configuração que não saiu daqui, e o contador de versões do
+          Elo está atrás do dele. Reposicione o contador acima da v{remote?.version} (ver o runbook)
+          antes de processar — sem isso, o gav-tse recusa como obsoleta qualquer versão que sair
+          daqui.
         </p>
       )}
 

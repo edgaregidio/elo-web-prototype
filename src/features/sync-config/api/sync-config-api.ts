@@ -284,12 +284,14 @@ export interface SyncConfigOptionPage extends PageResult<SyncConfigOption> {
    * ecoou um `limit` que cobre o pedido.
    */
   intact: boolean
-  /** O servidor informou um `total` além do fim desta página: há mais a pedir (`offset`). */
+  /**
+   * Há mais a pedir (`offset`): o `total` informado vai além do fim desta
+   * página — ou, sem `total`, a página veio cheia.
+   */
   hasMore: boolean
   /**
    * A resposta veio comprovadamente INTEIRA até o fim do resultado: íntegra
-   * e, se informou `total`, nada além desta página. Sem isso, um id que falta
-   * pode só não ter vindo.
+   * e nada além desta página. Sem isso, um id que falta pode só não ter vindo.
    */
   complete: boolean
 }
@@ -362,7 +364,12 @@ export async function listSyncConfigOptions(
   const echoedTotal = typeof raw.total === 'number' ? raw.total : null
   const offset = typeof raw.offset === 'number' ? raw.offset : (params.offset ?? 0)
   const intact = dropped === 0 && echoedLimit !== null && echoedLimit >= (params.limit ?? 0)
-  const hasMore = echoedTotal !== null && echoedTotal > offset + rawCount
+  // Sem `total`, uma página CHEIA (tantos itens quanto o `limit` ecoado) pode
+  // ter continuação: só uma página incompleta prova o fim.
+  const hasMore =
+    echoedTotal !== null
+      ? echoedTotal > offset + rawCount
+      : echoedLimit !== null && rawCount > 0 && rawCount >= echoedLimit
   return {
     items,
     total: Math.max((echoedTotal ?? rawCount) - dropped, items.length),

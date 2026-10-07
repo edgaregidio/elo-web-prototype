@@ -455,12 +455,14 @@ function SyncConfigScreen({ userId }: { userId: string }) {
           widenings={findWidening(confirmBaseline.publishedDocument, confirmBaseline.draft)}
           names={names}
           isRetry={confirmBaseline.retry}
-          retryAfterCounter={confirmBaseline.recovery === 'resendAfterCounter'}
+          counterBehind={confirmBaseline.counterBehind}
           unfiltered={confirmBaseline.unfiltered}
           // Reenvio não muda conteúdo: não há aviso de estreitar/alargar a ressalvar.
           baselineNote={
             confirmBaseline.retry ? null : (
-              // Da resposta lida ao abrir, como os avisos ao lado — não do polling.
+              // A versão publicada e o status do push são os da resposta lida ao
+              // abrir, como os avisos ao lado (a confirmação recusa se a versão
+              // mudar); se ela vigora lá é a leitura ao vivo mais recente.
               <UnappliedBaselineNote
                 view={confirmBaseline.viewAtOpen}
                 remote={remote}

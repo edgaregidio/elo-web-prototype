@@ -327,6 +327,25 @@ export function pushRecovery(push: SyncConfigPush | undefined, stuck: boolean): 
   }
 }
 
+/**
+ * O conserto à luz da leitura AO VIVO: o gav-tse numa versão MAIOR que a
+ * última publicada (`isAppliedAhead`) — que, sendo a última, não é do Elo — é
+ * o `VERSÃO DE FORA` do backend, qualquer que seja o status registrado (um
+ * `CONFIRMED` superado por uma escrita de fora, um `verify_failed` cuja
+ * conferência o status agora faz, um `PENDING` travado que o gav-tse vai
+ * recusar como obsoleto): reposicionar o contador e reenviar. Ficam como
+ * estão o push ainda a caminho (o desfecho vem aí) e as recusas do DOCUMENTO
+ * (`fixDraft`, `fixOrResend`), em que o documento também é o problema.
+ */
+function recoveryWithLiveRead(
+  recovery: PushRecovery,
+  appliedAhead: boolean,
+  inFlight: boolean,
+): PushRecovery {
+  if (!appliedAhead || inFlight) return recovery
+  return recovery === 'fixDraft' || recovery === 'fixOrResend' ? recovery : 'resendAfterCounter'
+}
+
 /** Os consertos que passam por reenviar a versão publicada (`resync: true`). */
 const RESENDABLE: ReadonlySet<PushRecovery> = new Set<PushRecovery>([
   'resend',
@@ -400,6 +419,12 @@ export interface ScreenStatus {
   pendingKey: string | null
   /** O gav-tse informa uma versão mais nova que a publicada (ver `isAppliedAhead`). */
   appliedAhead: boolean
+  /**
+   * O contador de versões do Elo está atrás do gav-tse (o diagnóstico do
+   * backend, ou a leitura ao vivo adiante): QUALQUER versão que sair daqui —
+   * reenvio ou rascunho novo — é recusada como obsoleta até reposicioná-lo.
+   */
+  counterBehind: boolean
   /** O gav-tse diz que o que vigora lá não é a publicada (ver `isRemoteDivergent`). */
   remoteDivergent: boolean
   /** O servidor tem um rascunho salvo (o `POST` exige um, e a revisão dele). */
@@ -426,7 +451,8 @@ export function deriveScreenStatus(
   const issues = validateDocument(working)
   const { key, stuck, inFlight } = pushInFlightOf(view, observedAt, watch, stuckAllowed)
   const pushStatus = view?.push.status ?? null
-  const recovery = pushRecovery(view?.push, stuck)
+  const appliedAhead = isAppliedAhead(view, remote)
+  const recovery = recoveryWithLiveRead(pushRecovery(view?.push, stuck), appliedAhead, inFlight)
   const pushRetryable = RESENDABLE.has(recovery)
   const hasDraft = !!view?.draft
   return {
@@ -441,7 +467,8 @@ export function deriveScreenStatus(
     // inclusive o da primeira publicação. Travado já não bloqueia.
     blocksProcessing: inFlight,
     pendingKey: key,
-    appliedAhead: isAppliedAhead(view, remote),
+    appliedAhead,
+    counterBehind: appliedAhead || recovery === 'resendAfterCounter',
     remoteDivergent: isRemoteDivergent(view, remote),
     hasDraft,
     ...processability({
@@ -662,6 +689,9 @@ export function processHint(status: ScreenStatus): string {
       default:
         return 'O envio da versão publicada não teve resposta registrada: processe novamente para reenviá-la.'
     }
+  }
+  if (status.canProcess && status.counterBehind) {
+    return 'O contador de versões do Elo está atrás do gav-tse: reposicione-o (runbook) antes de processar, senão o gav-tse recusa a versão nova como obsoleta.'
   }
   if (status.canProcess) return 'O rascunho salvo está pronto para ser processado.'
   return 'Nada a processar: a configuração salva já é a versão publicada.'

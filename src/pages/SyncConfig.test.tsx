@@ -1322,6 +1322,68 @@ describe('SyncConfig', () => {
     expect(screen.queryByText(/recusou/)).not.toBeInTheDocument()
   })
 
+  it('gav-tse adiante: o painel manda reposicionar o contador, e o modal do rascunho novo também', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
+    serveRemote({ version: 10, matchesPublished: false })
+    const user = userEvent.setup()
+    renderPage()
+
+    expect(await screen.findByText(/mais nova que a v3 publicada/)).toHaveTextContent(
+      /Reposicione o contador acima da v10/,
+    )
+    expect(screen.getByText(/reposicione-o \(runbook\) antes de processar/)).toBeInTheDocument()
+
+    await user.click(processButton())
+    const dialog = await screen.findByRole('dialog', { name: 'Processar configuração?' })
+    expect(dialog).toHaveTextContent(/publicar o rascunho salvo/)
+    expect(within(dialog).getByRole('alert', { name: 'Contador de versões' })).toHaveTextContent(
+      /recusa a versão nova como obsoleta/,
+    )
+  })
+
+  it('push que muda com o modal aberto: nada é enviado até o operador ver o aviso novo', async () => {
+    const draft = doc({ tenants: ['9'] })
+    vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(draft))
+    vi.mocked(processSyncConfig).mockResolvedValue(justProcessedView(draft))
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Processar configuração' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Processar configuração?' })
+    expect(within(dialog).queryByRole('alert', { name: 'Contador de versões' })).toBeNull()
+
+    // Mesmo rascunho, mesma revisão, mesma versão — mas o push da v3 voltou
+    // STALE com o contador do Elo atrás.
+    vi.mocked(getSyncConfig).mockResolvedValue({
+      ...savedDraftView(draft),
+      push: push('STALE', {
+        error:
+          '409 STALE_SYNC_FILTER_VERSION: not newer (VERSÃO DE FORA: lá vigora a versão 12, maior que qualquer versão publicada pelo Elo (a última é 3))',
+      }),
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Sim, processar e aplicar' }))
+
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith('O status do envio mudou', expect.any(String)),
+    )
+    expect(processSyncConfig).not.toHaveBeenCalled()
+    expect(
+      within(screen.getByRole('dialog', { name: 'Processar configuração?' })).getByRole('alert', {
+        name: 'Contador de versões',
+      }),
+    ).toBeInTheDocument()
+
+    // Visto o aviso, confirmar de novo envia.
+    await user.click(screen.getByRole('button', { name: 'Sim, processar e aplicar' }))
+    await waitFor(() =>
+      expect(processSyncConfig).toHaveBeenCalledWith({
+        draftRevision: 3,
+        confirmUnfiltered: false,
+        resync: false,
+      }),
+    )
+  })
+
   it('reenvio respondido sem versão nova diz o desfecho, sem anunciar sucesso', async () => {
     const unconfirmed = processedView({ push: resendablePush() })
     vi.mocked(getSyncConfig).mockResolvedValue(unconfirmed)
@@ -1414,7 +1476,7 @@ describe('SyncConfig', () => {
     )
   })
 
-  it('acrescenta pelo seletor por nome, nunca por id digitado', async () => {
+  it('acrescenta pelo seletor por nome (o texto digitado no seletor é busca, não id)', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(processedView())
     const user = userEvent.setup()
     renderPage()

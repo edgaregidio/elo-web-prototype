@@ -348,6 +348,66 @@ describe('deriveScreenStatus — os status reais do push', () => {
     }
   })
 
+  it('pushRecovery com o `error` na grafia EXATA do voucher-api (sync-filter-push.service.ts)', () => {
+    // Montados como o backend os monta: `409 ${code}: ${message} (${detail})`
+    // no STALE, `${motivo}: …` (e a nota dos jobs depois de ` · `) no
+    // UNCONFIRMED, `${status}: ${detalhe}` no REJECTED.
+    const stale = (detail: string) =>
+      `409 STALE_SYNC_FILTER_VERSION: sync filter version 4 is not newer than 12 (${detail})`
+    const cases: [SyncConfigPushStatus, string, ReturnType<typeof pushRecovery>][] = [
+      ['REJECTED', '400: SYNC_FILTER_INVALID: partner 1026 has a gift type list', 'fixOrResend'],
+      ['REJECTED', '413: PAYLOAD_TOO_LARGE: request entity too large', 'fixDraft'],
+      [
+        'UNCONFIRMED',
+        'superseded_by_unknown: VERSÃO DE FORA — versão 12 em vigor lá, maior que qualquer versão publicada pelo Elo (a última é 4) · backfillJobs DESCONHECIDOS: o corpo do 202 veio ilegível',
+        'resendAfterCounter',
+      ],
+      [
+        'UNCONFIRMED',
+        'superseded_by_unknown: VERSÃO DESCONHECIDA ABAIXO DA ÚLTIMA — lá vigora a versão 5, que o Elo não publicou com este conteúdo, e a última do Elo é 7 — o contador NÃO está atrás; não mexa nele.',
+        'investigate',
+      ],
+      [
+        'UNCONFIRMED',
+        'document_mismatch: versão relida 4 — o GET devolveu a MESMA versão (4) com um documento DIFERENTE do enviado',
+        'investigate',
+      ],
+      [
+        'STALE',
+        stale(
+          'VERSÃO DE FORA: lá vigora a versão 12, maior que qualquer versão publicada pelo Elo (a última é 4) — o filtro em vigor NÃO é o do Elo',
+        ),
+        'resendAfterCounter',
+      ],
+      [
+        'STALE',
+        stale(
+          'COLISÃO DE VERSÃO: lá vigora a versão 4 com OUTRO conteúdo — o contador do Elo está fora de sincronia e este filtro NÃO está em vigor no gav-tse',
+        ),
+        'resendAfterCounter',
+      ],
+      [
+        'STALE',
+        // O diagnóstico do `stray` traz parênteses próprios e cita o `resync`.
+        stale(
+          'VERSÃO DESCONHECIDA ABAIXO DA ÚLTIMA: lá vigora a versão 5, que o Elo não publicou com este conteúdo, e a última do Elo é 7 — o contador NÃO está atrás; não mexa nele. Confira o push.status da versão 7 em GET /sync-config: REJECTED nunca chegou lá — corrija e processe de novo, com "resync": true se o conserto não muda o rascunho (num 413, estreite o filtro)',
+        ),
+        'investigate',
+      ],
+      ['STALE', stale('versão em vigor lá: 9, publicada pelo Elo'), 'investigate'],
+      [
+        'STALE',
+        stale(
+          'versão em vigor lá: ilegível — o GET devolveu um `version` fora do contrato (inteiro canônico)',
+        ),
+        'investigate',
+      ],
+    ]
+    for (const [status, error, expected] of cases) {
+      expect(pushRecovery(push(status, { error }), false), error).toBe(expected)
+    }
+  })
+
   it('pushRecovery: travado reenvia; a caminho, confirmado e nada publicado não têm o que recuperar', () => {
     expect(pushRecovery(push('PENDING'), true)).toBe('resend')
     expect(pushRecovery(push('PENDING'), false)).toBeNull()
@@ -451,6 +511,59 @@ describe('leitura ao vivo do gav-tse (remote)', () => {
     )
     expect(status.appliedAhead).toBe(true)
     expect(status.canRetryPush).toBe(true)
+  })
+
+  it('o gav-tse adiante é o contador atrás, qualquer que seja o status registrado', () => {
+    const ahead = remote({ version: 10, matchesPublished: false })
+    const withPush = (p: SyncConfigPush) => ({ ...publishedView(PUBLISHED, p.status), push: p })
+    for (const p of [
+      // Confirmado e depois superado por uma escrita de fora.
+      push('CONFIRMED'),
+      // A conferência não leu; a leitura ao vivo agora diz.
+      push('UNCONFIRMED', { error: 'verify_failed: timeout' }),
+    ]) {
+      const status = deriveScreenStatus(withPush(p), ahead, PUBLISHED, 0, null)
+      expect(status.recovery).toBe('resendAfterCounter')
+      expect(status.counterBehind).toBe(true)
+      expect(status.canRetryPush).toBe(true)
+      expect(processHint(status)).toMatch(/reposicione-o \(runbook\) e só então/)
+    }
+
+    // Travado: reenviar sem reposicionar o contador seria recusado de novo.
+    const pending = withPush(push('PENDING'))
+    const stuck = deriveScreenStatus(pending, ahead, PUBLISHED, PUSH_STUCK_AFTER_MS + 2, {
+      key: pendingPushKey(pending)!,
+      since: 1,
+    })
+    expect(stuck.stuck).toBe(true)
+    expect(stuck.recovery).toBe('resendAfterCounter')
+
+    // A caminho: o desfecho vem aí, nada a recuperar ainda.
+    const inFlight = deriveScreenStatus(withPush(push('PENDING')), ahead, PUBLISHED, 0, null)
+    expect(inFlight.recovery).toBeNull()
+    expect(inFlight.canProcess).toBe(false)
+
+    // Recusa do documento: o documento continua sendo o problema.
+    const tooLarge = push('REJECTED', { error: '413: request entity too large' })
+    const rejected = deriveScreenStatus(withPush(tooLarge), ahead, PUBLISHED, 0, null)
+    expect(rejected.recovery).toBe('fixDraft')
+    expect(rejected.canRetryPush).toBe(false)
+  })
+
+  it('rascunho novo com o contador atrás: processável, mas a dica diz reposicionar antes', () => {
+    const next = doc({ tenants: ['7'] })
+    const status = deriveScreenStatus(
+      publishedView(next, 'CONFIRMED'),
+      remote({ version: 10, matchesPublished: false }),
+      next,
+      0,
+      null,
+    )
+    expect(status.state).toBe('saved')
+    expect(status.canProcess).toBe(true)
+    expect(status.canRetryPush).toBe(false)
+    expect(status.counterBehind).toBe(true)
+    expect(processHint(status)).toMatch(/reposicione-o \(runbook\) antes de processar/)
   })
 })
 

@@ -62,7 +62,7 @@ function copyFor(
           icon: <AlertCircle size={20} />,
           title: `Versão ${version} publicada, mas o gav-tse informa a v${remote?.version}`,
           description:
-            'O gav-tse roda uma versão mais nova que esta tela não publicou. Investigue antes de processar.',
+            'O gav-tse roda uma versão mais nova que esta tela não publicou: o contador de versões do Elo está atrás. Veja no painel de status o que fazer antes de processar.',
         }
       }
       if (status.stuck) {

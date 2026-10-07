@@ -54,8 +54,10 @@ export interface ConfirmBaseline extends ExpectedServerState {
   publishedDocument: SyncFilterDocument | null
   /** A conferência ao abrir concluiu que é um reenvio da versão publicada. */
   retry?: boolean
-  /** O conserto do push que o reenvio atende (o modal diz a pré-condição, se houver). */
+  /** O conserto do push que o reenvio atende. */
   recovery?: PushRecovery
+  /** O contador do Elo está atrás do gav-tse: o modal diz a pré-condição. */
+  counterBehind?: boolean
   /** O rascunho conferido não filtra nada (= todo o TSE): o modal o diz, e o POST confirma. */
   unfiltered?: boolean
   /** A resposta lida na conferência ao abrir: a ressalva do modal fala dela. */
@@ -71,6 +73,8 @@ interface ProcessRequest {
   freshView: SyncConfigView
   /** O conserto do push na conferência (para o modal). */
   recovery: PushRecovery
+  /** O contador do Elo atrás do gav-tse, na conferência (para o modal). */
+  counterBehind: boolean
 }
 
 /**
@@ -342,6 +346,18 @@ export function useSyncConfigActions({
       previousVersion: fresh.published?.version ?? null,
       freshView: fresh,
       recovery: freshStatus.recovery,
+      counterBehind: freshStatus.counterBehind,
+    }
+  }
+
+  /** O que o modal mostra a partir de uma conferência. */
+  function modalFacts(request: ProcessRequest): Partial<ConfirmBaseline> {
+    return {
+      retry: request.body.resync,
+      recovery: request.recovery,
+      counterBehind: request.counterBehind,
+      unfiltered: request.body.confirmUnfiltered,
+      viewAtOpen: request.freshView,
     }
   }
 
@@ -402,15 +418,7 @@ export function useSyncConfigActions({
     }
     return whileChecking(async () => {
       const request = await confirmStillProcessable(baseline)
-      if (request) {
-        setConfirmBaseline({
-          ...baseline,
-          retry: request.body.resync,
-          recovery: request.recovery,
-          unfiltered: request.body.confirmUnfiltered,
-          viewAtOpen: request.freshView,
-        })
-      }
+      if (request) setConfirmBaseline({ ...baseline, ...modalFacts(request) })
     })
   }
 
@@ -422,6 +430,21 @@ export function useSyncConfigActions({
       const request = await confirmStillProcessable(baseline)
       if (!request) {
         setConfirmBaseline(null)
+        return
+      }
+      // O rascunho e a versão são os mesmos (`serverMatches`), mas o push pode
+      // ter mudado com o modal aberto: um reenvio que não era, ou um contador
+      // atrás que o modal não disse. Nada é enviado sem o operador VER isso —
+      // o modal fica aberto, com os avisos de agora.
+      if (
+        request.body.resync !== Boolean(baseline.retry) ||
+        (request.counterBehind && !baseline.counterBehind)
+      ) {
+        setConfirmBaseline({ ...baseline, ...modalFacts(request) })
+        notify.warning(
+          'O status do envio mudou',
+          'O resultado do envio ao gav-tse mudou enquanto o modal estava aberto. Nada foi publicado: confira os avisos atualizados antes de confirmar.',
+        )
         return
       }
       // `mutateAsync` dentro da guarda: a tela só é liberada quando o POST

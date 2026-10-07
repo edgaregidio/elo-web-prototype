@@ -446,6 +446,26 @@ describe('syncConfigApi', () => {
     ).resolves.toMatchObject({ intact: true, hasMore: true, complete: false })
   })
 
+  it('sem `total`, só uma página incompleta prova o fim; uma cheia pode ter continuação', async () => {
+    const items = [
+      { tseId: '5', name: 'A', orphaned: false },
+      { tseId: '50', name: 'B', orphaned: false },
+    ]
+    vi.mocked(apiRequest).mockResolvedValueOnce({ items, limit: 2, offset: 0 })
+    await expect(listSyncConfigOptions('units', { search: '5', limit: 2 })).resolves.toMatchObject({
+      intact: true,
+      hasMore: true,
+      complete: false,
+    })
+
+    vi.mocked(apiRequest).mockResolvedValueOnce({ items, limit: 3, offset: 0 })
+    await expect(listSyncConfigOptions('units', { search: '5', limit: 3 })).resolves.toMatchObject({
+      intact: true,
+      hasMore: false,
+      complete: true,
+    })
+  })
+
   it('página sem itens é "nenhuma opção"; corpo sem lista de itens é formato desconhecido', async () => {
     vi.mocked(apiRequest).mockResolvedValueOnce({ items: [], total: 0 })
     await expect(listSyncConfigOptions('partners', { limit: 20 })).resolves.toEqual({

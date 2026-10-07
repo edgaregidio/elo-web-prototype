@@ -76,6 +76,7 @@ export function removeStatementAttachment(
   input?: RemoveStatementAttachmentInput,
 ): Promise<StatementDetail> {
   return apiRequest<StatementDetail>(`/statements/${id}/attachment`, {
+    op: 'statement.removeAttachment',
     method: 'DELETE',
     body: input,
   })

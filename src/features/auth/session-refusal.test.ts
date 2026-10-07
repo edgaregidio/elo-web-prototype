@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { ApiError, isNoReliableAnswer } from '../../lib/api/api-error'
+import {
+  ApiError,
+  UnreadableResponseError,
+  isNoReliableAnswer,
+  isWriteOutcomeUnknown,
+} from '../../lib/api/api-error'
 import {
   SESSION_REFUSAL_MESSAGES,
   isSessionRefusalProof,
@@ -55,5 +60,18 @@ describe('isNoReliableAnswer — o que conta como resposta perdida', () => {
     ['4xx', new ApiError({ message: 'x', status: 400 }), false],
   ])('%s → %s', (_label, error, expected) => {
     expect(isNoReliableAnswer(error)).toBe(expected)
+  })
+})
+
+describe('isWriteOutcomeUnknown — a escrita pode ter valido?', () => {
+  it.each([
+    ['rede/timeout', new ApiError({ message: 'x' }), true],
+    ['5xx', new ApiError({ message: 'x', status: 503 }), true],
+    // 2xx com corpo ilegível (proxy trocou o corpo): o servidor disse sucesso.
+    ['2xx ilegível', new UnreadableResponseError({ message: 'x', status: 200 }), true],
+    ['4xx', new ApiError({ message: 'x', status: 400 }), false],
+    ['não-HTTP', new TypeError('x'), false],
+  ])('%s → %s', (_label, error, expected) => {
+    expect(isWriteOutcomeUnknown(error)).toBe(expected)
   })
 })

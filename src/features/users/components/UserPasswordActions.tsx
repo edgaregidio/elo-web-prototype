@@ -290,9 +290,10 @@ export function UserPasswordActions({ user }: { user: User }) {
     }
   }
 
-  // Fechar/recarregar a aba com o "Gerar" em voo ou com a senha na tela perde
-  // a senha nova (a antiga já não vale). A navegação interna não é bloqueada
-  // (sem data router); perdida a senha, o remédio é gerar outra.
+  // Fechar/recarregar a aba, Voltar ou navegar pelo menu com o "Gerar" em
+  // voo ou com a senha na tela perde a senha nova (a antiga já não vale),
+  // e os dois casos pedem confirmação (PP-244, dentro do próprio hook);
+  // perdida a senha, o remédio é gerar outra.
   const showingSecret = typeof dialog === 'object' && dialog !== null
   useLeaveGuard(issuing || showingSecret)
 

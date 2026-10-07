@@ -28,6 +28,7 @@ export async function listStatements(
   const query = searchParams.toString()
   const response = await apiRequest<StatementListItem[] | PageResult<StatementListItem>>(
     `/statements${query ? `?${query}` : ''}`,
+    { op: 'statement.list' },
   )
 
   if (Array.isArray(response)) {
@@ -37,7 +38,7 @@ export async function listStatements(
 }
 
 export function getStatementDetail(id: string): Promise<StatementDetail> {
-  return apiRequest<StatementDetail>(`/statements/${id}`)
+  return apiRequest<StatementDetail>(`/statements/${id}`, { op: 'statement.get' })
 }
 
 export function transitionStatement(
@@ -45,6 +46,7 @@ export function transitionStatement(
   input: TransitionStatementInput,
 ): Promise<StatementDetail> {
   return apiRequest<StatementDetail>(`/statements/${id}`, {
+    op: 'statement.transition',
     method: 'PATCH',
     body: input,
   })
@@ -55,6 +57,7 @@ export function attachStatementDocument(
   input: AttachStatementInput,
 ): Promise<StatementDetail> {
   return apiRequest<StatementDetail>(`/statements/${id}/attachment`, {
+    op: 'statement.attach',
     method: 'POST',
     body: input,
   })

@@ -4,31 +4,40 @@ interface RoleCardProps {
   title: string
   label?: string
   description?: string
+  disabled?: boolean
   selected: boolean
   onClick: () => void
 }
 
-export function RoleCard({ title, label, description, selected, onClick }: RoleCardProps) {
+export function RoleCard({
+  title,
+  label,
+  description,
+  selected,
+  onClick,
+  disabled = false,
+}: RoleCardProps) {
   return (
     <button
       type="button"
       role="radio"
       aria-checked={selected}
       onClick={onClick}
-      className={`w-full cursor-pointer rounded-2xl border p-5 text-left transition-all shadow-sm active:scale-[0.99] ${
+      disabled={disabled}
+      className={`w-full disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer rounded-2xl border p-5 text-left transition-all shadow-sm active:scale-[0.99] ${
         selected
           ? 'border-primary bg-primary/10 shadow-primary/10'
           : 'border-border bg-card/40 hover:border-primary/40 hover:bg-primary/5'
       }`}
     >
       <div className="flex items-start justify-between gap-4">
-        <div>
-          <h3 className="font-bold text-text-base">{label || title}</h3>
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate font-bold text-text-base">{label || title}</h3>
           {label && title !== label && (
-            <p className="text-xs font-mono text-text-muted mt-0.5">{title}</p>
+            <p className="mt-0.5 truncate font-mono text-xs text-text-muted">{title}</p>
           )}
           {description && (
-            <p className="text-xs text-text-muted mt-1.5 line-clamp-2">{description}</p>
+            <p className="mt-1.5 line-clamp-2 break-words text-xs text-text-muted">{description}</p>
           )}
         </div>
 

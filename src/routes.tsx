@@ -16,6 +16,7 @@ import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { AccountPage } from './pages/AccountPage'
 import { useAuth } from './features/auth/context/use-auth'
+import { NoAllowedRoute } from './features/auth/components/NoAllowedRoute'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
 import {
   SignedInResetNotice,
@@ -24,7 +25,15 @@ import {
 import { readResetToken } from './features/auth/password-reset'
 
 import { usePermission } from './features/auth/hooks/use-permission'
-import type { PermissionFlag } from './features/auth/permissions/permissions.catalog'
+import type { PermissionRequirement } from './features/auth/permissions/permission-requirement'
+import { requirementForPath } from './features/auth/permissions/route-permissions'
+import { Profiles } from './pages/Profiles'
+import { GrantRequests } from './pages/GrantRequests'
+import { ProfileForm } from './pages/ProfileForm'
+import GavUserPage from './pages/GavUserPage'
+import { useQuery } from '@tanstack/react-query'
+import { queryKeys } from './lib/query/query-keys'
+import { getUser } from './features/users/api/users-api'
 import { getFirstAllowedRoute } from './features/auth/permissions/first-allowed-route'
 
 /**
@@ -75,6 +84,12 @@ function AppLayout() {
   return <DefaultLayout bare={noActiveMembership} />
 }
 
+function NoAccessRoute() {
+  const { hasPermission } = usePermission()
+  const target = getFirstAllowedRoute(hasPermission)
+  return target === '/no-access' ? <NoAllowedRoute /> : <Navigate to={target} replace />
+}
+
 function SmartHomeRedirect() {
   const { hasPermission } = usePermission()
   const target = getFirstAllowedRoute(hasPermission)
@@ -85,12 +100,16 @@ function RequirePermission({
   permission,
   redirectTo,
 }: {
-  permission: PermissionFlag
+  permission: PermissionRequirement
   redirectTo?: string
 }) {
-  const { hasPermission } = usePermission()
+  const { can, hasPermission, isPermissionsCatalogLoading, hasPermissionsCatalogError } =
+    usePermission()
+  if (isPermissionsCatalogLoading) return <p role="status">Carregando permissões...</p>
+  if (hasPermissionsCatalogError)
+    return <p role="alert">Não foi possível carregar as permissões. Tente novamente.</p>
 
-  if (!hasPermission(permission)) {
+  if (!can(permission)) {
     const fallback = redirectTo ?? getFirstAllowedRoute(hasPermission)
     return <Navigate to={fallback} replace />
   }
@@ -170,6 +189,48 @@ export function UserFormRoute() {
   return <UserCreatePage key={userId ? `user:${userId}` : `new:${pathname}`} />
 }
 
+/**
+ * Uma conta de estabelecimento abre no formulário de parceiro, uma central no
+ * GAV: o formulário certo vem da própria conta, não de quem digitou a URL.
+ */
+function UserDetailRoute() {
+  const { userId = '' } = useParams()
+  const query = useQuery({
+    queryKey: queryKeys.users.detail(userId),
+    queryFn: () => getUser(userId),
+  })
+  if (query.isPending) return <p role="status">Carregando usuário...</p>
+  if (query.isError) return <p role="alert">Não foi possível carregar o usuário.</p>
+  return (query.data.establishment?.id ?? query.data.establishmentId) ? (
+    <UserFormRoute />
+  ) : (
+    <GavUserPage />
+  )
+}
+
+function RequireCatalog() {
+  const { isPermissionsCatalogLoading, hasPermissionsCatalogError, retryPermissionsCatalog } =
+    usePermission()
+  if (isPermissionsCatalogLoading) return <p role="status">Carregando permissões...</p>
+  // Sem o catálogo nenhuma permissão vale, e a consulta não se refaz sozinha
+  // (sem refetch em foco ou reconexão): o botão é a única saída sem recarregar.
+  // Ao tentar de novo a consulta volta a `pending`, e a tela acima reaparece.
+  if (hasPermissionsCatalogError)
+    return (
+      <div role="alert" className="flex flex-col items-start gap-3 p-6">
+        <p>Não foi possível carregar as permissões.</p>
+        <button
+          type="button"
+          className="rounded-lg border border-border px-4 py-2 text-sm font-medium"
+          onClick={() => void retryPermissionsCatalog()}
+        >
+          Tentar novamente
+        </button>
+      </div>
+    )
+  return <Outlet />
+}
+
 export function MainRoutes() {
   return (
     <Routes>
@@ -194,34 +255,65 @@ export function MainRoutes() {
             {/* Minha conta — todo perfil troca a própria senha (PP-45), com ou sem vínculo */}
             <Route path="conta" element={<AccountPage />} />
             <Route element={<RequireMembership />}>
-              <Route index element={<SmartHomeRedirect />} />
-              <Route path="vouchers" element={<Vouchers />} />
-              <Route path="vouchers/:idOrCode" element={<VoucherDetails />} />
+              <Route element={<RequireCatalog />}>
+                <Route index element={<SmartHomeRedirect />} />
+                <Route path="no-access" element={<NoAccessRoute />} />
+                <Route
+                  element={<RequirePermission permission={requirementForPath('/vouchers')!} />}
+                >
+                  <Route path="vouchers" element={<Vouchers />} />
+                  <Route path="vouchers/:idOrCode" element={<VoucherDetails />} />
+                </Route>
+                <Route element={<RequirePermission permission={{ pagana: true }} />}>
+                  <Route path="profiles" element={<Profiles />} />
+                  <Route path="profiles/new" element={<ProfileForm />} />
+                  <Route path="profiles/:id" element={<ProfileForm />} />
+                </Route>
 
-              {/* Dashboard */}
-              <Route element={<RequirePermission permission="canViewMonthlyHistory" />}>
-                <Route path="dashboard" element={<Dashboard />} />
-              </Route>
+                {/* Dashboard */}
+                <Route element={<RequirePermission permission="canViewMonthlyHistory" />}>
+                  <Route path="dashboard" element={<Dashboard />} />
+                </Route>
 
-              {/* Master Data */}
-              <Route element={<RequirePermission permission="canManageMasterData" />}>
-                <Route path="partners" element={<Partners />} />
-                <Route path="partners/:partnerId" element={<PartnerDetails />} />
-                <Route path="beneficiaries" element={<Beneficiaries />} />
-                <Route path="benefits" element={<Benefits />} />
-              </Route>
+                {/* Master Data */}
+                <Route element={<RequirePermission permission="canManageMasterData" />}>
+                  <Route path="beneficiaries" element={<Beneficiaries />} />
+                  <Route path="benefits" element={<Benefits />} />
+                </Route>
 
-              {/* Users */}
-              <Route element={<RequirePermission permission="canManageUsers" />}>
-                <Route path="users" element={<Users />} />
-                <Route path="users/:userId/edit" element={<UserFormRoute />} />
-                <Route path="create" element={<UserFormRoute />} />
-                <Route path="createuser" element={<UserFormRoute />} />
-              </Route>
+                <Route
+                  element={<RequirePermission permission={requirementForPath('/partners')!} />}
+                >
+                  <Route path="partners" element={<Partners />} />
+                  <Route path="partners/:partnerId" element={<PartnerDetails />} />
+                </Route>
 
-              {/* Verification */}
-              <Route element={<RequirePermission permission="canValidateVouchers" />}>
-                <Route path="verification" element={<Verification />} />
+                <Route
+                  element={<RequirePermission permission={requirementForPath('/grant-requests')!} />}
+                >
+                  <Route path="grant-requests" element={<GrantRequests />} />
+                </Route>
+
+                {/* Users */}
+                <Route element={<RequirePermission permission="canManageUsers" />}>
+                  <Route path="users" element={<Users />} />
+                  {/* Mesmo gate do botão "Novo usuário GAV": canManageUsers é flag de
+                      parceiro também, e um admin de parceiro não cria conta central. */}
+                  <Route element={<RequirePermission permission="canManageMasterData" />}>
+                    <Route path="users/gav/new" element={<GavUserPage />} />
+                  </Route>
+                  <Route path="users/partner/new" element={<UserFormRoute />} />
+                  <Route path="users/partner/:userId" element={<UserFormRoute />} />
+                  <Route path="users/:userId/edit" element={<UserDetailRoute />} />
+                  <Route path="users/:userId" element={<UserDetailRoute />} />
+                  <Route path="create" element={<UserFormRoute />} />
+                  <Route path="createuser" element={<UserFormRoute />} />
+                </Route>
+
+                {/* Verification */}
+                <Route element={<RequirePermission permission="canValidateVouchers" />}>
+                  <Route path="verification" element={<Verification />} />
+                </Route>
               </Route>
             </Route>
           </Route>

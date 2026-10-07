@@ -505,10 +505,30 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     await renderSignedIn()
     await click('tirar pagana')
 
-    await outcomeIs('ApiError')
+    // O erro de rede da hierarquia centralizada (`NetworkError extends ApiError`).
+    await outcomeIs('NetworkError')
     expect(meCalls).toBe(2)
     expect(screen.getByTestId('name')).toHaveTextContent('Nome novo')
     expectKept()
+  })
+
+  it('PATCH com 200 de corpo ilegível (proxy) e revogação provada: conta como resposta perdida — motivo cauteloso', async () => {
+    server.use(
+      http.patch(
+        '*/users/user-123',
+        () =>
+          new HttpResponse('<html>gateway</html>', {
+            status: 200,
+            headers: { 'content-type': 'text/html' },
+          }),
+      ),
+    )
+    probe = revoked
+    await renderSignedIn()
+    await click('tirar pagana')
+
+    await outcomeIs('SessionEndedError')
+    expectEnded('access_may_have_changed', PASSWORD_MESSAGES.accessMayHaveChanged)
   })
 
   it('PATCH recusado (400): não sonda, a sessão segue e o erro volta como veio', async () => {

@@ -1,3 +1,4 @@
+import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 import type { Role } from '../../roles/types/role.types'
 
 export interface User {
@@ -5,7 +6,9 @@ export interface User {
   login: string
   name: string | null
   email: string | null
-  roleId: string
+  phone?: string | null
+  avatarKey?: string | null
+  roleId?: string
   role: string | Role
   permissions: string[]
   establishmentId: string | null
@@ -15,6 +18,7 @@ export interface User {
     city?: string
   } | null
   pagana?: boolean
+  appAccessEnabled?: boolean
   active: boolean
   /** O administrador exigiu senha nova no próximo login (PP-41). */
   mustChangePassword?: boolean
@@ -30,18 +34,22 @@ export interface CreateUserInput {
   roleId: string
   name?: string | null
   email?: string | null
+  phone?: string | null
   establishmentId?: string | null
   pagana?: boolean
   /** Marca a senha acima como temporária já na criação (PP-204). Opcional. */
   temporaryPassword?: boolean
+  appAccessEnabled?: boolean
 }
 
 export interface UpdateUserInput {
+  appAccessEnabled?: boolean
   login?: string
   password?: string
   roleId?: string
   name?: string | null
   email?: string | null
+  phone?: string | null
   establishmentId?: string | null
   pagana?: boolean
   active?: boolean
@@ -56,4 +64,15 @@ export interface PasswordGeneratorResponse {
   password: string
   /** Mínimo vigente da senha temporária (backend novo; pode faltar). */
   minLength?: number
+}
+
+export interface PermissionGrant {
+  /** Older API releases omit the grant id and channel metadata. */
+  id?: string
+  permission: PermissionFlag
+  channel?: 'web' | 'app' | 'both'
+  effective?: boolean
+  expiresAt: string | null
+  grantedVia: string | null
+  grantedBy: string | null
 }

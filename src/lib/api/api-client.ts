@@ -454,6 +454,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 }
 
 export interface DownloadFileOptions {
+  op?: ApiOperation
   timeoutMs?: number
   skipHealthNotification?: boolean
 }

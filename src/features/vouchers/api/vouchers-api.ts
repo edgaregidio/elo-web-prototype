@@ -310,6 +310,7 @@ export async function downloadVoucherExport(
   // fala com o operador: quem decide a frase é a tela, com
   // `describeApiError`, como em todo o resto do repo.
   const blob = await apiRequest<Blob>(`/vouchers/export?${searchParams.toString()}`, {
+    op: 'voucher.export',
     headers: { Accept: accept },
     blob: true,
   })

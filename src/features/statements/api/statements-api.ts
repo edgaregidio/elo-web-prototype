@@ -81,6 +81,7 @@ export function transitionStatementsBatch(
   input: BatchTransitionInput,
 ): Promise<BatchTransitionResult> {
   return apiRequest<BatchTransitionResult>('/statements/transitions', {
+    op: 'statement.batchTransition',
     method: 'POST',
     body: input,
   })

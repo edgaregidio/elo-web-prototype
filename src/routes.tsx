@@ -334,7 +334,11 @@ export function MainRoutes() {
 
           {/* Fechamento mensal (PP-73). Mesma flag que a rota de lote da API
               exige — a tela não inventa um gate próprio. */}
-          <Route element={<RequirePermission permission="canReviewStatements" />}>
+          <Route
+            element={
+              <RequirePermission permission={requirementForPath('/financeiro/fechamento')!} />
+            }
+          >
             <Route path="financeiro/fechamento" element={<MonthlyClosing />} />
             {/* Conta do parceiro (PP-142). A mesma flag do fechamento: quem revisa
                 extratos é quem lê e ajusta a conta. */}

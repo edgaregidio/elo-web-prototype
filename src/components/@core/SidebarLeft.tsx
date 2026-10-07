@@ -96,7 +96,6 @@ export function SidebarLeft({
       icon: <CalendarCheck size={20} />,
       label: 'Fechamento Mensal',
       path: '/financeiro/fechamento',
-      permission: 'canReviewStatements',
     },
   ]
 

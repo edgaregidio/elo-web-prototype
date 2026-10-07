@@ -53,7 +53,7 @@ const mockBatch = vi.mocked(transitionStatementsBatch)
 
 /** Quem revisa extratos — a mesma flag que a rota de lote da API exige. */
 const COM_FLAG = paganaUser({ permissions: ['canReviewStatements'] })
-const SEM_FLAG = paganaUser({ permissions: ['canIssueVouchers'] })
+const SEM_FLAG = paganaUser({ permissions: ['canReadQrCodeAndCode'] })
 
 function statement(
   overrides: Partial<StatementListItem> & Pick<StatementListItem, 'id'>,

@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react'
 import { render } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { AuthContext } from '../features/auth/context/auth-context'
 import type { CapabilityName, User } from '../features/auth/types/auth.types'
 
@@ -45,9 +45,9 @@ interface RenderWithProvidersOptions {
    */
   queryClient?: QueryClient
   /**
-   * Rota inicial do `MemoryRouter` — necessário para páginas que leem
-   * parâmetros da URL (ex.: `:userId`). Sem isto, o `MemoryRouter` usa o
-   * padrão de sempre (`['/']`).
+   * Rota inicial do router de memória — necessário para páginas que leem
+   * parâmetros da URL (ex.: `:userId`). Sem isto, usa o padrão de sempre
+   * (`['/']`).
    */
   initialEntries?: string[]
   /**
@@ -76,33 +76,49 @@ export function renderWithProviders(ui: ReactElement, options?: RenderWithProvid
     )
   }
 
+  // Data router, não `<MemoryRouter>` puro (PP-244): `useBlocker`
+  // (`useLeaveGuard`) exige o contexto de um data router, e uma rota
+  // wildcard dá isso sem mudar NADA de como `ui` casa suas próprias rotas —
+  // uma árvore `<Routes>` que `ui` monte por dentro (ex.: `VoucherDetails.test.tsx`)
+  // continua fazendo o próprio matching contra `initialEntries`, exatamente
+  // como fazia aninhada num `<MemoryRouter>`.
+  const router = createMemoryRouter(
+    [
+      {
+        path: '*',
+        element: (
+          <AuthContext.Provider
+            value={{
+              user,
+              isAuthenticated: !!user,
+              isInitializing: false,
+              isLoggingIn: false,
+              loginError: null,
+              noActiveMembership: false,
+              login: async () => 'session' as const,
+              pendingPasswordChange: null,
+              completePasswordChange: async () => {},
+              cancelPasswordChange: () => {},
+              isSameAsCurrent: () => false,
+              changeOwnPassword: async () => {},
+              sessionNotice: null,
+              restoreFailed: false,
+              retrySessionRestore: () => {},
+              dismissRestoreNotice: () => {},
+              logout: () => {},
+            }}
+          >
+            {ui}
+          </AuthContext.Provider>
+        ),
+      },
+    ],
+    { initialEntries: options?.initialEntries },
+  )
+
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={options?.initialEntries}>
-        <AuthContext.Provider
-          value={{
-            user,
-            isAuthenticated: !!user,
-            isInitializing: false,
-            isLoggingIn: false,
-            loginError: null,
-            noActiveMembership: false,
-            login: async () => 'session' as const,
-            pendingPasswordChange: null,
-            completePasswordChange: async () => {},
-            cancelPasswordChange: () => {},
-            isSameAsCurrent: () => false,
-            changeOwnPassword: async () => {},
-            sessionNotice: null,
-            restoreFailed: false,
-            retrySessionRestore: () => {},
-            dismissRestoreNotice: () => {},
-            logout: () => {},
-          }}
-        >
-          {ui}
-        </AuthContext.Provider>
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </QueryClientProvider>,
     { reactStrictMode: options?.strictMode },
   )

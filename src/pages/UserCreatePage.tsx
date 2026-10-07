@@ -325,9 +325,9 @@ export default function UserCreatePage() {
 
   // Fechar/recarregar a aba com uma senha a entregar ainda não salva (campo
   // preenchido, gerada ou marcada como temporária — ela não é mostrada de
-  // novo) ou com a criação em voo: o navegador pede confirmação.
-  // A navegação interna não é bloqueada (sem data router).
-  useLeaveGuard(
+  // novo) ou com a criação em voo: o navegador pede confirmação. Voltar ou
+  // navegar pelo menu pede a mesma coisa (PP-244, dentro do próprio hook).
+  const allowNextNavigation = useLeaveGuard(
     !isEditing && ((password.value !== '' && (temporaryPassword || generated)) || saving),
   )
 
@@ -550,6 +550,7 @@ export default function UserCreatePage() {
           'Abra o usuário pela lista',
           'O usuário foi criado, mas a resposta do servidor veio incompleta.',
         )
+        allowNextNavigation()
         navigate('/users')
         return true
       }
@@ -563,6 +564,7 @@ export default function UserCreatePage() {
           'O usuário foi criado, mas o servidor não marcou a senha como temporária. Se precisar, gere uma senha temporária na página do usuário.',
         )
       }
+      allowNextNavigation()
       navigate(
         markedTemporary || variables.temporaryPassword ? `/users/${created.id}/edit` : '/users',
       )

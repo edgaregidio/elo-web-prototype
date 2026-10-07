@@ -58,7 +58,7 @@ function benefitLabel(benefit: Benefit): string {
  */
 export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: IssueVoucherModalProps) {
   const queryClient = useQueryClient()
-  const { user, isPagana } = usePermission()
+  const { user, isPagana, hasPermission } = usePermission()
   const [pickedBeneficiary, setPickedBeneficiary] = useState<Beneficiary | null>(null)
   const [benefitId, setBenefitId] = useState('')
   const [pickedBenefit, setPickedBenefit] = useState<Benefit | null>(null)
@@ -91,20 +91,25 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
   const options = pickedBenefit ? valueOptionsOf(pickedBenefit) : []
   const needsValue = options.length > 1
 
+  const canIssue = hasPermission('canIssueVouchers')
+  const canGenerateCorporateGifts = hasPermission('canGenerateCorporateGifts')
   const canSubmit =
-    !!beneficiary &&
+    canIssue &&
+    !!beneficiary && (beneficiary.kind !== 'COMPANY' || isPagana || canGenerateCorporateGifts) &&
     !!benefitId &&
     scope.isReady &&
     !mutation.isPending &&
     (!needsValue || valueCents !== null)
 
   const handleSubmit = () => {
-    if (!beneficiary || !benefitId || !scope.isReady) return
+    if (!canSubmit || !beneficiary || !benefitId || !scope.isReady) return
     if (needsValue && valueCents === null) return
     mutation.mutate({
       beneficiaryId: beneficiary.id,
       benefitId,
-      origin: 'MANUAL_EXCEPTION',
+      // Emissão comum (PP-300). `MANUAL_EXCEPTION` é do protocolo de exceção
+      // do balcão (PRD FR-EXC-*), não desta tela.
+      origin: 'INTERNAL',
       ...(needsValue && valueCents !== null ? { valueCents } : {}),
       ...scope.payload,
     })

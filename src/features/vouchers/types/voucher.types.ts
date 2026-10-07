@@ -51,6 +51,16 @@ export interface Voucher {
    * do beneficiário.
    */
   beneficiaryKind?: BeneficiaryKind
+  /**
+   * Voucher de REFERÊNCIA QUANTITATIVA: entra no extrato para ser contado,
+   * nunca para ser somado — o valor dele não é devido ao parceiro. O campo é
+   * o carimbo que o PP-94 vai gravar na emissão; até lá o backend não o
+   * envia e `quantitativeCount` do bloco `totals` vale zero (ver design.md,
+   * "`quantitativeCount` entra no contrato agora, valendo zero"). A tela já
+   * lê o campo para que o dia em que ele começar a chegar não exija
+   * mudança nenhuma aqui.
+   */
+  quantitativeReferenceSnapshot?: boolean
   // Propriedades retrocompatíveis caso backend envie em flat
   benefitName?: string | null
   beneficiaryName?: string | null

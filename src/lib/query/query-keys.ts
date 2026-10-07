@@ -32,6 +32,14 @@ export const queryKeys = {
     all: ['roles'] as const,
     list: () => [...queryKeys.roles.all, 'list'] as const,
   },
+  grantRequests: {
+    all: ['grant-requests'] as const,
+    list: (status?: string) => [...queryKeys.grantRequests.all, 'list', status ?? 'all'] as const,
+  },
+  permissions: {
+    all: ['permissions'] as const,
+    list: () => [...queryKeys.permissions.all, 'list'] as const,
+  },
   vouchers: {
     all: ['vouchers'] as const,
     list: (params?: Record<string, unknown>) =>
@@ -73,5 +81,14 @@ export const queryKeys = {
     /** Só as entradas de senha de um usuário (PP-46) — invalidada pelo prefixo `forEntity`. */
     passwordTrail: (userId: string) =>
       [...queryKeys.audit.forEntity('User', userId), 'password-trail'] as const,
+  },
+  // A conta do parceiro (PP-141). `all` é por parceiro: lançar um ajuste invalida o
+  // resumo E a listagem dele numa chamada só, e nenhuma outra conta.
+  account: {
+    all: (establishmentId: string) => ['account', establishmentId] as const,
+    summary: (establishmentId: string, period?: string) =>
+      [...queryKeys.account.all(establishmentId), 'summary', period] as const,
+    entries: (establishmentId: string, params?: Record<string, unknown>) =>
+      [...queryKeys.account.all(establishmentId), 'entries', params] as const,
   },
 } as const

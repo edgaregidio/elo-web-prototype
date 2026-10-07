@@ -38,6 +38,9 @@ import {
 } from '../types/auth.types'
 import { AuthContext } from './auth-context'
 import { queryClient } from '../../../lib/query/query-client'
+import { claimStoredListStates, clearStoredListStates } from '../../../lib/list-state-storage'
+import { ApiError } from '../../../lib/api/api-error'
+import { userMessageOf } from '../../../lib/errors'
 import {
   PASSWORD_MESSAGES,
   PasswordAlreadyChangedError,
@@ -146,6 +149,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const userRef = useRef<User | null>(null)
   const pendingRef = useRef<PendingPasswordChange | null>(null)
   const setUserState = useCallback((next: User | null) => {
+    // Antes de qualquer tela ler os filtros guardados: os de outra conta
+    // nesta aba não valem para quem entra.
+    if (next) claimStoredListStates(next.id)
     userRef.current = next
     setUser(next)
   }, [])
@@ -162,6 +168,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    */
   const resetUiOnly = useCallback(() => {
     queryClient.clear()
+    // Os filtros das listas são da sessão que acabou. Aqui, e não só em
+    // `clearTokens`: a aba que SEGUE o fim da sessão de outra aba passa só por
+    // este teardown, e a próxima conta herdaria a busca (nome, CPF) da anterior.
+    clearStoredListStates()
     setUserState(null)
     setNoActiveMembership(false)
     setPendingState(null)
@@ -452,11 +462,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return 'session'
       } catch (error) {
         // `SessionEndedError`: o aviso (ou o silêncio) já foi decidido acima.
+        // Um `ApiError` nunca mostra `error.message` cru — `userMessageOf`
+        // resolve pelo catálogo (`auth.login`/401 já chega como "E-mail ou
+        // senha incorretos"). Qualquer outro `Error` lançado por este fluxo
+        // (ex.: "Resposta de autenticação inválida" de `saveNewSession`) já
+        // nasce com texto PT-BR seguro para a tela — mostra `error.message`
+        // direto. Só o totalmente desconhecido cai no genérico.
         if (!(error instanceof SessionEndedError)) {
           setLoginError(
-            error instanceof Error
-              ? error.message
-              : 'Falha na autenticação. Verifique suas credenciais.',
+            error instanceof ApiError
+              ? userMessageOf(error)
+              : error instanceof Error
+                ? error.message
+                : 'Falha na autenticação. Verifique suas credenciais.',
           )
         }
         throw error

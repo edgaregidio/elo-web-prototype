@@ -1,9 +1,13 @@
 import type { ReactElement } from 'react'
 import { render } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider, type InitialEntry } from 'react-router-dom'
 import { AuthContext } from '../features/auth/context/auth-context'
 import type { CapabilityName, User } from '../features/auth/types/auth.types'
+
+import { PERMISSION_FLAGS } from '../features/auth/permissions/permissions.catalog'
+import type { RemotePermissionDefinition } from '../features/auth/permissions/permission-requirement'
+import { queryKeys } from '../lib/query/query-keys'
 
 // Cada chamada ganha um QueryClient novo, com retry e refetch desligados —
 // um teste de página nunca deve bater rede nem esperar um retry de verdade.
@@ -41,7 +45,7 @@ interface RenderWithProvidersOptions {
    */
   queryClient?: QueryClient
   /**
-   * Rota inicial do `MemoryRouter`, como um único caminho — forma mais
+   * Rota inicial do router de memória, como um único caminho — forma mais
    * simples para quem só precisa de UM valor (`route: '/brindes/pj?page=2'`).
    * `initialEntries` abaixo é a forma geral (lista, para navegação com
    * histórico); as duas convivem, e `initialEntries` tem prioridade se as
@@ -49,11 +53,11 @@ interface RenderWithProvidersOptions {
    */
   route?: string
   /**
-   * Rota(s) inicial(is) do `MemoryRouter` — necessário para páginas que leem
-   * parâmetros da URL (ex.: `:userId`) ou testam navegação com histórico.
-   * Sem isto (e sem `route`), o `MemoryRouter` usa o padrão de sempre (`['/']`).
+   * Rota(s) inicial(is) do router de memória — necessário para páginas que
+   * leem parâmetros da URL (ex.: `:userId`) ou testam navegação com
+   * histórico. Sem isto (e sem `route`), usa o padrão de sempre (`['/']`).
    */
-  initialEntries?: string[]
+  initialEntries?: InitialEntry[]
   /**
    * Monta sob <StrictMode> NA RAIZ (`reactStrictMode` do Testing Library),
    * como `main.tsx` faz. Um <StrictMode> aninhado dentro dos providers NÃO
@@ -67,35 +71,62 @@ export function renderWithProviders(ui: ReactElement, options?: RenderWithProvid
   const user = options?.user ?? null
   const queryClient = options?.queryClient ?? createTestQueryClient()
 
+  if (!queryClient.getQueryData(queryKeys.permissions.list())) {
+    queryClient.setQueryData<RemotePermissionDefinition[]>(
+      queryKeys.permissions.list(),
+      PERMISSION_FLAGS.map((name) => ({
+        name,
+        scope: 'gav',
+        channel: 'web',
+        exposesMonetaryTotals: false,
+        description: '',
+      })),
+    )
+  }
+
+  // Data router, não `<MemoryRouter>` puro (PP-244): `useBlocker`
+  // (`useLeaveGuard`) exige o contexto de um data router, e uma rota
+  // wildcard dá isso sem mudar NADA de como `ui` casa suas próprias rotas —
+  // uma árvore `<Routes>` que `ui` monte por dentro (ex.: `VoucherDetails.test.tsx`)
+  // continua fazendo o próprio matching contra `initialEntries`, exatamente
+  // como fazia aninhada num `<MemoryRouter>`.
+  const router = createMemoryRouter(
+    [
+      {
+        path: '*',
+        element: (
+          <AuthContext.Provider
+            value={{
+              user,
+              isAuthenticated: !!user,
+              isInitializing: false,
+              isLoggingIn: false,
+              loginError: null,
+              noActiveMembership: false,
+              login: async () => 'session' as const,
+              pendingPasswordChange: null,
+              completePasswordChange: async () => {},
+              cancelPasswordChange: () => {},
+              isSameAsCurrent: () => false,
+              changeOwnPassword: async () => {},
+              sessionNotice: null,
+              restoreFailed: false,
+              retrySessionRestore: () => {},
+              dismissRestoreNotice: () => {},
+              logout: () => {},
+            }}
+          >
+            {ui}
+          </AuthContext.Provider>
+        ),
+      },
+    ],
+    { initialEntries: options?.initialEntries ?? (options?.route ? [options.route] : undefined) },
+  )
+
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter
-        initialEntries={options?.initialEntries ?? (options?.route ? [options.route] : undefined)}
-      >
-        <AuthContext.Provider
-          value={{
-            user,
-            isAuthenticated: !!user,
-            isInitializing: false,
-            isLoggingIn: false,
-            loginError: null,
-            noActiveMembership: false,
-            login: async () => 'session' as const,
-            pendingPasswordChange: null,
-            completePasswordChange: async () => {},
-            cancelPasswordChange: () => {},
-            isSameAsCurrent: () => false,
-            changeOwnPassword: async () => {},
-            sessionNotice: null,
-            restoreFailed: false,
-            retrySessionRestore: () => {},
-            dismissRestoreNotice: () => {},
-            logout: () => {},
-          }}
-        >
-          {ui}
-        </AuthContext.Provider>
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </QueryClientProvider>,
     { reactStrictMode: options?.strictMode },
   )

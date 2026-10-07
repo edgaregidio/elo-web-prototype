@@ -288,7 +288,7 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
   it('com sessão aberta e link sem token: vai ao painel, sem oferecer "Sair"', async () => {
     saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
     renderAt('/redefinir-senha')
-    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/vouchers'))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/no-access'))
     expect(screen.queryByRole('button', { name: 'Sair e redefinir a senha' })).toBeNull()
     expect(getTokens()).toEqual({ accessToken: ACCESS, refreshToken: 'r1' })
   })

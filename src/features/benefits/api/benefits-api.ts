@@ -23,6 +23,7 @@ export async function listBenefits(params: ListBenefitsParams = {}): Promise<Pag
   const queryStr = searchParams.toString()
   const response = await apiRequest<PageResult<Benefit> | Benefit[]>(
     `/benefits${queryStr ? `?${queryStr}` : ''}`,
+    { op: 'benefit.list' },
   )
 
   if (!response) {
@@ -52,11 +53,12 @@ export async function listBenefits(params: ListBenefitsParams = {}): Promise<Pag
 }
 
 export function getBenefit(id: string): Promise<Benefit> {
-  return apiRequest<Benefit>(`/benefits/${id}`)
+  return apiRequest<Benefit>(`/benefits/${id}`, { op: 'benefit.get' })
 }
 
 export function createBenefit(input: CreateBenefitInput): Promise<Benefit> {
   return apiRequest<Benefit>('/benefits', {
+    op: 'benefit.create',
     method: 'POST',
     body: input,
   })
@@ -64,6 +66,7 @@ export function createBenefit(input: CreateBenefitInput): Promise<Benefit> {
 
 export function updateBenefit(id: string, input: UpdateBenefitInput): Promise<Benefit> {
   return apiRequest<Benefit>(`/benefits/${id}`, {
+    op: 'benefit.update',
     method: 'PATCH',
     body: input,
   })

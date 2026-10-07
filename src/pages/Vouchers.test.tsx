@@ -102,7 +102,7 @@ function central(memberships: Membership[]): User {
     tenant: 'gav',
     establishmentId: null,
     establishment: null,
-    permissions: ['canIssueVouchers'],
+    permissions: ['canIssueVouchers', 'canGenerateCorporateGifts'],
     pagana: false,
     memberships,
     cities: [],
@@ -208,6 +208,15 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
   })
 
   describe('conta central não-Pagana', () => {
+    it('não oferece Novo Voucher sem a permissão de presente corporativo', async () => {
+      renderWithProviders(<Vouchers />, {
+        user: { ...central(UMA_SALA), permissions: ['canIssueVouchers'] },
+      })
+
+      await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+      expect(screen.queryByRole('button', { name: /novo voucher/i })).not.toBeInTheDocument()
+    })
+
     it('só vê PJ na busca de beneficiário', async () => {
       const user = userEvent.setup()
       renderWithProviders(<Vouchers />, { user: central(UMA_SALA) })
@@ -256,7 +265,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       expect(chamadaDeEmissao()).toEqual({
         beneficiaryId: PJ.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
       })
     })
 
@@ -281,7 +290,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       expect(chamadaDeEmissao()).toEqual({
         beneficiaryId: PJ.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         issuerCompanyId: 'c-gts',
       })
       expect(listCompanyUnits).not.toHaveBeenCalled()
@@ -326,7 +335,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       expect(chamadaDeEmissao()).toEqual({
         beneficiaryId: CASAL.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         salesUnitId: 'u-dia',
       })
       expect(listCompanies).not.toHaveBeenCalled()
@@ -361,7 +370,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       expect(chamadaDeEmissao()).toEqual({
         beneficiaryId: CASAL.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         salesUnitId: 'u-noite',
       })
     })
@@ -393,7 +402,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       expect(chamadaDeEmissao()).toEqual({
         beneficiaryId: CASAL.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         salesUnitId: 'u-luguito',
       })
     })
@@ -480,7 +489,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       expect(chamadaDeEmissao()).toEqual({
         beneficiaryId: CASAL.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         salesUnitId: 'u-noite',
       })
       expect(listCompanyUnits).not.toHaveBeenCalled()
@@ -514,7 +523,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       expect(chamadaDeEmissao()).toEqual({
         beneficiaryId: CASAL.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         issuerCompanyId: PAR.id,
         salesUnitId: 'u-dia',
       })
@@ -551,7 +560,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       expect(chamadaDeEmissao()).toEqual({
         beneficiaryId: CASAL.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         issuerCompanyId: PAR.id,
         salesUnitId: 'u-hortênsias',
       })
@@ -579,7 +588,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       expect(chamadaDeEmissao()).toEqual({
         beneficiaryId: PJ.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         issuerCompanyId: 'c-gts',
       })
       expect(listCompanyUnits).not.toHaveBeenCalled()

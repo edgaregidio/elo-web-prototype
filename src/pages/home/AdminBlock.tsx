@@ -8,8 +8,16 @@ import { useMonthlySummary } from '../../features/dashboard/hooks/use-monthly-su
 import { summarizeDashboard } from '../../features/dashboard/summarize-dashboard'
 import { formatCentsBRL } from '../../lib/format'
 
-/** As únicas áreas do menu cobertas pelos atalhos deste bloco (spec §3.1). */
-const ADMIN_AREAS = ['Administração', 'Relatórios', 'Brindes']
+/**
+ * As únicas áreas do menu cobertas pelos atalhos deste bloco (spec §3.1),
+ * por prefixo de rota — não pelo rótulo do menu, que pode ser renomeado ou
+ * acentuado de outro jeito em `nav-items.ts` sem nenhum erro de tipo.
+ */
+const ADMIN_ROUTE_PREFIXES = ['/usuarios', '/relatorios', '/brindes/']
+
+function isAdminRoute(to: string): boolean {
+  return ADMIN_ROUTE_PREFIXES.some((prefix) => to.startsWith(prefix))
+}
 
 /**
  * Bloco Administrativo do Início (PP-98): atalhos para as folhas visíveis de
@@ -23,8 +31,8 @@ export function AdminBlock() {
 
   const shortcuts: NavLeaf[] = useMemo(() => {
     return visibleNav(can).flatMap((entry) => {
-      if (entry.kind === 'leaf') return ADMIN_AREAS.includes(entry.label) ? [entry] : []
-      return ADMIN_AREAS.includes(entry.label) ? entry.children : []
+      if (entry.kind === 'leaf') return isAdminRoute(entry.to) ? [entry] : []
+      return entry.children.filter((child) => isAdminRoute(child.to))
     })
   }, [can])
 

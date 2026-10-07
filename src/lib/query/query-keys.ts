@@ -5,8 +5,11 @@ export const queryKeys = {
   },
   dashboard: {
     all: ['dashboard'] as const,
-    summary: (from?: string, to?: string, selection?: string) =>
-      [...queryKeys.dashboard.all, 'summary', { from, to, selection }] as const,
+    // Um mês só: o backend (`DashboardQueryDto`) não aceita intervalo, `from`
+    // e `to` são sempre o mesmo valor (ver Dashboard.tsx). `selection` saiu
+    // — existia só para o intervalo que o cabeçalho de contexto (PP-98)
+    // substituiu por um único período.
+    summary: (period?: string) => [...queryKeys.dashboard.all, 'summary', { period }] as const,
   },
   establishments: {
     all: ['establishments'] as const,

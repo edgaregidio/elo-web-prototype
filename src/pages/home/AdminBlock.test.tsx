@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../test/renderWithProviders'
 import type { User } from '../../features/auth/types/auth.types'
@@ -54,5 +54,46 @@ describe('AdminBlock — período do cabeçalho (I3)', () => {
     expect(getDashboardSummary).not.toHaveBeenCalledWith(
       expect.not.objectContaining({ from: '2026-08' }),
     )
+  })
+})
+
+// Os atalhos filtram por PREFIXO DE ROTA (`/usuarios`, `/relatorios`,
+// `/brindes/`), não pelo rótulo do grupo/folha no menu — `canManageMasterData`
+// também libera "Parceiros" em `nav-items.ts` (via `PARTNERS_READ`), que não é
+// uma área administrativa e não deve aparecer aqui.
+describe('AdminBlock — atalhos por prefixo de rota, não por rótulo', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+  })
+
+  it('canManageMasterData: mostra só os atalhos de Brindes, nunca Parceiros', async () => {
+    const user: User = {
+      id: 'u2',
+      tenant: 'gav',
+      establishmentId: null,
+      permissions: ['canManageMasterData'],
+      pagana: false,
+      memberships: [
+        { company: { id: 'c-par', name: 'PORTO ALTO RESORT' }, allUnits: false, units: [] },
+      ],
+    }
+
+    renderWithProviders(
+      <WorkContextProvider>
+        <AdminBlock />
+      </WorkContextProvider>,
+      { user, route: '/' },
+    )
+
+    const nav = await screen.findByRole('navigation', { name: 'Atalhos administrativos' })
+    const links = within(nav).getAllByRole('link')
+    const hrefs = links.map((link) => link.getAttribute('href'))
+
+    expect(hrefs).toEqual(
+      expect.arrayContaining(['/brindes/pj', '/brindes/casais', '/brindes/funcionarios']),
+    )
+    expect(hrefs).not.toContain('/parceiros')
+    expect(hrefs).not.toContain('/parceiros/beneficios')
   })
 })

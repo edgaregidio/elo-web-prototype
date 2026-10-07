@@ -121,17 +121,21 @@ function groupFrom<T>(
   allowed: boolean,
   query: UseQueryResult<{ items: T[] }>,
   toItem: (raw: T) => ResultItem,
+  stale: boolean,
 ): ResultGroup | null {
   if (!allowed) return null
+  const isPending = query.isPending || stale
+  const isError = !stale && query.isError
   // Só o que o render mostra entra em `items` (e daí em `flatItems`, que as
   // setas percorrem): um refetch que falha mantém o `data` velho em cache,
   // mas o grupo exibe "Falha ao buscar" — esses itens não estão na tela.
-  const visible = !query.isPending && !query.isError
+  // Durante o debounce (`stale`), `data` também é da busca anterior.
+  const visible = !isPending && !isError
   return {
     key,
     label: GROUP_LABELS[key],
-    isPending: query.isPending,
-    isError: query.isError,
+    isPending,
+    isError,
     items: visible ? (query.data?.items ?? []).map(toItem) : [],
   }
 }
@@ -208,6 +212,10 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
   // um segundo render a cada letra.
   const handleQueryChange = (value: string) => {
     setQuery(value)
+    // Reabre o painel: depois de Escape ou de navegar (`goTo`), `isOpen`
+    // fica false com o campo ainda focado — sem isso, digitar uma busca
+    // nova não mostra nada até o usuário sair do campo e voltar.
+    setIsOpen(true)
     setCodeMessage(null)
     setActiveIndex(-1)
   }
@@ -232,14 +240,33 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
     ],
   })
 
+  // Enquanto o debounce não alcançou o texto atual, os grupos ainda vêm da
+  // consulta do texto ANTERIOR — tratados como pendentes (sem `items`), para
+  // as setas/Enter não escolherem um resultado que não é da busca na tela.
+  const debounceStale = debounced !== (searchEligible ? trimmed : '')
+
   const groups = useMemo(
     () =>
       [
-        groupFrom('vouchers', canVouchers, vouchersQuery, voucherItem),
-        groupFrom('partners', canPartners, partnersQuery, partnerItem),
-        groupFrom('beneficiaries', canBeneficiaries, beneficiariesQuery, beneficiaryItem),
+        groupFrom('vouchers', canVouchers, vouchersQuery, voucherItem, debounceStale),
+        groupFrom('partners', canPartners, partnersQuery, partnerItem, debounceStale),
+        groupFrom(
+          'beneficiaries',
+          canBeneficiaries,
+          beneficiariesQuery,
+          beneficiaryItem,
+          debounceStale,
+        ),
       ].filter((group): group is ResultGroup => group !== null),
-    [canVouchers, canPartners, canBeneficiaries, vouchersQuery, partnersQuery, beneficiariesQuery],
+    [
+      canVouchers,
+      canPartners,
+      canBeneficiaries,
+      vouchersQuery,
+      partnersQuery,
+      beneficiariesQuery,
+      debounceStale,
+    ],
   )
 
   const flatItems = useMemo(() => groups.flatMap((group) => group.items), [groups])
@@ -446,8 +473,14 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
           // o ContextBar escondido até o usuário apagar tudo à mão — e
           // celular não tem Escape. Os resultados não roubam o foco
           // (`onMouseDown` com `preventDefault`), então clicar num deles não
-          // passa por aqui.
-          onBlur={() => setIsFieldOpen(false)}
+          // passa por aqui. Fecha o painel também: sem isso, saída por Tab
+          // (desktop) ou pelo fechamento do teclado virtual (mobile, sem
+          // `mousedown`) deixava o listbox aberto sobre a tela sem campo
+          // visível para fechá-lo.
+          onBlur={() => {
+            setIsOpen(false)
+            setIsFieldOpen(false)
+          }}
           onKeyDown={handleKeyDown}
           className="h-10 w-full rounded-xl border border-border bg-input pl-9 pr-3 text-sm
             text-text-base outline-none transition-colors focus:border-primary"

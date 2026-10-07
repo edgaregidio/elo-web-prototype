@@ -45,6 +45,19 @@ const OPTION_CLASS =
 /** Todas as empresas do catálogo (`all-allowed`): representada como `id: null`. */
 const ALL_COMPANIES_OPTION = { id: null as string | null, name: 'Todas as empresas' }
 
+/** O nome da empresa quando não há nada para escolher (`fixed`, ou `all-allowed` sem catálogo). */
+function CompanyLabel({ name }: { name: string }) {
+  return (
+    <span
+      className="inline-flex min-w-0 items-center gap-1.5 px-1 text-xs font-bold text-text-muted"
+      title={name}
+    >
+      <Building2 size={14} aria-hidden="true" className="shrink-0" />
+      <span className="truncate">{name}</span>
+    </span>
+  )
+}
+
 function CompanySelector() {
   const { mode, companies, companyId, setCompanyId, supports } = useWorkContext()
 
@@ -57,30 +70,14 @@ function CompanySelector() {
   if (mode === 'fixed') {
     const name = companies[0]?.name
     if (!name) return null
-    return (
-      <span
-        className="inline-flex min-w-0 items-center gap-1.5 px-1 text-xs font-bold text-text-muted"
-        title={name}
-      >
-        <Building2 size={14} aria-hidden="true" className="shrink-0" />
-        <span className="truncate">{name}</span>
-      </span>
-    )
+    return <CompanyLabel name={name} />
   }
 
   // Pagana sem vínculo sem catálogo (sem `canViewCompanyStructure`, ou o
   // catálogo ainda carregando/com erro): não há o que escolher além de
   // "Todas as empresas", então só o nome, como no modo `fixed`.
   if (mode === 'all-allowed' && companies.length === 0) {
-    return (
-      <span
-        className="inline-flex min-w-0 items-center gap-1.5 px-1 text-xs font-bold text-text-muted"
-        title={ALL_COMPANIES_OPTION.name}
-      >
-        <Building2 size={14} aria-hidden="true" className="shrink-0" />
-        <span className="truncate">{ALL_COMPANIES_OPTION.name}</span>
-      </span>
-    )
+    return <CompanyLabel name={ALL_COMPANIES_OPTION.name} />
   }
 
   const options = mode === 'all-allowed' ? [ALL_COMPANIES_OPTION, ...companies] : companies
@@ -207,19 +204,28 @@ function PeriodSelector() {
 
   const commit = (input: HTMLInputElement) => {
     const value = input.value
-    if (value === displayValue) return
-    // Vazio de verdade é limpar o filtro; vazio com `badInput` é um mês
-    // pela metade (um segmento apagado), que não deve limpar nada.
-    if (value === '' && !input.validity.badInput) {
-      setPeriod(null)
-      return
-    }
-    if (isValidPeriod(value)) {
-      setPeriod(value)
-      return
-    }
+    // Vazio de verdade é limpar o filtro; vazio com `badInput` é um mês pela
+    // metade (um segmento apagado), que não deve limpar nada.
+    const clearing = value === '' && !input.validity.badInput
+    const next = clearing ? null : isValidPeriod(value) ? value : undefined
     // Ano implausível ou mês incompleto: volta ao período em vigor.
-    setDraft(displayValue)
+    if (next === undefined) {
+      setDraft(displayValue)
+      return
+    }
+    // Comparado com `period` (o que está de fato na URL), não com
+    // `displayValue` (o que o campo MOSTRA, que em Relatórios é o mês
+    // atual mesmo sem filtro escolhido): sem isto, limpar um período que já
+    // era `null` virava um `setPeriod(null)` que não muda nada — nem a URL
+    // nem `displayValue` — e o campo ficava vazio na tela enquanto o resumo
+    // continuava usando o mês atual por baixo. E escolher explicitamente o
+    // mês atual (que já é igual a `displayValue`) nunca chegava a gravar
+    // `?periodo=`, então não seguia pelo `contextHref` para outra tela.
+    if (next === period) {
+      setDraft(displayValue)
+      return
+    }
+    setPeriod(next)
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {

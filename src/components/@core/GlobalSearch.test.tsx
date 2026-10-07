@@ -520,6 +520,29 @@ describe('GlobalSearch', () => {
     )
   })
 
+  it('apagar até um texto mais curto trata os grupos como pendentes até o debounce alcançar o texto atual', async () => {
+    const user = userEvent.setup()
+    listVouchers.mockResolvedValue(pageResult([voucherFixture({ id: 'v1', code: 'CARA01' })]))
+    renderGlobalSearch()
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    await user.type(input, 'carauba')
+    await screen.findByText('CARA01')
+
+    // Volta pra "car": o debounce ainda não alcançou o texto novo, então os
+    // resultados de "carauba" (ainda em cache) não podem aparecer nem ser
+    // escolhidos pelas setas.
+    await user.type(input, '{Backspace}{Backspace}{Backspace}{Backspace}')
+    expect(screen.queryByText('CARA01')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Buscando...').length).toBeGreaterThan(0)
+
+    await user.keyboard('{ArrowDown}{Enter}')
+    expect(screen.getByTestId('location').textContent).toBe('/')
+
+    // Depois que o debounce alcança "car", a busca segue normal.
+    await screen.findByText('CARA01')
+  })
+
   it('setas + Enter navegam para o segundo resultado', async () => {
     const user = userEvent.setup()
     listVouchers.mockResolvedValue(pageResult([voucherFixture({ id: 'v1', code: 'CARA01' })]))
@@ -767,6 +790,37 @@ describe('GlobalSearch', () => {
       'data-expanded',
       'false',
     )
+  })
+
+  it('digitar depois de Escape reabre o painel sem precisar sair e voltar ao campo', async () => {
+    const user = userEvent.setup()
+    listVouchers.mockResolvedValue(pageResult([voucherFixture({ code: 'CARA01' })]))
+    renderGlobalSearch()
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+
+    await user.type(input, 'carauba')
+    await screen.findByText('CARA01')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+
+    await user.type(input, 'carauba')
+
+    expect(await screen.findByRole('listbox')).toBeInTheDocument()
+    await screen.findByText('CARA01')
+  })
+
+  it('blur fecha o painel, não só recolhe o campo no celular (Tab no desktop, teclado virtual no mobile)', async () => {
+    const user = userEvent.setup()
+    listVouchers.mockResolvedValue(pageResult([voucherFixture({ code: 'CARA01' })]))
+    renderGlobalSearch()
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+
+    await user.type(input, 'carauba')
+    await screen.findByText('CARA01')
+    await user.tab()
+
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(input).toHaveValue('carauba')
   })
 
   it('leva a empresa validada do contexto ao navegar para o voucher pelo código', async () => {

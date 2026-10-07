@@ -5,7 +5,11 @@ import { usePermission } from '../../features/auth/hooks/use-permission'
 import { contextHref } from '../../features/context/context-href'
 import { useWorkContext } from '../../features/context/use-work-context'
 import type { WorkContext } from '../../features/context/use-work-context'
+import type { PermissionRequirement } from '../../features/auth/permissions/permission-requirement'
 import { type NavEntry, type NavGroup, type NavLeaf, visibleNav } from './nav-items'
+
+/** `can` do `usePermission()`, repassado pelo `SidebarLeft` em vez de cada folha assinar a própria. */
+type Can = (requirement: PermissionRequirement) => boolean
 
 interface SidebarLeftProps {
   isOpen: boolean
@@ -60,6 +64,7 @@ function SidebarNavLeaf({
   indent,
   onNavigate,
   linkContext,
+  can,
 }: {
   entry: NavLeaf
   activeTo: string | undefined
@@ -67,12 +72,10 @@ function SidebarNavLeaf({
   indent?: boolean
   onNavigate: () => void
   linkContext: LinkContext
+  can: Can
 }) {
   const active = entry.to === activeTo
   const Icon = entry.icon
-  // Algumas telas só filtram por período para certos perfis (o Início, para
-  // quem vê o resumo do mês): `contextHref` decide com as permissões.
-  const { can } = usePermission()
 
   return (
     <Link
@@ -108,6 +111,7 @@ function SidebarNavGroup({
   onHeaderClick,
   onNavigate,
   linkContext,
+  can,
 }: {
   entry: NavGroup
   activeTo: string | undefined
@@ -116,6 +120,7 @@ function SidebarNavGroup({
   onHeaderClick: () => void
   onNavigate: () => void
   linkContext: LinkContext
+  can: Can
 }) {
   const Icon = entry.icon
   const active = groupContainsLeaf(entry, activeTo)
@@ -157,6 +162,7 @@ function SidebarNavGroup({
               indent
               onNavigate={onNavigate}
               linkContext={linkContext}
+              can={can}
             />
           ))}
         </div>
@@ -282,6 +288,7 @@ export function SidebarLeft({
                 isRetracted={isRetracted}
                 onNavigate={handleNavigate}
                 linkContext={linkContext}
+                can={can}
               />
             ) : (
               <SidebarNavGroup
@@ -293,6 +300,7 @@ export function SidebarLeft({
                 onHeaderClick={() => handleGroupHeaderClick(entry.label)}
                 onNavigate={handleNavigate}
                 linkContext={linkContext}
+                can={can}
               />
             ),
           )}

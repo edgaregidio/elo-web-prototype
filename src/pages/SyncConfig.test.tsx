@@ -3,7 +3,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { paganaUser, renderWithProviders, testAuthValue } from '../test/renderWithProviders'
+import {
+  createTestQueryClient,
+  paganaUser,
+  renderWithProviders,
+  testAuthValue,
+} from '../test/renderWithProviders'
+import { queryKeys } from '../lib/query/query-keys'
 import { SyncConfig } from './SyncConfig'
 import { MainRoutes } from '../routes'
 import {
@@ -1612,6 +1618,66 @@ describe('SyncConfig', () => {
     expect(alert).toHaveTextContent(/a versão em vigor lá é ilegível/)
     expect(alert).toHaveTextContent(
       /\(ver o runbook\): sem isso, o gav-tse recusa a versão nova como obsoleta/,
+    )
+  })
+
+  it('primeira publicação: o motivo do contador atrás muda com o modal aberto (legível ↔ ilegível) — nada é enviado sem o conserto novo', async () => {
+    const first = doc({ tenants: ['9'] })
+    vi.mocked(getSyncConfig).mockResolvedValue({ ...EMPTY_VIEW, draft: draftOf(first, 1) })
+    vi.mocked(processSyncConfig).mockResolvedValue(justProcessedView(first))
+    const readable = {
+      present: true,
+      version: 5,
+      source: 'database' as const,
+      matchesPublished: null,
+    }
+    const unreadable = { ...readable, version: null, error: 'version ilegível no GET' }
+    serveRemote(readable)
+    const queryClient = createTestQueryClient()
+    const user = userEvent.setup()
+    renderWithProviders(<SyncConfig />, { user: paganaUser(), queryClient })
+    const reread = async (partial: Partial<SyncConfigRemote>) => {
+      serveRemote(partial)
+      await queryClient.refetchQueries({ queryKey: queryKeys.syncConfig.status() })
+    }
+    const counterAlert = () =>
+      within(screen.getByRole('dialog', { name: 'Processar configuração?' })).getByRole('alert', {
+        name: 'Contador de versões',
+      })
+
+    await screen.findByText(/o gav-tse já tem a v5 em/)
+    await user.click(processButton())
+    await screen.findByRole('dialog', { name: 'Processar configuração?' })
+    expect(counterAlert()).toHaveTextContent(/reposicioná-lo acima da versão em vigor lá/)
+
+    // Com o modal aberto, a leitura de lá fica ilegível: o conserto dito muda
+    // (e o aviso fala da leitura: nada publicado, não há envio que mude).
+    await reread(unreadable)
+    await user.click(screen.getByRole('button', { name: 'Sim, processar e aplicar' }))
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith('A leitura do gav-tse mudou', expect.any(String)),
+    )
+    expect(processSyncConfig).not.toHaveBeenCalled()
+    expect(counterAlert()).toHaveTextContent(/a versão em vigor lá é ilegível/)
+
+    // E de volta: legível de novo, o modal volta ao conserto do contador.
+    vi.mocked(notify.warning).mockClear()
+    await reread(readable)
+    await user.click(screen.getByRole('button', { name: 'Sim, processar e aplicar' }))
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith('A leitura do gav-tse mudou', expect.any(String)),
+    )
+    expect(processSyncConfig).not.toHaveBeenCalled()
+    expect(counterAlert()).not.toHaveTextContent(/ilegível/)
+
+    // Visto o aviso, confirmar de novo envia.
+    await user.click(screen.getByRole('button', { name: 'Sim, processar e aplicar' }))
+    await waitFor(() =>
+      expect(processSyncConfig).toHaveBeenCalledWith({
+        draftRevision: 1,
+        confirmUnfiltered: false,
+        resync: false,
+      }),
     )
   })
 

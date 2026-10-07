@@ -467,10 +467,19 @@ export function useSyncConfigActions({
             request.counterBehindUnreadable !== Boolean(baseline.counterBehindUnreadable)))
       ) {
         setConfirmBaseline({ ...baseline, ...modalFacts(request) })
-        notify.warning(
-          'O status do envio mudou',
-          'O resultado do envio ao gav-tse mudou enquanto o modal estava aberto. Nada foi publicado: confira os avisos atualizados antes de confirmar.',
-        )
+        // Nada publicado ainda, não há envio cujo resultado mude: o que mudou
+        // foi a leitura de lá (a versão em vigor, legível ou não).
+        if (request.previousVersion === null) {
+          notify.warning(
+            'A leitura do gav-tse mudou',
+            'A versão em vigor no gav-tse mudou enquanto o modal estava aberto. Nada foi publicado: confira os avisos atualizados antes de confirmar.',
+          )
+        } else {
+          notify.warning(
+            'O status do envio mudou',
+            'O resultado do envio ao gav-tse mudou enquanto o modal estava aberto. Nada foi publicado: confira os avisos atualizados antes de confirmar.',
+          )
+        }
         return
       }
       // `mutateAsync` dentro da guarda: a tela só é liberada quando o POST

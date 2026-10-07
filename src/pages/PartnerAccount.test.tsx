@@ -42,7 +42,7 @@ const mockNotify = vi.mocked(notify)
 
 /** Quem revisa extratos: a flag que a rota exige, a mesma da API. */
 const REVISOR = paganaUser({ permissions: ['canReviewStatements'] })
-const SEM_FLAG = paganaUser({ permissions: ['canIssueVouchers'] })
+const SEM_FLAG = paganaUser({ permissions: ['canReadQrCodeAndCode'] })
 
 const PERIODO = '2026-06'
 

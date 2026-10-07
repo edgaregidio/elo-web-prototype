@@ -81,6 +81,13 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
     menu: { label: 'Extrato Detalhado' },
     landingPriority: 8,
   },
+  {
+    path: '/financeiro/fechamento',
+    // Mesma flag que a rota de lote da API exige (PP-73).
+    requirement: 'canReviewStatements',
+    menu: { label: 'Fechamento Mensal' },
+    landingPriority: 9,
+  },
 ]
 
 export function requirementForPath(path: string): PermissionRequirement | undefined {

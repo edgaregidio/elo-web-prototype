@@ -131,8 +131,27 @@ describe('IssueVoucherModal', () => {
       expect(vi.mocked(issueVoucher).mock.calls[0][0]).toEqual({
         beneficiaryId: PJ.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
       })
+    })
+
+    it('PP-300: emissão comum pela tela é origem INTERNAL, nunca exceção manual', async () => {
+      // `MANUAL_EXCEPTION` é o protocolo de exceção do balcão (PRD FR-EXC-*),
+      // um fluxo à parte; gravá-la aqui fazia toda emissão da Web aparecer
+      // como "Exceção manual" no detalhe e nos relatórios.
+      const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockResolvedValueOnce(VOUCHER)
+
+      renderWithProviders(
+        <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+        { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
+      )
+
+      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(vi.mocked(issueVoucher).mock.calls[0][0].origin).toBe('INTERNAL')
     })
 
     it('recusa da API: traduz o erro, não chama onIssued e o modal fica aberto', async () => {

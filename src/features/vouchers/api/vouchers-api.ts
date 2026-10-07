@@ -14,6 +14,7 @@ import type {
 export interface IssueVoucherInput {
   beneficiaryId: string
   benefitId: string
+  /** Omitida, a API grava `INTERNAL` (emissão comum). */
   origin?: 'INTERNAL' | 'MANUAL_EXCEPTION' | 'CORPORATE'
   /**
    * A empresa a carimbar em `issuerCompany`. Só é necessária quando quem
@@ -140,10 +141,7 @@ export function issueVoucher(input: IssueVoucherInput): Promise<Voucher> {
   return apiRequest<Voucher>('/vouchers', {
     op: 'voucher.issue',
     method: 'POST',
-    body: {
-      ...input,
-      origin: input.origin ?? 'CORPORATE',
-    },
+    body: input,
   })
 }
 

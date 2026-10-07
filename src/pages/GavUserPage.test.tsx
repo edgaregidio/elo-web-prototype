@@ -291,6 +291,43 @@ describe('GavUserPage — editar', () => {
     )
   })
 
+  it('salvamento só de cidades (sem PATCH) com um GET mais novo do detalhe em voo: o dado novo prevalece', async () => {
+    const queryClient = createTestQueryClient()
+    let releaseNewerGet!: () => void
+    const newerGet = new Promise<User>((resolve) => {
+      releaseNewerGet = () => resolve(loadedUser({ name: 'Nome novo no servidor' }))
+    })
+    vi.mocked(getUser).mockReset().mockResolvedValueOnce(loadedUser()).mockReturnValueOnce(newerGet)
+    vi.mocked(listUserCities).mockResolvedValue([{ id: 'city-1', name: 'Goiânia', uf: 'GO' }])
+    renderWithProviders(<GavUserPage />, {
+      queryClient,
+      user: paganaUser({
+        permissions: ['canManageUsers', 'canManageCompanyMembers'],
+        capabilities: withCapabilities(),
+      }),
+    })
+    await screen.findByDisplayValue('GAV Original')
+    const cityIdsField = await screen.findByLabelText(
+      'IDs de cidades explícitas (fallback técnico)',
+    )
+    await waitFor(() => expect(cityIdsField).toHaveValue('city-1'))
+    fireEvent.change(cityIdsField, { target: { value: '' } })
+    fireEvent.blur(cityIdsField)
+    void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail('gav-user-1') })
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalledTimes(1))
+    expect(setUserCities).toHaveBeenCalledWith('gav-user-1', [])
+    expect(updateUser).not.toHaveBeenCalled()
+
+    releaseNewerGet()
+    await waitFor(() => expect(screen.getByLabelText('Nome')).toHaveValue('Nome novo no servidor'))
+    expect(queryClient.getQueryData<User>(queryKeys.users.detail('gav-user-1'))?.name).toBe(
+      'Nome novo no servidor',
+    )
+  })
+
   it('salva limpeza de cidades e remoção de vínculo do usuário', async () => {
     vi.mocked(getUser).mockResolvedValue({
       id: 'gav-user-1',
@@ -585,8 +622,9 @@ describe('GavUserPage — regressões da stack', () => {
     })
   })
   describe('edição da própria conta', () => {
-    function renderSelf() {
+    function renderSelf(queryClient = createTestQueryClient()) {
       return renderWithProviders(<GavUserPage />, {
+        queryClient,
         user: paganaUser({
           id: 'gav-user-1',
           permissions: ['canManageUsers', 'canManageCompanyMembers', 'canViewCompanyStructure'],
@@ -820,6 +858,52 @@ describe('GavUserPage — regressões da stack', () => {
       await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalledTimes(1))
 
       expect(screen.getByLabelText('Nome')).toHaveValue('Meu Nome Novo')
+      expect(screen.getByLabelText('Telefone')).toHaveValue('11988887777')
+    })
+
+    it('resposta perdida e a releitura falha: as edições ficam na tela e o Salvar segue habilitado', async () => {
+      const queryClient = createTestQueryClient()
+      vi.mocked(updateUser)
+        .mockReset()
+        .mockRejectedValueOnce(new ApiError({ message: 'timeout' }))
+        .mockResolvedValue(loadedUser({ name: 'Meu nome novo' }))
+      vi.mocked(getUser)
+        .mockReset()
+        .mockResolvedValueOnce(loadedUser())
+        .mockRejectedValueOnce(new ApiError({ message: 'offline' }))
+      renderSelf(queryClient)
+      await editOwnName()
+      await waitFor(() =>
+        expect(queryClient.getQueryState(queryKeys.users.detail('gav-user-1'))?.status).toBe(
+          'error',
+        ),
+      )
+
+      expect(screen.getByLabelText('Nome')).toHaveValue('Meu nome novo')
+      const saveButton = screen.getByRole('button', { name: 'Salvar usuário GAV' })
+      await waitFor(() => expect(saveButton).toBeEnabled())
+      fireEvent.click(saveButton)
+      await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
+      expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({ name: 'Meu nome novo' })
+    })
+
+    it('campo fora do corpo do PATCH (telefone que a API omite): o digitado não é limpo pela resposta', async () => {
+      // A API desta conta omite o telefone (`undefined`): ele não entra no
+      // corpo, e a resposta também não o traz.
+      vi.mocked(getUser)
+        .mockReset()
+        .mockResolvedValue({ ...loadedUser(), phone: undefined })
+      vi.mocked(updateUser)
+        .mockReset()
+        .mockResolvedValue({ ...loadedUser({ name: 'Meu nome novo' }), phone: undefined })
+      renderSelf()
+      await screen.findByDisplayValue('GAV Original')
+      fireEvent.change(screen.getByLabelText('Telefone'), { target: { value: '11988887777' } })
+      await editOwnName()
+      await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalledTimes(1))
+
+      expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ name: 'Meu nome novo' })
+      expect(screen.getByLabelText('Nome')).toHaveValue('Meu nome novo')
       expect(screen.getByLabelText('Telefone')).toHaveValue('11988887777')
     })
 

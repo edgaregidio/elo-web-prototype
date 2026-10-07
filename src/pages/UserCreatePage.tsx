@@ -39,22 +39,14 @@ import { useAuth } from '../features/auth/context/use-auth'
 import { sameUserId } from '../features/users/same-user-id'
 import { handleOwnWriteError } from '../features/users/own-write-error'
 import { rebaseForm } from '../features/users/rebase-form'
+import { accountOf, type UserAccountFields } from '../features/users/account-of'
 import type { User as AuthUser } from '../features/auth/types/auth.types'
 import { notify } from '../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 
 type RequiredField = 'partnerId' | 'name' | 'email'
 
-interface UserFormState {
-  partnerId: string
-  name: string
-  email: string
-  phone: string
-  appAccessEnabled: boolean
-  roleId: string
-  isPagana: boolean
-  isActive: boolean
-}
+type UserFormState = UserAccountFields
 
 /**
  * Como o `@IsEmail` do servidor no essencial: o último rótulo (TLD) tem 2+
@@ -176,7 +168,9 @@ export default function UserCreatePage() {
 
   const emailEditable =
     !isEditing ||
-    (userQuery.isSuccess && userQuery.data.email !== undefined && !userQuery.data.email?.trim())
+    (userQuery.data !== undefined &&
+      userQuery.data.email !== undefined &&
+      !userQuery.data.email?.trim())
   const savedRoleId = resolveRoleId(userQuery.data, rolesQuery.data)
   const selectedProfile = roles.find((role) => role.id === form.roleId)
   const [granting, setGranting] = useState(false)
@@ -234,7 +228,7 @@ export default function UserCreatePage() {
   const [saving, setSaving] = useState(false)
   const canApplyProfile =
     isEditing &&
-    userQuery.isSuccess &&
+    userQuery.data !== undefined &&
     !isEditingSelf &&
     savedRoleId === form.roleId &&
     Boolean(selectedProfile) &&
@@ -295,20 +289,12 @@ export default function UserCreatePage() {
     if (!fetchedUser.roleId && typeof fetchedUser.role === 'string' && !rolesQuery.isSuccess) return
     const extractedRoleId = resolveRoleId(fetchedUser, rolesQuery.data)
 
-    const hydrated: UserFormState = {
-      partnerId: fetchedUser.establishment?.id ?? fetchedUser.establishmentId ?? '',
-      name: fetchedUser.name ?? fetchedUser.login,
-      email: fetchedUser.email ?? '',
-      phone: fetchedUser.phone ?? '',
-      appAccessEnabled: fetchedUser.appAccessEnabled ?? true,
-      roleId: extractedRoleId ?? '',
-      isPagana: Boolean(fetchedUser.pagana),
-      isActive: fetchedUser.active,
-    }
+    const previous = baseline.current
+    // Campo omitido pela API: fica o da base (ver `accountOf`).
+    const hydrated = accountOf(fetchedUser, extractedRoleId, previous)
     // Rebase: cada campo que o operador não mudou em relação à base anterior
     // passa para o valor novo do servidor; o que ele editou fica. Primeira
     // hidratação deste usuário: tudo vem do servidor.
-    const previous = baseline.current
     baseline.current = hydrated
     setForm((current) => (previous ? rebaseForm(current, previous, hydrated) : hydrated))
   }, [userQuery.data, rolesQuery.data, rolesQuery.isSuccess])
@@ -489,6 +475,13 @@ export default function UserCreatePage() {
         // O PATCH valeu: uma falha no cache não desfaz isso nem segura a
         // página (a lista se refaz na próxima visita).
         try {
+          // Um GET do detalhe que saiu antes desta resposta pode trazer a
+          // conta de ANTES do PATCH: cancelado, ele não reverte o que acabou
+          // de ser salvo (a página fica montada quando o perfil mudou).
+          await queryClient.cancelQueries({
+            queryKey: queryKeys.users.detail(userId),
+            exact: true,
+          })
           queryClient.setQueryData(queryKeys.users.detail(userId), updated)
           await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
         } catch {

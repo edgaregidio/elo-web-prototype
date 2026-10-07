@@ -45,6 +45,7 @@ import {
 } from '../features/users/api/user-access-api'
 import type { PermissionGrant, UpdateUserInput, User } from '../features/users/types/user.types'
 import { rebaseForm } from '../features/users/rebase-form'
+import { accountOf, type UserAccountFields } from '../features/users/account-of'
 import { resolveRoleId } from '../features/users/resolve-role-id'
 import { Combobox } from '../components/common/Combobox'
 import { queryKeys } from '../lib/query/query-keys'
@@ -121,23 +122,13 @@ function getGrantStatus(grant: PermissionGrant): {
 
 /** Formulário central separado do fluxo parceiro. Vínculos e cidades são
  * submetidos somente depois que a conta possui um id, como o contrato exige. */
-/** Os campos da conta no formulário; a mesma forma serve de base do PATCH. */
-interface AccountFields {
-  name: string
-  email: string
-  phone: string
-  roleId: string
-  active: boolean
-}
+/** Os campos da conta neste formulário; a mesma forma serve de base do PATCH. */
+type AccountFields = Pick<UserAccountFields, 'name' | 'email' | 'phone' | 'roleId' | 'isActive'>
 
-function accountOf(user: User, roleId: string): AccountFields {
-  return {
-    name: user.name ?? user.login,
-    email: user.email ?? '',
-    phone: user.phone ?? '',
-    roleId,
-    active: user.active,
-  }
+/** `accountOf` (o mapeamento compartilhado) recortado aos campos daqui. */
+function gavAccountOf(user: User, roleId: string, base: AccountFields | null): AccountFields {
+  const { name, email, phone, isActive } = accountOf(user, roleId, base)
+  return { name, email, phone, roleId, isActive }
 }
 
 export default function GavUserPage() {
@@ -162,9 +153,9 @@ function GavUserForm({ userId }: { userId?: string }) {
     email: '',
     phone: '',
     roleId: '',
-    active: true,
+    isActive: true,
   })
-  const { name, email, phone, roleId, active } = account
+  const { name, email, phone, roleId, isActive: active } = account
   const setField = useCallback(
     <K extends keyof AccountFields>(key: K, value: AccountFields[K]) =>
       setAccount((current) => ({ ...current, [key]: value })),
@@ -254,22 +245,24 @@ function GavUserForm({ userId }: { userId?: string }) {
   const emailInvalid = canEditEmail && (!editing || email.trim() !== '') && !isEmail(email.trim())
 
   /**
-   * Aplica uma versão da conta vinda do servidor. Sem base (primeira carga),
-   * preenche tudo; com base, faz o rebase (`rebaseForm`, a mesma regra da
-   * `UserCreatePage`): o campo que o operador não mudou passa ao valor do
-   * servidor, o editado fica. A base passa a ser esta versão, para o próximo
-   * PATCH não reenviar um valor velho.
+   * Aplica uma versão da conta vinda do servidor sobre `base`, a versão que o
+   * formulário tomava como a do servidor. Sem base (primeira carga), preenche
+   * tudo; com base, faz o rebase (`rebaseForm`, a mesma regra da
+   * `UserCreatePage`): o campo igual à base passa ao valor do servidor, o
+   * editado fica. A base do próximo PATCH passa a ser esta versão.
    *
    * `roleId` é o perfil já resolvido; quando a resposta não resolve contra os
-   * perfis GAV (`''`), vale o perfil que a página já tinha como base — nunca
-   * um perfil apagado só por isso.
+   * perfis GAV (`''`), vale o perfil da base — nunca um perfil apagado só por
+   * isso. Um campo que a API omite também fica o da base (`accountOf`).
    */
-  const applyServerUser = useCallback((user: User, resolvedRoleId: string) => {
-    const previous = loadedUser.current
-    const next = accountOf(user, resolvedRoleId || previous?.roleId || '')
-    loadedUser.current = next
-    setAccount((current) => (previous ? rebaseForm(current, previous, next) : next))
-  }, [])
+  const applyServerUser = useCallback(
+    (user: User, resolvedRoleId: string, base: AccountFields | null) => {
+      const next = gavAccountOf(user, resolvedRoleId || base?.roleId || '', base)
+      loadedUser.current = next
+      setAccount((current) => (base ? rebaseForm(current, base, next) : next))
+    },
+    [],
+  )
 
   // Hydrate editable drafts from remote user/access data.
   /* eslint-disable react-hooks/set-state-in-effect */
@@ -284,7 +277,7 @@ function GavUserForm({ userId }: { userId?: string }) {
     }
     // Primeira carga ou versão nova do servidor (ex.: a releitura depois de
     // uma resposta perdida): `applyServerUser` preenche ou faz o rebase.
-    applyServerUser(user, resolveRoleId(user, profiles))
+    applyServerUser(user, resolveRoleId(user, profiles), loadedUser.current)
   }, [userQuery.data, profiles, profilesQuery.isPending, applyServerUser])
 
   useEffect(() => {
@@ -372,19 +365,34 @@ function GavUserForm({ userId }: { userId?: string }) {
       // `active`, `roleId` ou o e-mail intactos reverteria, em silêncio, o que
       // outro administrador mudou nesse meio tempo.
       const loaded = loadedUser.current
-      // O que este salvamento leva: vira a base do rebase da resposta.
-      const sent = account
-      const changes: UpdateUserInput = editing
-        ? {
-            ...(name.trim() !== loaded?.name && { name: name.trim() }),
-            ...(canEditEmail &&
-              email.trim() !== loaded?.email.trim() && { email: email.trim() || null }),
-            ...(userQuery.data?.phone !== undefined &&
-              phone.trim() !== loaded?.phone && { phone: phone.trim() || null }),
-            ...(!isEditingSelf && roleId !== loaded?.roleId && { roleId }),
-            ...(!isEditingSelf && active !== loaded?.active && { active }),
-          }
-        : {}
+      const sends = {
+        name: editing && name.trim() !== loaded?.name,
+        email: editing && canEditEmail && email.trim() !== loaded?.email.trim(),
+        phone: editing && userQuery.data?.phone !== undefined && phone.trim() !== loaded?.phone,
+        roleId: editing && !isEditingSelf && roleId !== loaded?.roleId,
+        isActive: editing && !isEditingSelf && active !== loaded?.isActive,
+      }
+      const changes: UpdateUserInput = {
+        ...(sends.name && { name: name.trim() }),
+        ...(sends.email && { email: email.trim() || null }),
+        ...(sends.phone && { phone: phone.trim() || null }),
+        ...(sends.roleId && { roleId }),
+        ...(sends.isActive && { active }),
+      }
+      // A base do rebase da resposta: o que a tela mostrava nos campos que
+      // ENTRARAM no corpo; nos outros, a base de antes. Um campo fora do corpo
+      // (o telefone, quando a API o omite) não vira "enviado" e não é limpo.
+      // Na criação, tudo foi enviado.
+      const base: AccountFields =
+        editing && loaded
+          ? {
+              name: sends.name ? name : loaded.name,
+              email: sends.email ? email : loaded.email,
+              phone: sends.phone ? phone : loaded.phone,
+              roleId: sends.roleId ? roleId : loaded.roleId,
+              isActive: sends.isActive ? active : loaded.isActive,
+            }
+          : account
       // Nada mudou nos dados da conta (a edição era só de vínculos ou cidades):
       // um PATCH vazio gastaria uma ida e, se falhasse, abortaria a estrutura.
       // A própria conta (PP-203): o PATCH roda sob a trava de credencial e o
@@ -396,10 +404,11 @@ function GavUserForm({ userId }: { userId?: string }) {
           deactivates: false,
         })
         if (outcome.sessionEnded) return { sessionEnded: true as const }
-        return { user: outcome.result, sent, structureError: false }
+        return { user: outcome.result, wrote: true, base, structureError: false }
       }
+      const wrote = !editing || Object.keys(changes).length > 0
       const user = editing
-        ? Object.keys(changes).length > 0
+        ? wrote
           ? await updateUser(userId!, changes)
           : userQuery.data!
         : await createUser({
@@ -413,38 +422,40 @@ function GavUserForm({ userId }: { userId?: string }) {
           })
       try {
         await saveStructure(user.id)
-        return { user, sent, structureError: false }
+        return { user, wrote, base, structureError: false }
       } catch {
-        return { user, sent, structureError: true }
+        return { user, wrote, base, structureError: true }
       }
     },
     meta: { skipGlobalErrorToast: true },
     onSuccess: async (outcome) => {
       // A sessão acabou com a escrita própria: a tela já é a do login.
       if ('sessionEnded' in outcome) return
-      const { user, sent, structureError } = outcome
+      const { user, wrote, base, structureError } = outcome
       // `lists()` é o prefixo de todas as listas; `list()` sem filtro não
       // casa com nenhuma lista filtrada em cache.
       await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
-      // Um GET do detalhe que saiu antes desta resposta (releitura, foco da
-      // janela) pode trazer a conta de ANTES do PATCH: cancelado aqui, a
-      // resposta dele é descartada e não reverte o que acabou de ser salvo.
-      // Sem `await` entre o cancelamento e a escrita, nenhum GET novo entra.
-      await queryClient.cancelQueries({ queryKey: queryKeys.users.detail(user.id), exact: true })
-      queryClient.setQueryData(queryKeys.users.detail(user.id), user)
+      if (wrote) {
+        // Um GET do detalhe que saiu antes desta resposta (releitura, foco da
+        // janela) pode trazer a conta de ANTES do PATCH: cancelado aqui, a
+        // resposta dele é descartada e não reverte o que acabou de ser salvo.
+        // Sem `await` entre o cancelamento e a escrita, nenhum GET novo entra.
+        // Sem PATCH (só vínculos ou cidades), `user` é o snapshot da tela: o
+        // GET em voo é mais novo e fica, e o cache não é sobrescrito.
+        await queryClient.cancelQueries({ queryKey: queryKeys.users.detail(user.id), exact: true })
+        queryClient.setQueryData(queryKeys.users.detail(user.id), user)
+        // A resposta é a conta como está AGORA no servidor, com o que outro
+        // administrador tenha mudado: rebase sobre `base` (o enviado nos
+        // campos do corpo). O que a tela ainda mostra como enviado passa ao
+        // valor do servidor; o que foi digitado durante o PATCH fica.
+        applyServerUser(user, resolveRoleId(user, profiles), base)
+      }
       // Vínculos e cidades em cache são de ANTES deste salvamento: sem isto,
       // reabrir o usuário preencheria a tela com eles.
       // Sem `await`: a navegação não espera uma consulta que pode nem
       // ter respondido ainda.
       void queryClient.invalidateQueries({ queryKey: ['users', user.id, 'memberships'] })
       void queryClient.invalidateQueries({ queryKey: ['users', user.id, 'cities'] })
-      // A resposta é a conta como está AGORA no servidor, com o que outro
-      // administrador tenha mudado: rebase sobre o que foi ENVIADO. O que a
-      // tela ainda mostra como enviado passa ao valor do servidor (e a base
-      // do próximo PATCH acompanha); o que foi digitado durante o PATCH fica.
-      // Perfil que a resposta não resolve: fica o enviado (`applyServerUser`).
-      loadedUser.current = sent
-      applyServerUser(user, resolveRoleId(user, profiles))
       setSavedCompanyIds(new Set((savedMemberships.current ?? []).map((item) => item.companyId)))
       if (structureError) {
         notify.warning(
@@ -668,7 +679,7 @@ function GavUserForm({ userId }: { userId?: string }) {
         onSubmit={(event) => {
           event.preventDefault()
           setAttempted(true)
-          if (!invalid && !writeMutation.isPending && (!editing || userQuery.isSuccess))
+          if (!invalid && !writeMutation.isPending && (!editing || userQuery.data))
             writeMutation.mutate()
         }}
         className="space-y-6 w-full min-w-0"
@@ -1331,7 +1342,7 @@ function GavUserForm({ userId }: { userId?: string }) {
               type="button"
               aria-label="Alternar situação"
               disabled={isEditingSelf}
-              onClick={() => setAccount((current) => ({ ...current, active: !current.active }))}
+              onClick={() => setAccount((current) => ({ ...current, isActive: !current.isActive }))}
               className={`relative h-8 w-14 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
                 active ? 'bg-primary' : 'bg-border'
               }`}
@@ -1356,7 +1367,7 @@ function GavUserForm({ userId }: { userId?: string }) {
         <div className="flex justify-end">
           <button
             type="submit"
-            disabled={writeMutation.isPending || (editing && !userQuery.isSuccess)}
+            disabled={writeMutation.isPending || (editing && !userQuery.data)}
             className="rounded-2xl bg-primary px-6 py-3 font-black text-white disabled:opacity-60"
           >
             {writeMutation.isPending ? 'Salvando...' : 'Salvar usuário GAV'}

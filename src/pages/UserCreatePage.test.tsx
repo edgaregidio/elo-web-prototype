@@ -2074,6 +2074,76 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     )
   })
 
+  it('resposta perdida e a releitura falha: as edições ficam na tela e o Salvar segue habilitado', async () => {
+    vi.mocked(getUser)
+      .mockResolvedValueOnce(me())
+      .mockRejectedValueOnce(new ApiError({ message: 'offline' }))
+    vi.mocked(updateUser).mockRejectedValueOnce(new ApiError({ message: 'timeout' }))
+    const queryClient = renderEditSelf()
+    fireEvent.change(await screen.findByDisplayValue('Eu Mesmo'), {
+      target: { value: 'Eu Editado' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() =>
+      expect(queryClient.getQueryState(queryKeys.users.detail('u-eu'))?.status).toBe('error'),
+    )
+    expect(screen.getByDisplayValue('Eu Editado')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled())
+    expect(screen.queryByText('Não foi possível carregar o usuário.')).toBeNull()
+  })
+
+  it('GET antigo do detalhe que chega depois do PATCH (a página fica montada com o perfil trocado): não reverte', async () => {
+    vi.mocked(getEstablishment).mockResolvedValue({ id: 'est-x', name: 'Parceiro X' } as never)
+    const outro = (overrides: Record<string, unknown> = {}) =>
+      me({
+        id: 'u-outro',
+        name: 'Outro',
+        roleId: 'role-parceiro',
+        role: 'PARTNER_ADMIN',
+        establishmentId: 'est-x',
+        establishment: { id: 'est-x', name: 'Parceiro X' },
+        pagana: false,
+        ...overrides,
+      })
+    let releaseStaleGet!: () => void
+    const staleGet = new Promise((resolve) => {
+      releaseStaleGet = () => resolve(outro())
+    })
+    // Outro administrador mudou o nome; este salvamento muda o perfil.
+    const saved = outro({ name: 'Outro Atualizado', roleId: 'role-parceiro-2' })
+    vi.mocked(getUser)
+      .mockResolvedValueOnce(outro())
+      .mockReturnValueOnce(staleGet as never)
+      .mockResolvedValue(saved)
+    vi.mocked(updateUser).mockResolvedValueOnce(saved)
+    const queryClient = renderEditSelf({
+      userId: 'u-outro',
+      roles: [
+        { id: 'role-parceiro', name: 'PARTNER_ADMIN', label: 'Parceiro' },
+        { id: 'role-parceiro-2', name: 'PARTNER_OPERATOR', label: 'Operador do parceiro' },
+      ],
+    })
+    await screen.findByDisplayValue('Outro')
+    void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail('u-outro') })
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+
+    fireEvent.click(screen.getByText('Operador do parceiro'))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(notify.success).toHaveBeenCalled())
+    await screen.findByDisplayValue('Outro Atualizado')
+
+    // A conta de ANTES do PATCH chega agora: descartada.
+    releaseStaleGet()
+    await act(async () => {
+      await staleGet
+    })
+    expect(
+      (queryClient.getQueryData(queryKeys.users.detail('u-outro')) as { name: string }).name,
+    ).toBe('Outro Atualizado')
+    expect(screen.getByDisplayValue('Outro Atualizado')).toBeInTheDocument()
+  })
+
   it('PATCH da própria conta recusado (400): erro de sempre e a trava solta', async () => {
     vi.mocked(getUser).mockResolvedValueOnce(me())
     vi.mocked(updateUser).mockRejectedValueOnce(new ApiError({ message: 'x', status: 400 }))

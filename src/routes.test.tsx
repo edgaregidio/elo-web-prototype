@@ -1,10 +1,11 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from './routes'
 import { getUser } from './features/users/api/users-api'
 import type { User } from './features/users/types/user.types'
 import { SidebarLeft } from './components/@core/SidebarLeft'
-import { paganaUser, renderWithProviders } from './test/renderWithProviders'
+import { createTestQueryClient, paganaUser, renderWithProviders } from './test/renderWithProviders'
+import { queryKeys } from './lib/query/query-keys'
 
 // As páginas de usuário são trocadas por marcadores: aqui só importa QUAL delas
 // a rota monta, e não o que cada uma busca.
@@ -140,6 +141,37 @@ describe('RBAC routes', () => {
         initialEntries: ['/users/u-1'],
       })
       expect(await screen.findByRole('heading', { name: 'Formulário GAV' })).toBeInTheDocument()
+    })
+
+    // A releitura depois de uma resposta perdida (PP-203) pode falhar: com a
+    // conta já carregada, o formulário fica — o erro é só para quem não tem dados.
+    it('/users/:userId: releitura que falha com a conta já carregada mantém o formulário', async () => {
+      const queryClient = createTestQueryClient()
+      vi.mocked(getUser)
+        .mockResolvedValueOnce(account({ establishmentId: null }))
+        .mockRejectedValueOnce(new Error('offline'))
+      renderWithProviders(<MainRoutes />, {
+        queryClient,
+        user: paganaUser({ permissions: ['canManageUsers'] }),
+        initialEntries: ['/users/u-1'],
+      })
+      expect(await screen.findByRole('heading', { name: 'Formulário GAV' })).toBeInTheDocument()
+
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail('u-1') })
+      await waitFor(() =>
+        expect(queryClient.getQueryState(queryKeys.users.detail('u-1'))?.status).toBe('error'),
+      )
+      expect(screen.getByRole('heading', { name: 'Formulário GAV' })).toBeInTheDocument()
+      expect(screen.queryByText('Não foi possível carregar o usuário.')).toBeNull()
+    })
+
+    it('/users/:userId: sem dados, a falha mostra o erro', async () => {
+      vi.mocked(getUser).mockRejectedValueOnce(new Error('offline'))
+      renderWithProviders(<MainRoutes />, {
+        user: paganaUser({ permissions: ['canManageUsers'] }),
+        initialEntries: ['/users/u-1'],
+      })
+      expect(await screen.findByText('Não foi possível carregar o usuário.')).toBeInTheDocument()
     })
   })
 })

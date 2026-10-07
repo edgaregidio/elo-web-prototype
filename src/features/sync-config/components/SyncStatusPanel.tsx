@@ -83,18 +83,34 @@ function RemoteVersion({
       </>
     )
   }
+  // O diagnóstico do backend (`remote.error`) — a rota de leitura que falta,
+  // a versão ilegível, a falha da chamada — vai recolhido, como o do push.
   const why =
     remote?.reachable === false
       ? 'O gav-tse não respondeu à leitura.'
-      : remoteFailed
-        ? 'Não foi possível consultar o gav-tse.'
-        : remoteOutOfStep
-          ? 'A última leitura é de outra versão publicada; atualizando.'
-          : null
+      : remote?.present === false
+        ? 'O gav-tse não tem a rota de leitura (404).'
+        : remote?.reachable === true
+          ? 'O gav-tse devolveu uma versão ilegível.'
+          : remoteFailed
+            ? 'Não foi possível consultar o gav-tse.'
+            : remoteOutOfStep
+              ? 'A última leitura é de outra versão publicada; atualizando.'
+              : null
   return (
     <>
       <span className="text-text-muted">Desconhecida</span>
       {why && <span className="block text-xs font-medium text-text-muted">{why}</span>}
+      {remote?.error && (
+        <details className="mt-1 text-left">
+          <summary className="cursor-pointer text-[11px] font-bold text-text-muted">
+            Detalhe técnico
+          </summary>
+          <span className="mt-1 block break-words font-mono text-[11px] font-medium text-text-muted">
+            {remote.error}
+          </span>
+        </details>
+      )}
     </>
   )
 }
@@ -245,6 +261,27 @@ export function SyncStatusPanel({
               <p className="mt-1 break-words font-mono text-[11px] text-red-600/80">{push.error}</p>
             </details>
           )}
+        </div>
+      )}
+
+      {/* Aceito, mas com ressalva (os `backfillJobs` desconhecidos ou perdidos
+          — num 202 ilegível, ou num aceite reconhecido num 409): o backend diz
+          como conferir o backfill, e só o detalhe tem isso. */}
+      {pushStatus === 'CONFIRMED' && push?.error && (
+        <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
+          <p className="text-xs font-black text-amber-700 dark:text-amber-400">
+            O gav-tse aceitou a v{push.version}, mas os jobs de backfill desse envio não são
+            conhecidos. Se a versão alargou o filtro, confira se o backfill começou — o detalhe
+            técnico diz como (e o runbook).
+          </p>
+          <details className="mt-2">
+            <summary className="cursor-pointer text-[11px] font-bold text-amber-700/80 dark:text-amber-400/80">
+              Detalhe técnico
+            </summary>
+            <p className="mt-1 break-words font-mono text-[11px] text-amber-700/80 dark:text-amber-400/80">
+              {push.error}
+            </p>
+          </details>
         </div>
       )}
 

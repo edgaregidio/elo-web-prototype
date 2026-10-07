@@ -502,10 +502,12 @@ describe('SyncConfig', () => {
 
     await screen.findByText('PORTO ALTO RESORT (7)')
     await waitFor(() =>
-      expect(statusRow('Aplicada no gav-tse')).toBe(
-        'DesconhecidaO gav-tse não respondeu à leitura.',
+      expect(statusRow('Aplicada no gav-tse')).toMatch(
+        /^DesconhecidaO gav-tse não respondeu à leitura\./,
       ),
     )
+    // O motivo que o backend deu vai recolhido, como diagnóstico.
+    expect(statusRow('Aplicada no gav-tse')).toMatch(/ECONNREFUSED/)
     expect(screen.queryByText(/informa a v/)).not.toBeInTheDocument()
     expect(stateBanner()).toHaveTextContent('publicada e aceita pelo gav-tse')
   })
@@ -767,10 +769,13 @@ describe('SyncConfig', () => {
     expect(processButton()).toBeEnabled()
   })
 
-  it('CONFIRMED com ressalva em `error` continua sucesso, sem caixa de erro', async () => {
+  it('CONFIRMED com ressalva em `error` continua sucesso — a ressalva aparece como nota, não erro', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(
       processedView({
-        push: push('CONFIRMED', { error: 'aceite reconhecido num 409: backfillJobs perdidos' }),
+        push: push('CONFIRMED', {
+          error:
+            'aceite reconhecido num 409 STALE_SYNC_FILTER_VERSION: o 202 original se perdeu, e com ele os ids dos backfillJobs. Confira no log do gav-tse se o backfill começou',
+        }),
       }),
     )
     renderPage()
@@ -778,8 +783,15 @@ describe('SyncConfig', () => {
     await screen.findByText('PORTO ALTO RESORT (7)')
     expect(within(statusPanel()).getByText('Sucesso')).toBeInTheDocument()
     expect(screen.queryByText(/recusou a configuração/)).not.toBeInTheDocument()
-    expect(screen.queryByText('Detalhe técnico')).not.toBeInTheDocument()
+    expect(screen.queryByText(/não confirmou|Não confirmado/)).not.toBeInTheDocument()
     expect(processButton()).toBeDisabled()
+    // A ressalva (os jobs de backfill perdidos) e o como conferir: só o detalhe os tem.
+    expect(
+      within(statusPanel()).getByText(/os jobs de backfill desse envio não são conhecidos/),
+    ).toBeInTheDocument()
+    expect(within(statusPanel()).getByText(/o 202 original se perdeu/)).toBeInTheDocument()
+    expect(stateBanner()).toHaveTextContent(/aceita pelo gav-tse/)
+    expect(stateBanner()).toHaveTextContent(/ressalva sobre o backfill/)
   })
 
   it('confirmado e ainda sem passe do gav-tse diz que a versão ainda não passou a valer', async () => {
@@ -1542,6 +1554,25 @@ describe('SyncConfig', () => {
     )
     expect(getSyncConfig).toHaveBeenCalledTimes(2)
     expect(screen.queryByText(/contador de versões do Elo está atrás/)).not.toBeInTheDocument()
+  })
+
+  it('gav-tse sem a rota de leitura (404): o painel diz por que a versão é desconhecida', async () => {
+    vi.mocked(getSyncConfig).mockResolvedValue(processedView())
+    serveRemote({
+      reachable: true,
+      present: false,
+      version: null,
+      appliedAt: null,
+      matchesPublished: null,
+      error:
+        'gav-tse respondeu 404 em GET /tse/admin/sync-filter: esta versão do gav-tse não tem a rota',
+    })
+    renderPage()
+
+    await waitFor(() =>
+      expect(statusRow('Aplicada no gav-tse')).toMatch(/não tem a rota de leitura \(404\)/),
+    )
+    expect(statusRow('Aplicada no gav-tse')).toMatch(/respondeu 404 em GET/)
   })
 
   it('status de outra publicação, com a tela ainda relendo: nada é julgado contra a versão errada', async () => {

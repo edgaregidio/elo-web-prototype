@@ -136,7 +136,9 @@ function copyFor(
         tone: 'green',
         icon: <CheckCircle2 size={20} />,
         title: `Processado — versão ${version} publicada e aceita pelo gav-tse`,
-        description: 'A configuração da tela é a versão publicada, e o gav-tse confirmou o envio.',
+        description: view?.push.error
+          ? 'A configuração da tela é a versão publicada, e o gav-tse confirmou o envio — com uma ressalva sobre o backfill: veja o painel de status.'
+          : 'A configuração da tela é a versão publicada, e o gav-tse confirmou o envio.',
       }
     case 'empty':
       return {

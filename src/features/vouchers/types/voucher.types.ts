@@ -122,6 +122,26 @@ export interface VoucherNotification {
   requestedBy: { id: string; name: string | null } | null
 }
 
+export type ValidationAction = 'VALIDATE' | 'CONSUME' | 'READ'
+export type ValidationMethod = 'QR' | 'CODE' | 'MANUAL'
+export type ValidationOutcome =
+  | 'SUCCESS'
+  | 'ALREADY_CONSUMED'
+  | 'EXPIRED'
+  | 'WRONG_ESTABLISHMENT'
+  | 'UNKNOWN_CODE'
+  | 'BLOCKED'
+
+export interface VoucherValidation {
+  id: string
+  action: ValidationAction
+  method: ValidationMethod
+  outcome: ValidationOutcome
+  occurredAt: string
+  establishment: { id: string; name: string } | null
+  offline: boolean
+}
+
 export type TseState = 'MIRRORED' | 'WRITTEN' | 'PENDING' | 'SKIPPED' | 'FAILED' | 'NOT_APPLICABLE'
 
 export interface VoucherTseInfo {

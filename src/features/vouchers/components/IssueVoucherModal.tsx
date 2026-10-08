@@ -107,7 +107,9 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
     mutation.mutate({
       beneficiaryId: beneficiary.id,
       benefitId,
-      origin: 'MANUAL_EXCEPTION',
+      // Emissão comum (PP-300). `MANUAL_EXCEPTION` é do protocolo de exceção
+      // do balcão (PRD FR-EXC-*), não desta tela.
+      origin: 'INTERNAL',
       ...(needsValue && valueCents !== null ? { valueCents } : {}),
       ...scope.payload,
     })

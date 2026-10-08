@@ -88,7 +88,7 @@ const MAX_TIMEOUT_MS = 2 ** 31 - 1
  * segundos NO MOMENTO da resposta (`temporaryPasswordExpiresInSeconds`); esta
  * tela ancora um prazo local (`Date.now() + segundos`) UMA vez por valor
  * recebido e cronometra a partir dali — nunca compara relógios. Mesmo
- * mecanismo de antes (PR #243 substitui o offset do servidor por este
+ * mecanismo de antes (a PP-243 substitui o offset do servidor por este
  * número), timer e tudo:
  * - um `setTimeout` até o prazo (reagendado se disparar antes, ou se o prazo
  *   passar do teto do `setTimeout`);

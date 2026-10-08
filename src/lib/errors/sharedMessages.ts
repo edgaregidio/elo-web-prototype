@@ -85,6 +85,20 @@ export const API_CODE_MESSAGES = {
     'Este voucher não está mais válido, então não é possível gerar o comprovante.',
   BENEFICIARY_HAS_NO_EMAIL:
     'Este beneficiário não tem e-mail cadastrado. Informe um endereço para enviar.',
+  /**
+   * Os quatro abaixo são da troca de senha (`POST /auth/change-password`,
+   * PP-41; `PATCH /users/{id}` no último). 422/400 que NÃO encerram a sessão:
+   * o usuário corrige o campo e tenta de novo.
+   */
+  CURRENT_PASSWORD_INVALID: 'Senha atual incorreta.',
+  PASSWORD_UNCHANGED: 'A nova senha precisa ser diferente da atual.',
+  PASSWORD_CONFIRMATION_MISMATCH: 'As senhas não conferem.',
+  CANNOT_RESET_OWN_PASSWORD: 'Para trocar a sua própria senha, use a troca de senha da sua conta.',
+  /**
+   * 403 para o token restrito fora de `POST /auth/change-password` (PP-41);
+   * numa sessão normal, a conta foi marcada para troca pelo administrador.
+   */
+  PASSWORD_CHANGE_REQUIRED: 'Seu administrador pediu uma nova senha. Entre novamente.',
 } as const
 
 /**
@@ -101,6 +115,38 @@ export const CLIENT_CODE_MESSAGES = {
   REQUEST_TIMEOUT: 'O servidor demorou demais para responder. Tente de novo.',
   UNREADABLE_RESPONSE: 'Recebemos uma resposta inesperada do servidor. Tente de novo em instantes.',
   UPLOAD_FAILED: 'Não foi possível enviar o arquivo. Verifique sua conexão e tente de novo.',
+  /**
+   * Fim de sessão decidido pelo cliente (PP-202): o refresh foi recusado ou a
+   * sessão sumiu no meio de uma operação.
+   */
+  SESSION_ENDED: 'Sua sessão expirou. Entre novamente.',
+  /** A troca de senha foi aceita, mas a sessão não pôde continuar. */
+  PASSWORD_CHANGED_SESSION_GONE: 'Senha alterada. Entre com a nova senha.',
+  /**
+   * A troca de senha teve resultado incerto (rede, timeout, 5xx) e a sessão
+   * antiga foi recusada depois: a troca provavelmente foi gravada.
+   */
+  PASSWORD_CHANGE_UNCONFIRMED:
+    'Sua senha pode ter sido alterada. Entre com a nova senha; se não funcionar, use a anterior.',
+  /**
+   * Resultado incerto e a sessão ainda responde — o que não prova nada: o
+   * servidor pode gravar a troca logo depois.
+   */
+  PASSWORD_CHANGE_UNCERTAIN:
+    'Não foi possível confirmar se a senha foi alterada. Se a sua sessão cair, entre com a nova senha; se não funcionar, use a anterior.',
+  /**
+   * Troca obrigatória (token restrito) com resultado incerto: sem sessão para
+   * sondar, o usuário volta ao Login sabendo que as duas senhas podem valer.
+   */
+  PASSWORD_CHANGE_UNCERTAIN_NO_SESSION:
+    'Não foi possível confirmar se a senha foi alterada. Entre com a nova senha; se não funcionar, use a anterior.',
+  /** Troca obrigatória: o token restrito venceu ou foi revogado (401). */
+  PASSWORD_CHANGE_TOKEN_EXPIRED: 'Sua sessão para trocar a senha expirou. Entre novamente.',
+  /**
+   * Troca obrigatória: o servidor recusou a senha atual, que veio do login —
+   * só um login novo resolve.
+   */
+  LOGIN_PASSWORD_STALE: 'A senha usada no login não confere mais. Entre de novo.',
 } as const
 
 /**

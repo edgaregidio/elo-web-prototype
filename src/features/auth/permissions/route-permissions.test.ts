@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { canUseRequirement, type RemotePermissionDefinition } from './permission-requirement'
 import type { PermissionFlag } from './permissions.catalog'
 import { getFirstAllowedRoute, requirementForPath } from './route-permissions'
+import { getFirstAllowedRoute as getFirstAllowedRouteByFlags } from './first-allowed-route'
 
 const catalog = new Map<PermissionFlag, RemotePermissionDefinition>(
   (
@@ -56,9 +57,22 @@ describe('route permissions', () => {
       expect(canAs(true, 'canManageGlobalSyncConfig')(requirement)).toBe(true)
     })
 
-    it('abre para quem só configura a política', () => {
-      expect(canAs(false, 'canConfigureCompanySync')(requirement)).toBe(true)
-      expect(canAs(true, 'canConfigureCompanySync')(requirement)).toBe(true)
+    it('abre para quem configura a política e lê a estrutura', () => {
+      expect(canAs(false, 'canConfigureCompanySync', 'canViewCompanyStructure')(requirement)).toBe(
+        true,
+      )
+    })
+
+    it('a política sem a leitura da estrutura não teria o que listar', () => {
+      expect(canAs(false, 'canConfigureCompanySync')(requirement)).toBe(false)
+    })
+
+    it('quem só tem a política chega em /sync-config pelo login (adaptador de flags)', () => {
+      expect(
+        getFirstAllowedRouteByFlags(
+          (flag) => flag === 'canConfigureCompanySync' || flag === 'canViewCompanyStructure',
+        ),
+      ).toBe('/sync-config')
     })
 
     it('fica fechada para a flag do recorte SEM ser superadmin (a API daria 403)', () => {

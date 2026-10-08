@@ -334,7 +334,21 @@ function SyncConfigScreen({ userId }: { userId: string }) {
     return () => window.removeEventListener('beforeunload', handler)
   }, [guardUnload])
 
-  const canSave = state === 'unsaved' || (view !== undefined && view.draft === null)
+  // PP-345: sem histórico no Elo, a base da tela é o filtro EM VIGOR lá, que
+  // chega com o `/status`. Até ele chegar (ou enquanto outra consulta o lê), a
+  // tela mostraria o vazio (= TODOS): editar ou salvar em cima disso gravaria
+  // "tudo", ou uma edição que perde o resto do filtro de lá. Trava até saber —
+  // uma falha da leitura destrava (a nota diz que o filtro não pôde ser lido).
+  const awaitingBaseline =
+    view !== undefined &&
+    !view.draft &&
+    !view.published &&
+    local === null &&
+    !statusQuery.isError &&
+    (liveStatus === undefined || liveStatus.remote.refreshing)
+  const editLocked = isBusy || awaitingBaseline
+  const canSave =
+    !awaitingBaseline && (state === 'unsaved' || (view !== undefined && view.draft === null))
 
   function edit(next: SyncFilterDocument) {
     const server = serverDraftDocument(view)
@@ -388,6 +402,11 @@ function SyncConfigScreen({ userId }: { userId: string }) {
       </div>
 
       <DraftStateBanner view={view} remote={remote} status={status} />
+      {awaitingBaseline && (
+        <p role="status" className="text-sm font-bold text-text-muted">
+          Lendo o filtro em vigor no gav-tse antes de liberar a edição...
+        </p>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
@@ -401,7 +420,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
             names={names.tenants}
             onAdd={(id) => editList('tenants', 'add', id)}
             onRemove={(id) => editList('tenants', 'remove', id)}
-            disabled={isBusy}
+            disabled={editLocked}
           />
           <SyncDimensionField
             dimension="units"
@@ -413,7 +432,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
             names={names.units}
             onAdd={(id) => editList('units', 'add', id)}
             onRemove={(id) => editList('units', 'remove', id)}
-            disabled={isBusy}
+            disabled={editLocked}
           />
           <SyncDimensionField
             dimension="partners"
@@ -425,7 +444,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
             names={names.partners}
             onAdd={(id) => editList('partners', 'add', id)}
             onRemove={(id) => editList('partners', 'remove', id)}
-            disabled={isBusy}
+            disabled={editLocked}
           />
           <GiftTypesSection
             document={working}
@@ -434,7 +453,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
             }
             partnerNames={names.partners}
             onChange={edit}
-            disabled={isBusy}
+            disabled={editLocked}
           />
         </div>
 

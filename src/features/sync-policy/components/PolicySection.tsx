@@ -246,48 +246,56 @@ function UnitList({
   if (units.data.items.length === 0) {
     return <p className="text-xs font-semibold text-text-muted">Nenhuma unidade.</p>
   }
+  const truncated = units.data.total > units.data.items.length
   return (
-    <ul
-      aria-label={`Unidades de ${company.name}`}
-      className="space-y-2 border-l-2 border-border pl-4"
-    >
-      {units.data.items.map((unit: BusinessUnit) => {
-        const isEditing = editing?.kind === 'unit' && editing.id === unit.id
-        return (
-          <li key={unit.id} aria-label={`Unidade ${unit.name}`} className="space-y-2">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-1">
-                <p className="text-sm font-bold text-text-base">
-                  {unit.name}
-                  {unit.tseId && (
-                    <span className="ml-2 text-xs font-semibold text-text-muted">
-                      TSE {unit.tseId}
-                    </span>
-                  )}
-                </p>
-                <CombinedEffectBadge effect={unitEffect(unit, company, filter)} />
+    <>
+      {truncated && (
+        <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+          Mostrando {units.data.items.length} de {units.data.total} unidades.
+        </p>
+      )}
+      <ul
+        aria-label={`Unidades de ${company.name}`}
+        className="space-y-2 border-l-2 border-border pl-4"
+      >
+        {units.data.items.map((unit: BusinessUnit) => {
+          const isEditing = editing?.kind === 'unit' && editing.id === unit.id
+          return (
+            <li key={unit.id} aria-label={`Unidade ${unit.name}`} className="space-y-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-1">
+                  <p className="text-sm font-bold text-text-base">
+                    {unit.name}
+                    {unit.tseId && (
+                      <span className="ml-2 text-xs font-semibold text-text-muted">
+                        TSE {unit.tseId}
+                      </span>
+                    )}
+                  </p>
+                  <CombinedEffectBadge effect={unitEffect(unit, company, filter)} />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditing(isEditing ? null : { kind: 'unit', id: unit.id })}
+                  aria-expanded={isEditing}
+                  className="rounded-2xl border border-primary px-3 py-1.5 text-xs font-bold text-primary cursor-pointer"
+                >
+                  {canEdit ? 'Editar sincronização' : 'Ver política'}
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setEditing(isEditing ? null : { kind: 'unit', id: unit.id })}
-                aria-expanded={isEditing}
-                className="rounded-2xl border border-primary px-3 py-1.5 text-xs font-bold text-primary cursor-pointer"
-              >
-                {canEdit ? 'Editar sincronização' : 'Ver política'}
-              </button>
-            </div>
-            {isEditing && (
-              <SyncPolicyEditor
-                target={{ kind: 'unit', unit, company }}
-                readOnly={!canEdit}
-                readOnlyReason={READ_ONLY_REASON}
-                now={now}
-                onClose={() => setEditing(null)}
-              />
-            )}
-          </li>
-        )
-      })}
-    </ul>
+              {isEditing && (
+                <SyncPolicyEditor
+                  target={{ kind: 'unit', unit, company }}
+                  readOnly={!canEdit}
+                  readOnlyReason={READ_ONLY_REASON}
+                  now={now}
+                  onClose={() => setEditing(null)}
+                />
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </>
   )
 }

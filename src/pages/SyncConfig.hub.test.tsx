@@ -281,31 +281,25 @@ describe('Sincronização com o TSE (PP-345)', () => {
       )
     })
 
-    it('o filtro de lá que chega DEPOIS não apaga uma edição já começada', async () => {
+    it('até o filtro de lá chegar, a edição fica travada (o vazio seria TODOS)', async () => {
       vi.mocked(getSyncConfig).mockResolvedValue(EMPTY_VIEW)
       let release!: (value: { push: SyncConfigView['push']; remote: SyncConfigRemote }) => void
       vi.mocked(getSyncConfigStatus).mockReturnValue(new Promise((resolve) => (release = resolve)))
-      const user = userEvent.setup()
       renderAs(paganaUser({ permissions: ['canManageGlobalSyncConfig'] }))
 
-      const tenants = await screen.findByRole('region', { name: 'Empresas' })
-      await user.type(
-        within(tenants).getByRole('textbox', { name: 'ID do TSE de empresa' }),
-        '12{Enter}',
-      )
-      await waitFor(() =>
-        expect(screen.getByRole('status', { name: 'Estado da configuração' })).toHaveAttribute(
-          'data-state',
-          'unsaved',
-        ),
-      )
+      expect(
+        await screen.findByText('Lendo o filtro em vigor no gav-tse antes de liberar a edição...'),
+      ).toBeInTheDocument()
+      const tenants = screen.getByRole('region', { name: 'Empresas' })
+      expect(within(tenants).getByRole('textbox', { name: 'ID do TSE de empresa' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Salvar rascunho' })).toBeDisabled()
 
       release({ push: EMPTY_VIEW.push, remote: remote({ version: 0, source: 'secret' }) })
-      await waitFor(() => expect(getSyncConfigStatus).toHaveBeenCalled())
-      // A edição local continua sendo o que a tela mostra.
+      expect(await screen.findByText('PORTO ALTO RESORT (7)')).toBeInTheDocument()
+      expect(within(tenants).getByRole('textbox', { name: 'ID do TSE de empresa' })).toBeEnabled()
       expect(screen.getByRole('status', { name: 'Estado da configuração' })).toHaveAttribute(
         'data-state',
-        'unsaved',
+        'inherited',
       )
     })
   })

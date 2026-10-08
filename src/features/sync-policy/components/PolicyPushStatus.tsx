@@ -32,8 +32,12 @@ export function PolicyPushStatus({
     )
   }
   const { push, remote } = status
+  // Só a versão acompanhada (ou uma anterior a ela ainda à vista): um PENDING
+  // de uma versão MAIS NOVA é de outra escrita, não da nossa.
   const waiting =
-    watch !== null && ((push.version ?? 0) < watch.version || push.status === 'PENDING')
+    watch !== null &&
+    ((push.version ?? 0) < watch.version ||
+      (push.version === watch.version && push.status === 'PENDING'))
   const gaveUp = waiting && now - watch!.since >= POLICY_PUSH_WATCH_LIMIT_MS
 
   const inForce = !remote.reachable

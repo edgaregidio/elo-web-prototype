@@ -30,7 +30,9 @@ export function policyPushSettled(
   watch: PolicyPushWatch,
 ): boolean {
   const version = status?.push.version ?? null
-  return version !== null && version >= watch.version && status!.push.status !== 'PENDING'
+  if (version === null) return false
+  // Uma versão MAIS NOVA já publicada: a nossa foi superada, acabou a espera.
+  return version > watch.version || (version === watch.version && status!.push.status !== 'PENDING')
 }
 
 /**

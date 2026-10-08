@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import { useQueryClient, type QueryKey } from '@tanstack/react-query'
+import { hashKey, useQueryClient, type QueryKey } from '@tanstack/react-query'
 
 /**
  * Lê o que está no cache para `queryKey`, SEM observar a consulta — nada é
@@ -14,15 +14,16 @@ import { useQueryClient, type QueryKey } from '@tanstack/react-query'
  */
 export function useCachedQueryData<T>(queryKey: QueryKey): T | undefined {
   const client = useQueryClient()
-  const subscribe = useCallback(
-    (onChange: () => void) => client.getQueryCache().subscribe(onChange),
-    [client],
-  )
   // `queryKey` é um array novo a cada render: o hash dele é a identidade.
-  const hash = JSON.stringify(queryKey)
-  const read = useCallback(
-    () => client.getQueryData<T>(JSON.parse(hash) as QueryKey),
+  const hash = hashKey(queryKey)
+  const subscribe = useCallback(
+    (onChange: () => void) =>
+      // Só os eventos DESTA consulta: o cache inteiro emite a cada busca.
+      client.getQueryCache().subscribe((event) => {
+        if (event.query.queryHash === hash) onChange()
+      }),
     [client, hash],
   )
+  const read = useCallback(() => client.getQueryCache().get<T>(hash)?.state.data, [client, hash])
   return useSyncExternalStore(subscribe, read, read)
 }

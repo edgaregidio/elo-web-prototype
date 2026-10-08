@@ -5,7 +5,12 @@ import type {
   SyncConfigStatusResponse,
   SyncConfigView,
 } from '../../sync-config/types/sync-config.types'
-import { usePolicyPushWatch, useSyncPolicyStatus } from '../hooks/use-sync-policy-status'
+import { useEffect } from 'react'
+import {
+  policyPushSettled,
+  usePolicyPushWatch,
+  useSyncPolicyStatus,
+} from '../hooks/use-sync-policy-status'
 import { PolicyPushStatus } from './PolicyPushStatus'
 
 const FILTER_PUSH_TEXT: Record<SyncConfigView['push']['status'], string> = {
@@ -55,7 +60,12 @@ export function SyncStatusStrip({
   // Só para o "ainda pendente" depois do teto de acompanhamento.
   const now = useNow(15_000)
   const policy = useSyncPolicyStatus({ enabled: canPolicy })
-  const [watch] = usePolicyPushWatch()
+  const [watch, setWatch] = usePolicyPushWatch()
+  // Desfecho visto: para de acompanhar — um PENDING futuro é de outra escrita.
+  const settled = watch !== null && policyPushSettled(policy.data, watch)
+  useEffect(() => {
+    if (settled) setWatch(null)
+  }, [settled, setWatch])
   return (
     <div
       role="region"

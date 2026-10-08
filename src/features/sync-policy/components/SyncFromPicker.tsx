@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import {
   formatSyncFrom,
   fromSyncFromInstant,
@@ -32,7 +32,10 @@ export function SyncFromPicker({
 }) {
   const id = useId()
   const isUnit = inheritFrom !== undefined
-  const inheriting = isUnit && value === null
+  // Data própria escolhida, ainda sem dia: a empresa pode não ter data a
+  // copiar, e "sem valor" não pode voltar a significar "herdar".
+  const [ownDate, setOwnDate] = useState(value !== null)
+  const inheriting = isUnit && value === null && !ownDate
   const shown = value ? fromSyncFromInstant(value) : null
   const max = todayInSaoPaulo(now)
 
@@ -46,7 +49,10 @@ export function SyncFromPicker({
           <input
             type="checkbox"
             checked={inheriting}
-            onChange={(event) => onChange(event.target.checked ? null : (inheritFrom ?? null))}
+            onChange={(event) => {
+              setOwnDate(!event.target.checked)
+              onChange(event.target.checked ? null : (inheritFrom ?? null))
+            }}
           />
           Herdar da empresa
           {inheritFrom ? ` (${formatSyncFrom(inheritFrom)})` : ' (a empresa não tem data)'}

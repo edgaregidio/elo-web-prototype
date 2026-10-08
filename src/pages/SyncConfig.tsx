@@ -1,6 +1,6 @@
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { GlobalFilterSection } from '../features/sync-config/components/GlobalFilterSection'
-import { documentsEqual } from '../features/sync-config/sync-config-state'
+import { toFilterBody } from '../features/sync-config/sync-config-state'
 import type {
   SyncConfigStatusResponse,
   SyncConfigView,
@@ -40,16 +40,9 @@ export function SyncConfig() {
   const status = useCachedQueryData<SyncConfigStatusResponse>(queryKeys.syncConfig.status())
   const view = useCachedQueryData<SyncConfigView>(queryKeys.syncConfig.detail())
   const filter = canGlobal ? (status?.remote.filter ?? null) : null
-  const draft = canGlobal && view?.draft ? view.draft : null
+  // O rascunho SALVO ainda não processado: o efeito "quando processado".
   const draftFilter =
-    draft && filter && !documentsEqual(draft, filter)
-      ? {
-          tenants: draft.tenants,
-          units: draft.units,
-          partners: draft.partners,
-          giftTypes: draft.giftTypes,
-        }
-      : null
+    canGlobal && view?.draft && view.draftDiffersFromPublished ? toFilterBody(view.draft) : null
 
   return (
     <div className="mx-auto max-w-7xl space-y-8">

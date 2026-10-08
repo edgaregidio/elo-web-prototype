@@ -47,7 +47,7 @@ import { queryKeys } from '../lib/query/query-keys'
 import { notify } from '../components/@core/CustomToast'
 import { GrantRequestForm } from '../features/users/components/GrantRequestForm'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
-import { ApiError } from '../lib/api/api-error'
+import { handleUserVersionConflict, USER_WRITE_CODE_MESSAGES } from '../features/users/user-version-conflict'
 
 interface MembershipDraft {
   company: Company
@@ -61,15 +61,6 @@ const USER_WRITE_STATUS_MESSAGES = {
   400: 'Revise os dados informados.',
   403: 'Seu usuário não tem permissão para gerenciar este usuário.',
   404: 'Este usuário não existe mais ou está fora do seu escopo.',
-} as const
-
-/**
- * Sobrescreve o 409 genérico de `USER_WRITE_STATUS_MESSAGES` quando a API
- * manda o código (PP-240): `byCode` vence `byStatus` em `describeApiError`.
- */
-const USER_WRITE_CODE_MESSAGES = {
-  USER_VERSION_CONFLICT:
-    'Este usuário foi alterado por outra pessoa enquanto você editava. A tela foi atualizada — revise os dados antes de salvar de novo.',
 } as const
 
 function isEmail(value: string) {
@@ -151,7 +142,8 @@ function GavUserForm({ userId }: { userId?: string }) {
   const [active, setActive] = useState(true)
   const [memberships, setMemberships] = useState<MembershipDraft[]>([])
   const [cityIds, setCityIds] = useState<string[]>([])
-  const hydratedUser = useRef(false)
+  /** Primeira hidratação já aconteceu (trava o botão Salvar até lá, PP-240). */
+  const [hydrated, setHydrated] = useState(false)
   /** Os valores com que o formulário foi preenchido: a base do PATCH. */
   const loadedUser = useRef<{
     name: string
@@ -263,16 +255,65 @@ function GavUserForm({ userId }: { userId?: string }) {
     if (!editing && profiles.length && !roleId) setRoleId(profiles[0].id)
   }, [editing, roleId, profiles])
 
+  // Espelho dos campos digitados, lido (não como dependência) pelo efeito de
+  // hidratação abaixo: ele precisa do valor ATUAL pra distinguir "campo que o
+  // operador não tocou" de "campo que ele editou", sem reidratar a cada tecla.
+  const liveFields = useRef({ name, email, phone, roleId, active })
+  useEffect(() => {
+    liveFields.current = { name, email, phone, roleId, active }
+  })
+
   useEffect(() => {
     const user = userQuery.data
     if (
       !user ||
-      hydratedUser.current ||
       (typeof user.role === 'string' && !user.roleId && profilesQuery.isPending)
     )
       return
-    hydratedUser.current = true
-    fillForm(user, resolveRoleId(user, profiles))
+    const resolvedRoleId = resolveRoleId(user, profiles)
+    const previousBase = loadedUser.current
+    if (!previousBase) {
+      fillForm(user, resolvedRoleId)
+      setHydrated(true)
+      return
+    }
+    // Refetch depois do primeiro preenchimento (409, `saveStructure`, ações de
+    // concessão): sem isto, a base nunca acompanha a versão nova, e o próximo
+    // "Salvar" repete o mesmo 409 em loop (PP-240).
+    const nextBase = {
+      name: user.name ?? user.login,
+      email: (user.email ?? '').trim(),
+      phone: user.phone ?? '',
+      roleId: resolvedRoleId,
+      active: user.active,
+    }
+    const current = liveFields.current
+    // Campo que o operador editou E que o servidor também mudou desde a
+    // última base: colisão real. A versão não avança — o próximo PATCH leva
+    // o `updatedAt` antigo, e o servidor recusa (409) em vez de sobrescrever
+    // em silêncio o que o outro admin salvou.
+    const conflicted =
+      (current.name !== previousBase.name && previousBase.name !== nextBase.name) ||
+      (current.email.trim() !== previousBase.email && previousBase.email !== nextBase.email) ||
+      (current.phone !== previousBase.phone && previousBase.phone !== nextBase.phone) ||
+      (current.roleId !== previousBase.roleId && previousBase.roleId !== nextBase.roleId) ||
+      (current.active !== previousBase.active && previousBase.active !== nextBase.active)
+
+    loadedUser.current = {
+      ...nextBase,
+      updatedAt: conflicted ? previousBase.updatedAt : user.updatedAt,
+    }
+    if (current.name === previousBase.name) setName(nextBase.name)
+    if (current.email.trim() === previousBase.email) setEmail(user.email ?? '')
+    if (current.phone === previousBase.phone) setPhone(nextBase.phone)
+    if (current.roleId === previousBase.roleId) setRoleId(nextBase.roleId)
+    if (current.active === previousBase.active) setActive(nextBase.active)
+    if (conflicted) {
+      notify.warning(
+        'Dados alterados por outra pessoa',
+        'Outro administrador alterou campos que você também editou. Revise antes de salvar — tentar salvar agora será recusado.',
+      )
+    }
   }, [userQuery.data, profiles, profilesQuery.isPending, fillForm])
 
   useEffect(() => {
@@ -377,7 +418,10 @@ function GavUserForm({ userId }: { userId?: string }) {
       // vazio é pulado.
       const user = editing
         ? Object.keys(changes).length > 0
-          ? await updateUser(userId!, { ...changes, updatedAt: loaded?.updatedAt })
+          ? await updateUser(userId!, {
+              ...changes,
+              ...(loaded?.updatedAt && { updatedAt: loaded.updatedAt }),
+            })
           : userQuery.data!
         : await createUser({
             login: email.trim(),
@@ -438,9 +482,7 @@ function GavUserForm({ userId }: { userId?: string }) {
       // preencheu este formulário e este PATCH. Não limpa o que o operador
       // digitou — só busca a conta de novo, pra o próximo salvamento (se ele
       // tentar) já ir com `updatedAt` em dia.
-      if (error instanceof ApiError && error.code === 'USER_VERSION_CONFLICT') {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId ?? '') })
-      }
+      handleUserVersionConflict(queryClient, userId ?? '', error)
       notify.error(
         'Não foi possível salvar',
         describeApiError(error, {
@@ -630,8 +672,15 @@ function GavUserForm({ userId }: { userId?: string }) {
         onSubmit={(event) => {
           event.preventDefault()
           setAttempted(true)
-          if (!invalid && !writeMutation.isPending && (!editing || userQuery.isSuccess))
-            writeMutation.mutate()
+          if (editing && userQuery.isSuccess && !hydrated) {
+            // Dados carregados, mas a hidratação (que espera o perfil
+            // resolver) ainda não rodou: `loadedUser.current` está `null`,
+            // e mandar o PATCH agora reenviaria tudo como "alterado"
+            // (PP-240).
+            notify.warning('Aguarde', 'Os dados do usuário ainda estão carregando.')
+            return
+          }
+          if (!invalid && !writeMutation.isPending && (!editing || hydrated)) writeMutation.mutate()
         }}
         className="space-y-6 w-full min-w-0"
       >
@@ -1318,7 +1367,7 @@ function GavUserForm({ userId }: { userId?: string }) {
         <div className="flex justify-end">
           <button
             type="submit"
-            disabled={writeMutation.isPending || (editing && !userQuery.isSuccess)}
+            disabled={writeMutation.isPending || (editing && !hydrated)}
             className="rounded-2xl bg-primary px-6 py-3 font-black text-white disabled:opacity-60"
           >
             {writeMutation.isPending ? 'Salvando...' : 'Salvar usuário GAV'}

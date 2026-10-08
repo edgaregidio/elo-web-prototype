@@ -38,7 +38,7 @@ import { usePermission } from '../features/auth/hooks/use-permission'
 import type { User as AuthUser } from '../features/auth/types/auth.types'
 import { notify } from '../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
-import { ApiError } from '../lib/api/api-error'
+import { handleUserVersionConflict, USER_WRITE_CODE_MESSAGES } from '../features/users/user-version-conflict'
 
 type RequiredField = 'partnerId' | 'name' | 'email'
 
@@ -51,7 +51,10 @@ interface UserFormState {
   roleId: string
   isPagana: boolean
   isActive: boolean
-  /** Concorrência otimista (PP-240): a precondição do próximo PATCH. */
+}
+
+/** A base da última hidratação, mais a precondição do próximo PATCH (PP-240). */
+interface UserBaseline extends UserFormState {
   updatedAt: string
 }
 
@@ -74,7 +77,6 @@ function createEmptyUserForm(): UserFormState {
     roleId: '',
     isPagana: false,
     isActive: true,
-    updatedAt: '',
   }
 }
 
@@ -88,15 +90,6 @@ const USER_WRITE_STATUS_MESSAGES = {
   409: 'Este login (e-mail) já está em uso por outro usuário.',
   400: 'Revise os dados informados.',
   ...USER_ACCESS_STATUS_MESSAGES,
-} as const
-
-/**
- * Sobrescreve o 409 genérico de `USER_WRITE_STATUS_MESSAGES` quando a API
- * manda o código (PP-240): `byCode` vence `byStatus` em `describeApiError`.
- */
-const USER_WRITE_CODE_MESSAGES = {
-  USER_VERSION_CONFLICT:
-    'Este usuário foi alterado por outra pessoa enquanto você editava. A tela foi atualizada — revise os dados antes de salvar de novo.',
 } as const
 
 /**
@@ -176,7 +169,7 @@ export default function UserCreatePage() {
   const temporaryMinLength = serverMinLength ?? TEMPORARY_PASSWORD_MIN_LENGTH
   // O formulário como o servidor o descreve na última hidratação: o PATCH
   // manda só o que o operador mudou em relação a ele (ver `handleSubmit`).
-  const baseline = useRef<UserFormState | null>(null)
+  const baseline = useRef<UserBaseline | null>(null)
 
   const isEditingSelf = isEditing && userId === currentUser?.id
   // Quem não gerencia cadastros cria/edita no PRÓPRIO escopo: sem o perfil
@@ -310,6 +303,14 @@ export default function UserCreatePage() {
     }
   }, [roles, form.roleId, isEditing])
 
+  // Espelho do formulário, lido (não como dependência) pelo efeito de rebase
+  // abaixo: ele precisa do valor ATUAL digitado pra distinguir campo intocado
+  // de campo editado, sem reidratar a cada tecla.
+  const formRef = useRef(form)
+  useEffect(() => {
+    formRef.current = form
+  })
+
   useEffect(() => {
     // Edição: hidrata com o que houver (cache incluso) e faz o rebase a cada
     // versão nova do servidor. A criação já nasce pronta no `useState`.
@@ -327,14 +328,31 @@ export default function UserCreatePage() {
       roleId: extractedRoleId ?? '',
       isPagana: Boolean(fetchedUser.pagana),
       isActive: fetchedUser.active,
-      updatedAt: fetchedUser.updatedAt,
     }
     // Rebase: cada campo que o operador não mudou em relação à base anterior
     // passa para o valor novo do servidor; o que ele editou fica. Primeira
     // hidratação deste usuário: tudo vem do servidor.
     const previous = baseline.current
-    baseline.current = hydrated
+    // Campo que o operador editou E que o servidor também mudou desde a
+    // última base: colisão real (PP-240). A versão não avança — o próximo
+    // PATCH leva o `updatedAt` antigo, e o servidor recusa (409) em vez de
+    // sobrescrever em silêncio o que o outro admin salvou.
+    const conflicted = previous
+      ? (Object.keys(hydrated) as (keyof UserFormState)[]).some(
+          (key) => formRef.current[key] !== previous[key] && previous[key] !== hydrated[key],
+        )
+      : false
+    baseline.current = {
+      ...hydrated,
+      updatedAt: conflicted ? previous!.updatedAt : fetchedUser.updatedAt,
+    }
     setForm((current) => (previous ? rebaseForm(current, previous, hydrated) : hydrated))
+    if (conflicted) {
+      notify.warning(
+        'Dados alterados por outra pessoa',
+        'Outro administrador alterou campos que você também editou. Revise antes de salvar — tentar salvar agora será recusado.',
+      )
+    }
   }, [userQuery.data, rolesQuery.data, rolesQuery.isSuccess])
 
   // Fechar/recarregar a aba com uma senha a entregar ainda não salva (campo
@@ -475,15 +493,16 @@ export default function UserCreatePage() {
           // `updatedAt` vai SÓ quando o PATCH de fato sai: ele é a
           // precondição do envio, não um campo "alterado" — não deve ser o
           // que decide se o PATCH vazio é pulado (PP-240).
-          updated = await updateUser(userId, { ...changes, updatedAt: original.updatedAt })
+          updated = await updateUser(userId, {
+            ...changes,
+            ...(original.updatedAt && { updatedAt: original.updatedAt }),
+          })
         } catch (err) {
           // PP-240: outro administrador salvou uma alteração entre o GET que
           // hidratou este formulário e este PATCH. Não limpa o que o
           // operador digitou — só busca a conta de novo, pra o próximo
           // salvamento (se ele tentar) já ir com `updatedAt` em dia.
-          if (err instanceof ApiError && err.code === 'USER_VERSION_CONFLICT') {
-            void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId) })
-          }
+          handleUserVersionConflict(queryClient, userId, err)
           notify.error(
             'Erro ao atualizar',
             describeApiError(err, {

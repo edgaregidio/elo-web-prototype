@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
 import { notify } from '../components/@core/CustomToast'
+import { ApiError } from '../lib/api/api-error'
 import type { User } from '../features/users/types/user.types'
 import GavUserPage from './GavUserPage'
 import { createUser, getUser, grantUserProfile, updateUser } from '../features/users/api/users-api'
@@ -86,7 +87,7 @@ function loadedUser(overrides: Partial<User> = {}): User {
     establishment: null,
     active: true,
     createdAt: '',
-    updatedAt: '',
+    updatedAt: '2026-09-30T00:00:00.000Z',
     ...overrides,
   }
 }
@@ -424,7 +425,7 @@ describe('GavUserPage — regressões da stack', () => {
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
     expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({
       email: 'novo@gav.com.br',
-      updatedAt: '',
+      updatedAt: '2026-09-30T00:00:00.000Z',
     })
   })
   it('depois de salvar, tela e base seguem a resposta: o próximo PATCH não reverte outro admin', async () => {
@@ -444,7 +445,47 @@ describe('GavUserPage — regressões da stack', () => {
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
     expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({
       name: 'Segundo nome',
-      updatedAt: '',
+      updatedAt: '2026-09-30T00:00:00.000Z',
+    })
+  })
+  it('depois de um 409 (PP-240), a base acompanha a refetch e o próximo "Salvar" não repete o conflito', async () => {
+    // Outro administrador salvou uma alteração entre o GET inicial e este
+    // PATCH: a API responde 409, e o GET seguinte (disparado pelo
+    // `invalidateQueries` do tratamento do conflito) já traz a versão nova.
+    let getUserCalls = 0
+    vi.mocked(getUser).mockImplementation(async () => {
+      getUserCalls += 1
+      return loadedUser({
+        updatedAt: getUserCalls === 1 ? '2026-09-30T00:00:00.000Z' : '2026-10-01T00:00:00.000Z',
+      })
+    })
+    vi.mocked(updateUser).mockRejectedValueOnce(
+      new ApiError({
+        op: 'user.update',
+        status: 409,
+        code: 'USER_VERSION_CONFLICT',
+        userMessage: 'conflito de versão',
+      }),
+    )
+    renderEditor()
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Nome novo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toMatchObject({
+      updatedAt: '2026-09-30T00:00:00.000Z',
+    })
+    // O 409 refaz o GET; a edição em andamento ("Nome novo") não se perde.
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+    expect(screen.getByLabelText('Nome')).toHaveValue('Nome novo')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
+    // Sem o rebase da base pelo refetch, este PATCH repetiria o `updatedAt`
+    // velho e tomaria o mesmo 409 de novo, em loop.
+    expect(vi.mocked(updateUser).mock.calls[1][1]).toMatchObject({
+      updatedAt: '2026-10-01T00:00:00.000Z',
     })
   })
   it('omite email quando a API não disponibiliza a propriedade', async () => {
@@ -494,7 +535,10 @@ describe('GavUserPage — regressões da stack', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Alternar situação' }))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ active: false, updatedAt: '' })
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({
+      active: false,
+      updatedAt: '2026-09-30T00:00:00.000Z',
+    })
   })
   it('não grava as cidades quando a escrita de um vínculo falha', async () => {
     vi.mocked(listUserMemberships).mockResolvedValue([
@@ -620,7 +664,7 @@ describe('GavUserPage — regressões da stack', () => {
       await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
       expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({
         name: 'Meu nome novo',
-        updatedAt: '',
+        updatedAt: '2026-09-30T00:00:00.000Z',
       })
       expect(setUserMembership).not.toHaveBeenCalled()
       expect(setUserCities).not.toHaveBeenCalled()

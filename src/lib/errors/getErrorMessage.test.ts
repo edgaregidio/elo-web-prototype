@@ -18,6 +18,17 @@ describe('getErrorMessage — cadeia de resolução', () => {
     expect(message).not.toContain('raw backend text')
   })
 
+  it('USER_VERSION_CONFLICT (PP-240) resolve pelo código, não pela mensagem genérica de 409', () => {
+    const source = httpError('user.update', 409, {
+      technicalMessage: 'raw backend text',
+      code: 'USER_VERSION_CONFLICT',
+    })
+    const message = getErrorMessage(normalizeError(source))
+
+    expect(message).toBe('Este usuário foi alterado por outra pessoa. Atualize a tela e tente de novo.')
+    expect(message).not.toContain('raw backend text')
+  })
+
   it('código desconhecido cai para o próximo degrau, nunca aparece na tela', () => {
     const source = httpError('voucher.list', 422, {
       technicalMessage: 'x',

@@ -349,7 +349,10 @@ export function MainRoutes() {
                   <Route path="financeiro/fechamento" element={<MonthlyClosing />} />
                   {/* Conta do parceiro (PP-142). A mesma flag do fechamento: quem revisa
                       extratos é quem lê e ajusta a conta. */}
-                  <Route path="financeiro/parceiros/:partnerId/conta" element={<PartnerAccount />} />
+                  <Route
+                    path="financeiro/parceiros/:partnerId/conta"
+                    element={<PartnerAccount />}
+                  />
                 </Route>
               </Route>
             </Route>

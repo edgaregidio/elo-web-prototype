@@ -39,11 +39,18 @@ export const API_OPERATIONS = [
   'voucher.issue',
   'voucher.sendEmail',
   'voucher.pdf',
+  'voucher.export',
   // statement
   'statement.list',
   'statement.get',
   'statement.transition',
   'statement.attach',
+  'statement.batchTransition',
+  // account (conta do parceiro)
+  'account.summary',
+  'account.entries',
+  'account.adjust',
+  'account.export',
   // catalog
   'benefit.list',
   'benefit.get',

@@ -108,4 +108,9 @@ export const PERMISSION_PRESENTATION: Record<
       'Permite editar e publicar o filtro global de sincronização com o TSE. Só superadmin Pagana.',
     channel: 'web',
   },
+  canViewDetailedStatement: {
+    label: 'Ver extrato detalhado',
+    description: 'Permite consultar e exportar o extrato detalhado, com valor por voucher e total.',
+    channel: 'web',
+  },
 }

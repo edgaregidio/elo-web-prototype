@@ -1,5 +1,5 @@
 import { httpError } from '../../../lib/errors'
-import { apiRequest } from '../../../lib/api/api-client'
+import { apiRequest, downloadFile } from '../../../lib/api/api-client'
 import { ApiError } from '../../../lib/api/api-error'
 import type { ApiOperation } from '../../../lib/errors/operations'
 import type { PageResult } from '../../../types/pagination.types'
@@ -14,6 +14,7 @@ import type {
 export interface IssueVoucherInput {
   beneficiaryId: string
   benefitId: string
+  /** Omitida, a API grava `INTERNAL` (emissão comum). */
   origin?: 'INTERNAL' | 'MANUAL_EXCEPTION' | 'CORPORATE'
   /**
    * A empresa a carimbar em `issuerCompany`. Só é necessária quando quem
@@ -48,10 +49,50 @@ export interface ListVouchersParams {
   sort?: string
   limit?: number
   offset?: number
+  /**
+   * Pede o bloco `totals` — contagem e soma do recorte FILTRADO INTEIRO, não
+   * da página (PP-58). Omitido, a resposta é idêntica à de sempre e nenhuma
+   * agregação roda no servidor; ver `VoucherTotals`.
+   */
+  withTotals?: boolean
 }
 
-export async function listVouchers(params: ListVouchersParams = {}): Promise<PageResult<Voucher>> {
-  const searchParams = new URLSearchParams()
+/**
+ * O bloco `totals` de `GET /vouchers?withTotals=true` (PP-58). `sumCents`
+ * ausente — nunca zero — para quem não detém permissão de agregado
+ * monetário; a tela do extrato detalhado só é alcançável por quem detém
+ * `canViewDetailedStatement` (que expõe agregado), então na prática o campo
+ * sempre chega lá, mas o tipo continua honesto sobre o contrato da API.
+ */
+export interface VoucherTotals {
+  count: number
+  sumCents?: number
+  quantitativeCount: number
+}
+
+export type ListVouchersResult = PageResult<Voucher> & { totals?: VoucherTotals }
+
+/**
+ * Os filtros de recorte compartilhados por `listVouchers` e
+ * `downloadVoucherExport` — a serialização vive AQUI, uma vez só, para os
+ * dois nunca divergirem silenciosamente quando um filtro novo entrar em
+ * `ListVouchersParams`/`VoucherExportParams` e for esquecido num dos dois.
+ */
+function appendVoucherFilters(
+  searchParams: URLSearchParams,
+  params: Pick<
+    ListVouchersParams,
+    | 'establishment'
+    | 'status'
+    | 'beneficiaryKind'
+    | 'period'
+    | 'issuedFrom'
+    | 'issuedTo'
+    | 'consumedFrom'
+    | 'consumedTo'
+    | 'search'
+  >,
+): void {
   if (params.establishment) searchParams.set('establishment', params.establishment)
   if (params.status) searchParams.set('status', params.status)
   if (params.beneficiaryKind) searchParams.set('beneficiaryKind', params.beneficiaryKind)
@@ -61,12 +102,18 @@ export async function listVouchers(params: ListVouchersParams = {}): Promise<Pag
   if (params.consumedFrom) searchParams.set('consumedFrom', params.consumedFrom)
   if (params.consumedTo) searchParams.set('consumedTo', params.consumedTo)
   if (params.search) searchParams.set('search', params.search)
+}
+
+export async function listVouchers(params: ListVouchersParams = {}): Promise<ListVouchersResult> {
+  const searchParams = new URLSearchParams()
+  appendVoucherFilters(searchParams, params)
   if (params.sort) searchParams.set('sort', params.sort)
   if (params.limit !== undefined) searchParams.set('limit', String(params.limit))
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
+  if (params.withTotals) searchParams.set('withTotals', 'true')
 
   const queryStr = searchParams.toString()
-  const response = await apiRequest<PageResult<Voucher> | Voucher[]>(
+  const response = await apiRequest<ListVouchersResult | Voucher[]>(
     `/vouchers${queryStr ? `?${queryStr}` : ''}`,
     { op: 'voucher.list' },
   )
@@ -94,6 +141,7 @@ export async function listVouchers(params: ListVouchersParams = {}): Promise<Pag
     total: response.total ?? 0,
     limit: response.limit ?? params.limit ?? 50,
     offset: response.offset ?? params.offset ?? 0,
+    totals: response.totals,
   }
 }
 
@@ -140,10 +188,7 @@ export function issueVoucher(input: IssueVoucherInput): Promise<Voucher> {
   return apiRequest<Voucher>('/vouchers', {
     op: 'voucher.issue',
     method: 'POST',
-    body: {
-      ...input,
-      origin: input.origin ?? 'CORPORATE',
-    },
+    body: input,
   })
 }
 
@@ -211,4 +256,55 @@ export async function downloadVoucherPdf(voucherId: string, filename?: string): 
   a.click()
   a.remove()
   window.URL.revokeObjectURL(url)
+}
+
+export type VoucherExportFormat = 'pdf' | 'xlsx'
+
+/**
+ * `GET /vouchers/export` (PP-72, extrato detalhado): baixa o MESMO recorte
+ * filtrado que `listVouchers` leria para os mesmos parâmetros — nunca
+ * reconstrua o arquivo no cliente a partir das linhas já carregadas, porque
+ * o total do rodapé cobre o filtro inteiro e o arquivo tem que bater com ele
+ * (ver o comentário de `ExportVouchersService` no backend).
+ *
+ * `params` aceita os mesmos filtros de `ListVouchersParams`, exceto
+ * `limit`/`offset`/`sort`/`withTotals` — o export não pagina, não ordena (o
+ * arquivo cobre o recorte inteiro, não uma página) e sempre inclui o total,
+ * então esses quatro não fazem sentido aqui.
+ */
+export type VoucherExportParams = Omit<
+  ListVouchersParams,
+  'limit' | 'offset' | 'withTotals' | 'sort'
+>
+
+export async function downloadVoucherExport(
+  format: VoucherExportFormat,
+  params: VoucherExportParams = {},
+  filename?: string,
+): Promise<void> {
+  const searchParams = new URLSearchParams()
+  searchParams.set('format', format)
+  appendVoucherFilters(searchParams, params)
+
+  const accept =
+    format === 'pdf'
+      ? 'application/pdf'
+      : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+  // `downloadFile` passa por `apiRequest`, que já lança `ApiError` com
+  // `status`/`code` do corpo — a tradução NÃO acontece aqui. Antes esta função escolhia a frase que o
+  // operador leria, e preferia `errorData.message` — a prosa do backend, que
+  // é INGLESA — à alternativa em português logo ao lado. A camada de API não
+  // fala com o operador: quem decide a frase é a tela, com
+  // `describeApiError`, como em todo o resto do repo.
+  //
+  // O download em si é o MESMO de `downloadAccountExport`: `downloadFile`
+  // revoga a blob URL só no próximo tick — revogar no tick do `click()` pode
+  // cancelar o download no Firefox.
+  await downloadFile(
+    `/vouchers/export?${searchParams.toString()}`,
+    accept,
+    filename || `extrato-detalhado.${format}`,
+    { op: 'voucher.export' },
+  )
 }

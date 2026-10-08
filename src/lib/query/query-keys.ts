@@ -100,4 +100,13 @@ export const queryKeys = {
     passwordTrail: (userId: string) =>
       [...queryKeys.audit.forEntity('User', userId), 'password-trail'] as const,
   },
+  // A conta do parceiro (PP-141). `all` é por parceiro: lançar um ajuste invalida o
+  // resumo E a listagem dele numa chamada só, e nenhuma outra conta.
+  account: {
+    all: (establishmentId: string) => ['account', establishmentId] as const,
+    summary: (establishmentId: string, period?: string) =>
+      [...queryKeys.account.all(establishmentId), 'summary', period] as const,
+    entries: (establishmentId: string, params?: Record<string, unknown>) =>
+      [...queryKeys.account.all(establishmentId), 'entries', params] as const,
+  },
 } as const

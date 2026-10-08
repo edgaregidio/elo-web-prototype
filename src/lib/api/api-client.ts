@@ -452,3 +452,55 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     window.clearTimeout(timeoutId)
   }
 }
+
+export interface DownloadFileOptions {
+  op?: ApiOperation
+  /** Padrão `DOWNLOAD_TIMEOUT_MS`, não o `DEFAULT_TIMEOUT_MS` das leituras JSON. */
+  timeoutMs?: number
+  skipHealthNotification?: boolean
+}
+
+/**
+ * Teto de um download gerado no servidor. Os exports (extrato detalhado, conta do
+ * parceiro) montam o arquivo do recorte INTEIRO — até ~20 mil linhas — antes de
+ * responder, e 15s (`DEFAULT_TIMEOUT_MS`) abortava o pedido no cliente enquanto o
+ * servidor continuava gerando: o operador via um erro genérico e clicava de novo,
+ * dobrando a carga.
+ */
+export const DOWNLOAD_TIMEOUT_MS = 120_000
+
+/**
+ * Um download de arquivo (PDF, planilha) autenticado. Passa por `apiRequest`
+ * com `blob: true`, então herda a MESMA renovação de token, timeout e aviso de
+ * `NO_ACTIVE_MEMBERSHIP` de qualquer outra chamada — e um erro chega como
+ * `ApiError` com `status`/`code`, para a tela traduzir com `describeApiError`.
+ */
+export async function downloadFile(
+  path: string,
+  accept: string,
+  filename: string,
+  options: DownloadFileOptions = {},
+): Promise<void> {
+  const blob = await apiRequest<unknown>(path, {
+    ...options,
+    timeoutMs: options.timeoutMs ?? DOWNLOAD_TIMEOUT_MS,
+    blob: true,
+    headers: { Accept: accept },
+  })
+  // 204 (ou corpo que não é arquivo) não tem o que baixar.
+  if (!(blob instanceof Blob)) {
+    throw new ApiError({ message: 'A API não devolveu um arquivo', status: 204 })
+  }
+
+  const url = window.URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  // Revoga no próximo tick: revogar no mesmo tick do click() corre risco de
+  // invalidar a blob URL antes do navegador terminar de iniciar o download
+  // (principalmente no Firefox).
+  setTimeout(() => window.URL.revokeObjectURL(url), 0)
+}

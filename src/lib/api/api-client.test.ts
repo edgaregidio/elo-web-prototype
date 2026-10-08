@@ -4,7 +4,9 @@ import {
   AUTH_SESSION_EXPIRED_EVENT,
   AUTH_SESSION_PASSWORD_CHANGED_EVENT,
   SessionGoneError,
+  DOWNLOAD_TIMEOUT_MS,
   apiRequest,
+  downloadFile,
   expireIfStillMine,
   refreshAccessToken,
 } from './api-client'
@@ -881,5 +883,55 @@ describe('apiRequest — relógio do servidor', () => {
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, {}))
     await apiRequest('/qualquer', { method: 'POST', skipHealthNotification: true })
     expect(serverClockOffset()).toBeNull()
+  })
+})
+
+describe('downloadFile — teto de tempo', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn())
+    URL.createObjectURL = vi.fn().mockReturnValue('blob:http://localhost/x')
+    URL.revokeObjectURL = vi.fn()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  /**
+   * Uma resposta 200 cujo `blob()` devolve um `Blob` do jsdom — o mesmo
+   * `Blob` global que `downloadFile` testa com `instanceof`.
+   *
+   * O corpo NÃO é um `Blob`: `Response` é o do Node (undici) e, no Node 22
+   * (o do CI), construí-lo com o `Blob` do jsdom quebra em
+   * `TypeError: object.stream is not a function` — o Blob do jsdom não tem
+   * `.stream()`, que o undici chama ao embrulhar o corpo. No Node 24 passa, e
+   * foi assim que o teste ficou verde na máquina de dev e vermelho no CI.
+   */
+  function fileResponse(): Response {
+    const response = new Response('x', { status: 200 })
+    vi.spyOn(response, 'blob').mockResolvedValue(new Blob(['x']))
+    return response
+  }
+
+  /** Os `delay` com que `window.setTimeout` foi chamado durante o download. */
+  async function timeoutsArmedBy(options?: { timeoutMs?: number }): Promise<unknown[]> {
+    vi.mocked(fetch).mockResolvedValueOnce(fileResponse())
+    const setTimeoutSpy = vi.spyOn(window, 'setTimeout')
+    await downloadFile('/vouchers/export?format=pdf', 'application/pdf', 'x.pdf', {
+      skipHealthNotification: true,
+      ...options,
+    })
+    return setTimeoutSpy.mock.calls.map(([, delay]) => delay)
+  }
+
+  it('usa DOWNLOAD_TIMEOUT_MS, não os 15s das leituras JSON', async () => {
+    // Um export do recorte inteiro (até ~20 mil linhas) leva mais que 15s para
+    // ser gerado; abortar no cliente deixava o servidor trabalhando à toa.
+    expect(await timeoutsArmedBy()).toContain(DOWNLOAD_TIMEOUT_MS)
+  })
+
+  it('respeita um timeoutMs explícito de quem chama', async () => {
+    expect(await timeoutsArmedBy({ timeoutMs: 5_000 })).toContain(5_000)
   })
 })

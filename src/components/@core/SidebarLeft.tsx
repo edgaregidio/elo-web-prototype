@@ -10,6 +10,8 @@ import {
   Gift,
   ShieldCheck,
   Settings,
+  ScrollText,
+  CalendarCheck,
   LogOut,
   ChevronLeft,
   ChevronRight,
@@ -97,6 +99,16 @@ export function SidebarLeft({
         ]
       : []),
     { icon: <UserCog size={20} />, label: 'Minha conta', path: '/conta' },
+    {
+      icon: <ScrollText size={20} />,
+      label: 'Extrato Detalhado',
+      path: '/financeiro/detalhado',
+    },
+    {
+      icon: <CalendarCheck size={20} />,
+      label: 'Fechamento Mensal',
+      path: '/financeiro/fechamento',
+    },
   ]
 
   const menuItems = allMenuItems.filter((item) => {

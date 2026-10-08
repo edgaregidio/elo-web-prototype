@@ -70,6 +70,21 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
     menu: { label: 'Verificação' },
     landingPriority: 1,
   },
+  {
+    path: '/financeiro/detalhado',
+    // A mesma flag que a API exige para o `sumCents` da listagem e para o
+    // export (PP-71): abrir a tela sem ela daria lista sem total e 403 no export.
+    requirement: 'canViewDetailedStatement',
+    menu: { label: 'Extrato Detalhado' },
+    landingPriority: 8,
+  },
+  {
+    path: '/financeiro/fechamento',
+    // Mesma flag que a rota de lote da API exige (PP-73).
+    requirement: 'canReviewStatements',
+    menu: { label: 'Fechamento Mensal' },
+    landingPriority: 9,
+  },
 ]
 
 export function requirementForPath(path: string): PermissionRequirement | undefined {

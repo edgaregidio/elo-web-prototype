@@ -112,6 +112,18 @@ describe('VoucherDetails', () => {
     expect(screen.getByText('Período').parentElement?.textContent).toContain('—')
   })
 
+  for (const [origin, rotulo] of [
+    ['INTERNAL', 'Plataforma'],
+    ['MANUAL_EXCEPTION', 'Exceção manual'],
+  ] as const) {
+    it(`PP-300: origem ${origin} aparece como "${rotulo}"`, async () => {
+      vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, origin })
+      renderPage()
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+      expect(screen.getByText('Origem').parentElement?.textContent).toContain(rotulo)
+    })
+  }
+
   it('resolve também por id', async () => {
     vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
     renderPage(undefined, '/vouchers/v-1')

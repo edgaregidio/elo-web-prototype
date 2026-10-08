@@ -10,7 +10,11 @@ import { Users } from './pages/Users'
 import { Beneficiaries } from './pages/Beneficiaries'
 import { Benefits } from './pages/Benefits'
 import { Verification } from './pages/Verification'
+import { DetailedStatement } from './pages/DetailedStatement'
+import { MonthlyClosing } from './pages/MonthlyClosing'
+import { PartnerAccount } from './pages/PartnerAccount'
 import UserCreatePage from './pages/UserCreatePage'
+import { SyncConfig } from './pages/SyncConfig'
 import { ForcedPasswordChangePage } from './pages/ForcedPasswordChangePage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
@@ -96,7 +100,7 @@ function SmartHomeRedirect() {
   return <Navigate to={target} replace />
 }
 
-function RequirePermission({
+export function RequirePermission({
   permission,
   redirectTo,
 }: {
@@ -298,6 +302,13 @@ export function MainRoutes() {
                   <Route path="grant-requests" element={<GrantRequests />} />
                 </Route>
 
+                {/* Superadmin Pagana COM a flag: a API exige as duas (403 sem uma delas). */}
+                <Route element={<RequirePermission permission={{ pagana: true }} />}>
+                  <Route element={<RequirePermission permission="canManageGlobalSyncConfig" />}>
+                    <Route path="sync-config" element={<SyncConfig />} />
+                  </Route>
+                </Route>
+
                 {/* Users */}
                 <Route element={<RequirePermission permission="canManageUsers" />}>
                   <Route path="users" element={<Users />} />
@@ -317,6 +328,28 @@ export function MainRoutes() {
                 {/* Verification */}
                 <Route element={<RequirePermission permission="canValidateVouchers" />}>
                   <Route path="verification" element={<Verification />} />
+                </Route>
+
+                {/* Extrato detalhado (PP-72) */}
+                <Route
+                  element={
+                    <RequirePermission permission={requirementForPath('/financeiro/detalhado')!} />
+                  }
+                >
+                  <Route path="financeiro/detalhado" element={<DetailedStatement />} />
+                </Route>
+
+                {/* Fechamento mensal (PP-73). Mesma flag que a rota de lote da API
+                    exige — a tela não inventa um gate próprio. */}
+                <Route
+                  element={
+                    <RequirePermission permission={requirementForPath('/financeiro/fechamento')!} />
+                  }
+                >
+                  <Route path="financeiro/fechamento" element={<MonthlyClosing />} />
+                  {/* Conta do parceiro (PP-142). A mesma flag do fechamento: quem revisa
+                      extratos é quem lê e ajusta a conta. */}
+                  <Route path="financeiro/parceiros/:partnerId/conta" element={<PartnerAccount />} />
                 </Route>
               </Route>
             </Route>

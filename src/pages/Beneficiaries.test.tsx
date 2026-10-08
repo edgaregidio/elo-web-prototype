@@ -305,7 +305,7 @@ describe('Beneficiaries', () => {
       expect(vi.mocked(issueVoucher).mock.calls[0][0]).toEqual({
         beneficiaryId: companyNoEmailBeneficiary.id,
         benefitId: issuableBenefit.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         issuerCompanyId: 'c-gts',
       })
       expect(listCompanyUnits).not.toHaveBeenCalled()
@@ -330,7 +330,7 @@ describe('Beneficiaries', () => {
       expect(vi.mocked(issueVoucher).mock.calls[0][0]).toEqual({
         beneficiaryId: syncedBeneficiary.id,
         benefitId: issuableBenefit.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         salesUnitId: 'u-luguito',
       })
     })

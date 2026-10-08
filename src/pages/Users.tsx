@@ -13,19 +13,32 @@ import {
 } from '../features/establishments/api/establishments-api'
 import { listRoles } from '../features/roles/api/roles-api'
 import { listUsers } from '../features/users/api/users-api'
-import type { ListUsersParams } from '../features/users/api/users-api'
+import type { ListUsersParams, PasswordStatusFilter } from '../features/users/api/users-api'
 import type { User } from '../features/users/types/user.types'
-import { PASSWORD_STATE_LABEL, passwordState } from '../features/users/password-state'
+import { PASSWORD_STATE_LABEL } from '../features/users/password-state'
+import { PasswordStateBadge } from '../features/users/PasswordStateBadge'
+import { usePageNowMs } from '../features/users/use-page-now-ms'
 import { useServerClockOffset } from '../lib/api/server-clock'
 import { queryKeys } from '../lib/query/query-keys'
 import { useListState } from '../hooks/use-list-state'
 
+/**
+ * Referência estável para quando `usersQuery.data` ainda não chegou — um
+ * array literal `[]` direto no JSX/memo criaria uma referência nova a cada
+ * render e invalidaria o cache de `usePageNowMs` sem necessidade (revisão
+ * da PR #119, achado 1 — o mesmo cuidado documentado lá).
+ */
+const NO_USERS: User[] = []
+
+const PASSWORD_STATUS_VALUES = Object.keys(PASSWORD_STATE_LABEL) as PasswordStatusFilter[]
+
 export function Users() {
   const navigate = useNavigate()
   const { hasPermission } = usePermission()
-  // `null` enquanto nenhuma resposta disse a hora do servidor: aí nenhum
-  // badge de senha afirma "temporária"/"pendente" com base no relógio do
-  // navegador (mesma guarda de `UserPasswordActions`, PP-46).
+  // `null` enquanto nenhuma resposta disse a hora do servidor — só impede o
+  // badge "Senha temporária" (que depende de comparar `expiresAt` com
+  // agora); "Troca pendente" aparece do mesmo jeito, porque não depende do
+  // relógio (ver a guarda em `passwordState`, revisão da PR #119, achado 3).
   const clockOffset = useServerClockOffset()
 
   const list = useListState({
@@ -42,6 +55,17 @@ export function Users() {
   const apiParams = useMemo(() => {
     const params = { ...list.queryParams }
     if (params.active === 'ALL') delete params.active
+    // Um valor antigo (digitado à mão, de uma URL salva, ou de uma versão
+    // futura) vai direto pra API sem isso: o spec é `kind: 'enum'`, a API
+    // recusa com 400, e a lista cai no estado de erro pra sempre — com o
+    // chip ainda dizendo que o filtro está ativo (revisão da PR #119,
+    // achado 8).
+    if (
+      params.passwordStatus &&
+      !PASSWORD_STATUS_VALUES.includes(params.passwordStatus as PasswordStatusFilter)
+    ) {
+      delete params.passwordStatus
+    }
     return params
   }, [list.queryParams])
 
@@ -49,6 +73,11 @@ export function Users() {
     queryKey: queryKeys.users.list(apiParams),
     queryFn: () => listUsers(apiParams as ListUsersParams),
   })
+
+  // `nowMs` da PÁGINA (ver `usePageNowMs`) — um timer só, pro próximo
+  // vencimento entre os usuários desta página, não um por linha (revisão da
+  // PR #119, achado 1).
+  const nowMs = usePageNowMs(clockOffset, usersQuery.data?.items ?? NO_USERS)
 
   const rolesQuery = useQuery({
     queryKey: queryKeys.roles.list(),
@@ -133,23 +162,7 @@ export function Users() {
               tone={row.original.active ? 'green' : 'red'}
               label={row.original.active ? 'Ativo' : 'Inativo'}
             />
-            {/*
-              `clockOffset === null`: hora do servidor ainda desconhecida —
-              nenhum badge, em vez de afirmar "temporária" ou "pendente" com
-              base num relógio local que pode estar errado (mesma guarda de
-              `UserPasswordActions`, PP-46).
-            */}
-            {clockOffset !== null &&
-              (() => {
-                const state = passwordState(row.original, Date.now() + clockOffset)
-                if (!state) return null
-                return (
-                  <StatusBadge
-                    tone={state === 'temporary' ? 'slate' : 'amber'}
-                    label={PASSWORD_STATE_LABEL[state]}
-                  />
-                )
-              })()}
+            <PasswordStateBadge user={row.original} nowMs={nowMs} />
           </div>
         ),
       },
@@ -175,7 +188,7 @@ export function Users() {
         ),
       },
     ],
-    [handleEdit, roleLabelById, clockOffset],
+    [handleEdit, roleLabelById, nowMs],
   )
 
   return (
@@ -280,10 +293,10 @@ export function Users() {
             type: 'select',
             name: 'passwordStatus',
             label: 'Senha',
-            options: [
-              { value: 'temporary', label: 'Senha temporária' },
-              { value: 'required', label: 'Troca pendente' },
-            ],
+            options: PASSWORD_STATUS_VALUES.map((value) => ({
+              value,
+              label: PASSWORD_STATE_LABEL[value],
+            })),
           },
         ]}
       />

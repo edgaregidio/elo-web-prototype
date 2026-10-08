@@ -9,13 +9,15 @@ import type {
   User,
 } from '../types/user.types'
 
+/** PP-294. `temporary`: senha temporária ainda não vencida. `required`: troca exigida sem uma. */
+export type PasswordStatusFilter = 'temporary' | 'required'
+
 export interface ListUsersParams {
   role?: string
   establishment?: string
   active?: boolean
   pagana?: boolean
-  /** PP-294. `temporary`: senha temporária ainda não vencida. `required`: troca exigida sem uma. */
-  passwordStatus?: 'temporary' | 'required'
+  passwordStatus?: PasswordStatusFilter
   search?: string
   sort?: string
   limit?: number

@@ -57,13 +57,31 @@ describe('passwordState', () => {
     ).toBe('required')
   })
 
-  it('required para uma data ilegível, em vez de travar em "temporary"', () => {
+  it('null (sem badge) para uma data ilegível, em vez de fingir saber "required"', () => {
     expect(
       passwordState(
         aUser({ mustChangePassword: true, temporaryPasswordExpiresAt: 'not-a-date' }),
         NOW,
       ),
+    ).toBeNull()
+  })
+
+  it('required mesmo com nowMs desconhecido (null), quando não há validade a comparar', () => {
+    expect(
+      passwordState(aUser({ mustChangePassword: true, temporaryPasswordExpiresAt: null }), null),
     ).toBe('required')
+  })
+
+  it('null com nowMs desconhecido (null) quando a resposta depende do relógio', () => {
+    expect(
+      passwordState(
+        aUser({
+          mustChangePassword: true,
+          temporaryPasswordExpiresAt: new Date(NOW + HOUR).toISOString(),
+        }),
+        null,
+      ),
+    ).toBeNull()
   })
 
   it('o limite exato (validade == agora) já conta como vencida', () => {

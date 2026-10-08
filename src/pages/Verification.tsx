@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { Cpu, Printer, Scissors, Search, ShieldCheck, X, XCircle } from 'lucide-react'
 import { getVoucher } from '../features/vouchers/api/vouchers-api'
+import { QuantitativeBadge } from '../features/vouchers/components/QuantitativeBadge'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { PageHeader } from '../components/@core/PageHeader'
 import { usePermission } from '../features/auth/hooks/use-permission'
+import { formatVoucherValue, isQuantitativeVoucher } from '../features/vouchers/voucher-value'
 
 export function Verification() {
   const { can } = usePermission()
@@ -69,13 +71,6 @@ export function Verification() {
     window.addEventListener('keydown', handleEsc)
     return () => window.removeEventListener('keydown', handleEsc)
   }, [])
-
-  const formatCurrency = (cents: number) => {
-    return (cents / 100).toLocaleString('pt-BR', {
-      style: 'currency',
-      currency: 'BRL',
-    })
-  }
 
   const formatDate = (isoString?: string | null) => {
     if (!isoString) return 'N/A'
@@ -254,12 +249,19 @@ export function Verification() {
                       <p className="text-xl font-black text-slate-900 mt-2 leading-tight">
                         {validationResult.benefit?.name ??
                           validationResult.benefitName ??
-                          formatCurrency(validationResult.valueSnapshotCents)}
+                          formatVoucherValue(validationResult)}
                       </p>
-                      {(validationResult.benefit?.name || validationResult.benefitName) && (
-                        <p className="text-xs font-bold text-slate-500 mt-1">
-                          {formatCurrency(validationResult.valueSnapshotCents)}
-                        </p>
+                      {/* Quantitativo: o selo no lugar do valor, nunca "R$ 0,00" (PP-95). */}
+                      {isQuantitativeVoucher(validationResult) ? (
+                        <div className="mt-2">
+                          <QuantitativeBadge />
+                        </div>
+                      ) : (
+                        (validationResult.benefit?.name || validationResult.benefitName) && (
+                          <p className="text-xs font-bold text-slate-500 mt-1">
+                            {formatVoucherValue(validationResult)}
+                          </p>
+                        )
                       )}
                     </div>
 

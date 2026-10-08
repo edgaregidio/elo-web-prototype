@@ -1155,3 +1155,50 @@ describe('VoucherDetails', () => {
     clear.mockRestore()
   })
 })
+
+describe('VoucherDetails — referência quantitativa e valor oculto (PP-95)', () => {
+  beforeEach(() => {
+    vi.mocked(getVoucherTimeline).mockImplementation(forbidden)
+    vi.mocked(getVoucherNotifications).mockImplementation(forbidden)
+    vi.mocked(getVoucherTse).mockImplementation(forbidden)
+  })
+  afterEach(() => vi.resetAllMocks())
+
+  it('quantitativo: "Valor oficial" mostra "—" com o selo, e "R$ 0,00" não aparece', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({
+      ...VOUCHER,
+      benefit: { id: 'b-1', name: 'Cortesia', valueOptionsCents: [], quantitativeReference: true },
+      valueSnapshotCents: 0,
+      quantitativeReference: true,
+    })
+    renderPage()
+
+    const linha = (await screen.findByText(/Valor oficial:/)).closest('p') as HTMLElement
+    expect(linha.textContent).toContain('—')
+    expect(screen.getByText('Referência quantitativa')).toBeInTheDocument()
+    expect(plain(document.body.textContent ?? '')).not.toMatch(/R\$ 0,00/)
+  })
+
+  it('showsValue false: o valor continua visível e o selo "Valor oculto ao cliente" aparece', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, showsValue: false })
+    renderPage()
+
+    const linha = (await screen.findByText(/Valor oficial:/)).closest('p') as HTMLElement
+    expect(plain(linha.textContent ?? '')).toContain('R$ 100,00')
+    expect(screen.getByText('Valor oculto ao cliente')).toBeInTheDocument()
+  })
+
+  it('sem showsValue (API anterior ao PP-156) ou com true: sem selo', async () => {
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    const { unmount } = renderPage()
+    await screen.findByText(/Valor oficial:/)
+    expect(screen.queryByText('Valor oculto ao cliente')).not.toBeInTheDocument()
+    expect(screen.queryByText('Referência quantitativa')).not.toBeInTheDocument()
+    unmount()
+
+    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, showsValue: true })
+    renderPage()
+    await screen.findByText(/Valor oficial:/)
+    expect(screen.queryByText('Valor oculto ao cliente')).not.toBeInTheDocument()
+  })
+})

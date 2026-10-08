@@ -32,6 +32,17 @@ export interface Benefit {
    * é esse valor; com vários, `null`.
    */
   valueTierCents?: number | null
+  /**
+   * Benefício de referência quantitativa (PP-94): brinde sem valor financeiro,
+   * com `valueOptionsCents` vazio. Ausente numa API anterior ao PP-94, e a
+   * ausência vale "com valor". Leia por `isQuantitativeBenefit`.
+   */
+  quantitativeReference?: boolean
+  /**
+   * Se o valor aparece no voucher entregue ao cliente (PP-156). Ausente antes
+   * do PP-156; só `false` mostra o selo "Valor oculto ao cliente".
+   */
+  showsValue?: boolean
   establishment: EstablishmentSummary | null
   establishmentId?: string | null
   defaultValidityDays: number | null

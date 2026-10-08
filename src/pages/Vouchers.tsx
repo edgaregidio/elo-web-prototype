@@ -22,6 +22,8 @@ import type { ListVouchersParams } from '../features/vouchers/api/vouchers-api'
 import { canIssueDirectly as canIssueDirectlyFor } from '../features/vouchers/can-issue-directly'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
 import { IssueVoucherModal } from '../features/vouchers/components/IssueVoucherModal'
+import { QuantitativeBadge } from '../features/vouchers/components/QuantitativeBadge'
+import { isQuantitativeVoucher } from '../features/vouchers/voucher-value'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { VOUCHER_STATUS_BADGE } from '../features/vouchers/voucher-status-badge'
 import { isConsumedStatus, isRenderableStatus } from '../features/vouchers/voucher-status'
@@ -126,6 +128,7 @@ export function Vouchers() {
       'status',
       'establishment',
       'beneficiaryKind',
+      'valueType',
       'issuedFrom',
       'issuedTo',
       'consumedFrom',
@@ -141,10 +144,17 @@ export function Vouchers() {
   // valor — ausência do param já significa "todos os status". O período não
   // é filtro próprio desta tela: `?periodo=` do contexto de trabalho (PP-98,
   // cabeçalho) é a única fonte — sem um segundo `?period=` local.
+  //
+  // `valueType` é o nome do filtro "Tipo de valor" na URL (sem valor =
+  // "Todos"); a API recebe o booleano `quantitative`.
   const apiParams = useMemo(() => {
-    const params = { ...list.queryParams }
+    const { valueType, ...params }: Record<string, string | number | boolean> = {
+      ...list.queryParams,
+    }
     if (params.status === 'ALL') delete params.status
     if (period) params.period = period
+    if (valueType === 'quantitative') params.quantitative = true
+    if (valueType === 'financial') params.quantitative = false
     return params
   }, [list.queryParams, period])
 
@@ -285,7 +295,13 @@ export function Vouchers() {
             tone: 'slate' as const,
             label: row.original.status,
           }
-          return <StatusBadge tone={badge.tone} label={badge.label} />
+          // A lista não tem coluna de valor: o selo quantitativo vem abaixo do de status.
+          return (
+            <div className="flex flex-col items-start gap-1">
+              <StatusBadge tone={badge.tone} label={badge.label} />
+              {isQuantitativeVoucher(row.original) && <QuantitativeBadge />}
+            </div>
+          )
         },
       },
       {
@@ -392,6 +408,15 @@ export function Vouchers() {
             options: [
               { value: 'COUPLE', label: 'Casal' },
               { value: 'COMPANY', label: 'PJ' },
+            ],
+          },
+          {
+            type: 'select',
+            name: 'valueType',
+            label: 'Tipo de valor',
+            options: [
+              { value: 'financial', label: 'Com valor' },
+              { value: 'quantitative', label: 'Referência quantitativa' },
             ],
           },
           { type: 'date', name: 'issuedFrom', label: 'Emitido de' },

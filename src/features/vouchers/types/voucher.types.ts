@@ -10,6 +10,8 @@ export interface BenefitSummary {
   valueOptionsCents?: number[]
   /** @deprecated Use `valueOptionsCents`. */
   valueTierCents?: number | null
+  /** Benefício de referência quantitativa (PP-94). Ver `Benefit.quantitativeReference`. */
+  quantitativeReference?: boolean
 }
 
 export interface BeneficiarySummary {
@@ -52,15 +54,19 @@ export interface Voucher {
    */
   beneficiaryKind?: BeneficiaryKind
   /**
-   * Voucher de REFERÊNCIA QUANTITATIVA: entra no extrato para ser contado,
-   * nunca para ser somado — o valor dele não é devido ao parceiro. O campo é
-   * o carimbo que o PP-94 vai gravar na emissão; até lá o backend não o
-   * envia e `quantitativeCount` do bloco `totals` vale zero (ver design.md,
-   * "`quantitativeCount` entra no contrato agora, valendo zero"). A tela já
-   * lê o campo para que o dia em que ele começar a chegar não exija
-   * mudança nenhuma aqui.
+   * Voucher de REFERÊNCIA QUANTITATIVA (PP-94): brinde sem valor financeiro,
+   * contado no extrato e nunca somado. É o carimbo da emissão
+   * (o campo `...Snapshot` do voucher no banco), mas o fio o envia como
+   * `quantitativeReference`. Opcional porque uma API anterior ao PP-94 não o
+   * envia; a ausência vale "com valor". Leia por `isQuantitativeVoucher`.
    */
-  quantitativeReferenceSnapshot?: boolean
+  quantitativeReference?: boolean
+  /**
+   * Se o valor aparece no PDF e no e-mail entregues ao cliente (PP-156). Só
+   * informativo para a central, que sempre vê o valor. Ausente antes do
+   * PP-156 chegar à API; a ausência não mostra selo nenhum.
+   */
+  showsValue?: boolean
   // Propriedades retrocompatíveis caso backend envie em flat
   benefitName?: string | null
   beneficiaryName?: string | null

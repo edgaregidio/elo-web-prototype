@@ -36,6 +36,9 @@ import { VoucherNotificationsTable } from '../features/vouchers/components/Vouch
 import { VoucherTimeline } from '../features/vouchers/components/VoucherTimeline'
 import { VoucherTseCard } from '../features/vouchers/components/VoucherTseCard'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
+import { ValueHiddenBadge } from '../features/vouchers/components/ValueHiddenBadge'
+import { VoucherValue } from '../features/vouchers/components/VoucherValue'
+import { isQuantitativeVoucher } from '../features/vouchers/voucher-value'
 import { useScheduledInvalidation } from '../features/vouchers/hooks/use-scheduled-invalidation'
 import {
   describeActor,
@@ -325,8 +328,14 @@ export function VoucherDetails() {
                 <p className="text-sm text-text-muted font-medium mt-3">
                   Valor oficial:{' '}
                   <span className="font-black text-text-base">
-                    {formatCentsBRL(v.valueSnapshotCents)}
+                    <VoucherValue voucher={v} />
                   </span>
+                  {/* Quantitativo não tem valor a ocultar: só o selo dele. */}
+                  {v.showsValue === false && !isQuantitativeVoucher(v) && (
+                    <span className="ml-2 align-middle">
+                      <ValueHiddenBadge />
+                    </span>
+                  )}
                   {' · '}Origem: {origin}
                 </p>
               </div>

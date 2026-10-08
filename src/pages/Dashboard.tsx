@@ -4,6 +4,7 @@ import { useMonthlySummary } from '../features/dashboard/hooks/use-monthly-summa
 import { recentBillings } from '../features/dashboard/recent-billings'
 import { inactiveNote } from '../features/dashboard/establishment-count'
 import { summarizeDashboard } from '../features/dashboard/summarize-dashboard'
+import { quantitativeConsumedNote } from '../features/dashboard/quantitative-consumed'
 import { StatusBadge } from '../components/list/StatusBadge'
 import { formatCentsBRL, formatDateTime } from '../lib/format'
 import { usePermission } from '../features/auth/hooks/use-permission'
@@ -28,6 +29,13 @@ export function Dashboard() {
   )
   const accumulatedRepayment = summaryTotals.totalDueCents / 100
 
+  // "+ Q quantitativos" do card de consumidos (PP-95): à parte do número do
+  // card, que continua sendo só os consumos com valor.
+  const quantitativeNote = useMemo(
+    () => quantitativeConsumedNote(summaryQuery.data?.establishments ?? []),
+    [summaryQuery.data],
+  )
+
   // Os cinco últimos parceiros a faturar. A regra mora em
   // `features/dashboard/recent-billings` porque é domínio, não tela — e
   // porque páginas não têm teste neste repo.
@@ -42,8 +50,8 @@ export function Dashboard() {
     label: string
     value: string
     /**
-     * Linha discreta na linha do ícone (ver o card abaixo); hoje só o card de
-     * estabelecimentos usa.
+     * Linha discreta na linha do ícone (ver o card abaixo): os inativos no card
+     * de estabelecimentos e os quantitativos no de consumidos (PP-95).
      */
     note?: string | null
     icon: ReactNode
@@ -67,6 +75,7 @@ export function Dashboard() {
     {
       label: 'Vouchers Consumidos',
       value: summaryValue(summaryTotals.consumedCount.toLocaleString('pt-BR')),
+      note: summaryQuery.isPending ? null : quantitativeNote,
       icon: <CheckCircle2 />,
       color: 'bg-green-500',
     },

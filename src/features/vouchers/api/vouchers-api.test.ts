@@ -62,6 +62,20 @@ describe('vouchersApi', () => {
     expect(cru.totals).toBeUndefined()
   })
 
+  it('leva o filtro de tipo de valor (quantitative) para a query, e só quando definido', () => {
+    void listVouchers({ quantitative: true })
+    void listVouchers({ quantitative: false })
+    void listVouchers({})
+
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/vouchers?quantitative=true', {
+      op: 'voucher.list',
+    })
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/vouchers?quantitative=false', {
+      op: 'voucher.list',
+    })
+    expect(apiRequest).toHaveBeenNthCalledWith(3, '/vouchers', { op: 'voucher.list' })
+  })
+
   it('mapeia as rotas de consulta de vouchers', () => {
     void listVouchers()
     void listVouchers({ status: 'AVAILABLE', period: '2026-03', sort: '-issuedAt' })

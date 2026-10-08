@@ -14,8 +14,14 @@ import {
 } from '../features/establishments/api/establishments-api'
 import { previousMonth } from '../features/statements/monthly-closing'
 import { downloadVoucherExport, listVouchers } from '../features/vouchers/api/vouchers-api'
-import type { ListVouchersParams, VoucherExportParams } from '../features/vouchers/api/vouchers-api'
+import type {
+  ListVouchersParams,
+  ListVouchersResult,
+  VoucherExportParams,
+} from '../features/vouchers/api/vouchers-api'
+import { VoucherValue } from '../features/vouchers/components/VoucherValue'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
+import { formatQuantitativeCount, isQuantitativeVoucher } from '../features/vouchers/voucher-value'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { describeExportRateLimit } from '../lib/errors/exportRateLimit'
 import { formatCentsBRL, formatDate } from '../lib/format'
@@ -77,13 +83,17 @@ interface DayGroup {
 }
 
 /**
- * Referência quantitativa: a linha existe para ser CONTADA, nunca somada.
- * Ver `Voucher.quantitativeReferenceSnapshot` — até o PP-94 gravar o
- * carimbo, nenhum voucher responde true e a tela se comporta exatamente
- * como hoje.
+ * A contagem do rodapé: "N vouchers · Q quantitativos". `totals.count` da API
+ * INCLUI os quantitativos, então N os desconta — assim N e Q não se
+ * sobrepõem, como no extrato mensal. A parte Q só aparece com Q > 0.
  */
-function isQuantitativeReference(voucher: Voucher): boolean {
-  return voucher.quantitativeReferenceSnapshot === true
+function footerCountLabel(totals: ListVouchersResult['totals']): string {
+  if (!totals) return '— vouchers'
+  const quantitative = totals.quantitativeCount ?? 0
+  const financial = totals.count - quantitative
+  const vouchers = `${financial} ${financial === 1 ? 'voucher' : 'vouchers'}`
+  const quantitativeLabel = formatQuantitativeCount(quantitative)
+  return quantitativeLabel ? `${vouchers} · ${quantitativeLabel}` : vouchers
 }
 
 /**
@@ -117,7 +127,7 @@ function groupByDay(
       continue
     }
     const key = dayKey(voucher.consumedAt)
-    const cents = isQuantitativeReference(voucher) ? 0 : voucher.valueSnapshotCents
+    const cents = isQuantitativeVoucher(voucher) ? 0 : voucher.valueSnapshotCents
     const existingIndex = indexByKey.get(key)
     if (existingIndex === undefined) {
       indexByKey.set(key, groups.length)
@@ -143,11 +153,13 @@ function groupByDay(
 }
 
 function VoucherRow({ voucher, dimmed }: { voucher: Voucher; dimmed?: boolean }) {
-  const quantitative = isQuantitativeReference(voucher)
+  const quantitative = isQuantitativeVoucher(voucher)
   return (
     <tr
       data-slot={quantitative ? 'quantitative-row' : 'voucher-row'}
-      className={`hover:bg-primary/5 transition-colors ${dimmed ? 'opacity-70' : ''}`}
+      className={`hover:bg-primary/5 transition-colors ${
+        quantitative ? 'bg-quantitative/5 shadow-[inset_4px_0_0_var(--color-quantitative)]' : ''
+      } ${dimmed ? 'opacity-70' : ''}`}
     >
       <td className={`${TD_CLASS} font-mono font-black`}>{voucher.code}</td>
       <td className={`${TD_CLASS} text-text-muted`}>{formatDate(voucher.issuedAt)}</td>
@@ -161,13 +173,7 @@ function VoucherRow({ voucher, dimmed }: { voucher: Voucher; dimmed?: boolean })
         {voucher.establishment?.name ?? voucher.establishmentName ?? '—'}
       </td>
       <td className={`${TD_CLASS} font-bold text-right`}>
-        {quantitative ? (
-          <span className="text-xs font-black uppercase tracking-wide text-text-muted">
-            Referência quantitativa
-          </span>
-        ) : (
-          formatCentsBRL(voucher.valueSnapshotCents)
-        )}
+        <VoucherValue voucher={voucher} />
       </td>
     </tr>
   )
@@ -452,18 +458,10 @@ export function DetailedStatement() {
             </div>
 
             {showFooter && (
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-border/60 px-6 py-5 bg-page/40">
-                <div className="text-sm text-text-muted font-bold">
-                  {totals && totals.quantitativeCount > 0 && (
-                    <span>
-                      {totals.quantitativeCount} voucher(s) de referência quantitativa (sem valor),
-                      contados à parte.
-                    </span>
-                  )}
-                </div>
+              <div className="flex flex-col sm:flex-row items-center sm:justify-end gap-4 border-t border-border/60 px-6 py-5 bg-page/40">
                 <div className="text-right">
                   <p className="text-xs font-black uppercase tracking-widest text-text-muted">
-                    Total do recorte ({totals?.count ?? '—'} vouchers)
+                    Total do recorte ({footerCountLabel(totals)})
                   </p>
                   <p className="text-2xl font-black text-text-base">
                     {totals?.sumCents !== undefined ? formatCentsBRL(totals.sumCents) : '—'}

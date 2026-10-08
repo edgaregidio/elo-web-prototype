@@ -11,6 +11,7 @@ import { getUser } from './features/users/api/users-api'
 import type { User as ApiUser } from './features/users/types/user.types'
 import { notify } from './components/@core/CustomToast'
 import { NAV_ITEMS, visibleNav } from './components/@core/nav-items'
+import { ROUTE_PERMISSIONS } from './features/auth/permissions/route-permissions'
 import type { usePermission } from './features/auth/hooks/use-permission'
 import { AuthContext } from './features/auth/context/auth-context'
 import type { User } from './features/auth/types/auth.types'
@@ -747,5 +748,26 @@ describe('/parceiros/:partnerId tem uma rota por aba (PP-102)', () => {
       'aria-current',
       'page',
     )
+  })
+})
+
+describe('referência quantitativa — sem tela própria (PP-95)', () => {
+  it('nenhuma rota nem item de menu é dedicado a quantitativos', () => {
+    for (const route of ROUTE_PERMISSIONS) {
+      expect(route.path).not.toMatch(/quantitativ/i)
+      expect(route.menu?.label ?? '').not.toMatch(/quantitativ/i)
+    }
+  })
+
+  it('o menu inteiro (NAV_ITEMS) não tem entrada de quantitativos', () => {
+    const entries = NAV_ITEMS.flatMap((entry) =>
+      entry.kind === 'leaf' ? [entry] : [entry, ...entry.children],
+    )
+    // O menu está de fato na lista: a ausência abaixo não é de uma lista vazia.
+    expect(entries.map((entry) => entry.label)).toContain('Vouchers')
+    for (const entry of entries) {
+      expect(entry.label).not.toMatch(/quantitativ/i)
+      if ('to' in entry) expect(entry.to).not.toMatch(/quantitativ/i)
+    }
   })
 })

@@ -1064,3 +1064,67 @@ describe('Vouchers — "Utilizado em"', () => {
     expect(await screen.findByText(/Utilizado em:/)).toHaveTextContent('Utilizado em: 15/01/2026')
   })
 })
+
+describe('Vouchers — referência quantitativa (PP-95)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  it('o voucher quantitativo leva o selo na coluna Status; o com valor, não', async () => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [
+        {
+          ...VOUCHER_DISPONIVEL,
+          id: 'v-q',
+          code: 'QTD-1',
+          quantitativeReference: true,
+          valueSnapshotCents: 0,
+        },
+        { ...VOUCHER_DISPONIVEL, id: 'v-f', code: 'FIN-1' },
+      ],
+      total: 2,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+
+    const quantitativa = (await screen.findByText('QTD-1')).closest('tr')!
+    expect(within(quantitativa).getByText('Referência quantitativa')).toBeInTheDocument()
+    const financeira = screen.getByText('FIN-1').closest('tr')!
+    expect(within(financeira).queryByText('Referência quantitativa')).not.toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/R\$\s*0,00/)
+  })
+
+  it('escolher "Referência quantitativa" em "Tipo de valor" pede quantitative=true', async () => {
+    const user = userEvent.setup()
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+
+    await user.click(screen.getByRole('button', { name: /filtros/i }))
+    await user.click(screen.getByLabelText('Tipo de valor'))
+    await user.click(await screen.findByRole('option', { name: 'Referência quantitativa' }))
+    await user.click(screen.getByRole('button', { name: /aplicar/i }))
+
+    await waitFor(() =>
+      expect(vi.mocked(listVouchers).mock.calls.at(-1)?.[0]).toMatchObject({ quantitative: true }),
+    )
+    // O nome da URL não vaza para a API.
+    expect(vi.mocked(listVouchers).mock.calls.at(-1)?.[0]).not.toHaveProperty('valueType')
+  })
+
+  it('reabrir com ?valueType= na URL refaz o recorte', async () => {
+    renderVouchers(<Vouchers />, {
+      user: pagana(UMA_SALA),
+      initialEntries: ['/vouchers?valueType=financial'],
+    })
+
+    await waitFor(() =>
+      expect(vi.mocked(listVouchers).mock.calls.at(-1)?.[0]).toMatchObject({ quantitative: false }),
+    )
+  })
+
+  it('"Todos" (sem filtro) não manda quantitative', async () => {
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA), initialEntries: ['/vouchers'] })
+
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(vi.mocked(listVouchers).mock.calls.at(-1)?.[0]).not.toHaveProperty('quantitative')
+  })
+})

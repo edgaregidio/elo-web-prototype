@@ -53,6 +53,12 @@ export interface StatementListItem {
   period: string
   status: StatementStatus
   consumedCount: number
+  /**
+   * Consumos de referência quantitativa (PP-94) no período: contados à parte,
+   * fora de `consumedCount` e de `totalDueCents`. Ausente numa API anterior ao
+   * PP-94; a ausência vale zero.
+   */
+  quantitativeCount?: number
   exceptionsApprovedCount: number
   totalDueCents: number
   attachment?: StatementAttachment | null
@@ -100,6 +106,8 @@ export interface StatementDetail {
   period: string
   status: StatementStatus
   consumedCount: number
+  /** Ver `StatementListItem.quantitativeCount`. */
+  quantitativeCount?: number
   consumedTotalCents: number
   exceptionsApprovedCount: number
   exceptionsTotalCents: number

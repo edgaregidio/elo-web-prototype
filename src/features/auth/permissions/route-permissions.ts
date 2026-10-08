@@ -85,6 +85,14 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
     menu: { label: 'Fechamento Mensal' },
     landingPriority: 9,
   },
+  {
+    path: '/sincronizacao/reenviar-tse',
+    // Reservada ao superadmin (PP-344); a API exige também `pagana`, então a
+    // flag sozinha já basta como gate de tela. Nunca é a tela de pouso.
+    requirement: 'canReplayTseRecords',
+    menu: { label: 'Reenviar do TSE' },
+    landingPriority: 99,
+  },
 ]
 
 export function requirementForPath(path: string): PermissionRequirement | undefined {

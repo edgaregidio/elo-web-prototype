@@ -123,4 +123,33 @@ export const OPERATION_MESSAGES = {
     413: 'O arquivo é grande demais. Envie um arquivo menor.',
     422: 'Formato de arquivo não aceito.',
   },
+
+  // Reenvio do TSE por chave (PP-344). Os códigos `TSE_REPLAY_*` do voucher-api
+  // são desta tela só e NÃO moram em `sharedMessages.ts` (compartilhado com o
+  // App, que nunca chama estas rotas): cada um tem um status próprio por
+  // operação, então o par (operação, status) já os separa. O 403 cobre os dois
+  // casos — sem a flag (sem código) e `SUPERADMIN_REQUIRED` —, e a ação é a
+  // mesma.
+  'syncOps.replayContext': {
+    403: 'Só um superadmin Pagana com a permissão “Reenviar registros do TSE” pode usar esta tela.',
+  },
+
+  'syncOps.replay': {
+    400: 'Revise o recurso, as chaves e o motivo: o servidor não aceitou o pedido. Nada foi reenviado.',
+    403: 'Só um superadmin Pagana com a permissão “Reenviar registros do TSE” pode reenviar.',
+    // TSE_REPLAY_REJECTED
+    502: 'O gav-tse recusou o reenvio. Nada foi reenviado. Confira o recurso e as chaves.',
+    // TSE_REPLAY_UNAVAILABLE
+    503: 'O gav-tse está indisponível agora. Nada foi reenviado; tente de novo em instantes.',
+  },
+
+  'syncOps.replayJob': {
+    403: 'Só um superadmin Pagana com a permissão “Reenviar registros do TSE” pode acompanhar reenvios.',
+    // TSE_REPLAY_JOB_NOT_FOUND
+    404: 'Não encontramos esse reenvio no gav-tse (o histórico guarda só os 100 mais recentes). Isso não quer dizer que ele não rodou.',
+    // TSE_REPLAY_REJECTED
+    502: 'O gav-tse recusou a consulta do andamento. O reenvio, se aceito, continua rodando.',
+    // TSE_REPLAY_UNAVAILABLE
+    503: 'Não foi possível atualizar o andamento agora — o reenvio continua.',
+  },
 } satisfies Partial<Record<ApiOperation, Record<number, string>>>

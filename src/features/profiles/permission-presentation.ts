@@ -113,4 +113,10 @@ export const PERMISSION_PRESENTATION: Record<
     description: 'Permite consultar e exportar o extrato detalhado, com valor por voucher e total.',
     channel: 'web',
   },
+  canReplayTseRecords: {
+    label: 'Reenviar registros do TSE',
+    description:
+      'Permite reenviar ao Elo registros específicos do TSE por chave (somente superadmin Pagana).',
+    channel: 'web',
+  },
 }

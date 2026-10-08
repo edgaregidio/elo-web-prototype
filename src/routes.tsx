@@ -12,6 +12,7 @@ import { Benefits } from './pages/Benefits'
 import { Verification } from './pages/Verification'
 import { DetailedStatement } from './pages/DetailedStatement'
 import { MonthlyClosing } from './pages/MonthlyClosing'
+import { TseReplay } from './pages/TseReplay'
 import { PartnerAccount } from './pages/PartnerAccount'
 import UserCreatePage from './pages/UserCreatePage'
 import { SyncConfig } from './pages/SyncConfig'
@@ -347,7 +348,21 @@ export function MainRoutes() {
                   <Route path="financeiro/fechamento" element={<MonthlyClosing />} />
                   {/* Conta do parceiro (PP-142). A mesma flag do fechamento: quem revisa
                       extratos é quem lê e ajusta a conta. */}
-                  <Route path="financeiro/parceiros/:partnerId/conta" element={<PartnerAccount />} />
+                  <Route
+                    path="financeiro/parceiros/:partnerId/conta"
+                    element={<PartnerAccount />}
+                  />
+                </Route>
+
+                {/* Reenviar do TSE por chave (PP-344): só superadmin Pagana. */}
+                <Route
+                  element={
+                    <RequirePermission
+                      permission={requirementForPath('/sincronizacao/reenviar-tse')!}
+                    />
+                  }
+                >
+                  <Route path="sincronizacao/reenviar-tse" element={<TseReplay />} />
                 </Route>
               </Route>
             </Route>

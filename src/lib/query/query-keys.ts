@@ -109,4 +109,10 @@ export const queryKeys = {
     entries: (establishmentId: string, params?: Record<string, unknown>) =>
       [...queryKeys.account.all(establishmentId), 'entries', params] as const,
   },
+  // Reenvio do TSE por chave (PP-344).
+  syncOps: {
+    all: ['syncOps'] as const,
+    replayContext: () => [...queryKeys.syncOps.all, 'replay', 'context'] as const,
+    replayJob: (jobId: string) => [...queryKeys.syncOps.all, 'replay', 'job', jobId] as const,
+  },
 } as const

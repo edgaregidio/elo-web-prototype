@@ -19,6 +19,7 @@ import {
   AlertCircle,
   UserCog,
   SlidersHorizontal,
+  RefreshCw,
 } from 'lucide-react'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { usePermission } from '../../features/auth/hooks/use-permission'
@@ -108,6 +109,11 @@ export function SidebarLeft({
       icon: <CalendarCheck size={20} />,
       label: 'Fechamento Mensal',
       path: '/financeiro/fechamento',
+    },
+    {
+      icon: <RefreshCw size={20} />,
+      label: 'Reenviar do TSE',
+      path: '/sincronizacao/reenviar-tse',
     },
   ]
 

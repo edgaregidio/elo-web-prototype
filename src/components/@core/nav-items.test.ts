@@ -49,10 +49,13 @@ describe('visibleNav', () => {
     ).toEqual(['Início', 'Vouchers'])
   })
 
-  it('parceiro', () => {
+  // `canViewPartnerStatementPage` é flag de parceiro: a API de estabelecimentos
+  // (de onde a tela de Parceiros lê) não a aceita, então sozinha ela não abre
+  // o menu — abrir levaria a um 403.
+  it('parceiro sem canManageMasterData/canReviewStatements não vê Parceiros', () => {
     expect(
       labels(visibleNav(canFrom(['canValidateVouchers', 'canViewPartnerStatementPage']))),
-    ).toEqual(['Início', 'Vouchers', 'Parceiros'])
+    ).toEqual(['Início', 'Vouchers'])
   })
 
   it('grupo mantém só filhos permitidos', () => {

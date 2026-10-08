@@ -35,8 +35,12 @@ export interface NavGroup {
 
 export type NavEntry = NavLeaf | NavGroup
 
+// As duas flags que `EstablishmentsController` aceita nas leituras de
+// `/establishments`, de onde `Partners`/`PartnerDetails` leem.
+// `canViewPartnerStatementPage` NÃO entra: é flag de parceiro, e a API de
+// estabelecimentos não a aceita — abrir a rota levaria a um 403.
 export const PARTNERS_READ: PermissionRequirement = {
-  any: ['canManageMasterData', 'canReviewStatements', 'canViewPartnerStatementPage'],
+  any: ['canManageMasterData', 'canReviewStatements'],
 }
 
 export const NAV_ITEMS: readonly NavEntry[] = [

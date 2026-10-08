@@ -76,7 +76,6 @@ function batchResult(items: BatchTransitionResult['items']): BatchTransitionResu
   return { items, applied, refused: items.length - applied }
 }
 
-
 function renderPage() {
   return renderWithProviders(<PartnerDetails />, {
     user: paganaUser({ permissions: ['canManageMasterData', 'canReviewStatements'] }),
@@ -144,7 +143,11 @@ describe('PartnerDetails', () => {
     expect(screen.getByRole('heading', { name: 'Parceiro' })).toBeInTheDocument()
     const trilha = screen.getByRole('navigation', { name: 'Trilha' })
     expect(within(trilha).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
-    expect(within(trilha).getByText('Parceiros')).toHaveAttribute('aria-current', 'page')
+    expect(within(trilha).getByRole('link', { name: 'Parceiros' })).toHaveAttribute(
+      'href',
+      '/parceiros',
+    )
+    expect(within(trilha).getByText('Parceiro')).toHaveAttribute('aria-current', 'page')
     expect(screen.getByText('Carregando parceiro...')).toBeInTheDocument()
   })
 
@@ -154,13 +157,15 @@ describe('PartnerDetails', () => {
 
     renderPage()
 
-    expect(
-      await screen.findByText('Não foi possível carregar o parceiro.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Não foi possível carregar o parceiro.')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Parceiro' })).toBeInTheDocument()
     const trilha = screen.getByRole('navigation', { name: 'Trilha' })
     expect(within(trilha).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
-    expect(within(trilha).getByText('Parceiros')).toHaveAttribute('aria-current', 'page')
+    expect(within(trilha).getByRole('link', { name: 'Parceiros' })).toHaveAttribute(
+      'href',
+      '/parceiros',
+    )
+    expect(within(trilha).getByText('Parceiro')).toHaveAttribute('aria-current', 'page')
   })
 
   it('"Confirmar pagamento" chama PATCH MARK_PAID e o "Paga" vem da API recarregada', async () => {

@@ -422,9 +422,13 @@ export function PartnerDetails() {
     })
   }, [statementsQuery.data])
 
+  // `PageHeader` nunca transforma o último item em link (é sempre a página
+  // atual): sem este item final, "Parceiros" perderia o `to` nas trilhas de
+  // carregamento/erro abaixo, embora a página já esteja em `/parceiros/:id`.
   const partnerDetailsBreadcrumb = [
     { label: 'Início', to: '/' },
     { label: 'Parceiros', to: '/parceiros' },
+    { label: 'Parceiro' },
   ]
 
   if (establishmentQuery.isPending) {

@@ -1,0 +1,87 @@
+# PP-95 — Referência quantitativa na web: decisões
+
+Data: 08/10/2026. Change OpenSpec: `openspec/changes/pp-95-quantitativos-na-web` (na raiz do
+workspace). Branch: `feat/pp-95-referencia-quantitativa-web`, a partir de
+`release/pp-25-referencia-quantitativa` (que nasce do `main`).
+
+## O que a web passou a fazer
+
+Um voucher ou benefício de referência quantitativa (brinde sem valor, PP-94) aparece **sem
+valor**: "—" com o selo "Referência quantitativa", nunca "R$ 0,00". É contado à parte, fora de
+toda soma. Não existe tela, rota, aba nem relatório de quantitativos (decisão de 23/09).
+
+## Decisões
+
+### 1. O campo do fio é `quantitativeReference`
+
+A web lia `Voucher.quantitativeReferenceSnapshot`, um nome que a API nunca enviou. O banco grava
+o carimbo com esse nome, mas `VoucherResponseDto` o expõe como `quantitativeReference`. Por isso
+um quantitativo aparecia como "R$ 0,00" no extrato detalhado, na página do voucher e na
+validação. O tipo trocou de nome, **sem fallback**: nenhum produtor envia o nome antigo.
+
+O critério é só o campo, nunca `valueSnapshotCents === 0`: um dado legado com valor zero seria
+marcado como cortesia por engano. Sem o campo (API anterior ao PP-94), o voucher é tratado como
+"com valor", exatamente como antes.
+
+### 2. A regra mora em `features/vouchers/voucher-value.ts`
+
+O ticket sugeria `src/lib/format/`. Lá existe só um arquivo, `src/lib/format.ts`, que formata
+datas e moeda e não conhece tipos de domínio. A regra seguiu o padrão de `voucher-status.ts` e
+`value-options.ts`:
+
+- `isQuantitativeVoucher` e `isQuantitativeBenefit`;
+- `formatVoucherValue`: "—" para quantitativo, reais para o resto;
+- `formatQuantitativeCount`: `null` com Q = 0, "1 quantitativo", "N quantitativos".
+
+Os componentes ficam em `features/vouchers/components/`: `QuantitativeBadge`, `VoucherValue`
+("—" + selo) e `ValueHiddenBadge`.
+
+### 3. Cor própria como token do tema
+
+`--color-quantitative` em `index.css`: `#0369a1` no claro, `#38bdf8` no escuro. Azul, que nenhum
+status usa. `StatusBadge` ganhou o tom `quantitative` e a prop `hint`, que vira `title`, entra no
+`aria-label` e torna o selo focável pelo teclado. A linha quantitativa do extrato detalhado leva
+`bg-quantitative/5` e uma faixa à esquerda na mesma cor.
+
+### 4. Contagem N/Q sem sobreposição
+
+- **Extrato mensal** (card, tabela e modais de `PartnerDetails`): N = `consumedCount`, que já é
+  só financeiro; Q = `quantitativeCount ?? 0`, mostrado como "+ Q quantitativos".
+- **Rodapé do extrato detalhado**: `totals.count` da API **inclui** os quantitativos, então N =
+  `count - quantitativeCount`. O texto é "Total do recorte (N vouchers · Q quantitativos)", e o
+  valor continua `sumCents`.
+- **Dashboard**: o card "Vouchers Consumidos" continua com a soma de `consumedCount`. A nota
+  "+ Q quantitativos" soma `quantitativeConsumedCount` dos estabelecimentos
+  (`features/dashboard/quantitative-consumed.ts`).
+
+### 5. Filtro "Tipo de valor"
+
+É um `select` avançado na lista de vouchers. Na URL ele se chama `valueType` (`financial` |
+`quantitative`; ausente = Todos). Na chamada vira `quantitative=false|true`, filtro que a API já
+aceita. O serializador é o compartilhado com o export (`appendVoucherFilters`).
+
+### 6. "Valor oculto ao cliente" (PP-156)
+
+`showsValue` é lido como opcional. O selo só aparece com `=== false`, na página do voucher e na
+lista de benefícios, e o valor continua visível para a central. Até o PP-156 chegar ao `main` da
+API, o campo não vem e nada muda. Para um quantitativo, só o selo quantitativo aparece.
+
+## Pendente: página do extrato mensal (PP-59/PP-104)
+
+A página `/financeiro/extratos/...` e a tabela de vouchers do mês (PR #108) ainda não estão no
+`main`. É o grupo 7 de `tasks.md` da change: quando o PP-59 entrar, rebase desta branch,
+`consumed-day-groups.isQuantitativeReference` passa a delegar a `isQuantitativeVoucher`,
+`ConsumedVouchersTable` passa a usar `VoucherValue` e o destaque de linha, e o rodapé fica
+"Total a pagar R$ X · N vouchers · Q quantitativos", com a mesma contagem no cabeçalho.
+
+**Conflito previsto:** o PR #108 mexe em `DetailedStatement.tsx` e `voucher.types.ts` e ainda lê
+o nome antigo do campo. Quem fizer o merge por último leva a regra nova para o componente
+compartilhado.
+
+## Fora do escopo, anotado
+
+- A taxa de uso agregada do Dashboard (`consumed / issued`) usa `issuedCount`, que inclui os
+  quantitativos emitidos, no denominador. A correção seria `issued - quantitativeIssued`. É
+  débito, não faz parte do PP-95.
+- Emitir voucher quantitativo pela web: `isIssuable` continua exigindo valor.
+- `MonthlyClosing.tsx` mostra só `consumedCount` (financeiro) por linha.

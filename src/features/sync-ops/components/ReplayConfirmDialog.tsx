@@ -8,8 +8,13 @@ interface ReplayConfirmDialogProps {
   resourceLabel: string
   isGift: boolean
   isPending: boolean
-  /** A frase segura do erro do POST (`normalizeError(...).message`), se houver. */
+  /** A frase segura do erro do POST (`replayErrorMessage`), se houver. */
   errorMessage: string | null
+  /**
+   * O POST falhou sem recusa segura (o gav-tse pode ter aceito): confirmar de
+   * novo abriria um segundo job. O botão fica travado até o diálogo fechar.
+   */
+  locked: boolean
   onConfirm: () => void
   onClose: () => void
 }
@@ -38,6 +43,7 @@ export function ReplayConfirmDialog({
   isGift,
   isPending,
   errorMessage,
+  locked,
   onConfirm,
   onClose,
 }: ReplayConfirmDialogProps) {
@@ -65,7 +71,7 @@ export function ReplayConfirmDialog({
           <button
             type="button"
             onClick={onConfirm}
-            disabled={!matches || isPending}
+            disabled={!matches || isPending || locked}
             className="rounded-2xl bg-red-600 px-5 py-3 text-sm font-black text-white disabled:opacity-50"
           >
             {isPending ? 'Enviando…' : 'Confirmar reenvio'}
@@ -137,7 +143,7 @@ export function ReplayConfirmDialog({
             inputMode="numeric"
             autoComplete="off"
             value={typed}
-            disabled={isPending}
+            disabled={isPending || locked}
             onChange={(e) => setTyped(e.target.value)}
             className="rounded-2xl border border-border bg-card px-4 py-3 text-sm font-bold text-text-base"
           />

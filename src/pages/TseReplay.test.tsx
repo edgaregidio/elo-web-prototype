@@ -11,7 +11,7 @@ import {
   requestReplay,
 } from '../features/sync-ops/api/sync-ops-api'
 import type { ReplayContext, ReplayJob } from '../features/sync-ops/types/sync-ops.types'
-import { httpError } from '../lib/errors/factory'
+import { httpError, timeoutError } from '../lib/errors/factory'
 import { REPLAY_JOB_POLL_MS } from '../features/sync-ops/hooks/use-replay-job'
 import { notify } from '../components/@core/CustomToast'
 
@@ -32,6 +32,8 @@ const mockJob = vi.mocked(getReplayJob)
 const JOB_ID = '5d1f5a0e-2b8c-4f7a-9a3e-0c6b8e2d4f10'
 const COM_FLAG = paganaUser({ permissions: ['canReplayTseRecords'] })
 const SEM_FLAG = paganaUser({ permissions: ['canManageMasterData'] })
+/** Tem a flag mas não é superadmin Pagana: a API responderia 403. */
+const FLAG_SEM_PAGANA = paganaUser({ permissions: ['canReplayTseRecords'], pagana: false })
 
 const CONTEXT: ReplayContext = {
   resources: [
@@ -70,8 +72,10 @@ function job(overrides: Partial<ReplayJob> = {}): ReplayJob {
 function renderScreen(user = COM_FLAG) {
   return renderWithProviders(
     <Routes>
-      <Route element={<RequirePermission permission="canReplayTseRecords" />}>
-        <Route path="/sincronizacao/reenviar-tse" element={<TseReplay />} />
+      <Route element={<RequirePermission permission={{ pagana: true }} />}>
+        <Route element={<RequirePermission permission="canReplayTseRecords" />}>
+          <Route path="/sincronizacao/reenviar-tse" element={<TseReplay />} />
+        </Route>
       </Route>
       <Route path="*" element={<div>fora do reenvio</div>} />
     </Routes>,
@@ -93,7 +97,20 @@ async function fillValidForm(keys = '10, 20\n20') {
 
 beforeEach(() => {
   mockContext.mockResolvedValue(CONTEXT)
+  window.sessionStorage.clear()
 })
+
+async function confirmWith(count = '2') {
+  fireEvent.click(reviewButton())
+  const dialog = await screen.findByRole('dialog')
+  fireEvent.change(
+    within(dialog).getByLabelText(new RegExp(`digite ${count} para confirmar`, 'i')),
+    {
+      target: { value: count },
+    },
+  )
+  return dialog
+}
 
 afterEach(() => {
   vi.useRealTimers()
@@ -111,6 +128,13 @@ describe('TseReplay — gate (R2.2)', () => {
     expect(mockContext).not.toHaveBeenCalled()
   })
 
+  it('com a flag mas sem pagana, a tela também não abre', async () => {
+    renderScreen(FLAG_SEM_PAGANA)
+
+    expect(await screen.findByText('fora do reenvio')).toBeInTheDocument()
+    expect(mockContext).not.toHaveBeenCalled()
+  })
+
   it('o item de menu só aparece com a flag', () => {
     const props = {
       isOpen: true,
@@ -122,7 +146,11 @@ describe('TseReplay — gate (R2.2)', () => {
     expect(screen.getByText('Reenviar do TSE')).toBeInTheDocument()
     withFlag.unmount()
 
-    renderWithProviders(<SidebarLeft {...props} />, { user: SEM_FLAG })
+    const semFlag = renderWithProviders(<SidebarLeft {...props} />, { user: SEM_FLAG })
+    expect(screen.queryByText('Reenviar do TSE')).not.toBeInTheDocument()
+    semFlag.unmount()
+
+    renderWithProviders(<SidebarLeft {...props} />, { user: FLAG_SEM_PAGANA })
     expect(screen.queryByText('Reenviar do TSE')).not.toBeInTheDocument()
   })
 })
@@ -337,5 +365,69 @@ describe('TseReplay — envio e acompanhamento (R2.11)', () => {
     })
     await waitFor(() => expect(panel).toHaveTextContent('Interrompido'))
     expect(panel).toHaveTextContent(/reenvie/i)
+  })
+
+  it('504 não confirmado no POST: avisa que pode ter rodado e TRAVA o confirmar', async () => {
+    mockRequest.mockRejectedValue(
+      httpError('syncOps.replay', 504, {
+        technicalMessage: 'x',
+        code: 'TSE_REPLAY_UNCONFIRMED',
+      }),
+    )
+    renderScreen()
+    await fillValidForm()
+    const dialog = await confirmWith()
+    fireEvent.click(within(dialog).getByRole('button', { name: /confirmar reenvio/i }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/pode ter sido aceito/)
+    expect(within(dialog).getByRole('button', { name: /confirmar reenvio/i })).toBeDisabled()
+    expect(mockRequest).toHaveBeenCalledTimes(1)
+  })
+
+  it('timeout do navegador no POST também trava (o pedido pode ter saído)', async () => {
+    mockRequest.mockRejectedValue(timeoutError('syncOps.replay', 15_000))
+    renderScreen()
+    await fillValidForm()
+    const dialog = await confirmWith()
+    fireEvent.click(within(dialog).getByRole('button', { name: /confirmar reenvio/i }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/Não repita/)
+    expect(within(dialog).getByRole('button', { name: /confirmar reenvio/i })).toBeDisabled()
+  })
+
+  it('duplo clique em confirmar manda UM pedido só', async () => {
+    let resolve: (value: Awaited<ReturnType<typeof requestReplay>>) => void = () => {}
+    mockRequest.mockReturnValue(new Promise((r) => (resolve = r)))
+    mockJob.mockResolvedValue(job())
+    renderScreen()
+    await fillValidForm()
+    const dialog = await confirmWith()
+    const confirm = within(dialog).getByRole('button', { name: /confirmar reenvio/i })
+    fireEvent.click(confirm)
+    fireEvent.click(confirm)
+
+    await act(async () => {
+      resolve({ jobId: JOB_ID, resource: 'gift', requested: 2, estimated: 2 })
+    })
+    expect(mockRequest).toHaveBeenCalledTimes(1)
+  })
+
+  it('o job aceito sobrevive a sair da tela e voltar', async () => {
+    mockRequest.mockResolvedValue({ jobId: JOB_ID, resource: 'gift', requested: 2, estimated: 2 })
+    mockJob.mockResolvedValue(job())
+    const first = renderScreen()
+    await fillValidForm()
+    const dialog = await confirmWith()
+    fireEvent.click(within(dialog).getByRole('button', { name: /confirmar reenvio/i }))
+    await screen.findByTestId('replay-job-panel')
+    first.unmount()
+
+    renderScreen()
+    const panel = await screen.findByTestId('replay-job-panel')
+    expect(panel).toHaveTextContent(JOB_ID)
+
+    fireEvent.click(within(panel).getByRole('button', { name: /novo reenvio/i }))
+    expect(screen.queryByTestId('replay-job-panel')).not.toBeInTheDocument()
+    expect(window.sessionStorage.length).toBe(0)
   })
 })

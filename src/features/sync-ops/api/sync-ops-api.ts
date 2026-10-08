@@ -58,7 +58,13 @@ export async function requestReplay(request: ReplayRequest): Promise<ReplayAccep
     body: { resource: request.resource, keys: request.keys, reason: request.reason },
     skipHealthNotification: true,
   })
-  if (!isRecord(body) || typeof body.jobId !== 'string' || typeof body.estimated !== 'number') {
+  if (
+    !isRecord(body) ||
+    typeof body.jobId !== 'string' ||
+    typeof body.resource !== 'string' ||
+    typeof body.requested !== 'number' ||
+    typeof body.estimated !== 'number'
+  ) {
     return unreadable(op, 'aceite sem jobId')
   }
   return body as unknown as ReplayAccepted
@@ -76,7 +82,10 @@ export async function getReplayJob(jobId: string): Promise<ReplayJob> {
     typeof body.jobId !== 'string' ||
     !JOB_STATUSES.includes(body.status as ReplayJobStatus) ||
     typeof body.processed !== 'number' ||
-    typeof body.emitted !== 'number'
+    typeof body.emitted !== 'number' ||
+    typeof body.skipped !== 'number' ||
+    typeof body.estimated !== 'number' ||
+    typeof body.terminal !== 'boolean'
   ) {
     return unreadable(op, 'andamento')
   }

@@ -354,15 +354,13 @@ export function MainRoutes() {
                   />
                 </Route>
 
-                {/* Reenviar do TSE por chave (PP-344): só superadmin Pagana. */}
-                <Route
-                  element={
-                    <RequirePermission
-                      permission={requirementForPath('/sincronizacao/reenviar-tse')!}
-                    />
-                  }
-                >
-                  <Route path="sincronizacao/reenviar-tse" element={<TseReplay />} />
+                {/* Reenviar do TSE por chave (PP-344): superadmin Pagana COM a flag —
+                    a API exige as duas, como em /sync-config. Fora de
+                    ROUTE_PERMISSIONS de propósito: nunca é tela de pouso. */}
+                <Route element={<RequirePermission permission={{ pagana: true }} />}>
+                  <Route element={<RequirePermission permission="canReplayTseRecords" />}>
+                    <Route path="sincronizacao/reenviar-tse" element={<TseReplay />} />
+                  </Route>
                 </Route>
               </Route>
             </Route>

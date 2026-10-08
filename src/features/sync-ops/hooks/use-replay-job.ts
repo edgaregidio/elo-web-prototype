@@ -31,5 +31,9 @@ export function useReplayJob(jobId: string | null) {
     staleTime: 0,
     refetchInterval: replayJobPollInterval,
     refetchIntervalInBackground: false,
+    // O orçamento é o da API admin do gav-tse (10/min, do Elo inteiro): o
+    // próximo ciclo já é a nova tentativa, e voltar à aba não pergunta de novo.
+    retry: false,
+    refetchOnWindowFocus: false,
   })
 }

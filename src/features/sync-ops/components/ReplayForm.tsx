@@ -19,6 +19,8 @@ interface ReplayFormProps {
   context: ReplayContext | undefined
   state: ReplayFormState
   parsed: ParsedReplayKeys
+  /** O mínimo do motivo, o MESMO número com que a página decide `canReview`. */
+  reasonMin: number
   canReview: boolean
   onChange: (next: ReplayFormState) => void
   onReview: () => void
@@ -35,13 +37,13 @@ export function ReplayForm({
   context,
   state,
   parsed,
+  reasonMin,
   canReview,
   onChange,
   onReview,
 }: ReplayFormProps) {
   const id = useId()
   const reasonLength = state.reason.trim().length
-  const reasonMin = context?.reasonMinLength ?? 10
   const reasonMax = context?.reasonMaxLength ?? 500
   const hidden = parsed.invalid.length - INVALID_PREVIEW
 

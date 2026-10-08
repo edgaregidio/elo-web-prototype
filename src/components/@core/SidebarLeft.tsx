@@ -110,11 +110,17 @@ export function SidebarLeft({
       label: 'Fechamento Mensal',
       path: '/financeiro/fechamento',
     },
-    {
-      icon: <RefreshCw size={20} />,
-      label: 'Reenviar do TSE',
-      path: '/sincronizacao/reenviar-tse',
-    },
+    // Superadmin Pagana com `canReplayTseRecords` (PP-344): o mesmo critério do
+    // guarda da rota e da API.
+    ...(isPagana && can('canReplayTseRecords')
+      ? [
+          {
+            icon: <RefreshCw size={20} />,
+            label: 'Reenviar do TSE',
+            path: '/sincronizacao/reenviar-tse',
+          },
+        ]
+      : []),
   ]
 
   const menuItems = allMenuItems.filter((item) => {

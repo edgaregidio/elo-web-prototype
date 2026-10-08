@@ -1,0 +1,664 @@
+import { useCallback, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { AlertTriangle, ExternalLink, FileCheck, FileWarning } from 'lucide-react'
+import { notify } from '../components/@core/CustomToast'
+import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
+import { StatusBadge, type BadgeTone } from '../components/list/StatusBadge'
+import { Can } from '../features/auth/components/Can'
+import { requirementForPath } from '../features/auth/permissions/route-permissions'
+import {
+  getEstablishment,
+  listEstablishments,
+} from '../features/establishments/api/establishments-api'
+import {
+  getStatementDetail,
+  listStatements,
+  transitionStatementsBatch,
+} from '../features/statements/api/statements-api'
+import {
+  BATCH_ACTIONS,
+  CLOSING_STAGES,
+  NOT_CLOSED_STAGE_KEY,
+  STATEMENT_BATCH_LIMIT,
+  approvalBlockersFor,
+  availabilityFor,
+  formatCnpj,
+  formatDaysSince,
+  previousMonth,
+  summarizeStages,
+} from '../features/statements/monthly-closing'
+import {
+  describeBatchItemFailure,
+  describeBatchRequestRefusal,
+} from '../features/statements/batch-transition-error'
+import {
+  BatchConfirmDialog,
+  type ApprovalCandidate,
+} from '../features/statements/components/BatchConfirmDialog'
+import type {
+  BatchStatementAction,
+  BatchTransitionItem,
+  StatementListItem,
+  StatementStatus,
+} from '../features/statements/types/statement.types'
+import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
+import { formatCentsBRL } from '../lib/format'
+import { queryKeys } from '../lib/query/query-keys'
+
+/**
+ * A cor do `StatusBadge` da coluna Status — OPEN/CLOSED em vermelho, igual ao
+ * cartão "Não fechados".
+ */
+function statusTone(status: StatementStatus): BadgeTone {
+  switch (status) {
+    case 'PAID':
+    case 'APPROVED':
+      return 'green'
+    case 'REJECTED':
+    case 'OPEN':
+    case 'CLOSED':
+      return 'red'
+    case 'PENDING_ATTACHMENT':
+      return 'amber'
+    default:
+      return 'slate'
+  }
+}
+
+/**
+ * O rótulo da linha. `CLOSING_STAGES` não cobre `OPEN`/`CLOSED` — não são
+ * etapas do fluxo — mas a linha ainda precisa de um texto legível quando o
+ * operador chega nelas pelo cartão "Não fechados".
+ */
+function statusLabel(status: StatementStatus): string {
+  const stage = CLOSING_STAGES.find((s) => s.status === status)
+  if (stage) return stage.label
+  if (status === 'OPEN') return 'Em aberto'
+  if (status === 'CLOSED') return 'Fechado'
+  return status
+}
+
+/** O que a rota `/financeiro/detalhado` exige — lido de `ROUTE_PERMISSIONS`, não repetido. */
+const DETAILED_STATEMENT_REQUIREMENT = requirementForPath('/financeiro/detalhado')!
+
+const TH_CLASS = 'px-5 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted'
+const TD_CLASS = 'px-5 py-4 text-sm text-text-base'
+
+/** O recorte de `StatementListItem` que o modal de confirmação precisa. */
+function toApprovalCandidate(item: StatementListItem): ApprovalCandidate {
+  return {
+    id: item.id,
+    establishmentName: item.establishment?.name ?? item.id,
+    totalDueCents: item.totalDueCents,
+    billedTo: item.billedTo,
+    hasAttachment: item.hasAttachment,
+  }
+}
+
+/**
+ * Uma página só, e é uma decisão.
+ *
+ * O universo é de dezenas de parceiros por mês, não milhares, e o resumo por
+ * etapa e a seleção múltipla só respondem certo sobre o conjunto INTEIRO: um
+ * resumo da página 1 e uma seleção que some ao paginar seriam duas mentiras
+ * pequenas. O teto do lote (100) é menor que este, então o aviso de seleção
+ * excedida continua sendo o limite que o operador encontra.
+ */
+const PAGE_SIZE = 200
+
+/** A ação em curso no modal. `null` quando nenhum está aberto. */
+type PendingAction = { action: BatchStatementAction; ids: string[] } | null
+
+export function MonthlyClosing() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const queryClient = useQueryClient()
+
+  // O mês vive no ENDEREÇO, não em estado local: recarregar, compartilhar o
+  // link e voltar pelo histórico têm de reabrir o mesmo mês. O padrão é o mês
+  // anterior porque é o que acabou de fechar — o corrente ainda está sendo
+  // escriturado e não tem o que aprovar.
+  const period = searchParams.get('period') ?? previousMonth()
+  const stage = searchParams.get('stage') ?? ''
+  const establishment = searchParams.get('establishment')
+
+  const setParam = useCallback(
+    (name: string, value: string | null) => {
+      const next = new URLSearchParams(searchParams)
+      if (value) next.set(name, value)
+      else next.delete(name)
+      setSearchParams(next, { replace: true })
+    },
+    [searchParams, setSearchParams],
+  )
+
+  const listParams = useMemo(
+    () => ({ period, limit: PAGE_SIZE, establishment: establishment ?? undefined }),
+    [period, establishment],
+  )
+  const query = useQuery({
+    queryKey: queryKeys.statements.list(listParams),
+    queryFn: () => listStatements(listParams),
+  })
+
+  const allItems = useMemo(() => query.data?.items ?? [], [query.data])
+
+  /**
+   * O mês NÃO coube na página.
+   *
+   * `PAGE_SIZE` é exatamente o teto do `STATEMENT_LIST_SPEC`, então não há como
+   * pedir mais numa chamada. Ignorar `total` — que era o que esta tela fazia —
+   * significa mostrar 200 de N, resumir 200 de N e deixar o operador fechar o
+   * mês achando que viu tudo. Um resumo silenciosamente incompleto sobre
+   * dinheiro é pior do que resumo nenhum.
+   */
+  const total = query.data?.total ?? allItems.length
+  const truncated = total > allItems.length
+  const summary = useMemo(() => summarizeStages(allItems), [allItems])
+  // O card "Não fechados" soma DOIS status (OPEN e CLOSED); os demais somam
+  // um só. Filtrar pelo cartão ativo — não por igualdade de status — é o que
+  // faz os dois caminhos convergirem sem um `if` especial para esse cartão.
+  const activeCard = useMemo(() => summary.find((s) => s.status === stage), [summary, stage])
+  const items = useMemo(
+    () =>
+      activeCard ? allItems.filter((item) => activeCard.statuses.includes(item.status)) : allItems,
+    [allItems, activeCard],
+  )
+
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [pending, setPending] = useState<PendingAction>(null)
+  const [results, setResults] = useState<BatchTransitionItem[] | null>(null)
+
+  // A seleção não sobrevive à troca de mês, de parceiro OU de etapa: os ids
+  // do recorte anterior não existem no novo (ou não estão mais visíveis), e um
+  // lote montado sobre eles pediria extratos que o operador não está mais
+  // vendo.
+  //
+  // Ajustado DURANTE a renderização e não num efeito. O reset tem de valer
+  // também quando o filtro muda pelo endereço — voltar no histórico, colar um
+  // link — e não só pelos seletores, então prendê-lo ao `onChange` deixaria o
+  // caminho de trás sem reset. Um efeito faria o mesmo trabalho uma
+  // renderização depois, com a lista nova já pintada sobre a seleção velha.
+  const selectionKey = `${period}:${establishment ?? ''}:${stage}`
+  const [lastSelectionKey, setLastSelectionKey] = useState(selectionKey)
+  if (lastSelectionKey !== selectionKey) {
+    setLastSelectionKey(selectionKey)
+    setSelectedIds([])
+    setResults(null)
+  }
+
+  const byId = useMemo(() => new Map(allItems.map((item) => [item.id, item] as const)), [allItems])
+  const selected = useMemo(
+    () => selectedIds.map((id) => byId.get(id)).filter((i): i is StatementListItem => !!i),
+    [selectedIds, byId],
+  )
+
+  const toggle = (id: string) => {
+    if (selectedIds.includes(id)) {
+      setSelectedIds((current) => current.filter((x) => x !== id))
+      return
+    }
+    // Checado fora do updater: updaters de `setState` rodam duas vezes em
+    // StrictMode (dev), e um efeito colateral (`notify.warning`) dentro dele
+    // sairia duplicado.
+    if (selectedIds.length >= STATEMENT_BATCH_LIMIT) {
+      notify.warning(
+        'Limite do lote',
+        `Selecione no máximo ${STATEMENT_BATCH_LIMIT} extratos por vez.`,
+      )
+      return
+    }
+    setSelectedIds((current) => [...current, id])
+  }
+
+  const toggleAllVisible = () => {
+    const visibleIds = items.map((item) => item.id)
+    const allSelected = visibleIds.every((id) => selectedIds.includes(id))
+    if (allSelected) {
+      setSelectedIds((current) => current.filter((id) => !visibleIds.includes(id)))
+      return
+    }
+    if (visibleIds.length > STATEMENT_BATCH_LIMIT) {
+      notify.warning(
+        'Limite do lote',
+        `São ${visibleIds.length} extratos neste recorte e o lote aceita ${STATEMENT_BATCH_LIMIT}. Filtre por etapa ou selecione manualmente.`,
+      )
+      return
+    }
+    setSelectedIds(visibleIds)
+  }
+
+  const mutation = useMutation({
+    mutationFn: transitionStatementsBatch,
+    // O erro é tratado no próprio `catch` de quem chama `mutateAsync` (recusa
+    // inline no modal, ou toast próprio). Sem a flag, o default do
+    // `MutationCache` mostraria um segundo toast por cima.
+    meta: { skipGlobalErrorToast: true },
+  })
+
+  const [refusal, setRefusal] = useState<string | null>(null)
+
+  /**
+   * Abre a NF de um extrato em nova aba.
+   *
+   * A lista não carrega a URL assinada (só `hasAttachment`, para não assinar
+   * uma URL por linha que ninguém vai abrir); o detalhe é buscado só no clique,
+   * igual ao mesmo atalho em `PartnerDetails`.
+   */
+  const openAttachment = async (statementId: string) => {
+    try {
+      const detail = await getStatementDetail(statementId)
+      if (detail.attachment?.url) {
+        window.open(detail.attachment.url, '_blank')
+      } else {
+        notify.error('Documento indisponível', 'A URL pré-assinada do documento não foi retornada.')
+      }
+    } catch {
+      notify.error('Erro ao obter documento do extrato')
+    }
+  }
+
+  const runBatch = async (input: {
+    action: BatchStatementAction
+    ids: string[]
+    reason?: string
+    password?: string
+  }) => {
+    setRefusal(null)
+    try {
+      const result = await mutation.mutateAsync({
+        statementIds: input.ids,
+        action: input.action,
+        reason: input.reason,
+        password: input.password,
+      })
+
+      setResults(result.items)
+      // Os RECUSADOS continuam selecionados e os aplicados saem: o operador
+      // age sobre o que sobrou sem refazer a seleção, que é o ponto inteiro de
+      // devolver o resultado item a item.
+      setSelectedIds(
+        result.items.filter((item) => item.outcome === 'REFUSED').map((item) => item.statementId),
+      )
+      setPending(null)
+      await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
+
+      if (result.refused === 0) {
+        notify.success('Ação concluída', `${result.applied} extrato(s) atualizado(s).`)
+      } else {
+        notify.warning(
+          'Concluído em parte',
+          `${result.applied} atualizado(s), ${result.refused} recusado(s).`,
+        )
+      }
+    } catch (err) {
+      const described = describeBatchRequestRefusal(err, input.action)
+      // A recusa da senha mantém o modal ABERTO e a seleção intacta — fechá-lo
+      // obrigaria o operador a refazer a conferência inteira por um erro de
+      // digitação. Qualquer outra recusa fecha, porque não há o que corrigir
+      // ali dentro.
+      if (described.password) {
+        setRefusal(described.description)
+      } else {
+        setPending(null)
+        notify.error(described.title, described.description)
+      }
+    }
+  }
+
+  const errorMessage = query.isError
+    ? describeApiError(query.error, {
+        byStatus: { 403: 'Seu perfil não tem acesso ao fechamento mensal.' },
+        byCode: { ...COMMON_API_ERROR_MESSAGES },
+        fallback: 'Não foi possível carregar os extratos do mês.',
+      })
+    : null
+
+  return (
+    <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6">
+        <div>
+          <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
+            Fechamento Mensal
+          </h1>
+          <p className="text-sm md:text-base text-text-muted font-medium mt-1">
+            Todos os extratos do mês, num lugar só — confira, analise, aprove e rejeite em lote.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+              Mês
+            </span>
+            <input
+              type="month"
+              aria-label="Mês"
+              value={period}
+              onChange={(e) => setParam('period', e.target.value || null)}
+              className="rounded-2xl border border-border bg-card px-4 py-3 text-sm font-bold text-text-base"
+            />
+          </label>
+
+          <label className="flex flex-col gap-1 w-56">
+            <span className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+              Parceiro
+            </span>
+            <Combobox
+              namespace="monthly-closing-establishment"
+              value={establishment}
+              onChange={(id) => setParam('establishment', id)}
+              fetchOptions={(search) =>
+                listEstablishments({ search: search || undefined, limit: PICKER_PAGE_SIZE })
+              }
+              fetchById={getEstablishment}
+              getId={(e) => e.id}
+              getLabel={(e) => e.name}
+              placeholder="Todos os parceiros"
+              size="sm"
+            />
+          </label>
+        </div>
+      </div>
+
+      {truncated && (
+        <div
+          data-slot="truncation-warning"
+          role="alert"
+          className="flex gap-2 rounded-3xl border border-amber-400/60 bg-amber-400/10 p-4 text-sm font-bold text-text-base"
+        >
+          <AlertTriangle size={18} className="shrink-0 text-amber-600" aria-hidden="true" />
+          <span>
+            {/*
+              "Filtre por parceiro", e não "por etapa": a etapa é aplicada em
+              memória sobre o que já veio (os cartões de resumo precisam do mês
+              inteiro), então ela não traz os extratos que ficaram de fora. O
+              parceiro é o único filtro que vai à API e reduz o recorte.
+            */}
+            Este mês tem {total} extratos e a tela carrega no máximo {PAGE_SIZE}. O resumo e a lista
+            abaixo cobrem só os {allItems.length} carregados — filtre por parceiro para trabalhar o
+            mês em partes antes de aprovar.
+          </span>
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
+        {summary.map((s) => {
+          const active = stage === s.status
+          // Em destaque sempre, não só quando há contagem: o cartão existe
+          // para chamar atenção de que o fechamento automático pode ter
+          // divergido, e "fica vermelho só quando dá zero" devolveria o
+          // operador a vigiar um número em vez de confiar na cor.
+          const isNotClosed = s.status === NOT_CLOSED_STAGE_KEY
+          return (
+            <button
+              key={s.status}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setParam('stage', active ? null : s.status)}
+              className={`rounded-3xl border p-4 text-left transition-colors cursor-pointer ${
+                isNotClosed
+                  ? active
+                    ? 'border-red-500 bg-red-500/10'
+                    : 'border-red-400/50 bg-red-400/5 hover:border-red-500'
+                  : active
+                    ? 'border-primary bg-primary/10'
+                    : 'border-border hover:border-primary/60'
+              }`}
+            >
+              <span
+                className={`block text-[11px] font-black uppercase tracking-widest ${
+                  isNotClosed ? 'text-red-600' : 'text-text-muted'
+                }`}
+              >
+                {s.label}
+              </span>
+              <span
+                className={`block text-2xl font-black mt-1 ${
+                  isNotClosed ? 'text-red-600' : 'text-text-base'
+                }`}
+              >
+                {s.count}
+              </span>
+              <span
+                className={`block text-xs font-bold ${isNotClosed ? 'text-red-600/80' : 'text-text-muted'}`}
+              >
+                {formatCentsBRL(s.totalCents)}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-sm font-bold text-text-muted" data-slot="selection-count">
+          {selectedIds.length} selecionado(s)
+        </span>
+        {BATCH_ACTIONS.map(({ action, label }) => {
+          const availability = availabilityFor(action, selected)
+          return (
+            <button
+              key={action}
+              type="button"
+              disabled={!availability.enabled}
+              title={availability.reason || undefined}
+              aria-describedby={availability.enabled ? undefined : `why-${action}`}
+              onClick={() => {
+                setResults(null)
+                setPending({ action, ids: selectedIds })
+              }}
+              className="rounded-2xl border border-border px-4 py-2.5 text-sm font-black text-text-base enabled:hover:border-primary enabled:hover:text-primary disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+            >
+              {label}
+            </button>
+          )
+        })}
+        {BATCH_ACTIONS.map(({ action }) => {
+          const availability = availabilityFor(action, selected)
+          if (availability.enabled) return null
+          // O motivo existe no DOM mesmo quando a dica de ferramenta não é
+          // alcançável — um botão desabilitado não recebe foco nem hover em
+          // leitor de tela, e "desabilitado sem explicação" é o que faz alguém
+          // concluir que a tela está quebrada.
+          return (
+            <span key={action} id={`why-${action}`} className="sr-only">
+              {availability.reason}
+            </span>
+          )
+        })}
+      </div>
+
+      {results && results.some((item) => item.outcome === 'REFUSED') && (
+        <div
+          data-slot="batch-results"
+          className="rounded-3xl border border-amber-400/60 bg-amber-400/10 p-5"
+        >
+          <p className="text-sm font-black text-text-base">
+            {results.filter((i) => i.outcome === 'APPLIED').length} atualizado(s),{' '}
+            {results.filter((i) => i.outcome === 'REFUSED').length} recusado(s). Os recusados
+            continuam selecionados.
+          </p>
+          <ul className="mt-3 flex flex-col gap-2">
+            {results
+              .filter((item) => item.outcome === 'REFUSED')
+              .map((item) => (
+                <li key={item.statementId} className="text-sm text-text-muted">
+                  <span className="font-bold text-text-base">
+                    {byId.get(item.statementId)?.establishment?.name ?? item.statementId}
+                  </span>{' '}
+                  — {describeBatchItemFailure(item)}
+                </li>
+              ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
+        {query.isError ? (
+          <div className="p-10 text-center">
+            <p className="text-sm font-bold text-red-500">{errorMessage}</p>
+            <button
+              type="button"
+              onClick={() => void query.refetch()}
+              className="mt-3 text-sm font-black text-primary cursor-pointer"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[900px] text-left">
+              <thead className="bg-page/60 border-b border-border">
+                <tr>
+                  <th className={TH_CLASS}>
+                    <input
+                      type="checkbox"
+                      aria-label="Selecionar todos do recorte"
+                      checked={items.length > 0 && items.every((i) => selectedIds.includes(i.id))}
+                      onChange={toggleAllVisible}
+                    />
+                  </th>
+                  <th className={TH_CLASS}>Parceiro</th>
+                  <th className={TH_CLASS}>Status</th>
+                  <th className={`${TH_CLASS} text-right`}>Consumidos</th>
+                  <th className={`${TH_CLASS} text-right`}>Total</th>
+                  <th className={TH_CLASS}>NF</th>
+                  <th className={TH_CLASS}>Parado há</th>
+                  <th className={TH_CLASS}>CNPJ faturado</th>
+                  <th className={TH_CLASS}>Extrato</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {query.isPending ? (
+                  Array.from({ length: 6 }, (_, i) => (
+                    <tr key={i} data-slot="skeleton-row">
+                      {Array.from({ length: 9 }, (_c, j) => (
+                        <td key={j} className="px-5 py-5">
+                          <div className="h-4 rounded-lg bg-border/60 animate-pulse" />
+                        </td>
+                      ))}
+                    </tr>
+                  ))
+                ) : items.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="px-5 py-12 text-center text-sm text-text-muted">
+                      Nenhum extrato neste recorte.
+                    </td>
+                  </tr>
+                ) : (
+                  items.map((item) => {
+                    const blockers = approvalBlockersFor(item)
+                    return (
+                      <tr key={item.id} data-slot="statement-row" className="hover:bg-primary/5">
+                        <td className={TD_CLASS}>
+                          <input
+                            type="checkbox"
+                            aria-label={`Selecionar ${item.establishment?.name ?? item.id}`}
+                            checked={selectedIds.includes(item.id)}
+                            onChange={() => toggle(item.id)}
+                          />
+                        </td>
+                        <td className={`${TD_CLASS} font-bold`}>
+                          {item.establishment?.name ?? '—'}
+                          {blockers.length > 0 && (
+                            <span
+                              data-slot="row-blocker"
+                              className="ml-2 inline-flex items-center gap-1 text-xs font-black text-amber-600"
+                            >
+                              <FileWarning size={14} aria-hidden="true" />
+                              {blockers.join(', ')}
+                            </span>
+                          )}
+                        </td>
+                        <td className={TD_CLASS}>
+                          <StatusBadge
+                            tone={statusTone(item.status)}
+                            label={statusLabel(item.status)}
+                          />
+                        </td>
+                        <td className={`${TD_CLASS} text-right`}>{item.consumedCount}</td>
+                        <td className={`${TD_CLASS} font-bold text-right`}>
+                          {formatCentsBRL(item.totalDueCents)}
+                        </td>
+                        <td className={TD_CLASS}>
+                          {item.hasAttachment === false ? (
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-text-muted">
+                              <FileWarning size={14} aria-hidden="true" /> Sem NF
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => void openAttachment(item.id)}
+                              className="inline-flex items-center gap-1 text-sm font-black text-primary cursor-pointer"
+                            >
+                              <FileCheck size={14} aria-hidden="true" /> Ver NF
+                            </button>
+                          )}
+                        </td>
+                        <td className={`${TD_CLASS} text-text-muted`}>
+                          {formatDaysSince(item.statusChangedAt)}
+                        </td>
+                        <td className={`${TD_CLASS} font-mono text-xs`}>
+                          {item.billedTo ? formatCnpj(item.billedTo.cnpj) : '—'}
+                        </td>
+                        <td className={TD_CLASS}>
+                          {/*
+                            O atalho no lugar do painel de NF embutido (PP-67,
+                            bloqueado). Levar à página do extrato é o fallback
+                            que o próprio ticket prevê, e é honesto: a tela não
+                            finge ter o que não tem.
+
+                            `status=CONSUMED` explícito: com `period` na URL o
+                            Extrato Detalhado não aplica o próprio padrão
+                            (`initial` só vale para entrada limpa) e abriria com
+                            TODOS os status — um total que não bate com o
+                            `totalDueCents` deste extrato.
+
+                            Atrás do MESMO requisito da rota de destino (que não
+                            é o desta tela): sem ele, o link levaria a um
+                            redirect — um beco sem saída.
+                          */}
+                          <Can
+                            requirement={DETAILED_STATEMENT_REQUIREMENT}
+                            fallback={<span className="text-text-muted">—</span>}
+                          >
+                            <Link
+                              to={`/financeiro/detalhado?establishment=${item.establishmentId}&period=${item.period}&status=CONSUMED`}
+                              className="inline-flex items-center gap-1 text-sm font-black text-primary"
+                            >
+                              Abrir <ExternalLink size={14} aria-hidden="true" />
+                            </Link>
+                          </Can>
+                        </td>
+                      </tr>
+                    )
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {pending && (
+        <BatchConfirmDialog
+          action={pending.action}
+          statements={pending.ids
+            .map((id) => byId.get(id))
+            .filter((i): i is StatementListItem => !!i)
+            .map(toApprovalCandidate)}
+          refusal={refusal}
+          submitting={mutation.isPending}
+          onCancel={() => {
+            setPending(null)
+            setRefusal(null)
+          }}
+          onConfirm={(extra) =>
+            void runBatch({ ...extra, action: pending.action, ids: pending.ids })
+          }
+        />
+      )}
+    </div>
+  )
+}
+

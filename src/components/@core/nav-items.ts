@@ -2,13 +2,17 @@ import {
   BadgeCheck,
   BarChart3,
   Building2,
+  CalendarCheck,
+  ClipboardCheck,
   Gift,
   Heart,
   Home,
+  ScrollText,
   Settings,
   ShieldCheck,
   Store,
   Ticket,
+  UserCog,
   Users,
   type LucideIcon,
 } from 'lucide-react'
@@ -31,8 +35,12 @@ export interface NavGroup {
 
 export type NavEntry = NavLeaf | NavGroup
 
+// As duas flags que `EstablishmentsController` aceita nas leituras de
+// `/establishments`, de onde `Partners`/`PartnerDetails` leem.
+// `canViewPartnerStatementPage` NÃO entra: é flag de parceiro, e a API de
+// estabelecimentos não a aceita — abrir a rota levaria a um 403.
 export const PARTNERS_READ: PermissionRequirement = {
-  any: ['canManageMasterData', 'canReviewStatements', 'canViewPartnerStatementPage'],
+  any: ['canManageMasterData', 'canReviewStatements'],
 }
 
 export const NAV_ITEMS: readonly NavEntry[] = [
@@ -116,6 +124,27 @@ export const NAV_ITEMS: readonly NavEntry[] = [
   },
   {
     kind: 'group',
+    label: 'Financeiro',
+    icon: ScrollText,
+    children: [
+      {
+        kind: 'leaf',
+        label: 'Extrato Detalhado',
+        to: '/financeiro/detalhado',
+        icon: ScrollText,
+        requirement: 'canViewDetailedStatement',
+      },
+      {
+        kind: 'leaf',
+        label: 'Fechamento Mensal',
+        to: '/financeiro/fechamento',
+        icon: CalendarCheck,
+        requirement: 'canReviewStatements',
+      },
+    ],
+  },
+  {
+    kind: 'group',
     label: 'Administração',
     icon: Settings,
     children: [
@@ -125,6 +154,20 @@ export const NAV_ITEMS: readonly NavEntry[] = [
         to: '/usuarios',
         icon: Users,
         requirement: 'canManageUsers',
+      },
+      {
+        kind: 'leaf',
+        label: 'Solicitações',
+        to: '/solicitacoes',
+        icon: ClipboardCheck,
+        requirement: 'canManageUsers',
+      },
+      {
+        kind: 'leaf',
+        label: 'Perfis',
+        to: '/perfis',
+        icon: UserCog,
+        requirement: { pagana: true },
       },
     ],
   },

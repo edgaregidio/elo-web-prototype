@@ -1,10 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, useLocation, type Location } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider, useLocation, type Location } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from './routes'
+import { getUser } from './features/users/api/users-api'
+import type { User as ApiUser } from './features/users/types/user.types'
 import { notify } from './components/@core/CustomToast'
 import { NAV_ITEMS, visibleNav } from './components/@core/nav-items'
 import type { usePermission } from './features/auth/hooks/use-permission'
@@ -31,15 +33,22 @@ vi.mock('./components/@core/CustomToast', () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
 
+vi.mock('./features/users/api/users-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./features/users/api/users-api')>()),
+  getUser: vi.fn(),
+}))
+
 const ALL_FLAGS: PermissionFlag[] = [...PERMISSION_FLAGS]
 
 const permState: {
   flags: PermissionFlag[]
+  pagana: boolean
   catalogLoading: boolean
   catalogError: boolean
   retry: () => void
 } = {
   flags: ALL_FLAGS,
+  pagana: true,
   catalogLoading: false,
   catalogError: false,
   retry: vi.fn(),
@@ -48,16 +57,16 @@ const permState: {
 const CATALOG = new Map<PermissionFlag, RemotePermissionDefinition>(
   PERMISSION_FLAGS.map((name) => [
     name,
-    { name, scope: 'gav', exposesMonetaryTotals: false, description: '' },
+    { name, scope: 'gav', channel: 'web', exposesMonetaryTotals: false, description: '' },
   ]),
 )
 
 vi.mock('./features/auth/hooks/use-permission', () => ({
   usePermission: (): ReturnType<typeof usePermission> => {
-    const user = { permissions: permState.flags, pagana: true }
+    const user = { permissions: permState.flags, pagana: permState.pagana }
     return {
       user: null,
-      isPagana: true,
+      isPagana: permState.pagana,
       permissions: permState.flags,
       hasPermission: (flag: PermissionFlag) => permState.flags.includes(flag),
       hasAnyPermission: (flags: PermissionFlag[]) => flags.some((f) => permState.flags.includes(f)),
@@ -104,7 +113,17 @@ function FakeAuthProvider({
         noActiveMembership,
         login: async () => {
           setUser(TEST_USER)
+          return 'session' as const
         },
+        pendingPasswordChange: null,
+        completePasswordChange: async () => {},
+        cancelPasswordChange: () => {},
+        isSameAsCurrent: () => false,
+        changeOwnPassword: async () => {},
+        sessionNotice: null,
+        restoreFailed: false,
+        retrySessionRestore: () => {},
+        dismissRestoreNotice: () => {},
         logout: () => setUser(null),
       }}
     >
@@ -134,24 +153,46 @@ function renderAt(
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
+  // Data router, não `<MemoryRouter>` puro (PP-244): `useBlocker`
+  // (`useLeaveGuard`, usado por `UserCreatePage`/`UserPasswordActions`) exige
+  // o contexto de um data router. Criado UMA vez fora de `tree()`: recriar a
+  // cada `refresh()` perderia a navegação já feita (ex.: depois do login).
+  const router = createMemoryRouter(
+    [
+      {
+        path: '*',
+        element: (
+          <FakeAuthProvider
+            initialUser={authenticated ? TEST_USER : null}
+            noActiveMembership={noActiveMembership}
+          >
+            <MainRoutes />
+            <LocationProbe onLocation={onLocation} />
+          </FakeAuthProvider>
+        ),
+      },
+    ],
+    { initialEntries: [path] },
+  )
   const tree = () => (
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[path]}>
-        <FakeAuthProvider
-          initialUser={authenticated ? TEST_USER : null}
-          noActiveMembership={noActiveMembership}
-        >
-          <MainRoutes />
-          <LocationProbe onLocation={onLocation} />
-        </FakeAuthProvider>
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </QueryClientProvider>
   )
   const result = render(tree())
   return {
     ...result,
-    /** Re-renderiza a árvore (ex.: depois de mudar `permState`). */
-    refresh: () => result.rerender(tree()),
+    // `RouterProvider` com o MESMO `router` não re-renderiza os componentes
+    // da rota sozinho — só reage à navegação do próprio router. Navegar de
+    // volta para a localização ATUAL (lida de `router.state`, não um `.`
+    // relativo — que aqui resolveria para a raiz da rota wildcard) força
+    // esse ciclo sem perder a navegação já feita (ex.: depois do login).
+    refresh: () => {
+      const { pathname, search, hash, state } = router.state.location
+      act(() => {
+        void router.navigate(`${pathname}${search}${hash}`, { replace: true, state })
+      })
+    },
     location: () => {
       if (!current) throw new Error('LocationProbe não montou')
       return current
@@ -161,15 +202,30 @@ function renderAt(
 
 async function entrar() {
   const user = userEvent.setup()
-  await user.type(await screen.findByLabelText('E-mail'), 'gav.central@example.com')
+  await user.type(await screen.findByLabelText('E-mail ou login'), 'gav.central@example.com')
   await user.type(screen.getByLabelText('Senha'), '12345678')
   await user.click(screen.getByRole('button', { name: /entrar no sistema/i }))
 }
 
+function mockUser(overrides: Partial<ApiUser> = {}): ApiUser {
+  return {
+    id: 'u1',
+    login: 'u1@example.com',
+    name: 'Usuário Teste',
+    email: 'u1@example.com',
+    active: true,
+    establishment: null,
+    establishmentId: null,
+    ...overrides,
+  } as ApiUser
+}
+
 afterEach(() => {
   permState.flags = ALL_FLAGS
+  permState.pagana = true
   permState.catalogLoading = false
   permState.catalogError = false
+  vi.mocked(getUser).mockReset()
   vi.clearAllMocks()
 })
 
@@ -179,7 +235,7 @@ describe('rotas em pt-BR (PP-98)', () => {
     ['/partners', '/parceiros'],
     ['/partners/abc', '/parceiros/abc'],
     ['/benefits', '/parceiros/beneficios'],
-    ['/beneficiaries', '/brindes/casais'],
+    ['/beneficiaries', '/brindes/pj'],
     ['/verification', '/consultar'],
     ['/users', '/usuarios'],
     ['/users/u1/edit', '/usuarios/u1'],
@@ -220,12 +276,17 @@ describe('rotas em pt-BR (PP-98)', () => {
       '/parceiros',
       '/parceiros/beneficios',
       '/relatorios',
+      '/financeiro/detalhado',
+      '/financeiro/fechamento',
       '/usuarios',
+      '/solicitacoes',
+      '/perfis',
     ])
   })
 
   it('Início só mostra atalhos das páginas que a conta pode abrir', async () => {
     permState.flags = ['canReadQrCodeAndCode']
+    permState.pagana = false
     renderAt('/')
     await screen.findByRole('heading', { level: 1, name: 'Início' })
     const atalhos = screen.getByRole('navigation', { name: 'Atalhos' })
@@ -235,17 +296,13 @@ describe('rotas em pt-BR (PP-98)', () => {
 
   it('/parceiros/beneficios abre Benefícios, não o detalhe do parceiro', async () => {
     const { location } = renderAt('/parceiros/beneficios')
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Benefícios' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Benefícios' })).toBeInTheDocument()
     expect(location().pathname).toBe('/parceiros/beneficios')
   })
 
   it('/parceiros abre a lista de parceiros', async () => {
     renderAt('/parceiros')
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Parceiros' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Parceiros' })).toBeInTheDocument()
   })
 
   it('/consultar abre a Verificação', async () => {
@@ -257,9 +314,7 @@ describe('rotas em pt-BR (PP-98)', () => {
 
   it('/relatorios abre o Dashboard', async () => {
     const { location } = renderAt('/relatorios')
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Relatórios' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Relatórios' })).toBeInTheDocument()
     expect(location().pathname).toBe('/relatorios')
   })
 
@@ -276,10 +331,19 @@ describe('rotas em pt-BR (PP-98)', () => {
     expect(location().pathname).toBe('/usuarios/novo')
   })
 
-  it('/usuarios/:id abre UserCreatePage em modo de edição', async () => {
+  it('/usuarios/:id de uma conta de parceiro abre UserCreatePage em modo de edição', async () => {
+    vi.mocked(getUser).mockResolvedValue(mockUser({ establishmentId: 'est-1' }))
     renderAt('/usuarios/u1')
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Editar usuário' }),
+    ).toBeInTheDocument()
+  })
+
+  it('/usuarios/:id de uma conta central abre GavUserPage em modo de edição', async () => {
+    vi.mocked(getUser).mockResolvedValue(mockUser({ establishmentId: null }))
+    renderAt('/usuarios/u1')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Editar usuário GAV' }),
     ).toBeInTheDocument()
   })
 
@@ -358,9 +422,7 @@ describe('PageHeader: trilha e título por página (PP-98)', () => {
     renderAt('/usuarios')
     await screen.findByRole('heading', { level: 1, name: 'Usuários' })
     expect(within(trilha()).getByText('Administração').tagName).toBe('SPAN')
-    expect(
-      within(trilha()).queryByRole('link', { name: 'Administração' }),
-    ).not.toBeInTheDocument()
+    expect(within(trilha()).queryByRole('link', { name: 'Administração' })).not.toBeInTheDocument()
     expect(within(trilha()).getByText('Usuários')).toHaveAttribute('aria-current', 'page')
   })
 
@@ -375,6 +437,7 @@ describe('PageHeader: trilha e título por página (PP-98)', () => {
   })
 
   it('/usuarios/:id mostra a trilha terminando em "Editar usuário"', async () => {
+    vi.mocked(getUser).mockResolvedValue(mockUser({ establishmentId: 'est-1' }))
     renderAt('/usuarios/u1')
     await screen.findByRole('heading', { level: 1, name: 'Editar usuário' })
     expect(within(trilha()).getByText('Editar usuário')).toHaveAttribute('aria-current', 'page')
@@ -389,12 +452,8 @@ describe('login volta para a página pedida (PP-98)', () => {
 
     await entrar()
 
-    await waitFor(() =>
-      expect(location().pathname + location().search).toBe('/parceiros?q=x'),
-    )
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Parceiros' }),
-    ).toBeInTheDocument()
+    await waitFor(() => expect(location().pathname + location().search).toBe('/parceiros?q=x'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Parceiros' })).toBeInTheDocument()
   })
 
   it('login sem from vai para /', async () => {
@@ -471,9 +530,7 @@ describe('login volta para a página pedida (PP-98)', () => {
   it('erro no catálogo mostra "Tentar novamente" e "Sair"', async () => {
     permState.catalogError = true
     const { location } = renderAt('/parceiros')
-    expect(
-      await screen.findByText('Não foi possível carregar suas permissões'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Não foi possível carregar suas permissões')).toBeInTheDocument()
 
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Tentar novamente' }))
@@ -491,18 +548,58 @@ describe('login volta para a página pedida (PP-98)', () => {
     await entrar()
 
     expect(await screen.findByText('Carregando permissões')).toBeInTheDocument()
-    expect(
-      screen.queryByRole('heading', { level: 1, name: 'Parceiros' }),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Parceiros' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 1, name: 'Início' })).not.toBeInTheDocument()
 
     permState.catalogLoading = false
     refresh()
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Parceiros' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Parceiros' })).toBeInTheDocument()
     expect(location().pathname).toBe('/parceiros')
+  })
+})
+
+describe('solicitações, GAV e extrato detalhado (PP-19)', () => {
+  it('/solicitacoes abre para quem gerencia usuários', async () => {
+    permState.flags = ['canManageUsers']
+    renderAt('/solicitacoes')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Solicitações de permissão' }),
+    ).toBeInTheDocument()
+  })
+
+  it('/solicitacoes redireciona para / sem canManageUsers', async () => {
+    permState.flags = ['canManageMasterData']
+    const { location } = renderAt('/solicitacoes')
+    await waitFor(() => expect(location().pathname).toBe('/'))
+  })
+
+  it('/usuarios/gav/novo pede canManageMasterData além de canManageUsers, como o botão que leva a ela', async () => {
+    permState.flags = ['canManageUsers']
+    const { location } = renderAt('/usuarios/gav/novo')
+    await waitFor(() => expect(location().pathname).toBe('/'))
+  })
+
+  it('/usuarios/gav/novo abre para quem também gerencia cadastros', async () => {
+    permState.flags = ['canManageUsers', 'canManageMasterData']
+    renderAt('/usuarios/gav/novo')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Novo usuário GAV' }),
+    ).toBeInTheDocument()
+  })
+
+  it('/financeiro/detalhado abre só com canViewDetailedStatement', async () => {
+    permState.flags = ['canViewDetailedStatement']
+    renderAt('/financeiro/detalhado')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Extrato Detalhado' }),
+    ).toBeInTheDocument()
+  })
+
+  it('/financeiro/detalhado redireciona para / com só canReviewStatements (flag monetária ampla não basta)', async () => {
+    permState.flags = ['canReviewStatements']
+    const { location } = renderAt('/financeiro/detalhado')
+    await waitFor(() => expect(location().pathname).toBe('/'))
   })
 })
 

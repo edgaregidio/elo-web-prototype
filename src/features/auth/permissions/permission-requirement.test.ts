@@ -7,15 +7,33 @@ const catalog = new Map<
 >([
   [
     'canIssueVouchers',
-    { name: 'canIssueVouchers', scope: 'gav', exposesMonetaryTotals: false, description: '' },
+    {
+      name: 'canIssueVouchers',
+      scope: 'gav',
+      channel: 'web',
+      exposesMonetaryTotals: false,
+      description: '',
+    },
   ],
   [
     'canAttachFilesToGav',
-    { name: 'canAttachFilesToGav', scope: 'gav', exposesMonetaryTotals: false, description: '' },
+    {
+      name: 'canAttachFilesToGav',
+      scope: 'gav',
+      channel: 'app',
+      exposesMonetaryTotals: false,
+      description: '',
+    },
   ],
   [
     'canReviewStatements',
-    { name: 'canReviewStatements', scope: 'partner', exposesMonetaryTotals: true, description: '' },
+    {
+      name: 'canReviewStatements',
+      scope: 'partner',
+      channel: 'web',
+      exposesMonetaryTotals: true,
+      description: '',
+    },
   ],
 ])
 

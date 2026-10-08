@@ -11,7 +11,6 @@ import { usePermissionsCatalog } from './use-permissions-catalog'
 
 const EMPTY_PERMISSIONS: string[] = []
 const EMPTY_DEFINITIONS: RemotePermissionDefinition[] = []
-const EMPTY_CATALOG: ReadonlyMap<PermissionFlag, RemotePermissionDefinition> = new Map()
 
 export function usePermission() {
   const { user, noActiveMembership } = useAuth()
@@ -20,16 +19,19 @@ export function usePermission() {
   // adianta pedir, e quem decide a tela é o `noActiveMembership`.
   const {
     data,
-    isPending,
-    isError,
-    refetch,
+    isPending: isPermissionsCatalogLoading,
+    isError: isPermissionsCatalogError,
+    refetch: refetchPermissionsCatalog,
   } = usePermissionsCatalog(Boolean(user) && !noActiveMembership)
-  const definitions = data?.definitions ?? EMPTY_DEFINITIONS
-  const catalog = data?.byName ?? EMPTY_CATALOG
+  const definitions = data ?? EMPTY_DEFINITIONS
+  const catalog = useMemo(
+    () => new Map(definitions.map((definition) => [definition.name, definition])),
+    [definitions],
+  )
 
   const can = useCallback(
     (requirement: PermissionRequirement): boolean => canUseRequirement(requirement, user, catalog),
-    [user, catalog],
+    [catalog, user],
   )
 
   const hasPermission = useCallback((flag: PermissionFlag): boolean => can(flag), [can])
@@ -64,8 +66,8 @@ export function usePermission() {
   )
 
   const retryPermissionsCatalog = useCallback(() => {
-    void refetch()
-  }, [refetch])
+    void refetchPermissionsCatalog()
+  }, [refetchPermissionsCatalog])
 
   return {
     user,
@@ -77,10 +79,10 @@ export function usePermission() {
     hasCapability,
     can,
     canViewMonetaryTotals,
-    isPermissionsCatalogLoading: isPending,
+    isPermissionsCatalogLoading,
     // Um refetch em segundo plano que falhe mantém o catálogo em cache: só é
     // fatal quando não há catálogo nenhum.
-    hasPermissionsCatalogError: isError && !data,
+    hasPermissionsCatalogError: isPermissionsCatalogError && !data,
     retryPermissionsCatalog,
   }
 }

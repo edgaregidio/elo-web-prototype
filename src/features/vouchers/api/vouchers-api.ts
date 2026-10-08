@@ -1,11 +1,20 @@
-import { apiRequest } from '../../../lib/api/api-client'
+import { httpError } from '../../../lib/errors'
+import { apiRequest, downloadFile } from '../../../lib/api/api-client'
+import { ApiError } from '../../../lib/api/api-error'
+import type { ApiOperation } from '../../../lib/errors/operations'
 import type { PageResult } from '../../../types/pagination.types'
 import type { BeneficiaryKind } from '../../beneficiaries/types/beneficiary.types'
-import type { VerificationRequestInput, VerificationResult, Voucher } from '../types/voucher.types'
+import type {
+  Voucher,
+  VoucherNotification,
+  VoucherTimeline,
+  VoucherTseInfo,
+} from '../types/voucher.types'
 
 export interface IssueVoucherInput {
   beneficiaryId: string
   benefitId: string
+  /** Omitida, a API grava `INTERNAL` (emissão comum). */
   origin?: 'INTERNAL' | 'MANUAL_EXCEPTION' | 'CORPORATE'
   /**
    * A empresa a carimbar em `issuerCompany`. Só é necessária quando quem
@@ -19,6 +28,11 @@ export interface IssueVoucherInput {
    * deduz; com mais de uma e sem este campo, 422 `SALES_UNIT_REQUIRED`.
    */
   salesUnitId?: string
+  /**
+   * O valor escolhido entre `valueOptionsCents` do benefício. Obrigatório
+   * quando há vários (422 `VOUCHER_VALUE_REQUIRED`); com um só, omitir.
+   */
+  valueCents?: number
 }
 
 export interface ListVouchersParams {
@@ -35,10 +49,50 @@ export interface ListVouchersParams {
   sort?: string
   limit?: number
   offset?: number
+  /**
+   * Pede o bloco `totals` — contagem e soma do recorte FILTRADO INTEIRO, não
+   * da página (PP-58). Omitido, a resposta é idêntica à de sempre e nenhuma
+   * agregação roda no servidor; ver `VoucherTotals`.
+   */
+  withTotals?: boolean
 }
 
-export async function listVouchers(params: ListVouchersParams = {}): Promise<PageResult<Voucher>> {
-  const searchParams = new URLSearchParams()
+/**
+ * O bloco `totals` de `GET /vouchers?withTotals=true` (PP-58). `sumCents`
+ * ausente — nunca zero — para quem não detém permissão de agregado
+ * monetário; a tela do extrato detalhado só é alcançável por quem detém
+ * `canViewDetailedStatement` (que expõe agregado), então na prática o campo
+ * sempre chega lá, mas o tipo continua honesto sobre o contrato da API.
+ */
+export interface VoucherTotals {
+  count: number
+  sumCents?: number
+  quantitativeCount: number
+}
+
+export type ListVouchersResult = PageResult<Voucher> & { totals?: VoucherTotals }
+
+/**
+ * Os filtros de recorte compartilhados por `listVouchers` e
+ * `downloadVoucherExport` — a serialização vive AQUI, uma vez só, para os
+ * dois nunca divergirem silenciosamente quando um filtro novo entrar em
+ * `ListVouchersParams`/`VoucherExportParams` e for esquecido num dos dois.
+ */
+function appendVoucherFilters(
+  searchParams: URLSearchParams,
+  params: Pick<
+    ListVouchersParams,
+    | 'establishment'
+    | 'status'
+    | 'beneficiaryKind'
+    | 'period'
+    | 'issuedFrom'
+    | 'issuedTo'
+    | 'consumedFrom'
+    | 'consumedTo'
+    | 'search'
+  >,
+): void {
   if (params.establishment) searchParams.set('establishment', params.establishment)
   if (params.status) searchParams.set('status', params.status)
   if (params.beneficiaryKind) searchParams.set('beneficiaryKind', params.beneficiaryKind)
@@ -48,13 +102,20 @@ export async function listVouchers(params: ListVouchersParams = {}): Promise<Pag
   if (params.consumedFrom) searchParams.set('consumedFrom', params.consumedFrom)
   if (params.consumedTo) searchParams.set('consumedTo', params.consumedTo)
   if (params.search) searchParams.set('search', params.search)
+}
+
+export async function listVouchers(params: ListVouchersParams = {}): Promise<ListVouchersResult> {
+  const searchParams = new URLSearchParams()
+  appendVoucherFilters(searchParams, params)
   if (params.sort) searchParams.set('sort', params.sort)
   if (params.limit !== undefined) searchParams.set('limit', String(params.limit))
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
+  if (params.withTotals) searchParams.set('withTotals', 'true')
 
   const queryStr = searchParams.toString()
-  const response = await apiRequest<PageResult<Voucher> | Voucher[]>(
+  const response = await apiRequest<ListVouchersResult | Voucher[]>(
     `/vouchers${queryStr ? `?${queryStr}` : ''}`,
+    { op: 'voucher.list' },
   )
 
   if (!response) {
@@ -80,27 +141,54 @@ export async function listVouchers(params: ListVouchersParams = {}): Promise<Pag
     total: response.total ?? 0,
     limit: response.limit ?? params.limit ?? 50,
     offset: response.offset ?? params.offset ?? 0,
+    totals: response.totals,
   }
 }
 
-export function getVoucher(idOrCode: string): Promise<Voucher> {
-  return apiRequest<Voucher>(`/vouchers/${idOrCode}`)
+/**
+ * `/vouchers/<id>` com o id/código codificado como UM segmento: "/", "?" e
+ * "#" não escapam da rota. "." e ".." não têm codificação que os salve (o
+ * URL trata `%2e` como ponto e resolveria o segmento), então são recusados
+ * como 404 pelo mesmo catálogo de `op` — nenhum voucher tem esse id ou
+ * código. Lança: quem chama é `async` (ou usa dentro de um), e o erro vira
+ * rejeição da promise.
+ */
+function voucherPath(op: ApiOperation, idOrCode: string, suffix = ''): string {
+  if (idOrCode === '.' || idOrCode === '..') {
+    throw httpError(op, 404, {
+      technicalMessage: `id/código "${idOrCode}" é um segmento de path traversal, nunca um voucher`,
+    })
+  }
+  return `/vouchers/${encodeURIComponent(idOrCode)}${suffix}`
 }
 
-export function validateVoucher(input: VerificationRequestInput): Promise<VerificationResult> {
-  return apiRequest<VerificationResult>('/verifications', {
-    method: 'POST',
-    body: input,
+export async function getVoucher(idOrCode: string): Promise<Voucher> {
+  return apiRequest<Voucher>(voucherPath('voucher.get', idOrCode), { op: 'voucher.get' })
+}
+
+/** 403 = o usuário não vê a seção; 404 = voucher fora do escopo. */
+export async function getVoucherTimeline(id: string): Promise<VoucherTimeline> {
+  return apiRequest<VoucherTimeline>(voucherPath('voucher.timeline', id, '/timeline'), {
+    op: 'voucher.timeline',
   })
+}
+
+export async function getVoucherNotifications(id: string): Promise<VoucherNotification[]> {
+  return apiRequest<VoucherNotification[]>(
+    voucherPath('voucher.notifications', id, '/notifications'),
+    { op: 'voucher.notifications' },
+  )
+}
+
+export async function getVoucherTse(id: string): Promise<VoucherTseInfo> {
+  return apiRequest<VoucherTseInfo>(voucherPath('voucher.tse', id, '/tse'), { op: 'voucher.tse' })
 }
 
 export function issueVoucher(input: IssueVoucherInput): Promise<Voucher> {
   return apiRequest<Voucher>('/vouchers', {
+    op: 'voucher.issue',
     method: 'POST',
-    body: {
-      ...input,
-      origin: input.origin ?? 'CORPORATE',
-    },
+    body: input,
   })
 }
 
@@ -113,42 +201,54 @@ export interface SendVoucherEmailResponse {
   notificationId: string
 }
 
-export function sendVoucherEmail(input: SendVoucherEmailInput): Promise<SendVoucherEmailResponse> {
-  return apiRequest<SendVoucherEmailResponse>(`/vouchers/${input.voucherId}/send-email`, {
-    method: 'POST',
-    body: input.email ? { email: input.email } : {},
-  })
+export async function sendVoucherEmail(
+  input: SendVoucherEmailInput,
+): Promise<SendVoucherEmailResponse> {
+  return apiRequest<SendVoucherEmailResponse>(
+    voucherPath('voucher.sendEmail', input.voucherId, '/send-email'),
+    {
+      op: 'voucher.sendEmail',
+      method: 'POST',
+      body: input.email ? { email: input.email } : {},
+    },
+  )
 }
 
 export async function downloadVoucherPdf(voucherId: string, filename?: string): Promise<void> {
-  const tokens = (await import('../../auth/storage/token-storage')).getTokens()
-  const { createRequestUrl } = await import('../../../lib/api/api-client')
-
-  const response = await fetch(createRequestUrl(`/vouchers/${voucherId}/pdf`), {
-    headers: {
-      Accept: 'application/pdf',
-      ...(tokens?.accessToken && { Authorization: `Bearer ${tokens.accessToken}` }),
-    },
-  })
-
-  if (!response.ok) {
-    let errorData: any
-    try {
-      errorData = await response.json()
-    } catch {
-      // PDF error responses aren't guaranteed to be JSON (e.g. an upstream
-      // proxy's HTML error page) — errorData stays undefined and the
-      // generic fallback message below is used.
-    }
-    const msg =
-      errorData?.code === 'VOUCHER_NOT_RENDERABLE'
+  // Pelo api-client (resposta `Blob`): token vencido é renovado e a
+  // requisição refeita, como em qualquer outra chamada autenticada — e o
+  // mesmo caminho de `reportApiUnavailable()`/timeout do resto do app, sem
+  // duplicar nada aqui.
+  const path = voucherPath('voucher.pdf', voucherId, '/pdf')
+  const failure = 'Não foi possível baixar o PDF do voucher.'
+  let blob: unknown
+  try {
+    blob = await apiRequest<unknown>(path, {
+      op: 'voucher.pdf',
+      blob: true,
+      headers: { Accept: 'application/pdf' },
+      // Gerar o PDF pode demorar; a falha aparece só nesta ação, sem o aviso
+      // global de "API fora do ar".
+      timeoutMs: 60_000,
+      skipHealthNotification: true,
+    })
+  } catch (error) {
+    throw new Error(
+      error instanceof ApiError && error.code === 'VOUCHER_NOT_RENDERABLE'
         ? 'Este voucher não pode ser gerado em PDF (somente vouchers ISSUED ou AVAILABLE).'
-        : 'Não foi possível baixar o PDF do voucher.'
-    throw new Error(msg)
+        : failure,
+      { cause: error },
+    )
   }
+  // 204 (ou corpo que não é arquivo) não tem o que baixar.
+  if (!(blob instanceof Blob)) throw new Error(failure)
 
-  const blob = await response.blob()
-  const url = window.URL.createObjectURL(blob)
+  let url: string
+  try {
+    url = window.URL.createObjectURL(blob)
+  } catch (error) {
+    throw new Error(failure, { cause: error })
+  }
   const a = document.createElement('a')
   a.href = url
   a.download = filename || `voucher-${voucherId.slice(0, 8)}.pdf`
@@ -156,4 +256,55 @@ export async function downloadVoucherPdf(voucherId: string, filename?: string): 
   a.click()
   a.remove()
   window.URL.revokeObjectURL(url)
+}
+
+export type VoucherExportFormat = 'pdf' | 'xlsx'
+
+/**
+ * `GET /vouchers/export` (PP-72, extrato detalhado): baixa o MESMO recorte
+ * filtrado que `listVouchers` leria para os mesmos parâmetros — nunca
+ * reconstrua o arquivo no cliente a partir das linhas já carregadas, porque
+ * o total do rodapé cobre o filtro inteiro e o arquivo tem que bater com ele
+ * (ver o comentário de `ExportVouchersService` no backend).
+ *
+ * `params` aceita os mesmos filtros de `ListVouchersParams`, exceto
+ * `limit`/`offset`/`sort`/`withTotals` — o export não pagina, não ordena (o
+ * arquivo cobre o recorte inteiro, não uma página) e sempre inclui o total,
+ * então esses quatro não fazem sentido aqui.
+ */
+export type VoucherExportParams = Omit<
+  ListVouchersParams,
+  'limit' | 'offset' | 'withTotals' | 'sort'
+>
+
+export async function downloadVoucherExport(
+  format: VoucherExportFormat,
+  params: VoucherExportParams = {},
+  filename?: string,
+): Promise<void> {
+  const searchParams = new URLSearchParams()
+  searchParams.set('format', format)
+  appendVoucherFilters(searchParams, params)
+
+  const accept =
+    format === 'pdf'
+      ? 'application/pdf'
+      : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+  // `downloadFile` passa por `apiRequest`, que já lança `ApiError` com
+  // `status`/`code` do corpo — a tradução NÃO acontece aqui. Antes esta função escolhia a frase que o
+  // operador leria, e preferia `errorData.message` — a prosa do backend, que
+  // é INGLESA — à alternativa em português logo ao lado. A camada de API não
+  // fala com o operador: quem decide a frase é a tela, com
+  // `describeApiError`, como em todo o resto do repo.
+  //
+  // O download em si é o MESMO de `downloadAccountExport`: `downloadFile`
+  // revoga a blob URL só no próximo tick — revogar no tick do `click()` pode
+  // cancelar o download no Firefox.
+  await downloadFile(
+    `/vouchers/export?${searchParams.toString()}`,
+    accept,
+    filename || `extrato-detalhado.${format}`,
+    { op: 'voucher.export' },
+  )
 }

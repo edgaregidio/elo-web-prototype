@@ -8,6 +8,7 @@ export type PermissionRequirement =
 export interface RemotePermissionDefinition {
   name: PermissionFlag
   scope: 'gav' | 'partner'
+  channel: 'web' | 'app' | 'both'
   exposesMonetaryTotals: boolean
   description: string
 }

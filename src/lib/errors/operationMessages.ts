@@ -129,14 +129,15 @@ export const OPERATION_MESSAGES = {
   // App, que nunca chama estas rotas): cada um tem um status próprio por
   // operação, então o par (operação, status) já os separa. O 403 cobre os dois
   // casos — sem a flag (sem código) e `SUPERADMIN_REQUIRED` —, e a ação é a
-  // mesma.
+  // mesma. "Central": o servidor também recusa um `pagana` preso a um
+  // estabelecimento.
   'syncOps.replayContext': {
-    403: 'Só um superadmin Pagana com a permissão “Reenviar registros do TSE” pode usar esta tela.',
+    403: 'Só um superadmin Pagana central com a permissão “Reenviar registros do TSE” pode usar esta tela.',
   },
 
   'syncOps.replay': {
     400: 'Revise o recurso, as chaves e o motivo: o servidor não aceitou o pedido. Nada foi reenviado.',
-    403: 'Só um superadmin Pagana com a permissão “Reenviar registros do TSE” pode reenviar.',
+    403: 'Só um superadmin Pagana central com a permissão “Reenviar registros do TSE” pode reenviar.',
     // TSE_REPLAY_REJECTED
     502: 'O gav-tse recusou o reenvio. Nada foi reenviado. Confira o recurso e as chaves.',
     // TSE_REPLAY_UNAVAILABLE — o gav-tse certamente não aceitou.
@@ -147,7 +148,7 @@ export const OPERATION_MESSAGES = {
   },
 
   'syncOps.replayJob': {
-    403: 'Só um superadmin Pagana com a permissão “Reenviar registros do TSE” pode acompanhar reenvios.',
+    403: 'Só um superadmin Pagana central com a permissão “Reenviar registros do TSE” pode acompanhar reenvios.',
     // TSE_REPLAY_JOB_NOT_FOUND
     404: 'Não encontramos esse reenvio no gav-tse (o histórico guarda só os 100 mais recentes). Isso não quer dizer que ele não rodou.',
     // TSE_REPLAY_REJECTED

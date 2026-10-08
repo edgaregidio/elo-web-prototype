@@ -46,8 +46,20 @@ const CONTEXT: ReplayContext = {
   reasonMaxLength: 500,
   emailFlags: { voucherIssuedEmail: true, voucherCancelledEmail: false },
   issuedEmailTargets: [
-    { kind: 'COMPANY', id: 'c1', name: 'SPE Aurora', companyName: 'SPE Aurora' },
-    { kind: 'BUSINESS_UNIT', id: 'u1', name: 'Boreal Centro', companyName: 'SPE Boreal' },
+    {
+      kind: 'COMPANY',
+      id: 'c1',
+      name: 'SPE Aurora',
+      companyName: 'SPE Aurora',
+      exceptUnits: ['Aurora Sul'],
+    },
+    {
+      kind: 'BUSINESS_UNIT',
+      id: 'u1',
+      name: 'Boreal Centro',
+      companyName: 'SPE Boreal',
+      exceptUnits: [],
+    },
   ],
 }
 
@@ -202,7 +214,7 @@ describe('TseReplay — confirmação (R2.10, R2.13)', () => {
     expect(dialog).toHaveTextContent(/irreversível/i)
     expect(within(dialog).getByTestId('flag-voucherIssuedEmail')).toHaveTextContent('LIGADO')
     expect(within(dialog).getByTestId('flag-voucherCancelledEmail')).toHaveTextContent('DESLIGADO')
-    expect(dialog).toHaveTextContent('SPE Aurora')
+    expect(dialog).toHaveTextContent('SPE Aurora (exceto Aurora Sul)')
     expect(dialog).toHaveTextContent('Boreal Centro (SPE Boreal)')
     expect(dialog).toHaveTextContent(/fora do escopo/i)
 

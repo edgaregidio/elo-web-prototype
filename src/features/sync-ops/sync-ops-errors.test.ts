@@ -10,6 +10,7 @@ import {
   isUnconfirmedReplay,
   replayErrorMessage,
   UNCONFIRMED_REPLAY_MESSAGE,
+  unconfirmedReplayRequestId,
 } from './sync-ops-errors'
 
 const coded = (status: number, code?: string) =>
@@ -47,6 +48,32 @@ describe('isUnconfirmedReplay', () => {
   ])('%s → certamente não aceito', (_name, err) => {
     expect(isUnconfirmedReplay(err)).toBe(false)
     expect(replayErrorMessage(err)).not.toBe(UNCONFIRMED_REPLAY_MESSAGE)
+  })
+
+  it('o 504 mostra o código do pedido (o id que foi ao gav-tse), e só ele', () => {
+    const id = '3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b'
+    const err = httpError('syncOps.replay', 504, {
+      technicalMessage: 'x',
+      code: 'TSE_REPLAY_UNCONFIRMED',
+      responseBody: {
+        code: 'TSE_REPLAY_UNCONFIRMED',
+        message: `O gav-tse não confirmou o reenvio (detalhe técnico: socket hang up). Não repita sem conferir (pedido ${id}).`,
+      },
+    })
+
+    expect(unconfirmedReplayRequestId(err)).toBe(id)
+    expect(replayErrorMessage(err)).toBe(`${UNCONFIRMED_REPLAY_MESSAGE} Código do pedido: ${id}.`)
+    expect(replayErrorMessage(err)).not.toMatch(/socket/)
+  })
+
+  it('sem o código do servidor não há id: um 502 de proxy não vira pedido', () => {
+    const proxy = httpError('syncOps.replay', 502, {
+      technicalMessage: 'x',
+      responseBody: { message: 'pedido 3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b' },
+    })
+
+    expect(unconfirmedReplayRequestId(proxy)).toBeNull()
+    expect(replayErrorMessage(proxy)).toBe(UNCONFIRMED_REPLAY_MESSAGE)
   })
 
   it('a mensagem incerta pede para não repetir', () => {

@@ -113,14 +113,18 @@ export function ReplayConfirmDialog({
             </li>
           </ul>
           <div className="mt-2" data-testid="replay-email-targets">
-            Empresas e unidades que mandam e-mail na emissão:{' '}
+            Empresas e unidades que o reenvio alcança e que mandam e-mail na emissão:{' '}
             {targets.length === 0 ? (
               <strong>nenhuma</strong>
             ) : (
               <ul className="list-disc pl-5">
                 {targets.map((t) => (
                   <li key={`${t.kind}-${t.id}`}>
-                    {t.kind === 'COMPANY' ? t.name : `${t.name} (${t.companyName})`}
+                    {t.kind === 'COMPANY'
+                      ? t.exceptUnits?.length
+                        ? `${t.name} (exceto ${t.exceptUnits.join(', ')})`
+                        : t.name
+                      : `${t.name} (${t.companyName})`}
                   </li>
                 ))}
               </ul>

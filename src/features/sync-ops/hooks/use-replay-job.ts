@@ -9,6 +9,8 @@ import type { ReplayJob } from '../types/sync-ops.types'
  * gav-tse aceita 10 chamadas por minuto por rota, divididas por TODO o Elo
  * (um token só): 6 por minuto deixa folga para outra aba ou outro operador.
  */
+// O MESMO valor de `SYNC_OPS_REPLAY_POLL_MS` no voucher-api: o cache de
+// andamento do servidor vale exatamente este intervalo. Mudou aqui, mude lá.
 export const REPLAY_JOB_POLL_MS = 10_000
 
 /**

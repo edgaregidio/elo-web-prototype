@@ -1,5 +1,5 @@
 import { SessionGoneError } from '../../lib/api/api-client'
-import { ApiError } from '../../lib/api/api-error'
+import { ApiError, readApiErrorBody } from '../../lib/api/api-error'
 import { normalizeError } from '../../lib/errors'
 import { OPERATION_MESSAGES } from '../../lib/errors/operationMessages'
 
@@ -35,7 +35,26 @@ export function isUnconfirmedReplay(err: unknown): boolean {
   return false
 }
 
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
+
+/**
+ * O id do pedido que o 504 `TSE_REPLAY_UNCONFIRMED` cita. O voucher-api o gera
+ * ANTES de chamar o gav-tse e o manda no motivo como `[elo:<id>]`, então é com
+ * ele que um responsável acha o job no log do gav-tse. Só um uuid sai daqui —
+ * nada do texto do servidor vai para a tela; e só deste código, nunca de um
+ * 5xx qualquer.
+ */
+export function unconfirmedReplayRequestId(err: unknown): string | null {
+  if (!(err instanceof ApiError) || err.code !== 'TSE_REPLAY_UNCONFIRMED') return null
+  const { serverMessage } = readApiErrorBody(err.responseBody)
+  return UUID.exec(serverMessage ?? '')?.[0].toLowerCase() ?? null
+}
+
 /** A frase segura do erro do POST, com o caso incerto acima. */
 export function replayErrorMessage(err: unknown): string {
-  return isUnconfirmedReplay(err) ? UNCONFIRMED_REPLAY_MESSAGE : normalizeError(err).message
+  if (!isUnconfirmedReplay(err)) return normalizeError(err).message
+  const requestId = unconfirmedReplayRequestId(err)
+  return requestId
+    ? `${UNCONFIRMED_REPLAY_MESSAGE} Código do pedido: ${requestId}.`
+    : UNCONFIRMED_REPLAY_MESSAGE
 }

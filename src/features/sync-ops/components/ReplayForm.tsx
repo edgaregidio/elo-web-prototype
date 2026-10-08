@@ -44,7 +44,8 @@ export function ReplayForm({
 }: ReplayFormProps) {
   const id = useId()
   const reasonLength = state.reason.trim().length
-  const reasonMax = context?.reasonMaxLength ?? 500
+  // 457 = os 500 do gav-tse menos a marca ` [elo:<id>]` que o servidor anexa.
+  const reasonMax = context?.reasonMaxLength ?? 457
   const hidden = parsed.invalid.length - INVALID_PREVIEW
 
   return (

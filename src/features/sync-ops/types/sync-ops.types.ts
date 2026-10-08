@@ -24,6 +24,11 @@ export interface ReplayEmailTarget {
   id: string
   name: string
   companyName: string
+  /**
+   * Só numa EMPRESA: as unidades dela que NÃO mandam e-mail (linha própria
+   * que não manda ou fora do escopo). Vazio numa unidade.
+   */
+  exceptUnits: string[]
 }
 
 /** `GET /sync-ops/replay/context` — o que a tela precisa antes de confirmar. */

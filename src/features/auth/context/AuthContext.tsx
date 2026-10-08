@@ -716,7 +716,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * A sessão desta conta sobreviveu à escrita própria? Quem decide é o
    * servidor, perguntado com a trava ainda segura:
    * - `/auth/me` 200: `alive`, com o perfil de agora;
-   * - 401 com uma recusa de `refuseSession` ("revoked", "no longer valid"):
+   * - 401 com o `code` de uma recusa de `refuseSession` (`SESSION_REVOKED`,
+   *   `SESSION_INACTIVE`):
    *   prova — `ended`, sem refresh, com o rótulo de `ownWriteEndReason`;
    * - 401 com outro corpo: o access token pode só ter vencido. UM refresh
    *   (`refreshAccessToken` dentro da trava, `quiet`: não limpa nem anuncia).
@@ -824,6 +825,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * trava). Viva: aplica o perfil. Devolve se a sessão acabou para a tela.
    * Com o PATCH ACEITO e a sessão só vencida (`expired`, não revogada pela
    * escrita), o aviso diz que a alteração foi salva.
+   *
+   * Exceção: o PATCH com `active: false` ACEITO (2xx) já prova que a conta
+   * está inativa — encerra direto com `deactivated`, sem sondar. Uma sondagem
+   * que caísse em rede ou 5xx deixaria a tela seguir como se nada tivesse
+   * acontecido, e o login mostraria só "expirou" depois.
    */
   const settleOwnWrite = useCallback(
     async (
@@ -831,6 +837,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       context: { deactivates: boolean; outcomeLost: boolean },
     ): Promise<'ended' | 'continues'> => {
       if (ownSessionGone(scope)) return 'ended'
+      if (context.deactivates && !context.outcomeLost) {
+        return endRevokedOwnSession(scope, 'deactivated') ? 'ended' : 'continues'
+      }
       const state = await checkOwnSession(scope.lock, context)
       if (ownSessionGone(scope)) return 'ended'
       if (state.kind === 'ended') {

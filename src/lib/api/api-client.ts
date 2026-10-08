@@ -304,19 +304,14 @@ export function refreshAccessToken(
     const newTokens = responseBody as { accessToken: string; refreshToken: string }
     // Par que ACABOU de chegar: só a forma, não o `exp` contra o relógio local.
     if (!readFreshTokens(newTokens)) {
-      // Em `quiet`, nada provado: sem status (nem recusa, nem fim). O refresh
-      // NÃO rotaciona o refresh token no voucher-api (`AccessService.refresh`
-      // só emite um par novo; nada invalida o antigo, que só cai com o
-      // `tokenVersion`): o par guardado continua valendo, e quem chamou
-      // segue com ele (`unknown`).
-      if (quiet) {
-        throw unreadableResponseError('auth.refresh', {
-          technicalMessage: 'refresh respondeu com um par de tokens inválido',
-          responseBody,
-        })
+      // Fim, também em `quiet`: com o refresh token de uso único (PP-239,
+      // voucher-api #395), um 200 já consumiu o refresh token guardado, e o
+      // par antigo não serve mais para renovar. Sai como uma recusa (401):
+      // em `quiet` sem limpar nem anunciar — quem chamou encerra.
+      if (!quiet) {
+        lock.clear('expired')
+        report(AUTH_SESSION_EXPIRED_EVENT)
       }
-      lock.clear('expired')
-      report(AUTH_SESSION_EXPIRED_EVENT)
       throw httpError('auth.refresh', 401, {
         technicalMessage: 'refresh respondeu com um par de tokens inválido',
         responseBody,

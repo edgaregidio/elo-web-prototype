@@ -348,7 +348,7 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
       http.post('*/auth/refresh', async () => {
         await new Promise((resolve) => setTimeout(resolve, 30))
         return HttpResponse.json(
-          { statusCode: 401, message: 'Token has been revoked' },
+          { statusCode: 401, message: 'Token has been revoked', code: 'SESSION_REVOKED' },
           { status: 401 },
         )
       }),
@@ -931,7 +931,10 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     // durante a sessão: `bumpTokenVersion` revoga o refresh token, sem `code`.
     server.use(
       http.post('*/auth/refresh', () =>
-        HttpResponse.json({ statusCode: 401, message: 'Token has been revoked' }, { status: 401 }),
+        HttpResponse.json(
+          { statusCode: 401, message: 'Token has been revoked', code: 'SESSION_REVOKED' },
+          { status: 401 },
+        ),
       ),
     )
     saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
@@ -985,7 +988,10 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
   it('sessão ativa cujo refresh é revogado no meio do uso cai no login com o aviso de sessão', async () => {
     server.use(
       http.post('*/auth/refresh', () =>
-        HttpResponse.json({ statusCode: 401, message: 'Token has been revoked' }, { status: 401 }),
+        HttpResponse.json(
+          { statusCode: 401, message: 'Token has been revoked', code: 'SESSION_REVOKED' },
+          { status: 401 },
+        ),
       ),
       http.get('*/vouchers', () =>
         HttpResponse.json(

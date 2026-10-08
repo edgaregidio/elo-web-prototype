@@ -8,6 +8,7 @@ import {
   apiRequest,
   downloadFile,
   expireIfStillMine,
+  isRefreshRefusal,
   refreshAccessToken,
 } from './api-client'
 import { ApiError, NetworkError, UnreadableResponseError } from './api-error'
@@ -575,7 +576,11 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     vi.mocked(fetch).mockImplementation((url) =>
       Promise.resolve(
         String(url).endsWith('/auth/refresh')
-          ? jsonResponse(401, { statusCode: 401, message: 'Token has been revoked' })
+          ? jsonResponse(401, {
+              statusCode: 401,
+              message: 'Token has been revoked',
+              code: 'SESSION_REVOKED',
+            })
           : jsonResponse(401, { statusCode: 401, message: 'expired' }),
       ),
     )
@@ -608,7 +613,11 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
 
     it('refresh antigo recusado (401 revogado) não apaga o par novo e a requisição segue com ele', async () => {
       const release = holdRefresh(() =>
-        jsonResponse(401, { statusCode: 401, message: 'Token has been revoked' }),
+        jsonResponse(401, {
+          statusCode: 401,
+          message: 'Token has been revoked',
+          code: 'SESSION_REVOKED',
+        }),
       )
       const request = apiRequest('/vouchers')
       await waitForRefreshCall()
@@ -732,14 +741,21 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     expect(sessionEnded).toHaveBeenCalledTimes(1)
   })
 
-  it('refresh `quiet` com 200 ilegível: não limpa nem anuncia — o par guardado segue (o refresh não o rotaciona)', async () => {
+  it('refresh `quiet` com 200 ilegível: é fim, como sem `quiet` (o refresh token de uso único já foi gasto) — sai como recusa 401, sem limpar nem anunciar: quem chamou encerra', async () => {
     vi.mocked(fetch).mockResolvedValue(jsonResponse(200, { inesperado: true }))
     const sent = readSession()
-    await expect(refreshAccessToken(sent, undefined, { quiet: true })).rejects.toMatchObject({
-      status: undefined,
-    })
+    const error = await refreshAccessToken(sent, undefined, { quiet: true }).catch((e) => e)
+    expect(isRefreshRefusal(error)).toBe(true)
+    expect(error).toMatchObject({ status: 401 })
     expect(storage.tokens).toEqual({ accessToken: 'a-vencido', refreshToken: 'r1' })
     expect(sessionExpired).not.toHaveBeenCalled()
+  })
+
+  it('controle: o mesmo 200 ilegível sem `quiet` limpa o par e anuncia "expirou"', async () => {
+    vi.mocked(fetch).mockResolvedValue(jsonResponse(200, { inesperado: true }))
+    await expect(refreshAccessToken(readSession())).rejects.toMatchObject({ status: 401 })
+    expect(storage.tokens).toBeNull()
+    expect(sessionExpired).toHaveBeenCalledTimes(1)
   })
 
   it('par de dono ilegível: outro caminho renovou, mas o par novo não é entregue', async () => {

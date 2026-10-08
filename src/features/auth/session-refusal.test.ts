@@ -5,31 +5,40 @@ import {
   isNoReliableAnswer,
   isWriteOutcomeUnknown,
 } from '../../lib/api/api-error'
-import {
-  SESSION_REFUSAL_MESSAGES,
-  isSessionRefusalProof,
-  ownWriteEndReason,
-} from './session-refusal'
+import { SESSION_REFUSAL_CODES, isSessionRefusalProof, ownWriteEndReason } from './session-refusal'
 
-const refusal = (message: string, status = 401) =>
-  new ApiError({ message: 'x', status, responseBody: { statusCode: status, message } })
+const REVOKED_TEXT = 'Token has been revoked'
+const INACTIVE_TEXT = 'Token is no longer valid'
 
-describe('isSessionRefusalProof — só os 401 de `refuseSession`', () => {
+const refusal = (message: string, code?: string, status = 401) =>
+  new ApiError({
+    message: 'x',
+    status,
+    responseBody: { statusCode: status, message, ...(code && { code }) },
+  })
+
+describe('isSessionRefusalProof — só os 401 de `refuseSession`, pelo `code`', () => {
   it.each([
-    ['revoked', refusal(SESSION_REFUSAL_MESSAGES.revoked), true],
-    ['no longer valid', refusal(SESSION_REFUSAL_MESSAGES.noLongerValid), true],
+    ['SESSION_REVOKED', refusal(REVOKED_TEXT, SESSION_REFUSAL_CODES.revoked), true],
+    ['SESSION_INACTIVE', refusal(INACTIVE_TEXT, SESSION_REFUSAL_CODES.inactive), true],
+    // O `code` decide, não o texto: outra redação continua sendo prova...
+    ['code com outro texto', refusal('Sessão revogada', SESSION_REFUSAL_CODES.revoked), true],
+    // ...e o texto em inglês sem `code` (API sem a #371) não é.
+    ['texto de revoked sem code', refusal(REVOKED_TEXT), false],
+    ['texto de inactive sem code', refusal(INACTIVE_TEXT), false],
     ['jwt expired', refusal('jwt expired'), false],
+    ['outro code', refusal(REVOKED_TEXT, 'CURRENT_PASSWORD_INVALID'), false],
     ['corpo sem texto', new ApiError({ message: 'x', status: 401 }), false],
-    ['403 com o texto', refusal(SESSION_REFUSAL_MESSAGES.revoked, 403), false],
-    ['não-ApiError', new Error(SESSION_REFUSAL_MESSAGES.revoked), false],
+    ['403 com o code', refusal(REVOKED_TEXT, SESSION_REFUSAL_CODES.revoked, 403), false],
+    ['não-ApiError', new Error(REVOKED_TEXT), false],
   ])('%s → %s', (_label, error, expected) => {
     expect(isSessionRefusalProof(error)).toBe(expected)
   })
 })
 
 describe('ownWriteEndReason — o rótulo vem da escrita, não do texto (PP-203)', () => {
-  const revoked = refusal(SESSION_REFUSAL_MESSAGES.revoked)
-  const noLongerValid = refusal(SESSION_REFUSAL_MESSAGES.noLongerValid)
+  const revoked = refusal(REVOKED_TEXT, SESSION_REFUSAL_CODES.revoked)
+  const noLongerValid = refusal(INACTIVE_TEXT, SESSION_REFUSAL_CODES.inactive)
 
   it.each([
     [revoked, { deactivates: true, outcomeLost: false }, 'deactivated'],
@@ -41,8 +50,9 @@ describe('ownWriteEndReason — o rótulo vem da escrita, não do texto (PP-203)
     [revoked, { deactivates: true, outcomeLost: true }, 'access_may_have_changed'],
     [noLongerValid, { deactivates: false, outcomeLost: true }, 'access_may_have_changed'],
     [refusal('jwt expired'), { deactivates: true, outcomeLost: false }, 'expired'],
+    [refusal(REVOKED_TEXT), { deactivates: false, outcomeLost: false }, 'expired'],
     [
-      refusal(SESSION_REFUSAL_MESSAGES.revoked, 403),
+      refusal(REVOKED_TEXT, SESSION_REFUSAL_CODES.revoked, 403),
       { deactivates: false, outcomeLost: true },
       'expired',
     ],

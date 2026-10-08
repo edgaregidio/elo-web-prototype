@@ -78,6 +78,13 @@ export const AUTH_ERROR_CODES = {
   PASSWORD_UNCHANGED: 'PASSWORD_UNCHANGED',
   PASSWORD_CONFIRMATION_MISMATCH: 'PASSWORD_CONFIRMATION_MISMATCH',
   NO_ACTIVE_MEMBERSHIP: 'NO_ACTIVE_MEMBERSHIP',
+  /** 401 de `refuseSession`: o `tokenVersion` subiu ("Token has been revoked"). */
+  SESSION_REVOKED: 'SESSION_REVOKED',
+  /**
+   * 401 de `refuseSession`: conta inativa ou ausente, token restrito ou
+   * marcado para troca ("Token is no longer valid").
+   */
+  SESSION_INACTIVE: 'SESSION_INACTIVE',
 } as const
 
 export class ApiError extends Error {

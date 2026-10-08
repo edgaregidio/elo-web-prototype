@@ -45,6 +45,7 @@ import {
 } from '../features/users/api/user-access-api'
 import type { PermissionGrant, UpdateUserInput, User } from '../features/users/types/user.types'
 import { rebaseForm } from '../features/users/rebase-form'
+import { baseAfterWrite } from '../features/users/base-after-write'
 import { accountOf, type UserAccountFields } from '../features/users/account-of'
 import { resolveRoleId } from '../features/users/resolve-role-id'
 import { Combobox } from '../components/common/Combobox'
@@ -365,34 +366,22 @@ function GavUserForm({ userId }: { userId?: string }) {
       // `active`, `roleId` ou o e-mail intactos reverteria, em silêncio, o que
       // outro administrador mudou nesse meio tempo.
       const loaded = loadedUser.current
-      const sends = {
-        name: editing && name.trim() !== loaded?.name,
-        email: editing && canEditEmail && email.trim() !== loaded?.email.trim(),
-        phone: editing && userQuery.data?.phone !== undefined && phone.trim() !== loaded?.phone,
-        roleId: editing && !isEditingSelf && roleId !== loaded?.roleId,
-        isActive: editing && !isEditingSelf && active !== loaded?.isActive,
-      }
-      const changes: UpdateUserInput = {
-        ...(sends.name && { name: name.trim() }),
-        ...(sends.email && { email: email.trim() || null }),
-        ...(sends.phone && { phone: phone.trim() || null }),
-        ...(sends.roleId && { roleId }),
-        ...(sends.isActive && { active }),
-      }
-      // A base do rebase da resposta: o que a tela mostrava nos campos que
-      // ENTRARAM no corpo; nos outros, a base de antes. Um campo fora do corpo
-      // (o telefone, quando a API o omite) não vira "enviado" e não é limpo.
-      // Na criação, tudo foi enviado.
+      const changes: UpdateUserInput = editing
+        ? {
+            ...(name.trim() !== loaded?.name && { name: name.trim() }),
+            ...(canEditEmail &&
+              email.trim() !== loaded?.email.trim() && { email: email.trim() || null }),
+            ...(userQuery.data?.phone !== undefined &&
+              phone.trim() !== loaded?.phone && { phone: phone.trim() || null }),
+            ...(!isEditingSelf && roleId !== loaded?.roleId && { roleId }),
+            ...(!isEditingSelf && active !== loaded?.isActive && { active }),
+          }
+        : {}
+      // A base do rebase da resposta sai do próprio `changes`
+      // (`baseAfterWrite`): o que a tela mostrava nos campos do corpo, a base
+      // de antes nos outros. Na criação, tudo foi enviado.
       const base: AccountFields =
-        editing && loaded
-          ? {
-              name: sends.name ? name : loaded.name,
-              email: sends.email ? email : loaded.email,
-              phone: sends.phone ? phone : loaded.phone,
-              roleId: sends.roleId ? roleId : loaded.roleId,
-              isActive: sends.isActive ? active : loaded.isActive,
-            }
-          : account
+        editing && loaded ? baseAfterWrite(loaded, account, changes) : account
       // Nada mudou nos dados da conta (a edição era só de vínculos ou cidades):
       // um PATCH vazio gastaria uma ida e, se falhasse, abortaria a estrutura.
       // A própria conta (PP-203): o PATCH roda sob a trava de credencial e o

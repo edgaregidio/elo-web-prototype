@@ -2144,6 +2144,62 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     expect(screen.getByDisplayValue('Outro Atualizado')).toBeInTheDocument()
   })
 
+  it('servidor normaliza o que foi enviado (caixa do e-mail e do nome) com a página montada: o formulário mostra o valor dele e o próximo salvar não reenvia', async () => {
+    vi.mocked(getEstablishment).mockResolvedValue({ id: 'est-x', name: 'Parceiro X' } as never)
+    const outro = (overrides: Record<string, unknown> = {}) =>
+      me({
+        id: 'u-outro',
+        name: 'Outro',
+        email: '',
+        roleId: 'role-parceiro',
+        role: 'PARTNER_ADMIN',
+        establishmentId: 'est-x',
+        establishment: { id: 'est-x', name: 'Parceiro X' },
+        pagana: false,
+        ...overrides,
+      })
+    const saved = outro({
+      name: 'Outro Nome',
+      email: 'novo@example.com',
+      roleId: 'role-parceiro-2',
+    })
+    vi.mocked(getUser).mockResolvedValueOnce(outro()).mockResolvedValue(saved)
+    vi.mocked(updateUser).mockResolvedValueOnce(saved)
+    renderEditSelf({
+      userId: 'u-outro',
+      roles: [
+        { id: 'role-parceiro', name: 'PARTNER_ADMIN', label: 'Parceiro' },
+        { id: 'role-parceiro-2', name: 'PARTNER_OPERATOR', label: 'Operador do parceiro' },
+      ],
+    })
+    fireEvent.change(await screen.findByDisplayValue('Outro'), {
+      target: { value: 'outro nome' },
+    })
+    fireEvent.change(screen.getByLabelText(/E-mail/), { target: { value: 'Novo@Example.com' } })
+    // Trocar o perfil deixa a página montada depois do salvamento.
+    fireEvent.click(screen.getByText('Operador do parceiro'))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(notify.success).toHaveBeenCalled())
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({
+      name: 'outro nome',
+      email: 'Novo@Example.com',
+      roleId: 'role-parceiro-2',
+    })
+    await screen.findByDisplayValue('Outro Nome')
+    expect(screen.getByDisplayValue('novo@example.com')).toBeInTheDocument()
+
+    // Salvar de novo sem editar: nada a reenviar.
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.info).toHaveBeenCalledWith(
+        'Nada a salvar',
+        'Nenhum dado do usuário foi alterado.',
+      ),
+    )
+    expect(updateUser).toHaveBeenCalledTimes(1)
+  })
+
   it('PATCH da própria conta recusado (400): erro de sempre e a trava solta', async () => {
     vi.mocked(getUser).mockResolvedValueOnce(me())
     vi.mocked(updateUser).mockRejectedValueOnce(new ApiError({ message: 'x', status: 400 }))

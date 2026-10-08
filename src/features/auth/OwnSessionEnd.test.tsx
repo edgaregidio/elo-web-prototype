@@ -6,18 +6,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, v
 import { subscribeToApiUnavailable } from '../../lib/api/api-events'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './context/use-auth'
-import {
-  clearTokens,
-  readEndReason,
-  resetAuthLockForTests,
-  saveTokens,
-  withAuthLock,
-} from './storage/token-store'
+import { clearTokens, readEndReason, saveTokens, withAuthLock } from './storage/token-store'
 import { getTokens } from '../../test/stored-tokens'
 import { SessionGoneError, apiRequest } from '../../lib/api/api-client'
 import { PASSWORD_MESSAGES } from './password-rules'
 import { updateUser } from '../users/api/users-api'
-import { SESSION_REFUSAL_MESSAGES } from './session-refusal'
+import { SESSION_REFUSAL_CODES } from './session-refusal'
 
 /** Access token legível de `sub`; `iat` distingue um par do outro. */
 function accessToken(iat: number, sub = 'user-123') {
@@ -38,11 +32,16 @@ const OLD_ACCESS = accessToken(1785443691)
 const NEW_ACCESS = accessToken(1785443999)
 const OTHER_ACCOUNT = accessToken(1785443691, 'user-999')
 
-/** 401 com o corpo dado (os de `refuseSession`, ou outro). */
-const unauthorized = (message: string) => () =>
-  HttpResponse.json({ statusCode: 401, message, error: 'Unauthorized' }, { status: 401 })
-const revoked = unauthorized(SESSION_REFUSAL_MESSAGES.revoked)
-const noLongerValid = unauthorized(SESSION_REFUSAL_MESSAGES.noLongerValid)
+/** 401 com o corpo dado (os de `refuseSession`, com `code`, ou outro). */
+const unauthorized = (message: string, code?: string) => () =>
+  HttpResponse.json(
+    { statusCode: 401, message, error: 'Unauthorized', ...(code && { code }) },
+    { status: 401 },
+  )
+const revoked = unauthorized('Token has been revoked', SESSION_REFUSAL_CODES.revoked)
+const noLongerValid = unauthorized('Token is no longer valid', SESSION_REFUSAL_CODES.inactive)
+/** O texto de `refuseSession` sem o `code` (API sem a #371): não é prova. */
+const revokedWithoutCode = unauthorized('Token has been revoked')
 /** 401 sem prova de revogação: o access token pode só ter vencido. */
 const plain401 = unauthorized('Unauthorized')
 const jwtExpired = unauthorized('jwt expired')
@@ -52,12 +51,20 @@ const jwtExpired = unauthorized('jwt expired')
  * quando o handler COMEÇA (o pedido chegou), para o teste agir no momento
  * certo sem esperas fixas; o `afterEach` solta o que ficou preso.
  */
-/** A fila da trava esvaziada entre testes; sem o helper, falha alto. */
-function resetAuthLock() {
-  if (!resetAuthLockForTests) {
-    throw new Error('resetAuthLockForTests só existe no modo de teste (MODE=test)')
+/**
+ * Um `navigator.locks` de teste (o jsdom não tem Web Locks): a trava roda
+ * pelo MESMO caminho do navegador, uma de cada vez. Cada teste ganha um
+ * gerenciador novo — uma escrita presa segurando a trava do teste anterior
+ * não faz os seguintes esperarem —, sem gancho de teste no `token-store`.
+ */
+function installLockManager() {
+  let queue: Promise<unknown> = Promise.resolve()
+  const request = (_name: string, callback: () => Promise<unknown>) => {
+    const result = queue.then(callback, callback)
+    queue = result.catch(() => undefined)
+    return result
   }
-  resetAuthLockForTests()
+  Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true })
 }
 
 const pendingGates = new Set<() => void>()
@@ -119,7 +126,10 @@ const server = setupServer(
   }),
 )
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }))
+beforeAll(() => {
+  installLockManager()
+  server.listen({ onUnhandledRequest: 'bypass' })
+})
 /**
  * As escritas próprias (e trocas de senha) que o `Probe` disparou. Soltar o
  * handler preso não basta: a escrita segue (sondagem, refresh, limpeza do
@@ -152,7 +162,7 @@ afterEach(async () => {
     // A tela sai ANTES de o storage ser limpo (nenhum evento de fim de
     // sessão chega a um provider ainda montado), e a trava sempre é solta.
     cleanup()
-    resetAuthLock()
+    installLockManager()
     server.resetHandlers()
     localStorage.clear()
     patchAuth = null
@@ -162,7 +172,10 @@ afterEach(async () => {
     refresh.mockImplementation(() => revoked())
   }
 })
-afterAll(() => server.close())
+afterAll(() => {
+  server.close()
+  Reflect.deleteProperty(navigator, 'locks')
+})
 
 function Probe() {
   const auth = useAuth()
@@ -282,12 +295,11 @@ function expectKept(tokens = { accessToken: OLD_ACCESS, refreshToken: 'r1' }) {
 
 describe('AuthProvider — escrita da própria conta (PP-203)', () => {
   it.each([
-    ['desativar a mim', revoked, 'deactivated', PASSWORD_MESSAGES.ownAccountDeactivated],
     ['tirar pagana', revoked, 'access_changed', PASSWORD_MESSAGES.accessChanged],
     // `establishmentId: null` (ir para a GAV central) também move o estabelecimento.
     ['ir para a central', revoked, 'access_changed', PASSWORD_MESSAGES.accessChanged],
-    // O texto sozinho não rotula: quem diz "desativada" é o PATCH ter mandado
-    // `active: false`.
+    // O `code` sozinho não rotula: quem diz "desativada" é o PATCH ter
+    // mandado `active: false`.
     ['tirar pagana', noLongerValid, 'access_changed', PASSWORD_MESSAGES.accessChanged],
   ] as const)(
     '"%s" aceito e sondagem 401 com prova de revogação: encerra sem refresh, com o rótulo da escrita',
@@ -302,6 +314,47 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
       expectEnded(reason, notice)
     },
   )
+
+  it.each([
+    ['erro de rede', () => HttpResponse.error()],
+    ['200', () => HttpResponse.json({ id: 'user-123', permissions: [] })],
+  ])(
+    'PATCH com active: false ACEITO: encerra direto com deactivated, sem sondar (sondagem que daria %s)',
+    async (_label, probeResponse) => {
+      probe = probeResponse
+      await renderSignedIn()
+      await click('desativar a mim')
+
+      await outcomeIs('encerrada')
+      // Só a chamada da entrada: o 2xx do PATCH já provou a conta inativa.
+      expect(meCalls).toBe(1)
+      expect(refresh).not.toHaveBeenCalled()
+      expectEnded('deactivated', PASSWORD_MESSAGES.ownAccountDeactivated)
+    },
+  )
+
+  it('sondagem 401 com o texto de refuseSession mas sem `code` (API sem a #371): não é prova — o refresh decide', async () => {
+    refresh.mockImplementation(() =>
+      HttpResponse.json({ accessToken: NEW_ACCESS, refreshToken: 'r2' }),
+    )
+    server.use(
+      http.get('*/auth/me', ({ request }) => {
+        meCalls += 1
+        if (meCalls === 1) {
+          return HttpResponse.json({ id: 'user-123', name: 'Nome antigo', permissions: [] })
+        }
+        return request.headers.get('Authorization') === `Bearer ${NEW_ACCESS}`
+          ? HttpResponse.json({ id: 'user-123', permissions: [] })
+          : revokedWithoutCode()
+      }),
+    )
+    await renderSignedIn()
+    await click('tirar pagana')
+
+    await outcomeIs('segue')
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expectKept({ accessToken: NEW_ACCESS, refreshToken: 'r2' })
+  })
 
   it('revogação provada pela sondagem encerra mesmo com o refresh fora do ar (ele nem é tentado)', async () => {
     probe = revoked
@@ -352,28 +405,22 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     expectKept({ accessToken: NEW_ACCESS, refreshToken: 'r2' })
   })
 
-  it.each([
-    ['desativar a mim', 'deactivated', PASSWORD_MESSAGES.ownAccountDeactivated],
-    ['tirar pagana', 'access_changed', PASSWORD_MESSAGES.accessChanged],
-  ] as const)(
-    '"%s", sondagem 401 sem prova e refresh recusado com prova: rótulo da escrita (%s)',
-    async (label, reason, notice) => {
-      probe = plain401
-      refresh.mockImplementation(() => noLongerValid())
-      await renderSignedIn()
-      await click(label)
+  it('sondagem 401 sem prova e refresh recusado com prova: rótulo da escrita (access_changed)', async () => {
+    probe = plain401
+    refresh.mockImplementation(() => noLongerValid())
+    await renderSignedIn()
+    await click('tirar pagana')
 
-      await outcomeIs('encerrada')
-      expect(refresh).toHaveBeenCalledTimes(1)
-      expectEnded(reason, notice)
-    },
-  )
+    await outcomeIs('encerrada')
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expectEnded('access_changed', PASSWORD_MESSAGES.accessChanged)
+  })
 
   it('PATCH aceito, sondagem 401 sem prova e refresh recusado sem prova (sessão só vencida): o aviso diz que a alteração foi salva', async () => {
     probe = plain401
     refresh.mockImplementation(() => jwtExpired())
     await renderSignedIn()
-    await click('desativar a mim')
+    await click('tirar pagana')
 
     await outcomeIs('encerrada')
     // As outras abas leem o motivo de sempre ("expirou"); esta, que salvou,
@@ -400,6 +447,17 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
       expect(unavailable).not.toHaveBeenCalled()
     },
   )
+
+  it('sondagem 401 sem prova e refresh com 200 ilegível: fim (o refresh token de uso único já foi gasto) — "alteração salva" e o par sai', async () => {
+    probe = plain401
+    refresh.mockImplementation(() => HttpResponse.json({ inesperado: true }))
+    await renderSignedIn()
+    await click('tirar pagana')
+
+    await outcomeIs('encerrada')
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expectEnded('expired', PASSWORD_MESSAGES.savedButSessionExpired)
+  })
 
   it('sondagem 200: a sessão segue, o par fica e o perfil da tela é atualizado', async () => {
     probe = () => HttpResponse.json({ id: 'user-123', name: 'Nome novo', permissions: [] })

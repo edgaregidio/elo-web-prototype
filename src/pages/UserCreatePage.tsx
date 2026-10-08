@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, Copy, Sparkles, X } from 'lucide-react'
@@ -39,6 +39,8 @@ import { useAuth } from '../features/auth/context/use-auth'
 import { sameUserId } from '../features/users/same-user-id'
 import { handleOwnWriteError } from '../features/users/own-write-error'
 import { rebaseForm } from '../features/users/rebase-form'
+import { baseAfterWrite } from '../features/users/base-after-write'
+import type { User } from '../features/users/types/user.types'
 import { accountOf, type UserAccountFields } from '../features/users/account-of'
 import type { User as AuthUser } from '../features/auth/types/auth.types'
 import { notify } from '../components/@core/CustomToast'
@@ -281,23 +283,32 @@ export default function UserCreatePage() {
     }
   }, [roles, form.roleId, isEditing])
 
+  /**
+   * Aplica uma versão da conta vinda do servidor sobre `base` (a mesma regra
+   * da `GavUserPage`). Sem base (primeira hidratação), tudo vem do servidor;
+   * com base, rebase: cada campo igual à base passa ao valor do servidor, o
+   * editado fica. Campo omitido pela API fica o da base (`accountOf`). A
+   * baseline do próximo PATCH passa a ser esta versão.
+   */
+  const rolesData = rolesQuery.data
+  const applyServerUser = useCallback(
+    (user: User, base: UserFormState | null) => {
+      const next = accountOf(user, resolveRoleId(user, rolesData), base)
+      baseline.current = next
+      setForm((current) => (base ? rebaseForm(current, base, next) : next))
+    },
+    [rolesData, setForm],
+  )
+
   useEffect(() => {
     // Edição: hidrata com o que houver (cache incluso) e faz o rebase a cada
-    // versão nova do servidor. A criação já nasce pronta no `useState`.
+    // versão nova do servidor, sobre a baseline atual. A criação já nasce
+    // pronta no `useState`.
     if (!userQuery.data) return
     const fetchedUser = userQuery.data
     if (!fetchedUser.roleId && typeof fetchedUser.role === 'string' && !rolesQuery.isSuccess) return
-    const extractedRoleId = resolveRoleId(fetchedUser, rolesQuery.data)
-
-    const previous = baseline.current
-    // Campo omitido pela API: fica o da base (ver `accountOf`).
-    const hydrated = accountOf(fetchedUser, extractedRoleId, previous)
-    // Rebase: cada campo que o operador não mudou em relação à base anterior
-    // passa para o valor novo do servidor; o que ele editou fica. Primeira
-    // hidratação deste usuário: tudo vem do servidor.
-    baseline.current = hydrated
-    setForm((current) => (previous ? rebaseForm(current, previous, hydrated) : hydrated))
-  }, [userQuery.data, rolesQuery.data, rolesQuery.isSuccess])
+    applyServerUser(fetchedUser, baseline.current)
+  }, [userQuery.data, rolesQuery.isSuccess, applyServerUser])
 
   // Fechar/recarregar a aba com uma senha a entregar ainda não salva (campo
   // preenchido, gerada ou marcada como temporária — ela não é mostrada de
@@ -483,6 +494,12 @@ export default function UserCreatePage() {
             exact: true,
           })
           queryClient.setQueryData(queryKeys.users.detail(userId), updated)
+          // Rebase da resposta sobre o que foi ENVIADO (`baseAfterWrite`, o
+          // mesmo da `GavUserPage`): o campo enviado que a tela ainda mostra
+          // passa ao valor do servidor — também quando ele o normaliza (caixa
+          // do e-mail) —, e o próximo salvar não o reenvia. A página fica
+          // montada quando o perfil mudou.
+          applyServerUser(updated, baseAfterWrite(original, form, changes))
           await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
         } catch {
           // Segue para o aviso de sucesso e a navegação.

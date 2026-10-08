@@ -14,6 +14,7 @@ import { DetailedStatement } from './pages/DetailedStatement'
 import { MonthlyClosing } from './pages/MonthlyClosing'
 import { PartnerAccount } from './pages/PartnerAccount'
 import UserCreatePage from './pages/UserCreatePage'
+import { SyncConfig } from './pages/SyncConfig'
 import { ForcedPasswordChangePage } from './pages/ForcedPasswordChangePage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
@@ -297,6 +298,13 @@ export function MainRoutes() {
                   }
                 >
                   <Route path="grant-requests" element={<GrantRequests />} />
+                </Route>
+
+                {/* Superadmin Pagana COM a flag: a API exige as duas (403 sem uma delas). */}
+                <Route element={<RequirePermission permission={{ pagana: true }} />}>
+                  <Route element={<RequirePermission permission="canManageGlobalSyncConfig" />}>
+                    <Route path="sync-config" element={<SyncConfig />} />
+                  </Route>
                 </Route>
 
                 {/* Users */}

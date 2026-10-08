@@ -18,6 +18,7 @@ import {
   X,
   AlertCircle,
   UserCog,
+  SlidersHorizontal,
 } from 'lucide-react'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { usePermission } from '../../features/auth/hooks/use-permission'
@@ -86,6 +87,17 @@ export function SidebarLeft({
       label: 'Verificação',
       path: '/verification',
     },
+    // Superadmin Pagana com `canManageGlobalSyncConfig`: o mesmo critério do
+    // guarda da rota, e o que a API exige em toda rota de `/sync-config`.
+    ...(isPagana && can('canManageGlobalSyncConfig')
+      ? [
+          {
+            icon: <SlidersHorizontal size={20} />,
+            label: 'Sincronização global',
+            path: '/sync-config',
+          },
+        ]
+      : []),
     { icon: <UserCog size={20} />, label: 'Minha conta', path: '/conta' },
     {
       icon: <ScrollText size={20} />,

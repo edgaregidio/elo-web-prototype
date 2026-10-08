@@ -7,7 +7,6 @@ if (!baseURL) throw new Error('E2E_BASE_URL precisa estar definida para rodar o 
 
 export default defineConfig({
   testDir: './e2e',
-  testMatch: '**/*.spec.ts',
   // Staging é compartilhado: um fluxo por vez, sem paralelismo.
   workers: 1,
   fullyParallel: false,
@@ -19,5 +18,23 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    {
+      // Loga cada usuário de teste UMA vez e grava `storageState` (ver
+      // `e2e/auth.setup.ts`). `trace: 'off'`: é o único lugar onde a senha de
+      // staging (`E2E_PASSWORD`) é digitada de verdade, e um trace guardaria o
+      // valor no artefato de `playwright-report` por 14 dias (`e2e.yml`), que
+      // qualquer leitor do repositório pode baixar — mesmo risco que o `trace`
+      // global cobriria sem este recorte.
+      name: 'setup',
+      testMatch: 'auth.setup.ts',
+      use: { trace: 'off' },
+    },
+    {
+      name: 'chromium',
+      testMatch: '**/*.spec.ts',
+      use: { ...devices['Desktop Chrome'] },
+      dependencies: ['setup'],
+    },
+  ],
 })

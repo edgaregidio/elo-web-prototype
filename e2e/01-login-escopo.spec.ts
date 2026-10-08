@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test'
 import { login, USERS } from './helpers'
 
+// Único spec que loga pela UI de verdade (os outros usam `storageState` via
+// `auth.setup.ts`): sem trace aqui, a senha de staging nunca é gravada no
+// artefato de `playwright-report` (ver o comentário de `trace` em
+// playwright.config.ts).
+test.use({ trace: 'off' })
+
 // Seletores lidos de:
 // - src/components/@core/Navbar.tsx: o cabeçalho é o <nav> que contém o botão
 //   "Menu da conta" (a sidebar é o outro <nav>, "Menu principal").
@@ -34,12 +40,18 @@ test('login e escopo no cabeçalho (teste.gramado)', async ({ page }) => {
     const scopeLabel = (await scopeButton.innerText()).trim()
     companyName = scopeLabel.split(' · ')[0]?.trim() ?? ''
     expect(companyName, `rótulo de escopo inesperado: "${scopeLabel}"`).not.toBe('')
+    // Confere as 5 salas de verdade, não só que o rótulo tem um " · " — um
+    // escopo com 1 ou 3 salas também bateria no `scopeButton` acima.
+    expect(scopeLabel, `rótulo de escopo inesperado: "${scopeLabel}"`).toMatch(/ · 5 salas$/)
 
     await scopeButton.click()
     const scopeDialog = page.getByRole('dialog', { name: 'Escopo da conta' })
     await expect(scopeDialog).toBeVisible()
     await expect(scopeDialog.getByText(companyName, { exact: true })).toBeVisible()
     await expect(scopeDialog.getByText('GRAMADO - DIA', { exact: true })).toBeVisible()
+    // ScopeSummary.tsx: cada sala é um `<li>` dentro do `<ul>` aninhado no
+    // `<li>` da empresa — `li ul li` pega as 5 salas, não o `<li>` da empresa.
+    await expect(scopeDialog.locator('li ul li')).toHaveCount(5)
     await page.keyboard.press('Escape')
   })
 

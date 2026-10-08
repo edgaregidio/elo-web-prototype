@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { login, USERS } from './helpers'
+import { authFile } from './helpers'
+
+// Sessão de teste.central já aberta por `auth.setup.ts` — sem login pela UI
+// aqui (ver o comentário de `trace` em playwright.config.ts).
+test.use({ storageState: authFile('central') })
 
 // Seletores lidos de:
 // - src/pages/Vouchers.tsx: botão "Novo Voucher", abas de status ("Todos"),
@@ -20,10 +24,6 @@ const BENEFICIARY = 'E2E Pagana'
 test.describe.configure({ retries: 0 })
 
 test('emitir voucher PJ e reenviar e-mail (teste.central)', async ({ page }) => {
-  await test.step('login', async () => {
-    await login(page, USERS.central)
-  })
-
   await test.step('abrir Vouchers e o modal Novo Voucher', async () => {
     await page.goto('/vouchers')
     await expect(page.getByRole('heading', { level: 1, name: 'Vouchers' })).toBeVisible()
@@ -56,18 +56,17 @@ test('emitir voucher PJ e reenviar e-mail (teste.central)', async ({ page }) => 
     const benefit = page.getByRole('combobox', { name: 'Selecione o Benefício' })
     await expect(benefit).toBeEnabled()
 
-    // Vínculo em mais de uma empresa (teste.central tem 7): o modal pede a
-    // empresa que carimba o voucher. Qualquer uma serve para o fluxo.
+    // teste.central tem vínculo em mais de uma empresa (7): o modal sempre
+    // pede a empresa que carimba o voucher, para este usuário. Decidido pelo
+    // usuário fixo do teste, não por uma corrida contra o carregamento das
+    // empresas (que mostra "Carregando empresas..." antes do combobox) — uma
+    // lentidão momentânea de staging não pode decidir "não precisa de
+    // empresa" e travar o fluxo em `canSubmit`. Qualquer empresa serve.
     const company = page.getByRole('combobox', { name: 'Empresa emissora' })
-    const needsCompany = await company
-      .waitFor({ state: 'visible', timeout: 5_000 })
-      .then(() => true)
-      .catch(() => false)
-    if (needsCompany) {
-      await company.click()
-      await page.getByRole('option').first().click()
-      await expect(company).not.toHaveValue('')
-    }
+    await expect(company).toBeVisible({ timeout: 15_000 })
+    await company.click()
+    await page.getByRole('option').first().click()
+    await expect(company).not.toHaveValue('')
 
     await benefit.click()
     const firstBenefit = page.getByRole('option').first()

@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { login, trackWrites, USERS } from './helpers'
+import { authFile, trackWrites } from './helpers'
+
+// Sessão de teste.central já aberta por `auth.setup.ts` — sem login pela UI
+// aqui (ver o comentário de `trace` em playwright.config.ts).
+test.use({ storageState: authFile('central') })
 
 // Seletores lidos de:
 // - src/pages/Partners.tsx + src/components/list/DataTable.tsx: título
@@ -26,10 +30,6 @@ test('extrato do parceiro, só leitura (teste.central)', async ({ page }) => {
     FIXED_BUDGET_MS + MAX_PARTNERS_TO_TRY * (NAVIGATION_BUDGET_MS + STATEMENTS_WAIT_MS),
   )
 
-  await test.step('login', async () => {
-    await login(page, USERS.central)
-  })
-
   const writes = trackWrites(page)
   let partnerHrefs: string[] = []
 
@@ -53,10 +53,14 @@ test('extrato do parceiro, só leitura (teste.central)', async ({ page }) => {
     // Espera-se "Mais opções" por um tempo curto; sem ele, próximo parceiro.
     let found = false
     for (const href of partnerHrefs.slice(0, MAX_PARTNERS_TO_TRY)) {
-      await page.goto(href)
       try {
-        // Dentro do `try`: um parceiro lento, desativado (404) ou com tela de
-        // erro também passa ao próximo, em vez de derrubar a busca inteira.
+        // Dentro do `try`: um `goto` que falhe (net::ERR_*), um parceiro
+        // lento, desativado (404) ou com tela de erro também passa ao
+        // próximo, em vez de derrubar a busca inteira. `goto` com o próprio
+        // timeout: sem ele, `navigationTimeout` é 0 (só o timeout do teste
+        // limita), e um parceiro que trava no `load` consome o orçamento dos
+        // outros 9.
+        await page.goto(href, { timeout: NAVIGATION_BUDGET_MS })
         await page
           .getByRole('heading', { name: 'Extrato mensal' })
           .waitFor({ state: 'visible', timeout: NAVIGATION_BUDGET_MS })

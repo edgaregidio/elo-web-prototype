@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { login, trackWrites, USERS } from './helpers'
+import { authFile, trackWrites } from './helpers'
+
+// Sessão de teste.central já aberta por `auth.setup.ts` — sem login pela UI
+// aqui (ver o comentário de `trace` em playwright.config.ts).
+test.use({ storageState: authFile('central') })
 
 // Seletores lidos de:
 // - src/pages/Users.tsx: título "Usuários", trilha Início › Administração ›
@@ -10,10 +14,6 @@ import { login, trackWrites, USERS } from './helpers'
 // Sem salvar: o teste falha se o app mandar qualquer escrita à API.
 
 test('usuários: lista e formulário, sem salvar (teste.central)', async ({ page }) => {
-  await test.step('login', async () => {
-    await login(page, USERS.central)
-  })
-
   const writes = trackWrites(page)
   const trail = page.getByRole('navigation', { name: 'Trilha' })
 

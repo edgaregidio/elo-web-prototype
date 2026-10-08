@@ -17,28 +17,18 @@ vi.mock('../features/dashboard/api/get-dashboard-summary', () => ({
 
 // O catálogo de permissões vem semeado com `exposesMonetaryTotals: false`; aqui
 // `canViewMonthlyHistory` expõe totais monetários, para a coluna de repasse
-// aparecer em "Faturamentos Recentes".
-vi.mock('../features/auth/hooks/use-permissions-catalog', () => {
-  // O hook devolve o catálogo já montado (`select: toCatalog`): a lista e o
-  // índice por nome. Referência estável, como a do TanStack entre renders.
-  const definitions = [
-    {
-      name: 'canViewMonthlyHistory',
-      scope: 'gav',
-      exposesMonetaryTotals: true,
-      description: '',
-    },
-  ]
-  const data = { definitions, byName: new Map(definitions.map((d) => [d.name, d])) }
-  return {
-    usePermissionsCatalog: () => ({
-      data,
-      isPending: false,
-      isError: false,
-      refetch: vi.fn(),
-    }),
-  }
-})
+// aparecer em "Faturamentos Recentes". Via `permissionsCatalog`, não um mock
+// à mão do hook: `use-permissions-catalog.ts`'s `select: toCatalog` lê este
+// mesmo array cru do cache da query, então o teste fica no formato que o app
+// produz de verdade, em vez de reimplementar esse formato aqui.
+const PERMISSIONS_CATALOG = [
+  {
+    name: 'canViewMonthlyHistory' as const,
+    scope: 'gav' as const,
+    exposesMonetaryTotals: true,
+    description: '',
+  },
+]
 
 function user(): User {
   return {
@@ -58,7 +48,7 @@ function renderDashboard(route?: string) {
     <WorkContextProvider>
       <Dashboard />
     </WorkContextProvider>,
-    { user: user(), route },
+    { user: user(), route, permissionsCatalog: PERMISSIONS_CATALOG },
   )
 }
 
@@ -125,7 +115,7 @@ describe('Dashboard — números da API', () => {
   }
 
   it('os cards somam os contadores de todos os estabelecimentos do summary', async () => {
-    vi.mocked(getDashboardSummary).mockResolvedValue(SUMMARY)
+    vi.mocked(getDashboardSummary).mockResolvedValueOnce(SUMMARY)
     renderDashboard('/relatorios?periodo=2026-09')
 
     await screen.findByText('Vouchers Emitidos')
@@ -136,7 +126,7 @@ describe('Dashboard — números da API', () => {
   })
 
   it('Faturamentos Recentes mostra o parceiro mais recente e seu repasse formatado', async () => {
-    vi.mocked(getDashboardSummary).mockResolvedValue(SUMMARY)
+    vi.mocked(getDashboardSummary).mockResolvedValueOnce(SUMMARY)
     renderDashboard('/relatorios?periodo=2026-09')
 
     const [first] = recentBillings(SUMMARY.establishments)
@@ -154,7 +144,7 @@ describe('Dashboard — números da API', () => {
   })
 
   it('quando o summary falha, mostra o alerta de erro', async () => {
-    vi.mocked(getDashboardSummary).mockRejectedValue(new Error('falhou'))
+    vi.mocked(getDashboardSummary).mockRejectedValueOnce(new Error('falhou'))
     renderDashboard('/relatorios?periodo=2026-09')
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar o resumo')

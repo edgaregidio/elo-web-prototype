@@ -30,21 +30,30 @@ function createTestQueryClient() {
 interface RenderWithProvidersOptions {
   user?: User | null
   route?: string
+  /**
+   * Narrows the seeded catalogue (e.g. `exposesMonetaryTotals: true` for a
+   * specific flag). `use-permissions-catalog.ts`'s `select: toCatalog` reads
+   * this same raw array from the query cache, so seeding it here — instead
+   * of mocking the hook module — keeps the test on the shape the app
+   * actually produces.
+   */
+  permissionsCatalog?: RemotePermissionDefinition[]
 }
 
 export function renderWithProviders(ui: ReactElement, options?: RenderWithProvidersOptions) {
   const user = options?.user ?? null
   const queryClient = createTestQueryClient()
   // Tests that do not care about catalogue contents get the complete API vocabulary;
-  // individual permission tests can replace this query with a narrower fixture.
+  // individual permission tests can narrow it via `permissionsCatalog`.
   queryClient.setQueryData<RemotePermissionDefinition[]>(
     queryKeys.permissions.list(),
-    PERMISSION_FLAGS.map((name) => ({
-      name,
-      scope: 'gav',
-      exposesMonetaryTotals: false,
-      description: '',
-    })),
+    options?.permissionsCatalog ??
+      PERMISSION_FLAGS.map((name) => ({
+        name,
+        scope: 'gav',
+        exposesMonetaryTotals: false,
+        description: '',
+      })),
   )
 
   return render(

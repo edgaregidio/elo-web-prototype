@@ -50,12 +50,13 @@ describe('Verification', () => {
     expect(await screen.findByText('Código não encontrado no sistema GAV.')).toBeInTheDocument()
   })
 
-  it('campo vazio: não consulta', async () => {
+  it('campo vazio: não consulta', () => {
     renderVerification()
 
+    // `handleValidate` retorna de forma síncrona no `if (!searchCode.trim())
+    // return`: sem assincronia nenhuma a esperar aqui.
     consult('   ')
 
-    await new Promise((resolve) => setTimeout(resolve, 50))
     expect(getVoucher).not.toHaveBeenCalled()
   })
 })

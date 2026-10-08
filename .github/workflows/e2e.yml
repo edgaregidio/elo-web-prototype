@@ -62,7 +62,7 @@ jobs:
       # uma issue por dia. `actions/github-script` fala com a API pelo
       # `github.token`, sem depender do binário `gh` no runner do CodeBuild.
       - name: abrir issue em falha
-        if: failure() && github.event_name == 'schedule'
+        if: (failure() || cancelled()) && github.event_name == 'schedule'
         uses: actions/github-script@v7
         with:
           script: |

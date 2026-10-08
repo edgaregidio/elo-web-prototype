@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { login, USERS } from './helpers'
+import { authFile } from './helpers'
+
+// Sessão de teste.central já aberta por `auth.setup.ts` — sem login pela UI
+// aqui (ver o comentário de `trace` em playwright.config.ts).
+test.use({ storageState: authFile('central') })
 
 // Seletores lidos de src/pages/Verification.tsx (rota /consultar em
 // src/routes.tsx): título "Consultar voucher", campo com placeholder
@@ -9,10 +13,6 @@ import { login, USERS } from './helpers'
 const CODE = '8583G2'
 
 test('consultar código (teste.central)', async ({ page }) => {
-  await test.step('login', async () => {
-    await login(page, USERS.central)
-  })
-
   await test.step('abrir Consultar', async () => {
     await page.goto('/consultar')
     await expect(page.getByRole('heading', { level: 1, name: 'Consultar voucher' })).toBeVisible()

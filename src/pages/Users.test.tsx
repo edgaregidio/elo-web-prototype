@@ -1,7 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
-import { useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
+import { paganaUser, renderWithLocation, renderWithProviders } from '../test/renderWithProviders'
 import { Users } from './Users'
 import { listUsers } from '../features/users/api/users-api'
 import { listRoles } from '../features/roles/api/roles-api'
@@ -31,19 +30,8 @@ function aUser(overrides: Partial<User>): User {
   }
 }
 
-function Where() {
-  const location = useLocation()
-  return <p data-testid="where">{location.pathname}</p>
-}
-
 function renderUsers() {
-  return renderWithProviders(
-    <>
-      <Users />
-      <Where />
-    </>,
-    { user: paganaUser(), route: '/usuarios' },
-  )
+  return renderWithProviders(<Users />, { user: paganaUser(), route: '/usuarios' })
 }
 
 describe('Users', () => {
@@ -100,13 +88,13 @@ describe('Users', () => {
 
   it('"Editar Usuário" abre /usuarios/:id e "Novo usuário" abre /usuarios/novo', async () => {
     mockList([aUser({ id: 'u-9' })])
-    renderUsers()
+    const { location } = renderWithLocation(<Users />, { user: paganaUser(), route: '/usuarios' })
 
     fireEvent.click(await screen.findByRole('button', { name: 'Editar Usuário' }))
-    expect(screen.getByTestId('where')).toHaveTextContent('/usuarios/u-9')
+    expect(location().pathname).toBe('/usuarios/u-9')
 
     fireEvent.click(screen.getByRole('button', { name: /Novo usuário/ }))
-    expect(screen.getByTestId('where')).toHaveTextContent('/usuarios/novo')
+    expect(location().pathname).toBe('/usuarios/novo')
   })
 
   it('lista vazia mostra a mensagem; erro mostra "Tentar novamente"', async () => {

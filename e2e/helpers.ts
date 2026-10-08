@@ -12,6 +12,11 @@ export const USERS = {
   central: 'teste.central@pagana.com.br',
 } as const
 
+/** Onde `auth.setup.ts` grava o `storageState` de cada usuário de teste. */
+export function authFile(user: keyof typeof USERS): string {
+  return `e2e/.auth/${user}.json`
+}
+
 export async function login(page: Page, email: string): Promise<void> {
   await page.goto('/login')
   await page.getByLabel('E-mail').fill(email)
@@ -22,14 +27,16 @@ export async function login(page: Page, email: string): Promise<void> {
 
 /**
  * Registra as escritas (POST/PUT/PATCH/DELETE via fetch/xhr) que o app manda
- * a partir daqui, fora da renovação de sessão (`/auth/`). Os fluxos só
+ * a partir daqui, fora da renovação de sessão (`/auth/refresh`). Os fluxos só
  * leitura assertam que a lista termina vazia.
  */
 export function trackWrites(page: Page): Request[] {
   const writes: Request[] = []
   page.on('request', (request) => {
     const isApiCall = ['fetch', 'xhr'].includes(request.resourceType())
-    if (isApiCall && request.method() !== 'GET' && !/\/auth\//.test(request.url())) {
+    const isWrite = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())
+    const isTokenRefresh = new URL(request.url()).pathname.endsWith('/auth/refresh')
+    if (isApiCall && isWrite && !isTokenRefresh) {
       writes.push(request)
     }
   })

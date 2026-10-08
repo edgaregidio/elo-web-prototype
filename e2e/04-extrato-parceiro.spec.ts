@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { login, trackWrites, USERS } from './helpers'
+import { authFile, trackWrites } from './helpers'
+
+// Sessão de teste.central já aberta por `auth.setup.ts` — sem login pela UI
+// aqui (ver o comentário de `trace` em playwright.config.ts).
+test.use({ storageState: authFile('central') })
 
 // Seletores lidos de:
 // - src/pages/Partners.tsx + src/components/list/DataTable.tsx: título
@@ -24,17 +28,13 @@ const FIXED_BUDGET_MS = 60_000
 
 test('extrato do parceiro, só leitura (teste.central)', async ({ page }) => {
   // Pior caso: todos os MAX_PARTNERS_TO_TRY parceiros sem extrato, cada um
-  // custando aba visível (10 s) + URL do Financeiro (10 s) + espera por
-  // "Abrir extrato" (10 s): 10 × 30 s = 300 s, mais o fixo (60 s) = 360 s.
-  // O timeout global de 60 s (playwright.config.ts) trocaria a mensagem clara
-  // "nenhum dos primeiros..." por um timeout genérico.
+  // custando goto (10 s) + aba visível (10 s) + URL do Financeiro (10 s) +
+  // espera por "Abrir extrato" (10 s): 10 × 40 s = 400 s, mais o fixo (60 s)
+  // = 460 s. O timeout global de 60 s (playwright.config.ts) trocaria a
+  // mensagem clara "nenhum dos primeiros..." por um timeout genérico.
   test.setTimeout(
-    FIXED_BUDGET_MS + MAX_PARTNERS_TO_TRY * (2 * NAVIGATION_BUDGET_MS + STATEMENTS_WAIT_MS),
+    FIXED_BUDGET_MS + MAX_PARTNERS_TO_TRY * (3 * NAVIGATION_BUDGET_MS + STATEMENTS_WAIT_MS),
   )
-
-  await test.step('login', async () => {
-    await login(page, USERS.central)
-  })
 
   const writes = trackWrites(page)
   let partnerHrefs: string[] = []
@@ -58,10 +58,14 @@ test('extrato do parceiro, só leitura (teste.central)', async ({ page }) => {
     // "Abrir extrato" por um tempo curto; sem ele, próximo parceiro.
     let found = false
     for (const href of partnerHrefs.slice(0, MAX_PARTNERS_TO_TRY)) {
-      await page.goto(href)
       try {
-        // Dentro do `try`: um parceiro lento, desativado (404) ou com tela de
-        // erro também passa ao próximo, em vez de derrubar a busca inteira.
+        // Dentro do `try`: um `goto` que falhe (net::ERR_*), um parceiro
+        // lento, desativado (404) ou com tela de erro também passa ao
+        // próximo, em vez de derrubar a busca inteira. `goto` com o próprio
+        // timeout: sem ele, `navigationTimeout` é 0 (só o timeout do teste
+        // limita), e um parceiro que trava no `load` consome o orçamento dos
+        // outros 9.
+        await page.goto(href, { timeout: NAVIGATION_BUDGET_MS })
         const financeTab = page
           .getByRole('navigation', { name: 'Abas do parceiro' })
           .getByRole('link', { name: 'Financeiro' })

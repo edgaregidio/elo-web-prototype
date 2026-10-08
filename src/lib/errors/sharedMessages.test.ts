@@ -25,7 +25,7 @@ import {
  * é exatamente esse o mecanismo. Ver design.md — Decisão 4.
  */
 
-const CANONICAL_DIGEST = '3ac0107b6ae50'
+const CANONICAL_DIGEST = 'f0914560c2e00'
 
 const EXPECTED_API_CODES = [
   'APP_ACCESS_DISABLED',

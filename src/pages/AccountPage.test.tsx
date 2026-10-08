@@ -303,11 +303,7 @@ describe('/conta (PP-45)', () => {
     )
     renderConta()
     await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
-    expect(
-      await screen.findByText(
-        'Sua senha já foi alterada, mas não foi possível entrar. Entre com a nova senha.',
-      ),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Senha alterada. Entre com a nova senha.')).toBeInTheDocument()
     expect(getTokens()).toBeNull()
     expect(notify.error).not.toHaveBeenCalled()
   })

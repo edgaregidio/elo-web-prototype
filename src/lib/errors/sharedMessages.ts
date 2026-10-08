@@ -86,19 +86,29 @@ export const API_CODE_MESSAGES = {
   BENEFICIARY_HAS_NO_EMAIL:
     'Este beneficiário não tem e-mail cadastrado. Informe um endereço para enviar.',
   /**
-   * Os quatro abaixo são da troca de senha (`POST /auth/change-password`,
-   * PP-41; `PATCH /users/{id}` no último). 422/400 que NÃO encerram a sessão:
+   * Os quatro abaixo são recusas de senha (422/400) que NÃO encerram a sessão:
    * o usuário corrige o campo e tenta de novo.
+   * - `CURRENT_PASSWORD_INVALID` e `PASSWORD_UNCHANGED`: troca de senha
+   *   (`POST /auth/change-password`, PP-41);
+   * - `PASSWORD_CONFIRMATION_MISMATCH`: a troca de senha e também a
+   *   confirmação da redefinição por e-mail (`POST /auth/password-reset/confirm`,
+   *   PP-40);
+   * - `CANNOT_RESET_OWN_PASSWORD`: ação de senha de administrador sobre a
+   *   própria conta — `password` no `PATCH /users/{id}`, exigir troca
+   *   (`POST /users/{id}/password-reset`) e gerar senha temporária
+   *   (`POST /users/{id}/temporary-password`).
    */
   CURRENT_PASSWORD_INVALID: 'Senha atual incorreta.',
   PASSWORD_UNCHANGED: 'A nova senha precisa ser diferente da atual.',
   PASSWORD_CONFIRMATION_MISMATCH: 'As senhas não conferem.',
   CANNOT_RESET_OWN_PASSWORD: 'Para trocar a sua própria senha, use a troca de senha da sua conta.',
   /**
-   * 403 para o token restrito fora de `POST /auth/change-password` (PP-41);
-   * numa sessão normal, a conta foi marcada para troca pelo administrador.
+   * 403 só para o token restrito (`scope: 'password-change'`, PP-41) fora de
+   * `POST /auth/change-password` (`PasswordChangeScopeGuard`): a conta precisa
+   * de uma senha nova, por exigência de troca ou por senha temporária. Um
+   * token comum nunca recebe este código.
    */
-  PASSWORD_CHANGE_REQUIRED: 'Seu administrador pediu uma nova senha. Entre novamente.',
+  PASSWORD_CHANGE_REQUIRED: 'É preciso definir uma nova senha para continuar.',
 } as const
 
 /**
@@ -159,7 +169,8 @@ export const CLIENT_CODE_MESSAGES = {
  */
 export const STATUS_MESSAGES = {
   400: 'Alguns dados enviados não foram aceitos. Revise e tente de novo.',
-  401: 'Sua sessão expirou. Entre novamente.',
+  // O mesmo texto do fim de sessão decidido pelo cliente: uma frase só.
+  401: CLIENT_CODE_MESSAGES.SESSION_ENDED,
   403: 'Você não tem permissão para fazer isso.',
   404: 'Não encontramos o que você procurou.',
   405: 'Esta operação não é permitida.',

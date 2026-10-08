@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   addId,
   deriveDraftState,
+  baselineDocument,
   documentsEqual,
   EMPTY_SYNC_FILTER,
   findNarrowing,
@@ -72,6 +73,7 @@ function remote(partial: Partial<SyncConfigRemote> = {}): SyncConfigRemote {
     receivedAt: '2026-10-01T12:00:02Z',
     source: 'database',
     matchesPublished: true,
+    filter: null,
     error: null,
     readAt: '2026-10-01T12:06:00Z',
     ...partial,
@@ -172,6 +174,27 @@ describe('serverMatches', () => {
     expect(serverMatches(v, { draft, draftRevision: 1 })).toBe(false)
     expect(serverMatches(v, { draft, publishedVersion: 2 })).toBe(false)
     expect(serverMatches(v, { draft: doc() })).toBe(false)
+  })
+})
+
+describe('baselineDocument / estado inherited (PP-345)', () => {
+  const vigente = doc({ tenants: ['7'] })
+
+  it('prefere rascunho > publicada > filtro em vigor lá > vazio', () => {
+    const draft = doc({ tenants: ['9'] })
+    expect(baselineDocument(publishedView(draft), remote({ filter: vigente }))).toEqual(draft)
+    expect(baselineDocument(publishedView(null), remote({ filter: vigente }))).toEqual(PUBLISHED)
+    expect(baselineDocument(view(), remote({ filter: vigente }))).toEqual(vigente)
+    expect(baselineDocument(view(), remote({ filter: null }))).toEqual(EMPTY_SYNC_FILTER)
+    expect(baselineDocument(view(), null)).toEqual(EMPTY_SYNC_FILTER)
+  })
+
+  it('sem histórico, na tela o vigente é "inherited"; editar a partir dele é "unsaved"', () => {
+    const live = remote({ filter: vigente, version: 0, source: 'secret' })
+    expect(deriveDraftState(view(), vigente, live)).toBe('inherited')
+    expect(deriveDraftState(view(), doc({ tenants: ['7', '9'] }), live)).toBe('unsaved')
+    // Sem o filtro de lá, continua o "empty" de sempre.
+    expect(deriveDraftState(view(), EMPTY_SYNC_FILTER, remote({ filter: null }))).toBe('empty')
   })
 })
 

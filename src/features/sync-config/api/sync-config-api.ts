@@ -192,6 +192,9 @@ function parseRemote(raw: unknown): SyncConfigRemote {
     receivedAt,
     source: remote.source === 'database' || remote.source === 'secret' ? remote.source : null,
     matchesPublished,
+    // PP-345: ausente (backend anterior) ou fora do formato = não se sabe. Um
+    // filtro meio lido viraria "sem restrição" na parte que faltou.
+    filter: remote.filter == null ? null : parseDocument(remote.filter),
     error,
     readAt: remote.readAt,
   }

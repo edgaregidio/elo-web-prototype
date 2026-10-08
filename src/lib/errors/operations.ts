@@ -77,6 +77,12 @@ export const API_OPERATIONS = [
   'syncConfig.saveDraft',
   'syncConfig.process',
   'syncConfig.options',
+  // PP-345 — estrutura (empresas/unidades) e política de sincronização
+  'company.list',
+  'company.listUnits',
+  'syncPolicy.status',
+  'syncPolicy.writeCompany',
+  'syncPolicy.writeUnit',
   // observabilidade
   'dashboard.summary',
   'health.get',

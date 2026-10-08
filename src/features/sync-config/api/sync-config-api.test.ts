@@ -65,6 +65,7 @@ const REMOTE = {
   receivedAt: '2026-10-01T12:00:02.000Z',
   source: 'database',
   matchesPublished: true,
+  filter: null,
   error: null,
   readAt: '2026-10-01T12:06:00.000Z',
 }
@@ -176,6 +177,26 @@ describe('syncConfigApi', () => {
       remote: { ...REMOTE, appliedAt: 1696680000 },
     })
     await expect(getSyncConfigStatus()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
+  })
+
+  it('PP-345: lê o filtro EM VIGOR lá; ausente ou fora do formato vira null (não sabemos), nunca vazio', async () => {
+    const filter = { tenants: ['7'], units: [], partners: ['1026'], giftTypes: { '1026': ['12'] } }
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      push: CONFIRMED_PUSH,
+      remote: { ...REMOTE, filter },
+    })
+    await expect(getSyncConfigStatus()).resolves.toMatchObject({ remote: { filter } })
+
+    const { filter: _absent, ...withoutFilter } = REMOTE
+    void _absent
+    vi.mocked(apiRequest).mockResolvedValueOnce({ push: CONFIRMED_PUSH, remote: withoutFilter })
+    await expect(getSyncConfigStatus()).resolves.toMatchObject({ remote: { filter: null } })
+
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      push: CONFIRMED_PUSH,
+      remote: { ...REMOTE, filter: { tenants: '7' } },
+    })
+    await expect(getSyncConfigStatus()).resolves.toMatchObject({ remote: { filter: null } })
   })
 
   it('status com versão ao vivo de tipo errado é erro, não uma comparação com texto', async () => {

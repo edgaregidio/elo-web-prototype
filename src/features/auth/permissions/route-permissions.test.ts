@@ -10,6 +10,9 @@ const catalog = new Map<PermissionFlag, RemotePermissionDefinition>(
       'canReviewStatements',
       'canViewPartnerStatementPage',
       'canViewMonthlyHistory',
+      'canManageGlobalSyncConfig',
+      'canConfigureCompanySync',
+      'canViewCompanyStructure',
     ] as const
   ).map((name) => [
     name,
@@ -17,8 +20,10 @@ const catalog = new Map<PermissionFlag, RemotePermissionDefinition>(
   ]),
 )
 
-const canWith = (...permissions: string[]) => {
-  const user = { permissions }
+const canWith = (...permissions: string[]) => canAs(false, ...permissions)
+
+const canAs = (pagana: boolean, ...permissions: string[]) => {
+  const user = { permissions, pagana }
   return (requirement: Parameters<typeof canUseRequirement>[0]) =>
     canUseRequirement(requirement, user, catalog)
 }
@@ -41,5 +46,28 @@ describe('route permissions', () => {
 
   it('lands a statement reviewer on /partners when nothing earlier in the order is open', () => {
     expect(getFirstAllowedRoute(canWith('canReviewStatements'))).toBe('/partners')
+  })
+
+  // PP-345: um item de menu só para as duas metades da sincronização.
+  describe('/sync-config (OR das duas permissões)', () => {
+    const requirement = requirementForPath('/sync-config')!
+
+    it('abre para o superadmin com a flag do recorte global', () => {
+      expect(canAs(true, 'canManageGlobalSyncConfig')(requirement)).toBe(true)
+    })
+
+    it('abre para quem só configura a política', () => {
+      expect(canAs(false, 'canConfigureCompanySync')(requirement)).toBe(true)
+      expect(canAs(true, 'canConfigureCompanySync')(requirement)).toBe(true)
+    })
+
+    it('fica fechada para a flag do recorte SEM ser superadmin (a API daria 403)', () => {
+      expect(canAs(false, 'canManageGlobalSyncConfig')(requirement)).toBe(false)
+    })
+
+    it('fica fechada para quem só lê a estrutura', () => {
+      expect(canAs(false, 'canViewCompanyStructure')(requirement)).toBe(false)
+      expect(canAs(true)(requirement)).toBe(false)
+    })
   })
 })

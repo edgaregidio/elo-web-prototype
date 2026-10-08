@@ -15,15 +15,21 @@ import { listRoles } from '../features/roles/api/roles-api'
 import { listUsers } from '../features/users/api/users-api'
 import type { ListUsersParams } from '../features/users/api/users-api'
 import type { User } from '../features/users/types/user.types'
+import { PASSWORD_STATE_LABEL, passwordState } from '../features/users/password-state'
+import { useServerClockOffset } from '../lib/api/server-clock'
 import { queryKeys } from '../lib/query/query-keys'
 import { useListState } from '../hooks/use-list-state'
 
 export function Users() {
   const navigate = useNavigate()
   const { hasPermission } = usePermission()
+  // `null` enquanto nenhuma resposta disse a hora do servidor: aí nenhum
+  // badge de senha afirma "temporária"/"pendente" com base no relógio do
+  // navegador (mesma guarda de `UserPasswordActions`, PP-46).
+  const clockOffset = useServerClockOffset()
 
   const list = useListState({
-    filters: ['active', 'role', 'establishment', 'pagana'],
+    filters: ['active', 'role', 'establishment', 'pagana', 'passwordStatus'],
     defaults: { active: 'true' },
     quickFilters: ['active'],
     defaultSort: 'name',
@@ -122,10 +128,29 @@ export function Users() {
         id: 'status',
         header: 'Status',
         cell: ({ row }) => (
-          <StatusBadge
-            tone={row.original.active ? 'green' : 'red'}
-            label={row.original.active ? 'Ativo' : 'Inativo'}
-          />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <StatusBadge
+              tone={row.original.active ? 'green' : 'red'}
+              label={row.original.active ? 'Ativo' : 'Inativo'}
+            />
+            {/*
+              `clockOffset === null`: hora do servidor ainda desconhecida —
+              nenhum badge, em vez de afirmar "temporária" ou "pendente" com
+              base num relógio local que pode estar errado (mesma guarda de
+              `UserPasswordActions`, PP-46).
+            */}
+            {clockOffset !== null &&
+              (() => {
+                const state = passwordState(row.original, Date.now() + clockOffset)
+                if (!state) return null
+                return (
+                  <StatusBadge
+                    tone={state === 'temporary' ? 'slate' : 'amber'}
+                    label={PASSWORD_STATE_LABEL[state]}
+                  />
+                )
+              })()}
+          </div>
         ),
       },
       {
@@ -150,7 +175,7 @@ export function Users() {
         ),
       },
     ],
-    [handleEdit, roleLabelById],
+    [handleEdit, roleLabelById, clockOffset],
   )
 
   return (
@@ -249,6 +274,15 @@ export function Users() {
             options: [
               { value: 'true', label: 'Somente Pagana' },
               { value: 'false', label: 'Somente parceiros' },
+            ],
+          },
+          {
+            type: 'select',
+            name: 'passwordStatus',
+            label: 'Senha',
+            options: [
+              { value: 'temporary', label: 'Senha temporária' },
+              { value: 'required', label: 'Troca pendente' },
             ],
           },
         ]}

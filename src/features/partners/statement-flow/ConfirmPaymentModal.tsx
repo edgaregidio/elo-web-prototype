@@ -1,4 +1,5 @@
 import { FileText, X } from 'lucide-react'
+import { usePermission } from '../../auth/hooks/use-permission'
 import type { MonthlyStatement } from './monthly-statement'
 
 export function ConfirmPaymentModal({
@@ -14,6 +15,10 @@ export function ConfirmPaymentModal({
   onClose: () => void
   onConfirm: () => void
 }) {
+  // `onConfirmPayment` já só abre atrás de `<Can requirement="canReviewStatements">`
+  // (canReviewStatements expõe totais no catálogo), mas o gate explícito evita
+  // que um dia o botão mude de permissão sem levar este valor junto.
+  const { canViewMonetaryTotals } = usePermission()
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
       <div className="w-full max-w-md bg-card border border-border rounded-[32px] p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
@@ -50,10 +55,12 @@ export function ConfirmPaymentModal({
           <div className="flex justify-between gap-4 text-sm">
             <span className="font-bold text-text-muted">Valor</span>
             <span className="font-black text-primary">
-              {statement.invoiceAmount.toLocaleString('pt-BR', {
-                style: 'currency',
-                currency: 'BRL',
-              })}
+              {canViewMonetaryTotals
+                ? statement.invoiceAmount.toLocaleString('pt-BR', {
+                    style: 'currency',
+                    currency: 'BRL',
+                  })
+                : '—'}
             </span>
           </div>
         </div>

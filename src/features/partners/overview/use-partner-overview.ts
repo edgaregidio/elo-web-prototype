@@ -9,7 +9,6 @@ import { usePermission } from '../../auth/hooks/use-permission'
 import {
   agingBuckets,
   buildPendencies,
-  periodRange,
   sumPendingPaymentCents,
   sumRepasseCents,
 } from '../partner-kpis'
@@ -36,9 +35,13 @@ export function usePartnerOverview(partnerId: string, now: Date) {
   const { period } = useWorkContext()
   const { canViewMonetaryTotals } = usePermission()
   const effective = period ?? currentPeriod()
-  const { from, to } = periodRange(period, effective)
 
-  const periodParams = { establishment: partnerId, periodFrom: from, periodTo: to, limit: STATEMENTS_LIMIT }
+  const periodParams = {
+    establishment: partnerId,
+    periodFrom: effective,
+    periodTo: effective,
+    limit: STATEMENTS_LIMIT,
+  }
   const periodStatements = useQuery({
     queryKey: queryKeys.statements.list(periodParams),
     queryFn: () => listStatements(periodParams),
@@ -60,14 +63,22 @@ export function usePartnerOverview(partnerId: string, now: Date) {
     queryFn: () => listVouchers(voucherParams),
   })
 
-  const unpaidParams = { establishment: partnerId, status: UNPAID_STATUSES, limit: STATEMENTS_LIMIT }
+  const unpaidParams = {
+    establishment: partnerId,
+    status: UNPAID_STATUSES,
+    limit: STATEMENTS_LIMIT,
+  }
   const aging = useQuery({
     queryKey: queryKeys.statements.list(unpaidParams),
     queryFn: () => listStatements(unpaidParams),
     select: (page) => agingBuckets(page.items, now),
   })
 
-  const pendencyParams = { establishment: partnerId, status: PENDENCY_STATUSES, limit: STATEMENTS_LIMIT }
+  const pendencyParams = {
+    establishment: partnerId,
+    status: PENDENCY_STATUSES,
+    limit: STATEMENTS_LIMIT,
+  }
   const pendencies = useQuery({
     queryKey: queryKeys.statements.list(pendencyParams),
     queryFn: () => listStatements(pendencyParams),
@@ -77,11 +88,10 @@ export function usePartnerOverview(partnerId: string, now: Date) {
   // O endpoint não tem filtro por estabelecimento (PP-105): baixa o resumo de
   // todos e filtra aqui por `establishmentId === partnerId`.
   const summary = useQuery({
-    queryKey: queryKeys.dashboard.summary(from, to),
-    queryFn: () => getDashboardSummary({ from, to }),
+    queryKey: queryKeys.dashboard.summary(effective, effective),
+    queryFn: () => getDashboardSummary({ from: effective, to: effective }),
     // Resposta sem corpo ou sem `establishments` vira "—", não erro do bloco.
-    select: (data) =>
-      data?.establishments?.find((e) => e.establishment.id === partnerId) ?? null,
+    select: (data) => data?.establishments?.find((e) => e.establishment.id === partnerId) ?? null,
   })
 
   return { periodStatements, consumed, aging, pendencies, summary }

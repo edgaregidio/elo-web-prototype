@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react'
 import { Can } from '../../auth/components/Can'
+import { usePermission } from '../../auth/hooks/use-permission'
 import { notify } from '../../../components/@core/CustomToast'
 import { getStatementDetail } from '../../statements/api/statements-api'
 import { InvoiceStatus } from './InvoiceStatus'
@@ -34,6 +35,7 @@ export function StatementPopover({
   onReject: () => void
   onConfirmPayment: () => void
 }) {
+  const { canViewMonetaryTotals } = usePermission()
   return (
     <div
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-md p-4 animate-in fade-in duration-200"
@@ -135,10 +137,12 @@ export function StatementPopover({
                 Valor a Repassar
               </p>
               <p className="text-lg font-black text-primary mt-0.5">
-                {activeStatementDetail.invoiceAmount.toLocaleString('pt-BR', {
-                  style: 'currency',
-                  currency: 'BRL',
-                })}
+                {canViewMonetaryTotals
+                  ? activeStatementDetail.invoiceAmount.toLocaleString('pt-BR', {
+                      style: 'currency',
+                      currency: 'BRL',
+                    })
+                  : '—'}
               </p>
             </div>
           </div>
@@ -174,47 +178,33 @@ export function StatementPopover({
                 </div>
               </div>
 
-              {
-                activeStatementDetail.attachment?.present ? (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      if (activeStatementDetail.attachment?.url) {
-                        window.open(activeStatementDetail.attachment.url, '_blank')
-                        return
-                      }
-                      try {
-                        const detail = await getStatementDetail(activeStatementDetail.id)
-                        if (detail.attachment?.url) {
-                          window.open(detail.attachment.url, '_blank')
-                        } else {
-                          notify.error(
-                            'Documento indisponível',
-                            'A URL pré-assinada não foi retornada.',
-                          )
-                        }
-                      } catch {
-                        notify.error('Erro ao obter documento da fatura')
-                      }
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-black uppercase text-white hover:bg-primary-hover transition-all shadow-sm cursor-pointer"
-                  >
-                    <Eye size={14} /> Abrir NF
-                  </button>
-                ) : null
-                /*
+              {activeStatementDetail.attachment?.present ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    setStatementToAttach(activeStatementDetail)
-                    setActiveStatementDetail(null)
+                  onClick={async () => {
+                    if (activeStatementDetail.attachment?.url) {
+                      window.open(activeStatementDetail.attachment.url, '_blank')
+                      return
+                    }
+                    try {
+                      const detail = await getStatementDetail(activeStatementDetail.id)
+                      if (detail.attachment?.url) {
+                        window.open(detail.attachment.url, '_blank')
+                      } else {
+                        notify.error(
+                          'Documento indisponível',
+                          'A URL pré-assinada não foi retornada.',
+                        )
+                      }
+                    } catch {
+                      notify.error('Erro ao obter documento da fatura')
+                    }
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 text-white px-3.5 py-2 text-xs font-black uppercase hover:bg-amber-600 transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-black uppercase text-white hover:bg-primary-hover transition-all shadow-sm cursor-pointer"
                 >
-                  <FileUp size={14} /> Anexar NF
+                  <Eye size={14} /> Abrir NF
                 </button>
-                */
-              }
+              ) : null}
             </div>
           </div>
         </div>

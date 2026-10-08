@@ -830,8 +830,25 @@ describe('contextSupportFor', () => {
     expect(contextSupportFor('/')).toEqual(nothing)
   })
 
+  // PP-102 (revisão #92): a Visão geral do parceiro usa o período para os
+  // KPIs do período (Repasse, Pendentes de pagamento, Uso/exceções).
+  it('"/parceiros" suporta período com mês atual por padrão, igual a Relatórios', () => {
+    expect(contextSupportFor('/parceiros')).toEqual({
+      company: false,
+      unit: false,
+      period: true,
+      periodDefaultsToCurrentMonth: true,
+    })
+    expect(contextSupportFor('/parceiros/est-1')).toEqual({
+      company: false,
+      unit: false,
+      period: true,
+      periodDefaultsToCurrentMonth: true,
+    })
+  })
+
   it('o resto não suporta nada', () => {
-    for (const path of ['/consultar', '/parceiros', '/brindes/pj', '/vouchersx', '/usuarios']) {
+    for (const path of ['/consultar', '/brindes/pj', '/vouchersx', '/usuarios']) {
       expect(contextSupportFor(path)).toEqual({
         company: false,
         unit: false,

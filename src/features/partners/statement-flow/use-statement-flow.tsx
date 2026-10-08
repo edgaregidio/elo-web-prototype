@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { notify } from '../../../components/@core/CustomToast'
 import { useEscapeKey } from '../../../hooks/use-escape-key'
@@ -17,24 +17,17 @@ import { StatementPopover } from './StatementPopover'
 export interface StatementFlow {
   /** Abre o popover de gestão da fatura (busca o detalhe; sem ele, usa a linha). */
   openStatement: (statement: MonthlyStatement) => Promise<void>
-  /** Abre o modal "Aprovar Fatura?". */
-  openApprove: (statement: MonthlyStatement) => void
-  /** Abre o modal "Rejeitar Fatura?" com o motivo em branco. */
-  openReject: (statement: MonthlyStatement) => void
-  /** Abre o modal "Confirmar pagamento?". */
-  openConfirmPayment: (statement: MonthlyStatement) => void
-  /** START_REVIEW direto, sem modal (botões "Analisar"/"Iniciar Análise" da lista). */
-  startReview: (statement: MonthlyStatement) => void
-  /** Há uma transição em andamento (desabilita as ações da lista). */
-  isTransitionPending: boolean
   /** Os modais do fluxo; renderizar uma vez na página (ver `StatementFlowModals`). */
   modals: ReactNode
 }
 
 /**
  * Fluxo de uma fatura de parceiro: popover de gestão, aprovar, rejeitar (motivo
- * obrigatório) e confirmar pagamento, todos pelo PATCH /statements/{id}.
- * Extraído da antiga página do parceiro (PP-102) sem mudar textos, permissões nem erros.
+ * obrigatório) e confirmar pagamento, todos pelo PATCH /statements/{id}. Na
+ * aba Financeiro (PP-102), a única porta de entrada é `openStatement` — as
+ * transições em si (análise, aprovar/rejeitar, pagar) só abrem a partir dos
+ * botões do próprio popover (`<Can requirement="canReviewStatements">`), não
+ * de ações por linha da tabela (que a página antiga tinha e esta não repete).
  */
 export function useStatementFlow({ establishmentId }: { establishmentId: string }): StatementFlow {
   const queryClient = useQueryClient()
@@ -121,18 +114,24 @@ export function useStatementFlow({ establishmentId }: { establishmentId: string 
     transitionMutation.mutate({ id: invoiceToConfirm.id, action: 'MARK_PAID' })
   }
 
+  // Guarda o id do último clique: sem isso, clicar em 09/2026 e depois, antes
+  // da resposta chegar, em 08/2026 pode ter a resposta de 09 chegando depois
+  // e sobrescrevendo o popover (agora mostrando 08) com os dados errados.
+  const openingIdRef = useRef<string | null>(null)
+
   const openStatement = async (statement: MonthlyStatement) => {
+    // Abre com os dados da própria linha na hora — sem isso, o clique não dá
+    // feedback nenhum até o GET resolver.
+    openingIdRef.current = statement.id
+    setActiveStatementDetail(statement)
     try {
       const detail = await getStatementDetail(statement.id)
-      setActiveStatementDetail(toMonthlyStatement(detail))
+      if (openingIdRef.current === statement.id) {
+        setActiveStatementDetail(toMonthlyStatement(detail))
+      }
     } catch {
-      setActiveStatementDetail(statement)
+      // Mantém os dados da linha, já exibidos.
     }
-  }
-
-  const openReject = (statement: MonthlyStatement) => {
-    setStatementToReject(statement)
-    setRejectionReasonInput('')
   }
 
   const modals = (
@@ -183,14 +182,16 @@ export function useStatementFlow({ establishmentId }: { establishmentId: string 
         <StatementPopover
           statement={activeStatementDetail}
           isPending={transitionMutation.isPending}
-          onClose={() => setActiveStatementDetail(null)}
-          onStartReview={async () => {
-            await transitionMutation.mutateAsync({
-              id: activeStatementDetail.id,
-              action: 'START_REVIEW',
-            })
+          onClose={() => {
+            openingIdRef.current = null
             setActiveStatementDetail(null)
           }}
+          onStartReview={() =>
+            transitionMutation.mutate(
+              { id: activeStatementDetail.id, action: 'START_REVIEW' },
+              { onSuccess: () => setActiveStatementDetail(null) },
+            )
+          }
           onApprove={() => {
             setStatementToApprove(activeStatementDetail)
             setActiveStatementDetail(null)
@@ -209,14 +210,5 @@ export function useStatementFlow({ establishmentId }: { establishmentId: string 
     </>
   )
 
-  return {
-    openStatement,
-    openApprove: setStatementToApprove,
-    openReject,
-    openConfirmPayment: setInvoiceToConfirm,
-    startReview: (statement) =>
-      transitionMutation.mutate({ id: statement.id, action: 'START_REVIEW' }),
-    isTransitionPending: transitionMutation.isPending,
-    modals,
-  }
+  return { openStatement, modals }
 }

@@ -119,12 +119,13 @@ describe('PartnerFinancialTab', () => {
   it('lista por período desc, com total só para quem vê totais', async () => {
     vi.mocked(listStatements).mockResolvedValue(page(ALL))
     render()
-    const rows = await screen.findAllByRole('row')
+    await screen.findByText('09/2026')
+    const rows = screen.getAllByRole('row')
     const body = rows.slice(1).map((r) => r.textContent ?? '')
     expect(body[0]).toContain('09/2026')
     expect(body[1]).toContain('08/2026')
     expect(body[2]).toContain('11/2025')
-    expect(body[0]).toContain('Enviado')
+    expect(body[0]).toContain('Em Análise')
     expect(screen.getAllByText(/1\.234,56/).length).toBeGreaterThan(0)
   })
 
@@ -137,17 +138,8 @@ describe('PartnerFinancialTab', () => {
     expect(screen.queryByText(/1\.234,56/)).toBeNull()
   })
 
-  it('filtro de ano e status escreve na URL e refaz a consulta; anos vêm dos dados', async () => {
-    vi.mocked(listStatements).mockImplementation(async (p) =>
-      page(
-        ALL.filter(
-          (s) =>
-            (!p?.periodFrom || s.period >= p.periodFrom) &&
-            (!p?.periodTo || s.period <= p.periodTo) &&
-            (!p?.status || s.status === p.status),
-        ),
-      ),
-    )
+  it('filtro de ano e status escreve na URL e filtra no cliente, sem refazer a consulta', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page(ALL))
     render()
     await screen.findByText('09/2026')
     const yearSelect = screen.getByLabelText('Ano')
@@ -158,15 +150,6 @@ describe('PartnerFinancialTab', () => {
     ).toEqual(['Todos', '2026', '2025'])
     await userEvent.selectOptions(yearSelect, '2025')
     await waitFor(() => expect(screen.getByTestId('search').textContent).toContain('ano=2025'))
-    await waitFor(() =>
-      expect(listStatements).toHaveBeenCalledWith(
-        expect.objectContaining({
-          establishment: 'p1',
-          periodFrom: '2025-01',
-          periodTo: '2025-12',
-        }),
-      ),
-    )
     await waitFor(() => expect(screen.queryByText('09/2026')).toBeNull())
     expect(screen.getByText('11/2025')).toBeTruthy()
     // anos continuam todos disponíveis
@@ -174,19 +157,24 @@ describe('PartnerFinancialTab', () => {
 
     await userEvent.selectOptions(screen.getByLabelText('Status'), 'PAID')
     await waitFor(() => expect(screen.getByTestId('search').textContent).toContain('status=PAID'))
-    await waitFor(() =>
-      expect(listStatements).toHaveBeenCalledWith(
-        expect.objectContaining({ periodFrom: '2025-01', status: 'PAID' }),
-      ),
+    expect(screen.getByText('11/2025')).toBeTruthy()
+    // `allQuery` baixa tudo uma vez; ano/status filtram os mesmos dados em
+    // memória — nenhum filtro dispara uma segunda chamada.
+    expect(listStatements).toHaveBeenCalledTimes(1)
+    expect(listStatements).toHaveBeenCalledWith(
+      expect.objectContaining({ establishment: 'p1', limit: 200, offset: 0 }),
     )
   })
 
-  it('lê ano da URL', async () => {
-    vi.mocked(listStatements).mockResolvedValue(page([ALL[0]]))
+  it('lê ano/status da URL e filtra no cliente, sem pedir só o recorte à API', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page(ALL))
     render('/parceiros/p1/financeiro?ano=2025&status=PAID')
     await screen.findByText('11/2025')
-    expect(listStatements).toHaveBeenCalledWith(
-      expect.objectContaining({ periodFrom: '2025-01', periodTo: '2025-12', status: 'PAID' }),
+    expect(screen.queryByText('09/2026')).toBeNull()
+    expect(screen.queryByText('08/2026')).toBeNull()
+    expect(listStatements).toHaveBeenCalledWith(expect.objectContaining({ establishment: 'p1' }))
+    expect(listStatements).not.toHaveBeenCalledWith(
+      expect.objectContaining({ periodFrom: expect.anything() }),
     )
   })
 
@@ -249,7 +237,7 @@ describe('PartnerFinancialTab', () => {
     detailMock()
     render()
     await screen.findByText('09/2026')
-    fireEvent.click(within(screen.getAllByRole('row')[1]).getByText('Enviado'))
+    fireEvent.click(within(screen.getAllByRole('row')[1]).getByText('Em Análise'))
     await waitFor(() => expect(getStatementDetail).toHaveBeenCalledTimes(1))
   })
 

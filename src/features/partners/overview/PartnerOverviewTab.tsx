@@ -8,6 +8,7 @@ import { useWorkContext } from '../../context/use-work-context'
 import { withCompany } from '../../context/with-company'
 import { StatusBadge } from '../../../components/list/StatusBadge'
 import { PENDENCY_DAYS_THRESHOLD, type Pendency } from '../partner-kpis'
+import { partnerBasePath } from '../partner-paths'
 import { usePartnerOverview } from './use-partner-overview'
 
 function Block({
@@ -54,8 +55,10 @@ function Block({
   )
 }
 
+// `usageRate`/`exceptionRate` chegam como FRAÇÃO (consumedCount / issuedCount),
+// não porcentagem — `GET /dashboard/summary` as devolve assim.
 const pct = (v: number | null | undefined) =>
-  v === null || v === undefined ? '—' : `${v.toFixed(1)}%`
+  v === null || v === undefined ? '—' : `${(v * 100).toFixed(1)}%`
 
 function pendencyText(p: Pendency): string {
   if (p.kind === 'PENDING_ATTACHMENT') return `NF pendente há ${p.days} dias`
@@ -72,7 +75,7 @@ const PENDENCY_LABEL = {
 
 export function PartnerOverviewTab({ partnerId, now }: { partnerId: string; now?: Date }) {
   const { canViewMonetaryTotals } = usePermission()
-  const { period, companyId } = useWorkContext()
+  const { companyId } = useWorkContext()
   const { periodStatements, consumed, aging, pendencies, summary } = usePartnerOverview(
     partnerId,
     now ?? new Date(),
@@ -81,10 +84,17 @@ export function PartnerOverviewTab({ partnerId, now }: { partnerId: string; now?
   const money = (cents: number | undefined) =>
     canViewMonetaryTotals && cents !== undefined ? formatCentsBRL(cents) : '—'
 
-  const financeiro = withCompany(
-    `/parceiros/${partnerId}/financeiro${period ? `?periodo=${encodeURIComponent(period)}` : ''}`,
-    companyId,
-  )
+  /**
+   * Leva o filtro que a aba Financeiro de fato entende (`ano`/`status`), a
+   * partir do próprio extrato da pendência — não `?periodo=`, que a aba
+   * ignora (useListState({ filters: ['ano', 'status'] })), um "filtro
+   * fantasma" que cairia na lista inteira sem destaque nenhum.
+   */
+  const pendencyHref = (p: Pendency) =>
+    withCompany(
+      `${partnerBasePath(partnerId)}/financeiro?ano=${p.period.slice(0, 4)}&status=${p.kind}`,
+      companyId,
+    )
 
   const totals = consumed.data?.totals
   const buckets = [
@@ -158,7 +168,7 @@ export function PartnerOverviewTab({ partnerId, now }: { partnerId: string; now?
           {pendencies.data?.map((p) => (
             <li key={p.statementId}>
               <Link
-                to={financeiro}
+                to={pendencyHref(p)}
                 className="flex items-center justify-between gap-3 text-sm hover:underline"
               >
                 <span>

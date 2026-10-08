@@ -217,8 +217,10 @@ describe('ContextBar — seletor de período', () => {
     expect(screen.getByLabelText('Período')).not.toBeDisabled()
   })
 
-  it('ausente em telas sem suporte a período (ex.: parceiros)', () => {
-    renderContextBar(user({ memberships: [PAR] }), '/parceiros')
+  // PP-102 (revisão #92): /parceiros passou a suportar período (a Visão geral
+  // usa `?periodo=` nos KPIs do período) — não serve mais de exemplo aqui.
+  it('ausente em telas sem suporte a período (ex.: usuários)', () => {
+    renderContextBar(user({ memberships: [PAR] }), '/usuarios')
 
     expect(screen.queryByLabelText('Período')).not.toBeInTheDocument()
   })

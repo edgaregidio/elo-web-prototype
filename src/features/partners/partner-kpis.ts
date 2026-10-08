@@ -24,12 +24,6 @@ export type AgingBuckets = {
   counts: { upTo30: number; from31to60: number; over60: number }
 }
 
-/** Sem período selecionado (`null`), usa o fallback como mês único. */
-export function periodRange(period: string | null, fallback: string): { from: string; to: string } {
-  const p = period ?? fallback
-  return { from: p, to: p }
-}
-
 /** Dias inteiros entre `from` e `now`; nunca negativo. Data inválida resulta em 0. */
 export function diffInDays(from: string, now: Date): number {
   const diff = Math.floor((now.getTime() - new Date(from).getTime()) / DAY_MS)
@@ -72,7 +66,13 @@ export function buildPendencies(statements: StatementListItem[], now: Date): Pen
       // para não esconder uma pendência devida pelo parceiro.
       const days = diffInDays(s.closedAt ?? s.statusChangedAt, now)
       if (days > PENDENCY_DAYS_THRESHOLD) {
-        out.push({ statementId: s.id, period: s.period, kind: 'PENDING_ATTACHMENT', days, reason: null })
+        out.push({
+          statementId: s.id,
+          period: s.period,
+          kind: 'PENDING_ATTACHMENT',
+          days,
+          reason: null,
+        })
       }
     } else if (s.status === 'REJECTED') {
       out.push({

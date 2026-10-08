@@ -66,6 +66,11 @@ const SUPPORT_BY_ROUTE: {
   },
   { path: '/vouchers', support: PERIOD_ONLY },
   { path: '/relatorios', support: RELATORIOS_PERIOD },
+  // A Visão geral do parceiro (`/parceiros/:id`) lê `?periodo=` para os KPIs
+  // do período (Repasse, Pendentes de pagamento, Uso/exceções); sem suporte
+  // aqui, o `PeriodSelector` some e o período fica sempre no mês corrente,
+  // sem rótulo nenhum dizendo qual mês é.
+  { path: '/parceiros', support: RELATORIOS_PERIOD },
 ]
 
 /**

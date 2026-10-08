@@ -5,7 +5,6 @@ import {
   agingBuckets,
   buildPendencies,
   diffInDays,
-  periodRange,
   sumPendingPaymentCents,
   sumRepasseCents,
 } from './partner-kpis'
@@ -41,15 +40,6 @@ describe('diffInDays', () => {
   })
   it('trunca dias parciais', () => {
     expect(diffInDays(new Date(now.getTime() - 2.9 * DAY).toISOString(), now)).toBe(2)
-  })
-})
-
-describe('periodRange', () => {
-  it.each([
-    ['2026-09', '2026-08', { from: '2026-09', to: '2026-09' }],
-    [null, '2026-08', { from: '2026-08', to: '2026-08' }],
-  ])('(%s, %s)', (p, fb, expected) => {
-    expect(periodRange(p, fb)).toEqual(expected)
   })
 })
 
@@ -122,14 +112,17 @@ describe('buildPendencies', () => {
     [undefined, 7, false],
     [null, 8, true],
     [undefined, 8, true],
-  ])('PENDING_ATTACHMENT sem closedAt (%s), statusChangedAt há %i dias -> entra=%s', (closedAt, days, enters) => {
-    const r = buildPendencies(
-      [st({ status: 'PENDING_ATTACHMENT', closedAt, statusChangedAt: daysAgo(days) })],
-      now,
-    )
-    expect(r).toHaveLength(enters ? 1 : 0)
-    if (enters) expect(r[0]).toMatchObject({ kind: 'PENDING_ATTACHMENT', days })
-  })
+  ])(
+    'PENDING_ATTACHMENT sem closedAt (%s), statusChangedAt há %i dias -> entra=%s',
+    (closedAt, days, enters) => {
+      const r = buildPendencies(
+        [st({ status: 'PENDING_ATTACHMENT', closedAt, statusChangedAt: daysAgo(days) })],
+        now,
+      )
+      expect(r).toHaveLength(enters ? 1 : 0)
+      if (enters) expect(r[0]).toMatchObject({ kind: 'PENDING_ATTACHMENT', days })
+    },
+  )
 
   it.each([
     [7, false],
@@ -143,7 +136,13 @@ describe('buildPendencies', () => {
   it('REJECTED sempre entra; rejectionReason tem precedência sobre reason', () => {
     const r = buildPendencies(
       [
-        st({ id: 'a', status: 'REJECTED', rejectionReason: 'R1', reason: 'R2', statusChangedAt: daysAgo(0) }),
+        st({
+          id: 'a',
+          status: 'REJECTED',
+          rejectionReason: 'R1',
+          reason: 'R2',
+          statusChangedAt: daysAgo(0),
+        }),
         st({ id: 'b', status: 'REJECTED', reason: 'R2', statusChangedAt: daysAgo(0) }),
         st({ id: 'c', status: 'REJECTED', statusChangedAt: daysAgo(0) }),
       ],

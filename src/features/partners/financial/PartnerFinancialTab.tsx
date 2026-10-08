@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { DataTable, type ColumnDef } from '../../../components/list/DataTable'
-import { StatusBadge, type BadgeTone } from '../../../components/list/StatusBadge'
 import { useListState } from '../../../hooks/use-list-state'
 import { ApiError } from '../../../lib/api/api-error'
-import { formatCentsBRL } from '../../../lib/format'
+import { formatCentsBRL, formatDate } from '../../../lib/format'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { usePermission } from '../../auth/hooks/use-permission'
 import { listStatements } from '../../statements/api/statements-api'
@@ -15,6 +14,7 @@ import {
   type StatementListItem,
   type StatementStatus,
 } from '../../statements/types/statement.types'
+import { InvoiceStatus } from '../statement-flow/InvoiceStatus'
 import { toMonthlyStatement } from '../statement-flow/monthly-statement'
 import { StatementFlowModals } from '../statement-flow/StatementFlow'
 import { useStatementFlow } from '../statement-flow/use-statement-flow'
@@ -35,17 +35,6 @@ async function fetchAllStatements(params: ListStatementsParams): Promise<LoadedS
     if (res.items.length === 0 || items.length >= total) break
   }
   return { items, total }
-}
-
-const STATUS_TONE: Record<StatementStatus, BadgeTone> = {
-  OPEN: 'slate',
-  CLOSED: 'slate',
-  PENDING_ATTACHMENT: 'amber',
-  SUBMITTED: 'amber',
-  IN_REVIEW: 'amber',
-  APPROVED: 'green',
-  REJECTED: 'red',
-  PAID: 'green',
 }
 
 const selectClass =
@@ -73,26 +62,15 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
     ? (list.filters.status as StatementStatus)
     : undefined
 
-  // Sem filtros esta é a mesma consulta (mesma chave) que alimenta as opções
-  // de ano: os anos vêm dos períodos que o parceiro realmente tem.
+  // Baixa TODOS os extratos do parceiro (até o teto de segurança) uma vez só
+  // — ano/status filtram em cima dos mesmos dados em memória, em vez de
+  // disparar outra `fetchAllStatements` (N requisições sequenciais) por
+  // combinação de filtro para devolver um subconjunto que já está aqui.
   const allParams = { establishment: partnerId }
   const allQuery = useQuery({
     queryKey: queryKeys.statements.list(allParams),
     queryFn: () => fetchAllStatements(allParams),
   })
-
-  const params = {
-    ...allParams,
-    ...(year ? { periodFrom: `${year}-01`, periodTo: `${year}-12` } : {}),
-    ...(status ? { status } : {}),
-  }
-  const filtered = Boolean(year || status)
-  const listQuery = useQuery({
-    queryKey: queryKeys.statements.list(params),
-    queryFn: () => fetchAllStatements(params),
-    enabled: filtered,
-  })
-  const query = filtered ? listQuery : allQuery
 
   const years = useMemo(() => {
     const found = new Set((allQuery.data?.items ?? []).map((s) => s.period.slice(0, 4)))
@@ -101,10 +79,13 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
   }, [allQuery.data, year])
 
   const rows = useMemo(() => {
-    const sorted = [...(query.data?.items ?? [])].sort((a, b) => b.period.localeCompare(a.period))
+    const filtered = (allQuery.data?.items ?? []).filter(
+      (s) => (!year || s.period.startsWith(year)) && (!status || s.status === status),
+    )
+    const sorted = filtered.sort((a, b) => b.period.localeCompare(a.period))
     const start = (list.page - 1) * list.limit
     return { sorted, page: sorted.slice(start, start + list.limit) }
-  }, [query.data, list.page, list.limit])
+  }, [allQuery.data, year, status, list.page, list.limit])
 
   const columns = useMemo<ColumnDef<StatementListItem, unknown>[]>(
     () => [
@@ -125,12 +106,9 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
       {
         id: 'status',
         header: 'Status',
-        cell: ({ row }) => (
-          <StatusBadge
-            tone={STATUS_TONE[row.original.status]}
-            label={STATEMENT_STATUS_LABELS[row.original.status]}
-          />
-        ),
+        // O mesmo componente do popover (aberto ao clicar nesta linha), para
+        // o status nunca aparecer com cor/rótulo diferente entre os dois.
+        cell: ({ row }) => <InvoiceStatus status={row.original.status} />,
       },
       {
         id: 'vouchers',
@@ -167,7 +145,7 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
         header: 'Data do status',
         cell: ({ row }) => (
           <span className="text-sm text-text-muted">
-            {new Date(row.original.statusChangedAt).toLocaleDateString('pt-BR')}
+            {formatDate(row.original.statusChangedAt)}
           </span>
         ),
       },
@@ -175,7 +153,7 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
     [canViewMonetaryTotals],
   )
 
-  if (query.error instanceof ApiError && query.error.isForbidden) {
+  if (allQuery.error instanceof ApiError && allQuery.error.isForbidden) {
     return <p className="text-sm text-text-muted">Sem permissão para ver este bloco.</p>
   }
 
@@ -219,16 +197,16 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
         data={rows.page}
         total={rows.sorted.length}
         list={list}
-        isPending={query.isPending}
-        isError={query.isError}
-        onRetry={() => void query.refetch()}
+        isPending={allQuery.isPending}
+        isError={allQuery.isError}
+        onRetry={() => void allQuery.refetch()}
         emptyMessage="Nenhum extrato encontrado."
         onRowClick={(row) => void flow.openStatement(toMonthlyStatement(row))}
       />
 
-      {query.data && query.data.items.length < query.data.total && (
+      {allQuery.data && allQuery.data.items.length < allQuery.data.total && (
         <p className="text-xs font-bold text-text-muted">
-          Mostrando os {query.data.items.length} de {query.data.total} extratos.
+          Mostrando os {allQuery.data.items.length} de {allQuery.data.total} extratos.
         </p>
       )}
 

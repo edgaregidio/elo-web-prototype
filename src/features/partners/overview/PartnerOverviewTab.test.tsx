@@ -269,13 +269,23 @@ describe('PartnerOverviewTab', () => {
     expect(within(c).queryByText(/NF pendente há 7 dias/)).not.toBeInTheDocument()
     expect(within(c).getByText(/Rejeitado: NF ilegível/)).toBeInTheDocument()
     expect(within(c).getByText(/Em análise há 12 dias/)).toBeInTheDocument()
-    expect(within(c).getAllByRole('link')).toHaveLength(3)
-    for (const link of within(c).getAllByRole('link')) {
+    const links = within(c).getAllByRole('link')
+    expect(links).toHaveLength(3)
+    // Ordenados por dias (desc): IN_REVIEW (12), PENDING_ATTACHMENT (8), REJECTED (2).
+    // Cada link leva o `ano`/`status` do PRÓPRIO extrato da pendência — não um
+    // `?periodo=` fantasma que a aba Financeiro ignora (filtra só ano/status).
+    const expected = [
+      { ano: '2026', status: 'IN_REVIEW' },
+      { ano: '2026', status: 'PENDING_ATTACHMENT' },
+      { ano: '2026', status: 'REJECTED' },
+    ]
+    links.forEach((link, i) => {
       const href = link.getAttribute('href') ?? ''
       expect(href).toContain('/parceiros/p1/financeiro')
       expect(href).toContain('empresa=c1')
-      expect(href).toContain('periodo=2026-09')
-    }
+      expect(href).toContain(`ano=${expected[i].ano}`)
+      expect(href).toContain(`status=${expected[i].status}`)
+    })
     expect(listStatements).toHaveBeenCalledWith(
       expect.objectContaining({
         establishment: 'p1',
@@ -285,12 +295,15 @@ describe('PartnerOverviewTab', () => {
     )
   })
 
-  it('o link das pendências não inventa ?periodo= quando ausente', async () => {
+  it('o link da pendência leva o ano/status do próprio extrato, não o período do contexto', async () => {
     setup({ pendencies: [st({ id: 'r', status: 'REJECTED', rejectionReason: 'x' })] })
     render('/parceiros/p1')
     const link = await within(card('Pendências')).findByRole('link')
-    // A empresa única do usuário é a do contexto; só o período não é inventado.
-    expect(link.getAttribute('href')).toBe('/parceiros/p1/financeiro?empresa=c1')
+    // A empresa única do usuário é a do contexto; `st()` default period é
+    // 2026-09 (sem override) — o filtro vem de lá, não de `?periodo=`.
+    expect(link.getAttribute('href')).toBe(
+      '/parceiros/p1/financeiro?ano=2026&status=REJECTED&empresa=c1',
+    )
   })
 
   it('?periodo= muda o período das APIs; sem ele usa o mês corrente', async () => {
@@ -348,8 +361,8 @@ describe('PartnerOverviewTab', () => {
           issuedCount: 1,
           consumedCount: 1,
           expiredCount: 0,
-          usageRate: 99,
-          exceptionRate: 88,
+          usageRate: 0.99,
+          exceptionRate: 0.88,
           lastConsumptionAt: null,
           statements: [],
         },
@@ -359,8 +372,8 @@ describe('PartnerOverviewTab', () => {
           issuedCount: 10,
           consumedCount: 6,
           expiredCount: 0,
-          usageRate: 60,
-          exceptionRate: 5,
+          usageRate: 0.6,
+          exceptionRate: 0.05,
           lastConsumptionAt: null,
           statements: [],
         },

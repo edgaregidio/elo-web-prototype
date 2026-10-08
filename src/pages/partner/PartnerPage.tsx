@@ -13,6 +13,7 @@ import { usePermission } from '../../features/auth/hooks/use-permission'
 import { getEstablishment } from '../../features/establishments/api/establishments-api'
 import type { Establishment } from '../../features/establishments/types/establishment.types'
 import { withCompany } from '../../features/context/with-company'
+import { partnerBasePath } from '../../features/partners/partner-paths'
 import { PartnerOverviewTab } from '../../features/partners/overview/PartnerOverviewTab'
 import { PartnerFinancialTab } from '../../features/partners/financial/PartnerFinancialTab'
 import { PartnerBenefitsTab } from '../../features/partners/benefits/PartnerBenefitsTab'
@@ -34,10 +35,6 @@ function sharedSearch(search: string): string {
   }
   const query = next.toString()
   return query ? `?${query}` : ''
-}
-
-function partnerBasePath(partnerId: string): string {
-  return `/parceiros/${encodeURIComponent(partnerId)}`
 }
 
 interface PartnerOutletContext {

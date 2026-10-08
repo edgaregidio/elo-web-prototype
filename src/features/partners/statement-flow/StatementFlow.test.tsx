@@ -62,8 +62,9 @@ function page(items: StatementListItem[]) {
 
 /**
  * Harness mínimo no lugar da tabela: lista os extratos da API e, por linha,
- * os mesmos gatilhos que a antiga página do parceiro tinha ("Confirmar Pagamento" da lista
- * mobile, "Pagar" da tabela, "Aprovar", "Rejeitar", "Ver Detalhes").
+ * só "Ver Detalhes" (abre o popover). Na aba Financeiro (PP-102) essa é a
+ * única porta de entrada — análise/aprovar/rejeitar/pagar só abrem a partir
+ * dos botões do próprio popover, não de ações por linha da tabela.
  */
 function Harness() {
   const flow = useStatementFlow({ establishmentId: establishment.id })
@@ -78,34 +79,6 @@ function Harness() {
       {rows.map((statement) => (
         <div key={statement.id}>
           <span>{statement.invoiceCode}</span>
-          {statement.status === 'APPROVED' && (
-            <>
-              <button type="button" onClick={() => flow.openConfirmPayment(statement)}>
-                Confirmar Pagamento
-              </button>
-              <button type="button" onClick={() => flow.openConfirmPayment(statement)}>
-                Pagar
-              </button>
-            </>
-          )}
-          {statement.status === 'IN_REVIEW' && (
-            <>
-              <button
-                type="button"
-                disabled={flow.isTransitionPending}
-                onClick={() => flow.openApprove(statement)}
-              >
-                Aprovar
-              </button>
-              <button
-                type="button"
-                disabled={flow.isTransitionPending}
-                onClick={() => flow.openReject(statement)}
-              >
-                Rejeitar
-              </button>
-            </>
-          )}
           {statement.status === 'PAID' && <span>Paga</span>}
           <button type="button" onClick={() => void flow.openStatement(statement)}>
             Ver Detalhes
@@ -123,11 +96,17 @@ function renderFlow(permissions: string[] = ['canManageMasterData', 'canReviewSt
   return renderWithProviders(<Harness />, { user: paganaUser({ permissions }) })
 }
 
-// A mesma fatura aparece na lista (mobile, "Confirmar Pagamento") e na tabela
-// (desktop, "Pagar"); os dois abrem o mesmo modal.
-async function openConfirmModal(entry: 'mobile' | 'desktop' = 'mobile') {
-  const name = entry === 'mobile' ? 'Confirmar Pagamento' : 'Pagar'
-  fireEvent.click(await screen.findByRole('button', { name }))
+/** Abre o popover de gestão (único jeito de chegar às ações, PP-102). */
+async function openPopover(month: string): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByRole('button', { name: 'Ver Detalhes' }))
+  const heading = await screen.findByRole('heading', { name: `Extrato de ${month}` })
+  return heading.closest('.max-w-lg') as HTMLElement
+}
+
+/** Abre o popover de um extrato APROVADO e clica em "Confirmar Pagamento" nele. */
+async function openConfirmModal(): Promise<HTMLElement> {
+  const popover = await openPopover('Agosto')
+  fireEvent.click(within(popover).getByRole('button', { name: 'Confirmar Pagamento' }))
   const heading = await screen.findByRole('heading', { name: 'Confirmar pagamento?' })
   return heading.closest('div') as HTMLElement
 }
@@ -169,29 +148,8 @@ describe('useStatementFlow / StatementFlowModals', () => {
     await waitFor(() => expect(listStatements).toHaveBeenCalledTimes(2))
     expect((await screen.findAllByText('Paga')).length).toBeGreaterThan(0)
     expect(screen.queryByRole('heading', { name: 'Confirmar pagamento?' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Confirmar Pagamento' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Pagar' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Extrato de Agosto' })).toBeNull()
     expect(notify.success).toHaveBeenCalledWith('Fatura marcada como paga')
-  })
-
-  it('o "Pagar" da tabela também chama PATCH MARK_PAID', async () => {
-    vi.mocked(listStatements).mockResolvedValue(page([approved]))
-    vi.mocked(transitionStatement).mockResolvedValue({
-      ...approved,
-      status: 'PAID',
-    } as unknown as StatementDetail)
-
-    renderFlow()
-
-    const modal = await openConfirmModal('desktop')
-    fireEvent.click(within(modal).getByRole('button', { name: 'Confirmar pagamento' }))
-
-    await waitFor(() =>
-      expect(transitionStatement).toHaveBeenCalledWith('statement-1', {
-        action: 'MARK_PAID',
-        reason: undefined,
-      }),
-    )
   })
 
   it('409 de fatura já paga em outra aba: recarrega da API e fecha o modal', async () => {
@@ -247,7 +205,8 @@ describe('useStatementFlow / StatementFlowModals', () => {
 
     renderFlow()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Rejeitar' }))
+    const popover = await openPopover('Agosto')
+    fireEvent.click(within(popover).getByRole('button', { name: 'Rejeitar Fatura' }))
     const heading = await screen.findByRole('heading', { name: 'Rejeitar Fatura?' })
     const modal = heading.closest('div') as HTMLElement
     fireEvent.change(within(modal).getByRole('textbox'), { target: { value: 'NF ilegível' } })
@@ -272,7 +231,8 @@ describe('useStatementFlow / StatementFlowModals', () => {
 
     renderFlow()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Aprovar' }))
+    const popover = await openPopover('Agosto')
+    fireEvent.click(within(popover).getByRole('button', { name: 'Aprovar Fatura' }))
     const heading = await screen.findByRole('heading', { name: 'Aprovar Fatura?' })
     const modal = heading.closest('div') as HTMLElement
     // Só abrir a modal não aprova nada.
@@ -294,7 +254,8 @@ describe('useStatementFlow / StatementFlowModals', () => {
 
     renderFlow()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Rejeitar' }))
+    const popover = await openPopover('Agosto')
+    fireEvent.click(within(popover).getByRole('button', { name: 'Rejeitar Fatura' }))
     const heading = await screen.findByRole('heading', { name: 'Rejeitar Fatura?' })
     const modal = heading.closest('div') as HTMLElement
     const confirm = within(modal).getByRole('button', { name: 'Rejeitar Fatura' })

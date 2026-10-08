@@ -139,8 +139,11 @@ export const OPERATION_MESSAGES = {
     403: 'Só um superadmin Pagana com a permissão “Reenviar registros do TSE” pode reenviar.',
     // TSE_REPLAY_REJECTED
     502: 'O gav-tse recusou o reenvio. Nada foi reenviado. Confira o recurso e as chaves.',
-    // TSE_REPLAY_UNAVAILABLE
+    // TSE_REPLAY_UNAVAILABLE — o gav-tse certamente não aceitou.
     503: 'O gav-tse está indisponível agora. Nada foi reenviado; tente de novo em instantes.',
+    // TSE_REPLAY_UNCONFIRMED — timeout, 502/504 de intermediário ou 202
+    // ilegível: o gav-tse PODE ter aceito. Repetir abriria um segundo job.
+    504: 'O gav-tse não confirmou o reenvio: ele pode ter sido aceito e estar rodando. Não repita agora — peça a um responsável para conferir o log do gav-tse antes.',
   },
 
   'syncOps.replayJob': {

@@ -33,6 +33,7 @@ describe('mensagens do reenvio do TSE (PP-344)', () => {
     ['syncOps.replay', 403, undefined, /superadmin Pagana/],
     ['syncOps.replay', 502, 'TSE_REPLAY_REJECTED', /recusou o reenvio\. Nada foi reenviado/],
     ['syncOps.replay', 503, 'TSE_REPLAY_UNAVAILABLE', /indisponível agora\. Nada foi reenviado/],
+    ['syncOps.replay', 504, 'TSE_REPLAY_UNCONFIRMED', /pode ter sido aceito.*Não repita/],
     ['syncOps.replayJob', 404, 'TSE_REPLAY_JOB_NOT_FOUND', /100 mais recentes/],
     ['syncOps.replayJob', 503, 'TSE_REPLAY_UNAVAILABLE', /o reenvio continua/],
     ['syncOps.replayJob', 502, 'TSE_REPLAY_REJECTED', /recusou a consulta/],

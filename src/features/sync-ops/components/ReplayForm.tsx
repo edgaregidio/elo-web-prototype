@@ -100,7 +100,7 @@ export function ReplayForm({
       </div>
       {parsed.invalid.length > 0 && (
         <p className="text-sm text-red-600">
-          Não são ids do TSE (número inteiro positivo, sem zero à esquerda):{' '}
+          Não são ids do TSE (número inteiro positivo, sem zero à esquerda, até 18 dígitos):{' '}
           <span data-testid="replay-keys-invalid" className="font-mono">
             {parsed.invalid.slice(0, INVALID_PREVIEW).join(', ')}
             {hidden > 0 && ` +${hidden}`}

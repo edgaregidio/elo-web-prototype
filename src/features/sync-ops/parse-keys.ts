@@ -1,9 +1,10 @@
 /**
  * A forma canônica de um id do TSE como chave de reenvio: inteiro positivo,
- * sem zeros à esquerda. A mesma regra da API (`TSE_REPLAY_KEY_PATTERN` no
- * voucher-api) — a tela recusa antes para o operador corrigir a lista colada.
+ * sem zeros à esquerda, de até 18 dígitos. A mesma regra da API
+ * (`TSE_REPLAY_KEY_PATTERN` no voucher-api) — a tela recusa antes para o
+ * operador corrigir a lista colada.
  */
-export const TSE_REPLAY_KEY_PATTERN = /^[1-9]\d*$/
+export const TSE_REPLAY_KEY_PATTERN = /^[1-9]\d{0,17}$/
 
 export interface ParsedReplayKeys {
   /** Chaves válidas, sem repetição, na ordem em que apareceram. */

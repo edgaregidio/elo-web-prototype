@@ -38,6 +38,15 @@ describe('parseReplayKeys', () => {
     })
   })
 
+  it('aceita até 18 dígitos e recusa 19 (CPF colado, duas colunas juntas)', () => {
+    expect(parseReplayKeys('123456789012345678 1234567890123456789', 500)).toEqual({
+      valid: ['123456789012345678'],
+      invalid: ['1234567890123456789'],
+      duplicates: 0,
+      overLimit: 0,
+    })
+  })
+
   it('conta o excesso sobre o limite sem cortar a lista', () => {
     const text = Array.from({ length: 7 }, (_, i) => String(i + 1)).join(' ')
     const parsed = parseReplayKeys(text, 5)

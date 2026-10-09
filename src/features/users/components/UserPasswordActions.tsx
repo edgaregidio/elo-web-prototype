@@ -86,9 +86,11 @@ const MAX_TIMEOUT_MS = 2 ** 31 - 1
 /**
  * A senha temporária já venceu? (PP-243) O servidor manda o restante em
  * segundos NO MOMENTO da resposta (`temporaryPasswordExpiresInSeconds`); esta
- * tela ancora um prazo local (`Date.now() + segundos`) UMA vez por valor
- * recebido e cronometra a partir dali — nunca compara relógios. Mesmo
- * mecanismo de antes (a PP-243 substitui o offset do servidor por este
+ * tela ancora um prazo local a partir do instante em que ESSE valor chegou
+ * (`receivedAt`, o `dataUpdatedAt` da query) e cronometra a partir dali —
+ * nunca compara relógios, e nunca reancora num `Date.now()` lido depois
+ * (remontar com o mesmo valor em cache não pode reiniciar a contagem).
+ * Mesmo mecanismo de antes (a PP-243 substitui o offset do servidor por este
  * número), timer e tudo:
  * - um `setTimeout` até o prazo (reagendado se disparar antes, ou se o prazo
  *   passar do teto do `setTimeout`);
@@ -99,28 +101,25 @@ const MAX_TIMEOUT_MS = 2 ** 31 - 1
  * resolvida, nunca há uma janela em que a tela tem a validade mas não sabe
  * se ela já passou.
  *
- * O prazo (`deadline`) é ancorado dentro de `compute`, na primeira leitura —
- * nunca direto no corpo do `useMemo` abaixo: a regra de pureza do React
- * proíbe um `Date.now()` cru decidindo o valor devolvido por um hook durante
- * o render. `useSyncExternalStore` já lê `get`/`subscribe` fora dessa fase.
+ * `Date.now()` só aparece dentro de `compute`, que só roda por
+ * `useSyncExternalStore` (`get`/`subscribe`) — a leitura de uma fonte externa
+ * mutável é exatamente para o que esse hook existe; não é o corpo puro do
+ * `useMemo` decidindo o valor.
  */
-function useExpiry(expiresInSeconds: number | null | undefined): 'none' | 'valid' | 'expired' {
+function useExpiry(
+  expiresInSeconds: number | null | undefined,
+  receivedAt: number,
+): 'none' | 'valid' | 'expired' {
   // Número não-finito (NaN, Infinity): sem isto o timer viraria NaN (0 ms) e
   // dispararia sem parar.
-  const valid = expiresInSeconds != null && Number.isFinite(expiresInSeconds)
+  const seconds =
+    expiresInSeconds != null && Number.isFinite(expiresInSeconds) ? expiresInSeconds : null
   const store = useMemo(() => {
-    if (!valid) return { get: () => false, subscribe: () => () => {} }
-    // O prazo local só é ancorado dentro de `compute`, na primeira leitura —
-    // nunca aqui no corpo do `useMemo` (regra de pureza do React: nada que
-    // chame `Date.now()` direto nele). `useSyncExternalStore` já lê fora da
-    // fase pura de render.
-    let deadline: number | null = null
+    if (seconds === null) return { get: () => false, subscribe: () => () => {} }
+    const deadline = receivedAt + seconds * 1000
     // Objeto mutável (e não `let`): o valor guardado muda fora do render.
     const cache: { value: boolean | null } = { value: null }
-    const compute = () => {
-      deadline ??= Date.now() + (expiresInSeconds as number) * 1000
-      return Date.now() >= deadline
-    }
+    const compute = () => Date.now() >= deadline
     const get = () => (cache.value ??= compute())
     const subscribe = (onChange: () => void) => {
       let timer: ReturnType<typeof setTimeout> | undefined
@@ -132,7 +131,7 @@ function useExpiry(expiresInSeconds: number | null | undefined): 'none' | 'valid
         }
         clearTimeout(timer)
         if (next) return stop()
-        const remaining = (deadline as number) - Date.now()
+        const remaining = deadline - Date.now()
         timer = setTimeout(refresh, Math.min(remaining, MAX_TIMEOUT_MS))
       }
       const wake = () => {
@@ -151,9 +150,9 @@ function useExpiry(expiresInSeconds: number | null | undefined): 'none' | 'valid
       return stop
     }
     return { get, subscribe }
-  }, [valid, expiresInSeconds])
+  }, [seconds, receivedAt])
   const past = useSyncExternalStore(store.subscribe, store.get, store.get)
-  if (!valid) return 'none'
+  if (seconds === null) return 'none'
   return past ? 'expired' : 'valid'
 }
 
@@ -171,11 +170,30 @@ const buttonBase =
  * nunca vê nem define a senha de ninguém: ou exige a troca, ou gera uma
  * temporária que aparece UMA vez — só no estado deste componente.
  */
-export function UserPasswordActions({ user }: { user: User }) {
+export function UserPasswordActions({
+  user,
+  temporaryPasswordReceivedAt,
+}: {
+  user: User
+  /**
+   * Quando `user.temporaryPasswordExpiresInSeconds` chegou do servidor — o
+   * `dataUpdatedAt` da consulta do usuário na página chamadora (PP-243).
+   * Sem isto, `useExpiry` ancoraria no instante em que ESTE componente
+   * monta: reabrir a mesma página com a MESMA resposta em cache (sem
+   * refetch) reiniciaria a contagem do zero. Opcional só para não quebrar
+   * quem monta este componente isolado (teste) — toda página de produção
+   * deve passar o valor real.
+   */
+  temporaryPasswordReceivedAt?: number
+}) {
   const { user: currentUser, hasPermission, isPagana } = usePermission()
   const queryClient = useQueryClient()
   const [dialog, setDialog] = useState<DialogState>(null)
-  const expiry = useExpiry(user.temporaryPasswordExpiresInSeconds)
+  const [mountedAt] = useState(() => Date.now())
+  const expiry = useExpiry(
+    user.temporaryPasswordExpiresInSeconds,
+    temporaryPasswordReceivedAt ?? mountedAt,
+  )
   const heading = useRef<HTMLHeadingElement>(null)
   const temporaryButton = useRef<HTMLButtonElement>(null)
   const resetButton = useRef<HTMLButtonElement>(null)
@@ -349,11 +367,19 @@ export function UserPasswordActions({ user }: { user: User }) {
   }
 
   const paganaHint = paganaOnly ? PAGANA_ONLY_HINT : undefined
+  // `expiresAt` ilegível (defensivo: vem desacoplado de `expiry` desde a
+  // PP-243, que passou a cronometrar por `temporaryPasswordExpiresInSeconds`)
+  // nunca chega a `formatDateTime` — sem isto o selo mostraria "Invalid Date".
+  const expiresAtReadable = Boolean(expiresAt) && Number.isFinite(new Date(expiresAt!).getTime())
   const temporaryBadge = !expiresAt
     ? null
-    : expiry === 'valid'
-      ? `Senha temporária válida até ${formatDateTime(expiresAt)}`
-      : 'Senha temporária expirada'
+    : !expiresAtReadable
+      ? 'Senha temporária com validade desconhecida'
+      : expiry === 'none'
+        ? `Senha temporária com validade até ${formatDateTime(expiresAt)}`
+        : expiry === 'valid'
+          ? `Senha temporária válida até ${formatDateTime(expiresAt)}`
+          : 'Senha temporária expirada'
 
   return (
     <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">

@@ -65,7 +65,11 @@ export async function changePasswordWithRestrictedTokenApi(
 export async function getMeApi(
   options: { timeoutMs?: number; skipRefresh?: boolean; skipHealthNotification?: boolean } = {},
 ): Promise<User> {
-  return apiRequest<User>('/auth/me', { op: 'auth.me', ...options })
+  // `no-store`: roda a cada abertura do app, e a API não manda
+  // `Cache-Control` nesta rota — sem isto, sessão, permissões,
+  // `mustChangePassword` e `temporaryPasswordExpiresInSeconds` ficam à
+  // mercê da heurística de cache do navegador/proxy.
+  return apiRequest<User>('/auth/me', { op: 'auth.me', cache: 'no-store', ...options })
 }
 
 /**

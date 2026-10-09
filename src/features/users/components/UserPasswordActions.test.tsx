@@ -189,7 +189,7 @@ describe('UserPasswordActions (PP-46)', () => {
     }
   })
 
-  it('validade inválida (número não-finito) não agenda timer em laço', () => {
+  it('validade inválida (número não-finito) não agenda timer em laço, e o selo não afirma "expirada"', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     try {
       const { unmount } = renderWithProviders(<UserPasswordActions user={target()} />, {
@@ -212,18 +212,71 @@ describe('UserPasswordActions (PP-46)', () => {
       act(() => {
         vi.advanceTimersByTime(1000)
       })
+      // Sem a validade do servidor, o selo não pode afirmar "expirada" (o
+      // valor NaN não diz que a senha venceu, só que esta tela não sabe).
+      expect(screen.queryByText('Senha temporária expirada')).toBeNull()
+      expect(screen.getByText(/Senha temporária com validade até/)).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }
   })
 
+  it('validade do servidor ausente (ausente ou null): selo neutro com a data, nunca "expirada"', () => {
+    const expiresAt = new Date(Date.now() + 3600_000).toISOString()
+    const { unmount } = renderWithProviders(
+      <UserPasswordActions
+        user={target({
+          temporaryPasswordExpiresAt: expiresAt,
+          temporaryPasswordExpiresInSeconds: undefined,
+        })}
+      />,
+      { user: admin() },
+    )
+    expect(screen.getByText(/Senha temporária com validade até/)).toBeInTheDocument()
+    expect(screen.queryByText('Senha temporária expirada')).toBeNull()
+    unmount()
+
+    renderWithProviders(
+      <UserPasswordActions
+        user={target({
+          temporaryPasswordExpiresAt: expiresAt,
+          temporaryPasswordExpiresInSeconds: null,
+        })}
+      />,
+      { user: admin() },
+    )
+    expect(screen.getByText(/Senha temporária com validade até/)).toBeInTheDocument()
+  })
+
+  it('data de validade ilegível: selo neutro, sem "válida" nem "Invalid Date"', () => {
+    renderWithProviders(
+      <UserPasswordActions
+        user={target({
+          temporaryPasswordExpiresAt: 'não-é-data',
+          temporaryPasswordExpiresInSeconds: 3600,
+        })}
+      />,
+      { user: admin() },
+    )
+    expect(screen.getByText('Senha temporária com validade desconhecida')).toBeInTheDocument()
+    expect(screen.queryByText(/válida/)).toBeNull()
+    expect(screen.queryByText(/Invalid Date/)).toBeNull()
+  })
+
   it('ouvintes de foco só enquanto há validade futura a vigiar', () => {
     const add = vi.spyOn(window, 'addEventListener')
+    // `expiresInSeconds` não-null exige um `expiresAt` não-null (invariante
+    // documentada em `user.types.ts`); o valor em si não importa para este
+    // teste, só precisa ser uma data válida.
+    const expiresAt = new Date(Date.now() + 3600_000).toISOString()
     const focusListeners = (expiresInSeconds: number | null) => {
       add.mockClear()
       const { unmount } = renderWithProviders(
         <UserPasswordActions
-          user={target({ temporaryPasswordExpiresInSeconds: expiresInSeconds })}
+          user={target({
+            temporaryPasswordExpiresAt: expiresInSeconds === null ? null : expiresAt,
+            temporaryPasswordExpiresInSeconds: expiresInSeconds,
+          })}
         />,
         { user: admin() },
       )
@@ -269,12 +322,6 @@ describe('UserPasswordActions (PP-46)', () => {
       vi.useRealTimers()
     }
   })
-
-  // PP-243: saíram os testes do estado "sem a hora do servidor" (o selo
-  // mostrava data crua, nem válida nem expirada), "fica conhecida depois" e
-  // "relógio do navegador adiantado" — a resposta agora já chega com
-  // `temporaryPasswordExpiresInSeconds` resolvido, então essa janela de
-  // incerteza e a comparação de relógios absolutos deixaram de existir.
 
   it('exigir nova senha pede confirmação, chama a API e avisa', async () => {
     vi.mocked(requirePasswordChange).mockResolvedValueOnce(undefined)

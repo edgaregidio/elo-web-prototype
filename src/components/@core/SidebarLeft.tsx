@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, matchPath, useLocation } from 'react-router-dom'
-import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, X } from 'lucide-react'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import { type NavEntry, type NavGroup, type NavLeaf, visibleNav } from './nav-items'
 
@@ -158,8 +158,23 @@ export function SidebarLeft({
   toggleRetract,
 }: SidebarLeftProps) {
   const location = useLocation()
-  const { can } = usePermission()
-  const items = visibleNav(can)
+  const { can, isPagana } = usePermission()
+  // Superadmin Pagana com `canManageGlobalSyncConfig`: o mesmo critério do
+  // guarda da rota (routes.tsx), que exige as DUAS condições — não cabe num
+  // `requirement` de `NavLeaf` (só um flag, `any`, `all` de flags, ou
+  // `{ pagana: true }`), então fica fora de `NAV_ITEMS`/`visibleNav`.
+  const items: NavEntry[] =
+    isPagana && can('canManageGlobalSyncConfig')
+      ? [
+          ...visibleNav(can),
+          {
+            kind: 'leaf',
+            label: 'Sincronização global',
+            to: '/sync-config',
+            icon: SlidersHorizontal,
+          },
+        ]
+      : visibleNav(can)
   const activeTo = mostSpecificActiveTo(items, location.pathname)
 
   const [openGroups, setOpenGroups] = useState<Set<string>>(() => {

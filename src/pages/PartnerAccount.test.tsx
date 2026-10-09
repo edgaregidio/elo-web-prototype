@@ -580,6 +580,26 @@ describe('PartnerAccount — o export leva o recorte (5.11)', () => {
     expect(mensagem).toMatch(/Estreite o período/)
     expect(String(mensagem)).not.toContain('The recorte')
   })
+
+  it('o limite de downloads avisa quanto esperar, e não a falha genérica (PP-325)', async () => {
+    comDados()
+    mockExport.mockRejectedValueOnce(
+      new ApiError({
+        message: 'x',
+        status: 429,
+        retryAfterSeconds: 45,
+        responseBody: { statusCode: 429, message: 'Rate limit exceeded.' },
+      }),
+    )
+    renderConta()
+    await screen.findByText(/K7M2QX/)
+
+    await userEvent.click(screen.getByRole('button', { name: /planilha/i }))
+
+    await waitFor(() => expect(mockNotify.error).toHaveBeenCalled())
+    const [, mensagem] = mockNotify.error.mock.calls[0]
+    expect(mensagem).toBe('Muitos downloads em sequência. Aguarde 45 segundos e tente de novo.')
+  })
 })
 
 describe('PartnerAccount — carregando, vazio e erro (5.13)', () => {

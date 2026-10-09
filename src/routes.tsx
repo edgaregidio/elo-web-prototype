@@ -31,6 +31,7 @@ import {
   BENEFICIARY_LIST_PRESETS,
   allowsClassificationFilter,
 } from './features/beneficiaries/components/beneficiary-list-presets'
+import { SyncConfig } from './pages/SyncConfig'
 import { ForcedPasswordChangePage } from './pages/ForcedPasswordChangePage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
@@ -380,6 +381,14 @@ export function MainRoutes() {
                 <Route path="perfis" element={<Profiles />} />
                 <Route path="perfis/novo" element={<ProfileForm />} />
                 <Route path="perfis/:id" element={<ProfileForm />} />
+              </Route>
+
+              {/* Sincronização global: superadmin Pagana COM a flag — a API
+                  exige as duas (403 sem uma delas). */}
+              <Route element={<RequirePermission requirement={{ pagana: true }} />}>
+                <Route element={<RequirePermission requirement="canManageGlobalSyncConfig" />}>
+                  <Route path="sync-config" element={<SyncConfig />} />
+                </Route>
               </Route>
 
               {/* Brindes (PP-100): uma página por preset. São componentes

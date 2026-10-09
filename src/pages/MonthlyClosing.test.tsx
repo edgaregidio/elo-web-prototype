@@ -66,7 +66,6 @@ function statement(
   overrides: Partial<StatementListItem> & Pick<StatementListItem, 'id'>,
 ): StatementListItem {
   return {
-    establishmentId: `est-${overrides.id}`,
     establishment: { id: `est-${overrides.id}`, name: `Parceiro ${overrides.id}`, city: 'Goiânia' },
     period: '2026-08',
     status: 'IN_REVIEW',
@@ -458,6 +457,22 @@ describe('MonthlyClosing — o modal de aprovação (3.7, 3.8, 3.9, 3.10)', () =
     expect(slot('approval-blocked')).toHaveTextContent(/sem nota fiscal/i)
   })
 
+  it('linha sem NF e sem CNPJ: o aviso fica numa linha própria, fora do nome do parceiro (PP-322)', async () => {
+    // Lado a lado com o nome, o aviso duplo alargava a coluna do parceiro e
+    // quebrava as demais. Cada um no seu elemento, e o texto inteiro no `title`
+    // para quando a largura cortar.
+    mockList.mockResolvedValue(
+      page([statement({ id: 'a', hasAttachment: false, billedTo: null, billedToSource: null })]),
+    )
+    renderScreen()
+
+    const blocker = await findSlot('row-blocker')
+    expect(blocker).toHaveTextContent('sem nota fiscal, sem CNPJ de faturamento')
+    expect(blocker).not.toHaveTextContent('Parceiro a')
+    expect(screen.getByTitle('Parceiro a')).toHaveTextContent(/^Parceiro a$/)
+    expect(screen.getByTitle('sem nota fiscal, sem CNPJ de faturamento')).toBeInTheDocument()
+  })
+
   it('manda a senha na aprovação', async () => {
     const user = userEvent.setup()
     mockList.mockResolvedValue(page([statement({ id: 'a' })]))
@@ -713,6 +728,33 @@ describe('MonthlyClosing — o atalho no lugar do painel de NF (3.16)', () => {
       'href',
       '/financeiro/detalhado?establishment=est-a&period=2026-08&status=CONSUMED',
     )
+  })
+
+  it('o id do parceiro vem de `establishment.id` — a API não devolve `establishmentId` (PP-323)', async () => {
+    // A linha como `GET /statements` a devolve de fato: o parceiro só existe
+    // dentro de `establishment`. Lido de um `establishmentId` que o contrato
+    // não tem, o link saía com `establishment=undefined`.
+    mockList.mockResolvedValue(
+      page([
+        statement({
+          id: 'a',
+          establishment: { id: 'est-real', name: 'Padaria Real', city: 'Goiânia' },
+        }),
+      ]),
+    )
+    renderScreen(undefined, COM_EXTRATO)
+
+    const link = await screen.findByRole('link', { name: /abrir/i })
+    expect(link.getAttribute('href')).toContain('establishment=est-real')
+    expect(link.getAttribute('href')).not.toContain('undefined')
+  })
+
+  it('sem o parceiro na linha não há link — nunca um filtro "undefined"', async () => {
+    mockList.mockResolvedValue(page([statement({ id: 'a', establishment: undefined })]))
+    renderScreen(undefined, COM_EXTRATO)
+
+    expect(await screen.findByRole('checkbox', { name: 'Selecionar a' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /abrir/i })).toBeNull()
   })
 
   it('sem canViewDetailedStatement não há link — o destino só redirecionaria', async () => {

@@ -20,6 +20,8 @@ export const queryKeys = {
     lists: () => [...queryKeys.users.all, 'list'] as const,
     list: (params?: Record<string, unknown>) => [...queryKeys.users.lists(), params] as const,
     detail: (id: string) => [...queryKeys.users.all, 'detail', id] as const,
+    /** Concessões de permissão de UM usuário — painel compartilhado (PP-287). */
+    grants: (id: string) => [...queryKeys.users.all, 'grants', id] as const,
     /**
      * Só o rótulo (nome ou login) de um usuário, para exibir autores (PP-46).
      * Chave própria: o `User` completo de `detail` é a base do PATCH da

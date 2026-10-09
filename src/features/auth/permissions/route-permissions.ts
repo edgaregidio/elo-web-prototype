@@ -103,11 +103,3 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
 export function requirementForPath(path: string): PermissionRequirement | undefined {
   return ROUTE_PERMISSIONS.find((entry) => entry.path === path)?.requirement
 }
-
-export function getFirstAllowedRoute(can: (requirement: PermissionRequirement) => boolean): string {
-  return (
-    [...ROUTE_PERMISSIONS]
-      .sort((a, b) => a.landingPriority - b.landingPriority)
-      .find((entry) => can(entry.requirement))?.path ?? '/no-access'
-  )
-}

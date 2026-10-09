@@ -43,12 +43,14 @@ const ALL_FLAGS: PermissionFlag[] = [...PERMISSION_FLAGS]
 const permState: {
   flags: PermissionFlag[]
   pagana: boolean
+  isCentral: boolean
   catalogLoading: boolean
   catalogError: boolean
   retry: () => void
 } = {
   flags: ALL_FLAGS,
   pagana: true,
+  isCentral: true,
   catalogLoading: false,
   catalogError: false,
   retry: vi.fn(),
@@ -67,6 +69,7 @@ vi.mock('./features/auth/hooks/use-permission', () => ({
     return {
       user: null,
       isPagana: permState.pagana,
+      isCentral: permState.isCentral,
       permissions: permState.flags,
       hasPermission: (flag: PermissionFlag) => permState.flags.includes(flag),
       hasAnyPermission: (flags: PermissionFlag[]) => flags.some((f) => permState.flags.includes(f)),
@@ -624,10 +627,12 @@ describe('menu e guardas de rota concordam por perfil (PP-98)', () => {
     NAV_ITEMS.flatMap((entry) => (entry.kind === 'leaf' ? [entry] : entry.children))
 
   for (const [profileName, flags] of Object.entries(PROFILES)) {
+    // Só "parceiro" representa uma conta de estabelecimento neste fixture.
+    const isCentral = profileName !== 'parceiro'
     const canFn = (requirement: PermissionRequirement) =>
       canUseRequirement(requirement, { permissions: flags, pagana: true }, CATALOG)
     const visibleTo = new Set(
-      visibleNav(canFn).flatMap((entry) =>
+      visibleNav(canFn, isCentral).flatMap((entry) =>
         entry.kind === 'leaf' ? [entry.to] : entry.children.map((child) => child.to),
       ),
     )
@@ -636,6 +641,7 @@ describe('menu e guardas de rota concordam por perfil (PP-98)', () => {
       const isVisible = visibleTo.has(leaf.to)
       it(`${profileName}: ${leaf.to} ${isVisible ? 'renderiza a página' : 'redireciona para /'}`, async () => {
         permState.flags = flags
+        permState.isCentral = isCentral
         const { location } = renderAt(leaf.to)
         if (isVisible) {
           await waitFor(() => expect(location().pathname).toBe(leaf.to))

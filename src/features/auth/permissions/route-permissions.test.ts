@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { canUseRequirement, type RemotePermissionDefinition } from './permission-requirement'
 import type { PermissionFlag } from './permissions.catalog'
-import { getFirstAllowedRoute, requirementForPath } from './route-permissions'
+import { requirementForPath } from './route-permissions'
 
 const catalog = new Map<PermissionFlag, RemotePermissionDefinition>(
   (
@@ -37,9 +37,5 @@ describe('route permissions', () => {
   // levaria a um 403.
   it('keeps /parceiros closed to a holder of canViewPartnerStatementPage alone', () => {
     expect(canWith('canViewPartnerStatementPage')(requirementForPath('/parceiros')!)).toBe(false)
-  })
-
-  it('lands a statement reviewer on /parceiros when nothing earlier in the order is open', () => {
-    expect(getFirstAllowedRoute(canWith('canReviewStatements'))).toBe('/parceiros')
   })
 })

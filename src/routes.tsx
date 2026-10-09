@@ -223,15 +223,26 @@ export function RequirePermission({
   requirement: PermissionRequirement
   redirectTo?: string
 }) {
-  const { can, isPermissionsCatalogLoading, hasPermissionsCatalogError } = usePermission()
-  if (isPermissionsCatalogLoading) return <p role="status">Carregando permissões...</p>
-  if (hasPermissionsCatalogError)
-    return <p role="alert">Não foi possível carregar as permissões. Tente novamente.</p>
-
+  // `RequireMembership`, por fora de toda rota que usa isto, já segura o
+  // render até o catálogo carregar (e mostra o erro com "Tentar de novo"):
+  // aqui `can` nunca vê o catálogo em loading/erro.
+  const { can } = usePermission()
   if (!can(requirement)) {
     return <Navigate to={redirectTo ?? '/'} replace />
   }
 
+  return <Outlet />
+}
+
+/**
+ * Conta central (sem estabelecimento) × conta de parceiro. Para uma flag
+ * compartilhada pelos dois lados (`canManageUsers`) que só faz sentido do
+ * lado central — a lista de Solicitações viria sempre vazia para um
+ * parceiro — e não cabe no `PermissionRequirement` de `RequirePermission`.
+ */
+function RequireCentral() {
+  const { isCentral } = usePermission()
+  if (!isCentral) return <Navigate to="/" replace />
   return <Outlet />
 }
 
@@ -411,9 +422,12 @@ export function MainRoutes() {
                 <Route path="parceiros/:partnerId" element={<PartnerDetails />} />
               </Route>
 
-              {/* Solicitações de permissão temporária */}
+              {/* Solicitações de permissão temporária: só conta central (a
+                  lista viria sempre vazia para um parceiro). */}
               <Route element={<RequirePermission requirement="canManageUsers" />}>
-                <Route path="solicitacoes" element={<GrantRequests />} />
+                <Route element={<RequireCentral />}>
+                  <Route path="solicitacoes" element={<GrantRequests />} />
+                </Route>
               </Route>
 
               {/* Relatórios */}
@@ -457,9 +471,17 @@ export function MainRoutes() {
               <Route path="benefits" element={<RedirectTo to="/parceiros/beneficios" />} />
               <Route path="verification" element={<RedirectTo to="/consultar" />} />
               <Route path="users" element={<RedirectTo to="/usuarios" />} />
+              <Route path="users/:userId" element={<RedirectTo to="/usuarios/:userId" />} />
               <Route path="users/:userId/edit" element={<RedirectTo to="/usuarios/:userId" />} />
+              <Route path="users/gav/new" element={<RedirectTo to="/usuarios/gav/novo" />} />
+              <Route path="users/partner/new" element={<RedirectTo to="/usuarios/novo" />} />
+              <Route path="users/partner/:userId" element={<RedirectTo to="/usuarios/:userId" />} />
               <Route path="create" element={<RedirectTo to="/usuarios/novo" />} />
               <Route path="createuser" element={<RedirectTo to="/usuarios/novo" />} />
+              <Route path="profiles" element={<RedirectTo to="/perfis" />} />
+              <Route path="profiles/new" element={<RedirectTo to="/perfis/novo" />} />
+              <Route path="profiles/:id" element={<RedirectTo to="/perfis/:id" />} />
+              <Route path="grant-requests" element={<RedirectTo to="/solicitacoes" />} />
             </Route>
           </Route>
 

@@ -24,6 +24,12 @@ export interface NavLeaf {
   to: string
   icon: LucideIcon
   requirement?: PermissionRequirement
+  /**
+   * Só para conta central (sem estabelecimento). Para flags compartilhadas
+   * com parceiro (ex.: `canManageUsers`) que abrem uma tela só fazem sentido
+   * do lado central — a lista viria sempre vazia para um parceiro.
+   */
+  centralOnly?: boolean
 }
 
 export interface NavGroup {
@@ -161,6 +167,8 @@ export const NAV_ITEMS: readonly NavEntry[] = [
         to: '/solicitacoes',
         icon: ClipboardCheck,
         requirement: 'canManageUsers',
+        // Para quem é de um estabelecimento a lista viria sempre vazia.
+        centralOnly: true,
       },
       {
         kind: 'leaf',
@@ -173,14 +181,19 @@ export const NAV_ITEMS: readonly NavEntry[] = [
   },
 ]
 
-export function visibleNav(can: (r: PermissionRequirement) => boolean): NavEntry[] {
+export function visibleNav(
+  can: (r: PermissionRequirement) => boolean,
+  isCentral = false,
+): NavEntry[] {
+  const allowed = (leaf: NavLeaf) =>
+    (!leaf.requirement || can(leaf.requirement)) && (!leaf.centralOnly || isCentral)
   const entries: NavEntry[] = []
   for (const entry of NAV_ITEMS) {
     if (entry.kind === 'leaf') {
-      if (!entry.requirement || can(entry.requirement)) entries.push(entry)
+      if (allowed(entry)) entries.push(entry)
       continue
     }
-    const children = entry.children.filter((child) => !child.requirement || can(child.requirement))
+    const children = entry.children.filter(allowed)
     if (children.length > 0) entries.push({ ...entry, children })
   }
   return entries

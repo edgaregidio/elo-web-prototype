@@ -45,17 +45,10 @@ interface RenderWithProvidersOptions {
    */
   queryClient?: QueryClient
   /**
-   * Rota inicial do router de memória, como um único caminho — forma mais
-   * simples para quem só precisa de UM valor (`route: '/brindes/pj?page=2'`).
-   * `initialEntries` abaixo é a forma geral (lista, para navegação com
-   * histórico); as duas convivem, e `initialEntries` tem prioridade se as
-   * duas forem passadas.
-   */
-  route?: string
-  /**
    * Rota(s) inicial(is) do router de memória — necessário para páginas que
    * leem parâmetros da URL (ex.: `:userId`) ou testam navegação com
-   * histórico. Sem isto (e sem `route`), usa o padrão de sempre (`['/']`).
+   * histórico. Sem isto, usa o padrão de sempre (`['/']`). Um único valor é
+   * `initialEntries: ['/brindes/pj?page=2']`.
    */
   initialEntries?: InitialEntry[]
   /**
@@ -126,7 +119,7 @@ export function renderWithProviders(ui: ReactElement, options?: RenderWithProvid
         element: <AuthContext.Provider value={testAuthValue(user)}>{ui}</AuthContext.Provider>,
       },
     ],
-    { initialEntries: options?.initialEntries ?? (options?.route ? [options.route] : undefined) },
+    { initialEntries: options?.initialEntries },
   )
 
   return render(

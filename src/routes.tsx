@@ -13,7 +13,7 @@ import { Verification } from './pages/Verification'
 import { DetailedStatement } from './pages/DetailedStatement'
 import { MonthlyClosing } from './pages/MonthlyClosing'
 import { PartnerAccount } from './pages/PartnerAccount'
-import { UserPage } from './pages/user/UserPage'
+import { stripTabSuffix, UserPage } from './pages/user/UserPage'
 import { SyncConfig } from './pages/SyncConfig'
 import { ForcedPasswordChangePage } from './pages/ForcedPasswordChangePage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
@@ -185,12 +185,17 @@ function ForcedPasswordChangeRoute() {
 /**
  * Uma instância da página por contexto: outro usuário, ou edição × criação
  * (cada caminho de criação conta como um contexto), remonta o formulário do
- * zero — sem reset manual de estado dentro dela.
+ * zero — sem reset manual de estado dentro dela. Trocar de ABA (`/senha`,
+ * Tarefa 5; as que as Tarefas 6-8 acrescentam) não é trocar de contexto —
+ * `stripTabSuffix` (a mesma função que `UserPage` usa para montar o `to`
+ * absoluto das `NavLink`) tira o sufixo de aba antes de compor a `key`,
+ * senão cada clique numa aba remontaria `UserPage` do zero e apagaria o que
+ * o operador já tinha digitado nas outras abas.
  */
 export function UserFormRoute() {
   const { userId } = useParams()
   const { pathname } = useLocation()
-  return <UserPage key={userId ? `user:${userId}` : `new:${pathname}`} />
+  return <UserPage key={userId ? `user:${userId}` : `new:${stripTabSuffix(pathname)}`} />
 }
 
 /**

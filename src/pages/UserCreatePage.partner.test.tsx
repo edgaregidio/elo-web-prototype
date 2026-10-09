@@ -49,17 +49,31 @@ vi.mock('../components/@core/CustomToast', () => ({
   notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }))
 
+// A aba "Senha" (Tarefa 5) vive numa rota própria: o campo de senha não está
+// mais na mesma tela do nome/e-mail (aba "Dados do usuário"), então todo
+// fluxo de criação precisa navegar até ela para preencher a senha e voltar
+// para "Dados do usuário" antes de clicar Salvar (o botão só existe lá).
+function irParaAbaSenha() {
+  fireEvent.click(screen.getByRole('link', { name: 'Senha' }))
+}
+
+function irParaAbaDados() {
+  fireEvent.click(screen.getByRole('link', { name: 'Dados do usuário' }))
+}
+
 async function preencherECriar() {
-  await screen.findByText('Operador de Balcão')
+  await screen.findByPlaceholderText('Digite o nome')
   fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
     target: { value: 'Ana Operadora' },
   })
   fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
     target: { value: 'ana@gav.com.br' },
   })
+  irParaAbaSenha()
   fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
     target: { value: 'senha-forte-123' },
   })
+  irParaAbaDados()
   fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
   await waitFor(() => expect(createUser).toHaveBeenCalledTimes(1))
 }
@@ -157,7 +171,7 @@ describe('UserCreatePage — criar', () => {
       }),
     })
 
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
     expect(screen.queryByText('GAV Central')).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByPlaceholderText('+55 11 99999-9999'), {
@@ -186,16 +200,18 @@ describe('UserCreatePage — criar', () => {
       }),
     })
 
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
     fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
       target: { value: 'ana@gav.com.br' },
     })
+    irParaAbaSenha()
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'senha-forte-123' },
     })
+    irParaAbaDados()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
     await waitFor(() =>

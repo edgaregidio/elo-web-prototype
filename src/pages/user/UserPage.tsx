@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Dispatch, FormEvent, SetStateAction } from 'react'
-import { Link, NavLink, Outlet, Route, Routes, useNavigate, useParams } from 'react-router-dom'
+import {
+  Link,
+  NavLink,
+  Outlet,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useParams,
+} from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
@@ -8,7 +17,12 @@ import { isPartnerRole } from '../../features/roles/types/role.types'
 import type { Role } from '../../features/roles/types/role.types'
 import { resolveRoleId } from '../../features/users/resolve-role-id'
 import { listRoles } from '../../features/roles/api/roles-api'
-import { createUser, getUser, updateUser } from '../../features/users/api/users-api'
+import {
+  createUser,
+  generateCandidatePassword,
+  getUser,
+  updateUser,
+} from '../../features/users/api/users-api'
 import { useLeaveGuard } from '../../hooks/use-leave-guard'
 import { useMountedRef } from '../../hooks/use-mounted-ref'
 import {
@@ -25,8 +39,15 @@ import type { User } from '../../features/users/types/user.types'
 import { notify } from '../../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../lib/api/describe-api-error'
 import { UserDadosTab } from './tabs/UserDadosTab'
+import { UserSenhaTab } from './tabs/UserSenhaTab'
 
 export type RequiredField = 'partnerId' | 'name' | 'email'
+
+/** A senha da criação e de onde ela veio: "Gerar" põe `generated`; QUALQUER edição do operador vira `typed`. */
+export interface PasswordState {
+  source: 'generated' | 'typed'
+  value: string
+}
 
 export interface UserFormState {
   partnerId: string
@@ -41,8 +62,8 @@ export interface UserFormState {
 
 /**
  * O contexto que o `<Outlet>` da casca entrega a cada aba (`useOutletContext<UserOutletContext>()`).
- * Cresce incrementalmente: os campos usados só pelas abas das Tarefas 5-8 (senha, geração de
- * senha, perfil de acesso etc.) entram aqui quando essas tarefas os extraem — não antes.
+ * Cresce incrementalmente: os campos usados só pelas abas das Tarefas 6-8 (perfil de acesso,
+ * concessões, histórico etc.) entram aqui quando essas tarefas os extraem — não antes.
  */
 export interface UserOutletContext {
   isEditing: boolean
@@ -64,6 +85,15 @@ export interface UserOutletContext {
   roles: Role[]
   rolesQuery: UseQueryResult<Role[]>
   handleSubmitDados: (event: FormEvent<HTMLFormElement>) => void
+  password: PasswordState
+  setPassword: Dispatch<SetStateAction<PasswordState>>
+  passwordVisible: boolean
+  setPasswordVisible: Dispatch<SetStateAction<boolean>>
+  temporaryPassword: boolean
+  setTemporaryPassword: Dispatch<SetStateAction<boolean>>
+  temporaryMinLength: number
+  handleGeneratePassword: () => Promise<void>
+  generated: boolean
 }
 
 /**
@@ -106,7 +136,7 @@ const USER_WRITE_STATUS_MESSAGES = {
  * trim), então espaço ou quebra de linha nas pontas é recusado em vez de
  * aparado em silêncio. `null` = senha aceitável.
  */
-function createPasswordError(
+export function createPasswordError(
   password: string,
   temporary: boolean,
   temporaryMinLength: number,
@@ -127,6 +157,27 @@ export function operatorEstablishmentId(user: AuthUser | null | undefined): stri
   return user?.establishment?.id ?? user?.establishmentId ?? null
 }
 
+// As abas desta casca são sufixos fixos e conhecidos do próprio pathname
+// (`/senha` aqui; Tarefas 6-8 acrescentam os seus). `UserFormRoute`
+// (`routes.tsx`) usa a mesma lista para a `key` de remontagem — duplicado de
+// propósito (são dois módulos sem uma dependência natural entre si), mas
+// documentado nos dois lados: uma aba nova entra nos DOIS lugares.
+const TAB_SUFFIXES = ['/senha']
+
+/**
+ * O pathname sem o sufixo de aba, se houver um — a base estável da página.
+ * Exportado para `routes.tsx` (`UserFormRoute`): a `key` que remonta a
+ * página por contexto usa a MESMA base, senão trocar de aba durante a
+ * criação remontaria `UserPage` do zero (ver o comentário lá).
+ */
+export function stripTabSuffix(pathname: string): string {
+  const suffix = TAB_SUFFIXES.find((candidate) => pathname.endsWith(candidate))
+  return (suffix ? pathname.slice(0, pathname.length - suffix.length) : pathname).replace(
+    /\/$/,
+    '',
+  )
+}
+
 /** Campo a campo: intocado (igual à base antiga) segue o servidor; editado fica. */
 function rebaseForm(
   current: UserFormState,
@@ -144,14 +195,23 @@ function rebaseForm(
 
 /**
  * Criação e edição de usuário: a casca de abas. Dono de todo o estado e das
- * mutations — cada aba (`UserDadosTab` e as que as Tarefas 5-8 adicionam)
- * recebe a fatia que usa via `useOutletContext<UserOutletContext>()`. A rota
+ * mutations — cada aba (`UserDadosTab`, `UserSenhaTab` e as que as Tarefas 6-8
+ * adicionam) recebe a fatia que usa via `useOutletContext<UserOutletContext>()`. A rota
  * monta UMA instância por contexto (`key` = id do usuário ou caminho da
  * criação, ver `routes.tsx`): trocar de usuário ou de modo remonta a página,
  * então nada de um formulário sobra no outro e nenhum reset manual é preciso.
  */
 export function UserPage() {
   const { userId } = useParams()
+  const { pathname } = useLocation()
+  // A rota ancestral que monta esta casca é um splat (`/users/.../*`, ver
+  // `routes.tsx`): o "pathname da rota" dela acompanha a URL ATUAL, então um
+  // `to` relativo nas `NavLink` da navegação de abas (fora do `<Routes>`
+  // interno) resolveria contra a aba ativa, não contra a base da página —
+  // trocar de aba iria "andando" a cada clique. `stripTabSuffix` tira o
+  // sufixo de aba e sobra a base estável, usada para montar `to` ABSOLUTO em
+  // cada `NavLink`.
+  const basePath = stripTabSuffix(pathname)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const isEditing = Boolean(userId)
@@ -162,22 +222,20 @@ export function UserPage() {
   const [form, setForm] = useState<UserFormState>(createEmptyUserForm)
   const [submitAttempted, setSubmitAttempted] = useState(false)
   // A senha da criação e de onde ela veio: "Gerar" põe `generated`; QUALQUER
-  // edição do operador vira `typed`. O campo e o botão "Gerar senha" são da
-  // Tarefa 5 (UserCreatePage.tsx:757-846) — sem UI ainda, o estado só segue
-  // existindo para `handleSubmit` continuar validando/enviando senha
-  // exatamente como antes, sem reset de comportamento no meio do caminho.
-  const [password] = useState<{ source: 'generated' | 'typed'; value: string }>({
+  // edição do operador vira `typed`.
+  const [password, setPassword] = useState<PasswordState>({
     source: 'typed',
     value: '',
   })
   // Gerada e ainda não alterada: só para o aviso "copie antes de salvar".
   const generated = password.source === 'generated' && password.value !== ''
-  // "Temporária" é decisão do operador; "Gerar" a liga de forma explícita, e
-  // nenhuma edição a muda sozinha.
-  const [temporaryPassword] = useState(false)
+  // Visibilidade e "temporária" são decisões do operador; "Gerar" as liga de
+  // forma explícita, e nenhuma edição as muda sozinha.
+  const [passwordVisible, setPasswordVisible] = useState(false)
+  const [temporaryPassword, setTemporaryPassword] = useState(false)
   // Mínimo da temporária informado pelo gerador (o do servidor); `null` =
   // ainda desconhecido, e a checagem local usa o padrão.
-  const [serverMinLength] = useState<number | null>(null)
+  const [serverMinLength, setServerMinLength] = useState<number | null>(null)
   const temporaryMinLength = serverMinLength ?? TEMPORARY_PASSWORD_MIN_LENGTH
   // O formulário como o servidor o descreve na última hidratação: o PATCH
   // manda só o que o operador mudou em relação a ele (ver `handleSubmit`).
@@ -215,18 +273,51 @@ export function UserPage() {
   // Criação, edição e gerador fora do React Query (`useMutation`): a senha
   // (em claro) nunca passa pela mutation cache — vai direto do formulário
   // para a chamada e da resposta para o formulário.
-  // `handleGeneratePassword` ("Gerar senha") e o campo de senha em si são da
-  // Tarefa 5: até lá não há UI para gerar senha, então `generating` fica
-  // sempre `false` aqui — a casca só preserva o estado e a trava que
-  // `handleSubmit` já usa (ver nota do contexto acima sobre campos que
-  // "entram" nas Tarefas 5-8).
-  const [generating] = useState(false)
+  const [generating, setGenerating] = useState(false)
   const mounted = useMountedRef()
   // Travas síncronas (o `isPending`/`generating` só chegam no render
   // seguinte, e servem só à UI): uma para o envio, outra para a geração.
   const submitting = useRef(false)
   const [saving, setSaving] = useState(false)
   const generatingNow = useRef(false)
+  async function handleGeneratePassword() {
+    // Nem durante outra geração nem durante o envio (o campo fica travado).
+    if (generatingNow.current || submitting.current) return
+    generatingNow.current = true
+    setGenerating(true)
+    try {
+      const result = await generateCandidatePassword()
+      // Saiu da página (ou trocou de contexto, que a remonta): descarta.
+      if (!mounted.current) return
+      const candidate: unknown = result?.password
+      // Só a forma: texto não vazio, sem espaço nas pontas (vai literal). O
+      // mínimo da temporária quem decide é o servidor.
+      if (typeof candidate !== 'string' || candidate === '' || candidate.trim() !== candidate) {
+        notify.error('Erro ao gerar senha', 'O gerador devolveu uma senha inválida.')
+        return
+      }
+      setPassword({ source: 'generated', value: candidate })
+      const minLength: unknown = result?.minLength
+      if (typeof minLength === 'number' && Number.isInteger(minLength) && minLength > 0) {
+        setServerMinLength(minLength)
+      }
+      // Gerada → marcada como temporária e revelada, de forma explícita.
+      setTemporaryPassword(true)
+      setPasswordVisible(true)
+    } catch (err) {
+      if (!mounted.current) return
+      notify.error(
+        'Erro ao gerar senha',
+        describeApiError(err, {
+          byCode: COMMON_API_ERROR_MESSAGES,
+          fallback: 'Não foi possível gerar uma senha.',
+        }),
+      )
+    } finally {
+      generatingNow.current = false
+      if (mounted.current) setGenerating(false)
+    }
+  }
 
   useEffect(() => {
     if (roles.length > 0 && !form.roleId && !isEditing) {
@@ -264,9 +355,13 @@ export function UserPage() {
   // Fechar/recarregar a aba com uma senha a entregar ainda não salva (campo
   // preenchido, gerada ou marcada como temporária — ela não é mostrada de
   // novo) ou com a criação em voo: o navegador pede confirmação. Voltar ou
-  // navegar pelo menu pede a mesma coisa (PP-244, dentro do próprio hook).
+  // navegar pelo menu pede a mesma coisa (PP-244, dentro do próprio hook) —
+  // MAS trocar de aba (Senha ↔ Dados do usuário) não é "sair": o estado mora
+  // na casca, não na aba, então nada se perde. `shouldBlockTo` só confirma
+  // quando o destino tem uma base (`stripTabSuffix`) diferente da atual.
   const allowNextNavigation = useLeaveGuard(
     !isEditing && ((password.value !== '' && (temporaryPassword || generated)) || saving),
+    (nextPathname) => stripTabSuffix(nextPathname) !== basePath,
   )
 
   // A MESMA regra pinta o campo e, só na criação, bloqueia o envio.
@@ -527,8 +622,11 @@ export function UserPage() {
     return <p role="alert">Não foi possível carregar o usuário.</p>
 
   const tabs = [
-    { to: '.', label: 'Dados do usuário', end: true },
-    // Senha/Permissões/Concessões/Histórico entram nas Tarefas 5-8
+    { to: basePath || '/', label: 'Dados do usuário', end: true },
+    // `isEditingSelf` não esconde a aba: quem edita a própria conta vê o
+    // aviso embutido do `UserPasswordActions` em vez da aba desaparecer.
+    { to: `${basePath}/senha`, label: 'Senha' },
+    // Permissões/Concessões/Histórico entram nas Tarefas 6-8
   ]
 
   const outletContext: UserOutletContext = {
@@ -551,6 +649,15 @@ export function UserPage() {
     roles,
     rolesQuery,
     handleSubmitDados: handleSubmit,
+    password,
+    setPassword,
+    passwordVisible,
+    setPasswordVisible,
+    temporaryPassword,
+    setTemporaryPassword,
+    temporaryMinLength,
+    handleGeneratePassword,
+    generated,
   }
 
   return (
@@ -598,6 +705,7 @@ export function UserPage() {
       <Routes>
         <Route element={<Outlet context={outletContext} />}>
           <Route index element={<UserDadosTab />} />
+          <Route path="senha" element={<UserSenhaTab />} />
         </Route>
       </Routes>
     </div>

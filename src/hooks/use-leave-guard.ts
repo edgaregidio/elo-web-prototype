@@ -25,8 +25,20 @@ const LEAVE_CONFIRM_MESSAGE =
  * código. Chame antes de QUALQUER `navigate()` que o componente dispare por
  * conta própria enquanto `active` pode ainda valer — a trava do `confirm`
  * continua valendo pra tudo que vier de fora (Voltar, menu, link).
+ *
+ * `shouldBlockTo` (opcional, Tarefa 5): nem toda navegação enquanto `active`
+ * é "sair da tela" — `UserPage` tem abas (`/senha` e as que virão), e trocar
+ * de aba não perde nada (o estado mora na casca, não na aba). Sem isto, só
+ * abrir a aba "Senha" com uma senha gerada já dispararia o `confirm` feito
+ * pra proteger contra Voltar/menu/outro link. Recebe o pathname de destino e
+ * devolve se ESSA navegação específica deve mesmo ser bloqueada; omitido,
+ * bloqueia sempre que `active` (o comportamento de antes, usado também pelo
+ * `UserPasswordActions`, que não tem abas).
  */
-export function useLeaveGuard(active: boolean): () => void {
+export function useLeaveGuard(
+  active: boolean,
+  shouldBlockTo?: (nextPathname: string) => boolean,
+): () => void {
   useBeforeUnload(
     useCallback(
       (event: BeforeUnloadEvent) => {
@@ -41,13 +53,18 @@ export function useLeaveGuard(active: boolean): () => void {
 
   const bypassNext = useRef(false)
   useBlocker(
-    useCallback(() => {
-      if (bypassNext.current) {
-        bypassNext.current = false
-        return false
-      }
-      return active && !window.confirm(LEAVE_CONFIRM_MESSAGE)
-    }, [active]),
+    useCallback(
+      ({ nextLocation }) => {
+        if (bypassNext.current) {
+          bypassNext.current = false
+          return false
+        }
+        if (!active) return false
+        if (shouldBlockTo && !shouldBlockTo(nextLocation.pathname)) return false
+        return !window.confirm(LEAVE_CONFIRM_MESSAGE)
+      },
+      [active, shouldBlockTo],
+    ),
   )
 
   return useCallback(() => {

@@ -103,7 +103,11 @@ describe('Users', () => {
     expect(await screen.findByText('Nenhum usuário encontrado.')).toBeInTheDocument()
     unmount()
 
-    vi.mocked(listUsers).mockRejectedValue(new Error('falhou'))
+    // `mockRejectedValueOnce`, não `mockRejectedValue` (PP-109 review):
+    // `afterEach` zera só as CHAMADAS (`vi.clearAllMocks()`), nunca a
+    // implementação — um `mockRejectedValue` permanente aqui vazaria para
+    // qualquer `it` futuro deste arquivo que não chame `mockList` de novo.
+    vi.mocked(listUsers).mockRejectedValueOnce(new Error('falhou'))
     renderUsers()
     expect(await screen.findByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument()
   })

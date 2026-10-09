@@ -23,11 +23,16 @@ const FIXED_BUDGET_MS = 60_000
 
 test('extrato do parceiro, só leitura (teste.central)', async ({ page }) => {
   // Pior caso: todos os MAX_PARTNERS_TO_TRY parceiros sem extrato, cada um
-  // custando navegação + espera por "Mais opções" (10 × 20 s = 200 s), mais o
-  // fixo (60 s) = 260 s. O timeout global de 60 s (playwright.config.ts)
-  // trocaria a mensagem clara "nenhum dos primeiros..." por um timeout genérico.
+  // custando as TRÊS esperas do laço abaixo — goto, o cabeçalho "Extrato
+  // mensal" (outro NAVIGATION_BUDGET_MS, não o mesmo) e "Mais opções" (10 ×
+  // 30 s = 300 s) —, mais o fixo (60 s) = 360 s (PP-109 review: a conta
+  // anterior esquecia a segunda espera e reservava só 20 s por parceiro,
+  // 260 s no total — com staging lento o teste estourava o timeout no 7º/8º
+  // parceiro e caía no timeout genérico em vez da mensagem "nenhum dos
+  // primeiros..."). O timeout global de 60 s (playwright.config.ts) trocaria
+  // essa mensagem clara por um timeout genérico.
   test.setTimeout(
-    FIXED_BUDGET_MS + MAX_PARTNERS_TO_TRY * (NAVIGATION_BUDGET_MS + STATEMENTS_WAIT_MS),
+    FIXED_BUDGET_MS + MAX_PARTNERS_TO_TRY * (2 * NAVIGATION_BUDGET_MS + STATEMENTS_WAIT_MS),
   )
 
   const writes = trackWrites(page)

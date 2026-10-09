@@ -1,0 +1,111 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { UserGrantsPanel } from './UserGrantsPanel'
+import * as usersApi from '../api/users-api'
+import * as userAccessApi from '../api/user-access-api'
+
+vi.mock('../api/users-api')
+vi.mock('../api/user-access-api')
+
+function renderPanel(overrides: Partial<Parameters<typeof UserGrantsPanel>[0]> = {}) {
+  const queryClient = new QueryClient()
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <UserGrantsPanel
+        userId="user-1"
+        isEditingSelf={false}
+        isPagana={false}
+        variant="manage"
+        applyProfile={{ mode: 'currentRole', roleId: 'role-admin' }}
+        permissionOptions={[{ name: 'canIssueVouchers', label: 'Emitir vouchers' }]}
+        {...overrides}
+      />
+    </QueryClientProvider>,
+  )
+}
+
+describe('UserGrantsPanel', () => {
+  it('modo manage, applyProfile currentRole: mostra o botão único, sem seletor de perfil', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue([])
+    renderPanel()
+    expect(
+      await screen.findByRole('button', { name: /aplicar concessões do perfil salvo/i }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: /perfil/i })).not.toBeInTheDocument()
+  })
+
+  it('clicar em "Aplicar concessões do perfil salvo" chama grantUserProfile com o roleId atual', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue([])
+    vi.mocked(usersApi.grantUserProfile).mockResolvedValue([])
+    const user = userEvent.setup()
+    renderPanel()
+    await user.click(await screen.findByRole('button', { name: /aplicar concessões do perfil salvo/i }))
+    await waitFor(() =>
+      expect(usersApi.grantUserProfile).toHaveBeenCalledWith('user-1', 'role-admin', undefined),
+    )
+  })
+
+  it('modo manage, applyProfile picker: mostra o seletor de perfil e o campo de expiração', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue([])
+    renderPanel({
+      applyProfile: { mode: 'picker', profiles: [{ id: 'profile-1', label: 'Financeiro GAV' }] },
+    })
+    expect(await screen.findByRole('combobox', { name: /perfil para aplicar/i })).toBeInTheDocument()
+  })
+
+  it('lista uma concessão ativa e permite revogar quando isPagana', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue([
+      { permission: 'canIssueVouchers', expiresAt: null, grantedVia: null, grantedBy: null },
+    ])
+    vi.mocked(userAccessApi.revokeUserPermission).mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    renderPanel({ isPagana: true })
+    await user.click(await screen.findByRole('button', { name: /remover emitir vouchers/i }))
+    await waitFor(() =>
+      expect(userAccessApi.revokeUserPermission).toHaveBeenCalledWith('user-1', 'canIssueVouchers'),
+    )
+  })
+
+  it('sem isPagana: não mostra botão de revogar, mesmo com concessão ativa', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue([
+      { permission: 'canIssueVouchers', expiresAt: null, grantedVia: null, grantedBy: null },
+    ])
+    renderPanel({ isPagana: false })
+    await screen.findByText('canIssueVouchers')
+    expect(screen.queryByRole('button', { name: /remover/i })).not.toBeInTheDocument()
+  })
+
+  it('isEditingSelf: mostra o aviso, sem formulários nem lista de ações', async () => {
+    renderPanel({ isEditingSelf: true })
+    expect(
+      await screen.findByText(/próprias concessões não podem ser alteradas/i),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /aplicar/i })).not.toBeInTheDocument()
+  })
+
+  it('variant history: só a lista completa, sem formulários nem revogar', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue([
+      { permission: 'canIssueVouchers', expiresAt: null, grantedVia: null, grantedBy: null },
+    ])
+    renderPanel({ variant: 'history', isPagana: true })
+    await screen.findByText('canIssueVouchers')
+    expect(screen.queryByRole('button', { name: /aplicar/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /conceder/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /remover/i })).not.toBeInTheDocument()
+  })
+
+  it('variant history lista também concessões expiradas/inativas', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue([
+      {
+        permission: 'canIssueVouchers',
+        expiresAt: new Date(Date.now() - 86_400_000).toISOString(),
+        grantedVia: null,
+        grantedBy: null,
+      },
+    ])
+    renderPanel({ variant: 'history' })
+    expect(await screen.findByText(/expirou em/i)).toBeInTheDocument()
+  })
+})

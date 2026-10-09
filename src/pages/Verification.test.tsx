@@ -106,6 +106,18 @@ describe('Verification — referência quantitativa (PP-95)', () => {
     expect(document.body.textContent).not.toMatch(/R\$/)
   })
 
+  it('no cupom de fundo claro fixo, o selo mantém o tom claro também no modo dark', async () => {
+    await validar({
+      ...VOUCHER,
+      benefit: { id: 'b-1', name: 'Cortesia de boas-vindas', quantitativeReference: true },
+      valueSnapshotCents: 0,
+      quantitativeReference: true,
+    })
+
+    const badge = screen.getByText('Referência quantitativa')
+    expect(badge.closest('.paper-surface')).not.toBeNull()
+  })
+
   it('com valor: o valor em reais continua no recibo', async () => {
     await validar(VALUED_VOUCHER)
 

@@ -449,6 +449,61 @@ describe('DetailedStatement — subtotal por dia (5.7)', () => {
     expect(subtotais[1]).toMatch(/R\$\s*50,00/)
   })
 
+  it('um dia só com referências quantitativas mostra "—" no subtotal, nunca "R$ 0,00"', async () => {
+    mockListVouchers.mockResolvedValue(
+      page(
+        [
+          voucher({
+            id: 'v1',
+            code: 'D8-Q',
+            consumedAt: '2026-03-08T19:00:00.000Z',
+            valueSnapshotCents: 0,
+            quantitativeReference: true,
+          }),
+          voucher({
+            id: 'v2',
+            code: 'D9-A',
+            consumedAt: '2026-03-09T10:00:00.000Z',
+            valueSnapshotCents: 5000,
+          }),
+        ],
+        { count: 2, sumCents: 5000, quantitativeCount: 1 },
+      ),
+    )
+    const { container } = renderTela()
+
+    await screen.findByText('D8-Q')
+    const subtotais = Array.from(container.querySelectorAll('[data-slot="day-subtotal"]')).map(
+      (tr) => tr.textContent?.replace(/\s+/g, ' ').trim(),
+    )
+
+    expect(subtotais[0]).toMatch(/08\/03\/2026\s*—$/)
+    expect(subtotais[0]).not.toMatch(/R\$/)
+    expect(subtotais[1]).toMatch(/R\$\s*50,00/)
+  })
+
+  it('um recorte só com referências quantitativas mostra "—" no total, nunca "R$ 0,00"', async () => {
+    mockListVouchers.mockResolvedValue(
+      page(
+        [
+          voucher({
+            id: 'v1',
+            code: 'Q-1',
+            valueSnapshotCents: 0,
+            quantitativeReference: true,
+          }),
+        ],
+        { count: 1, sumCents: 0, quantitativeCount: 1 },
+      ),
+    )
+    const { container } = renderTela()
+
+    await screen.findByText('Q-1')
+    const rotulo = /Total do recorte \(0 vouchers · 1 quantitativo\)/i
+    expect(screen.getByText(rotulo)).toBeInTheDocument()
+    expect(container.textContent).not.toMatch(/R\$\s*0,00/)
+  })
+
   it('marca o ÚLTIMO grupo como parcial quando a página não chega ao fim do recorte', async () => {
     mockListVouchers.mockResolvedValue({
       items: [

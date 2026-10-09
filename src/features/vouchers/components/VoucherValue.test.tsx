@@ -8,7 +8,7 @@ describe('QuantitativeBadge', () => {
   it('mostra o texto e a explicação', () => {
     render(<QuantitativeBadge />)
     const badge = screen.getByText('Referência quantitativa')
-    expect(badge).toHaveAttribute('title', QUANTITATIVE_HINT)
+    expect(badge).toHaveAccessibleDescription(QUANTITATIVE_HINT)
     expect(QUANTITATIVE_HINT).toBe('Brinde sem valor financeiro; não entra no total a pagar')
   })
 })
@@ -34,6 +34,6 @@ describe('ValueHiddenBadge', () => {
   it('mostra o texto e a explicação', () => {
     render(<ValueHiddenBadge />)
     const badge = screen.getByText('Valor oculto ao cliente')
-    expect(badge).toHaveAttribute('title', 'O casal ou a empresa não vê este valor no voucher')
+    expect(badge).toHaveAccessibleDescription('O casal ou a empresa não vê este valor no voucher')
   })
 })

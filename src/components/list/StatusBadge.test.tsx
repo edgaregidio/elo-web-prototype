@@ -17,18 +17,24 @@ describe('StatusBadge', () => {
     expect(badge.className).not.toMatch(/green|amber|red|slate/)
   })
 
-  it('a dica vira title e aria-label, e o selo recebe foco pelo teclado', () => {
+  it('a dica é a descrição acessível do selo e aparece no foco pelo teclado', () => {
     render(<StatusBadge tone="quantitative" label="Referência quantitativa" hint="Sem valor" />)
     const badge = screen.getByText('Referência quantitativa')
-    expect(badge).toHaveAttribute('title', 'Sem valor')
-    expect(badge).toHaveAttribute('aria-label', 'Referência quantitativa: Sem valor')
     expect(badge).toHaveAttribute('tabindex', '0')
+    expect(badge).toHaveAccessibleDescription('Sem valor')
+    expect(badge).not.toHaveAttribute('aria-label')
+    const tooltip = screen.getByRole('tooltip')
+    expect(tooltip).toHaveTextContent('Sem valor')
+    expect(tooltip.className).toContain('group-focus-within:opacity-100')
+    expect(tooltip.className).toContain('group-hover:opacity-100')
   })
 
-  it('sem dica, nada de title nem foco', () => {
+  it('sem dica, nada de dica nem foco', () => {
     render(<StatusBadge tone="green" label="Disponível" />)
     const badge = screen.getByText('Disponível')
     expect(badge).not.toHaveAttribute('title')
     expect(badge).not.toHaveAttribute('tabindex')
+    expect(badge).not.toHaveAttribute('aria-describedby')
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
   })
 })

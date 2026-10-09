@@ -268,8 +268,13 @@ export function VoucherDetails() {
   const tseBaixa = consumedEvent ? isTseBaixa(consumedEvent) : false
   // Origem que esta Web ainda não conhece aparece crua, não em branco.
   const origin = v.origin ? (VOUCHER_ORIGIN_LABELS[v.origin] ?? v.origin) : '—'
-  // A lista do benefício pode ter mudado depois da emissão.
-  const valueOutOfOptions = options.length > 0 && !options.includes(v.valueSnapshotCents)
+  // A lista do benefício pode ter mudado depois da emissão. Um quantitativo
+  // não tem valor a comparar: o carimbo é do voucher, e o benefício pode ter
+  // ganho valores depois (o TSE reclassifica) — nada de "R$ 0,00" aqui.
+  const quantitative = isQuantitativeVoucher(v)
+  const valueOutOfOptions =
+    !quantitative && options.length > 0 && !options.includes(v.valueSnapshotCents)
+  const isThisVoucherValue = (cents: number) => !quantitative && cents === v.valueSnapshotCents
 
   const handleCopyCode = async () => {
     try {
@@ -331,7 +336,7 @@ export function VoucherDetails() {
                     <VoucherValue voucher={v} />
                   </span>
                   {/* Quantitativo não tem valor a ocultar: só o selo dele. */}
-                  {v.showsValue === false && !isQuantitativeVoucher(v) && (
+                  {v.showsValue === false && !quantitative && (
                     <span className="ml-2 align-middle">
                       <ValueHiddenBadge />
                     </span>
@@ -400,9 +405,9 @@ export function VoucherDetails() {
                   {options.map((c) => (
                     <MiniMetric
                       key={c}
-                      label={c === v.valueSnapshotCents ? 'Deste voucher' : 'Opção'}
+                      label={isThisVoucherValue(c) ? 'Deste voucher' : 'Opção'}
                       value={formatCentsBRL(c)}
-                      highlight={c === v.valueSnapshotCents}
+                      highlight={isThisVoucherValue(c)}
                     />
                   ))}
                 </div>

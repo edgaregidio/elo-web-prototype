@@ -34,6 +34,15 @@
   --color-quantitative: #38bdf8;
 }
 
+/*
+ * Superfície de papel (o cupom da validação): fundo claro fixo nos dois temas,
+ * então o selo quantitativo mantém o tom claro também no modo dark — o azul
+ * claro do dark some sobre o creme.
+ */
+.paper-surface {
+  --color-quantitative: #0369a1;
+}
+
 @layer base {
   body {
     min-height: 100vh;

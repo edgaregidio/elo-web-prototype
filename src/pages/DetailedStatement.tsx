@@ -97,6 +97,14 @@ function footerCountLabel(totals: ListVouchersResult['totals']): string {
 }
 
 /**
+ * Um recorte só de quantitativos não tem valor a mostrar: o total vira "—",
+ * como a célula de valor do brinde, e nunca "R$ 0,00" (PP-95).
+ */
+function onlyQuantitative(totals: NonNullable<ListVouchersResult['totals']>): boolean {
+  return totals.count > 0 && totals.count === (totals.quantitativeCount ?? 0)
+}
+
+/**
  * Agrupa as linhas DA PÁGINA por dia de uso, na ordem em que chegaram (o
  * servidor já ordena por `consumedAt`, então dias consecutivos não se
  * intercalam). Um voucher sem `consumedAt` — o filtro aceita qualquer
@@ -105,7 +113,8 @@ function footerCountLabel(totals: ListVouchersResult['totals']): string {
  *
  * O subtotal do dia soma só as linhas financeiras: uma referência
  * quantitativa aparece no dia dela, mas não move o subtotal — do mesmo jeito
- * que não move o total do rodapé (`sumCents` vem sem ela do servidor).
+ * que não move o total do rodapé (`sumCents` vem sem ela do servidor). Um dia
+ * só de quantitativos mostra "—" no subtotal, nunca "R$ 0,00".
  *
  * `page` identifica se o primeiro/último grupo pode ser só um PEDAÇO do dia
  * (a outra parte ficou numa página vizinha): o primeiro grupo é parcial
@@ -438,7 +447,9 @@ export function DetailedStatement() {
                               )}
                             </td>
                             <td className="px-6 py-2 text-xs font-black text-text-base text-right">
-                              {formatCentsBRL(group.subtotalCents)}
+                              {group.rows.every(isQuantitativeVoucher)
+                                ? '—'
+                                : formatCentsBRL(group.subtotalCents)}
                             </td>
                           </tr>
                         </Fragment>
@@ -464,7 +475,9 @@ export function DetailedStatement() {
                     Total do recorte ({footerCountLabel(totals)})
                   </p>
                   <p className="text-2xl font-black text-text-base">
-                    {totals?.sumCents !== undefined ? formatCentsBRL(totals.sumCents) : '—'}
+                    {totals?.sumCents !== undefined && !onlyQuantitative(totals)
+                      ? formatCentsBRL(totals.sumCents)
+                      : '—'}
                   </p>
                 </div>
               </div>

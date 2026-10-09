@@ -203,7 +203,7 @@ export function Verification() {
           <div
             className={`relative overflow-hidden bg-transparent rounded-b-sm transition-all duration-500 ${isZoomed ? 'max-h-[90vh] overflow-y-auto scrollbar-hide' : 'max-h-none'}`}
           >
-            <div className="animate-thermal-print shadow-2xl bg-[#fffef0] border-x border-b border-slate-300 p-6 flex flex-col gap-5 relative">
+            <div className="paper-surface animate-thermal-print shadow-2xl bg-[#fffef0] border-x border-b border-slate-300 p-6 flex flex-col gap-5 relative">
               <button
                 onClick={handleReset}
                 className="absolute top-2 right-2 p-2 bg-slate-200 hover:bg-slate-300 rounded-full text-slate-800 transition-colors z-[80] cursor-pointer"

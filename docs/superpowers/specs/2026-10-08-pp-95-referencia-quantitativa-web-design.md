@@ -85,3 +85,10 @@ compartilhado.
   débito, não faz parte do PP-95.
 - Emitir voucher quantitativo pela web: `isIssuable` continua exigindo valor.
 - `MonthlyClosing.tsx` mostra só `consumedCount` (financeiro) por linha.
+
+## Ajustes da revisão de código (08/10)
+
+- **Cupom da validação:** o contêiner ganhou `paper-surface` (`src/index.css`), que fixa o tom claro de `--color-quantitative` sobre o fundo creme também no modo dark.
+- **Dica do selo:** `StatusBadge` com `hint` mostra um balão visível no hover e no foco (`role="tooltip"`), ligado por `aria-describedby`; sai o `title`/`aria-label`.
+- **Página do voucher:** para quantitativo, nada de nota "fora da lista atual" nem destaque "Deste voucher", mesmo se o benefício ganhou valores depois.
+- **Extrato detalhado:** dia só de quantitativos mostra "—" no subtotal; recorte só de quantitativos mostra "—" no total (decisão do usuário: seguir o ticket).

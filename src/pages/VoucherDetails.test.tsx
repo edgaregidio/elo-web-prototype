@@ -1179,6 +1179,23 @@ describe('VoucherDetails — referência quantitativa e valor oculto (PP-95)', (
     expect(plain(document.body.textContent ?? '')).not.toMatch(/R\$ 0,00/)
   })
 
+  it('quantitativo cujo benefício ganhou valores depois: nada de "fora da lista" nem "R$ 0,00"', async () => {
+    // A ingestão do TSE pode reclassificar o benefício (preço positivo vence),
+    // mas o carimbo quantitativo é do voucher e continua valendo.
+    vi.mocked(getVoucher).mockResolvedValue({
+      ...VOUCHER,
+      benefit: { id: 'b-1', name: 'Jantar', valueOptionsCents: [5000, 10000] },
+      valueSnapshotCents: 0,
+      quantitativeReference: true,
+    })
+    renderPage()
+
+    await screen.findByText('Valores do benefício')
+    expect(screen.queryByText(/fora da lista atual/)).toBeNull()
+    expect(screen.queryByText('Deste voucher')).toBeNull()
+    expect(plain(document.body.textContent ?? '')).not.toMatch(/R\$ 0,00/)
+  })
+
   it('showsValue false: o valor continua visível e o selo "Valor oculto ao cliente" aparece', async () => {
     vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, showsValue: false })
     renderPage()

@@ -322,10 +322,10 @@ export function MainRoutes() {
                   </Route>
                   <Route path="users/partner/new/*" element={<UserFormRoute />} />
                   <Route path="users/partner/:userId/*" element={<UserFormRoute />} />
-                  <Route path="users/:userId/edit" element={<UserDetailRoute />} />
+                  <Route path="users/:userId/edit/*" element={<UserDetailRoute />} />
                   <Route path="users/:userId/*" element={<UserDetailRoute />} />
-                  <Route path="create" element={<UserFormRoute />} />
-                  <Route path="createuser" element={<UserFormRoute />} />
+                  <Route path="create/*" element={<UserFormRoute />} />
+                  <Route path="createuser/*" element={<UserFormRoute />} />
                 </Route>
 
                 {/* Verification */}

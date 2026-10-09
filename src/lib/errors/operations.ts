@@ -71,6 +71,12 @@ export const API_OPERATIONS = [
   'upload.presign',
   /** O PUT direto no storage com a URL assinada — não passa pela API. */
   'upload.put',
+  // configuração global de sincronização (superadmin Pagana)
+  'syncConfig.get',
+  'syncConfig.status',
+  'syncConfig.saveDraft',
+  'syncConfig.process',
+  'syncConfig.options',
   // observabilidade
   'dashboard.summary',
   'health.get',

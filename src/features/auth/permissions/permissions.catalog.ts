@@ -21,6 +21,7 @@ export const PERMISSION_FLAGS = [
   'canConfigureCompanySync',
   'canManageCompanyMembers',
   'canViewCompanyStructure',
+  'canManageGlobalSyncConfig',
   // extrato detalhado (PP-71): Administrativo e Financeiro; expõe valor por linha e total.
   'canViewDetailedStatement',
 ] as const

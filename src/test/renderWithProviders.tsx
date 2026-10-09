@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import { render } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider, type InitialEntry } from 'react-router-dom'
-import { AuthContext } from '../features/auth/context/auth-context'
+import { AuthContext, type AuthContextType } from '../features/auth/context/auth-context'
 import type { CapabilityName, User } from '../features/auth/types/auth.types'
 
 import { PERMISSION_FLAGS } from '../features/auth/permissions/permissions.catalog'
@@ -67,6 +67,35 @@ interface RenderWithProvidersOptions {
   strictMode?: boolean
 }
 
+/**
+ * O valor completo do `AuthContext` usado nos testes: sessão aberta com `user`
+ * (ou deslogada com `null`) e todas as ações inertes. Exportado para quem
+ * monta o próprio `AuthContext.Provider` (ex.: trocar o usuário com a tela
+ * aberta) sem soletrar o contrato à mão — um campo novo em `AuthContextType`
+ * muda só aqui.
+ */
+export function testAuthValue(user: User | null): AuthContextType {
+  return {
+    user,
+    isAuthenticated: !!user,
+    isInitializing: false,
+    isLoggingIn: false,
+    loginError: null,
+    noActiveMembership: false,
+    login: async () => 'session' as const,
+    pendingPasswordChange: null,
+    completePasswordChange: async () => {},
+    cancelPasswordChange: () => {},
+    isSameAsCurrent: () => false,
+    changeOwnPassword: async () => {},
+    sessionNotice: null,
+    restoreFailed: false,
+    retrySessionRestore: () => {},
+    dismissRestoreNotice: () => {},
+    logout: () => {},
+  }
+}
+
 export function renderWithProviders(ui: ReactElement, options?: RenderWithProvidersOptions) {
   const user = options?.user ?? null
   const queryClient = options?.queryClient ?? createTestQueryClient()
@@ -94,31 +123,7 @@ export function renderWithProviders(ui: ReactElement, options?: RenderWithProvid
     [
       {
         path: '*',
-        element: (
-          <AuthContext.Provider
-            value={{
-              user,
-              isAuthenticated: !!user,
-              isInitializing: false,
-              isLoggingIn: false,
-              loginError: null,
-              noActiveMembership: false,
-              login: async () => 'session' as const,
-              pendingPasswordChange: null,
-              completePasswordChange: async () => {},
-              cancelPasswordChange: () => {},
-              isSameAsCurrent: () => false,
-              changeOwnPassword: async () => {},
-              sessionNotice: null,
-              restoreFailed: false,
-              retrySessionRestore: () => {},
-              dismissRestoreNotice: () => {},
-              logout: () => {},
-            }}
-          >
-            {ui}
-          </AuthContext.Provider>
-        ),
+        element: <AuthContext.Provider value={testAuthValue(user)}>{ui}</AuthContext.Provider>,
       },
     ],
     { initialEntries: options?.initialEntries ?? (options?.route ? [options.route] : undefined) },

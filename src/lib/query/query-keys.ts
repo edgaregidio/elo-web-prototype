@@ -74,6 +74,24 @@ export const queryKeys = {
       [...queryKeys.statements.all, 'list', params] as const,
     detail: (id: string) => [...queryKeys.statements.all, 'detail', id] as const,
   },
+  syncConfig: {
+    all: ['sync-config'] as const,
+    detail: () => [...queryKeys.syncConfig.all, 'detail'] as const,
+    /** A leitura ao vivo do gav-tse (`GET /sync-config/status`). */
+    status: () => [...queryKeys.syncConfig.all, 'status'] as const,
+    /** A busca dos nomes de um conjunto de ids (ver `useOptionNames`). */
+    names: (dimension: string, ids: readonly string[], partner?: string) =>
+      [...queryKeys.syncConfig.all, 'names', dimension, { ids, partner }] as const,
+    /** Desde quando a aba vê o push pendente atual, por usuário (ver `pending-watch-storage`). */
+    pendingWatch: (userId: string) =>
+      [...queryKeys.syncConfig.all, 'pending-watch', userId] as const,
+    /** id → nome de uma dimensão, gravado por quem o descobriu (ver `useOptionNames`). */
+    nameMap: (dimension: string, partner?: string) =>
+      [...queryKeys.syncConfig.all, 'name-map', dimension, partner ?? ''] as const,
+    /** Tentativas sem resposta conclusiva por id (ritmo e limite da busca de nomes). */
+    nameAttempts: (dimension: string, partner?: string) =>
+      [...queryKeys.syncConfig.all, 'name-attempts', dimension, partner ?? ''] as const,
+  },
   audit: {
     all: ['audit'] as const,
     forEntity: (entity: string, entityId: string) =>

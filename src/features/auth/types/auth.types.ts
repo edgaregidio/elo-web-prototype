@@ -3,13 +3,49 @@ export interface LoginCredentials {
   password: string
 }
 
-export interface RefreshTokenCredentials {
-  refreshToken: string
-}
-
 export interface AuthTokens {
   accessToken: string
   refreshToken: string
+}
+
+export type PasswordChangeReason = 'ADMIN_RESET' | 'TEMPORARY_PASSWORD'
+
+/**
+ * `POST /auth/login` de uma conta que precisa definir senha nova (PP-41/42).
+ * Sem `accessToken`: o `passwordChangeToken` só serve para
+ * `POST /auth/change-password` e nunca vira sessão.
+ */
+export interface PasswordChangeRequired {
+  mustChangePassword: true
+  reason: PasswordChangeReason
+  passwordChangeToken: string
+}
+
+export type LoginResponse = AuthTokens | PasswordChangeRequired
+
+/**
+ * `POST /auth/password-reset/request` (PP-40): o 202 de sempre
+ * (`PasswordResetAcceptedDto`), com a frase neutra e a validade do link.
+ */
+export interface PasswordResetAccepted {
+  message?: string
+  expiresInMinutes?: number
+}
+
+/**
+ * Corpo vazio (204, resposta sem JSON) não é troca pendente: segue como par e
+ * cai em "Resposta de autenticação inválida" na leitura dos tokens.
+ */
+export function isPasswordChangeRequired(
+  response: LoginResponse | null | undefined,
+): response is PasswordChangeRequired {
+  return (response as PasswordChangeRequired | null | undefined)?.mustChangePassword === true
+}
+
+export interface ChangePasswordInput {
+  currentPassword: string
+  newPassword: string
+  confirmPassword: string
 }
 
 export type UserRoleType = string | { id?: string; name: string } | null

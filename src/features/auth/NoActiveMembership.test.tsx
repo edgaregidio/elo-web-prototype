@@ -7,7 +7,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from '../../routes'
 import { AuthProvider } from './context/AuthContext'
-import { clearTokens } from './storage/token-storage'
+import { clearTokens } from './storage/token-store'
 
 // sub user-123, tenant gav, establishmentId null, permissions [], exp 9999999999
 const MOCK_ACCESS_TOKEN =
@@ -19,7 +19,8 @@ const ME_BASE = {
   name: 'Central Sem Vínculo',
   email: 'gav.central@example.com',
   role: { id: 'r1', name: 'GAV_CENTRAL', label: 'Central GAV' },
-  permissions: ['canIssueVouchers'],
+  // `GET /vouchers` (e a rota /vouchers) pedem canReadQrCodeAndCode.
+  permissions: ['canReadQrCodeAndCode', 'canIssueVouchers'],
   establishment: null,
   active: true,
   pagana: false,
@@ -43,6 +44,7 @@ vi.mock('./hooks/use-permission', () => ({
     hasPermissionsCatalogError: false,
   }),
 }))
+
 
 const server = setupServer(
   http.post('*/auth/login', () =>
@@ -79,7 +81,7 @@ function renderApp() {
 
 async function entrar() {
   const user = userEvent.setup()
-  await user.type(await screen.findByLabelText('E-mail'), 'gav.central@example.com')
+  await user.type(screen.getByLabelText('E-mail ou login'), 'gav.central@example.com')
   await user.type(screen.getByLabelText('Senha'), '12345678')
   await user.click(screen.getByRole('button', { name: /entrar no sistema/i }))
   return user
@@ -110,7 +112,19 @@ describe('Conta sem vínculo (NO_ACTIVE_MEMBERSHIP)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Sair' }))
 
-    expect(await screen.findByLabelText('E-mail')).toBeInTheDocument()
+    expect(await screen.findByLabelText('E-mail ou login')).toBeInTheDocument()
+  })
+
+  it('conta sem vínculo ainda troca a própria senha em /conta', async () => {
+    server.use(
+      http.get('*/auth/me', () => HttpResponse.json({ ...ME_BASE, memberships: [], cities: [] })),
+    )
+    renderApp()
+    const user = await entrar()
+    await screen.findByText(/Sua conta ainda não está vinculada a nenhuma empresa/)
+    await user.click(screen.getByRole('link', { name: /Trocar minha senha/ }))
+    expect(await screen.findByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Senha atual')).toBeInTheDocument()
   })
 
   it('com `memberships: []` no /auth/me, a tela aparece sem esperar um 403', async () => {

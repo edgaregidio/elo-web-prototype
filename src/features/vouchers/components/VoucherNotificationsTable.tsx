@@ -1,0 +1,58 @@
+import { StatusBadge, type BadgeTone } from '../../../components/list/StatusBadge'
+import { formatDateTime } from '../../../lib/format'
+import { NOTIFICATION_STATUS_LABELS } from '../timeline-labels'
+import type { NotificationStatus, VoucherNotification } from '../types/voucher.types'
+
+const TONES: Record<NotificationStatus, BadgeTone> = {
+  SENT: 'green',
+  FAILED: 'red',
+  SKIPPED_NO_CONTACT: 'amber',
+  SKIPPED_DISABLED: 'slate',
+}
+
+/** Status que esta Web ainda não conhece: rótulo cru e tom neutro, nunca vazio. */
+const toneOf = (status: NotificationStatus): BadgeTone => TONES[status] ?? 'slate'
+const labelOf = (status: NotificationStatus): string => NOTIFICATION_STATUS_LABELS[status] ?? status
+
+export function VoucherNotificationsTable({ items }: { items: VoucherNotification[] }) {
+  if (items.length === 0) {
+    return <p className="text-sm font-medium text-text-muted">Nenhum envio registrado.</p>
+  }
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[640px] text-left text-sm">
+        <thead className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+          <tr>
+            <th className="py-2 pr-3">Canal</th>
+            <th className="py-2 pr-3">Modelo</th>
+            <th className="py-2 pr-3">Destinatário</th>
+            <th className="py-2 pr-3">Status</th>
+            <th className="py-2 pr-3">Data</th>
+            <th className="py-2">Detalhe</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border/60">
+          {items.map((n) => (
+            <tr key={n.id}>
+              <td className="py-2 pr-3 font-bold text-text-base">{n.channel}</td>
+              <td className="py-2 pr-3 text-text-muted">{n.template}</td>
+              {/* Envio automático sem destinatário registrado vem com "". */}
+              <td className="py-2 pr-3 text-text-base">{n.recipient || 'Não registrado'}</td>
+              <td className="py-2 pr-3">
+                <StatusBadge tone={toneOf(n.status)} label={labelOf(n.status)} />
+              </td>
+              <td className="py-2 pr-3 text-text-muted">{formatDateTime(n.attemptedAt)}</td>
+              {/* `detail` é o detalhe do provedor, também em envio bem-sucedido:
+                  tom de erro só quando o envio falhou. */}
+              <td
+                className={`py-2 text-xs ${n.status === 'FAILED' ? 'text-red-600' : 'text-text-muted'}`}
+              >
+                {n.detail ?? ''}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}

@@ -36,7 +36,10 @@ function renderApp(path: string, user: User) {
   return renderWithProviders(<MainRoutes />, { user, route: path })
 }
 
-// Conta central: só emite e consulta voucher, não mexe em cadastro.
+// Conta central: só emite e lista voucher, não mexe em cadastro.
+// `canIssueVouchers` sozinha não abre a LISTA (`/vouchers` exige
+// `canReadQrCodeAndCode`, ver `route-permissions.ts`) — sem ela,
+// `getFirstAllowedRoute` não teria nenhuma rota pra cair.
 const semMasterData = () =>
   paganaUser({ pagana: false, permissions: ['canIssueVouchers', 'canReadQrCodeAndCode'] })
 
@@ -76,7 +79,14 @@ describe('rotas de Brindes (PP-100)', () => {
 
   describe('/beneficiaries legado', () => {
     it.each([
-      ['/beneficiaries', /^Casais/, { kind: 'COUPLE' }],
+      // Sem kind nem classification (o link "nu", que a lista antiga abria
+      // em "Todos"): cai em PJ, a fila mais acionável agora que a lista não
+      // é mais única — nunca em Casais, só porque é o default do `if`.
+      [
+        '/beneficiaries',
+        /^Prestadores PJ/,
+        { kind: 'COMPANY', classification: ['PARTNER', 'UNKNOWN'] },
+      ],
       ['/beneficiaries?kind=COUPLE', /^Casais/, { kind: 'COUPLE' }],
       [
         '/beneficiaries?kind=COMPANY&classification=EMPLOYEE',
@@ -139,6 +149,18 @@ describe('rotas de Brindes (PP-100)', () => {
           search: 'padaria',
           sort: '-name',
           limit: 20,
+        }),
+      )
+    })
+
+    it('descarta `page`: a paginação da lista antiga não corresponde a nada na de destino', async () => {
+      renderApp('/beneficiaries?kind=COMPANY&classification=EMPLOYEE&page=12', paganaUser())
+      await screen.findByRole('heading', { level: 1, name: /^Funcionários/ })
+      await waitFor(() =>
+        expect(vi.mocked(listBeneficiaries).mock.calls.at(-1)![0]).toMatchObject({
+          kind: 'COMPANY',
+          classification: ['EMPLOYEE'],
+          offset: 0,
         }),
       )
     })

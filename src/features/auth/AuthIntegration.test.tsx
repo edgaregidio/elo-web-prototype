@@ -6,7 +6,8 @@ import { apiRequest } from '../../lib/api/api-client'
 import { subscribeToApiUnavailable } from '../../lib/api/api-events'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './context/use-auth'
-import { clearTokens, getTokens } from './storage/token-storage'
+import { clearTokens } from './storage/token-store'
+import { getTokens } from '../../test/stored-tokens'
 
 const MOCK_ACCESS_TOKEN =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature'
@@ -192,7 +193,7 @@ describe('Auth Integration', () => {
     localStorage.setItem('pagana_refresh_token', MOCK_REFRESH_TOKEN)
 
     // 2. Faz uma chamada a um recurso protegido
-    const result = await apiRequest<{ data: string }>('/protected-resource')
+    const result = await apiRequest<{ data: string }>('/protected-resource', { op: 'auth.me' })
 
     // 3. A requisição deve ter recuperado e retornado com o novo token
     expect(result.data).toBe('secret data')
@@ -213,10 +214,12 @@ describe('Auth Integration', () => {
     localStorage.setItem('pagana_access_token', 'old-expired-token')
     localStorage.setItem('pagana_refresh_token', MOCK_REFRESH_TOKEN)
 
-    await expect(apiRequest('/always-unauthorized')).rejects.toMatchObject({
+    window.sessionStorage.setItem('list-state:/users', 'q=private-email')
+    await expect(apiRequest('/always-unauthorized', { op: 'auth.me' })).rejects.toMatchObject({
       status: 401,
     })
 
+    expect(window.sessionStorage.getItem('list-state:/users')).toBeNull()
     expect(refreshHandler).toHaveBeenCalledTimes(1)
     expect(getTokens()).toBeNull()
   })
@@ -228,11 +231,41 @@ describe('Auth Integration', () => {
     const healthListener = vi.fn()
     const unsubscribe = subscribeToApiUnavailable(healthListener)
 
-    await expect(apiRequest('/protected-resource')).rejects.toMatchObject({
+    await expect(apiRequest('/protected-resource', { op: 'auth.me' })).rejects.toMatchObject({
       status: 503,
     })
 
     expect(healthListener).toHaveBeenCalledTimes(1)
     unsubscribe()
+  })
+  it('clears saved list filters on logout while preserving other session data', async () => {
+    localStorage.setItem('pagana_access_token', MOCK_ACCESS_TOKEN)
+    localStorage.setItem('pagana_refresh_token', MOCK_REFRESH_TOKEN)
+    window.sessionStorage.setItem('list-state:/users', 'q=private-email')
+    window.sessionStorage.setItem('list-state:/vouchers', 'establishment=old-partner')
+    window.sessionStorage.setItem('other-feature', 'keep')
+    render(
+      <AuthProvider>
+        <TestAuthComponent />
+      </AuthProvider>,
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated'),
+    )
+    await act(async () => {
+      screen.getByText('Logout').click()
+    })
+    expect(window.sessionStorage.getItem('list-state:/users')).toBeNull()
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBeNull()
+    expect(window.sessionStorage.getItem('other-feature')).toBe('keep')
+    expect(getTokens()).toBeNull()
+    await act(async () => {
+      screen.getByText('Login Success').click()
+    })
+    // Wait for the full login (/auth/me included) before teardown ends the session.
+    await waitFor(() =>
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated'),
+    )
+    expect(window.sessionStorage.getItem('list-state:/users')).toBeNull()
   })
 })

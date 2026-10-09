@@ -1,7 +1,7 @@
 import type { User } from '../auth/types/auth.types'
 
 /**
- * Quem emite voucher DIRETAMENTE pela web: a Pagana, ou uma conta CENTRAL com
+ * Quem emite voucher DIRETAMENTE pela web: uma conta CENTRAL (inclusive a Pagana) com
  * `canIssueVouchers`. Uma conta de parceiro também carrega `canIssueVouchers`
  * (D11), mas o fluxo dela é outro — quem tem estabelecimento não vê o botão.
  *

@@ -21,7 +21,13 @@ const USER: User = {
 }
 
 const CATALOG = [
-  { name: 'canManageUsers' as const, scope: 'gav' as const, exposesMonetaryTotals: false, description: '' },
+  {
+    name: 'canManageUsers' as const,
+    scope: 'gav' as const,
+    channel: 'web' as const,
+    exposesMonetaryTotals: false,
+    description: '',
+  },
 ]
 
 function setup({ noActiveMembership = false }: { noActiveMembership?: boolean } = {}) {
@@ -33,7 +39,16 @@ function setup({ noActiveMembership = false }: { noActiveMembership?: boolean } 
     isLoggingIn: false,
     loginError: null,
     noActiveMembership,
-    login: async () => {},
+    login: async () => 'session' as const,
+    pendingPasswordChange: null,
+    completePasswordChange: async () => {},
+    cancelPasswordChange: () => {},
+    isSameAsCurrent: () => false,
+    changeOwnPassword: async () => {},
+    sessionNotice: null,
+    restoreFailed: false,
+    retrySessionRestore: () => {},
+    dismissRestoreNotice: () => {},
     logout: () => {},
   }
   const wrapper = ({ children }: { children: ReactNode }) => (

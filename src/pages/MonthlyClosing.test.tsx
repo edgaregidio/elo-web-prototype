@@ -452,6 +452,22 @@ describe('MonthlyClosing — o modal de aprovação (3.7, 3.8, 3.9, 3.10)', () =
     expect(slot('approval-blocked')).toHaveTextContent(/sem nota fiscal/i)
   })
 
+  it('linha sem NF e sem CNPJ: o aviso fica numa linha própria, fora do nome do parceiro (PP-322)', async () => {
+    // Lado a lado com o nome, o aviso duplo alargava a coluna do parceiro e
+    // quebrava as demais. Cada um no seu elemento, e o texto inteiro no `title`
+    // para quando a largura cortar.
+    mockList.mockResolvedValue(
+      page([statement({ id: 'a', hasAttachment: false, billedTo: null, billedToSource: null })]),
+    )
+    renderScreen()
+
+    const blocker = await findSlot('row-blocker')
+    expect(blocker).toHaveTextContent('sem nota fiscal, sem CNPJ de faturamento')
+    expect(blocker).not.toHaveTextContent('Parceiro a')
+    expect(screen.getByTitle('Parceiro a')).toHaveTextContent(/^Parceiro a$/)
+    expect(screen.getByTitle('sem nota fiscal, sem CNPJ de faturamento')).toBeInTheDocument()
+  })
+
   it('manda a senha na aprovação', async () => {
     const user = userEvent.setup()
     mockList.mockResolvedValue(page([statement({ id: 'a' })]))

@@ -83,8 +83,16 @@ function statusLabel(status: StatementStatus): string {
 /** O que a rota `/financeiro/detalhado` exige — lido de `ROUTE_PERMISSIONS`, não repetido. */
 const DETAILED_STATEMENT_REQUIREMENT = requirementForPath('/financeiro/detalhado')!
 
-const TH_CLASS = 'px-5 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted'
-const TD_CLASS = 'px-5 py-4 text-sm text-text-base'
+/**
+ * `whitespace-nowrap` em toda célula: nenhuma coluna quebra o próprio conteúdo
+ * ("há 3 dias", "Ver NF", o selo de status) para ceder espaço a outra. O que
+ * não couber rola na horizontal, dentro do `overflow-x-auto` da tabela.
+ */
+const TH_CLASS =
+  'px-5 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted whitespace-nowrap'
+const TD_CLASS = 'px-5 py-4 text-sm text-text-base whitespace-nowrap'
+/** A única coluna de texto livre — é ela que tem teto, e corta com reticências. */
+const PARTNER_CELL_CLASS = 'flex flex-col gap-1 min-w-[180px] max-w-[320px]'
 
 /** O recorte de `StatementListItem` que o modal de confirmação precisa. */
 function toApprovalCandidate(item: StatementListItem): ApprovalCandidate {
@@ -561,16 +569,30 @@ export function MonthlyClosing() {
                           />
                         </td>
                         <td className={`${TD_CLASS} font-bold`}>
-                          {item.establishment?.name ?? '—'}
-                          {blockers.length > 0 && (
-                            <span
-                              data-slot="row-blocker"
-                              className="ml-2 inline-flex items-center gap-1 text-xs font-black text-amber-600"
-                            >
-                              <FileWarning size={14} aria-hidden="true" />
-                              {blockers.join(', ')}
+                          {/*
+                            O nome e o aviso em LINHAS próprias, com largura
+                            limitada. Lado a lado na mesma célula, "sem nota
+                            fiscal, sem CNPJ de faturamento" alargava a coluna
+                            do parceiro e espremia as outras até o conteúdo
+                            delas quebrar (PP-322). O nome cortado continua
+                            inteiro no `title`.
+                          */}
+                          <div className={PARTNER_CELL_CLASS}>
+                            <span className="truncate" title={item.establishment?.name}>
+                              {item.establishment?.name ?? '—'}
                             </span>
-                          )}
+                            {blockers.length > 0 && (
+                              <span
+                                data-slot="row-blocker"
+                                className="flex items-center gap-1 text-xs font-black text-amber-600"
+                              >
+                                <FileWarning size={14} className="shrink-0" aria-hidden="true" />
+                                <span className="truncate" title={blockers.join(', ')}>
+                                  {blockers.join(', ')}
+                                </span>
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className={TD_CLASS}>
                           <StatusBadge

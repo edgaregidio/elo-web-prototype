@@ -96,6 +96,25 @@ export class ConfigChangedError extends Error {
 export const CONFIG_CHANGED_TITLE = 'O rascunho mudou'
 
 /**
+ * O 409 `SYNC_CONFIG_DRAFT_STALE` do `PATCH /sync-config` (PP-315): a
+ * `draftRevision` enviada já não é a atual — outro superadmin (ou outra aba)
+ * salvou entre a releitura e a gravação. Nada foi gravado.
+ */
+export function isDraftStale(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 409 && err.code === 'SYNC_CONFIG_DRAFT_STALE'
+}
+
+/**
+ * As recusas do `PATCH /sync-config` que têm `code`. Só chega ao toast quando
+ * a releitura depois do 409 também falhou: no caso normal o salvar trata o
+ * `SYNC_CONFIG_DRAFT_STALE` como `ConfigChangedError`, com o rascunho atual.
+ */
+export const SAVE_ERROR_MESSAGES = {
+  SYNC_CONFIG_DRAFT_STALE:
+    'Outro superadmin salvou o rascunho enquanto você editava, e nada foi gravado. Atualize a tela, confira o rascunho atual e salve de novo.',
+} as const
+
+/**
  * As recusas do `POST /sync-config/process` que têm `code` no voucher-api
  * (`apps/voucher-api/src/common/api-error.ts`). Todas garantem que NADA foi
  * publicado. Ficam aqui, e não no catálogo compartilhado com o App: só esta

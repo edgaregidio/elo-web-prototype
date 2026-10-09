@@ -5,6 +5,7 @@ import { ArrowLeft, Check, Copy, Sparkles, X } from 'lucide-react'
 import { RoleCard } from '../components/common/users/RoleCard'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { PasswordInput } from '../components/common/PasswordInput'
+import { Switch } from '../components/common/Switch'
 import { PASSWORD_MIN_LENGTH } from '../features/auth/password-rules'
 // import { PermissionSwitch } from '../components/common/users/PermissionSwitch'
 // import { MOCK_USER_PERMISSIONS } from '../mocks/userPermissionsMock'
@@ -739,20 +740,14 @@ export default function UserCreatePage() {
                 className="h-12 w-full rounded-xl border border-border bg-input px-4"
               />
             </div>
-            <label className="flex items-center gap-3">
-              <input
-                type="checkbox"
-                role="switch"
-                aria-label="Alternar acesso ao aplicativo"
-                aria-checked={form.appAccessEnabled}
-                disabled={isEditing && userQuery.data?.appAccessEnabled === undefined}
-                checked={form.appAccessEnabled}
-                onChange={(event) =>
-                  setForm((previous) => ({ ...previous, appAccessEnabled: event.target.checked }))
-                }
-              />
-              Acesso ao aplicativo
-            </label>
+            <Switch
+              label="Acesso ao aplicativo"
+              checked={form.appAccessEnabled}
+              disabled={isEditing && userQuery.data?.appAccessEnabled === undefined}
+              onChange={(value) =>
+                setForm((previous) => ({ ...previous, appAccessEnabled: value }))
+              }
+            />
             {isEditing && !emailEditable && (
               <p className="text-sm text-text-muted">
                 O e-mail cadastrado não pode ser alterado nesta tela.
@@ -818,23 +813,29 @@ export default function UserCreatePage() {
                   />
                 </div>
 
-                <label className="mt-3 flex items-start gap-2.5 cursor-pointer">
-                  <input
-                    type="checkbox"
+                <div className="mt-3">
+                  <Switch
                     checked={temporaryPassword}
                     // Travado como o campo: a geração em voo marca "temporária"
                     // ao chegar, e um clique no meio seria desfeito por ela.
                     disabled={generating || saving}
-                    onChange={(e) => setTemporaryPassword(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-border accent-primary cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
+                    onChange={setTemporaryPassword}
+                    // Nome acessível curto e estável: o texto visível cresce
+                    // com `temporaryMinLength` (vem do servidor), o que faria
+                    // o nome computado do botão variar por ambiente.
+                    aria-label="Marcar como senha temporária"
+                    label={
+                      <span className="text-xs text-text-muted">
+                        <span className="font-bold text-text-base">
+                          Marcar como senha temporária
+                        </span>{' '}
+                        — o usuário precisará trocá-la no primeiro acesso; vale por{' '}
+                        {TEMPORARY_PASSWORD_TTL_LONG} e precisa de pelo menos {temporaryMinLength}{' '}
+                        caracteres.
+                      </span>
+                    }
                   />
-                  <span className="text-xs text-text-muted">
-                    <span className="font-bold text-text-base">Marcar como senha temporária</span> —
-                    o usuário precisará trocá-la no primeiro acesso; vale por{' '}
-                    {TEMPORARY_PASSWORD_TTL_LONG} e precisa de pelo menos {temporaryMinLength}{' '}
-                    caracteres.
-                  </span>
-                </label>
+                </div>
                 {(temporaryPassword || generated) && (
                   <p className="mt-2 text-xs font-bold text-amber-600">
                     Copie a senha e entregue ao usuário antes de salvar: depois de criado, ela não é

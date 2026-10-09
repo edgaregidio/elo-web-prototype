@@ -163,7 +163,7 @@ describe('UserCreatePage — criar', () => {
     fireEvent.change(screen.getByPlaceholderText('+55 11 99999-9999'), {
       target: { value: '+55 11 99999-9999' },
     })
-    const appAccessSwitch = screen.getByRole('switch', { name: /alternar acesso ao aplicativo/i })
+    const appAccessSwitch = screen.getByRole('switch', { name: 'Acesso ao aplicativo' })
     expect(appAccessSwitch).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(appAccessSwitch)
     expect(appAccessSwitch).toHaveAttribute('aria-checked', 'false')

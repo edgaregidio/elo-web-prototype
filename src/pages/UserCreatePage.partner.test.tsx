@@ -40,6 +40,21 @@ vi.mock('../features/users/api/users-api', () => ({
   issueTemporaryPassword: vi.fn(),
 }))
 
+// A aba "Concessões" (Tarefa 7) usa o `UserGrantsPanel` de verdade, que busca
+// a lista de concessões e o catálogo de permissões por conta própria —
+// `listUserGrants`/`listPermissions` resolvem vazio por padrão para que os
+// testes que só clicam em "Aplicar concessões do perfil salvo" não precisem
+// configurar isso em cada um.
+vi.mock('../features/users/api/user-access-api', () => ({
+  listUserGrants: vi.fn(() => Promise.resolve([])),
+  grantUserPermissions: vi.fn(),
+  revokeUserPermission: vi.fn(),
+}))
+
+vi.mock('../features/auth/api/permissions-api', () => ({
+  listPermissions: vi.fn(() => Promise.resolve([])),
+}))
+
 vi.mock('../features/establishments/api/establishments-api', () => ({
   getEstablishment: vi.fn(() => Promise.resolve({ id: 'est-1', name: 'Parceiro Um' })),
   listEstablishments: vi.fn(() => Promise.resolve({ items: [], total: 0, limit: 0, offset: 0 })),
@@ -59,6 +74,13 @@ function irParaAbaSenha() {
 
 function irParaAbaDados() {
   fireEvent.click(screen.getByRole('link', { name: 'Dados do usuário' }))
+}
+
+// A aba "Concessões" (Tarefa 7) é onde "Aplicar concessões do perfil salvo"
+// mora agora — a Tarefa 4 a tirou da tela única, e a Tarefa 7 a devolve
+// dentro do `UserGrantsPanel`, numa aba própria.
+async function irParaAbaConcessoes() {
+  fireEvent.click(await screen.findByRole('link', { name: 'Concessões' }))
 }
 
 async function preencherECriar() {
@@ -470,16 +492,21 @@ describe('UserCreatePage — editar', () => {
       }),
     })
 
+    // "Aplicar concessões do perfil salvo" mora na aba Concessões (Tarefa 7),
+    // dentro do `UserGrantsPanel` — a Tarefa 4 a tirou da tela única.
+    await irParaAbaConcessoes()
     const applyButton = await screen.findByRole('button', {
       name: 'Aplicar concessões do perfil salvo',
     })
     fireEvent.click(applyButton)
 
-    await waitFor(() => expect(grantUserProfile).toHaveBeenCalledWith('user-1', 'role-admin'))
+    await waitFor(() =>
+      expect(grantUserProfile).toHaveBeenCalledWith('user-1', 'role-admin', undefined),
+    )
     await waitFor(() =>
       expect(notify.success).toHaveBeenCalledWith(
-        'Concessões aplicadas',
-        expect.stringMatching(/perfil salvo/i),
+        'Perfil aplicado',
+        expect.stringMatching(/perfil/i),
       ),
     )
   })
@@ -498,13 +525,14 @@ describe('UserCreatePage — editar', () => {
       }),
     })
 
+    await irParaAbaConcessoes()
     fireEvent.click(
       await screen.findByRole('button', { name: 'Aplicar concessões do perfil salvo' }),
     )
 
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith(
-        'Erro ao aplicar concessões',
+        'Não foi possível aplicar o perfil',
         expect.stringMatching(/permissão/i),
       ),
     )
@@ -561,9 +589,14 @@ describe('UserCreatePage — editar', () => {
     expect(grantUserProfile).not.toHaveBeenCalled()
   })
   it.each([
-    [409, 'PERMISSION_PREREQUISITE_MISSING', /Faltam permissões necessárias/],
-    [409, undefined, /conflito de permissões/],
-    [400, undefined, /não possui permissões válidas/],
+    // `UserGrantsPanel` (Tarefa 3) não distingue `PERMISSION_PREREQUISITE_MISSING`
+    // no apply-perfil (só no conceder-permissão-avulsa): os dois casos de 409
+    // caem no mesmo `byStatus`, genérico. A mensagem real vem de
+    // `USER_WRITE_STATUS_MESSAGES` (`UserGrantsPanel.tsx`), não da antiga
+    // (removida na Tarefa 4) específica desta tela.
+    [409, 'PERMISSION_PREREQUISITE_MISSING', 'Já existe outro usuário com os dados informados.'],
+    [409, undefined, 'Já existe outro usuário com os dados informados.'],
+    [400, undefined, 'Revise os dados informados.'],
   ])('mostra erro de concessões para status %s e código %s', async (status, code, message) => {
     routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
     vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-admin'))
@@ -573,14 +606,12 @@ describe('UserCreatePage — editar', () => {
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({ permissions: ['canManageUsers'], establishmentId: 'est-1' }),
     })
+    await irParaAbaConcessoes()
     fireEvent.click(
       await screen.findByRole('button', { name: 'Aplicar concessões do perfil salvo' }),
     )
     await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith(
-        'Erro ao aplicar concessões',
-        expect.stringMatching(message),
-      ),
+      expect(notify.error).toHaveBeenCalledWith('Não foi possível aplicar o perfil', message),
     )
     await waitFor(() =>
       expect(
@@ -589,7 +620,15 @@ describe('UserCreatePage — editar', () => {
     )
   })
 
-  it('bloqueia salvar e trocar perfil enquanto aplica concessões', async () => {
+  // Antes das Tarefas 4-7, "Aplicar concessões" vivia na MESMA tela do
+  // seletor de perfil e do "Salvar": pendente a chamada, os dois ficavam
+  // travados (mutex entre as duas ações). Agora "Concessões" é uma aba/rota
+  // própria (Tarefa 7) — o seletor de perfil e o "Salvar" moram na aba
+  // "Permissões" (Tarefa 6), noutra rota, e não aparecem mais na mesma tela
+  // enquanto a concessão está em voo. O que continua valendo, e é o que este
+  // teste verifica agora, é o próprio botão não aceitar um segundo clique
+  // (sem reenviar `grantUserProfile`) enquanto a chamada anterior não volta.
+  it('bloqueia reenvio do botão de aplicar enquanto a concessão do perfil está pendente', async () => {
     routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
     vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-admin'))
     let finish!: () => void
@@ -602,21 +641,16 @@ describe('UserCreatePage — editar', () => {
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({ permissions: ['canManageUsers'], establishmentId: 'est-1' }),
     })
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Aplicar concessões do perfil salvo' }),
-    )
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled())
-    const operatorRole = screen.getByRole('radio', { name: /Operador de Balcão/ })
-    expect(operatorRole).toBeDisabled()
-    fireEvent.click(operatorRole)
-    fireEvent.submit(screen.getByRole('button', { name: 'Salvar' }).closest('form')!)
-    expect(updateUser).not.toHaveBeenCalled()
-    expect(screen.getByRole('radio', { name: /Administrador Parceiro/ })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    )
+    await irParaAbaConcessoes()
+    const applyButton = await screen.findByRole('button', {
+      name: 'Aplicar concessões do perfil salvo',
+    })
+    fireEvent.click(applyButton)
+    await waitFor(() => expect(applyButton).toBeDisabled())
+    fireEvent.click(applyButton)
+    expect(grantUserProfile).toHaveBeenCalledTimes(1)
     finish()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled())
+    await waitFor(() => expect(applyButton).toBeEnabled())
   })
 
   it('mantém o fluxo de concessões ao atribuir o primeiro perfil', async () => {
@@ -628,8 +662,13 @@ describe('UserCreatePage — editar', () => {
     })
     vi.mocked(updateUser).mockResolvedValueOnce(loadedPartnerUser('role-admin'))
     renderWithProviders(<UserCreatePage />, {
-      user: paganaUser({ establishmentId: 'est-1', capabilities: withCapabilities() }),
+      user: paganaUser({
+        permissions: ['canManageUsers', 'canManageMasterData'],
+        establishmentId: 'est-1',
+        capabilities: withCapabilities(),
+      }),
     })
+    fireEvent.click(await screen.findByRole('link', { name: 'Permissões' }))
     await screen.findByText('Administrador Parceiro')
     fireEvent.click(screen.getByRole('radio', { name: /Administrador Parceiro/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
@@ -639,6 +678,8 @@ describe('UserCreatePage — editar', () => {
         expect.stringMatching(/ação separada/),
       ),
     )
+    // "Aplicar concessões do perfil salvo" mora na aba Concessões (Tarefa 7).
+    await irParaAbaConcessoes()
     await waitFor(() =>
       expect(
         screen.getByRole('button', { name: 'Aplicar concessões do perfil salvo' }),

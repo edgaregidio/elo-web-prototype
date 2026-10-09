@@ -41,6 +41,7 @@ import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../lib/api/descr
 import { UserDadosTab } from './tabs/UserDadosTab'
 import { UserSenhaTab } from './tabs/UserSenhaTab'
 import { UserPermissoesTab } from './tabs/UserPermissoesTab'
+import { UserConcessoesTab } from './tabs/UserConcessoesTab'
 
 export type RequiredField = 'partnerId' | 'name' | 'email'
 
@@ -164,7 +165,7 @@ export function operatorEstablishmentId(user: AuthUser | null | undefined): stri
 // (`routes.tsx`) usa a mesma lista para a `key` de remontagem — duplicado de
 // propósito (são dois módulos sem uma dependência natural entre si), mas
 // documentado nos dois lados: uma aba nova entra nos DOIS lugares.
-const TAB_SUFFIXES = ['/senha', '/permissoes']
+const TAB_SUFFIXES = ['/senha', '/permissoes', '/concessoes']
 
 /**
  * O pathname sem o sufixo de aba, se houver um — a base estável da página.
@@ -710,7 +711,11 @@ export function UserPage() {
     // aviso embutido do `UserPasswordActions` em vez da aba desaparecer.
     { to: `${basePath}/senha`, label: 'Senha' },
     { to: `${basePath}/permissoes`, label: 'Permissões' },
-    // Concessões/Histórico entram nas Tarefas 7-8
+    // Só quem gerencia usuários concede/revoga; sem conta ainda (criação) não
+    // há concessões a mostrar. Histórico entra na Tarefa 8.
+    ...(isEditing && hasPermission('canManageUsers')
+      ? [{ to: `${basePath}/concessoes`, label: 'Concessões' }]
+      : []),
   ]
 
   const outletContext: UserOutletContext = {
@@ -792,6 +797,7 @@ export function UserPage() {
           <Route index element={<UserDadosTab />} />
           <Route path="senha" element={<UserSenhaTab />} />
           <Route path="permissoes" element={<UserPermissoesTab />} />
+          {isEditing && <Route path="concessoes" element={<UserConcessoesTab />} />}
         </Route>
       </Routes>
     </div>

@@ -408,14 +408,15 @@ describe('UserCreatePage — editar', () => {
       }),
     })
 
+    // A aba "Permissões" (Tarefa 6) tem o seu próprio Salvar — o PATCH que
+    // ele manda leva só `roleId`, nunca os campos da aba "Dados do usuário".
+    fireEvent.click(await screen.findByRole('link', { name: 'Permissões' }))
     await screen.findByText('Operador de Balcão')
     fireEvent.click(screen.getByText('Administrador Parceiro'))
-    expect(
-      screen.getByRole('button', { name: 'Aplicar concessões do perfil salvo' }),
-    ).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(updateUser).toHaveBeenCalledWith('user-1', { roleId: 'role-admin' })
     expect(grantUserProfile).not.toHaveBeenCalled()
     await waitFor(() =>
       expect(notify.warning).toHaveBeenCalledWith(
@@ -423,14 +424,7 @@ describe('UserCreatePage — editar', () => {
         expect.stringMatching(/concessões do perfil/i),
       ),
     )
-    expect(screen.getByPlaceholderText('Digite o nome')).toBeInTheDocument()
-    expect(screen.queryByText('Não foi possível carregar o usuário.')).not.toBeInTheDocument()
     expect(getUser).toHaveBeenCalledTimes(1)
-    const applyButton = screen.getByRole('button', { name: 'Aplicar concessões do perfil salvo' })
-    expect(applyButton).toBeEnabled()
-    vi.mocked(grantUserProfile).mockResolvedValueOnce([])
-    fireEvent.click(applyButton)
-    await waitFor(() => expect(grantUserProfile).toHaveBeenCalledWith('user-1', 'role-admin'))
   })
 
   it('não salva a edição com o parceiro apagado, para não promover a conta à central', async () => {
@@ -520,7 +514,6 @@ describe('UserCreatePage — editar', () => {
   it('não aplica concessões quando o perfil fica inalterado', async () => {
     routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
     vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-operator'))
-    vi.mocked(updateUser).mockResolvedValueOnce(loadedPartnerUser('role-operator'))
 
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({
@@ -529,6 +522,7 @@ describe('UserCreatePage — editar', () => {
       }),
     })
 
+    fireEvent.click(await screen.findByRole('link', { name: 'Permissões' }))
     await screen.findByText('Operador de Balcão')
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
@@ -550,6 +544,7 @@ describe('UserCreatePage — editar', () => {
       }),
     })
 
+    fireEvent.click(await screen.findByRole('link', { name: 'Permissões' }))
     await screen.findByText('Operador de Balcão')
     const adminRole = screen.getByRole('radio', { name: /Administrador Parceiro/ })
     expect(adminRole).toBeDisabled()
@@ -658,15 +653,11 @@ describe('UserCreatePage — editar', () => {
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({ permissions: ['canManageUsers'], establishmentId: 'est-1' }),
     })
+    fireEvent.click(await screen.findByRole('link', { name: 'Permissões' }))
     await screen.findByText('Administrador Parceiro')
     expect(screen.getByRole('radio', { name: /Administrador Parceiro/ })).toHaveAttribute(
       'aria-checked',
       'true',
-    )
-    await waitFor(() =>
-      expect(
-        screen.getByRole('button', { name: 'Aplicar concessões do perfil salvo' }),
-      ).toBeEnabled(),
     )
   })
 })

@@ -1570,7 +1570,8 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
       },
     )
     await screen.findByDisplayValue('Usuário do X')
-    fireEvent.click(screen.getByText('Operador do parceiro'))
+    fireEvent.click(screen.getByRole('link', { name: 'Permissões' }))
+    fireEvent.click(await screen.findByText('Operador do parceiro'))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
     expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', { roleId: 'role-parceiro-2' }])

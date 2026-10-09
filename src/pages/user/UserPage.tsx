@@ -40,6 +40,7 @@ import { notify } from '../../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../lib/api/describe-api-error'
 import { UserDadosTab } from './tabs/UserDadosTab'
 import { UserSenhaTab } from './tabs/UserSenhaTab'
+import { UserPermissoesTab } from './tabs/UserPermissoesTab'
 
 export type RequiredField = 'partnerId' | 'name' | 'email'
 
@@ -85,6 +86,7 @@ export interface UserOutletContext {
   roles: Role[]
   rolesQuery: UseQueryResult<Role[]>
   handleSubmitDados: (event: FormEvent<HTMLFormElement>) => void
+  handleSubmitPermissoes: (event: FormEvent<HTMLFormElement>) => void
   password: PasswordState
   setPassword: Dispatch<SetStateAction<PasswordState>>
   passwordVisible: boolean
@@ -162,7 +164,7 @@ export function operatorEstablishmentId(user: AuthUser | null | undefined): stri
 // (`routes.tsx`) usa a mesma lista para a `key` de remontagem — duplicado de
 // propósito (são dois módulos sem uma dependência natural entre si), mas
 // documentado nos dois lados: uma aba nova entra nos DOIS lugares.
-const TAB_SUFFIXES = ['/senha']
+const TAB_SUFFIXES = ['/senha', '/permissoes']
 
 /**
  * O pathname sem o sufixo de aba, se houver um — a base estável da página.
@@ -237,8 +239,9 @@ export function UserPage() {
   // ainda desconhecido, e a checagem local usa o padrão.
   const [serverMinLength, setServerMinLength] = useState<number | null>(null)
   const temporaryMinLength = serverMinLength ?? TEMPORARY_PASSWORD_MIN_LENGTH
-  // O formulário como o servidor o descreve na última hidratação: o PATCH
-  // manda só o que o operador mudou em relação a ele (ver `handleSubmit`).
+  // O formulário como o servidor o descreve na última hidratação: cada PATCH
+  // (`handleSubmitDados`, `handleSubmitPermissoes`) manda só o que o operador
+  // mudou em relação a ele, no assunto daquele handler.
   const baseline = useRef<UserFormState | null>(null)
 
   const isEditingSelf = isEditing && userId === currentUser?.id
@@ -385,37 +388,45 @@ export function UserPage() {
     }`
   }
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  /**
+   * Aba "Dados do usuário": nome, e-mail, telefone, parceiro, acesso ao app,
+   * conta Pagana e status. Na EDIÇÃO manda um PATCH só com esses campos
+   * (nunca `roleId`: isso é `handleSubmitPermissoes`, Tarefa 6). Na CRIAÇÃO
+   * não existe `handleSubmitPermissoes` — este handler continua montando o
+   * `POST /users` inteiro (login, senha, roleId incluso), exatamente como
+   * sempre fez: a aba "Permissões" na criação só tem o `RoleCard`, sem botão
+   * de Salvar próprio.
+   */
+  async function handleSubmitDados(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     // Simétrico ao gerador (que não roda durante o envio): com a geração em
     // voo, a senha do campo ainda vai ser trocada pela resposta.
     if (generatingNow.current || operatorScopeUnknown) return
     setSubmitAttempted(true)
 
-    // Na edição, manter o perfil que a conta já tem é sempre válido, mesmo
-    // que ele não esteja entre os oferecidos aqui (um perfil de parceiro
-    // criado em /profiles): renomear ou desativar não pode exigir trocá-lo.
-    const keepsSavedRole = isEditing && Boolean(form.roleId) && form.roleId === savedRoleId
-    if (!selectedProfile && !keepsSavedRole) {
-      notify.error('Erro de validação', 'Selecione um perfil de acesso.')
-      return
-    }
-
-    // Apagar o parceiro mandaria `establishmentId: null`, que a API lê como
-    // promover a conta para a central. Aqui a conta troca de estabelecimento,
-    // nunca fica sem.
-    if (isEditing && baseline.current?.partnerId && fieldInvalid('partnerId')) {
-      notify.error('Erro de validação', 'Selecione o parceiro do usuário.')
-      return
-    }
-
-    // Criação: parceiro (quando o papel exige), nome e e-mail — os mesmos
-    // campos que ficam vermelhos. Nada de criar sem parceiro nem derivar login
-    // vazio. Na edição eles só pintam: quem valida é o servidor, e o nome pode
-    // ser apagado (`name: null`, como o PATCH documenta).
-    if (!isEditing && (['partnerId', 'name', 'email'] as const).some(fieldInvalid)) {
-      notify.error('Erro de validação', 'Revise os campos destacados.')
-      return
+    if (isEditing) {
+      // Apagar o parceiro mandaria `establishmentId: null`, que a API lê como
+      // promover a conta para a central. Aqui a conta troca de
+      // estabelecimento, nunca fica sem.
+      if (baseline.current?.partnerId && fieldInvalid('partnerId')) {
+        notify.error('Erro de validação', 'Selecione o parceiro do usuário.')
+        return
+      }
+    } else {
+      // Criação: sem aba "Permissões" própria (seu Salvar só existe na
+      // edição), então o perfil ainda é validado aqui. Mesma regra de sempre
+      // — na criação `keepsSavedRole` nunca é verdadeiro (não há perfil salvo
+      // ainda).
+      if (!selectedProfile) {
+        notify.error('Erro de validação', 'Selecione um perfil de acesso.')
+        return
+      }
+      // Parceiro (quando o papel exige), nome e e-mail — os mesmos campos que
+      // ficam vermelhos. Nada de criar sem parceiro nem derivar login vazio.
+      if ((['partnerId', 'name', 'email'] as const).some(fieldInvalid)) {
+        notify.error('Erro de validação', 'Revise os campos destacados.')
+        return
+      }
     }
 
     if (isEditing && emailEditable && fieldInvalid('email')) {
@@ -453,7 +464,7 @@ export function UserPage() {
       const originalEstablishmentId = original.partnerId || null
       const nameValue = form.name.trim() || null
       const emailValue = form.email.trim() || null
-      const changes: Parameters<typeof updateUser>[1] = {
+      const dadosChanges: Parameters<typeof updateUser>[1] = {
         ...(form.name.trim() !== original.name.trim() && { name: nameValue }),
         ...(emailEditable && form.email.trim() !== original.email.trim() && { email: emailValue }),
         ...((!isEditing || userQuery.data?.phone !== undefined) &&
@@ -462,12 +473,13 @@ export function UserPage() {
           form.appAccessEnabled !== original.appAccessEnabled && {
             appAccessEnabled: form.appAccessEnabled,
           }),
-        ...(!isEditingSelf && form.roleId !== original.roleId && { roleId: form.roleId }),
         // O estabelecimento só vai quando o operador PODE editá-lo (gerencia
         // cadastros) e ele mudou: quem não gerencia nunca move o usuário de
-        // escopo, mesmo trocando o papel.
+        // escopo. `targetEstablishmentId` depende só de `form.partnerId`
+        // (`isGavCentral` é sempre `false` aqui), então isso só acompanha
+        // `partnerId` — nunca `roleId`, que é assunto da aba Permissões.
         ...(canManageMasterData &&
-          (form.partnerId !== original.partnerId || form.roleId !== original.roleId) &&
+          form.partnerId !== original.partnerId &&
           targetEstablishmentId !== originalEstablishmentId && {
             establishmentId: targetEstablishmentId,
           }),
@@ -475,7 +487,7 @@ export function UserPage() {
           form.isPagana !== original.isPagana && { pagana: form.isPagana }),
         ...(form.isActive !== original.isActive && { active: form.isActive }),
       }
-      if (Object.keys(changes).length === 0) {
+      if (Object.keys(dadosChanges).length === 0) {
         // Nada mudou: não há o que mandar (um PATCH vazio só gastaria uma ida).
         // Fica na página: o operador pode ter esperado salvar algo.
         notify.info('Nada a salvar', 'Nenhum dado do usuário foi alterado.')
@@ -485,7 +497,7 @@ export function UserPage() {
         // O `try` cobre só o PATCH: o que vem depois não é "Erro ao atualizar".
         let updated: Awaited<ReturnType<typeof updateUser>>
         try {
-          updated = await updateUser(userId, changes)
+          updated = await updateUser(userId, dadosChanges)
         } catch (err) {
           notify.error(
             'Erro ao atualizar',
@@ -506,13 +518,6 @@ export function UserPage() {
           // Segue para o aviso de sucesso e a navegação.
         }
         notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
-        if (mounted.current && changes.roleId) {
-          notify.warning(
-            'Usuário atualizado',
-            'As concessões do perfil salvo são aplicadas em uma ação separada: até lá, as permissões do usuário continuam as anteriores.',
-          )
-          return false
-        }
         if (mounted.current) navigate('/users')
         return true
       })
@@ -600,6 +605,84 @@ export function UserPage() {
   }
 
   /**
+   * Aba "Permissões": só o `roleId`, com PATCH e Salvar próprios — nunca
+   * usado na criação (ali o perfil vai junto do `POST /users` em
+   * `handleSubmitDados`). Na edição, manter o perfil que a conta já tem
+   * (`keepsSavedRole`) é sempre válido, mesmo que ele não esteja entre os
+   * oferecidos aqui (um perfil de parceiro criado em /profiles): renomear ou
+   * desativar na aba Dados não pode exigir trocá-lo. Como só este handler
+   * manda `roleId`, o PATCH que ele dispara mostra, em caso de sucesso, o
+   * aviso de que as concessões do perfil continuam as anteriores até a ação
+   * separada de aplicá-las (Tarefa 7) — por isso nunca navega para `/users`.
+   */
+  async function handleSubmitPermissoes(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (!isEditing || !userId) return
+    if (generatingNow.current || operatorScopeUnknown) return
+    setSubmitAttempted(true)
+
+    const keepsSavedRole = Boolean(form.roleId) && form.roleId === savedRoleId
+    if (!selectedProfile && !keepsSavedRole) {
+      notify.error('Erro de validação', 'Selecione um perfil de acesso.')
+      return
+    }
+
+    const original = baseline.current
+    if (!original) {
+      // Ainda sem os dados deste usuário: nada a comparar, nada a enviar.
+      notify.warning('Aguarde', 'Os dados do usuário ainda estão carregando.')
+      return
+    }
+
+    const permissoesChanges: Parameters<typeof updateUser>[1] = {
+      ...(!isEditingSelf && form.roleId !== original.roleId && { roleId: form.roleId }),
+    }
+    if (Object.keys(permissoesChanges).length === 0) {
+      // Nada mudou: não há o que mandar (um PATCH vazio só gastaria uma ida).
+      notify.info('Nada a salvar', 'Nenhum dado do usuário foi alterado.')
+      return
+    }
+
+    await runSubmit(async () => {
+      // O `try` cobre só o PATCH: o que vem depois não é "Erro ao atualizar".
+      let updated: Awaited<ReturnType<typeof updateUser>>
+      try {
+        updated = await updateUser(userId, permissoesChanges)
+      } catch (err) {
+        notify.error(
+          'Erro ao atualizar',
+          describeApiError(err, {
+            byCode: COMMON_API_ERROR_MESSAGES,
+            byStatus: USER_WRITE_STATUS_MESSAGES,
+            fallback: 'Não foi possível atualizar os dados do usuário.',
+          }),
+        )
+        return false
+      }
+      // O PATCH valeu: uma falha no cache não desfaz isso nem segura a
+      // página (a lista se refaz na próxima visita).
+      try {
+        queryClient.setQueryData(queryKeys.users.detail(userId), updated)
+        await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
+      } catch {
+        // Segue para o aviso de sucesso.
+      }
+      notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
+      if (mounted.current) {
+        // As concessões do perfil salvo são aplicadas numa ação separada
+        // (Tarefa 7, `UserConcessoesTab`): até lá, as permissões efetivas do
+        // usuário continuam as anteriores. Fica na página (não navega) —
+        // quem salvou o perfil ainda tem essa ação pendente.
+        notify.warning(
+          'Usuário atualizado',
+          'As concessões do perfil salvo são aplicadas em uma ação separada: até lá, as permissões do usuário continuam as anteriores.',
+        )
+      }
+      return false
+    })
+  }
+
+  /**
    * UMA trava de envio (ref) para a lógica e `saving` para a UI, mantidas do
    * clique até a navegação: um segundo Enter durante o envio OU durante o
    * invalidate da lista não manda de novo. Soltas só quando a chamada
@@ -626,7 +709,8 @@ export function UserPage() {
     // `isEditingSelf` não esconde a aba: quem edita a própria conta vê o
     // aviso embutido do `UserPasswordActions` em vez da aba desaparecer.
     { to: `${basePath}/senha`, label: 'Senha' },
-    // Permissões/Concessões/Histórico entram nas Tarefas 6-8
+    { to: `${basePath}/permissoes`, label: 'Permissões' },
+    // Concessões/Histórico entram nas Tarefas 7-8
   ]
 
   const outletContext: UserOutletContext = {
@@ -648,7 +732,8 @@ export function UserPage() {
     savedRoleId,
     roles,
     rolesQuery,
-    handleSubmitDados: handleSubmit,
+    handleSubmitDados,
+    handleSubmitPermissoes,
     password,
     setPassword,
     passwordVisible,
@@ -706,6 +791,7 @@ export function UserPage() {
         <Route element={<Outlet context={outletContext} />}>
           <Route index element={<UserDadosTab />} />
           <Route path="senha" element={<UserSenhaTab />} />
+          <Route path="permissoes" element={<UserPermissoesTab />} />
         </Route>
       </Routes>
     </div>

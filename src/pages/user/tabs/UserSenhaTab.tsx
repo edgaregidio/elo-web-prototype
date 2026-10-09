@@ -6,7 +6,7 @@ import { UserPasswordActions } from '../../../features/users/components/UserPass
 import { copySecret } from '../../../features/users/copy-secret'
 import { PASSWORD_MIN_LENGTH } from '../../../features/auth/password-rules'
 import { TEMPORARY_PASSWORD_TTL_LONG } from '../../../features/users/temporary-password'
-import { createPasswordError } from '../UserPage'
+import { createPasswordError } from '../user-page-utils'
 import type { UserOutletContext } from '../UserPage'
 
 /**

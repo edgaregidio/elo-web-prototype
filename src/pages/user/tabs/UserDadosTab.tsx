@@ -7,7 +7,7 @@ import {
   listEstablishments,
 } from '../../../features/establishments/api/establishments-api'
 import { usePermission } from '../../../features/auth/hooks/use-permission'
-import { operatorEstablishmentId } from '../UserPage'
+import { operatorEstablishmentId } from '../user-page-utils'
 import type { UserOutletContext } from '../UserPage'
 
 /**

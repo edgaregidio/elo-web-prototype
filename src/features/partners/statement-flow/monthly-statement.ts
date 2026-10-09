@@ -3,6 +3,7 @@ import type {
   StatementListItem,
   StatementStatus,
 } from '../../statements/types/statement.types'
+import { rejectionReasonOf } from '../rejection-reason'
 
 export const STATEMENT_MONTHS = [
   'Janeiro',
@@ -24,7 +25,8 @@ export type MonthlyStatement = {
   id: string
   month: string
   consumedGifts: number
-  invoiceAmount: number
+  /** Em centavos — `formatCentsBRL` (`lib/format`) formata, nunca `toLocaleString` aqui. */
+  invoiceAmountCents: number
   invoiceCode: string
   status: StatementStatus
   attachment?: StatementAttachment | null
@@ -45,10 +47,10 @@ export function toMonthlyStatement(stmt: StatementSource): MonthlyStatement {
     id: stmt.id,
     month: STATEMENT_MONTHS[monthIndex] ?? stmt.period,
     consumedGifts: stmt.consumedCount,
-    invoiceAmount: stmt.totalDueCents / 100,
+    invoiceAmountCents: stmt.totalDueCents,
     invoiceCode: `FAT-${stmt.period}`,
     status: stmt.status,
     attachment: stmt.attachment,
-    rejectionReason: stmt.reason ?? stmt.rejectionReason,
+    rejectionReason: rejectionReasonOf(stmt),
   }
 }

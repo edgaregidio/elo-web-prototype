@@ -14,6 +14,7 @@ import { Can } from '../../auth/components/Can'
 import { usePermission } from '../../auth/hooks/use-permission'
 import { notify } from '../../../components/@core/CustomToast'
 import { getStatementDetail } from '../../statements/api/statements-api'
+import { formatCentsBRL } from '../../../lib/format'
 import { InvoiceStatus } from './InvoiceStatus'
 import type { MonthlyStatement } from './monthly-statement'
 
@@ -138,10 +139,7 @@ export function StatementPopover({
               </p>
               <p className="text-lg font-black text-primary mt-0.5">
                 {canViewMonetaryTotals
-                  ? activeStatementDetail.invoiceAmount.toLocaleString('pt-BR', {
-                      style: 'currency',
-                      currency: 'BRL',
-                    })
+                  ? formatCentsBRL(activeStatementDetail.invoiceAmountCents)
                   : '—'}
               </p>
             </div>

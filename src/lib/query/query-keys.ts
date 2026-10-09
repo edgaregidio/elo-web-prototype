@@ -71,5 +71,17 @@ export const queryKeys = {
       [extra: string]: unknown
     }) => [...queryKeys.statements.all, 'list', params] as const,
     detail: (id: string) => [...queryKeys.statements.all, 'detail', id] as const,
+    /**
+     * TODOS os extratos de um estabelecimento sob um filtro (`scope`),
+     * paginados e agregados no cliente (`fetchAllStatements`) — guarda
+     * `{ items, total }` de TODAS as páginas, não o `PageResult` de uma
+     * página só que `list()` guarda. `scope` distingue agregados diferentes
+     * do mesmo estabelecimento (ex.: "todos" vs "não pagos") — sem isso dois
+     * filtros diferentes compartilhariam a mesma chave e o mesmo cache.
+     * Chave própria pra não compartilhar formato com `list({ establishment
+     * })`, mas ainda sob `statements.all` para a invalidação.
+     */
+    allForEstablishment: (id: string, scope: string) =>
+      [...queryKeys.statements.all, 'all-for-establishment', id, scope] as const,
   },
 } as const

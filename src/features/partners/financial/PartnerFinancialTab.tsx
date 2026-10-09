@@ -6,36 +6,17 @@ import { ApiError } from '../../../lib/api/api-error'
 import { formatCentsBRL, formatDate } from '../../../lib/format'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { usePermission } from '../../auth/hooks/use-permission'
-import { listStatements } from '../../statements/api/statements-api'
 import {
   STATEMENT_STATUSES,
   STATEMENT_STATUS_LABELS,
-  type ListStatementsParams,
   type StatementListItem,
   type StatementStatus,
 } from '../../statements/types/statement.types'
+import { fetchAllStatements } from '../fetch-all-statements'
 import { InvoiceStatus } from '../statement-flow/InvoiceStatus'
 import { toMonthlyStatement } from '../statement-flow/monthly-statement'
 import { StatementFlowModals } from '../statement-flow/StatementFlow'
 import { useStatementFlow } from '../statement-flow/use-statement-flow'
-
-const STATEMENTS_LIMIT = 200
-const STATEMENTS_CAP = 1000
-
-type LoadedStatements = { items: StatementListItem[]; total: number }
-
-/** Pagina `listStatements` (mesmos filtros) até trazer tudo, com teto de segurança. */
-async function fetchAllStatements(params: ListStatementsParams): Promise<LoadedStatements> {
-  const items: StatementListItem[] = []
-  let total = 0
-  while (items.length < STATEMENTS_CAP) {
-    const res = await listStatements({ ...params, limit: STATEMENTS_LIMIT, offset: items.length })
-    total = res.total
-    items.push(...res.items)
-    if (res.items.length === 0 || items.length >= total) break
-  }
-  return { items, total }
-}
 
 const selectClass =
   'h-11 rounded-xl border border-border bg-input px-3 text-sm text-text-base outline-none focus:border-primary'
@@ -68,7 +49,7 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
   // combinação de filtro para devolver um subconjunto que já está aqui.
   const allParams = { establishment: partnerId }
   const allQuery = useQuery({
-    queryKey: queryKeys.statements.list(allParams),
+    queryKey: queryKeys.statements.allForEstablishment(partnerId, 'all'),
     queryFn: () => fetchAllStatements(allParams),
   })
 

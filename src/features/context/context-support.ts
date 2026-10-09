@@ -53,7 +53,9 @@ const RELATORIOS_PERIOD: ContextSupport = {
  * mudaria a URL sem mudar nada na tela.
  */
 const SUPPORT_BY_ROUTE: {
-  path: string
+  path?: string
+  /** Pra rotas que um prefixo casaria demais (ver `/parceiros/:id` abaixo). */
+  pattern?: RegExp
   support: ContextSupport
   exact?: boolean
   requires?: PermissionRequirement
@@ -66,11 +68,16 @@ const SUPPORT_BY_ROUTE: {
   },
   { path: '/vouchers', support: PERIOD_ONLY },
   { path: '/relatorios', support: RELATORIOS_PERIOD },
-  // A Visão geral do parceiro (`/parceiros/:id`) lê `?periodo=` para os KPIs
-  // do período (Repasse, Pendentes de pagamento, Uso/exceções); sem suporte
-  // aqui, o `PeriodSelector` some e o período fica sempre no mês corrente,
-  // sem rótulo nenhum dizendo qual mês é.
-  { path: '/parceiros', support: RELATORIOS_PERIOD },
+  // A Visão geral do parceiro (`/parceiros/:id`, a aba índice — PP-102) lê
+  // `?periodo=` para os KPIs do período (Repasse, Pendentes de pagamento,
+  // Uso/exceções); sem suporte aqui, o `PeriodSelector` some e o período
+  // fica sempre no mês corrente, sem rótulo nenhum dizendo qual mês é. Um
+  // `path`/prefixo casaria demais: a lista `/parceiros` e as OUTRAS abas
+  // (`/financeiro`, `/beneficios`, `/usuarios`, `/configuracoes`) não leem
+  // período nenhum — mostrar o seletor nelas violaria a regra acima ("na
+  // dúvida, não mostrar um filtro que não filtra"). O padrão casa só
+  // `/parceiros/<id>`, sem segmento depois.
+  { pattern: /^\/parceiros\/[^/]+\/?$/, support: RELATORIOS_PERIOD },
 ]
 
 /**
@@ -81,8 +88,10 @@ export function contextSupportFor(
   pathname: string,
   can?: (requirement: PermissionRequirement) => boolean,
 ): ContextSupport {
-  const match = SUPPORT_BY_ROUTE.find(
-    ({ path, exact }) => pathname === path || (!exact && pathname.startsWith(`${path}/`)),
+  const match = SUPPORT_BY_ROUTE.find(({ path, pattern, exact }) =>
+    pattern
+      ? pattern.test(pathname)
+      : pathname === path || (!exact && pathname.startsWith(`${path}/`)),
   )
   if (!match) return NOTHING
   if (match.requires && !can?.(match.requires)) return NOTHING

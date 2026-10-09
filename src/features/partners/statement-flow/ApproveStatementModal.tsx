@@ -1,4 +1,5 @@
 import { CheckCircle2, X } from 'lucide-react'
+import { formatCentsBRL } from '../../../lib/format'
 import type { MonthlyStatement } from './monthly-statement'
 
 /** Modal de Confirmação de Aprovação de Fatura (GAV). */
@@ -43,10 +44,7 @@ export function ApproveStatementModal({
           <div className="flex justify-between gap-4 text-sm">
             <span className="font-bold text-text-muted">Valor da Fatura:</span>
             <span className="font-black text-primary">
-              {statement.invoiceAmount.toLocaleString('pt-BR', {
-                style: 'currency',
-                currency: 'BRL',
-              })}
+              {formatCentsBRL(statement.invoiceAmountCents)}
             </span>
           </div>
         </div>

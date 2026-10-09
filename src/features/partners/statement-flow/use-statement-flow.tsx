@@ -44,11 +44,23 @@ export function useStatementFlow({ establishmentId }: { establishmentId: string 
   const [statementToReject, setStatementToReject] = useState<MonthlyStatement | null>(null)
   const [activeStatementDetail, setActiveStatementDetail] = useState<MonthlyStatement | null>(null)
   const [rejectionReasonInput, setRejectionReasonInput] = useState('')
+  // Guarda o id do último clique em `openStatement` (abaixo): sem isso, uma
+  // resposta atrasada do GET de um extrato anterior pode sobrescrever o
+  // popover de um clique mais recente.
+  const openingIdRef = useRef<string | null>(null)
 
   useEscapeKey(() => setInvoiceToConfirm(null), !!invoiceToConfirm)
   useEscapeKey(() => setStatementToApprove(null), !!statementToApprove)
   useEscapeKey(() => setStatementToReject(null), !!statementToReject)
-  useEscapeKey(() => setActiveStatementDetail(null), !!activeStatementDetail)
+  // Fecha o popover E solta `openingIdRef` juntos: sem isso, uma resposta
+  // atrasada do GET de `openStatement` (ver abaixo) acha `openingIdRef.current`
+  // ainda igual ao id fechado e reabre o popover por cima do que veio depois
+  // (Esc, ou qualquer uma das ações do próprio popover).
+  const closePopover = () => {
+    openingIdRef.current = null
+    setActiveStatementDetail(null)
+  }
+  useEscapeKey(closePopover, !!activeStatementDetail)
 
   const closeTransitionModals = () => {
     setInvoiceToConfirm(null)
@@ -96,8 +108,11 @@ export function useStatementFlow({ establishmentId }: { establishmentId: string 
         (err.code === 'STATEMENT_ILLEGAL_TRANSITION' || err.status === 404)
       if (!isStaleRow) return
       await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
-      const closeIfSame = (current: MonthlyStatement | null) =>
-        current?.id === variables.id ? null : current
+      const closeIfSame = (current: MonthlyStatement | null) => {
+        if (current?.id !== variables.id) return current
+        if (openingIdRef.current === variables.id) openingIdRef.current = null
+        return null
+      }
       setInvoiceToConfirm(closeIfSame)
       setStatementToApprove(closeIfSame)
       setActiveStatementDetail(closeIfSame)
@@ -113,11 +128,6 @@ export function useStatementFlow({ establishmentId }: { establishmentId: string 
     if (!invoiceToConfirm) return
     transitionMutation.mutate({ id: invoiceToConfirm.id, action: 'MARK_PAID' })
   }
-
-  // Guarda o id do último clique: sem isso, clicar em 09/2026 e depois, antes
-  // da resposta chegar, em 08/2026 pode ter a resposta de 09 chegando depois
-  // e sobrescrevendo o popover (agora mostrando 08) com os dados errados.
-  const openingIdRef = useRef<string | null>(null)
 
   const openStatement = async (statement: MonthlyStatement) => {
     // Abre com os dados da própria linha na hora — sem isso, o clique não dá
@@ -182,28 +192,25 @@ export function useStatementFlow({ establishmentId }: { establishmentId: string 
         <StatementPopover
           statement={activeStatementDetail}
           isPending={transitionMutation.isPending}
-          onClose={() => {
-            openingIdRef.current = null
-            setActiveStatementDetail(null)
-          }}
+          onClose={closePopover}
           onStartReview={() =>
             transitionMutation.mutate(
               { id: activeStatementDetail.id, action: 'START_REVIEW' },
-              { onSuccess: () => setActiveStatementDetail(null) },
+              { onSuccess: closePopover },
             )
           }
           onApprove={() => {
             setStatementToApprove(activeStatementDetail)
-            setActiveStatementDetail(null)
+            closePopover()
           }}
           // Igual ao original: do popover o motivo não é zerado aqui.
           onReject={() => {
             setStatementToReject(activeStatementDetail)
-            setActiveStatementDetail(null)
+            closePopover()
           }}
           onConfirmPayment={() => {
             setInvoiceToConfirm(activeStatementDetail)
-            setActiveStatementDetail(null)
+            closePopover()
           }}
         />
       )}

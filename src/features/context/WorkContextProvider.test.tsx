@@ -830,21 +830,39 @@ describe('contextSupportFor', () => {
     expect(contextSupportFor('/')).toEqual(nothing)
   })
 
-  // PP-102 (revisão #92): a Visão geral do parceiro usa o período para os
-  // KPIs do período (Repasse, Pendentes de pagamento, Uso/exceções).
-  it('"/parceiros" suporta período com mês atual por padrão, igual a Relatórios', () => {
-    expect(contextSupportFor('/parceiros')).toEqual({
-      company: false,
-      unit: false,
-      period: true,
-      periodDefaultsToCurrentMonth: true,
-    })
+  // PP-102 (revisão #92): só a Visão geral do parceiro (a aba índice,
+  // `/parceiros/:id` sem mais nada depois) usa o período, para os KPIs do
+  // período (Repasse, Pendentes de pagamento, Uso/exceções). A LISTA
+  // (`/parceiros`) e as OUTRAS abas (financeiro/benefícios/usuários/
+  // configurações) não filtram por período — mostrar o seletor nelas violaria
+  // "na dúvida, não mostrar um filtro que não filtra" (revisão de 2ª rodada).
+  it('"/parceiros/:id" (Visão geral) suporta período com mês atual por padrão, igual a Relatórios', () => {
     expect(contextSupportFor('/parceiros/est-1')).toEqual({
       company: false,
       unit: false,
       period: true,
       periodDefaultsToCurrentMonth: true,
     })
+    expect(contextSupportFor('/parceiros/est-1/')).toEqual({
+      company: false,
+      unit: false,
+      period: true,
+      periodDefaultsToCurrentMonth: true,
+    })
+  })
+
+  it('"/parceiros" (lista) e as outras abas do parceiro não suportam período', () => {
+    const nothing = {
+      company: false,
+      unit: false,
+      period: false,
+      periodDefaultsToCurrentMonth: false,
+    }
+    expect(contextSupportFor('/parceiros')).toEqual(nothing)
+    expect(contextSupportFor('/parceiros/est-1/financeiro')).toEqual(nothing)
+    expect(contextSupportFor('/parceiros/est-1/beneficios')).toEqual(nothing)
+    expect(contextSupportFor('/parceiros/est-1/usuarios')).toEqual(nothing)
+    expect(contextSupportFor('/parceiros/est-1/configuracoes')).toEqual(nothing)
   })
 
   it('o resto não suporta nada', () => {

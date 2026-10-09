@@ -98,18 +98,13 @@ function card(title: string): HTMLElement {
 function setup(
   opts: {
     periodStatements?: StatementListItem[]
+    // Aging e Pendências vêm da MESMA consulta (uma query só, PP-102 review):
+    // esta é a fonte única pros dois.
     unpaid?: StatementListItem[]
-    pendencies?: StatementListItem[]
     vouchers?: Awaited<ReturnType<typeof listVouchers>>
   } = {},
 ) {
   vi.mocked(listStatements).mockImplementation(async (params) => {
-    if (
-      Array.isArray(params?.status) &&
-      params.status.includes('PENDING_ATTACHMENT') &&
-      params.status.length === 3
-    )
-      return page(opts.pendencies ?? [])
     if (Array.isArray(params?.status)) return page(opts.unpaid ?? [])
     return page(opts.periodStatements ?? [])
   })
@@ -140,7 +135,7 @@ describe('PartnerOverviewTab', () => {
       expect(brl(card('Repasse do período').textContent ?? '')).toContain('R$ 150,50'),
     )
     expect(listStatements).toHaveBeenCalledWith(
-      expect.objectContaining({ establishment: 'p1', periodFrom: '2026-09', periodTo: '2026-09' }),
+      expect.objectContaining({ establishment: 'p1', period: '2026-09' }),
     )
   })
 
@@ -249,7 +244,7 @@ describe('PartnerOverviewTab', () => {
 
   it('Pendências respeita N (7 fora, 8 dentro), mostra motivo e linka o Financeiro', async () => {
     setup({
-      pendencies: [
+      unpaid: [
         st({ id: 'x7', status: 'PENDING_ATTACHMENT', period: '2026-01', closedAt: daysAgo(7) }),
         st({ id: 'x8', status: 'PENDING_ATTACHMENT', period: '2026-02', closedAt: daysAgo(8) }),
         st({
@@ -289,14 +284,17 @@ describe('PartnerOverviewTab', () => {
     expect(listStatements).toHaveBeenCalledWith(
       expect.objectContaining({
         establishment: 'p1',
-        status: ['PENDING_ATTACHMENT', 'REJECTED', 'IN_REVIEW'],
+        // Aging e Pendências compartilham a mesma consulta (uma query só):
+        // o status cobre o superconjunto "não pago", de onde as pendências
+        // (PENDING_ATTACHMENT/REJECTED/IN_REVIEW) são um subconjunto.
+        status: ['CLOSED', 'PENDING_ATTACHMENT', 'SUBMITTED', 'IN_REVIEW', 'APPROVED', 'REJECTED'],
         limit: 200,
       }),
     )
   })
 
   it('o link da pendência leva o ano/status do próprio extrato, não o período do contexto', async () => {
-    setup({ pendencies: [st({ id: 'r', status: 'REJECTED', rejectionReason: 'x' })] })
+    setup({ unpaid: [st({ id: 'r', status: 'REJECTED', rejectionReason: 'x' })] })
     render('/parceiros/p1')
     const link = await within(card('Pendências')).findByRole('link')
     // A empresa única do usuário é a do contexto; `st()` default period é
@@ -312,9 +310,7 @@ describe('PartnerOverviewTab', () => {
     await waitFor(() =>
       expect(listVouchers).toHaveBeenCalledWith(expect.objectContaining({ period: '2026-03' })),
     )
-    expect(listStatements).toHaveBeenCalledWith(
-      expect.objectContaining({ periodFrom: '2026-03', periodTo: '2026-03' }),
-    )
+    expect(listStatements).toHaveBeenCalledWith(expect.objectContaining({ period: '2026-03' }))
     expect(getDashboardSummary).toHaveBeenCalledWith({ from: '2026-03', to: '2026-03' })
     unmount()
     vi.clearAllMocks()

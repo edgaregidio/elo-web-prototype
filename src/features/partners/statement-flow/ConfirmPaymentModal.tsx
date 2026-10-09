@@ -1,5 +1,6 @@
 import { FileText, X } from 'lucide-react'
 import { usePermission } from '../../auth/hooks/use-permission'
+import { formatCentsBRL } from '../../../lib/format'
 import type { MonthlyStatement } from './monthly-statement'
 
 export function ConfirmPaymentModal({
@@ -55,12 +56,7 @@ export function ConfirmPaymentModal({
           <div className="flex justify-between gap-4 text-sm">
             <span className="font-bold text-text-muted">Valor</span>
             <span className="font-black text-primary">
-              {canViewMonetaryTotals
-                ? statement.invoiceAmount.toLocaleString('pt-BR', {
-                    style: 'currency',
-                    currency: 'BRL',
-                  })
-                : '—'}
+              {canViewMonetaryTotals ? formatCentsBRL(statement.invoiceAmountCents) : '—'}
             </span>
           </div>
         </div>

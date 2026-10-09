@@ -1,4 +1,5 @@
 import type { StatementListItem, StatementStatus } from '../statements/types/statement.types'
+import { rejectionReasonOf } from './rejection-reason'
 
 const DAY_MS = 86_400_000
 
@@ -80,7 +81,7 @@ export function buildPendencies(statements: StatementListItem[], now: Date): Pen
         period: s.period,
         kind: 'REJECTED',
         days: diffInDays(s.statusChangedAt, now),
-        reason: s.rejectionReason ?? s.reason ?? null,
+        reason: rejectionReasonOf(s),
       })
     } else if (s.status === 'IN_REVIEW') {
       const days = diffInDays(s.statusChangedAt, now)

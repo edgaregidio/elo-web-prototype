@@ -76,7 +76,7 @@ export interface StatementDetail {
 export interface ListStatementsParams {
   establishment?: string
   period?: string
-  /** Intervalo de competência (YYYY-MM), inclusivo nas duas pontas. */
+  /** Intervalo de competência (YYYY-MM): `periodFrom` inclusivo, `periodTo` EXCLUSIVO. */
   periodFrom?: string
   periodTo?: string
   /** Um ou vários status; array vira `status=A&status=B`. */

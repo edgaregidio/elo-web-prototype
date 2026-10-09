@@ -133,7 +133,7 @@ describe('buildPendencies', () => {
     if (enters) expect(r[0]).toMatchObject({ kind: 'IN_REVIEW', days })
   })
 
-  it('REJECTED sempre entra; rejectionReason tem precedência sobre reason', () => {
+  it('REJECTED sempre entra; reason tem precedência sobre rejectionReason (rejectionReasonOf, igual ao popover)', () => {
     const r = buildPendencies(
       [
         st({
@@ -143,7 +143,7 @@ describe('buildPendencies', () => {
           reason: 'R2',
           statusChangedAt: daysAgo(0),
         }),
-        st({ id: 'b', status: 'REJECTED', reason: 'R2', statusChangedAt: daysAgo(0) }),
+        st({ id: 'b', status: 'REJECTED', rejectionReason: 'R1', statusChangedAt: daysAgo(0) }),
         st({ id: 'c', status: 'REJECTED', statusChangedAt: daysAgo(0) }),
       ],
       now,
@@ -151,8 +151,8 @@ describe('buildPendencies', () => {
     // `days` vem de statusChangedAt (0), não de closedAt
     expect(r.every((p) => p.days === 0)).toBe(true)
     expect(r.map((p) => [p.statementId, p.reason])).toEqual([
-      ['a', 'R1'],
-      ['b', 'R2'],
+      ['a', 'R2'],
+      ['b', 'R1'],
       ['c', null],
     ])
   })

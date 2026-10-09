@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { ApiError } from '../../../lib/api/api-error'
@@ -76,9 +76,13 @@ const PENDENCY_LABEL = {
 export function PartnerOverviewTab({ partnerId, now }: { partnerId: string; now?: Date }) {
   const { canViewMonetaryTotals } = usePermission()
   const { companyId } = useWorkContext()
+  // `new Date()` fixado uma vez por montagem — passado cru no corpo do
+  // componente, um `Date` novo a cada render faria os `select` de
+  // Aging/Pendências (que fecham sobre `now`) recalcular em todo re-render.
+  const [defaultNow] = useState(() => new Date())
   const { periodStatements, consumed, aging, pendencies, summary } = usePartnerOverview(
     partnerId,
-    now ?? new Date(),
+    now ?? defaultNow,
   )
 
   const money = (cents: number | undefined) =>

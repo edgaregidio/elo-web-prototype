@@ -243,8 +243,15 @@ export function UserPage() {
   const temporaryMinLength = serverMinLength ?? TEMPORARY_PASSWORD_MIN_LENGTH
   // O formulário como o servidor o descreve na última hidratação: cada PATCH
   // (`handleSubmitDados`, `handleSubmitPermissoes`) manda só o que o operador
-  // mudou em relação a ele, no assunto daquele handler.
+  // mudou em relação a ele, no assunto daquele handler. É uma `ref` (não
+  // dispara render por si) porque só é lido dentro de handlers/efeitos.
   const baseline = useRef<UserFormState | null>(null)
+  // Espelho em estado da MESMA atribuição (único ponto: o efeito de
+  // hidratação abaixo) — só para o cálculo de "sujo" da Tarefa 9, que
+  // precisa comparar contra a baseline DURANTE o render; ler `baseline.current`
+  // ali violaria a regra dos hooks (refs não se leem em render, só em
+  // handlers/efeitos). Nunca é escrito em nenhum outro lugar.
+  const [baselineState, setBaselineState] = useState<UserFormState | null>(null)
 
   const isEditingSelf = isEditing && userId === currentUser?.id
   // Quem não gerencia cadastros cria/edita no PRÓPRIO escopo: sem o perfil
@@ -354,19 +361,63 @@ export function UserPage() {
     // hidratação deste usuário: tudo vem do servidor.
     const previous = baseline.current
     baseline.current = hydrated
+    // Espelho em estado da MESMA atribuição de `baseline.current`, acima —
+    // não dado derivável do `form`/render atual (é a baseline do SERVIDOR,
+    // só muda quando uma hidratação nova chega), então não há como virar
+    // estado derivado sem o próprio `ref`. Ver comentário na declaração de
+    // `baselineState`.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- espelha a ref acima (Tarefa 9)
+    setBaselineState(hydrated)
     setForm((current) => (previous ? rebaseForm(current, previous, hydrated) : hydrated))
   }, [userQuery.data, rolesQuery.data, rolesQuery.isSuccess])
+
+  // Tarefa 9: aba "Dados do usuário" ou "Permissões" com algo editado e não
+  // salvo em relação a `baselineState` (o espelho em estado de
+  // `baseline.current`, a última versão hidratada do servidor) — comparado
+  // campo a campo, não por referência (o `setForm` de cada tecla cria um
+  // objeto novo mesmo sem mudar valor nenhum). Só faz sentido na edição: na
+  // criação não há baseline (nasce `null`) e o formulário inteiro ainda não
+  // foi salvo por definição.
+  const dadosDirty =
+    isEditing &&
+    baselineState !== null &&
+    (form.name !== baselineState.name ||
+      form.email !== baselineState.email ||
+      form.phone !== baselineState.phone ||
+      form.appAccessEnabled !== baselineState.appAccessEnabled ||
+      form.isPagana !== baselineState.isPagana ||
+      form.isActive !== baselineState.isActive ||
+      form.partnerId !== baselineState.partnerId)
+  const permissoesDirty =
+    isEditing && baselineState !== null && form.roleId !== baselineState.roleId
+  const unsavedTabChanges = dadosDirty || permissoesDirty
 
   // Fechar/recarregar a aba com uma senha a entregar ainda não salva (campo
   // preenchido, gerada ou marcada como temporária — ela não é mostrada de
   // novo) ou com a criação em voo: o navegador pede confirmação. Voltar ou
   // navegar pelo menu pede a mesma coisa (PP-244, dentro do próprio hook) —
-  // MAS trocar de aba (Senha ↔ Dados do usuário) não é "sair": o estado mora
-  // na casca, não na aba, então nada se perde. `shouldBlockTo` só confirma
-  // quando o destino tem uma base (`stripTabSuffix`) diferente da atual.
+  // MAS trocar de aba (Senha ↔ Dados do usuário) não é "sair" por essa razão:
+  // o estado mora na casca, não na aba, então uma senha ainda não copiada não
+  // se perde trocando de aba.
+  //
+  // Tarefa 9 acrescenta uma SEGUNDA razão, que vale exatamente ao contrário:
+  // Dados/Permissões editados e não salvos (`unsavedTabChanges`) SE perdem ao
+  // trocar de aba (não há draft por aba) — mas essa razão não deve alterar o
+  // que já valia para trocar de USUÁRIO ou para qualquer navegação que já sai
+  // da página (`stripTabSuffix` diferente): isso já tem o próprio aviso do
+  // navegador (campo de senha) ou, deliberadamente, nenhum (trocar de usuário
+  // já remonta a página do zero — fora do escopo desta tarefa, que é só sobre
+  // trocar de ABA). Por isso `shouldBlockTo` decide por ramo: dentro da MESMA
+  // base (troca de aba) só `unsavedTabChanges` importa; fora dela (sai da
+  // página de verdade), só a razão original (senha/`saving`) importa — nunca
+  // os dois juntos (e, na prática, nunca os dois ao mesmo tempo: um exige
+  // `!isEditing`, o outro exige `isEditing`).
+  const passwordGuardActive =
+    !isEditing && ((password.value !== '' && (temporaryPassword || generated)) || saving)
   const allowNextNavigation = useLeaveGuard(
-    !isEditing && ((password.value !== '' && (temporaryPassword || generated)) || saving),
-    (nextPathname) => stripTabSuffix(nextPathname) !== basePath,
+    passwordGuardActive || unsavedTabChanges,
+    (nextPathname) =>
+      stripTabSuffix(nextPathname) === basePath ? unsavedTabChanges : passwordGuardActive,
   )
 
   // A MESMA regra pinta o campo e, só na criação, bloqueia o envio.
@@ -520,6 +571,12 @@ export function UserPage() {
           // Segue para o aviso de sucesso e a navegação.
         }
         notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
+        // Tarefa 9: `dadosDirty` ainda reflete o formulário ANTES deste PATCH
+        // (o rebase de `baseline.current` só acontece no efeito de
+        // hidratação, no próximo render) — sem isto, o próprio `navigate`
+        // abaixo seria pego pelo `confirm` que existe para o operador, não
+        // para o código (mesmo motivo do comentário em `use-leave-guard.ts`).
+        allowNextNavigation()
         if (mounted.current) navigate('/users')
         return true
       })

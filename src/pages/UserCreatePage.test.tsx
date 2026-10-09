@@ -1803,4 +1803,31 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
 
     expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue('Renomeado por outro admin')
   })
+
+  it('Tarefa 9: trocar de aba com Dados alterado e não salvo pede confirmação', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
+    renderEdit()
+    await screen.findByDisplayValue('Nome do servidor')
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+      target: { value: 'Novo Nome' },
+    })
+
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    fireEvent.click(screen.getByRole('link', { name: 'Senha' }))
+    expect(confirmSpy).toHaveBeenCalled()
+    // `confirm` devolveu `false`: a navegação foi bloqueada, ainda na aba Dados.
+    expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue('Novo Nome')
+    confirmSpy.mockRestore()
+  })
+
+  it('Tarefa 9: trocar de aba com Dados intocado não pede confirmação', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
+    renderEdit()
+    await screen.findByDisplayValue('Nome do servidor')
+
+    const confirmSpy = vi.spyOn(window, 'confirm')
+    fireEvent.click(screen.getByRole('link', { name: 'Senha' }))
+    expect(confirmSpy).not.toHaveBeenCalled()
+    confirmSpy.mockRestore()
+  })
 })

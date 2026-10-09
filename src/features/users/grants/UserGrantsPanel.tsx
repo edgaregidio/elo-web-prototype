@@ -17,14 +17,16 @@ const USER_WRITE_STATUS_MESSAGES = {
   404: 'Este usuário não existe mais ou está fora do seu escopo.',
 } as const
 
-interface UserGrantsPanelProps {
+export interface UserGrantsPanelProps {
   userId: string
   isEditingSelf: boolean
   isPagana: boolean
   variant: 'manage' | 'history'
+  /** Só lido quando variant === 'manage'. */
   applyProfile:
     | { mode: 'currentRole'; roleId: string }
     | { mode: 'picker'; profiles: { id: string; label: string }[] }
+  /** Catálogo para "conceder permissão avulsa" — só lido quando variant === 'manage'. */
   permissionOptions: { name: PermissionFlag; label: string }[]
 }
 
@@ -142,11 +144,11 @@ export function UserGrantsPanel({
     },
   })
 
-  if (isEditingSelf) {
+  if (isEditingSelf && variant === 'manage') {
     return (
       <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
         <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">
-          {variant === 'manage' ? 'Concessões' : 'Histórico de concessões'}
+          Concessões
         </h2>
         <p className="mt-3 text-sm font-medium text-text-muted">
           As próprias concessões não podem ser alteradas nesta tela. Peça a outro administrador.

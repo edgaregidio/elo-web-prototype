@@ -85,6 +85,15 @@ describe('UserGrantsPanel', () => {
     expect(screen.queryByRole('button', { name: /aplicar/i })).not.toBeInTheDocument()
   })
 
+  it('isEditingSelf + variant history: mostra a lista mesmo assim, sem aviso de bloqueio', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue([
+      { permission: 'canIssueVouchers', expiresAt: null, grantedVia: null, grantedBy: null },
+    ])
+    renderPanel({ variant: 'history', isEditingSelf: true })
+    await screen.findByText('canIssueVouchers')
+    expect(screen.queryByText(/próprias concessões não podem ser alteradas/i)).not.toBeInTheDocument()
+  })
+
   it('variant history: só a lista completa, sem formulários nem revogar', async () => {
     vi.mocked(userAccessApi.listUserGrants).mockResolvedValue([
       { permission: 'canIssueVouchers', expiresAt: null, grantedVia: null, grantedBy: null },

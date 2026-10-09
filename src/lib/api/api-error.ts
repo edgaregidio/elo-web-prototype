@@ -40,6 +40,22 @@ export interface ApiErrorOptions {
   serverMessage?: string
   cause?: unknown
   responseBody?: unknown
+  /** Segundos do cabeçalho `Retry-After` de um 429. Ver `ApiError.retryAfterSeconds`. */
+  retryAfterSeconds?: number
+}
+
+/**
+ * Lê o `Retry-After` de uma resposta, em segundos.
+ *
+ * Só a forma em segundos inteiros, que é a que o voucher-api escreve
+ * (`RateLimitedFilter`). Ausente, vazio, zero, negativo ou em outra forma (a
+ * data HTTP que a RFC também admite) volta `undefined` — "não sei quanto
+ * esperar" — e nunca um número inventado.
+ */
+export function parseRetryAfter(header: string | null | undefined): number | undefined {
+  if (!header || !/^\s*\d+\s*$/.test(header)) return undefined
+  const seconds = Number(header)
+  return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined
 }
 
 /**
@@ -101,6 +117,13 @@ export class ApiError extends Error {
    */
   readonly serverMessage?: string
   readonly responseBody?: unknown
+  /**
+   * Quanto esperar antes de tentar de novo, em segundos — o `Retry-After` que
+   * a API manda junto do 429. Ausente quando a resposta não trouxe o cabeçalho
+   * (ou o navegador não o entregou: ele precisa estar no
+   * `Access-Control-Expose-Headers` da API).
+   */
+  readonly retryAfterSeconds?: number
 
   constructor(options: ApiErrorOptions) {
     const userMessage = options.userMessage ?? options.message ?? 'Algo deu errado.'
@@ -118,6 +141,7 @@ export class ApiError extends Error {
     this.code = options.code ?? fromBody.code
     this.serverMessage = options.serverMessage ?? fromBody.serverMessage
     this.responseBody = options.responseBody
+    this.retryAfterSeconds = options.retryAfterSeconds
   }
 
   /** O texto exibível. Igual a `message`, com o nome que diz o que ele é. */

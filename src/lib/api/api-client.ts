@@ -1,5 +1,5 @@
 import { env } from '../../../config/env'
-import { AUTH_ERROR_CODES, ApiError, readApiErrorBody } from './api-error'
+import { AUTH_ERROR_CODES, ApiError, parseRetryAfter, readApiErrorBody } from './api-error'
 import type { ApiOperation } from '../errors/operations'
 import { httpError, networkError, timeoutError, unreadableResponseError } from '../errors/factory'
 import { reportApiUnavailable } from './api-events'
@@ -425,6 +425,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
         // inválido) sempre vence.
         code: typeof parsed?.code === 'string' ? parsed.code : undefined,
         responseBody,
+        retryAfterSeconds: parseRetryAfter(response.headers.get('retry-after')),
       })
 
       if (!skipHealthNotification && shouldNotifyHealth(error)) {

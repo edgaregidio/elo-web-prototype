@@ -30,6 +30,7 @@ import type {
   ListAccountEntriesParams,
 } from '../features/account/types/account.types'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
+import { describeExportRateLimit } from '../lib/errors/exportRateLimit'
 import { formatCentsBRL, formatDateTime } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useListState } from '../hooks/use-list-state'
@@ -306,7 +307,11 @@ export function PartnerAccount() {
             ACCOUNT_EXPORT_ROW_LIMIT_EXCEEDED:
               'O recorte tem lançamentos demais para um arquivo só. Estreite o período — ou o tipo — e tente de novo.',
           },
-          byStatus: { 403: 'Seu perfil não pode exportar a conta deste parceiro.' },
+          byStatus: {
+            403: 'Seu perfil não pode exportar a conta deste parceiro.',
+            // O limite de exports por usuário, com o tempo de espera (PP-325).
+            429: describeExportRateLimit(err),
+          },
           fallback: 'Não foi possível gerar a conta do parceiro.',
         }),
       )

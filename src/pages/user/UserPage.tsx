@@ -42,6 +42,7 @@ import { UserDadosTab } from './tabs/UserDadosTab'
 import { UserSenhaTab } from './tabs/UserSenhaTab'
 import { UserPermissoesTab } from './tabs/UserPermissoesTab'
 import { UserConcessoesTab } from './tabs/UserConcessoesTab'
+import { UserHistoricoTab } from './tabs/UserHistoricoTab'
 
 export type RequiredField = 'partnerId' | 'name' | 'email'
 
@@ -165,7 +166,7 @@ export function operatorEstablishmentId(user: AuthUser | null | undefined): stri
 // (`routes.tsx`) usa a mesma lista para a `key` de remontagem — duplicado de
 // propósito (são dois módulos sem uma dependência natural entre si), mas
 // documentado nos dois lados: uma aba nova entra nos DOIS lugares.
-const TAB_SUFFIXES = ['/senha', '/permissoes', '/concessoes']
+const TAB_SUFFIXES = ['/senha', '/permissoes', '/concessoes', '/historico']
 
 /**
  * O pathname sem o sufixo de aba, se houver um — a base estável da página.
@@ -712,9 +713,13 @@ export function UserPage() {
     { to: `${basePath}/senha`, label: 'Senha' },
     { to: `${basePath}/permissoes`, label: 'Permissões' },
     // Só quem gerencia usuários concede/revoga; sem conta ainda (criação) não
-    // há concessões a mostrar. Histórico entra na Tarefa 8.
+    // há concessões a mostrar. Mesma condição para o histórico (Tarefa 8):
+    // ele reusa o MESMO `UserGrantsPanel`, só com `variant: 'history'`.
     ...(isEditing && hasPermission('canManageUsers')
-      ? [{ to: `${basePath}/concessoes`, label: 'Concessões' }]
+      ? [
+          { to: `${basePath}/concessoes`, label: 'Concessões' },
+          { to: `${basePath}/historico`, label: 'Histórico de concessões' },
+        ]
       : []),
   ]
 
@@ -798,6 +803,7 @@ export function UserPage() {
           <Route path="senha" element={<UserSenhaTab />} />
           <Route path="permissoes" element={<UserPermissoesTab />} />
           {isEditing && <Route path="concessoes" element={<UserConcessoesTab />} />}
+          {isEditing && <Route path="historico" element={<UserHistoricoTab />} />}
         </Route>
       </Routes>
     </div>

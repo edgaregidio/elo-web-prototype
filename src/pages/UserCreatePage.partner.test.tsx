@@ -4,6 +4,7 @@ import { notify } from '../components/@core/CustomToast'
 import { ApiError } from '../lib/api/api-error'
 import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
 import { createUser, getUser, grantUserProfile, updateUser } from '../features/users/api/users-api'
+import { listUserGrants } from '../features/users/api/user-access-api'
 import { UserPage as UserCreatePage } from './user/UserPage'
 
 const routerMocks = vi.hoisted(() => ({
@@ -81,6 +82,13 @@ function irParaAbaDados() {
 // dentro do `UserGrantsPanel`, numa aba própria.
 async function irParaAbaConcessoes() {
   fireEvent.click(await screen.findByRole('link', { name: 'Concessões' }))
+}
+
+// A aba "Histórico de concessões" (Tarefa 8) é a irmã da "Concessões": o
+// MESMO `UserGrantsPanel`, com `variant: 'history'` — lista completa, sem
+// o filtro "só ativas" da aba Concessões.
+async function irParaAbaHistorico() {
+  fireEvent.click(await screen.findByRole('link', { name: 'Histórico de concessões' }))
 }
 
 async function preencherECriar() {
@@ -686,6 +694,38 @@ describe('UserCreatePage — editar', () => {
       ).toBeEnabled(),
     )
     expect(grantUserProfile).not.toHaveBeenCalled()
+  })
+
+  it('aba Histórico lista concessões expiradas que a aba Concessões esconde', async () => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-admin'))
+    // `mockResolvedValue` (não `Once`): a aba Concessões e a aba Histórico
+    // compartilham a MESMA `queryKey` (`queryKeys.users.grants`), então
+    // trocar de aba remonta o `UserGrantsPanel` e refaz o fetch
+    // (`staleTime: 0` no QueryClient de teste) — precisa resolver de novo.
+    vi.mocked(listUserGrants).mockResolvedValue([
+      {
+        permission: 'canValidateVouchers',
+        expiresAt: new Date(Date.now() - 86_400_000).toISOString(),
+        grantedVia: null,
+        grantedBy: null,
+      },
+    ])
+
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({ permissions: ['canManageUsers'], establishmentId: 'est-1' }),
+    })
+
+    // Na aba Concessões (variant: 'manage'), o filtro "só ativas" esconde essa
+    // concessão expirada.
+    await irParaAbaConcessoes()
+    await screen.findByText('Concessões', { selector: 'h2' })
+    expect(screen.queryByText(/expirou em/i)).not.toBeInTheDocument()
+
+    // Na aba Histórico (variant: 'history'), a MESMA concessão aparece — a
+    // lista não é filtrada.
+    await irParaAbaHistorico()
+    expect(await screen.findByText(/expirou em/i)).toBeInTheDocument()
   })
 
   it('usa role.id quando roleId está vazio', async () => {

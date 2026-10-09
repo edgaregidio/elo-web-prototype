@@ -13,7 +13,7 @@ import { Verification } from './pages/Verification'
 import { DetailedStatement } from './pages/DetailedStatement'
 import { MonthlyClosing } from './pages/MonthlyClosing'
 import { PartnerAccount } from './pages/PartnerAccount'
-import UserCreatePage from './pages/UserCreatePage'
+import { UserPage } from './pages/user/UserPage'
 import { SyncConfig } from './pages/SyncConfig'
 import { ForcedPasswordChangePage } from './pages/ForcedPasswordChangePage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
@@ -190,7 +190,7 @@ function ForcedPasswordChangeRoute() {
 export function UserFormRoute() {
   const { userId } = useParams()
   const { pathname } = useLocation()
-  return <UserCreatePage key={userId ? `user:${userId}` : `new:${pathname}`} />
+  return <UserPage key={userId ? `user:${userId}` : `new:${pathname}`} />
 }
 
 /**
@@ -315,10 +315,10 @@ export function MainRoutes() {
                   <Route element={<RequirePermission permission="canManageMasterData" />}>
                     <Route path="users/gav/new" element={<GavUserPage />} />
                   </Route>
-                  <Route path="users/partner/new" element={<UserFormRoute />} />
-                  <Route path="users/partner/:userId" element={<UserFormRoute />} />
+                  <Route path="users/partner/new/*" element={<UserFormRoute />} />
+                  <Route path="users/partner/:userId/*" element={<UserFormRoute />} />
                   <Route path="users/:userId/edit" element={<UserDetailRoute />} />
-                  <Route path="users/:userId" element={<UserDetailRoute />} />
+                  <Route path="users/:userId/*" element={<UserDetailRoute />} />
                   <Route path="create" element={<UserFormRoute />} />
                   <Route path="createuser" element={<UserFormRoute />} />
                 </Route>

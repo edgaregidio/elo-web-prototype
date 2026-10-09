@@ -11,7 +11,7 @@ import { paganaUser, renderWithProviders } from './test/renderWithProviders'
 // As páginas de usuário são trocadas por marcadores: aqui só importa QUAL delas
 // a rota monta, e não o que cada uma busca.
 vi.mock('./pages/GavUserPage', () => ({ default: () => <h1>Formulário GAV</h1> }))
-vi.mock('./pages/UserCreatePage', () => ({ default: () => <h1>Formulário de parceiro</h1> }))
+vi.mock('./pages/user/UserPage', () => ({ UserPage: () => <h1>Formulário de parceiro</h1> }))
 vi.mock('./pages/Partners', () => ({ Partners: () => <h1>Lista de parceiros</h1> }))
 vi.mock('./pages/Users', () => ({ Users: () => <h1>Lista de usuários</h1> }))
 vi.mock('./pages/GrantRequests', () => ({

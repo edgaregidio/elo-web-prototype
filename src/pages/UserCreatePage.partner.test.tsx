@@ -4,7 +4,7 @@ import { notify } from '../components/@core/CustomToast'
 import { ApiError } from '../lib/api/api-error'
 import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
 import { createUser, getUser, grantUserProfile, updateUser } from '../features/users/api/users-api'
-import UserCreatePage from './UserCreatePage'
+import { UserPage as UserCreatePage } from './user/UserPage'
 
 const routerMocks = vi.hoisted(() => ({
   navigate: vi.fn(),

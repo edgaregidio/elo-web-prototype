@@ -8,7 +8,7 @@ import {
   withCapabilities,
 } from '../test/renderWithProviders'
 import { queryKeys } from '../lib/query/query-keys'
-import UserCreatePage from './UserCreatePage'
+import { UserPage as UserCreatePage } from './user/UserPage'
 import { UserFormRoute } from '../routes'
 import {
   createUser,
@@ -217,7 +217,17 @@ describe('UserCreatePage — criar', () => {
 })
 
 describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
-  afterEach(() => vi.clearAllMocks())
+  afterEach(() => {
+    vi.clearAllMocks()
+    // `clearAllMocks` não esvazia a fila de `mockResolvedValueOnce`/
+    // `mockRejectedValueOnce`: com o campo de senha fora desta aba (Tarefa 5),
+    // vários testes de senha/perfil falham ANTES de consumir o mock que
+    // prepararam, e esse valor vazaria para o teste seguinte sem este reset.
+    vi.mocked(createUser).mockReset()
+    vi.mocked(updateUser).mockReset()
+    vi.mocked(getUser).mockReset()
+    vi.mocked(generateCandidatePassword).mockReset()
+  })
 
   function renderCreate(queryClient = createTestQueryClient()) {
     return renderWithProviders(
@@ -461,7 +471,17 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
 })
 
 describe('UserCreatePage — proteções da senha na criação (PP-204)', () => {
-  afterEach(() => vi.clearAllMocks())
+  afterEach(() => {
+    vi.clearAllMocks()
+    // `clearAllMocks` não esvazia a fila de `mockResolvedValueOnce`/
+    // `mockRejectedValueOnce`: com o campo de senha fora desta aba (Tarefa 5),
+    // vários testes de senha/perfil falham ANTES de consumir o mock que
+    // prepararam, e esse valor vazaria para o teste seguinte sem este reset.
+    vi.mocked(createUser).mockReset()
+    vi.mocked(updateUser).mockReset()
+    vi.mocked(getUser).mockReset()
+    vi.mocked(generateCandidatePassword).mockReset()
+  })
 
   function renderCreate(queryClient = createTestQueryClient()) {
     return renderWithProviders(
@@ -1251,7 +1271,17 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
 })
 
 describe('UserCreatePage — senha e acesso (PP-46)', () => {
-  afterEach(() => vi.clearAllMocks())
+  afterEach(() => {
+    vi.clearAllMocks()
+    // `clearAllMocks` não esvazia a fila de `mockResolvedValueOnce`/
+    // `mockRejectedValueOnce`: com o campo de senha fora desta aba (Tarefa 5),
+    // vários testes de senha/perfil falham ANTES de consumir o mock que
+    // prepararam, e esse valor vazaria para o teste seguinte sem este reset.
+    vi.mocked(createUser).mockReset()
+    vi.mocked(updateUser).mockReset()
+    vi.mocked(getUser).mockReset()
+    vi.mocked(generateCandidatePassword).mockReset()
+  })
 
   it('em edição mostra o bloco a quem tem canManageUsers; na criação, não', async () => {
     vi.mocked(getUser).mockResolvedValue({
@@ -1320,7 +1350,17 @@ describe('UserCreatePage — senha e acesso (PP-46)', () => {
 })
 
 describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
-  afterEach(() => vi.clearAllMocks())
+  afterEach(() => {
+    vi.clearAllMocks()
+    // `clearAllMocks` não esvazia a fila de `mockResolvedValueOnce`/
+    // `mockRejectedValueOnce`: com o campo de senha fora desta aba (Tarefa 5),
+    // vários testes de senha/perfil falham ANTES de consumir o mock que
+    // prepararam, e esse valor vazaria para o teste seguinte sem este reset.
+    vi.mocked(createUser).mockReset()
+    vi.mocked(updateUser).mockReset()
+    vi.mocked(getUser).mockReset()
+    vi.mocked(generateCandidatePassword).mockReset()
+  })
 
   const serverUser = (id: string, name: string) => ({
     id,

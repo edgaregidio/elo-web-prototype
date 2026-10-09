@@ -18,6 +18,7 @@ import {
 } from '../features/users/api/users-api'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
+import { LEAVE_CONFIRM_MESSAGE } from '../hooks/use-leave-guard'
 
 vi.mock('../features/roles/api/roles-api', () => ({
   listRoles: vi.fn(() =>
@@ -707,6 +708,27 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     expect(cancelled()).toBe(true)
   })
 
+  // Revisão final (PP-287): a Tarefa 9 passou a disparar o MESMO `confirm`
+  // ao trocar de aba com Dados/Permissões não salvos — mas sair de verdade
+  // (Voltar, menu) com uma senha gerada ainda não copiada continua sendo
+  // sobre a senha, não sobre "dados da aba". `useLeaveGuard` escolhe o texto
+  // pelo ramo de `shouldBlockTo` (ver `UserPage.tsx`); este teste trava esse
+  // texto para o ramo "sai de verdade".
+  it('senha gerada não salva: Voltar pede confirmação com o texto da senha, não o de dados não salvos', async () => {
+    vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
+    renderCreate()
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
+    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('Xk9-gerada-Pw2'),
+    )
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    fireEvent.click(screen.getByRole('link', { name: 'Voltar para usuários' }))
+    expect(confirmSpy).toHaveBeenCalledWith(LEAVE_CONFIRM_MESSAGE)
+    confirmSpy.mockRestore()
+  })
+
   it('a senha vai literal no POST, igual à que foi validada e copiada', async () => {
     vi.mocked(createUser).mockReturnValueOnce(new Promise(() => {}))
     renderCreate()
@@ -1033,7 +1055,9 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     irParaAbaSenha()
     expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeEnabled()
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
-    await waitFor(() => expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeDisabled())
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeDisabled(),
+    )
     await act(async () => resolve({ password: 'Xk9-gerada-Pw2' }))
     expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeEnabled()
     expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeChecked()
@@ -1698,11 +1722,11 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     const nameInput = await screen.findByDisplayValue('Nome do servidor')
     const emailInput = screen.getByPlaceholderText('Digite o e-mail')
     expect(emailInput).toHaveAttribute('readonly')
-    fireEvent.change(emailInput, {target: {value: 'outro@gav.com.br'}})
-    fireEvent.change(nameInput, {target: {value: 'Nome atualizado'}})
-    fireEvent.click(screen.getByRole('button', {name: 'Salvar'}))
+    fireEvent.change(emailInput, { target: { value: 'outro@gav.com.br' } })
+    fireEvent.change(nameInput, { target: { value: 'Nome atualizado' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', {name: 'Nome atualizado'}])
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', { name: 'Nome atualizado' }])
   })
 
   it('edição: falha no cache depois do PATCH aceito não vira erro — avisa o sucesso e navega', async () => {
@@ -1815,6 +1839,11 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
     fireEvent.click(screen.getByRole('link', { name: 'Senha' }))
     expect(confirmSpy).toHaveBeenCalled()
+    // Revisão final (PP-287): este `confirm` é sobre DADOS não salvos, não
+    // sobre uma senha ainda não copiada — não pode usar o mesmo texto do
+    // outro motivo de bloqueio (`LEAVE_CONFIRM_MESSAGE`).
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringMatching(/alterações não salvas/i))
+    expect(confirmSpy.mock.calls[0][0]).not.toBe(LEAVE_CONFIRM_MESSAGE)
     // `confirm` devolveu `false`: a navegação foi bloqueada, ainda na aba Dados.
     expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue('Novo Nome')
     confirmSpy.mockRestore()

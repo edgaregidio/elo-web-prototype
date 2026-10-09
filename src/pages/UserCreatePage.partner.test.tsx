@@ -457,6 +457,50 @@ describe('UserCreatePage — editar', () => {
     expect(getUser).toHaveBeenCalledTimes(1)
   })
 
+  // Revisão final (PP-287): o split em abas introduziu uma regressão — a
+  // tela única antiga mandava Dados e Permissões no MESMO PATCH, então um
+  // perfil trocado nunca se perdia. Com Salvars separados, trocar o perfil
+  // na aba Permissões, ir para Dados (confirmando o aviso da Tarefa 9) e
+  // salvar só Dados não pode descartar a troca de perfil em silêncio.
+  it('trocar o perfil sem salvar e depois salvar Dados não descarta a troca: fica na página e avisa', async () => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-operator'))
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      loadedPartnerUser('role-operator', { name: 'Nome Atualizado' }),
+    )
+
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers', 'canManageMasterData'],
+        capabilities: withCapabilities(),
+      }),
+    })
+
+    fireEvent.click(await screen.findByRole('link', { name: 'Permissões' }))
+    await screen.findByText('Operador de Balcão')
+    fireEvent.click(screen.getByText('Administrador Parceiro'))
+    // Não clica no Salvar da aba Permissões: a troca fica pendente.
+
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    irParaAbaDados()
+    confirmSpy.mockRestore()
+
+    fireEvent.change(await screen.findByPlaceholderText('Digite o nome'), {
+      target: { value: 'Nome Atualizado' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(updateUser).toHaveBeenCalledWith('user-1', { name: 'Nome Atualizado' })
+    expect(routerMocks.navigate).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith(
+        'Alteração de perfil não salva',
+        expect.stringMatching(/aba Permissões/i),
+      ),
+    )
+  })
+
   it('não salva a edição com o parceiro apagado, para não promover a conta à central', async () => {
     routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
     vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-operator'))
@@ -597,14 +641,18 @@ describe('UserCreatePage — editar', () => {
     expect(grantUserProfile).not.toHaveBeenCalled()
   })
   it.each([
-    // `UserGrantsPanel` (Tarefa 3) não distingue `PERMISSION_PREREQUISITE_MISSING`
-    // no apply-perfil (só no conceder-permissão-avulsa): os dois casos de 409
-    // caem no mesmo `byStatus`, genérico. A mensagem real vem de
-    // `USER_WRITE_STATUS_MESSAGES` (`UserGrantsPanel.tsx`), não da antiga
-    // (removida na Tarefa 4) específica desta tela.
-    [409, 'PERMISSION_PREREQUISITE_MISSING', 'Já existe outro usuário com os dados informados.'],
-    [409, undefined, 'Já existe outro usuário com os dados informados.'],
-    [400, undefined, 'Revise os dados informados.'],
+    // Revisão final (PP-287): o apply-perfil usa o MESMO mapeamento que a
+    // antiga `UserCreatePage.tsx` (removida na Tarefa 4) usava para esta
+    // ação — restaurado em `UserGrantsPanel.tsx` porque o genérico
+    // `USER_WRITE_STATUS_MESSAGES` (pensado para criar/editar usuário)
+    // produzia mensagens sem sentido aqui (ex.: 409 de "login duplicado").
+    [
+      409,
+      'PERMISSION_PREREQUISITE_MISSING',
+      'Faltam permissões necessárias para aplicar este perfil.',
+    ],
+    [409, undefined, 'Há um conflito de permissões. Revise as concessões do usuário.'],
+    [400, undefined, 'O perfil não possui permissões válidas para aplicar.'],
   ])('mostra erro de concessões para status %s e código %s', async (status, code, message) => {
     routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
     vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-admin'))
@@ -626,6 +674,31 @@ describe('UserCreatePage — editar', () => {
         screen.getByRole('button', { name: 'Aplicar concessões do perfil salvo' }),
       ).toBeEnabled(),
     )
+  })
+
+  // Revisão final (PP-287): a spec original só dava a esta conta "aplicar
+  // perfil salvo" + a lista de concessões — "conceder permissão avulsa" é
+  // exclusiva do GAV (Plano B, GavUserPage, fora desta tela). A Tarefa 7
+  // tinha ido além do escopo; o dono decidiu reverter
+  // (`UserConcessoesTab` agora passa `allowIndividualGrant={false}`). Este
+  // teste trava o escopo revertido.
+  it('não mostra "Conceder permissão avulsa" na aba Concessões do parceiro', async () => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-admin'))
+
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({ permissions: ['canManageUsers'], establishmentId: 'est-1' }),
+    })
+
+    await irParaAbaConcessoes()
+    expect(
+      await screen.findByRole('button', { name: 'Aplicar concessões do perfil salvo' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Conceder permissão avulsa')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Conceder permissão' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('combobox', { name: /permissão para adicionar/i }),
+    ).not.toBeInTheDocument()
   })
 
   // Antes das Tarefas 4-7, "Aplicar concessões" vivia na MESMA tela do

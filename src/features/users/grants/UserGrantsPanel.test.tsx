@@ -20,6 +20,10 @@ function renderPanel(overrides: Partial<Parameters<typeof UserGrantsPanel>[0]> =
         variant="manage"
         applyProfile={{ mode: 'currentRole', roleId: 'role-admin' }}
         permissionOptions={[{ name: 'canIssueVouchers', label: 'Emitir vouchers' }]}
+        // Sem default de verdade (o componente não tem um) — só para o TS
+        // aceitar o spread de um `Partial`; todo teste abaixo passa o seu
+        // próprio valor explicitamente em `overrides`, nunca depende deste.
+        allowIndividualGrant={false}
         {...overrides}
       />
     </QueryClientProvider>,
@@ -29,7 +33,7 @@ function renderPanel(overrides: Partial<Parameters<typeof UserGrantsPanel>[0]> =
 describe('UserGrantsPanel', () => {
   it('modo manage, applyProfile currentRole: mostra o botão único, sem seletor de perfil', async () => {
     vi.mocked(userAccessApi.listUserGrants).mockResolvedValue([])
-    renderPanel()
+    renderPanel({ allowIndividualGrant: true })
     expect(
       await screen.findByRole('button', { name: /aplicar concessões do perfil salvo/i }),
     ).toBeInTheDocument()
@@ -40,8 +44,10 @@ describe('UserGrantsPanel', () => {
     vi.mocked(userAccessApi.listUserGrants).mockResolvedValue([])
     vi.mocked(usersApi.grantUserProfile).mockResolvedValue([])
     const user = userEvent.setup()
-    renderPanel()
-    await user.click(await screen.findByRole('button', { name: /aplicar concessões do perfil salvo/i }))
+    renderPanel({ allowIndividualGrant: true })
+    await user.click(
+      await screen.findByRole('button', { name: /aplicar concessões do perfil salvo/i }),
+    )
     await waitFor(() =>
       expect(usersApi.grantUserProfile).toHaveBeenCalledWith('user-1', 'role-admin', undefined),
     )
@@ -51,8 +57,11 @@ describe('UserGrantsPanel', () => {
     vi.mocked(userAccessApi.listUserGrants).mockResolvedValue([])
     renderPanel({
       applyProfile: { mode: 'picker', profiles: [{ id: 'profile-1', label: 'Financeiro GAV' }] },
+      allowIndividualGrant: true,
     })
-    expect(await screen.findByRole('combobox', { name: /perfil para aplicar/i })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('combobox', { name: /perfil para aplicar/i }),
+    ).toBeInTheDocument()
   })
 
   it('lista uma concessão ativa e permite revogar quando isPagana', async () => {
@@ -61,7 +70,7 @@ describe('UserGrantsPanel', () => {
     ])
     vi.mocked(userAccessApi.revokeUserPermission).mockResolvedValue(undefined)
     const user = userEvent.setup()
-    renderPanel({ isPagana: true })
+    renderPanel({ isPagana: true, allowIndividualGrant: true })
     await user.click(await screen.findByRole('button', { name: /remover emitir vouchers/i }))
     await waitFor(() =>
       expect(userAccessApi.revokeUserPermission).toHaveBeenCalledWith('user-1', 'canIssueVouchers'),
@@ -72,13 +81,13 @@ describe('UserGrantsPanel', () => {
     vi.mocked(userAccessApi.listUserGrants).mockResolvedValue([
       { permission: 'canIssueVouchers', expiresAt: null, grantedVia: null, grantedBy: null },
     ])
-    renderPanel({ isPagana: false })
+    renderPanel({ isPagana: false, allowIndividualGrant: true })
     await screen.findByText('canIssueVouchers')
     expect(screen.queryByRole('button', { name: /remover/i })).not.toBeInTheDocument()
   })
 
   it('isEditingSelf: mostra o aviso, sem formulários nem lista de ações', async () => {
-    renderPanel({ isEditingSelf: true })
+    renderPanel({ isEditingSelf: true, allowIndividualGrant: true })
     expect(
       await screen.findByText(/próprias concessões não podem ser alteradas/i),
     ).toBeInTheDocument()
@@ -89,16 +98,18 @@ describe('UserGrantsPanel', () => {
     vi.mocked(userAccessApi.listUserGrants).mockResolvedValue([
       { permission: 'canIssueVouchers', expiresAt: null, grantedVia: null, grantedBy: null },
     ])
-    renderPanel({ variant: 'history', isEditingSelf: true })
+    renderPanel({ variant: 'history', isEditingSelf: true, allowIndividualGrant: false })
     await screen.findByText('canIssueVouchers')
-    expect(screen.queryByText(/próprias concessões não podem ser alteradas/i)).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/próprias concessões não podem ser alteradas/i),
+    ).not.toBeInTheDocument()
   })
 
   it('variant history: só a lista completa, sem formulários nem revogar', async () => {
     vi.mocked(userAccessApi.listUserGrants).mockResolvedValue([
       { permission: 'canIssueVouchers', expiresAt: null, grantedVia: null, grantedBy: null },
     ])
-    renderPanel({ variant: 'history', isPagana: true })
+    renderPanel({ variant: 'history', isPagana: true, allowIndividualGrant: false })
     await screen.findByText('canIssueVouchers')
     expect(screen.queryByRole('button', { name: /aplicar/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /conceder/i })).not.toBeInTheDocument()
@@ -114,7 +125,19 @@ describe('UserGrantsPanel', () => {
         grantedBy: null,
       },
     ])
-    renderPanel({ variant: 'history' })
+    renderPanel({ variant: 'history', allowIndividualGrant: false })
     expect(await screen.findByText(/expirou em/i)).toBeInTheDocument()
+  })
+
+  it('allowIndividualGrant false: esconde o cartão de permissão avulsa, mantém o de aplicar perfil', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue([])
+    renderPanel({ allowIndividualGrant: false })
+    expect(
+      await screen.findByRole('button', { name: /aplicar concessões do perfil salvo/i }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Conceder permissão' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('combobox', { name: /permissão para adicionar/i }),
+    ).not.toBeInTheDocument()
   })
 })

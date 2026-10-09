@@ -4,8 +4,11 @@ import { useBeforeUnload, useBlocker } from 'react-router-dom'
 /**
  * Mesmo texto do `window.confirm` dos dois chamadores (PP-46 e PP-204): os
  * dois perdem a mesma coisa (uma senha ainda não copiada/salva) ao navegar.
+ * Exportada porque um chamador que personaliza `message` só para ALGUNS
+ * casos (ex.: `UserPage`, revisão final do PP-287) ainda precisa deste texto
+ * exato para os outros — sem reescrevê-lo num segundo lugar.
  */
-const LEAVE_CONFIRM_MESSAGE =
+export const LEAVE_CONFIRM_MESSAGE =
   'Esta senha ainda não foi copiada ou salva. Se você sair desta tela agora, ela será perdida. Continuar?'
 
 /**
@@ -34,10 +37,20 @@ const LEAVE_CONFIRM_MESSAGE =
  * devolve se ESSA navegação específica deve mesmo ser bloqueada; omitido,
  * bloqueia sempre que `active` (o comportamento de antes, usado também pelo
  * `UserPasswordActions`, que não tem abas).
+ *
+ * `message` (opcional, revisão final do PP-287): o texto do `confirm`.
+ * Default `LEAVE_CONFIRM_MESSAGE` (senha não copiada) — mantém todo chamador
+ * existente (`UserPasswordActions`, e o próprio `UserPage` para o motivo
+ * senha) idêntico sem precisar passar nada. `UserPage` tem uma SEGUNDA razão
+ * de bloquear (Dados/Permissões não salvos ao trocar de aba, Tarefa 9) cujo
+ * texto não tem nada a ver com senha — por isso aceita também uma função do
+ * pathname de destino, para devolver o texto certo por ramo (mesma decisão
+ * que `shouldBlockTo` já faz) em vez de uma string fixa.
  */
 export function useLeaveGuard(
   active: boolean,
   shouldBlockTo?: (nextPathname: string) => boolean,
+  message: string | ((nextPathname: string) => string) = LEAVE_CONFIRM_MESSAGE,
 ): () => void {
   useBeforeUnload(
     useCallback(
@@ -61,9 +74,11 @@ export function useLeaveGuard(
         }
         if (!active) return false
         if (shouldBlockTo && !shouldBlockTo(nextLocation.pathname)) return false
-        return !window.confirm(LEAVE_CONFIRM_MESSAGE)
+        const confirmMessage =
+          typeof message === 'function' ? message(nextLocation.pathname) : message
+        return !window.confirm(confirmMessage)
       },
-      [active, shouldBlockTo],
+      [active, shouldBlockTo, message],
     ),
   )
 

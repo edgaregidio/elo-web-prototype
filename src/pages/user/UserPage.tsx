@@ -23,7 +23,7 @@ import {
   getUser,
   updateUser,
 } from '../../features/users/api/users-api'
-import { useLeaveGuard } from '../../hooks/use-leave-guard'
+import { LEAVE_CONFIRM_MESSAGE, useLeaveGuard } from '../../hooks/use-leave-guard'
 import { useMountedRef } from '../../hooks/use-mounted-ref'
 import {
   TEMPORARY_PASSWORD_MIN_LENGTH,
@@ -131,6 +131,16 @@ const USER_WRITE_STATUS_MESSAGES = {
   400: 'Revise os dados informados.',
   ...USER_ACCESS_STATUS_MESSAGES,
 } as const
+
+/**
+ * Revisão final (PP-287): o `confirm` de trocar de aba com Dados/Permissões
+ * não salvos (Tarefa 9) usava o MESMO texto do guard de senha
+ * (`LEAVE_CONFIRM_MESSAGE`) — sem sentido aqui, não há senha nenhuma em
+ * jogo. `useLeaveGuard` escolhe entre esta frase e `LEAVE_CONFIRM_MESSAGE`
+ * por navegação, ver `shouldBlockTo`/`message` abaixo.
+ */
+const UNSAVED_TAB_CHANGES_MESSAGE =
+  'Você tem alterações não salvas nesta aba. Se continuar, elas serão perdidas. Continuar?'
 
 /** Campo a campo: intocado (igual à base antiga) segue o servidor; editado fica. */
 function rebaseForm(
@@ -368,6 +378,13 @@ export function UserPage() {
     passwordGuardActive || unsavedTabChanges,
     (nextPathname) =>
       stripTabSuffix(nextPathname) === basePath ? unsavedTabChanges : passwordGuardActive,
+    // Mesmo ramo que `shouldBlockTo` usa para decidir SE bloqueia decide
+    // também COM QUE TEXTO: trocar de aba (mesma base) é sobre dados não
+    // salvos; sair da página de verdade é sobre a senha ainda não copiada.
+    (nextPathname) =>
+      stripTabSuffix(nextPathname) === basePath
+        ? UNSAVED_TAB_CHANGES_MESSAGE
+        : LEAVE_CONFIRM_MESSAGE,
   )
 
   // A MESMA regra pinta o campo e, só na criação, bloqueia o envio.
@@ -491,6 +508,17 @@ export function UserPage() {
         ...(form.isActive !== original.isActive && { active: form.isActive }),
       }
       if (Object.keys(dadosChanges).length === 0) {
+        // Nada mudou NESTA aba — mas um perfil trocado e não salvo na aba
+        // Permissões (revisão final do PP-287) É uma mudança pendente, só não
+        // é desta aba: "Nenhum dado foi alterado" seria enganoso aqui, então
+        // aponta para onde a mudança de verdade está.
+        if (permissoesDirty) {
+          notify.warning(
+            'Alteração de perfil não salva',
+            'Vá para a aba Permissões e clique em Salvar para aplicar a troca de perfil.',
+          )
+          return
+        }
         // Nada mudou: não há o que mandar (um PATCH vazio só gastaria uma ida).
         // Fica na página: o operador pode ter esperado salvar algo.
         notify.info('Nada a salvar', 'Nenhum dado do usuário foi alterado.')
@@ -521,6 +549,18 @@ export function UserPage() {
           // Segue para o aviso de sucesso e a navegação.
         }
         notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
+        // Revisão final (PP-287): `permissoesDirty` ainda reflete o formulário
+        // ANTES deste PATCH (mesmo motivo do comentário abaixo sobre
+        // `dadosDirty`) — um `roleId` trocado na aba Permissões e nunca salvo
+        // por lá não pode ser descartado em silêncio só porque a aba Dados
+        // salvou. Fica na página e avisa, em vez de navegar para `/users`.
+        if (permissoesDirty) {
+          notify.warning(
+            'Alteração de perfil não salva',
+            'Vá para a aba Permissões e clique em Salvar para aplicar a troca de perfil.',
+          )
+          return false
+        }
         // Tarefa 9: `dadosDirty` ainda reflete o formulário ANTES deste PATCH
         // (o rebase de `baseline.current` só acontece no efeito de
         // hidratação, no próximo render) — sem isto, o próprio `navigate`
@@ -788,7 +828,10 @@ export function UserPage() {
         </div>
       </div>
 
-      <nav aria-label="Abas do usuário" className="flex gap-1 overflow-x-auto border-b border-border">
+      <nav
+        aria-label="Abas do usuário"
+        className="flex gap-1 overflow-x-auto border-b border-border"
+      >
         {tabs.map((tab) => (
           <NavLink
             key={tab.to}
@@ -796,7 +839,9 @@ export function UserPage() {
             end={tab.end}
             className={({ isActive }) =>
               `whitespace-nowrap border-b-2 px-4 py-3 text-xs font-black uppercase tracking-widest transition-colors ${
-                isActive ? 'border-primary text-primary' : 'border-transparent text-text-muted hover:text-text-base'
+                isActive
+                  ? 'border-primary text-primary'
+                  : 'border-transparent text-text-muted hover:text-text-base'
               }`
             }
           >

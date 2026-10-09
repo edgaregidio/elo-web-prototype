@@ -23,6 +23,7 @@ import {
   STATEMENT_BATCH_LIMIT,
   approvalBlockersFor,
   availabilityFor,
+  detailedStatementPath,
   formatCnpj,
   formatDaysSince,
   previousMonth,
@@ -548,6 +549,7 @@ export function MonthlyClosing() {
                 ) : (
                   items.map((item) => {
                     const blockers = approvalBlockersFor(item)
+                    const detailedPath = detailedStatementPath(item)
                     return (
                       <tr key={item.id} data-slot="statement-row" className="hover:bg-primary/5">
                         <td className={TD_CLASS}>
@@ -617,18 +619,26 @@ export function MonthlyClosing() {
                             Atrás do MESMO requisito da rota de destino (que não
                             é o desta tela): sem ele, o link levaria a um
                             redirect — um beco sem saída.
+
+                            Sem o parceiro na linha também não há link: um
+                            `establishment=undefined` na URL abre o destino com
+                            um filtro que não é de ninguém (PP-323).
                           */}
-                          <Can
-                            requirement={DETAILED_STATEMENT_REQUIREMENT}
-                            fallback={<span className="text-text-muted">—</span>}
-                          >
-                            <Link
-                              to={`/financeiro/detalhado?establishment=${item.establishmentId}&period=${item.period}&status=CONSUMED`}
-                              className="inline-flex items-center gap-1 text-sm font-black text-primary"
+                          {detailedPath ? (
+                            <Can
+                              requirement={DETAILED_STATEMENT_REQUIREMENT}
+                              fallback={<span className="text-text-muted">—</span>}
                             >
-                              Abrir <ExternalLink size={14} aria-hidden="true" />
-                            </Link>
-                          </Can>
+                              <Link
+                                to={detailedPath}
+                                className="inline-flex items-center gap-1 text-sm font-black text-primary"
+                              >
+                                Abrir <ExternalLink size={14} aria-hidden="true" />
+                              </Link>
+                            </Can>
+                          ) : (
+                            <span className="text-text-muted">—</span>
+                          )}
                         </td>
                       </tr>
                     )

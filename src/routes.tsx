@@ -12,6 +12,7 @@ import { Benefits } from './pages/Benefits'
 import { Verification } from './pages/Verification'
 import { DetailedStatement } from './pages/DetailedStatement'
 import { MonthlyClosing } from './pages/MonthlyClosing'
+import { TseReplay } from './pages/TseReplay'
 import { PartnerAccount } from './pages/PartnerAccount'
 import UserCreatePage from './pages/UserCreatePage'
 import { SyncConfig } from './pages/SyncConfig'
@@ -352,6 +353,15 @@ export function MainRoutes() {
                     path="financeiro/parceiros/:partnerId/conta"
                     element={<PartnerAccount />}
                   />
+                </Route>
+
+                {/* Reenviar do TSE por chave (PP-344): superadmin Pagana COM a flag —
+                    a API exige as duas, como em /sync-config. Fora de
+                    ROUTE_PERMISSIONS de propósito: nunca é tela de pouso. */}
+                <Route element={<RequirePermission permission={{ pagana: true }} />}>
+                  <Route element={<RequirePermission permission="canReplayTseRecords" />}>
+                    <Route path="sincronizacao/reenviar-tse" element={<TseReplay />} />
+                  </Route>
                 </Route>
               </Route>
             </Route>

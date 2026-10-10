@@ -19,6 +19,7 @@ import {
   AlertCircle,
   UserCog,
   SlidersHorizontal,
+  RefreshCw,
 } from 'lucide-react'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { usePermission } from '../../features/auth/hooks/use-permission'
@@ -105,6 +106,17 @@ export function SidebarLeft({
       label: 'Fechamento Mensal',
       path: '/financeiro/fechamento',
     },
+    // Superadmin Pagana com `canReplayTseRecords` (PP-344): o mesmo critério do
+    // guarda da rota e da API.
+    ...(isPagana && can('canReplayTseRecords')
+      ? [
+          {
+            icon: <RefreshCw size={20} />,
+            label: 'Reenviar do TSE',
+            path: '/sincronizacao/reenviar-tse',
+          },
+        ]
+      : []),
   ]
 
   const menuItems = allMenuItems.filter((item) => {

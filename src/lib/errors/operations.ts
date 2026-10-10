@@ -86,6 +86,11 @@ export const API_OPERATIONS = [
   // observabilidade
   'dashboard.summary',
   'health.get',
+  // reenvio do TSE por chave (PP-344) — só superadmin Pagana; a Web é a única
+  // cliente destas rotas.
+  'syncOps.replayContext',
+  'syncOps.replay',
+  'syncOps.replayJob',
 ] as const
 
 export type ApiOperation = (typeof API_OPERATIONS)[number]

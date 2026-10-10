@@ -97,17 +97,24 @@ describe('syncConfigApi', () => {
     })
   })
 
-  it('salva o rascunho em PATCH /sync-config só com as quatro dimensões', async () => {
+  it('salva o rascunho em PATCH /sync-config com as quatro dimensões e a revisão conferida (PP-315)', async () => {
     vi.mocked(apiRequest).mockResolvedValue(EMPTY_VIEW)
 
-    // Um rascunho lido da API carrega `revision` e autores: nada disso vai no corpo
-    // (chave desconhecida é 400).
-    await saveSyncConfigDraft(DRAFT)
+    // Um rascunho lido da API carrega `revision` e autores: nada disso vai no
+    // corpo (chave desconhecida é 400). A revisão vai como `draftRevision`, a
+    // precondição — e é a lida ANTES de editar, não a do objeto.
+    await saveSyncConfigDraft(DRAFT, 4)
+    await saveSyncConfigDraft(DOCUMENT, 0)
 
-    expect(apiRequest).toHaveBeenCalledWith('/sync-config', {
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/sync-config', {
       op: 'syncConfig.saveDraft',
       method: 'PATCH',
-      body: DOCUMENT,
+      body: { ...DOCUMENT, draftRevision: 4 },
+    })
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/sync-config', {
+      op: 'syncConfig.saveDraft',
+      method: 'PATCH',
+      body: { ...DOCUMENT, draftRevision: 0 },
     })
   })
 

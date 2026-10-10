@@ -316,7 +316,7 @@ describe('SyncConfig', () => {
     expect(input).toHaveValue('')
     await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
     await waitFor(() =>
-      expect(saveSyncConfigDraft).toHaveBeenCalledWith(doc({ tenants: ['7', '9', '12'] })),
+      expect(saveSyncConfigDraft).toHaveBeenCalledWith(doc({ tenants: ['7', '9', '12'] }), 2),
     )
   })
 
@@ -349,7 +349,10 @@ describe('SyncConfig', () => {
 
     await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
 
-    await waitFor(() => expect(saveSyncConfigDraft).toHaveBeenCalledWith(doc({ tenants: ['9'] })))
+    // A revisão lida (2) vai junto: é a precondição do PATCH (PP-315).
+    await waitFor(() =>
+      expect(saveSyncConfigDraft).toHaveBeenCalledWith(doc({ tenants: ['9'] }), 2),
+    )
     // 2. Salvo, mas explicitamente NÃO aplicado.
     expect(await screen.findByText('Rascunho salvo — ainda NÃO aplicado em produção')).toBeVisible()
     expect(processButton()).toBeEnabled()
@@ -390,7 +393,7 @@ describe('SyncConfig', () => {
     await user.click(await screen.findByRole('button', { name: /^Remover ID 5/ }))
     await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
 
-    await waitFor(() => expect(saveSyncConfigDraft).toHaveBeenCalledWith(PUBLISHED_DOC))
+    await waitFor(() => expect(saveSyncConfigDraft).toHaveBeenCalledWith(PUBLISHED_DOC, 3))
     await waitFor(() =>
       expect(notify.success).toHaveBeenCalledWith('Rascunho salvo', expect.any(String)),
     )
@@ -684,9 +687,85 @@ describe('SyncConfig', () => {
     // As alterações continuam na tela, ainda não salvas.
     expect(stateBanner()).toHaveTextContent('Alterações não salvas')
 
-    // Salvar de novo é sobrescrever de propósito.
+    // Salvar de novo é sobrescrever de propósito — sobre a revisão DELES (3),
+    // que é a que a releitura acabou de ver.
     await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
-    await waitFor(() => expect(saveSyncConfigDraft).toHaveBeenCalledWith(doc({ tenants: ['9'] })))
+    await waitFor(() =>
+      expect(saveSyncConfigDraft).toHaveBeenCalledWith(doc({ tenants: ['9'] }), 3),
+    )
+  })
+
+  it('o 409 SYNC_CONFIG_DRAFT_STALE do PATCH — outro salvou ENTRE a releitura e a gravação — é "o rascunho mudou", sem sobrescrever (PP-315)', async () => {
+    // A releitura ainda viu a revisão 2 (a base), então o PATCH saiu com
+    // `draftRevision: 2`; no meio, outro superadmin salvou a 3. O backend
+    // recusa e nada é gravado: a tela relê, mostra o rascunho deles e trata
+    // como o conflito que a releitura teria pego um instante antes.
+    const theirs = savedDraftView(doc({ tenants: ['7', '9', '11'] }))
+    vi.mocked(getSyncConfig)
+      // 1. a carga da tela; 2. a releitura antes do PATCH — ainda a base.
+      .mockResolvedValueOnce(processedView())
+      .mockResolvedValueOnce(processedView())
+      // 3. a releitura depois do 409 (e tudo que vier depois): o deles.
+      .mockResolvedValue(theirs)
+    vi.mocked(saveSyncConfigDraft).mockRejectedValueOnce(
+      new ApiError({
+        message: 'A API respondeu com status 409',
+        status: 409,
+        code: 'SYNC_CONFIG_DRAFT_STALE',
+        responseBody: { statusCode: 409, code: 'SYNC_CONFIG_DRAFT_STALE', message: 'stale' },
+      }),
+    )
+    vi.mocked(saveSyncConfigDraft).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] }), 4))
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith('O rascunho mudou', expect.any(String)),
+    )
+    expect(saveSyncConfigDraft).toHaveBeenCalledTimes(1)
+    expect(saveSyncConfigDraft).toHaveBeenCalledWith(doc({ tenants: ['9'] }), 2)
+    expect(notify.success).not.toHaveBeenCalled()
+    expect(stateBanner()).toHaveTextContent('Alterações não salvas')
+
+    // Salvar de novo é sobrescrever de propósito, agora sobre a revisão deles.
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+    await waitFor(() =>
+      expect(saveSyncConfigDraft).toHaveBeenLastCalledWith(doc({ tenants: ['9'] }), 3),
+    )
+  })
+
+  it('o 409 do PATCH sem conseguir reler ainda diz que nada foi gravado — nunca "pode ter sido aplicada"', async () => {
+    vi.mocked(getSyncConfig)
+      .mockResolvedValueOnce(processedView())
+      .mockResolvedValueOnce(processedView())
+      .mockRejectedValueOnce(
+        new ApiError({ message: 'A API respondeu com status 503', status: 503 }),
+      )
+      .mockResolvedValue(processedView())
+    vi.mocked(saveSyncConfigDraft).mockRejectedValueOnce(
+      new ApiError({
+        message: 'A API respondeu com status 409',
+        status: 409,
+        code: 'SYNC_CONFIG_DRAFT_STALE',
+        responseBody: { statusCode: 409, code: 'SYNC_CONFIG_DRAFT_STALE', message: 'stale' },
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao salvar',
+        expect.stringMatching(/nada foi gravado/),
+      ),
+    )
+    expect(vi.mocked(notify.error).mock.calls[0][1]).not.toMatch(/pode ter sido aplicada/)
   })
 
   it('não abre a confirmação se o rascunho mudou no servidor desde que a tela carregou', async () => {
@@ -1087,7 +1166,8 @@ describe('SyncConfig', () => {
     expect(await screen.findByText(/Nada salvo ainda/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
 
-    await waitFor(() => expect(saveSyncConfigDraft).toHaveBeenCalledWith(doc()))
+    // Sem rascunho no servidor, a precondição é a revisão 0 (PP-315).
+    await waitFor(() => expect(saveSyncConfigDraft).toHaveBeenCalledWith(doc(), 0))
     expect(await screen.findByText('Rascunho salvo — ainda NÃO aplicado em produção')).toBeVisible()
   })
 

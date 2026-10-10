@@ -1,3 +1,4 @@
+import { EXPORT_RATE_LIMITED } from './exportRateLimit'
 import type { ApiOperation } from './operations'
 
 /**
@@ -63,6 +64,16 @@ export const OPERATION_MESSAGES = {
 
   'voucher.sendEmail': {
     404: 'Voucher não encontrado.',
+  },
+
+  // O 429 genérico fala em "tentativas"; aqui o limite é de downloads, e a
+  // tela ainda acrescenta o tempo de espera (`describeExportRateLimit`).
+  'voucher.export': {
+    429: EXPORT_RATE_LIMITED,
+  },
+
+  'account.export': {
+    429: EXPORT_RATE_LIMITED,
   },
 
   'statement.list': {

@@ -90,8 +90,13 @@ describe('AdminBlock — atalhos por prefixo de rota, não por rótulo', () => {
     const links = within(nav).getAllByRole('link')
     const hrefs = links.map((link) => link.getAttribute('href'))
 
+    // A empresa do contexto segue nos links (igual ao SidebarLeft).
     expect(hrefs).toEqual(
-      expect.arrayContaining(['/brindes/pj', '/brindes/casais', '/brindes/funcionarios']),
+      expect.arrayContaining([
+        '/brindes/pj?empresa=c-par',
+        '/brindes/casais?empresa=c-par',
+        '/brindes/funcionarios?empresa=c-par',
+      ]),
     )
     expect(hrefs).not.toContain('/parceiros')
     expect(hrefs).not.toContain('/parceiros/beneficios')

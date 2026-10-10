@@ -177,6 +177,29 @@ describe('useListState', () => {
     expect(result.current.list.queryParams.search).toBe('BBB')
   })
 
+  // Corrida relatada em revisão: o timer do debounce de "BBB" (disparado pela
+  // navegação externa) é cancelado pela digitação antes de disparar, então
+  // `debouncedSearch` nunca passa por "BBB" — settla direto de volta em
+  // "AAA", o MESMO texto de antes da navegação. Sem tratar isso, o efeito de
+  // sincronização via (a string) via comparar só o texto concluiria "nada
+  // mudou" e nunca reescreveria a URL, deixando-a presa em "BBB" enquanto o
+  // campo e a consulta mostram "AAA".
+  it('retyping the old text within the debounce window after an external nav still reconciles the URL', () => {
+    const { result } = renderHook(
+      () => ({ list: useListState(CONFIG), navigate: useNavigate(), location: useLocation() }),
+      { wrapper: wrapperWithEntry('/vouchers?q=AAA&page=2') },
+    )
+    act(() => vi.advanceTimersByTime(350))
+
+    act(() => result.current.navigate('/vouchers?q=BBB'))
+    act(() => result.current.list.setSearch('AAA'))
+    act(() => vi.advanceTimersByTime(350))
+
+    expect(result.current.list.searchInput).toBe('AAA')
+    expect(new URLSearchParams(result.current.location.search).get('q')).toBe('AAA')
+    expect(result.current.list.queryParams.search).toBe('AAA')
+  })
+
   it('an external navigation that drops q clears the search input', () => {
     const { result } = renderHook(
       () => ({ list: useListState(CONFIG), navigate: useNavigate(), location: useLocation() }),

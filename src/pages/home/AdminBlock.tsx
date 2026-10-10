@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom'
 import { RefreshCw, Settings } from 'lucide-react'
 import { type NavLeaf, visibleNav } from '../../components/@core/nav-items'
 import { usePermission } from '../../features/auth/hooks/use-permission'
+import { contextHref } from '../../features/context/context-href'
 import { HOME_MONTHLY_SUMMARY_REQUIREMENT } from '../../features/context/context-support'
+import { useWorkContext } from '../../features/context/use-work-context'
 import { useMonthlySummary } from '../../features/dashboard/hooks/use-monthly-summary'
 import { summarizeDashboard } from '../../features/dashboard/summarize-dashboard'
 import { formatCentsBRL } from '../../lib/format'
@@ -28,6 +30,7 @@ function isAdminRoute(to: string): boolean {
  */
 export function AdminBlock() {
   const { can } = usePermission()
+  const { companyId, period, unitIds } = useWorkContext()
 
   const shortcuts: NavLeaf[] = useMemo(() => {
     return visibleNav(can).flatMap((entry) => {
@@ -51,7 +54,7 @@ export function AdminBlock() {
             {shortcuts.map(({ to, label, icon: Icon }) => (
               <li key={to}>
                 <Link
-                  to={to}
+                  to={contextHref(to, { companyId, period, unitIds }, can)}
                   className="flex items-center gap-3 rounded-2xl border border-border bg-page/40 p-4 text-sm font-bold text-text-base transition-colors hover:border-primary hover:text-primary"
                 >
                   <Icon size={18} className="flex-shrink-0 text-primary" />

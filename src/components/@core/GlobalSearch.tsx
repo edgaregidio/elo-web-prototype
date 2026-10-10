@@ -2,7 +2,6 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -19,6 +18,7 @@ import type { Voucher } from '../../features/vouchers/types/voucher.types'
 import { listEstablishments } from '../../features/establishments/api/establishments-api'
 import type { Establishment } from '../../features/establishments/types/establishment.types'
 import { listBeneficiaries } from '../../features/beneficiaries/api/beneficiaries-api'
+import { legacyPresetFor } from '../../features/beneficiaries/components/beneficiary-list-presets'
 import {
   companyProfileOf,
   type Beneficiary,
@@ -85,17 +85,17 @@ function partnerItem(establishment: Establishment): ResultItem {
 
 /**
  * Destino por tipo de beneficiário (spec §3.2): casal → Casais; PJ
- * classificado como funcionário → Funcionários; demais PJ → PJ. Decide pelo
- * `kind`, não pela presença do perfil: uma PJ legada sem perfil ainda é PJ
- * (a classificação cai em `UNKNOWN`) e não pode abrir Casais. `q` leva o
- * nome, igual ao que `useListState` das telas de Brindes já lê da URL.
+ * classificado como funcionário → Funcionários; demais PJ → PJ.
+ * `legacyPresetFor` (fonte única com o redirect legado de `/beneficiaries`
+ * em `routes.tsx`) decide pelo `kind`, não pela presença do perfil: uma PJ
+ * legada sem perfil ainda é PJ e não pode abrir Casais. `q` leva o nome,
+ * igual ao que `useListState` das telas de Brindes já lê da URL.
  */
 function beneficiaryDestination(beneficiary: Beneficiary): string {
   const q = encodeURIComponent(beneficiary.name)
-  if (beneficiary.kind === 'COUPLE') return `/brindes/casais?q=${q}`
-  const classification = companyProfileOf(beneficiary)?.classification ?? 'UNKNOWN'
-  if (classification === 'EMPLOYEE') return `/brindes/funcionarios?q=${q}`
-  return `/brindes/pj?q=${q}`
+  const classification = companyProfileOf(beneficiary)?.classification ?? null
+  const preset = legacyPresetFor(beneficiary.kind, classification)
+  return `${preset.path}?q=${q}`
 }
 
 function beneficiaryItem(beneficiary: Beneficiary): ResultItem {
@@ -245,31 +245,37 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
   // as setas/Enter não escolherem um resultado que não é da busca na tela.
   const debounceStale = debounced !== (searchEligible ? trimmed : '')
 
-  const groups = useMemo(
-    () =>
-      [
-        groupFrom('vouchers', canVouchers, vouchersQuery, voucherItem, debounceStale),
-        groupFrom('partners', canPartners, partnersQuery, partnerItem, debounceStale),
-        groupFrom(
-          'beneficiaries',
-          canBeneficiaries,
-          beneficiariesQuery,
-          beneficiaryItem,
-          debounceStale,
-        ),
-      ].filter((group): group is ResultGroup => group !== null),
-    [
-      canVouchers,
-      canPartners,
+  // Nem `groups` nem `flatItems` memoizam de verdade: `useQueries` devolve
+  // objetos novos a cada render, então os dois recalculariam de qualquer
+  // jeito — um `useMemo` aqui só fingia economizar. `indexById`, montado uma
+  // vez por render, troca o `flatItems.findIndex(...)` por item (O(n²) no
+  // total) por uma consulta O(1).
+  const groups: ResultGroup[] = [
+    groupFrom('vouchers', canVouchers, vouchersQuery, voucherItem, debounceStale),
+    groupFrom('partners', canPartners, partnersQuery, partnerItem, debounceStale),
+    groupFrom(
+      'beneficiaries',
       canBeneficiaries,
-      vouchersQuery,
-      partnersQuery,
       beneficiariesQuery,
+      beneficiaryItem,
       debounceStale,
-    ],
-  )
+    ),
+  ].filter((group): group is ResultGroup => group !== null)
 
-  const flatItems = useMemo(() => groups.flatMap((group) => group.items), [groups])
+  const flatItems = groups.flatMap((group) => group.items)
+  const indexById = new Map(flatItems.map((item, index) => [item.id, index]))
+
+  // `activeIndex` é posição, não identidade: se um grupo resolve depois dos
+  // outros (ou um refetch esvazia um grupo), `flatItems` muda de tamanho/
+  // ordem sem nenhuma tecla ser apertada, e o índice destacado passa a
+  // apontar para outro item. `handleQueryChange` já zera a cada tecla; isto
+  // cobre toda vez que a LISTA muda por conta própria.
+  const flatIds = flatItems.map((item) => item.id).join('\0')
+  const [lastFlatIds, setLastFlatIds] = useState(flatIds)
+  if (lastFlatIds !== flatIds) {
+    setLastFlatIds(flatIds)
+    if (activeIndex !== -1) setActiveIndex(-1)
+  }
 
   const showPanel = isOpen && trimmed.length > 0
 
@@ -301,12 +307,16 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
       if (!isStale()) goTo(voucherDestination(code))
     } catch (err) {
       if (isStale()) return
-      setIsOpen(true)
       setCodeMessage(
         err instanceof ApiError && err.status === 404
           ? 'Nenhum voucher com esse código'
           : 'Falha ao buscar',
       )
+      // Só reabre se o campo ainda estiver focado: um blur já recolheu o
+      // campo (celular) e fechou o painel de propósito, e um 404/erro
+      // chegando depois não pode reabrir um listbox solto sobre a tela sem
+      // o campo visível para fechá-lo.
+      if (document.activeElement === inputRef.current) setIsOpen(true)
     } finally {
       lookingUpRef.current = false
       setIsLookingUpCode(false)
@@ -543,7 +553,7 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
                   {!group.isPending &&
                     !group.isError &&
                     group.items.map((item) => {
-                      const flatIndex = flatItems.findIndex((flat) => flat.id === item.id)
+                      const flatIndex = indexById.get(item.id) ?? -1
                       return (
                         <div
                           key={item.id}

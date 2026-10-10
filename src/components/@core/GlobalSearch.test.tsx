@@ -238,6 +238,21 @@ describe('GlobalSearch', () => {
       expect(screen.getByTestId('location')).toHaveTextContent('/inicio')
       expect(input).toHaveValue('8583g3')
     })
+
+    it('um 404 que chega depois do blur não reabre o painel', async () => {
+      const user = userEvent.setup()
+      const pending = deferred<Voucher>()
+      getVoucher.mockReturnValue(pending.promise)
+      renderGlobalSearch('/inicio')
+
+      const input = screen.getByRole('combobox', { name: 'Buscar' })
+      await user.type(input, '8583g2{Enter}')
+      input.blur()
+
+      await act(async () => pending.reject(new ApiError({ message: 'not found', status: 404 })))
+
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    })
   })
 
   it('sem canReadQrCodeAndCode, um código de 6 caracteres vira busca livre (não chama getVoucher, sem dica)', async () => {
@@ -560,6 +575,36 @@ describe('GlobalSearch', () => {
     await user.keyboard('{ArrowDown}{ArrowDown}{Enter}')
 
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/parceiros/e9'))
+  })
+
+  it('um grupo que resolve depois não deixa o destaque apontar para outro item', async () => {
+    const user = userEvent.setup()
+    let resolvePartners!: (value: ReturnType<typeof pageResult>) => void
+    listVouchers.mockResolvedValue(pageResult([voucherFixture({ id: 'v1', code: 'CARA01' })]))
+    listEstablishments.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvePartners = resolve
+        }),
+    )
+    renderGlobalSearch()
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    await user.type(input, 'carauba')
+    await screen.findByText('CARA01')
+
+    // Parceiros ainda "Buscando...": só o voucher está em `flatItems` agora.
+    await user.keyboard('{ArrowDown}')
+    expect(input).toHaveAttribute('aria-activedescendant', 'vouchers-v1')
+
+    // Parceiros resolve: `flatItems` cresce sem nenhuma tecla ter sido
+    // apertada. O destaque não pode migrar para o item que entrou na lista.
+    await act(async () =>
+      resolvePartners(pageResult([establishmentFixture({ id: 'e9', name: 'Bar Carauba' })])),
+    )
+    await screen.findByText('Bar Carauba')
+
+    expect(input).not.toHaveAttribute('aria-activedescendant')
   })
 
   it('clicar num voucher encontrado por texto leva a /vouchers?q=<CODE>&status=ALL (I1)', async () => {

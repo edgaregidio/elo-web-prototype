@@ -28,8 +28,8 @@ import { MonthlyClosing } from './pages/MonthlyClosing'
 import { PartnerAccount } from './pages/PartnerAccount'
 import UserCreatePage from './pages/UserCreatePage'
 import {
-  BENEFICIARY_LIST_PRESETS,
   allowsClassificationFilter,
+  legacyPresetFor,
 } from './features/beneficiaries/components/beneficiary-list-presets'
 import { ForcedPasswordChangePage } from './pages/ForcedPasswordChangePage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
@@ -159,32 +159,6 @@ function RequireMembership() {
 function AppLayout() {
   const { noActiveMembership } = useAuth()
   return <DefaultLayout bare={noActiveMembership} />
-}
-
-/**
- * Página de brindes que um link antigo de `/beneficiaries` descreveria. O
- * filtro de classificação da lista antiga só casava PJ, então ele sozinho
- * (sem `kind`) também é um link de PJ. Quem é funcionário e quem é PJ vem dos
- * presets, não de literais repetidos aqui.
- *
- * Um link SEM `kind` e SEM `classification` (o `/beneficiaries` nu, que a
- * lista antiga abria em "Todos" — casais + PJ juntos) cai em PJ, não em
- * Casais: a fila "a classificar" é o destino mais acionável agora que a
- * lista não é mais única, e um operador de PJ com o link nos favoritos não
- * pode cair numa lista onde a busca por uma PJ sempre volta vazia.
- */
-function legacyPresetFor(kind: string | null, classification: string | null) {
-  const { funcionarios } = BENEFICIARY_LIST_PRESETS
-  if (kind === 'COUPLE') return BENEFICIARY_LIST_PRESETS.casais
-  // `fixed.classification`, não `classificationFilter`: aqui a pergunta é
-  // "este link descreve a página de Funcionários?" (classificação FIXA da
-  // página), não "este valor é um filtro opcional válido" — Funcionários não
-  // tem filtro opcional (`classificationFilter: null`), então
-  // `allowsClassificationFilter` sempre diria não.
-  const fixedAsStrings: readonly string[] | undefined = funcionarios.fixed.classification
-  return classification && fixedAsStrings?.includes(classification)
-    ? funcionarios
-    : BENEFICIARY_LIST_PRESETS.pj
 }
 
 /**
@@ -322,6 +296,18 @@ export function UserFormRoute() {
 }
 
 /**
+ * Remonta ao trocar de parceiro sem desmontar (a busca global leva de
+ * `/parceiros/A` direto a `/parceiros/B`, mesma rota): sem a `key`, o rascunho
+ * de edição e os modais de extrato de A (`isEditing`, `establishmentDraft`,
+ * `statementToApprove`...) continuam valendo na tela de B, e salvar manda o
+ * valor de A para B.
+ */
+function PartnerDetailsRoute() {
+  const { partnerId } = useParams()
+  return <PartnerDetails key={partnerId} />
+}
+
+/**
  * Uma conta de estabelecimento abre no formulário de parceiro, uma central no
  * GAV: o formulário certo vem da própria conta, não de quem digitou a URL.
  */
@@ -399,7 +385,7 @@ export function MainRoutes() {
               </Route>
               <Route element={<RequirePermission requirement={PARTNERS_READ} />}>
                 <Route path="parceiros" element={<Partners />} />
-                <Route path="parceiros/:partnerId" element={<PartnerDetails />} />
+                <Route path="parceiros/:partnerId" element={<PartnerDetailsRoute />} />
               </Route>
 
               {/* Solicitações de permissão temporária */}

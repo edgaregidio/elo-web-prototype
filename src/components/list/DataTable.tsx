@@ -140,6 +140,14 @@ export interface DataTableProps<T extends RowData> {
    * navigation). `getRowHref(row)` is used as-is — no `?empresa` is added
    * here; `WorkContextProvider` restores it on arrival (PP-101, revisão
    * #88, achado 7 do round 2).
+   *
+   * Trade-off conhecido (achado 7 do round 3): um duplo clique para
+   * selecionar uma palavra numa célula comum (não a do Link) navega no
+   * primeiro `click`, antes de a seleção existir — a guarda de seleção só
+   * cobre o arraste, não esse gesto. Aceito deliberadamente: adiar a
+   * navegação do clique simples até passar a janela de duplo clique
+   * atrasaria TODA navegação por clique simples, para um ganho que só
+   * importa em colunas com texto longo o bastante para valer copiar.
    */
   getRowHref?: (row: T) => string
   /**
@@ -171,21 +179,6 @@ export function DataTable<T extends RowData>({
   const navigate = useNavigate()
   const isClickableRow = Boolean(getRowHref) || Boolean(onRowClick)
 
-  /**
-   * `getRowHref(row)` tal como veio — sem `?empresa` (PP-101, revisão #88,
-   * achado 7 do round 2). `WorkContextProvider` já restaura a empresa
-   * validada da sessão quando a URL chega sem `?empresa` (navegação sem o
-   * parâmetro — breadcrumb, atalho da Início, `navigate()`, redirecionamento
-   * de permissão — ver o comentário em `WorkContextProvider.tsx`), e
-   * reescreve a URL sozinho. Repassar o `?empresa` CRU daqui contraria o
-   * contrato de `contextHref` (`features/context/context-href.ts`: "nunca a
-   * query crua, para não repassar um `?empresa` ainda não validado ou já
-   * recusado") sem acrescentar garantia nenhuma, e acoplava este componente
-   * genérico de tabela ao contexto de trabalho.
-   */
-  const hrefFor = (original: T): string | undefined =>
-    getRowHref ? getRowHref(original) : undefined
-
   // Mouse-only (I2): the row is no longer a keyboard target once the Link
   // cell carries that responsibility, so there is no keydown handler here.
   // With `getRowHref`, `onRowClick` is an extra notification (e.g. tracking)
@@ -195,20 +188,27 @@ export function DataTable<T extends RowData>({
   // non-primary button or a modifier key means "do nothing" instead.
   const handleRowClick =
     (original: T, href: string | undefined) => (event: React.MouseEvent<HTMLTableRowElement>) => {
-      if (!shouldHandleRowEvent(event)) return
+      const hasModifier = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+      // `ignoreSelection` quando há modificador (PP-101, revisão #88, achado
+      // 1 do round 3): o próprio `mousedown` com Shift (todos os navegadores)
+      // ou Ctrl (Firefox, seleção de célula) muda a seleção ANTES deste
+      // `click` rodar, então checar a seleção aqui sem essa ressalva
+      // engolia o próprio gesto que deveria abrir nova aba.
+      if (!shouldHandleRowEvent(event, { ignoreSelection: hasModifier })) return
       if (!href) {
-        const isPlainPrimaryClick =
-          event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
-        if (!isPlainPrimaryClick) return
+        if (event.button !== 0 || hasModifier) return
         onRowClick?.(original)
         return
       }
       onRowClick?.(original)
-      // `shiftKey`/`altKey` ao lado de `ctrlKey`/`metaKey` (PP-101, revisão
-      // #88, achado 3 do round 2): no Link da própria célula, Shift+clique
-      // abre uma janela nova (comportamento nativo do navegador) — sem isto,
-      // o resto da linha navegava na MESMA aba para o mesmo gesto.
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+      // `shiftKey` ao lado de `ctrlKey`/`metaKey`, mas não `altKey` (PP-101,
+      // revisão #88, achado 3 do round 2 e achado 2 do round 3): no Link da
+      // própria célula, Shift+clique abre uma janela nova (comportamento
+      // nativo do navegador) — sem isto, o resto da linha navegava na MESMA
+      // aba para o mesmo gesto. Já Alt+clique não abre aba em nenhum `<a>`
+      // nativo (baixa o destino, ou não faz nada especial), então incluí-lo
+      // aqui divergia do Link que o resto da linha espelha.
+      if (event.ctrlKey || event.metaKey || event.shiftKey) {
         window.open(href, '_blank', 'noopener')
         return
       }
@@ -343,7 +343,7 @@ export function DataTable<T extends RowData>({
                       </tr>
                     ))
                   : table.getRowModel().rows.map((row) => {
-                      const href = hrefFor(row.original)
+                      const href = getRowHref?.(row.original)
                       return (
                         <tr
                           key={row.id}
@@ -360,8 +360,15 @@ export function DataTable<T extends RowData>({
                               cell.column.columnDef.cell,
                               cell.getContext(),
                             )
-                            const isLinkCell =
+                            // Só a célula do Link, e só com `href` definido — o teste
+                            // estreita o tipo de volta pra `string | undefined` numa
+                            // variável (PP-101, revisão #88, achado 8 do round 3), já
+                            // que o estreitamento do `&&` acima se perde ao sair da
+                            // expressão.
+                            const linkHref =
                               href !== undefined && cell.column.id === linkColumn.id
+                                ? href
+                                : undefined
                             return (
                               <td
                                 key={cell.id}
@@ -373,9 +380,9 @@ export function DataTable<T extends RowData>({
                                 data-row-ignore={meta?.interactive ? '' : undefined}
                                 className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''}`}
                               >
-                                {isLinkCell && href ? (
+                                {linkHref ? (
                                   <Link
-                                    to={href}
+                                    to={linkHref}
                                     onClick={
                                       onRowClick ? () => onRowClick(row.original) : undefined
                                     }

@@ -54,6 +54,17 @@ export const PARTNERS_READ: PermissionRequirement = {
   any: ['canManageMasterData', 'canReviewStatements'],
 }
 
+/**
+ * Quem vê a lista de Parceiros (PP-101, revisão #88, achado 5 do round 3):
+ * `GET /establishments` exige `canManageMasterData` no nível da classe na
+ * API. O literal se repetia, digitado à mão, em quatro lugares (este menu,
+ * o gate da rota em `routes.tsx`, o breadcrumb condicional em
+ * `PartnerDetails.tsx` e a busca global) — um rename do gate na API exigiria
+ * lembrar de atualizar os quatro, e esquecer um deixava o breadcrumb ou o
+ * redirect pós-desativação apontando para uma rota que só redireciona.
+ */
+export const PARTNERS_LIST: PermissionRequirement = 'canManageMasterData'
+
 export const NAV_ITEMS: readonly NavEntry[] = [
   { kind: 'leaf', label: 'Início', to: '/', icon: Home },
   {
@@ -120,7 +131,7 @@ export const NAV_ITEMS: readonly NavEntry[] = [
         label: 'Parceiros',
         to: '/parceiros',
         icon: Store,
-        requirement: 'canManageMasterData',
+        requirement: PARTNERS_LIST,
       },
     ],
   },

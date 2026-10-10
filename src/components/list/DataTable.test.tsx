@@ -396,11 +396,33 @@ describe('DataTable: navegação por linha (PP-101, revisão)', () => {
       expect(navigateMock).not.toHaveBeenCalled()
     })
 
-    it('Alt+click em outra célula abre nova aba e não navega in-app', () => {
+    // PP-101, revisão #88, achado 1 do round 3: o `fireEvent.click` do jsdom
+    // não muda a seleção, então o teste acima passava mesmo sem tratar os
+    // modificadores ANTES da guarda de seleção. Num navegador de verdade, o
+    // próprio `mousedown` com Shift (ou Ctrl no Firefox) deixa uma seleção
+    // não colapsada na linha antes do `click` — simulado aqui mockando
+    // `getSelection`, como os outros testes de seleção desta suíte.
+    it('Shift+click ainda abre nova aba mesmo com uma seleção de texto já aberta na linha', () => {
       mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} />)
-      fireEvent.click(screen.getByText('Cidade X').closest('td')!, { altKey: true })
+      const td = screen.getByText('Cidade X').closest('td')!
+      vi.spyOn(window, 'getSelection').mockReturnValue({
+        isCollapsed: false,
+        anchorNode: td.firstChild,
+      } as unknown as Selection)
+
+      fireEvent.click(td, { shiftKey: true })
       expect(window.open).toHaveBeenCalledWith('/parceiros/1', '_blank', 'noopener')
       expect(navigateMock).not.toHaveBeenCalled()
+    })
+
+    // PP-101, revisão #88, achado 2 do round 3: Alt+clique não espelha o
+    // Link (no `<a>` nativo ele baixa o destino ou não faz nada especial,
+    // nunca abre aba) — navega in-app como um clique simples.
+    it('Alt+click em outra célula navega in-app, não abre nova aba', () => {
+      mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} />)
+      fireEvent.click(screen.getByText('Cidade X').closest('td')!, { altKey: true })
+      expect(navigateMock).toHaveBeenCalledWith('/parceiros/1')
+      expect(window.open).not.toHaveBeenCalled()
     })
 
     it('clique do meio (auxclick, button 1) em outra célula abre nova aba com noopener', () => {

@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { Can } from '../features/auth/components/Can'
 import { usePermission } from '../features/auth/hooks/use-permission'
+import { PARTNERS_LIST } from '../components/@core/nav-items'
 import { accountPath } from '../features/account/account'
 import { getEstablishment } from '../features/establishments/api/establishments-api'
 import {
@@ -105,7 +106,7 @@ export function PartnerDetails() {
   // A lista de parceiros exige canManageMasterData (PP-101); contas sem a
   // permissão (ex.: Financeiro, parceiro) voltam para o Início em vez de
   // um /parceiros que a rota vai redirecionar de qualquer forma.
-  const canOpenPartnersList = can('canManageMasterData')
+  const canOpenPartnersList = can(PARTNERS_LIST)
   // Sem `?empresa` (PP-101, revisão #88, achado 7 do round 2):
   // `WorkContextProvider` restaura a empresa validada da sessão numa
   // navegação sem o parâmetro, como já faz para os breadcrumbs abaixo —

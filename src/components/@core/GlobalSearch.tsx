@@ -10,6 +10,7 @@ import { useNavigate } from 'react-router-dom'
 import { useQueries, type UseQueryResult } from '@tanstack/react-query'
 import { Loader2, Search } from 'lucide-react'
 import { usePermission } from '../../features/auth/hooks/use-permission'
+import { PARTNERS_LIST } from './nav-items'
 import { useWorkContext } from '../../features/context/use-work-context'
 import { withCompany } from '../../features/context/with-company'
 import { useDebouncedValue } from '../../hooks/use-debounced-value'
@@ -169,7 +170,7 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
   // mesma permissão (só o detalhe `/parceiros/:id` segue com PARTNERS_READ,
   // que também aceita `canReviewStatements` — o único outro flag que o
   // handler de `GET /establishments/:id` troca pela classe, ver nav-items.ts).
-  const canPartners = can('canManageMasterData')
+  const canPartners = can(PARTNERS_LIST)
   const canBeneficiaries = can('canManageMasterData')
 
   const [query, setQuery] = useState('')

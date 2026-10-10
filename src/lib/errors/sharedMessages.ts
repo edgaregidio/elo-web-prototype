@@ -109,6 +109,15 @@ export const API_CODE_MESSAGES = {
    * token comum nunca recebe este código.
    */
   PASSWORD_CHANGE_REQUIRED: 'É preciso definir uma nova senha para continuar.',
+  /**
+   * A API responde este 409 em `PATCH /users/{id}` quando o corpo manda
+   * `updatedAt` (lido de um `GET` anterior) e ele não bate mais com a linha —
+   * outro administrador salvou uma alteração nesse meio-tempo (PP-240). Nada
+   * foi gravado; o chamador precisa recarregar a conta antes de tentar de
+   * novo.
+   */
+  USER_VERSION_CONFLICT:
+    'Este usuário foi alterado por outra pessoa. Atualize a tela e tente de novo.',
 } as const
 
 /**

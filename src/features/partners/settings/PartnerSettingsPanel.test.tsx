@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   paganaUser,
@@ -11,8 +12,11 @@ import type { User } from '../../auth/types/auth.types'
 import type { Establishment } from '../../establishments/types/establishment.types'
 import {
   deactivateEstablishment,
+  setEstablishmentCompanies,
   updateEstablishment,
 } from '../../establishments/api/establishments-api'
+import { listCompanies } from '../../companies/api/companies-api'
+import type { Company } from '../../companies/types/company.types'
 import { PartnerSettingsPanel } from './PartnerSettingsPanel'
 
 const establishment: Establishment = {
@@ -23,14 +27,33 @@ const establishment: Establishment = {
   segment: 'RESTAURANT',
   active: true,
   invoicePaymentTermDays: 30,
+  companies: [],
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
+}
+
+function company(overrides: Partial<Company> = {}): Company {
+  return {
+    id: 'company-aurora',
+    name: 'SPE Aurora',
+    acronym: 'AURORA',
+    document: '11.222.333/0001-44',
+    policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: true, syncFrom: null },
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  }
 }
 
 vi.mock('../../establishments/api/establishments-api', () => ({
   getEstablishment: vi.fn(),
   updateEstablishment: vi.fn(),
   deactivateEstablishment: vi.fn(),
+  setEstablishmentCompanies: vi.fn(),
+}))
+
+vi.mock('../../companies/api/companies-api', () => ({
+  listCompanies: vi.fn(),
 }))
 
 vi.mock('../../../components/@core/CustomToast', () => ({
@@ -63,6 +86,8 @@ describe('PartnerSettingsPanel', () => {
     vi.clearAllMocks()
     vi.mocked(updateEstablishment).mockReset()
     vi.mocked(deactivateEstablishment).mockReset()
+    vi.mocked(setEstablishmentCompanies).mockReset()
+    vi.mocked(listCompanies).mockReset()
   })
 
   it('mostra os dados do TSE somente leitura', () => {
@@ -86,7 +111,7 @@ describe('PartnerSettingsPanel', () => {
 
     renderPanel()
 
-    fireEvent.click(screen.getByRole('button', { name: /editar/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
     // CNPJ/segmento/localização seguem como contexto, não como input.
     expect(
       screen.getByText('CNPJ, segmento e localização vêm do TSE e só são editáveis por lá.'),
@@ -119,7 +144,7 @@ describe('PartnerSettingsPanel', () => {
 
     renderPanel()
 
-    fireEvent.click(screen.getByRole('button', { name: /editar/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
     fireEvent.change(termInput(), { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
@@ -133,7 +158,7 @@ describe('PartnerSettingsPanel', () => {
   it('prazo inválido mostra o erro e não salva', () => {
     renderPanel()
 
-    fireEvent.click(screen.getByRole('button', { name: /editar/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
     fireEvent.change(termInput(), { target: { value: '400' } })
 
     expect(screen.getByText(TERM_ERROR)).toBeInTheDocument()
@@ -157,7 +182,7 @@ describe('PartnerSettingsPanel', () => {
 
     renderPanel()
 
-    fireEvent.click(screen.getByRole('button', { name: /editar/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
     fireEvent.change(termInput(), { target: { value: '45' } })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
@@ -173,12 +198,12 @@ describe('PartnerSettingsPanel', () => {
   it('Cancelar descarta o rascunho', () => {
     renderPanel()
 
-    fireEvent.click(screen.getByRole('button', { name: /editar/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
     fireEvent.change(termInput(), { target: { value: '45' } })
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
 
     expect(screen.getByText('30 dias')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /editar/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
     expect(termInput()).toHaveValue(30)
   })
 
@@ -255,7 +280,7 @@ describe('PartnerSettingsPanel', () => {
   it('sem a capability establishmentWrites: edita o prazo, mas não desativa', () => {
     renderPanel({ user: paganaUser({ permissions: ['canManageMasterData'] }) })
 
-    expect(screen.getByRole('button', { name: /editar/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Editar' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /desativar empreendimento/i })).toBeNull()
   })
 
@@ -268,7 +293,7 @@ describe('PartnerSettingsPanel', () => {
     })
 
     expect(screen.getByText(establishment.document)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /editar/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull()
     expect(screen.queryByRole('button', { name: /desativar empreendimento/i })).toBeNull()
   })
 
@@ -281,7 +306,159 @@ describe('PartnerSettingsPanel', () => {
       }),
     })
 
-    expect(screen.queryByRole('button', { name: /editar/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull()
     expect(screen.queryByRole('button', { name: /desativar empreendimento/i })).toBeNull()
+  })
+
+  describe('empresas clientes', () => {
+    it('mostra as empresas já classificadas, somente leitura', () => {
+      renderPanel({
+        value: {
+          ...establishment,
+          companies: [company(), company({ id: 'company-beta', name: 'SPE Beta', acronym: null })],
+        },
+      })
+
+      expect(screen.getByRole('heading', { name: 'Empresas clientes' })).toBeInTheDocument()
+      expect(screen.getByText('SPE Aurora')).toBeInTheDocument()
+      expect(screen.getByText('SPE Beta')).toBeInTheDocument()
+    })
+
+    it('sem nenhuma empresa classificada: mostra o aviso', () => {
+      renderPanel()
+
+      expect(screen.getByText('Nenhuma empresa classificada.')).toBeInTheDocument()
+    })
+
+    it('editar: busca o catálogo, adiciona uma empresa e salva', async () => {
+      const user = userEvent.setup()
+      vi.mocked(listCompanies).mockResolvedValue({
+        items: [company(), company({ id: 'company-beta', name: 'SPE Beta', acronym: null })],
+        total: 2,
+        limit: 200,
+        offset: 0,
+      })
+      vi.mocked(setEstablishmentCompanies).mockResolvedValue({
+        ...establishment,
+        companies: [company()],
+      })
+
+      renderPanel()
+
+      fireEvent.click(screen.getByRole('button', { name: /editar empresas/i }))
+      expect(listCompanies).toHaveBeenCalled()
+
+      await user.click(await screen.findByPlaceholderText('Buscar empresa...'))
+      await user.click(await screen.findByRole('option', { name: /SPE Aurora/ }))
+      fireEvent.click(screen.getByRole('button', { name: 'Adicionar' }))
+
+      expect(screen.getByText('SPE Aurora')).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar empresas' }))
+
+      await waitFor(() =>
+        expect(setEstablishmentCompanies).toHaveBeenCalledWith('establishment-1', [
+          'company-aurora',
+        ]),
+      )
+      await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Parceiro atualizado'))
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: 'Salvar empresas' })).toBeNull(),
+      )
+    })
+
+    it('remover uma empresa do rascunho antes de salvar', async () => {
+      vi.mocked(listCompanies).mockResolvedValue({
+        items: [company()],
+        total: 1,
+        limit: 200,
+        offset: 0,
+      })
+
+      renderPanel({
+        value: { ...establishment, companies: [company(), company({ id: 'company-beta', name: 'SPE Beta', acronym: null })] },
+      })
+
+      fireEvent.click(screen.getByRole('button', { name: /editar empresas/i }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Remover SPE Beta' }))
+
+      expect(screen.queryByText('SPE Beta')).toBeNull()
+      expect(screen.getByText('SPE Aurora')).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar empresas' }))
+      await waitFor(() =>
+        expect(setEstablishmentCompanies).toHaveBeenCalledWith('establishment-1', [
+          'company-aurora',
+        ]),
+      )
+    })
+
+    it('Cancelar descarta o rascunho de empresas', async () => {
+      vi.mocked(listCompanies).mockResolvedValue({
+        items: [company({ id: 'company-beta', name: 'SPE Beta', acronym: null })],
+        total: 1,
+        limit: 200,
+        offset: 0,
+      })
+
+      renderPanel({ value: { ...establishment, companies: [company()] } })
+
+      fireEvent.click(screen.getByRole('button', { name: /editar empresas/i }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Remover SPE Aurora' }))
+      expect(screen.queryByText('SPE Aurora')).toBeNull()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+
+      expect(screen.getByText('SPE Aurora')).toBeInTheDocument()
+      expect(setEstablishmentCompanies).not.toHaveBeenCalled()
+    })
+
+    it('falha ao salvar empresas mostra o toast de erro original', async () => {
+      vi.mocked(listCompanies).mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+      vi.mocked(setEstablishmentCompanies).mockRejectedValue(
+        new ApiError({ message: 'A API respondeu com status 403', status: 403 }),
+      )
+
+      renderPanel({ value: { ...establishment, companies: [company()] } })
+
+      fireEvent.click(screen.getByRole('button', { name: /editar empresas/i }))
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar empresas' }))
+
+      await waitFor(() =>
+        expect(notify.error).toHaveBeenCalledWith(
+          'Falha ao atualizar parceiro',
+          'Seu usuário não tem permissão para editar parceiros.',
+        ),
+      )
+    })
+
+    it('sem canManageMasterData: empresas somente leitura, sem botão de editar', () => {
+      renderPanel({
+        user: paganaUser({
+          permissions: ['canViewPartnerStatementPage'],
+          capabilities: withCapabilities('establishmentWrites'),
+        }),
+        value: { ...establishment, companies: [company()] },
+      })
+
+      expect(screen.getByText('SPE Aurora')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /editar empresas/i })).toBeNull()
+    })
+
+    it('não-Pagana com canManageMasterData: edita empresas mesmo sem poder editar o prazo', () => {
+      renderPanel({
+        user: paganaUser({
+          pagana: false,
+          permissions: ['canManageMasterData'],
+          capabilities: withCapabilities('establishmentWrites'),
+        }),
+      })
+
+      // A rota real (PUT .../companies) exige só canManageMasterData, sem
+      // Pagana — ao contrário de editar o prazo e desativar, que exigem os
+      // dois (ver PartnerSettingsPanel.tsx).
+      expect(screen.getByRole('button', { name: /editar empresas/i })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /^editar$/i })).toBeNull()
+    })
   })
 })

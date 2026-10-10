@@ -86,6 +86,22 @@ export function deactivateEstablishment(id: string): Promise<Establishment> {
   })
 }
 
+/**
+ * `PUT /establishments/{id}/companies` — substitui a classificação por
+ * empresa cliente **na fatia que quem chama enxerga** (o backend decide; a
+ * web manda a lista final que mostrou na tela, igual ao corpo que a API
+ * documenta). Exige `canManageMasterData`.
+ */
+export function setEstablishmentCompanies(
+  id: string,
+  companyIds: string[],
+): Promise<Establishment> {
+  return apiRequest<Establishment>(`/establishments/${id}/companies`, {
+    method: 'PUT',
+    body: { companyIds },
+  })
+}
+
 export interface ListFacetParams {
   search?: string
   limit?: number

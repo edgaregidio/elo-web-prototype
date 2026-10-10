@@ -1,3 +1,10 @@
+/** Empresa (SPE) em que o parceiro foi classificado — `GET /establishments/{id}`. */
+export interface EstablishmentCompany {
+  id: string
+  name: string
+  acronym: string | null
+}
+
 export interface Establishment {
   id: string
   name: string
@@ -6,6 +13,8 @@ export interface Establishment {
   segment: string
   active: boolean
   invoicePaymentTermDays: number | null
+  /** Classificação por empresa cliente (PP-103) — `PUT /establishments/{id}/companies`. */
+  companies: EstablishmentCompany[]
   createdAt: string
   updatedAt: string
 }

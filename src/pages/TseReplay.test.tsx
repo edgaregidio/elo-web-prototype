@@ -215,6 +215,11 @@ describe('TseReplay — confirmação (R2.10, R2.13)', () => {
     expect(within(dialog).getByTestId('flag-voucherIssuedEmail')).toHaveTextContent('LIGADO')
     expect(within(dialog).getByTestId('flag-voucherCancelledEmail')).toHaveTextContent('DESLIGADO')
     expect(dialog).toHaveTextContent('SPE Aurora (exceto Aurora Sul)')
+    // A lista vem só da política: o filtro global (/sync-config) não entra,
+    // então o aviso diz que ela é um teto.
+    expect(within(dialog).getByTestId('replay-email-targets')).toHaveTextContent(
+      /filtro global de sincronização pode excluir algumas/i,
+    )
     expect(dialog).toHaveTextContent('Boreal Centro (SPE Boreal)')
     expect(dialog).toHaveTextContent(/fora do escopo/i)
 

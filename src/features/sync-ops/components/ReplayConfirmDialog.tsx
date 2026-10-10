@@ -113,7 +113,8 @@ export function ReplayConfirmDialog({
             </li>
           </ul>
           <div className="mt-2" data-testid="replay-email-targets">
-            Empresas e unidades que o reenvio alcança e que mandam e-mail na emissão:{' '}
+            Empresas e unidades que a política deixa no escopo e que mandam e-mail na emissão (o
+            filtro global de sincronização pode excluir algumas — aí o reenvio não as alcança):{' '}
             {targets.length === 0 ? (
               <strong>nenhuma</strong>
             ) : (

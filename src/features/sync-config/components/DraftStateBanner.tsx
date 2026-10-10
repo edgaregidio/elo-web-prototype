@@ -163,6 +163,16 @@ function copyFor(
           ? 'A configuração da tela é a versão publicada, e o gav-tse confirmou o envio — com uma ressalva sobre o backfill: veja o painel de status.'
           : 'A configuração da tela é a versão publicada, e o gav-tse confirmou o envio.',
       }
+    case 'inherited':
+      return {
+        tone: 'slate',
+        icon: <CircleDashed size={20} />,
+        title: 'Vigente no gav-tse, ainda não publicado por esta tela',
+        description:
+          remote?.source === 'secret'
+            ? 'As listas abaixo são o filtro que o gav-tse usa hoje, vindo da configuração de ambiente. Nada foi salvo nem publicado daqui: a primeira publicação o substitui — confira cada lista antes.'
+            : 'As listas abaixo são o filtro que o gav-tse usa hoje. Nada foi salvo nem publicado daqui: a primeira publicação o substitui — confira cada lista antes.',
+      }
     case 'empty':
       return {
         tone: 'slate',

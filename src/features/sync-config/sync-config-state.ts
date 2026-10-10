@@ -172,14 +172,54 @@ export function serverMatches(fresh: SyncConfigView, expected: ExpectedServerSta
  * (`draftDiffersFromPublished`): é a mesma comparação que decide se o
  * `process` publica algo, e a tela não pode discordar dela.
  */
-export type DraftState = 'unsaved' | 'saved' | 'processed' | 'empty'
+/**
+ * Onde a tela ABRE (PP-345): o rascunho salvo, senão a versão publicada,
+ * senão o filtro EM VIGOR no gav-tse (`remote.filter` — o do secret, antes
+ * da primeira publicação), senão o vazio.
+ *
+ * Sem o terceiro degrau a tela de um Elo sem histórico abria VAZIA — e vazio
+ * no gav-tse é TODOS: um "Salvar" desatento gravaria "sincronizar tudo" por
+ * cima de um filtro que existe. `remote` tem de vir pareado com `view`
+ * (`liveReadFor`); sem ele, o vazio continua sendo o que se mostra, com a
+ * nota de que vazio é todos.
+ *
+ * É a referência de "não salvo" da tela, NÃO a base de concorrência das
+ * escritas: essa continua sendo {@link serverDraftDocument} — o que o
+ * servidor tem de fato.
+ */
+export function baselineDocument(
+  view: SyncConfigView | undefined,
+  remote: SyncConfigRemote | null | undefined,
+): SyncFilterDocument {
+  if (view?.draft || view?.published) return serverDraftDocument(view)
+  return remote?.filter ?? EMPTY_SYNC_FILTER
+}
+
+/** A tela abriu no filtro em vigor lá, que esta tela nunca publicou (PP-345). */
+export function opensOnInheritedFilter(
+  view: SyncConfigView | undefined,
+  remote: SyncConfigRemote | null | undefined,
+): boolean {
+  return !!view && !view.draft && !view.published && !!remote?.filter
+}
+
+/**
+ * - `inherited` (PP-345): nada salvo nem publicado por esta tela, e ela mostra
+ *   o filtro EM VIGOR no gav-tse — vigente lá, ainda não publicado daqui.
+ * - `empty`: nada salvo, e não se sabe o que vigora lá.
+ */
+export type DraftState = 'unsaved' | 'saved' | 'processed' | 'inherited' | 'empty'
 
 export function deriveDraftState(
   view: SyncConfigView | undefined,
   working: SyncFilterDocument,
+  remote?: SyncConfigRemote | null,
 ): DraftState {
-  if (!documentsEqual(working, serverDraftDocument(view))) return 'unsaved'
-  if (!view?.published) return view?.draft ? 'saved' : 'empty'
+  if (!documentsEqual(working, baselineDocument(view, remote))) return 'unsaved'
+  if (!view?.published) {
+    if (view?.draft) return 'saved'
+    return opensOnInheritedFilter(view, remote) ? 'inherited' : 'empty'
+  }
   return view.draftDiffersFromPublished ? 'saved' : 'processed'
 }
 
@@ -558,7 +598,7 @@ export function deriveScreenStatus(
   watch: PendingWatch | null,
   stuckAllowed = true,
 ): ScreenStatus {
-  const state = deriveDraftState(view, working)
+  const state = deriveDraftState(view, working, remote)
   const issues = validateDocument(working)
   const { key, stuck, inFlight } = pushInFlightOf(view, observedAt, watch, stuckAllowed)
   const pushStatus = view?.push.status ?? null
@@ -799,6 +839,9 @@ export function processHint(status: ScreenStatus): string {
   if (state === 'unsaved') return 'Salve o rascunho antes de processar.'
   if (state === 'empty') {
     return 'Nada salvo ainda. Salvar agora grava o filtro vazio (que, publicado, sincroniza tudo) como rascunho.'
+  }
+  if (state === 'inherited') {
+    return 'A tela mostra o filtro que vigora hoje no gav-tse. Salvar grava ele como rascunho; nada é aplicado até processar.'
   }
   if (status.issues.length > 0) return 'Corrija os problemas apontados antes de processar.'
   if (state === 'saved' && status.blocksProcessing) {

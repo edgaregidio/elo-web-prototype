@@ -167,4 +167,22 @@ export const OPERATION_MESSAGES = {
     // TSE_REPLAY_UNAVAILABLE
     503: 'Não foi possível atualizar o andamento agora — o reenvio continua.',
   },
+
+  // PP-345 — escrita da política de sincronização. Os 422 desta rota são
+  // várias recusas de ESTADO (empresa sem data de início, unidade ativada sob
+  // empresa que não sincroniza, pausa que AMPLIARIA o escopo, documento que o
+  // gav-tse não aceitaria); a tela barra antes as que consegue ver, e esta
+  // frase cobre as demais sem repetir o texto técnico do servidor.
+  'syncPolicy.writeCompany': {
+    404: 'Não encontramos essa empresa entre as que você administra.',
+    422: 'Essa política não pode ser gravada assim: confira a data de início e se a mudança não deixaria alguma unidade sincronizando sem querer.',
+  },
+
+  'syncPolicy.writeUnit': {
+    404: 'Não encontramos essa unidade entre as que você administra.',
+    // `UNIT_NOT_ACTIVATABLE`: a unidade não está ativa no TSE. Por (op,
+    // status) e não em `sharedMessages.ts` (que tem paridade com o App).
+    409: 'Esta unidade não está ativa no TSE e não pode sincronizar. Ative-a lá primeiro.',
+    422: 'Essa política não pode ser gravada assim: a empresa precisa sincronizar antes da unidade, e pausar uma unidade não pode deixar a empresa sincronizando inteira.',
+  },
 } satisfies Partial<Record<ApiOperation, Record<number, string>>>

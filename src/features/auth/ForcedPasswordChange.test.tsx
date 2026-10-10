@@ -232,7 +232,9 @@ describe('/trocar-senha (PP-45)', () => {
       ).not.toBeInTheDocument(),
     )
     // Token sem nenhuma permissão: a sessão abre na tela neutra.
-    expect(await screen.findByRole('heading', { name: 'Sem acesso à plataforma' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Sem acesso à plataforma' }),
+    ).toBeInTheDocument()
     // O aviso sai mesmo com a tela de troca já desmontada pela sessão aberta.
     expect(notify.success).toHaveBeenCalledWith('Senha alterada!')
   })

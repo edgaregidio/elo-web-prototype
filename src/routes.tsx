@@ -301,11 +301,12 @@ export function MainRoutes() {
                   <Route path="grant-requests" element={<GrantRequests />} />
                 </Route>
 
-                {/* Superadmin Pagana COM a flag: a API exige as duas (403 sem uma delas). */}
-                <Route element={<RequirePermission permission={{ pagana: true }} />}>
-                  <Route element={<RequirePermission permission="canManageGlobalSyncConfig" />}>
-                    <Route path="sync-config" element={<SyncConfig />} />
-                  </Route>
+                {/* PP-345: recorte global (superadmin Pagana COM a flag) OU política
+                    (`canConfigureCompanySync`) — o requisito mora em ROUTE_PERMISSIONS. */}
+                <Route
+                  element={<RequirePermission permission={requirementForPath('/sync-config')!} />}
+                >
+                  <Route path="sync-config" element={<SyncConfig />} />
                 </Route>
 
                 {/* Users */}

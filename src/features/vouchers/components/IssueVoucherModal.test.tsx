@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
@@ -27,11 +27,18 @@ const PJ: Beneficiary = {
 const BENEFICIO: Benefit = {
   id: 'benefit-1',
   name: 'CARAUBA BEACH',
-  valueTierCents: 15000,
+  valueOptionsCents: [15000],
   establishment: { id: 'est-1', name: 'LAGOA DO PARAISO', city: 'Jijoca' },
   defaultValidityDays: 30,
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
+}
+
+const BENEFICIO_VARIOS: Benefit = {
+  ...BENEFICIO,
+  id: 'benefit-2',
+  name: 'SALINAS PREMIUM',
+  valueOptionsCents: [5000, 10000, 15000],
 }
 
 const VOUCHER = { id: 'v1', code: 'ABC123' } as Voucher
@@ -54,9 +61,11 @@ vi.mock('../../beneficiaries/api/beneficiaries-api', () => ({
 
 vi.mock('../../benefits/api/benefits-api', () => ({
   listBenefits: vi.fn(() =>
-    Promise.resolve({ items: [BENEFICIO], total: 1, limit: 20, offset: 0 }),
+    Promise.resolve({ items: [BENEFICIO, BENEFICIO_VARIOS], total: 2, limit: 20, offset: 0 }),
   ),
-  getBenefit: vi.fn(() => Promise.resolve(BENEFICIO)),
+  getBenefit: vi.fn((id: string) =>
+    Promise.resolve(id === BENEFICIO_VARIOS.id ? BENEFICIO_VARIOS : BENEFICIO),
+  ),
 }))
 
 vi.mock('../../companies/api/companies-api', async (importOriginal) => {
@@ -122,7 +131,9 @@ describe('IssueVoucherModal', () => {
       expect(vi.mocked(issueVoucher).mock.calls[0][0]).toEqual({
         beneficiaryId: PJ.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        // PP-300: emissão comum é INTERNAL. `MANUAL_EXCEPTION` é o protocolo
+        // de exceção do balcão (PRD FR-EXC-*), um fluxo à parte.
+        origin: 'INTERNAL',
       })
     })
 
@@ -176,6 +187,112 @@ describe('IssueVoucherModal', () => {
     })
   })
 
+  describe('valor do voucher (lista de valores do benefício)', () => {
+    const renderFixo = () =>
+      renderWithProviders(
+        <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+        // PJ é COMPANY: precisa de `canGenerateCorporateGifts` além de
+        // `canIssueVouchers`, senão o botão nunca habilita (canSubmit).
+        { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
+      )
+
+    it('benefício de um valor: sem seletor, POST sem valueCents', async () => {
+      const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockResolvedValueOnce(VOUCHER)
+      renderFixo()
+
+      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+      expect(screen.queryByRole('radiogroup', { name: 'Valor do voucher' })).toBeNull()
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(vi.mocked(issueVoucher).mock.calls[0][0]).not.toHaveProperty('valueCents')
+    })
+
+    it('vários valores: seletor obrigatório, sem pré-seleção; POST leva o escolhido', async () => {
+      const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockResolvedValueOnce(VOUCHER)
+      renderFixo()
+
+      await escolherOpcao(user, 'Selecione o Benefício', /SALINAS PREMIUM/)
+      const group = screen.getByRole('radiogroup', { name: 'Valor do voucher' })
+      expect(
+        within(group)
+          .getAllByRole('radio')
+          .every((r) => !(r as HTMLInputElement).checked),
+      ).toBe(true)
+      expect(botaoEmitir()).toBeDisabled()
+
+      await user.click(within(group).getByLabelText(/R\$.100,00/))
+      expect(botaoEmitir()).toBeEnabled()
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(vi.mocked(issueVoucher).mock.calls[0][0]).toMatchObject({
+        benefitId: BENEFICIO_VARIOS.id,
+        valueCents: 10000,
+      })
+    })
+
+    it('cada opção de valor tem foco visível (o radio é sr-only)', async () => {
+      const user = userEvent.setup()
+      renderFixo()
+
+      await escolherOpcao(user, 'Selecione o Benefício', /SALINAS PREMIUM/)
+      const group = screen.getByRole('radiogroup', { name: 'Valor do voucher' })
+      expect(group).not.toHaveAttribute('aria-label')
+      for (const radio of within(group).getAllByRole('radio')) {
+        expect(radio).toHaveClass('sr-only')
+        expect(radio.closest('label')).toHaveClass('has-[:focus-visible]:ring-2')
+      }
+    })
+
+    it('trocar de benefício limpa o valor escolhido', async () => {
+      const user = userEvent.setup()
+      renderFixo()
+
+      await escolherOpcao(user, 'Selecione o Benefício', /SALINAS PREMIUM/)
+      await user.click(screen.getByLabelText(/R\$.100,00/))
+      expect(botaoEmitir()).toBeEnabled()
+
+      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+      // O campo segue focado depois de escolher; o próximo clique nele fecharia
+      // a lista em vez de abri-la.
+      await user.click(document.body)
+      await escolherOpcao(user, 'Selecione o Benefício', /SALINAS PREMIUM/)
+
+      const group = screen.getByRole('radiogroup', { name: 'Valor do voucher' })
+      expect(
+        within(group)
+          .getAllByRole('radio')
+          .every((r) => !(r as HTMLInputElement).checked),
+      ).toBe(true)
+      expect(botaoEmitir()).toBeDisabled()
+    })
+
+    it('422 VOUCHER_VALUE_NOT_ALLOWED tem mensagem própria', async () => {
+      const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockRejectedValueOnce(
+        new ApiError({
+          message: 'A API respondeu com status 422',
+          status: 422,
+          code: 'VOUCHER_VALUE_NOT_ALLOWED',
+        }),
+      )
+      renderFixo()
+
+      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+      await user.click(botaoEmitir())
+
+      await waitFor(() =>
+        expect(notify.error).toHaveBeenCalledWith(
+          'Valor fora da lista',
+          expect.stringContaining('Escolha um dos valores'),
+        ),
+      )
+    })
+  })
+
   it('Escape e "Cancelar" chamam onClose', async () => {
     const user = userEvent.setup()
     const onClose = vi.fn()
@@ -191,7 +308,29 @@ describe('IssueVoucherModal', () => {
     expect(onClose).toHaveBeenCalledTimes(2)
   })
 
-  it('bloqueia emissão para PJ sem canGenerateCorporateGifts', async () => {
+  it('bloqueia emissão para PJ sem canGenerateCorporateGifts (para não-Pagana)', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+      {
+        user: {
+          id: 'u-1',
+          name: 'Central',
+          email: 'x@y.com',
+          tenant: 'test-tenant',
+          permissions: ['canIssueVouchers'],
+          memberships: UM_VINCULO,
+          establishmentId: null,
+          role: null,
+        },
+      },
+    )
+
+    await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+    expect(botaoEmitir()).toBeDisabled()
+  })
+
+  it('permite emissão para PJ sem canGenerateCorporateGifts se for conta Pagana', async () => {
     const user = userEvent.setup()
     renderWithProviders(
       <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
@@ -199,6 +338,6 @@ describe('IssueVoucherModal', () => {
     )
 
     await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
-    expect(botaoEmitir()).toBeDisabled()
+    expect(botaoEmitir()).toBeEnabled()
   })
 })

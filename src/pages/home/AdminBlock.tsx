@@ -3,13 +3,23 @@ import { Link } from 'react-router-dom'
 import { RefreshCw, Settings } from 'lucide-react'
 import { type NavLeaf, visibleNav } from '../../components/@core/nav-items'
 import { usePermission } from '../../features/auth/hooks/use-permission'
+import { contextHref } from '../../features/context/context-href'
 import { HOME_MONTHLY_SUMMARY_REQUIREMENT } from '../../features/context/context-support'
+import { useWorkContext } from '../../features/context/use-work-context'
 import { useMonthlySummary } from '../../features/dashboard/hooks/use-monthly-summary'
 import { summarizeDashboard } from '../../features/dashboard/summarize-dashboard'
 import { formatCentsBRL } from '../../lib/format'
 
-/** As únicas áreas do menu cobertas pelos atalhos deste bloco (spec §3.1). */
-const ADMIN_AREAS = ['Administração', 'Relatórios', 'Brindes']
+/**
+ * As únicas áreas do menu cobertas pelos atalhos deste bloco (spec §3.1),
+ * por prefixo de rota — não pelo rótulo do menu, que pode ser renomeado ou
+ * acentuado de outro jeito em `nav-items.ts` sem nenhum erro de tipo.
+ */
+const ADMIN_ROUTE_PREFIXES = ['/usuarios', '/relatorios', '/brindes/']
+
+function isAdminRoute(to: string): boolean {
+  return ADMIN_ROUTE_PREFIXES.some((prefix) => to.startsWith(prefix))
+}
 
 /**
  * Bloco Administrativo do Início (PP-98): atalhos para as folhas visíveis de
@@ -20,11 +30,12 @@ const ADMIN_AREAS = ['Administração', 'Relatórios', 'Brindes']
  */
 export function AdminBlock() {
   const { can } = usePermission()
+  const { companyId, period, unitIds } = useWorkContext()
 
   const shortcuts: NavLeaf[] = useMemo(() => {
     return visibleNav(can).flatMap((entry) => {
-      if (entry.kind === 'leaf') return ADMIN_AREAS.includes(entry.label) ? [entry] : []
-      return ADMIN_AREAS.includes(entry.label) ? entry.children : []
+      if (entry.kind === 'leaf') return isAdminRoute(entry.to) ? [entry] : []
+      return entry.children.filter((child) => isAdminRoute(child.to))
     })
   }, [can])
 
@@ -43,7 +54,7 @@ export function AdminBlock() {
             {shortcuts.map(({ to, label, icon: Icon }) => (
               <li key={to}>
                 <Link
-                  to={to}
+                  to={contextHref(to, { companyId, period, unitIds }, can)}
                   className="flex items-center gap-3 rounded-2xl border border-border bg-page/40 p-4 text-sm font-bold text-text-base transition-colors hover:border-primary hover:text-primary"
                 >
                   <Icon size={18} className="flex-shrink-0 text-primary" />

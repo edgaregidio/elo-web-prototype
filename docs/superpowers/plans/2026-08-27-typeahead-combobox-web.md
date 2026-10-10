@@ -40,8 +40,8 @@ Plano irmão (backend): `pagana-catalog-apps/docs/superpowers/plans/2026-08-27-p
 ```ts
 // src/components/common/Combobox.tsx
 export const PICKER_PAGE_SIZE = 20
-const SEARCHABLE_THRESHOLD = 8   // acima disso, o modo estático liga a busca sozinho
-const DEBOUNCE_MS = 350          // o que use-debounced-value já usa hoje
+const SEARCHABLE_THRESHOLD = 8 // acima disso, o modo estático liga a busca sozinho
+const DEBOUNCE_MS = 350 // o que use-debounced-value já usa hoje
 ```
 
 ---
@@ -52,10 +52,12 @@ O modo mais simples primeiro: opções em memória, sem rede. Ele fixa o visual,
 os estados que o modo assíncrono vai reaproveitar.
 
 **Files:**
+
 - Create: `src/components/common/Combobox.tsx`
 - Create: `src/components/common/Combobox.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `@headlessui/react`, `lucide-react`.
 - Produces:
   - `interface ComboboxOption { value: string; label: string; hint?: string }`
@@ -80,9 +82,7 @@ const OPTIONS: ComboboxOption[] = [
 
 function StaticHarness({ initial = null }: { initial?: string | null }) {
   const [value, setValue] = useState<string | null>(initial)
-  return (
-    <Combobox value={value} onChange={setValue} options={OPTIONS} placeholder="Todos" />
-  )
+  return <Combobox value={value} onChange={setValue} options={OPTIONS} placeholder="Todos" />
 }
 
 describe('Combobox — modo estático', () => {
@@ -337,12 +337,14 @@ solto, paragrafo de carregamento e caixa com Trocar, e o layout saltava."
 ### Task 2: `Combobox` em modo assíncrono
 
 **Files:**
+
 - Modify: `src/hooks/use-searchable-options.ts`
 - Modify: `src/components/common/Combobox.tsx`
 - Modify: `src/components/common/Combobox.test.tsx`
 - Modify: `src/hooks/use-searchable-options.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `ComboboxOption`, `PICKER_PAGE_SIZE` (Task 1); `PageResult<T>` de
   `src/types/pagination.types`.
 - Produces:
@@ -362,11 +364,18 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { waitFor } from '@testing-library/react'
 import type { PageResult } from '../../types/pagination.types'
 
-interface Item { id: string; name: string; kind: string }
+interface Item {
+  id: string
+  name: string
+  kind: string
+}
 
 const ITEM: Item = { id: 'e1', name: 'GAV Caldas', kind: 'Matriz' }
 const pageOf = (items: Item[], total = items.length): PageResult<Item> => ({
-  items, total, limit: 20, offset: 0,
+  items,
+  total,
+  limit: 20,
+  offset: 0,
 })
 
 function renderAsync(ui: React.ReactNode) {
@@ -381,9 +390,13 @@ describe('Combobox — modo assíncrono', () => {
     const fetchOptions = vi.fn().mockResolvedValue(pageOf([ITEM]))
     renderAsync(
       <Combobox<Item>
-        namespace="establishments" value={null} onChange={vi.fn()}
-        fetchOptions={fetchOptions} fetchById={vi.fn()}
-        getId={(i) => i.id} getLabel={(i) => i.name}
+        namespace="establishments"
+        value={null}
+        onChange={vi.fn()}
+        fetchOptions={fetchOptions}
+        fetchById={vi.fn()}
+        getId={(i) => i.id}
+        getLabel={(i) => i.name}
       />,
     )
 
@@ -397,9 +410,13 @@ describe('Combobox — modo assíncrono', () => {
     const fetchOptions = vi.fn().mockResolvedValue(pageOf([ITEM]))
     renderAsync(
       <Combobox<Item>
-        namespace="establishments" value={null} onChange={vi.fn()}
-        fetchOptions={fetchOptions} fetchById={vi.fn()}
-        getId={(i) => i.id} getLabel={(i) => i.name}
+        namespace="establishments"
+        value={null}
+        onChange={vi.fn()}
+        fetchOptions={fetchOptions}
+        fetchById={vi.fn()}
+        getId={(i) => i.id}
+        getLabel={(i) => i.name}
       />,
     )
 
@@ -415,9 +432,13 @@ describe('Combobox — modo assíncrono', () => {
     const fetchById = vi.fn().mockResolvedValue(ITEM)
     renderAsync(
       <Combobox<Item>
-        namespace="establishments" value="e1" onChange={vi.fn()}
-        fetchOptions={vi.fn()} fetchById={fetchById}
-        getId={(i) => i.id} getLabel={(i) => i.name}
+        namespace="establishments"
+        value="e1"
+        onChange={vi.fn()}
+        fetchOptions={vi.fn()}
+        fetchById={fetchById}
+        getId={(i) => i.id}
+        getLabel={(i) => i.name}
       />,
     )
 
@@ -431,9 +452,13 @@ describe('Combobox — modo assíncrono', () => {
     const fetchById = vi.fn().mockRejectedValue(new Error('404'))
     renderAsync(
       <Combobox<Item>
-        namespace="establishments" value="sumiu" onChange={vi.fn()}
-        fetchOptions={vi.fn().mockResolvedValue(pageOf([]))} fetchById={fetchById}
-        getId={(i) => i.id} getLabel={(i) => i.name}
+        namespace="establishments"
+        value="sumiu"
+        onChange={vi.fn()}
+        fetchOptions={vi.fn().mockResolvedValue(pageOf([]))}
+        fetchById={fetchById}
+        getId={(i) => i.id}
+        getLabel={(i) => i.name}
       />,
     )
 
@@ -445,9 +470,13 @@ describe('Combobox — modo assíncrono', () => {
     const user = userEvent.setup()
     renderAsync(
       <Combobox<Item>
-        namespace="establishments" value={null} onChange={vi.fn()}
-        fetchOptions={vi.fn().mockResolvedValue(pageOf([ITEM], 137))} fetchById={vi.fn()}
-        getId={(i) => i.id} getLabel={(i) => i.name}
+        namespace="establishments"
+        value={null}
+        onChange={vi.fn()}
+        fetchOptions={vi.fn().mockResolvedValue(pageOf([ITEM], 137))}
+        fetchById={vi.fn()}
+        getId={(i) => i.id}
+        getLabel={(i) => i.name}
       />,
     )
 
@@ -494,40 +523,40 @@ export interface UseSearchableOptionsConfig<T> {
 Trocar as duas queries:
 
 ```ts
-  const selectedQuery = useQuery({
-    queryKey: ['searchable-options', namespace, 'byId', value],
-    queryFn: () => fetchById(value as string),
-    enabled: Boolean(value),
-    staleTime: Infinity,
-    retry: false,
-  })
+const selectedQuery = useQuery({
+  queryKey: ['searchable-options', namespace, 'byId', value],
+  queryFn: () => fetchById(value as string),
+  enabled: Boolean(value),
+  staleTime: Infinity,
+  retry: false,
+})
 
-  const listQuery = useQuery({
-    queryKey: ['searchable-options', namespace, 'list', debouncedSearch],
-    queryFn: () => fetchOptions(debouncedSearch),
-    // `enabled` e NAO `enabled && !value`: num combobox de verdade, abrir com
-    // um valor escolhido para trocá-lo é o caso normal, e a lista precisa vir.
-    enabled,
-  })
+const listQuery = useQuery({
+  queryKey: ['searchable-options', namespace, 'list', debouncedSearch],
+  queryFn: () => fetchOptions(debouncedSearch),
+  // `enabled` e NAO `enabled && !value`: num combobox de verdade, abrir com
+  // um valor escolhido para trocá-lo é o caso normal, e a lista precisa vir.
+  enabled,
+})
 ```
 
 E acrescentar `isSearching` ao retorno, para separar "buscando" de "não achei":
 
 ```ts
-  return {
-    search,
-    setSearch,
-    results: listQuery.data?.items ?? [],
-    total: listQuery.data?.total ?? 0,
-    isLoadingResults: listQuery.isLoading,
-    /** Há requisição em curso, inclusive refetch — o vazio ainda não é resposta. */
-    isSearching: listQuery.isFetching || search.trim() !== debouncedSearch,
-    selectedItem: selectedQuery.data ?? null,
-    isResolvingSelected: selectedQuery.isLoading,
-    isSelectedError: selectedQuery.isError,
-    select,
-    clear,
-  }
+return {
+  search,
+  setSearch,
+  results: listQuery.data?.items ?? [],
+  total: listQuery.data?.total ?? 0,
+  isLoadingResults: listQuery.isLoading,
+  /** Há requisição em curso, inclusive refetch — o vazio ainda não é resposta. */
+  isSearching: listQuery.isFetching || search.trim() !== debouncedSearch,
+  selectedItem: selectedQuery.data ?? null,
+  isResolvingSelected: selectedQuery.isLoading,
+  isSelectedError: selectedQuery.isError,
+  select,
+  clear,
+}
 ```
 
 Declare `isSearching: boolean` em `UseSearchableOptionsResult<T>`.
@@ -555,11 +584,7 @@ export interface ComboboxAsyncProps<T> extends ComboboxBaseProps {
 export type ComboboxProps<T> = ComboboxStaticProps | ComboboxAsyncProps<T>
 
 export function Combobox<T>(props: ComboboxProps<T>) {
-  return 'options' in props ? (
-    <StaticCombobox {...props} />
-  ) : (
-    <AsyncCombobox<T> {...props} />
-  )
+  return 'options' in props ? <StaticCombobox {...props} /> : <AsyncCombobox<T> {...props} />
 }
 ```
 
@@ -606,21 +631,29 @@ disparava requisicao so de existir."
 só, a distinção some.
 
 **Files:**
+
 - Modify: `src/components/list/ListToolbar.tsx:13-25` (tipo) e `:115-161` (render)
 - Modify: `src/components/list/ListToolbar.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `Combobox`, `ComboboxOption`, `PICKER_PAGE_SIZE` (Tasks 1-2).
 - Produces: `AdvancedField` passa a ser
+
   ```ts
   export type AdvancedField =
-    | { type: 'select'; name: string; label: string
+    | {
+        type: 'select'
+        name: string
+        label: string
         options?: ComboboxOption[]
         searchPlaceholder?: string
         fetchOptions?: (search: string) => Promise<PageResult<ComboboxOption>>
-        fetchById?: (value: string) => Promise<ComboboxOption> }
+        fetchById?: (value: string) => Promise<ComboboxOption>
+      }
     | { type: 'month' | 'date' | 'text'; name: string; label: string }
   ```
+
   `options` **ou** o par `fetchOptions`/`fetchById`, nunca os dois. `AsyncChipValue`
   continua exportando o mesmo comportamento e passa a acionar só quando há `fetchById`.
 
@@ -634,7 +667,10 @@ para o `select` com `fetchOptions`/`fetchById`, e acrescentar:
 it('trata um campo com fetchOptions como picker que busca no servidor', async () => {
   const user = userEvent.setup()
   const fetchOptions = vi.fn().mockResolvedValue({
-    items: [{ value: 'e1', label: 'GAV Caldas' }], total: 1, limit: 20, offset: 0,
+    items: [{ value: 'e1', label: 'GAV Caldas' }],
+    total: 1,
+    limit: 20,
+    offset: 0,
   })
   mount([
     {
@@ -668,39 +704,41 @@ Substituir o bloco `field.type === 'select' ? (<select …>) : field.type === 'a
 (linhas 123-159) por:
 
 ```tsx
-              {field.type === 'select' ? (
-                field.options ? (
-                  <Combobox
-                    id={`filter-${field.name}`}
-                    size="sm"
-                    value={draft[field.name] || null}
-                    onChange={(value) => setDraft((d) => ({ ...d, [field.name]: value ?? '' }))}
-                    options={field.options}
-                    placeholder="Todos"
-                  />
-                ) : (
-                  <Combobox<ComboboxOption>
-                    id={`filter-${field.name}`}
-                    size="sm"
-                    namespace={`filter-${field.name}`}
-                    value={draft[field.name] || null}
-                    onChange={(value) => setDraft((d) => ({ ...d, [field.name]: value ?? '' }))}
-                    fetchOptions={field.fetchOptions!}
-                    fetchById={field.fetchById!}
-                    getId={(o) => o.value}
-                    getLabel={(o) => o.label}
-                    placeholder={field.searchPlaceholder ?? `Buscar ${field.label.toLowerCase()}...`}
-                  />
-                )
-              ) : (
-                <input
-                  id={`filter-${field.name}`}
-                  type={field.type}
-                  value={draft[field.name] ?? ''}
-                  onChange={(e) => setDraft((d) => ({ ...d, [field.name]: e.target.value }))}
-                  className={inputClass}
-                />
-              )}
+{
+  field.type === 'select' ? (
+    field.options ? (
+      <Combobox
+        id={`filter-${field.name}`}
+        size="sm"
+        value={draft[field.name] || null}
+        onChange={(value) => setDraft((d) => ({ ...d, [field.name]: value ?? '' }))}
+        options={field.options}
+        placeholder="Todos"
+      />
+    ) : (
+      <Combobox<ComboboxOption>
+        id={`filter-${field.name}`}
+        size="sm"
+        namespace={`filter-${field.name}`}
+        value={draft[field.name] || null}
+        onChange={(value) => setDraft((d) => ({ ...d, [field.name]: value ?? '' }))}
+        fetchOptions={field.fetchOptions!}
+        fetchById={field.fetchById!}
+        getId={(o) => o.value}
+        getLabel={(o) => o.label}
+        placeholder={field.searchPlaceholder ?? `Buscar ${field.label.toLowerCase()}...`}
+      />
+    )
+  ) : (
+    <input
+      id={`filter-${field.name}`}
+      type={field.type}
+      value={draft[field.name] ?? ''}
+      onChange={(e) => setDraft((d) => ({ ...d, [field.name]: e.target.value }))}
+      className={inputClass}
+    />
+  )
+}
 ```
 
 Ajustar `chipLabel` (linha 58-62): `if (field.type === 'select') return field.options ? field.options.find((o) => o.value === value)?.label ?? value : <AsyncChipValue field={field} value={value} />`.
@@ -725,12 +763,14 @@ git -C "$WT" commit -m "refactor(list): AdvancedField com um tipo de select so"
 ### Task 4: Migrar os 6 `SearchableSelect` e apagar o componente
 
 **Files:**
+
 - Modify: `src/pages/Users.tsx:227-240`, `src/pages/Benefits.tsx:374-386` e `:508-521`,
   `src/pages/Vouchers.tsx:591-609` e `:614-645`, `src/pages/UserCreatePage.tsx:282-294`
 - Delete: `src/components/common/SearchableSelect.tsx`,
   `src/components/common/SearchableSelect.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `Combobox` (Tasks 1-2), `AdvancedField` unificado (Task 3).
 - Produces: nenhum símbolo novo. `SearchableSelect` deixa de existir.
 
@@ -753,24 +793,24 @@ props e acrescentando `size`:
 `Vouchers.tsx:591` (beneficiário) fica:
 
 ```tsx
-                <Combobox<Beneficiary>
-                  size="md"
-                  namespace="issue-beneficiary"
-                  value={issueBeneficiary?.id ?? null}
-                  onChange={(value) => {
-                    if (!value) setIssueBeneficiary(null)
-                  }}
-                  onSelectItem={setIssueBeneficiary}
-                  fetchOptions={(search) =>
-                    listBeneficiaries({ search: search || undefined, limit: PICKER_PAGE_SIZE })
-                  }
-                  fetchById={getBeneficiary}
-                  getId={(b) => b.id}
-                  getLabel={(b) => b.name}
-                  getHint={(b) => BENEFICIARY_KIND_LABELS[b.kind]}
-                  placeholder="Buscar beneficiário por nome, e-mail ou telefone..."
-                  emptyMessage="Nenhum beneficiário encontrado."
-                />
+<Combobox<Beneficiary>
+  size="md"
+  namespace="issue-beneficiary"
+  value={issueBeneficiary?.id ?? null}
+  onChange={(value) => {
+    if (!value) setIssueBeneficiary(null)
+  }}
+  onSelectItem={setIssueBeneficiary}
+  fetchOptions={(search) =>
+    listBeneficiaries({ search: search || undefined, limit: PICKER_PAGE_SIZE })
+  }
+  fetchById={getBeneficiary}
+  getId={(b) => b.id}
+  getLabel={(b) => b.name}
+  getHint={(b) => BENEFICIARY_KIND_LABELS[b.kind]}
+  placeholder="Buscar beneficiário por nome, e-mail ou telefone..."
+  emptyMessage="Nenhum beneficiário encontrado."
+/>
 ```
 
 Trocar a constante local `ISSUE_PICKER_LIMIT` (`Vouchers.tsx:31`) por `PICKER_PAGE_SIZE`
@@ -810,11 +850,13 @@ O item da spec que o operador sente primeiro: os três lugares que carregam da A
 truncam calados.
 
 **Files:**
+
 - Modify: `src/pages/Vouchers.tsx:173-177` e `:428-438`
 - Modify: `src/pages/Beneficiaries.tsx:77-80` e `:478-509`
 - Modify: `src/pages/Users.tsx:214-226`
 
 **Interfaces:**
+
 - Consumes: `Combobox`, `PICKER_PAGE_SIZE`, `AdvancedField` unificado.
 - Produces: nenhum símbolo novo. `establishmentsQuery` some de `Vouchers.tsx`;
   `benefitsQuery` some de `Beneficiaries.tsx`.
@@ -853,39 +895,39 @@ Apagar `benefitsQuery` (linhas 77-80). Trocar o bloco `benefitsQuery.isLoading ?
 (linhas 478-509) por:
 
 ```tsx
-                <Combobox<Benefit>
-                  size="md"
-                  namespace="issue-benefit"
-                  value={selectedBenefitId || null}
-                  onChange={(value) => setSelectedBenefitId(value ?? '')}
-                  fetchOptions={async (search) => {
-                    const res = await listBenefits({
-                      search: search || undefined,
-                      limit: PICKER_PAGE_SIZE,
-                    })
-                    // `isIssuable` é regra de cliente e some da contagem do
-                    // servidor, então o total precisa ser o da lista filtrada,
-                    // senão o rodapé promete registros que não existem aqui.
-                    const items = res.items.filter(isIssuable)
-                    return { ...res, items, total: items.length }
-                  }}
-                  fetchById={getBenefit}
-                  getId={(benefit) => benefit.id}
-                  getLabel={(benefit) => {
-                    const priceStr = ((benefit.valueTierCents ?? 0) / 100).toLocaleString('pt-BR', {
-                      style: 'currency',
-                      currency: 'BRL',
-                    })
-                    return (
-                      benefit.displayLabel ||
-                      (benefit.establishment?.name
-                        ? `${benefit.name} [${benefit.establishment.name}]`
-                        : `${benefit.name} - ${priceStr}`)
-                    )
-                  }}
-                  placeholder="Buscar benefício..."
-                  emptyMessage="Nenhum benefício encontrado."
-                />
+<Combobox<Benefit>
+  size="md"
+  namespace="issue-benefit"
+  value={selectedBenefitId || null}
+  onChange={(value) => setSelectedBenefitId(value ?? '')}
+  fetchOptions={async (search) => {
+    const res = await listBenefits({
+      search: search || undefined,
+      limit: PICKER_PAGE_SIZE,
+    })
+    // `isIssuable` é regra de cliente e some da contagem do
+    // servidor, então o total precisa ser o da lista filtrada,
+    // senão o rodapé promete registros que não existem aqui.
+    const items = res.items.filter(isIssuable)
+    return { ...res, items, total: items.length }
+  }}
+  fetchById={getBenefit}
+  getId={(benefit) => benefit.id}
+  getLabel={(benefit) => {
+    const priceStr = ((benefit.valueTierCents ?? 0) / 100).toLocaleString('pt-BR', {
+      style: 'currency',
+      currency: 'BRL',
+    })
+    return (
+      benefit.displayLabel ||
+      (benefit.establishment?.name
+        ? `${benefit.name} [${benefit.establishment.name}]`
+        : `${benefit.name} - ${priceStr}`)
+    )
+  }}
+  placeholder="Buscar benefício..."
+  emptyMessage="Nenhum benefício encontrado."
+/>
 ```
 
 Acrescentar aos imports: `getBenefit` de `../features/benefits/api/benefits-api`, `Benefit`
@@ -941,11 +983,13 @@ Depende do PR de backend (Task 2 do plano irmão) estar mesclado e publicado em 
 precisa devolver `{"items":[...]}` e não 404.
 
 **Files:**
+
 - Modify: `src/features/establishments/api/establishments-api.ts`
 - Modify: `src/features/establishments/api/establishments-api.test.ts`
 - Modify: `src/pages/Partners.tsx:252-256`
 
 **Interfaces:**
+
 - Produces:
   - `listEstablishmentCities(params?: { search?: string; limit?: number }): Promise<PageResult<string>>`
   - `listEstablishmentSegments(params?: { search?: string; limit?: number }): Promise<PageResult<string>>`
@@ -1064,6 +1108,7 @@ uma lista faz a igualdade exata virar o comportamento certo."
 ### Task 7: Os dois selects estáticos restantes
 
 **Files:**
+
 - Modify: `src/pages/Beneficiaries.tsx:696-720`
 - Modify: `src/components/common/PaginationControl.tsx:33-48`
 
@@ -1072,25 +1117,24 @@ uma lista faz a igualdade exata virar o comportamento certo."
 Trocar o `<select>` (linhas 698-717) por:
 
 ```tsx
-                      <Combobox
-                        size="md"
-                        clearable={false}
-                        value={form.companyProfile?.classification ?? 'UNKNOWN'}
-                        onChange={(value) =>
-                          setForm({
-                            ...form,
-                            companyProfile: {
-                              ...form.companyProfile,
-                              classification:
-                                (value as (typeof COMPANY_CLASSIFICATIONS)[number]) ?? 'UNKNOWN',
-                            },
-                          })
-                        }
-                        options={COMPANY_CLASSIFICATIONS.map((c) => ({
-                          value: c,
-                          label: COMPANY_CLASSIFICATION_LABELS[c],
-                        }))}
-                      />
+<Combobox
+  size="md"
+  clearable={false}
+  value={form.companyProfile?.classification ?? 'UNKNOWN'}
+  onChange={(value) =>
+    setForm({
+      ...form,
+      companyProfile: {
+        ...form.companyProfile,
+        classification: (value as (typeof COMPANY_CLASSIFICATIONS)[number]) ?? 'UNKNOWN',
+      },
+    })
+  }
+  options={COMPANY_CLASSIFICATIONS.map((c) => ({
+    value: c,
+    label: COMPANY_CLASSIFICATION_LABELS[c],
+  }))}
+/>
 ```
 
 `clearable={false}`: o campo sempre tem valor, e `UNKNOWN` já é o "não informado".
@@ -1100,18 +1144,18 @@ Trocar o `<select>` (linhas 698-717) por:
 Trocar o `<select>` (linhas 36-46) por:
 
 ```tsx
-            <div className="w-24">
-              <Combobox
-                size="sm"
-                clearable={false}
-                value={String(limit)}
-                onChange={(value) => value && onLimitChange(Number(value))}
-                options={pageSizeOptions.map((option) => ({
-                  value: String(option),
-                  label: String(option),
-                }))}
-              />
-            </div>
+<div className="w-24">
+  <Combobox
+    size="sm"
+    clearable={false}
+    value={String(limit)}
+    onChange={(value) => value && onLimitChange(Number(value))}
+    options={pageSizeOptions.map((option) => ({
+      value: String(option),
+      label: String(option),
+    }))}
+  />
+</div>
 ```
 
 - [ ] **Step 3: Rodar tudo**
@@ -1142,6 +1186,7 @@ tipos do front já declaram isso (`User.establishment`, `Benefit.establishment`)
 não paginação: acima de 200 parceiros a coluna hoje fica vazia para os excedentes.
 
 **Files:**
+
 - Modify: `src/pages/Users.tsx:50-58`, `:68-76`, `:125`, `:164`
 - Modify: `src/pages/Benefits.tsx:74-88`, `:269`, `:344`
 
@@ -1187,11 +1232,13 @@ sem `limit`, pegando 50 do backend e descartando o `total`. O backend já tem
 `STATEMENT_LIST_SPEC` com `limit`/`offset` e desempate por `id`.
 
 **Files:**
+
 - Modify: `src/features/statements/api/statements-api.ts:10-24`
 - Modify: `src/features/statements/api/statements-api.test.ts`
 - Modify: `src/pages/PartnerDetails.tsx:132-136`, `:259-277`
 
 **Interfaces:**
+
 - Produces: `listStatements(params?): Promise<PageResult<StatementListItem>>` — **muda a
   forma de retorno**, de `StatementListItem[]` para o envelope. Todo consumidor precisa ser
   ajustado; `grep -rn "listStatements" src/` para achá-los.
@@ -1204,12 +1251,18 @@ Em `statements-api.test.ts`, o caso que assere array precisa passar a asserir o 
 it('devolve o envelope, tolerando array cru', async () => {
   vi.mocked(apiRequest).mockResolvedValueOnce({ items: [], total: 7, limit: 20, offset: 0 })
   await expect(listStatements({ establishment: 'e1' })).resolves.toEqual({
-    items: [], total: 7, limit: 20, offset: 0,
+    items: [],
+    total: 7,
+    limit: 20,
+    offset: 0,
   })
 
   vi.mocked(apiRequest).mockResolvedValueOnce([])
   await expect(listStatements()).resolves.toEqual({
-    items: [], total: 0, limit: 0, offset: 0,
+    items: [],
+    total: 0,
+    limit: 0,
+    offset: 0,
   })
 })
 ```
@@ -1253,34 +1306,34 @@ Em `PartnerDetails.tsx`, montar um `useListState` para os extratos e passar `lim
 à query, no padrão que as 5 listas já usam:
 
 ```tsx
-  const statementsList = useListState({ filters: [], defaultSort: '-period' })
+const statementsList = useListState({ filters: [], defaultSort: '-period' })
 
-  const statementsQuery = useQuery({
-    queryKey: queryKeys.statements.list({
+const statementsQuery = useQuery({
+  queryKey: queryKeys.statements.list({
+    establishment: partnerId,
+    ...statementsList.queryParams,
+  }),
+  queryFn: () =>
+    listStatements({
       establishment: partnerId,
-      ...statementsList.queryParams,
+      limit: statementsList.limit,
+      offset: statementsList.queryParams.offset as number,
     }),
-    queryFn: () =>
-      listStatements({
-        establishment: partnerId,
-        limit: statementsList.limit,
-        offset: statementsList.queryParams.offset as number,
-      }),
-    enabled: Boolean(partnerId),
-  })
+  enabled: Boolean(partnerId),
+})
 ```
 
 O `useMemo` da linha 259 lê `statementsQuery.data` como array — passa a ler
 `statementsQuery.data?.items ?? []`. Abaixo da tabela de extratos, acrescentar:
 
 ```tsx
-      <PaginationControl
-        total={statementsQuery.data?.total ?? 0}
-        page={statementsList.page}
-        limit={statementsList.limit}
-        onPageChange={statementsList.setPage}
-        onLimitChange={statementsList.setLimit}
-      />
+<PaginationControl
+  total={statementsQuery.data?.total ?? 0}
+  page={statementsList.page}
+  limit={statementsList.limit}
+  onPageChange={statementsList.setPage}
+  onLimitChange={statementsList.setLimit}
+/>
 ```
 
 Leia `src/hooks/use-list-state.ts` antes de escrever isto: os nomes exatos de `page`,

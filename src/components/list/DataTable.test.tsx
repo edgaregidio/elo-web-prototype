@@ -28,20 +28,23 @@ const COLUMNS: ColumnDef<Row, unknown>[] = [
 
 function Harness(props: {
   data: Row[]
+  columns?: ColumnDef<Row, unknown>[]
   isPending?: boolean
   isError?: boolean
   onRetry?: () => void
+  onRowClick?: (row: Row) => void
 }) {
   const list = useListState({ filters: [], defaultSort: 'name' })
   return (
     <DataTable
-      columns={COLUMNS}
+      columns={props.columns ?? COLUMNS}
       data={props.data}
       total={props.data.length}
       list={list}
       isPending={props.isPending ?? false}
       isError={props.isError ?? false}
       onRetry={props.onRetry ?? (() => {})}
+      onRowClick={props.onRowClick}
       emptyMessage="Nenhum registro com esses filtros."
     />
   )
@@ -51,6 +54,27 @@ const mount = (ui: React.ReactElement, route?: string) =>
   renderWithProviders(ui, { user: paganaUser(), route })
 
 describe('DataTable', () => {
+  it.each([false, true])(
+    'omite cabeçalho e dados protegidos conforme permissão (%s)',
+    (allowed) => {
+      const columns: ColumnDef<Row, unknown>[] = [
+        ...COLUMNS,
+        {
+          id: 'secret',
+          header: 'Confidencial',
+          cell: () => 'Dado restrito',
+          meta: { requires: 'canManageUsers' },
+        },
+      ]
+      renderWithProviders(<Harness columns={columns} data={[{ id: '1', name: 'Maria' }]} />, {
+        user: paganaUser({ permissions: allowed ? ['canManageUsers'] : [] }),
+      })
+      expect(Boolean(screen.queryByText('Confidencial'))).toBe(allowed)
+      expect(Boolean(screen.queryByText('Dado restrito'))).toBe(allowed)
+      expect(screen.getByText('Maria')).toBeInTheDocument()
+    },
+  )
+
   it('renders rows and a sortable header button', () => {
     mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
     expect(screen.getByText('Maria')).toBeInTheDocument()
@@ -135,6 +159,41 @@ describe('DataTable', () => {
     mount(<RestrictedHarness />)
     expect(screen.queryByText('Auditoria')).not.toBeInTheDocument()
     expect(screen.queryByText('restrito')).not.toBeInTheDocument()
+  })
+
+  describe('linha clicável', () => {
+    afterEach(() => vi.restoreAllMocks())
+    const row = () => screen.getByText('Maria').closest('tr') as HTMLElement
+
+    it('clique simples abre a linha', () => {
+      const onRowClick = vi.fn()
+      mount(<Harness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} />)
+      fireEvent.click(row())
+      expect(onRowClick).toHaveBeenCalledWith({ id: '1', name: 'Maria' })
+    })
+
+    it('terminar uma seleção de texto na linha NÃO navega', () => {
+      const onRowClick = vi.fn()
+      mount(<Harness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} />)
+      vi.spyOn(window, 'getSelection').mockReturnValue({
+        isCollapsed: false,
+        anchorNode: row().firstChild,
+      } as unknown as Selection)
+      fireEvent.click(row())
+      expect(onRowClick).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['Ctrl', { ctrlKey: true }],
+      ['Cmd', { metaKey: true }],
+      ['Shift', { shiftKey: true }],
+      ['botão do meio', { button: 1 }],
+    ])('%s+clique NÃO navega na mesma aba', (_nome, init) => {
+      const onRowClick = vi.fn()
+      mount(<Harness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} />)
+      fireEvent.click(row(), init)
+      expect(onRowClick).not.toHaveBeenCalled()
+    })
   })
 })
 

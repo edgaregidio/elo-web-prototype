@@ -4,7 +4,13 @@ import { Navbar } from './Navbar'
 import { Outlet } from 'react-router-dom'
 import { WorkContextProvider } from '../../features/context/WorkContextProvider'
 
-export function DefaultLayout() {
+/**
+ * `bare`: só a moldura interna, sem menu nem barra (ex.: `/conta` de uma conta
+ * sem vínculo, onde o menu levaria a listas que respondem 403). A árvore é a
+ * MESMA nos dois modos — o `<Outlet />` fica no mesmo lugar —, então alternar
+ * não remonta a página.
+ */
+export function DefaultLayout({ bare = false }: { bare?: boolean }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [isRetracted, setIsRetracted] = useState(false)
 
@@ -43,21 +49,26 @@ export function DefaultLayout() {
   return (
     <WorkContextProvider>
       <div className="flex h-screen overflow-hidden bg-page transition-colors duration-300">
-        <SidebarLeft
-          isOpen={isSidebarOpen}
-          isRetracted={isRetracted}
-          toggleMobile={() => setIsSidebarOpen(!isSidebarOpen)}
-          toggleRetract={handleToggleRetract}
-        />
+        {!bare && (
+          <SidebarLeft
+            isOpen={isSidebarOpen}
+            isRetracted={isRetracted}
+            toggleMobile={() => setIsSidebarOpen(!isSidebarOpen)}
+            toggleRetract={handleToggleRetract}
+          />
+        )}
 
         <div className="flex-1 flex flex-col min-w-0">
-          <Navbar
-            toggleMobile={() => setIsSidebarOpen(!isSidebarOpen)}
-            theme={theme}
-            toggleTheme={toggleTheme}
-          />
+          {!bare && (
+            <Navbar
+              toggleMobile={() => setIsSidebarOpen(!isSidebarOpen)}
+              theme={theme}
+              toggleTheme={toggleTheme}
+            />
+          )}
 
-          <main className="flex-1 overflow-y-auto p-6 md:p-10">
+          {/* Contém os elementos absolutos (inclusive sr-only) na área de rolagem. */}
+          <main className="relative min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-6 md:p-10">
             <div className="max-w-7xl mx-auto">
               <Outlet />
             </div>

@@ -191,11 +191,19 @@ export function DataTable<T extends RowData>({
   // With `getRowHref`, `onRowClick` is an extra notification (e.g. tracking)
   // that runs BEFORE navigating, on every row activation: a click on any
   // cell, Ctrl/Cmd/middle-click, and the Link cell itself (PP-101, revisão #88).
+  // Without `getRowHref`, there is no link to open in another tab, so a
+  // non-primary button or a modifier key means "do nothing" instead.
   const handleRowClick =
     (original: T, href: string | undefined) => (event: React.MouseEvent<HTMLTableRowElement>) => {
       if (!shouldHandleRowEvent(event)) return
+      if (!href) {
+        const isPlainPrimaryClick =
+          event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
+        if (!isPlainPrimaryClick) return
+        onRowClick?.(original)
+        return
+      }
       onRowClick?.(original)
-      if (!href) return
       // `shiftKey`/`altKey` ao lado de `ctrlKey`/`metaKey` (PP-101, revisão
       // #88, achado 3 do round 2): no Link da própria célula, Shift+clique
       // abre uma janela nova (comportamento nativo do navegador) — sem isto,

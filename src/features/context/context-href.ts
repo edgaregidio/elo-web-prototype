@@ -1,4 +1,5 @@
 import type { PermissionRequirement } from '../auth/permissions/permission-requirement'
+import { COMPANY_PARAM, PERIOD_PARAM, UNIT_PARAM } from './context-params'
 import { contextSupportFor } from './context-support'
 import type { WorkContext } from './use-work-context'
 
@@ -17,9 +18,9 @@ export function contextHref(
 ): string {
   const support = contextSupportFor(to, can)
   const params = new URLSearchParams()
-  if (context.companyId) params.set('empresa', context.companyId)
-  if (support.period && context.period) params.set('periodo', context.period)
-  if (support.unit) for (const id of context.unitIds) params.append('sala', id)
+  if (context.companyId) params.set(COMPANY_PARAM, context.companyId)
+  if (support.period && context.period) params.set(PERIOD_PARAM, context.period)
+  if (support.unit) for (const id of context.unitIds) params.append(UNIT_PARAM, id)
   const search = params.toString()
   return search ? `${to}?${search}` : to
 }

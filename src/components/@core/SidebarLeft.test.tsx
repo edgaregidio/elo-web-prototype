@@ -16,29 +16,34 @@ const ADMIN_FLAGS = [
 
 let currentFlags: string[] = ADMIN_FLAGS
 
+const usePermissionCalls = vi.hoisted(() => ({ count: 0 }))
+
 vi.mock('../../features/auth/hooks/use-permission', () => ({
-  usePermission: () => ({
-    user: null,
-    isPagana: false,
-    hasPermission: () => false,
-    hasAnyPermission: () => false,
-    hasAllPermissions: () => false,
-    hasCapability: () => false,
-    canViewMonetaryTotals: false,
-    can: (requirement: unknown) => {
-      const flags = currentFlags
-      if (typeof requirement === 'string') return flags.includes(requirement)
-      if (requirement && typeof requirement === 'object' && 'any' in requirement) {
-        return (requirement as { any: string[] }).any.some((f) => flags.includes(f))
-      }
-      if (requirement && typeof requirement === 'object' && 'all' in requirement) {
-        return (requirement as { all: string[] }).all.every((f) => flags.includes(f))
-      }
-      return false
-    },
-    isPermissionsCatalogLoading: false,
-    hasPermissionsCatalogError: false,
-  }),
+  usePermission: () => {
+    usePermissionCalls.count += 1
+    return {
+      user: null,
+      isPagana: false,
+      hasPermission: () => false,
+      hasAnyPermission: () => false,
+      hasAllPermissions: () => false,
+      hasCapability: () => false,
+      canViewMonetaryTotals: false,
+      can: (requirement: unknown) => {
+        const flags = currentFlags
+        if (typeof requirement === 'string') return flags.includes(requirement)
+        if (requirement && typeof requirement === 'object' && 'any' in requirement) {
+          return (requirement as { any: string[] }).any.some((f) => flags.includes(f))
+        }
+        if (requirement && typeof requirement === 'object' && 'all' in requirement) {
+          return (requirement as { all: string[] }).all.every((f) => flags.includes(f))
+        }
+        return false
+      },
+      isPermissionsCatalogLoading: false,
+      hasPermissionsCatalogError: false,
+    }
+  },
 }))
 
 // O contexto de trabalho validado (o provider de verdade vive no
@@ -99,6 +104,7 @@ function renderSidebar({
 beforeEach(() => {
   currentFlags = ADMIN_FLAGS
   workContext.value = { companyId: null, period: null, unitIds: [] }
+  usePermissionCalls.count = 0
 })
 
 describe('SidebarLeft', () => {
@@ -113,6 +119,14 @@ describe('SidebarLeft', () => {
 
     expect(order.every((index) => index !== -1)).toBe(true)
     expect(order).toEqual([...order].sort((a, b) => a - b))
+  })
+
+  it('usePermission é lido uma vez pelo SidebarLeft, não uma vez por folha do menu', () => {
+    renderSidebar({ path: '/' })
+
+    const leafCount = screen.getAllByRole('link').length
+    expect(leafCount).toBeGreaterThan(1)
+    expect(usePermissionCalls.count).toBe(1)
   })
 
   it('grupo que contém a rota atual começa aberto e os demais fechados; clicar alterna', async () => {

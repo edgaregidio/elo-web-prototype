@@ -17,6 +17,7 @@ import { downloadVoucherExport, listVouchers } from '../features/vouchers/api/vo
 import type { ListVouchersParams, VoucherExportParams } from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
+import { describeExportRateLimit } from '../lib/errors/exportRateLimit'
 import { formatCentsBRL, formatDate } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useListState } from '../hooks/use-list-state'
@@ -254,6 +255,9 @@ export function DetailedStatement() {
           },
           byStatus: {
             403: 'Seu perfil não tem acesso ao export do extrato detalhado.',
+            // O limite de exports por usuário: frase própria, com o tempo de
+            // espera — a genérica só fazia o operador clicar de novo (PP-325).
+            429: describeExportRateLimit(err),
           },
           fallback: 'Não foi possível gerar o extrato detalhado.',
         }),

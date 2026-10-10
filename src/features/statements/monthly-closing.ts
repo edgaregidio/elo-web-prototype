@@ -78,10 +78,7 @@ export function previousMonth(reference: Date = new Date()): string {
  * `StatementCloseService` divergiu para aquele parceiro (ver logs) e o mês
  * ficou com um extrato que ninguém vai revisar sem alguém notar primeiro.
  */
-export const NOT_CLOSED_STATUSES = [
-  'OPEN',
-  'CLOSED',
-] as const satisfies readonly StatementStatus[]
+export const NOT_CLOSED_STATUSES = ['OPEN', 'CLOSED'] as const satisfies readonly StatementStatus[]
 
 /** A chave do cartão "Não fechados" no resumo — nunca colide com um `StatementStatus` real. */
 export const NOT_CLOSED_STAGE_KEY = 'NOT_CLOSED'

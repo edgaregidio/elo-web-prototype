@@ -49,6 +49,7 @@ const REMOTE = {
   receivedAt: '2026-10-01T12:00:02.000Z',
   source: 'database',
   matchesPublished: true,
+  filter: null,
   error: null,
   readAt: '2026-10-01T12:06:00.000Z',
 }
@@ -92,7 +93,9 @@ describe('SyncConfig — respostas reais passando pela conferência', () => {
       },
       { ...REMOTE, version: 2, matchesPublished: false },
     )
-    renderWithProviders(<SyncConfig />, { user: paganaUser() })
+    renderWithProviders(<SyncConfig />, {
+      user: paganaUser({ permissions: ['canManageGlobalSyncConfig'] }),
+    })
 
     expect(await screen.findByText(/O gav-tse recusou a configuração/)).toBeInTheDocument()
     expect(screen.queryByText(/formato que esta tela não reconhece/)).not.toBeInTheDocument()
@@ -110,7 +113,9 @@ describe('SyncConfig — respostas reais passando pela conferência', () => {
       }),
     })
     const user = userEvent.setup()
-    renderWithProviders(<SyncConfig />, { user: paganaUser() })
+    renderWithProviders(<SyncConfig />, {
+      user: paganaUser({ permissions: ['canManageGlobalSyncConfig'] }),
+    })
 
     expect(await screen.findByText(/a conferência não confirmou/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Processar configuração' })).toBeEnabled()
@@ -134,7 +139,9 @@ describe('SyncConfig — respostas reais passando pela conferência', () => {
       draftDiffersFromPublished: false,
       push: push('CONFIRMED', { acceptedAt: '2026-10-01T12:00:04.000Z' }),
     })
-    renderWithProviders(<SyncConfig />, { user: paganaUser() })
+    renderWithProviders(<SyncConfig />, {
+      user: paganaUser({ permissions: ['canManageGlobalSyncConfig'] }),
+    })
 
     const tenants = await screen.findByRole('region', { name: 'Empresas' })
     expect(await within(tenants).findByText('PORTO ALTO RESORT (7)')).toBeInTheDocument()
@@ -155,7 +162,9 @@ describe('SyncConfig — respostas reais passando pela conferência', () => {
       lastPush: null,
       appliedVersion: 3,
     })
-    renderWithProviders(<SyncConfig />, { user: paganaUser() })
+    renderWithProviders(<SyncConfig />, {
+      user: paganaUser({ permissions: ['canManageGlobalSyncConfig'] }),
+    })
 
     expect(await screen.findByText(/formato que esta tela não reconhece/)).toBeInTheDocument()
     expect(screen.queryByText(/Sem restrição/)).not.toBeInTheDocument()

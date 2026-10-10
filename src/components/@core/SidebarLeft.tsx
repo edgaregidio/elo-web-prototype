@@ -19,6 +19,7 @@ import {
   AlertCircle,
   UserCog,
   SlidersHorizontal,
+  Boxes,
 } from 'lucide-react'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { usePermission } from '../../features/auth/hooks/use-permission'
@@ -87,6 +88,7 @@ export function SidebarLeft({
       label: 'Verificação',
       path: '/verification',
     },
+    { icon: <Boxes size={20} />, label: 'Estrutura', path: '/estrutura' },
     // Superadmin Pagana com `canManageGlobalSyncConfig`: o mesmo critério do
     // guarda da rota, e o que a API exige em toda rota de `/sync-config`.
     ...(isPagana && can('canManageGlobalSyncConfig')

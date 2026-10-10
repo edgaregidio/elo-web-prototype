@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate, Outlet, useLocation, useParams } from 'react-router-dom'
 import { LoginVoucher } from './pages/LoginVoucher'
 import { Dashboard } from './pages/Dashboard'
+import { Structure } from './pages/Structure'
 import { DefaultLayout } from './components/@core/DefaultLayout'
 import { Partners } from './pages/Partners'
 import { PartnerDetails } from './pages/PartnerDetails'
@@ -277,6 +278,11 @@ export function MainRoutes() {
                 {/* Dashboard */}
                 <Route element={<RequirePermission permission="canViewMonthlyHistory" />}>
                   <Route path="dashboard" element={<Dashboard />} />
+                </Route>
+
+                {/* Estrutura (PP-107) */}
+                <Route element={<RequirePermission permission="canViewCompanyStructure" />}>
+                  <Route path="estrutura" element={<Structure />} />
                 </Route>
 
                 {/* Master Data */}

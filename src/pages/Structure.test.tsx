@@ -1,0 +1,254 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { renderWithProviders } from '../test/renderWithProviders'
+import { listCompanies, listCompanyUnits } from '../features/companies/api/companies-api'
+import { listStructurePending } from '../features/structure/api/structure-api'
+import type { Company, BusinessUnit } from '../features/companies/types/company.types'
+import type { StructurePendingItem } from '../features/structure/types/structure.types'
+import { Structure } from './Structure'
+
+vi.mock('../features/companies/api/companies-api', () => ({
+  listCompanies: vi.fn(),
+  listCompanyUnits: vi.fn(),
+}))
+vi.mock('../features/structure/api/structure-api', () => ({
+  listStructurePending: vi.fn(),
+}))
+
+function company(overrides: Partial<Company> = {}): Company {
+  return {
+    id: 'company-par',
+    name: 'PAR',
+    acronym: null,
+    document: '11.222.333/0001-44',
+    policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: true, syncFrom: null },
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  }
+}
+
+function unit(overrides: Partial<BusinessUnit> = {}): BusinessUnit {
+  return {
+    id: 'unit-gramado-dia',
+    name: 'GRAMADO - DIA',
+    companyId: 'company-par',
+    address: null,
+    cityText: 'Gramado',
+    cityId: null,
+    city: null,
+    active: true,
+    activatable: true,
+    policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: true, syncFrom: null },
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  }
+}
+
+function pendingItem(overrides: Partial<StructurePendingItem> = {}): StructurePendingItem {
+  return {
+    reason: 'UNIT_WITHOUT_CITY',
+    subject: {
+      id: 'unit-gramado-noite',
+      name: 'GRAMADO - NOITE',
+      companyId: 'company-par',
+      cityText: 'Gramado',
+    },
+    ...overrides,
+  }
+}
+
+describe('Structure', () => {
+  afterEach(() => {
+    vi.mocked(listCompanies).mockReset()
+    vi.mocked(listCompanyUnits).mockReset()
+    vi.mocked(listStructurePending).mockReset()
+  })
+
+  it('mostra as empresas em caixas, com política e sem carregar salas antes de expandir', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company()],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+    vi.mocked(listStructurePending).mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderWithProviders(<Structure />)
+
+    expect(await screen.findByText('PAR')).toBeInTheDocument()
+    expect(screen.getByText('Ativa')).toBeInTheDocument()
+    expect(screen.getByText('Vouchers → TSE')).toBeInTheDocument()
+    expect(listCompanyUnits).not.toHaveBeenCalled()
+  })
+
+  it('expandir a empresa carrega as salas na hora, não antes', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company()],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+    vi.mocked(listStructurePending).mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 200,
+      offset: 0,
+    })
+    vi.mocked(listCompanyUnits).mockResolvedValue({
+      items: [unit()],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderWithProviders(<Structure />)
+
+    fireEvent.click(await screen.findByRole('button', { name: /PAR/ }))
+
+    expect(listCompanyUnits).toHaveBeenCalledWith('company-par', { limit: 200 })
+    expect(await screen.findByText('GRAMADO - DIA')).toBeInTheDocument()
+    expect(screen.getByText('Gramado')).toBeInTheDocument()
+  })
+
+  it('sala sem cidade mostra o alerta "Sem cidade"', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company()],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+    vi.mocked(listStructurePending).mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 200,
+      offset: 0,
+    })
+    vi.mocked(listCompanyUnits).mockResolvedValue({
+      items: [unit({ cityText: null, city: null })],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderWithProviders(<Structure />)
+    fireEvent.click(await screen.findByRole('button', { name: /PAR/ }))
+
+    expect(await screen.findByText('Sem cidade')).toBeInTheDocument()
+  })
+
+  it('busca filtra empresas pelo nome/sigla', async () => {
+    const user = userEvent.setup()
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company(), company({ id: 'company-flow', name: 'FLOW', acronym: null })],
+      total: 2,
+      limit: 200,
+      offset: 0,
+    })
+    vi.mocked(listStructurePending).mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderWithProviders(<Structure />)
+    await screen.findByText('PAR')
+    expect(screen.getByText('FLOW')).toBeInTheDocument()
+
+    await user.type(screen.getByPlaceholderText('Buscar empresa...'), 'flow')
+
+    expect(screen.queryByText('PAR')).toBeNull()
+    expect(screen.getByText('FLOW')).toBeInTheDocument()
+  })
+
+  it('aba Pendências mostra a contagem e os itens, com o botão de cidade sempre desabilitado', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company()],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+    vi.mocked(listStructurePending).mockResolvedValue({
+      items: [pendingItem()],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderWithProviders(<Structure />)
+
+    const tab = await screen.findByRole('button', { name: /Pendências/ })
+    await waitFor(() => expect(tab).toHaveTextContent('Pendências (1)'))
+    fireEvent.click(tab)
+
+    expect(await screen.findByText('GRAMADO - NOITE')).toBeInTheDocument()
+    const confirmButton = screen.getByRole('button', { name: /Confirmar sugestão/ })
+    expect(confirmButton).toBeDisabled()
+  })
+
+  it('"Ver na árvore" numa pendência volta pra aba Estrutura e expande a empresa', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company()],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+    vi.mocked(listStructurePending).mockResolvedValue({
+      items: [pendingItem()],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+    vi.mocked(listCompanyUnits).mockResolvedValue({
+      items: [unit()],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderWithProviders(<Structure />)
+    fireEvent.click(await screen.findByRole('button', { name: /Pendências/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver na árvore' }))
+
+    // Voltou pra aba Estrutura e a empresa já aparece expandida (a sala carregou).
+    expect(await screen.findByText('GRAMADO - DIA')).toBeInTheDocument()
+  })
+
+  it('Expandir tudo / Recolher tudo', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company(), company({ id: 'company-flow', name: 'FLOW', acronym: null })],
+      total: 2,
+      limit: 200,
+      offset: 0,
+    })
+    vi.mocked(listStructurePending).mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 200,
+      offset: 0,
+    })
+    vi.mocked(listCompanyUnits).mockResolvedValue({
+      items: [unit()],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderWithProviders(<Structure />)
+    await screen.findByText('PAR')
+
+    fireEvent.click(screen.getByRole('button', { name: /Expandir tudo/ }))
+    expect(await screen.findByText('GRAMADO - DIA')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Recolher tudo/ }))
+    expect(screen.queryByText('GRAMADO - DIA')).toBeNull()
+  })
+})

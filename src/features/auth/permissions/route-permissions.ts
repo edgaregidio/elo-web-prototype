@@ -85,6 +85,14 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
     menu: { label: 'Fechamento Mensal' },
     landingPriority: 9,
   },
+  {
+    path: '/estrutura',
+    // A mesma flag que `GET /companies` e `GET /companies/{id}/units`
+    // exigem (PP-107).
+    requirement: 'canViewCompanyStructure',
+    menu: { label: 'Estrutura' },
+    landingPriority: 10,
+  },
 ]
 
 export function requirementForPath(path: string): PermissionRequirement | undefined {

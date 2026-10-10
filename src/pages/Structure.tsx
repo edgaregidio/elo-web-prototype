@@ -1,0 +1,194 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { ChevronsDown, ChevronsUp, Search } from 'lucide-react'
+import { listCompanies } from '../features/companies/api/companies-api'
+import { listStructurePending } from '../features/structure/api/structure-api'
+import { CompanyBox } from '../features/structure/CompanyBox'
+import { PendingPanel } from '../features/structure/PendingPanel'
+import { queryKeys } from '../lib/query/query-keys'
+
+type View = 'tree' | 'pending'
+
+/**
+ * `/estrutura` (PP-107, escopo reduzido): árvore empresa → sala, leitura
+ * apenas. Fora desta entrega, cada um com sua própria dependência ainda não
+ * mergeada — ver o comentário da PP-107 no Jira e
+ * docs/superpowers/specs se existir uma spec:
+ * - sem contexto de empresa (PP-98): mostra TODAS as empresas que
+ *   `canViewCompanyStructure` já enxerga hoje, não só as do contexto;
+ * - sem editar política de sincronização (PP-345, o dono da tarefa pediu
+ *   pra reaproveitar `src/features/sync-policy/` de lá, ainda não mergeado);
+ * - sem parceiros classificados / tipos de brinde por empresa (depende do
+ *   campo `companies` do establishment, PP-103, ainda não mergeado);
+ * - sem indicação de "herdada da empresa" na sala (a API não expõe a
+ *   política PRÓPRIA separada da efetiva fora do componente da PP-345).
+ */
+export function Structure() {
+  const [search, setSearch] = useState('')
+  const [view, setView] = useState<View>('tree')
+  const [expandedCompanyIds, setExpandedCompanyIds] = useState<ReadonlySet<string>>(new Set())
+
+  const companiesQuery = useQuery({
+    queryKey: queryKeys.companies.list({ limit: 200 }),
+    queryFn: () => listCompanies({ limit: 200 }),
+  })
+  const pendingQuery = useQuery({
+    queryKey: queryKeys.structure.pending({ limit: 200 }),
+    queryFn: () => listStructurePending({ limit: 200 }),
+  })
+
+  const companies = companiesQuery.data?.items ?? []
+  const pendingItems = pendingQuery.data?.items ?? []
+
+  const normalizedSearch = search.trim().toLowerCase()
+  const visibleCompanies = normalizedSearch
+    ? companies.filter(
+        (company) =>
+          company.name.toLowerCase().includes(normalizedSearch) ||
+          company.acronym?.toLowerCase().includes(normalizedSearch),
+      )
+    : companies
+
+  function toggleCompany(id: string) {
+    setExpandedCompanyIds((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  function expandAll() {
+    setExpandedCompanyIds(new Set(companies.map((company) => company.id)))
+  }
+
+  function collapseAll() {
+    setExpandedCompanyIds(new Set())
+  }
+
+  function jumpToCompany(companyId: string) {
+    setView('tree')
+    setExpandedCompanyIds((current) => new Set(current).add(companyId))
+    // A caixa já existe no DOM (só as salas de dentro dependem de `expanded`),
+    // então o scroll não precisa esperar nenhum fetch — só o próximo paint,
+    // pra `view` virar 'tree' primeiro se a fila estava aberta.
+    requestAnimationFrame(() => {
+      const target = document.getElementById(`company-box-${companyId}`)
+      // `scrollIntoView` não existe no jsdom dos testes — guarda defensiva,
+      // não um polyfill: o scroll é só conveniência visual, nunca algo que um
+      // teste precisa afirmar que aconteceu.
+      target?.scrollIntoView?.({ block: 'center' })
+    })
+  }
+
+  return (
+    <div className="flex flex-col gap-6 pb-10">
+      <header className="flex flex-col gap-1">
+        <h1 className="text-3xl font-black tracking-tight text-text-base">Estrutura</h1>
+        <p className="text-text-muted font-medium text-[10px] uppercase tracking-widest">
+          Empresas e salas, com a política de sincronização efetiva
+        </p>
+      </header>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search
+            size={16}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted"
+          />
+          <input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Buscar empresa..."
+            className="h-11 w-full rounded-xl border border-border bg-input pl-9 pr-4 text-sm text-text-base outline-none focus:border-primary"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={expandAll}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-black text-text-base hover:border-primary"
+        >
+          <ChevronsDown size={14} /> Expandir tudo
+        </button>
+        <button
+          type="button"
+          onClick={collapseAll}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-black text-text-base hover:border-primary"
+        >
+          <ChevronsUp size={14} /> Recolher tudo
+        </button>
+      </div>
+
+      <div className="flex gap-1 border-b border-border">
+        <button
+          type="button"
+          onClick={() => setView('tree')}
+          className={`px-4 py-2 text-xs font-black uppercase tracking-widest border-b-2 ${
+            view === 'tree'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-text-muted hover:text-text-base'
+          }`}
+        >
+          Estrutura
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('pending')}
+          className={`px-4 py-2 text-xs font-black uppercase tracking-widest border-b-2 ${
+            view === 'pending'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-text-muted hover:text-text-base'
+          }`}
+        >
+          Pendências {pendingQuery.isSuccess && `(${pendingItems.length})`}
+        </button>
+      </div>
+
+      {view === 'tree' ? (
+        <div className="space-y-4">
+          {companiesQuery.isPending && (
+            <p role="status" className="text-sm font-bold text-text-muted">
+              Carregando empresas...
+            </p>
+          )}
+          {companiesQuery.isError && (
+            <p role="alert" className="text-sm font-bold text-red-500">
+              Não foi possível carregar as empresas.
+            </p>
+          )}
+          {companiesQuery.isSuccess && visibleCompanies.length === 0 && (
+            <p className="text-sm text-text-muted">Nenhuma empresa encontrada.</p>
+          )}
+          {visibleCompanies.map((company) => (
+            <CompanyBox
+              key={company.id}
+              company={company}
+              expanded={expandedCompanyIds.has(company.id)}
+              onToggle={() => toggleCompany(company.id)}
+            />
+          ))}
+        </div>
+      ) : (
+        <>
+          {pendingQuery.isPending && (
+            <p role="status" className="text-sm font-bold text-text-muted">
+              Carregando pendências...
+            </p>
+          )}
+          {pendingQuery.isError && (
+            <p role="alert" className="text-sm font-bold text-red-500">
+              Não foi possível carregar as pendências.
+            </p>
+          )}
+          {pendingQuery.isSuccess && (
+            <PendingPanel
+              items={pendingItems}
+              companies={companies}
+              onJumpToCompany={jumpToCompany}
+            />
+          )}
+        </>
+      )}
+    </div>
+  )
+}

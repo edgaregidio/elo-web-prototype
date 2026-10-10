@@ -165,6 +165,9 @@ const UNIDADES_PAR = GRAMADO.map((u) => ({
   active: true,
   activatable: true,
   policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: false, syncFrom: null },
+  tseId: null,
+  policyRow: null,
+  scopeEntry: { included: false, syncFrom: null, syncFromInherited: false },
   createdAt: '',
   updatedAt: '',
 }))
@@ -184,7 +187,10 @@ function mockCatalogoDeEmpresas() {
     name,
     acronym,
     document: null,
+    tseId: null,
     policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: false, syncFrom: null },
+    policyRow: null,
+    scopeEntry: { included: false, wholeCompany: false, syncFrom: null },
     createdAt: '',
     updatedAt: '',
   })

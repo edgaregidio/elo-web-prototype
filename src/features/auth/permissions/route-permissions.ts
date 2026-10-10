@@ -85,6 +85,25 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
     menu: { label: 'Fechamento Mensal' },
     landingPriority: 9,
   },
+  // PP-345 — sincronização com o TSE: o recorte global (PP-235) e a política
+  // por empresa/unidade no mesmo lugar. Abre para quem pode UM dos dois, cada
+  // seção editável só com a sua permissão. O recorte exige o que a API exige
+  // em toda rota de `/sync-config`: superadmin Pagana COM a flag (403 sem uma
+  // delas). A política exige o que `PUT /companies/{id}/sync-policy` exige,
+  // mais a leitura da estrutura de onde a seção lista as empresas.
+  {
+    path: '/sync-config',
+    requirement: {
+      anyOf: [
+        { allOf: [{ pagana: true }, 'canManageGlobalSyncConfig'] },
+        // A política sem a leitura da estrutura não teria o que mostrar: a
+        // lista de empresas é `GET /companies` (`canViewCompanyStructure`).
+        { allOf: ['canConfigureCompanySync', 'canViewCompanyStructure'] },
+      ],
+    },
+    menu: { label: 'Sincronização com o TSE' },
+    landingPriority: 10,
+  },
 ]
 
 export function requirementForPath(path: string): PermissionRequirement | undefined {

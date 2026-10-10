@@ -976,6 +976,35 @@ describe('downloadFile — teto de tempo', () => {
     return setTimeoutSpy.mock.calls.map(([, delay]) => delay)
   }
 
+  it('o `Retry-After` do 429 chega à tela como segundos de espera (PP-325)', async () => {
+    const response = new Response(
+      JSON.stringify({ statusCode: 429, message: 'Rate limit exceeded.' }),
+      { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '240' } },
+    )
+    vi.mocked(fetch).mockResolvedValueOnce(response)
+
+    const error = await downloadFile('/vouchers/export?format=pdf', 'application/pdf', 'x.pdf', {
+      op: 'voucher.export',
+      skipHealthNotification: true,
+    }).catch((err: unknown) => err)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({ status: 429, retryAfterSeconds: 240 })
+  })
+
+  it('429 sem `Retry-After`: o tempo de espera fica ausente, nunca inventado', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      jsonResponse(429, { statusCode: 429, message: 'Rate limit exceeded.' }),
+    )
+
+    const error = await downloadFile('/vouchers/export?format=pdf', 'application/pdf', 'x.pdf', {
+      op: 'voucher.export',
+      skipHealthNotification: true,
+    }).catch((err: unknown) => err)
+
+    expect(error).toMatchObject({ status: 429, retryAfterSeconds: undefined })
+  })
+
   it('usa DOWNLOAD_TIMEOUT_MS, não os 15s das leituras JSON', async () => {
     // Um export do recorte inteiro (até ~20 mil linhas) leva mais que 15s para
     // ser gerado; abortar no cliente deixava o servidor trabalhando à toa.

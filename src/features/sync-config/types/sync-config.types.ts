@@ -9,10 +9,11 @@
  * adivinhar. Se o backend mudar, o ajuste é aqui e lá.
  *
  * - `GET /sync-config` → {@link SyncConfigView} (só lê o banco do Elo).
- * - `PATCH /sync-config` (corpo: as quatro dimensões) → {@link SyncConfigView}.
+ * - `PATCH /sync-config` (corpo: {@link PatchSyncConfigBody}) → {@link SyncConfigView}.
  *   Salva o rascunho; não publica nem empurra nada. Cada chave enviada
- *   SUBSTITUI aquela dimensão; a tela manda sempre as quatro. Chave
- *   desconhecida é 400.
+ *   SUBSTITUI aquela dimensão; a tela manda sempre as quatro, mais a
+ *   `draftRevision` lida (409 `SYNC_CONFIG_DRAFT_STALE` se outro salvou
+ *   depois — nada gravado). Chave desconhecida é 400.
  * - `POST /sync-config/process` (corpo: {@link ProcessSyncConfigBody}) →
  *   {@link SyncConfigView}. Publica o rascunho DA REVISÃO conferida (409
  *   `SYNC_CONFIG_DRAFT_STALE` se outro salvou depois) e enfileira o push.
@@ -131,6 +132,13 @@ export interface SyncConfigRemote {
   source: 'database' | 'secret' | null
   /** O que vigora lá é a última versão publicada aqui. Nulo quando não há como comparar. */
   matchesPublished: boolean | null
+  /**
+   * O filtro EM VIGOR lá, canônico (PP-345). Com `source: 'secret'` é o do
+   * secret — o que vale antes da primeira publicação, e onde a tela abre
+   * quando o Elo não tem histórico. `null` quando não se sabe (leitura em
+   * andamento, inalcançável, 404, dimensão ilegível): nunca parte dele.
+   */
+  filter: SyncFilterDocument | null
   error: string | null
   readAt: string
 }
@@ -139,6 +147,19 @@ export interface SyncConfigRemote {
 export interface SyncConfigStatusResponse {
   push: SyncConfigPush
   remote: SyncConfigRemote
+}
+
+/**
+ * O corpo do `PATCH /sync-config`: as quatro dimensões e a precondição
+ * (PP-315). Só estas cinco chaves: outra é 400.
+ */
+export interface PatchSyncConfigBody extends SyncFilterDocument {
+  /**
+   * A `draft.revision` lida antes de editar — `0` quando `draft` era `null`.
+   * Outra revisão no servidor = 409 `SYNC_CONFIG_DRAFT_STALE` e nada gravado.
+   * Omitida, o PATCH é last-write-wins: a tela SEMPRE manda.
+   */
+  draftRevision: number
 }
 
 /** O corpo do `POST /sync-config/process`. Só estas três chaves: outra é 400. */

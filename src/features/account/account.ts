@@ -128,9 +128,7 @@ export function describeEntry(entry: AccountEntry): string {
     case 'STATEMENT_PAID': {
       const statement = entry.statement
       if (statement) {
-        const parts = [`período ${statement.period}`, statement.billedCompanyName].filter(
-          Boolean,
-        )
+        const parts = [`período ${statement.period}`, statement.billedCompanyName].filter(Boolean)
         detail = parts.join(' · ')
       }
       break

@@ -6,6 +6,7 @@ import { isIsoDate } from '../iso-timestamp'
 import type { PageResult } from '../../../types/pagination.types'
 import {
   SYNC_CONFIG_PUSH_STATUSES,
+  type PatchSyncConfigBody,
   type ProcessSyncConfigBody,
   type SyncConfigDraft,
   type SyncConfigOption,
@@ -192,6 +193,9 @@ function parseRemote(raw: unknown): SyncConfigRemote {
     receivedAt,
     source: remote.source === 'database' || remote.source === 'secret' ? remote.source : null,
     matchesPublished,
+    // PP-345: ausente (backend anterior) ou fora do formato = não se sabe. Um
+    // filtro meio lido viraria "sem restrição" na parte que faltou.
+    filter: remote.filter == null ? null : parseDocument(remote.filter),
     error,
     readAt: remote.readAt,
   }
@@ -218,14 +222,21 @@ export async function getSyncConfigStatus(): Promise<SyncConfigStatusResponse> {
 /**
  * `PATCH /sync-config` — só salva o rascunho. Não publica nem empurra nada.
  * Manda SEMPRE as quatro dimensões (cada chave substitui a dimensão inteira)
- * e só elas: uma chave a mais seria 400.
+ * mais a `draftRevision` conferida (PP-315) — e nada além: uma chave a mais
+ * seria 400. Outra revisão no servidor é 409 `SYNC_CONFIG_DRAFT_STALE`, com
+ * nada gravado; sem ela, o último salvamento venceria em silêncio.
  */
-export async function saveSyncConfigDraft(document: SyncFilterDocument): Promise<SyncConfigView> {
+export async function saveSyncConfigDraft(
+  document: SyncFilterDocument,
+  /** A `draft.revision` lida (`0` sem rascunho). */
+  draftRevision: number,
+): Promise<SyncConfigView> {
+  const body: PatchSyncConfigBody = { ...toFilterBody(document), draftRevision }
   return normalizeView(
     await apiRequest<unknown>('/sync-config', {
       op: 'syncConfig.saveDraft',
       method: 'PATCH',
-      body: toFilterBody(document),
+      body,
     }),
   )
 }

@@ -19,6 +19,16 @@ test.use({ storageState: authFile('central') })
 // pré-requisito do ambiente e nunca é criado por este teste.
 const BENEFICIARY = 'E2E Pagana'
 
+/**
+ * Escapa metacaracteres de regex (PP-109 review): `BENEFICIARY` vira parte
+ * literal do padrão abaixo, e hoje não quebra só porque "E2E Pagana" não tem
+ * nenhum. Um pré-requisito renomeado para algo como "E2E Pagana Ltda." ou
+ * "E2E (Pagana)" faria o `.`/`()` virarem metacaractere de verdade.
+ */
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
 // Sem retry neste arquivo: cada execução emite um voucher real e envia um
 // e-mail de verdade; repetir na CI (retries: 1 na config) emitiria outro.
 test.describe.configure({ retries: 0 })
@@ -85,7 +95,9 @@ test('emitir voucher PJ e reenviar e-mail (teste.central)', async ({ page }) => 
     await issue.click()
 
     await expect(page.getByText('Voucher emitido com sucesso!')).toBeVisible({ timeout: 20_000 })
-    const description = page.getByText(new RegExp(`^Voucher #\\S+ gerado para ${BENEFICIARY}\\.$`))
+    const description = page.getByText(
+      new RegExp(`^Voucher #\\S+ gerado para ${escapeRegExp(BENEFICIARY)}\\.$`),
+    )
     await expect(description).toBeVisible()
     const match = (await description.innerText()).match(/#(\S+) gerado/)
     code = match?.[1] ?? ''

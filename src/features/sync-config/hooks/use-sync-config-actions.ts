@@ -9,9 +9,11 @@ import {
   ConfigChangedError,
   CONFIG_CHANGED_TITLE,
   describeSyncConfigError,
+  isDraftStale,
   isUncertainWriteError,
   PreReadError,
   PROCESS_ERROR_MESSAGES,
+  SAVE_ERROR_MESSAGES,
 } from '../sync-config-errors'
 import {
   deriveScreenStatus,
@@ -133,9 +135,13 @@ export function useSyncConfigActions({
     // `onError` próprio já avisa: sem isto, o default global do MutationCache
     // mostraria um segundo toast.
     meta: { skipGlobalErrorToast: true },
-    // O PATCH não carrega pré-condição (só o POST /process tem a revisão):
-    // se o rascunho do servidor já não é a base desta edição, outro
-    // superadmin salvou no meio — não sobrescrever às cegas.
+    // Duas conferências, uma de cada lado. A releitura aqui avisa ANTES de
+    // mandar: se o rascunho do servidor já não é a base desta edição, outro
+    // superadmin salvou no meio — não sobrescrever às cegas. E a revisão
+    // dessa releitura vai no PATCH (`draftRevision`, PP-315): o que escapar
+    // dela — um salvamento alheio entre a releitura e a gravação — o backend
+    // recusa com 409 `SYNC_CONFIG_DRAFT_STALE`, sem gravar nada; a tela relê
+    // e trata como o mesmo "o rascunho mudou".
     mutationFn: async ({ edit }: SaveRequest) => {
       let fresh: SyncConfigView
       try {
@@ -144,7 +150,20 @@ export function useSyncConfigActions({
         throw new PreReadError(cause)
       }
       if (!serverMatches(fresh, { draft: edit.base })) throw new ConfigChangedError(fresh)
-      return saveSyncConfigDraft(edit.document)
+      try {
+        return await saveSyncConfigDraft(edit.document, fresh.draft?.revision ?? 0)
+      } catch (err) {
+        if (!isDraftStale(err)) throw err
+        // Nada foi gravado (garantia do 409). Se nem reler dá, o 409 segue
+        // para o `onError`, que ainda diz que nada foi salvo e recarrega.
+        let current: SyncConfigView
+        try {
+          current = await getSyncConfig()
+        } catch {
+          throw err
+        }
+        throw new ConfigChangedError(current)
+      }
     },
     onSuccess: async (updated, { edit }) => {
       await storeView(updated)
@@ -207,8 +226,10 @@ export function useSyncConfigActions({
       const invalid = 'O servidor recusou o formato da configuração. Revise os itens escolhidos.'
       // Rede/5xx ou resposta ilegível: a gravação pode ter chegado. A tela
       // relê; um novo "Salvar" reconhece o rascunho já gravado (acima).
+      // O 409 de revisão velha só chega aqui quando a releitura dele também
+      // falhou (`mutationFn`): nada foi gravado, mas a tela está atrás — relê.
       const afterWrite = isUncertainWriteError(err)
-      if (afterWrite) {
+      if (afterWrite || isDraftStale(err)) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.syncConfig.detail() })
       }
       notify.error(
@@ -218,6 +239,7 @@ export function useSyncConfigActions({
           'Não foi possível salvar o rascunho.',
           { 400: invalid, 422: invalid },
           afterWrite,
+          SAVE_ERROR_MESSAGES,
         ),
       )
     },

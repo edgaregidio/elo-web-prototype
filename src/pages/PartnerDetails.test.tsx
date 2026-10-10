@@ -32,7 +32,6 @@ const establishment: Establishment = {
 
 const approved: StatementListItem = {
   id: 'statement-1',
-  establishmentId: establishment.id,
   period: '2026-08',
   status: 'APPROVED',
   consumedCount: 12,
@@ -317,7 +316,6 @@ describe('PartnerDetails', () => {
       // aprovar — irreversível — um extrato sem nota fiscal.
       const detail: StatementDetail = {
         id: inReview.id,
-        establishmentId: inReview.establishmentId,
         period: inReview.period,
         status: 'IN_REVIEW',
         consumedCount: inReview.consumedCount,

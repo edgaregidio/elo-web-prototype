@@ -33,6 +33,8 @@ import { AuthContext } from '../features/auth/context/auth-context'
 import type { User } from '../features/auth/types/auth.types'
 import { UnexpectedSyncConfigResponseError } from '../features/sync-config/sync-config-errors'
 import { notify } from '../components/@core/CustomToast'
+import { PERMISSION_FLAGS } from '../features/auth/permissions/permissions.catalog'
+import type { RemotePermissionDefinition } from '../features/auth/permissions/permission-requirement'
 
 vi.mock('../features/sync-config/api/sync-config-api', () => ({
   getSyncConfig: vi.fn(),
@@ -163,6 +165,7 @@ function remote(partial: Partial<SyncConfigRemote> = {}): SyncConfigRemote {
     receivedAt: '2026-10-01T12:00:04Z',
     source: 'database',
     matchesPublished: true,
+    filter: null,
     error: null,
     readAt: minutesAgo(0),
     ...partial,
@@ -199,8 +202,38 @@ const statusPanel = () => screen.getByRole('region', { name: 'Status do processa
 const statusRow = (label: string) =>
   within(statusPanel()).getByText(label).nextElementSibling?.textContent ?? ''
 
+/**
+ * O superadmin do recorte global: Pagana COM `canManageGlobalSyncConfig`. Desde
+ * o PP-345 a página monta a seção do recorte só para quem pode lê-la (a API
+ * exige as duas coisas).
+ */
+function syncAdmin(overrides: Partial<User> = {}): User {
+  return paganaUser({ permissions: ['canManageGlobalSyncConfig'], ...overrides })
+}
+
+/**
+ * Um QueryClient para os testes que montam o próprio `AuthContext` (troca de
+ * usuário): sem o `renderWithProviders`, o catálogo de permissões precisa ser
+ * semeado aqui — desde o PP-345 a página consulta `can(...)` para montar a
+ * seção do recorte.
+ */
+function harnessQueryClient(): QueryClient {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  queryClient.setQueryData<RemotePermissionDefinition[]>(
+    queryKeys.permissions.list(),
+    PERMISSION_FLAGS.map((name) => ({
+      name,
+      scope: 'gav',
+      channel: 'web',
+      exposesMonetaryTotals: false,
+      description: '',
+    })),
+  )
+  return queryClient
+}
+
 function renderPage() {
-  return renderWithProviders(<SyncConfig />, { user: paganaUser() })
+  return renderWithProviders(<SyncConfig />, { user: syncAdmin() })
 }
 
 function serveOptions() {
@@ -283,7 +316,7 @@ describe('SyncConfig', () => {
     expect(input).toHaveValue('')
     await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
     await waitFor(() =>
-      expect(saveSyncConfigDraft).toHaveBeenCalledWith(doc({ tenants: ['7', '9', '12'] })),
+      expect(saveSyncConfigDraft).toHaveBeenCalledWith(doc({ tenants: ['7', '9', '12'] }), 2),
     )
   })
 
@@ -316,7 +349,10 @@ describe('SyncConfig', () => {
 
     await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
 
-    await waitFor(() => expect(saveSyncConfigDraft).toHaveBeenCalledWith(doc({ tenants: ['9'] })))
+    // A revisão lida (2) vai junto: é a precondição do PATCH (PP-315).
+    await waitFor(() =>
+      expect(saveSyncConfigDraft).toHaveBeenCalledWith(doc({ tenants: ['9'] }), 2),
+    )
     // 2. Salvo, mas explicitamente NÃO aplicado.
     expect(await screen.findByText('Rascunho salvo — ainda NÃO aplicado em produção')).toBeVisible()
     expect(processButton()).toBeEnabled()
@@ -357,7 +393,7 @@ describe('SyncConfig', () => {
     await user.click(await screen.findByRole('button', { name: /^Remover ID 5/ }))
     await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
 
-    await waitFor(() => expect(saveSyncConfigDraft).toHaveBeenCalledWith(PUBLISHED_DOC))
+    await waitFor(() => expect(saveSyncConfigDraft).toHaveBeenCalledWith(PUBLISHED_DOC, 3))
     await waitFor(() =>
       expect(notify.success).toHaveBeenCalledWith('Rascunho salvo', expect.any(String)),
     )
@@ -651,9 +687,85 @@ describe('SyncConfig', () => {
     // As alterações continuam na tela, ainda não salvas.
     expect(stateBanner()).toHaveTextContent('Alterações não salvas')
 
-    // Salvar de novo é sobrescrever de propósito.
+    // Salvar de novo é sobrescrever de propósito — sobre a revisão DELES (3),
+    // que é a que a releitura acabou de ver.
     await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
-    await waitFor(() => expect(saveSyncConfigDraft).toHaveBeenCalledWith(doc({ tenants: ['9'] })))
+    await waitFor(() =>
+      expect(saveSyncConfigDraft).toHaveBeenCalledWith(doc({ tenants: ['9'] }), 3),
+    )
+  })
+
+  it('o 409 SYNC_CONFIG_DRAFT_STALE do PATCH — outro salvou ENTRE a releitura e a gravação — é "o rascunho mudou", sem sobrescrever (PP-315)', async () => {
+    // A releitura ainda viu a revisão 2 (a base), então o PATCH saiu com
+    // `draftRevision: 2`; no meio, outro superadmin salvou a 3. O backend
+    // recusa e nada é gravado: a tela relê, mostra o rascunho deles e trata
+    // como o conflito que a releitura teria pego um instante antes.
+    const theirs = savedDraftView(doc({ tenants: ['7', '9', '11'] }))
+    vi.mocked(getSyncConfig)
+      // 1. a carga da tela; 2. a releitura antes do PATCH — ainda a base.
+      .mockResolvedValueOnce(processedView())
+      .mockResolvedValueOnce(processedView())
+      // 3. a releitura depois do 409 (e tudo que vier depois): o deles.
+      .mockResolvedValue(theirs)
+    vi.mocked(saveSyncConfigDraft).mockRejectedValueOnce(
+      new ApiError({
+        message: 'A API respondeu com status 409',
+        status: 409,
+        code: 'SYNC_CONFIG_DRAFT_STALE',
+        responseBody: { statusCode: 409, code: 'SYNC_CONFIG_DRAFT_STALE', message: 'stale' },
+      }),
+    )
+    vi.mocked(saveSyncConfigDraft).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] }), 4))
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith('O rascunho mudou', expect.any(String)),
+    )
+    expect(saveSyncConfigDraft).toHaveBeenCalledTimes(1)
+    expect(saveSyncConfigDraft).toHaveBeenCalledWith(doc({ tenants: ['9'] }), 2)
+    expect(notify.success).not.toHaveBeenCalled()
+    expect(stateBanner()).toHaveTextContent('Alterações não salvas')
+
+    // Salvar de novo é sobrescrever de propósito, agora sobre a revisão deles.
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+    await waitFor(() =>
+      expect(saveSyncConfigDraft).toHaveBeenLastCalledWith(doc({ tenants: ['9'] }), 3),
+    )
+  })
+
+  it('o 409 do PATCH sem conseguir reler ainda diz que nada foi gravado — nunca "pode ter sido aplicada"', async () => {
+    vi.mocked(getSyncConfig)
+      .mockResolvedValueOnce(processedView())
+      .mockResolvedValueOnce(processedView())
+      .mockRejectedValueOnce(
+        new ApiError({ message: 'A API respondeu com status 503', status: 503 }),
+      )
+      .mockResolvedValue(processedView())
+    vi.mocked(saveSyncConfigDraft).mockRejectedValueOnce(
+      new ApiError({
+        message: 'A API respondeu com status 409',
+        status: 409,
+        code: 'SYNC_CONFIG_DRAFT_STALE',
+        responseBody: { statusCode: 409, code: 'SYNC_CONFIG_DRAFT_STALE', message: 'stale' },
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
+    await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao salvar',
+        expect.stringMatching(/nada foi gravado/),
+      ),
+    )
+    expect(vi.mocked(notify.error).mock.calls[0][1]).not.toMatch(/pode ter sido aplicada/)
   })
 
   it('não abre a confirmação se o rascunho mudou no servidor desde que a tela carregou', async () => {
@@ -875,7 +987,7 @@ describe('SyncConfig', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
     first.unmount()
-    renderWithProviders(<SyncConfig />, { user: paganaUser({ id: 'outro-superadmin' }) })
+    renderWithProviders(<SyncConfig />, { user: syncAdmin({ id: 'outro-superadmin' }) })
 
     expect(await screen.findByText('PORTO ALTO RESORT (7)')).toBeInTheDocument()
     expect(stateBanner()).toHaveTextContent('Processado')
@@ -883,14 +995,14 @@ describe('SyncConfig', () => {
 
   it('troca de usuário com a tela aberta não leva a edição do anterior', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(processedView())
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const queryClient = harnessQueryClient()
     // O mesmo componente montado, com o usuário da sessão trocado por fora.
     function Harness() {
-      const [current, setCurrent] = useState<User>(paganaUser())
+      const [current, setCurrent] = useState<User>(syncAdmin())
       return (
         <QueryClientProvider client={queryClient}>
           <AuthContext.Provider value={testAuthValue(current)}>
-            <button onClick={() => setCurrent(paganaUser({ id: 'outro-superadmin' }))}>
+            <button onClick={() => setCurrent(syncAdmin({ id: 'outro-superadmin' }))}>
               trocar usuário
             </button>
             <SyncConfig />
@@ -913,13 +1025,13 @@ describe('SyncConfig', () => {
 
   it('troca de usuário fecha a confirmação aberta pelo anterior', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const queryClient = harnessQueryClient()
     function Harness() {
-      const [current, setCurrent] = useState<User>(paganaUser())
+      const [current, setCurrent] = useState<User>(syncAdmin())
       return (
         <QueryClientProvider client={queryClient}>
           <AuthContext.Provider value={testAuthValue(current)}>
-            <button onClick={() => setCurrent(paganaUser({ id: 'outro-superadmin' }))}>
+            <button onClick={() => setCurrent(syncAdmin({ id: 'outro-superadmin' }))}>
               trocar usuário
             </button>
             <SyncConfig />
@@ -1054,7 +1166,8 @@ describe('SyncConfig', () => {
     expect(await screen.findByText(/Nada salvo ainda/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Salvar rascunho' }))
 
-    await waitFor(() => expect(saveSyncConfigDraft).toHaveBeenCalledWith(doc()))
+    // Sem rascunho no servidor, a precondição é a revisão 0 (PP-315).
+    await waitFor(() => expect(saveSyncConfigDraft).toHaveBeenCalledWith(doc(), 0))
     expect(await screen.findByText('Rascunho salvo — ainda NÃO aplicado em produção')).toBeVisible()
   })
 
@@ -1170,7 +1283,7 @@ describe('SyncConfig', () => {
     first.unmount()
 
     vi.mocked(getUser).mockRejectedValue(new ApiError({ message: 'x', status: 403 }))
-    renderWithProviders(<SyncConfig />, { user: paganaUser({ id: 'outro-superadmin' }) })
+    renderWithProviders(<SyncConfig />, { user: syncAdmin({ id: 'outro-superadmin' }) })
     await screen.findByText('Rascunho salvo — ainda NÃO aplicado em produção')
     await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
     expect(stateBanner()).not.toHaveTextContent(' por ')
@@ -1635,7 +1748,7 @@ describe('SyncConfig', () => {
     serveRemote(readable)
     const queryClient = createTestQueryClient()
     const user = userEvent.setup()
-    renderWithProviders(<SyncConfig />, { user: paganaUser(), queryClient })
+    renderWithProviders(<SyncConfig />, { user: syncAdmin(), queryClient })
     const reread = async (partial: Partial<SyncConfigRemote>) => {
       serveRemote(partial)
       await queryClient.refetchQueries({ queryKey: queryKeys.syncConfig.status() })
@@ -2123,9 +2236,9 @@ describe('SyncConfig — acesso só de superadmin', () => {
 
     expect(await screen.findByRole('heading', { name: 'Vouchers' })).toBeInTheDocument()
     expect(
-      screen.queryByRole('heading', { name: 'Configuração global de sincronização' }),
+      screen.queryByRole('heading', { name: 'Sincronização com o TSE' }),
     ).not.toBeInTheDocument()
-    expect(screen.queryByText('Sincronização global')).not.toBeInTheDocument()
+    expect(screen.queryByText('Sincronização com o TSE')).not.toBeInTheDocument()
     expect(getSyncConfig).not.toHaveBeenCalled()
     expect(getSyncConfigStatus).not.toHaveBeenCalled()
   })
@@ -2137,9 +2250,10 @@ describe('SyncConfig — acesso só de superadmin', () => {
     })
 
     expect(
-      await screen.findByRole('heading', { name: 'Configuração global de sincronização' }),
+      await screen.findByRole('heading', { name: 'Sincronização com o TSE' }),
     ).toBeInTheDocument()
-    expect(screen.getByText('Sincronização global')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Recorte global' })).toBeInTheDocument()
+    expect(screen.getAllByText('Sincronização com o TSE').length).toBeGreaterThan(1)
   })
 
   it('superadmin Pagana SEM a flag não vê o menu nem a tela (a API responderia 403)', async () => {
@@ -2149,7 +2263,7 @@ describe('SyncConfig — acesso só de superadmin', () => {
     })
 
     expect(await screen.findByRole('heading', { name: 'Vouchers' })).toBeInTheDocument()
-    expect(screen.queryByText('Sincronização global')).not.toBeInTheDocument()
+    expect(screen.queryByText('Sincronização com o TSE')).not.toBeInTheDocument()
     expect(getSyncConfig).not.toHaveBeenCalled()
   })
 })

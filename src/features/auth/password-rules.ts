@@ -1,25 +1,31 @@
 import { AUTH_ERROR_CODES, ApiError } from '../../lib/api/api-error'
 import { passwordLength } from '../../lib/password-length'
+import { API_CODE_MESSAGES, CLIENT_CODE_MESSAGES } from '../../lib/errors/sharedMessages'
 
 export const PASSWORD_MIN_LENGTH = 8
 
+/**
+ * Os textos das telas de senha. Os que têm equivalente no catálogo
+ * compartilhado com o App (`sharedMessages.ts`) apontam para ele, sem literal
+ * próprio: a mesma situação diz a mesma frase nos dois clientes, e o teste de
+ * paridade do catálogo passa a proteger também estas telas.
+ */
 export const PASSWORD_MESSAGES = {
   tooShort: `A senha precisa ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres.`,
   tooLong: (max: number) => `A senha pode ter no máximo ${max} caracteres.`,
-  mismatch: 'As senhas não conferem.',
+  mismatch: API_CODE_MESSAGES.PASSWORD_CONFIRMATION_MISMATCH,
   rejected: 'A senha não foi aceita. Confira as regras e tente de novo.',
-  unchanged: 'A nova senha precisa ser diferente da atual.',
-  currentInvalid: 'Senha atual incorreta.',
+  unchanged: API_CODE_MESSAGES.PASSWORD_UNCHANGED,
+  currentInvalid: API_CODE_MESSAGES.CURRENT_PASSWORD_INVALID,
   currentRequired: 'Informe a senha atual.',
-  currentChangedSinceLogin:
-    'A senha usada no login não vale mais. Entre novamente com a senha atual.',
-  restrictedExpired: 'Sua sessão para trocar a senha expirou. Entre novamente.',
+  currentChangedSinceLogin: CLIENT_CODE_MESSAGES.LOGIN_PASSWORD_STALE,
+  restrictedExpired: CLIENT_CODE_MESSAGES.PASSWORD_CHANGE_TOKEN_EXPIRED,
   temporaryExpired: 'Sua senha temporária expirou. Peça uma nova ao administrador.',
-  sessionExpired: 'Sua sessão expirou. Entre novamente.',
+  sessionExpired: CLIENT_CODE_MESSAGES.SESSION_ENDED,
   otherAccountSignedIn: 'Outra conta entrou neste navegador. Entre novamente.',
   sessionUnconfirmed:
     'Não foi possível confirmar sua sessão agora. Tente novamente em instantes ou entre de novo.',
-  alreadyChanged: 'Sua senha já foi alterada, mas não foi possível entrar. Entre com a nova senha.',
+  alreadyChanged: CLIENT_CODE_MESSAGES.PASSWORD_CHANGED_SESSION_GONE,
   // Escrita do próprio usuário sobre a sua conta que encerra a sessão (PP-180).
   accessChanged: 'Seus acessos mudaram. Entre de novo.',
   // A escrita própria foi aceita, mas a sessão já tinha vencido (não revogada).

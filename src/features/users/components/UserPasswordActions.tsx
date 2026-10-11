@@ -234,6 +234,9 @@ export function UserPasswordActions({ user }: { user: User }) {
       revalidate()
     },
     onError: (err) => handleError(err, 'reset'),
+    // `handleError` já mostra todo erro desta ação: sem isto, o toast global
+    // do `MutationCache` repetiria a recusa por cima.
+    meta: { skipGlobalErrorToast: true },
   })
 
   // "Gerar" fora do React Query: a senha em claro nunca passa pela mutation

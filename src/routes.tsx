@@ -205,7 +205,9 @@ function UserDetailRoute() {
     queryFn: () => getUser(userId),
   })
   if (query.isPending) return <p role="status">Carregando usuário...</p>
-  if (query.isError) return <p role="alert">Não foi possível carregar o usuário.</p>
+  // Só sem dados: uma releitura que falha (ex.: depois de uma resposta
+  // perdida, PP-203) não troca o formulário aberto, com as edições, pelo erro.
+  if (query.isError && !query.data) return <p role="alert">Não foi possível carregar o usuário.</p>
   return (query.data.establishment?.id ?? query.data.establishmentId) ? (
     <UserFormRoute />
   ) : (

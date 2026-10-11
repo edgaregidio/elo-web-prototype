@@ -16,6 +16,7 @@ import { TEMPORARY_PASSWORD_TTL_LONG, TEMPORARY_PASSWORD_TTL_SHORT } from '../te
 import type { TemporaryPasswordResponse, User } from '../types/user.types'
 import { Dialog } from '../../../components/common/Dialog'
 import { copySecret } from '../copy-secret'
+import { sameUserId } from '../same-user-id'
 import { useMountedRef } from '../../../hooks/use-mounted-ref'
 import { useLeaveGuard } from '../../../hooks/use-leave-guard'
 
@@ -170,7 +171,7 @@ export function UserPasswordActions({ user }: { user: User }) {
   const temporaryButton = useRef<HTMLButtonElement>(null)
   const resetButton = useRef<HTMLButtonElement>(null)
   const canViewAudit = hasPermission('canViewAudit')
-  const isSelf = currentUser?.id === user.id
+  const isSelf = sameUserId(currentUser?.id, user.id)
 
   const trail = useQuery({
     queryKey: queryKeys.audit.passwordTrail(user.id),

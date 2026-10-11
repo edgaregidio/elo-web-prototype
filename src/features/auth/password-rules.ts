@@ -26,6 +26,15 @@ export const PASSWORD_MESSAGES = {
   sessionUnconfirmed:
     'Não foi possível confirmar sua sessão agora. Tente novamente em instantes ou entre de novo.',
   alreadyChanged: CLIENT_CODE_MESSAGES.PASSWORD_CHANGED_SESSION_GONE,
+  // Escrita do próprio usuário sobre a sua conta que encerra a sessão (PP-180).
+  accessChanged: 'Seus acessos mudaram. Entre de novo.',
+  // A escrita própria foi aceita, mas a sessão já tinha vencido (não revogada).
+  savedButSessionExpired: 'Alteração salva. Sua sessão expirou; entre de novo.',
+  // A resposta da escrita se perdeu, mas a sessão caiu: ela pode ter valido.
+  accessMayHaveChanged:
+    'Não foi possível confirmar a alteração, mas seus acessos podem ter mudado. Entre de novo.',
+  ownAccountDeactivated:
+    'Sua conta foi desativada e a sessão foi encerrada. Para voltar a entrar, peça a um administrador que a reative.',
 } as const
 
 /**

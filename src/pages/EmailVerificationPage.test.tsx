@@ -433,7 +433,7 @@ describe('/validar-email (PP-250) — confirmar uma troca de e-mail com sessão'
     expect(readEndReason()).toBe('email_changed')
   })
 
-  it('troca pendente e /auth/me sem resposta duas vezes: mantém a sessão, sem limpar como "expirou"', async () => {
+  it('troca pendente, confirmação ACEITA e /auth/me sem resposta duas vezes: o 204 prova a troca — "E-mail alterado", sem "expirou"', async () => {
     pendingEmail = 'novo@gav.com.br'
     let refreshCalls = 0
     server.use(
@@ -450,9 +450,60 @@ describe('/validar-email (PP-250) — confirmar uma troca de e-mail com sessão'
     )
     renderAt('/validar-email#tok-1', { session: true })
 
-    expect(await screen.findByRole('heading', { name: 'E-mail validado' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'E-mail alterado' })).toBeInTheDocument()
+    expect(getTokens()).toBeNull()
+    expect(readEndReason()).toBe('email_changed')
+    expect(refreshCalls).toBe(0)
+  })
+
+  it('troca pendente, "já usado" SEM tentativa anterior e /auth/me sem resposta: não há prova — a sessão fica', async () => {
+    pendingEmail = 'novo@gav.com.br'
+    let refreshCalls = 0
+    failWith(400, 'EMAIL_VERIFICATION_TOKEN_USED')
+    server.use(
+      http.get('*/auth/me', () => {
+        meCalls++
+        return confirmCalls.length > 0
+          ? HttpResponse.json({ statusCode: 503, message: 'down' }, { status: 503 })
+          : me()
+      }),
+      http.post('*/auth/refresh', () => {
+        refreshCalls++
+        return revoked()
+      }),
+    )
+    renderAt('/validar-email#tok-1', { session: true })
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'E-mail alterado' })).toBeNull()
     expect(getTokens()).not.toBeNull()
     expect(refreshCalls).toBe(0)
     expect(readEndReason()).not.toBe('expired')
+  })
+
+  it('troca pendente, "já usado" DEPOIS de uma tentativa sem resposta e /auth/me sem resposta: a mesma prova do sucesso', async () => {
+    pendingEmail = 'novo@gav.com.br'
+    server.use(
+      http.post('*/auth/email-verification/confirm', () => {
+        confirmCalls.push({ body: null, authorization: null })
+        return HttpResponse.error()
+      }),
+      http.get('*/auth/me', () => {
+        meCalls++
+        return confirmCalls.length > 0
+          ? HttpResponse.json({ statusCode: 503, message: 'down' }, { status: 503 })
+          : me()
+      }),
+      http.post('*/auth/refresh', () => revoked()),
+    )
+    renderAt('/validar-email#tok-1', { session: true })
+    await screen.findByRole('button', { name: 'Tentar de novo' })
+
+    failWith(400, 'EMAIL_VERIFICATION_TOKEN_USED')
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+
+    expect(await screen.findByRole('heading', { name: 'E-mail alterado' })).toBeInTheDocument()
+    expect(getTokens()).toBeNull()
+    expect(readEndReason()).toBe('email_changed')
   })
 })

@@ -77,7 +77,9 @@ function EmailVerificationConfirm({ token }: { token: string }) {
     onSuccess: async () => {
       // Espera a releitura: se a sessão acabou (troca de e-mail aplicada), a
       // tela de sucesso já nasce dizendo isso, sem piscar o "Ir para o painel".
-      const session = await settleSessionAfterEmailConfirm()
+      // O 204 é a prova: com troca pendente na tela, só o link do endereço
+      // novo confirma — a troca foi aplicada, mesmo que a releitura não responda.
+      const session = await settleSessionAfterEmailConfirm({ confirmed: true })
       setOutcome({ kind: 'success', sessionEnded: session === 'ended' })
     },
     onError: async (error) => {
@@ -94,8 +96,11 @@ function EmailVerificationConfirm({ token }: { token: string }) {
           // resposta, outra aba): se era o link de uma TROCA pendente, a
           // sessão pode ter acabado com ela — a mesma releitura do sucesso,
           // nunca o `/auth/me` com refresh, que encerraria como "expirou".
+          // Depois de uma tentativa sem resposta DESTA página, o "já usado" é a
+          // mesma prova do sucesso; sem ela, pode ter sido outra aba ou outro
+          // link — sem resposta da releitura, a sessão fica.
           const usedByPrevious = noAnswerBefore.current
-          const session = await settleSessionAfterEmailConfirm()
+          const session = await settleSessionAfterEmailConfirm({ confirmed: usedByPrevious })
           if (session === 'ended') {
             setOutcome({ kind: 'success', sessionEnded: true })
             return

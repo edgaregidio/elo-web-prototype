@@ -32,7 +32,7 @@ vi.mock('../../components/@core/CustomToast', () => ({
 }))
 
 function renderApp(path: string, user: User) {
-  return renderWithProviders(<MainRoutes />, { user, route: path })
+  return renderWithProviders(<MainRoutes />, { user, initialEntries: [path] })
 }
 
 // Conta central: só emite e lista voucher, não mexe em cadastro.

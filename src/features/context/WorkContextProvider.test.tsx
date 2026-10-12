@@ -145,7 +145,7 @@ function renderContext(u: User | null, route = '/') {
       />
       <NavigateAway />
     </WorkContextProvider>,
-    { user: u, route },
+    { user: u, initialEntries: [route] },
   )
 }
 

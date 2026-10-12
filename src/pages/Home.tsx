@@ -5,8 +5,8 @@ import { PageHeader } from '../components/@core/PageHeader'
 
 /** Placeholder: shortcuts to every page the account can open. */
 export function Home() {
-  const { can } = usePermission()
-  const shortcuts: NavLeaf[] = visibleNav(can)
+  const { can, isCentral } = usePermission()
+  const shortcuts: NavLeaf[] = visibleNav(can, isCentral)
     .flatMap((entry) => (entry.kind === 'leaf' ? [entry] : entry.children))
     .filter((leaf) => leaf.to !== '/')
 

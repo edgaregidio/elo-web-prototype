@@ -172,24 +172,31 @@ export function SidebarLeft({
   // O contexto já validado pelo provider, nunca a query crua: um `?empresa`
   // recusado (ou ainda não validado) não pode ir adiante nos links.
   const linkContext: LinkContext = useWorkContext()
-  const { can } = usePermission()
-  const items = visibleNav(can)
+  const { can, isCentral } = usePermission()
+  const items: NavEntry[] = visibleNav(can, isCentral)
   const activeTo = mostSpecificActiveTo(items, location.pathname)
+  const activeLabel = activeGroupLabel(items, activeTo)
 
-  const [openGroups, setOpenGroups] = useState<Set<string>>(() => {
-    const label = activeGroupLabel(items, activeTo)
-    return label ? new Set([label]) : new Set()
-  })
+  const [openGroups, setOpenGroups] = useState<Set<string>>(() =>
+    activeLabel ? new Set([activeLabel]) : new Set(),
+  )
 
   // Keeps the group that owns the current route open as navigation happens,
   // without closing groups the user opened by hand. Adjusting state during
   // render (instead of an effect) avoids the extra post-commit render pass.
-  const [syncedPathname, setSyncedPathname] = useState(location.pathname)
-  if (location.pathname !== syncedPathname) {
-    setSyncedPathname(location.pathname)
-    const label = activeGroupLabel(items, activeTo)
-    if (label) {
-      setOpenGroups((prev) => (prev.has(label) ? prev : new Set(prev).add(label)))
+  //
+  // Synced on `activeLabel`, não em `location.pathname`: num F5 (ou em
+  // qualquer deep link) a sidebar monta com o catálogo de permissões ainda
+  // carregando (`can` só diz `false`), `items` só tem "Início" e nenhum
+  // grupo é dono da rota — `activeLabel` nasce `undefined`. Quando o
+  // catálogo chega, `items` muda e `activeLabel` passa a apontar o grupo
+  // certo SEM o `pathname` mudar; sincronizar por ele é o que pega essa
+  // transição.
+  const [syncedLabel, setSyncedLabel] = useState(activeLabel)
+  if (activeLabel !== syncedLabel) {
+    setSyncedLabel(activeLabel)
+    if (activeLabel) {
+      setOpenGroups((prev) => (prev.has(activeLabel) ? prev : new Set(prev).add(activeLabel)))
     }
   }
 

@@ -45,6 +45,14 @@ function setup({ noActiveMembership = false }: { noActiveMembership?: boolean } 
     cancelPasswordChange: () => {},
     isSameAsCurrent: () => false,
     changeOwnPassword: async () => {},
+    writeOwnAccount: async (write) => ({
+      sessionEnded: false,
+      result: await write({
+        session: { tokens: null, generation: 0, owner: null },
+        save: () => {},
+        clear: () => {},
+      }),
+    }),
     sessionNotice: null,
     restoreFailed: false,
     retrySessionRestore: () => {},

@@ -24,10 +24,7 @@ import { notify } from '../components/@core/CustomToast'
 
 // Vouchers agora lê o período do contexto de trabalho (PP-98): todo render
 // precisa do `WorkContextProvider` por baixo, como no shell de verdade.
-function renderVouchers(
-  ui: ReactElement,
-  options?: Parameters<typeof renderWithProviders>[1],
-) {
+function renderVouchers(ui: ReactElement, options?: Parameters<typeof renderWithProviders>[1]) {
   return renderWithProviders(<WorkContextProvider>{ui}</WorkContextProvider>, options)
 }
 
@@ -177,6 +174,9 @@ const UNIDADES_PAR = GRAMADO.map((u) => ({
   active: true,
   activatable: true,
   policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: false, syncFrom: null },
+  tseId: null,
+  policyRow: null,
+  scopeEntry: { included: false, syncFrom: null, syncFromInherited: false },
   createdAt: '',
   updatedAt: '',
 }))
@@ -196,7 +196,10 @@ function mockCatalogoDeEmpresas() {
     name,
     acronym,
     document: null,
+    tseId: null,
     policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: false, syncFrom: null },
+    policyRow: null,
+    scopeEntry: { included: false, wholeCompany: false, syncFrom: null },
     createdAt: '',
     updatedAt: '',
   })
@@ -792,7 +795,10 @@ describe('Vouchers — período do contexto de trabalho (PP-98)', () => {
   })
 
   it('com ?periodo=2026-09 na URL, listVouchers recebe period: 2026-09', async () => {
-    renderVouchers(<Vouchers />, { user: central([]), route: '/vouchers?periodo=2026-09' })
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?periodo=2026-09'],
+    })
 
     await waitFor(() =>
       expect(listVouchers).toHaveBeenCalledWith(expect.objectContaining({ period: '2026-09' })),
@@ -800,7 +806,7 @@ describe('Vouchers — período do contexto de trabalho (PP-98)', () => {
   })
 
   it('sem período na URL, listVouchers não recebe period', async () => {
-    renderVouchers(<Vouchers />, { user: central([]), route: '/vouchers' })
+    renderVouchers(<Vouchers />, { user: central([]), initialEntries: ['/vouchers'] })
 
     await waitFor(() => expect(listVouchers).toHaveBeenCalled())
     for (const call of vi.mocked(listVouchers).mock.calls) {
@@ -822,7 +828,7 @@ describe('Vouchers — período do contexto de trabalho (PP-98)', () => {
         <LocationSearch />
         <Vouchers />
       </>,
-      { user: central([]), route: '/vouchers?page=5&periodo=2026-01' },
+      { user: central([]), initialEntries: ['/vouchers?page=5&periodo=2026-01'] },
     )
 
     await waitFor(() =>

@@ -10,8 +10,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchableOptions } from '../../hooks/use-searchable-options'
 import type { PageResult } from '../../types/pagination.types'
 
-/** Tamanho de página de todo picker que busca no servidor. */
-export const PICKER_PAGE_SIZE = 20
+// Mora em `constants/` para a camada de API usá-lo sem depender deste componente.
+export { PICKER_PAGE_SIZE } from '../../constants/pagination'
 
 /**
  * Acima disso, o modo estático liga a busca sozinho. Abaixo, digitar sobre uma
@@ -218,11 +218,10 @@ function OpenReporter({
   return null
 }
 
-export interface ComboboxAsyncProps<T> extends ComboboxBaseProps {
+interface ComboboxAsyncBaseProps<T> extends ComboboxBaseProps {
   /** Identifica as query keys deste picker (ex.: 'establishments'). */
   namespace: string
   fetchOptions: (search: string) => Promise<PageResult<T>>
-  fetchById: (id: string) => Promise<T>
   getId: (item: T) => string
   getLabel: (item: T) => string
   getHint?: (item: T) => string | undefined
@@ -231,7 +230,21 @@ export interface ComboboxAsyncProps<T> extends ComboboxBaseProps {
    * — para quem precisa dele sem outro round-trip.
    */
   onSelectItem?: (item: T) => void
+  /**
+   * Esconde itens da lista NA EXIBIÇÃO (ex.: os já escolhidos num picker que
+   * acrescenta). Filtrar na busca contaminaria o cache, que é por termo
+   * buscado: um item removido do filtro continuaria escondido.
+   */
+  filterOption?: (item: T) => boolean
 }
+
+/**
+ * Com valor guardado, `fetchById` é obrigatório: é ele que resolve o rótulo
+ * do item escolhido. Só um picker que ACRESCENTA (valor sempre `null`) pode
+ * dispensá-lo — e o tipo não deixa dispensar em nenhum outro caso.
+ */
+export type ComboboxAsyncProps<T> = ComboboxAsyncBaseProps<T> &
+  ({ fetchById: (id: string) => Promise<T> } | { value: null; fetchById?: undefined })
 
 export type ComboboxProps<T> = ComboboxStaticProps | ComboboxAsyncProps<T>
 
@@ -251,6 +264,7 @@ function AsyncCombobox<T>({
   value,
   onChange,
   onSelectItem,
+  filterOption,
   namespace,
   fetchOptions,
   fetchById,
@@ -271,6 +285,7 @@ function AsyncCombobox<T>({
     results,
     total,
     isSearching,
+    isResultsError,
     selectedItem,
     isResolvingSelected,
     isSelectedError,
@@ -292,12 +307,17 @@ function AsyncCombobox<T>({
     hint: getHint?.(item),
   })
 
+  const visibleResults = useMemo(
+    () => (filterOption ? results.filter(filterOption) : results),
+    [results, filterOption],
+  )
+
   const options = useMemo(
-    () => results.map(toOption),
+    () => visibleResults.map(toOption),
     // `toOption` é recriado a cada render de propósito: fechar sobre getLabel
     // em um useCallback só moveria a mesma dependência de lugar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [results, getId, getLabel, getHint],
+    [visibleResults, getId, getLabel, getHint],
   )
 
   const byId = useMemo(() => {
@@ -325,7 +345,28 @@ function AsyncCombobox<T>({
     )
   }
 
-  const statusMessage = isSearching ? 'Buscando...' : options.length === 0 ? emptyMessage : null
+  // Falha de busca SEM nada para mostrar é dita como falha ("nenhum
+  // resultado" faria concluir que o item não existe). Com resultados ainda em
+  // cache (uma recarga em segundo plano que falhou), eles continuam na lista.
+  // Itens escondidos pelo `filterOption` não contam como resultado a mostrar
+  // — nem no "Mostrando X de Y", nem para concluir que não há mais nada.
+  // (Só se sabe dos escondidos DESTA página, então com filtro ativo o rodapé
+  // não afirma números.)
+  const hiddenCount = results.length - visibleResults.length
+  const hasMoreOnServer = total > results.length
+  const statusMessage = isSearching
+    ? 'Buscando...'
+    : options.length > 0
+      ? null
+      : // Escondidos primeiro: há resultados (em cache, mesmo que a recarga
+        // em segundo plano tenha falhado), só que todos já escolhidos.
+        hiddenCount > 0
+        ? hasMoreOnServer
+          ? 'Os primeiros resultados já foram escolhidos. Digite para refinar a busca.'
+          : 'Todas as opções encontradas já foram escolhidas.'
+        : isResultsError
+          ? 'Não foi possível buscar as opções. Tente de novo.'
+          : emptyMessage
 
   return (
     <ComboboxView
@@ -355,9 +396,11 @@ function AsyncCombobox<T>({
       size={size}
       statusMessage={statusMessage}
       footer={
-        !isSearching && total > options.length
-          ? `Mostrando ${options.length} de ${total}. Digite para refinar a busca.`
-          : null
+        isSearching || options.length === 0 || !hasMoreOnServer
+          ? null
+          : hiddenCount > 0
+            ? 'Há mais resultados. Digite para refinar a busca.'
+            : `Mostrando ${options.length} de ${total}. Digite para refinar a busca.`
       }
     />
   )

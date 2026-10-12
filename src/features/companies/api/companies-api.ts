@@ -46,6 +46,7 @@ export async function listCompanies(
   const queryStr = searchParams.toString()
   const response = await apiRequest<PageResult<Company> | undefined>(
     `/companies${queryStr ? `?${queryStr}` : ''}`,
+    { op: 'company.list' },
   )
   return normalizePage(response, params, 50)
 }
@@ -66,6 +67,7 @@ export async function listCompanyUnits(
   const queryStr = searchParams.toString()
   const response = await apiRequest<PageResult<BusinessUnit> | undefined>(
     `/companies/${encodeURIComponent(companyId)}/units${queryStr ? `?${queryStr}` : ''}`,
+    { op: 'company.listUnits' },
   )
   return normalizePage(response, params, COMPANY_UNITS_PAGE_SIZE)
 }

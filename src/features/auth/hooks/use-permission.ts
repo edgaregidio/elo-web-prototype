@@ -47,6 +47,10 @@ export function usePermission() {
   )
 
   const isPagana = Boolean(user?.pagana)
+  // Conta central (não vinculada a um estabelecimento) × conta de parceiro.
+  // Algumas flags (`canManageUsers`...) são compartilhadas pelos dois lados;
+  // um item de menu/rota só da central precisa deste sinal à parte.
+  const isCentral = Boolean(user) && !(user?.establishment?.id ?? user?.establishmentId)
 
   // Sem o bloco `capabilities` (entre o restore do JWT e a resposta do
   // /auth/me), a resposta é FALSE: assumir true mostraria botões que a API
@@ -72,6 +76,7 @@ export function usePermission() {
   return {
     user,
     isPagana,
+    isCentral,
     permissions: userPermissions,
     hasPermission,
     hasAnyPermission,

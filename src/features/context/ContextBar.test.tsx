@@ -83,7 +83,7 @@ function renderContextBar(u: User | null, route = '/vouchers') {
       <ContextBar />
       <SearchProbe />
     </WorkContextProvider>,
-    { user: u, route },
+    { user: u, initialEntries: [route] },
   )
 }
 

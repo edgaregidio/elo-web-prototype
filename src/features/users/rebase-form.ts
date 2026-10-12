@@ -50,7 +50,10 @@ export interface PendingEmailChange {
 /**
  * O e-mail foi editado aqui e, desde a base, o servidor ganhou OUTRA troca
  * pendente (outro administrador pediu um endereço): é colisão, senão o
- * próximo salvamento substituiria em silêncio o pedido dele.
+ * próximo salvamento substituiria em silêncio o pedido dele. Não é colisão
+ * quando a troca nova é para o MESMO endereço digitado aqui (ex.: um PATCH
+ * deste formulário cuja resposta se perdeu, mas que o servidor aplicou): não
+ * há pedido de outro a sobrescrever.
  */
 function pendingEmailCollides(
   current: object,
@@ -61,7 +64,10 @@ function pendingEmailCollides(
   const emailEdited = !sameField('email', current.email, previousBase.email)
   const pendingChanged =
     (pendingEmail.previous?.trim() || null) !== (pendingEmail.next?.trim() || null)
-  return emailEdited && pendingChanged
+  if (!emailEdited || !pendingChanged) return false
+  const typed = typeof current.email === 'string' ? current.email.trim().toLowerCase() : ''
+  const nextPending = pendingEmail.next?.trim().toLowerCase() ?? ''
+  return nextPending === '' || nextPending !== typed
 }
 
 function sameField(key: PropertyKey, current: unknown, base: unknown): boolean {

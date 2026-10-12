@@ -72,4 +72,15 @@ describe('collidesWithServer — troca de e-mail pendente (PP-250)', () => {
     expect(collidesWithServer(current, base, base, { previous: undefined, next: null })).toBe(false)
     expect(collidesWithServer(current, base, base)).toBe(false)
   })
+
+  it('a troca pendente nova é o próprio endereço digitado aqui (PATCH aplicado, resposta perdida): não colide', () => {
+    const current = { ...base, email: ' Novo@example.com ' }
+    expect(
+      collidesWithServer(current, base, base, { previous: null, next: 'novo@example.com' }),
+    ).toBe(false)
+    // Outro endereço continua colidindo.
+    expect(
+      collidesWithServer(current, base, base, { previous: null, next: 'outro@example.com' }),
+    ).toBe(true)
+  })
 })

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { Check, Copy, FileText, Mail, Plus, Ticket, X } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { Check, Copy, FileText, Mail, Plus, Ticket } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { PageHeader } from '../components/@core/PageHeader'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
@@ -15,61 +16,42 @@ import {
   getEstablishment,
   listEstablishments,
 } from '../features/establishments/api/establishments-api'
-import {
-  downloadVoucherPdf,
-  listVouchers,
-  sendVoucherEmail,
-} from '../features/vouchers/api/vouchers-api'
+import { listVouchers } from '../features/vouchers/api/vouchers-api'
+import { downloadVoucherTicket } from '../features/vouchers/download-voucher-ticket'
 import type { ListVouchersParams } from '../features/vouchers/api/vouchers-api'
 import { canIssueDirectly as canIssueDirectlyFor } from '../features/vouchers/can-issue-directly'
+import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
 import { IssueVoucherModal } from '../features/vouchers/components/IssueVoucherModal'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { VOUCHER_STATUS_BADGE } from '../features/vouchers/voucher-status-badge'
-import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
+import { isConsumedStatus, isRenderableStatus } from '../features/vouchers/voucher-status'
 import { formatDate } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
-import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
 
 interface VoucherRowActionsProps {
   voucher: Voucher
-  isPagana: boolean
   canIssueVouchers: boolean
   onSendEmail: (voucher: Voucher) => void
 }
 
-function VoucherRowActions({
-  voucher,
-  isPagana,
-  canIssueVouchers,
-  onSendEmail,
-}: VoucherRowActionsProps) {
-  const renderable = voucher.status === 'ISSUED' || voucher.status === 'AVAILABLE'
+function VoucherRowActions({ voucher, canIssueVouchers, onSendEmail }: VoucherRowActionsProps) {
+  const renderable = isRenderableStatus(voucher.status)
   return (
-    <div className="inline-flex items-center gap-2">
-      {isPagana && (
+    <div className="inline-flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+      {canIssueVouchers && (
         <button
           type="button"
-          onClick={async () => {
-            try {
-              await downloadVoucherPdf(
-                voucher.id,
-                `voucher-${voucher.code || voucher.id.slice(0, 8)}.pdf`,
-              )
-              notify.success('Download concluído', 'PDF gerado com sucesso.')
-            } catch (err: any) {
-              notify.error('Erro no PDF', err?.message || 'Falha ao baixar o PDF.')
-            }
-          }}
+          onClick={() => void downloadVoucherTicket(voucher)}
           disabled={!renderable}
           title={
             renderable
-              ? 'Baixar ticket em PDF (Pagana)'
+              ? 'Baixar ticket em PDF'
               : 'PDF disponível somente para status emitido/disponível'
           }
           aria-label={
             renderable
-              ? 'Baixar ticket em PDF (Pagana)'
+              ? 'Baixar ticket em PDF'
               : 'PDF disponível somente para status emitido/disponível'
           }
           className={`rounded-xl border p-2 transition-colors cursor-pointer ${
@@ -110,21 +92,34 @@ function VoucherRowActions({
   )
 }
 
+/** `2026-03` → `03/2026`, como o mês aparece no resto da tela. */
+function formatPeriodLabel(period: string): string {
+  const [year, month] = period.split('-')
+  return `${month}/${year}`
+}
+
 export function Vouchers() {
-  const { user, isPagana, hasPermission } = usePermission()
+  const { user, hasPermission, isPagana } = usePermission()
   const canIssueVouchers = hasPermission('canIssueVouchers')
-  const canIssueDirectly = canIssueDirectlyFor(user, canIssueVouchers)
-  const { period } = useWorkContext()
+  const navigate = useNavigate()
+  // Casal só a Pagana emite (ver BeneficiaryList.tsx); central sem
+  // `canGenerateCorporateGifts` também não emite PJ — sem nenhum dos dois,
+  // o botão "Novo Voucher" não teria o que abrir.
+  const canIssueDirectly =
+    canIssueDirectlyFor(user, canIssueVouchers) &&
+    (isPagana || hasPermission('canGenerateCorporateGifts'))
+  const { period, setPeriod } = useWorkContext()
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null)
+
+  // Um link antigo com `?period=` (o filtro avançado desta tela antes do
+  // cabeçalho de contexto) é traduzido para `?periodo=` pelo
+  // `WorkContextProvider`, na mesma correção que normaliza o resto da URL.
 
   // Estado do Modal de Envio por E-mail
   const [emailModalVoucher, setEmailModalVoucher] = useState<Voucher | null>(null)
-  const [overrideEmail, setOverrideEmail] = useState('')
 
   // Estado do Modal de Novo Voucher (Pagana)
   const [showIssueModal, setShowIssueModal] = useState(false)
-
-  useEscapeKey(() => setEmailModalVoucher(null), !!emailModalVoucher)
 
   const list = useListState({
     filters: [
@@ -156,35 +151,6 @@ export function Vouchers() {
   const vouchersQuery = useQuery({
     queryKey: queryKeys.vouchers.list(apiParams),
     queryFn: () => listVouchers(apiParams as ListVouchersParams),
-  })
-
-  const sendEmailMutation = useMutation({
-    mutationFn: sendVoucherEmail,
-    onSuccess: (_data, variables) => {
-      const codeOrId = emailModalVoucher?.code || variables.voucherId.slice(0, 8)
-      notify.success('E-mail enfileirado!', `O voucher ${codeOrId} foi enfileirado para envio.`)
-      setEmailModalVoucher(null)
-      setOverrideEmail('')
-    },
-    onError: (err) => {
-      notify.error(
-        'Erro no envio',
-        describeApiError(err, {
-          byCode: {
-            ...COMMON_API_ERROR_MESSAGES,
-            BENEFICIARY_HAS_NO_EMAIL:
-              'O beneficiário não possui e-mail cadastrado. Informe um e-mail alternativo.',
-            VOUCHER_NOT_RENDERABLE:
-              'Este voucher não está em um status que permite envio (somente ISSUED ou AVAILABLE).',
-          },
-          byStatus: {
-            403: 'Seu usuário não tem permissão para enviar este voucher.',
-            404: 'Este voucher não existe mais. Atualize a lista.',
-          },
-          fallback: 'Não foi possível enviar o e-mail do voucher.',
-        }),
-      )
-    },
   })
 
   const handleVoucherIssued = (voucher: Voucher, beneficiary: Beneficiary) => {
@@ -225,7 +191,7 @@ export function Vouchers() {
         cell: ({ row }) => {
           const v = row.original
           const code = v.code || v.id.slice(0, 8)
-          const consumed = v.status === 'VALIDATED' || v.status === 'CONSUMED'
+          const consumed = isConsumedStatus(v.status)
           return (
             <div className="flex items-center gap-3">
               <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
@@ -233,10 +199,19 @@ export function Vouchers() {
               </div>
               <div>
                 <div className="flex items-center gap-2 font-mono font-black text-text-base">
-                  <span>{code}</span>
+                  <Link
+                    to={`/vouchers/${v.id}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="hover:text-primary"
+                  >
+                    {code}
+                  </Link>
                   <button
                     type="button"
-                    onClick={() => handleCopyCode(v.id, code)}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void handleCopyCode(v.id, code)
+                    }}
                     className="p-1 hover:bg-input rounded-lg transition-colors text-text-muted hover:text-text-base cursor-pointer"
                     title="Copiar código"
                     aria-label="Copiar código"
@@ -253,7 +228,9 @@ export function Vouchers() {
                 </p>
                 {consumed ? (
                   <p className="text-xs font-bold text-green-600">
-                    Utilizado em: {formatDate(v.validatedAt)}
+                    {/* CONSUMED sem data: o espelhado do TSE que nasceu baixado
+                        (sem consume()); "—" pareceria dado faltando. */}
+                    Utilizado em: {v.consumedAt ? formatDate(v.consumedAt) : 'Não registrado'}
                   </p>
                 ) : (
                   <p className="text-xs font-medium text-text-muted">
@@ -318,17 +295,15 @@ export function Vouchers() {
         cell: ({ row }) => (
           <VoucherRowActions
             voucher={row.original}
-            isPagana={isPagana}
             canIssueVouchers={canIssueVouchers}
             onSendEmail={(voucher) => {
               setEmailModalVoucher(voucher)
-              setOverrideEmail('')
             }}
           />
         ),
       },
     ],
-    [copiedCodeId, canIssueVouchers, isPagana],
+    [copiedCodeId, canIssueVouchers],
   )
 
   return (
@@ -353,6 +328,20 @@ export function Vouchers() {
       <ListToolbar
         list={list}
         searchPlaceholder="Pesquisar por código, benefício, beneficiário ou parceiro..."
+        // O período do cabeçalho também filtra esta lista: conta, aparece como
+        // chip e sai no "Limpar", junto com os filtros da própria tela.
+        externalFilters={
+          period
+            ? [
+                {
+                  key: 'periodo',
+                  label: 'Período',
+                  value: formatPeriodLabel(period),
+                  clear: () => setPeriod(null),
+                },
+              ]
+            : []
+        }
         quickFilters={
           <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
             {[
@@ -420,99 +409,15 @@ export function Vouchers() {
         isPending={vouchersQuery.isPending}
         isError={vouchersQuery.isError}
         onRetry={() => void vouchersQuery.refetch()}
+        onRowClick={(v) => navigate(`/vouchers/${v.id}`)}
         emptyMessage="Nenhum voucher com esses filtros."
       />
 
-      {/* Modal de Confirmação/Envio por E-mail */}
       {emailModalVoucher && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (sendEmailMutation.isPending) return
-              const trimmedEmail = overrideEmail.trim()
-              const targetEmail = (
-                trimmedEmail ||
-                emailModalVoucher.beneficiary?.email ||
-                ''
-              ).trim()
-
-              sendEmailMutation.mutate({
-                voucherId: emailModalVoucher.id,
-                email: targetEmail || undefined,
-              })
-            }}
-            className="w-full max-w-md bg-card border border-border rounded-3xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="size-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
-                  <Mail size={20} />
-                </div>
-                <div>
-                  <h3 className="font-black text-lg text-text-base">Enviar Voucher por E-mail</h3>
-                  <p className="text-xs text-text-muted font-medium">
-                    Código:{' '}
-                    <span className="font-mono font-bold text-primary">
-                      {emailModalVoucher.code}
-                    </span>
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEmailModalVoucher(null)}
-                className="p-2 text-text-muted hover:text-text-base rounded-xl hover:bg-input transition-colors cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-text-muted mb-1 uppercase tracking-wider">
-                  Beneficiário
-                </label>
-                <p className="text-sm font-bold text-text-base">
-                  {emailModalVoucher.beneficiary?.name ?? emailModalVoucher.beneficiaryName ?? '—'}
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-text-muted mb-1 uppercase tracking-wider">
-                  E-mail alternativo (opcional)
-                </label>
-                <input
-                  type="email"
-                  value={overrideEmail}
-                  onChange={(e) => setOverrideEmail(e.target.value)}
-                  placeholder="Deixe em branco para usar o e-mail cadastrado"
-                  className="w-full bg-input border border-border rounded-xl py-3 px-4 outline-none focus:border-primary text-sm text-text-base placeholder:text-text-muted/40"
-                />
-                <p className="text-[11px] text-text-muted mt-1">
-                  Se informado, o ticket será enviado temporariamente para este endereço.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setEmailModalVoucher(null)}
-                className="px-5 py-2.5 rounded-xl border border-border text-sm font-bold text-text-muted hover:bg-input transition-colors cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={sendEmailMutation.isPending}
-                className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-black transition-colors flex items-center gap-2 cursor-pointer shadow-lg shadow-primary/20"
-              >
-                {sendEmailMutation.isPending ? 'Enviando...' : 'Confirmar Envio'}
-              </button>
-            </div>
-          </form>
-        </div>
+        <SendVoucherEmailModal
+          voucher={emailModalVoucher}
+          onClose={() => setEmailModalVoucher(null)}
+        />
       )}
 
       {/* Modal de Novo Voucher (Pagana) — o mesmo de "Emitir Voucher" em Beneficiários */}

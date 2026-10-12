@@ -28,29 +28,53 @@ const COLUMNS: ColumnDef<Row, unknown>[] = [
 
 function Harness(props: {
   data: Row[]
+  columns?: ColumnDef<Row, unknown>[]
   isPending?: boolean
   isError?: boolean
   onRetry?: () => void
+  onRowClick?: (row: Row) => void
 }) {
   const list = useListState({ filters: [], defaultSort: 'name' })
   return (
     <DataTable
-      columns={COLUMNS}
+      columns={props.columns ?? COLUMNS}
       data={props.data}
       total={props.data.length}
       list={list}
       isPending={props.isPending ?? false}
       isError={props.isError ?? false}
       onRetry={props.onRetry ?? (() => {})}
+      onRowClick={props.onRowClick}
       emptyMessage="Nenhum registro com esses filtros."
     />
   )
 }
 
 const mount = (ui: React.ReactElement, route?: string) =>
-  renderWithProviders(ui, { user: paganaUser(), route })
+  renderWithProviders(ui, { user: paganaUser(), initialEntries: route ? [route] : undefined })
 
 describe('DataTable', () => {
+  it.each([false, true])(
+    'omite cabeçalho e dados protegidos conforme permissão (%s)',
+    (allowed) => {
+      const columns: ColumnDef<Row, unknown>[] = [
+        ...COLUMNS,
+        {
+          id: 'secret',
+          header: 'Confidencial',
+          cell: () => 'Dado restrito',
+          meta: { requires: 'canManageUsers' },
+        },
+      ]
+      renderWithProviders(<Harness columns={columns} data={[{ id: '1', name: 'Maria' }]} />, {
+        user: paganaUser({ permissions: allowed ? ['canManageUsers'] : [] }),
+      })
+      expect(Boolean(screen.queryByText('Confidencial'))).toBe(allowed)
+      expect(Boolean(screen.queryByText('Dado restrito'))).toBe(allowed)
+      expect(screen.getByText('Maria')).toBeInTheDocument()
+    },
+  )
+
   it('renders rows and a sortable header button', () => {
     mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
     expect(screen.getByText('Maria')).toBeInTheDocument()
@@ -135,6 +159,41 @@ describe('DataTable', () => {
     mount(<RestrictedHarness />)
     expect(screen.queryByText('Auditoria')).not.toBeInTheDocument()
     expect(screen.queryByText('restrito')).not.toBeInTheDocument()
+  })
+
+  describe('linha clicável', () => {
+    afterEach(() => vi.restoreAllMocks())
+    const row = () => screen.getByText('Maria').closest('tr') as HTMLElement
+
+    it('clique simples abre a linha', () => {
+      const onRowClick = vi.fn()
+      mount(<Harness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} />)
+      fireEvent.click(row())
+      expect(onRowClick).toHaveBeenCalledWith({ id: '1', name: 'Maria' })
+    })
+
+    it('terminar uma seleção de texto na linha NÃO navega', () => {
+      const onRowClick = vi.fn()
+      mount(<Harness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} />)
+      vi.spyOn(window, 'getSelection').mockReturnValue({
+        isCollapsed: false,
+        anchorNode: row().firstChild,
+      } as unknown as Selection)
+      fireEvent.click(row())
+      expect(onRowClick).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['Ctrl', { ctrlKey: true }],
+      ['Cmd', { metaKey: true }],
+      ['Shift', { shiftKey: true }],
+      ['botão do meio', { button: 1 }],
+    ])('%s+clique NÃO navega na mesma aba', (_nome, init) => {
+      const onRowClick = vi.fn()
+      mount(<Harness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} />)
+      fireEvent.click(row(), init)
+      expect(onRowClick).not.toHaveBeenCalled()
+    })
   })
 })
 
@@ -238,7 +297,7 @@ function OnlyClickHarness(props: { withButton?: boolean } = {}) {
  * needed to prove a click on the `<Link>` cell causes real navigation
  * (react-router's own click handling, not DataTable's row handler). */
 const mountTracked = (ui: React.ReactElement, route?: string) =>
-  renderWithLocation(ui, { user: paganaUser(), route })
+  renderWithLocation(ui, { user: paganaUser(), initialEntries: route ? [route] : undefined })
 
 describe('DataTable: navegação por linha (PP-101, revisão)', () => {
   beforeEach(() => {
@@ -276,14 +335,14 @@ describe('DataTable: navegação por linha (PP-101, revisão)', () => {
       expect(plainRow).not.toHaveAttribute('tabindex')
     })
 
-    it('clicar no Link navega de verdade via react-router e mantém ?empresa= (o handler do tr não duplica a navegação)', () => {
-      const { location } = mountTracked(
-        <LinkHarness data={[{ id: '1', name: 'Maria' }]} />,
-        '/?empresa=c1',
-      )
+    it('clicar no Link navega de verdade via react-router (o handler do tr não duplica a navegação)', () => {
+      const { location } = mountTracked(<LinkHarness data={[{ id: '1', name: 'Maria' }]} />, '/')
       fireEvent.click(screen.getByRole('link', { name: 'Maria' }))
       expect(location().pathname).toBe('/parceiros/1')
-      expect(location().search).toBe('?empresa=c1')
+      // Sem `?empresa` (PP-101, revisão #88, achado 7 do round 2):
+      // `getRowHref` vai como veio, e é o `WorkContextProvider` — não este
+      // componente genérico de tabela — quem restaura a empresa validada.
+      expect(location().search).toBe('')
       expect(navigateMock).not.toHaveBeenCalled()
     })
 
@@ -325,13 +384,54 @@ describe('DataTable: navegação por linha (PP-101, revisão)', () => {
       expect(navigateMock).not.toHaveBeenCalled()
     })
 
-    it('clique do meio (auxclick, button 1) em outra célula abre nova aba com noopener e mantém ?empresa=', () => {
-      mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} />, '/?empresa=c1')
+    // PP-101, revisão #88, achado 3 do round 2: no `<a>` da própria célula,
+    // Shift+clique abre uma janela nova (comportamento nativo do navegador).
+    // Sem tratar o modificador aqui, o resto da linha navegava na MESMA aba
+    // para o mesmo gesto — o mesmo clique dando resultados diferentes
+    // conforme a célula.
+    it('Shift+click em outra célula abre nova aba e não navega in-app, como o Link faria', () => {
+      mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} />)
+      fireEvent.click(screen.getByText('Cidade X').closest('td')!, { shiftKey: true })
+      expect(window.open).toHaveBeenCalledWith('/parceiros/1', '_blank', 'noopener')
+      expect(navigateMock).not.toHaveBeenCalled()
+    })
+
+    // PP-101, revisão #88, achado 1 do round 3: o `fireEvent.click` do jsdom
+    // não muda a seleção, então o teste acima passava mesmo sem tratar os
+    // modificadores ANTES da guarda de seleção. Num navegador de verdade, o
+    // próprio `mousedown` com Shift (ou Ctrl no Firefox) deixa uma seleção
+    // não colapsada na linha antes do `click` — simulado aqui mockando
+    // `getSelection`, como os outros testes de seleção desta suíte.
+    it('Shift+click ainda abre nova aba mesmo com uma seleção de texto já aberta na linha', () => {
+      mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} />)
+      const td = screen.getByText('Cidade X').closest('td')!
+      vi.spyOn(window, 'getSelection').mockReturnValue({
+        isCollapsed: false,
+        anchorNode: td.firstChild,
+      } as unknown as Selection)
+
+      fireEvent.click(td, { shiftKey: true })
+      expect(window.open).toHaveBeenCalledWith('/parceiros/1', '_blank', 'noopener')
+      expect(navigateMock).not.toHaveBeenCalled()
+    })
+
+    // PP-101, revisão #88, achado 2 do round 3: Alt+clique não espelha o
+    // Link (no `<a>` nativo ele baixa o destino ou não faz nada especial,
+    // nunca abre aba) — navega in-app como um clique simples.
+    it('Alt+click em outra célula navega in-app, não abre nova aba', () => {
+      mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} />)
+      fireEvent.click(screen.getByText('Cidade X').closest('td')!, { altKey: true })
+      expect(navigateMock).toHaveBeenCalledWith('/parceiros/1')
+      expect(window.open).not.toHaveBeenCalled()
+    })
+
+    it('clique do meio (auxclick, button 1) em outra célula abre nova aba com noopener', () => {
+      mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} />)
       fireEvent(
         screen.getByText('Cidade X').closest('td')!,
         new MouseEvent('auxclick', { bubbles: true, button: 1 }),
       )
-      expect(window.open).toHaveBeenCalledWith('/parceiros/1?empresa=c1', '_blank', 'noopener')
+      expect(window.open).toHaveBeenCalledWith('/parceiros/1', '_blank', 'noopener')
       expect(navigateMock).not.toHaveBeenCalled()
     })
 
@@ -407,7 +507,13 @@ describe('DataTable: navegação por linha (PP-101, revisão)', () => {
       expect(navigateMock).not.toHaveBeenCalled()
     })
 
-    it('clique do meio que encerra uma seleção de texto na linha também não abre nova aba (mesma guarda do click)', () => {
+    // PP-101, revisão #88, achado 2 do round 2: ao contrário do botão
+    // primário, o `mousedown` do meio NÃO colapsa uma seleção já existente —
+    // então uma seleção deixada por um arraste anterior (botão esquerdo)
+    // nunca termina por causa do clique do meio, e bloqueá-lo pela mesma
+    // guarda do click deixava o clique do meio sempre mudo quando havia
+    // qualquer texto selecionado na linha, mesmo sem relação com o gesto.
+    it('clique do meio abre nova aba mesmo com uma seleção de texto já aberta na linha (ao contrário do click primário)', () => {
       mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} />)
       const td = screen.getByText('Cidade X').closest('td')!
       vi.spyOn(window, 'getSelection').mockReturnValue({
@@ -416,7 +522,20 @@ describe('DataTable: navegação por linha (PP-101, revisão)', () => {
       } as unknown as Selection)
 
       fireEvent(td, new MouseEvent('auxclick', { bubbles: true, button: 1 }))
-      expect(window.open).not.toHaveBeenCalled()
+      expect(window.open).toHaveBeenCalledWith('/parceiros/1', '_blank', 'noopener')
+    })
+
+    it('mousedown do meio previne o default mesmo com uma seleção de texto já aberta na linha', () => {
+      mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} />)
+      const td = screen.getByText('Cidade X').closest('td')!
+      vi.spyOn(window, 'getSelection').mockReturnValue({
+        isCollapsed: false,
+        anchorNode: td.firstChild,
+      } as unknown as Selection)
+
+      const event = new MouseEvent('mousedown', { bubbles: true, button: 1, cancelable: true })
+      fireEvent(td, event)
+      expect(event.defaultPrevented).toBe(true)
     })
 
     it('uma seleção colapsada (sem arrasto de texto) navega normalmente', () => {
@@ -506,6 +625,20 @@ describe('DataTable: navegação por linha (PP-101, revisão)', () => {
     it('clique no próprio Link também chama onRowClick (uma vez só)', () => {
       mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} />)
       fireEvent.click(screen.getByRole('link', { name: 'Maria' }))
+      expect(onRowClick).toHaveBeenCalledTimes(1)
+    })
+
+    // PP-101, revisão #88, achado 4 do round 2: `onClick` do React não
+    // dispara no clique do meio, então sem um `onAuxClick` próprio no Link a
+    // notificação sumia justo no gesto mais comum de "abrir em nova aba",
+    // só na célula do Link — o resto da linha já chama `onRowClick` no
+    // auxclick da própria linha (`handleRowAuxClick`).
+    it('clique do meio no próprio Link também chama onRowClick', () => {
+      mount(<LinkHarness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} />)
+      fireEvent(
+        screen.getByRole('link', { name: 'Maria' }),
+        new MouseEvent('auxclick', { bubbles: true, button: 1 }),
+      )
       expect(onRowClick).toHaveBeenCalledTimes(1)
     })
   })

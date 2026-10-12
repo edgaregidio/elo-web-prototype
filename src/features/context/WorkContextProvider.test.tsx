@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { notify } from '../../components/@core/CustomToast'
 import { renderWithProviders } from '../../test/renderWithProviders'
@@ -145,7 +145,7 @@ function renderContext(u: User | null, route = '/') {
       />
       <NavigateAway />
     </WorkContextProvider>,
-    { user: u, route },
+    { user: u, initialEntries: [route] },
   )
 }
 
@@ -173,6 +173,19 @@ describe('WorkContextProvider: modo e empresa', () => {
     expect(text('mode')).toBe('fixed')
     expect(text('company')).toBe('c-par')
     expect(text('companies')).toBe('c-par')
+  })
+
+  it('1 vínculo: resolve a empresa sem forçar ?empresa na URL (sem escolha, tela não suporta empresa)', async () => {
+    renderContext(user())
+
+    expect(text('company')).toBe('c-par')
+    // Nenhuma tela filtra por empresa ainda (até a PP-105), e modo `fixed`
+    // não tem seletor — nunca há uma escolha explícita para gravar.
+    // Escrever `?empresa` em toda navegação custaria uma navegação extra
+    // (e a janela de corrida com efeitos de filhos) por um parâmetro sem
+    // nenhum efeito.
+    await act(async () => {})
+    expect(searchParams().get('empresa')).toBeNull()
   })
 
   it('2 vínculos, sem ?empresa e sem storage: choice, na primeira', () => {
@@ -204,13 +217,17 @@ describe('WorkContextProvider: modo e empresa', () => {
     )
   })
 
-  it('storage com a segunda e URL sem empresa: usa a segunda e a URL recebe empresa', async () => {
+  it('storage com a segunda e URL sem empresa: usa a segunda, mas não força ?empresa (não é escolha explícita nesta sessão)', async () => {
     localStorage.setItem(COMPANY_STORAGE_KEY, 'c-sul')
 
     renderContext(user({ memberships: [PAR, SUL] }))
 
     expect(text('company')).toBe('c-sul')
-    await waitFor(() => expect(searchParams().get('empresa')).toBe('c-sul'))
+    // Nenhuma tela filtra por empresa ainda (até a PP-105): resolver da
+    // guardada, sem um `setCompanyId`/`?empresa` desta sessão, não é uma
+    // escolha explícita — só grava a URL quando é.
+    await act(async () => {})
+    expect(searchParams().get('empresa')).toBeNull()
     expect(notify.warning).not.toHaveBeenCalled()
   })
 
@@ -529,7 +546,7 @@ describe('WorkContextProvider: modo e empresa', () => {
     expect(text('company')).toBe('null')
   })
 
-  it('setCompanyId limpa sala, grava storage e invalida as consultas (exceto auth/health/permissions/companies)', async () => {
+  it('setCompanyId limpa sala, grava storage e NÃO invalida nada (nenhuma API lê companyId até a PP-105)', async () => {
     const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
 
     renderContext(user({ memberships: [PAR, SUL] }), '/?empresa=c-par&sala=u-1&sala=u-2&q=x')
@@ -541,17 +558,7 @@ describe('WorkContextProvider: modo e empresa', () => {
     expect(searchParams().getAll('sala')).toEqual([])
     expect(searchParams().get('q')).toBe('x')
     expect(localStorage.getItem(COMPANY_STORAGE_KEY)).toBe('c-sul')
-    expect(invalidate).toHaveBeenCalledTimes(1)
-
-    const { predicate } = invalidate.mock.calls[0][0] as unknown as {
-      predicate: (q: { queryKey: unknown[] }) => boolean
-    }
-    expect(predicate({ queryKey: ['vouchers', 'list'] })).toBe(true)
-    expect(predicate({ queryKey: ['auth'] })).toBe(false)
-    expect(predicate({ queryKey: ['health', 'readiness'] })).toBe(false)
-    expect(predicate({ queryKey: ['permissions', 'list'] })).toBe(false)
-    expect(predicate({ queryKey: ['companies', 'list', { limit: 200 }] })).toBe(false)
-    expect(predicate({ queryKey: ['companies', 'units', 'c-par', {}] })).toBe(false)
+    expect(invalidate).not.toHaveBeenCalled()
   })
 
   it('trocar de empresa não refaz o catálogo de empresas (nada nele depende da escolha)', async () => {
@@ -779,6 +786,92 @@ describe('WorkContextProvider: período', () => {
 
     act(() => current.setPeriod(null))
     await waitFor(() => expect(text('period')).toBe('null'))
+    expect(searchParams().has('periodo')).toBe(false)
+  })
+})
+
+// Um filho que limpa um parâmetro da URL ao montar, como o `BeneficiaryList`
+// tirando um `?classification=` inválido: o efeito dele roda ANTES do efeito
+// de correção do provider, na mesma passada.
+function ClearsOnMount({ param }: { param: string }) {
+  const [, setSearchParams] = useSearchParams()
+  // Só na montagem, como o efeito do `BeneficiaryList` (deps que não mudam):
+  // sem segunda tentativa, o que o provider desfizer fica desfeito.
+  useEffect(() => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete(param)
+        return next
+      },
+      { replace: true },
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return null
+}
+
+describe('WorkContextProvider: correção da URL junto com a escrita de um filho (review do #86)', () => {
+  it('não desfaz o parâmetro que um filho limpou na mesma passada de efeitos', async () => {
+    renderWithProviders(
+      <WorkContextProvider>
+        <ClearsOnMount param="classification" />
+        <Probe onRender={() => {}} />
+      </WorkContextProvider>,
+      { user: user(), initialEntries: ['/vouchers?classification=INVALIDA&periodo=lixo'] },
+    )
+
+    await waitFor(() => expect(searchParams().has('periodo')).toBe(false))
+    await waitFor(() => expect(searchParams().has('classification')).toBe(false))
+  })
+})
+
+describe('WorkContextProvider: o que o provider escreve não vira escolha (review do #86)', () => {
+  it('o padrão gravado no lugar de um ?empresa recusado não é promovido a escolha da sessão', async () => {
+    renderContext(user({ memberships: [PAR, SUL] }), '/vouchers?empresa=c-sem-acesso')
+
+    // Recusado: a URL é corrigida para o padrão (a primeira empresa).
+    await waitFor(() => expect(searchParams().get('empresa')).toBe('c-par'))
+    expect(current.companyExplicit).toBe(false)
+
+    // Uma navegação sem ?empresa não ganha correção: ninguém escolheu c-par.
+    fireEvent.click(screen.getByRole('button', { name: 'nav-sem-empresa' }))
+    await waitFor(() => expect(text('search')).toBe(''))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(text('search')).toBe('')
+    expect(text('company')).toBe('c-par')
+  })
+
+  it('um ?empresa válido vindo de um link é escolha explícita', async () => {
+    renderContext(user({ memberships: [PAR, SUL] }), '/vouchers?empresa=c-sul')
+
+    await waitFor(() => expect(text('company')).toBe('c-sul'))
+    expect(current.companyExplicit).toBe(true)
+  })
+})
+
+describe('WorkContextProvider: ?period= legado em /vouchers (review do #86)', () => {
+  it('traduz para ?periodo= na mesma correção que limpa um ?periodo= inválido', async () => {
+    renderContext(user(), '/vouchers?period=2026-01&periodo=lixo')
+
+    await waitFor(() => expect(searchParams().get('periodo')).toBe('2026-01'))
+    expect(searchParams().has('period')).toBe(false)
+    expect(text('period')).toBe('2026-01')
+  })
+
+  it('um ?periodo= válido vence o legado, que só sai da URL', async () => {
+    renderContext(user(), '/vouchers?period=2026-01&periodo=2026-05')
+
+    await waitFor(() => expect(searchParams().has('period')).toBe(false))
+    expect(searchParams().get('periodo')).toBe('2026-05')
+  })
+
+  it('não toca o ?period= de outras telas, onde ele é o filtro da própria página', async () => {
+    renderContext(user(), '/financeiro/fechamento?period=2026-01')
+
+    await screen.findByTestId('search')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(searchParams().get('period')).toBe('2026-01')
     expect(searchParams().has('periodo')).toBe(false)
   })
 })

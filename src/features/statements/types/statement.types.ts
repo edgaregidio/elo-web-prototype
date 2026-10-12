@@ -37,7 +37,19 @@ export type StatementTransitionAction =
 
 export interface StatementListItem {
   id: string
-  establishmentId: string
+  /**
+   * O parceiro, como a lista o devolve — id, nome e cidade.
+   *
+   * Opcional porque `PartnerDetails` já lia esta lista antes de o resumo
+   * existir no contrato; quem depende do nome trata a ausência.
+   *
+   * É a ÚNICA fonte do id do parceiro: a API não devolve um `establishmentId`
+   * solto. O tipo já declarou um, e o link montado sobre ele saiu como
+   * `establishment=undefined` (PP-323).
+   */
+  establishment?: { id: string; name: string; city: string }
+  /** Se a nota fiscal já está registrada. Booleano: a lista não resolve o anexo. */
+  hasAttachment?: boolean
   period: string
   status: StatementStatus
   consumedCount: number
@@ -48,17 +60,43 @@ export interface StatementListItem {
   rejectionReason?: string | null
   closedAt?: string | null
   statusChangedAt: string
+  /** A empresa faturada (PP-66). `null` quando não há como resolvê-la. */
+  billedTo?: BilledTo | null
+  billedToSource?: BilledToSource | null
 }
+
+/** Quem anexou a NF (PP-64/PP-67) — a central da GAV ou o próprio parceiro. */
+export interface StatementAttachedBy {
+  id: string
+  name?: string | null
+  origin: 'PARTNER' | 'CENTRAL'
+}
+
+/**
+ * Disponibilidade do arquivo da NF no storage (PP-62). `UNAVAILABLE` quer dizer
+ * que a API não conseguiu consultar o bucket agora — não que o arquivo sumiu.
+ */
+export type StatementAttachmentStatus = 'PRESENT' | 'ABSENT' | 'UNAVAILABLE'
 
 export interface StatementAttachment {
   key: string
-  present: boolean
+  /**
+   * O campo autoritativo (PP-62). Opcional só porque uma API anterior à
+   * release não o manda — leia sempre por `attachmentAvailability`.
+   */
+  status?: StatementAttachmentStatus
+  /** Deprecado pela API (PP-62) e AUSENTE em `UNAVAILABLE`. */
+  present?: boolean
+  /** `STORAGE_UNAVAILABLE` quando `status` é `UNAVAILABLE`. */
+  error?: string
   url?: string
+  /** Ausente numa NF anexada antes deste campo existir. */
+  attachedBy?: StatementAttachedBy | null
+  attachedAt?: string
 }
 
 export interface StatementDetail {
   id: string
-  establishmentId: string
   period: string
   status: StatementStatus
   consumedCount: number
@@ -71,6 +109,9 @@ export interface StatementDetail {
   rejectionReason?: string | null
   closedAt?: string | null
   statusChangedAt: string
+  /** A empresa faturada (PP-66). `null` quando não há como resolvê-la. */
+  billedTo?: BilledTo | null
+  billedToSource?: BilledToSource | null
 }
 
 export interface ListStatementsParams {
@@ -84,8 +125,65 @@ export interface ListStatementsParams {
 export interface TransitionStatementInput {
   action: StatementTransitionAction
   reason?: string
+  /** Obrigatória em `APPROVE` (PP-70). Nunca devolvida, nunca guardada. */
+  password?: string
 }
 
 export interface AttachStatementInput {
   key: string
+}
+
+export interface RemoveStatementAttachmentInput {
+  reason?: string
+}
+
+/** De onde o CNPJ faturado foi resolvido (PP-66). */
+export type BilledToSource = 'ESTABLISHMENT' | 'ISSUER_COMPANY'
+
+/**
+ * A empresa faturada de um extrato (PP-66).
+ *
+ * `cnpj` vem **sem formatação**, exatamente como cadastrado: a API não formata
+ * de propósito, para que nenhum consumidor precise desformatar para comparar.
+ * Formatar é trabalho desta borda.
+ */
+export interface BilledTo {
+  companyId: string
+  name: string
+  cnpj: string
+}
+
+/**
+ * As ações que a rota de lote aceita — as de revisão de GAV.
+ *
+ * `SUBMIT` fica de fora porque é do parceiro e está atrelada a anexar um
+ * documento por vez. O servidor deriva este mesmo conjunto da tabela de
+ * transições e recusa qualquer outro como corpo malformado.
+ */
+export type BatchStatementAction = 'START_REVIEW' | 'APPROVE' | 'REJECT' | 'MARK_PAID'
+
+export interface BatchTransitionInput {
+  statementIds: string[]
+  action: BatchStatementAction
+  reason?: string
+  /** Só na aprovação. Nunca guardada além do instante da confirmação. */
+  password?: string
+}
+
+export interface BatchTransitionItem {
+  statementId: string
+  outcome: 'APPLIED' | 'REFUSED'
+  code?: string
+  status?: number
+  message?: string
+}
+
+/**
+ * O lote **não** é uma transação: a resposta é 200 mesmo quando todos os itens
+ * falharam, e `items` vem na ordem em que os extratos foram pedidos.
+ */
+export interface BatchTransitionResult {
+  items: BatchTransitionItem[]
+  applied: number
+  refused: number
 }

@@ -35,6 +35,20 @@ export interface ListToolbarProps {
   quickFilters?: React.ReactNode
   /** Declaring any field renders the "Filtros" button + collapsible panel + chips. */
   advancedFields?: AdvancedField[]
+  /**
+   * Filtros que restringem a lista mas não moram no `useListState` — o
+   * `?periodo=` do cabeçalho de contexto (PP-98). Contam em "Filtros · N",
+   * viram chip e saem no "Limpar", para a lista nunca estar filtrada com a
+   * barra dizendo que não há filtro nenhum (review do #86).
+   */
+  externalFilters?: ExternalFilter[]
+}
+
+export interface ExternalFilter {
+  key: string
+  label: string
+  value: string
+  clear: () => void
 }
 
 const inputClass =
@@ -45,6 +59,7 @@ export function ListToolbar({
   searchPlaceholder,
   quickFilters,
   advancedFields = [],
+  externalFilters = [],
 }: ListToolbarProps) {
   const { can, isPermissionsCatalogLoading } = usePermission()
   const visibleAdvancedFields = advancedFields.filter(
@@ -86,6 +101,7 @@ export function ListToolbar({
   }
 
   const activeChips = visibleAdvancedFields.filter((f) => list.filters[f.name])
+  const filterCount = list.activeFilterCount + externalFilters.length
 
   return (
     <div className="flex flex-col gap-3">
@@ -120,13 +136,13 @@ export function ListToolbar({
             aria-controls="list-toolbar-advanced-panel"
             onClick={() => (panelOpen ? setPanelOpen(false) : openPanel())}
             className={`inline-flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-bold transition-colors cursor-pointer ${
-              list.activeFilterCount > 0
+              filterCount > 0
                 ? 'border-primary/40 bg-primary/10 text-primary'
                 : 'border-border bg-card/50 text-text-muted hover:text-text-base'
             }`}
           >
             <SlidersHorizontal size={16} />
-            {list.activeFilterCount > 0 ? `Filtros · ${list.activeFilterCount}` : 'Filtros'}
+            {filterCount > 0 ? `Filtros · ${filterCount}` : 'Filtros'}
           </button>
         )}
       </div>
@@ -188,6 +204,7 @@ export function ListToolbar({
               type="button"
               onClick={() => {
                 list.clearAdvancedFilters()
+                for (const filter of externalFilters) filter.clear()
                 setPanelOpen(false)
               }}
               className="px-5 py-2.5 rounded-xl border border-border text-sm font-bold text-text-muted hover:bg-input transition-colors cursor-pointer"
@@ -205,8 +222,24 @@ export function ListToolbar({
         </div>
       )}
 
-      {activeChips.length > 0 && (
+      {activeChips.length + externalFilters.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
+          {externalFilters.map((filter) => (
+            <span
+              key={filter.key}
+              className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-bold text-primary"
+            >
+              {filter.label}: {filter.value}
+              <button
+                type="button"
+                aria-label={`Remover filtro ${filter.label}`}
+                onClick={filter.clear}
+                className="cursor-pointer hover:opacity-70"
+              >
+                <X size={12} />
+              </button>
+            </span>
+          ))}
           {activeChips.map((field) => (
             <span
               key={field.name}

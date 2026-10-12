@@ -1,30 +1,19 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AuthContext } from '../features/auth/context/auth-context'
+import { AuthContext, type AuthContextType } from '../features/auth/context/auth-context'
+import { testAuthValue } from '../test/renderWithProviders'
 import { notify } from '../components/@core/CustomToast'
 import { ApiError } from '../lib/api/api-error'
 import { LoginVoucher } from './LoginVoucher'
 
-type Credentials = { login: string; password: string }
-
 // `renderWithProviders` fixa `login` num no-op; aqui o `login` é o objeto do
-// teste, então o contexto é montado à mão.
-function renderLogin(login: (credentials: Credentials) => Promise<void>) {
+// teste, então o contexto é montado à mão — a partir de `testAuthValue`, para
+// um campo novo em `AuthContextType` não quebrar este teste.
+function renderLogin(login: AuthContextType['login']) {
   return render(
     <MemoryRouter initialEntries={['/login']}>
-      <AuthContext.Provider
-        value={{
-          user: null,
-          isAuthenticated: false,
-          isInitializing: false,
-          isLoggingIn: false,
-          loginError: null,
-          noActiveMembership: false,
-          login,
-          logout: () => {},
-        }}
-      >
+      <AuthContext.Provider value={{ ...testAuthValue(null), login }}>
         <Routes>
           <Route path="/login" element={<LoginVoucher />} />
           <Route path="/" element={<p>Página inicial</p>} />
@@ -35,7 +24,7 @@ function renderLogin(login: (credentials: Credentials) => Promise<void>) {
 }
 
 function fillAndSubmit(email: string, password: string) {
-  fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: email } })
+  fireEvent.change(screen.getByLabelText('E-mail ou login'), { target: { value: email } })
   fireEvent.change(screen.getByLabelText('Senha'), { target: { value: password } })
   fireEvent.click(screen.getByRole('button', { name: /ENTRAR NO SISTEMA/ }))
 }
@@ -45,8 +34,8 @@ describe('LoginVoucher', () => {
     vi.restoreAllMocks()
   })
 
-  it('sucesso: envia o login aparado e em minúsculas e navega para a página inicial', async () => {
-    const login = vi.fn().mockResolvedValue(undefined)
+  it('sucesso: envia o login como digitado (a API normaliza) e avisa o acesso', async () => {
+    const login = vi.fn().mockResolvedValue('session')
     const success = vi.spyOn(notify, 'success').mockImplementation(() => undefined as never)
     renderLogin(login)
 
@@ -54,12 +43,13 @@ describe('LoginVoucher', () => {
 
     await waitFor(() =>
       expect(login).toHaveBeenCalledWith({
-        login: 'teste.central@pagana.com.br',
+        login: '  Teste.Central@Pagana.com.br ',
         password: 'segredo',
       }),
     )
-    expect(await screen.findByText('Página inicial')).toBeInTheDocument()
-    expect(success).toHaveBeenCalled()
+    // Quem navega para `/` é o `LoginRoute`, quando a sessão autentica — não
+    // esta tela; aqui o contexto de mentira nunca autentica.
+    await waitFor(() => expect(success).toHaveBeenCalled())
   })
 
   it('401: mostra a mensagem de credencial inválida e fica no login', async () => {
@@ -74,7 +64,7 @@ describe('LoginVoucher', () => {
     await waitFor(() =>
       expect(error).toHaveBeenCalledWith(
         'Falha ao entrar',
-        'Verifique o e-mail e a senha informados.',
+        'Verifique o e-mail ou login e a senha informados.',
       ),
     )
     expect(screen.queryByText('Página inicial')).toBeNull()

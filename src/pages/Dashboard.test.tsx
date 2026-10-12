@@ -25,6 +25,7 @@ const PERMISSIONS_CATALOG = [
   {
     name: 'canViewMonthlyHistory' as const,
     scope: 'gav' as const,
+    channel: 'web' as const,
     exposesMonetaryTotals: true,
     description: '',
   },
@@ -48,7 +49,11 @@ function renderDashboard(route?: string) {
     <WorkContextProvider>
       <Dashboard />
     </WorkContextProvider>,
-    { user: user(), route, permissionsCatalog: PERMISSIONS_CATALOG },
+    {
+      user: user(),
+      initialEntries: route ? [route] : undefined,
+      permissionsCatalog: PERMISSIONS_CATALOG,
+    },
   )
 }
 

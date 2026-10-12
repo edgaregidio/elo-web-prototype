@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/renderWithProviders'
 import { ContextBar } from '../features/context/ContextBar'
@@ -12,17 +12,19 @@ import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.ty
 import type { Benefit } from '../features/benefits/types/benefit.types'
 import { listBeneficiaries } from '../features/beneficiaries/api/beneficiaries-api'
 import { listCompanies, listCompanyUnits } from '../features/companies/api/companies-api'
-import { issueVoucher, listVouchers, sendVoucherEmail } from '../features/vouchers/api/vouchers-api'
+import {
+  downloadVoucherPdf,
+  issueVoucher,
+  listVouchers,
+  sendVoucherEmail,
+} from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
 
 // Vouchers agora lê o período do contexto de trabalho (PP-98): todo render
 // precisa do `WorkContextProvider` por baixo, como no shell de verdade.
-function renderVouchers(
-  ui: ReactElement,
-  options?: Parameters<typeof renderWithProviders>[1],
-) {
+function renderVouchers(ui: ReactElement, options?: Parameters<typeof renderWithProviders>[1]) {
   return renderWithProviders(<WorkContextProvider>{ui}</WorkContextProvider>, options)
 }
 
@@ -56,7 +58,7 @@ const PJ: Beneficiary = {
 const BENEFICIO: Benefit = {
   id: 'benefit-1',
   name: 'CARAUBA BEACH',
-  valueTierCents: 15000,
+  valueOptionsCents: [15000],
   establishment: { id: 'est-1', name: 'LAGOA DO PARAISO', city: 'Jijoca' },
   defaultValidityDays: 30,
   createdAt: '2026-01-01T00:00:00.000Z',
@@ -172,6 +174,9 @@ const UNIDADES_PAR = GRAMADO.map((u) => ({
   active: true,
   activatable: true,
   policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: false, syncFrom: null },
+  tseId: null,
+  policyRow: null,
+  scopeEntry: { included: false, syncFrom: null, syncFromInherited: false },
   createdAt: '',
   updatedAt: '',
 }))
@@ -191,7 +196,10 @@ function mockCatalogoDeEmpresas() {
     name,
     acronym,
     document: null,
+    tseId: null,
     policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: false, syncFrom: null },
+    policyRow: null,
+    scopeEntry: { included: false, wholeCompany: false, syncFrom: null },
     createdAt: '',
     updatedAt: '',
   })
@@ -215,6 +223,15 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
   })
 
   describe('conta central não-Pagana', () => {
+    it('não oferece Novo Voucher sem a permissão de presente corporativo', async () => {
+      renderVouchers(<Vouchers />, {
+        user: { ...central(UMA_SALA), permissions: ['canIssueVouchers'] },
+      })
+
+      await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+      expect(screen.queryByRole('button', { name: /novo voucher/i })).not.toBeInTheDocument()
+    })
+
     it('só vê PJ na busca de beneficiário', async () => {
       const user = userEvent.setup()
       renderVouchers(<Vouchers />, { user: central(UMA_SALA) })
@@ -263,7 +280,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       expect(chamadaDeEmissao()).toEqual({
         beneficiaryId: PJ.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
       })
     })
 
@@ -288,7 +305,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       expect(chamadaDeEmissao()).toEqual({
         beneficiaryId: PJ.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         issuerCompanyId: 'c-gts',
       })
       expect(listCompanyUnits).not.toHaveBeenCalled()
@@ -333,7 +350,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       expect(chamadaDeEmissao()).toEqual({
         beneficiaryId: CASAL.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         salesUnitId: 'u-dia',
       })
       expect(listCompanies).not.toHaveBeenCalled()
@@ -368,7 +385,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       expect(chamadaDeEmissao()).toEqual({
         beneficiaryId: CASAL.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         salesUnitId: 'u-noite',
       })
     })
@@ -400,7 +417,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       expect(chamadaDeEmissao()).toEqual({
         beneficiaryId: CASAL.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         salesUnitId: 'u-luguito',
       })
     })
@@ -487,7 +504,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       expect(chamadaDeEmissao()).toEqual({
         beneficiaryId: CASAL.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         salesUnitId: 'u-noite',
       })
       expect(listCompanyUnits).not.toHaveBeenCalled()
@@ -521,7 +538,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       expect(chamadaDeEmissao()).toEqual({
         beneficiaryId: CASAL.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         issuerCompanyId: PAR.id,
         salesUnitId: 'u-dia',
       })
@@ -558,7 +575,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       expect(chamadaDeEmissao()).toEqual({
         beneficiaryId: CASAL.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         issuerCompanyId: PAR.id,
         salesUnitId: 'u-hortênsias',
       })
@@ -586,7 +603,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       expect(chamadaDeEmissao()).toEqual({
         beneficiaryId: PJ.id,
         benefitId: BENEFICIO.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         issuerCompanyId: 'c-gts',
       })
       expect(listCompanyUnits).not.toHaveBeenCalled()
@@ -642,8 +659,10 @@ const VOUCHER_DISPONIVEL: Voucher = {
   id: 'voucher-1',
   code: 'K7M2QX',
   status: 'AVAILABLE',
-  benefit: { id: BENEFICIO.id, name: BENEFICIO.name, valueTierCents: 15000 },
-  beneficiary: { id: CASAL.id, name: CASAL.name, email: null },
+  benefit: { id: BENEFICIO.id, name: BENEFICIO.name, valueOptionsCents: [15000] },
+  // Como a lista entrega: sem a chave `email` (não divulgado). Com `email: null`
+  // o modal exigiria um e-mail digitado antes de enviar.
+  beneficiary: { id: CASAL.id, name: CASAL.name },
   establishment: { id: 'est-1', name: 'LAGOA DO PARAISO', city: 'Jijoca' },
   valueSnapshotCents: 15000,
   issuedAt: '2026-01-01T00:00:00.000Z',
@@ -674,6 +693,41 @@ describe('Vouchers — envio de e-mail', () => {
     })
     renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
   }
+
+  it('A pendente → Cancelar → B aberto e digitado → o 202 de A NÃO fecha o modal de B (e o toast de A aparece)', async () => {
+    const B: Voucher = { ...VOUCHER_DISPONIVEL, id: 'voucher-2', code: 'B2B2B2' }
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL, B],
+      total: 2,
+      limit: 50,
+      offset: 0,
+    })
+    let resolverA: (v: { notificationId: string }) => void = () => undefined
+    vi.mocked(sendVoucherEmail).mockImplementationOnce(
+      () => new Promise((resolve) => (resolverA = resolve)),
+    )
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+
+    await confirmarEnvioDeEmail() // A, pendente
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByText('Enviar Voucher por E-mail')).toBeNull()
+
+    const linhaB = (await screen.findByText('B2B2B2')).closest('tr') as HTMLElement
+    fireEvent.click(within(linhaB).getByLabelText('Enviar ticket do voucher por e-mail'))
+    const campo = await screen.findByLabelText('E-mail alternativo (opcional)')
+    await userEvent.type(campo, 'b@example.com')
+
+    resolverA({ notificationId: 'nA' })
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith(
+        'Envio solicitado',
+        expect.stringContaining('K7M2QX'),
+      ),
+    )
+    expect(screen.getByText('Enviar Voucher por E-mail')).toBeInTheDocument()
+    expect(screen.getByLabelText('E-mail alternativo (opcional)')).toHaveValue('b@example.com')
+    expect(sendVoucherEmail).toHaveBeenCalledTimes(1)
+  })
 
   it('422 BENEFICIARY_HAS_NO_EMAIL pede um e-mail alternativo e mantém o modal aberto', async () => {
     vi.mocked(sendVoucherEmail).mockRejectedValueOnce(
@@ -724,7 +778,7 @@ describe('Vouchers — envio de e-mail', () => {
 
     await waitFor(() =>
       expect(notify.success).toHaveBeenCalledWith(
-        'E-mail enfileirado!',
+        'Envio solicitado',
         expect.stringContaining('K7M2QX'),
       ),
     )
@@ -741,15 +795,38 @@ describe('Vouchers — período do contexto de trabalho (PP-98)', () => {
   })
 
   it('com ?periodo=2026-09 na URL, listVouchers recebe period: 2026-09', async () => {
-    renderVouchers(<Vouchers />, { user: central([]), route: '/vouchers?periodo=2026-09' })
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?periodo=2026-09'],
+    })
 
     await waitFor(() =>
       expect(listVouchers).toHaveBeenCalledWith(expect.objectContaining({ period: '2026-09' })),
     )
   })
 
+  // Review do #86: o período do cabeçalho filtra a lista, então conta em
+  // "Filtros · N", aparece como chip e sai no "Limpar".
+  it('o período ativo conta nos filtros, vira chip e sai no Limpar', async () => {
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?periodo=2026-09'],
+    })
+
+    expect(await screen.findByRole('button', { name: /Filtros · 1/ })).toBeInTheDocument()
+    expect(screen.getByText(/Período: 09\/2026/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Filtros · 1/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar' }))
+
+    await waitFor(() => expect(screen.queryByText(/Período: 09\/2026/)).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(vi.mocked(listVouchers).mock.lastCall?.[0]).not.toHaveProperty('period'),
+    )
+  })
+
   it('sem período na URL, listVouchers não recebe period', async () => {
-    renderVouchers(<Vouchers />, { user: central([]), route: '/vouchers' })
+    renderVouchers(<Vouchers />, { user: central([]), initialEntries: ['/vouchers'] })
 
     await waitFor(() => expect(listVouchers).toHaveBeenCalled())
     for (const call of vi.mocked(listVouchers).mock.calls) {
@@ -771,7 +848,7 @@ describe('Vouchers — período do contexto de trabalho (PP-98)', () => {
         <LocationSearch />
         <Vouchers />
       </>,
-      { user: central([]), route: '/vouchers?page=5&periodo=2026-01' },
+      { user: central([]), initialEntries: ['/vouchers?page=5&periodo=2026-01'] },
     )
 
     await waitFor(() =>
@@ -829,7 +906,7 @@ describe('Vouchers — navegação externa com ?q novo na mesma rota (C1)', () =
         <LocationSearch />
         <Vouchers />
       </>,
-      { user: central([]), route: '/vouchers?q=AAA' },
+      { user: central([]), initialEntries: ['/vouchers?q=AAA'] },
     )
     await waitFor(() =>
       expect(listVouchers).toHaveBeenCalledWith(expect.objectContaining({ search: 'AAA' })),
@@ -851,3 +928,139 @@ describe('Vouchers — navegação externa com ?q novo na mesma rota (C1)', () =
   })
 })
 
+describe('Vouchers — navegação para o detalhe', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('clicar na linha abre /vouchers/<id>', async () => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(
+      <Routes>
+        <Route path="/vouchers" element={<Vouchers />} />
+        <Route path="/vouchers/:idOrCode" element={<p>DETALHE</p>} />
+      </Routes>,
+      { user: pagana(UMA_SALA), initialEntries: ['/vouchers'] },
+    )
+
+    const linha = (await screen.findByText('K7M2QX')).closest('tr')
+    if (!linha) throw new Error('linha da tabela não encontrada')
+    fireEvent.click(linha)
+
+    expect(await screen.findByText('DETALHE')).toBeInTheDocument()
+  })
+})
+
+describe('Vouchers — ações da linha não abrem o detalhe', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  function renderComRotas() {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(
+      <Routes>
+        <Route path="/vouchers" element={<Vouchers />} />
+        <Route path="/vouchers/:idOrCode" element={<p>DETALHE</p>} />
+      </Routes>,
+      { user: pagana(UMA_SALA), initialEntries: ['/vouchers'] },
+    )
+  }
+
+  async function linha() {
+    const tr = (await screen.findByText('K7M2QX')).closest('tr')
+    if (!tr) throw new Error('linha da tabela não encontrada')
+    return tr
+  }
+
+  it('Copiar código copia e fica na lista', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    renderComRotas()
+    fireEvent.click(within(await linha()).getByRole('button', { name: 'Copiar código' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('K7M2QX'))
+    expect(screen.queryByText('DETALHE')).toBeNull()
+  })
+
+  it('PDF baixa e fica na lista', async () => {
+    vi.mocked(downloadVoucherPdf).mockResolvedValue(undefined)
+    renderComRotas()
+    fireEvent.click(within(await linha()).getByLabelText('Baixar ticket em PDF'))
+    await waitFor(() => expect(downloadVoucherPdf).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText('DETALHE')).toBeNull()
+  })
+
+  it('E-mail abre o modal e fica na lista', async () => {
+    renderComRotas()
+    fireEvent.click(within(await linha()).getByLabelText('Enviar ticket do voucher por e-mail'))
+    expect(await screen.findByText('Enviar Voucher por E-mail')).toBeInTheDocument()
+    expect(screen.queryByText('DETALHE')).toBeNull()
+  })
+})
+
+describe('Vouchers — PDF na lista', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  const pdfButton = () => screen.queryByLabelText('Baixar ticket em PDF')
+
+  it('o PDF segue canIssueVouchers (como a API), não isPagana', async () => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    const semFlag = { ...pagana(UMA_SALA), permissions: [] as User['permissions'] }
+    const { unmount } = renderVouchers(<Vouchers />, { user: semFlag })
+    await screen.findByText('K7M2QX')
+    expect(pdfButton()).toBeNull()
+    unmount()
+
+    const comFlag: User = {
+      ...semFlag,
+      pagana: false,
+      permissions: ['canIssueVouchers'],
+    }
+    renderVouchers(<Vouchers />, { user: comFlag })
+    await screen.findByText('K7M2QX')
+    expect(pdfButton()).not.toBeNull()
+  })
+})
+
+describe('Vouchers — "Utilizado em"', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  const listar = (v: Partial<Voucher>) => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [{ ...VOUCHER_DISPONIVEL, ...v }],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+  }
+
+  it('CONSUMED sem consumedAt (espelhado do TSE já baixado) mostra "Não registrado", não "—"', async () => {
+    listar({ status: 'CONSUMED', origin: 'TSE_SYNC', consumedAt: null })
+    expect(await screen.findByText(/Utilizado em:/)).toHaveTextContent(
+      'Utilizado em: Não registrado',
+    )
+  })
+
+  it('CONSUMED com consumedAt mostra a data', async () => {
+    listar({ status: 'CONSUMED', consumedAt: '2026-01-15T12:00:00.000Z' })
+    expect(await screen.findByText(/Utilizado em:/)).toHaveTextContent('Utilizado em: 15/01/2026')
+  })
+})

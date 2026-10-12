@@ -36,6 +36,7 @@ export async function listBeneficiaries(
   const queryStr = searchParams.toString()
   const response = await apiRequest<PageResult<Beneficiary> | Beneficiary[]>(
     `/beneficiaries${queryStr ? `?${queryStr}` : ''}`,
+    { op: 'beneficiary.list' },
   )
 
   if (!response) {
@@ -65,11 +66,12 @@ export async function listBeneficiaries(
 }
 
 export function getBeneficiary(id: string): Promise<Beneficiary> {
-  return apiRequest<Beneficiary>(`/beneficiaries/${id}`)
+  return apiRequest<Beneficiary>(`/beneficiaries/${id}`, { op: 'beneficiary.get' })
 }
 
 export function createBeneficiary(input: CreateBeneficiaryInput): Promise<Beneficiary> {
   return apiRequest<Beneficiary>('/beneficiaries', {
+    op: 'beneficiary.create',
     method: 'POST',
     body: input,
   })
@@ -77,13 +79,8 @@ export function createBeneficiary(input: CreateBeneficiaryInput): Promise<Benefi
 
 export function updateBeneficiary(id: string, input: UpdateBeneficiaryInput): Promise<Beneficiary> {
   return apiRequest<Beneficiary>(`/beneficiaries/${id}`, {
+    op: 'beneficiary.update',
     method: 'PATCH',
     body: input,
-  })
-}
-
-export function removeBeneficiary(id: string): Promise<Beneficiary> {
-  return apiRequest<Beneficiary>(`/beneficiaries/${id}`, {
-    method: 'DELETE',
   })
 }

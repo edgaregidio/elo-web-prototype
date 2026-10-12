@@ -19,6 +19,12 @@ export interface WorkContext {
   companies: WorkContextOption[]
   /** `null` só em `all-allowed` ("Todas as empresas") e `establishment`. */
   companyId: string | null
+  /**
+   * `companyId` é uma escolha desta sessão (seletor ou `?empresa` vindo de
+   * um link), e não só a guardada ou o padrão. Só então os links do menu
+   * levam `?empresa` para telas que não filtram por empresa.
+   */
+  companyExplicit: boolean
   setCompanyId(id: string | null): void
   units: WorkContextOption[]
   unitsLoading: boolean

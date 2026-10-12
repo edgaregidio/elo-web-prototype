@@ -27,6 +27,11 @@ export default defineConfig(({ mode }) => {
       globals: true,
       environment: 'jsdom',
       setupFiles: './src/test/setup.ts',
+      // Fixo, não "o fuso de quem roda o teste": testes de agrupamento por
+      // dia (extrato detalhado) comparam contra `America/Sao_Paulo` por
+      // dentro; sem isto, o mesmo teste passa num dev machine e falha num
+      // runner de CI num fuso diferente (ou vice-versa).
+      env: { TZ: 'America/Sao_Paulo' },
       // Extends Vitest's own defaults (node_modules, .git) instead of
       // replacing them — only adding `.claude/**` so stray local worktree
       // checkouts under .claude/worktrees/* aren't swept into the suite.

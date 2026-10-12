@@ -1,3 +1,5 @@
+import { COMPANY_PARAM } from './context-params'
+
 /**
  * `to` com `?empresa=` preservado, para navegar sem perder a empresa do
  * contexto de trabalho (PP-98). `null`/ausente: `to` sai como está. `to` pode
@@ -7,5 +9,5 @@
 export function withCompany(to: string, companyId: string | null): string {
   if (!companyId) return to
   const separator = to.includes('?') ? '&' : '?'
-  return `${to}${separator}empresa=${encodeURIComponent(companyId)}`
+  return `${to}${separator}${COMPANY_PARAM}=${encodeURIComponent(companyId)}`
 }

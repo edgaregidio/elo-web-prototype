@@ -49,4 +49,18 @@ describe('describeApiError', () => {
       COMMON_API_ERROR_MESSAGES.TSE_OWNED_RESOURCE_READ_ONLY,
     )
   })
+
+  it('5xx sem código nem status mapeados usa `serverError`, quando dado', () => {
+    const err = new ApiError({ message: 'x', status: 503 })
+    expect(describeApiError(err, { serverError: 'O servidor falhou.', fallback: 'f' })).toBe(
+      'O servidor falhou.',
+    )
+    expect(describeApiError(err, { fallback: 'f' })).toBe('f')
+    expect(
+      describeApiError(new ApiError({ message: 'x', status: 400 }), {
+        serverError: 'O servidor falhou.',
+        fallback: 'f',
+      }),
+    ).toBe('f')
+  })
 })

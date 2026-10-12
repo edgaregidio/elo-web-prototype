@@ -21,7 +21,6 @@ import { Users } from './pages/Users'
 import { BrindesPj } from './pages/brindes/BrindesPj'
 import { BrindesCasais } from './pages/brindes/BrindesCasais'
 import { BrindesFuncionarios } from './pages/brindes/BrindesFuncionarios'
-import { Benefits } from './pages/Benefits'
 import { Verification } from './pages/Verification'
 import { DetailedStatement } from './pages/DetailedStatement'
 import { MonthlyClosing } from './pages/MonthlyClosing'
@@ -57,7 +56,8 @@ import { queryKeys } from './lib/query/query-keys'
 import { getUser } from './features/users/api/users-api'
 import { getFirstAllowedRoute } from './features/auth/permissions/first-allowed-route'
 import { requirementForPath } from './features/auth/permissions/route-permissions'
-import { PARTNERS_READ } from './components/@core/nav-items'
+import { PARTNERS_LIST, PARTNERS_READ } from './components/@core/nav-items'
+import { COMPANY_PARAM, PERIOD_PARAM, UNIT_PARAM } from './features/context/context-params'
 
 function PermissionsCatalogStatus({ error = false }: { error?: boolean }) {
   const { logout } = useAuth()
@@ -174,6 +174,25 @@ function AppLayout() {
  * valor do filtro opcional do preset de destino; nas demais páginas o preset
  * já a fixa.
  */
+/**
+ * `/parceiros/beneficios` e `/benefits` (PP-101): a tela de Benefícios saiu,
+ * caem na lista de Parceiros. `<Navigate>` puro (em vez de `RedirectTo`,
+ * achado 6 do round 2) evita levar os filtros da tela antiga (`segment`,
+ * `q`, `page`), mas também descartava `empresa`/`periodo`/`sala` — um
+ * bookmark ou link compartilhado com esses parâmetros abriria numa aba nova
+ * sem a empresa escolhida (PP-101, revisão #88, achado 6 do round 3).
+ * Mantém só os parâmetros de contexto de trabalho.
+ */
+function LegacyBenefitsRedirect() {
+  const [searchParams] = useSearchParams()
+  const next = new URLSearchParams()
+  for (const param of [COMPANY_PARAM, PERIOD_PARAM, UNIT_PARAM]) {
+    for (const value of searchParams.getAll(param)) next.append(param, value)
+  }
+  const search = next.toString()
+  return <Navigate to={search ? `/parceiros?${search}` : '/parceiros'} replace />
+}
+
 function LegacyBeneficiariesRedirect() {
   const [searchParams] = useSearchParams()
   const kind = searchParams.get('kind')
@@ -416,14 +435,23 @@ export function MainRoutes() {
                 <Route path="beneficiaries" element={<LegacyBeneficiariesRedirect />} />
               </Route>
 
-              {/* Parceiros. `parceiros/beneficios` vem antes de `parceiros/:partnerId`
-                  (o ranking do router já prefere o segmento estático; a ordem deixa
-                  isso explícito para quem lê). */}
-              <Route element={<RequirePermission requirement="canManageMasterData" />}>
-                <Route path="parceiros/beneficios" element={<Benefits />} />
-              </Route>
-              <Route element={<RequirePermission requirement={PARTNERS_READ} />}>
+              {/* Parceiros. A lista (GET /establishments) exige canManageMasterData
+                  na API; o detalhe segue com PARTNERS_READ, que também aceita
+                  canReviewStatements (FINANCEIRO) — o único outro flag que
+                  GET /establishments/:id aceita no backend (nav-items.ts).
+                  "Benefícios" saiu do menu e da rota (PP-101, decisão do dono do
+                  produto): o caminho antigo cai na lista de parceiros. */}
+              <Route element={<RequirePermission requirement={PARTNERS_LIST} />}>
                 <Route path="parceiros" element={<Partners />} />
+              </Route>
+              {/* `<Navigate>` puro, não `RedirectTo` (PP-101, revisão #88,
+                  achado 6 do round 2): mudou de ENTIDADE, não só de caminho —
+                  `RedirectTo` preserva a query, e os filtros da tela antiga de
+                  Benefícios (`segment`, `q`, `page`) colidem com os de Parceiros
+                  (`segment` aqui é do PARCEIRO, não do benefício), produzindo
+                  uma lista filtrada que o usuário não pediu. */}
+              <Route path="parceiros/beneficios" element={<LegacyBenefitsRedirect />} />
+              <Route element={<RequirePermission requirement={PARTNERS_READ} />}>
                 <Route path="parceiros/:partnerId" element={<PartnerDetailsRoute />} />
               </Route>
 
@@ -473,7 +501,9 @@ export function MainRoutes() {
                 path="partners/:partnerId"
                 element={<RedirectTo to="/parceiros/:partnerId" />}
               />
-              <Route path="benefits" element={<RedirectTo to="/parceiros/beneficios" />} />
+              {/* Mesmo motivo do redirect de parceiros/beneficios acima: entidade
+                  diferente, `<Navigate>` puro em vez de `RedirectTo`. */}
+              <Route path="benefits" element={<LegacyBenefitsRedirect />} />
               <Route path="verification" element={<RedirectTo to="/consultar" />} />
               <Route path="users" element={<RedirectTo to="/usuarios" />} />
               <Route path="users/:userId" element={<RedirectTo to="/usuarios/:userId" />} />

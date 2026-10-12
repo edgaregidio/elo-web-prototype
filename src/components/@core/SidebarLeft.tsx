@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import { Link, matchPath, useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import { contextHref } from '../../features/context/context-href'
 import { useWorkContext } from '../../features/context/use-work-context'
 import { type NavEntry, type NavGroup, type NavLeaf, visibleNav } from './nav-items'
+import { mostSpecificActiveTo } from './nav-active'
 
 interface SidebarLeftProps {
   isOpen: boolean
@@ -13,31 +14,8 @@ interface SidebarLeftProps {
   toggleRetract: () => void
 }
 
-function isActivePath(to: string, pathname: string): boolean {
-  return matchPath({ path: to, end: to === '/' }, pathname) !== null
-}
-
 /** `to` de cada folha → o href já com o contexto de trabalho (PP-98). */
 type NavHrefs = ReadonlyMap<string, string>
-
-/**
- * The single, most specific active leaf for the current path. Several leaves
- * can prefix-match the same pathname (e.g. "Parceiros" `/parceiros` and
- * "Benefícios" `/parceiros/beneficios` both match `/parceiros/beneficios`);
- * only the longest `to` wins, so exactly one leaf (if any) is ever active.
- */
-function mostSpecificActiveTo(items: readonly NavEntry[], pathname: string): string | undefined {
-  let best: string | undefined
-  for (const entry of items) {
-    const leaves = entry.kind === 'leaf' ? [entry] : entry.children
-    for (const leaf of leaves) {
-      if (isActivePath(leaf.to, pathname) && (!best || leaf.to.length > best.length)) {
-        best = leaf.to
-      }
-    }
-  }
-  return best
-}
 
 function groupContainsLeaf(group: NavGroup, activeTo: string | undefined): boolean {
   return activeTo !== undefined && group.children.some((child) => child.to === activeTo)

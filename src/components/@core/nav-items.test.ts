@@ -32,10 +32,9 @@ describe('visibleNav', () => {
     ).toEqual(['Início', 'Vouchers', 'Brindes', 'Parceiros', 'Relatórios', 'Administração'])
   })
 
-  it('Financeiro', () => {
+  it('Financeiro (sem canManageMasterData: sem Parceiros, PP-101)', () => {
     expect(labels(visibleNav(canFrom(['canReviewStatements', 'canViewMonthlyHistory'])))).toEqual([
       'Início',
-      'Parceiros',
       'Relatórios',
       'Financeiro',
     ])
@@ -52,17 +51,22 @@ describe('visibleNav', () => {
   // `canViewPartnerStatementPage` é flag de parceiro: a API de estabelecimentos
   // (de onde a tela de Parceiros lê) não a aceita, então sozinha ela não abre
   // o menu — abrir levaria a um 403.
-  it('parceiro sem canManageMasterData/canReviewStatements não vê Parceiros', () => {
+  it('parceiro (sem canManageMasterData: sem Parceiros no menu, PP-101)', () => {
     expect(
       labels(visibleNav(canFrom(['canValidateVouchers', 'canViewPartnerStatementPage']))),
     ).toEqual(['Início', 'Vouchers'])
   })
 
-  it('grupo mantém só filhos permitidos', () => {
-    const parceiros = visibleNav(canFrom(['canReviewStatements'])).find(
+  it('grupo Parceiros só aparece com canManageMasterData (PP-101)', () => {
+    const semPermissao = visibleNav(canFrom(['canReviewStatements'])).find(
       (e) => e.label === 'Parceiros',
     )
-    expect(parceiros?.kind === 'group' && parceiros.children.map((c) => c.label)).toEqual([
+    expect(semPermissao).toBeUndefined()
+
+    const comPermissao = visibleNav(canFrom(['canManageMasterData'])).find(
+      (e) => e.label === 'Parceiros',
+    )
+    expect(comPermissao?.kind === 'group' && comPermissao.children.map((c) => c.label)).toEqual([
       'Parceiros',
     ])
   })

@@ -175,20 +175,6 @@ describe('SidebarLeft', () => {
     expect(screen.getByRole('link', { name: 'Início' })).not.toHaveAttribute('aria-current')
   })
 
-  it('/parceiros/beneficios ativa só "Benefícios", não "Parceiros" (item mais específico)', () => {
-    renderSidebar({ path: '/parceiros/beneficios' })
-
-    expect(screen.getByRole('link', { name: 'Benefícios', current: 'page' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Parceiros' })).not.toHaveAttribute('aria-current')
-  })
-
-  it('/parceiros/abc ativa "Parceiros" (item mais específico entre os prefixos que casam)', () => {
-    renderSidebar({ path: '/parceiros/abc' })
-
-    expect(screen.getByRole('link', { name: 'Parceiros', current: 'page' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Benefícios' })).not.toHaveAttribute('aria-current')
-  })
-
   it('navegar de /vouchers para /brindes/casais dentro da mesma sidebar abre o grupo Brindes', async () => {
     const user = userEvent.setup()
     render(

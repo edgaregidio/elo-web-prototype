@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { Can } from '../features/auth/components/Can'
 import { usePermission } from '../features/auth/hooks/use-permission'
+import { PARTNERS_LIST } from '../components/@core/nav-items'
 import { accountPath } from '../features/account/account'
 import { getEstablishment } from '../features/establishments/api/establishments-api'
 import {
@@ -126,10 +127,19 @@ function toMonthlyStatement(detail: StatementDetail): MonthlyStatement {
 }
 
 export function PartnerDetails() {
-  const { canViewMonetaryTotals } = usePermission()
+  const { canViewMonetaryTotals, can } = usePermission()
   const { partnerId = '' } = useParams<{ partnerId: string }>()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  // A lista de parceiros exige canManageMasterData (PP-101); contas sem a
+  // permissão (ex.: Financeiro, parceiro) voltam para o Início em vez de
+  // um /parceiros que a rota vai redirecionar de qualquer forma.
+  const canOpenPartnersList = can(PARTNERS_LIST)
+  // Sem `?empresa` (PP-101, revisão #88, achado 7 do round 2):
+  // `WorkContextProvider` restaura a empresa validada da sessão numa
+  // navegação sem o parâmetro, como já faz para os breadcrumbs abaixo —
+  // repassar a query crua daqui contraria o contrato de `contextHref`.
+  const partnersListDestination = canOpenPartnersList ? '/parceiros' : '/'
   const [isEditing, setIsEditing] = useState(false)
   const [showStatusModal, setShowStatusModal] = useState(false)
   const [establishmentDraft, setEstablishmentDraft] = useState<UpdateEstablishmentInput>({})
@@ -174,7 +184,7 @@ export function PartnerDetails() {
     onSuccess: async (updated) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.all })
       notify.success(updated.active ? 'Parceiro ativado' : 'Parceiro desativado')
-      navigate('/parceiros', { replace: true })
+      navigate(partnersListDestination, { replace: true })
     },
     onError: (err) =>
       notify.error(
@@ -401,12 +411,14 @@ export function PartnerDetails() {
     })
   }, [statementsQuery.data])
 
-  // `PageHeader` nunca transforma o último item em link (é sempre a página
-  // atual): sem este item final, "Parceiros" perderia o `to` nas trilhas de
-  // carregamento/erro abaixo, embora a página já esteja em `/parceiros/:id`.
+  // Sem canManageMasterData o crumb fica só texto, mesmo padrão do
+  // "Vouchers" em Verification.tsx (PP-98). `PageHeader` nunca transforma o
+  // último item em link (é sempre a página atual): sem este item final,
+  // "Parceiros" perderia o `to` nas trilhas de carregamento/erro abaixo,
+  // embora a página já esteja em `/parceiros/:id`.
   const partnerDetailsBreadcrumb = [
     { label: 'Início', to: '/' },
-    { label: 'Parceiros', to: '/parceiros' },
+    { label: 'Parceiros', to: canOpenPartnersList ? '/parceiros' : undefined },
     { label: 'Parceiro' },
   ]
 
@@ -420,7 +432,7 @@ export function PartnerDetails() {
   }
 
   if (establishmentQuery.error instanceof ApiError && establishmentQuery.error.status === 404) {
-    return <Navigate to="/parceiros" replace />
+    return <Navigate to={partnersListDestination} replace />
   }
 
   if (establishmentQuery.isError || !establishmentQuery.data) {
@@ -513,7 +525,7 @@ export function PartnerDetails() {
                 <PageHeader
                   breadcrumb={[
                     { label: 'Início', to: '/' },
-                    { label: 'Parceiros', to: '/parceiros' },
+                    { label: 'Parceiros', to: canOpenPartnersList ? '/parceiros' : undefined },
                     { label: establishment.name },
                   ]}
                   title={establishment.name}

@@ -1,7 +1,12 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
+import {
+  paganaUser,
+  renderWithLocation,
+  renderWithProviders,
+  withCapabilities,
+} from '../test/renderWithProviders'
 import { PartnerDetails } from './PartnerDetails'
 import type { Establishment } from '../features/establishments/types/establishment.types'
 import type {
@@ -15,7 +20,10 @@ import {
   transitionStatement,
   transitionStatementsBatch,
 } from '../features/statements/api/statements-api'
-import { getEstablishment } from '../features/establishments/api/establishments-api'
+import {
+  deactivateEstablishment,
+  getEstablishment,
+} from '../features/establishments/api/establishments-api'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
 import { downloadBlob } from '../lib/download'
@@ -95,6 +103,21 @@ async function openConfirmModal(entry: 'mobile' | 'desktop' = 'mobile') {
   return heading.closest('div') as HTMLElement
 }
 
+function renderPageTracked({
+  permissions,
+  route,
+  capabilities,
+}: {
+  permissions: string[]
+  route?: string
+  capabilities?: ReturnType<typeof paganaUser>['capabilities']
+}) {
+  return renderWithLocation(<PartnerDetails />, {
+    user: paganaUser({ permissions, ...(capabilities ? { capabilities } : {}) }),
+    initialEntries: route ? [route] : undefined,
+  })
+}
+
 describe('PartnerDetails', () => {
   afterEach(() => {
     vi.clearAllMocks()
@@ -137,6 +160,71 @@ describe('PartnerDetails', () => {
       '/parceiros',
     )
     expect(within(trilha).getByText('LUGANO')).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('sem canManageMasterData: "Parceiros" na trilha não é link (PP-101)', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([]))
+
+    renderWithProviders(<PartnerDetails />, {
+      user: paganaUser({
+        permissions: ['canViewPartnerStatementPage'],
+      }),
+    })
+
+    await screen.findByRole('heading', { name: 'LUGANO' })
+    const trilha = screen.getByRole('navigation', { name: 'Trilha' })
+    expect(within(trilha).getByText('Parceiros').tagName).toBe('SPAN')
+    expect(within(trilha).queryByRole('link', { name: 'Parceiros' })).not.toBeInTheDocument()
+  })
+
+  it('parceiro 404: com canManageMasterData vai para /parceiros, sem repassar o ?empresa cru (PP-101, revisão #88)', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([]))
+    vi.mocked(getEstablishment).mockRejectedValueOnce(
+      new ApiError({ message: 'A API respondeu com status 404', status: 404 }),
+    )
+
+    const { location } = renderPageTracked({
+      permissions: ['canManageMasterData'],
+      route: '/parceiros/establishment-1?empresa=c1',
+    })
+
+    await waitFor(() => expect(location().pathname).toBe('/parceiros'))
+    // Sem `WorkContextProvider` neste harness (como o próprio DataTable
+    // documenta): quem restaura `?empresa` na navegação sem o parâmetro é o
+    // provider, em produção — não é mais responsabilidade desta página.
+    expect(location().search).toBe('')
+  })
+
+  it('parceiro 404: sem canManageMasterData vai para /, sem repassar o ?empresa cru (PP-101, revisão #88)', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([]))
+    vi.mocked(getEstablishment).mockRejectedValueOnce(
+      new ApiError({ message: 'A API respondeu com status 404', status: 404 }),
+    )
+
+    const { location } = renderPageTracked({
+      permissions: ['canViewPartnerStatementPage'],
+      route: '/parceiros/establishment-1?empresa=c1',
+    })
+
+    await waitFor(() => expect(location().pathname).toBe('/'))
+    expect(location().search).toBe('')
+  })
+
+  it('desativar o parceiro: sucesso volta para /parceiros sem repassar o ?empresa cru (PP-101, revisão #88)', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([]))
+    vi.mocked(deactivateEstablishment).mockResolvedValue({ ...establishment, active: false })
+
+    const { location } = renderPageTracked({
+      permissions: ['canManageMasterData'],
+      route: '/parceiros/establishment-1?empresa=c1',
+      capabilities: withCapabilities('establishmentWrites'),
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: /desativar empreendimento/i }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Desativar' }))
+
+    await waitFor(() => expect(location().pathname).toBe('/parceiros'))
+    expect(location().search).toBe('')
   })
 
   it('mostra o cabeçalho (Início › Parceiros › Parceiro) enquanto carrega (PP-98)', () => {

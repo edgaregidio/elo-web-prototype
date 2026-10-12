@@ -10,6 +10,7 @@ import { useNavigate } from 'react-router-dom'
 import { useQueries, type UseQueryResult } from '@tanstack/react-query'
 import { Loader2, Search } from 'lucide-react'
 import { usePermission } from '../../features/auth/hooks/use-permission'
+import { PARTNERS_LIST } from './nav-items'
 import { useWorkContext } from '../../features/context/use-work-context'
 import { withCompany } from '../../features/context/with-company'
 import { useDebouncedValue } from '../../hooks/use-debounced-value'
@@ -160,13 +161,19 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
   const navigate = useNavigate()
   // A empresa já validada pelo WorkContextProvider, nunca o `?empresa` cru:
   // um valor recusado (ou ainda não validado) não pode ir adiante no destino.
-  const { companyId } = useWorkContext()
+  // Só uma escolha desta sessão vai na URL (mesma regra do `contextHref`,
+  // review do #87): a empresa que veio do padrão ou da guardada, levada no
+  // link, seria capturada na volta como escolha explícita.
+  const { companyId, companyExplicit } = useWorkContext()
   const { can } = usePermission()
   const canVouchers = can('canReadQrCodeAndCode')
   // O backend guarda TODO /establishments com `canManageMasterData` (no nível
-  // da classe do controller). O menu/rota Parceiros usam `PARTNERS_READ`,
-  // mais amplo; a busca segue o backend para nunca gerar 403 (C2, PP-98).
-  const canPartners = can('canManageMasterData')
+  // da classe do controller); a busca segue o backend para nunca gerar 403
+  // (C2, PP-98). Desde a PP-101 o menu/rota da lista de Parceiros exigem a
+  // mesma permissão (só o detalhe `/parceiros/:id` segue com PARTNERS_READ,
+  // que também aceita `canReviewStatements` — o único outro flag que o
+  // handler de `GET /establishments/:id` troca pela classe, ver nav-items.ts).
+  const canPartners = can(PARTNERS_LIST)
   const canBeneficiaries = can('canManageMasterData')
 
   const [query, setQuery] = useState('')
@@ -280,7 +287,7 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
   const showPanel = isOpen && trimmed.length > 0
 
   const goTo = (to: string) => {
-    navigate(withCompany(to, companyId))
+    navigate(withCompany(to, companyExplicit ? companyId : null))
     setIsOpen(false)
     setQuery('')
     setActiveIndex(-1)

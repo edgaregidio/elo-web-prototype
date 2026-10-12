@@ -33,9 +33,15 @@ vi.mock('../../features/auth/hooks/use-permission', () => ({
 
 // O contexto de trabalho validado (o provider de verdade vive no
 // DefaultLayout): a busca lê a empresa daqui, nunca da query crua.
-const workContext = vi.hoisted(() => ({ companyId: null as string | null }))
+const workContext = vi.hoisted(() => ({
+  companyId: null as string | null,
+  companyExplicit: false,
+}))
 vi.mock('../../features/context/use-work-context', () => ({
-  useWorkContext: () => ({ companyId: workContext.companyId }),
+  useWorkContext: () => ({
+    companyId: workContext.companyId,
+    companyExplicit: workContext.companyExplicit,
+  }),
 }))
 
 const getVoucher = vi.fn()
@@ -151,6 +157,7 @@ describe('GlobalSearch', () => {
   beforeEach(() => {
     currentFlags = ['canReadQrCodeAndCode', 'canManageMasterData']
     workContext.companyId = null
+    workContext.companyExplicit = false
     getVoucher.mockReset()
     listVouchers.mockReset().mockResolvedValue(pageResult([]))
     listEstablishments.mockReset().mockResolvedValue(pageResult([]))
@@ -876,6 +883,7 @@ describe('GlobalSearch', () => {
   it('leva a empresa validada do contexto ao navegar para o voucher pelo código', async () => {
     const user = userEvent.setup()
     workContext.companyId = 'c1'
+    workContext.companyExplicit = true
     getVoucher.mockResolvedValue(voucherFixture({ code: '8583G2' }))
     renderGlobalSearch('/inicio?empresa=c1')
 
@@ -887,6 +895,24 @@ describe('GlobalSearch', () => {
         '/vouchers?q=8583G2&status=ALL&empresa=c1',
       ),
     )
+  })
+
+  // Review do #87: a empresa que veio só do padrão (1 vínculo) ou da guardada
+  // não vai na URL — na volta, o provider a capturaria como escolha.
+  it('não leva a empresa que não é escolha desta sessão', async () => {
+    const user = userEvent.setup()
+    workContext.companyId = 'c1'
+    workContext.companyExplicit = false
+    getVoucher.mockResolvedValue(voucherFixture({ code: '8583G2' }))
+    renderGlobalSearch('/inicio')
+
+    const input = screen.getByRole('combobox', { name: 'Buscar' })
+    await user.type(input, '8583g2{Enter}')
+
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent('/vouchers?q=8583G2&status=ALL'),
+    )
+    expect(screen.getByTestId('location')).not.toHaveTextContent('empresa=')
   })
 
   it('não repassa um ?empresa cru que o contexto não validou', async () => {

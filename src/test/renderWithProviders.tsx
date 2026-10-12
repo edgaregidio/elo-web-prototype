@@ -1,7 +1,13 @@
 import type { ReactElement } from 'react'
 import { render } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryRouter, RouterProvider, type InitialEntry } from 'react-router-dom'
+import {
+  createMemoryRouter,
+  RouterProvider,
+  type InitialEntry,
+  type Location,
+} from 'react-router-dom'
+import { LocationProbe } from './location-probe'
 import { AuthContext, type AuthContextType } from '../features/auth/context/auth-context'
 import type { CapabilityName, User } from '../features/auth/types/auth.types'
 import { queryKeys } from '../lib/query/query-keys'
@@ -144,6 +150,38 @@ export function renderWithProviders(ui: ReactElement, options?: RenderWithProvid
     </QueryClientProvider>,
     { reactStrictMode: options?.strictMode },
   )
+}
+
+/**
+ * A `LocationProbe` element to drop inside any router tree, plus a reader for
+ * the last location it committed (pathname, search, hash, state). Shared by
+ * the tests that need to prove a real navigation happened (PP-101, revisão #88).
+ */
+export function createLocationTracker() {
+  let current: Location | undefined
+  const onLocation = (location: Location) => {
+    current = location
+  }
+  return {
+    probe: <LocationProbe onLocation={onLocation} />,
+    location: (): Location => {
+      if (!current) throw new Error('LocationProbe não montou')
+      return current
+    },
+  }
+}
+
+/** `renderWithProviders` + `location()`, the router's real committed location. */
+export function renderWithLocation(ui: ReactElement, options?: RenderWithProvidersOptions) {
+  const tracker = createLocationTracker()
+  const result = renderWithProviders(
+    <>
+      {ui}
+      {tracker.probe}
+    </>,
+    options,
+  )
+  return { ...result, location: tracker.location }
 }
 
 // Usuário Pagana "de fábrica" para testes de páginas gav-only: todas as

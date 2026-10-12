@@ -26,8 +26,8 @@ vi.mock('./context-support', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./context-support')>()
   return {
     ...actual,
-    contextSupportFor: (pathname: string) => {
-      const real = actual.contextSupportFor(pathname)
+    contextSupportFor: (...args: Parameters<typeof actual.contextSupportFor>) => {
+      const real = actual.contextSupportFor(...args)
       return support.unit ? { ...real, unit: true } : real
     },
   }
@@ -898,8 +898,33 @@ describe('contextSupportFor', () => {
     })
   })
 
+  // I3 (decisão do dono, PP-98 PR3): o resumo do Início segue o período —
+  // mas só ele usa o período no Início, então o seletor só aparece para quem
+  // vê o resumo (canManageUsers + canViewMonthlyHistory, achado da PR #87).
+  it('"/" (Início, só a raiz exata) suporta período com mês atual por padrão para quem vê o resumo', () => {
+    const can = (r: unknown) =>
+      JSON.stringify(r) === JSON.stringify({ all: ['canManageUsers', 'canViewMonthlyHistory'] })
+    expect(contextSupportFor('/', can)).toEqual({
+      company: false,
+      unit: false,
+      period: true,
+      periodDefaultsToCurrentMonth: true,
+    })
+  })
+
+  it('"/" sem o resumo do mês (ou sem saber as permissões) não suporta período', () => {
+    const nothing = {
+      company: false,
+      unit: false,
+      period: false,
+      periodDefaultsToCurrentMonth: false,
+    }
+    expect(contextSupportFor('/', () => false)).toEqual(nothing)
+    expect(contextSupportFor('/')).toEqual(nothing)
+  })
+
   it('o resto não suporta nada', () => {
-    for (const path of ['/', '/consultar', '/parceiros', '/brindes/pj', '/vouchersx']) {
+    for (const path of ['/consultar', '/parceiros', '/brindes/pj', '/vouchersx', '/usuarios']) {
       expect(contextSupportFor(path)).toEqual({
         company: false,
         unit: false,

@@ -118,6 +118,35 @@ export function allowsClassificationFilter(
 }
 
 /**
+ * Preset que um `kind`/`classification` externo descreveria — única fonte
+ * para quem decide "para qual página de brindes esta linha pertence" (o
+ * redirect legado de `/beneficiaries` em `routes.tsx`, e o destino de um
+ * resultado de beneficiário na busca global).
+ *
+ * Sem `kind` e sem `classification` (o `/beneficiaries` nu, que a lista
+ * antiga abria em "Todos" — casais + PJ juntos) cai em PJ, não em Casais: a
+ * fila "a classificar" é o destino mais acionável, e um operador de PJ com o
+ * link nos favoritos não pode cair numa lista onde a busca por uma PJ sempre
+ * volta vazia.
+ */
+export function legacyPresetFor(
+  kind: string | null,
+  classification: string | null,
+): BeneficiaryListPreset {
+  const { funcionarios } = BENEFICIARY_LIST_PRESETS
+  if (kind === 'COUPLE') return BENEFICIARY_LIST_PRESETS.casais
+  // `fixed.classification`, não `classificationFilter`: aqui a pergunta é
+  // "este link descreve a página de Funcionários?" (classificação FIXA da
+  // página), não "este valor é um filtro opcional válido" — Funcionários não
+  // tem filtro opcional (`classificationFilter: null`), então
+  // `allowsClassificationFilter` sempre diria não.
+  const fixedAsStrings: readonly string[] | undefined = funcionarios.fixed.classification
+  return classification && fixedAsStrings?.includes(classification)
+    ? funcionarios
+    : BENEFICIARY_LIST_PRESETS.pj
+}
+
+/**
  * Parâmetros da consulta: estado da URL + preset. O `kind` da URL é sempre
  * descartado (vale o do preset); a `classification` da URL só substitui a
  * lista fixa quando é um dos valores que o preset permite filtrar — qualquer

@@ -180,10 +180,10 @@ export function SidebarLeft({
     const map = new Map<string, string>()
     for (const entry of items) {
       const leaves = entry.kind === 'leaf' ? [entry] : entry.children
-      for (const leaf of leaves) map.set(leaf.to, contextHref(leaf.to, linkContext))
+      for (const leaf of leaves) map.set(leaf.to, contextHref(leaf.to, linkContext, can))
     }
     return map
-  }, [items, companyId, companyExplicit, period, unitIds])
+  }, [items, companyId, companyExplicit, period, unitIds, can])
   const activeTo = mostSpecificActiveTo(items, location.pathname)
   const activeLabel = activeGroupLabel(items, activeTo)
 

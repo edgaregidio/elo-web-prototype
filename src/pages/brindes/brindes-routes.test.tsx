@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from '../../routes'
 import type { User } from '../../features/auth/types/auth.types'
@@ -223,5 +224,52 @@ describe('rotas de Brindes (PP-100)', () => {
     await user.click(within(menu()).getByRole('link', { name: 'Funcionários' }))
     await screen.findByRole('heading', { level: 1, name: /^Funcionários/ })
     expect(screen.getByPlaceholderText('Pesquisar por nome, e-mail ou telefone...')).toHaveValue('')
+  })
+})
+
+// C1 (PP-98 PR3): a busca global leva um beneficiário para /brindes/pj?q=…
+// estando já em /brindes/pj — a página não remonta e precisa seguir o `q`.
+describe('Brindes PJ — navegação externa com ?q novo na mesma rota (C1)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('de /brindes/pj?q=AAA para /brindes/pj?q=BBB: campo mostra BBB e a lista busca BBB', async () => {
+    function GoTo() {
+      const navigate = useNavigate()
+      return (
+        <button type="button" onClick={() => navigate('/brindes/pj?q=BBB')}>
+          ir
+        </button>
+      )
+    }
+    function LocationSearch() {
+      return <output data-testid="location-search">{useLocation().search}</output>
+    }
+
+    renderWithProviders(
+      <>
+        <GoTo />
+        <LocationSearch />
+        <MainRoutes />
+      </>,
+      { user: paganaUser(), initialEntries: ['/brindes/pj?q=AAA'] },
+    )
+    await waitFor(() =>
+      expect(listBeneficiaries).toHaveBeenCalledWith(expect.objectContaining({ search: 'AAA' })),
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'ir' }))
+
+    const input = screen.getByPlaceholderText(/Pesquisar por nome/)
+    await waitFor(() => expect(input).toHaveValue('BBB'))
+    await waitFor(() =>
+      expect(vi.mocked(listBeneficiaries).mock.calls.at(-1)![0]).toMatchObject({ search: 'BBB' }),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 450))
+    expect(new URLSearchParams(screen.getByTestId('location-search').textContent!).get('q')).toBe(
+      'BBB',
+    )
+    expect(input).toHaveValue('BBB')
   })
 })

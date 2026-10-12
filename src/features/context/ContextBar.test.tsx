@@ -16,8 +16,8 @@ vi.mock('./context-support', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./context-support')>()
   return {
     ...actual,
-    contextSupportFor: (pathname: string) => {
-      const real = actual.contextSupportFor(pathname)
+    contextSupportFor: (...args: Parameters<typeof actual.contextSupportFor>) => {
+      const real = actual.contextSupportFor(...args)
       return support.company ? { ...real, company: true } : real
     },
   }
@@ -174,6 +174,40 @@ describe('ContextBar — seletor de sala', () => {
     const sala = screen.getByRole('button', { name: 'Filtro de sala em breve' })
     expect(sala).toBeDisabled()
   })
+
+  // Residual do re-review da PR3 (PP-98): a 360 px os três seletores
+  // empilhados vazavam do cabeçalho h-20. O aviso (que não filtra nada) some
+  // abaixo de sm — `hidden sm:inline-flex`, SEM o `inline-flex` base, que no
+  // Tailwind v4 venceria o `hidden` (o jsdom não aplica CSS, então o teste
+  // trava o conjunto de classes).
+  it('o aviso "Filtro de sala em breve" some abaixo de sm e volta em sm+', () => {
+    renderContextBar(user({ memberships: [PAR, SUL] }), '/vouchers')
+
+    const sala = screen.getByRole('button', { name: 'Filtro de sala em breve' })
+    expect(sala).toHaveClass('hidden', 'sm:inline-flex')
+    expect(sala).not.toHaveClass('inline-flex')
+  })
+})
+
+describe('ContextBar — cabeçalho a 360 px (residual PR3)', () => {
+  it('seletor de empresa trunca numa linha dentro do slot (min-w-0/max-w-full + truncate)', () => {
+    renderContextBar(user({ memberships: [PAR, SUL] }), '/vouchers')
+
+    const empresa = screen.getByRole('button', { name: 'Empresa' })
+    expect(empresa).toHaveClass('max-w-full', 'px-2', 'sm:px-3')
+    expect(empresa).not.toHaveClass('px-3')
+    expect(empresa.parentElement).toHaveClass('min-w-0', 'max-w-full')
+    expect(empresa.querySelector('.truncate')).toHaveClass('min-w-0')
+  })
+
+  it('período fica compacto abaixo de sm: padding menor e ícone só em sm+', () => {
+    renderContextBar(user({ memberships: [PAR] }), '/vouchers')
+
+    const label = screen.getByLabelText('Período').closest('label') as HTMLElement
+    expect(label).toHaveClass('px-2', 'sm:px-3', 'max-w-full')
+    expect(label).not.toHaveClass('px-3')
+    expect(label.querySelector('svg')).toHaveClass('hidden', 'sm:block')
+  })
 })
 
 describe('ContextBar — seletor de período', () => {
@@ -183,8 +217,33 @@ describe('ContextBar — seletor de período', () => {
     expect(screen.getByLabelText('Período')).not.toBeDisabled()
   })
 
-  it('ausente em telas sem suporte a período (ex.: início)', () => {
-    renderContextBar(user({ memberships: [PAR] }), '/')
+  it('ausente em telas sem suporte a período (ex.: parceiros)', () => {
+    renderContextBar(user({ memberships: [PAR] }), '/parceiros')
+
+    expect(screen.queryByLabelText('Período')).not.toBeInTheDocument()
+  })
+
+  // I3 (decisão do dono, PP-98 PR3): o resumo Administrativo do Início usa o
+  // período do contexto ou o mês atual, então o cabeçalho mostra o seletor
+  // em "/" — com o mês atual por padrão, como em Relatórios. Só para quem vê
+  // o resumo: o resto do Início ignora o período (achado da PR #87).
+  it('no Início ("/") mostra o período, com o mês atual por padrão, para quem vê o resumo', () => {
+    renderContextBar(
+      user({ memberships: [PAR], permissions: ['canManageUsers', 'canViewMonthlyHistory'] }),
+      '/',
+    )
+
+    expect(screen.getByLabelText('Período')).toHaveValue(currentPeriod())
+  })
+
+  it('no Início ("/") sem o resumo do mês, o período não aparece (nada ali o aplicaria)', () => {
+    renderContextBar(user({ memberships: [PAR], permissions: ['canReviewStatements'] }), '/')
+
+    expect(screen.queryByLabelText('Período')).not.toBeInTheDocument()
+  })
+
+  it('"/" casa só a raiz exata: /usuarios continua sem período', () => {
+    renderContextBar(user({ memberships: [PAR] }), '/usuarios')
 
     expect(screen.queryByLabelText('Período')).not.toBeInTheDocument()
   })

@@ -168,7 +168,7 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
 
   const memberships = user?.memberships ?? NO_MEMBERSHIPS
   const mode = modeFor(user?.establishmentId, user?.pagana === true, memberships)
-  const supports = useMemo(() => contextSupportFor(pathname), [pathname])
+  const supports = useMemo(() => contextSupportFor(pathname, can), [pathname, can])
 
   /**
    * A URL do MOMENTO para a correção abaixo, nunca o snapshot desta

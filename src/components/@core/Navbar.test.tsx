@@ -6,6 +6,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Navbar } from './Navbar'
 import { WorkContextProvider } from '../../features/context/WorkContextProvider'
 import type { User } from '../../features/auth/types/auth.types'
+import { PERMISSION_FLAGS } from '../../features/auth/permissions/permissions.catalog'
+import type { RemotePermissionDefinition } from '../../features/auth/permissions/permission-requirement'
+import { queryKeys } from '../../lib/query/query-keys'
 
 function userWithName(name: string): User {
   return {
@@ -42,8 +45,29 @@ function renderNavbar({
   route: string
 }> = {}) {
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    defaultOptions: {
+      queries: {
+        retry: false,
+        refetchOnMount: false,
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
+      },
+      mutations: { retry: false },
+    },
   })
+  // O GlobalSearch do cabeçalho (PP-98) chama `usePermission().can(...)`, que
+  // depende do catálogo de permissões; pré-carregado aqui para o teste não
+  // bater rede de verdade.
+  queryClient.setQueryData<RemotePermissionDefinition[]>(
+    queryKeys.permissions.list(),
+    PERMISSION_FLAGS.map((name) => ({
+      name,
+      scope: 'gav',
+      channel: 'web',
+      exposesMonetaryTotals: false,
+      description: '',
+    })),
+  )
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[route]}>
@@ -91,6 +115,38 @@ describe('Navbar', () => {
   it('reserva um slot vazio para contexto (PR 2) e busca global (PR 3)', () => {
     const { container } = renderNavbar()
     expect(container.querySelector('[data-slot="context"]')).toBeInTheDocument()
+  })
+
+  // I2 (PP-98 PR3): no celular, a busca expandida ocupa a linha do cabeçalho
+  // e o ContextBar se esconde (em vez de ser espremido a 0 px) até ela
+  // recolher. Em sm+ nada muda (`sm:block`).
+  it('busca expandida no celular esconde o ContextBar; recolher mostra de novo', async () => {
+    const user = userEvent.setup()
+    const { container } = renderNavbar()
+    const context = container.querySelector('[data-slot="context"]') as HTMLElement
+    const search = container.querySelector('[data-slot="search"]') as HTMLElement
+    expect(context).not.toHaveClass('hidden')
+
+    await user.click(screen.getByRole('button', { name: 'Buscar' }))
+
+    expect(search).toHaveAttribute('data-expanded', 'true')
+    expect(context).toHaveClass('hidden', 'sm:block')
+    expect(search).toHaveClass('flex-1')
+
+    await user.keyboard('{Escape}')
+
+    expect(search).toHaveAttribute('data-expanded', 'false')
+    expect(context).not.toHaveClass('hidden')
+    expect(search).not.toHaveClass('flex-1')
+  })
+
+  // Residual do re-review da PR3: espaçamento menor só abaixo de sm, para o
+  // contexto caber ao lado da busca a 360 px; sm+ mantém o de antes.
+  it('espaçamento do cabeçalho é compacto abaixo de sm e o de sempre em sm+', () => {
+    const { container } = renderNavbar()
+    const nav = container.querySelector('nav') as HTMLElement
+    expect(nav).toHaveClass('px-4', 'sm:px-6', 'md:px-10', 'gap-2', 'sm:gap-3')
+    expect(nav).not.toHaveClass('px-6')
   })
 
   it('"Atualizar dados da tela" continua', () => {

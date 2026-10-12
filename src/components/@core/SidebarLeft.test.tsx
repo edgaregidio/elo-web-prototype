@@ -16,29 +16,34 @@ const ADMIN_FLAGS = [
 
 let currentFlags: string[] = ADMIN_FLAGS
 
+const usePermissionCalls = vi.hoisted(() => ({ count: 0 }))
+
 vi.mock('../../features/auth/hooks/use-permission', () => ({
-  usePermission: () => ({
-    user: null,
-    isPagana: false,
-    hasPermission: () => false,
-    hasAnyPermission: () => false,
-    hasAllPermissions: () => false,
-    hasCapability: () => false,
-    canViewMonetaryTotals: false,
-    can: (requirement: unknown) => {
-      const flags = currentFlags
-      if (typeof requirement === 'string') return flags.includes(requirement)
-      if (requirement && typeof requirement === 'object' && 'any' in requirement) {
-        return (requirement as { any: string[] }).any.some((f) => flags.includes(f))
-      }
-      if (requirement && typeof requirement === 'object' && 'all' in requirement) {
-        return (requirement as { all: string[] }).all.every((f) => flags.includes(f))
-      }
-      return false
-    },
-    isPermissionsCatalogLoading: false,
-    hasPermissionsCatalogError: false,
-  }),
+  usePermission: () => {
+    usePermissionCalls.count += 1
+    return {
+      user: null,
+      isPagana: false,
+      hasPermission: () => false,
+      hasAnyPermission: () => false,
+      hasAllPermissions: () => false,
+      hasCapability: () => false,
+      canViewMonetaryTotals: false,
+      can: (requirement: unknown) => {
+        const flags = currentFlags
+        if (typeof requirement === 'string') return flags.includes(requirement)
+        if (requirement && typeof requirement === 'object' && 'any' in requirement) {
+          return (requirement as { any: string[] }).any.some((f) => flags.includes(f))
+        }
+        if (requirement && typeof requirement === 'object' && 'all' in requirement) {
+          return (requirement as { all: string[] }).all.every((f) => flags.includes(f))
+        }
+        return false
+      },
+      isPermissionsCatalogLoading: false,
+      hasPermissionsCatalogError: false,
+    }
+  },
 }))
 
 // O contexto de trabalho validado (o provider de verdade vive no
@@ -100,6 +105,7 @@ function renderSidebar({
 beforeEach(() => {
   currentFlags = ADMIN_FLAGS
   workContext.value = { companyId: null, companyExplicit: false, period: null, unitIds: [] }
+  usePermissionCalls.count = 0
 })
 
 describe('SidebarLeft', () => {
@@ -114,6 +120,14 @@ describe('SidebarLeft', () => {
 
     expect(order.every((index) => index !== -1)).toBe(true)
     expect(order).toEqual([...order].sort((a, b) => a - b))
+  })
+
+  it('usePermission é lido uma vez pelo SidebarLeft, não uma vez por folha do menu', () => {
+    renderSidebar({ path: '/' })
+
+    const leafCount = screen.getAllByRole('link').length
+    expect(leafCount).toBeGreaterThan(1)
+    expect(usePermissionCalls.count).toBe(1)
   })
 
   it('grupo que contém a rota atual começa aberto e os demais fechados; clicar alterna', async () => {
@@ -275,7 +289,7 @@ describe('SidebarLeft', () => {
     expect(screen.getByRole('link', { name: 'Relatórios' })).toHaveAttribute('href', '/relatorios')
   })
 
-  it('o período vai só para as telas que filtram por período (Vouchers, Relatórios)', () => {
+  it('o período vai só para as telas que filtram por período (Vouchers, Relatórios, Início)', () => {
     workContext.value = {
       companyId: 'c2',
       companyExplicit: true,
@@ -292,8 +306,19 @@ describe('SidebarLeft', () => {
       'href',
       '/vouchers?empresa=c2&periodo=2026-03',
     )
-    // Início não filtra por período nem por sala (até a PP-105, nenhuma tela
-    // filtra por sala).
+    // Início filtra por período (resumo Administrativo, PP-98 PR3 I3, que
+    // estas permissões veem), mas não por sala (até a PP-105, nenhuma tela filtra por sala).
+    expect(screen.getByRole('link', { name: 'Início' })).toHaveAttribute(
+      'href',
+      '/?empresa=c2&periodo=2026-03',
+    )
+  })
+
+  it('Início só leva o período para quem vê o resumo do mês (o resto do Início o ignora)', () => {
+    currentFlags = ADMIN_FLAGS.filter((flag) => flag !== 'canManageUsers')
+    workContext.value = { companyId: 'c2', companyExplicit: true, period: '2026-03', unitIds: [] }
+    renderSidebar({ path: '/vouchers?empresa=c2&periodo=2026-03' })
+
     expect(screen.getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/?empresa=c2')
   })
 

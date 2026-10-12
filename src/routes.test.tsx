@@ -67,7 +67,9 @@ vi.mock('./features/auth/hooks/use-permission', () => ({
   usePermission: (): ReturnType<typeof usePermission> => {
     const user = { permissions: permState.flags, pagana: permState.pagana }
     return {
-      user: null,
+      // Uma conta central (sem estabelecimento), como a do `TEST_USER`: o
+      // Início decide o bloco Operacional pela conta (`canIssueDirectly`).
+      user: { id: 'u-test', tenant: 'gav', establishmentId: null, ...user },
       isPagana: permState.pagana,
       isCentral: permState.isCentral,
       permissions: permState.flags,
@@ -274,6 +276,15 @@ describe('rotas em pt-BR (PP-98)', () => {
   })
 
   it('/ abre Início com atalhos para as páginas visíveis, sem atalho para /', async () => {
+    // Sem `canManageUsers`/`canReviewStatements`/`canIssueVouchers`: nenhum
+    // bloco por perfil (PP-98, Home.test.tsx) se aplica, então o Início cai
+    // no placeholder de atalhos — o que este teste verifica.
+    const PROFILE_BLOCK_FLAGS: PermissionFlag[] = [
+      'canManageUsers',
+      'canReviewStatements',
+      'canIssueVouchers',
+    ]
+    permState.flags = ALL_FLAGS.filter((flag) => !PROFILE_BLOCK_FLAGS.includes(flag))
     renderAt('/')
     expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
     const atalhos = screen.getByRole('navigation', { name: 'Atalhos' })
@@ -288,13 +299,18 @@ describe('rotas em pt-BR (PP-98)', () => {
       '/parceiros/beneficios',
       '/relatorios',
       '/financeiro/detalhado',
-      '/financeiro/fechamento',
-      '/usuarios',
-      '/solicitacoes',
       '/perfis',
       '/sync-config',
       '/sincronizacao/reenviar-tse',
     ])
+  })
+
+  it('/ com canManageUsers e canIssueVouchers mostra os blocos Administrativo e Operacional, não os atalhos (PP-98)', async () => {
+    renderAt('/')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Administrativo' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Operacional' })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Atalhos' })).not.toBeInTheDocument()
   })
 
   it('Início só mostra atalhos das páginas que a conta pode abrir', async () => {

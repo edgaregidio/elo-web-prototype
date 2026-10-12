@@ -1,60 +1,92 @@
-import { useCallback, useMemo, useState, type FormEvent } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Edit, Plus, QrCode, X } from 'lucide-react'
-import { usePermission } from '../features/auth/hooks/use-permission'
-import { Can } from '../features/auth/components/Can'
-import { notify } from '../components/@core/CustomToast'
-import { DataTable, type ColumnDef } from '../components/list/DataTable'
-import { ListToolbar } from '../components/list/ListToolbar'
-import { StatusBadge } from '../components/list/StatusBadge'
-import {
-  createBeneficiary,
-  listBeneficiaries,
-  updateBeneficiary,
-} from '../features/beneficiaries/api/beneficiaries-api'
-import type { ListBeneficiariesParams } from '../features/beneficiaries/api/beneficiaries-api'
-import { Combobox } from '../components/common/Combobox'
-import { canIssueDirectly } from '../features/vouchers/can-issue-directly'
-import { IssueVoucherModal } from '../features/vouchers/components/IssueVoucherModal'
-import type { Voucher } from '../features/vouchers/types/voucher.types'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
+import { Edit, MoreHorizontal, Plus, QrCode, X } from 'lucide-react'
+import { usePermission } from '../../auth/hooks/use-permission'
+import { Can } from '../../auth/components/Can'
+import { notify } from '../../../components/@core/CustomToast'
+import { Dialog } from '../../../components/common/Dialog'
+import { DataTable, type ColumnDef } from '../../../components/list/DataTable'
+import { ListToolbar } from '../../../components/list/ListToolbar'
+import { StatusBadge } from '../../../components/list/StatusBadge'
+import { createBeneficiary, listBeneficiaries, updateBeneficiary } from '../api/beneficiaries-api'
+import type { ListBeneficiariesParams } from '../api/beneficiaries-api'
+import { Combobox } from '../../../components/common/Combobox'
+import { canIssueDirectly } from '../../vouchers/can-issue-directly'
+import { IssueVoucherModal } from '../../vouchers/components/IssueVoucherModal'
+import type { Voucher } from '../../vouchers/types/voucher.types'
 import type {
   Beneficiary,
   BeneficiaryKind,
+  CompanyClassification,
   CreateBeneficiaryInput,
   UpdateBeneficiaryInput,
-} from '../features/beneficiaries/types/beneficiary.types'
+} from '../types/beneficiary.types'
 import {
-  BENEFICIARY_KINDS,
-  BENEFICIARY_KIND_LABELS,
   COMPANY_CLASSIFICATIONS,
   COMPANY_CLASSIFICATION_LABELS,
   companyProfileOf,
   coupleProfileOf,
-} from '../features/beneficiaries/types/beneficiary.types'
-import type { CapabilityName } from '../features/auth/types/auth.types'
-import { hasPendingSync, syncBadgeOf } from '../features/beneficiaries/types/beneficiary-sync-badge'
-import { normalizeCouplePhoneToE164 } from '../features/beneficiaries/types/couple-phone'
-import { queryKeys } from '../lib/query/query-keys'
-import { describeUpdateBeneficiaryError } from '../features/beneficiaries/update-beneficiary-error'
-import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
-import { useEscapeKey } from '../hooks/use-escape-key'
-import { useListState } from '../hooks/use-list-state'
+} from '../types/beneficiary.types'
+import type { CapabilityName } from '../../auth/types/auth.types'
+import { hasPendingSync, syncBadgeOf } from '../types/beneficiary-sync-badge'
+import { normalizeCouplePhoneToE164 } from '../types/couple-phone'
+import { queryKeys } from '../../../lib/query/query-keys'
+import { describeUpdateBeneficiaryError } from '../update-beneficiary-error'
+import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
+import { useEscapeKey } from '../../../hooks/use-escape-key'
+import { useListState } from '../../../hooks/use-list-state'
+import {
+  queryParamsFor,
+  type BeneficiaryColumnId,
+  type BeneficiaryListPreset,
+} from './beneficiary-list-presets'
 
 // 30s: rápido o bastante para o operador ver o "Sincronizando com o TSE"
 // virar SYNCED/CONFLICT sem apertar F5, e devagar o bastante para não
 // martelar o elo-api enquanto o write-through está em voo no gav-tse.
 const PENDING_SYNC_REFETCH_INTERVAL_MS = 30_000
 
-const emptyForm: CreateBeneficiaryInput = {
-  // O backend RECUSA criação sem `kind`. Casal é o padrão por ser o caso
-  // histórico — todo beneficiário que existia antes do PJ é um casal.
-  kind: 'COUPLE',
-  name: '',
-  email: '',
-  phone: '',
-  coupleProfile: { partnerOneName: '', partnerTwoName: '' },
-  companyProfile: { document: '', legalName: '', classification: 'UNKNOWN' },
+/**
+ * Formulário vazio do preset. O backend RECUSA criação sem `kind`; pela web
+ * só se cria PJ (casal vem do TSE — PP-100), com a classificação do preset
+ * pré-preenchida ("Novo funcionário" → EMPLOYEE). O `coupleProfile` fica
+ * porque o MESMO estado serve ao editor de casal.
+ */
+function emptyFormFor(preset: BeneficiaryListPreset): CreateBeneficiaryInput {
+  return {
+    kind: 'COMPANY',
+    name: '',
+    email: '',
+    phone: '',
+    coupleProfile: { partnerOneName: '', partnerTwoName: '' },
+    companyProfile: {
+      document: '',
+      legalName: '',
+      classification: preset.create?.classification ?? 'UNKNOWN',
+    },
+  }
 }
+
+/**
+ * Classificações que o formulário (criar e editar) oferece: só as do preset.
+ * Uma de fora tiraria a linha desta lista sem os cuidados do
+ * "Classificar como …" (voltar a página, toast com a lista de destino); esse
+ * é o caminho para mudar de lista. A `current` entra só se um dado fora do
+ * preset chegou aqui, para o campo não aparecer vazio.
+ */
+function classificationOptionsFor(preset: BeneficiaryListPreset, current: CompanyClassification) {
+  const allowed: readonly CompanyClassification[] =
+    preset.fixed.classification ?? COMPANY_CLASSIFICATIONS
+  const values = allowed.includes(current) ? allowed : [...allowed, current]
+  return values.map((c) => ({ value: c, label: COMPANY_CLASSIFICATION_LABELS[c] }))
+}
+
+const CLASSIFICATION_BADGES = {
+  UNKNOWN: { tone: 'amber', label: COMPANY_CLASSIFICATION_LABELS.UNKNOWN },
+  PARTNER: { tone: 'green', label: COMPANY_CLASSIFICATION_LABELS.PARTNER },
+  EMPLOYEE: { tone: 'slate', label: COMPANY_CLASSIFICATION_LABELS.EMPLOYEE },
+} as const
 
 /**
  * Quem pode ter editor nesta linha, e atrás de qual kill switch.
@@ -82,7 +114,8 @@ function editPolicyOf(beneficiary: Beneficiary): {
   return { editavel: beneficiary.source === 'TSE', gate: 'coupleWriteThrough' }
 }
 
-export function Beneficiaries() {
+export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
+  const emptyForm = useMemo(() => emptyFormFor(preset), [preset])
   const queryClient = useQueryClient()
   const { user, isPagana, hasPermission } = usePermission()
   const canIssue = canIssueDirectly(user, hasPermission('canIssueVouchers'))
@@ -90,21 +123,54 @@ export function Beneficiaries() {
   const [editingBeneficiary, setEditingBeneficiary] = useState<Beneficiary | null>(null)
   const [issuingBeneficiary, setIssuingBeneficiary] = useState<Beneficiary | null>(null)
   const [form, setForm] = useState<CreateBeneficiaryInput>(emptyForm)
+  // Confirmação de reclassificar (o menu "…" da linha é um `Menu` do
+  // Headless UI, sem estado próprio aqui).
+  const [reclassifying, setReclassifying] = useState<Beneficiary | null>(null)
+  // Foco ao fechar a confirmação de reclassificar. Repassado como
+  // `returnFocusFallback` ao `Dialog` para quando o gatilho que a abriu não
+  // existe mais. Isso não basta no sucesso: o `DataTable` chaveia a linha por
+  // ÍNDICE, então a posição da linha que saiu da lista é reaproveitada por
+  // outro beneficiário, e o Headless UI devolveria o foco a ESSE botão (ele
+  // ainda existe, só que agora é de outra linha) — por isso o sucesso força
+  // explicitamente o foco para o título, depois de um frame — tempo para a
+  // restauração nativa do Headless UI (que foca o alvo errado) acontecer
+  // primeiro, para então ser sobrescrita.
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const focusHeadingAfterReclassifyRef = useRef(false)
+  useEffect(() => {
+    if (reclassifying || !focusHeadingAfterReclassifyRef.current) return
+    focusHeadingAfterReclassifyRef.current = false
+    window.requestAnimationFrame(() => headingRef.current?.focus())
+  }, [reclassifying])
 
   useEscapeKey(() => {
     setShowCreateModal(false)
     setEditingBeneficiary(null)
   }, showCreateModal || !!editingBeneficiary)
 
+  // O filtro fixo do preset NUNCA passa por aqui (nem URL, nem chip): só o
+  // filtro opcional de classificação, e só em presets que o declaram. Um
+  // `?classification=` fora do que o preset permite (link velho, URL editada
+  // à mão) é descartado pelo próprio hook via `filterOptions` — nunca chega a
+  // `filters`/`queryParams` nem conta no chip da toolbar.
   const list = useListState({
-    filters: ['kind', 'classification'],
-    quickFilters: ['kind'],
+    filters: preset.classificationFilter ? ['classification'] : [],
+    filterOptions: preset.classificationFilter
+      ? { classification: preset.classificationFilter }
+      : undefined,
     defaultSort: 'name',
   })
 
+  const params = queryParamsFor(preset, list.queryParams as ListBeneficiariesParams)
   const beneficiariesQuery = useQuery({
-    queryKey: queryKeys.beneficiaries.list(list.queryParams),
-    queryFn: () => listBeneficiaries(list.queryParams as ListBeneficiariesParams),
+    // O spread é só de tipo: `ListBeneficiariesParams` é interface, sem
+    // index signature, e não entra direto como `Record<string, unknown>`.
+    queryKey: queryKeys.beneficiaries.list({ ...params }),
+    queryFn: () => listBeneficiaries(params),
+    // Mantém `total`/linhas da página anterior visíveis enquanto a nova
+    // carrega — sem isto `data` fica `undefined` entre páginas/filtros e o
+    // título "Prestadores PJ (123)" pisca para "Prestadores PJ" a cada clique.
+    placeholderData: keepPreviousData,
     // Forma de função: só reagenda enquanto a página CARREGADA tiver alguma
     // linha PENDING (write-through em voo no gav-tse). Sem isso, toda tela de
     // beneficiários ficaria batendo rede de 30 em 30s pra sempre, mesmo
@@ -118,7 +184,10 @@ export function Beneficiaries() {
     meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.beneficiaries.all })
-      notify.success('Beneficiário cadastrado', 'O beneficiário foi adicionado com sucesso.')
+      notify.success(
+        preset.create?.successTitle ?? 'Beneficiário cadastrado',
+        'O cadastro foi adicionado com sucesso.',
+      )
       setShowCreateModal(false)
       setForm(emptyForm)
     },
@@ -137,7 +206,49 @@ export function Beneficiaries() {
     },
   })
 
+  const reclassifyTarget = preset.reclassify
+  const reclassifyMutation = useMutation({
+    meta: { skipGlobalErrorToast: true },
+    mutationFn: (beneficiary: Beneficiary) =>
+      updateBeneficiary(beneficiary.id, {
+        companyProfile: { classification: reclassifyTarget!.to },
+      }),
+    onSuccess: async (_data, beneficiary) => {
+      notify.success(
+        'Classificação atualizada',
+        `${beneficiary.name} agora está em ${reclassifyTarget!.destinationTitle}.`,
+      )
+      // Era a única linha de uma página que não é a primeira: sem ela a página
+      // ficaria vazia, então volta uma — decidido sobre o snapshot ANTES da
+      // invalidação (é o que "só esta linha nesta página" quer dizer), e só
+      // quando o snapshot é mesmo desta página (`isPlaceholderData` seria a
+      // página anterior, ainda visível por `keepPreviousData`). A troca de
+      // página entra ANTES da invalidação para a invalidação já buscar a
+      // página nova, e não a velha que está saindo de cena.
+      const eraUltimaDaPagina =
+        !beneficiariesQuery.isPlaceholderData &&
+        beneficiariesQuery.data?.items.length === 1 &&
+        list.page > 1
+      if (eraUltimaDaPagina) list.setPage(list.page - 1)
+      // A linha sai desta lista e aparece na outra sem recarregar a página.
+      // O diálogo só fecha DEPOIS: fechar antes deixaria a linha ainda
+      // clicável com o dado velho até o refetch voltar (o botão mostra
+      // "Confirmando..." enquanto esta promise não resolve).
+      await queryClient.invalidateQueries({ queryKey: queryKeys.beneficiaries.all })
+      setReclassifying(null)
+      focusHeadingAfterReclassifyRef.current = true
+    },
+    // A confirmação continua aberta: o operador pode repetir ou cancelar.
+    onError: (err) => {
+      notify.error(
+        'Não foi possível reclassificar',
+        describeUpdateBeneficiaryError(err).description,
+      )
+    },
+  })
+
   const updateMutation = useMutation({
+    meta: { skipGlobalErrorToast: true },
     mutationFn: (vars: { id: string; input: UpdateBeneficiaryInput; kind: BeneficiaryKind }) =>
       updateBeneficiary(vars.id, vars.input),
     onSuccess: async (_data, variables) => {
@@ -173,6 +284,8 @@ export function Beneficiaries() {
       `Voucher #${codigo} gerado para ${beneficiary.name}.`,
     )
   }
+
+  const total = beneficiariesQuery.data?.total
 
   const beneficiariesList = useMemo(() => {
     return beneficiariesQuery.data?.items ?? []
@@ -314,64 +427,69 @@ export function Beneficiaries() {
       return
     }
 
-    // O perfil do tipo ERRADO é 400 no backend, nunca campo ignorado — então
-    // a UI monta só o do `kind` corrente, e nunca os dois.
-    const perfil =
-      form.kind === 'COMPANY'
-        ? {
-            companyProfile: {
-              document: form.companyProfile?.document?.trim() || null,
-              legalName: form.companyProfile?.legalName?.trim() || null,
-              classification: form.companyProfile?.classification ?? 'UNKNOWN',
-            },
-          }
-        : {
-            coupleProfile: {
-              partnerOneName: form.coupleProfile?.partnerOneName?.trim() || null,
-              partnerTwoName: form.coupleProfile?.partnerTwoName?.trim() || null,
-            },
-          }
-
+    // Pela web só se cria PJ (casal vem do TSE — PP-100). Só o perfil PJ vai
+    // no corpo: o perfil do outro tipo é 400 no backend, nunca ignorado.
     createMutation.mutate({
-      kind: form.kind,
+      kind: 'COMPANY',
       name: form.name.trim(),
       email: form.email?.trim() || undefined,
       phone: form.phone?.trim() || undefined,
-      ...perfil,
+      companyProfile: {
+        document: form.companyProfile?.document?.trim() || null,
+        legalName: form.companyProfile?.legalName?.trim() || null,
+        classification: form.companyProfile?.classification ?? 'UNKNOWN',
+      },
     })
   }
 
-  const columns = useMemo<ColumnDef<Beneficiary, unknown>[]>(
-    () => [
-      {
+  const columns = useMemo<ColumnDef<Beneficiary, unknown>[]>(() => {
+    const nomeEEmail = (b: Beneficiary) => (
+      <div>
+        <p className="text-sm font-bold text-text-base">{b.name}</p>
+        <p className="text-xs font-semibold text-text-muted">{b.email ?? '—'}</p>
+      </div>
+    )
+    const all: Record<BeneficiaryColumnId, ColumnDef<Beneficiary, unknown>> = {
+      beneficiary: {
         id: 'beneficiary',
-        header: 'Beneficiário',
+        header: 'Nome',
         meta: { sortKey: 'name' },
+        cell: ({ row }) => nomeEEmail(row.original),
+      },
+      // `name` do casal já é o derivado "nome1 e nome2".
+      couple: {
+        id: 'couple',
+        header: 'Casal',
+        meta: { sortKey: 'name' },
+        cell: ({ row }) => nomeEEmail(row.original),
+      },
+      document: {
+        id: 'document',
+        header: preset.documentHeader,
         cell: ({ row }) => (
-          <div>
-            <p className="text-sm font-bold text-text-base">{row.original.name}</p>
-            <p className="text-xs font-semibold text-text-muted">{row.original.email ?? '—'}</p>
-          </div>
+          <span className="text-sm font-semibold text-text-muted">
+            {companyProfileOf(row.original)?.document ?? '—'}
+          </span>
         ),
       },
-      {
+      classification: {
+        id: 'classification',
+        header: 'Classificação',
+        cell: ({ row }) => {
+          const classification = companyProfileOf(row.original)?.classification
+          if (!classification) return <span className="text-sm text-text-muted">—</span>
+          const badge = CLASSIFICATION_BADGES[classification]
+          return <StatusBadge tone={badge.tone} label={badge.label} />
+        },
+      },
+      phone: {
         id: 'phone',
         header: 'Telefone',
         cell: ({ row }) => (
           <span className="text-sm font-semibold text-text-muted">{row.original.phone ?? '—'}</span>
         ),
       },
-      {
-        id: 'kind',
-        header: 'Tipo',
-        cell: ({ row }) => (
-          <StatusBadge
-            tone={row.original.kind === 'COMPANY' ? 'amber' : 'green'}
-            label={BENEFICIARY_KIND_LABELS[row.original.kind]}
-          />
-        ),
-      },
-      {
+      sync: {
         id: 'sync',
         header: 'Sincronização',
         cell: ({ row }) => {
@@ -383,13 +501,13 @@ export function Beneficiaries() {
             <div className="inline-flex items-center gap-2">
               <StatusBadge tone={badge.tone} label={badge.label} />
               {/* "Tentar de novo" reabre o MESMO editor que "Editar" usa, com
-                  os valores atuais, para o operador corrigir o campo que o
-                  gav-tse rejeitou e reenviar por conta própria — nunca é
-                  retry cego. Mesma política do "Editar" da linha: sem editor
-                  atrás dele, reabrir um formulário cujo "Salvar" está
-                  escondido não ajuda o operador. O selo "Falhou: <erro>"
-                  continua visível de qualquer jeito — o operador precisa
-                  SABER que falhou mesmo sem rota de correção pela tela. */}
+                    os valores atuais, para o operador corrigir o campo que o
+                    gav-tse rejeitou e reenviar por conta própria — nunca é
+                    retry cego. Mesma política do "Editar" da linha: sem editor
+                    atrás dele, reabrir um formulário cujo "Salvar" está
+                    escondido não ajuda o operador. O selo "Falhou: <erro>"
+                    continua visível de qualquer jeito — o operador precisa
+                    SABER que falhou mesmo sem rota de correção pela tela. */}
               {beneficiary.sync.status === 'CONFLICT' && editavel && (
                 <Can perform="canManageMasterData" capability={gate} requirePagana>
                   <button
@@ -408,22 +526,25 @@ export function Beneficiaries() {
           )
         },
       },
-      {
+      actions: {
         id: 'actions',
         header: 'Ações',
         meta: { align: 'right' },
         cell: ({ row }) => {
           const beneficiary = row.original
           const { editavel, gate } = editPolicyOf(beneficiary)
+          const reclassify = preset.reclassify
           return (
             <div className="inline-flex items-center gap-2">
               {/* Mesma regra do "Novo Voucher" em Vouchers: quem não emite
-                  diretamente não ganha o botão, em vez de um 403 da API. E
-                  casal só a Pagana emite pela web — para a conta central o
-                  modal abriria travado, sem ter o que escolher. */}
+                    diretamente não ganha o botão, em vez de um 403 da API. E
+                    casal só a Pagana emite pela web — para a conta central o
+                    modal abriria travado, sem ter o que escolher. */}
               {canIssue &&
                 (isPagana || beneficiary.kind === 'COMPANY') &&
-                (beneficiary.kind !== 'COMPANY' || isPagana || hasPermission('canGenerateCorporateGifts')) && (
+                (beneficiary.kind !== 'COMPANY' ||
+                  isPagana ||
+                  hasPermission('canGenerateCorporateGifts')) && (
                   <button
                     type="button"
                     onClick={(e) => {
@@ -438,7 +559,7 @@ export function Beneficiaries() {
                   </button>
                 )}
               {/* Quem ganha editor e atrás de qual gate está em
-                  `editPolicyOf` — aqui só o botão. */}
+                    `editPolicyOf` — aqui só o botão. */}
               {editavel && (
                 <Can perform="canManageMasterData" capability={gate} requirePagana>
                   <button
@@ -455,89 +576,110 @@ export function Beneficiaries() {
                   </button>
                 </Can>
               )}
+              {/* Reclassificar PJ ↔ funcionário: mesma política de
+                  autorização do "Editar" acima (`editPolicyOf`) — as duas
+                  ações escrevem o mesmo campo (`companyProfile.classification`). */}
+              {reclassify && beneficiary.kind === 'COMPANY' && (
+                <Can perform="canManageMasterData" capability={gate} requirePagana>
+                  <Menu>
+                    <MenuButton
+                      onClick={(e) => e.stopPropagation()}
+                      title="Mais ações"
+                      aria-label="Mais ações"
+                      className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+                    >
+                      <MoreHorizontal size={18} />
+                    </MenuButton>
+                    <MenuItems
+                      anchor="bottom end"
+                      className="z-50 min-w-56 rounded-2xl border border-border bg-card p-1.5 shadow-xl focus:outline-none"
+                    >
+                      <MenuItem>
+                        {({ focus }) => (
+                          <button
+                            type="button"
+                            onClick={() => setReclassifying(beneficiary)}
+                            className={`w-full rounded-xl px-3 py-2 text-left text-sm font-bold text-text-base cursor-pointer ${
+                              focus ? 'bg-primary/10' : ''
+                            }`}
+                          >
+                            {reclassify.label}
+                          </button>
+                        )}
+                      </MenuItem>
+                    </MenuItems>
+                  </Menu>
+                </Can>
+              )}
             </div>
           )
         },
       },
-    ],
-    [handleOpenEdit, canIssue, isPagana, hasPermission],
-  )
+    }
+    return preset.columns.map((id) => all[id])
+  }, [handleOpenEdit, canIssue, isPagana, preset, hasPermission])
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
         <div>
           <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
-              Beneficiários
+            <h1
+              ref={headingRef}
+              tabIndex={-1}
+              className="text-3xl md:text-4xl font-black tracking-tighter text-text-base outline-none"
+            >
+              {total === undefined
+                ? preset.title
+                : `${preset.title} (${total.toLocaleString('pt-BR')})`}
             </h1>
-            <StatusBadge tone="slate" label="Sincronizado do TSE" />
+            {preset.badge && <StatusBadge tone="slate" label={preset.badge} />}
           </div>
-          <p className="text-sm md:text-base text-text-muted font-medium mt-1">
-            Gerencie os clientes e portadores dos vouchers GAV.
-          </p>
+          <p className="text-sm md:text-base text-text-muted font-medium mt-1">{preset.subtitle}</p>
         </div>
 
-        <Can perform="canManageMasterData" capability="beneficiaryWrites" requirePagana>
-          <button
-            type="button"
-            onClick={handleOpenCreate}
-            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
-          >
-            <Plus size={18} /> Novo beneficiário
-          </button>
-        </Can>
+        {preset.create && (
+          <Can perform="canManageMasterData" capability="beneficiaryWrites" requirePagana>
+            <button
+              type="button"
+              onClick={handleOpenCreate}
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
+            >
+              <Plus size={18} /> {preset.create.label}
+            </button>
+          </Can>
+        )}
       </div>
 
       <ListToolbar
         list={list}
         searchPlaceholder="Pesquisar por nome, e-mail ou telefone..."
-        quickFilters={
-          <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
-            {[
-              { id: null, label: 'Todos' },
-              { id: 'COUPLE', label: 'Casal' },
-              { id: 'COMPANY', label: 'PJ' },
-            ].map((tab) => {
-              const isActive = (list.filters.kind ?? null) === tab.id
-              return (
-                <button
-                  key={tab.label}
-                  type="button"
-                  onClick={() => list.setFilter('kind', tab.id)}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                    isActive ? 'bg-primary text-white' : 'text-text-muted hover:bg-primary/10'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              )
-            })}
-          </div>
+        advancedFields={
+          preset.classificationFilter
+            ? [
+                {
+                  type: 'select',
+                  name: 'classification',
+                  label: 'Classificação',
+                  options: preset.classificationFilter.map((c) => ({
+                    value: c,
+                    label: COMPANY_CLASSIFICATION_LABELS[c],
+                  })),
+                },
+              ]
+            : undefined
         }
-        advancedFields={[
-          {
-            type: 'select',
-            name: 'classification',
-            label: 'Classificação (PJ)',
-            options: [
-              { value: 'EMPLOYEE', label: 'Funcionário' },
-              { value: 'PARTNER', label: 'Parceiro' },
-              { value: 'UNKNOWN', label: 'Não informado' },
-            ],
-          },
-        ]}
       />
 
       <DataTable
         columns={columns}
         data={beneficiariesList}
-        total={beneficiariesQuery.data?.total ?? 0}
+        total={total ?? 0}
         list={list}
         isPending={beneficiariesQuery.isPending}
         isError={beneficiariesQuery.isError}
         onRetry={() => void beneficiariesQuery.refetch()}
-        emptyMessage="Nenhum beneficiário encontrado."
+        emptyMessage={preset.emptyMessage}
       />
 
       {/* Modal de Emissão de Voucher (QR Code) — o mesmo de "Novo Voucher" */}
@@ -547,6 +689,38 @@ export function Beneficiaries() {
           onClose={() => setIssuingBeneficiary(null)}
           onIssued={handleVoucherIssued}
         />
+      )}
+
+      {reclassifying && preset.reclassify && (
+        <Dialog
+          title={preset.reclassify.label}
+          dismissible={!reclassifyMutation.isPending}
+          returnFocusFallback={headingRef}
+          onClose={() => setReclassifying(null)}
+          actions={
+            <>
+              <button
+                type="button"
+                onClick={() => setReclassifying(null)}
+                disabled={reclassifyMutation.isPending}
+                className="px-6 py-3 rounded-2xl border border-border font-bold text-text-muted hover:bg-border/50 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => reclassifyMutation.mutate(reclassifying)}
+                disabled={reclassifyMutation.isPending}
+                className="px-6 py-3 rounded-2xl bg-primary hover:bg-primary-hover text-white font-bold transition-all shadow-lg shadow-primary/20 active:scale-95 cursor-pointer disabled:opacity-50"
+              >
+                {reclassifyMutation.isPending ? 'Confirmando...' : 'Confirmar'}
+              </button>
+            </>
+          }
+        >
+          Confirmar a reclassificação de <strong>{reclassifying.name}</strong>? Ele sai desta lista
+          e passa para {preset.reclassify.destinationTitle}.
+        </Dialog>
       )}
 
       {/* Modal de Criação / Edição */}
@@ -562,7 +736,7 @@ export function Beneficiaries() {
           <div className="relative w-full max-w-lg rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-2xl font-black tracking-tighter text-text-base">
-                {editingBeneficiary ? 'Editar Beneficiário' : 'Novo Beneficiário'}
+                {editingBeneficiary ? preset.editTitle : preset.create?.label}
               </h2>
               <button
                 type="button"
@@ -632,10 +806,10 @@ export function Beneficiaries() {
                             },
                           })
                         }
-                        options={COMPANY_CLASSIFICATIONS.map((c) => ({
-                          value: c,
-                          label: COMPANY_CLASSIFICATION_LABELS[c],
-                        }))}
+                        options={classificationOptionsFor(
+                          preset,
+                          form.companyProfile?.classification ?? 'UNKNOWN',
+                        )}
                       />
                     </div>
 
@@ -767,30 +941,6 @@ export function Beneficiaries() {
                 )
               ) : (
                 <>
-                  {/* O TIPO vem primeiro porque decide o resto do formulário.
-                      Só na criação: o backend recusa trocar o tipo de um
-                      beneficiário que já pode ter vouchers emitidos com o
-                      carimbo antigo. */}
-                  <div>
-                    <label className="mb-2 block text-sm font-bold text-text-base">Tipo</label>
-                    <div className="grid grid-cols-2 gap-3">
-                      {BENEFICIARY_KINDS.map((k) => (
-                        <button
-                          key={k}
-                          type="button"
-                          onClick={() => setForm({ ...form, kind: k })}
-                          className={`h-12 rounded-xl border font-bold transition-all cursor-pointer ${
-                            form.kind === k
-                              ? 'border-primary bg-primary/10 text-primary'
-                              : 'border-border bg-input text-text-muted hover:border-primary/50'
-                          }`}
-                        >
-                          {BENEFICIARY_KIND_LABELS[k]}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
                   <div>
                     <label className="mb-2 block text-sm font-bold text-text-base">Nome</label>
                     <input
@@ -826,120 +976,73 @@ export function Beneficiaries() {
                     />
                   </div>
 
-                  {/* O perfil do tipo escolhido, e só ele: mandar o do outro
-                      tipo é 400 no backend, nunca campo silenciosamente
-                      ignorado. */}
-                  {form.kind === 'COUPLE' ? (
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="mb-2 block text-sm font-bold text-text-base">
-                          Primeiro nome do casal
-                        </label>
-                        <input
-                          type="text"
-                          value={form.coupleProfile?.partnerOneName ?? ''}
-                          onChange={(e) =>
-                            setForm({
-                              ...form,
-                              coupleProfile: {
-                                ...form.coupleProfile,
-                                partnerOneName: e.target.value,
-                              },
-                            })
-                          }
-                          placeholder="Maria da Silva"
-                          className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-2 block text-sm font-bold text-text-base">
-                          Segundo nome do casal
-                        </label>
-                        <input
-                          type="text"
-                          value={form.coupleProfile?.partnerTwoName ?? ''}
-                          onChange={(e) =>
-                            setForm({
-                              ...form,
-                              coupleProfile: {
-                                ...form.coupleProfile,
-                                partnerTwoName: e.target.value,
-                              },
-                            })
-                          }
-                          placeholder="João Pereira"
-                          className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                        />
-                      </div>
+                  {/* Só o perfil PJ: pela web não se cria casal (PP-100) e
+                      mandar o perfil do outro tipo é 400 no backend. A
+                      classificação vem do preset e só troca entre as classes
+                      dele (`classificationOptionsFor`). */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-2 block text-sm font-bold text-text-base">
+                        CNPJ / CPF
+                      </label>
+                      <input
+                        type="text"
+                        value={form.companyProfile?.document ?? ''}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            companyProfile: {
+                              ...form.companyProfile,
+                              document: e.target.value,
+                            },
+                          })
+                        }
+                        placeholder="00.000.000/0001-00"
+                        className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                      />
                     </div>
-                  ) : (
-                    <>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="mb-2 block text-sm font-bold text-text-base">
-                            CNPJ / CPF
-                          </label>
-                          <input
-                            type="text"
-                            value={form.companyProfile?.document ?? ''}
-                            onChange={(e) =>
-                              setForm({
-                                ...form,
-                                companyProfile: {
-                                  ...form.companyProfile,
-                                  document: e.target.value,
-                                },
-                              })
-                            }
-                            placeholder="00.000.000/0001-00"
-                            className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-2 block text-sm font-bold text-text-base">
-                            Classificação
-                          </label>
-                          <Combobox
-                            size="md"
-                            clearable={false}
-                            value={form.companyProfile?.classification ?? 'UNKNOWN'}
-                            onChange={(value) =>
-                              setForm({
-                                ...form,
-                                companyProfile: {
-                                  ...form.companyProfile,
-                                  classification:
-                                    (value as (typeof COMPANY_CLASSIFICATIONS)[number]) ??
-                                    'UNKNOWN',
-                                },
-                              })
-                            }
-                            options={COMPANY_CLASSIFICATIONS.map((c) => ({
-                              value: c,
-                              label: COMPANY_CLASSIFICATION_LABELS[c],
-                            }))}
-                          />
-                        </div>
-                      </div>
-                      <div>
-                        <label className="mb-2 block text-sm font-bold text-text-base">
-                          Razão social
-                        </label>
-                        <input
-                          type="text"
-                          value={form.companyProfile?.legalName ?? ''}
-                          onChange={(e) =>
-                            setForm({
-                              ...form,
-                              companyProfile: { ...form.companyProfile, legalName: e.target.value },
-                            })
-                          }
-                          placeholder="00.000.000 NOME DO MEI"
-                          className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                        />
-                      </div>
-                    </>
-                  )}
+                    <div>
+                      <label className="mb-2 block text-sm font-bold text-text-base">
+                        Classificação
+                      </label>
+                      <Combobox
+                        size="md"
+                        clearable={false}
+                        value={form.companyProfile?.classification ?? 'UNKNOWN'}
+                        onChange={(value) =>
+                          setForm({
+                            ...form,
+                            companyProfile: {
+                              ...form.companyProfile,
+                              classification:
+                                (value as (typeof COMPANY_CLASSIFICATIONS)[number]) ?? 'UNKNOWN',
+                            },
+                          })
+                        }
+                        options={classificationOptionsFor(
+                          preset,
+                          form.companyProfile?.classification ?? 'UNKNOWN',
+                        )}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-2 block text-sm font-bold text-text-base">
+                      Razão social
+                    </label>
+                    <input
+                      type="text"
+                      value={form.companyProfile?.legalName ?? ''}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          companyProfile: { ...form.companyProfile, legalName: e.target.value },
+                        })
+                      }
+                      placeholder="00.000.000 NOME DO MEI"
+                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                    />
+                  </div>
                 </>
               )}
 

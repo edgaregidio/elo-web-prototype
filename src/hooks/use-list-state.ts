@@ -28,6 +28,14 @@ export interface UseListStateConfig {
   initial?: Record<string, string>
   /** Filter names excluded from chips/activeFilterCount (quick filters). */
   quickFilters?: readonly string[]
+  /**
+   * Para um filtro em `filters`, os únicos valores que a URL pode escrever
+   * nele. Um valor fora da lista (link velho, navegação direta, URL editada
+   * à mão) é tratado como se o filtro não estivesse presente — nunca entra em
+   * `filters`/`queryParams`, nunca conta em `activeFilterCount` — sem a tela
+   * precisar de um efeito próprio para reescrever a URL.
+   */
+  filterOptions?: Partial<Record<string, readonly string[]>>
   defaultSort?: string
   defaultLimit?: number // 10
 }
@@ -36,7 +44,11 @@ export interface ListState {
   searchInput: string
   setSearch(value: string): void
   filters: Record<string, string>
-  setFilter(name: string, value: string | null): void
+  /**
+   * Writes a filter and goes back to page 1, unless `keepPage` (a silent
+   * cleanup that does not change what the query returns).
+   */
+  setFilter(name: string, value: string | null, options?: { keepPage?: boolean }): void
   clearAdvancedFilters(): void
   activeFilterCount: number
   sort: string | undefined
@@ -186,15 +198,18 @@ export function useListState(config: UseListStateConfig): ListState {
     })
   }, [debouncedSearch, effectiveSearchParams, update])
 
+  const filterOptions = config.filterOptions
   const filters = useMemo(() => {
     const resolved: Record<string, string> = {}
     for (const name of filterNames) {
-      const value = effectiveSearchParams.get(name) ?? defaults[name]
+      const raw = effectiveSearchParams.get(name)
+      const allowed = filterOptions?.[name]
+      const value = raw !== null && (!allowed || allowed.includes(raw)) ? raw : defaults[name]
       if (value) resolved[name] = value
     }
     return resolved
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveSearchParams])
+  }, [effectiveSearchParams, filterOptions])
 
   const initial = config.initial
   /** Nenhum dos parâmetros de `initial` está na URL — o sinal de entrada nova. */
@@ -262,12 +277,12 @@ export function useListState(config: UseListStateConfig): ListState {
   }, [location.key])
 
   const setFilter = useCallback(
-    (name: string, value: string | null) => {
+    (name: string, value: string | null, options?: { keepPage?: boolean }) => {
       const currentDefaults = configRef.current.defaults ?? {}
       update((next) => {
         if (!value || value === currentDefaults[name]) next.delete(name)
         else next.set(name, value)
-      })
+      }, options?.keepPage)
     },
     [update],
   )
@@ -282,12 +297,13 @@ export function useListState(config: UseListStateConfig): ListState {
     })
   }, [update])
 
-  const activeFilterCount = filterNames.filter(
-    (name) =>
-      !quickFilters.includes(name) &&
-      effectiveSearchParams.get(name) &&
-      effectiveSearchParams.get(name) !== defaults[name],
-  ).length
+  const activeFilterCount = filterNames.filter((name) => {
+    if (quickFilters.includes(name)) return false
+    const value = effectiveSearchParams.get(name)
+    if (!value || value === defaults[name]) return false
+    const allowed = filterOptions?.[name]
+    return !allowed || allowed.includes(value)
+  }).length
 
   const sort = effectiveSearchParams.get('sort') ?? config.defaultSort
   const toggleSort = useCallback(

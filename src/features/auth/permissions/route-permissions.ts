@@ -1,3 +1,4 @@
+import { BENEFICIARY_LIST_PRESETS } from '../../beneficiaries/components/beneficiary-list-presets'
 import type { PermissionRequirement } from './permission-requirement'
 
 export interface RoutePermission {
@@ -50,9 +51,21 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
     landingPriority: 5,
   },
   {
-    path: '/beneficiaries',
+    path: BENEFICIARY_LIST_PRESETS.pj.path,
     requirement: 'canManageMasterData',
-    menu: { label: 'Beneficiários' },
+    menu: { label: 'Brindes · PJ' },
+    landingPriority: 6,
+  },
+  {
+    path: BENEFICIARY_LIST_PRESETS.casais.path,
+    requirement: 'canManageMasterData',
+    menu: { label: 'Brindes · Casais' },
+    landingPriority: 6,
+  },
+  {
+    path: BENEFICIARY_LIST_PRESETS.funcionarios.path,
+    requirement: 'canManageMasterData',
+    menu: { label: 'Brindes · Funcionários' },
     landingPriority: 6,
   },
   {

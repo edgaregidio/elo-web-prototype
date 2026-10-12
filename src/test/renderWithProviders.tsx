@@ -45,9 +45,10 @@ interface RenderWithProvidersOptions {
    */
   queryClient?: QueryClient
   /**
-   * Rota inicial do router de memória — necessário para páginas que leem
-   * parâmetros da URL (ex.: `:userId`). Sem isto, usa o padrão de sempre
-   * (`['/']`).
+   * Rota(s) inicial(is) do router de memória — necessário para páginas que
+   * leem parâmetros da URL (ex.: `:userId`) ou testam navegação com
+   * histórico. Sem isto, usa o padrão de sempre (`['/']`). Um único valor é
+   * `initialEntries: ['/brindes/pj?page=2']`.
    */
   initialEntries?: InitialEntry[]
   /**

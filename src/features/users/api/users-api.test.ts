@@ -38,6 +38,21 @@ describe('usersApi', () => {
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/users/user-id-123', { op: 'user.get' })
   })
 
+  it('serializa passwordStatus (PP-294, revisão da PR #119, achado 7)', () => {
+    void listUsers({ passwordStatus: 'temporary' })
+    void listUsers({ passwordStatus: 'required' })
+    void listUsers()
+
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/users?passwordStatus=temporary', {
+      op: 'user.list',
+    })
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/users?passwordStatus=required', {
+      op: 'user.list',
+    })
+    // Omitido: nenhum `?` sobra na URL, não um `passwordStatus=` vazio.
+    expect(apiRequest).toHaveBeenNthCalledWith(3, '/users', { op: 'user.list' })
+  })
+
   it('mapeia criação, atualização e desativação de usuários', () => {
     const createInput = {
       login: 'operator@example.com',

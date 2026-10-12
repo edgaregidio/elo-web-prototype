@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { SidebarLeft } from './SidebarLeft'
 import { Navbar } from './Navbar'
 import { Outlet } from 'react-router-dom'
+import { WorkContextProvider } from '../../features/context/WorkContextProvider'
 
 /**
  * `bare`: só a moldura interna, sem menu nem barra (ex.: `/conta` de uma conta
@@ -44,33 +45,36 @@ export function DefaultLayout({ bare = false }: { bare?: boolean }) {
     setIsRetracted(!isRetracted)
   }
 
+  // Empresa, sala e período valem para o shell inteiro (cabeçalho e telas).
   return (
-    <div className="flex h-screen overflow-hidden bg-page transition-colors duration-300">
-      {!bare && (
-        <SidebarLeft
-          isOpen={isSidebarOpen}
-          isRetracted={isRetracted}
-          toggleMobile={() => setIsSidebarOpen(!isSidebarOpen)}
-          toggleRetract={handleToggleRetract}
-        />
-      )}
-
-      <div className="flex-1 flex flex-col min-w-0">
+    <WorkContextProvider>
+      <div className="flex h-screen overflow-hidden bg-page transition-colors duration-300">
         {!bare && (
-          <Navbar
+          <SidebarLeft
+            isOpen={isSidebarOpen}
+            isRetracted={isRetracted}
             toggleMobile={() => setIsSidebarOpen(!isSidebarOpen)}
-            theme={theme}
-            toggleTheme={toggleTheme}
+            toggleRetract={handleToggleRetract}
           />
         )}
 
-        {/* Contém os elementos absolutos (inclusive sr-only) na área de rolagem. */}
-        <main className="relative min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-6 md:p-10">
-          <div className="max-w-7xl mx-auto">
-            <Outlet />
-          </div>
-        </main>
+        <div className="flex-1 flex flex-col min-w-0">
+          {!bare && (
+            <Navbar
+              toggleMobile={() => setIsSidebarOpen(!isSidebarOpen)}
+              theme={theme}
+              toggleTheme={toggleTheme}
+            />
+          )}
+
+          {/* Contém os elementos absolutos (inclusive sr-only) na área de rolagem. */}
+          <main className="relative min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-6 md:p-10">
+            <div className="max-w-7xl mx-auto">
+              <Outlet />
+            </div>
+          </main>
+        </div>
       </div>
-    </div>
+    </WorkContextProvider>
   )
 }

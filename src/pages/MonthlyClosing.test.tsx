@@ -7,6 +7,7 @@ import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
 import { MonthlyClosing } from './MonthlyClosing'
 import { RequirePermission } from '../routes'
 import { SidebarLeft } from '../components/@core/SidebarLeft'
+import { WorkContextProvider } from '../features/context/WorkContextProvider'
 import {
   attachStatementDocument,
   getStatementDetail,
@@ -206,14 +207,24 @@ describe('MonthlyClosing — gate de permissão (3.1, 3.2)', () => {
       toggleRetract: () => {},
     }
 
-    const withFlag = renderWithProviders(<SidebarLeft {...props} />, { user: COM_FLAG })
+    const withFlag = renderWithProviders(
+      <WorkContextProvider>
+        <SidebarLeft {...props} />
+      </WorkContextProvider>,
+      { user: COM_FLAG },
+    )
     // "Fechamento Mensal" mora dentro do grupo "Financeiro", que começa
     // fechado (nenhuma rota do grupo está ativa nesta tela isolada).
     await user.click(screen.getByRole('button', { name: /Financeiro/ }))
     expect(screen.getByText('Fechamento Mensal')).toBeInTheDocument()
     withFlag.unmount()
 
-    renderWithProviders(<SidebarLeft {...props} />, { user: SEM_FLAG })
+    renderWithProviders(
+      <WorkContextProvider>
+        <SidebarLeft {...props} />
+      </WorkContextProvider>,
+      { user: SEM_FLAG },
+    )
     expect(screen.queryByRole('button', { name: /Financeiro/ })).not.toBeInTheDocument()
     expect(screen.queryByText('Fechamento Mensal')).not.toBeInTheDocument()
   })

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { Check, Copy, FileText, Mail, Plus, Ticket } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { PageHeader } from '../components/@core/PageHeader'
@@ -9,6 +9,7 @@ import { ListToolbar } from '../components/list/ListToolbar'
 import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge } from '../components/list/StatusBadge'
 import { usePermission } from '../features/auth/hooks/use-permission'
+import { useWorkContext } from '../features/context/use-work-context'
 import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.types'
 import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
 import {
@@ -94,6 +95,12 @@ function VoucherRowActions({ voucher, canIssueVouchers, onSendEmail }: VoucherRo
   )
 }
 
+/** `2026-03` → `03/2026`, como o mês aparece no resto da tela. */
+function formatPeriodLabel(period: string): string {
+  const [year, month] = period.split('-')
+  return `${month}/${year}`
+}
+
 export function Vouchers() {
   const { user, hasPermission, isPagana } = usePermission()
   const canIssueVouchers = hasPermission('canIssueVouchers')
@@ -104,7 +111,12 @@ export function Vouchers() {
   const canIssueDirectly =
     canIssueDirectlyFor(user, canIssueVouchers) &&
     (isPagana || hasPermission('canGenerateCorporateGifts'))
+  const { period, setPeriod } = useWorkContext()
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null)
+
+  // Um link antigo com `?period=` (o filtro avançado desta tela antes do
+  // cabeçalho de contexto) é traduzido para `?periodo=` pelo
+  // `WorkContextProvider`, na mesma correção que normaliza o resto da URL.
 
   // Estado do Modal de Envio por E-mail
   const [emailModalVoucher, setEmailModalVoucher] = useState<Voucher | null>(null)
@@ -117,7 +129,6 @@ export function Vouchers() {
       'status',
       'establishment',
       'beneficiaryKind',
-      'period',
       'issuedFrom',
       'issuedTo',
       'consumedFrom',
@@ -130,12 +141,15 @@ export function Vouchers() {
 
   // O sentinela 'ALL' existe só para a UI (tab "Todos" precisa de um valor
   // explícito para vencer o default 'AVAILABLE'); a API não conhece esse
-  // valor — ausência do param já significa "todos os status".
+  // valor — ausência do param já significa "todos os status". O período não
+  // é filtro próprio desta tela: `?periodo=` do contexto de trabalho (PP-98,
+  // cabeçalho) é a única fonte — sem um segundo `?period=` local.
   const apiParams = useMemo(() => {
     const params = { ...list.queryParams }
     if (params.status === 'ALL') delete params.status
+    if (period) params.period = period
     return params
-  }, [list.queryParams])
+  }, [list.queryParams, period])
 
   const vouchersQuery = useQuery({
     queryKey: queryKeys.vouchers.list(apiParams),
@@ -317,6 +331,20 @@ export function Vouchers() {
       <ListToolbar
         list={list}
         searchPlaceholder="Pesquisar por código, benefício, beneficiário ou parceiro..."
+        // O período do cabeçalho também filtra esta lista: conta, aparece como
+        // chip e sai no "Limpar", junto com os filtros da própria tela.
+        externalFilters={
+          period
+            ? [
+                {
+                  key: 'periodo',
+                  label: 'Período',
+                  value: formatPeriodLabel(period),
+                  clear: () => setPeriod(null),
+                },
+              ]
+            : []
+        }
         quickFilters={
           <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
             {[
@@ -369,7 +397,6 @@ export function Vouchers() {
               { value: 'COMPANY', label: 'PJ' },
             ],
           },
-          { type: 'month', name: 'period', label: 'Período (mês)' },
           { type: 'date', name: 'issuedFrom', label: 'Emitido de' },
           { type: 'date', name: 'issuedTo', label: 'Emitido até' },
           { type: 'date', name: 'consumedFrom', label: 'Consumido de' },

@@ -1,18 +1,5 @@
-import { useState, useMemo, type ReactNode } from 'react'
-import {
-  Users,
-  Ticket,
-  HandCoins,
-  Calendar,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ArrowRight,
-  CheckCircle2,
-  Percent,
-  Calculator,
-  Store,
-} from 'lucide-react'
+import { useMemo, type ReactNode } from 'react'
+import { Users, Ticket, HandCoins, CheckCircle2, Percent, Calculator, Store } from 'lucide-react'
 // import { MOCK_DASHBOARD_DATA } from '../mocks/dashboardMock';
 import { useQuery } from '@tanstack/react-query'
 import { getDashboardSummary } from '../features/dashboard/api/get-dashboard-summary'
@@ -22,57 +9,26 @@ import { StatusBadge } from '../components/list/StatusBadge'
 import { formatCentsBRL, formatDateTime } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
+import { useWorkContext } from '../features/context/use-work-context'
+import { currentPeriod } from '../features/context/current-period'
 import { PageHeader } from '../components/@core/PageHeader'
-
-function formatYearMonth(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  return `${date.getFullYear()}-${month}`
-}
 
 export function Dashboard() {
   const { canViewMonetaryTotals } = usePermission()
   // O estado do grafico mocado saiu junto com ele: os unicos usos viviam no
   // bloco JSX comentado nas linhas ~342-388 ("GRAFICO MOCADO DESATIVADO").
 
-  const [showCalendar, setShowCalendar] = useState(false)
-  const [calendarYear, setCalendarYear] = useState(() => new Date().getFullYear())
-  const [startMonth, setStartMonth] = useState<Date | null>(
-    () => new Date(new Date().getFullYear(), new Date().getMonth(), 1),
-  )
-  const [endMonth, setEndMonth] = useState<Date | null>(
-    () => new Date(new Date().getFullYear(), new Date().getMonth(), 1),
-  )
+  // Período do contexto de trabalho (cabeçalho, PP-98): `?periodo=` é a
+  // única fonte — sem estado local próprio. Sem período escolhido, o mês
+  // atual mantém o resumo útil ao entrar na tela pela primeira vez.
+  const { period } = useWorkContext()
+  const effectivePeriod = period ?? currentPeriod()
 
-  // Filtro anterior com envio de datas completas YYYY-MM-DD (comentado):
-  // O backend do resumo exige estritamente o formato YYYY-MM (mês calendário completo).
-  // const selectedRange = useMemo(() => {
-  //   if (!startDate || !endDate) return null
-  //   return {
-  //     from: formatDateKey(startDate),
-  //     to: formatDateKey(endDate),
-  //     selection: `${formatDateKey(startDate)}:${formatDateKey(endDate)}`,
-  //   }
-  // }, [startDate, endDate])
-
-  // Filtro de mês e ano (YYYY-MM): seleciona o mês/ano completo e não engana o usuário permitindo escolha de dias na UI.
-  const selectedRange = useMemo(() => {
-    if (!startMonth || !endMonth) return null
-
-    return {
-      from: formatYearMonth(startMonth),
-      to: formatYearMonth(endMonth),
-      selection: `${formatYearMonth(startMonth)}:${formatYearMonth(endMonth)}`,
-    }
-  }, [startMonth, endMonth])
-
+  // O backend (`DashboardQueryDto`) só aceita `YYYY-MM`, um mês calendário
+  // inteiro por vez — nunca `YYYY-MM-DD`. `from` e `to` são o mesmo mês.
   const summaryQuery = useQuery({
-    queryKey: queryKeys.dashboard.summary(
-      selectedRange?.from,
-      selectedRange?.to,
-      selectedRange?.selection,
-    ),
-    queryFn: () => getDashboardSummary(selectedRange ?? {}),
-    enabled: selectedRange !== null,
+    queryKey: queryKeys.dashboard.summary(effectivePeriod),
+    queryFn: () => getDashboardSummary({ from: effectivePeriod, to: effectivePeriod }),
   })
 
   /* 
@@ -129,66 +85,6 @@ export function Dashboard() {
     }
   }, [summaryQuery.data])
 
-  const MONTH_NAMES = [
-    'Jan',
-    'Fev',
-    'Mar',
-    'Abr',
-    'Mai',
-    'Jun',
-    'Jul',
-    'Ago',
-    'Set',
-    'Out',
-    'Nov',
-    'Dez',
-  ]
-
-  const handleMonthClick = (monthIndex: number) => {
-    const selectedDate = new Date(calendarYear, monthIndex, 1)
-
-    if (!startMonth || (startMonth && endMonth)) {
-      setStartMonth(selectedDate)
-      setEndMonth(null)
-    } else {
-      if (selectedDate < startMonth) {
-        setEndMonth(startMonth)
-        setStartMonth(selectedDate)
-      } else {
-        setEndMonth(selectedDate)
-      }
-    }
-  }
-
-  const renderMonths = () => {
-    return MONTH_NAMES.map((monthName, index) => {
-      const current = new Date(calendarYear, index, 1)
-      const isStart = startMonth && current.getTime() === startMonth.getTime()
-      const isEnd = endMonth && current.getTime() === endMonth.getTime()
-      const isBetween = startMonth && endMonth && current > startMonth && current < endMonth
-      const isSelected = isStart || isEnd || isBetween
-
-      return (
-        <button
-          key={monthName}
-          onClick={(e) => {
-            e.stopPropagation()
-            handleMonthClick(index)
-          }}
-          className={`h-10 w-full flex items-center justify-center text-[11px] font-black uppercase transition-all relative
-            ${isStart ? 'bg-primary text-white rounded-l-xl z-10 shadow-lg' : ''}
-            ${isEnd ? 'bg-primary text-white rounded-r-xl z-10 shadow-lg' : ''}
-            ${isBetween ? 'bg-primary/20 text-primary' : ''}
-            ${!isSelected ? 'text-text-base hover:bg-input rounded-xl' : ''}
-            ${(isStart && isEnd) || (isStart && !endMonth) ? 'rounded-xl' : ''}
-          `}
-        >
-          {monthName}
-        </button>
-      )
-    })
-  }
-
   const summaryValue = (value: string) => (summaryQuery.isPending ? '—' : value)
 
   const stats: {
@@ -240,10 +136,7 @@ export function Dashboard() {
   ]
 
   return (
-    <div
-      className="flex flex-col gap-8 animate-in fade-in duration-500 pb-10"
-      onClick={() => setShowCalendar(false)}
-    >
+    <div className="flex flex-col gap-8 animate-in fade-in duration-500 pb-10">
       {/* HEADER */}
       <div className="px-4 md:px-0 text-left relative z-20">
         <PageHeader
@@ -268,63 +161,6 @@ export function Dashboard() {
                 </span>
               )}
             </>
-          }
-          primaryAction={
-            <div className="relative" onClick={(e) => e.stopPropagation()}>
-              <button
-                onClick={() => setShowCalendar(!showCalendar)}
-                className="bg-card border border-border px-5 py-3 rounded-2xl flex items-center gap-4 shadow-sm hover:border-primary/50 transition-all group"
-              >
-                <Calendar size={16} className="text-primary" />
-                <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-text-base">
-                  <span>
-                    {startMonth
-                      ? startMonth.toLocaleDateString('pt-BR', {
-                          month: '2-digit',
-                          year: 'numeric',
-                        })
-                      : 'De'}
-                  </span>
-                  <ArrowRight size={12} className="text-text-muted" />
-                  <span>
-                    {endMonth
-                      ? endMonth.toLocaleDateString('pt-BR', { month: '2-digit', year: 'numeric' })
-                      : 'Até'}
-                  </span>
-                </div>
-                <ChevronDown
-                  size={14}
-                  className={`text-text-muted transition-transform ${showCalendar ? 'rotate-180' : ''}`}
-                />
-              </button>
-
-              {showCalendar && (
-                <div className="absolute top-full left-0 sm:left-auto sm:right-0 mt-3 bg-card border border-border shadow-2xl rounded-[32px] p-6 w-[320px] animate-in slide-in-from-top-2 duration-300 z-30">
-                  <div className="flex justify-between items-center mb-6">
-                    <button
-                      type="button"
-                      aria-label="Ano anterior"
-                      onClick={() => setCalendarYear((year) => year - 1)}
-                      className="p-2 hover:bg-input rounded-full"
-                    >
-                      <ChevronLeft size={16} />
-                    </button>
-                    <span className="text-[11px] font-black uppercase tracking-widest">
-                      Ano: {calendarYear}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="Próximo ano"
-                      onClick={() => setCalendarYear((year) => year + 1)}
-                      className="p-2 hover:bg-input rounded-full"
-                    >
-                      <ChevronRight size={16} />
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 text-center">{renderMonths()}</div>
-                </div>
-              )}
-            </div>
           }
         />
       </div>

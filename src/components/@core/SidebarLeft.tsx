@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, matchPath, useLocation } from 'react-router-dom'
 import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { usePermission } from '../../features/auth/hooks/use-permission'
+import { contextHref } from '../../features/context/context-href'
+import { useWorkContext } from '../../features/context/use-work-context'
 import { type NavEntry, type NavGroup, type NavLeaf, visibleNav } from './nav-items'
 
 interface SidebarLeftProps {
@@ -14,6 +16,9 @@ interface SidebarLeftProps {
 function isActivePath(to: string, pathname: string): boolean {
   return matchPath({ path: to, end: to === '/' }, pathname) !== null
 }
+
+/** `to` de cada folha → o href já com o contexto de trabalho (PP-98). */
+type NavHrefs = ReadonlyMap<string, string>
 
 /**
  * The single, most specific active leaf for the current path. Several leaves
@@ -53,19 +58,21 @@ function SidebarNavLeaf({
   isRetracted,
   indent,
   onNavigate,
+  href,
 }: {
   entry: NavLeaf
   activeTo: string | undefined
   isRetracted: boolean
   indent?: boolean
   onNavigate: () => void
+  href: string
 }) {
   const active = entry.to === activeTo
   const Icon = entry.icon
 
   return (
     <Link
-      to={entry.to}
+      to={href}
       onClick={onNavigate}
       title={isRetracted ? entry.label : undefined}
       aria-current={active ? 'page' : undefined}
@@ -96,6 +103,7 @@ function SidebarNavGroup({
   open,
   onHeaderClick,
   onNavigate,
+  hrefs,
 }: {
   entry: NavGroup
   activeTo: string | undefined
@@ -103,6 +111,7 @@ function SidebarNavGroup({
   open: boolean
   onHeaderClick: () => void
   onNavigate: () => void
+  hrefs: NavHrefs
 }) {
   const Icon = entry.icon
   const active = groupContainsLeaf(entry, activeTo)
@@ -143,6 +152,7 @@ function SidebarNavGroup({
               isRetracted={isRetracted}
               indent
               onNavigate={onNavigate}
+              href={hrefs.get(child.to) ?? child.to}
             />
           ))}
         </div>
@@ -158,8 +168,22 @@ export function SidebarLeft({
   toggleRetract,
 }: SidebarLeftProps) {
   const location = useLocation()
+  // O contexto já validado pelo provider, nunca a query crua: um `?empresa`
+  // recusado (ou ainda não validado) não pode ir adiante nos links. Só os
+  // quatro campos que os links usam entram no cálculo dos hrefs (review do
+  // #86): salas carregando, catálogo, `supports`... não refazem os links.
+  const { companyId, companyExplicit, period, unitIds } = useWorkContext()
   const { can, isCentral } = usePermission()
-  const items: NavEntry[] = visibleNav(can, isCentral)
+  const items: NavEntry[] = useMemo(() => visibleNav(can, isCentral), [can, isCentral])
+  const hrefs = useMemo<NavHrefs>(() => {
+    const linkContext = { companyId, companyExplicit, period, unitIds }
+    const map = new Map<string, string>()
+    for (const entry of items) {
+      const leaves = entry.kind === 'leaf' ? [entry] : entry.children
+      for (const leaf of leaves) map.set(leaf.to, contextHref(leaf.to, linkContext))
+    }
+    return map
+  }, [items, companyId, companyExplicit, period, unitIds])
   const activeTo = mostSpecificActiveTo(items, location.pathname)
   const activeLabel = activeGroupLabel(items, activeTo)
 
@@ -271,6 +295,7 @@ export function SidebarLeft({
                 activeTo={activeTo}
                 isRetracted={isRetracted}
                 onNavigate={handleNavigate}
+                href={hrefs.get(entry.to) ?? entry.to}
               />
             ) : (
               <SidebarNavGroup
@@ -281,6 +306,7 @@ export function SidebarLeft({
                 open={openGroups.has(entry.label)}
                 onHeaderClick={() => handleGroupHeaderClick(entry.label)}
                 onNavigate={handleNavigate}
+                hrefs={hrefs}
               />
             ),
           )}

@@ -15,10 +15,9 @@ import { listRoles } from '../features/roles/api/roles-api'
 import { listUsers } from '../features/users/api/users-api'
 import type { ListUsersParams, PasswordStatusFilter } from '../features/users/api/users-api'
 import type { User } from '../features/users/types/user.types'
-import { PASSWORD_STATE_LABEL } from '../features/users/password-state'
+import { PASSWORD_STATUS_FILTER_LABEL } from '../features/users/password-state'
 import { PasswordStateBadge } from '../features/users/PasswordStateBadge'
 import { usePageNowMs } from '../features/users/use-page-now-ms'
-import { useServerClockOffset } from '../lib/api/server-clock'
 import { queryKeys } from '../lib/query/query-keys'
 import { useListState } from '../hooks/use-list-state'
 
@@ -30,17 +29,11 @@ import { useListState } from '../hooks/use-list-state'
  */
 const NO_USERS: User[] = []
 
-const PASSWORD_STATUS_VALUES = Object.keys(PASSWORD_STATE_LABEL) as PasswordStatusFilter[]
+const PASSWORD_STATUS_VALUES = Object.keys(PASSWORD_STATUS_FILTER_LABEL) as PasswordStatusFilter[]
 
 export function Users() {
   const navigate = useNavigate()
   const { hasPermission } = usePermission()
-  // `null` enquanto nenhuma resposta disse a hora do servidor — só impede o
-  // badge "Senha temporária" (que depende de comparar `expiresAt` com
-  // agora); "Troca pendente" aparece do mesmo jeito, porque não depende do
-  // relógio (ver a guarda em `passwordState`, revisão da PR #119, achado 3).
-  const clockOffset = useServerClockOffset()
-
   const list = useListState({
     filters: ['active', 'role', 'establishment', 'pagana', 'passwordStatus'],
     defaults: { active: 'true' },
@@ -76,8 +69,11 @@ export function Users() {
 
   // `nowMs` da PÁGINA (ver `usePageNowMs`) — um timer só, pro próximo
   // vencimento entre os usuários desta página, não um por linha (revisão da
-  // PR #119, achado 1).
-  const nowMs = usePageNowMs(clockOffset, usersQuery.data?.items ?? NO_USERS)
+  // PR #119, achado 1). Os vencimentos são contados a partir de quando a
+  // resposta chegou (`dataUpdatedAt`), com os segundos que a API mandou
+  // (PP-243), sem relógio do servidor.
+  const receivedAtMs = usersQuery.dataUpdatedAt
+  const nowMs = usePageNowMs(usersQuery.data?.items ?? NO_USERS, receivedAtMs)
 
   const rolesQuery = useQuery({
     queryKey: queryKeys.roles.list(),
@@ -162,7 +158,7 @@ export function Users() {
               tone={row.original.active ? 'green' : 'red'}
               label={row.original.active ? 'Ativo' : 'Inativo'}
             />
-            <PasswordStateBadge user={row.original} nowMs={nowMs} />
+            <PasswordStateBadge user={row.original} nowMs={nowMs} receivedAtMs={receivedAtMs} />
           </div>
         ),
       },
@@ -188,7 +184,7 @@ export function Users() {
         ),
       },
     ],
-    [handleEdit, roleLabelById, nowMs],
+    [handleEdit, roleLabelById, nowMs, receivedAtMs],
   )
 
   return (
@@ -295,7 +291,7 @@ export function Users() {
             label: 'Senha',
             options: PASSWORD_STATUS_VALUES.map((value) => ({
               value,
-              label: PASSWORD_STATE_LABEL[value],
+              label: PASSWORD_STATUS_FILTER_LABEL[value],
             })),
           },
         ]}

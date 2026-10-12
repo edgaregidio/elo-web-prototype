@@ -7,8 +7,16 @@ import type { User } from './types/user.types'
  * testável sozinho — ver `passwordState` pro critério completo, incluindo a
  * guarda de `nowMs: null` (revisão da PR #119, achado 6).
  */
-export function PasswordStateBadge({ user, nowMs }: { user: User; nowMs: number | null }) {
-  const state = passwordState(user, nowMs)
+export function PasswordStateBadge({
+  user,
+  nowMs,
+  receivedAtMs,
+}: {
+  user: User
+  nowMs: number | null
+  receivedAtMs: number
+}) {
+  const state = passwordState(user, nowMs, receivedAtMs)
   if (!state) return null
   return <StatusBadge tone={PASSWORD_STATE_TONE[state]} label={PASSWORD_STATE_LABEL[state]} />
 }

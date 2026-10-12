@@ -12,8 +12,18 @@ const aUser = (overrides: Partial<User> = {}): User =>
     login: 'user@example.com',
     mustChangePassword: false,
     temporaryPasswordExpiresAt: null,
+    temporaryPasswordExpiresInSeconds: null,
     ...overrides,
   }) as User
+
+/** Uma temporária com `seconds` restantes no instante da resposta. */
+const temporary = (id: string, seconds: number) =>
+  aUser({
+    id,
+    mustChangePassword: true,
+    temporaryPasswordExpiresAt: '2000-01-01T00:00:00.000Z',
+    temporaryPasswordExpiresInSeconds: seconds,
+  })
 
 /**
  * Fora de qualquer função de render: o `renderHook` reinvoca a callback a
@@ -30,35 +40,21 @@ describe('usePageNowMs (revisão da PR #119, achado 1)', () => {
   })
   afterEach(() => vi.useRealTimers())
 
-  it('null enquanto o relógio do servidor é desconhecido', () => {
-    const { result } = renderHook(() => usePageNowMs(null, NO_USERS))
-    expect(result.current).toBeNull()
-  })
-
-  it('Date.now() + offset quando o relógio é conhecido', async () => {
+  it('Date.now() local, sem acertar pelo relógio do servidor (PP-243)', async () => {
     let hook!: ReturnType<typeof renderHook<number | null, unknown>>
     await act(async () => {
-      hook = renderHook(() => usePageNowMs(5000, NO_USERS))
+      hook = renderHook(() => usePageNowMs(NO_USERS, NOW))
     })
-    expect(hook.result.current).toBe(NOW + 5000)
+    expect(hook.result.current).toBe(NOW)
   })
 
-  it('recalcula sozinho, sem novo render, quando a validade mais próxima vence — e só então', async () => {
-    const users = [
-      aUser({
-        id: 'u-1',
-        mustChangePassword: true,
-        temporaryPasswordExpiresAt: new Date(NOW + 10 * MINUTE).toISOString(),
-      }),
-      aUser({
-        id: 'u-2',
-        mustChangePassword: true,
-        temporaryPasswordExpiresAt: new Date(NOW + 30 * MINUTE).toISOString(),
-      }),
-    ]
+  it('recalcula sozinho, sem novo render, quando o prazo mais próximo vence — e só então', async () => {
+    // A resposta chegou 2 minutos atrás: os prazos contam de lá, não de agora.
+    const receivedAt = NOW - 2 * MINUTE
+    const users = [temporary('u-1', 12 * 60), temporary('u-2', 32 * 60)]
     let hook!: ReturnType<typeof renderHook<number | null, unknown>>
     await act(async () => {
-      hook = renderHook(() => usePageNowMs(0, users))
+      hook = renderHook(() => usePageNowMs(users, receivedAt))
     })
     const before = hook.result.current
     expect(before).toBe(NOW)
@@ -66,13 +62,12 @@ describe('usePageNowMs (revisão da PR #119, achado 1)', () => {
     await act(async () => vi.advanceTimersByTime(10 * MINUTE - 1))
     expect(hook.result.current).toBe(before)
 
-    // O vencimento do primeiro usuário (não do segundo): um timer só, pro
+    // O prazo do primeiro usuário (não do segundo): um timer só, pro
     // PRÓXIMO vencimento, não um por linha.
     await act(async () => vi.advanceTimersByTime(2))
-    expect(hook.result.current).toBeGreaterThan(before!)
     expect(hook.result.current).toBe(NOW + 10 * MINUTE + 1)
 
-    // Reagendou pro vencimento do segundo usuário, não parou no primeiro.
+    // Reagendou pro prazo do segundo usuário, não parou no primeiro.
     const afterFirst = hook.result.current
     await act(async () => vi.advanceTimersByTime(20 * MINUTE - 2))
     expect(hook.result.current).toBe(afterFirst)
@@ -80,17 +75,16 @@ describe('usePageNowMs (revisão da PR #119, achado 1)', () => {
     expect(hook.result.current).toBe(NOW + 30 * MINUTE + 1)
   })
 
-  it('nenhum timer agendado quando não há validade futura entre os usuários da página', async () => {
+  it('nenhum timer agendado quando não há prazo futuro entre os usuários da página', async () => {
     const users = [
-      aUser({ mustChangePassword: true, temporaryPasswordExpiresAt: null }),
-      aUser({
-        mustChangePassword: true,
-        temporaryPasswordExpiresAt: new Date(NOW - MINUTE).toISOString(),
-      }),
+      aUser({ mustChangePassword: true }),
+      temporary('u-2', 0),
+      // Prazo já passou: 1 minuto restante numa resposta de 5 minutos atrás.
+      temporary('u-3', 60),
     ]
     let hook!: ReturnType<typeof renderHook<number | null, unknown>>
     await act(async () => {
-      hook = renderHook(() => usePageNowMs(0, users))
+      hook = renderHook(() => usePageNowMs(users, NOW - 5 * MINUTE))
     })
     const before = hook.result.current
     expect(before).toBe(NOW)

@@ -364,11 +364,14 @@ export default function UserCreatePage() {
       partnerId: canManageMasterData && !isGavCentral && !form.partnerId,
       name: !form.name.trim(),
       // PP-250: o e-mail é a credencial — obrigatório na criação e válido. Na
-      // edição, vazio só na conta legada que nunca teve um.
+      // edição, vazio só na conta legada que nunca teve um. O formato só vale
+      // para um endereço NOVO: o já salvo e intocado não vai no PATCH, e um
+      // legado fora da regra local (`ana@gav.c`) não pode travar a edição dos
+      // outros campos (o mesmo critério do GavUserPage).
       email:
         form.email.trim() === ''
           ? !isEditing || savedEmail !== ''
-          : !isValidEmail(form.email.trim()),
+          : !(isEditing && form.email.trim() === savedEmail) && !isValidEmail(form.email.trim()),
     }
     return validators[field]
   }

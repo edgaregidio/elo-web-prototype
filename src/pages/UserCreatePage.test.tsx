@@ -2428,6 +2428,40 @@ describe('UserCreatePage — e-mail é o login (PP-250)', () => {
     expect(updateUser).not.toHaveBeenCalled()
   })
 
+  it.each([['ana@gav.c'], ['ana@gav.com.']])(
+    'e-mail legado fora da regra local (%s) não trava a edição de nome e telefone',
+    async (legacy) => {
+      vi.mocked(getUser).mockResolvedValue(
+        partnerUser({ email: legacy, login: legacy, name: 'Ana', phone: null }),
+      )
+      vi.mocked(updateUser).mockReturnValueOnce(new Promise(() => {}))
+      renderEdit()
+      expect(await screen.findByLabelText('E-mail')).toHaveValue(legacy)
+      expect(screen.getByLabelText('E-mail').closest('form')).toHaveAttribute('novalidate')
+      fireEvent.change(screen.getByDisplayValue('Ana'), { target: { value: 'Ana Souza' } })
+      fireEvent.change(screen.getByLabelText('Telefone'), {
+        target: { value: '+55 11 98888-7777' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+      await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+      expect(vi.mocked(updateUser).mock.calls[0]).toEqual([
+        'u-8',
+        { name: 'Ana Souza', phone: '+55 11 98888-7777' },
+      ])
+      expect(notify.error).not.toHaveBeenCalled()
+      expect(screen.getByLabelText('E-mail')).not.toHaveAttribute('aria-invalid', 'true')
+    },
+  )
+
+  it('e-mail legado editado para outro endereço inválido: o formato volta a valer', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser({ email: 'ana@gav.c', login: 'ana@gav.c' }))
+    renderEdit()
+    fireEvent.change(await screen.findByLabelText('E-mail'), { target: { value: 'ana@gav.d' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(notify.error).toHaveBeenCalledWith('Erro de validação', 'Informe um e-mail válido.')
+    expect(updateUser).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['EMAIL_TAKEN', 409, 'Este e-mail já está em uso por outra conta.', true],
     [

@@ -1,15 +1,30 @@
 import { useState, type ReactNode } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, Building2, CalendarDays, MapPin, Pencil, Tag, X } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  AlertCircle,
+  Briefcase,
+  Building2,
+  CalendarDays,
+  MapPin,
+  Pencil,
+  Plus,
+  Tag,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { Can } from '../../auth/components/Can'
 import {
   deactivateEstablishment,
+  setEstablishmentCompanies,
   updateEstablishment,
 } from '../../establishments/api/establishments-api'
 import type {
   Establishment,
+  EstablishmentCompany,
   UpdateEstablishmentInput,
 } from '../../establishments/types/establishment.types'
+import { listCompanies } from '../../companies/api/companies-api'
+import { Combobox } from '../../../components/common/Combobox'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { notify } from '../../../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
@@ -100,6 +115,63 @@ export function PartnerSettingsPanel({
   })
 
   useEscapeKey(() => setShowStatusModal(false), showStatusModal)
+
+  // `null` = não editando. Editando, guarda os objetos (não só os ids): a
+  // lista lê nome/sigla direto do rascunho, sem round-trip ao catálogo pra
+  // re-exibir o que já estava selecionado.
+  const [companiesDraft, setCompaniesDraft] = useState<EstablishmentCompany[] | null>(null)
+  const isEditingCompanies = companiesDraft !== null
+  const [companyPickerId, setCompanyPickerId] = useState<string | null>(null)
+
+  const companiesCatalogQuery = useQuery({
+    queryKey: queryKeys.companies.list({ limit: 200 }),
+    queryFn: () => listCompanies({ limit: 200 }),
+    enabled: isEditingCompanies,
+  })
+  const companyOptions = (companiesCatalogQuery.data?.items ?? [])
+    .filter((candidate) => !companiesDraft?.some((selected) => selected.id === candidate.id))
+    .map((candidate) => ({
+      value: candidate.id,
+      label: candidate.acronym ? `${candidate.name} (${candidate.acronym})` : candidate.name,
+    }))
+
+  const setCompaniesMutation = useMutation({
+    mutationFn: (companyIds: string[]) => setEstablishmentCompanies(partnerId, companyIds),
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(queryKeys.establishments.detail(partnerId), updated)
+      await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.list() })
+      setCompaniesDraft(null)
+      notify.success('Parceiro atualizado')
+    },
+    onError: (err) =>
+      notify.error(
+        'Falha ao atualizar parceiro',
+        describeApiError(err, {
+          byCode: COMMON_API_ERROR_MESSAGES,
+          byStatus: {
+            403: 'Seu usuário não tem permissão para editar parceiros.',
+            404: 'Este parceiro não existe mais.',
+          },
+          fallback: 'Não foi possível atualizar o parceiro. Tente novamente em instantes.',
+        }),
+      ),
+  })
+
+  function addCompany() {
+    const picked = (companiesCatalogQuery.data?.items ?? []).find(
+      (candidate) => candidate.id === companyPickerId,
+    )
+    if (!picked || !companiesDraft) return
+    setCompaniesDraft([
+      ...companiesDraft,
+      { id: picked.id, name: picked.name, acronym: picked.acronym },
+    ])
+    setCompanyPickerId(null)
+  }
+
+  function removeCompany(id: string) {
+    setCompaniesDraft((current) => current?.filter((company) => company.id !== id) ?? current)
+  }
 
   const normalizedDraft = {
     invoicePaymentTermDays:
@@ -259,6 +331,110 @@ export function PartnerSettingsPanel({
         </div>
       </div>
 
+      <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-black tracking-tighter text-text-base">
+              Empresas clientes
+            </h2>
+            <p className="text-xs text-text-muted font-medium mt-1">
+              Define em quais empresas (SPE) este parceiro aparece para os usuários com vínculo
+              nelas.
+            </p>
+          </div>
+          {/* Sem `requirePagana`, de propósito: a rota real (`PUT
+              .../companies`) exige só `canManageMasterData` — ver
+              decisão T5-D3 do dono da API. Copiar o gate do prazo da
+              fatura aqui criaria um controle que a API recusaria. */}
+          {!isEditingCompanies && (
+            <Can perform="canManageMasterData" capability="establishmentWrites">
+              <button
+                type="button"
+                onClick={() => setCompaniesDraft(establishment.companies)}
+                className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-black text-primary hover:border-primary"
+              >
+                <Pencil size={14} /> Editar empresas
+              </button>
+            </Can>
+          )}
+        </div>
+
+        <div className="mt-6 space-y-3">
+          {isEditingCompanies ? (
+            <>
+              <div className="flex gap-2">
+                <div className="flex-1">
+                  <Combobox
+                    value={companyPickerId}
+                    onChange={setCompanyPickerId}
+                    options={companyOptions}
+                    searchable
+                    placeholder="Buscar empresa..."
+                    emptyMessage="Nenhuma empresa encontrada."
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={addCompany}
+                  disabled={!companyPickerId}
+                  className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Plus size={14} /> Adicionar
+                </button>
+              </div>
+
+              {companiesDraft.length === 0 ? (
+                <p className="text-xs text-text-muted">Nenhuma empresa classificada.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {companiesDraft.map((item) => (
+                    <li key={item.id}>
+                      <CompanyRow
+                        company={item}
+                        onRemove={() => removeCompany(item.id)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCompaniesDraft(null)
+                    setCompanyPickerId(null)
+                  }}
+                  className="flex-1 rounded-xl border border-border px-3 py-2 text-xs font-black text-text-base"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCompaniesMutation.mutate(companiesDraft.map((item) => item.id))
+                  }
+                  disabled={setCompaniesMutation.isPending}
+                  className="flex-1 rounded-xl bg-primary px-3 py-2 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {setCompaniesMutation.isPending ? 'Salvando...' : 'Salvar empresas'}
+                </button>
+              </div>
+            </>
+          ) : establishment.companies.length === 0 ? (
+            <p className="text-xs text-text-muted">Nenhuma empresa classificada.</p>
+          ) : (
+            <ul className="space-y-2">
+              {establishment.companies.map((item) => (
+                <li key={item.id}>
+                  <CompanyRow company={item} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+
       <Can perform="canManageMasterData" capability="establishmentWrites" requirePagana>
         {showStatusModal && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
@@ -325,6 +501,37 @@ function InfoRow({ icon, label, value }: { icon: ReactNode; label: string; value
         <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">{label}</p>
         <p className="text-sm font-bold text-text-base truncate mt-1">{value}</p>
       </div>
+    </div>
+  )
+}
+
+/** Uma empresa classificada — com `onRemove` fica editável, sem ele é só exibição. */
+function CompanyRow({
+  company,
+  onRemove,
+}: {
+  company: EstablishmentCompany
+  onRemove?: () => void
+}) {
+  return (
+    <div className="flex items-center gap-3 rounded-2xl bg-page/50 border border-border/50 p-4 min-w-0">
+      <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+        <Briefcase size={16} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-bold text-text-base truncate">{company.name}</p>
+        {company.acronym && <p className="text-xs text-text-muted truncate">{company.acronym}</p>}
+      </div>
+      {onRemove && (
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`Remover ${company.name}`}
+          className="shrink-0 rounded-lg p-2 text-text-muted hover:text-red-500"
+        >
+          <Trash2 size={16} />
+        </button>
+      )}
     </div>
   )
 }

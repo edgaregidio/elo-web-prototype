@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiRequest } from '../../../lib/api/api-client'
+import { apiRequest, downloadFile } from '../../../lib/api/api-client'
+import { ApiError } from '../../../lib/api/api-error'
 import {
+  downloadVoucherExport,
   downloadVoucherPdf,
   getVoucher,
   getVoucherNotifications,
@@ -11,13 +13,19 @@ import {
   sendVoucherEmail,
 } from './vouchers-api'
 
-vi.mock('../../../lib/api/api-client', () => ({
-  apiRequest: vi.fn(),
-  createRequestUrl: (path: string) => `/api${path}`,
-}))
+// `createRequestUrl` fica real. `downloadFile` é mockado: o export de vouchers
+// delega a ele o download inteiro (mesma sequência do export da conta), e a
+// chamada a `apiRequest` DENTRO do api-client não passaria por este mock.
+vi.mock('../../../lib/api/api-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../lib/api/api-client')>()
+  return { ...actual, apiRequest: vi.fn(), downloadFile: vi.fn() }
+})
 
 describe('vouchersApi', () => {
-  beforeEach(() => vi.mocked(apiRequest).mockReset())
+  beforeEach(() => {
+    vi.mocked(apiRequest).mockReset()
+    vi.mocked(downloadFile).mockReset()
+  })
 
   it('leva o filtro de tipo de beneficiário para a query da listagem', () => {
     void listVouchers({ beneficiaryKind: 'COMPANY' })
@@ -85,7 +93,7 @@ describe('vouchersApi', () => {
     void issueVoucher({
       beneficiaryId: 'b1',
       benefitId: 'bf1',
-      origin: 'MANUAL_EXCEPTION',
+      origin: 'INTERNAL',
       issuerCompanyId: 'c-par',
       salesUnitId: 'u-dia',
     })
@@ -93,7 +101,8 @@ describe('vouchersApi', () => {
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/vouchers', {
       op: 'voucher.issue',
       method: 'POST',
-      body: { beneficiaryId: 'b1', benefitId: 'bf1', origin: 'CORPORATE' },
+      // Sem origem, o corpo vai sem ela e a API aplica o padrão (INTERNAL).
+      body: { beneficiaryId: 'b1', benefitId: 'bf1' },
     })
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/vouchers', {
       op: 'voucher.issue',
@@ -101,7 +110,7 @@ describe('vouchersApi', () => {
       body: {
         beneficiaryId: 'b1',
         benefitId: 'bf1',
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         issuerCompanyId: 'c-par',
         salesUnitId: 'u-dia',
       },
@@ -142,5 +151,64 @@ describe('vouchersApi', () => {
       'Não foi possível baixar o PDF do voucher.',
     )
     expect(URL.createObjectURL).not.toHaveBeenCalled()
+  })
+
+  it('pede withTotals=true quando solicitado, e nada quando não', () => {
+    void listVouchers({ status: 'CONSUMED', withTotals: true })
+    void listVouchers({ status: 'CONSUMED' })
+
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/vouchers?status=CONSUMED&withTotals=true', {
+      op: 'voucher.list',
+    })
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/vouchers?status=CONSUMED', {
+      op: 'voucher.list',
+    })
+  })
+
+  it('leva os filtros e o format para o export, nunca limit/offset/sort, passando por downloadFile', async () => {
+    vi.mocked(downloadFile).mockResolvedValueOnce(undefined)
+
+    await downloadVoucherExport('xlsx', {
+      establishment: 'est-1',
+      status: 'CONSUMED',
+    })
+
+    const [path, accept, filename, options] = vi.mocked(downloadFile).mock.calls[0]
+    expect(path).toContain('/vouchers/export?')
+    expect(path).toContain('format=xlsx')
+    expect(path).toContain('establishment=est-1')
+    expect(path).toContain('status=CONSUMED')
+    expect(path).not.toContain('limit=')
+    expect(path).not.toContain('offset=')
+    expect(accept).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    expect(filename).toBe('extrato-detalhado.xlsx')
+    expect(options).toEqual({ op: 'voucher.export' })
+  })
+
+  it('propaga status e code do export como ApiError, sem traduzir nada', async () => {
+    // Este teste afirmava que a CAMADA DE API devolvia a frase em português.
+    // Devolvia mesmo: ela preferia `errorData.message` — o inglês do
+    // servidor — e caía numa frase pt-BR só quando o corpo vinha sem
+    // mensagem. Quem escolhe a frase é a tela; aqui só se carrega o que o
+    // backend promete estável — e agora é `apiRequest` (via `downloadFile`)
+    // quem monta o `ApiError`, não esta função.
+    vi.mocked(downloadFile).mockRejectedValueOnce(
+      new ApiError({
+        message: 'A API respondeu com status 422',
+        status: 422,
+        responseBody: {
+          code: 'VOUCHER_EXPORT_ROW_LIMIT_EXCEEDED',
+          message: "The filtered recorte has 25000 rows, above the export's limit of 20000.",
+        },
+      }),
+    )
+
+    const error = await downloadVoucherExport('pdf').catch((err: unknown) => err)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({
+      status: 422,
+      code: 'VOUCHER_EXPORT_ROW_LIMIT_EXCEEDED',
+    })
   })
 })

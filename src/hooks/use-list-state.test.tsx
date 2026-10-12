@@ -15,6 +15,25 @@ const wrapperWithEntry = (initialEntry: string) => {
   return Wrapper
 }
 
+/**
+ * Expõe `navigate` de DENTRO do mesmo `MemoryRouter` que o hook usa — é o
+ * jeito de simular "clicar de novo no item do menu" (navegação real, que
+ * muda `location.key`), diferente de `update()` do próprio hook.
+ */
+function navigableWrapper(initialEntry: string) {
+  const navigateRef: { current: ReturnType<typeof useNavigate> | null } = { current: null }
+  function CaptureNavigate({ children }: { children: ReactNode }) {
+    navigateRef.current = useNavigate()
+    return <>{children}</>
+  }
+  const Wrapper = ({ children }: { children: ReactNode }) => (
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <CaptureNavigate>{children}</CaptureNavigate>
+    </MemoryRouter>
+  )
+  return { Wrapper, navigateRef }
+}
+
 const CONFIG = {
   filters: ['status', 'establishment'] as const,
   defaults: { status: 'AVAILABLE' },
@@ -314,5 +333,63 @@ describe('useListState', () => {
     } finally {
       spy.mockRestore()
     }
+  })
+})
+
+describe('useListState — initial (valor gravado de verdade na URL)', () => {
+  const CONFIG_INITIAL = {
+    filters: ['status', 'period'] as const,
+    initial: { status: 'CONSUMED', period: '2026-09' },
+    defaultLimit: 20,
+  }
+
+  it('sem nada no endereço, grava initial na URL e defaultsReady fica true', () => {
+    const { result } = renderHook(() => useListState(CONFIG_INITIAL), { wrapper })
+    expect(result.current.filters).toMatchObject({ status: 'CONSUMED', period: '2026-09' })
+    expect(result.current.defaultsReady).toBe(true)
+  })
+
+  it('um filtro explícito no endereço vence o initial', () => {
+    const { result } = renderHook(() => useListState(CONFIG_INITIAL), {
+      wrapper: wrapperWithEntry('/vouchers?status=VALIDATED&period=2026-01'),
+    })
+    expect(result.current.filters).toMatchObject({ status: 'VALIDATED', period: '2026-01' })
+    expect(result.current.defaultsReady).toBe(true)
+  })
+
+  it('limpar um filtro depois do initial aplicado remove de verdade, não reaplica', () => {
+    const { result } = renderHook(() => useListState(CONFIG_INITIAL), { wrapper })
+    expect(result.current.filters.status).toBe('CONSUMED')
+
+    act(() => result.current.setFilter('status', null))
+
+    expect(result.current.filters.status).toBeUndefined()
+    // O outro, que ninguém tocou, continua no initial.
+    expect(result.current.filters.period).toBe('2026-09')
+  })
+
+  it('clearAdvancedFilters não é desfeito mesmo que a URL fique inteiramente vazia', () => {
+    const { result } = renderHook(() => useListState(CONFIG_INITIAL), { wrapper })
+    expect(result.current.filters).toMatchObject({ status: 'CONSUMED', period: '2026-09' })
+
+    act(() => result.current.clearAdvancedFilters())
+
+    // Sem isto, o reseed de `initial` reagiria à URL vazia como "entrada
+    // nova" e desfaria o clique em "Limpar filtros" na hora.
+    expect(result.current.filters).toEqual({})
+  })
+
+  it('renavegar para a MESMA rota sem desmontar (location.key muda) reaplica initial', () => {
+    const { Wrapper, navigateRef } = navigableWrapper(
+      '/financeiro/detalhado?status=VALIDATED&period=2026-01',
+    )
+    const { result } = renderHook(() => useListState(CONFIG_INITIAL), { wrapper: Wrapper })
+    expect(result.current.filters).toMatchObject({ status: 'VALIDATED', period: '2026-01' })
+
+    // O que o clique de novo no item do menu faz: navegar pro mesmo path,
+    // sem query string, SEM desmontar o componente (mesma instância do hook).
+    act(() => navigateRef.current!('/financeiro/detalhado'))
+
+    expect(result.current.filters).toMatchObject({ status: 'CONSUMED', period: '2026-09' })
   })
 })

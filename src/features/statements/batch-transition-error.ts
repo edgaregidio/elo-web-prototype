@@ -1,0 +1,99 @@
+import { ApiError } from '../../lib/api/api-error'
+import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../lib/api/describe-api-error'
+import type { BatchStatementAction, BatchTransitionItem } from './types/statement.types'
+
+/**
+ * A recusa de UM item do lote, em texto que o operador lê.
+ *
+ * Ramifica em `code` e em `status`, nunca na `message` do servidor — ela é
+ * prosa em inglês, escrita para quem depura, e muda sem aviso. O texto do
+ * backend é ignorado de propósito.
+ *
+ * O caso que dá o tom é o 409: o extrato mudou de status entre a lista carregar
+ * e o lote sair, quase sempre porque outra pessoa o moveu. "Transição ilegal"
+ * descreve o mecanismo; o que o operador precisa saber é que alguém chegou
+ * antes e que a tela está velha.
+ */
+export function describeBatchItemFailure(item: BatchTransitionItem): string {
+  if (item.code === 'STATEMENT_ILLEGAL_TRANSITION') {
+    return 'O status mudou desde que a lista foi carregada — outra pessoa moveu este extrato. Atualize e tente de novo.'
+  }
+  if (item.code === 'STATEMENT_ATTACHMENT_REQUIRED') {
+    return 'Falta a nota fiscal neste extrato.'
+  }
+  switch (item.status) {
+    case 404:
+      return 'Este extrato não está mais disponível para o seu acesso.'
+    case 403:
+      return 'Seu perfil não pode mover este extrato.'
+    case 422:
+      return 'Este extrato não atende a uma condição da ação.'
+    case 500:
+      return 'Falha inesperada neste extrato. Os demais não foram afetados.'
+    default:
+      return 'Não foi possível mover este extrato.'
+  }
+}
+
+export interface BatchRequestRefusal {
+  title: string
+  description: string
+  /** `true` quando o motivo é a senha — a tela mantém a aprovação aberta. */
+  password: boolean
+}
+
+/**
+ * A recusa da REQUISIÇÃO inteira — aquela em que nenhum extrato foi tocado.
+ *
+ * Separada da recusa por item porque a tela reage de forma oposta a cada uma:
+ * um item recusado é resultado a apresentar (a ação aconteceu, parcialmente);
+ * uma requisição recusada é um modal que continua aberto com a seleção
+ * intacta. `password` é o que a tela lê para não fechar nada.
+ *
+ * `action` entra porque o 422 de nível de requisição não tem um único
+ * significado: "informe o motivo da rejeição" só faz sentido para `REJECT` —
+ * nas demais ações cai no fallback genérico.
+ */
+export function describeBatchRequestRefusal(
+  err: unknown,
+  action: BatchStatementAction,
+): BatchRequestRefusal {
+  const code = err instanceof ApiError ? err.code : undefined
+
+  if (code === 'APPROVAL_PASSWORD_REQUIRED') {
+    return {
+      title: 'Confirme sua senha',
+      description: 'Informe sua senha para aprovar. Nenhum extrato foi aprovado.',
+      password: true,
+    }
+  }
+  if (code === 'APPROVAL_PASSWORD_INVALID') {
+    return {
+      title: 'Senha incorreta',
+      description: 'A senha não confere com a da sua conta. Nenhum extrato foi aprovado.',
+      password: true,
+    }
+  }
+  if (code === 'APPROVAL_PASSWORD_LOCKED') {
+    return {
+      title: 'Confirmação bloqueada temporariamente',
+      description:
+        'Tentativas demais com a senha errada. Aguarde alguns minutos e tente de novo — nenhum extrato foi aprovado.',
+      password: true,
+    }
+  }
+
+  return {
+    title: 'Nenhum extrato foi movido',
+    description: describeApiError(err, {
+      byCode: { ...COMMON_API_ERROR_MESSAGES },
+      byStatus: {
+        400: 'O pedido não foi aceito — revise a seleção e tente de novo.',
+        403: 'Seu perfil não tem permissão para revisar extratos.',
+        ...(action === 'REJECT' ? { 422: 'Informe o motivo da rejeição.' } : {}),
+      },
+      fallback: 'Não foi possível concluir a ação. Nenhum extrato foi movido.',
+    }),
+    password: false,
+  }
+}

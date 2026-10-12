@@ -74,9 +74,9 @@ describe('UserPasswordActions (PP-46)', () => {
     expect(
       screen.getByText(/Para trocar a sua própria senha, use a troca de senha da sua conta\./),
     ).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Abrir Minha conta' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Abrir Segurança' })).toHaveAttribute(
       'href',
-      '/conta',
+      '/meu-painel/seguranca',
     )
   })
 

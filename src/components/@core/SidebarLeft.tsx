@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard,
@@ -16,15 +15,13 @@ import {
   ChevronLeft,
   ChevronRight,
   X,
-  AlertCircle,
-  UserCog,
   SlidersHorizontal,
   RefreshCw,
 } from 'lucide-react'
-import { useAuth } from '../../features/auth/context/use-auth'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import { ROUTE_PERMISSIONS } from '../../features/auth/permissions/route-permissions'
-import { useEscapeKey } from '../../hooks/use-escape-key'
+import { useLogoutConfirm } from '../../hooks/use-logout-confirm'
+import { LogoutConfirmModal } from './LogoutConfirmModal'
 
 interface SidebarLeftProps {
   isOpen: boolean
@@ -47,14 +44,11 @@ export function SidebarLeft({
 }: SidebarLeftProps) {
   const navigate = useNavigate()
   const location = useLocation()
-  const { logout } = useAuth()
   const { can, isPagana, user } = usePermission()
   // Pedidos de permissão temporária só existem para contas da central: para
   // quem é de um estabelecimento a lista viria sempre vazia.
   const isCentral = !(user?.establishment?.id ?? user?.establishmentId)
-  const [showLogoutModal, setShowLogoutModal] = useState(false)
-
-  useEscapeKey(() => setShowLogoutModal(false), showLogoutModal)
+  const logoutConfirm = useLogoutConfirm()
 
   const allMenuItems: MenuItem[] = [
     {
@@ -95,7 +89,6 @@ export function SidebarLeft({
       label: 'Sincronização com o TSE',
       path: '/sync-config',
     },
-    { icon: <UserCog size={20} />, label: 'Minha conta', path: '/conta' },
     {
       icon: <ScrollText size={20} />,
       label: 'Extrato Detalhado',
@@ -124,12 +117,6 @@ export function SidebarLeft({
     return !requirement || can(requirement)
   })
 
-  const handleConfirmLogout = () => {
-    setShowLogoutModal(false)
-    logout()
-    navigate('/login', { replace: true })
-  }
-
   const handleNavigation = (path: string) => {
     navigate(path)
     if (isOpen) toggleMobile()
@@ -137,43 +124,8 @@ export function SidebarLeft({
 
   return (
     <>
-      {showLogoutModal && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => setShowLogoutModal(false)}
-          />
-
-          <div className="relative bg-page w-full max-w-sm rounded-3xl p-8 shadow-2xl border border-border animate-in zoom-in duration-200">
-            <div className="flex flex-col items-center text-center gap-6">
-              <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center">
-                <AlertCircle size={32} />
-              </div>
-
-              <div>
-                <h3 className="text-xl font-bold text-text-base">Deseja realmente sair?</h3>
-                <p className="text-text-muted mt-2">
-                  Você precisará fazer login novamente para acessar o portal.
-                </p>
-              </div>
-
-              <div className="flex flex-col w-full gap-3">
-                <button
-                  onClick={handleConfirmLogout}
-                  className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-4 rounded-2xl transition-colors cursor-pointer"
-                >
-                  Sim, encerrar sessão
-                </button>
-                <button
-                  onClick={() => setShowLogoutModal(false)}
-                  className="w-full bg-card hover:bg-border text-text-base font-bold py-4 rounded-2xl transition-colors border border-border cursor-pointer"
-                >
-                  Cancelar
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+      {logoutConfirm.open && (
+        <LogoutConfirmModal onConfirm={logoutConfirm.confirm} onCancel={logoutConfirm.cancel} />
       )}
 
       {isOpen && (
@@ -258,7 +210,7 @@ export function SidebarLeft({
         </nav>
 
         <button
-          onClick={() => setShowLogoutModal(true)}
+          onClick={logoutConfirm.show}
           className={`flex cursor-pointer items-center text-text-muted hover:text-red-500 transition-colors mt-auto font-medium px-4 py-3
           ${isRetracted ? 'lg:justify-center' : 'gap-4'}
         `}

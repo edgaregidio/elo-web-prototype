@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Search, Moon, Sun, Menu as MenuIcon, RefreshCw } from 'lucide-react'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { ScopeSummary } from '../../features/auth/components/ScopeSummary'
+import { UserMenu } from './UserMenu'
 
 interface NavbarProps {
   toggleMobile: () => void
@@ -86,17 +87,25 @@ export function Navbar({ toggleMobile, theme, toggleTheme }: NavbarProps) {
           <RefreshCw size={20} className={isRefreshing ? 'animate-spin text-primary' : ''} />
         </button>
 
-        <div className="flex items-center gap-3 border-l border-border pl-6 ml-3">
-          <div className="text-right hidden sm:flex flex-col items-end max-w-64">
-            <p className="text-sm font-bold leading-tight">{userName}</p>
-            <p className="text-[10px] text-text-muted uppercase font-bold tracking-tighter">
-              {userRole}
-            </p>
-            <ScopeSummary />
-          </div>
-          <div className="w-10 h-10 rounded-full bg-primary/20 border-2 border-primary overflow-hidden">
-            <img src={avatarUrl} alt={`Avatar de ${userName}`} />
-          </div>
+        {/* `ScopeSummary` fica FORA do botão do menu: ela própria pode ser um
+            `<Popover>` (conta com várias empresas) e um botão dentro de outro
+            botão quebra o HTML e os dois cliques (abrir o menu, abrir o
+            escopo) colidiriam. */}
+        <div className="flex flex-col items-end border-l border-border pl-6 ml-3">
+          <UserMenu>
+            <div className="flex items-center gap-3">
+              <div className="text-right hidden sm:block max-w-64">
+                <p className="text-sm font-bold leading-tight">{userName}</p>
+                <p className="text-[10px] text-text-muted uppercase font-bold tracking-tighter">
+                  {userRole}
+                </p>
+              </div>
+              <div className="w-10 h-10 rounded-full bg-primary/20 border-2 border-primary overflow-hidden">
+                <img src={avatarUrl} alt={`Avatar de ${userName}`} />
+              </div>
+            </div>
+          </UserMenu>
+          <ScopeSummary />
         </div>
       </div>
     </nav>

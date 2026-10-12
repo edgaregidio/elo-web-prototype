@@ -19,7 +19,7 @@ vi.mock('../lib/api/api-events', async (importOriginal) => ({
   reportApiUnavailable: vi.fn(),
 }))
 
-// Mesmo token válido usado em AccountPage.test.tsx (exp em 9999999999).
+// Mesmo token válido usado em SecuritySection.test.tsx (exp em 9999999999).
 const ACCESS =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature'
 

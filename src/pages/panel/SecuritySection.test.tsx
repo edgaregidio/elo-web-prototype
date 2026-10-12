@@ -5,17 +5,16 @@ import { MemoryRouter } from 'react-router-dom'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { MainRoutes } from '../routes'
-import { AuthProvider } from '../features/auth/context/AuthContext'
-import { clearTokens, saveTokens } from '../features/auth/storage/token-store'
-import { getTokens } from '../test/stored-tokens'
-import { notify } from '../components/@core/CustomToast'
+import { MainRoutes } from '../../routes'
+import { AuthProvider } from '../../features/auth/context/AuthContext'
+import { clearTokens, saveTokens } from '../../features/auth/storage/token-store'
+import { getTokens } from '../../test/stored-tokens'
+import { notify } from '../../components/@core/CustomToast'
 
 const ACCESS =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature'
 
 // Mesmo token expirado usado em AuthIntegration.test.tsx (iat/exp no passado).
-// Vencido, com todas as claims (dono legível).
 const MOCK_EXPIRED_ACCESS_TOKEN = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
   JSON.stringify({
     sub: 'user-123',
@@ -27,7 +26,8 @@ const MOCK_EXPIRED_ACCESS_TOKEN = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
     exp: 1000000010,
   }),
 ).replace(/=+$/, '')}.signature`
-vi.mock('../components/@core/CustomToast', () => ({
+
+vi.mock('../../components/@core/CustomToast', () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
 
@@ -49,7 +49,7 @@ afterEach(() => {
 })
 afterAll(() => server.close())
 
-function renderConta(path = '/conta') {
+function renderPanel(path = '/meu-painel/seguranca') {
   saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -65,40 +65,62 @@ function renderConta(path = '/conta') {
   )
 }
 
-async function preencher(atual: string, nova: string, confirma: string) {
+/** Abre o wizard e avança do passo 1 (senha atual) pro passo 2. */
+async function avancarParaNovaSenha(atual: string) {
   const user = userEvent.setup()
-  await screen.findByRole('heading', { name: 'Minha conta' })
-  await user.type(screen.getByLabelText('Senha atual'), atual)
-  await user.type(screen.getByLabelText('Nova senha'), nova)
-  await user.type(screen.getByLabelText('Confirmar nova senha'), confirma)
+  await screen.findByRole('heading', { name: 'Meu painel' })
   await user.click(screen.getByRole('button', { name: 'Alterar senha' }))
+  await user.type(screen.getByLabelText('Senha atual'), atual)
+  await user.click(screen.getByRole('button', { name: 'Continuar' }))
+  return user
 }
 
-describe('/conta (PP-45)', () => {
-  it('sem vínculo fora da /conta: a tela explicativa sem "Voltar" (cairia nela mesma)', async () => {
+/** Os 3 passos completos: atual → nova + confirmação → confirma. */
+async function preencher(atual: string, nova: string, confirma: string) {
+  const user = await avancarParaNovaSenha(atual)
+  await user.type(screen.getByLabelText('Nova senha'), nova)
+  await user.type(screen.getByLabelText('Confirmar nova senha'), confirma)
+  await user.click(screen.getByRole('button', { name: 'Confirmar nova senha' }))
+  return user
+}
+
+describe('/conta → /meu-painel/seguranca (PP-258 redireciona o endereço antigo da PP-45)', () => {
+  it('/conta redireciona para o painel, na seção Segurança', async () => {
+    renderPanel('/conta')
+    expect(await screen.findByRole('heading', { name: 'Meu painel' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Senha', level: 2 })).toBeInTheDocument()
+  })
+
+  it('/conta/ (barra no fim) redireciona do mesmo jeito', async () => {
+    renderPanel('/conta/')
+    expect(await screen.findByRole('heading', { name: 'Meu painel' })).toBeInTheDocument()
+  })
+})
+
+describe('/meu-painel/seguranca (PP-45/PP-258)', () => {
+  it('sem vínculo fora do painel: a tela explicativa sem "Voltar" (cairia nela mesma)', async () => {
     server.use(
       http.get('*/auth/me', () =>
         HttpResponse.json({ id: 'user-123', permissions: [], memberships: [] }),
       ),
     )
-    renderConta('/vouchers')
+    renderPanel('/vouchers')
     expect(await screen.findByRole('heading', { name: 'Conta sem vínculo' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Voltar' })).toBeNull()
   })
 
-  it('/conta/ (barra no fim) sem vínculo abre como /conta', async () => {
+  it('sem vínculo no painel, "Voltar" aparece', async () => {
     server.use(
       http.get('*/auth/me', () =>
         HttpResponse.json({ id: 'user-123', permissions: [], memberships: [] }),
       ),
     )
-    renderConta('/conta/')
-    expect(await screen.findByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+    renderPanel()
+    expect(await screen.findByRole('heading', { name: 'Meu painel' })).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: 'Voltar' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
   })
 
-  it('/auth/me "sem vínculo" segura a entrada: a /conta já abre na moldura enxuta, com "Voltar"', async () => {
+  it('/auth/me "sem vínculo" segura a entrada: o painel já abre na moldura enxuta, com "Voltar"', async () => {
     let releaseMe: () => void = () => {}
     server.use(
       http.get('*/auth/me', async () => {
@@ -108,34 +130,57 @@ describe('/conta (PP-45)', () => {
         return HttpResponse.json({ id: 'user-123', permissions: [], memberships: [] })
       }),
     )
-    renderConta()
+    renderPanel()
     await new Promise((resolve) => setTimeout(resolve, 50))
-    // Nada na tela antes do perfil: nem a página com menu, nem listas.
-    expect(screen.queryByRole('heading', { name: 'Minha conta' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Meu painel' })).toBeNull()
     releaseMe()
-    expect(await screen.findByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Meu painel' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Voltar' })).toBeInTheDocument()
+  })
+
+  it('foco vai pro primeiro campo de cada passo (acessibilidade, PP-258)', async () => {
+    renderPanel()
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: 'Meu painel' })
+    await user.click(screen.getByRole('button', { name: 'Alterar senha' }))
+    expect(screen.getByLabelText('Senha atual')).toHaveFocus()
+
+    await user.type(screen.getByLabelText('Senha atual'), 'atual-1234')
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    expect(screen.getByLabelText('Nova senha')).toHaveFocus()
+  })
+
+  it('senha atual vazia: erro local, sem requisição', async () => {
+    const change = vi.fn(() => HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r2' }))
+    server.use(http.post('*/auth/change-password', change))
+    renderPanel()
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: 'Meu painel' })
+    await user.click(screen.getByRole('button', { name: 'Alterar senha' }))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    expect(await screen.findByText('Informe a senha atual.')).toBeInTheDocument()
+    expect(change).not.toHaveBeenCalled()
+    // Não avançou: os campos do passo 2 não existem ainda.
+    expect(screen.queryByLabelText('Nova senha')).toBeNull()
   })
 
   it('dois envios no mesmo tick geram uma troca só', async () => {
     const change = vi.fn(() => HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r2' }))
     server.use(http.post('*/auth/change-password', change))
-    renderConta()
-    const user = userEvent.setup()
-    await screen.findByRole('heading', { name: 'Minha conta' })
-    await user.type(screen.getByLabelText('Senha atual'), 'atual-1234')
+    renderPanel()
+    const user = await avancarParaNovaSenha('atual-1234')
     await user.type(screen.getByLabelText('Nova senha'), 'nova-senha-1')
     await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
-    const form = screen.getByRole('button', { name: 'Alterar senha' }).closest('form')!
-    fireEvent.submit(form)
-    fireEvent.submit(form)
+    const button = screen.getByRole('button', { name: 'Confirmar nova senha' })
+    fireEvent.click(button)
+    fireEvent.click(button)
     await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Senha alterada'))
     expect(change).toHaveBeenCalledTimes(1)
   })
 
   it('offline, a troca não fica pausada: sai e a falha aparece', async () => {
     server.use(http.post('*/auth/change-password', () => HttpResponse.error()))
-    renderConta()
+    renderPanel()
     onlineManager.setOnline(false)
     try {
       await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
@@ -150,21 +195,22 @@ describe('/conta (PP-45)', () => {
     }
   })
 
-  it('senha atual errada mostra erro no campo e mantém a sessão', async () => {
+  it('senha atual errada mostra erro no campo (de volta ao passo 1) e mantém a sessão', async () => {
     server.use(
       http.post('*/auth/change-password', () =>
         HttpResponse.json({ code: 'CURRENT_PASSWORD_INVALID', message: 'x' }, { status: 401 }),
       ),
     )
-    renderConta()
+    renderPanel()
     await preencher('errada-123', 'nova-senha-1', 'nova-senha-1')
     expect(await screen.findByText('Senha atual incorreta.')).toBeInTheDocument()
     expect(getTokens()?.refreshToken).toBe('r1')
-    expect(screen.getByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+    // Voltou pro passo 1: o campo de senha atual está visível de novo.
+    expect(screen.getByLabelText('Senha atual')).toBeInTheDocument()
   })
 
   it.each([400, 422])(
-    '%i de validação sem código: mensagem traduzida no campo, nunca o texto cru',
+    '%i de validação sem código: mensagem traduzida no campo (passo 2), nunca o texto cru',
     async (status) => {
       server.use(
         http.post('*/auth/change-password', () =>
@@ -178,30 +224,36 @@ describe('/conta (PP-45)', () => {
           ),
         ),
       )
-      renderConta()
+      renderPanel()
       await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
       expect(await screen.findByRole('alert')).toHaveTextContent(
         'A senha não foi aceita. Confira as regras e tente de novo.',
       )
       expect(screen.queryByText(/must be shorter/)).toBeNull()
       expect(notify.error).not.toHaveBeenCalled()
+      // Ainda no passo 2: o campo de nova senha continua visível.
+      expect(screen.getByLabelText('Nova senha')).toBeInTheDocument()
     },
   )
 
-  it('sucesso grava o par novo e avisa', async () => {
+  it('sucesso grava o par novo, avisa e mostra a tela de sucesso', async () => {
     server.use(
       http.post('*/auth/change-password', () =>
         HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-novo' }),
       ),
     )
-    renderConta()
+    renderPanel()
     await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
     await waitFor(() => expect(getTokens()?.refreshToken).toBe('r-novo'))
     expect(notify.success).toHaveBeenCalledWith('Senha alterada')
+    expect(await screen.findByRole('heading', { name: 'Senha alterada' })).toBeInTheDocument()
+    expect(
+      screen.getByText(/esta sessão continua normalmente/i, { exact: false }),
+    ).toBeInTheDocument()
   })
 
   it('valida localmente: nova igual à atual', async () => {
-    renderConta()
+    renderPanel()
     await preencher('mesma-senha', 'mesma-senha', 'mesma-senha')
     expect(screen.getByText('A nova senha precisa ser diferente da atual.')).toBeInTheDocument()
   })
@@ -212,14 +264,12 @@ describe('/conta (PP-45)', () => {
       http.post('*/auth/change-password', () => new HttpResponse(null, { status: 401 })),
       http.post('*/auth/refresh', refresh),
     )
-    renderConta()
+    renderPanel()
     await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
     await waitFor(() => expect(getTokens()).toBeNull())
     expect(screen.queryByText('Senha atual incorreta.')).not.toBeInTheDocument()
-    // O 401 sem código passou pelo ciclo de refresh do api-client.
     expect(refresh).toHaveBeenCalledTimes(1)
     expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
-    // "Sessão expirou" aparece uma vez só: no login, não num toast a mais.
     expect(screen.getByText('Sua sessão expirou. Entre novamente.')).toBeInTheDocument()
     expect(notify.error).not.toHaveBeenCalled()
   })
@@ -237,27 +287,25 @@ describe('/conta (PP-45)', () => {
         return HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r-pos-troca' })
       }),
     )
-    renderConta()
-    await screen.findByRole('heading', { name: 'Minha conta' })
-    // Simula os 15 min de ociosidade em /conta: o access token guardado vence
-    // enquanto o refresh token (dias de validade) continua bom.
+    renderPanel()
+    await screen.findByRole('heading', { name: 'Meu painel' })
+    // Simula os 15 min de ociosidade: o access token guardado vence enquanto
+    // o refresh token (dias de validade) continua bom.
     saveTokens({ accessToken: MOCK_EXPIRED_ACCESS_TOKEN, refreshToken: 'r1' })
 
     await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
 
     await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Senha alterada'))
-    expect(screen.getByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
     expect(getTokens()?.refreshToken).toBe('r-pos-troca')
   })
 
   it('access token vencido cujo refresh também falha desloga com aviso de sessão expirada', async () => {
     server.use(
       http.post('*/auth/refresh', () => new HttpResponse(null, { status: 401 })),
-      // O guard de JWT recusa o access token vencido: 401 sem `code`.
       http.post('*/auth/change-password', () => new HttpResponse(null, { status: 401 })),
     )
-    renderConta()
-    await screen.findByRole('heading', { name: 'Minha conta' })
+    renderPanel()
+    await screen.findByRole('heading', { name: 'Meu painel' })
     saveTokens({ accessToken: MOCK_EXPIRED_ACCESS_TOKEN, refreshToken: 'r1' })
 
     await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
@@ -267,26 +315,13 @@ describe('/conta (PP-45)', () => {
     expect(notify.error).not.toHaveBeenCalled()
   })
 
-  it('senha atual vazia: erro local, sem requisição', async () => {
-    const change = vi.fn(() => HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r2' }))
-    server.use(http.post('*/auth/change-password', change))
-    renderConta()
-    const user = userEvent.setup()
-    await screen.findByRole('heading', { name: 'Minha conta' })
-    await user.type(screen.getByLabelText('Nova senha'), 'nova-senha-1')
-    await user.type(screen.getByLabelText('Confirmar nova senha'), 'nova-senha-1')
-    await user.click(screen.getByRole('button', { name: 'Alterar senha' }))
-    expect(await screen.findByText('Informe a senha atual.')).toBeInTheDocument()
-    expect(change).not.toHaveBeenCalled()
-  })
-
   it('401 com code desconhecido é a sessão: renova, tenta uma vez mais e, recusado de novo, desloga com o aviso', async () => {
     const change = vi.fn(() =>
       HttpResponse.json({ code: 'ALGUM_CODIGO_NOVO', message: 'x' }, { status: 401 }),
     )
     const refresh = vi.fn(() => HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r2' }))
     server.use(http.post('*/auth/change-password', change), http.post('*/auth/refresh', refresh))
-    renderConta()
+    renderPanel()
     await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
     expect(await screen.findByText('Sua sessão expirou. Entre novamente.')).toBeInTheDocument()
     expect(change).toHaveBeenCalledTimes(2)
@@ -301,7 +336,7 @@ describe('/conta (PP-45)', () => {
         HttpResponse.json({ accessToken: 'nao-e-jwt', refreshToken: 'r2' }),
       ),
     )
-    renderConta()
+    renderPanel()
     await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
     expect(await screen.findByText('Senha alterada. Entre com a nova senha.')).toBeInTheDocument()
     expect(getTokens()).toBeNull()

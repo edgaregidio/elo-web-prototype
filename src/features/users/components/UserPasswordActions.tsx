@@ -362,8 +362,8 @@ export function UserPasswordActions({
         </h2>
         <p className="mt-1 text-sm font-medium text-text-muted">
           {OWN_PASSWORD_HINT}{' '}
-          <Link to="/conta" className="font-bold text-primary hover:underline">
-            Abrir Minha conta
+          <Link to="/meu-painel/seguranca" className="font-bold text-primary hover:underline">
+            Abrir Segurança
           </Link>
         </p>
       </section>

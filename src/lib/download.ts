@@ -16,5 +16,8 @@ export function downloadBlob(blob: Blob, filename: string): void {
   document.body.appendChild(anchor)
   anchor.click()
   anchor.remove()
-  URL.revokeObjectURL(url)
+  // Revoga no próximo tick: revogar no mesmo tick do click() corre risco de
+  // invalidar a blob URL antes do navegador terminar de iniciar o download
+  // (principalmente no Firefox).
+  setTimeout(() => URL.revokeObjectURL(url), 0)
 }

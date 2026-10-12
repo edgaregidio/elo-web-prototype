@@ -244,19 +244,11 @@ export async function downloadVoucherPdf(voucherId: string, filename?: string): 
   // 204 (ou corpo que não é arquivo) não tem o que baixar.
   if (!(blob instanceof Blob)) throw new Error(failure)
 
-  let url: string
   try {
-    url = window.URL.createObjectURL(blob)
+    downloadBlob(blob, filename || `voucher-${voucherId.slice(0, 8)}.pdf`)
   } catch (error) {
     throw new Error(failure, { cause: error })
   }
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename || `voucher-${voucherId.slice(0, 8)}.pdf`
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  window.URL.revokeObjectURL(url)
 }
 
 export type VoucherExportFormat = 'pdf' | 'xlsx'

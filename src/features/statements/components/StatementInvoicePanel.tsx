@@ -147,8 +147,10 @@ export function StatementInvoicePanel({
   const canSend = postLegal && !hasKey
   // O anexo foi gravado mas o extrato nunca chegou a `SUBMIT` — ex.: a chamada
   // de envio falhou depois do `attachStatementDocument`. Sem este botão, a
-  // única saída era excluir e subir o arquivo de novo.
-  const canResubmit = postLegal && hasKey
+  // única saída era excluir e subir o arquivo de novo. Só com o arquivo de
+  // fato no bucket: sem ele, o `SUBMIT` mandaria para análise uma NF que
+  // ninguém consegue abrir.
+  const canResubmit = postLegal && attachment?.present === true
   const canReplace = deleteLegal
   const canDelete = deleteLegal
   const canViewOrDownload = attachment?.present === true
@@ -179,12 +181,19 @@ export function StatementInvoicePanel({
   }
 
   const handleView = async () => {
+    // A aba abre AINDA no clique, antes do `await`: aberta depois da rede, o
+    // bloqueador de pop-up (Safari sempre; os outros se a resposta demorar)
+    // a descarta. A URL entra quando chega.
+    const tab = window.open('', '_blank')
+    if (tab) tab.opener = null
     const url = await resolveFreshUrl()
     if (!url) {
+      tab?.close()
       notify.error('Documento indisponível', 'A URL pré-assinada não foi retornada.')
       return
     }
-    window.open(url, '_blank')
+    if (tab) tab.location.href = url
+    else window.open(url, '_blank')
   }
 
   const handleDownload = async () => {
@@ -290,8 +299,10 @@ export function StatementInvoicePanel({
     setIsResubmitting(true)
     try {
       const submitted = await transitionStatement(statement.id, { action: 'SUBMIT' })
-      onChanged(submitted)
+      // Mesma ordem dos outros handlers: o refetch primeiro, e a resposta da
+      // ação por último, para ela não ser sobrescrita por uma leitura velha.
       await refresh()
+      onChanged(submitted)
       notify.success('NF enviada', "O extrato está em 'NF recebida'.")
     } catch (err) {
       notify.error('Erro ao enviar a NF', describeAttachError(err))

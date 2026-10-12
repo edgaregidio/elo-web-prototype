@@ -348,6 +348,43 @@ describe('StatementInvoicePanel', () => {
     expect(onChanged).toHaveBeenCalledWith(expect.objectContaining({ status: 'SUBMITTED' }))
   })
 
+  it('sem o arquivo no bucket não oferece "Enviar para análise"', () => {
+    renderPanel({
+      id: 's1',
+      status: 'PENDING_ATTACHMENT',
+      attachment: { key: 'k', present: false },
+    })
+
+    expect(screen.queryByRole('button', { name: /enviar para análise/i })).not.toBeInTheDocument()
+  })
+
+  it('"Ver NF" abre a aba ainda no clique e só depois aponta para a URL nova', async () => {
+    const user = userEvent.setup()
+    const tab = { opener: {}, location: { href: '' }, close: vi.fn() }
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
+    let resolveDetail!: (value: StatementDetail) => void
+    vi.mocked(getStatementDetail).mockReturnValue(
+      new Promise((resolve) => {
+        resolveDetail = resolve
+      }),
+    )
+    renderPanel({
+      id: 's1',
+      status: 'SUBMITTED',
+      attachment: { key: 'k', present: true },
+    })
+
+    await user.click(screen.getByRole('button', { name: /ver nf/i }))
+    // Aberta antes da resposta: o bloqueador de pop-up só aceita no clique.
+    expect(openSpy).toHaveBeenCalledWith('', '_blank')
+    expect(tab.opener).toBeNull()
+
+    resolveDetail(detail({ attachment: { key: 'k', present: true, url: 'https://s3.example/nf.pdf' } }))
+    await waitFor(() => expect(tab.location.href).toBe('https://s3.example/nf.pdf'))
+    expect(openSpy).toHaveBeenCalledTimes(1)
+    openSpy.mockRestore()
+  })
+
   it('canAttachFilesToGav sozinha libera enviar/substituir mas não excluir', () => {
     renderPanel(
       { id: 's1', status: 'SUBMITTED', attachment: { key: 'k', present: true } },

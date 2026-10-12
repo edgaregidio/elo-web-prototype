@@ -87,11 +87,22 @@ describe('UserGrantsHistory — lista paginada (PP-385)', () => {
     expect(screen.getByLabelText('Situação das concessões')).toHaveValue('ACTIVE')
   })
 
-  it('mostra quem concedeu e quando, resolvendo o autor pelo nome', async () => {
+  it('mostra a primeira concessão e quem concedeu por último, separados (o autor pelo nome)', async () => {
     render()
-    expect(await screen.findByText('Concedida em 10/08/2026 por Ana Admin')).toBeInTheDocument()
+    // `createdAt` é a PRIMEIRA concessão; `grantedBy`, a ÚLTIMA: dois chips.
+    expect(await screen.findByText('Concedida pela primeira vez em 10/08/2026')).toBeInTheDocument()
+    expect(await screen.findByText('Última concessão por Ana Admin')).toBeInTheDocument()
+    expect(screen.queryByText(/Concedida em .* por/)).toBeNull()
     expect(screen.getByText('Ativa')).toBeInTheDocument()
     expect(screen.getByText('Sem prazo de expiração')).toBeInTheDocument()
+  })
+
+  it('o subtítulo descreve o estado atual por permissão, não promete o histórico completo', async () => {
+    render()
+    await screen.findByText('Gerenciar usuários')
+    expect(
+      screen.getByText(/A situação atual de cada permissão já concedida a este usuário/),
+    ).toHaveTextContent('o histórico completo de eventos fica na trilha de auditoria')
   })
 
   it('pagina no servidor: "Próxima página" pede o offset seguinte', async () => {
@@ -280,7 +291,7 @@ describe('UserGrantsHistory — revogar com confirmação (PP-384/PP-385)', () =
     expect(dialog).toHaveTextContent('Revogar Gerenciar usuários de Fulano?')
     expect(dialog).toHaveTextContent('O usuário será desconectado de todas as sessões')
     expect(dialog).toHaveTextContent(
-      'A concessão continua no histórico como revogada e pode ser concedida de novo depois.',
+      'A concessão fica registrada como revogada até ser concedida de novo.',
     )
     expect(revokeUserPermission).not.toHaveBeenCalled()
   })
@@ -300,7 +311,10 @@ describe('UserGrantsHistory — revogar com confirmação (PP-384/PP-385)', () =
       expect(revokeUserPermission).toHaveBeenCalledWith('user-1', 'canManageUsers'),
     )
     await waitFor(() =>
-      expect(notify.success).toHaveBeenCalledWith('Permissão revogada', expect.any(String)),
+      expect(notify.success).toHaveBeenCalledWith(
+        'Permissão revogada',
+        'A concessão fica registrada como revogada até ser concedida de novo, e as sessões do usuário foram encerradas.',
+      ),
     )
     await waitFor(() =>
       expect(vi.mocked(listUserGrants).mock.calls.length).toBeGreaterThan(callsBefore),

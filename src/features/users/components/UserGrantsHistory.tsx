@@ -157,7 +157,7 @@ export function UserGrantsHistory({ userId, userName, canRevoke }: UserGrantsHis
       setConfirming(null)
       notify.success(
         'Permissão revogada',
-        'A concessão segue no histórico como revogada, e as sessões do usuário foram encerradas.',
+        'A concessão fica registrada como revogada até ser concedida de novo, e as sessões do usuário foram encerradas.',
       )
       await refresh()
     },
@@ -207,8 +207,9 @@ export function UserGrantsHistory({ userId, userName, canRevoke }: UserGrantsHis
           Histórico de concessões
         </h3>
         <p className="mt-0.5 text-xs font-medium text-text-muted">
-          Concessões ativas, vencidas e revogadas registradas para este usuário, das mais recentes
-          para as mais antigas.
+          A situação atual de cada permissão já concedida a este usuário (ativa, vencida ou
+          revogada), das mais recentes para as mais antigas. Conceder de novo reativa a mesma
+          concessão; o histórico completo de eventos fica na trilha de auditoria.
         </p>
       </div>
 
@@ -371,9 +372,7 @@ export function UserGrantsHistory({ userId, userName, canRevoke }: UserGrantsHis
               </strong>{' '}
               (Web e App) e precisará entrar de novo.
             </li>
-            <li>
-              A concessão continua no histórico como revogada e pode ser concedida de novo depois.
-            </li>
+            <li>A concessão fica registrada como revogada até ser concedida de novo.</li>
           </ul>
         </Dialog>
       )}
@@ -473,15 +472,19 @@ function GrantRow({
               {grant.grantedVia ? `Perfil: ${grant.grantedVia}` : 'Individual'}
             </span>
 
-            {(createdAt || grantedByLabel) && (
+            {/* Dois momentos diferentes (contrato da API): `createdAt` é a
+                PRIMEIRA concessão e não muda quando ela é concedida de novo;
+                `grantedBy` é quem concedeu por ÚLTIMO. */}
+            {createdAt && (
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border/50">
+                <Clock size={12} className="text-text-muted/70" />
+                {`Concedida pela primeira vez em ${createdAt}`}
+              </span>
+            )}
+            {grantedByLabel && (
               <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border/50">
                 <UserRound size={12} className="text-text-muted/70" />
-                {[
-                  createdAt ? `Concedida em ${createdAt}` : 'Concedida',
-                  grantedByLabel && `por ${grantedByLabel}`,
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
+                {`Última concessão por ${grantedByLabel}`}
               </span>
             )}
           </div>

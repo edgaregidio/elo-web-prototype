@@ -20,9 +20,15 @@ vi.mock('react-router-dom', async (importOriginal) => {
 // O provider de verdade vive no DefaultLayout (PP-98); aqui só a forma do
 // contexto que `Partners` consome (`withCompany` no `getRowHref`, achado 3
 // do round 3).
-const workContext = vi.hoisted(() => ({ companyId: null as string | null }))
+const workContext = vi.hoisted(() => ({
+  companyId: null as string | null,
+  companyExplicit: false,
+}))
 vi.mock('../features/context/use-work-context', () => ({
-  useWorkContext: () => ({ companyId: workContext.companyId }),
+  useWorkContext: () => ({
+    companyId: workContext.companyId,
+    companyExplicit: workContext.companyExplicit,
+  }),
 }))
 
 const establishment: Establishment = {
@@ -158,6 +164,7 @@ describe('Partners: linha abre o parceiro (PP-101)', () => {
   afterEach(() => {
     vi.clearAllMocks()
     workContext.companyId = null
+    workContext.companyExplicit = false
   })
 
   it('a primeira célula da linha é um <a href> de verdade para /parceiros/:id', async () => {
@@ -171,12 +178,22 @@ describe('Partners: linha abre o parceiro (PP-101)', () => {
   // o parceiro em nova aba (Ctrl/Cmd/middle-click) perdia a empresa escolhida
   // nesta aba — a aba nova não tem `sessionCompany` e cairia no localStorage
   // (desatualizado) ou na primeira empresa.
-  it('carrega a empresa do contexto de trabalho no href, como o GlobalSearch', async () => {
+  it('carrega a empresa escolhida nesta sessão no href, como o GlobalSearch', async () => {
     workContext.companyId = 'c-sul'
+    workContext.companyExplicit = true
     renderWithProviders(<Partners />, { user: paganaUser() })
 
     const link = await screen.findByRole('link', { name: new RegExp(establishment.name) })
     expect(link).toHaveAttribute('href', '/parceiros/establishment-1?empresa=c-sul')
+  })
+
+  it('não leva a empresa que veio só do padrão ou da guardada (review do #87)', async () => {
+    workContext.companyId = 'c-sul'
+    workContext.companyExplicit = false
+    renderWithProviders(<Partners />, { user: paganaUser() })
+
+    const link = await screen.findByRole('link', { name: new RegExp(establishment.name) })
+    expect(link).toHaveAttribute('href', '/parceiros/establishment-1')
   })
 
   it('clicar em outra célula da linha (fora do link) também navega para /parceiros/:id', async () => {

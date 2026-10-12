@@ -21,15 +21,31 @@ const NEW_LINK_HINT_SIGNED_IN =
 const NEW_LINK_HINT_SIGNED_OUT =
   'Entre na sua conta e use o botão "Enviar link de validação" no aviso do topo para receber um link novo.'
 
+/**
+ * PP-250: o endereço confirmado já era de outra conta quando o link foi
+ * aberto (409 `EMAIL_TAKEN`, só na confirmação de uma TROCA pendente). Nada
+ * mudou: o e-mail atual continua valendo, e quem resolve é um administrador.
+ */
+const EMAIL_TAKEN_HINT =
+  'A troca de e-mail não foi feita: o e-mail atual da conta continua valendo para entrar. Peça a um administrador para cadastrar outro endereço.'
+
 type Outcome =
-  { kind: 'success' } | { kind: 'error'; message: string; hint: string | null; retry: boolean }
+  | { kind: 'success'; sessionEnded: boolean }
+  | { kind: 'error'; message: string; hint: string | null; retry: boolean }
 
 /**
  * `/validar-email#<token>` (PP-248), aberta pelo link do e-mail (PP-247).
  *
  * Pública: funciona com e sem sessão — quem tem o link prova o endereço, e a
- * confirmação não cria nem troca sessão. Com sessão na tela, relê o
- * `/auth/me` depois da resposta: o aviso de e-mail não validado some na hora.
+ * confirmação não cria sessão. Com sessão na tela, relê o `/auth/me` depois
+ * da resposta: o aviso de e-mail não validado some na hora.
+ *
+ * PP-250: o link de uma TROCA de e-mail pendente (pedida por um
+ * administrador) aplica a troca — o endereço novo vira o de entrar — e a API
+ * encerra todas as sessões da conta. A resposta (204) é a mesma; quem
+ * descobre é a releitura (`settleSessionAfterEmailConfirm`, `SESSION_REVOKED`).
+ * Encerrada, a tela diz que o e-mail de acesso mudou e pede para entrar de
+ * novo com ele, em vez do "sua sessão expirou".
  *
  * Confirma sozinha ao abrir, UMA vez por token (o link é de uso único: uma
  * segunda chamada — o duplo efeito do StrictMode, um re-render — responderia
@@ -43,7 +59,8 @@ export function EmailVerificationPage() {
 }
 
 function EmailVerificationConfirm({ token }: { token: string }) {
-  const { isAuthenticated, isInitializing, refreshProfile } = useAuth()
+  const { isAuthenticated, isInitializing, refreshProfile, settleSessionAfterEmailConfirm } =
+    useAuth()
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const started = useRef(false)
   const noAnswerBefore = useRef(false)
@@ -53,9 +70,11 @@ function EmailVerificationConfirm({ token }: { token: string }) {
     mutationFn: confirmEmailVerificationApi,
     // A página mostra o próprio resultado: nada de toast global por cima.
     meta: { skipGlobalErrorToast: true },
-    onSuccess: () => {
-      setOutcome({ kind: 'success' })
-      void refreshProfile()
+    onSuccess: async () => {
+      // Espera a releitura: se a sessão acabou (troca de e-mail aplicada), a
+      // tela de sucesso já nasce dizendo isso, sem piscar o "Ir para o painel".
+      const session = await settleSessionAfterEmailConfirm()
+      setOutcome({ kind: 'success', sessionEnded: session === 'ended' })
     },
     onError: (error) => {
       const message = normalizeError(error).message
@@ -90,6 +109,9 @@ function EmailVerificationConfirm({ token }: { token: string }) {
           return
         case 'EMAIL_VERIFICATION_TOKEN_INVALID':
           setOutcome({ kind: 'error', message, hint: newLinkHint, retry: false })
+          return
+        case 'EMAIL_TAKEN':
+          setOutcome({ kind: 'error', message, hint: EMAIL_TAKEN_HINT, retry: false })
           return
         default:
           // 429 (limite da borda), 400 sem `code` e o que mais vier: o texto
@@ -132,13 +154,39 @@ function EmailVerificationConfirm({ token }: { token: string }) {
     )
   }
 
+  if (outcome?.kind === 'success' && outcome.sessionEnded) {
+    return (
+      <AuthPageShell title="E-mail alterado">
+        <div role="status" className="flex flex-col gap-3">
+          <p className="font-semibold text-text-base">
+            Pronto! Seu novo e-mail foi confirmado e agora é ele que você usa para entrar.
+          </p>
+          <p className="text-sm font-medium text-text-muted">
+            Por segurança, sua sessão foi encerrada. Entre de novo usando o e-mail novo.
+          </p>
+        </div>
+        {homeLink}
+      </AuthPageShell>
+    )
+  }
+
   if (outcome?.kind === 'success') {
     return (
       <AuthPageShell title="E-mail validado">
-        <p role="status" className="font-semibold text-text-base">
-          Pronto! Seu e-mail foi validado. Você vai receber os avisos da sua conta e pode redefinir
-          a senha por ele.
-        </p>
+        <div role="status" className="flex flex-col gap-3">
+          <p className="font-semibold text-text-base">
+            Pronto! Seu e-mail foi validado. Você vai receber os avisos da sua conta e pode
+            redefinir a senha por ele.
+          </p>
+          {/* Sem sessão, a tela não sabe se o link era de uma troca de e-mail
+              (a resposta é a mesma): a frase cobre os dois casos. */}
+          {!isAuthenticated && (
+            <p className="text-sm font-medium text-text-muted">
+              Se este endereço substitui o e-mail anterior da sua conta, use-o para entrar a partir
+              de agora.
+            </p>
+          )}
+        </div>
         {homeLink}
       </AuthPageShell>
     )

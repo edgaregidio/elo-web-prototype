@@ -46,10 +46,10 @@ let lastChangeBody: unknown = null
 
 const server = setupServer(
   http.post('*/auth/login', async ({ request }) => {
-    const body = (await request.json()) as { login: string }
+    const body = (await request.json()) as { email: string }
     // Corpo vazio (fora do contrato): nem par nem troca pendente.
-    if (body.login === 'vazio@example.com') return new HttpResponse(null, { status: 204 })
-    if (body.login === 'marcada@example.com') {
+    if (body.email === 'vazio@example.com') return new HttpResponse(null, { status: 204 })
+    if (body.email === 'marcada@example.com') {
       return HttpResponse.json({
         mustChangePassword: true,
         reason: 'TEMPORARY_PASSWORD',
@@ -90,14 +90,14 @@ function Probe() {
       <div data-testid="login-error">{auth.loginError ?? ''}</div>
       <button
         onClick={() =>
-          auth.login({ login: 'vazio@example.com', password: 'senha-123' }).catch(() => {})
+          auth.login({ email: 'vazio@example.com', password: 'senha-123' }).catch(() => {})
         }
       >
         login vazio
       </button>
       <button
         onClick={() =>
-          auth.login({ login: 'normal@example.com', password: 'senha-123' }).catch(() => {})
+          auth.login({ email: 'normal@example.com', password: 'senha-123' }).catch(() => {})
         }
       >
         login normal tratado
@@ -108,12 +108,12 @@ function Probe() {
         {`${auth.user?.name ?? '-'}|${auth.user?.role ?? '-'}|${(auth.user?.permissions ?? []).join(',')}`}
       </div>
       <button
-        onClick={() => void auth.login({ login: 'marcada@example.com', password: 'temp-1234' })}
+        onClick={() => void auth.login({ email: 'marcada@example.com', password: 'temp-1234' })}
       >
         login marcada
       </button>
       <button
-        onClick={() => void auth.login({ login: 'normal@example.com', password: 'senha-123' })}
+        onClick={() => void auth.login({ email: 'normal@example.com', password: 'senha-123' })}
       >
         login normal
       </button>

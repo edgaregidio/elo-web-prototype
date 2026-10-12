@@ -33,7 +33,7 @@ describe('getErrorMessage — cadeia de resolução', () => {
     const source = httpError('user.create', 409, { technicalMessage: 'x' })
     const message = getErrorMessage(normalizeError(source))
 
-    expect(message).toBe('Este login já está em uso por outra conta.')
+    expect(message).toBe('Este e-mail já está em uso por outra conta.')
   })
 
   it('sem código e sem entrada por operação, cai no status', () => {

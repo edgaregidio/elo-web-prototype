@@ -93,6 +93,7 @@ export function testAuthValue(user: User | null): AuthContextType {
       }),
     }),
     refreshProfile: async () => {},
+    settleSessionAfterEmailConfirm: async () => (user ? 'alive' : 'signedOut'),
     sessionNotice: null,
     restoreFailed: false,
     retrySessionRestore: () => {},

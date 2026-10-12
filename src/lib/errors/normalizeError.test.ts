@@ -124,3 +124,29 @@ describe('normalizeError — validação de e-mail (PP-248)', () => {
     expect(result.message).not.toContain('token must be')
   })
 })
+
+describe('normalizeError — e-mail como credencial (PP-250)', () => {
+  // Cada código com o status e a rota de onde ele sai de verdade.
+  it.each([
+    ['user.create', 409, 'EMAIL_TAKEN', 'CONFLICT'],
+    ['user.update', 409, 'EMAIL_TAKEN', 'CONFLICT'],
+    ['auth.emailVerificationConfirm', 409, 'EMAIL_TAKEN', 'CONFLICT'],
+    ['user.create', 400, 'LOGIN_EMAIL_MISMATCH', 'VALIDATION'],
+    ['auth.me', 400, 'EMAIL_CHANGE_NOT_SELF_SERVICE', 'VALIDATION'],
+    ['user.update', 409, 'EMAIL_CHANGE_UNAVAILABLE', 'CONFLICT'],
+  ] as const)('%s %i %s → kind %s, texto do catálogo', (op, status, code, kind) => {
+    const result = normalizeError(
+      httpError(op, status, { technicalMessage: 'Conflict Exception: a@b.com', code }),
+    )
+    expect(result.kind).toBe(kind)
+    expect(result.code).toBe(code)
+    expect(getErrorMessage(result)).toBe(API_CODE_MESSAGES[code])
+    expect(result.message).not.toContain('Exception')
+    expect(result.message).not.toContain('a@b.com')
+  })
+
+  it('409 sem code na criação de usuário: fala do e-mail em uso (o login é o e-mail)', () => {
+    const result = normalizeError(httpError('user.create', 409, { technicalMessage: 'x' }))
+    expect(getErrorMessage(result)).toBe('Este e-mail já está em uso por outra conta.')
+  })
+})

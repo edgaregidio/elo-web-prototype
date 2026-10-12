@@ -21,7 +21,7 @@ export const queryKeys = {
     list: (params?: Record<string, unknown>) => [...queryKeys.users.lists(), params] as const,
     detail: (id: string) => [...queryKeys.users.all, 'detail', id] as const,
     /**
-     * Só o rótulo (nome ou login) de um usuário, para exibir autores (PP-46).
+     * Só o rótulo (nome, e-mail ou login) de um usuário, para exibir autores (PP-46).
      * Chave própria: o `User` completo de `detail` é a base do PATCH da
      * página de edição e não pode ser semeado por quem só quer o nome.
      */

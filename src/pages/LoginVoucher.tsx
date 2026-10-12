@@ -1,8 +1,8 @@
 import React, { useState } from 'react'
 import { ArrowRight, KeyRound } from 'lucide-react'
 import { PasswordInput } from '../components/common/PasswordInput'
-import { LoginField } from '../features/auth/components/LoginField'
-import { loginFieldError } from '../features/auth/components/login-field-rule'
+import { EmailField } from '../features/auth/components/EmailField'
+import { emailFieldError } from '../features/auth/components/email-field-rule'
 import { FormError } from '../features/auth/components/form'
 import { Link } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
@@ -18,7 +18,7 @@ export function LoginVoucher() {
 
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    const invalid = loginFieldError(email)
+    const invalid = emailFieldError(email)
     if (invalid) {
       setFieldMessage(invalid)
       return
@@ -27,9 +27,10 @@ export function LoginVoucher() {
 
     // O aviso de sessão encerrada some sozinho: `login()` o limpa ao começar.
     try {
-      // Valor cru: espaços e maiúsculas quem resolve é a API.
+      // PP-250: o e-mail é a credencial (`email`, não mais `login`). Valor
+      // cru: espaços e maiúsculas quem resolve é a API.
       const outcome = await login({
-        login: email,
+        email,
         password,
       })
 
@@ -46,7 +47,7 @@ export function LoginVoucher() {
         error instanceof ApiError && error.isTemporaryPasswordExpired
           ? PASSWORD_MESSAGES.temporaryExpired
           : error instanceof ApiError && error.isUnauthorized
-            ? 'Verifique o e-mail ou login e a senha informados.'
+            ? 'Verifique o e-mail e a senha informados.'
             : 'Não foi possível entrar. Tente novamente em instantes.'
 
       notify.error('Falha ao entrar', description)
@@ -90,7 +91,7 @@ export function LoginVoucher() {
           <header className="hidden lg:block">
             <h1 className="text-5xl font-bold tracking-tighter text-text-base mb-2">Login</h1>
             <p className="text-text-muted font-medium">
-              Informe seu e-mail ou login e a senha para acessar o portal.
+              Informe seu e-mail e a senha para acessar o portal.
             </p>
           </header>
 
@@ -112,8 +113,8 @@ export function LoginVoucher() {
             </p>
           )}
 
-          <form onSubmit={handleLogin} className="flex flex-col gap-10">
-            <LoginField
+          <form noValidate onSubmit={handleLogin} className="flex flex-col gap-10">
+            <EmailField
               id="login-email"
               value={email}
               onChange={(value) => {

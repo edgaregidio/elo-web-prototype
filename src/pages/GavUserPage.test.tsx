@@ -77,7 +77,7 @@ vi.mock('../features/users/api/user-access-api', () => ({
 }))
 
 vi.mock('../components/@core/CustomToast', () => ({
-  notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
+  notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }))
 
 function loadedUser(overrides: Partial<User> = {}): User {
@@ -122,7 +122,7 @@ describe('GavUserPage — editar', () => {
     routerMocks.useParams.mockReturnValue({ userId: 'gav-user-1' })
   })
 
-  it('mostra o login imutável e não envia email nem login no PATCH', async () => {
+  it('PP-250: e-mail editável, sem o campo de login; salvar só o nome não manda email nem login', async () => {
     vi.mocked(getUser).mockResolvedValueOnce({
       id: 'gav-user-1',
       login: 'financeiro2@gav.com.br',
@@ -163,9 +163,10 @@ describe('GavUserPage — editar', () => {
       }),
     })
 
-    expect(await screen.findByDisplayValue('supervisor@gav.com.br')).toBeDisabled()
-    expect(screen.getByText(/Login \(imutável\):/)).toBeInTheDocument()
-    expect(screen.getByText('financeiro2@gav.com.br')).toBeInTheDocument()
+    expect(await screen.findByDisplayValue('supervisor@gav.com.br')).toBeEnabled()
+    // O `login` (obsoleto) não aparece mais: a identidade é o e-mail.
+    expect(screen.queryByText(/Login \(imutável\)/)).toBeNull()
+    expect(screen.queryByText('financeiro2@gav.com.br')).toBeNull()
 
     fireEvent.change(screen.getByLabelText('Nome'), {
       target: { value: 'Financeiro GAV Atualizado' },
@@ -459,7 +460,7 @@ describe('GavUserPage — regressões da stack', () => {
     vi.mocked(getUser).mockResolvedValue(loadedUser({ email: null }))
     renderEditor()
     await screen.findByDisplayValue('GAV Original')
-    fireEvent.change(screen.getByLabelText('E-mail de contato'), {
+    fireEvent.change(screen.getByLabelText('E-mail'), {
       target: { value: 'novo@gav.com.br' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
@@ -487,14 +488,14 @@ describe('GavUserPage — regressões da stack', () => {
     vi.mocked(getUser).mockResolvedValue(loadedUser({ email: undefined }))
     renderEditor()
     await save()
-    expect(screen.getByLabelText('E-mail de contato')).toBeDisabled()
+    expect(screen.getByLabelText('E-mail')).toBeDisabled()
     expect(updateUser).not.toHaveBeenCalled()
   })
   it('bloqueia e-mail inválido do usuário legado', async () => {
     vi.mocked(getUser).mockResolvedValue(loadedUser({ email: null }))
     renderEditor()
     await screen.findByDisplayValue('GAV Original')
-    fireEvent.change(screen.getByLabelText('E-mail de contato'), { target: { value: 'abc' } })
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'abc' } })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
     expect(updateUser).not.toHaveBeenCalled()
   })
@@ -1091,7 +1092,7 @@ describe('GavUserPage — e-mail validado (PP-248)', () => {
     expect(await screen.findByText('Não validado')).toBeInTheDocument()
     expect(screen.queryByText('Validado')).toBeNull()
     // O badge fica fora do <label>: o nome do campo não muda.
-    expect(screen.getByLabelText('E-mail de contato')).toHaveValue('gav@example.com')
+    expect(screen.getByLabelText('E-mail')).toHaveValue('gav@example.com')
   })
 
   it('mostra "Validado" com o e-mail confirmado', async () => {
@@ -1105,8 +1106,8 @@ describe('GavUserPage — e-mail validado (PP-248)', () => {
   it('sem e-mail, ou numa API sem o campo, não indica nada', async () => {
     vi.mocked(getUser).mockResolvedValue(loadedUser({ email: null, emailVerified: false }))
     const { unmount } = renderWithProviders(<GavUserPage />, { user: admin() })
-    await screen.findByText(/Login \(imutável\):/)
-    await screen.findByText('gav@example.com')
+    await screen.findByDisplayValue('GAV Original')
+    expect(screen.getByLabelText('E-mail')).toHaveValue('')
     expect(screen.queryByTestId('email-verified-badge')).toBeNull()
     unmount()
 
@@ -1114,5 +1115,138 @@ describe('GavUserPage — e-mail validado (PP-248)', () => {
     renderWithProviders(<GavUserPage />, { user: admin() })
     expect(await screen.findByDisplayValue('gav@example.com')).toBeInTheDocument()
     expect(screen.queryByTestId('email-verified-badge')).toBeNull()
+  })
+})
+
+describe('GavUserPage — e-mail é o login (PP-250)', () => {
+  const admin = () =>
+    paganaUser({ permissions: ['canManageUsers'], capabilities: withCapabilities() })
+
+  function renderEdit() {
+    renderWithProviders(<GavUserPage />, { user: admin() })
+  }
+
+  async function changeEmailAndSave(value: string) {
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+  }
+
+  it('a criação manda o e-mail e NÃO manda login', async () => {
+    routerMocks.useParams.mockReturnValue({})
+    renderEdit()
+    await screen.findByText('Central GAV')
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Novo GAV' } })
+    fireEvent.change(screen.getByLabelText('E-mail'), {
+      target: { value: '  Novo@Example.com ' },
+    })
+    fireEvent.change(screen.getByLabelText('Senha inicial'), { target: { value: '12345678' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(createUser).toHaveBeenCalledTimes(1))
+    const body = vi.mocked(createUser).mock.calls[0][0]
+    expect(body).not.toHaveProperty('login')
+    expect(body.email).toBe('Novo@Example.com')
+  })
+
+  it('a criação sem e-mail não sai', async () => {
+    routerMocks.useParams.mockReturnValue({})
+    renderEdit()
+    await screen.findByText('Central GAV')
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Novo GAV' } })
+    fireEvent.change(screen.getByLabelText('Senha inicial'), { target: { value: '12345678' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    expect(await screen.findByText('Informe um e-mail válido.')).toBeInTheDocument()
+    expect(createUser).not.toHaveBeenCalled()
+  })
+
+  it('a criação com 409 EMAIL_TAKEN mostra o motivo no campo e no toast', async () => {
+    vi.mocked(createUser).mockRejectedValueOnce(
+      new ApiError({
+        op: 'user.create',
+        status: 409,
+        code: 'EMAIL_TAKEN',
+        userMessage: 'x',
+        technicalMessage: 'Email already in use',
+      }),
+    )
+    routerMocks.useParams.mockReturnValue({})
+    renderEdit()
+    await screen.findByText('Central GAV')
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Novo GAV' } })
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'usado@example.com' } })
+    fireEvent.change(screen.getByLabelText('Senha inicial'), { target: { value: '12345678' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+
+    const message = 'Este e-mail já está em uso por outra conta.'
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(screen.getByLabelText('E-mail')).toHaveAttribute('aria-invalid', 'true')
+    expect(notify.error).toHaveBeenCalledWith('Não foi possível salvar', message)
+    // Editar o campo tira o aviso.
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'outro@example.com' } })
+    expect(screen.queryByText(message, { selector: '[role="alert"]' })).toBeNull()
+  })
+
+  it('trocar o e-mail manda só `email` e mostra a troca pendente da resposta', async () => {
+    vi.mocked(updateUser).mockResolvedValueOnce(loadedUser({ pendingEmail: 'novo@gav.com.br' }))
+    renderEdit()
+    await changeEmailAndSave('novo@gav.com.br')
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ email: 'novo@gav.com.br' })
+    // O campo volta ao e-mail ATUAL (o da resposta): o novo só vale depois
+    // de confirmado, e o aviso diz isso.
+    await waitFor(() => expect(screen.getByLabelText('E-mail')).toHaveValue('gav@example.com'))
+    const notice = await screen.findByTestId('pending-email-notice')
+    expect(notice).toHaveTextContent('Aguardando confirmação: novo@gav.com.br')
+    expect(notice).toHaveTextContent('o e-mail atual continua valendo para entrar')
+    expect(notify.info).toHaveBeenCalledWith(
+      'Confirmação de e-mail enviada',
+      expect.stringContaining('novo@gav.com.br'),
+    )
+  })
+
+  it('mostra a troca pendente que já vem do servidor', async () => {
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ pendingEmail: 'pendente@gav.com.br' }))
+    renderEdit()
+    expect(await screen.findByTestId('pending-email-notice')).toHaveTextContent(
+      'Aguardando confirmação: pendente@gav.com.br',
+    )
+  })
+
+  it('não deixa apagar o e-mail de uma conta que tem um (a credencial não se apaga)', async () => {
+    renderEdit()
+    await changeEmailAndSave('   ')
+    expect(await screen.findByText('Informe um e-mail válido.')).toBeInTheDocument()
+    expect(updateUser).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['EMAIL_TAKEN', 'Este e-mail já está em uso por outra conta.', true],
+    [
+      'EMAIL_CHANGE_UNAVAILABLE',
+      'A troca de e-mail não está disponível neste ambiente, porque a confirmação por e-mail está desligada. Nada foi alterado.',
+      false,
+    ],
+  ])('a troca recusada com 409 %s explica o motivo', async (code, message, onField) => {
+    vi.mocked(updateUser).mockRejectedValueOnce(
+      new ApiError({
+        op: 'user.update',
+        status: 409,
+        code,
+        userMessage: 'x',
+        technicalMessage: 'x',
+      }),
+    )
+    renderEdit()
+    await changeEmailAndSave('novo@gav.com.br')
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith('Não foi possível salvar', message),
+    )
+    if (onField) {
+      expect(screen.getByRole('alert')).toHaveTextContent(message)
+    } else {
+      expect(screen.queryByRole('alert')).toBeNull()
+    }
+    expect(screen.queryByTestId('pending-email-notice')).toBeNull()
   })
 })

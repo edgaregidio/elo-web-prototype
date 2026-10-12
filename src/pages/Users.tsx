@@ -109,10 +109,13 @@ export function Users() {
             </div>
             <div className="min-w-0">
               <p className="text-sm font-bold text-text-base truncate">
-                {row.original.name ?? row.original.login}
+                {row.original.name || row.original.email || row.original.login}
               </p>
+              {/* PP-250: o e-mail é a identidade (e o de entrar); o `login`
+                  não aparece mais. Conta legada sem e-mail: dito com todas as
+                  letras, em vez de um login que não serve para entrar. */}
               <p className="text-xs font-semibold text-text-muted truncate">
-                {row.original.email ?? row.original.login}
+                {row.original.email ?? 'Sem e-mail cadastrado'}
               </p>
             </div>
           </div>

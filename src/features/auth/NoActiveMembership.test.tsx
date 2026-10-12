@@ -84,7 +84,7 @@ function renderApp() {
 
 async function entrar() {
   const user = userEvent.setup()
-  await user.type(screen.getByLabelText('E-mail ou login'), 'gav.central@example.com')
+  await user.type(screen.getByLabelText('E-mail'), 'gav.central@example.com')
   await user.type(screen.getByLabelText('Senha'), '12345678')
   await user.click(screen.getByRole('button', { name: /entrar no sistema/i }))
   return user
@@ -115,7 +115,7 @@ describe('Conta sem vínculo (NO_ACTIVE_MEMBERSHIP)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Sair' }))
 
-    expect(await screen.findByLabelText('E-mail ou login')).toBeInTheDocument()
+    expect(await screen.findByLabelText('E-mail')).toBeInTheDocument()
   })
 
   it('conta sem vínculo ainda troca a própria senha em /conta', async () => {

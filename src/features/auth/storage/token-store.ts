@@ -27,6 +27,8 @@ export interface SessionSnapshot {
  * sua conta que a API faz revogar a sessão (PP-180) — "seus acessos mudaram"
  * ou "sua conta foi desativada", não "expirou". `access_may_have_changed`:
  * a resposta dessa escrita se perdeu e a sessão caiu — ela pode ter valido.
+ * `email_changed` (PP-250): a confirmação de uma troca de e-mail pendente
+ * mudou a credencial e a API encerrou a sessão — "entre com o e-mail novo".
  */
 const END_REASONS = [
   'expired',
@@ -35,6 +37,7 @@ const END_REASONS = [
   'access_changed',
   'deactivated',
   'access_may_have_changed',
+  'email_changed',
 ] as const
 export type SessionEndReason = (typeof END_REASONS)[number]
 

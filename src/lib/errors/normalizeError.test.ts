@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { normalizeError } from './normalizeError'
 import { AppError } from './AppError'
 import { httpError, networkError, timeoutError } from './factory'
+import { getErrorMessage } from './getErrorMessage'
+import { API_CODE_MESSAGES } from './sharedMessages'
 
 describe('normalizeError — classificação por status', () => {
   it.each([
@@ -53,5 +55,33 @@ describe('normalizeError — passagem e desconhecido', () => {
     const result = normalizeError('string qualquer lançada')
     expect(result.kind).toBe('UNKNOWN')
     expect(result.message).not.toBe('string qualquer lançada')
+  })
+})
+
+describe('normalizeError — códigos de senha (PP-202)', () => {
+  // Cada código com o status e uma rota de onde ele sai de verdade: o texto vem
+  // do `code`, nunca do genérico do status nem do texto por operação.
+  it.each([
+    ['auth.changePassword', 422, 'CURRENT_PASSWORD_INVALID', 'VALIDATION'],
+    ['auth.changePassword', 422, 'PASSWORD_UNCHANGED', 'VALIDATION'],
+    ['auth.changePassword', 400, 'PASSWORD_CONFIRMATION_MISMATCH', 'VALIDATION'],
+    ['auth.passwordResetConfirm', 400, 'PASSWORD_CONFIRMATION_MISMATCH', 'VALIDATION'],
+    ['user.update', 422, 'CANNOT_RESET_OWN_PASSWORD', 'VALIDATION'],
+    ['user.requirePasswordChange', 422, 'CANNOT_RESET_OWN_PASSWORD', 'VALIDATION'],
+    ['user.issueTemporaryPassword', 422, 'CANNOT_RESET_OWN_PASSWORD', 'VALIDATION'],
+    ['user.list', 403, 'PASSWORD_CHANGE_REQUIRED', 'FORBIDDEN'],
+  ] as const)('%s %i %s → kind %s, texto do catálogo', (op, status, code, kind) => {
+    const result = normalizeError(httpError(op, status, { technicalMessage: 'falha', code }))
+    expect(result.kind).toBe(kind)
+    expect(result.code).toBe(code)
+    expect(getErrorMessage(result)).toBe(API_CODE_MESSAGES[code])
+  })
+
+  it('403 PASSWORD_CHANGE_REQUIRED deixa de cair no genérico do 403', () => {
+    const result = normalizeError(
+      httpError('user.list', 403, { technicalMessage: 'falha', code: 'PASSWORD_CHANGE_REQUIRED' }),
+    )
+    expect(getErrorMessage(result)).toBe('É preciso definir uma nova senha para continuar.')
+    expect(getErrorMessage(result)).not.toBe('Você não tem permissão para fazer isso.')
   })
 })

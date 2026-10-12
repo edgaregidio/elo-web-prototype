@@ -174,6 +174,9 @@ const UNIDADES_PAR = GRAMADO.map((u) => ({
   active: true,
   activatable: true,
   policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: false, syncFrom: null },
+  tseId: null,
+  policyRow: null,
+  scopeEntry: { included: false, syncFrom: null, syncFromInherited: false },
   createdAt: '',
   updatedAt: '',
 }))
@@ -193,7 +196,10 @@ function mockCatalogoDeEmpresas() {
     name,
     acronym,
     document: null,
+    tseId: null,
     policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: false, syncFrom: null },
+    policyRow: null,
+    scopeEntry: { included: false, wholeCompany: false, syncFrom: null },
     createdAt: '',
     updatedAt: '',
   })
@@ -789,15 +795,38 @@ describe('Vouchers — período do contexto de trabalho (PP-98)', () => {
   })
 
   it('com ?periodo=2026-09 na URL, listVouchers recebe period: 2026-09', async () => {
-    renderVouchers(<Vouchers />, { user: central([]), route: '/vouchers?periodo=2026-09' })
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?periodo=2026-09'],
+    })
 
     await waitFor(() =>
       expect(listVouchers).toHaveBeenCalledWith(expect.objectContaining({ period: '2026-09' })),
     )
   })
 
+  // Review do #86: o período do cabeçalho filtra a lista, então conta em
+  // "Filtros · N", aparece como chip e sai no "Limpar".
+  it('o período ativo conta nos filtros, vira chip e sai no Limpar', async () => {
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?periodo=2026-09'],
+    })
+
+    expect(await screen.findByRole('button', { name: /Filtros · 1/ })).toBeInTheDocument()
+    expect(screen.getByText(/Período: 09\/2026/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Filtros · 1/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar' }))
+
+    await waitFor(() => expect(screen.queryByText(/Período: 09\/2026/)).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(vi.mocked(listVouchers).mock.lastCall?.[0]).not.toHaveProperty('period'),
+    )
+  })
+
   it('sem período na URL, listVouchers não recebe period', async () => {
-    renderVouchers(<Vouchers />, { user: central([]), route: '/vouchers' })
+    renderVouchers(<Vouchers />, { user: central([]), initialEntries: ['/vouchers'] })
 
     await waitFor(() => expect(listVouchers).toHaveBeenCalled())
     for (const call of vi.mocked(listVouchers).mock.calls) {
@@ -819,7 +848,7 @@ describe('Vouchers — período do contexto de trabalho (PP-98)', () => {
         <LocationSearch />
         <Vouchers />
       </>,
-      { user: central([]), route: '/vouchers?page=5&periodo=2026-01' },
+      { user: central([]), initialEntries: ['/vouchers?page=5&periodo=2026-01'] },
     )
 
     await waitFor(() =>
@@ -877,7 +906,7 @@ describe('Vouchers — navegação externa com ?q novo na mesma rota (C1)', () =
         <LocationSearch />
         <Vouchers />
       </>,
-      { user: central([]), route: '/vouchers?q=AAA' },
+      { user: central([]), initialEntries: ['/vouchers?q=AAA'] },
     )
     await waitFor(() =>
       expect(listVouchers).toHaveBeenCalledWith(expect.objectContaining({ search: 'AAA' })),

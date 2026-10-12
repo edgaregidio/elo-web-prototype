@@ -106,7 +106,7 @@ export function ProfileForm() {
     <main className="mx-auto min-w-0 w-full max-w-7xl overflow-x-hidden">
       <div className="mb-6">
         <Link
-          to="/profiles"
+          to="/perfis"
           className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted transition-colors hover:text-primary"
         >
           <ArrowLeft size={16} /> Voltar para perfis

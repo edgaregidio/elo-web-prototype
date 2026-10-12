@@ -51,6 +51,7 @@ vi.mock('../../features/auth/hooks/use-permission', () => ({
 const workContext = vi.hoisted(() => ({
   value: {
     companyId: null as string | null,
+    companyExplicit: false,
     period: null as string | null,
     unitIds: [] as string[],
   },
@@ -103,7 +104,7 @@ function renderSidebar({
 
 beforeEach(() => {
   currentFlags = ADMIN_FLAGS
-  workContext.value = { companyId: null, period: null, unitIds: [] }
+  workContext.value = { companyId: null, companyExplicit: false, period: null, unitIds: [] }
   usePermissionCalls.count = 0
 })
 
@@ -250,7 +251,7 @@ describe('SidebarLeft', () => {
   // `lg:`-scoped para que o drawer mobile continue mostrando os filhos de um
   // grupo aberto mesmo com `isRetracted=true`.
   it('com a empresa c2 validada no contexto, os links do menu carregam ?empresa=c2 (PP-98)', () => {
-    workContext.value = { companyId: 'c2', period: null, unitIds: [] }
+    workContext.value = { companyId: 'c2', companyExplicit: true, period: null, unitIds: [] }
     renderSidebar({ path: '/vouchers?empresa=c2' })
 
     expect(screen.getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/?empresa=c2')
@@ -262,6 +263,16 @@ describe('SidebarLeft', () => {
       'href',
       '/vouchers?empresa=c2',
     )
+  })
+
+  // Review do #86: a empresa que veio só do padrão (1 vínculo) ou da
+  // guardada não vai nos links — na volta ela viraria "escolha da sessão".
+  it('empresa que não é escolha desta sessão não vai para os links', () => {
+    workContext.value = { companyId: 'c2', companyExplicit: false, period: null, unitIds: [] }
+    renderSidebar({ path: '/vouchers' })
+
+    expect(screen.getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: 'Vouchers' })).toHaveAttribute('href', '/vouchers')
   })
 
   it('sem empresa no contexto, os links do menu não ganham a query', () => {
@@ -279,7 +290,12 @@ describe('SidebarLeft', () => {
   })
 
   it('o período vai só para as telas que filtram por período (Vouchers, Relatórios, Início)', () => {
-    workContext.value = { companyId: 'c2', period: '2026-03', unitIds: ['u-1'] }
+    workContext.value = {
+      companyId: 'c2',
+      companyExplicit: true,
+      period: '2026-03',
+      unitIds: ['u-1'],
+    }
     renderSidebar({ path: '/vouchers?empresa=c2&periodo=2026-03' })
 
     expect(screen.getByRole('link', { name: 'Relatórios' })).toHaveAttribute(
@@ -300,7 +316,7 @@ describe('SidebarLeft', () => {
 
   it('Início só leva o período para quem vê o resumo do mês (o resto do Início o ignora)', () => {
     currentFlags = ADMIN_FLAGS.filter((flag) => flag !== 'canManageUsers')
-    workContext.value = { companyId: 'c2', period: '2026-03', unitIds: [] }
+    workContext.value = { companyId: 'c2', companyExplicit: true, period: '2026-03', unitIds: [] }
     renderSidebar({ path: '/vouchers?empresa=c2&periodo=2026-03' })
 
     expect(screen.getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/?empresa=c2')

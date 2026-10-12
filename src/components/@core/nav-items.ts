@@ -7,9 +7,11 @@ import {
   Gift,
   Heart,
   Home,
+  RefreshCw,
   ScrollText,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
   Store,
   Ticket,
   UserCog,
@@ -17,6 +19,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { PermissionRequirement } from '../../features/auth/permissions/permission-requirement'
+import { requirementForPath } from '../../features/auth/permissions/route-permissions'
 
 export interface NavLeaf {
   kind: 'leaf'
@@ -24,6 +27,12 @@ export interface NavLeaf {
   to: string
   icon: LucideIcon
   requirement?: PermissionRequirement
+  /**
+   * Só para conta central (sem estabelecimento). Para flags compartilhadas
+   * com parceiro (ex.: `canManageUsers`) que abrem uma tela só fazem sentido
+   * do lado central — a lista viria sempre vazia para um parceiro.
+   */
+  centralOnly?: boolean
 }
 
 export interface NavGroup {
@@ -161,6 +170,8 @@ export const NAV_ITEMS: readonly NavEntry[] = [
         to: '/solicitacoes',
         icon: ClipboardCheck,
         requirement: 'canManageUsers',
+        // Para quem é de um estabelecimento a lista viria sempre vazia.
+        centralOnly: true,
       },
       {
         kind: 'leaf',
@@ -169,18 +180,42 @@ export const NAV_ITEMS: readonly NavEntry[] = [
         icon: UserCog,
         requirement: { pagana: true },
       },
+      // PP-345: recorte global e política no mesmo item, com o mesmo
+      // requisito (`anyOf`) da guarda da rota — uma fonte só.
+      {
+        kind: 'leaf',
+        label: 'Sincronização com o TSE',
+        to: '/sync-config',
+        icon: SlidersHorizontal,
+        // `allOf: []` nunca libera: sem a entrada na tabela, o item some em
+        // vez de aparecer sem portão.
+        requirement: requirementForPath('/sync-config') ?? { allOf: [] },
+      },
+      // PP-344: superadmin Pagana COM a flag, como a guarda da rota e a API.
+      {
+        kind: 'leaf',
+        label: 'Reenviar do TSE',
+        to: '/sincronizacao/reenviar-tse',
+        icon: RefreshCw,
+        requirement: { allOf: [{ pagana: true }, 'canReplayTseRecords'] },
+      },
     ],
   },
 ]
 
-export function visibleNav(can: (r: PermissionRequirement) => boolean): NavEntry[] {
+export function visibleNav(
+  can: (r: PermissionRequirement) => boolean,
+  isCentral = false,
+): NavEntry[] {
+  const allowed = (leaf: NavLeaf) =>
+    (!leaf.requirement || can(leaf.requirement)) && (!leaf.centralOnly || isCentral)
   const entries: NavEntry[] = []
   for (const entry of NAV_ITEMS) {
     if (entry.kind === 'leaf') {
-      if (!entry.requirement || can(entry.requirement)) entries.push(entry)
+      if (allowed(entry)) entries.push(entry)
       continue
     }
-    const children = entry.children.filter((child) => !child.requirement || can(child.requirement))
+    const children = entry.children.filter(allowed)
     if (children.length > 0) entries.push({ ...entry, children })
   }
   return entries

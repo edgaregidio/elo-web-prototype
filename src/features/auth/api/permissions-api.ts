@@ -16,7 +16,7 @@ export async function listPermissions(): Promise<RemotePermissionDefinition[]> {
   if (unknown.length > 0 && import.meta.env.DEV) {
     console.warn(`A API retornou flags de permissão desconhecidas (ignoradas): ${unknown.join(', ')}`)
   }
-  return permissions.filter(
-    (permission) => known.has(permission.name),
+  return permissions.filter((permission) =>
+    known.has(permission.name),
   ) as RemotePermissionDefinition[]
 }

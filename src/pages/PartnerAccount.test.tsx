@@ -363,6 +363,22 @@ describe('PartnerAccount — o ajuste (5.9, 5.10)', () => {
     expect(razoes?.textContent).toContain('entrada ou uma saída')
   })
 
+  it('a data não aceita o futuro', async () => {
+    comDados()
+    renderConta()
+    const dialogo = await abrirDialogo()
+
+    const data = within(dialogo).getByLabelText('Data') as HTMLInputElement
+    expect(data.max).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    await userEvent.click(within(dialogo).getByLabelText(/Saída/))
+    await userEvent.type(within(dialogo).getByLabelText('Valor'), '150,00')
+    await userEvent.type(within(dialogo).getByLabelText('Justificativa'), 'Desconto negociado')
+    fireEvent.change(data, { target: { value: '2999-12-31' } })
+
+    expect(within(dialogo).getByRole('button', { name: 'Lançar ajuste' })).toBeDisabled()
+    expect(dialogo.textContent).toContain('A data não pode ser futura.')
+  })
+
   it('uma justificativa curta ainda impede, dizendo o mínimo', async () => {
     comDados()
     renderConta()
@@ -579,6 +595,26 @@ describe('PartnerAccount — o export leva o recorte (5.11)', () => {
     const [, mensagem] = mockNotify.error.mock.calls[0]
     expect(mensagem).toMatch(/Estreite o período/)
     expect(String(mensagem)).not.toContain('The recorte')
+  })
+
+  it('o limite de downloads avisa quanto esperar, e não a falha genérica (PP-325)', async () => {
+    comDados()
+    mockExport.mockRejectedValueOnce(
+      new ApiError({
+        message: 'x',
+        status: 429,
+        retryAfterSeconds: 45,
+        responseBody: { statusCode: 429, message: 'Rate limit exceeded.' },
+      }),
+    )
+    renderConta()
+    await screen.findByText(/K7M2QX/)
+
+    await userEvent.click(screen.getByRole('button', { name: /planilha/i }))
+
+    await waitFor(() => expect(mockNotify.error).toHaveBeenCalled())
+    const [, mensagem] = mockNotify.error.mock.calls[0]
+    expect(mensagem).toBe('Muitos downloads em sequência. Aguarde 45 segundos e tente de novo.')
   })
 })
 

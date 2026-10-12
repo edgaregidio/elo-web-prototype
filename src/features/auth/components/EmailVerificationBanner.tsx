@@ -44,10 +44,11 @@ const FOCUS_REFRESH_INTERVAL_MS = 30_000
  * e o "Link enviado para" falam do endereço novo.
  *
  * Fechar esconde só até a próxima sessão (`dismissEmailBanner`). Validar em
- * outra aba: ao voltar para esta, o perfil é relido e o aviso some.
+ * outra aba: ao voltar para esta, o perfil é relido e o aviso some (com troca
+ * pendente, a releitura também descobre a sessão encerrada pela troca).
  */
 export function EmailVerificationBanner() {
-  const { user, refreshProfile } = useAuth()
+  const { user, refreshProfile, settleSessionAfterEmailConfirm } = useAuth()
   const userId = user?.id ?? null
   const unverified = user?.emailVerified === false
   const email = user?.email?.trim() || null
@@ -59,18 +60,23 @@ export function EmailVerificationBanner() {
 
   // Validou em outra aba (o link do e-mail abre uma nova): ao voltar para esta,
   // relê o perfil — no máximo uma vez a cada `FOCUS_REFRESH_INTERVAL_MS`.
-  // Só com o e-mail não validado: confirmar uma troca pendente encerra a
-  // sessão (PP-250), e quem conta isso é a outra aba (`email_changed`), não
-  // um `/auth/me` relido aqui, que acabaria como "sua sessão expirou".
+  // Com uma troca pendente, a releitura é a de depois de uma confirmação
+  // (`settleSessionAfterEmailConfirm`, sem prova da página): confirmar a troca
+  // — em outra aba ou em outro aparelho — encerra as sessões da conta, e o
+  // `SESSION_REVOKED` do portão vira `email_changed` ("entre com o e-mail
+  // novo"), não um `/auth/me` com refresh que acabaria em "sua sessão
+  // expirou". Sem resposta, a sessão fica.
+  const watching = unverified || pendingEmail !== null
   const lastFocusRefresh = useRef(0)
   useEffect(() => {
-    if (!unverified) return
+    if (!watching) return
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return
       const now = Date.now()
       if (now - lastFocusRefresh.current < FOCUS_REFRESH_INTERVAL_MS) return
       lastFocusRefresh.current = now
-      void refreshProfile()
+      if (pendingEmail) void settleSessionAfterEmailConfirm()
+      else void refreshProfile()
     }
     window.addEventListener('focus', onVisible)
     document.addEventListener('visibilitychange', onVisible)
@@ -78,7 +84,7 @@ export function EmailVerificationBanner() {
       window.removeEventListener('focus', onVisible)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [unverified, refreshProfile])
+  }, [watching, pendingEmail, refreshProfile, settleSessionAfterEmailConfirm])
 
   if (!user || (!unverified && !pendingEmail) || dismissedFor === user.id) return null
 

@@ -507,3 +507,71 @@ describe('/validar-email (PP-250) — confirmar uma troca de e-mail com sessão'
     expect(readEndReason()).toBe('email_changed')
   })
 })
+
+describe('aviso do topo com troca pendente: a volta para a aba (PP-250)', () => {
+  const revoked = () =>
+    HttpResponse.json(
+      { statusCode: 401, message: 'Token has been revoked', code: 'SESSION_REVOKED' },
+      { status: 401 },
+    )
+
+  it('a troca foi confirmada em outro aparelho: ao voltar, "entre com o e-mail novo", não "expirou"', async () => {
+    pendingEmail = 'novo@gav.com.br'
+    emailVerified = true
+    let confirmedElsewhere = false
+    let refreshCalls = 0
+    server.use(
+      http.get('*/auth/me', () => {
+        meCalls++
+        return confirmedElsewhere ? revoked() : me()
+      }),
+      http.post('*/auth/refresh', () => {
+        refreshCalls++
+        return revoked()
+      }),
+    )
+    renderAt('/conta', { session: true })
+    await screen.findByRole('region', { name: 'Aviso de troca de e-mail pendente' })
+
+    confirmedElsewhere = true
+    fireEvent.focus(window)
+
+    expect(await screen.findByText(PASSWORD_MESSAGES.emailChanged)).toBeInTheDocument()
+    expect(screen.queryByText(PASSWORD_MESSAGES.sessionExpired)).toBeNull()
+    expect(getTokens()).toBeNull()
+    expect(readEndReason()).toBe('email_changed')
+    expect(refreshCalls).toBe(0)
+  })
+
+  it('sem resposta do /auth/me ao voltar: a sessão fica', async () => {
+    pendingEmail = 'novo@gav.com.br'
+    emailVerified = true
+    let down = false
+    let refreshCalls = 0
+    server.use(
+      http.get('*/auth/me', () => {
+        meCalls++
+        return down
+          ? HttpResponse.json({ statusCode: 503, message: 'down' }, { status: 503 })
+          : me()
+      }),
+      http.post('*/auth/refresh', () => {
+        refreshCalls++
+        return revoked()
+      }),
+    )
+    renderAt('/conta', { session: true })
+    await screen.findByRole('region', { name: 'Aviso de troca de e-mail pendente' })
+    const before = meCalls
+
+    down = true
+    fireEvent.focus(window)
+
+    // As duas sondagens do portão, e nada mais.
+    await waitFor(() => expect(meCalls).toBe(before + 2))
+    expect(screen.getByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+    expect(getTokens()).not.toBeNull()
+    expect(refreshCalls).toBe(0)
+    expect(readEndReason()).not.toBe('expired')
+  })
+})

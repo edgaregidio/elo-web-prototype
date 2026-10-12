@@ -340,4 +340,25 @@ describe('EmailVerificationBanner — fechar e voltar para a aba', () => {
     fireEvent.focus(window)
     expect(refreshProfile).toHaveBeenCalledTimes(1)
   })
+
+  it('com troca pendente, a volta para a aba relê pelo caminho da confirmação (sem refresh "expirou")', () => {
+    const refreshProfile = vi.fn(async () => {})
+    const settleSessionAfterEmailConfirm = vi.fn(async () => 'alive' as const)
+    renderWithProviders(<EmailVerificationBanner />, {
+      user: unverifiedUser({
+        emailVerified: true,
+        emailVerifiedAt: '2026-10-01T00:00:00.000Z',
+        pendingEmail: 'novo@gav.com.br',
+      }),
+      auth: { refreshProfile, settleSessionAfterEmailConfirm },
+    })
+    fireEvent.focus(window)
+    expect(settleSessionAfterEmailConfirm).toHaveBeenCalledTimes(1)
+    // Sem a prova da página: a sessão só acaba com o `SESSION_REVOKED`.
+    expect(settleSessionAfterEmailConfirm).toHaveBeenCalledWith()
+    expect(refreshProfile).not.toHaveBeenCalled()
+    // O mesmo limite de uma vez a cada 30 s.
+    fireEvent.focus(window)
+    expect(settleSessionAfterEmailConfirm).toHaveBeenCalledTimes(1)
+  })
 })

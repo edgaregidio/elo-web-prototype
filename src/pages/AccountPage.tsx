@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { FormError } from '../features/auth/components/form'
+import { EmailVerifiedBadge } from '../features/auth/components/EmailVerifiedBadge'
 import { useAuth } from '../features/auth/context/use-auth'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
 import {
@@ -16,7 +17,8 @@ const inputClass =
 
 /** Troca voluntária da própria senha (PP-45). Todo perfil tem acesso. */
 export function AccountPage() {
-  const { changeOwnPassword, noActiveMembership } = useAuth()
+  const { changeOwnPassword, noActiveMembership, user } = useAuth()
+  const email = user?.email?.trim() || null
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -81,6 +83,29 @@ export function AccountPage() {
   return (
     <div className="flex flex-col gap-8 max-w-xl">
       <h1 className="text-3xl font-black tracking-tighter text-text-base">Minha conta</h1>
+      {/* PP-248: o e-mail da conta e se ele foi validado. Só leitura: na Web,
+          o e-mail é cadastrado e trocado por um administrador. */}
+      <section
+        aria-labelledby="account-email-title"
+        className="rounded-3xl border border-border bg-card p-8 shadow-sm flex flex-col gap-3"
+      >
+        <h2
+          id="account-email-title"
+          className="text-lg font-black uppercase tracking-tighter text-text-base"
+        >
+          E-mail
+        </h2>
+        {email ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="break-all font-semibold text-text-base">{email}</span>
+            <EmailVerifiedBadge email={email} emailVerified={user?.emailVerified} />
+          </div>
+        ) : (
+          <p className="text-sm font-medium text-text-muted">
+            Nenhum e-mail cadastrado. Peça a um administrador para cadastrar o seu e-mail.
+          </p>
+        )}
+      </section>
       <form
         onSubmit={handleSubmit}
         className="rounded-3xl border border-border bg-card p-8 shadow-sm flex flex-col gap-5"

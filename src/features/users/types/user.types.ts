@@ -31,6 +31,14 @@ export interface User {
    * partir deste número em vez de comparar relógios.
    */
   temporaryPasswordExpiresInSeconds?: number | null
+  /**
+   * PP-247: o e-mail ATUAL foi confirmado pelo link? `false` também sem
+   * e-mail. Opcional: uma API anterior à PP-247 não o devolve, e aí a tela
+   * não indica nada.
+   */
+  emailVerified?: boolean
+  /** Quando o e-mail atual foi confirmado; `null` sempre que `emailVerified` é `false`. */
+  emailVerifiedAt?: string | null
   createdAt: string
   updatedAt: string
 }

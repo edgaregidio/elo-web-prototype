@@ -42,6 +42,15 @@ export function isPasswordChangeRequired(
   return (response as PasswordChangeRequired | null | undefined)?.mustChangePassword === true
 }
 
+/**
+ * `POST /auth/email-verification` (PP-247): o 202 do pedido de link, com a
+ * validade em horas (`EmailVerificationAcceptedDto`).
+ */
+export interface EmailVerificationAccepted {
+  message?: string
+  expiresInHours?: number
+}
+
 export interface ChangePasswordInput {
   currentPassword: string
   newPassword: string
@@ -82,6 +91,15 @@ export interface User {
   role?: UserRoleType
   login?: string | null
   pagana?: boolean
+  /**
+   * PP-247: o `email` ATUAL da conta foi confirmado pelo link? `false` também
+   * sem e-mail. Ausente no usuário lido do token (antes do `/auth/me`) e numa
+   * API anterior à PP-247 — e ausente não é "não validado": o aviso só
+   * aparece com `false` explícito.
+   */
+  emailVerified?: boolean
+  /** Quando o e-mail atual foi confirmado; `null` sempre que `emailVerified` é `false`. */
+  emailVerifiedAt?: string | null
   // Ausente em toda resposta exceto /auth/me — a API só o inclui ali
   // (spread condicional em toUserResponse). Por-deployment, não por-conta.
   capabilities?: {

@@ -26,6 +26,20 @@ export const OPERATION_MESSAGES = {
     401: 'E-mail ou senha incorretos.',
   },
 
+  // PP-248. O 429 do pedido de link de validação não traz `code` (é o limite
+  // por hora da conta): o texto genérico de "muitas tentativas" não diz que o
+  // que se esgotou foram os LINKS. A tela soma o `Retry-After` quando vem.
+  'auth.emailVerificationRequest': {
+    429: 'Você já pediu muitos links de validação na última hora. Aguarde um pouco e tente de novo.',
+  },
+
+  // PP-248. O 400 SEM `code` da confirmação é a validação do corpo (token
+  // vazio ou fora do formato): para quem abriu o link, é um link inválido —
+  // "alguns dados enviados não foram aceitos" não diria nada.
+  'auth.emailVerificationConfirm': {
+    400: 'Este link de validação não é válido. Confira se ele foi aberto inteiro, como veio no e-mail.',
+  },
+
   'user.get': {
     404: 'Não encontramos essa conta.',
   },

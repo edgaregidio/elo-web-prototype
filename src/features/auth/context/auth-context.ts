@@ -54,6 +54,12 @@ export interface AuthContextType {
     write: (lock: AuthLock) => Promise<T>,
     options: { deactivates: boolean },
   ) => Promise<OwnAccountWriteOutcome<T>>
+  /**
+   * Relê o `/auth/me` e atualiza o perfil da tela (PP-248: depois de validar o
+   * e-mail, o aviso some na hora). Sem sessão na tela, não faz nada; uma
+   * falha mantém o perfil atual. Nunca rejeita.
+   */
+  refreshProfile: () => Promise<void>
   /** Aviso para a tela de login depois de uma sessão encerrada pelo sistema. */
   sessionNotice: string | null
   /**

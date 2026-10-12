@@ -20,6 +20,7 @@ import { ForcedPasswordChangePage } from './pages/ForcedPasswordChangePage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { AccountPage } from './pages/AccountPage'
+import { EmailVerificationPage } from './pages/EmailVerificationPage'
 import { useAuth } from './features/auth/context/use-auth'
 import { NoAllowedRoute } from './features/auth/components/NoAllowedRoute'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
@@ -248,6 +249,13 @@ export function MainRoutes() {
           `ResetPasswordRoute` mostra o aviso e oferece sair antes de redefinir. */}
       <Route path="/redefinir-senha" element={<ResetPasswordRoute />} />
       <Route path="/redefinir-senha/:token" element={<LegacyResetLink />} />
+
+      {/* Link de validação do e-mail (PP-248): público e fora do gate da troca
+          obrigatória — vale com ou sem sessão, e com uma troca pendente o
+          link não pode sumir num redirecionamento. Validar não troca
+          credencial nem sessão, então não há o aviso de "sessão aberta" do
+          link de senha. */}
+      <Route path="/validar-email" element={<EmailVerificationPage />} />
 
       <Route element={<PendingPasswordChangeGate />}>
         {/* Rotas públicas */}

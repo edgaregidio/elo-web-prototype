@@ -1077,3 +1077,42 @@ describe('GavUserPage — regressões da stack', () => {
     expect(createUser).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('GavUserPage — e-mail validado (PP-248)', () => {
+  const admin = () =>
+    paganaUser({ permissions: ['canManageUsers'], capabilities: withCapabilities() })
+
+  it('mostra "Não validado" ao lado do e-mail para o administrador', async () => {
+    vi.mocked(getUser).mockResolvedValue(
+      loadedUser({ emailVerified: false, emailVerifiedAt: null }),
+    )
+    renderWithProviders(<GavUserPage />, { user: admin() })
+
+    expect(await screen.findByText('Não validado')).toBeInTheDocument()
+    expect(screen.queryByText('Validado')).toBeNull()
+    // O badge fica fora do <label>: o nome do campo não muda.
+    expect(screen.getByLabelText('E-mail de contato')).toHaveValue('gav@example.com')
+  })
+
+  it('mostra "Validado" com o e-mail confirmado', async () => {
+    vi.mocked(getUser).mockResolvedValue(
+      loadedUser({ emailVerified: true, emailVerifiedAt: '2026-10-01T00:00:00.000Z' }),
+    )
+    renderWithProviders(<GavUserPage />, { user: admin() })
+    expect(await screen.findByText('Validado')).toBeInTheDocument()
+  })
+
+  it('sem e-mail, ou numa API sem o campo, não indica nada', async () => {
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ email: null, emailVerified: false }))
+    const { unmount } = renderWithProviders(<GavUserPage />, { user: admin() })
+    await screen.findByText(/Login \(imutável\):/)
+    await screen.findByText('gav@example.com')
+    expect(screen.queryByTestId('email-verified-badge')).toBeNull()
+    unmount()
+
+    vi.mocked(getUser).mockResolvedValue(loadedUser())
+    renderWithProviders(<GavUserPage />, { user: admin() })
+    expect(await screen.findByDisplayValue('gav@example.com')).toBeInTheDocument()
+    expect(screen.queryByTestId('email-verified-badge')).toBeNull()
+  })
+})

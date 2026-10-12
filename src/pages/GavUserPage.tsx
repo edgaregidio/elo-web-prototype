@@ -18,6 +18,7 @@ import {
 import { RoleCard } from '../components/common/users/RoleCard'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { useAuth } from '../features/auth/context/use-auth'
+import { EmailVerifiedBadge } from '../features/auth/components/EmailVerifiedBadge'
 import { sameUserId } from '../features/users/same-user-id'
 import { handleOwnWriteError } from '../features/users/own-write-error'
 import { usePermissionsCatalog } from '../features/auth/hooks/use-permissions-catalog'
@@ -684,21 +685,33 @@ function GavUserForm({ userId }: { userId?: string }) {
                 className="mt-2 h-12 w-full rounded-xl border border-border bg-input px-4 font-normal"
               />
             </label>
-            <label className="text-sm font-bold">
-              {editing ? 'E-mail de contato' : 'E-mail'}
-              <input
-                type="email"
-                value={email}
-                disabled={!canEditEmail}
-                onChange={(event) => setField('email', event.target.value)}
-                placeholder={canEditEmail ? undefined : 'Não informado'}
-                className={`mt-2 h-12 w-full rounded-xl border px-4 font-normal ${
-                  canEditEmail
-                    ? 'border-border bg-input'
-                    : 'border-border/50 bg-input/40 text-text-muted cursor-not-allowed'
-                }`}
-              />
-            </label>
+            <div>
+              <label className="text-sm font-bold">
+                {editing ? 'E-mail de contato' : 'E-mail'}
+                <input
+                  type="email"
+                  value={email}
+                  disabled={!canEditEmail}
+                  onChange={(event) => setField('email', event.target.value)}
+                  placeholder={canEditEmail ? undefined : 'Não informado'}
+                  className={`mt-2 h-12 w-full rounded-xl border px-4 font-normal ${
+                    canEditEmail
+                      ? 'border-border bg-input'
+                      : 'border-border/50 bg-input/40 text-text-muted cursor-not-allowed'
+                  }`}
+                />
+              </label>
+              {/* PP-248: o estado do e-mail SALVO (o da resposta), fora do
+                  <label> para não mudar o nome acessível do campo. */}
+              {editing && userQuery.data && (
+                <div className="mt-2">
+                  <EmailVerifiedBadge
+                    email={userQuery.data.email}
+                    emailVerified={userQuery.data.emailVerified}
+                  />
+                </div>
+              )}
+            </div>
             {editing && (
               <p className="text-sm text-text-muted md:col-span-2">
                 Login (imutável):{' '}

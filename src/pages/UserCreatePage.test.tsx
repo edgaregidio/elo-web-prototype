@@ -2264,3 +2264,54 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     expect(getUser).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('UserCreatePage — e-mail validado (PP-248)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  const partnerUser = (overrides: Record<string, unknown> = {}) => ({
+    id: 'u-7',
+    login: 'op@parceiro.com.br',
+    name: 'Operador',
+    email: 'op@parceiro.com.br',
+    roleId: 'role-operator',
+    role: 'PARTNER_OPERATOR',
+    permissions: [],
+    establishmentId: 'est-1',
+    establishment: { id: 'est-1', name: 'Parceiro 1' },
+    active: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  })
+
+  function renderEdit() {
+    renderWithProviders(
+      <Routes>
+        <Route path="/users/partner/:userId" element={<UserFormRoute />} />
+      </Routes>,
+      {
+        user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
+        initialEntries: ['/users/partner/u-7'],
+        queryClient: queryClientWithRoles(),
+      },
+    )
+  }
+
+  it('mostra "Não validado" ao lado do e-mail para o administrador', async () => {
+    vi.mocked(getUser).mockResolvedValue(
+      partnerUser({ emailVerified: false, emailVerifiedAt: null }),
+    )
+    renderEdit()
+    expect(await screen.findByText('Não validado')).toBeInTheDocument()
+    expect(screen.getByLabelText('E-mail de contato')).toHaveValue('op@parceiro.com.br')
+  })
+
+  it('mostra "Validado" com o e-mail confirmado', async () => {
+    vi.mocked(getUser).mockResolvedValue(
+      partnerUser({ emailVerified: true, emailVerifiedAt: '2026-10-01T00:00:00.000Z' }),
+    )
+    renderEdit()
+    expect(await screen.findByText('Validado')).toBeInTheDocument()
+    expect(screen.queryByText('Não validado')).toBeNull()
+  })
+})

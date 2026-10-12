@@ -85,3 +85,42 @@ describe('normalizeError — códigos de senha (PP-202)', () => {
     expect(getErrorMessage(result)).not.toBe('Você não tem permissão para fazer isso.')
   })
 })
+
+describe('normalizeError — validação de e-mail (PP-248)', () => {
+  // Cada código com o status e a rota de onde ele sai de verdade (PP-247).
+  it.each([
+    ['auth.emailVerificationConfirm', 400, 'EMAIL_VERIFICATION_TOKEN_INVALID', 'VALIDATION'],
+    ['auth.emailVerificationConfirm', 400, 'EMAIL_VERIFICATION_TOKEN_USED', 'VALIDATION'],
+    ['auth.emailVerificationConfirm', 400, 'EMAIL_VERIFICATION_TOKEN_EXPIRED', 'VALIDATION'],
+    ['auth.emailVerificationConfirm', 400, 'EMAIL_VERIFICATION_TOKEN_SUPERSEDED', 'VALIDATION'],
+    ['auth.emailVerificationConfirm', 400, 'EMAIL_VERIFICATION_ADDRESS_CHANGED', 'VALIDATION'],
+    ['auth.emailVerificationRequest', 422, 'EMAIL_VERIFICATION_NO_EMAIL', 'VALIDATION'],
+    ['auth.emailVerificationRequest', 409, 'EMAIL_ALREADY_VERIFIED', 'CONFLICT'],
+  ] as const)('%s %i %s → kind %s, texto do catálogo', (op, status, code, kind) => {
+    const result = normalizeError(
+      httpError(op, status, { technicalMessage: 'Bad Request Exception', code }),
+    )
+    expect(result.kind).toBe(kind)
+    expect(result.code).toBe(code)
+    expect(getErrorMessage(result)).toBe(API_CODE_MESSAGES[code])
+    expect(result.message).not.toContain('Exception')
+  })
+
+  it('429 do pedido de link (sem code): o texto da operação, não o genérico', () => {
+    const result = normalizeError(
+      httpError('auth.emailVerificationRequest', 429, { technicalMessage: 'ThrottlerException' }),
+    )
+    expect(result.kind).toBe('RATE_LIMIT')
+    expect(result.message).toContain('links de validação')
+  })
+
+  it('400 sem code da confirmação: link inválido, não "dados não aceitos"', () => {
+    const result = normalizeError(
+      httpError('auth.emailVerificationConfirm', 400, {
+        technicalMessage: 'token must be a string',
+      }),
+    )
+    expect(result.message).toContain('Este link de validação não é válido')
+    expect(result.message).not.toContain('token must be')
+  })
+})

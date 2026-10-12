@@ -46,6 +46,7 @@ import {
 import { AuthContext, type OwnAccountWriteOutcome } from './auth-context'
 import { queryClient } from '../../../lib/query/query-client'
 import { claimStoredListStates, clearStoredListStates } from '../../../lib/list-state-storage'
+import { clearEmailBannerDismissal } from '../email-verification'
 import { ApiError } from '../../../lib/api/api-error'
 import { userMessageOf } from '../../../lib/errors'
 import {
@@ -162,6 +163,10 @@ function mergeProfile(prev: User, profile: User): User {
     role: profile.role,
     login: profile.login,
     pagana: profile.pagana,
+    // PP-248: sempre o que o `/auth/me` disse — uma troca de e-mail volta a
+    // `false`, e o aviso reaparece.
+    emailVerified: profile.emailVerified,
+    emailVerifiedAt: profile.emailVerifiedAt,
     establishment: profile.establishment ?? prev.establishment,
     establishmentId: profile.establishment?.id ?? profile.establishmentId ?? prev.establishmentId,
     permissions: profile.permissions ?? prev.permissions,
@@ -237,6 +242,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // `clearTokens`: a aba que SEGUE o fim da sessão de outra aba passa só por
     // este teardown, e a próxima conta herdaria a busca (nome, CPF) da anterior.
     clearStoredListStates()
+    // O aviso de e-mail não validado fechado vale só até a próxima sessão.
+    clearEmailBannerDismissal()
     setUserState(null)
     setNoActiveMembership(false)
     setPendingState(null)
@@ -271,6 +278,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     },
     [setUserState],
   )
+
+  /**
+   * Relê o `/auth/me` da sessão na tela e aplica o perfil (PP-248: o e-mail
+   * acabou de ser validado, ou o servidor disse que já estava). Mesmas guardas
+   * do `loadProfile`: outra conta ou outra entrada na tela descartam a
+   * resposta; uma falha mantém o perfil que já está lá.
+   */
+  const refreshProfile = useCallback(async () => {
+    const shown = userRef.current
+    if (!shown) return
+    await loadProfile(readSession(), shown)
+  }, [loadProfile])
 
   /**
    * O usuário a pôr na tela: o do token (`base`) com o `/auth/me` por cima. A
@@ -909,6 +928,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isSameAsCurrent,
         changeOwnPassword,
         writeOwnAccount,
+        refreshProfile,
         sessionNotice,
         restoreFailed,
         retrySessionRestore,

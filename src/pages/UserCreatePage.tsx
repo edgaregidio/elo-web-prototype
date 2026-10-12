@@ -36,6 +36,7 @@ import { USER_ACCESS_STATUS_MESSAGES } from '../features/users/user-errors'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { useAuth } from '../features/auth/context/use-auth'
+import { EmailVerifiedBadge } from '../features/auth/components/EmailVerifiedBadge'
 import { sameUserId } from '../features/users/same-user-id'
 import { handleOwnWriteError } from '../features/users/own-write-error'
 import { rebaseForm } from '../features/users/rebase-form'
@@ -735,6 +736,15 @@ export default function UserCreatePage() {
                 className={inputClassName('email')}
                 placeholder="Digite o e-mail"
               />
+              {/* PP-248: o estado do e-mail SALVO (o da resposta), não do campo. */}
+              {isEditing && userQuery.data && (
+                <div className="mt-2">
+                  <EmailVerifiedBadge
+                    email={userQuery.data.email}
+                    emailVerified={userQuery.data.emailVerified}
+                  />
+                </div>
+              )}
             </div>
 
             {isEditing && (

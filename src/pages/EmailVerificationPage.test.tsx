@@ -1,0 +1,263 @@
+import { StrictMode } from 'react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter, useNavigate } from 'react-router-dom'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { MainRoutes } from '../routes'
+import { AuthProvider } from '../features/auth/context/AuthContext'
+import { useAuth } from '../features/auth/context/use-auth'
+import { clearTokens, saveTokens } from '../features/auth/storage/token-store'
+import { EMAIL_NOT_VERIFIED_TEXT } from '../features/auth/components/EmailVerificationBanner'
+import { notify } from '../components/@core/CustomToast'
+
+vi.mock('../components/@core/CustomToast', () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
+
+// Mesmo token válido de AccountPage.test.tsx (sub user-123, exp 9999999999).
+const ACCESS =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature'
+
+/** O que o `/auth/me` responde agora — o teste troca no meio. */
+let emailVerified = false
+let meCalls = 0
+let confirmCalls: Array<{ body: unknown; authorization: string | null }> = []
+
+const me = () =>
+  HttpResponse.json({
+    id: 'user-123',
+    permissions: [],
+    email: 'ana@gav.com.br',
+    emailVerified,
+    emailVerifiedAt: emailVerified ? '2026-10-12T00:00:00.000Z' : null,
+    memberships: [{ company: { id: 'c', name: 'C' }, allUnits: true, units: [] }],
+  })
+
+const server = setupServer(
+  http.get('*/auth/me', () => {
+    meCalls++
+    return me()
+  }),
+  http.post('*/auth/email-verification/confirm', async ({ request }) => {
+    confirmCalls.push({
+      body: await request.json(),
+      authorization: request.headers.get('authorization'),
+    })
+    emailVerified = true
+    return new HttpResponse(null, { status: 204 })
+  }),
+)
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }))
+afterEach(() => {
+  server.resetHandlers()
+  clearTokens()
+  emailVerified = false
+  meCalls = 0
+  confirmCalls = []
+  vi.clearAllMocks()
+})
+afterAll(() => server.close())
+
+function GoTo({ to, label }: { to: string; label: string }) {
+  const navigate = useNavigate()
+  return (
+    <button type="button" onClick={() => navigate(to)}>
+      {label}
+    </button>
+  )
+}
+
+/** Uma escrita própria qualquer (PP-203), como a edição da própria conta. */
+function OwnWrite() {
+  const { writeOwnAccount, user } = useAuth()
+  if (!user) return null
+  return (
+    <button
+      type="button"
+      onClick={() => void writeOwnAccount(async () => undefined, { deactivates: false })}
+    >
+      escrever a própria conta
+    </button>
+  )
+}
+
+function renderAt(path: string, { session = false, strict = false } = {}) {
+  if (session) saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  const tree = (
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[path]}>
+        <AuthProvider>
+          <MainRoutes />
+          <GoTo to="/conta" label="ir para a conta" />
+          <GoTo to="/validar-email#tok-1" label="abrir o link" />
+          <OwnWrite />
+        </AuthProvider>
+      </MemoryRouter>
+    </QueryClientProvider>
+  )
+  return render(strict ? <StrictMode>{tree}</StrictMode> : tree)
+}
+
+function failWith(status: number, code?: string) {
+  server.use(
+    http.post('*/auth/email-verification/confirm', () => {
+      confirmCalls.push({ body: null, authorization: null })
+      return HttpResponse.json(
+        { statusCode: status, message: 'technical detail from the server', ...(code && { code }) },
+        { status },
+      )
+    }),
+  )
+}
+
+describe('/validar-email (PP-248) — sem sessão', () => {
+  it('confirma o token do fragmento e mostra o sucesso, sem mandar Authorization', async () => {
+    renderAt('/validar-email#tok-1')
+
+    expect(await screen.findByRole('heading', { name: 'E-mail validado' })).toBeInTheDocument()
+    expect(confirmCalls).toEqual([{ body: { token: 'tok-1' }, authorization: null }])
+    expect(screen.getByRole('link', { name: 'Ir para o login' })).toBeInTheDocument()
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('confirma UMA vez só, mesmo sob StrictMode (o link é de uso único)', async () => {
+    renderAt('/validar-email#tok-1', { strict: true })
+    expect(await screen.findByRole('heading', { name: 'E-mail validado' })).toBeInTheDocument()
+    expect(confirmCalls).toHaveLength(1)
+  })
+
+  it('link sem token: não chama a API', async () => {
+    renderAt('/validar-email')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Este link está incompleto')
+    expect(confirmCalls).toHaveLength(0)
+  })
+
+  it('expirado: diz que expirou e como pedir outro', async () => {
+    failWith(400, 'EMAIL_VERIFICATION_TOKEN_EXPIRED')
+    renderAt('/validar-email#tok-1')
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Este link de validação expirou. Peça um novo link.')
+    expect(alert).toHaveTextContent('Entre na sua conta e use o botão "Enviar link de validação"')
+    expect(alert).not.toHaveTextContent('technical detail')
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('já usado: diz que o e-mail já está validado se foi a pessoa', async () => {
+    failWith(400, 'EMAIL_VERIFICATION_TOKEN_USED')
+    renderAt('/validar-email#tok-1')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Este link de validação já foi usado. Se foi você quem o abriu, seu e-mail já está validado.',
+    )
+  })
+
+  it.each([
+    [
+      'EMAIL_VERIFICATION_TOKEN_SUPERSEDED',
+      'Um link de validação mais novo foi enviado depois deste. Use o link do e-mail mais recente.',
+    ],
+    [
+      'EMAIL_VERIFICATION_ADDRESS_CHANGED',
+      'O e-mail da conta mudou depois que este link foi enviado. Use o link enviado para o endereço novo.',
+    ],
+    [
+      'EMAIL_VERIFICATION_TOKEN_INVALID',
+      'Este link de validação não é válido. Confira se ele foi aberto inteiro, como veio no e-mail.',
+    ],
+  ])('%s: a mensagem do código', async (code, text) => {
+    failWith(400, code)
+    renderAt('/validar-email#tok-1')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(text)
+    expect(alert).not.toHaveTextContent('technical detail')
+  })
+
+  it('400 sem código (validação do corpo): link inválido, não "dados não aceitos"', async () => {
+    failWith(400)
+    renderAt('/validar-email#tok-1')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Este link de validação não é válido.',
+    )
+  })
+
+  it('erro de rede: diz que faltou conexão e oferece tentar de novo', async () => {
+    server.use(http.post('*/auth/email-verification/confirm', () => HttpResponse.error()))
+    renderAt('/validar-email#tok-1')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Sem conexão com a internet. Verifique sua rede e tente de novo.',
+    )
+    expect(notify.error).not.toHaveBeenCalled()
+
+    server.resetHandlers()
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    expect(await screen.findByRole('heading', { name: 'E-mail validado' })).toBeInTheDocument()
+  })
+
+  it('"já usado" depois de uma tentativa sem resposta: foi a tentativa anterior', async () => {
+    server.use(http.post('*/auth/email-verification/confirm', () => HttpResponse.error()))
+    renderAt('/validar-email#tok-1')
+    await screen.findByRole('button', { name: 'Tentar de novo' })
+
+    failWith(400, 'EMAIL_VERIFICATION_TOKEN_USED')
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'provavelmente pela tentativa anterior',
+    )
+  })
+})
+
+describe('/validar-email (PP-248) — com sessão', () => {
+  it('o aviso do painel some logo depois de validar', async () => {
+    renderAt('/conta', { session: true })
+    expect(await screen.findByText(EMAIL_NOT_VERIFIED_TEXT)).toBeInTheDocument()
+    // /conta mostra "Não validado" ao lado do e-mail.
+    expect(screen.getByText('Não validado')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'abrir o link' }))
+    expect(await screen.findByRole('heading', { name: 'E-mail validado' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ir para o painel' })).toBeInTheDocument()
+    // Entrada + releitura depois da confirmação (navegar não relê o perfil).
+    await waitFor(() => expect(meCalls).toBe(2))
+
+    fireEvent.click(screen.getByRole('button', { name: 'ir para a conta' }))
+    expect(await screen.findByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+    expect(screen.queryByText(EMAIL_NOT_VERIFIED_TEXT)).toBeNull()
+    expect(screen.getByText('Validado')).toBeInTheDocument()
+  })
+
+  it('aberto direto com sessão guardada: espera a restauração e relê o /auth/me depois', async () => {
+    renderAt('/validar-email#tok-1', { session: true })
+    expect(await screen.findByRole('heading', { name: 'E-mail validado' })).toBeInTheDocument()
+    expect(confirmCalls).toHaveLength(1)
+    // Restauração + releitura depois da confirmação.
+    await waitFor(() => expect(meCalls).toBe(2))
+
+    fireEvent.click(screen.getByRole('button', { name: 'ir para a conta' }))
+    expect(await screen.findByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+    expect(screen.queryByText(EMAIL_NOT_VERIFIED_TEXT)).toBeNull()
+  })
+
+  it('trocar o e-mail da própria conta: o aviso volta com o /auth/me relido', async () => {
+    emailVerified = true
+    renderAt('/conta', { session: true })
+    expect(await screen.findByText('Validado')).toBeInTheDocument()
+    expect(screen.queryByText(EMAIL_NOT_VERIFIED_TEXT)).toBeNull()
+
+    // A escrita trocou o e-mail: o servidor volta a dizer "não validado".
+    emailVerified = false
+    fireEvent.click(screen.getByRole('button', { name: 'escrever a própria conta' }))
+
+    expect(await screen.findByText(EMAIL_NOT_VERIFIED_TEXT)).toBeInTheDocument()
+    expect(screen.getByText('Não validado')).toBeInTheDocument()
+  })
+})

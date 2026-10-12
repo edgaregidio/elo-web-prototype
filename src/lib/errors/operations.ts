@@ -21,6 +21,9 @@ export const API_OPERATIONS = [
   'auth.changePassword',
   'auth.passwordResetRequest',
   'auth.passwordResetConfirm',
+  // validação do e-mail da própria conta (PP-247/PP-248)
+  'auth.emailVerificationRequest',
+  'auth.emailVerificationConfirm',
   'user.list',
   'user.get',
   'user.create',

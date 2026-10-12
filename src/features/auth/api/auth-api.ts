@@ -3,6 +3,7 @@ import type { AuthLock } from '../storage/token-store'
 import type {
   AuthTokens,
   ChangePasswordInput,
+  EmailVerificationAccepted,
   LoginCredentials,
   LoginResponse,
   PasswordResetAccepted,
@@ -101,6 +102,36 @@ export async function confirmPasswordResetApi(body: {
     skipAuth: true,
     // A página mostra a falha num toast próprio: o aviso global de "API fora
     // do ar" seria a mesma mensagem duas vezes.
+    skipHealthNotification: true,
+  })
+}
+
+/**
+ * PP-247. Autenticado: manda um link novo ao e-mail ATUAL da própria conta e
+ * invalida os anteriores. 202 em sucesso; 422 `EMAIL_VERIFICATION_NO_EMAIL`
+ * (conta sem e-mail), 409 `EMAIL_ALREADY_VERIFIED` e 429 com `Retry-After`
+ * (limite de links por hora, sem `code`).
+ */
+export async function requestEmailVerificationApi(): Promise<EmailVerificationAccepted> {
+  return apiRequest<EmailVerificationAccepted>('/auth/email-verification', {
+    op: 'auth.emailVerificationRequest',
+    method: 'POST',
+  })
+}
+
+/**
+ * PP-247. Público: quem tem o link prova o endereço, com ou sem sessão — por
+ * isso `skipAuth` (a sessão aberta pode até ser de outra conta). 204 em
+ * sucesso; 400 com um `code` por motivo de recusa.
+ */
+export async function confirmEmailVerificationApi(token: string): Promise<void> {
+  return apiRequest<void>('/auth/email-verification/confirm', {
+    op: 'auth.emailVerificationConfirm',
+    method: 'POST',
+    body: { token },
+    skipAuth: true,
+    // A página mostra a falha no próprio corpo (rede ≠ 5xx): o aviso global de
+    // "API fora do ar" seria a mesma mensagem duas vezes.
     skipHealthNotification: true,
   })
 }

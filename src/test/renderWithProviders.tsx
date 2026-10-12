@@ -92,6 +92,7 @@ export function testAuthValue(user: User | null): AuthContextType {
         clear: () => {},
       }),
     }),
+    refreshProfile: async () => {},
     sessionNotice: null,
     restoreFailed: false,
     retrySessionRestore: () => {},

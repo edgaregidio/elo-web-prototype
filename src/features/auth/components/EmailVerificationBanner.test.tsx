@@ -1,0 +1,245 @@
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { MainRoutes } from '../../../routes'
+import { paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
+import { notify } from '../../../components/@core/CustomToast'
+import { ApiError } from '../../../lib/api/api-error'
+import { httpError } from '../../../lib/errors'
+import { requestEmailVerificationApi } from '../api/auth-api'
+import { clearEmailBannerDismissal } from '../email-verification'
+import type { User } from '../types/auth.types'
+import {
+  EMAIL_MISSING_TEXT,
+  EMAIL_NOT_VERIFIED_TEXT,
+  EmailVerificationBanner,
+} from './EmailVerificationBanner'
+
+vi.mock('../api/auth-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api/auth-api')>()),
+  requestEmailVerificationApi: vi.fn(),
+}))
+
+vi.mock('../../../components/@core/CustomToast', () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
+
+// Uma tela autenticada qualquer, trocada por um marcador: aqui só importa que
+// o aviso está no layout, por cima de QUALQUER página.
+vi.mock('../../../pages/GrantRequests', () => ({
+  GrantRequests: () => <h1>Solicitações de permissão</h1>,
+}))
+
+function unverifiedUser(overrides: Partial<User> = {}): User {
+  return paganaUser({
+    id: 'u-1',
+    pagana: false,
+    permissions: ['canManageUsers', 'canApproveGrantRequests'],
+    email: 'ana@gav.com.br',
+    emailVerified: false,
+    emailVerifiedAt: null,
+    ...overrides,
+  })
+}
+
+const BUTTON = { name: 'Enviar link de validação' }
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.mocked(requestEmailVerificationApi).mockReset()
+})
+
+describe('EmailVerificationBanner — em toda tela autenticada (PP-248)', () => {
+  it.each(['/grant-requests', '/conta', '/no-access'])(
+    'aparece em %s com o e-mail não validado',
+    async (path) => {
+      renderWithProviders(<MainRoutes />, {
+        user: unverifiedUser(path === '/no-access' ? { permissions: [] } : {}),
+        initialEntries: [path],
+      })
+      expect(await screen.findByText(EMAIL_NOT_VERIFIED_TEXT)).toBeInTheDocument()
+      expect(screen.getByRole('button', BUTTON)).toBeEnabled()
+    },
+  )
+
+  it('não aparece com o e-mail validado', async () => {
+    renderWithProviders(<MainRoutes />, {
+      user: unverifiedUser({ emailVerified: true, emailVerifiedAt: '2026-10-01T00:00:00.000Z' }),
+      initialEntries: ['/grant-requests'],
+    })
+    expect(
+      await screen.findByRole('heading', { name: 'Solicitações de permissão' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(EMAIL_NOT_VERIFIED_TEXT)).toBeNull()
+  })
+
+  it('não aparece enquanto o `/auth/me` não disse nada (usuário só do token)', async () => {
+    renderWithProviders(<MainRoutes />, {
+      user: unverifiedUser({ emailVerified: undefined, emailVerifiedAt: undefined }),
+      initialEntries: ['/grant-requests'],
+    })
+    expect(
+      await screen.findByRole('heading', { name: 'Solicitações de permissão' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Aviso de e-mail não validado' })).toBeNull()
+  })
+
+  it('sem e-mail: pede o cadastro a um administrador, sem botão', () => {
+    renderWithProviders(<EmailVerificationBanner />, { user: unverifiedUser({ email: null }) })
+    expect(screen.getByText(EMAIL_MISSING_TEXT)).toBeInTheDocument()
+    expect(screen.queryByRole('button', BUTTON)).toBeNull()
+  })
+})
+
+describe('EmailVerificationBanner — reenviar o link', () => {
+  it('envia, mostra o endereço e a validade, e desliga o botão', async () => {
+    vi.mocked(requestEmailVerificationApi).mockResolvedValue({
+      message: 'ok',
+      expiresInHours: 24,
+    })
+    renderWithProviders(<EmailVerificationBanner />, { user: unverifiedUser() })
+
+    fireEvent.click(screen.getByRole('button', BUTTON))
+
+    expect(
+      await screen.findByText('Link enviado para ana@gav.com.br. O link vale por 24 horas.'),
+    ).toBeInTheDocument()
+    expect(requestEmailVerificationApi).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', BUTTON)).toBeDisabled()
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('religa o botão quando a espera acaba', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      vi.mocked(requestEmailVerificationApi).mockResolvedValue({ expiresInHours: 24 })
+      renderWithProviders(<EmailVerificationBanner />, { user: unverifiedUser() })
+      fireEvent.click(screen.getByRole('button', BUTTON))
+      await screen.findByText(/Link enviado para/)
+      expect(screen.getByRole('button', BUTTON)).toBeDisabled()
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(61_000)
+      })
+      expect(screen.getByRole('button', BUTTON)).toBeEnabled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('429 com Retry-After: diz quanto esperar e desliga o botão', async () => {
+    vi.mocked(requestEmailVerificationApi).mockRejectedValue(
+      new ApiError({
+        op: 'auth.emailVerificationRequest',
+        status: 429,
+        userMessage: 'x',
+        technicalMessage: 'Too Many Requests',
+        retryAfterSeconds: 120,
+      }),
+    )
+    renderWithProviders(<EmailVerificationBanner />, { user: unverifiedUser() })
+
+    fireEvent.click(screen.getByRole('button', BUTTON))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(
+      'Você já pediu muitos links de validação na última hora. Aguarde 2 minutos e tente de novo.',
+    )
+    expect(alert).not.toHaveTextContent('Too Many Requests')
+    expect(screen.getByRole('button', BUTTON)).toBeDisabled()
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('429 sem Retry-After: o texto do catálogo para a operação', async () => {
+    vi.mocked(requestEmailVerificationApi).mockRejectedValue(
+      httpError('auth.emailVerificationRequest', 429, { technicalMessage: 'ThrottlerException' }),
+    )
+    renderWithProviders(<EmailVerificationBanner />, { user: unverifiedUser() })
+
+    fireEvent.click(screen.getByRole('button', BUTTON))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Você já pediu muitos links de validação na última hora. Aguarde um pouco e tente de novo.',
+    )
+    expect(screen.getByRole('button', BUTTON)).toBeDisabled()
+  })
+
+  it.each([
+    [409, 'EMAIL_ALREADY_VERIFIED', 'Seu e-mail já está validado.'],
+    [
+      422,
+      'EMAIL_VERIFICATION_NO_EMAIL',
+      'Sua conta não tem e-mail cadastrado, então não há para onde enviar o link.',
+    ],
+  ])('%i %s: mostra o texto e relê o perfil', async (status, code, text) => {
+    vi.mocked(requestEmailVerificationApi).mockRejectedValue(
+      httpError('auth.emailVerificationRequest', status, { technicalMessage: 'raw', code }),
+    )
+    const refreshProfile = vi.fn(async () => {})
+    renderWithProviders(<EmailVerificationBanner />, {
+      user: unverifiedUser(),
+      auth: { refreshProfile },
+    })
+
+    fireEvent.click(screen.getByRole('button', BUTTON))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(text)
+    expect(refreshProfile).toHaveBeenCalledTimes(1)
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('outro erro: um toast só, com o texto do catálogo', async () => {
+    vi.mocked(requestEmailVerificationApi).mockRejectedValue(
+      httpError('auth.emailVerificationRequest', 400, { technicalMessage: 'Bad Request' }),
+    )
+    renderWithProviders(<EmailVerificationBanner />, { user: unverifiedUser() })
+
+    fireEvent.click(screen.getByRole('button', BUTTON))
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalledTimes(1))
+    expect(notify.error).toHaveBeenCalledWith(
+      'Enviar link de validação',
+      'Alguns dados enviados não foram aceitos. Revise e tente de novo.',
+    )
+    expect(screen.getByRole('button', BUTTON)).toBeEnabled()
+  })
+})
+
+describe('EmailVerificationBanner — fechar e voltar para a aba', () => {
+  it('fechar esconde até a próxima sessão, não para sempre', () => {
+    const user = unverifiedUser()
+    const first = renderWithProviders(<EmailVerificationBanner />, { user })
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar aviso de e-mail não validado' }))
+    expect(screen.queryByText(EMAIL_NOT_VERIFIED_TEXT)).toBeNull()
+    first.unmount()
+
+    // Mesma sessão (recarregou a página): continua fechado.
+    const second = renderWithProviders(<EmailVerificationBanner />, { user })
+    expect(screen.queryByText(EMAIL_NOT_VERIFIED_TEXT)).toBeNull()
+    second.unmount()
+
+    // Outra conta na mesma aba: o fechamento não vale para ela.
+    const other = renderWithProviders(<EmailVerificationBanner />, {
+      user: unverifiedUser({ id: 'u-2' }),
+    })
+    expect(screen.getByText(EMAIL_NOT_VERIFIED_TEXT)).toBeInTheDocument()
+    other.unmount()
+
+    // Fim da sessão (o teardown do AuthProvider apaga a marca): volta.
+    clearEmailBannerDismissal()
+    renderWithProviders(<EmailVerificationBanner />, { user })
+    expect(screen.getByText(EMAIL_NOT_VERIFIED_TEXT)).toBeInTheDocument()
+  })
+
+  it('ao voltar para a aba, relê o perfil (validou em outra aba)', () => {
+    const refreshProfile = vi.fn(async () => {})
+    renderWithProviders(<EmailVerificationBanner />, {
+      user: unverifiedUser(),
+      auth: { refreshProfile },
+    })
+    fireEvent.focus(window)
+    expect(refreshProfile).toHaveBeenCalledTimes(1)
+    // Não a cada foco: no máximo uma vez a cada 30 s.
+    fireEvent.focus(window)
+    expect(refreshProfile).toHaveBeenCalledTimes(1)
+  })
+})

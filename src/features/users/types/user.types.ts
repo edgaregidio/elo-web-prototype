@@ -24,6 +24,14 @@ export interface User {
   mustChangePassword?: boolean
   /** Até quando vale a senha temporária gerada pelo administrador; null sem uma (PP-42). */
   temporaryPasswordExpiresAt?: string | null
+  /**
+   * PP-247: o e-mail ATUAL foi confirmado pelo link? `false` também sem
+   * e-mail. Opcional: uma API anterior à PP-247 não o devolve, e aí a tela
+   * não indica nada.
+   */
+  emailVerified?: boolean
+  /** Quando o e-mail atual foi confirmado; `null` sempre que `emailVerified` é `false`. */
+  emailVerifiedAt?: string | null
   createdAt: string
   updatedAt: string
 }

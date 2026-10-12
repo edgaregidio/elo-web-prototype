@@ -7,6 +7,7 @@ import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge } from '../components/list/StatusBadge'
+import { TruncatedText } from '../components/list/TruncatedText'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.types'
 import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
@@ -233,10 +234,11 @@ export function Vouchers() {
         cell: ({ row }) => {
           const v = row.original
           return (
-            <div>
-              <p className="text-sm font-bold text-text-base">
-                {v.beneficiary?.name ?? v.beneficiaryName ?? '—'}
-              </p>
+            <div className="min-w-0">
+              <TruncatedText
+                value={v.beneficiary?.name ?? v.beneficiaryName ?? '—'}
+                className="text-sm font-bold text-text-base"
+              />
               {v.beneficiaryKind && (
                 <p className="text-xs font-semibold text-text-muted">
                   {BENEFICIARY_KIND_LABELS[v.beneficiaryKind]}
@@ -253,12 +255,8 @@ export function Vouchers() {
           const v = row.original
           const benefitName = v.benefit?.name ?? v.benefitName ?? 'Benefício'
           const partnerName = v.establishment?.name ?? v.establishmentName
-          return (
-            <span className="text-sm font-bold text-text-base">
-              {benefitName}
-              {partnerName && <span className="text-text-muted"> [{partnerName}]</span>}
-            </span>
-          )
+          const label = partnerName ? `${benefitName} [${partnerName}]` : benefitName
+          return <TruncatedText value={label} className="text-sm font-bold text-text-base" />
         },
       },
       {

@@ -10,6 +10,7 @@ import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge } from '../components/list/StatusBadge'
+import { TruncatedText } from '../components/list/TruncatedText'
 import {
   createEstablishment,
   deactivateEstablishment,
@@ -158,8 +159,8 @@ export function Partners() {
         header: 'Parceiro',
         meta: { sortKey: 'name' },
         cell: ({ row }) => (
-          <div>
-            <p className="text-sm font-bold text-text-base">{row.original.name}</p>
+          <div className="min-w-0">
+            <TruncatedText value={row.original.name} className="text-sm font-bold text-text-base" />
             <p className="text-xs font-semibold text-text-muted font-mono">
               {row.original.document || '—'}
             </p>
@@ -171,7 +172,10 @@ export function Partners() {
         header: 'Cidade',
         meta: { sortKey: 'city' },
         cell: ({ row }) => (
-          <span className="text-sm font-semibold text-text-muted">{row.original.city || '—'}</span>
+          <TruncatedText
+            value={row.original.city || '—'}
+            className="text-sm font-semibold text-text-muted"
+          />
         ),
       },
       {

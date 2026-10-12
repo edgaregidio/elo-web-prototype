@@ -40,6 +40,7 @@ import { InfoRow } from '../components/detail/InfoRow'
 import { MiniMetric } from '../components/detail/MiniMetric'
 import { PaginationControl } from '../components/common/PaginationControl'
 import { StatusBadge } from '../components/list/StatusBadge'
+import { TruncatedText } from '../components/list/TruncatedText'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useListState } from '../hooks/use-list-state'
 
@@ -988,20 +989,24 @@ export function PartnerDetails() {
                         className="hover:bg-primary/5 transition-colors"
                       >
                         <td className="px-3 lg:px-6 py-5">
-                          <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
                             <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
                               <FileText size={18} />
                             </div>
-                            <div>
+                            <div className="min-w-0">
                               <p className="font-black text-text-base">{statement.month}</p>
                               <p className="text-[10px] font-black uppercase tracking-widest text-text-muted mt-0.5">
                                 {statement.invoiceCode}
                               </p>
                               {statement.rejectionReason && (
-                                <p className="mt-1.5 text-[11px] text-red-500 font-semibold flex items-center gap-1">
-                                  <Ban size={12} className="shrink-0" />
-                                  <span>Motivo: {statement.rejectionReason}</span>
-                                </p>
+                                <div className="mt-1.5 flex items-center gap-1 min-w-0">
+                                  <Ban size={12} className="shrink-0 text-red-500" />
+                                  <TruncatedText
+                                    value={`Motivo: ${statement.rejectionReason}`}
+                                    className="text-[11px] font-semibold text-red-500"
+                                    maxWidthClass="max-w-full"
+                                  />
+                                </div>
                               )}
                             </div>
                           </div>

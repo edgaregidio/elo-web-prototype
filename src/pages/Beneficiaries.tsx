@@ -7,6 +7,7 @@ import { notify } from '../components/@core/CustomToast'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { StatusBadge } from '../components/list/StatusBadge'
+import { TruncatedText } from '../components/list/TruncatedText'
 import {
   createBeneficiary,
   listBeneficiaries,
@@ -348,9 +349,12 @@ export function Beneficiaries() {
         header: 'Beneficiário',
         meta: { sortKey: 'name' },
         cell: ({ row }) => (
-          <div>
-            <p className="text-sm font-bold text-text-base">{row.original.name}</p>
-            <p className="text-xs font-semibold text-text-muted">{row.original.email ?? '—'}</p>
+          <div className="min-w-0">
+            <TruncatedText value={row.original.name} className="text-sm font-bold text-text-base" />
+            <TruncatedText
+              value={row.original.email ?? '—'}
+              className="text-xs font-semibold text-text-muted"
+            />
           </div>
         ),
       },

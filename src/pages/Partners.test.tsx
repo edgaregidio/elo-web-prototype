@@ -48,6 +48,23 @@ const tseOwned = new ApiError({
 })
 
 describe('Partners', () => {
+  it('PP-331: nome longo é cortado com reticências e mostra o texto completo no title', async () => {
+    const longName = 'Churrascaria Boi na Brasa Premium Resort e Spa Internacional'
+    vi.mocked(
+      (await import('../features/establishments/api/establishments-api')).listEstablishments,
+    ).mockResolvedValueOnce({
+      items: [{ ...establishment, name: longName }],
+      total: 1,
+      limit: 10,
+      offset: 0,
+    })
+    renderWithProviders(<Partners />, { user: paganaUser({ capabilities: withCapabilities() }) })
+
+    const el = await screen.findByText(longName)
+    expect(el).toHaveAttribute('title', longName)
+    expect(el).toHaveClass('truncate')
+  })
+
   it('hides create and deactivate when the capability is off', async () => {
     renderWithProviders(<Partners />, {
       user: paganaUser({ capabilities: withCapabilities() }),

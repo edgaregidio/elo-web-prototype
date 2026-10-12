@@ -8,6 +8,7 @@ import { notify } from '../components/@core/CustomToast'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { StatusBadge } from '../components/list/StatusBadge'
+import { TruncatedText } from '../components/list/TruncatedText'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { createBenefit, listBenefits, updateBenefit } from '../features/benefits/api/benefits-api'
 import type { ListBenefitsParams } from '../features/benefits/api/benefits-api'
@@ -328,18 +329,21 @@ export function Benefits() {
         header: 'Benefício',
         meta: { sortKey: 'name' },
         cell: ({ row }) => (
-          <div>
-            <p className="text-sm font-bold text-text-base">{row.original.name}</p>
-            <p className="text-xs font-semibold text-text-muted">
-              {/*
-                A API embute `establishment: { id, name }` em cada benefício. O
-                mapa id→nome que existia aqui vinha de uma segunda consulta de
-                200 parceiros e ainda falhava acima disso.
-              */}
-              {row.original.establishment?.name ??
+          /*
+            A API embute `establishment: { id, name }` em cada benefício. O
+            mapa id→nome que existia aqui vinha de uma segunda consulta de
+            200 parceiros e ainda falhava acima disso.
+          */
+          <div className="min-w-0">
+            <TruncatedText value={row.original.name} className="text-sm font-bold text-text-base" />
+            <TruncatedText
+              value={
+                row.original.establishment?.name ??
                 row.original.establishmentId ??
-                'Benefício de segmento'}
-            </p>
+                'Benefício de segmento'
+              }
+              className="text-xs font-semibold text-text-muted"
+            />
           </div>
         ),
       },

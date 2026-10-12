@@ -1020,7 +1020,11 @@ export default function UserCreatePage() {
         {/* `key`: trocar de usuário na mesma rota remonta o bloco — modal e
             mutations de um usuário nunca terminam na página de outro. */}
         {isEditing && userQuery.data && (
-          <UserPasswordActions key={userQuery.data.id} user={userQuery.data} />
+          <UserPasswordActions
+            key={userQuery.data.id}
+            user={userQuery.data}
+            temporaryPasswordReceivedAt={userQuery.dataUpdatedAt}
+          />
         )}
 
         <div className="flex justify-end pt-2">

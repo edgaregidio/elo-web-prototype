@@ -24,6 +24,13 @@ export interface User {
   mustChangePassword?: boolean
   /** Até quando vale a senha temporária gerada pelo administrador; null sem uma (PP-42). */
   temporaryPasswordExpiresAt?: string | null
+  /**
+   * Segundos inteiros restantes até a validade acima, já calculados pelo
+   * servidor no instante da resposta (PP-243); null exatamente quando
+   * `temporaryPasswordExpiresAt` é null. A tela cronometra localmente a
+   * partir deste número em vez de comparar relógios.
+   */
+  temporaryPasswordExpiresInSeconds?: number | null
   createdAt: string
   updatedAt: string
 }
@@ -58,6 +65,8 @@ export interface UpdateUserInput {
 export interface TemporaryPasswordResponse {
   temporaryPassword: string
   expiresAt: string
+  /** Segundos inteiros até `expiresAt`, já calculados pelo servidor (PP-243). */
+  expiresInSeconds: number
 }
 
 export interface PasswordGeneratorResponse {

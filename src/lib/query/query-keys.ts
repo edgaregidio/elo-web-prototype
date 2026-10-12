@@ -74,6 +74,13 @@ export const queryKeys = {
       [...queryKeys.statements.all, 'list', params] as const,
     detail: (id: string) => [...queryKeys.statements.all, 'detail', id] as const,
   },
+  // PP-345 — o status do push da política (`GET /sync-policy/status`).
+  syncPolicy: {
+    all: ['sync-policy'] as const,
+    status: () => [...queryKeys.syncPolicy.all, 'status'] as const,
+    /** A versão que a tela acompanha depois de salvar (ver `use-sync-policy-status`). */
+    watch: () => [...queryKeys.syncPolicy.all, 'watch'] as const,
+  },
   syncConfig: {
     all: ['sync-config'] as const,
     detail: () => [...queryKeys.syncConfig.all, 'detail'] as const,
@@ -108,5 +115,11 @@ export const queryKeys = {
       [...queryKeys.account.all(establishmentId), 'summary', period] as const,
     entries: (establishmentId: string, params?: Record<string, unknown>) =>
       [...queryKeys.account.all(establishmentId), 'entries', params] as const,
+  },
+  // Reenvio do TSE por chave (PP-344).
+  syncOps: {
+    all: ['syncOps'] as const,
+    replayContext: () => [...queryKeys.syncOps.all, 'replay', 'context'] as const,
+    replayJob: (jobId: string) => [...queryKeys.syncOps.all, 'replay', 'job', jobId] as const,
   },
 } as const

@@ -45,6 +45,7 @@ export const API_OPERATIONS = [
   'statement.get',
   'statement.transition',
   'statement.attach',
+  'statement.removeAttachment',
   'statement.batchTransition',
   // account (conta do parceiro)
   'account.summary',
@@ -77,9 +78,20 @@ export const API_OPERATIONS = [
   'syncConfig.saveDraft',
   'syncConfig.process',
   'syncConfig.options',
+  // PP-345 — estrutura (empresas/unidades) e política de sincronização
+  'company.list',
+  'company.listUnits',
+  'syncPolicy.status',
+  'syncPolicy.writeCompany',
+  'syncPolicy.writeUnit',
   // observabilidade
   'dashboard.summary',
   'health.get',
+  // reenvio do TSE por chave (PP-344) — só superadmin Pagana; a Web é a única
+  // cliente destas rotas.
+  'syncOps.replayContext',
+  'syncOps.replay',
+  'syncOps.replayJob',
 ] as const
 
 export type ApiOperation = (typeof API_OPERATIONS)[number]

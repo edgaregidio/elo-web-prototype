@@ -58,6 +58,8 @@ interface RenderWithProvidersOptions {
    * efeito que registra setup/cleanup.
    */
   strictMode?: boolean
+  /** Sobrescreve partes do contexto de auth (ex.: um `vi.fn` no lugar de um método). */
+  auth?: Partial<AuthContextType>
 }
 
 /**
@@ -81,6 +83,16 @@ export function testAuthValue(user: User | null): AuthContextType {
     cancelPasswordChange: () => {},
     isSameAsCurrent: () => false,
     changeOwnPassword: async () => {},
+    // A escrita da própria conta roda direto, com uma trava falsa, e a
+    // sessão segue de pé (PP-203); um teste troca o desfecho via `auth`.
+    writeOwnAccount: async (write) => ({
+      sessionEnded: false,
+      result: await write({
+        session: { tokens: null, generation: 0, owner: null },
+        save: () => {},
+        clear: () => {},
+      }),
+    }),
     sessionNotice: null,
     restoreFailed: false,
     retrySessionRestore: () => {},
@@ -116,7 +128,11 @@ export function renderWithProviders(ui: ReactElement, options?: RenderWithProvid
     [
       {
         path: '*',
-        element: <AuthContext.Provider value={testAuthValue(user)}>{ui}</AuthContext.Provider>,
+        element: (
+          <AuthContext.Provider value={{ ...testAuthValue(user), ...options?.auth }}>
+            {ui}
+          </AuthContext.Provider>
+        ),
       },
     ],
     { initialEntries: options?.initialEntries },

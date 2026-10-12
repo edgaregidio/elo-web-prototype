@@ -85,6 +85,39 @@ export const API_CODE_MESSAGES = {
     'Este voucher não está mais válido, então não é possível gerar o comprovante.',
   BENEFICIARY_HAS_NO_EMAIL:
     'Este beneficiário não tem e-mail cadastrado. Informe um endereço para enviar.',
+  /**
+   * Os quatro abaixo são recusas de senha (422/400) que NÃO encerram a sessão:
+   * o usuário corrige o campo e tenta de novo.
+   * - `CURRENT_PASSWORD_INVALID` e `PASSWORD_UNCHANGED`: troca de senha
+   *   (`POST /auth/change-password`, PP-41);
+   * - `PASSWORD_CONFIRMATION_MISMATCH`: a troca de senha e também a
+   *   confirmação da redefinição por e-mail (`POST /auth/password-reset/confirm`,
+   *   PP-40);
+   * - `CANNOT_RESET_OWN_PASSWORD`: ação de senha de administrador sobre a
+   *   própria conta — `password` no `PATCH /users/{id}`, exigir troca
+   *   (`POST /users/{id}/password-reset`) e gerar senha temporária
+   *   (`POST /users/{id}/temporary-password`).
+   */
+  CURRENT_PASSWORD_INVALID: 'Senha atual incorreta.',
+  PASSWORD_UNCHANGED: 'A nova senha precisa ser diferente da atual.',
+  PASSWORD_CONFIRMATION_MISMATCH: 'As senhas não conferem.',
+  CANNOT_RESET_OWN_PASSWORD: 'Para trocar a sua própria senha, use a troca de senha da sua conta.',
+  /**
+   * 403 só para o token restrito (`scope: 'password-change'`, PP-41) fora de
+   * `POST /auth/change-password` (`PasswordChangeScopeGuard`): a conta precisa
+   * de uma senha nova, por exigência de troca ou por senha temporária. Um
+   * token comum nunca recebe este código.
+   */
+  PASSWORD_CHANGE_REQUIRED: 'É preciso definir uma nova senha para continuar.',
+  /**
+   * A API responde este 409 em `PATCH /users/{id}` quando o corpo manda
+   * `version` (lido de um `GET` anterior) e ele não bate mais com a linha —
+   * outro administrador salvou uma alteração nesse meio-tempo (PP-240). Nada
+   * foi gravado; o chamador precisa recarregar a conta antes de tentar de
+   * novo.
+   */
+  USER_VERSION_CONFLICT:
+    'Este usuário foi alterado por outra pessoa. Atualize a tela e tente de novo.',
 } as const
 
 /**
@@ -101,6 +134,38 @@ export const CLIENT_CODE_MESSAGES = {
   REQUEST_TIMEOUT: 'O servidor demorou demais para responder. Tente de novo.',
   UNREADABLE_RESPONSE: 'Recebemos uma resposta inesperada do servidor. Tente de novo em instantes.',
   UPLOAD_FAILED: 'Não foi possível enviar o arquivo. Verifique sua conexão e tente de novo.',
+  /**
+   * Fim de sessão decidido pelo cliente (PP-202): o refresh foi recusado ou a
+   * sessão sumiu no meio de uma operação.
+   */
+  SESSION_ENDED: 'Sua sessão expirou. Entre novamente.',
+  /** A troca de senha foi aceita, mas a sessão não pôde continuar. */
+  PASSWORD_CHANGED_SESSION_GONE: 'Senha alterada. Entre com a nova senha.',
+  /**
+   * A troca de senha teve resultado incerto (rede, timeout, 5xx) e a sessão
+   * antiga foi recusada depois: a troca provavelmente foi gravada.
+   */
+  PASSWORD_CHANGE_UNCONFIRMED:
+    'Sua senha pode ter sido alterada. Entre com a nova senha; se não funcionar, use a anterior.',
+  /**
+   * Resultado incerto e a sessão ainda responde — o que não prova nada: o
+   * servidor pode gravar a troca logo depois.
+   */
+  PASSWORD_CHANGE_UNCERTAIN:
+    'Não foi possível confirmar se a senha foi alterada. Se a sua sessão cair, entre com a nova senha; se não funcionar, use a anterior.',
+  /**
+   * Troca obrigatória (token restrito) com resultado incerto: sem sessão para
+   * sondar, o usuário volta ao Login sabendo que as duas senhas podem valer.
+   */
+  PASSWORD_CHANGE_UNCERTAIN_NO_SESSION:
+    'Não foi possível confirmar se a senha foi alterada. Entre com a nova senha; se não funcionar, use a anterior.',
+  /** Troca obrigatória: o token restrito venceu ou foi revogado (401). */
+  PASSWORD_CHANGE_TOKEN_EXPIRED: 'Sua sessão para trocar a senha expirou. Entre novamente.',
+  /**
+   * Troca obrigatória: o servidor recusou a senha atual, que veio do login —
+   * só um login novo resolve.
+   */
+  LOGIN_PASSWORD_STALE: 'A senha usada no login não confere mais. Entre de novo.',
 } as const
 
 /**
@@ -113,7 +178,8 @@ export const CLIENT_CODE_MESSAGES = {
  */
 export const STATUS_MESSAGES = {
   400: 'Alguns dados enviados não foram aceitos. Revise e tente de novo.',
-  401: 'Sua sessão expirou. Entre novamente.',
+  // O mesmo texto do fim de sessão decidido pelo cliente: uma frase só.
+  401: CLIENT_CODE_MESSAGES.SESSION_ENDED,
   403: 'Você não tem permissão para fazer isso.',
   404: 'Não encontramos o que você procurou.',
   405: 'Esta operação não é permitida.',

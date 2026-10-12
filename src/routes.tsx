@@ -22,6 +22,7 @@ import { Benefits } from './pages/Benefits'
 import { Verification } from './pages/Verification'
 import { DetailedStatement } from './pages/DetailedStatement'
 import { MonthlyClosing } from './pages/MonthlyClosing'
+import { TseReplay } from './pages/TseReplay'
 import { PartnerAccount } from './pages/PartnerAccount'
 import UserCreatePage from './pages/UserCreatePage'
 import {
@@ -272,7 +273,9 @@ function UserDetailRoute() {
     queryFn: () => getUser(userId),
   })
   if (query.isPending) return <p role="status">Carregando usuário...</p>
-  if (query.isError) return <p role="alert">Não foi possível carregar o usuário.</p>
+  // Só sem dados: uma releitura que falha (ex.: depois de uma resposta
+  // perdida, PP-203) não troca o formulário aberto, com as edições, pelo erro.
+  if (query.isError && !query.data) return <p role="alert">Não foi possível carregar o usuário.</p>
   return (query.data.establishment?.id ?? query.data.establishmentId) ? (
     <UserFormRoute />
   ) : (
@@ -373,11 +376,12 @@ export function MainRoutes() {
                   <Route path="grant-requests" element={<GrantRequests />} />
                 </Route>
 
-                {/* Superadmin Pagana COM a flag: a API exige as duas (403 sem uma delas). */}
-                <Route element={<RequirePermission permission={{ pagana: true }} />}>
-                  <Route element={<RequirePermission permission="canManageGlobalSyncConfig" />}>
-                    <Route path="sync-config" element={<SyncConfig />} />
-                  </Route>
+                {/* PP-345: recorte global (superadmin Pagana COM a flag) OU política
+                    (`canConfigureCompanySync`) — o requisito mora em ROUTE_PERMISSIONS. */}
+                <Route
+                  element={<RequirePermission permission={requirementForPath('/sync-config')!} />}
+                >
+                  <Route path="sync-config" element={<SyncConfig />} />
                 </Route>
 
                 {/* Users */}
@@ -424,6 +428,15 @@ export function MainRoutes() {
                     path="financeiro/parceiros/:partnerId/conta"
                     element={<PartnerAccount />}
                   />
+                </Route>
+
+                {/* Reenviar do TSE por chave (PP-344): superadmin Pagana COM a flag —
+                    a API exige as duas, como em /sync-config. Fora de
+                    ROUTE_PERMISSIONS de propósito: nunca é tela de pouso. */}
+                <Route element={<RequirePermission permission={{ pagana: true }} />}>
+                  <Route element={<RequirePermission permission="canReplayTseRecords" />}>
+                    <Route path="sincronizacao/reenviar-tse" element={<TseReplay />} />
+                  </Route>
                 </Route>
               </Route>
             </Route>

@@ -14,5 +14,7 @@ export interface PermissionProfile {
   permissions?: PermissionFlag[]
 }
 
-export type ProfileDraft = Required<Pick<PermissionProfile, 'name' | 'label' | 'description' | 'kind' | 'permissions'>>
+export type ProfileDraft = Required<
+  Pick<PermissionProfile, 'name' | 'label' | 'description' | 'kind' | 'permissions'>
+>
 export type ProfileUpdate = Partial<Pick<ProfileDraft, 'label' | 'description' | 'permissions'>>

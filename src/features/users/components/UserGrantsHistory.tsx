@@ -233,10 +233,10 @@ export function UserGrantsHistory({ userId, userName, canRevoke }: UserGrantsHis
           </select>
         </label>
         <label className="block text-xs font-bold text-text-muted">
-          Concedidas a partir de
+          Primeira concessão a partir de
           <input
             type="date"
-            aria-label="Concedidas a partir de"
+            aria-label="Primeira concessão a partir de"
             value={createdFrom}
             max={createdTo || undefined}
             onChange={(event) => {
@@ -247,10 +247,10 @@ export function UserGrantsHistory({ userId, userName, canRevoke }: UserGrantsHis
           />
         </label>
         <label className="block text-xs font-bold text-text-muted">
-          Concedidas até
+          Primeira concessão até
           <input
             type="date"
-            aria-label="Concedidas até"
+            aria-label="Primeira concessão até"
             value={createdTo}
             min={createdFrom || undefined}
             onChange={(event) => {

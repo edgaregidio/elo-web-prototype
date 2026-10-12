@@ -159,10 +159,10 @@ describe('UserGrantsHistory — filtros (PP-288)', () => {
   it('período: "de" é o início do dia (inclusivo) e "até" inclui o dia inteiro (createdTo exclusivo)', async () => {
     render()
     await screen.findByText('Gerenciar usuários')
-    fireEvent.change(screen.getByLabelText('Concedidas a partir de'), {
+    fireEvent.change(screen.getByLabelText('Primeira concessão a partir de'), {
       target: { value: '2026-08-01' },
     })
-    fireEvent.change(screen.getByLabelText('Concedidas até'), {
+    fireEvent.change(screen.getByLabelText('Primeira concessão até'), {
       target: { value: '2026-08-31' },
     })
     await waitFor(() =>
@@ -182,12 +182,12 @@ describe('UserGrantsHistory — filtros (PP-288)', () => {
   it('período invertido: avisa e não consulta', async () => {
     render()
     await screen.findByText('Gerenciar usuários')
-    fireEvent.change(screen.getByLabelText('Concedidas a partir de'), {
+    fireEvent.change(screen.getByLabelText('Primeira concessão a partir de'), {
       target: { value: '2026-09-10' },
     })
     await waitFor(() => expect(lastParams()).toMatchObject({ createdFrom: expect.any(String) }))
     const calls = vi.mocked(listUserGrants).mock.calls.length
-    fireEvent.change(screen.getByLabelText('Concedidas até'), {
+    fireEvent.change(screen.getByLabelText('Primeira concessão até'), {
       target: { value: '2026-09-01' },
     })
     expect(await screen.findByRole('alert')).toHaveTextContent(

@@ -15,6 +15,26 @@ export function rebaseForm<T extends object>(current: T, previousBase: T, nextBa
   return rebased
 }
 
+/**
+ * Concorrência otimista (PP-240): uma versão nova do servidor COLIDE com o
+ * formulário quando algum campo foi editado aqui (difere da base anterior) e
+ * também mudou no servidor desde essa base. Nesse caso o rebase mantém a
+ * edição local, e a tela não pode avançar a `version` do PATCH: o próximo
+ * salvamento precisa ser recusado (409) em vez de sobrescrever em silêncio o
+ * que o outro administrador salvou.
+ */
+export function collidesWithServer<T extends object>(
+  current: T,
+  previousBase: T,
+  nextBase: T,
+): boolean {
+  return (Object.keys(nextBase) as (keyof T)[]).some(
+    (key) =>
+      !sameField(key, current[key], previousBase[key]) &&
+      !sameField(key, previousBase[key], nextBase[key]),
+  )
+}
+
 function sameField(key: PropertyKey, current: unknown, base: unknown): boolean {
   if (key === 'email' && typeof current === 'string' && typeof base === 'string') {
     return current.trim() === base.trim()

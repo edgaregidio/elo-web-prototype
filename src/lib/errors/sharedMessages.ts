@@ -111,7 +111,7 @@ export const API_CODE_MESSAGES = {
   PASSWORD_CHANGE_REQUIRED: 'É preciso definir uma nova senha para continuar.',
   /**
    * A API responde este 409 em `PATCH /users/{id}` quando o corpo manda
-   * `updatedAt` (lido de um `GET` anterior) e ele não bate mais com a linha —
+   * `version` (lido de um `GET` anterior) e ele não bate mais com a linha —
    * outro administrador salvou uma alteração nesse meio-tempo (PP-240). Nada
    * foi gravado; o chamador precisa recarregar a conta antes de tentar de
    * novo.

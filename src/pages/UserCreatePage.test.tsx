@@ -2480,3 +2480,116 @@ describe('UserCreatePage — e-mail é o login (PP-250)', () => {
     expect(body).not.toHaveProperty('login')
   })
 })
+
+describe('UserCreatePage — concorrência otimista (PP-240)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  const serverUser = (overrides: Record<string, unknown> = {}) =>
+    ({
+      id: 'u-1',
+      login: 'u-1@gav.com.br',
+      name: 'Nome do servidor',
+      email: 'u-1@gav.com.br',
+      roleId: 'role-central',
+      role: 'GAV CENTRAL',
+      permissions: [],
+      establishmentId: null,
+      active: true,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      ...overrides,
+    }) as never
+
+  const renderEdit = (queryClient = createTestQueryClient()) =>
+    renderWithProviders(
+      <Routes>
+        <Route path="/users/:userId/edit" element={<UserFormRoute />} />
+      </Routes>,
+      {
+        user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
+        initialEntries: ['/users/u-1/edit'],
+        queryClient,
+      },
+    )
+  const versionConflict = () =>
+    new ApiError({ message: 'conflito de versão', status: 409, code: 'USER_VERSION_CONFLICT' })
+
+  it('o PATCH leva a `version` lida no GET, junto só do campo alterado', async () => {
+    vi.mocked(getUser).mockResolvedValue(serverUser({ version: 3 }))
+    vi.mocked(updateUser).mockResolvedValue(serverUser({ version: 4, name: 'Nome novo' }))
+    renderEdit()
+    fireEvent.change(await screen.findByDisplayValue('Nome do servidor'), {
+      target: { value: 'Nome novo' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ name: 'Nome novo', version: 3 })
+  })
+
+  it('nada alterado: não sai PATCH só com a `version`', async () => {
+    vi.mocked(getUser).mockResolvedValue(serverUser({ version: 3 }))
+    renderEdit()
+    await screen.findByDisplayValue('Nome do servidor')
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.info).toHaveBeenCalledWith('Nada a salvar', expect.any(String)),
+    )
+    expect(updateUser).not.toHaveBeenCalled()
+  })
+
+  it('depois de um 409, relê a conta, mantém o digitado e o próximo "Salvar" leva a versão nova', async () => {
+    let reads = 0
+    vi.mocked(getUser).mockImplementation(async () => {
+      reads += 1
+      return reads === 1
+        ? serverUser({ version: 3 })
+        : serverUser({ version: 4, phone: '11999990000' })
+    })
+    vi.mocked(updateUser)
+      .mockRejectedValueOnce(versionConflict())
+      .mockResolvedValueOnce(serverUser({ version: 5, name: 'Nome novo' }))
+    renderEdit()
+    fireEvent.change(await screen.findByDisplayValue('Nome do servidor'), {
+      target: { value: 'Nome novo' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toMatchObject({ version: 3 })
+    expect(notify.error).toHaveBeenCalledWith(
+      'Erro ao atualizar',
+      expect.stringContaining('alterado por outra pessoa'),
+    )
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+    expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue('Nome novo')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({ name: 'Nome novo', version: 4 })
+  })
+
+  it('colisão: o servidor mudou o MESMO campo editado aqui — avisa e não avança a versão', async () => {
+    const queryClient = createTestQueryClient()
+    vi.mocked(getUser).mockResolvedValue(serverUser({ version: 3 }))
+    vi.mocked(updateUser).mockReturnValue(new Promise(() => {}))
+    renderEdit(queryClient)
+    fireEvent.change(await screen.findByDisplayValue('Nome do servidor'), {
+      target: { value: 'Nome daqui' },
+    })
+
+    vi.mocked(getUser).mockResolvedValue(serverUser({ version: 4, name: 'Nome de lá' }))
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail('u-1') })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+
+    expect(notify.warning).toHaveBeenCalledWith(
+      'Dados alterados por outra pessoa',
+      expect.any(String),
+    )
+    expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue('Nome daqui')
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ name: 'Nome daqui', version: 3 })
+  })
+})

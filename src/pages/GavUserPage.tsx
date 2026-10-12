@@ -35,7 +35,12 @@ import {
   type UserMembership,
 } from '../features/users/api/user-access-api'
 import type { UpdateUserInput, User } from '../features/users/types/user.types'
-import { rebaseForm } from '../features/users/rebase-form'
+import { collidesWithServer, rebaseForm } from '../features/users/rebase-form'
+import {
+  handleUserVersionConflict,
+  USER_VERSION_COLLISION_WARNING,
+  USER_WRITE_CODE_MESSAGES,
+} from '../features/users/user-version-conflict'
 import { baseAfterWrite } from '../features/users/base-after-write'
 import { accountOf, type UserAccountFields } from '../features/users/account-of'
 import { resolveRoleId } from '../features/users/resolve-role-id'
@@ -107,6 +112,17 @@ function GavUserForm({ userId }: { userId?: string }) {
   const [cityIds, setCityIds] = useState<string[]>([])
   /** A última versão da conta vinda do servidor: a base do PATCH e do rebase. */
   const loadedUser = useRef<AccountFields | null>(null)
+  /**
+   * Concorrência otimista (PP-240): a `version` que o próximo PATCH leva. Só
+   * avança junto com a base quando a versão nova do servidor não colide com
+   * o que foi editado aqui (`collidesWithServer`).
+   */
+  const loadedVersion = useRef<number | undefined>(undefined)
+  /** O formulário como está agora, lido (não como dependência) pelo rebase. */
+  const liveAccount = useRef(account)
+  useEffect(() => {
+    liveAccount.current = account
+  })
   /** Empresas cujo vínculo já existe no servidor (carga + salvamentos). */
   const [savedCompanyIds, setSavedCompanyIds] = useState<ReadonlySet<string>>(new Set())
   const savedMemberships = useRef<UserMembership[] | null>(null)
@@ -213,8 +229,16 @@ function GavUserForm({ userId }: { userId?: string }) {
   const applyServerUser = useCallback(
     (user: User, resolvedRoleId: string, base: AccountFields | null) => {
       const next = gavAccountOf(user, resolvedRoleId || base?.roleId || '', base)
+      // Campo editado aqui que o servidor também mudou: a versão não avança,
+      // e o próximo PATCH é recusado (409) em vez de sobrescrever o outro
+      // administrador em silêncio (PP-240).
+      const collided = base !== null && collidesWithServer(liveAccount.current, base, next)
       loadedUser.current = next
+      if (!collided) loadedVersion.current = user.version
       setAccount((current) => (base ? rebaseForm(current, base, next) : next))
+      if (collided) {
+        notify.warning(USER_VERSION_COLLISION_WARNING.title, USER_VERSION_COLLISION_WARNING.body)
+      }
     },
     [],
   )
@@ -339,6 +363,11 @@ function GavUserForm({ userId }: { userId?: string }) {
       // de antes nos outros. Na criação, tudo foi enviado.
       const base: AccountFields =
         editing && loaded ? baseAfterWrite(loaded, account, changes) : account
+      // `version` vai SÓ quando o PATCH de fato sai (PP-240): é a precondição
+      // do envio, não um campo alterado, então não decide se o PATCH vazio é
+      // pulado nem entra na base do rebase.
+      const version = loadedVersion.current
+      const body: UpdateUserInput = version === undefined ? changes : { ...changes, version }
       // Nada mudou nos dados da conta (a edição era só de vínculos ou cidades):
       // um PATCH vazio gastaria uma ida e, se falhasse, abortaria a estrutura.
       // A própria conta (PP-203): o PATCH roda sob a trava de credencial e o
@@ -346,7 +375,7 @@ function GavUserForm({ userId }: { userId?: string }) {
       // telefone não revogam hoje, mas quem decide é o servidor; encerrada,
       // a tela já é a do login — nada de cache nem navegação.
       if (editing && isEditingSelf && Object.keys(changes).length > 0) {
-        const outcome = await writeOwnAccount((lock) => updateUser(userId!, changes, lock), {
+        const outcome = await writeOwnAccount((lock) => updateUser(userId!, body, lock), {
           deactivates: false,
         })
         if (outcome.sessionEnded) return { sessionEnded: true as const }
@@ -361,7 +390,7 @@ function GavUserForm({ userId }: { userId?: string }) {
       const wrote = !editing || Object.keys(changes).length > 0
       const user = editing
         ? wrote
-          ? await updateUser(userId!, changes)
+          ? await updateUser(userId!, body)
           : userQuery.data!
         : await createUser({
             // PP-250: sem `login` — a API o copia do e-mail.
@@ -449,10 +478,18 @@ function GavUserForm({ userId }: { userId?: string }) {
         return
       }
       setEmailServerError(emailFieldErrorOf(error))
+      // PP-240: outro administrador salvou entre a leitura e este PATCH. Não
+      // limpa o que foi digitado: relê a conta, e o rebase leva a `version`
+      // nova para o próximo salvamento.
+      handleUserVersionConflict(queryClient, userId ?? '', error)
       notify.error(
         'Não foi possível salvar',
         describeApiError(error, {
-          byCode: { ...COMMON_API_ERROR_MESSAGES, ...USER_EMAIL_CODE_MESSAGES },
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            ...USER_EMAIL_CODE_MESSAGES,
+            ...USER_WRITE_CODE_MESSAGES,
+          },
           byStatus: USER_WRITE_STATUS_MESSAGES,
           fallback: 'Revise os dados e tente novamente.',
         }),

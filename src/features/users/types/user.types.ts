@@ -53,6 +53,14 @@ export interface User {
   emailVerifiedAt?: string | null
   createdAt: string
   updatedAt: string
+  /**
+   * Concorrência otimista (PP-240): a versão da conta, devolvida de volta como
+   * `version` no `PATCH /users/{id}`. Avança só num PATCH bem-sucedido desta
+   * conta — ao contrário de `updatedAt`, uma concessão, um vínculo ou uma
+   * troca de senha não a movem. Opcional enquanto a API sem o campo estiver no
+   * ar: sem ele, o PATCH sai sem a precondição, como antes.
+   */
+  version?: number
 }
 
 /**
@@ -89,6 +97,12 @@ export interface UpdateUserInput {
   establishmentId?: string | null
   pagana?: boolean
   active?: boolean
+  /**
+   * Concorrência otimista (PP-240): a `version` lida num `GET` anterior.
+   * Ausente pula a checagem no backend. Presente e desatualizada responde
+   * 409 `USER_VERSION_CONFLICT`. Nunca `null` (a API responde 400).
+   */
+  version?: number
 }
 
 export interface TemporaryPasswordResponse {

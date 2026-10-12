@@ -14,6 +14,7 @@ import {
   type SessionSnapshot,
 } from '../../features/auth/storage/token-store'
 import { readFreshTokens } from '../../features/auth/storage/token-storage'
+import { downloadBlob } from '../download'
 
 export const DEFAULT_TIMEOUT_MS = Number(env.apiTimeoutMs ?? 15_000)
 export const AUTH_SESSION_EXPIRED_EVENT = 'pagana:auth-session-expired'
@@ -531,15 +532,5 @@ export async function downloadFile(
     throw new ApiError({ message: 'A API não devolveu um arquivo', status: 204 })
   }
 
-  const url = window.URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  // Revoga no próximo tick: revogar no mesmo tick do click() corre risco de
-  // invalidar a blob URL antes do navegador terminar de iniciar o download
-  // (principalmente no Firefox).
-  setTimeout(() => window.URL.revokeObjectURL(url), 0)
+  downloadBlob(blob, filename)
 }

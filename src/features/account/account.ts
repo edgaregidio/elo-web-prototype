@@ -36,7 +36,7 @@ export function currentMonth(reference: Date = new Date()): string {
 }
 
 /** `yyyy-mm-dd` de `reference`, em fuso local. */
-function localDateString(reference: Date): string {
+export function localDateString(reference: Date): string {
   return `${currentMonth(reference)}-${String(reference.getDate()).padStart(2, '0')}`
 }
 

@@ -30,7 +30,7 @@ function renderDashboard(route?: string) {
     <WorkContextProvider>
       <Dashboard />
     </WorkContextProvider>,
-    { user: user(), route },
+    { user: user(), initialEntries: route ? [route] : undefined },
   )
 }
 

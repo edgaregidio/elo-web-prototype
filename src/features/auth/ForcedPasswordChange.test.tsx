@@ -254,9 +254,7 @@ describe('/trocar-senha (PP-45)', () => {
     await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
     expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
     // O aviso fica no login (persistente), não num toast que some.
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Sua senha já foi alterada, mas não foi possível entrar. Entre com a nova senha.',
-    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Senha alterada. Entre com a nova senha.')
     expect(notify.error).not.toHaveBeenCalled()
     expect(getTokens()).toBeNull()
   })
@@ -285,11 +283,7 @@ describe('/trocar-senha (PP-45)', () => {
   })
 
   it.each([
-    [
-      'CURRENT_PASSWORD_INVALID',
-      422,
-      'A senha usada no login não vale mais. Entre novamente com a senha atual.',
-    ],
+    ['CURRENT_PASSWORD_INVALID', 422, 'A senha usada no login não confere mais. Entre de novo.'],
     [
       'TEMPORARY_PASSWORD_EXPIRED',
       401,

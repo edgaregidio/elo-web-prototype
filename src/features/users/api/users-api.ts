@@ -1,4 +1,5 @@
 import { apiRequest } from '../../../lib/api/api-client'
+import type { AuthLock } from '../../auth/storage/token-store'
 import type { PageResult } from '../../../types/pagination.types'
 import type {
   CreateUserInput,
@@ -9,11 +10,15 @@ import type {
   User,
 } from '../types/user.types'
 
+/** PP-294. `temporary`: senha temporária ainda não vencida. `required`: troca exigida sem uma. */
+export type PasswordStatusFilter = 'temporary' | 'required'
+
 export interface ListUsersParams {
   role?: string
   establishment?: string
   active?: boolean
   pagana?: boolean
+  passwordStatus?: PasswordStatusFilter
   search?: string
   sort?: string
   limit?: number
@@ -26,6 +31,7 @@ export async function listUsers(params: ListUsersParams = {}): Promise<PageResul
   if (params.establishment) searchParams.set('establishment', params.establishment)
   if (params.active !== undefined) searchParams.set('active', String(params.active))
   if (params.pagana !== undefined) searchParams.set('pagana', String(params.pagana))
+  if (params.passwordStatus) searchParams.set('passwordStatus', params.passwordStatus)
   if (params.search) searchParams.set('search', params.search)
   if (params.sort) searchParams.set('sort', params.sort)
   if (params.limit !== undefined) searchParams.set('limit', String(params.limit))
@@ -75,11 +81,17 @@ export function createUser(input: CreateUserInput): Promise<User> {
   })
 }
 
-export function updateUser(id: string, input: UpdateUserInput): Promise<User> {
+/**
+ * `lock`: a trava de credencial que o chamador já segura — a edição da
+ * própria conta (`writeOwnAccount`), que pode revogar a sessão; um 401 renova
+ * inline, dentro dela.
+ */
+export function updateUser(id: string, input: UpdateUserInput, lock?: AuthLock): Promise<User> {
   return apiRequest<User>(`/users/${id}`, {
     op: 'user.update',
     method: 'PATCH',
     body: input,
+    lock,
   })
 }
 

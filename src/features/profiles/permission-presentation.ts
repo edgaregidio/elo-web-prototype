@@ -102,9 +102,21 @@ export const PERMISSION_PRESENTATION: Record<
     description: 'Permite consultar empresas, unidades e seus vínculos.',
     channel: 'web',
   },
+  canManageGlobalSyncConfig: {
+    label: 'Gerenciar a sincronização global',
+    description:
+      'Permite editar e publicar o filtro global de sincronização com o TSE. Só superadmin Pagana.',
+    channel: 'web',
+  },
   canViewDetailedStatement: {
     label: 'Ver extrato detalhado',
     description: 'Permite consultar e exportar o extrato detalhado, com valor por voucher e total.',
+    channel: 'web',
+  },
+  canReplayTseRecords: {
+    label: 'Reenviar registros do TSE',
+    description:
+      'Permite reenviar ao Elo registros específicos do TSE por chave (somente superadmin Pagana).',
     channel: 'web',
   },
 }

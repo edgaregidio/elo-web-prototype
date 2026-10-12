@@ -24,12 +24,14 @@ import { BrindesFuncionarios } from './pages/brindes/BrindesFuncionarios'
 import { Verification } from './pages/Verification'
 import { DetailedStatement } from './pages/DetailedStatement'
 import { MonthlyClosing } from './pages/MonthlyClosing'
+import { TseReplay } from './pages/TseReplay'
 import { PartnerAccount } from './pages/PartnerAccount'
 import UserCreatePage from './pages/UserCreatePage'
 import {
   allowsClassificationFilter,
   legacyPresetFor,
 } from './features/beneficiaries/components/beneficiary-list-presets'
+import { SyncConfig } from './pages/SyncConfig'
 import { ForcedPasswordChangePage } from './pages/ForcedPasswordChangePage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
@@ -53,6 +55,7 @@ import { useQuery } from '@tanstack/react-query'
 import { queryKeys } from './lib/query/query-keys'
 import { getUser } from './features/users/api/users-api'
 import { getFirstAllowedRoute } from './features/auth/permissions/first-allowed-route'
+import { requirementForPath } from './features/auth/permissions/route-permissions'
 import { PARTNERS_LIST, PARTNERS_READ } from './components/@core/nav-items'
 import { COMPANY_PARAM, PERIOD_PARAM, UNIT_PARAM } from './features/context/context-params'
 
@@ -215,15 +218,26 @@ export function RequirePermission({
   requirement: PermissionRequirement
   redirectTo?: string
 }) {
-  const { can, isPermissionsCatalogLoading, hasPermissionsCatalogError } = usePermission()
-  if (isPermissionsCatalogLoading) return <p role="status">Carregando permissões...</p>
-  if (hasPermissionsCatalogError)
-    return <p role="alert">Não foi possível carregar as permissões. Tente novamente.</p>
-
+  // `RequireMembership`, por fora de toda rota que usa isto, já segura o
+  // render até o catálogo carregar (e mostra o erro com "Tentar de novo"):
+  // aqui `can` nunca vê o catálogo em loading/erro.
+  const { can } = usePermission()
   if (!can(requirement)) {
     return <Navigate to={redirectTo ?? '/'} replace />
   }
 
+  return <Outlet />
+}
+
+/**
+ * Conta central (sem estabelecimento) × conta de parceiro. Para uma flag
+ * compartilhada pelos dois lados (`canManageUsers`) que só faz sentido do
+ * lado central — a lista de Solicitações viria sempre vazia para um
+ * parceiro — e não cabe no `PermissionRequirement` de `RequirePermission`.
+ */
+function RequireCentral() {
+  const { isCentral } = usePermission()
+  if (!isCentral) return <Navigate to="/" replace />
   return <Outlet />
 }
 
@@ -337,7 +351,9 @@ function UserDetailRoute() {
     queryFn: () => getUser(userId),
   })
   if (query.isPending) return <p role="status">Carregando usuário...</p>
-  if (query.isError) return <p role="alert">Não foi possível carregar o usuário.</p>
+  // Só sem dados: uma releitura que falha (ex.: depois de uma resposta
+  // perdida, PP-203) não troca o formulário aberto, com as edições, pelo erro.
+  if (query.isError && !query.data) return <p role="alert">Não foi possível carregar o usuário.</p>
   return (query.data.establishment?.id ?? query.data.establishmentId) ? (
     <UserFormRoute />
   ) : (
@@ -387,6 +403,29 @@ export function MainRoutes() {
                 <Route path="perfis/:id" element={<ProfileForm />} />
               </Route>
 
+              {/* Sincronização com o TSE (PP-345): recorte global (superadmin
+                  Pagana COM a flag) OU política (`canConfigureCompanySync` +
+                  leitura da estrutura) — o requisito mora em ROUTE_PERMISSIONS,
+                  o mesmo que o menu usa. `allOf: []` nunca libera. */}
+              <Route
+                element={
+                  <RequirePermission
+                    requirement={requirementForPath('/sync-config') ?? { allOf: [] }}
+                  />
+                }
+              >
+                <Route path="sync-config" element={<SyncConfig />} />
+              </Route>
+
+              {/* Reenviar do TSE por chave (PP-344): superadmin Pagana COM a flag —
+                  a API exige as duas, como em /sync-config. Fora de
+                  ROUTE_PERMISSIONS de propósito: nunca é tela de pouso. */}
+              <Route element={<RequirePermission requirement={{ pagana: true }} />}>
+                <Route element={<RequirePermission requirement="canReplayTseRecords" />}>
+                  <Route path="sincronizacao/reenviar-tse" element={<TseReplay />} />
+                </Route>
+              </Route>
+
               {/* Brindes (PP-100): uma página por preset. São componentes
                   distintos, então trocar entre elas já remonta a lista. */}
               <Route element={<RequirePermission requirement="canManageMasterData" />}>
@@ -416,9 +455,12 @@ export function MainRoutes() {
                 <Route path="parceiros/:partnerId" element={<PartnerDetailsRoute />} />
               </Route>
 
-              {/* Solicitações de permissão temporária */}
+              {/* Solicitações de permissão temporária: só conta central (a
+                  lista viria sempre vazia para um parceiro). */}
               <Route element={<RequirePermission requirement="canManageUsers" />}>
-                <Route path="solicitacoes" element={<GrantRequests />} />
+                <Route element={<RequireCentral />}>
+                  <Route path="solicitacoes" element={<GrantRequests />} />
+                </Route>
               </Route>
 
               {/* Relatórios */}
@@ -464,9 +506,17 @@ export function MainRoutes() {
               <Route path="benefits" element={<LegacyBenefitsRedirect />} />
               <Route path="verification" element={<RedirectTo to="/consultar" />} />
               <Route path="users" element={<RedirectTo to="/usuarios" />} />
+              <Route path="users/:userId" element={<RedirectTo to="/usuarios/:userId" />} />
               <Route path="users/:userId/edit" element={<RedirectTo to="/usuarios/:userId" />} />
+              <Route path="users/gav/new" element={<RedirectTo to="/usuarios/gav/novo" />} />
+              <Route path="users/partner/new" element={<RedirectTo to="/usuarios/novo" />} />
+              <Route path="users/partner/:userId" element={<RedirectTo to="/usuarios/:userId" />} />
               <Route path="create" element={<RedirectTo to="/usuarios/novo" />} />
               <Route path="createuser" element={<RedirectTo to="/usuarios/novo" />} />
+              <Route path="profiles" element={<RedirectTo to="/perfis" />} />
+              <Route path="profiles/new" element={<RedirectTo to="/perfis/novo" />} />
+              <Route path="profiles/:id" element={<RedirectTo to="/perfis/:id" />} />
+              <Route path="grant-requests" element={<RedirectTo to="/solicitacoes" />} />
             </Route>
           </Route>
 

@@ -33,7 +33,7 @@ vi.mock('../../components/@core/CustomToast', () => ({
 }))
 
 function renderApp(path: string, user: User) {
-  return renderWithProviders(<MainRoutes />, { user, route: path })
+  return renderWithProviders(<MainRoutes />, { user, initialEntries: [path] })
 }
 
 // Conta central: só emite e lista voucher, não mexe em cadastro.
@@ -253,7 +253,7 @@ describe('Brindes PJ — navegação externa com ?q novo na mesma rota (C1)', ()
         <LocationSearch />
         <MainRoutes />
       </>,
-      { user: paganaUser(), route: '/brindes/pj?q=AAA' },
+      { user: paganaUser(), initialEntries: ['/brindes/pj?q=AAA'] },
     )
     await waitFor(() =>
       expect(listBeneficiaries).toHaveBeenCalledWith(expect.objectContaining({ search: 'AAA' })),
@@ -273,4 +273,3 @@ describe('Brindes PJ — navegação externa com ?q novo na mesma rota (C1)', ()
     expect(input).toHaveValue('BBB')
   })
 })
-

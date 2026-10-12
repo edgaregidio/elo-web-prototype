@@ -151,8 +151,8 @@ export function GrantRequests() {
           <Info size={16} className="mt-0.5 shrink-0" />
           <p>
             Sua conta só acompanha e cancela os próprios pedidos. Para aprovar ou recusar, ela
-            precisa da permissão “{PERMISSION_PRESENTATION.canApproveGrantRequests.label}”, que
-            só um superadmin Pagana concede, na página do usuário em “Conceder permissão avulsa”.
+            precisa da permissão “{PERMISSION_PRESENTATION.canApproveGrantRequests.label}”, que só
+            um superadmin Pagana concede, na página do usuário em “Conceder permissão avulsa”.
           </p>
         </div>
       )}
@@ -217,7 +217,7 @@ export function GrantRequests() {
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
-                        to={`/users/${request.userId}`}
+                        to={`/usuarios/${request.userId}`}
                         className="truncate text-sm font-bold text-text-base hover:text-primary"
                       >
                         {labels.get(request.userId) ?? 'Usuário'}

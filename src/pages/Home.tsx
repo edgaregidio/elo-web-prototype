@@ -14,7 +14,7 @@ import { OperationsBlock } from './home/OperationsBlock'
  * placeholder original da Task 3) continuam servindo de página inicial.
  */
 export function Home() {
-  const { user, can } = usePermission()
+  const { user, can, isCentral } = usePermission()
   const showAdmin = can('canManageUsers')
   // O Operacional é o perfil de quem emite (`canIssueVouchers`, spec §3.1),
   // e só aparece se tiver o que mostrar. Conta de parceiro também carrega
@@ -28,7 +28,7 @@ export function Home() {
   const showFinance = can('canReviewStatements') && !showOperations
   const hasProfileBlock = showAdmin || showFinance || showOperations
 
-  const shortcuts: NavLeaf[] = visibleNav(can)
+  const shortcuts: NavLeaf[] = visibleNav(can, isCentral)
     .flatMap((entry) => (entry.kind === 'leaf' ? [entry] : entry.children))
     .filter((leaf) => leaf.to !== '/')
 

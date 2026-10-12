@@ -250,7 +250,10 @@ describe('Partners: filtros na URL (PP-101)', () => {
   })
 
   it('?city=Gramado na URL é enviado à API e sobrevive na tela', async () => {
-    renderWithProviders(<Partners />, { user: paganaUser(), route: '/parceiros?city=Gramado' })
+    renderWithProviders(<Partners />, {
+      user: paganaUser(),
+      initialEntries: ['/parceiros?city=Gramado'],
+    })
 
     await waitFor(() =>
       expect(listEstablishments).toHaveBeenCalledWith(expect.objectContaining({ city: 'Gramado' })),
@@ -265,7 +268,7 @@ describe('Partners: filtros na URL (PP-101)', () => {
   it('?segment=RESTAURANT na URL é enviado à API e sobrevive na tela', async () => {
     renderWithProviders(<Partners />, {
       user: paganaUser(),
-      route: '/parceiros?segment=RESTAURANT',
+      initialEntries: ['/parceiros?segment=RESTAURANT'],
     })
 
     await waitFor(() =>

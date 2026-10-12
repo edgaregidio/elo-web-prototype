@@ -51,7 +51,7 @@ function Harness(props: {
 }
 
 const mount = (ui: React.ReactElement, route?: string) =>
-  renderWithProviders(ui, { user: paganaUser(), route })
+  renderWithProviders(ui, { user: paganaUser(), initialEntries: route ? [route] : undefined })
 
 describe('DataTable', () => {
   it.each([false, true])(
@@ -297,7 +297,7 @@ function OnlyClickHarness(props: { withButton?: boolean } = {}) {
  * needed to prove a click on the `<Link>` cell causes real navigation
  * (react-router's own click handling, not DataTable's row handler). */
 const mountTracked = (ui: React.ReactElement, route?: string) =>
-  renderWithLocation(ui, { user: paganaUser(), route })
+  renderWithLocation(ui, { user: paganaUser(), initialEntries: route ? [route] : undefined })
 
 describe('DataTable: navegação por linha (PP-101, revisão)', () => {
   beforeEach(() => {

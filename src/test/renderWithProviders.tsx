@@ -8,7 +8,7 @@ import {
   type Location,
 } from 'react-router-dom'
 import { LocationProbe } from './location-probe'
-import { AuthContext } from '../features/auth/context/auth-context'
+import { AuthContext, type AuthContextType } from '../features/auth/context/auth-context'
 import type { CapabilityName, User } from '../features/auth/types/auth.types'
 import { queryKeys } from '../lib/query/query-keys'
 import { PERMISSION_FLAGS } from '../features/auth/permissions/permissions.catalog'
@@ -50,17 +50,10 @@ interface RenderWithProvidersOptions {
    */
   queryClient?: QueryClient
   /**
-   * Rota inicial do router de memória, como um único caminho — forma mais
-   * simples para quem só precisa de UM valor (`route: '/brindes/pj?page=2'`).
-   * `initialEntries` abaixo é a forma geral (lista, para navegação com
-   * histórico); as duas convivem, e `initialEntries` tem prioridade se as
-   * duas forem passadas.
-   */
-  route?: string
-  /**
    * Rota(s) inicial(is) do router de memória — necessário para páginas que
    * leem parâmetros da URL (ex.: `:userId`) ou testam navegação com
-   * histórico. Sem isto (e sem `route`), usa o padrão de sempre (`['/']`).
+   * histórico. Sem isto, usa o padrão de sempre (`['/']`). Um único valor é
+   * `initialEntries: ['/brindes/pj?page=2']`.
    */
   initialEntries?: InitialEntry[]
   /**
@@ -70,6 +63,47 @@ interface RenderWithProvidersOptions {
    * efeito que registra setup/cleanup.
    */
   strictMode?: boolean
+  /** Sobrescreve partes do contexto de auth (ex.: um `vi.fn` no lugar de um método). */
+  auth?: Partial<AuthContextType>
+}
+
+/**
+ * O valor completo do `AuthContext` usado nos testes: sessão aberta com `user`
+ * (ou deslogada com `null`) e todas as ações inertes. Exportado para quem
+ * monta o próprio `AuthContext.Provider` (ex.: trocar o usuário com a tela
+ * aberta) sem soletrar o contrato à mão — um campo novo em `AuthContextType`
+ * muda só aqui.
+ */
+export function testAuthValue(user: User | null): AuthContextType {
+  return {
+    user,
+    isAuthenticated: !!user,
+    isInitializing: false,
+    isLoggingIn: false,
+    loginError: null,
+    noActiveMembership: false,
+    login: async () => 'session' as const,
+    pendingPasswordChange: null,
+    completePasswordChange: async () => {},
+    cancelPasswordChange: () => {},
+    isSameAsCurrent: () => false,
+    changeOwnPassword: async () => {},
+    // A escrita da própria conta roda direto, com uma trava falsa, e a
+    // sessão segue de pé (PP-203); um teste troca o desfecho via `auth`.
+    writeOwnAccount: async (write) => ({
+      sessionEnded: false,
+      result: await write({
+        session: { tokens: null, generation: 0, owner: null },
+        save: () => {},
+        clear: () => {},
+      }),
+    }),
+    sessionNotice: null,
+    restoreFailed: false,
+    retrySessionRestore: () => {},
+    dismissRestoreNotice: () => {},
+    logout: () => {},
+  }
 }
 
 export function renderWithProviders(ui: ReactElement, options?: RenderWithProvidersOptions) {
@@ -101,33 +135,13 @@ export function renderWithProviders(ui: ReactElement, options?: RenderWithProvid
       {
         path: '*',
         element: (
-          <AuthContext.Provider
-            value={{
-              user,
-              isAuthenticated: !!user,
-              isInitializing: false,
-              isLoggingIn: false,
-              loginError: null,
-              noActiveMembership: false,
-              login: async () => 'session' as const,
-              pendingPasswordChange: null,
-              completePasswordChange: async () => {},
-              cancelPasswordChange: () => {},
-              isSameAsCurrent: () => false,
-              changeOwnPassword: async () => {},
-              sessionNotice: null,
-              restoreFailed: false,
-              retrySessionRestore: () => {},
-              dismissRestoreNotice: () => {},
-              logout: () => {},
-            }}
-          >
+          <AuthContext.Provider value={{ ...testAuthValue(user), ...options?.auth }}>
             {ui}
           </AuthContext.Provider>
         ),
       },
     ],
-    { initialEntries: options?.initialEntries ?? (options?.route ? [options.route] : undefined) },
+    { initialEntries: options?.initialEntries },
   )
 
   return render(

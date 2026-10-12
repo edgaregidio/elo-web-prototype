@@ -119,10 +119,15 @@ function LocationProbe() {
 function spyOnFocusOrder(element: HTMLElement, searchSlot: HTMLElement): string[] {
   const seenExpandedAtFocus: string[] = []
   const originalFocus = element.focus.bind(element)
-  element.focus = (...args: Parameters<typeof element.focus>) => {
-    seenExpandedAtFocus.push(searchSlot.getAttribute('data-expanded') ?? '')
-    return originalFocus(...args)
-  }
+  // `defineProperty`, não atribuição: no jsdom atual `focus` chega como
+  // acessor só de leitura, e `element.focus = …` lança TypeError.
+  Object.defineProperty(element, 'focus', {
+    configurable: true,
+    value: (...args: Parameters<typeof element.focus>) => {
+      seenExpandedAtFocus.push(searchSlot.getAttribute('data-expanded') ?? '')
+      return originalFocus(...args)
+    },
+  })
   return seenExpandedAtFocus
 }
 

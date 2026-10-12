@@ -202,7 +202,10 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
   it('aviso de sessão expirada anterior: o sucesso da redefinição também o tira', async () => {
     server.use(
       http.post('*/auth/refresh', () =>
-        HttpResponse.json({ statusCode: 401, message: 'Token has been revoked' }, { status: 401 }),
+        HttpResponse.json(
+          { statusCode: 401, message: 'Token has been revoked', code: 'SESSION_REVOKED' },
+          { status: 401 },
+        ),
       ),
     )
     saveTokens({ accessToken: EXPIRED, refreshToken: 'r1' })

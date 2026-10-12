@@ -44,7 +44,7 @@ describe('AdminBlock — período do cabeçalho (I3)', () => {
         <ContextBar />
         <AdminBlock />
       </WorkContextProvider>,
-      { user: admin, route: '/?periodo=2026-08' },
+      { user: admin, initialEntries: ['/?periodo=2026-08'] },
     )
 
     expect(screen.getByLabelText('Período')).toHaveValue('2026-08')
@@ -83,20 +83,17 @@ describe('AdminBlock — atalhos por prefixo de rota, não por rótulo', () => {
       <WorkContextProvider>
         <AdminBlock />
       </WorkContextProvider>,
-      { user, route: '/' },
+      { user, initialEntries: ['/'] },
     )
 
     const nav = await screen.findByRole('navigation', { name: 'Atalhos administrativos' })
     const links = within(nav).getAllByRole('link')
     const hrefs = links.map((link) => link.getAttribute('href'))
 
-    // A empresa do contexto segue nos links (igual ao SidebarLeft).
+    // Mesma regra do SidebarLeft (review do #86): com 1 vínculo a empresa
+    // vem do padrão, não de uma escolha, e fica fora dos links.
     expect(hrefs).toEqual(
-      expect.arrayContaining([
-        '/brindes/pj?empresa=c-par',
-        '/brindes/casais?empresa=c-par',
-        '/brindes/funcionarios?empresa=c-par',
-      ]),
+      expect.arrayContaining(['/brindes/pj', '/brindes/casais', '/brindes/funcionarios']),
     )
     expect(hrefs).not.toContain('/parceiros')
     expect(hrefs).not.toContain('/parceiros/beneficios')

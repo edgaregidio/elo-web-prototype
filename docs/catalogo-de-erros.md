@@ -115,6 +115,8 @@ Específica desta aplicação. Só existe onde a mensagem de status seria engano
 | `voucher.issue` | 404 | Benefício ou beneficiário não encontrado. |
 | `voucher.pdf` | 404 | Voucher não encontrado. |
 | `voucher.sendEmail` | 404 | Voucher não encontrado. |
+| `voucher.export` | 429 | Muitos downloads em sequência. Aguarde alguns minutos e tente de novo. (a tela troca "alguns minutos" pelo tempo do `Retry-After`, quando a API o devolve) |
+| `account.export` | 429 | (igual a `voucher.export`) |
 | `statement.list` | 403 | Você não tem acesso aos extratos desse estabelecimento. |
 | `statement.get` | 404 | Extrato não encontrado. |
 | `statement.attach` | 400 | O arquivo anexado não foi aceito. Tente enviar de novo. |

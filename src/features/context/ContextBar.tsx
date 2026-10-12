@@ -1,7 +1,7 @@
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from '@headlessui/react'
 import clsx from 'clsx'
 import { Building2, Calendar, ChevronDown, Store } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { currentPeriod, isValidPeriod } from './current-period'
 import { useWorkContext } from './use-work-context'
@@ -180,6 +180,13 @@ function UnitSelector() {
   )
 }
 
+/**
+ * A pausa depois de um mês plausível no campo antes de aplicá-lo sem blur:
+ * curta o bastante para a escolha no calendário parecer imediata, longa o
+ * bastante para não aplicar um mês no meio da digitação.
+ */
+const PICK_APPLY_DELAY_MS = 400
+
 function PeriodSelector() {
   const { period, setPeriod, supports } = useWorkContext()
 
@@ -188,10 +195,14 @@ function PeriodSelector() {
   // nada na URL até o usuário de fato escolher um período.
   const displayValue = period ?? (supports.periodDefaultsToCurrentMonth ? currentPeriod() : '')
 
-  // O campo edita um rascunho e só aplica ao sair dele (blur) ou com Enter:
-  // digitando o ano, o `<input type="month">` passa por `0002-03`, `0020-03`,
-  // `0202-03`... e cada um viraria uma navegação e uma consulta. Quando o
-  // período muda por fora (URL, voltar), o rascunho acompanha.
+  // O campo edita um rascunho: digitando o ano, o `<input type="month">`
+  // passa por `0002-03`, `0020-03`, `0202-03`... e cada um viraria uma
+  // navegação e uma consulta. Aplica ao sair do campo (blur), com Enter, ou
+  // sozinho depois de uma pausa curta quando o rascunho já é um mês
+  // plausível — que é o que o calendário nativo produz: no Chrome/Edge,
+  // escolher um mês nele só dispara `onChange`, o foco volta ao campo e o
+  // blur não acontece (review do #86). Quando o período muda por fora (URL,
+  // voltar), o rascunho acompanha.
   const [draft, setDraft] = useState(displayValue)
   const [syncedValue, setSyncedValue] = useState(displayValue)
   if (displayValue !== syncedValue) {
@@ -199,10 +210,25 @@ function PeriodSelector() {
     setDraft(displayValue)
   }
 
+  // O `setPeriod`/`period` da ÚLTIMA renderização: o adiado roda depois de
+  // outras navegações, e o `setPeriod` antigo montaria a URL a partir do
+  // snapshot da sua renderização.
+  const latest = useRef({ period, setPeriod })
+  useEffect(() => {
+    latest.current = { period, setPeriod }
+  })
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cancelPending = () => {
+    if (pending.current) clearTimeout(pending.current)
+    pending.current = null
+  }
+  useEffect(() => cancelPending, [])
+
   // Sem tela que saiba usar período: some, para não parecer que filtra.
   if (!supports.period) return null
 
   const commit = (input: HTMLInputElement) => {
+    cancelPending()
     const value = input.value
     // Vazio de verdade é limpar o filtro; vazio com `badInput` é um mês pela
     // metade (um segmento apagado), que não deve limpar nada.
@@ -243,7 +269,16 @@ function PeriodSelector() {
         type="month"
         aria-label="Período"
         value={draft}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => {
+          const value = event.target.value
+          setDraft(value)
+          cancelPending()
+          if (!isValidPeriod(value)) return
+          pending.current = setTimeout(() => {
+            pending.current = null
+            if (value !== latest.current.period) latest.current.setPeriod(value)
+          }, PICK_APPLY_DELAY_MS)
+        }}
         onBlur={(event) => commit(event.currentTarget)}
         onKeyDown={handleKeyDown}
         className="w-[7.5rem] cursor-pointer border-none bg-transparent p-0 text-xs font-bold text-text-base outline-none"

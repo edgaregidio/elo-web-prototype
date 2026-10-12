@@ -1,10 +1,18 @@
 import { createContext } from 'react'
+import type { AuthLock } from '../storage/token-store'
 import type {
   ChangePasswordInput,
   LoginCredentials,
   PasswordChangeReason,
   User,
 } from '../types/auth.types'
+
+/** O desfecho de `writeOwnAccount` quando a escrita valeu. */
+export interface OwnAccountWriteOutcome<T> {
+  /** A sessão acabou com a escrita: a tela já é a do login, com o aviso. */
+  sessionEnded: boolean
+  result: T
+}
 
 export interface AuthContextType {
   user: User | null
@@ -30,6 +38,22 @@ export interface AuthContextType {
    */
   isSameAsCurrent: (password: string) => boolean
   changeOwnPassword: (input: ChangePasswordInput) => Promise<void>
+  /**
+   * `PATCH /users/{eu}` e afins (PP-203): roda a escrita sob a trava de
+   * credencial (passe o `lock` ao `apiRequest`) e, depois, pergunta ao
+   * servidor se a sessão sobreviveu (PP-180) — `/auth/me` e, num 401 sem
+   * prova, um refresh. Revogada: encerra com o aviso no login — `deactivates`
+   * (o PATCH mandou `active: false`) rotula a desativação, senão "seus
+   * acessos mudaram" — e devolve `sessionEnded: true`: a tela não faz mais
+   * nenhuma requisição. Viva: atualiza o perfil da tela e devolve `false`.
+   * Falha de sessão vira `SessionEndedError` (já avisada). Resposta perdida
+   * (rede, 5xx) com a sessão revogada também, com o aviso cauteloso; com a
+   * sessão viva, o perfil é atualizado e o erro volta como veio.
+   */
+  writeOwnAccount: <T>(
+    write: (lock: AuthLock) => Promise<T>,
+    options: { deactivates: boolean },
+  ) => Promise<OwnAccountWriteOutcome<T>>
   /** Aviso para a tela de login depois de uma sessão encerrada pelo sistema. */
   sessionNotice: string | null
   /**

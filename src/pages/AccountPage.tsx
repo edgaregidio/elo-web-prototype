@@ -113,6 +113,16 @@ export function AccountPage() {
               action={<ResendEmailVerificationButton />}
             />
           </>
+        ) : user?.pendingEmail?.trim() ? (
+          // Sem e-mail atual, mas com um endereço esperando confirmação (a API
+          // aceita a pendência numa conta legada sem e-mail): é o cadastro do
+          // primeiro, e o reenvio do link fica aqui também.
+          <PendingEmailNotice
+            pendingEmail={user.pendingEmail}
+            self
+            hasCurrentEmail={false}
+            action={<ResendEmailVerificationButton />}
+          />
         ) : (
           <p className="text-sm font-medium text-text-muted">
             Nenhum e-mail cadastrado. Peça a um administrador para cadastrar o seu e-mail.

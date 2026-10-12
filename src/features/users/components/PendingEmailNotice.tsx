@@ -11,11 +11,18 @@ import { Clock } from 'lucide-react'
 export function PendingEmailNotice({
   pendingEmail,
   self = false,
+  hasCurrentEmail = true,
   action,
 }: {
   pendingEmail: string | null | undefined
   /** A própria pessoa (`/conta`): o texto fala com ela. */
   self?: boolean
+  /**
+   * A conta já tem um e-mail (o de entrar até a confirmação). Sem ele (conta
+   * legada), o endereço pendente é o PRIMEIRO: nada de "o e-mail atual
+   * continua valendo".
+   */
+  hasCurrentEmail?: boolean
   action?: ReactNode
 }) {
   const pending = pendingEmail?.trim()
@@ -30,9 +37,13 @@ export function PendingEmailNotice({
         Aguardando confirmação: <span className="break-all">{pending}</span>
       </p>
       <p className="font-medium text-text-muted">
-        {self
-          ? 'Enviamos um link de confirmação para o endereço novo. Até você abrir esse link, o e-mail atual continua valendo para entrar.'
-          : 'Enviamos um link de confirmação para o endereço novo. Até ele ser confirmado, o e-mail atual continua valendo para entrar.'}
+        {!hasCurrentEmail
+          ? self
+            ? 'Enviamos um link de confirmação para esse endereço. Abra o link para concluir o cadastro do seu acesso.'
+            : 'Enviamos um link de confirmação para esse endereço. Até ele ser confirmado, a conta segue sem e-mail cadastrado.'
+          : self
+            ? 'Enviamos um link de confirmação para o endereço novo. Até você abrir esse link, o e-mail atual continua valendo para entrar.'
+            : 'Enviamos um link de confirmação para o endereço novo. Até ele ser confirmado, o e-mail atual continua valendo para entrar.'}
       </p>
       {action}
     </div>

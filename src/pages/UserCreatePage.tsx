@@ -835,7 +835,10 @@ export default function UserCreatePage() {
 
             {isEditing && userQuery.data?.pendingEmail && (
               <div className="md:col-span-2">
-                <PendingEmailNotice pendingEmail={userQuery.data.pendingEmail} />
+                <PendingEmailNotice
+                  pendingEmail={userQuery.data.pendingEmail}
+                  hasCurrentEmail={Boolean(userQuery.data.email?.trim())}
+                />
               </div>
             )}
             <div>

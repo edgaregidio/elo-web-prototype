@@ -294,6 +294,17 @@ describe('EmailVerificationBanner — troca de e-mail pendente (PP-250)', () => 
     clearEmailBannerDismissal()
   })
 
+  it('sem e-mail atual: o texto é o do cadastro do primeiro endereço, com o botão', () => {
+    renderWithProviders(<EmailVerificationBanner />, {
+      user: unverifiedUser({ email: null, pendingEmail: 'novo@gav.com.br' }),
+    })
+    expect(
+      screen.getByText('Confirme o e-mail novo@gav.com.br para concluir o cadastro do seu acesso.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/e-mail atual/)).toBeNull()
+    expect(screen.getByRole('button', BUTTON)).toBeEnabled()
+  })
+
   it('sem troca pendente e com o e-mail validado: nada', () => {
     renderWithProviders(<EmailVerificationBanner />, {
       user: verifiedWithPending({ pendingEmail: null }),

@@ -2399,6 +2399,17 @@ describe('UserCreatePage — e-mail é o login (PP-250)', () => {
     expect(screen.getByLabelText('E-mail')).toHaveValue('op@parceiro.com.br')
   })
 
+  it('conta sem e-mail atual com um endereço pendente: o aviso não fala de "e-mail atual"', async () => {
+    vi.mocked(getUser).mockResolvedValue(
+      partnerUser({ email: null, pendingEmail: 'novo@parceiro.com.br' }),
+    )
+    renderEdit()
+    const notice = await screen.findByTestId('pending-email-notice')
+    expect(notice).toHaveTextContent('Aguardando confirmação: novo@parceiro.com.br')
+    expect(notice).toHaveTextContent('a conta segue sem e-mail cadastrado')
+    expect(notice).not.toHaveTextContent('e-mail atual')
+  })
+
   it('trocar o e-mail manda só `email`, avisa do link e mostra a pendência', async () => {
     vi.mocked(getUser).mockResolvedValue(partnerUser())
     vi.mocked(updateUser).mockResolvedValueOnce(

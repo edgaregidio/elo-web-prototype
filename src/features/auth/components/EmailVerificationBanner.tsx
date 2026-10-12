@@ -26,7 +26,12 @@ export const EMAIL_MISSING_TEXT =
  * se o atual já está validado), então o aviso aparece mesmo com o e-mail atual
  * validado: é o único caminho, além de `/conta`, para pedir um link novo.
  */
-function pendingEmailText(pendingEmail: string): string {
+function pendingEmailText(pendingEmail: string, hasCurrentEmail: boolean): string {
+  // Sem e-mail atual (conta legada que nunca teve um), não há "troca" nem
+  // e-mail que "continua valendo": é o cadastro do primeiro endereço.
+  if (!hasCurrentEmail) {
+    return `Confirme o e-mail ${pendingEmail} para concluir o cadastro do seu acesso.`
+  }
   return `Confirme o novo e-mail (${pendingEmail}) para concluir a troca. Até lá, o e-mail atual continua valendo para entrar.`
 }
 
@@ -106,7 +111,7 @@ export function EmailVerificationBanner() {
         <MailWarning size={20} aria-hidden="true" className="shrink-0" />
         <p className="min-w-0 flex-1 text-sm font-semibold">
           {pendingEmail
-            ? pendingEmailText(pendingEmail)
+            ? pendingEmailText(pendingEmail, email !== null)
             : email
               ? EMAIL_NOT_VERIFIED_TEXT
               : EMAIL_MISSING_TEXT}

@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { notify } from '../../components/@core/CustomToast'
 import { renderWithProviders } from '../../test/renderWithProviders'
@@ -786,6 +786,92 @@ describe('WorkContextProvider: período', () => {
 
     act(() => current.setPeriod(null))
     await waitFor(() => expect(text('period')).toBe('null'))
+    expect(searchParams().has('periodo')).toBe(false)
+  })
+})
+
+// Um filho que limpa um parâmetro da URL ao montar, como o `BeneficiaryList`
+// tirando um `?classification=` inválido: o efeito dele roda ANTES do efeito
+// de correção do provider, na mesma passada.
+function ClearsOnMount({ param }: { param: string }) {
+  const [, setSearchParams] = useSearchParams()
+  // Só na montagem, como o efeito do `BeneficiaryList` (deps que não mudam):
+  // sem segunda tentativa, o que o provider desfizer fica desfeito.
+  useEffect(() => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete(param)
+        return next
+      },
+      { replace: true },
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return null
+}
+
+describe('WorkContextProvider: correção da URL junto com a escrita de um filho (review do #86)', () => {
+  it('não desfaz o parâmetro que um filho limpou na mesma passada de efeitos', async () => {
+    renderWithProviders(
+      <WorkContextProvider>
+        <ClearsOnMount param="classification" />
+        <Probe onRender={() => {}} />
+      </WorkContextProvider>,
+      { user: user(), initialEntries: ['/vouchers?classification=INVALIDA&periodo=lixo'] },
+    )
+
+    await waitFor(() => expect(searchParams().has('periodo')).toBe(false))
+    await waitFor(() => expect(searchParams().has('classification')).toBe(false))
+  })
+})
+
+describe('WorkContextProvider: o que o provider escreve não vira escolha (review do #86)', () => {
+  it('o padrão gravado no lugar de um ?empresa recusado não é promovido a escolha da sessão', async () => {
+    renderContext(user({ memberships: [PAR, SUL] }), '/vouchers?empresa=c-sem-acesso')
+
+    // Recusado: a URL é corrigida para o padrão (a primeira empresa).
+    await waitFor(() => expect(searchParams().get('empresa')).toBe('c-par'))
+    expect(current.companyExplicit).toBe(false)
+
+    // Uma navegação sem ?empresa não ganha correção: ninguém escolheu c-par.
+    fireEvent.click(screen.getByRole('button', { name: 'nav-sem-empresa' }))
+    await waitFor(() => expect(text('search')).toBe(''))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(text('search')).toBe('')
+    expect(text('company')).toBe('c-par')
+  })
+
+  it('um ?empresa válido vindo de um link é escolha explícita', async () => {
+    renderContext(user({ memberships: [PAR, SUL] }), '/vouchers?empresa=c-sul')
+
+    await waitFor(() => expect(text('company')).toBe('c-sul'))
+    expect(current.companyExplicit).toBe(true)
+  })
+})
+
+describe('WorkContextProvider: ?period= legado em /vouchers (review do #86)', () => {
+  it('traduz para ?periodo= na mesma correção que limpa um ?periodo= inválido', async () => {
+    renderContext(user(), '/vouchers?period=2026-01&periodo=lixo')
+
+    await waitFor(() => expect(searchParams().get('periodo')).toBe('2026-01'))
+    expect(searchParams().has('period')).toBe(false)
+    expect(text('period')).toBe('2026-01')
+  })
+
+  it('um ?periodo= válido vence o legado, que só sai da URL', async () => {
+    renderContext(user(), '/vouchers?period=2026-01&periodo=2026-05')
+
+    await waitFor(() => expect(searchParams().has('period')).toBe(false))
+    expect(searchParams().get('periodo')).toBe('2026-05')
+  })
+
+  it('não toca o ?period= de outras telas, onde ele é o filtro da própria página', async () => {
+    renderContext(user(), '/financeiro/fechamento?period=2026-01')
+
+    await screen.findByTestId('search')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(searchParams().get('period')).toBe('2026-01')
     expect(searchParams().has('periodo')).toBe(false)
   })
 })

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Check, Copy, FileText, Mail, Plus, Ticket } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
@@ -10,8 +10,6 @@ import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge } from '../components/list/StatusBadge'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { useWorkContext } from '../features/context/use-work-context'
-import { isValidPeriod } from '../features/context/current-period'
-import { PERIOD_PARAM } from '../features/context/context-params'
 import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.types'
 import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
 import {
@@ -97,6 +95,12 @@ function VoucherRowActions({ voucher, canIssueVouchers, onSendEmail }: VoucherRo
   )
 }
 
+/** `2026-03` → `03/2026`, como o mês aparece no resto da tela. */
+function formatPeriodLabel(period: string): string {
+  const [year, month] = period.split('-')
+  return `${month}/${year}`
+}
+
 export function Vouchers() {
   const { user, hasPermission, isPagana } = usePermission()
   const canIssueVouchers = hasPermission('canIssueVouchers')
@@ -107,30 +111,12 @@ export function Vouchers() {
   const canIssueDirectly =
     canIssueDirectlyFor(user, canIssueVouchers) &&
     (isPagana || hasPermission('canGenerateCorporateGifts'))
-  const { period } = useWorkContext()
+  const { period, setPeriod } = useWorkContext()
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null)
 
-  // Link antigo com `?period=` (o filtro avançado desta tela antes do
-  // cabeçalho de contexto, PP-98, unificar em `?periodo=`): traduz uma vez,
-  // numa escrita só (ela some e `?periodo=` aparece), em vez de a URL antiga
-  // ser lida silenciosamente como "nenhum filtro" — o favorito/link
-  // compartilhado passava a mostrar todos os períodos, sem aviso.
-  const [searchParams, setSearchParams] = useSearchParams()
-  useEffect(() => {
-    const legacy = searchParams.get('period')
-    if (legacy === null) return
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        next.delete('period')
-        if (isValidPeriod(legacy) && !next.has(PERIOD_PARAM)) next.set(PERIOD_PARAM, legacy)
-        return next
-      },
-      { replace: true },
-    )
-    // Só na montagem: `searchParams` mudaria a cada navegação e reabriria a migração.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  // Um link antigo com `?period=` (o filtro avançado desta tela antes do
+  // cabeçalho de contexto) é traduzido para `?periodo=` pelo
+  // `WorkContextProvider`, na mesma correção que normaliza o resto da URL.
 
   // Estado do Modal de Envio por E-mail
   const [emailModalVoucher, setEmailModalVoucher] = useState<Voucher | null>(null)
@@ -345,6 +331,20 @@ export function Vouchers() {
       <ListToolbar
         list={list}
         searchPlaceholder="Pesquisar por código, benefício, beneficiário ou parceiro..."
+        // O período do cabeçalho também filtra esta lista: conta, aparece como
+        // chip e sai no "Limpar", junto com os filtros da própria tela.
+        externalFilters={
+          period
+            ? [
+                {
+                  key: 'periodo',
+                  label: 'Período',
+                  value: formatPeriodLabel(period),
+                  clear: () => setPeriod(null),
+                },
+              ]
+            : []
+        }
         quickFilters={
           <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
             {[

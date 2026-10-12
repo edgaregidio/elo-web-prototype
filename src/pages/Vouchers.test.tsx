@@ -805,6 +805,26 @@ describe('Vouchers — período do contexto de trabalho (PP-98)', () => {
     )
   })
 
+  // Review do #86: o período do cabeçalho filtra a lista, então conta em
+  // "Filtros · N", aparece como chip e sai no "Limpar".
+  it('o período ativo conta nos filtros, vira chip e sai no Limpar', async () => {
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?periodo=2026-09'],
+    })
+
+    expect(await screen.findByRole('button', { name: /Filtros · 1/ })).toBeInTheDocument()
+    expect(screen.getByText(/Período: 09\/2026/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Filtros · 1/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar' }))
+
+    await waitFor(() => expect(screen.queryByText(/Período: 09\/2026/)).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(vi.mocked(listVouchers).mock.lastCall?.[0]).not.toHaveProperty('period'),
+    )
+  })
+
   it('sem período na URL, listVouchers não recebe period', async () => {
     renderVouchers(<Vouchers />, { user: central([]), initialEntries: ['/vouchers'] })
 

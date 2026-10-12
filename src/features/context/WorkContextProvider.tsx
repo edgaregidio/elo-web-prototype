@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useLocation, useSearchParams } from 'react-router-dom'
+import { UNSAFE_DataRouterContext, useLocation, useSearchParams } from 'react-router-dom'
 import { notify } from '../../components/@core/CustomToast'
 import { queryKeys } from '../../lib/query/query-keys'
 import { useAuth } from '../auth/context/use-auth'
@@ -31,6 +31,16 @@ const ALL_COMPANIES_PARAM = 'todas'
 
 const NO_MEMBERSHIPS: Membership[] = []
 
+/**
+ * `?period=`: o filtro avançado de `/vouchers` antes do cabeçalho de contexto
+ * (PP-98) unificar o mês em `?periodo=`. Um favorito ou link antigo é
+ * traduzido na correção única abaixo — SÓ nestas telas: em
+ * `/financeiro/fechamento` e `/financeiro/detalhado`, `?period=` é o filtro
+ * da própria página e não pode ser tocado.
+ */
+const LEGACY_PERIOD_PARAM = 'period'
+const LEGACY_PERIOD_ROUTES: readonly string[] = ['/vouchers']
+
 function modeFor(
   establishmentId: string | null | undefined,
   pagana: boolean,
@@ -53,6 +63,11 @@ interface CompanyResolution {
   urlFix?: string | null
   /** `?empresa` apontava para uma empresa fora das opções. */
   rejected: boolean
+  /**
+   * `companyId` veio de uma escolha desta sessão (seletor, ou um `?empresa`
+   * válido que chegou na URL) — não da guardada nem do padrão.
+   */
+  explicit: boolean
 }
 
 /**
@@ -76,22 +91,30 @@ function resolveCompany(
   sessionCompany: string | null | undefined,
   supportsCompany: boolean,
 ): CompanyResolution {
-  if (mode === 'establishment') return { companyId: null, rejected: false }
+  if (mode === 'establishment') return { companyId: null, rejected: false, explicit: false }
 
   // Catálogo da Pagana carregando ou com erro: nada foi validado, então
   // vale "Todas as empresas" (sempre permitido) e a URL fica como está até
   // o catálogo aprovar ou recusar o valor. Id não validado nunca vira
   // `companyId` nem chega a uma chamada da API.
-  if (!optionsKnown) return { companyId: null, rejected: false }
+  if (!optionsKnown) return { companyId: null, rejected: false, explicit: false }
 
   const allowsAll = mode === 'all-allowed'
   // Sem opção nenhuma (não Pagana sem vínculo): nada a resolver.
-  if (!allowsAll && companies.length === 0) return { companyId: null, rejected: false }
+  if (!allowsAll && companies.length === 0) {
+    return { companyId: null, rejected: false, explicit: false }
+  }
 
-  if (allowsAll && fromUrl === ALL_COMPANIES_PARAM) return { companyId: null, rejected: false }
+  if (allowsAll && fromUrl === ALL_COMPANIES_PARAM) {
+    return { companyId: null, rejected: false, explicit: true }
+  }
 
   const isAllowed = (id: string) => companies.some((c) => c.id === id)
-  if (fromUrl !== null && isAllowed(fromUrl)) return { companyId: fromUrl, rejected: false }
+  if (fromUrl !== null && isAllowed(fromUrl)) {
+    // Explícita salvo quando é o valor que o próprio provider escreveu (ver
+    // `providerWritten`): ele está na URL, mas ninguém o escolheu.
+    return { companyId: fromUrl, rejected: false, explicit: sessionCompany === fromUrl }
+  }
 
   // "Todas" escolhida nesta sessão vale mais que a guardada (que outra aba
   // pode ter reescrito); fora do `all-allowed`, `null` não é escolha válida.
@@ -129,7 +152,7 @@ function resolveCompany(
         : rejected
           ? null
           : undefined
-  return { companyId, urlFix, rejected }
+  return { companyId, urlFix, rejected, explicit: explicitSessionChoice }
 }
 
 /** Mesmos itens, mesma ordem. */
@@ -148,14 +171,18 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
   const supports = useMemo(() => contextSupportFor(pathname), [pathname])
 
   /**
-   * Em vez do `prev` do updater funcional do `setSearchParams`: no React
-   * Router 7, `prev` é o snapshot da RENDERIZAÇÃO (não a URL do momento), e
-   * os efeitos dos filhos rodam antes do efeito de correção abaixo. Se um
-   * filho escreve a URL ao montar (por exemplo `BeneficiaryList` limpando um
-   * `?classification=` inválido), construir a correção a partir do `prev`
-   * desfaz essa escrita por cima — mesmo problema que `use-list-state.ts` já
-   * documenta e evita com este mesmo padrão de ref.
+   * A URL do MOMENTO para a correção abaixo, nunca o snapshot desta
+   * renderização. Os efeitos dos filhos rodam antes do efeito de correção, e
+   * um filho pode escrever a URL ao montar (o `BeneficiaryList` limpando um
+   * `?classification=` inválido). Essa navegação ainda está pendente quando
+   * o efeito do provider roda: navegar na mesma passada a interromperia, e
+   * montar o `next` a partir do snapshot (o `prev` do `setSearchParams`, ou
+   * um ref copiado na renderização) desfaria a escrita do filho. Por isso a
+   * correção espera um tique e lê a localização do data router (o app usa
+   * `createBrowserRouter`; os testes, `createMemoryRouter`), já com a escrita
+   * do filho aplicada (review do #86).
    */
+  const dataRouter = useContext(UNSAFE_DataRouterContext)?.router ?? null
   const searchParamsRef = useRef(searchParams)
   useEffect(() => {
     searchParamsRef.current = searchParams
@@ -230,12 +257,24 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
   // reagiria a essa defasagem e reescreveria por cima da escolha explícita
   // antes da URL alcançá-la. Comparando com "a última URL já vista" em vez
   // disso, uma troca só dispara a captura quando `?empresa` de fato muda.
+  //
+  // `providerWritten`: o `?empresa` que a correção abaixo gravou SEM uma
+  // escolha (a guardada ou o padrão, no lugar de um valor recusado, ou numa
+  // tela que filtra por empresa). Ele chega aqui como qualquer `?empresa`
+  // válido, mas não é decisão de ninguém: promovê-lo a escolha da sessão
+  // faria toda navegação sem `?empresa` ganhar uma correção extra (review
+  // do #86).
   const [urlCompanySeen, setUrlCompanySeen] = useState<string | null>(null)
+  const [providerWritten, setProviderWritten] = useState<string | null>(null)
   if (optionsKnown && companyFromUrl !== urlCompanySeen) {
     setUrlCompanySeen(companyFromUrl)
     if (mode === 'all-allowed' && companyFromUrl === ALL_COMPANIES_PARAM) {
       setSessionCompany(null)
-    } else if (companyFromUrl !== null && companies.some((c) => c.id === companyFromUrl)) {
+    } else if (
+      companyFromUrl !== null &&
+      companyFromUrl !== providerWritten &&
+      companies.some((c) => c.id === companyFromUrl)
+    ) {
       setSessionCompany(companyFromUrl)
     }
   }
@@ -243,6 +282,8 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
   const rawPeriod = searchParams.get(PERIOD_PARAM)
   const period = isValidPeriod(rawPeriod) ? rawPeriod : null
   const periodNeedsRemoval = rawPeriod !== null && period === null
+  const onLegacyPeriodRoute = LEGACY_PERIOD_ROUTES.includes(pathname)
+  const legacyPeriodPresent = onLegacyPeriodRoute && searchParams.has(LEGACY_PERIOD_PARAM)
 
   const membership = memberships.find((m) => m.company.id === companyId) ?? null
   // Mesma regra da emissão de voucher (`unitsComeFromApi`): da API sem
@@ -290,7 +331,7 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
   const warnedFor = useRef<string | null>(null)
   useEffect(() => {
     const companyNeedsFix = resolution.urlFix !== undefined && resolution.urlFix !== companyFromUrl
-    if (!companyNeedsFix && !periodNeedsRemoval && !unitsNeedCleanup) {
+    if (!companyNeedsFix && !periodNeedsRemoval && !unitsNeedCleanup && !legacyPeriodPresent) {
       warnedFor.current = null
       return
     }
@@ -306,24 +347,54 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
       )
     }
 
-    const next = new URLSearchParams(searchParamsRef.current)
-    if (companyNeedsFix) {
-      if (resolution.urlFix) next.set(COMPANY_PARAM, resolution.urlFix)
-      else next.delete(COMPANY_PARAM)
-    }
-    if (periodNeedsRemoval) next.delete(PERIOD_PARAM)
-    if (unitsNeedCleanup) {
-      next.delete(UNIT_PARAM)
-      for (const id of unitIds) next.append(UNIT_PARAM, id)
-    }
-    searchParamsRef.current = next
-    setSearchParams(next, { replace: true })
+    // Um tique depois, sobre a URL do momento (ver `dataRouter`). Cada passo
+    // é idempotente e decide pelo valor ATUAL, não pelo da renderização: se
+    // um filho já mexeu num parâmetro, a correção só acrescenta a sua parte.
+    const timer = setTimeout(() => {
+      const location = dataRouter?.state.location
+      // Outra navegação mudou de tela no meio: a próxima renderização julga.
+      if (location && location.pathname !== pathname) return
+      const next = new URLSearchParams(location ? location.search : searchParamsRef.current)
+      const before = next.toString()
+      if (companyNeedsFix) {
+        if (resolution.urlFix) next.set(COMPANY_PARAM, resolution.urlFix)
+        else next.delete(COMPANY_PARAM)
+        if (resolution.urlFix && !resolution.explicit) setProviderWritten(resolution.urlFix)
+      }
+      if (next.has(PERIOD_PARAM) && !isValidPeriod(next.get(PERIOD_PARAM))) {
+        next.delete(PERIOD_PARAM)
+      }
+      if (onLegacyPeriodRoute && next.has(LEGACY_PERIOD_PARAM)) {
+        const legacy = next.get(LEGACY_PERIOD_PARAM)
+        next.delete(LEGACY_PERIOD_PARAM)
+        // Um `?periodo=` válido vence; um inválido (já removido acima) não
+        // apaga o mês válido que o link antigo trazia.
+        if (isValidPeriod(legacy) && !next.has(PERIOD_PARAM)) next.set(PERIOD_PARAM, legacy)
+      }
+      if (unitsKnown) {
+        const raw = next.getAll(UNIT_PARAM)
+        const valid = [...new Set(raw)].filter((id) => units.some((u) => u.id === id))
+        if (!sameIds(raw, valid)) {
+          next.delete(UNIT_PARAM)
+          for (const id of valid) next.append(UNIT_PARAM, id)
+        }
+      }
+      if (next.toString() === before) return
+      searchParamsRef.current = next
+      setSearchParams(next, { replace: true })
+    }, 0)
+    return () => clearTimeout(timer)
   }, [
     resolution,
     companyFromUrl,
     periodNeedsRemoval,
     unitsNeedCleanup,
-    unitIds,
+    legacyPeriodPresent,
+    onLegacyPeriodRoute,
+    unitsKnown,
+    units,
+    pathname,
+    dataRouter,
     companies,
     setSearchParams,
   ])
@@ -398,6 +469,7 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
       mode,
       companies,
       companyId,
+      companyExplicit: resolution.explicit,
       setCompanyId,
       units,
       unitsLoading,
@@ -408,6 +480,7 @@ export function WorkContextProvider({ children }: { children: ReactNode }) {
       supports,
     }),
     [
+      resolution.explicit,
       mode,
       companies,
       companyId,

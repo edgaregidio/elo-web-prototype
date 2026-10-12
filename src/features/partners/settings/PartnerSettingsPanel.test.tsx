@@ -38,7 +38,10 @@ function company(overrides: Partial<Company> = {}): Company {
     name: 'SPE Aurora',
     acronym: 'AURORA',
     document: '11.222.333/0001-44',
+    tseId: null,
     policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: true, syncFrom: null },
+    policyRow: null,
+    scopeEntry: { included: false, wholeCompany: false, syncFrom: null },
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
     ...overrides,
@@ -376,7 +379,10 @@ describe('PartnerSettingsPanel', () => {
       })
 
       renderPanel({
-        value: { ...establishment, companies: [company(), company({ id: 'company-beta', name: 'SPE Beta', acronym: null })] },
+        value: {
+          ...establishment,
+          companies: [company(), company({ id: 'company-beta', name: 'SPE Beta', acronym: null })],
+        },
       })
 
       fireEvent.click(screen.getByRole('button', { name: /editar empresas/i }))

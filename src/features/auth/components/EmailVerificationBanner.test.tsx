@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from '../../../routes'
 import { paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
@@ -246,6 +246,43 @@ describe('EmailVerificationBanner — troca de e-mail pendente (PP-250)', () => 
     ).toBeInTheDocument()
     expect(screen.queryByText(/ana@gav\.com\.br/)).toBeNull()
     expect(screen.getByRole('button', BUTTON)).toBeDisabled()
+  })
+
+  it('em /conta, os dois botões são um só: clicar em um desliga o outro e os dois mostram o retorno', async () => {
+    let answer: (value: { expiresInHours: number }) => void = () => {}
+    vi.mocked(requestEmailVerificationApi).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+    )
+    renderWithProviders(<MainRoutes />, {
+      user: verifiedWithPending(),
+      initialEntries: ['/conta'],
+    })
+    const notice = await screen.findByTestId('pending-email-notice')
+    const region = screen.getByRole('region', { name: 'Aviso de troca de e-mail pendente' })
+    const [top, inNotice] = [
+      within(region).getByRole('button', BUTTON),
+      within(notice).getByRole('button', BUTTON),
+    ]
+
+    fireEvent.click(top)
+    // Em voo: o do aviso de troca já não pede outro link.
+    await waitFor(() =>
+      expect(within(notice).getByRole('button', { name: 'Enviando...' })).toBeDisabled(),
+    )
+    fireEvent.click(within(notice).getByRole('button', { name: 'Enviando...' }))
+
+    await act(async () => answer({ expiresInHours: 24 }))
+    const sent = 'Link enviado para novo@gav.com.br. O link vale por 24 horas.'
+    expect(await within(region).findByText(sent)).toBeInTheDocument()
+    expect(within(notice).getByText(sent)).toBeInTheDocument()
+    expect(within(region).getByRole('button', BUTTON)).toBeDisabled()
+    expect(within(notice).getByRole('button', BUTTON)).toBeDisabled()
+    // Na espera, clicar no outro também não sai: um pedido só.
+    fireEvent.click(within(notice).getByRole('button', BUTTON))
+    expect(requestEmailVerificationApi).toHaveBeenCalledTimes(1)
+    expect(inNotice).toBeDisabled()
   })
 
   it('fechar esconde o aviso da troca até a próxima sessão', () => {

@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { MailWarning, X } from 'lucide-react'
 import { useAuth } from '../context/use-auth'
 import { dismissEmailBanner, isEmailBannerDismissed } from '../email-verification'
-import { useResendEmailVerification } from '../hooks/use-resend-email-verification'
+import { emailVerificationTarget } from '../hooks/use-resend-email-verification'
+import {
+  ResendEmailVerificationButton,
+  ResendEmailVerificationFeedback,
+} from './ResendEmailVerificationButton'
 
 export const EMAIL_NOT_VERIFIED_TEXT =
   'Seu e-mail ainda não foi validado. Valide para receber avisos da sua conta e conseguir redefinir a senha.'
@@ -52,7 +56,6 @@ export function EmailVerificationBanner() {
   const [dismissedFor, setDismissedFor] = useState<string | null>(() =>
     userId && isEmailBannerDismissed(userId) ? userId : null,
   )
-  const { resend, isPending, coolingDown, feedback } = useResendEmailVerification()
 
   // Validou em outra aba (o link do e-mail abre uma nova): ao voltar para esta,
   // relê o perfil — no máximo uma vez a cada `FOCUS_REFRESH_INTERVAL_MS`.
@@ -79,7 +82,7 @@ export function EmailVerificationBanner() {
 
   if (!user || (!unverified && !pendingEmail) || dismissedFor === user.id) return null
 
-  const canResend = Boolean(pendingEmail || email)
+  const canResend = emailVerificationTarget(user) !== null
   const regionLabel = pendingEmail
     ? 'Aviso de troca de e-mail pendente'
     : 'Aviso de e-mail não validado'
@@ -102,16 +105,7 @@ export function EmailVerificationBanner() {
               ? EMAIL_NOT_VERIFIED_TEXT
               : EMAIL_MISSING_TEXT}
         </p>
-        {canResend && (
-          <button
-            type="button"
-            onClick={resend}
-            disabled={isPending || coolingDown}
-            className="cursor-pointer rounded-xl bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {isPending ? 'Enviando...' : 'Enviar link de validação'}
-          </button>
-        )}
+        {canResend && <ResendEmailVerificationButton feedback="none" />}
         <button
           type="button"
           aria-label={closeLabel}
@@ -124,14 +118,7 @@ export function EmailVerificationBanner() {
         >
           <X size={16} aria-hidden="true" />
         </button>
-        {feedback && (
-          <p
-            role={feedback.kind === 'error' ? 'alert' : 'status'}
-            className="basis-full text-sm font-medium"
-          >
-            {feedback.text}
-          </p>
-        )}
+        <ResendEmailVerificationFeedback className="basis-full text-sm font-medium" />
       </div>
     </div>
   )

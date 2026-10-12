@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { requestEmailVerificationApi } from '../api/auth-api'
 import { useAuth } from '../context/use-auth'
@@ -7,8 +7,14 @@ import { ApiError } from '../../../lib/api/api-error'
 import { isSessionEndError } from '../../../lib/api/api-client'
 import { formatWait } from '../../../lib/errors/exportRateLimit'
 import { normalizeError, notifyApiError } from '../../../lib/errors'
+import {
+  patchState,
+  readState,
+  subscribe,
+  type ResendFeedback,
+} from './resend-email-verification-store'
 
-export type ResendFeedback = { kind: 'sent'; text: string } | { kind: 'error'; text: string } | null
+export type { ResendFeedback }
 
 function sentText(email: string, expiresInHours: unknown): string {
   const validity =
@@ -29,36 +35,45 @@ export function emailVerificationTarget(
   return user?.pendingEmail?.trim() || user?.email?.trim() || null
 }
 
+/** O retorno do último pedido desta conta, para mostrar fora do botão. */
+export function useResendEmailVerificationFeedback(): ResendFeedback {
+  const { user } = useAuth()
+  const key = user?.id ?? ''
+  return useSyncExternalStore(subscribe, () => readState(key)).feedback
+}
+
 /**
  * PP-248/PP-250 — "Enviar link de validação": o pedido, a espera entre
  * pedidos e o retorno (texto). Usado pelo aviso do topo do painel e pelo aviso
- * de troca pendente em `/conta` — o mesmo comportamento nos dois.
+ * de troca pendente em `/conta` — o mesmo estado nos dois (ver `ResendState`).
  */
 export function useResendEmailVerification() {
   const { user, refreshProfile } = useAuth()
+  const key = user?.id ?? ''
   const target = emailVerificationTarget(user)
-  const [feedback, setFeedback] = useState<ResendFeedback>(null)
-  const [cooldownUntil, setCooldownUntil] = useState<number | null>(null)
+  const state = useSyncExternalStore(subscribe, () => readState(key))
 
-  // O botão volta sozinho quando a espera acaba.
-  useEffect(() => {
-    if (cooldownUntil === null) return
-    const remaining = Math.max(0, cooldownUntil - Date.now())
-    const timer = window.setTimeout(() => setCooldownUntil(null), remaining)
-    return () => window.clearTimeout(timer)
-  }, [cooldownUntil])
-
+  // As opções do `useMutation` ficam na própria mutation: o resultado chega
+  // ao store mesmo que o botão que pediu tenha desmontado no meio.
   const mutation = useMutation({
     mutationFn: requestEmailVerificationApi,
     // Trata o próprio erro (texto no aviso, ou o toast de `notifyApiError`):
     // sem a flag, o default do `MutationCache` mostraria um segundo toast.
     meta: { skipGlobalErrorToast: true },
+    onMutate: () => {
+      patchState(key, { pending: true, feedback: null })
+    },
+    onSettled: () => {
+      patchState(key, { pending: false })
+    },
     onSuccess: (accepted) => {
-      setFeedback({
-        kind: 'sent',
-        text: sentText(target ?? 'o seu e-mail', accepted?.expiresInHours),
+      patchState(key, {
+        feedback: {
+          kind: 'sent',
+          text: sentText(target ?? 'o seu e-mail', accepted?.expiresInHours),
+        },
+        cooldownUntil: Date.now() + RESEND_COOLDOWN_SECONDS * 1000,
       })
-      setCooldownUntil(Date.now() + RESEND_COOLDOWN_SECONDS * 1000)
     },
     onError: (error) => {
       // A sessão acabou no meio do pedido: o api-client já encerrou e o login
@@ -67,13 +82,15 @@ export function useResendEmailVerification() {
       if (error instanceof ApiError) {
         if (error.status === 429) {
           const seconds = error.retryAfterSeconds ?? RATE_LIMIT_FALLBACK_SECONDS
-          setCooldownUntil(Date.now() + seconds * 1000)
-          setFeedback({
-            kind: 'error',
-            text:
-              error.retryAfterSeconds === undefined
-                ? normalizeError(error).message
-                : `Você já pediu muitos links de validação na última hora. Aguarde ${formatWait(seconds)} e tente de novo.`,
+          patchState(key, {
+            cooldownUntil: Date.now() + seconds * 1000,
+            feedback: {
+              kind: 'error',
+              text:
+                error.retryAfterSeconds === undefined
+                  ? normalizeError(error).message
+                  : `Você já pediu muitos links de validação na última hora. Aguarde ${formatWait(seconds)} e tente de novo.`,
+            },
           })
           return
         }
@@ -83,24 +100,27 @@ export function useResendEmailVerification() {
           error.code === 'EMAIL_ALREADY_VERIFIED' ||
           error.code === 'EMAIL_VERIFICATION_NO_EMAIL'
         ) {
-          setFeedback({ kind: 'error', text: normalizeError(error).message })
+          patchState(key, { feedback: { kind: 'error', text: normalizeError(error).message } })
           void refreshProfile()
           return
         }
       }
-      setFeedback(null)
+      patchState(key, { feedback: null })
       notifyApiError('Enviar link de validação', error)
     },
   })
 
   const { mutate } = mutation
+  const busy = state.pending || mutation.isPending
   return {
     resend: () => {
-      setFeedback(null)
+      // Outro botão desta conta já pediu (ou está na espera): nada de um
+      // segundo link.
+      if (readState(key).pending || readState(key).cooldownUntil !== null) return
       mutate()
     },
-    isPending: mutation.isPending,
-    coolingDown: cooldownUntil !== null,
-    feedback,
+    isPending: busy,
+    coolingDown: state.cooldownUntil !== null,
+    feedback: state.feedback,
   }
 }

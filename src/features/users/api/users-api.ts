@@ -1,18 +1,24 @@
 import { apiRequest } from '../../../lib/api/api-client'
+import type { AuthLock } from '../../auth/storage/token-store'
 import type { PageResult } from '../../../types/pagination.types'
 import type {
   CreateUserInput,
+  PermissionGrant,
   PasswordGeneratorResponse,
   TemporaryPasswordResponse,
   UpdateUserInput,
   User,
 } from '../types/user.types'
 
+/** PP-294. `temporary`: senha temporária ainda não vencida. `required`: troca exigida sem uma. */
+export type PasswordStatusFilter = 'temporary' | 'required'
+
 export interface ListUsersParams {
   role?: string
   establishment?: string
   active?: boolean
   pagana?: boolean
+  passwordStatus?: PasswordStatusFilter
   search?: string
   sort?: string
   limit?: number
@@ -25,6 +31,7 @@ export async function listUsers(params: ListUsersParams = {}): Promise<PageResul
   if (params.establishment) searchParams.set('establishment', params.establishment)
   if (params.active !== undefined) searchParams.set('active', String(params.active))
   if (params.pagana !== undefined) searchParams.set('pagana', String(params.pagana))
+  if (params.passwordStatus) searchParams.set('passwordStatus', params.passwordStatus)
   if (params.search) searchParams.set('search', params.search)
   if (params.sort) searchParams.set('sort', params.sort)
   if (params.limit !== undefined) searchParams.set('limit', String(params.limit))
@@ -33,6 +40,7 @@ export async function listUsers(params: ListUsersParams = {}): Promise<PageResul
   const queryStr = searchParams.toString()
   const response = await apiRequest<PageResult<User> | User[]>(
     `/users${queryStr ? `?${queryStr}` : ''}`,
+    { op: 'user.list' },
   )
 
   if (!response) {
@@ -62,31 +70,54 @@ export async function listUsers(params: ListUsersParams = {}): Promise<PageResul
 }
 
 export function getUser(id: string): Promise<User> {
-  return apiRequest<User>(`/users/${id}`)
+  return apiRequest<User>(`/users/${id}`, { op: 'user.get' })
 }
 
 export function createUser(input: CreateUserInput): Promise<User> {
   return apiRequest<User>('/users', {
+    op: 'user.create',
     method: 'POST',
     body: input,
   })
 }
 
-export function updateUser(id: string, input: UpdateUserInput): Promise<User> {
+/**
+ * `lock`: a trava de credencial que o chamador já segura — a edição da
+ * própria conta (`writeOwnAccount`), que pode revogar a sessão; um 401 renova
+ * inline, dentro dela.
+ */
+export function updateUser(id: string, input: UpdateUserInput, lock?: AuthLock): Promise<User> {
   return apiRequest<User>(`/users/${id}`, {
+    op: 'user.update',
     method: 'PATCH',
     body: input,
+    lock,
+  })
+}
+
+export function grantUserProfile(
+  id: string,
+  profileId: string,
+  expiresAt?: string,
+): Promise<PermissionGrant[]> {
+  return apiRequest<PermissionGrant[]>(`/users/${id}/grants/from-profile`, {
+    method: 'POST',
+    body: { profileId, ...(expiresAt && { expiresAt }) },
   })
 }
 
 export function deactivateUser(id: string): Promise<User> {
   return apiRequest<User>(`/users/${id}`, {
+    op: 'user.deactivate',
     method: 'DELETE',
   })
 }
 
 export function requirePasswordChange(id: string): Promise<void> {
-  return apiRequest<void>(`/users/${id}/password-reset`, { method: 'POST' })
+  return apiRequest<void>(`/users/${id}/password-reset`, {
+    op: 'user.requirePasswordChange',
+    method: 'POST',
+  })
 }
 
 /**
@@ -95,6 +126,7 @@ export function requirePasswordChange(id: string): Promise<void> {
  */
 export function issueTemporaryPassword(id: string): Promise<TemporaryPasswordResponse> {
   return apiRequest<TemporaryPasswordResponse>(`/users/${id}/temporary-password`, {
+    op: 'user.issueTemporaryPassword',
     method: 'POST',
   })
 }
@@ -108,5 +140,8 @@ export function issueTemporaryPassword(id: string): Promise<TemporaryPasswordRes
 export function generateCandidatePassword(): Promise<PasswordGeneratorResponse> {
   // `no-store`: credencial em claro — nenhum cache HTTP do navegador pode
   // guardá-la nem devolvê-la de novo (a API também manda `no-store`).
-  return apiRequest<PasswordGeneratorResponse>('/password-generator', { cache: 'no-store' })
+  return apiRequest<PasswordGeneratorResponse>('/password-generator', {
+    op: 'user.passwordGenerator',
+    cache: 'no-store',
+  })
 }

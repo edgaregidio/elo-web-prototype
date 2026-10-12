@@ -6,18 +6,24 @@ import {
   Store,
   Ticket,
   UserCheck,
+  ClipboardCheck,
   Gift,
   ShieldCheck,
+  Settings,
+  ScrollText,
+  CalendarCheck,
   LogOut,
   ChevronLeft,
   ChevronRight,
   X,
   AlertCircle,
   UserCog,
+  SlidersHorizontal,
+  RefreshCw,
 } from 'lucide-react'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { usePermission } from '../../features/auth/hooks/use-permission'
-import type { PermissionFlag } from '../../features/auth/permissions/permissions.catalog'
+import { ROUTE_PERMISSIONS } from '../../features/auth/permissions/route-permissions'
 import { useEscapeKey } from '../../hooks/use-escape-key'
 
 interface SidebarLeftProps {
@@ -31,7 +37,6 @@ interface MenuItem {
   icon: React.ReactNode
   label: string
   path: string
-  permission?: PermissionFlag
 }
 
 export function SidebarLeft({
@@ -43,7 +48,10 @@ export function SidebarLeft({
   const navigate = useNavigate()
   const location = useLocation()
   const { logout } = useAuth()
-  const { hasPermission } = usePermission()
+  const { can, isPagana, user } = usePermission()
+  // Pedidos de permissão temporária só existem para contas da central: para
+  // quem é de um estabelecimento a lista viria sempre vazia.
+  const isCentral = !(user?.establishment?.id ?? user?.establishmentId)
   const [showLogoutModal, setShowLogoutModal] = useState(false)
 
   useEscapeKey(() => setShowLogoutModal(false), showLogoutModal)
@@ -53,40 +61,68 @@ export function SidebarLeft({
       icon: <LayoutDashboard size={20} />,
       label: 'Dashboard',
       path: '/dashboard',
-      permission: 'canViewMonthlyHistory',
     },
-    { icon: <Users size={20} />, label: 'Usuários', path: '/users', permission: 'canManageUsers' },
+    ...(isPagana ? [{ icon: <Settings size={20} />, label: 'Perfis', path: '/profiles' }] : []),
+    { icon: <Users size={20} />, label: 'Usuários', path: '/users' },
+    ...(isCentral
+      ? [{ icon: <ClipboardCheck size={20} />, label: 'Solicitações', path: '/grant-requests' }]
+      : []),
     {
       icon: <Store size={20} />,
       label: 'Parceiros',
       path: '/partners',
-      permission: 'canManageMasterData',
     },
     {
       icon: <Gift size={20} />,
       label: 'Benefícios',
       path: '/benefits',
-      permission: 'canManageMasterData',
     },
     {
       icon: <UserCheck size={20} />,
       label: 'Beneficiários',
       path: '/beneficiaries',
-      permission: 'canManageMasterData',
     },
     { icon: <Ticket size={20} />, label: 'Vouchers', path: '/vouchers' },
     {
       icon: <ShieldCheck size={20} />,
       label: 'Verificação',
       path: '/verification',
-      permission: 'canValidateVouchers',
+    },
+    // PP-345: recorte global e política no mesmo item. Quem vê é decidido
+    // pelo `ROUTE_PERMISSIONS` (o filtro abaixo), como os demais.
+    {
+      icon: <SlidersHorizontal size={20} />,
+      label: 'Sincronização com o TSE',
+      path: '/sync-config',
     },
     { icon: <UserCog size={20} />, label: 'Minha conta', path: '/conta' },
+    {
+      icon: <ScrollText size={20} />,
+      label: 'Extrato Detalhado',
+      path: '/financeiro/detalhado',
+    },
+    {
+      icon: <CalendarCheck size={20} />,
+      label: 'Fechamento Mensal',
+      path: '/financeiro/fechamento',
+    },
+    // Superadmin Pagana com `canReplayTseRecords` (PP-344): o mesmo critério do
+    // guarda da rota e da API.
+    ...(isPagana && can('canReplayTseRecords')
+      ? [
+          {
+            icon: <RefreshCw size={20} />,
+            label: 'Reenviar do TSE',
+            path: '/sincronizacao/reenviar-tse',
+          },
+        ]
+      : []),
   ]
 
-  const menuItems = allMenuItems.filter(
-    (item) => !item.permission || hasPermission(item.permission),
-  )
+  const menuItems = allMenuItems.filter((item) => {
+    const requirement = ROUTE_PERMISSIONS.find((entry) => entry.path === item.path)?.requirement
+    return !requirement || can(requirement)
+  })
 
   const handleConfirmLogout = () => {
     setShowLogoutModal(false)

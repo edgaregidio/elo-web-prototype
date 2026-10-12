@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { QueryClient } from '@tanstack/react-query'
+import { MutationCache, QueryClient } from '@tanstack/react-query'
+import { queryClient as productionQueryClient } from '../../../lib/query/query-client'
+import { API_CODE_MESSAGES } from '../../../lib/errors/sharedMessages'
 import {
   createTestQueryClient,
   paganaUser,
@@ -11,7 +13,6 @@ import { UserPasswordActions } from './UserPasswordActions'
 import { getUser, issueTemporaryPassword, requirePasswordChange } from '../api/users-api'
 import { listAudit, type AuditEntry } from '../../audit/api/audit-api'
 import { ApiError } from '../../../lib/api/api-error'
-import { recordServerTime, resetServerClock } from '../../../lib/api/server-clock'
 import { notify } from '../../../components/@core/CustomToast'
 import { queryKeys } from '../../../lib/query/query-keys'
 import type { User } from '../types/user.types'
@@ -42,6 +43,7 @@ const target = (overrides: Partial<User> = {}): User => ({
   active: true,
   mustChangePassword: false,
   temporaryPasswordExpiresAt: null,
+  temporaryPasswordExpiresInSeconds: null,
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
   ...overrides,
@@ -59,7 +61,6 @@ describe('UserPasswordActions (PP-46)', () => {
   })
   afterEach(() => {
     vi.clearAllMocks()
-    resetServerClock()
   })
 
   it('não aparece sem canManageUsers', () => {
@@ -71,7 +72,7 @@ describe('UserPasswordActions (PP-46)', () => {
     renderWithProviders(<UserPasswordActions user={target({ id: 'admin-1' })} />, { user: admin() })
     expect(screen.queryByRole('button', { name: /Exigir nova senha/ })).toBeNull()
     expect(
-      screen.getByText(/Para trocar a sua própria senha, use Minha conta\./),
+      screen.getByText(/Para trocar a sua própria senha, use a troca de senha da sua conta\./),
     ).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Abrir Minha conta' })).toHaveAttribute(
       'href',
@@ -80,11 +81,14 @@ describe('UserPasswordActions (PP-46)', () => {
   })
 
   it('mostra os badges de estado', () => {
-    recordServerTime(Date.now())
     const future = new Date(Date.now() + 3600_000).toISOString()
     const { unmount } = renderWithProviders(
       <UserPasswordActions
-        user={target({ mustChangePassword: true, temporaryPasswordExpiresAt: future })}
+        user={target({
+          mustChangePassword: true,
+          temporaryPasswordExpiresAt: future,
+          temporaryPasswordExpiresInSeconds: 3600,
+        })}
       />,
       { user: admin() },
     )
@@ -93,7 +97,10 @@ describe('UserPasswordActions (PP-46)', () => {
     unmount()
     renderWithProviders(
       <UserPasswordActions
-        user={target({ temporaryPasswordExpiresAt: '2020-01-01T00:00:00.000Z' })}
+        user={target({
+          temporaryPasswordExpiresAt: '2020-01-01T00:00:00.000Z',
+          temporaryPasswordExpiresInSeconds: 0,
+        })}
       />,
       { user: admin() },
     )
@@ -102,11 +109,15 @@ describe('UserPasswordActions (PP-46)', () => {
 
   it('o badge vira "expirada" quando a validade passa, sem remontar', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    recordServerTime(Date.now())
     try {
       const expiresAt = new Date(Date.now() + 60_000).toISOString()
       renderWithProviders(
-        <UserPasswordActions user={target({ temporaryPasswordExpiresAt: expiresAt })} />,
+        <UserPasswordActions
+          user={target({
+            temporaryPasswordExpiresAt: expiresAt,
+            temporaryPasswordExpiresInSeconds: 60,
+          })}
+        />,
         {
           user: admin(),
         },
@@ -123,7 +134,6 @@ describe('UserPasswordActions (PP-46)', () => {
 
   it('validade que chega já vencida (refetch) mostra "expirada", sem esperar um timer longo', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    recordServerTime(Date.now())
     try {
       const mountedAt = Date.now()
       let setUser: (user: User) => void = () => {}
@@ -134,13 +144,16 @@ describe('UserPasswordActions (PP-46)', () => {
       }
       renderWithProviders(<Harness />, { user: admin() })
       // A página fica aberta 2 h; o refetch (foco da janela) traz uma
-      // validade que já passou, mas é posterior ao "agora" da montagem.
+      // resposta fresca do servidor dizendo que já venceu (0 s restantes).
       act(() => {
         vi.setSystemTime(mountedAt + 2 * 3600_000)
       })
       act(() => {
         setUser(
-          target({ temporaryPasswordExpiresAt: new Date(mountedAt + 3600_000).toISOString() }),
+          target({
+            temporaryPasswordExpiresAt: new Date(mountedAt + 3600_000).toISOString(),
+            temporaryPasswordExpiresInSeconds: 0,
+          }),
         )
       })
       act(() => {
@@ -155,11 +168,15 @@ describe('UserPasswordActions (PP-46)', () => {
 
   it('aba que volta do segundo plano (timer atrasado) reavalia a validade no foco', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    recordServerTime(Date.now())
     try {
       const expiresAt = new Date(Date.now() + 60_000).toISOString()
       renderWithProviders(
-        <UserPasswordActions user={target({ temporaryPasswordExpiresAt: expiresAt })} />,
+        <UserPasswordActions
+          user={target({
+            temporaryPasswordExpiresAt: expiresAt,
+            temporaryPasswordExpiresInSeconds: 60,
+          })}
+        />,
         { user: admin() },
       )
       expect(screen.getByText(/Senha temporária válida até/)).toBeInTheDocument()
@@ -174,9 +191,8 @@ describe('UserPasswordActions (PP-46)', () => {
     }
   })
 
-  it('validade inválida não agenda timer em laço', () => {
+  it('validade inválida (número não-finito) não agenda timer em laço, e o selo não afirma "expirada"', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    recordServerTime(Date.now())
     try {
       const { unmount } = renderWithProviders(<UserPasswordActions user={target()} />, {
         user: admin(),
@@ -184,7 +200,12 @@ describe('UserPasswordActions (PP-46)', () => {
       const baseline = vi.getTimerCount()
       unmount()
       renderWithProviders(
-        <UserPasswordActions user={target({ temporaryPasswordExpiresAt: 'não é data' })} />,
+        <UserPasswordActions
+          user={target({
+            temporaryPasswordExpiresAt: '2020-01-01T00:00:00.000Z',
+            temporaryPasswordExpiresInSeconds: NaN,
+          })}
+        />,
         { user: admin() },
       )
       // Nenhum timer além dos que a tela já tem sem validade; e o tempo anda
@@ -193,18 +214,72 @@ describe('UserPasswordActions (PP-46)', () => {
       act(() => {
         vi.advanceTimersByTime(1000)
       })
+      // Sem a validade do servidor, o selo não pode afirmar "expirada" (o
+      // valor NaN não diz que a senha venceu, só que esta tela não sabe).
+      expect(screen.queryByText('Senha temporária expirada')).toBeNull()
+      expect(screen.getByText(/Senha temporária com validade até/)).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }
   })
 
+  it('validade do servidor ausente (ausente ou null): selo neutro com a data, nunca "expirada"', () => {
+    const expiresAt = new Date(Date.now() + 3600_000).toISOString()
+    const { unmount } = renderWithProviders(
+      <UserPasswordActions
+        user={target({
+          temporaryPasswordExpiresAt: expiresAt,
+          temporaryPasswordExpiresInSeconds: undefined,
+        })}
+      />,
+      { user: admin() },
+    )
+    expect(screen.getByText(/Senha temporária com validade até/)).toBeInTheDocument()
+    expect(screen.queryByText('Senha temporária expirada')).toBeNull()
+    unmount()
+
+    renderWithProviders(
+      <UserPasswordActions
+        user={target({
+          temporaryPasswordExpiresAt: expiresAt,
+          temporaryPasswordExpiresInSeconds: null,
+        })}
+      />,
+      { user: admin() },
+    )
+    expect(screen.getByText(/Senha temporária com validade até/)).toBeInTheDocument()
+  })
+
+  it('data de validade ilegível: selo neutro, sem "válida" nem "Invalid Date"', () => {
+    renderWithProviders(
+      <UserPasswordActions
+        user={target({
+          temporaryPasswordExpiresAt: 'não-é-data',
+          temporaryPasswordExpiresInSeconds: 3600,
+        })}
+      />,
+      { user: admin() },
+    )
+    expect(screen.getByText('Senha temporária com validade desconhecida')).toBeInTheDocument()
+    expect(screen.queryByText(/válida/)).toBeNull()
+    expect(screen.queryByText(/Invalid Date/)).toBeNull()
+  })
+
   it('ouvintes de foco só enquanto há validade futura a vigiar', () => {
-    recordServerTime(Date.now())
     const add = vi.spyOn(window, 'addEventListener')
-    const focusListeners = (expiresAt: string | null) => {
+    // `expiresInSeconds` não-null exige um `expiresAt` não-null (invariante
+    // documentada em `user.types.ts`); o valor em si não importa para este
+    // teste, só precisa ser uma data válida.
+    const expiresAt = new Date(Date.now() + 3600_000).toISOString()
+    const focusListeners = (expiresInSeconds: number | null) => {
       add.mockClear()
       const { unmount } = renderWithProviders(
-        <UserPasswordActions user={target({ temporaryPasswordExpiresAt: expiresAt })} />,
+        <UserPasswordActions
+          user={target({
+            temporaryPasswordExpiresAt: expiresInSeconds === null ? null : expiresAt,
+            temporaryPasswordExpiresInSeconds: expiresInSeconds,
+          })}
+        />,
         { user: admin() },
       )
       const count = add.mock.calls.filter(([type]) => type === 'focus').length
@@ -213,8 +288,8 @@ describe('UserPasswordActions (PP-46)', () => {
     }
     try {
       const none = focusListeners(null)
-      expect(focusListeners('2020-01-01T00:00:00.000Z')).toBe(none)
-      expect(focusListeners(new Date(Date.now() + 3600_000).toISOString())).toBe(none + 1)
+      expect(focusListeners(0)).toBe(none)
+      expect(focusListeners(3600)).toBe(none + 1)
     } finally {
       add.mockRestore()
     }
@@ -222,12 +297,16 @@ describe('UserPasswordActions (PP-46)', () => {
 
   it('timer que dispara alguns ms antes da validade reagenda e o badge vira "expirada"', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    recordServerTime(Date.now())
     try {
       const start = Date.now()
       const expiresAt = new Date(start + 60_000).toISOString()
       renderWithProviders(
-        <UserPasswordActions user={target({ temporaryPasswordExpiresAt: expiresAt })} />,
+        <UserPasswordActions
+          user={target({
+            temporaryPasswordExpiresAt: expiresAt,
+            temporaryPasswordExpiresInSeconds: 60,
+          })}
+        />,
         {
           user: admin(),
         },
@@ -244,44 +323,6 @@ describe('UserPasswordActions (PP-46)', () => {
     } finally {
       vi.useRealTimers()
     }
-  })
-
-  it('sem a hora do servidor, o selo mostra data e hora da validade, sem afirmar válida/expirada', () => {
-    renderWithProviders(
-      <UserPasswordActions
-        user={target({ temporaryPasswordExpiresAt: '2020-01-01T12:00:00.000Z' })}
-      />,
-      { user: admin() },
-    )
-    expect(
-      screen.getByText(/Senha temporária com validade até \d{2}\/\d{2}\/\d{4} - \d{2}:\d{2}/),
-    ).toBeInTheDocument()
-    expect(screen.queryByText('Senha temporária expirada')).toBeNull()
-    expect(screen.queryByText(/Senha temporária válida até/)).toBeNull()
-  })
-
-  it('quando a hora do servidor passa a ser conhecida, o selo se atualiza sozinho', () => {
-    renderWithProviders(
-      <UserPasswordActions
-        user={target({ temporaryPasswordExpiresAt: '2020-01-01T12:00:00.000Z' })}
-      />,
-      { user: admin() },
-    )
-    expect(screen.getByText(/Senha temporária com validade até/)).toBeInTheDocument()
-    act(() => recordServerTime(Date.now()))
-    expect(screen.getByText('Senha temporária expirada')).toBeInTheDocument()
-  })
-
-  it('compara a validade com o relógio do servidor, não com o do navegador', () => {
-    // Navegador 3 h adiantado: a senha (vale mais 1 h no servidor) já
-    // pareceria vencida pelo Date.now() local.
-    recordServerTime(Date.now() - 3 * 3600_000)
-    const expiresAt = new Date(Date.now() - 3 * 3600_000 + 3600_000).toISOString()
-    renderWithProviders(
-      <UserPasswordActions user={target({ temporaryPasswordExpiresAt: expiresAt })} />,
-      { user: admin() },
-    )
-    expect(screen.getByText(/Senha temporária válida até/)).toBeInTheDocument()
   })
 
   it('exigir nova senha pede confirmação, chama a API e avisa', async () => {
@@ -306,16 +347,6 @@ describe('UserPasswordActions (PP-46)', () => {
     fireEvent.click(confirm)
     fireEvent.click(confirm)
     await waitFor(() => expect(requirePasswordChange).toHaveBeenCalledTimes(1))
-  })
-
-  it('validade ilegível: selo neutro, sem "válida" nem "Invalid Date"', () => {
-    recordServerTime(Date.now())
-    renderWithProviders(
-      <UserPasswordActions user={target({ temporaryPasswordExpiresAt: 'não-é-data' })} />,
-      { user: admin() },
-    )
-    expect(screen.getByText('Senha temporária com validade desconhecida')).toBeInTheDocument()
-    expect(screen.queryByText(/Invalid Date|válida até/)).toBeNull()
   })
 
   it('exigir com sucesso marca mustChangePassword no cache na hora', async () => {
@@ -347,6 +378,7 @@ describe('UserPasswordActions (PP-46)', () => {
     vi.mocked(issueTemporaryPassword).mockResolvedValueOnce({
       temporaryPassword: TEMP,
       expiresAt: new Date(Date.now() + 7200_000).toISOString(),
+      expiresInSeconds: 7200,
     })
     renderWithProviders(<UserPasswordActions user={targetUser} />, { user: admin(), queryClient })
 
@@ -372,6 +404,7 @@ describe('UserPasswordActions (PP-46)', () => {
     expect(detailWrites[0][1]).toMatchObject({
       mustChangePassword: true,
       temporaryPasswordExpiresAt: expect.any(String),
+      temporaryPasswordExpiresInSeconds: expect.any(Number),
     })
     for (const call of setQueryData.mock.calls) {
       expect(JSON.stringify(call[1])).not.toContain(TEMP)
@@ -422,8 +455,16 @@ describe('UserPasswordActions (PP-46)', () => {
 
   describe('"Gerar" em voo e saída da página', () => {
     const deferred = () => {
-      let resolve: (value: { temporaryPassword: string; expiresAt: string }) => void = () => {}
-      const promise = new Promise<{ temporaryPassword: string; expiresAt: string }>((r) => {
+      let resolve: (value: {
+        temporaryPassword: string
+        expiresAt: string
+        expiresInSeconds: number
+      }) => void = () => {}
+      const promise = new Promise<{
+        temporaryPassword: string
+        expiresAt: string
+        expiresInSeconds: number
+      }>((r) => {
         resolve = r
       })
       return { promise, resolve }
@@ -448,6 +489,7 @@ describe('UserPasswordActions (PP-46)', () => {
         call.resolve({
           temporaryPassword: TEMP,
           expiresAt: new Date(Date.now() + 7200_000).toISOString(),
+          expiresInSeconds: 7200,
         })
       })
       await screen.findByText(TEMP)
@@ -498,6 +540,7 @@ describe('UserPasswordActions (PP-46)', () => {
         call.resolve({
           temporaryPassword: TEMP,
           expiresAt: new Date(Date.now() + 7200_000).toISOString(),
+          expiresInSeconds: 7200,
         })
       })
       await waitFor(() =>
@@ -514,6 +557,7 @@ describe('UserPasswordActions (PP-46)', () => {
     vi.mocked(issueTemporaryPassword).mockResolvedValueOnce({
       temporaryPassword: TEMP,
       expiresAt: new Date(Date.now() + 7200_000).toISOString(),
+      expiresInSeconds: 7200,
     })
     renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
     fireEvent.click(screen.getByRole('button', { name: 'Gerar senha temporária (2 h)' }))
@@ -655,6 +699,30 @@ describe('UserPasswordActions (PP-46)', () => {
     expect(screen.getByRole('heading', { name: 'Senha e acesso' })).toHaveFocus()
   })
 
+  it('422 CANNOT_RESET_OWN_PASSWORD ao exigir troca, com o toast global de mutation ligado: um toast só, com o texto do catálogo', async () => {
+    vi.mocked(requirePasswordChange).mockRejectedValueOnce(
+      apiError(422, 'CANNOT_RESET_OWN_PASSWORD'),
+    )
+    // O `MutationCache` de produção (o default global de erro de mutation).
+    const queryClient = new QueryClient({
+      mutationCache: new MutationCache({
+        onError: productionQueryClient.getMutationCache().config.onError,
+      }),
+      defaultOptions: { queries: { retry: false } },
+    })
+    renderWithProviders(<UserPasswordActions user={target()} />, { user: admin(), queryClient })
+    fireEvent.click(screen.getByRole('button', { name: 'Exigir nova senha no próximo login' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    await act(async () => {})
+    expect(notify.error).toHaveBeenCalledTimes(1)
+    expect(notify.error).toHaveBeenCalledWith(
+      'Senha e acesso',
+      API_CODE_MESSAGES.CANNOT_RESET_OWN_PASSWORD,
+    )
+  })
+
   // PP-241: a API não recusa mais a marcação sobre uma conta com senha
   // temporária (vigente ou vencida) — passou a responder 204 sem efeito. Mas
   // `temporaryPasswordExpiresAt` não-null nunca vem sem `mustChangePassword`
@@ -768,7 +836,7 @@ describe('UserPasswordActions (PP-46)', () => {
     [apiError(409, 'USER_INACTIVE'), 'Ative a conta antes de gerar uma senha temporária.'],
     [
       apiError(422, 'CANNOT_RESET_OWN_PASSWORD'),
-      'Para trocar a sua própria senha, use Minha conta.',
+      'Para trocar a sua própria senha, use a troca de senha da sua conta.',
     ],
   ])('traduz a recusa %#', async (err, message) => {
     vi.mocked(issueTemporaryPassword).mockRejectedValueOnce(err)

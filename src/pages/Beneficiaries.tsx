@@ -84,8 +84,8 @@ function editPolicyOf(beneficiary: Beneficiary): {
 
 export function Beneficiaries() {
   const queryClient = useQueryClient()
-  const { user, isPagana } = usePermission()
-  const canIssue = canIssueDirectly(user)
+  const { user, isPagana, hasPermission } = usePermission()
+  const canIssue = canIssueDirectly(user, hasPermission('canIssueVouchers'))
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingBeneficiary, setEditingBeneficiary] = useState<Beneficiary | null>(null)
   const [issuingBeneficiary, setIssuingBeneficiary] = useState<Beneficiary | null>(null)
@@ -115,6 +115,7 @@ export function Beneficiaries() {
 
   const createMutation = useMutation({
     mutationFn: createBeneficiary,
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.beneficiaries.all })
       notify.success('Beneficiário cadastrado', 'O beneficiário foi adicionado com sucesso.')
@@ -420,20 +421,22 @@ export function Beneficiaries() {
                   diretamente não ganha o botão, em vez de um 403 da API. E
                   casal só a Pagana emite pela web — para a conta central o
                   modal abriria travado, sem ter o que escolher. */}
-              {canIssue && (isPagana || beneficiary.kind === 'COMPANY') && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setIssuingBeneficiary(beneficiary)
-                  }}
-                  title="Emitir Voucher (QR Code)"
-                  aria-label="Emitir Voucher (QR Code)"
-                  className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
-                >
-                  <QrCode size={18} />
-                </button>
-              )}
+              {canIssue &&
+                (isPagana || beneficiary.kind === 'COMPANY') &&
+                (beneficiary.kind !== 'COMPANY' || isPagana || hasPermission('canGenerateCorporateGifts')) && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setIssuingBeneficiary(beneficiary)
+                    }}
+                    title="Emitir Voucher (QR Code)"
+                    aria-label="Emitir Voucher (QR Code)"
+                    className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+                  >
+                    <QrCode size={18} />
+                  </button>
+                )}
               {/* Quem ganha editor e atrás de qual gate está em
                   `editPolicyOf` — aqui só o botão. */}
               {editavel && (
@@ -457,7 +460,7 @@ export function Beneficiaries() {
         },
       },
     ],
-    [handleOpenEdit, canIssue, isPagana],
+    [handleOpenEdit, canIssue, isPagana, hasPermission],
   )
 
   return (

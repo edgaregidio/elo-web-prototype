@@ -1,7 +1,8 @@
 import { env } from '../../../config/env'
-import { AUTH_ERROR_CODES, ApiError, isNoReliableAnswer, readApiErrorBody } from './api-error'
+import { AUTH_ERROR_CODES, ApiError, parseRetryAfter, readApiErrorBody } from './api-error'
+import type { ApiOperation } from '../errors/operations'
+import { httpError, networkError, timeoutError, unreadableResponseError } from '../errors/factory'
 import { reportApiUnavailable } from './api-events'
-import { recordServerDate } from './server-clock'
 import {
   isSameOwner,
   isStillMine,
@@ -13,8 +14,9 @@ import {
   type SessionSnapshot,
 } from '../../features/auth/storage/token-store'
 import { readFreshTokens } from '../../features/auth/storage/token-storage'
+import { downloadBlob } from '../download'
 
-const DEFAULT_TIMEOUT_MS = env.apiTimeoutMs ?? 15_000
+export const DEFAULT_TIMEOUT_MS = Number(env.apiTimeoutMs ?? 15_000)
 export const AUTH_SESSION_EXPIRED_EVENT = 'pagana:auth-session-expired'
 /**
  * A sessão acabou sem ser recusada pela API: os tokens sumiram do storage
@@ -27,6 +29,20 @@ export const AUTH_SESSION_ENDED_EVENT = 'pagana:auth-session-ended'
  * par novo não serviu: o login avisa que a senha já mudou, não "expirou".
  */
 export const AUTH_SESSION_PASSWORD_CHANGED_EVENT = 'pagana:auth-session-password-changed'
+/**
+ * O par foi limpo porque o próprio usuário fez uma escrita sobre a sua conta
+ * que a API faz revogar a sessão (PP-180: estabelecimento, `pagana` retirado):
+ * o login avisa que os acessos mudaram, não "expirou".
+ */
+export const AUTH_SESSION_ACCESS_CHANGED_EVENT = 'pagana:auth-session-access-changed'
+/** Idem, pela desativação da própria conta: o login diz que ela foi desativada. */
+export const AUTH_SESSION_DEACTIVATED_EVENT = 'pagana:auth-session-deactivated'
+/**
+ * Idem, quando a resposta da escrita se perdeu e a sessão caiu: ela pode ter
+ * valido — aviso cauteloso, não "conta desativada".
+ */
+export const AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT =
+  'pagana:auth-session-access-may-have-changed'
 
 /**
  * O motivo gravado na limpeza do par → o evento que o fim de sessão anuncia
@@ -36,6 +52,9 @@ export const AUTH_SESSION_PASSWORD_CHANGED_EVENT = 'pagana:auth-session-password
 export const END_REASON_OUTCOME = {
   expired: AUTH_SESSION_EXPIRED_EVENT,
   password_changed: AUTH_SESSION_PASSWORD_CHANGED_EVENT,
+  access_changed: AUTH_SESSION_ACCESS_CHANGED_EVENT,
+  deactivated: AUTH_SESSION_DEACTIVATED_EVENT,
+  access_may_have_changed: AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT,
   logout: AUTH_SESSION_ENDED_EVENT,
 } as const satisfies Record<SessionEndReason, string>
 /**
@@ -62,6 +81,17 @@ export class SessionGoneError extends Error {
 }
 
 export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
+  /**
+   * Qual operação de domínio esta chamada é. É a chave da camada 2 do
+   * dicionário de erros — sem ela, um 404 de extrato e um 404 de voucher
+   * recebem a mesma frase genérica. Ver `src/lib/errors/operations.ts`.
+   *
+   * Toda função de `src/features/*\/api/` passa um `op` de verdade — nunca
+   * omita lá. Opcional aqui só para uma chamada crua de teste a `apiRequest`
+   * que não precisa de texto por operação; sem `op`, a cadeia de resolução
+   * ainda cai no status ou no genérico, nunca quebra.
+   */
+  op?: ApiOperation
   body?: unknown
   timeoutMs?: number
   skipHealthNotification?: boolean
@@ -93,7 +123,9 @@ export function createRequestUrl(path: string): string {
    * CDN. Usar `/api` ali faria a chamada bater no próprio domínio do front,
    * que responde `index.html` para qualquer rota desconhecida (fallback de
    * SPA). O sintoma seria "a API devolveu HTML", que não parece um erro de
-   * configuração de URL.
+   * configuração de URL — e que agora vira um `UnreadableResponseError`
+   * explícito, em vez de um corpo de texto seguindo adiante como se fosse o
+   * payload esperado.
    */
   const useDevProxy = import.meta.env.DEV && env.apiUrl.startsWith('http')
   const baseUrl = useDevProxy ? '/api' : env.apiUrl
@@ -101,18 +133,61 @@ export function createRequestUrl(path: string): string {
   return `${baseUrl}${normalizedPath}`
 }
 
-async function parseResponseBody(response: Response, blob: boolean): Promise<unknown> {
+async function parseResponseBody(
+  response: Response,
+  op: ApiOperation | undefined,
+  blob: boolean,
+): Promise<unknown> {
   if (response.status === 204) {
     return undefined
   }
   if (blob && response.ok) return response.blob()
 
   const contentType = response.headers.get('content-type')
+
   if (contentType?.includes('application/json')) {
-    return response.json()
+    try {
+      return await response.json()
+    } catch (error) {
+      // Um corpo malformado numa resposta de ERRO não pode impedir o caminho
+      // de `!response.ok` (saúde/refresh) de rodar — só a resposta de SUCESSO
+      // ilegível é, de fato, inesperada a ponto de merecer o tipo próprio.
+      if (!response.ok) return undefined
+
+      throw unreadableResponseError(op, {
+        status: response.status,
+        cause: error,
+        technicalMessage: 'corpo anunciado como JSON não pôde ser interpretado',
+      })
+    }
   }
 
-  return response.text() || undefined
+  const text = await response.text()
+  if (!text) return undefined
+
+  // Mesma lógica: um corpo em texto (página HTML de proxy/balanceador) numa
+  // resposta de erro segue para `!response.ok` construir o `httpError` — é
+  // exatamente o "caso real" que este arquivo documenta, e precisa passar
+  // por `reportApiUnavailable()`/pelo refresh de 401 como qualquer outro erro
+  // HTTP. Só em sucesso (2xx) um corpo em texto é de fato ilegível: `apiRequest`
+  // só fala JSON, e o único consumidor de resposta não-JSON é
+  // `downloadVoucherPdf`, que usa `fetch` direto.
+  if (!response.ok) return text
+
+  throw unreadableResponseError(op, {
+    status: response.status,
+    responseBody: text,
+    technicalMessage: `resposta ${contentType ?? 'sem content-type'} onde se esperava JSON`,
+  })
+}
+
+/**
+ * Reusado por `downloadVoucherPdf` (`vouchers-api.ts`), que fala com a API
+ * direto por `fetch` em vez de `apiRequest` — precisa da mesma regra pra
+ * decidir quando acionar `reportApiUnavailable()`.
+ */
+export function shouldNotifyHealth(error: ApiError): boolean {
+  return error.isNetworkError || error.isServerError
 }
 
 /**
@@ -120,13 +195,14 @@ async function parseResponseBody(response: Response, blob: boolean): Promise<unk
  * Logout ou outra conta: não há mais esta sessão (e a resposta antiga não a
  * ressuscita).
  */
-function currentOf(snapshot: SessionSnapshot): string {
+function currentOf(snapshot: SessionSnapshot, { announce = true } = {}): string {
   const now = readSession()
   if (now.tokens && isSameOwner(snapshot)) return now.tokens.accessToken
   // Par limpo: o motivo gravado decide o aviso (recusa em outra aba =
   // "expirou"; troca de senha = "a senha já foi alterada"; logout =
-  // silêncio). Par de outra conta: sem evento.
-  if (!now.tokens) report(END_REASON_OUTCOME[readEndReason() ?? 'logout'])
+  // silêncio). Par de outra conta: sem evento. `announce: false` (refresh
+  // `quiet`): só o resultado, para quem chamou decidir.
+  if (!now.tokens && announce) report(END_REASON_OUTCOME[readEndReason() ?? 'logout'])
   throw new SessionGoneError()
 }
 
@@ -163,6 +239,19 @@ export function isRefreshRefusal(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 401 || error.status === 403)
 }
 
+export interface RefreshOptions {
+  /** Prazo do `POST /auth/refresh` (padrão: o de toda requisição). */
+  timeoutMs?: number
+  /**
+   * Quem chama decide o fim: uma recusa (ou um par ilegível) NÃO limpa o par
+   * nem anuncia "expirou", e o par sumido no meio não dispara evento de fim
+   * (`currentOf` sem anunciar) — o erro volta para ele, que lê o motivo.
+   * Também sem o aviso global de "API fora do ar". É a sondagem da escrita própria
+   * (`writeOwnAccount`), que roda com a trava já segura.
+   */
+  quiet?: boolean
+}
+
 /**
  * Renova o access token sob a trava de credencial (entre abas). `sent` é o
  * par com que o chamador falhou: se ele já não é o guardado (outro refresh,
@@ -174,40 +263,59 @@ export function isRefreshRefusal(error: unknown): boolean {
 export function refreshAccessToken(
   sent: SessionSnapshot = readSession(),
   held?: AuthLock,
+  { timeoutMs, quiet = false }: RefreshOptions = {},
 ): Promise<string> {
+  const announce = !quiet
   return withAuthLock(async (lock) => {
-    if (!isStillMine(sent)) return currentOf(sent)
+    if (!isStillMine(sent)) return currentOf(sent, { announce })
     const current = readSession()
     if (!current.tokens) {
       // Storage vazio ou com o par pela metade: é logout (nesta aba com
-      // requisição em voo, ou em outra), não sessão expirada.
-      lock.clear('logout')
-      report(AUTH_SESSION_ENDED_EVENT)
+      // requisição em voo, ou em outra), não sessão expirada. Em `quiet`, só
+      // o resultado: quem chamou decide (não limpa nem anuncia).
+      if (!quiet) {
+        lock.clear('logout')
+        report(AUTH_SESSION_ENDED_EVENT)
+      }
       throw new SessionGoneError()
     }
 
     let responseBody: unknown
     try {
       responseBody = await apiRequest<unknown>('/auth/refresh', {
+        op: 'auth.refresh',
         method: 'POST',
         body: { refreshToken: current.tokens.refreshToken },
         skipAuth: true,
+        timeoutMs,
+        skipHealthNotification: quiet,
       })
     } catch (error) {
-      if (!isStillMine(current)) return currentOf(current)
-      if (isRefreshRefusal(error)) {
+      if (!isStillMine(current)) return currentOf(current, { announce })
+      // Recusa: "expirou". O texto da recusa sozinho não diz mais que isso
+      // (ver `session-refusal.ts`). Em `quiet`, quem chama decide.
+      if (isRefreshRefusal(error) && !quiet) {
         lock.clear('expired')
         report(AUTH_SESSION_EXPIRED_EVENT)
       }
       throw error
     }
-    if (!isStillMine(current)) return currentOf(current)
+    if (!isStillMine(current)) return currentOf(current, { announce })
     const newTokens = responseBody as { accessToken: string; refreshToken: string }
     // Par que ACABOU de chegar: só a forma, não o `exp` contra o relógio local.
     if (!readFreshTokens(newTokens)) {
-      lock.clear('expired')
-      report(AUTH_SESSION_EXPIRED_EVENT)
-      throw new ApiError({ message: 'Resposta de renovação inválida', status: 401, responseBody })
+      // Fim, também em `quiet`: com o refresh token de uso único (PP-239,
+      // voucher-api #395), um 200 já consumiu o refresh token guardado, e o
+      // par antigo não serve mais para renovar. Sai como uma recusa (401):
+      // em `quiet` sem limpar nem anunciar — quem chamou encerra.
+      if (!quiet) {
+        lock.clear('expired')
+        report(AUTH_SESSION_EXPIRED_EVENT)
+      }
+      throw httpError('auth.refresh', 401, {
+        technicalMessage: 'refresh respondeu com um par de tokens inválido',
+        responseBody,
+      })
     }
     lock.save(newTokens)
     return newTokens.accessToken
@@ -254,8 +362,9 @@ export function isSessionEndError(error: unknown): boolean {
 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const {
+    op,
     body,
-    timeoutMs = Number(DEFAULT_TIMEOUT_MS),
+    timeoutMs = DEFAULT_TIMEOUT_MS,
     skipHealthNotification = false,
     skipAuth = false,
     skipRefresh = false,
@@ -269,7 +378,11 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
   const timeoutController = new AbortController()
 
+  // Guardar que o abort foi NOSSO é o que separa timeout de falha de rede:
+  // sem isso as duas chegam ao `catch` final como a mesma rejeição do `fetch`.
+  let timedOut = false
   const timeoutId = window.setTimeout(() => {
+    timedOut = true
     timeoutController.abort(new DOMException('Tempo limite da requisição excedido', 'TimeoutError'))
   }, timeoutMs)
 
@@ -287,6 +400,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     ...(tokens?.accessToken && { Authorization: `Bearer ${tokens.accessToken}` }),
     ...(customHeaders as Record<string, string>),
   }
+
   try {
     const response = await fetch(createRequestUrl(path), {
       ...requestOptions,
@@ -295,14 +409,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
 
-    // Relógio do servidor para validades vindas da API (ver server-clock.ts):
-    // só resposta que nenhum cache HTTP poderia ter servido.
-    const method = (requestOptions.method ?? 'GET').toUpperCase()
-    if (response.ok && (method !== 'GET' || requestOptions.cache === 'no-store')) {
-      recordServerDate(response.headers.get('date'))
-    }
-
-    const responseBody = await parseResponseBody(response, blob)
+    const responseBody = await parseResponseBody(response, op, blob)
 
     // Sem token no envio, não há sessão a renovar: o 401 vai como veio (com o
     // `code` do servidor), sem limpar nada.
@@ -321,7 +428,10 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
         const ended = await expireIfStillMine(sent, { lock })
         if (ended) report(AUTH_SESSION_EXPIRED_EVENT)
         if (ended || authRetries >= 2) {
-          throw new ApiError({ message: 'Sessão expirada', status: 401, responseBody })
+          throw httpError(op, 401, {
+            technicalMessage: 'sessão expirada depois de esgotar as tentativas de renovação',
+            responseBody,
+          })
         }
         currentOf(sent)
         return await apiRequest<T>(path, { ...options, authRetries: authRetries + 1 })
@@ -332,13 +442,32 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     }
 
     if (!response.ok) {
-      const error = new ApiError({
-        message: `A API respondeu com status ${response.status}`,
-        status: response.status,
+      // `responseBody` chega como `string` quando o corpo não é JSON (página
+      // de proxy/balanceador) — `parsed` só faz sentido para o caso JSON.
+      const parsed =
+        typeof responseBody === 'string'
+          ? undefined
+          : (responseBody as { message?: string | string[]; code?: string } | undefined)
+      const technicalMessage =
+        typeof responseBody === 'string' && responseBody
+          ? responseBody.slice(0, 500)
+          : Array.isArray(parsed?.message)
+            ? parsed.message.join(', ')
+            : (parsed?.message ?? `HTTP ${response.status}`)
+
+      const error = httpError(op, response.status, {
+        technicalMessage,
+        // Só repassa `code` quando é mesmo string — um corpo fora do
+        // contrato (`{ code: 42 }`) não pode virar código de domínio; sem
+        // isto, o construtor nunca chegava a tentar o fallback validado
+        // (`readApiErrorBody`), porque um `options.code` explícito (mesmo
+        // inválido) sempre vence.
+        code: typeof parsed?.code === 'string' ? parsed.code : undefined,
         responseBody,
+        retryAfterSeconds: parseRetryAfter(response.headers.get('retry-after')),
       })
 
-      if (!skipHealthNotification && isNoReliableAnswer(error)) {
+      if (!skipHealthNotification && shouldNotifyHealth(error)) {
         reportApiUnavailable()
       }
 
@@ -353,15 +482,55 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   } catch (error) {
     if (error instanceof ApiError || error instanceof SessionGoneError) throw error
 
-    const apiError = new ApiError({
-      message: error instanceof Error ? error.message : 'Não foi possível realizar a requisição',
-      cause: error,
-    })
+    // Aqui o `fetch` rejeitou sem resposta nenhuma — ou o nosso abort disparou.
+    const normalized = timedOut ? timeoutError(op, timeoutMs) : networkError(op, error)
 
     if (!skipHealthNotification) reportApiUnavailable()
 
-    throw apiError
+    throw normalized
   } finally {
     window.clearTimeout(timeoutId)
   }
+}
+
+export interface DownloadFileOptions {
+  op?: ApiOperation
+  /** Padrão `DOWNLOAD_TIMEOUT_MS`, não o `DEFAULT_TIMEOUT_MS` das leituras JSON. */
+  timeoutMs?: number
+  skipHealthNotification?: boolean
+}
+
+/**
+ * Teto de um download gerado no servidor. Os exports (extrato detalhado, conta do
+ * parceiro) montam o arquivo do recorte INTEIRO — até ~20 mil linhas — antes de
+ * responder, e 15s (`DEFAULT_TIMEOUT_MS`) abortava o pedido no cliente enquanto o
+ * servidor continuava gerando: o operador via um erro genérico e clicava de novo,
+ * dobrando a carga.
+ */
+export const DOWNLOAD_TIMEOUT_MS = 120_000
+
+/**
+ * Um download de arquivo (PDF, planilha) autenticado. Passa por `apiRequest`
+ * com `blob: true`, então herda a MESMA renovação de token, timeout e aviso de
+ * `NO_ACTIVE_MEMBERSHIP` de qualquer outra chamada — e um erro chega como
+ * `ApiError` com `status`/`code`, para a tela traduzir com `describeApiError`.
+ */
+export async function downloadFile(
+  path: string,
+  accept: string,
+  filename: string,
+  options: DownloadFileOptions = {},
+): Promise<void> {
+  const blob = await apiRequest<unknown>(path, {
+    ...options,
+    timeoutMs: options.timeoutMs ?? DOWNLOAD_TIMEOUT_MS,
+    blob: true,
+    headers: { Accept: accept },
+  })
+  // 204 (ou corpo que não é arquivo) não tem o que baixar.
+  if (!(blob instanceof Blob)) {
+    throw new ApiError({ message: 'A API não devolveu um arquivo', status: 204 })
+  }
+
+  downloadBlob(blob, filename)
 }

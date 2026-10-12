@@ -13,17 +13,29 @@ import {
 } from '../features/establishments/api/establishments-api'
 import { listRoles } from '../features/roles/api/roles-api'
 import { listUsers } from '../features/users/api/users-api'
-import type { ListUsersParams } from '../features/users/api/users-api'
+import type { ListUsersParams, PasswordStatusFilter } from '../features/users/api/users-api'
 import type { User } from '../features/users/types/user.types'
+import { PASSWORD_STATUS_FILTER_LABEL } from '../features/users/password-state'
+import { PasswordStateBadge } from '../features/users/PasswordStateBadge'
+import { usePageNowMs } from '../features/users/use-page-now-ms'
 import { queryKeys } from '../lib/query/query-keys'
 import { useListState } from '../hooks/use-list-state'
+
+/**
+ * Referência estável para quando `usersQuery.data` ainda não chegou — um
+ * array literal `[]` direto no JSX/memo criaria uma referência nova a cada
+ * render e invalidaria o cache de `usePageNowMs` sem necessidade (revisão
+ * da PR #119, achado 1 — o mesmo cuidado documentado lá).
+ */
+const NO_USERS: User[] = []
+
+const PASSWORD_STATUS_VALUES = Object.keys(PASSWORD_STATUS_FILTER_LABEL) as PasswordStatusFilter[]
 
 export function Users() {
   const navigate = useNavigate()
   const { hasPermission } = usePermission()
-
   const list = useListState({
-    filters: ['active', 'role', 'establishment', 'pagana'],
+    filters: ['active', 'role', 'establishment', 'pagana', 'passwordStatus'],
     defaults: { active: 'true' },
     quickFilters: ['active'],
     defaultSort: 'name',
@@ -36,6 +48,17 @@ export function Users() {
   const apiParams = useMemo(() => {
     const params = { ...list.queryParams }
     if (params.active === 'ALL') delete params.active
+    // Um valor antigo (digitado à mão, de uma URL salva, ou de uma versão
+    // futura) vai direto pra API sem isso: o spec é `kind: 'enum'`, a API
+    // recusa com 400, e a lista cai no estado de erro pra sempre — com o
+    // chip ainda dizendo que o filtro está ativo (revisão da PR #119,
+    // achado 8).
+    if (
+      params.passwordStatus &&
+      !PASSWORD_STATUS_VALUES.includes(params.passwordStatus as PasswordStatusFilter)
+    ) {
+      delete params.passwordStatus
+    }
     return params
   }, [list.queryParams])
 
@@ -43,6 +66,14 @@ export function Users() {
     queryKey: queryKeys.users.list(apiParams),
     queryFn: () => listUsers(apiParams as ListUsersParams),
   })
+
+  // `nowMs` da PÁGINA (ver `usePageNowMs`) — um timer só, pro próximo
+  // vencimento entre os usuários desta página, não um por linha (revisão da
+  // PR #119, achado 1). Os vencimentos são contados a partir de quando a
+  // resposta chegou (`dataUpdatedAt`), com os segundos que a API mandou
+  // (PP-243), sem relógio do servidor.
+  const receivedAtMs = usersQuery.dataUpdatedAt
+  const nowMs = usePageNowMs(usersQuery.data?.items ?? NO_USERS, receivedAtMs)
 
   const rolesQuery = useQuery({
     queryKey: queryKeys.roles.list(),
@@ -55,8 +86,12 @@ export function Users() {
   }, [rolesQuery.data])
 
   const handleEdit = useCallback(
-    (userId: string) => {
-      navigate(`/users/${userId}/edit`)
+    (user: User) => {
+      navigate(
+        (user.establishment?.id ?? user.establishmentId)
+          ? `/users/partner/${user.id}`
+          : `/users/${user.id}`,
+      )
     },
     [navigate],
   )
@@ -118,10 +153,13 @@ export function Users() {
         id: 'status',
         header: 'Status',
         cell: ({ row }) => (
-          <StatusBadge
-            tone={row.original.active ? 'green' : 'red'}
-            label={row.original.active ? 'Ativo' : 'Inativo'}
-          />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <StatusBadge
+              tone={row.original.active ? 'green' : 'red'}
+              label={row.original.active ? 'Ativo' : 'Inativo'}
+            />
+            <PasswordStateBadge user={row.original} nowMs={nowMs} receivedAtMs={receivedAtMs} />
+          </div>
         ),
       },
       {
@@ -134,7 +172,7 @@ export function Users() {
               type="button"
               onClick={(e) => {
                 e.stopPropagation()
-                handleEdit(row.original.id)
+                handleEdit(row.original)
               }}
               title="Editar Usuário"
               aria-label="Editar Usuário"
@@ -146,7 +184,7 @@ export function Users() {
         ),
       },
     ],
-    [handleEdit, roleLabelById],
+    [handleEdit, roleLabelById, nowMs, receivedAtMs],
   )
 
   return (
@@ -161,13 +199,24 @@ export function Users() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => navigate('/createuser')}
-          className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
-        >
-          <Plus size={18} /> Novo usuário
-        </button>
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => navigate('/users/partner/new')}
+            className="rounded-2xl border border-border px-5 py-3 text-sm font-black"
+          >
+            Novo usuário parceiro
+          </button>
+          {hasPermission('canManageMasterData') && (
+            <button
+              type="button"
+              onClick={() => navigate('/users/gav/new')}
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
+            >
+              <Plus size={18} /> Novo usuário GAV
+            </button>
+          )}
+        </div>
       </div>
 
       <ListToolbar
@@ -235,6 +284,15 @@ export function Users() {
               { value: 'true', label: 'Somente Pagana' },
               { value: 'false', label: 'Somente parceiros' },
             ],
+          },
+          {
+            type: 'select',
+            name: 'passwordStatus',
+            label: 'Senha',
+            options: PASSWORD_STATUS_VALUES.map((value) => ({
+              value,
+              label: PASSWORD_STATUS_FILTER_LABEL[value],
+            })),
           },
         ]}
       />

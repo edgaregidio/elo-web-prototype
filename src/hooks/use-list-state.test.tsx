@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
-import type { ReactNode } from 'react'
-import { MemoryRouter } from 'react-router-dom'
+import { StrictMode, useEffect, useRef, type ReactNode } from 'react'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useListState } from './use-list-state'
 
@@ -15,6 +15,25 @@ const wrapperWithEntry = (initialEntry: string) => {
   return Wrapper
 }
 
+/**
+ * Expõe `navigate` de DENTRO do mesmo `MemoryRouter` que o hook usa — é o
+ * jeito de simular "clicar de novo no item do menu" (navegação real, que
+ * muda `location.key`), diferente de `update()` do próprio hook.
+ */
+function navigableWrapper(initialEntry: string) {
+  const navigateRef: { current: ReturnType<typeof useNavigate> | null } = { current: null }
+  function CaptureNavigate({ children }: { children: ReactNode }) {
+    navigateRef.current = useNavigate()
+    return <>{children}</>
+  }
+  const Wrapper = ({ children }: { children: ReactNode }) => (
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <CaptureNavigate>{children}</CaptureNavigate>
+    </MemoryRouter>
+  )
+  return { Wrapper, navigateRef }
+}
+
 const CONFIG = {
   filters: ['status', 'establishment'] as const,
   defaults: { status: 'AVAILABLE' },
@@ -25,7 +44,9 @@ const CONFIG = {
 
 describe('useListState', () => {
   beforeEach(() => vi.useFakeTimers())
-  afterEach(() => vi.useRealTimers())
+  afterEach(() => {
+    vi.useRealTimers()
+  })
 
   it('starts from defaults with page 1 and default sort', () => {
     const { result } = renderHook(() => useListState(CONFIG), { wrapper })
@@ -121,5 +142,254 @@ describe('useListState', () => {
 
     expect(result.current.setFilter).toBe(firstSetFilter)
     expect(result.current.clearAdvancedFilters).toBe(firstClearAdvancedFilters)
+  })
+
+  it('saves the managed query string in sessionStorage when filters change', async () => {
+    const { result } = renderHook(() => useListState(CONFIG), { wrapper })
+
+    act(() => result.current.setFilter('establishment', 'abc-123'))
+
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBe('establishment=abc-123')
+  })
+
+  it('restores sessionStorage state when the list URL arrives clean', async () => {
+    window.sessionStorage.setItem(
+      'list-state:/vouchers',
+      'q=maria&status=CONSUMED&establishment=abc-123&page=3&limit=20&sort=code',
+    )
+
+    const { result } = renderHook(() => useListState(CONFIG), { wrapper })
+
+    expect(result.current.searchInput).toBe('maria')
+    expect(result.current.filters).toMatchObject({
+      status: 'CONSUMED',
+      establishment: 'abc-123',
+    })
+    expect(result.current.page).toBe(3)
+    expect(result.current.limit).toBe(20)
+    expect(result.current.sort).toBe('code')
+    expect(result.current.queryParams).toMatchObject({
+      search: 'maria',
+      status: 'CONSUMED',
+      establishment: 'abc-123',
+      limit: 20,
+      offset: 40,
+      sort: 'code',
+    })
+  })
+
+  it('keeps explicit URL params ahead of stale sessionStorage state', async () => {
+    window.sessionStorage.setItem(
+      'list-state:/vouchers',
+      'q=old&status=CONSUMED&establishment=old-establishment&page=4',
+    )
+
+    const { result } = renderHook(() => useListState(CONFIG), {
+      wrapper: wrapperWithEntry('/vouchers?q=new&establishment=new-establishment&page=2'),
+    })
+
+    act(() => vi.advanceTimersByTime(350))
+
+    expect(result.current.searchInput).toBe('new')
+    expect(result.current.filters).toMatchObject({
+      status: 'AVAILABLE',
+      establishment: 'new-establishment',
+    })
+    expect(result.current.page).toBe(2)
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBe(
+      'q=new&establishment=new-establishment&page=2',
+    )
+  })
+  it('clears a restored quick filter back to defaults without resurrecting it on pagination', () => {
+    window.sessionStorage.setItem('list-state:/vouchers', 'status=ALL')
+    const { result } = renderHook(() => useListState(CONFIG), { wrapper })
+    expect(result.current.filters.status).toBe('ALL')
+    act(() => result.current.setFilter('status', 'AVAILABLE'))
+    expect(result.current.filters.status).toBe('AVAILABLE')
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBeNull()
+    act(() => result.current.setPage(2))
+    expect(result.current.filters.status).toBe('AVAILABLE')
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBe('page=2')
+  })
+
+  it.each(['remove', 'clear'])('removes the last advanced filter using %s', (action) => {
+    window.sessionStorage.setItem('list-state:/vouchers', 'establishment=abc-123')
+    const { result } = renderHook(() => useListState(CONFIG), { wrapper })
+    act(() => {
+      if (action === 'remove') result.current.setFilter('establishment', null)
+      else result.current.clearAdvancedFilters()
+    })
+    expect(result.current.filters.establishment).toBeUndefined()
+    expect(result.current.activeFilterCount).toBe(0)
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBeNull()
+  })
+
+  it('merges restored managed params with the URL and excludes unrelated stored params', () => {
+    window.sessionStorage.setItem('list-state:/vouchers', 'status=ALL&tracking=old')
+    const { result } = renderHook(
+      () => ({
+        state: useListState(CONFIG),
+        location: useLocation(),
+      }),
+      { wrapper: wrapperWithEntry('/vouchers?foo=bar') },
+    )
+    expect(result.current.state.filters.status).toBe('ALL')
+    expect(new URLSearchParams(result.current.location.search).get('foo')).toBe('bar')
+    expect(new URLSearchParams(result.current.location.search).has('tracking')).toBe(false)
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBe('status=ALL')
+    act(() => result.current.state.setFilter('status', 'AVAILABLE'))
+    expect(result.current.location.search).toBe('?foo=bar')
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBeNull()
+  })
+
+  it('persists only managed parameters from an explicit deep link', () => {
+    const { result } = renderHook(() => useListState(CONFIG), {
+      wrapper: wrapperWithEntry('/vouchers?foo=bar&status=ALL'),
+    })
+    expect(result.current.filters.status).toBe('ALL')
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBe('status=ALL')
+  })
+
+  it('keeps persisting when a mount effect changes the restored URL', () => {
+    window.sessionStorage.setItem('list-state:/vouchers', 'status=ALL')
+    const { result } = renderHook(
+      () => {
+        const state = useListState(CONFIG)
+        const changed = useRef(false)
+        const { setFilter } = state
+        useEffect(() => {
+          if (changed.current) return
+          changed.current = true
+          setFilter('status', 'CONSUMED')
+        }, [setFilter])
+        return state
+      },
+      { wrapper },
+    )
+    expect(result.current.filters.status).toBe('CONSUMED')
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBe('status=CONSUMED')
+    act(() => result.current.setPage(3))
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBe('status=CONSUMED&page=3')
+  })
+
+  it('restores once in StrictMode and allows clearing afterwards', () => {
+    window.sessionStorage.setItem('list-state:/vouchers', 'status=ALL')
+    const strictWrapper = ({ children }: { children: ReactNode }) => (
+      <StrictMode>
+        <MemoryRouter initialEntries={['/vouchers']}>{children}</MemoryRouter>
+      </StrictMode>
+    )
+    const { result } = renderHook(() => useListState(CONFIG), { wrapper: strictWrapper })
+    expect(result.current.filters.status).toBe('ALL')
+    act(() => result.current.setFilter('status', 'AVAILABLE'))
+    expect(result.current.filters.status).toBe('AVAILABLE')
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBeNull()
+  })
+
+  it('restores the new route when the hook remains mounted across paths', () => {
+    window.sessionStorage.setItem('list-state:/vouchers', 'q=first&status=ALL')
+    window.sessionStorage.setItem('list-state:/users', 'q=second&establishment=other')
+    const { result } = renderHook(
+      () => ({
+        state: useListState(CONFIG),
+        navigate: useNavigate(),
+      }),
+      { wrapper },
+    )
+    act(() => result.current.navigate('/users'))
+    expect(result.current.state.filters.establishment).toBe('other')
+    expect(result.current.state.filters.status).toBe('AVAILABLE')
+    expect(result.current.state.searchInput).toBe('second')
+    act(() => vi.advanceTimersByTime(350))
+    expect(result.current.state.queryParams.search).toBe('second')
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBe('q=first&status=ALL')
+    act(() => {
+      result.current.state.clearAdvancedFilters()
+      result.current.state.setSearch('')
+    })
+    act(() => vi.advanceTimersByTime(350))
+    expect(window.sessionStorage.getItem('list-state:/users')).toBeNull()
+  })
+
+  it('can disable persistence for a list in a detail page', () => {
+    window.sessionStorage.setItem('list-state:/partners/abc', 'page=4')
+    const { result } = renderHook(() => useListState({ ...CONFIG, persist: false }), {
+      wrapper: wrapperWithEntry('/partners/abc'),
+    })
+    expect(result.current.page).toBe(1)
+    act(() => result.current.setPage(2))
+    expect(result.current.page).toBe(2)
+    expect(window.sessionStorage.getItem('list-state:/partners/abc')).toBe('page=4')
+  })
+
+  it('continues to use URL state when sessionStorage is unavailable', () => {
+    const spy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    try {
+      const { result } = renderHook(() => useListState(CONFIG), { wrapper })
+      act(() => result.current.setFilter('status', 'ALL'))
+      expect(result.current.filters.status).toBe('ALL')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})
+
+describe('useListState — initial (valor gravado de verdade na URL)', () => {
+  const CONFIG_INITIAL = {
+    filters: ['status', 'period'] as const,
+    initial: { status: 'CONSUMED', period: '2026-09' },
+    defaultLimit: 20,
+  }
+
+  it('sem nada no endereço, grava initial na URL e defaultsReady fica true', () => {
+    const { result } = renderHook(() => useListState(CONFIG_INITIAL), { wrapper })
+    expect(result.current.filters).toMatchObject({ status: 'CONSUMED', period: '2026-09' })
+    expect(result.current.defaultsReady).toBe(true)
+  })
+
+  it('um filtro explícito no endereço vence o initial', () => {
+    const { result } = renderHook(() => useListState(CONFIG_INITIAL), {
+      wrapper: wrapperWithEntry('/vouchers?status=VALIDATED&period=2026-01'),
+    })
+    expect(result.current.filters).toMatchObject({ status: 'VALIDATED', period: '2026-01' })
+    expect(result.current.defaultsReady).toBe(true)
+  })
+
+  it('limpar um filtro depois do initial aplicado remove de verdade, não reaplica', () => {
+    const { result } = renderHook(() => useListState(CONFIG_INITIAL), { wrapper })
+    expect(result.current.filters.status).toBe('CONSUMED')
+
+    act(() => result.current.setFilter('status', null))
+
+    expect(result.current.filters.status).toBeUndefined()
+    // O outro, que ninguém tocou, continua no initial.
+    expect(result.current.filters.period).toBe('2026-09')
+  })
+
+  it('clearAdvancedFilters não é desfeito mesmo que a URL fique inteiramente vazia', () => {
+    const { result } = renderHook(() => useListState(CONFIG_INITIAL), { wrapper })
+    expect(result.current.filters).toMatchObject({ status: 'CONSUMED', period: '2026-09' })
+
+    act(() => result.current.clearAdvancedFilters())
+
+    // Sem isto, o reseed de `initial` reagiria à URL vazia como "entrada
+    // nova" e desfaria o clique em "Limpar filtros" na hora.
+    expect(result.current.filters).toEqual({})
+  })
+
+  it('renavegar para a MESMA rota sem desmontar (location.key muda) reaplica initial', () => {
+    const { Wrapper, navigateRef } = navigableWrapper(
+      '/financeiro/detalhado?status=VALIDATED&period=2026-01',
+    )
+    const { result } = renderHook(() => useListState(CONFIG_INITIAL), { wrapper: Wrapper })
+    expect(result.current.filters).toMatchObject({ status: 'VALIDATED', period: '2026-01' })
+
+    // O que o clique de novo no item do menu faz: navegar pro mesmo path,
+    // sem query string, SEM desmontar o componente (mesma instância do hook).
+    act(() => navigateRef.current!('/financeiro/detalhado'))
+
+    expect(result.current.filters).toMatchObject({ status: 'CONSUMED', period: '2026-09' })
   })
 })

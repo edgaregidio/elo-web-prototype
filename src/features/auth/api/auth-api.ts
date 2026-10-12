@@ -16,6 +16,7 @@ import type {
  */
 export async function loginApi(credentials: LoginCredentials): Promise<LoginResponse> {
   return apiRequest<LoginResponse>('/auth/login', {
+    op: 'auth.login',
     method: 'POST',
     body: credentials,
     skipHealthNotification: false,
@@ -32,7 +33,12 @@ export async function changePasswordApi(
   body: ChangePasswordInput,
   lock?: AuthLock,
 ): Promise<AuthTokens> {
-  return apiRequest<AuthTokens>('/auth/change-password', { method: 'POST', body, lock })
+  return apiRequest<AuthTokens>('/auth/change-password', {
+    op: 'auth.changePassword',
+    method: 'POST',
+    body,
+    lock,
+  })
 }
 
 /**
@@ -45,6 +51,7 @@ export async function changePasswordWithRestrictedTokenApi(
   restrictedToken: string,
 ): Promise<AuthTokens> {
   return apiRequest<AuthTokens>('/auth/change-password', {
+    op: 'auth.changePassword',
     method: 'POST',
     body,
     skipAuth: true,
@@ -58,9 +65,11 @@ export async function changePasswordWithRestrictedTokenApi(
 export async function getMeApi(
   options: { timeoutMs?: number; skipRefresh?: boolean; skipHealthNotification?: boolean } = {},
 ): Promise<User> {
-  // `no-store`: roda a cada abertura do app e é a primeira resposta cujo
-  // `Date` pode acertar o relógio do servidor (ver server-clock.ts).
-  return apiRequest<User>('/auth/me', { cache: 'no-store', ...options })
+  // `no-store`: roda a cada abertura do app, e a API não manda
+  // `Cache-Control` nesta rota — sem isto, sessão, permissões,
+  // `mustChangePassword` e `temporaryPasswordExpiresInSeconds` ficam à
+  // mercê da heurística de cache do navegador/proxy.
+  return apiRequest<User>('/auth/me', { op: 'auth.me', cache: 'no-store', ...options })
 }
 
 /**
@@ -71,6 +80,7 @@ export async function getMeApi(
  */
 export async function requestPasswordResetApi(login: string): Promise<PasswordResetAccepted> {
   return apiRequest<PasswordResetAccepted>('/auth/password-reset/request', {
+    op: 'auth.passwordResetRequest',
     method: 'POST',
     body: { login },
     skipAuth: true,
@@ -87,6 +97,7 @@ export async function confirmPasswordResetApi(body: {
   confirmPassword: string
 }): Promise<void> {
   return apiRequest<void>('/auth/password-reset/confirm', {
+    op: 'auth.passwordResetConfirm',
     method: 'POST',
     body,
     skipAuth: true,

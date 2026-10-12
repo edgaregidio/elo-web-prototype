@@ -1,12 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
+import {
+  LIST_STATE_PREFIX,
+  readStoredListState,
+  writeStoredListState,
+  removeStoredListState,
+} from '../lib/list-state-storage'
 import { useDebouncedValue } from './use-debounced-value'
 
 export interface UseListStateConfig {
   /** Advanced/quick filter param names this page serializes to the URL. */
   filters: readonly string[]
+  /** Disable session persistence for lists embedded in detail pages. */
+  persist?: boolean
   /** Params whose ABSENCE means this default (e.g. { status: 'AVAILABLE' }). */
   defaults?: Record<string, string>
+  /**
+   * Valores gravados de verdade na URL quando ela chega "limpa" — sem
+   * NENHUM destes parâmetros — seja no mount ou ao renavegar para a MESMA
+   * rota sem desmontar (ex.: clicar de novo no item do menu lateral, que o
+   * React Router trata como uma nova entrada de histórico mesmo sem troca
+   * de componente). Diferente de `defaults`: aqui o valor é escrito na URL,
+   * então limpar o filtro depois significa "nenhum", não "volta ao padrão" —
+   * e `defaultsReady` fica `false` entre a URL chegar limpa e o valor ser
+   * gravado, para a tela não consultar com o recorte errado nesse intervalo.
+   */
+  initial?: Record<string, string>
   /** Filter names excluded from chips/activeFilterCount (quick filters). */
   quickFilters?: readonly string[]
   defaultSort?: string
@@ -27,12 +46,45 @@ export interface ListState {
   limit: number
   setLimit(limit: number): void
   queryParams: Record<string, string | number>
+  /**
+   * `false` só no instante em que a URL chegou "limpa" e `initial` ainda não
+   * foi gravado nela. Sem `initial` configurado, é sempre `true`. A tela usa
+   * para não deixar a consulta disparar sobre `filters` vazios.
+   */
+  defaultsReady: boolean
 }
 
 export function useListState(config: UseListStateConfig): ListState {
   const { filters: filterNames, defaults = {}, quickFilters = [] } = config
   const defaultLimit = config.defaultLimit ?? 10
+  const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
+  const storageKey = config.persist === false ? null : `${LIST_STATE_PREFIX}${location.pathname}`
+  const managedFilterKey = filterNames.join('\0')
+  const managedParamNames = useMemo(
+    () => ['q', 'sort', 'page', 'limit', ...filterNames],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [managedFilterKey],
+  )
+  // Capture storage once per route entry. After any navigation commit the
+  // URL wins, including an empty URL produced by clearing the last filter.
+  const createEntry = () => {
+    const saved =
+      storageKey && !hasManagedParams(searchParams, managedParamNames)
+        ? readStoredListState(storageKey)
+        : null
+    const restored = pickManagedParams(new URLSearchParams(saved ?? ''), managedParamNames)
+    const params = new URLSearchParams(searchParams)
+    restored.forEach((value, name) => params.append(name, value))
+    return { storageKey, locationKey: location.key, params, restore: restored.size > 0 }
+  }
+  const [entry, setEntry] = useState(createEntry)
+  const activeEntry = entry.storageKey === storageKey ? entry : createEntry()
+  if (entry !== activeEntry) {
+    setEntry(activeEntry)
+  }
+  const isRestoring = activeEntry.restore && activeEntry.locationKey === location.key
+  const effectiveSearchParams = isRestoring ? activeEntry.params : searchParams
 
   /**
    * Latest config, read inside callbacks instead of closing over
@@ -46,8 +98,23 @@ export function useListState(config: UseListStateConfig): ListState {
   })
 
   // Local echo of `q` so typing is immediate; the URL follows debounced.
-  const [searchInput, setSearchInput] = useState(searchParams.get('q') ?? '')
-  const debouncedSearch = useDebouncedValue(searchInput.trim())
+  const [search, setSearchInput] = useState(() => ({
+    storageKey,
+    value: effectiveSearchParams.get('q') ?? '',
+  }))
+  if (search.storageKey !== storageKey) {
+    setSearchInput({ storageKey, value: effectiveSearchParams.get('q') ?? '' })
+  }
+  const searchInput = search.value
+  const debounced = useDebouncedValue(search)
+  const debouncedSearch =
+    debounced.storageKey === storageKey
+      ? debounced.value.trim()
+      : (effectiveSearchParams.get('q') ?? '')
+  const setSearch = useCallback(
+    (value: string) => setSearchInput({ storageKey, value }),
+    [storageKey],
+  )
 
   /**
    * Tracks the params our own writes intend to produce. React Router's
@@ -61,8 +128,38 @@ export function useListState(config: UseListStateConfig): ListState {
    */
   const searchParamsRef = useRef(searchParams)
   useEffect(() => {
-    searchParamsRef.current = searchParams
-  })
+    searchParamsRef.current = effectiveSearchParams
+  }, [effectiveSearchParams])
+
+  useEffect(() => {
+    if (isRestoring) setSearchParams(activeEntry.params, { replace: true })
+  }, [activeEntry.params, isRestoring, setSearchParams])
+
+  useEffect(() => {
+    if (!storageKey || isRestoring) return
+    const managed = pickManagedParams(searchParams, managedParamNames)
+    if (managed.size) writeStoredListState(storageKey, managed.toString())
+    else removeStoredListState(storageKey)
+  }, [isRestoring, managedParamNames, searchParams, storageKey])
+
+  /**
+   * A query string que a última escrita de `update()` pediu, até o efeito que
+   * reage à navegação resultante consumi-la — é o que diferencia "a URL ficou
+   * sem `initial` porque o PRÓPRIO hook limpou um campo" (não reaplicar) de
+   * "a URL chegou sem `initial` porque é uma entrada nova" (reaplicar). Toda
+   * escrita do hook passa por `update()`, então é o único ponto que precisa
+   * marcar.
+   *
+   * A string gravada, e não um booleano: o efeito só trata a navegação como
+   * nossa quando a URL que ele vê É a que foi escrita. Com um booleano, a
+   * segunda passada que o StrictMode dá no efeito de `initial` — mesma
+   * `location.key`, URL ainda limpa, navegação ainda não comitada — lia a
+   * flag deixada pela primeira, concluía "escrita nossa" e liberava a
+   * consulta sobre a URL vazia: exatamente a passada sem filtro nenhum que
+   * `initial` existe para impedir. `null` é "nenhuma escrita pendente"
+   * (`''` é uma escrita legítima: limpar o último filtro).
+   */
+  const ownUpdateRef = useRef<string | null>(null)
 
   /** Every write goes through here: mutate a copy, drop `page` unless kept. */
   const update = useCallback(
@@ -71,6 +168,7 @@ export function useListState(config: UseListStateConfig): ListState {
       mutate(next)
       if (!keepPage) next.delete('page')
       searchParamsRef.current = next
+      ownUpdateRef.current = next.toString()
       setSearchParams(next, { replace: true })
     },
     [setSearchParams],
@@ -80,23 +178,88 @@ export function useListState(config: UseListStateConfig): ListState {
     // Only write (and drop `page`) when the search actually changed — on
     // mount, `debouncedSearch` already equals the URL's `q`, and writing
     // unconditionally here would silently reset a deep-linked `page`.
-    const currentQ = searchParams.get('q') ?? ''
+    const currentQ = effectiveSearchParams.get('q') ?? ''
     if (currentQ === debouncedSearch) return
     update((next) => {
       if (debouncedSearch) next.set('q', debouncedSearch)
       else next.delete('q')
     })
-  }, [debouncedSearch, searchParams, update])
+  }, [debouncedSearch, effectiveSearchParams, update])
 
   const filters = useMemo(() => {
     const resolved: Record<string, string> = {}
     for (const name of filterNames) {
-      const value = searchParams.get(name) ?? defaults[name]
+      const value = effectiveSearchParams.get(name) ?? defaults[name]
       if (value) resolved[name] = value
     }
     return resolved
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams])
+  }, [effectiveSearchParams])
+
+  const initial = config.initial
+  /** Nenhum dos parâmetros de `initial` está na URL — o sinal de entrada nova. */
+  const isCleanEntry = useMemo(() => {
+    if (!initial) return false
+    return Object.keys(initial).every((name) => !effectiveSearchParams.get(name))
+  }, [effectiveSearchParams, initial])
+
+  /**
+   * A `location.key` para a qual a decisão sobre `initial` já foi tomada.
+   *
+   * Uma chave, e não um booleano: a URL muda NO RENDER (o React Router entrega
+   * a nova `location` antes de qualquer efeito rodar), e um booleano que só o
+   * efeito corrige ainda diria `true` nesse render — tempo suficiente para a
+   * consulta disparar sobre a URL limpa (clicar de novo no item do menu saía
+   * com a consulta sem filtro nenhum antes da certa). Comparar com a chave
+   * atual faz toda navegação nova nascer "não pronta" até o efeito decidir.
+   */
+  const [readyKey, setReadyKey] = useState<string | null>(() =>
+    !initial || !isCleanEntry ? location.key : null,
+  )
+  const defaultsReady = !initial || readyKey === location.key
+
+  useEffect(() => {
+    if (!initial) return
+
+    // `readyKey` sincroniza com a navegação do React Router — um sistema
+    // externo a este componente, não um valor derivável do render — então as
+    // chamadas abaixo são exatamente o padrão que a regra tenta evitar
+    // (cascata a partir de outro estado), só que aqui a cascata É o ponto:
+    // cada navegação externa pode mudar a decisão.
+
+    // A navegação que acabou de comitar foi uma escrita NOSSA (setFilter,
+    // clearAdvancedFilters, paginação, busca...) — mesmo que o resultado
+    // pareça "limpo" (ex.: `clearAdvancedFilters` apagando o último filtro
+    // que restava), não é uma entrada nova e não deve reaplicar `initial`.
+    // "Nossa" só quando a URL em tela é a que foi escrita: uma passada
+    // repetida do efeito ANTES da navegação comitar (StrictMode) ainda vê a
+    // URL anterior e cai nos ramos abaixo, que são idempotentes.
+    if (
+      ownUpdateRef.current !== null &&
+      ownUpdateRef.current === effectiveSearchParams.toString()
+    ) {
+      ownUpdateRef.current = null
+      setReadyKey(location.key)
+      return
+    }
+
+    if (!isCleanEntry) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setReadyKey(location.key)
+      return
+    }
+
+    // Entrada nova (mount, ou renavegação para a mesma rota sem desmontar —
+    // `location.key` muda nos dois casos): grava `initial` de verdade antes
+    // de liberar a consulta, para ela nunca ver `filters` vazio. A escrita é
+    // uma navegação com chave nova, e é ela que o próximo passe libera.
+    update((next) => {
+      for (const [name, value] of Object.entries(initial)) {
+        if (!next.get(name)) next.set(name, value)
+      }
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key])
 
   const setFilter = useCallback(
     (name: string, value: string | null) => {
@@ -122,11 +285,11 @@ export function useListState(config: UseListStateConfig): ListState {
   const activeFilterCount = filterNames.filter(
     (name) =>
       !quickFilters.includes(name) &&
-      searchParams.get(name) &&
-      searchParams.get(name) !== defaults[name],
+      effectiveSearchParams.get(name) &&
+      effectiveSearchParams.get(name) !== defaults[name],
   ).length
 
-  const sort = searchParams.get('sort') ?? config.defaultSort
+  const sort = effectiveSearchParams.get('sort') ?? config.defaultSort
   const toggleSort = useCallback(
     (key: string) => {
       update((next) => {
@@ -137,13 +300,13 @@ export function useListState(config: UseListStateConfig): ListState {
     [update, config.defaultSort],
   )
 
-  const page = Math.max(1, Number(searchParams.get('page') ?? '1') || 1)
+  const page = Math.max(1, Number(effectiveSearchParams.get('page') ?? '1') || 1)
   const setPage = useCallback(
     (value: number) => update((next) => next.set('page', String(value)), true),
     [update],
   )
 
-  const limit = Number(searchParams.get('limit') ?? String(defaultLimit)) || defaultLimit
+  const limit = Number(effectiveSearchParams.get('limit') ?? String(defaultLimit)) || defaultLimit
   const setLimit = useCallback(
     (value: number) => update((next) => next.set('limit', String(value))),
     [update],
@@ -162,7 +325,7 @@ export function useListState(config: UseListStateConfig): ListState {
 
   return {
     searchInput,
-    setSearch: setSearchInput,
+    setSearch,
     filters,
     setFilter,
     clearAdvancedFilters,
@@ -171,8 +334,24 @@ export function useListState(config: UseListStateConfig): ListState {
     toggleSort,
     page,
     setPage,
+    defaultsReady,
     limit,
     setLimit,
     queryParams,
   }
+}
+
+function hasManagedParams(
+  searchParams: URLSearchParams,
+  managedParamNames: readonly string[],
+): boolean {
+  return managedParamNames.some((name) => searchParams.has(name))
+}
+
+function pickManagedParams(params: URLSearchParams, names: readonly string[]): URLSearchParams {
+  const managed = new URLSearchParams()
+  params.forEach((value, name) => {
+    if (names.includes(name)) managed.append(name, value)
+  })
+  return managed
 }

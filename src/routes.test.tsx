@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider, type Location } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from './routes'
+import { apiRequest } from './lib/api/api-client'
 import { createLocationTracker } from './test/renderWithProviders'
 import { getUser } from './features/users/api/users-api'
 import type { User as ApiUser } from './features/users/types/user.types'
@@ -13,6 +14,7 @@ import { NAV_ITEMS, visibleNav } from './components/@core/nav-items'
 import type { usePermission } from './features/auth/hooks/use-permission'
 import { AuthContext } from './features/auth/context/auth-context'
 import type { User } from './features/auth/types/auth.types'
+import type { Establishment } from './features/establishments/types/establishment.types'
 import {
   PERMISSION_FLAGS,
   type PermissionFlag,
@@ -686,5 +688,61 @@ describe('/parceiros/:partnerId segue PARTNERS_READ, independente de /parceiros 
 
     const detail = renderAt('/parceiros/abc')
     await waitFor(() => expect(detail.location().pathname).toBe('/'))
+  })
+})
+
+describe('/parceiros/:partnerId tem uma rota por aba (PP-102)', () => {
+  afterEach(() => {
+    // Volta ao padrão do arquivo: toda chamada fica pendente.
+    vi.mocked(apiRequest).mockImplementation(() => new Promise(() => {}))
+  })
+
+  // A API fica pendente: a PartnerPage mostra o cabeçalho provisório, o que
+  // prova que a URL caiu nela (e não no `*` → /login).
+  it.each([
+    '/parceiros/abc',
+    '/parceiros/abc/financeiro',
+    '/parceiros/abc/beneficios',
+    '/parceiros/abc/usuarios',
+    '/parceiros/abc/configuracoes',
+  ])('%s abre a PartnerPage', async (path) => {
+    const { location } = renderAt(`${path}?empresa=c1`)
+    expect(await screen.findByText('Carregando parceiro...')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Parceiro' })).toBeInTheDocument()
+    expect(location().pathname).toBe(path)
+    expect(location().search).toBe('?empresa=c1')
+  })
+
+  it('com o parceiro carregado: /usuarios sem canManageUsers volta para a Visão geral', async () => {
+    // `canViewCompanyStructure` deixa o `GET /companies` pendente: o
+    // `?empresa=c1` fica na URL sem ser validado nem recusado, e o teste
+    // olha só se o redirecionamento da aba o carrega.
+    permState.flags = ['canReviewStatements', 'canViewCompanyStructure']
+    const est: Establishment = {
+      id: 'abc',
+      name: 'LUGANO',
+      document: '12.345.678/0001-00',
+      city: 'Gramado - RS',
+      segment: 'RESTAURANT',
+      active: true,
+      invoicePaymentTermDays: 30,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    }
+    // `apiRequest<T>` é genérico: o cast fica só na fronteira do mock.
+    vi.mocked(apiRequest).mockImplementation((path: string) =>
+      path === '/establishments/abc' ? Promise.resolve(est as never) : new Promise(() => {}),
+    )
+
+    const { location } = renderAt('/parceiros/abc/usuarios?empresa=c1')
+
+    await waitFor(() => expect(location().pathname).toBe('/parceiros/abc'))
+    expect(location().search).toBe('?empresa=c1')
+    const abas = await screen.findByRole('navigation', { name: 'Abas do parceiro' })
+    expect(within(abas).queryByRole('link', { name: 'Usuários' })).toBeNull()
+    expect(within(abas).getByRole('link', { name: 'Visão geral' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
   })
 })

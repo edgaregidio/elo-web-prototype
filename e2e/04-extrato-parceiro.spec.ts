@@ -8,31 +8,32 @@ test.use({ storageState: authFile('central') })
 // Seletores lidos de:
 // - src/pages/Partners.tsx + src/components/list/DataTable.tsx: título
 //   "Parceiros"; cada linha leva um <Link> para /parceiros/:id na 1ª coluna.
-// - src/pages/PartnerDetails.tsx: seção "Extrato mensal", botão "Mais opções" por
-//   extrato → "Ver Detalhes" → modal com título "Extrato de <mês>" e botão
-//   "Fechar".
+// - src/pages/partner/PartnerPage.tsx: <nav aria-label="Abas do parceiro"> com
+//   NavLinks; "Financeiro" leva a /parceiros/:id/financeiro.
+// - src/features/partners/financial/PartnerFinancialTab.tsx: filtros com label
+//   "Ano"/"Status" e, na célula Período de cada linha, um botão
+//   "Abrir extrato MM/AAAA" que abre o popover.
+// - src/features/partners/statement-flow/StatementPopover.tsx: heading
+//   "Extrato de <mês>", "Progresso da Fatura", "Brindes Consumidos",
+//   "Valor a Repassar", botão "Fechar".
 // SÓ LEITURA: nenhum clique em Aprovar/Rejeitar/Pagar/Anexar. O teste também
 // falha se o app mandar qualquer escrita (POST/PUT/PATCH/DELETE) à API.
 const MAX_PARTNERS_TO_TRY = 10
-/** Espera por "Mais opções" em cada parceiro antes de passar ao próximo. */
+/** Espera por "Abrir extrato" em cada parceiro antes de passar ao próximo. */
 const STATEMENTS_WAIT_MS = 10_000
-/** Orçamento de navegação por parceiro (goto + cabeçalho "Extrato mensal"). */
+/** Cada espera de navegação por parceiro (aba visível; URL do Financeiro). */
 const NAVIGATION_BUDGET_MS = 10_000
 /** Login, lista de parceiros, detalhe do extrato e folga. */
 const FIXED_BUDGET_MS = 60_000
 
 test('extrato do parceiro, só leitura (teste.central)', async ({ page }) => {
   // Pior caso: todos os MAX_PARTNERS_TO_TRY parceiros sem extrato, cada um
-  // custando as TRÊS esperas do laço abaixo — goto, o cabeçalho "Extrato
-  // mensal" (outro NAVIGATION_BUDGET_MS, não o mesmo) e "Mais opções" (10 ×
-  // 30 s = 300 s) —, mais o fixo (60 s) = 360 s (PP-109 review: a conta
-  // anterior esquecia a segunda espera e reservava só 20 s por parceiro,
-  // 260 s no total — com staging lento o teste estourava o timeout no 7º/8º
-  // parceiro e caía no timeout genérico em vez da mensagem "nenhum dos
-  // primeiros..."). O timeout global de 60 s (playwright.config.ts) trocaria
-  // essa mensagem clara por um timeout genérico.
+  // custando goto (10 s) + aba visível (10 s) + URL do Financeiro (10 s) +
+  // espera por "Abrir extrato" (10 s): 10 × 40 s = 400 s, mais o fixo (60 s)
+  // = 460 s. O timeout global de 60 s (playwright.config.ts) trocaria a
+  // mensagem clara "nenhum dos primeiros..." por um timeout genérico.
   test.setTimeout(
-    FIXED_BUDGET_MS + MAX_PARTNERS_TO_TRY * (2 * NAVIGATION_BUDGET_MS + STATEMENTS_WAIT_MS),
+    FIXED_BUDGET_MS + MAX_PARTNERS_TO_TRY * (3 * NAVIGATION_BUDGET_MS + STATEMENTS_WAIT_MS),
   )
 
   const writes = trackWrites(page)
@@ -49,13 +50,12 @@ test('extrato do parceiro, só leitura (teste.central)', async ({ page }) => {
     expect(partnerHrefs.length).toBeGreaterThan(0)
   })
 
-  const moreOptions = page.getByRole('button', { name: 'Mais opções' })
+  const openStatement = page.getByRole('button', { name: /^Abrir extrato / })
 
   await test.step('abrir um parceiro com extratos', async () => {
-    // Não dá para decidir pelo texto "Nenhum extrato encontrado...": ele
-    // aparece também enquanto os extratos carregam (a lista é [] até a
-    // resposta chegar) e existe duas vezes no DOM (lista mobile e tabela).
-    // Espera-se "Mais opções" por um tempo curto; sem ele, próximo parceiro.
+    // Não dá para decidir pelo texto "Nenhum extrato encontrado.": a tabela
+    // pode mostrar carregamento antes da resposta. Espera-se o botão
+    // "Abrir extrato" por um tempo curto; sem ele, próximo parceiro.
     let found = false
     for (const href of partnerHrefs.slice(0, MAX_PARTNERS_TO_TRY)) {
       try {
@@ -66,14 +66,19 @@ test('extrato do parceiro, só leitura (teste.central)', async ({ page }) => {
         // limita), e um parceiro que trava no `load` consome o orçamento dos
         // outros 9.
         await page.goto(href, { timeout: NAVIGATION_BUDGET_MS })
-        await page
-          .getByRole('heading', { name: 'Extrato mensal' })
-          .waitFor({ state: 'visible', timeout: NAVIGATION_BUDGET_MS })
-        await moreOptions.first().waitFor({ state: 'visible', timeout: STATEMENTS_WAIT_MS })
+        const financeTab = page
+          .getByRole('navigation', { name: 'Abas do parceiro' })
+          .getByRole('link', { name: 'Financeiro' })
+        await financeTab.waitFor({ state: 'visible', timeout: NAVIGATION_BUDGET_MS })
+        await financeTab.click()
+        await page.waitForURL(/\/parceiros\/[^/?]+\/financeiro/, {
+          timeout: NAVIGATION_BUDGET_MS,
+        })
+        await openStatement.first().waitFor({ state: 'visible', timeout: STATEMENTS_WAIT_MS })
         found = true
         break
       } catch {
-        // Sem a seção, sem extrato neste parceiro, ou não carregou a tempo:
+        // Sem a aba, sem extrato neste parceiro, ou não carregou a tempo:
         // tenta o próximo.
       }
     }
@@ -83,17 +88,21 @@ test('extrato do parceiro, só leitura (teste.central)', async ({ page }) => {
     ).toBe(true)
   })
 
-  await test.step('abrir o detalhe de um extrato e fechar', async () => {
-    await moreOptions.first().click()
-    await page.getByRole('button', { name: 'Ver Detalhes' }).click()
+  await test.step('abrir o extrato, conferir o conteúdo e fechar', async () => {
+    await openStatement.first().click()
     const detailTitle = page.getByRole('heading', { name: /^Extrato de / })
     await expect(detailTitle).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText('Progresso da Fatura')).toBeVisible()
+    await expect(page.getByText('Brindes Consumidos')).toBeVisible()
+    await expect(page.getByText('Valor a Repassar')).toBeVisible()
     await page.getByRole('button', { name: 'Fechar', exact: true }).click()
     await expect(detailTitle).toHaveCount(0)
   })
 
   await test.step('nenhuma transição foi acionada', async () => {
-    await expect(page.getByRole('heading', { name: 'Aprovar Fatura?' })).toHaveCount(0)
+    // A aprovação unitária abre o `BatchConfirmDialog` do fechamento em lote
+    // (PP-73), não mais um modal "Aprovar Fatura?" próprio.
+    await expect(page.getByRole('dialog', { name: /extratos$/ })).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Rejeitar Fatura?' })).toHaveCount(0)
     expect(
       writes.map((request) => `${request.method()} ${request.url()}`),

@@ -14,7 +14,15 @@ import { DefaultLayout } from './components/@core/DefaultLayout'
 import { RedirectTo } from './components/@core/RedirectTo'
 import { Home } from './pages/Home'
 import { Partners } from './pages/Partners'
-import { PartnerDetails } from './pages/PartnerDetails'
+import {
+  PartnerBenefitsRoute,
+  PartnerFinancialRoute,
+  PartnerOverviewRoute,
+  PartnerPage,
+  PartnerSettingsRoute,
+  PartnerTabFallback,
+  PartnerUsersRoute,
+} from './pages/partner/PartnerPage'
 import { VoucherDetails } from './pages/VoucherDetails'
 import { Vouchers } from './pages/Vouchers'
 import { Users } from './pages/Users'
@@ -331,13 +339,13 @@ export function UserFormRoute() {
 /**
  * Remonta ao trocar de parceiro sem desmontar (a busca global leva de
  * `/parceiros/A` direto a `/parceiros/B`, mesma rota): sem a `key`, o rascunho
- * de edição e os modais de extrato de A (`isEditing`, `establishmentDraft`,
- * `statementToApprove`...) continuam valendo na tela de B, e salvar manda o
- * valor de A para B.
+ * de edição (Configurações) e os modais de extrato de A (`statementToApprove`...,
+ * aba Financeiro) continuam valendo na tela de B, e salvar manda o valor de A
+ * para B. A `key` na página remonta também a aba do `Outlet`.
  */
-function PartnerDetailsRoute() {
+function PartnerPageRoute() {
   const { partnerId } = useParams()
-  return <PartnerDetails key={partnerId} />
+  return <PartnerPage key={partnerId} />
 }
 
 /**
@@ -452,7 +460,16 @@ export function MainRoutes() {
                   uma lista filtrada que o usuário não pediu. */}
               <Route path="parceiros/beneficios" element={<LegacyBenefitsRedirect />} />
               <Route element={<RequirePermission requirement={PARTNERS_READ} />}>
-                <Route path="parceiros/:partnerId" element={<PartnerDetailsRoute />} />
+                {/* Uma rota por aba (PP-102); "usuarios" exige canManageUsers
+                    dentro da própria aba. */}
+                <Route path="parceiros/:partnerId" element={<PartnerPageRoute />}>
+                  <Route index element={<PartnerOverviewRoute />} />
+                  <Route path="financeiro" element={<PartnerFinancialRoute />} />
+                  <Route path="beneficios" element={<PartnerBenefitsRoute />} />
+                  <Route path="usuarios" element={<PartnerUsersRoute />} />
+                  <Route path="configuracoes" element={<PartnerSettingsRoute />} />
+                  <Route path="*" element={<PartnerTabFallback />} />
+                </Route>
               </Route>
 
               {/* Solicitações de permissão temporária: só conta central (a

@@ -123,6 +123,14 @@ function FakeAuthProvider({
         cancelPasswordChange: () => {},
         isSameAsCurrent: () => false,
         changeOwnPassword: async () => {},
+        writeOwnAccount: async (write) => ({
+          sessionEnded: false,
+          result: await write({
+            session: { tokens: null, generation: 0, owner: null },
+            save: () => {},
+            clear: () => {},
+          }),
+        }),
         sessionNotice: null,
         restoreFailed: false,
         retrySessionRestore: () => {},
@@ -284,6 +292,8 @@ describe('rotas em pt-BR (PP-98)', () => {
       '/usuarios',
       '/solicitacoes',
       '/perfis',
+      '/sync-config',
+      '/sincronizacao/reenviar-tse',
     ])
   })
 

@@ -5,6 +5,7 @@ import type {
   BatchTransitionInput,
   BatchTransitionResult,
   ListStatementsParams,
+  RemoveStatementAttachmentInput,
   StatementDetail,
   StatementListItem,
   TransitionStatementInput,
@@ -61,6 +62,22 @@ export function attachStatementDocument(
   return apiRequest<StatementDetail>(`/statements/${id}/attachment`, {
     op: 'statement.attach',
     method: 'POST',
+    body: input,
+  })
+}
+
+/**
+ * A lixeira da NF (PP-64/PP-67). Reverte `SUBMITTED`/`IN_REVIEW` para
+ * `PENDING_ATTACHMENT`; em `PENDING_ATTACHMENT`/`REJECTED` só remove a chave.
+ * Recusa 409 em `OPEN`/`CLOSED`/`APPROVED`/`PAID`.
+ */
+export function removeStatementAttachment(
+  id: string,
+  input?: RemoveStatementAttachmentInput,
+): Promise<StatementDetail> {
+  return apiRequest<StatementDetail>(`/statements/${id}/attachment`, {
+    op: 'statement.removeAttachment',
+    method: 'DELETE',
     body: input,
   })
 }

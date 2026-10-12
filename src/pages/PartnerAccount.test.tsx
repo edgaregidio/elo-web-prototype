@@ -363,6 +363,22 @@ describe('PartnerAccount — o ajuste (5.9, 5.10)', () => {
     expect(razoes?.textContent).toContain('entrada ou uma saída')
   })
 
+  it('a data não aceita o futuro', async () => {
+    comDados()
+    renderConta()
+    const dialogo = await abrirDialogo()
+
+    const data = within(dialogo).getByLabelText('Data') as HTMLInputElement
+    expect(data.max).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    await userEvent.click(within(dialogo).getByLabelText(/Saída/))
+    await userEvent.type(within(dialogo).getByLabelText('Valor'), '150,00')
+    await userEvent.type(within(dialogo).getByLabelText('Justificativa'), 'Desconto negociado')
+    fireEvent.change(data, { target: { value: '2999-12-31' } })
+
+    expect(within(dialogo).getByRole('button', { name: 'Lançar ajuste' })).toBeDisabled()
+    expect(dialogo.textContent).toContain('A data não pode ser futura.')
+  })
+
   it('uma justificativa curta ainda impede, dizendo o mínimo', async () => {
     comDados()
     renderConta()

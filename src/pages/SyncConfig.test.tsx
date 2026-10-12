@@ -33,6 +33,8 @@ import { AuthContext } from '../features/auth/context/auth-context'
 import type { User } from '../features/auth/types/auth.types'
 import { UnexpectedSyncConfigResponseError } from '../features/sync-config/sync-config-errors'
 import { notify } from '../components/@core/CustomToast'
+import { PERMISSION_FLAGS } from '../features/auth/permissions/permissions.catalog'
+import type { RemotePermissionDefinition } from '../features/auth/permissions/permission-requirement'
 
 vi.mock('../features/sync-config/api/sync-config-api', () => ({
   getSyncConfig: vi.fn(),
@@ -163,6 +165,7 @@ function remote(partial: Partial<SyncConfigRemote> = {}): SyncConfigRemote {
     receivedAt: '2026-10-01T12:00:04Z',
     source: 'database',
     matchesPublished: true,
+    filter: null,
     error: null,
     readAt: minutesAgo(0),
     ...partial,
@@ -199,8 +202,38 @@ const statusPanel = () => screen.getByRole('region', { name: 'Status do processa
 const statusRow = (label: string) =>
   within(statusPanel()).getByText(label).nextElementSibling?.textContent ?? ''
 
+/**
+ * O superadmin do recorte global: Pagana COM `canManageGlobalSyncConfig`. Desde
+ * o PP-345 a página monta a seção do recorte só para quem pode lê-la (a API
+ * exige as duas coisas).
+ */
+function syncAdmin(overrides: Partial<User> = {}): User {
+  return paganaUser({ permissions: ['canManageGlobalSyncConfig'], ...overrides })
+}
+
+/**
+ * Um QueryClient para os testes que montam o próprio `AuthContext` (troca de
+ * usuário): sem o `renderWithProviders`, o catálogo de permissões precisa ser
+ * semeado aqui — desde o PP-345 a página consulta `can(...)` para montar a
+ * seção do recorte.
+ */
+function harnessQueryClient(): QueryClient {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  queryClient.setQueryData<RemotePermissionDefinition[]>(
+    queryKeys.permissions.list(),
+    PERMISSION_FLAGS.map((name) => ({
+      name,
+      scope: 'gav',
+      channel: 'web',
+      exposesMonetaryTotals: false,
+      description: '',
+    })),
+  )
+  return queryClient
+}
+
 function renderPage() {
-  return renderWithProviders(<SyncConfig />, { user: paganaUser() })
+  return renderWithProviders(<SyncConfig />, { user: syncAdmin() })
 }
 
 function serveOptions() {
@@ -954,7 +987,7 @@ describe('SyncConfig', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Remover PORTO ALTO RESORT (7)' }))
     first.unmount()
-    renderWithProviders(<SyncConfig />, { user: paganaUser({ id: 'outro-superadmin' }) })
+    renderWithProviders(<SyncConfig />, { user: syncAdmin({ id: 'outro-superadmin' }) })
 
     expect(await screen.findByText('PORTO ALTO RESORT (7)')).toBeInTheDocument()
     expect(stateBanner()).toHaveTextContent('Processado')
@@ -962,14 +995,14 @@ describe('SyncConfig', () => {
 
   it('troca de usuário com a tela aberta não leva a edição do anterior', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(processedView())
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const queryClient = harnessQueryClient()
     // O mesmo componente montado, com o usuário da sessão trocado por fora.
     function Harness() {
-      const [current, setCurrent] = useState<User>(paganaUser())
+      const [current, setCurrent] = useState<User>(syncAdmin())
       return (
         <QueryClientProvider client={queryClient}>
           <AuthContext.Provider value={testAuthValue(current)}>
-            <button onClick={() => setCurrent(paganaUser({ id: 'outro-superadmin' }))}>
+            <button onClick={() => setCurrent(syncAdmin({ id: 'outro-superadmin' }))}>
               trocar usuário
             </button>
             <SyncConfig />
@@ -992,13 +1025,13 @@ describe('SyncConfig', () => {
 
   it('troca de usuário fecha a confirmação aberta pelo anterior', async () => {
     vi.mocked(getSyncConfig).mockResolvedValue(savedDraftView(doc({ tenants: ['9'] })))
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const queryClient = harnessQueryClient()
     function Harness() {
-      const [current, setCurrent] = useState<User>(paganaUser())
+      const [current, setCurrent] = useState<User>(syncAdmin())
       return (
         <QueryClientProvider client={queryClient}>
           <AuthContext.Provider value={testAuthValue(current)}>
-            <button onClick={() => setCurrent(paganaUser({ id: 'outro-superadmin' }))}>
+            <button onClick={() => setCurrent(syncAdmin({ id: 'outro-superadmin' }))}>
               trocar usuário
             </button>
             <SyncConfig />
@@ -1250,7 +1283,7 @@ describe('SyncConfig', () => {
     first.unmount()
 
     vi.mocked(getUser).mockRejectedValue(new ApiError({ message: 'x', status: 403 }))
-    renderWithProviders(<SyncConfig />, { user: paganaUser({ id: 'outro-superadmin' }) })
+    renderWithProviders(<SyncConfig />, { user: syncAdmin({ id: 'outro-superadmin' }) })
     await screen.findByText('Rascunho salvo — ainda NÃO aplicado em produção')
     await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
     expect(stateBanner()).not.toHaveTextContent(' por ')
@@ -1715,7 +1748,7 @@ describe('SyncConfig', () => {
     serveRemote(readable)
     const queryClient = createTestQueryClient()
     const user = userEvent.setup()
-    renderWithProviders(<SyncConfig />, { user: paganaUser(), queryClient })
+    renderWithProviders(<SyncConfig />, { user: syncAdmin(), queryClient })
     const reread = async (partial: Partial<SyncConfigRemote>) => {
       serveRemote(partial)
       await queryClient.refetchQueries({ queryKey: queryKeys.syncConfig.status() })
@@ -2203,9 +2236,9 @@ describe('SyncConfig — acesso só de superadmin', () => {
 
     expect(await screen.findByRole('heading', { name: 'Início' })).toBeInTheDocument()
     expect(
-      screen.queryByRole('heading', { name: 'Configuração global de sincronização' }),
+      screen.queryByRole('heading', { name: 'Sincronização com o TSE' }),
     ).not.toBeInTheDocument()
-    expect(screen.queryByText('Sincronização global')).not.toBeInTheDocument()
+    expect(screen.queryByText('Sincronização com o TSE')).not.toBeInTheDocument()
     expect(getSyncConfig).not.toHaveBeenCalled()
     expect(getSyncConfigStatus).not.toHaveBeenCalled()
   })
@@ -2217,9 +2250,10 @@ describe('SyncConfig — acesso só de superadmin', () => {
     })
 
     expect(
-      await screen.findByRole('heading', { name: 'Configuração global de sincronização' }),
+      await screen.findByRole('heading', { name: 'Sincronização com o TSE' }),
     ).toBeInTheDocument()
-    expect(screen.getByText('Sincronização global')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Recorte global' })).toBeInTheDocument()
+    expect(screen.getAllByText('Sincronização com o TSE').length).toBeGreaterThan(1)
   })
 
   it('superadmin Pagana SEM a flag não vê o menu nem a tela (a API responderia 403)', async () => {
@@ -2229,7 +2263,7 @@ describe('SyncConfig — acesso só de superadmin', () => {
     })
 
     expect(await screen.findByRole('heading', { name: 'Início' })).toBeInTheDocument()
-    expect(screen.queryByText('Sincronização global')).not.toBeInTheDocument()
+    expect(screen.queryByText('Sincronização com o TSE')).not.toBeInTheDocument()
     expect(getSyncConfig).not.toHaveBeenCalled()
   })
 })

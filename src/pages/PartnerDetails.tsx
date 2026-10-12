@@ -54,13 +54,18 @@ import {
   describeBatchRequestRefusal,
 } from '../features/statements/batch-transition-error'
 import {
+  attachmentAvailability,
+  statementDetailPatch,
+} from '../features/statements/statement-mappers'
+import {
   BatchConfirmDialog,
   type ApprovalCandidate,
 } from '../features/statements/components/BatchConfirmDialog'
-// import { presignUpload, uploadFileToPresignedUrl } from '../features/uploads/api/uploads-api'
+import { StatementInvoicePanel } from '../features/statements/components/StatementInvoicePanel'
 import type {
   BilledTo,
   StatementAttachment,
+  StatementDetail,
   StatementStatus,
   StatementTransitionAction,
 } from '../features/statements/types/statement.types'
@@ -83,6 +88,8 @@ const months = [
 type MonthlyStatement = {
   id: string
   month: string
+  /** `YYYY-MM`, cru — `month` já é o nome localizado; isto é só para o nome do arquivo da NF. */
+  period: string
   consumedGifts: number
   invoiceAmount: number
   invoiceCode: string
@@ -93,8 +100,29 @@ type MonthlyStatement = {
   totalDueCents: number
   /** A empresa faturada (PP-66). Bloqueia a aprovação quando ausente. */
   billedTo?: BilledTo | null
-  /** Espelha `attachment?.present` — é o que `approvalBlockersFor` lê. */
+  /** Há NF e o arquivo não foi dado como ausente — é o que `approvalBlockersFor` lê. */
   hasAttachment?: boolean
+}
+
+/**
+ * Monta um `MonthlyStatement` a partir de um `StatementDetail` (`GET
+ * /statements/{id}`) — os dois handlers de "Ver Detalhes" chamavam isto
+ * campo a campo e esqueciam `period`, o que deixava `MonthlyStatement.period`
+ * (obrigatório) como `undefined` e quebrava o nome do arquivo baixado pelo
+ * `StatementInvoicePanel`.
+ */
+function toMonthlyStatement(detail: StatementDetail): MonthlyStatement {
+  const [, monthNum] = detail.period.split('-')
+  const monthIndex = parseInt(monthNum, 10) - 1
+  return {
+    id: detail.id,
+    month: months[monthIndex] ?? detail.period,
+    period: detail.period,
+    consumedGifts: detail.consumedCount,
+    invoiceAmount: detail.totalDueCents / 100,
+    invoiceCode: `FAT-${detail.period}`,
+    ...statementDetailPatch(detail),
+  }
 }
 
 export function PartnerDetails() {
@@ -186,13 +214,17 @@ export function PartnerDetails() {
 
   const [statementToApprove, setStatementToApprove] = useState<MonthlyStatement | null>(null)
   const [statementToReject, setStatementToReject] = useState<MonthlyStatement | null>(null)
-  const [statementToAttach, setStatementToAttach] = useState<MonthlyStatement | null>(null)
   const [activeStatementDetail, setActiveStatementDetail] = useState<MonthlyStatement | null>(null)
   const [popoverOpenId, setPopoverOpenId] = useState<string | null>(null)
   const [rejectionReasonInput, setRejectionReasonInput] = useState('')
   // A recusa da requisição de aprovação (senha ausente/errada/bloqueada):
   // mantém o modal aberto, ao contrário das outras recusas de transição.
   const [approveRefusal, setApproveRefusal] = useState<string | null>(null)
+  // Se o `StatementInvoicePanel` embutido no popover tem um modal próprio
+  // aberto (enviar/excluir/substituir NF). Os dois listeners de Esc vivem no
+  // `window` sem pilha; sem isto, um Esc durante o upload fecha o popover
+  // INTEIRO junto com o modal da NF, e o estado de envio vai embora com ele.
+  const [nfModalOpen, setNfModalOpen] = useState(false)
 
   useEscapeKey(() => setShowStatusModal(false), showStatusModal)
   useEscapeKey(() => setInvoiceToConfirm(null), !!invoiceToConfirm)
@@ -200,8 +232,7 @@ export function PartnerDetails() {
   // chama `onCancel` (abaixo) — dois listeners fechando o mesmo modal
   // divergiriam no dia em que um dos dois ganhasse um efeito colateral extra.
   useEscapeKey(() => setStatementToReject(null), !!statementToReject)
-  useEscapeKey(() => setStatementToAttach(null), !!statementToAttach)
-  useEscapeKey(() => setActiveStatementDetail(null), !!activeStatementDetail)
+  useEscapeKey(() => setActiveStatementDetail(null), !!activeStatementDetail && !nfModalOpen)
 
   useEffect(() => {
     if (!popoverOpenId) return
@@ -339,64 +370,9 @@ export function PartnerDetails() {
     }
   }
 
-  // const [selectedFile, setSelectedFile] = useState<File | null>(null)
-  // const [isUploading, setIsUploading] = useState(false)
-
-  // const attachMutation = useMutation({
-  //   mutationFn: ({ id, key }: { id: string; key: string }) => attachStatementDocument(id, { key }),
-  //   onSuccess: async () => {
-  //     await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
-  //     setStatementToAttach(null)
-  //     setSelectedFile(null)
-  //     notify.success('Nota Fiscal enviada e anexada com sucesso!')
-  //   },
-  //   onError: (err) => {
-  //     if (err instanceof ApiError) {
-  //       notify.error('Erro ao vincular Nota Fiscal', err.message)
-  //     } else {
-  //       notify.error('Não foi possível vincular o documento.')
-  //     }
-  //   },
-  // })
-
-  // const handleUploadAndAttach = async () => {
-  //   if (!statementToAttach || !selectedFile) return
-  //
-  //   setIsUploading(true)
-  //   try {
-  //     // 1. Solicita a URL pré-assinada e a chave do bucket ao backend
-  //     const presign = await presignUpload({
-  //       kind: 'STATEMENT_ATTACHMENT',
-  //       contentType: selectedFile.type || 'application/pdf',
-  //       sizeBytes: selectedFile.size,
-  //     })
-  //
-  //     // 2. Faz o upload direto via PUT HTTP para a URL pré-assinada
-  //     await uploadFileToPresignedUrl(presign.url, selectedFile)
-  //
-  //     // 3. Registra a chave gerada na fatura do parceiro
-  //     await attachMutation.mutateAsync({
-  //       id: statementToAttach.id,
-  //       key: presign.key,
-  //     })
-  //
-  //     // 4. Submete a fatura automaticamente para a GAV (transição de PENDING_ATTACHMENT/REJECTED para SUBMITTED)
-  //     await transitionMutation.mutateAsync({
-  //       id: statementToAttach.id,
-  //       action: 'SUBMIT',
-  //     })
-  //   } catch (err) {
-  //     if (err instanceof ApiError) {
-  //       notify.error('Erro no upload ou envio', err.message)
-  //     } else if (err instanceof Error) {
-  //       notify.error('Erro no upload ou envio', err.message)
-  //     } else {
-  //       notify.error('Erro ao enviar arquivo da Nota Fiscal')
-  //     }
-  //   } finally {
-  //     setIsUploading(false)
-  //   }
-  // }
+  /** Funde a resposta de uma ação da NF (`StatementInvoicePanel`) de volta no popover aberto. */
+  const mergeStatementDetail = (prev: MonthlyStatement | null, detail: StatementDetail) =>
+    prev?.id === detail.id ? { ...prev, ...statementDetailPatch(detail) } : prev
 
   const monthlyStatements = useMemo<MonthlyStatement[]>(() => {
     if (!statementsQuery.data) return []
@@ -409,6 +385,7 @@ export function PartnerDetails() {
       return {
         id: stmt.id,
         month: monthName,
+        period: stmt.period,
         consumedGifts: stmt.consumedCount,
         invoiceAmount: stmt.totalDueCents / 100,
         invoiceCode: `FAT-${stmt.period}`,
@@ -417,7 +394,9 @@ export function PartnerDetails() {
         rejectionReason: stmt.reason ?? stmt.rejectionReason,
         totalDueCents: stmt.totalDueCents,
         billedTo: stmt.billedTo,
-        hasAttachment: stmt.hasAttachment ?? stmt.attachment?.present,
+        hasAttachment:
+          stmt.hasAttachment ??
+          (stmt.attachment ? attachmentAvailability(stmt.attachment) !== 'ABSENT' : undefined),
       }
     })
   }, [statementsQuery.data])
@@ -943,24 +922,7 @@ export function PartnerDetails() {
                               setPopoverOpenId(null)
                               try {
                                 const detail = await getStatementDetail(statement.id)
-                                const [, monthNum] = detail.period.split('-')
-                                const monthIndex = parseInt(monthNum, 10) - 1
-                                setActiveStatementDetail({
-                                  id: detail.id,
-                                  month: months[monthIndex] ?? detail.period,
-                                  consumedGifts: detail.consumedCount,
-                                  invoiceAmount: detail.totalDueCents / 100,
-                                  invoiceCode: `FAT-${detail.period}`,
-                                  status: detail.status,
-                                  attachment: detail.attachment,
-                                  rejectionReason: detail.reason ?? detail.rejectionReason,
-                                  totalDueCents: detail.totalDueCents,
-                                  billedTo: detail.billedTo,
-                                  // O detalhe RESOLVE o anexo: `null` é "não há NF", não
-                                  // "não sei" — `?.present` daria `undefined`, e
-                                  // `approvalBlockersFor` deixaria a aprovação passar.
-                                  hasAttachment: detail.attachment?.present ?? false,
-                                })
+                                setActiveStatementDetail(toMonthlyStatement(detail))
                               } catch {
                                 setActiveStatementDetail(statement)
                               }
@@ -1214,22 +1176,7 @@ export function PartnerDetails() {
                                     setPopoverOpenId(null)
                                     try {
                                       const detail = await getStatementDetail(statement.id)
-                                      const [, monthNum] = detail.period.split('-')
-                                      const monthIndex = parseInt(monthNum, 10) - 1
-                                      setActiveStatementDetail({
-                                        id: detail.id,
-                                        month: months[monthIndex] ?? detail.period,
-                                        consumedGifts: detail.consumedCount,
-                                        invoiceAmount: detail.totalDueCents / 100,
-                                        invoiceCode: `FAT-${detail.period}`,
-                                        status: detail.status,
-                                        attachment: detail.attachment,
-                                        rejectionReason: detail.reason ?? detail.rejectionReason,
-                                        totalDueCents: detail.totalDueCents,
-                                        billedTo: detail.billedTo,
-                                        // Mesmo motivo do mapeamento acima: `null` é "não há NF".
-                                        hasAttachment: detail.attachment?.present ?? false,
-                                      })
+                                      setActiveStatementDetail(toMonthlyStatement(detail))
                                     } catch {
                                       setActiveStatementDetail(statement)
                                     }
@@ -1475,105 +1422,6 @@ export function PartnerDetails() {
         </div>
       )}
 
-      {/* Modal de Anexo de Nota Fiscal (Parceiro / Operador) */}
-      {/* {statementToAttach && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-card border border-border rounded-[32px] p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-start justify-between gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
-                <FileUp size={22} />
-              </div>
-              <button
-                onClick={() => {
-                  setStatementToAttach(null)
-                  setSelectedFile(null)
-                }}
-                className="text-text-muted hover:text-primary transition-colors p-2 cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <h3 className="text-2xl font-black tracking-tighter text-text-base mt-5">
-              {statementToAttach.status === 'REJECTED'
-                ? 'Reenviar Nota Fiscal Corrigida'
-                : 'Enviar Nota Fiscal'}
-            </h3>
-            <p className="text-sm text-text-muted font-medium mt-2 leading-relaxed">
-              {statementToAttach.status === 'REJECTED'
-                ? `Envie um novo arquivo de Nota Fiscal para corrigir a rejeição do extrato de `
-                : `Selecione o arquivo digital (PDF ou Imagem) da Nota Fiscal referente à fatura de `}
-              <strong className="text-text-base">{statementToAttach.month}</strong>.
-            </p>
-
-            <div className="mt-5">
-              <label className="mb-2 block text-xs font-black uppercase text-text-muted">
-                Selecione o Documento (PDF ou Imagem)
-              </label>
-
-              <div className="relative border-2 border-dashed border-border hover:border-primary/50 rounded-2xl p-6 text-center transition-all bg-page/40 group">
-                <input
-                  type="file"
-                  accept="application/pdf,image/jpeg,image/png"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0] ?? null
-                    setSelectedFile(file)
-                  }}
-                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                />
-
-                <div className="flex flex-col items-center gap-2">
-                  <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center group-hover:scale-110 transition-transform">
-                    <FileUp size={20} />
-                  </div>
-                  {selectedFile ? (
-                    <div className="text-left w-full bg-card p-3 rounded-xl border border-border">
-                      <p className="text-xs font-bold text-text-base truncate">
-                        {selectedFile.name}
-                      </p>
-                      <p className="text-[10px] font-semibold text-text-muted mt-0.5">
-                        {(selectedFile.size / 1024 / 1024).toFixed(2)} MB •{' '}
-                        {selectedFile.type || 'Documento'}
-                      </p>
-                    </div>
-                  ) : (
-                    <>
-                      <p className="text-xs font-bold text-text-base">
-                        Clique aqui ou arraste o arquivo da Nota Fiscal
-                      </p>
-                      <p className="text-[10px] font-semibold text-text-muted">
-                        Formatos aceitos: PDF, PNG, JPG (máx. 10MB)
-                      </p>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-6">
-              <button
-                type="button"
-                onClick={() => {
-                  setStatementToAttach(null)
-                  setSelectedFile(null)
-                }}
-                className="cursor-pointer rounded-2xl border border-border px-5 py-3 text-xs font-black uppercase tracking-widest text-text-base hover:bg-page transition-all"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={!selectedFile || isUploading || attachMutation.isPending}
-                onClick={handleUploadAndAttach}
-                className="cursor-pointer rounded-2xl bg-amber-500 px-5 py-3 text-xs font-black uppercase tracking-widest text-white hover:bg-amber-600 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                {isUploading || attachMutation.isPending ? 'Enviando NF...' : 'Enviar Documento'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )} */}
-
       {/* Popover / Modal de Gestão da Fatura e Ciclo de Vida */}
       {activeStatementDetail && (
         <div
@@ -1616,7 +1464,9 @@ export function PartnerDetails() {
                     {
                       label: 'Nota Fiscal',
                       icon: <FileUp size={15} />,
-                      active: Boolean(activeStatementDetail.attachment?.present),
+                      active:
+                        !!activeStatementDetail.attachment &&
+                        attachmentAvailability(activeStatementDetail.attachment) === 'PRESENT',
                     },
                     {
                       label: 'Submetido',
@@ -1698,68 +1548,20 @@ export function PartnerDetails() {
                 </div>
               )}
 
-              {/* Bloco do Documento / Nota Fiscal */}
-              <div className="rounded-2xl border border-border/70 bg-page/40 p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="size-9 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
-                      <FileText size={18} />
-                    </div>
-                    <div>
-                      <h4 className="text-xs font-black uppercase text-text-base">
-                        Documento Fiscal (NF)
-                      </h4>
-                      <p className="text-[11px] font-medium text-text-muted">
-                        {activeStatementDetail.attachment?.present
-                          ? 'Nota fiscal anexada com sucesso'
-                          : 'Pendente de envio'}
-                      </p>
-                    </div>
-                  </div>
-
-                  {
-                    activeStatementDetail.attachment?.present ? (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (activeStatementDetail.attachment?.url) {
-                            window.open(activeStatementDetail.attachment.url, '_blank')
-                            return
-                          }
-                          try {
-                            const detail = await getStatementDetail(activeStatementDetail.id)
-                            if (detail.attachment?.url) {
-                              window.open(detail.attachment.url, '_blank')
-                            } else {
-                              notify.error(
-                                'Documento indisponível',
-                                'A URL pré-assinada não foi retornada.',
-                              )
-                            }
-                          } catch {
-                            notify.error('Erro ao obter documento da fatura')
-                          }
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-black uppercase text-white hover:bg-primary-hover transition-all shadow-sm cursor-pointer"
-                      >
-                        <Eye size={14} /> Abrir NF
-                      </button>
-                    ) : null
-                    /*
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setStatementToAttach(activeStatementDetail)
-                        setActiveStatementDetail(null)
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 text-white px-3.5 py-2 text-xs font-black uppercase hover:bg-amber-600 transition-all cursor-pointer"
-                    >
-                      <FileUp size={14} /> Anexar NF
-                    </button>
-                    */
-                  }
-                </div>
-              </div>
+              {/* Bloco do Documento / Nota Fiscal (PP-67) */}
+              <StatementInvoicePanel
+                statement={{
+                  id: activeStatementDetail.id,
+                  status: activeStatementDetail.status,
+                  attachment: activeStatementDetail.attachment ?? null,
+                }}
+                establishmentName={establishmentQuery.data?.name}
+                period={activeStatementDetail.period}
+                onChanged={(detail) =>
+                  setActiveStatementDetail((prev) => mergeStatementDetail(prev, detail))
+                }
+                onModalOpenChange={setNfModalOpen}
+              />
             </div>
 
             {/* Rodapé com Ações do Ciclo */}

@@ -7,9 +7,11 @@ import {
   Gift,
   Heart,
   Home,
+  RefreshCw,
   ScrollText,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
   Store,
   Ticket,
   UserCog,
@@ -17,6 +19,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { PermissionRequirement } from '../../features/auth/permissions/permission-requirement'
+import { requirementForPath } from '../../features/auth/permissions/route-permissions'
 
 export interface NavLeaf {
   kind: 'leaf'
@@ -176,6 +179,25 @@ export const NAV_ITEMS: readonly NavEntry[] = [
         to: '/perfis',
         icon: UserCog,
         requirement: { pagana: true },
+      },
+      // PP-345: recorte global e política no mesmo item, com o mesmo
+      // requisito (`anyOf`) da guarda da rota — uma fonte só.
+      {
+        kind: 'leaf',
+        label: 'Sincronização com o TSE',
+        to: '/sync-config',
+        icon: SlidersHorizontal,
+        // `allOf: []` nunca libera: sem a entrada na tabela, o item some em
+        // vez de aparecer sem portão.
+        requirement: requirementForPath('/sync-config') ?? { allOf: [] },
+      },
+      // PP-344: superadmin Pagana COM a flag, como a guarda da rota e a API.
+      {
+        kind: 'leaf',
+        label: 'Reenviar do TSE',
+        to: '/sincronizacao/reenviar-tse',
+        icon: RefreshCw,
+        requirement: { allOf: [{ pagana: true }, 'canReplayTseRecords'] },
       },
     ],
   },

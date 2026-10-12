@@ -25,6 +25,7 @@ import { Benefits } from './pages/Benefits'
 import { Verification } from './pages/Verification'
 import { DetailedStatement } from './pages/DetailedStatement'
 import { MonthlyClosing } from './pages/MonthlyClosing'
+import { TseReplay } from './pages/TseReplay'
 import { PartnerAccount } from './pages/PartnerAccount'
 import UserCreatePage from './pages/UserCreatePage'
 import {
@@ -55,6 +56,7 @@ import { useQuery } from '@tanstack/react-query'
 import { queryKeys } from './lib/query/query-keys'
 import { getUser } from './features/users/api/users-api'
 import { getFirstAllowedRoute } from './features/auth/permissions/first-allowed-route'
+import { requirementForPath } from './features/auth/permissions/route-permissions'
 import { PARTNERS_READ } from './components/@core/nav-items'
 
 function PermissionsCatalogStatus({ error = false }: { error?: boolean }) {
@@ -344,7 +346,9 @@ function UserDetailRoute() {
     queryFn: () => getUser(userId),
   })
   if (query.isPending) return <p role="status">Carregando usuário...</p>
-  if (query.isError) return <p role="alert">Não foi possível carregar o usuário.</p>
+  // Só sem dados: uma releitura que falha (ex.: depois de uma resposta
+  // perdida, PP-203) não troca o formulário aberto, com as edições, pelo erro.
+  if (query.isError && !query.data) return <p role="alert">Não foi possível carregar o usuário.</p>
   return (query.data.establishment?.id ?? query.data.establishmentId) ? (
     <UserFormRoute />
   ) : (
@@ -394,11 +398,26 @@ export function MainRoutes() {
                 <Route path="perfis/:id" element={<ProfileForm />} />
               </Route>
 
-              {/* Sincronização global: superadmin Pagana COM a flag — a API
-                  exige as duas (403 sem uma delas). */}
+              {/* Sincronização com o TSE (PP-345): recorte global (superadmin
+                  Pagana COM a flag) OU política (`canConfigureCompanySync` +
+                  leitura da estrutura) — o requisito mora em ROUTE_PERMISSIONS,
+                  o mesmo que o menu usa. `allOf: []` nunca libera. */}
+              <Route
+                element={
+                  <RequirePermission
+                    requirement={requirementForPath('/sync-config') ?? { allOf: [] }}
+                  />
+                }
+              >
+                <Route path="sync-config" element={<SyncConfig />} />
+              </Route>
+
+              {/* Reenviar do TSE por chave (PP-344): superadmin Pagana COM a flag —
+                  a API exige as duas, como em /sync-config. Fora de
+                  ROUTE_PERMISSIONS de propósito: nunca é tela de pouso. */}
               <Route element={<RequirePermission requirement={{ pagana: true }} />}>
-                <Route element={<RequirePermission requirement="canManageGlobalSyncConfig" />}>
-                  <Route path="sync-config" element={<SyncConfig />} />
+                <Route element={<RequirePermission requirement="canReplayTseRecords" />}>
+                  <Route path="sincronizacao/reenviar-tse" element={<TseReplay />} />
                 </Route>
               </Route>
 

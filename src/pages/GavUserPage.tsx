@@ -118,6 +118,8 @@ function GavUserForm({ userId }: { userId?: string }) {
    * o que foi editado aqui (`collidesWithServer`).
    */
   const loadedVersion = useRef<number | undefined>(undefined)
+  /** O `pendingEmail` da mesma versão de `loadedUser` (PP-250). */
+  const loadedPendingEmail = useRef<string | null | undefined>(undefined)
   /** O formulário como está agora, lido (não como dependência) pelo rebase. */
   const liveAccount = useRef(account)
   useEffect(() => {
@@ -207,10 +209,16 @@ function GavUserForm({ userId }: { userId?: string }) {
   const loadedEmail = userQuery.data?.email
   const canEditEmail = !editing || loadedEmail !== undefined
   // Obrigatório na criação; na edição, não pode ser apagado (a API recusa
-  // `null`) — só a conta legada que nunca teve e-mail pode seguir sem.
+  // `null`) — só a conta legada que nunca teve e-mail pode seguir sem. O
+  // formato só vale para um endereço NOVO: na edição, o e-mail já salvo e
+  // intocado não vai no PATCH (o mesmo critério do envio), e um legado fora
+  // da regra local (`ana@gav.c`) não pode travar a edição dos outros campos.
+  const emailUnchanged = editing && email.trim() === (loadedEmail ?? '').trim()
   const emailInvalid =
     canEditEmail &&
-    (email.trim() === '' ? !editing || Boolean(loadedEmail?.trim()) : !isValidEmail(email.trim()))
+    (email.trim() === ''
+      ? !editing || Boolean(loadedEmail?.trim())
+      : !emailUnchanged && !isValidEmail(email.trim()))
   // A recusa da API sobre o endereço digitado (`EMAIL_TAKEN`), embaixo do
   // campo até ele ser editado.
   const [emailServerError, setEmailServerError] = useState<string | null>(null)
@@ -232,8 +240,16 @@ function GavUserForm({ userId }: { userId?: string }) {
       // Campo editado aqui que o servidor também mudou: a versão não avança,
       // e o próximo PATCH é recusado (409) em vez de sobrescrever o outro
       // administrador em silêncio (PP-240).
-      const collided = base !== null && collidesWithServer(liveAccount.current, base, next)
+      // PP-250: a troca de e-mail pendente entra na comparação (ver
+      // `PendingEmailChange`).
+      const collided =
+        base !== null &&
+        collidesWithServer(liveAccount.current, base, next, {
+          previous: loadedPendingEmail.current,
+          next: user.pendingEmail,
+        })
       loadedUser.current = next
+      loadedPendingEmail.current = user.pendingEmail
       if (!collided) loadedVersion.current = user.version
       setAccount((current) => (base ? rebaseForm(current, base, next) : next))
       if (collided) {
@@ -648,7 +664,11 @@ function GavUserForm({ userId }: { userId?: string }) {
           Dados centrais, permissões, vínculos e cidades.
         </p>
       </div>
+      {/* `noValidate`: quem valida é a página (`invalid`). A validação nativa do
+          `type="email"` barraria o e-mail legado já salvo (`ana@gav.com.`),
+          que nem vai no PATCH. */}
       <form
+        noValidate
         onSubmit={(event) => {
           event.preventDefault()
           setAttempted(true)

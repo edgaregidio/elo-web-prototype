@@ -1282,6 +1282,38 @@ describe('GavUserPage — e-mail é o login (PP-250)', () => {
   })
 })
 
+describe('GavUserPage — e-mail legado fora da regra local (PP-250)', () => {
+  const admin = () =>
+    paganaUser({ permissions: ['canManageUsers'], capabilities: withCapabilities() })
+
+  it.each(['ana@gav.com.', 'ana@gav.c'])(
+    'o e-mail já salvo (%s) não trava a edição dos outros campos',
+    async (legacy) => {
+      vi.mocked(getUser).mockResolvedValue(loadedUser({ email: legacy }))
+      renderWithProviders(<GavUserPage />, { user: admin() })
+      await screen.findByDisplayValue('GAV Original')
+      fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Nome novo' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+
+      await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+      // O e-mail intocado não vai no PATCH.
+      expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ name: 'Nome novo' })
+      expect(screen.queryByText('Informe um e-mail válido.')).toBeNull()
+    },
+  )
+
+  it('um endereço NOVO fora da regra continua barrado', async () => {
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ email: 'ana@gav.c' }))
+    renderWithProviders(<GavUserPage />, { user: admin() })
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'outra@gav.c' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+
+    expect(await screen.findByText('Informe um e-mail válido.')).toBeInTheDocument()
+    expect(updateUser).not.toHaveBeenCalled()
+  })
+})
+
 describe('GavUserPage — concorrência otimista (PP-240)', () => {
   function renderEditor() {
     return renderWithProviders(<GavUserPage />, {
@@ -1365,5 +1397,58 @@ describe('GavUserPage — concorrência otimista (PP-240)', () => {
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
     // Versão antiga: a API recusa (409) em vez de apagar o nome do outro admin.
     expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ name: 'Nome daqui', version: 7 })
+  })
+
+  it('PP-250: outro admin pediu OUTRA troca de e-mail enquanto este editava o e-mail — colisão, a versão não avança', async () => {
+    // Admin B pediu x@ entre o GET e o PATCH de A: a resposta de B não muda o
+    // `email`, só o `pendingEmail` (e a versão).
+    let reads = 0
+    vi.mocked(getUser).mockImplementation(async () => {
+      reads += 1
+      return reads === 1
+        ? loadedUser({ version: 7 })
+        : loadedUser({ version: 8, pendingEmail: 'x@gav.com.br' })
+    })
+    vi.mocked(updateUser).mockRejectedValueOnce(versionConflict())
+    renderEditor()
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'y@gav.com.br' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith(
+        'Dados alterados por outra pessoa',
+        expect.any(String),
+      ),
+    )
+    expect(screen.getByLabelText('E-mail')).toHaveValue('y@gav.com.br')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
+    // Versão antiga: a API recusa em vez de trocar o pedido de B pelo de A.
+    expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({ email: 'y@gav.com.br', version: 7 })
+  })
+
+  it('PP-250: troca pendente nova sem o e-mail editado aqui não é colisão', async () => {
+    let reads = 0
+    vi.mocked(getUser).mockImplementation(async () => {
+      reads += 1
+      return reads === 1
+        ? loadedUser({ version: 7 })
+        : loadedUser({ version: 8, pendingEmail: 'x@gav.com.br' })
+    })
+    vi.mocked(updateUser).mockRejectedValueOnce(versionConflict())
+    renderEditor()
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Nome novo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({ name: 'Nome novo', version: 8 })
+    expect(notify.warning).not.toHaveBeenCalled()
   })
 })

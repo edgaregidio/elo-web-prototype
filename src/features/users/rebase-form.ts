@@ -27,12 +27,41 @@ export function collidesWithServer<T extends object>(
   current: T,
   previousBase: T,
   nextBase: T,
+  pendingEmail?: PendingEmailChange,
 ): boolean {
-  return (Object.keys(nextBase) as (keyof T)[]).some(
+  const fieldCollides = (Object.keys(nextBase) as (keyof T)[]).some(
     (key) =>
       !sameField(key, current[key], previousBase[key]) &&
       !sameField(key, previousBase[key], nextBase[key]),
   )
+  return fieldCollides || pendingEmailCollides(current, previousBase, pendingEmail)
+}
+
+/**
+ * PP-250: a troca de e-mail pendente da conta na base anterior e na versão
+ * nova do servidor. Não é campo do formulário — o PATCH que só pede a troca
+ * nem muda o `email` da resposta, só o `pendingEmail` (e a `version`).
+ */
+export interface PendingEmailChange {
+  previous: string | null | undefined
+  next: string | null | undefined
+}
+
+/**
+ * O e-mail foi editado aqui e, desde a base, o servidor ganhou OUTRA troca
+ * pendente (outro administrador pediu um endereço): é colisão, senão o
+ * próximo salvamento substituiria em silêncio o pedido dele.
+ */
+function pendingEmailCollides(
+  current: object,
+  previousBase: object,
+  pendingEmail: PendingEmailChange | undefined,
+): boolean {
+  if (!pendingEmail || !('email' in current) || !('email' in previousBase)) return false
+  const emailEdited = !sameField('email', current.email, previousBase.email)
+  const pendingChanged =
+    (pendingEmail.previous?.trim() || null) !== (pendingEmail.next?.trim() || null)
+  return emailEdited && pendingChanged
 }
 
 function sameField(key: PropertyKey, current: unknown, base: unknown): boolean {

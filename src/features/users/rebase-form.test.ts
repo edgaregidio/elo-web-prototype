@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rebaseForm } from './rebase-form'
+import { collidesWithServer, rebaseForm } from './rebase-form'
 
 describe('rebaseForm', () => {
   const base = { name: 'Ana', email: 'ana@example.com', phone: '', active: true }
@@ -31,5 +31,45 @@ describe('rebaseForm', () => {
     const current = { ...base, name: ' Ana ' }
     const next = { ...base, name: 'Ana Servidor' }
     expect(rebaseForm(current, base, next).name).toBe(' Ana ')
+  })
+})
+
+describe('collidesWithServer — troca de e-mail pendente (PP-250)', () => {
+  const base = { name: 'Ana', email: 'ana@example.com' }
+
+  it('e-mail editado aqui + troca pendente nova no servidor: colide (o `email` nem mudou)', () => {
+    const current = { ...base, email: 'y@example.com' }
+    expect(collidesWithServer(current, base, base, { previous: null, next: 'x@example.com' })).toBe(
+      true,
+    )
+  })
+
+  it('troca pendente substituída por outra também colide', () => {
+    const current = { ...base, email: 'y@example.com' }
+    expect(
+      collidesWithServer(current, base, base, {
+        previous: 'w@example.com',
+        next: 'x@example.com',
+      }),
+    ).toBe(true)
+  })
+
+  it('sem editar o e-mail aqui, a troca pendente nova não colide', () => {
+    const current = { ...base, name: 'Ana Editada' }
+    expect(collidesWithServer(current, base, base, { previous: null, next: 'x@example.com' })).toBe(
+      false,
+    )
+  })
+
+  it('e-mail editado, mas a troca pendente é a mesma (ou ausente = nenhuma): não colide', () => {
+    const current = { ...base, email: 'y@example.com' }
+    expect(
+      collidesWithServer(current, base, base, {
+        previous: 'x@example.com',
+        next: ' x@example.com ',
+      }),
+    ).toBe(false)
+    expect(collidesWithServer(current, base, base, { previous: undefined, next: null })).toBe(false)
+    expect(collidesWithServer(current, base, base)).toBe(false)
   })
 })

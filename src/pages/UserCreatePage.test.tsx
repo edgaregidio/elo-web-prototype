@@ -2568,6 +2568,37 @@ describe('UserCreatePage — concorrência otimista (PP-240)', () => {
     expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({ name: 'Nome novo', version: 4 })
   })
 
+  it('PP-250: outro admin pediu OUTRA troca de e-mail enquanto este editava o e-mail — colisão, a versão não avança', async () => {
+    // A resposta da troca de B não muda o `email`, só o `pendingEmail` e a versão.
+    let reads = 0
+    vi.mocked(getUser).mockImplementation(async () => {
+      reads += 1
+      return reads === 1
+        ? serverUser({ version: 3 })
+        : serverUser({ version: 4, pendingEmail: 'x@gav.com.br' })
+    })
+    vi.mocked(updateUser).mockRejectedValueOnce(versionConflict())
+    renderEdit()
+    await screen.findByDisplayValue('Nome do servidor')
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'y@gav.com.br' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith(
+        'Dados alterados por outra pessoa',
+        expect.any(String),
+      ),
+    )
+    expect(screen.getByLabelText('E-mail')).toHaveValue('y@gav.com.br')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
+    // Versão antiga: a API recusa em vez de trocar o pedido de B pelo deste.
+    expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({ email: 'y@gav.com.br', version: 3 })
+  })
+
   it('colisão: o servidor mudou o MESMO campo editado aqui — avisa e não avança a versão', async () => {
     const queryClient = createTestQueryClient()
     vi.mocked(getUser).mockResolvedValue(serverUser({ version: 3 }))

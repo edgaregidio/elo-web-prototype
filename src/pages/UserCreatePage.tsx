@@ -158,6 +158,8 @@ export default function UserCreatePage() {
    * com o que foi editado aqui (`collidesWithServer`).
    */
   const baselineVersion = useRef<number | undefined>(undefined)
+  /** O `pendingEmail` da mesma versão da baseline (PP-250). */
+  const baselinePendingEmail = useRef<string | null | undefined>(undefined)
 
   const isEditingSelf = isEditing && sameUserId(userId, currentUser?.id)
   // Quem não gerencia cadastros cria/edita no PRÓPRIO escopo: sem o perfil
@@ -319,8 +321,16 @@ export default function UserCreatePage() {
       // Campo editado aqui que o servidor também mudou: a versão não avança,
       // e o próximo PATCH é recusado (409) em vez de sobrescrever o outro
       // administrador em silêncio (PP-240).
-      const collided = base !== null && collidesWithServer(liveForm.current, base, next)
+      // PP-250: a troca de e-mail pendente entra na comparação (ver
+      // `PendingEmailChange`).
+      const collided =
+        base !== null &&
+        collidesWithServer(liveForm.current, base, next, {
+          previous: baselinePendingEmail.current,
+          next: user.pendingEmail,
+        })
       baseline.current = next
+      baselinePendingEmail.current = user.pendingEmail
       if (!collided) baselineVersion.current = user.version
       setForm((current) => (base ? rebaseForm(current, base, next) : next))
       if (collided) {

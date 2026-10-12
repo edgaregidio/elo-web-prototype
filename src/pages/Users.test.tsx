@@ -1,37 +1,26 @@
-import { screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
-import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { paganaUser, renderWithLocation, renderWithProviders } from '../test/renderWithProviders'
 import { Users } from './Users'
+import { listUsers } from '../features/users/api/users-api'
+import { listRoles } from '../features/roles/api/roles-api'
 import type { User } from '../features/users/types/user.types'
 
-vi.mock('../features/users/api/users-api', () => ({
-  listUsers: vi.fn(async () => ({
-    items: [
-      row({ id: 'u-1', name: 'Ana', login: 'ana@gav.com.br', email: 'ana@gav.com.br' }),
-      // Sem nome: o rótulo é o e-mail, nunca o `login` (obsoleto).
-      row({ id: 'u-2', name: null, login: 'login.copia', email: 'beto@gav.com.br' }),
-      // Conta legada sem e-mail: dito com todas as letras.
-      row({ id: 'u-3', name: 'Legado', login: 'operador.legado', email: null }),
-    ],
-    total: 3,
-    limit: 50,
-    offset: 0,
-  })),
-}))
-
-vi.mock('../features/roles/api/roles-api', () => ({ listRoles: vi.fn(async () => []) }))
+vi.mock('../features/users/api/users-api', () => ({ listUsers: vi.fn() }))
+vi.mock('../features/roles/api/roles-api', () => ({ listRoles: vi.fn() }))
 vi.mock('../features/establishments/api/establishments-api', () => ({
+  listEstablishments: vi.fn(() => Promise.resolve({ items: [], total: 0 })),
   getEstablishment: vi.fn(),
-  listEstablishments: vi.fn(async () => ({ items: [], total: 0, limit: 0, offset: 0 })),
 }))
 
-function row(overrides: Partial<User>): User {
+function aUser(overrides: Partial<User>): User {
   return {
-    id: 'u',
-    login: 'x',
-    name: null,
-    email: null,
-    role: 'PARTNER_OPERATOR',
+    id: 'u-1',
+    login: 'maria',
+    name: 'Maria Souza',
+    email: 'maria@pagana.com.br',
+    roleId: 'r-1',
+    role: 'r-1',
     permissions: [],
     establishmentId: null,
     active: true,
@@ -41,9 +30,102 @@ function row(overrides: Partial<User>): User {
   }
 }
 
-describe('Users — a lista mostra o e-mail, não o login (PP-250)', () => {
-  it('rótulo e segunda linha vêm do e-mail; o login não aparece', async () => {
-    renderWithProviders(<Users />, { user: paganaUser({ permissions: ['canManageUsers'] }) })
+function renderUsers() {
+  return renderWithProviders(<Users />, { user: paganaUser(), initialEntries: ['/usuarios'] })
+}
+
+describe('Users', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  function mockList(items: User[]) {
+    vi.mocked(listUsers).mockResolvedValue({ items, total: items.length, limit: 50, offset: 0 })
+    vi.mocked(listRoles).mockResolvedValue([
+      { id: 'r-1', name: 'admin', label: 'Administrador' },
+    ] as Awaited<ReturnType<typeof listRoles>>)
+  }
+
+  it('lista os usuários com o rótulo do perfil, o parceiro e o status', async () => {
+    mockList([
+      aUser({}),
+      aUser({
+        id: 'u-2',
+        name: null,
+        login: 'joao',
+        email: null,
+        active: false,
+        establishment: { id: 'e-1', name: 'LUGANO' },
+      }),
+    ])
+
+    renderUsers()
+
+    expect(await screen.findByText('Maria Souza')).toBeInTheDocument()
+    expect(screen.getByText('maria@pagana.com.br')).toBeInTheDocument()
+    expect(screen.getAllByText('Administrador').length).toBeGreaterThan(0)
+    // Sem nome e sem e-mail: o rótulo cai no login, mas a linha do e-mail diz
+    // que não há e-mail (PP-250); o parceiro vem embutido na linha.
+    expect(screen.getAllByText('joao')).toHaveLength(1)
+    expect(screen.getByText('Sem e-mail cadastrado')).toBeInTheDocument()
+    expect(screen.getByText('LUGANO')).toBeInTheDocument()
+    expect(screen.getByText('Ativo')).toBeInTheDocument()
+    expect(screen.getByText('Inativo')).toBeInTheDocument()
+  })
+
+  it('por padrão pede só os ativos; "Todos" tira o filtro de status da consulta', async () => {
+    mockList([aUser({})])
+    renderUsers()
+
+    await waitFor(() => expect(listUsers).toHaveBeenCalled())
+    expect(vi.mocked(listUsers).mock.calls[0][0]).toMatchObject({ active: 'true' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Todos' }))
+
+    await waitFor(() => {
+      const last = vi.mocked(listUsers).mock.calls.at(-1)?.[0] ?? {}
+      expect(last).not.toHaveProperty('active')
+    })
+  })
+
+  it('"Editar Usuário" abre /usuarios/:id e "Novo usuário" abre /usuarios/novo', async () => {
+    mockList([aUser({ id: 'u-9' })])
+    const { location } = renderWithLocation(<Users />, {
+      user: paganaUser(),
+      initialEntries: ['/usuarios'],
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar Usuário' }))
+    expect(location().pathname).toBe('/usuarios/u-9')
+
+    fireEvent.click(screen.getByRole('button', { name: /Novo usuário parceiro/ }))
+    expect(location().pathname).toBe('/usuarios/novo')
+  })
+
+  it('lista vazia mostra a mensagem; erro mostra "Tentar novamente"', async () => {
+    mockList([])
+    const { unmount } = renderUsers()
+    expect(await screen.findByText('Nenhum usuário encontrado.')).toBeInTheDocument()
+    unmount()
+
+    // `mockRejectedValueOnce`, não `mockRejectedValue` (PP-109 review):
+    // `afterEach` zera só as CHAMADAS (`vi.clearAllMocks()`), nunca a
+    // implementação — um `mockRejectedValue` permanente aqui vazaria para
+    // qualquer `it` futuro deste arquivo que não chame `mockList` de novo.
+    vi.mocked(listUsers).mockRejectedValueOnce(new Error('falhou'))
+    renderUsers()
+    expect(await screen.findByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument()
+  })
+
+  it('PP-250: rótulo e segunda linha vêm do e-mail; o login não aparece', async () => {
+    mockList([
+      aUser({ id: 'u-1', name: 'Ana', login: 'ana@gav.com.br', email: 'ana@gav.com.br' }),
+      // Sem nome: o rótulo é o e-mail, nunca o `login` (obsoleto).
+      aUser({ id: 'u-2', name: null, login: 'login.copia', email: 'beto@gav.com.br' }),
+      // Conta legada sem e-mail: dito com todas as letras.
+      aUser({ id: 'u-3', name: 'Legado', login: 'operador.legado', email: null }),
+    ])
+    renderUsers()
 
     expect(await screen.findByText('Ana')).toBeInTheDocument()
     expect(screen.getByText('ana@gav.com.br')).toBeInTheDocument()

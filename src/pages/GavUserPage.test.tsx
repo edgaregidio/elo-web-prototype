@@ -1092,7 +1092,7 @@ describe('GavUserPage — regressões da stack', () => {
     }
     fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
     await waitFor(() => expect(createUser).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalledWith('/users/gav-user-1'))
+    await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalledWith('/usuarios/gav-user-1'))
   }
   it('cria sem escrever estrutura quando o operador não possui permissão', async () => {
     await create()

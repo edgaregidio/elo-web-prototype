@@ -495,7 +495,7 @@ function GavUserForm({ userId }: { userId?: string }) {
       // para onde o link foi e que o e-mail atual segue valendo.
       const pendingNotice = emailRequested ? pendingEmailNotice(user) : null
       if (pendingNotice) notify.info(pendingNotice.title, pendingNotice.description)
-      navigate(`/users/${user.id}`)
+      navigate(`/usuarios/${user.id}`)
     },
     onError: (error) => {
       // Fim de sessão (silêncio) ou resposta perdida na própria conta
@@ -668,7 +668,7 @@ function GavUserForm({ userId }: { userId?: string }) {
   return (
     <div className="mx-auto max-w-6xl w-full min-w-0 space-y-6 pb-10">
       <Link
-        to="/users"
+        to="/usuarios"
         className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary"
       >
         <ArrowLeft size={16} /> Voltar para usuários

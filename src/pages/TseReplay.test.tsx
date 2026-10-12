@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
 import { RequirePermission } from '../routes'
+import { WorkContextProvider } from '../features/context/WorkContextProvider'
 import { SidebarLeft } from '../components/@core/SidebarLeft'
 import { TseReplay } from './TseReplay'
 import {
@@ -84,8 +85,8 @@ function job(overrides: Partial<ReplayJob> = {}): ReplayJob {
 function renderScreen(user = COM_FLAG) {
   return renderWithProviders(
     <Routes>
-      <Route element={<RequirePermission permission={{ pagana: true }} />}>
-        <Route element={<RequirePermission permission="canReplayTseRecords" />}>
+      <Route element={<RequirePermission requirement={{ pagana: true }} />}>
+        <Route element={<RequirePermission requirement="canReplayTseRecords" />}>
           <Route path="/sincronizacao/reenviar-tse" element={<TseReplay />} />
         </Route>
       </Route>
@@ -154,15 +155,39 @@ describe('TseReplay — gate (R2.2)', () => {
       toggleMobile: () => {},
       toggleRetract: () => {},
     }
-    const withFlag = renderWithProviders(<SidebarLeft {...props} />, { user: COM_FLAG })
+    // O item mora no grupo "Administração" do menu (PP-98), recolhido fora
+    // das rotas dele: abrir o grupo antes de procurar.
+    const openAdmin = () => {
+      const header = screen.queryByRole('button', { name: /Administração/ })
+      if (header) fireEvent.click(header)
+    }
+    const withFlag = renderWithProviders(
+      <WorkContextProvider>
+        <SidebarLeft {...props} />
+      </WorkContextProvider>,
+      { user: COM_FLAG },
+    )
+    openAdmin()
     expect(screen.getByText('Reenviar do TSE')).toBeInTheDocument()
     withFlag.unmount()
 
-    const semFlag = renderWithProviders(<SidebarLeft {...props} />, { user: SEM_FLAG })
+    const semFlag = renderWithProviders(
+      <WorkContextProvider>
+        <SidebarLeft {...props} />
+      </WorkContextProvider>,
+      { user: SEM_FLAG },
+    )
+    openAdmin()
     expect(screen.queryByText('Reenviar do TSE')).not.toBeInTheDocument()
     semFlag.unmount()
 
-    renderWithProviders(<SidebarLeft {...props} />, { user: FLAG_SEM_PAGANA })
+    renderWithProviders(
+      <WorkContextProvider>
+        <SidebarLeft {...props} />
+      </WorkContextProvider>,
+      { user: FLAG_SEM_PAGANA },
+    )
+    openAdmin()
     expect(screen.queryByText('Reenviar do TSE')).not.toBeInTheDocument()
   })
 })

@@ -229,9 +229,9 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
   function renderCreate(queryClient = createTestQueryClient()) {
     return renderWithProviders(
       <Routes>
-        <Route path="/users" element={<div>Lista de usuários</div>} />
-        <Route path="/users/create" element={<UserFormRoute />} />
-        <Route path="/users/:userId/edit" element={<UserFormRoute />} />
+        <Route path="/usuarios" element={<div>Lista de usuários</div>} />
+        <Route path="/usuarios/novo" element={<UserFormRoute />} />
+        <Route path="/usuarios/:userId" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({
@@ -239,7 +239,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
           establishmentId: 'est-1',
           capabilities: withCapabilities(),
         }),
-        initialEntries: ['/users/create'],
+        initialEntries: ['/usuarios/novo'],
         queryClient,
       },
     )
@@ -364,7 +364,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     vi.mocked(createUser).mockResolvedValueOnce({ id: 'u-novo' } as never)
     renderWithProviders(
       <Routes>
-        <Route path="/users/create" element={<UserFormRoute />} />
+        <Route path="/usuarios/novo" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({
@@ -373,7 +373,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
           establishmentId: null,
           establishment: undefined,
         }),
-        initialEntries: ['/users/create'],
+        initialEntries: ['/usuarios/novo'],
         queryClient: queryClientWithRoles(),
       },
     )
@@ -390,14 +390,14 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     ])
     renderWithProviders(
       <Routes>
-        <Route path="/users/create" element={<UserFormRoute />} />
+        <Route path="/usuarios/novo" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({
           permissions: ['canManageMasterData', 'canManageUsers'],
           capabilities: withCapabilities(),
         }),
-        initialEntries: ['/users/create'],
+        initialEntries: ['/usuarios/novo'],
         queryClient,
       },
     )
@@ -416,7 +416,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
   it('nome vazio: não envia', async () => {
     renderWithProviders(
       <Routes>
-        <Route path="/users/create" element={<UserFormRoute />} />
+        <Route path="/usuarios/novo" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({
@@ -424,7 +424,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
           establishmentId: 'est-1',
           capabilities: withCapabilities(),
         }),
-        initialEntries: ['/users/create'],
+        initialEntries: ['/usuarios/novo'],
         queryClient: queryClientWithRoles(),
       },
     )
@@ -441,7 +441,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
   it('sem e-mail: não envia (PP-250: o e-mail é a credencial; nada de login derivado do nome)', async () => {
     renderWithProviders(
       <Routes>
-        <Route path="/users/create" element={<UserFormRoute />} />
+        <Route path="/usuarios/novo" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({
@@ -449,7 +449,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
           establishmentId: 'est-1',
           capabilities: withCapabilities(),
         }),
-        initialEntries: ['/users/create'],
+        initialEntries: ['/usuarios/novo'],
         queryClient: queryClientWithRoles(),
       },
     )
@@ -473,9 +473,9 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
   function renderCreate(queryClient = createTestQueryClient()) {
     return renderWithProviders(
       <Routes>
-        <Route path="/users" element={<div>Lista de usuários</div>} />
-        <Route path="/users/create" element={<UserFormRoute />} />
-        <Route path="/users/:userId/edit" element={<UserFormRoute />} />
+        <Route path="/usuarios" element={<div>Lista de usuários</div>} />
+        <Route path="/usuarios/novo" element={<UserFormRoute />} />
+        <Route path="/usuarios/:userId" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({
@@ -483,7 +483,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
           establishmentId: 'est-1',
           capabilities: withCapabilities(),
         }),
-        initialEntries: ['/users/create'],
+        initialEntries: ['/usuarios/novo'],
         queryClient,
       },
     )
@@ -978,9 +978,9 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
   it('operador sem cadastros com o perfil ainda não carregado: Salvar travado, nada de escopo null', async () => {
     renderWithProviders(
       <Routes>
-        <Route path="/users/create" element={<UserFormRoute />} />
+        <Route path="/usuarios/novo" element={<UserFormRoute />} />
       </Routes>,
-      { user: null, initialEntries: ['/users/create'], queryClient: queryClientWithRoles() },
+      { user: null, initialEntries: ['/usuarios/novo'], queryClient: queryClientWithRoles() },
     )
     await screen.findByText('Operador de Balcão')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
@@ -1281,11 +1281,11 @@ describe('UserCreatePage — senha e acesso (PP-46)', () => {
     })
     renderWithProviders(
       <Routes>
-        <Route path="/users/:userId/edit" element={<UserFormRoute />} />
+        <Route path="/usuarios/:userId" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
-        initialEntries: ['/users/u-9/edit'],
+        initialEntries: ['/usuarios/u-9'],
       },
     )
     expect(await screen.findByText('Senha e acesso')).toBeInTheDocument()
@@ -1311,14 +1311,14 @@ describe('UserCreatePage — senha e acesso (PP-46)', () => {
     queryClient.setQueryData(queryKeys.users.detail('u-2'), userOf('u-2'))
     renderWithProviders(
       <>
-        <Link to="/users/u-2/edit">trocar</Link>
+        <Link to="/usuarios/u-2">trocar</Link>
         <Routes>
-          <Route path="/users/:userId/edit" element={<UserFormRoute />} />
+          <Route path="/usuarios/:userId" element={<UserFormRoute />} />
         </Routes>
       </>,
       {
         user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
-        initialEntries: ['/users/u-1/edit'],
+        initialEntries: ['/usuarios/u-1'],
         queryClient,
       },
     )
@@ -1355,14 +1355,14 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     const queryClient = createTestQueryClient()
     renderWithProviders(
       <>
-        <Link to="/users/u-2/edit">trocar</Link>
+        <Link to="/usuarios/u-2">trocar</Link>
         <Routes>
-          <Route path="/users/:userId/edit" element={<UserFormRoute />} />
+          <Route path="/usuarios/:userId" element={<UserFormRoute />} />
         </Routes>
       </>,
       {
         user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
-        initialEntries: ['/users/u-1/edit'],
+        initialEntries: ['/usuarios/u-1'],
         queryClient,
       },
     )
@@ -1390,11 +1390,11 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
   const renderEdit = (queryClient = createTestQueryClient()) =>
     renderWithProviders(
       <Routes>
-        <Route path="/users/:userId/edit" element={<UserFormRoute />} />
+        <Route path="/usuarios/:userId" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
-        initialEntries: ['/users/u-1/edit'],
+        initialEntries: ['/usuarios/u-1'],
         queryClient,
       },
     )
@@ -1416,12 +1416,12 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     vi.mocked(updateUser).mockReturnValueOnce(new Promise(() => {}))
     renderWithProviders(
       <Routes>
-        <Route path="/users/:userId/edit" element={<UserFormRoute />} />
+        <Route path="/usuarios/:userId" element={<UserFormRoute />} />
       </Routes>,
       {
         // Operador central: sem cadastros e sem estabelecimento.
         user: paganaUser({ permissions: ['canManageUsers'], establishmentId: null }),
-        initialEntries: ['/users/u-1/edit'],
+        initialEntries: ['/usuarios/u-1'],
         queryClient,
       },
     )
@@ -1630,14 +1630,14 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     )
     renderWithProviders(
       <>
-        <Link to="/users/u-2/edit">trocar</Link>
+        <Link to="/usuarios/u-2">trocar</Link>
         <Routes>
-          <Route path="/users/:userId/edit" element={<UserFormRoute />} />
+          <Route path="/usuarios/:userId" element={<UserFormRoute />} />
         </Routes>
       </>,
       {
         user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
-        initialEntries: ['/users/u-1/edit'],
+        initialEntries: ['/usuarios/u-1'],
       },
     )
     const nameInput = await screen.findByDisplayValue('Usuário A')
@@ -1740,12 +1740,12 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     queryClient.setQueryData(queryKeys.roles.list(), roles)
     renderWithProviders(
       <Routes>
-        <Route path="/users" element={<div>Lista de usuários</div>} />
-        <Route path="/users/:userId/edit" element={<UserFormRoute />} />
+        <Route path="/usuarios" element={<div>Lista de usuários</div>} />
+        <Route path="/usuarios/:userId" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({ id: 'u-eu', permissions: ['canManageMasterData', 'canManageUsers'] }),
-        initialEntries: [`/users/${userId}/edit`],
+        initialEntries: [`/usuarios/${userId}`],
         queryClient,
         auth: { writeOwnAccount: writeOwnAccount as never },
       },
@@ -2584,11 +2584,11 @@ describe('UserCreatePage — concorrência otimista (PP-240)', () => {
   const renderEdit = (queryClient = createTestQueryClient()) =>
     renderWithProviders(
       <Routes>
-        <Route path="/users/:userId/edit" element={<UserFormRoute />} />
+        <Route path="/usuarios/:userId" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
-        initialEntries: ['/users/u-1/edit'],
+        initialEntries: ['/usuarios/u-1'],
         queryClient,
       },
     )

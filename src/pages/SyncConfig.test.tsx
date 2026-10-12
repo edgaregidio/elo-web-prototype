@@ -2228,13 +2228,13 @@ describe('SyncConfig — acesso só de superadmin', () => {
 
   it('quem não é Pagana não vê o menu e é redirecionado ao acessar a rota direto', async () => {
     renderWithProviders(<MainRoutes />, {
-      // Com a flag da lista de vouchers, o redirecionamento cai numa tela
-      // real (`/vouchers`); sem nenhuma flag cairia em `/no-access`.
+      // Negado, cai em `/` — a página "Início" (atalhos), que qualquer conta
+      // com pelo menos uma rota liberada alcança.
       user: paganaUser({ pagana: false, permissions: ['canReadQrCodeAndCode'] }),
       initialEntries: ['/sync-config'],
     })
 
-    expect(await screen.findByRole('heading', { name: 'Vouchers' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Início' })).toBeInTheDocument()
     expect(
       screen.queryByRole('heading', { name: 'Sincronização com o TSE' }),
     ).not.toBeInTheDocument()
@@ -2262,7 +2262,7 @@ describe('SyncConfig — acesso só de superadmin', () => {
       initialEntries: ['/sync-config'],
     })
 
-    expect(await screen.findByRole('heading', { name: 'Vouchers' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Início' })).toBeInTheDocument()
     expect(screen.queryByText('Sincronização com o TSE')).not.toBeInTheDocument()
     expect(getSyncConfig).not.toHaveBeenCalled()
   })

@@ -68,6 +68,13 @@ export const OPERATION_MESSAGES = {
     404: 'Não encontramos essa conta.',
   },
 
+  // PP-385. A revogação é lógica (PP-384): revogar de novo uma concessão já
+  // revogada — ou que outro administrador acabou de revogar — é 404. Para quem
+  // clicou, o que importa é que ela já não vale; a tela relê a lista.
+  'user.revokeGrant': {
+    404: 'Esta concessão já tinha sido revogada. A lista foi atualizada.',
+  },
+
   'voucher.get': {
     404: 'Não encontramos nenhum voucher com esse código.',
   },

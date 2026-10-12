@@ -150,3 +150,22 @@ describe('normalizeError — e-mail como credencial (PP-250)', () => {
     expect(getErrorMessage(result)).toBe('Este e-mail já está em uso por outra conta.')
   })
 })
+
+describe('normalizeError — revogação lógica de concessão (PP-384/PP-385)', () => {
+  it('404 ao revogar: a concessão já estava revogada, não "não encontrado" genérico', () => {
+    const result = normalizeError(
+      httpError('user.revokeGrant', 404, {
+        technicalMessage: 'NotFoundException: no grant canManageUsers',
+      }),
+    )
+    expect(result.kind).toBe('NOT_FOUND')
+    expect(result.message).toBe('Esta concessão já tinha sido revogada. A lista foi atualizada.')
+    expect(result.message).not.toContain('Exception')
+  })
+
+  it('404 ao LISTAR concessões segue no texto genérico do status', () => {
+    const result = normalizeError(httpError('user.listGrants', 404, { technicalMessage: 'x' }))
+    expect(result.message).not.toContain('revogada')
+    expect(result.message.trim().length).toBeGreaterThan(0)
+  })
+})

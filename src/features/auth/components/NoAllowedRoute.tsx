@@ -19,7 +19,9 @@ export function NoAllowedRoute() {
           <LockKeyhole size={32} aria-hidden="true" />
         </div>
         <div className="space-y-2">
-          <h1 className="text-2xl font-black tracking-tight text-text-base">Sem acesso à plataforma</h1>
+          <h1 className="text-2xl font-black tracking-tight text-text-base">
+            Sem acesso à plataforma
+          </h1>
           <p className="font-medium text-text-muted">
             Sua conta não possui uma permissão que libere uma rota nesta aplicação.
           </p>

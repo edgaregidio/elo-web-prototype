@@ -5,6 +5,8 @@ import { AlertTriangle, ExternalLink, FileCheck, FileWarning, X } from 'lucide-r
 import { notify } from '../components/@core/CustomToast'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge, type BadgeTone } from '../components/list/StatusBadge'
+import { Can } from '../features/auth/components/Can'
+import { requirementForPath } from '../features/auth/permissions/route-permissions'
 import {
   getEstablishment,
   listEstablishments,
@@ -23,6 +25,7 @@ import {
   STATEMENT_BATCH_LIMIT,
   approvalBlockersFor,
   availabilityFor,
+  detailedStatementPath,
   formatCnpj,
   formatDaysSince,
   previousMonth,
@@ -83,8 +86,19 @@ function statusLabel(status: StatementStatus): string {
   return status
 }
 
-const TH_CLASS = 'px-5 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted'
-const TD_CLASS = 'px-5 py-4 text-sm text-text-base'
+/** O que a rota `/financeiro/detalhado` exige — lido de `ROUTE_PERMISSIONS`, não repetido. */
+const DETAILED_STATEMENT_REQUIREMENT = requirementForPath('/financeiro/detalhado')!
+
+/**
+ * `whitespace-nowrap` em toda célula: nenhuma coluna quebra o próprio conteúdo
+ * ("há 3 dias", "Ver NF", o selo de status) para ceder espaço a outra. O que
+ * não couber rola na horizontal, dentro do `overflow-x-auto` da tabela.
+ */
+const TH_CLASS =
+  'px-5 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted whitespace-nowrap'
+const TD_CLASS = 'px-5 py-4 text-sm text-text-base whitespace-nowrap'
+/** A única coluna de texto livre — é ela que tem teto, e corta com reticências. */
+const PARTNER_CELL_CLASS = 'flex flex-col gap-1 min-w-[180px] max-w-[320px]'
 
 /** O recorte de `StatementListItem` que o modal de confirmação precisa. */
 function toApprovalCandidate(item: StatementListItem): ApprovalCandidate {
@@ -231,6 +245,10 @@ export function MonthlyClosing() {
 
   const mutation = useMutation({
     mutationFn: transitionStatementsBatch,
+    // O erro é tratado no próprio `catch` de quem chama `mutateAsync` (recusa
+    // inline no modal, ou toast próprio). Sem a flag, o default do
+    // `MutationCache` mostraria um segundo toast por cima.
+    meta: { skipGlobalErrorToast: true },
   })
 
   const [refusal, setRefusal] = useState<string | null>(null)
@@ -398,9 +416,15 @@ export function MonthlyClosing() {
         >
           <AlertTriangle size={18} className="shrink-0 text-amber-600" aria-hidden="true" />
           <span>
+            {/*
+              "Filtre por parceiro", e não "por etapa": a etapa é aplicada em
+              memória sobre o que já veio (os cartões de resumo precisam do mês
+              inteiro), então ela não traz os extratos que ficaram de fora. O
+              parceiro é o único filtro que vai à API e reduz o recorte.
+            */}
             Este mês tem {total} extratos e a tela carrega no máximo {PAGE_SIZE}. O resumo e a lista
-            abaixo cobrem só os {allItems.length} carregados — filtre por etapa para trabalhar o mês
-            em partes antes de aprovar.
+            abaixo cobrem só os {allItems.length} carregados — filtre por parceiro para trabalhar o
+            mês em partes antes de aprovar.
           </span>
         </div>
       )}
@@ -571,6 +595,7 @@ export function MonthlyClosing() {
                 ) : (
                   items.map((item) => {
                     const blockers = approvalBlockersFor(item)
+                    const detailedPath = detailedStatementPath(item)
                     return (
                       <tr key={item.id} data-slot="statement-row" className="hover:bg-primary/5">
                         <td className={TD_CLASS}>
@@ -582,16 +607,30 @@ export function MonthlyClosing() {
                           />
                         </td>
                         <td className={`${TD_CLASS} font-bold`}>
-                          {item.establishment?.name ?? '—'}
-                          {blockers.length > 0 && (
-                            <span
-                              data-slot="row-blocker"
-                              className="ml-2 inline-flex items-center gap-1 text-xs font-black text-amber-600"
-                            >
-                              <FileWarning size={14} aria-hidden="true" />
-                              {blockers.join(', ')}
+                          {/*
+                            O nome e o aviso em LINHAS próprias, com largura
+                            limitada. Lado a lado na mesma célula, "sem nota
+                            fiscal, sem CNPJ de faturamento" alargava a coluna
+                            do parceiro e espremia as outras até o conteúdo
+                            delas quebrar (PP-322). O nome cortado continua
+                            inteiro no `title`.
+                          */}
+                          <div className={PARTNER_CELL_CLASS}>
+                            <span className="truncate" title={item.establishment?.name}>
+                              {item.establishment?.name ?? '—'}
                             </span>
-                          )}
+                            {blockers.length > 0 && (
+                              <span
+                                data-slot="row-blocker"
+                                className="flex items-center gap-1 text-xs font-black text-amber-600"
+                              >
+                                <FileWarning size={14} className="shrink-0" aria-hidden="true" />
+                                <span className="truncate" title={blockers.join(', ')}>
+                                  {blockers.join(', ')}
+                                </span>
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className={TD_CLASS}>
                           <StatusBadge
@@ -627,13 +666,39 @@ export function MonthlyClosing() {
                           {item.billedTo ? formatCnpj(item.billedTo.cnpj) : '—'}
                         </td>
                         <td className={TD_CLASS}>
-                          {/* Atalho pra página de extrato, separado do painel de NF. */}
-                          <Link
-                            to={`/financeiro/detalhado?establishment=${item.establishmentId}&period=${item.period}`}
-                            className="inline-flex items-center gap-1 text-sm font-black text-primary"
-                          >
-                            Abrir <ExternalLink size={14} aria-hidden="true" />
-                          </Link>
+                          {/*
+                            Atalho pra página do extrato, separado do painel de
+                            NF (PP-67).
+
+                            `status=CONSUMED` explícito: com `period` na URL o
+                            Extrato Detalhado não aplica o próprio padrão
+                            (`initial` só vale para entrada limpa) e abriria com
+                            TODOS os status — um total que não bate com o
+                            `totalDueCents` deste extrato.
+
+                            Atrás do MESMO requisito da rota de destino (que não
+                            é o desta tela): sem ele, o link levaria a um
+                            redirect — um beco sem saída.
+
+                            Sem o parceiro na linha também não há link: um
+                            `establishment=undefined` na URL abre o destino com
+                            um filtro que não é de ninguém (PP-323).
+                          */}
+                          {detailedPath ? (
+                            <Can
+                              requirement={DETAILED_STATEMENT_REQUIREMENT}
+                              fallback={<span className="text-text-muted">—</span>}
+                            >
+                              <Link
+                                to={detailedPath}
+                                className="inline-flex items-center gap-1 text-sm font-black text-primary"
+                              >
+                                Abrir <ExternalLink size={14} aria-hidden="true" />
+                              </Link>
+                            </Can>
+                          ) : (
+                            <span className="text-text-muted">—</span>
+                          )}
                         </td>
                       </tr>
                     )

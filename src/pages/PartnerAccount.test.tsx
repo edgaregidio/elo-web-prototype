@@ -539,6 +539,27 @@ describe('PartnerAccount — o export leva o recorte (5.11)', () => {
     expect(recorte).not.toHaveProperty('offset')
   })
 
+  it('um export por vez: enquanto gera, os dois botões travam e um segundo clique não pede outro', async () => {
+    comDados()
+    let terminar!: () => void
+    mockExport.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (terminar = resolve)),
+    )
+    renderConta()
+    await screen.findByText(/K7M2QX/)
+
+    await userEvent.click(screen.getByRole('button', { name: /pdf/i }))
+
+    expect(await screen.findByRole('button', { name: /gerando/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /planilha/i })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: /gerando/i }))
+    fireEvent.click(screen.getByRole('button', { name: /planilha/i }))
+    expect(mockExport).toHaveBeenCalledTimes(1)
+
+    terminar()
+    await waitFor(() => expect(screen.getByRole('button', { name: /pdf/i })).toBeEnabled())
+  })
+
   it('o teto de linhas do export é dito em português, com orientação', async () => {
     comDados()
     mockExport.mockRejectedValueOnce(
@@ -560,6 +581,26 @@ describe('PartnerAccount — o export leva o recorte (5.11)', () => {
     const [, mensagem] = mockNotify.error.mock.calls[0]
     expect(mensagem).toMatch(/Estreite o período/)
     expect(String(mensagem)).not.toContain('The recorte')
+  })
+
+  it('o limite de downloads avisa quanto esperar, e não a falha genérica (PP-325)', async () => {
+    comDados()
+    mockExport.mockRejectedValueOnce(
+      new ApiError({
+        message: 'x',
+        status: 429,
+        retryAfterSeconds: 45,
+        responseBody: { statusCode: 429, message: 'Rate limit exceeded.' },
+      }),
+    )
+    renderConta()
+    await screen.findByText(/K7M2QX/)
+
+    await userEvent.click(screen.getByRole('button', { name: /planilha/i }))
+
+    await waitFor(() => expect(mockNotify.error).toHaveBeenCalled())
+    const [, mensagem] = mockNotify.error.mock.calls[0]
+    expect(mensagem).toBe('Muitos downloads em sequência. Aguarde 45 segundos e tente de novo.')
   })
 })
 

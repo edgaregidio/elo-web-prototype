@@ -7,6 +7,7 @@ import {
   approvalBlockersFor,
   availabilityFor,
   daysSince,
+  detailedStatementPath,
   formatCnpj,
   formatDaysSince,
   previousMonth,
@@ -17,7 +18,6 @@ import type { StatementListItem } from './types/statement.types'
 function statement(overrides: Partial<StatementListItem> = {}): StatementListItem {
   return {
     id: overrides.id ?? 'st-1',
-    establishmentId: 'est-1',
     establishment: { id: 'est-1', name: 'Padaria', city: 'Goiânia' },
     period: '2026-08',
     status: 'IN_REVIEW',
@@ -115,8 +115,21 @@ describe('availabilityFor', () => {
     expect(availability.enabled).toBe(false)
     // O motivo nomeia o status que atrapalha e o status de origem da ação —
     // sem os dois o operador não sabe se tira o item ou troca de ação.
-    expect(availability.reason).toContain('PAID')
-    expect(availability.reason).toContain('IN_REVIEW')
+    expect(availability.reason).toContain('"Pago"')
+    expect(availability.reason).toContain('"Em análise"')
+  })
+
+  it('nunca mostra o valor cru do status da API ao operador', () => {
+    for (const { action } of BATCH_ACTIONS) {
+      const selected = [
+        statement({ id: 'a', status: 'OPEN' }),
+        statement({ id: 'b', status: 'PENDING_ATTACHMENT' }),
+        statement({ id: 'c', status: 'REJECTED' }),
+      ]
+      // `IN_REVIEW`, `PAID`… — nenhum enum cru (palavras em caixa alta de 4+ letras).
+      const rawEnum = /\b[A-Z]+(_[A-Z]+)+\b|\b[A-Z]{4,}\b/
+      expect(availabilityFor(action, selected).reason).not.toMatch(rawEnum)
+    }
   })
 
   it('bloqueia a seleção vazia', () => {
@@ -209,5 +222,17 @@ describe('formatCnpj', () => {
 
   it('devolve intacto o que não tem 14 dígitos, em vez de inventar máscara', () => {
     expect(formatCnpj('123')).toBe('123')
+  })
+})
+
+describe('detailedStatementPath', () => {
+  it('filtra o destino pelo parceiro da linha, pelo mês e só pelos consumidos', () => {
+    expect(detailedStatementPath(statement())).toBe(
+      '/financeiro/detalhado?establishment=est-1&period=2026-08&status=CONSUMED',
+    )
+  })
+
+  it('sem o parceiro na linha não há endereço — nunca um `establishment=undefined`', () => {
+    expect(detailedStatementPath(statement({ establishment: undefined }))).toBeNull()
   })
 })

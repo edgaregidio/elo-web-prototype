@@ -175,7 +175,10 @@ function mockCatalogoDeEmpresas() {
     name,
     acronym,
     document: null,
+    tseId: null,
     policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: false, syncFrom: null },
+    policyRow: null,
+    scopeEntry: { included: false, wholeCompany: false, syncFrom: null },
     createdAt: '',
     updatedAt: '',
   })
@@ -202,6 +205,9 @@ function mockUmaSalaAtivaNoCatalogo() {
         active: true,
         activatable: true,
         policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: false, syncFrom: null },
+        tseId: null,
+        policyRow: null,
+        scopeEntry: { included: false, syncFrom: null, syncFromInherited: false },
         createdAt: '',
         updatedAt: '',
       },
@@ -305,7 +311,7 @@ describe('Beneficiaries', () => {
       expect(vi.mocked(issueVoucher).mock.calls[0][0]).toEqual({
         beneficiaryId: companyNoEmailBeneficiary.id,
         benefitId: issuableBenefit.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         issuerCompanyId: 'c-gts',
       })
       expect(listCompanyUnits).not.toHaveBeenCalled()
@@ -330,7 +336,7 @@ describe('Beneficiaries', () => {
       expect(vi.mocked(issueVoucher).mock.calls[0][0]).toEqual({
         beneficiaryId: syncedBeneficiary.id,
         benefitId: issuableBenefit.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         salesUnitId: 'u-luguito',
       })
     })
@@ -378,7 +384,10 @@ describe('Beneficiaries', () => {
 
     it('conta não-Pagana: linhas de casal não ganham o botão — só a Pagana emite casal', async () => {
       renderWithProviders(<Beneficiaries />, {
-        user: { ...central(UMA_SALA), permissions: ['canIssueVouchers', 'canGenerateCorporateGifts'] },
+        user: {
+          ...central(UMA_SALA),
+          permissions: ['canIssueVouchers', 'canGenerateCorporateGifts'],
+        },
       })
 
       await screen.findByText(syncedBeneficiary.name)

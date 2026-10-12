@@ -45,7 +45,6 @@ import { notify } from '../../../components/@core/CustomToast'
 function detail(overrides: Partial<StatementDetail> = {}): StatementDetail {
   return {
     id: 'statement-1',
-    establishmentId: 'establishment-1',
     period: '2026-08',
     status: 'SUBMITTED',
     consumedCount: 10,

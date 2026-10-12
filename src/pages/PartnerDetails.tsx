@@ -303,6 +303,10 @@ export function PartnerDetails() {
 
   const approveMutation = useMutation({
     mutationFn: transitionStatementsBatch,
+    // O erro é tratado no próprio `catch` de quem chama `mutateAsync` (recusa
+    // inline no modal, ou toast próprio). Sem a flag, o default do
+    // `MutationCache` mostraria um segundo toast por cima.
+    meta: { skipGlobalErrorToast: true },
   })
 
   /** O recorte de `MonthlyStatement` que `BatchConfirmDialog` precisa. */

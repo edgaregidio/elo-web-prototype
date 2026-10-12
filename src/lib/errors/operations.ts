@@ -72,9 +72,26 @@ export const API_OPERATIONS = [
   'upload.presign',
   /** O PUT direto no storage com a URL assinada — não passa pela API. */
   'upload.put',
+  // configuração global de sincronização (superadmin Pagana)
+  'syncConfig.get',
+  'syncConfig.status',
+  'syncConfig.saveDraft',
+  'syncConfig.process',
+  'syncConfig.options',
+  // PP-345 — estrutura (empresas/unidades) e política de sincronização
+  'company.list',
+  'company.listUnits',
+  'syncPolicy.status',
+  'syncPolicy.writeCompany',
+  'syncPolicy.writeUnit',
   // observabilidade
   'dashboard.summary',
   'health.get',
+  // reenvio do TSE por chave (PP-344) — só superadmin Pagana; a Web é a única
+  // cliente destas rotas.
+  'syncOps.replayContext',
+  'syncOps.replay',
+  'syncOps.replayJob',
 ] as const
 
 export type ApiOperation = (typeof API_OPERATIONS)[number]

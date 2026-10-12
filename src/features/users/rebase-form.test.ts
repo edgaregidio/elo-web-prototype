@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest'
+import { rebaseForm } from './rebase-form'
+
+describe('rebaseForm', () => {
+  const base = { name: 'Ana', email: 'ana@example.com', phone: '', active: true }
+
+  it('campo intocado segue o servidor; campo editado fica', () => {
+    const current = { ...base, name: 'Ana Editada' }
+    const next = { ...base, name: 'Ana Servidor', phone: '11988887777', active: false }
+    expect(rebaseForm(current, base, next)).toEqual({
+      name: 'Ana Editada',
+      email: 'ana@example.com',
+      phone: '11988887777',
+      active: false,
+    })
+  })
+
+  it('e-mail com espaço nas pontas conta como intocado (a mesma regra do PATCH)', () => {
+    const current = { ...base, email: ' ana@example.com ' }
+    const next = { ...base, email: 'nova@example.com' }
+    expect(rebaseForm(current, base, next).email).toBe('nova@example.com')
+  })
+
+  it('e-mail editado de verdade fica', () => {
+    const current = { ...base, email: 'outra@example.com' }
+    const next = { ...base, email: 'nova@example.com' }
+    expect(rebaseForm(current, base, next).email).toBe('outra@example.com')
+  })
+
+  it('espaço nas pontas só é ignorado no e-mail', () => {
+    const current = { ...base, name: ' Ana ' }
+    const next = { ...base, name: 'Ana Servidor' }
+    expect(rebaseForm(current, base, next).name).toBe(' Ana ')
+  })
+})

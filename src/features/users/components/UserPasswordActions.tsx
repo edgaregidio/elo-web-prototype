@@ -16,6 +16,7 @@ import { TEMPORARY_PASSWORD_TTL_LONG, TEMPORARY_PASSWORD_TTL_SHORT } from '../te
 import type { TemporaryPasswordResponse, User } from '../types/user.types'
 import { Dialog } from '../../../components/common/Dialog'
 import { copySecret } from '../copy-secret'
+import { sameUserId } from '../same-user-id'
 import { useMountedRef } from '../../../hooks/use-mounted-ref'
 import { useLeaveGuard } from '../../../hooks/use-leave-guard'
 
@@ -170,7 +171,7 @@ export function UserPasswordActions({ user }: { user: User }) {
   const temporaryButton = useRef<HTMLButtonElement>(null)
   const resetButton = useRef<HTMLButtonElement>(null)
   const canViewAudit = hasPermission('canViewAudit')
-  const isSelf = currentUser?.id === user.id
+  const isSelf = sameUserId(currentUser?.id, user.id)
 
   const trail = useQuery({
     queryKey: queryKeys.audit.passwordTrail(user.id),
@@ -233,6 +234,9 @@ export function UserPasswordActions({ user }: { user: User }) {
       revalidate()
     },
     onError: (err) => handleError(err, 'reset'),
+    // `handleError` já mostra todo erro desta ação: sem isto, o toast global
+    // do `MutationCache` repetiria a recusa por cima.
+    meta: { skipGlobalErrorToast: true },
   })
 
   // "Gerar" fora do React Query: a senha em claro nunca passa pela mutation
@@ -289,9 +293,10 @@ export function UserPasswordActions({ user }: { user: User }) {
     }
   }
 
-  // Fechar/recarregar a aba com o "Gerar" em voo ou com a senha na tela perde
-  // a senha nova (a antiga já não vale). A navegação interna não é bloqueada
-  // (sem data router); perdida a senha, o remédio é gerar outra.
+  // Fechar/recarregar a aba, Voltar ou navegar pelo menu com o "Gerar" em
+  // voo ou com a senha na tela perde a senha nova (a antiga já não vale),
+  // e os dois casos pedem confirmação (PP-244, dentro do próprio hook);
+  // perdida a senha, o remédio é gerar outra.
   const showingSecret = typeof dialog === 'object' && dialog !== null
   useLeaveGuard(issuing || showingSecret)
 

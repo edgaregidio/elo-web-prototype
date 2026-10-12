@@ -18,6 +18,8 @@ import {
   X,
   AlertCircle,
   UserCog,
+  SlidersHorizontal,
+  RefreshCw,
 } from 'lucide-react'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { usePermission } from '../../features/auth/hooks/use-permission'
@@ -86,6 +88,13 @@ export function SidebarLeft({
       label: 'Verificação',
       path: '/verification',
     },
+    // PP-345: recorte global e política no mesmo item. Quem vê é decidido
+    // pelo `ROUTE_PERMISSIONS` (o filtro abaixo), como os demais.
+    {
+      icon: <SlidersHorizontal size={20} />,
+      label: 'Sincronização com o TSE',
+      path: '/sync-config',
+    },
     { icon: <UserCog size={20} />, label: 'Minha conta', path: '/conta' },
     {
       icon: <ScrollText size={20} />,
@@ -97,6 +106,17 @@ export function SidebarLeft({
       label: 'Fechamento Mensal',
       path: '/financeiro/fechamento',
     },
+    // Superadmin Pagana com `canReplayTseRecords` (PP-344): o mesmo critério do
+    // guarda da rota e da API.
+    ...(isPagana && can('canReplayTseRecords')
+      ? [
+          {
+            icon: <RefreshCw size={20} />,
+            label: 'Reenviar do TSE',
+            path: '/sincronizacao/reenviar-tse',
+          },
+        ]
+      : []),
   ]
 
   const menuItems = allMenuItems.filter((item) => {

@@ -21,8 +21,12 @@ export const PERMISSION_FLAGS = [
   'canConfigureCompanySync',
   'canManageCompanyMembers',
   'canViewCompanyStructure',
+  'canManageGlobalSyncConfig',
   // extrato detalhado (PP-71): Administrativo e Financeiro; expõe valor por linha e total.
   'canViewDetailedStatement',
+  // reenviar do TSE por chave (PP-344): reservada ao superadmin Pagana; a API
+  // exige também `pagana`.
+  'canReplayTseRecords',
 ] as const
 
 export type PermissionFlag = (typeof PERMISSION_FLAGS)[number]

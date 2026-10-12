@@ -1,5 +1,5 @@
 import { httpError } from '../../../lib/errors'
-import { apiRequest } from '../../../lib/api/api-client'
+import { apiRequest, downloadFile } from '../../../lib/api/api-client'
 import { ApiError } from '../../../lib/api/api-error'
 import type { ApiOperation } from '../../../lib/errors/operations'
 import { downloadBlob } from '../../../lib/download'
@@ -15,6 +15,7 @@ import type {
 export interface IssueVoucherInput {
   beneficiaryId: string
   benefitId: string
+  /** Omitida, a API grava `INTERNAL` (emissão comum). */
   origin?: 'INTERNAL' | 'MANUAL_EXCEPTION' | 'CORPORATE'
   /**
    * A empresa a carimbar em `issuerCompany`. Só é necessária quando quem
@@ -188,10 +189,7 @@ export function issueVoucher(input: IssueVoucherInput): Promise<Voucher> {
   return apiRequest<Voucher>('/vouchers', {
     op: 'voucher.issue',
     method: 'POST',
-    body: {
-      ...input,
-      origin: input.origin ?? 'CORPORATE',
-    },
+    body: input,
   })
 }
 
@@ -294,17 +292,20 @@ export async function downloadVoucherExport(
       ? 'application/pdf'
       : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
-  // `apiRequest` já lança `ApiError` com `status`/`code` do corpo — a
-  // tradução NÃO acontece aqui. Antes esta função escolhia a frase que o
+  // `downloadFile` passa por `apiRequest`, que já lança `ApiError` com
+  // `status`/`code` do corpo — a tradução NÃO acontece aqui. Antes esta função escolhia a frase que o
   // operador leria, e preferia `errorData.message` — a prosa do backend, que
   // é INGLESA — à alternativa em português logo ao lado. A camada de API não
   // fala com o operador: quem decide a frase é a tela, com
   // `describeApiError`, como em todo o resto do repo.
-  const blob = await apiRequest<Blob>(`/vouchers/export?${searchParams.toString()}`, {
-    op: 'voucher.export',
-    headers: { Accept: accept },
-    blob: true,
-  })
-
-  downloadBlob(blob, filename || `extrato-detalhado.${format}`)
+  //
+  // O download em si é o MESMO de `downloadAccountExport`: `downloadFile`
+  // revoga a blob URL só no próximo tick — revogar no tick do `click()` pode
+  // cancelar o download no Firefox.
+  await downloadFile(
+    `/vouchers/export?${searchParams.toString()}`,
+    accept,
+    filename || `extrato-detalhado.${format}`,
+    { op: 'voucher.export' },
+  )
 }

@@ -78,10 +78,7 @@ export function previousMonth(reference: Date = new Date()): string {
  * `StatementCloseService` divergiu para aquele parceiro (ver logs) e o mês
  * ficou com um extrato que ninguém vai revisar sem alguém notar primeiro.
  */
-export const NOT_CLOSED_STATUSES = [
-  'OPEN',
-  'CLOSED',
-] as const satisfies readonly StatementStatus[]
+export const NOT_CLOSED_STATUSES = ['OPEN', 'CLOSED'] as const satisfies readonly StatementStatus[]
 
 /** A chave do cartão "Não fechados" no resumo — nunca colide com um `StatementStatus` real. */
 export const NOT_CLOSED_STAGE_KEY = 'NOT_CLOSED'
@@ -169,13 +166,31 @@ export function availabilityFor(
     return { enabled: true, reason: '' }
   }
 
+  const quoted = (status: StatementStatus) => `"${STATUS_REASON_LABELS[status]}"`
   const statuses = [...new Set(blocking.map((item) => item.status))]
   return {
     enabled: false,
     reason:
       `${blocking.length} ${blocking.length === 1 ? 'extrato selecionado está' : 'extratos selecionados estão'} ` +
-      `em ${statuses.join(', ')}, e esta ação só vale a partir de ${legal.join(' ou ')}.`,
+      `em ${statuses.map(quoted).join(', ')}, e esta ação só vale a partir de ${legal.map(quoted).join(' ou ')}.`,
   }
+}
+
+/**
+ * O status no singular, para a frase de `availabilityFor` — o operador lê isto
+ * (dica do botão e `sr-only`), então nunca o valor cru da API (`IN_REVIEW`).
+ * Os rótulos de `CLOSING_STAGES` são de cartão, no plural ("Aprovados"), e
+ * "está em Aprovados" não é uma frase.
+ */
+const STATUS_REASON_LABELS: Record<StatementStatus, string> = {
+  OPEN: 'Em aberto',
+  CLOSED: 'Fechado',
+  PENDING_ATTACHMENT: 'Aguardando NF',
+  SUBMITTED: 'NF recebida',
+  IN_REVIEW: 'Em análise',
+  APPROVED: 'Aprovado',
+  REJECTED: 'Rejeitado',
+  PAID: 'Pago',
 }
 
 /**
@@ -240,4 +255,25 @@ export function formatCnpj(raw: string): string {
   const digits = raw.replace(/\D/g, '')
   if (digits.length !== 14) return raw
   return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12)}`
+}
+
+/**
+ * O endereço do Extrato Detalhado daquele parceiro e mês, só com os consumidos
+ * — ou `null` quando a linha não traz o parceiro.
+ *
+ * O id sai de `establishment.id`, que é o que `GET /statements` devolve. `null`
+ * e não um endereço pela metade: `establishment=undefined` chega ao destino
+ * como um filtro de parceiro preenchido com o texto "undefined".
+ */
+export function detailedStatementPath(
+  item: Pick<StatementListItem, 'establishment' | 'period'>,
+): string | null {
+  const establishmentId = item.establishment?.id
+  if (!establishmentId) return null
+  const params = new URLSearchParams({
+    establishment: establishmentId,
+    period: item.period,
+    status: 'CONSUMED',
+  })
+  return `/financeiro/detalhado?${params.toString()}`
 }

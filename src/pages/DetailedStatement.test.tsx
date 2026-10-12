@@ -245,6 +245,26 @@ describe('DetailedStatement — recorte padrão ao abrir (5.4b)', () => {
     expect(mockListVouchers).toHaveBeenCalledTimes(1)
   })
 
+  it('a mesma garantia vale sob StrictMode, que é como main.tsx monta a app', async () => {
+    // Sem `strictMode: true` este caso passava enquanto, em dev, a primeira
+    // consulta saía SEM status nem período (ver `ownUpdateRef` em
+    // `use-list-state.ts`): o efeito de `initial` rodava duas vezes e a
+    // segunda liberava a consulta antes da URL receber os defaults.
+    mockListVouchers.mockResolvedValue(page([]))
+    renderWithProviders(<DetailedStatement />, {
+      user: COM_FLAG,
+      initialEntries: ['/financeiro/detalhado'],
+      strictMode: true,
+    })
+
+    await waitFor(() =>
+      expect(ultimoRecorte()).toMatchObject({ status: 'CONSUMED', period: previousMonth() }),
+    )
+    for (const [params] of mockListVouchers.mock.calls) {
+      expect(params).toMatchObject({ status: 'CONSUMED', period: previousMonth() })
+    }
+  })
+
   it('reentrar na mesma rota sem desmontar (clicar de novo no menu) volta ao padrão', async () => {
     const user = userEvent.setup()
     mockListVouchers.mockResolvedValue(page([]))
@@ -270,6 +290,12 @@ describe('DetailedStatement — recorte padrão ao abrir (5.4b)', () => {
     await waitFor(() =>
       expect(ultimoRecorte()).toMatchObject({ status: 'CONSUMED', period: previousMonth() }),
     )
+    // Nem na reentrada a consulta sai sobre a URL limpa: o render em que a
+    // URL muda ainda não decidiu o padrão, e uma passada sem status/período
+    // é a consulta mais cara possível (todo o universo, com withTotals).
+    for (const [params] of mockListVouchers.mock.calls) {
+      expect(params).toMatchObject({ status: expect.any(String), period: expect.any(String) })
+    }
   })
 })
 
@@ -506,6 +532,29 @@ describe('DetailedStatement — export (5.8)', () => {
     expect(description).toMatch(/estreite o filtro/i)
     // E nada do inglês do servidor chega ao operador.
     expect(description).not.toMatch(/recorte has|limit of|Narrow the filter/)
+  })
+
+  it('o limite de downloads tem aviso próprio, com o tempo de espera da API (PP-325)', async () => {
+    const user = userEvent.setup()
+    const { notify } = await import('../components/@core/CustomToast')
+    mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'P-1' })]))
+    mockDownloadExport.mockRejectedValueOnce(
+      new ApiError({
+        message: 'A API respondeu com status 429',
+        status: 429,
+        retryAfterSeconds: 240,
+        responseBody: { statusCode: 429, message: 'Rate limit exceeded.' },
+      }),
+    )
+    renderTela()
+
+    await screen.findByText('P-1')
+    await user.click(screen.getByRole('button', { name: /pdf/i }))
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    const [, description] = vi.mocked(notify.error).mock.calls[0]
+    expect(description).toBe('Muitos downloads em sequência. Aguarde 4 minutos e tente de novo.')
+    expect(description).not.toMatch(/Rate limit|Não foi possível gerar/)
   })
 
   it('mostra "Gerando..." e desabilita os dois botões enquanto o export está em andamento', async () => {

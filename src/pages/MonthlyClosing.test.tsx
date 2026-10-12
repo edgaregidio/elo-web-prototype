@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MutationCache, QueryClient } from '@tanstack/react-query'
 import { Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
@@ -68,12 +69,15 @@ const mockBatch = vi.mocked(transitionStatementsBatch)
 /** Quem revisa extratos — a mesma flag que a rota de lote da API exige. */
 const COM_FLAG = paganaUser({ permissions: ['canReviewStatements'] })
 const SEM_FLAG = paganaUser({ permissions: ['canReadQrCodeAndCode'] })
+/** Revisa extratos E vê o extrato detalhado (o Financeiro do seed). */
+const COM_EXTRATO = paganaUser({
+  permissions: ['canReviewStatements', 'canViewDetailedStatement'],
+})
 
 function statement(
   overrides: Partial<StatementListItem> & Pick<StatementListItem, 'id'>,
 ): StatementListItem {
   return {
-    establishmentId: `est-${overrides.id}`,
     establishment: { id: `est-${overrides.id}`, name: `Parceiro ${overrides.id}`, city: 'Goiânia' },
     period: '2026-08',
     status: 'IN_REVIEW',
@@ -101,7 +105,6 @@ function page(items: StatementListItem[]) {
  */
 function detail(overrides: Partial<StatementDetail> & Pick<StatementDetail, 'id'>): StatementDetail {
   return {
-    establishmentId: `est-${overrides.id}`,
     period: '2026-08',
     status: 'IN_REVIEW',
     consumedCount: 3,
@@ -120,7 +123,11 @@ function result(items: BatchTransitionResult['items']): BatchTransitionResult {
   return { items, applied, refused: items.length - applied }
 }
 
-function renderScreen(entry = '/financeiro/fechamento?period=2026-08', user = COM_FLAG) {
+function renderScreen(
+  entry = '/financeiro/fechamento?period=2026-08',
+  user = COM_FLAG,
+  queryClient?: QueryClient,
+) {
   return renderWithProviders(
     <Routes>
       <Route element={<RequirePermission permission="canReviewStatements" />}>
@@ -128,7 +135,7 @@ function renderScreen(entry = '/financeiro/fechamento?period=2026-08', user = CO
       </Route>
       <Route path="/vouchers" element={<div>fora do fechamento</div>} />
     </Routes>,
-    { user, initialEntries: [entry] },
+    { user, initialEntries: [entry], queryClient },
   )
 }
 
@@ -347,7 +354,7 @@ describe('MonthlyClosing — seleção e ações (3.5, 3.6)', () => {
     // chega a mostrar.
     const describedBy = approve.getAttribute('aria-describedby')
     expect(describedBy).toBeTruthy()
-    expect(document.getElementById(describedBy!)?.textContent).toMatch(/PAID/)
+    expect(document.getElementById(describedBy!)?.textContent).toMatch(/"Pago"/)
   })
 
   it('impede passar do teto do lote, com aviso, em vez de mandar um pedido recusado', async () => {
@@ -485,6 +492,22 @@ describe('MonthlyClosing — o modal de aprovação (3.7, 3.8, 3.9, 3.10)', () =
     expect(slot('approval-blocked')).toHaveTextContent(/sem nota fiscal/i)
   })
 
+  it('linha sem NF e sem CNPJ: o aviso fica numa linha própria, fora do nome do parceiro (PP-322)', async () => {
+    // Lado a lado com o nome, o aviso duplo alargava a coluna do parceiro e
+    // quebrava as demais. Cada um no seu elemento, e o texto inteiro no `title`
+    // para quando a largura cortar.
+    mockList.mockResolvedValue(
+      page([statement({ id: 'a', hasAttachment: false, billedTo: null, billedToSource: null })]),
+    )
+    renderScreen()
+
+    const blocker = await findSlot('row-blocker')
+    expect(blocker).toHaveTextContent('sem nota fiscal, sem CNPJ de faturamento')
+    expect(blocker).not.toHaveTextContent('Parceiro a')
+    expect(screen.getByTitle('Parceiro a')).toHaveTextContent(/^Parceiro a$/)
+    expect(screen.getByTitle('sem nota fiscal, sem CNPJ de faturamento')).toBeInTheDocument()
+  })
+
   it('manda a senha na aprovação', async () => {
     const user = userEvent.setup()
     mockList.mockResolvedValue(page([statement({ id: 'a' })]))
@@ -605,6 +628,39 @@ describe('MonthlyClosing — a recusa da senha (3.12, 3.13)', () => {
     expect(slot('selection-count')).toHaveTextContent('1 selecionado(s)')
   })
 
+  it('a recusa fica só no modal — o default global de erro de mutation não toasta por cima', async () => {
+    // Espelha a regra do `MutationCache` de `query-client.ts`: sem
+    // `skipGlobalErrorToast`, todo erro de mutation vira um toast global, que
+    // aqui apareceria em cima da recusa inline (e diria outra coisa).
+    const globalToast = vi.fn()
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      mutationCache: new MutationCache({
+        onError: (_error, _variables, _context, mutation) => {
+          if (!mutation.meta?.skipGlobalErrorToast) globalToast()
+        },
+      }),
+    })
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a' })]))
+    mockBatch.mockRejectedValue(
+      new ApiError({ status: 422, code: 'APPROVAL_PASSWORD_INVALID', message: 'bad' }),
+    )
+    renderScreen(undefined, undefined, queryClient)
+
+    await select(user, 'Parceiro a')
+    await user.click(screen.getByRole('button', { name: 'Aprovar' }))
+    const dialog = await screen.findByRole('dialog')
+    for (const checkbox of within(dialog).getAllByRole('checkbox')) {
+      await user.click(checkbox)
+    }
+    await user.type(within(dialog).getByLabelText(/sua senha/i), 'errada')
+    await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }))
+
+    expect(await findSlot('confirm-refusal')).toBeInTheDocument()
+    expect(globalToast).not.toHaveBeenCalled()
+  })
+
   it('bloqueio temporário: informa e orienta esperar', async () => {
     const user = userEvent.setup()
     await approveWith(
@@ -694,13 +750,56 @@ describe('MonthlyClosing — aprovar um só reusa a mesma conferência (3.15)', 
   })
 })
 
-describe('MonthlyClosing — atalho para a página do extrato', () => {
-  it('leva ao extrato detalhado daquele parceiro e mês', async () => {
+describe('MonthlyClosing — o atalho para a página do extrato (3.16)', () => {
+  it('leva ao extrato detalhado daquele parceiro e mês, só com os consumidos', async () => {
+    mockList.mockResolvedValue(page([statement({ id: 'a', period: '2026-08' })]))
+    renderScreen(undefined, COM_EXTRATO)
+
+    const link = await screen.findByRole('link', { name: /abrir/i })
+    // Sem `status`, o Extrato Detalhado abriria com TODOS os status — o
+    // `period` na URL desliga o padrão CONSUMED dele — e o total do recorte
+    // não bateria com o do extrato.
+    expect(link).toHaveAttribute(
+      'href',
+      '/financeiro/detalhado?establishment=est-a&period=2026-08&status=CONSUMED',
+    )
+  })
+
+  it('o id do parceiro vem de `establishment.id` — a API não devolve `establishmentId` (PP-323)', async () => {
+    // A linha como `GET /statements` a devolve de fato: o parceiro só existe
+    // dentro de `establishment`. Lido de um `establishmentId` que o contrato
+    // não tem, o link saía com `establishment=undefined`.
+    mockList.mockResolvedValue(
+      page([
+        statement({
+          id: 'a',
+          establishment: { id: 'est-real', name: 'Padaria Real', city: 'Goiânia' },
+        }),
+      ]),
+    )
+    renderScreen(undefined, COM_EXTRATO)
+
+    const link = await screen.findByRole('link', { name: /abrir/i })
+    expect(link.getAttribute('href')).toContain('establishment=est-real')
+    expect(link.getAttribute('href')).not.toContain('undefined')
+  })
+
+  it('sem o parceiro na linha não há link — nunca um filtro "undefined"', async () => {
+    mockList.mockResolvedValue(page([statement({ id: 'a', establishment: undefined })]))
+    renderScreen(undefined, COM_EXTRATO)
+
+    expect(await screen.findByRole('checkbox', { name: 'Selecionar a' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /abrir/i })).toBeNull()
+  })
+
+  it('sem canViewDetailedStatement não há link — o destino só redirecionaria', async () => {
+    // Perfil é dado de runtime (PP-47): quem revisa extratos não necessariamente
+    // vê o extrato detalhado.
     mockList.mockResolvedValue(page([statement({ id: 'a', period: '2026-08' })]))
     renderScreen()
 
-    const link = await screen.findByRole('link', { name: /abrir/i })
-    expect(link).toHaveAttribute('href', '/financeiro/detalhado?establishment=est-a&period=2026-08')
+    expect(await screen.findByRole('checkbox', { name: 'Selecionar Parceiro a' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /abrir/i })).toBeNull()
   })
 })
 
@@ -986,6 +1085,11 @@ describe('MonthlyClosing — o mês que não coube na página (A2)', () => {
     const aviso = await findSlot('truncation-warning')
     expect(aviso).toHaveTextContent('250')
     expect(aviso).toHaveTextContent(/carrega no máximo/i)
+    // A orientação tem de ser um filtro que REDUZ o que a API devolve. A etapa
+    // é aplicada em memória sobre os 200 já carregados e não traria os que
+    // ficaram de fora; só o parceiro vai à consulta.
+    expect(aviso).toHaveTextContent(/filtre por parceiro/i)
+    expect(aviso).not.toHaveTextContent(/por etapa/i)
   })
 
   it('não avisa nada quando o mês cabe inteiro', async () => {

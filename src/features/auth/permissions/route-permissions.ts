@@ -72,12 +72,9 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
   },
   {
     path: '/financeiro/detalhado',
-    // Gate interino (PP-72): até `canViewDetailedStatement` existir no
-    // catálogo do backend (PP-71), também libera as flags `gav` que já expõem
-    // agregado monetário — a mesma regra ampla com que o servidor decide se
-    // manda `sumCents` (design.md do PP-22/PP-72, "o gate começa amplo e
-    // estreita depois"). Remover as duas extras quando o PP-71 chegar em main.
-    requirement: { any: ['canViewDetailedStatement', 'canReviewStatements', 'canViewAudit'] },
+    // A mesma flag que a API exige para o `sumCents` da listagem e para o
+    // export (PP-71): abrir a tela sem ela daria lista sem total e 403 no export.
+    requirement: 'canViewDetailedStatement',
     menu: { label: 'Extrato Detalhado' },
     landingPriority: 8,
   },
@@ -87,6 +84,25 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
     requirement: 'canReviewStatements',
     menu: { label: 'Fechamento Mensal' },
     landingPriority: 9,
+  },
+  // PP-345 — sincronização com o TSE: o recorte global (PP-235) e a política
+  // por empresa/unidade no mesmo lugar. Abre para quem pode UM dos dois, cada
+  // seção editável só com a sua permissão. O recorte exige o que a API exige
+  // em toda rota de `/sync-config`: superadmin Pagana COM a flag (403 sem uma
+  // delas). A política exige o que `PUT /companies/{id}/sync-policy` exige,
+  // mais a leitura da estrutura de onde a seção lista as empresas.
+  {
+    path: '/sync-config',
+    requirement: {
+      anyOf: [
+        { allOf: [{ pagana: true }, 'canManageGlobalSyncConfig'] },
+        // A política sem a leitura da estrutura não teria o que mostrar: a
+        // lista de empresas é `GET /companies` (`canViewCompanyStructure`).
+        { allOf: ['canConfigureCompanySync', 'canViewCompanyStructure'] },
+      ],
+    },
+    menu: { label: 'Sincronização com o TSE' },
+    landingPriority: 10,
   },
 ]
 

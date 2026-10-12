@@ -4,8 +4,11 @@ import {
   AUTH_SESSION_EXPIRED_EVENT,
   AUTH_SESSION_PASSWORD_CHANGED_EVENT,
   SessionGoneError,
+  DOWNLOAD_TIMEOUT_MS,
   apiRequest,
+  downloadFile,
   expireIfStillMine,
+  isRefreshRefusal,
   refreshAccessToken,
 } from './api-client'
 import { ApiError, NetworkError, UnreadableResponseError } from './api-error'
@@ -573,7 +576,11 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     vi.mocked(fetch).mockImplementation((url) =>
       Promise.resolve(
         String(url).endsWith('/auth/refresh')
-          ? jsonResponse(401, { statusCode: 401, message: 'Token has been revoked' })
+          ? jsonResponse(401, {
+              statusCode: 401,
+              message: 'Token has been revoked',
+              code: 'SESSION_REVOKED',
+            })
           : jsonResponse(401, { statusCode: 401, message: 'expired' }),
       ),
     )
@@ -606,7 +613,11 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
 
     it('refresh antigo recusado (401 revogado) não apaga o par novo e a requisição segue com ele', async () => {
       const release = holdRefresh(() =>
-        jsonResponse(401, { statusCode: 401, message: 'Token has been revoked' }),
+        jsonResponse(401, {
+          statusCode: 401,
+          message: 'Token has been revoked',
+          code: 'SESSION_REVOKED',
+        }),
       )
       const request = apiRequest('/vouchers')
       await waitForRefreshCall()
@@ -703,6 +714,48 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     storage.tokens = { accessToken: 'a-da-outra-aba', refreshToken: 'r2' }
     await expect(refreshAccessToken(sent)).resolves.toBe('a-da-outra-aba')
     expect(refreshCalls()).toHaveLength(0)
+  })
+
+  it.each([
+    ['par limpo depois do envio (logout)', true],
+    ['storage já vazio ao tomar a trava', false],
+  ])(
+    'refresh `quiet` com o %s: SessionGoneError sem anunciar fim nem limpar — quem chamou decide (PP-203)',
+    async (_label, snapshotBeforeClearing) => {
+      const sent = snapshotBeforeClearing ? readSession() : ((storage.tokens = null), readSession())
+      if (snapshotBeforeClearing) storage.tokens = null
+      await expect(refreshAccessToken(sent, undefined, { quiet: true })).rejects.toBeInstanceOf(
+        SessionGoneError,
+      )
+      expect(sessionEnded).not.toHaveBeenCalled()
+      expect(sessionExpired).not.toHaveBeenCalled()
+      expect(clearTokens).not.toHaveBeenCalled()
+      expect(refreshCalls()).toHaveLength(0)
+    },
+  )
+
+  it('controle: o mesmo par limpo depois do envio, sem `quiet`, anuncia o fim (logout)', async () => {
+    const sent = readSession()
+    storage.tokens = null
+    await expect(refreshAccessToken(sent)).rejects.toBeInstanceOf(SessionGoneError)
+    expect(sessionEnded).toHaveBeenCalledTimes(1)
+  })
+
+  it('refresh `quiet` com 200 ilegível: é fim, como sem `quiet` (o refresh token de uso único já foi gasto) — sai como recusa 401, sem limpar nem anunciar: quem chamou encerra', async () => {
+    vi.mocked(fetch).mockResolvedValue(jsonResponse(200, { inesperado: true }))
+    const sent = readSession()
+    const error = await refreshAccessToken(sent, undefined, { quiet: true }).catch((e) => e)
+    expect(isRefreshRefusal(error)).toBe(true)
+    expect(error).toMatchObject({ status: 401 })
+    expect(storage.tokens).toEqual({ accessToken: 'a-vencido', refreshToken: 'r1' })
+    expect(sessionExpired).not.toHaveBeenCalled()
+  })
+
+  it('controle: o mesmo 200 ilegível sem `quiet` limpa o par e anuncia "expirou"', async () => {
+    vi.mocked(fetch).mockResolvedValue(jsonResponse(200, { inesperado: true }))
+    await expect(refreshAccessToken(readSession())).rejects.toMatchObject({ status: 401 })
+    expect(storage.tokens).toBeNull()
+    expect(sessionExpired).toHaveBeenCalledTimes(1)
   })
 
   it('par de dono ilegível: outro caminho renovou, mas o par novo não é entregue', async () => {
@@ -881,5 +934,84 @@ describe('apiRequest — relógio do servidor', () => {
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, {}))
     await apiRequest('/qualquer', { method: 'POST', skipHealthNotification: true })
     expect(serverClockOffset()).toBeNull()
+  })
+})
+
+describe('downloadFile — teto de tempo', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn())
+    URL.createObjectURL = vi.fn().mockReturnValue('blob:http://localhost/x')
+    URL.revokeObjectURL = vi.fn()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  /**
+   * Uma resposta 200 cujo `blob()` devolve um `Blob` do jsdom — o mesmo
+   * `Blob` global que `downloadFile` testa com `instanceof`.
+   *
+   * O corpo NÃO é um `Blob`: `Response` é o do Node (undici) e, no Node 22
+   * (o do CI), construí-lo com o `Blob` do jsdom quebra em
+   * `TypeError: object.stream is not a function` — o Blob do jsdom não tem
+   * `.stream()`, que o undici chama ao embrulhar o corpo. No Node 24 passa, e
+   * foi assim que o teste ficou verde na máquina de dev e vermelho no CI.
+   */
+  function fileResponse(): Response {
+    const response = new Response('x', { status: 200 })
+    vi.spyOn(response, 'blob').mockResolvedValue(new Blob(['x']))
+    return response
+  }
+
+  /** Os `delay` com que `window.setTimeout` foi chamado durante o download. */
+  async function timeoutsArmedBy(options?: { timeoutMs?: number }): Promise<unknown[]> {
+    vi.mocked(fetch).mockResolvedValueOnce(fileResponse())
+    const setTimeoutSpy = vi.spyOn(window, 'setTimeout')
+    await downloadFile('/vouchers/export?format=pdf', 'application/pdf', 'x.pdf', {
+      skipHealthNotification: true,
+      ...options,
+    })
+    return setTimeoutSpy.mock.calls.map(([, delay]) => delay)
+  }
+
+  it('o `Retry-After` do 429 chega à tela como segundos de espera (PP-325)', async () => {
+    const response = new Response(
+      JSON.stringify({ statusCode: 429, message: 'Rate limit exceeded.' }),
+      { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '240' } },
+    )
+    vi.mocked(fetch).mockResolvedValueOnce(response)
+
+    const error = await downloadFile('/vouchers/export?format=pdf', 'application/pdf', 'x.pdf', {
+      op: 'voucher.export',
+      skipHealthNotification: true,
+    }).catch((err: unknown) => err)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({ status: 429, retryAfterSeconds: 240 })
+  })
+
+  it('429 sem `Retry-After`: o tempo de espera fica ausente, nunca inventado', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      jsonResponse(429, { statusCode: 429, message: 'Rate limit exceeded.' }),
+    )
+
+    const error = await downloadFile('/vouchers/export?format=pdf', 'application/pdf', 'x.pdf', {
+      op: 'voucher.export',
+      skipHealthNotification: true,
+    }).catch((err: unknown) => err)
+
+    expect(error).toMatchObject({ status: 429, retryAfterSeconds: undefined })
+  })
+
+  it('usa DOWNLOAD_TIMEOUT_MS, não os 15s das leituras JSON', async () => {
+    // Um export do recorte inteiro (até ~20 mil linhas) leva mais que 15s para
+    // ser gerado; abortar no cliente deixava o servidor trabalhando à toa.
+    expect(await timeoutsArmedBy()).toContain(DOWNLOAD_TIMEOUT_MS)
+  })
+
+  it('respeita um timeoutMs explícito de quem chama', async () => {
+    expect(await timeoutsArmedBy({ timeoutMs: 5_000 })).toContain(5_000)
   })
 })

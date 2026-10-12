@@ -39,7 +39,8 @@ const emptyForm: CreateEstablishmentInput = {
 export function Partners() {
   const queryClient = useQueryClient()
   const { isPagana, hasPermission, hasCapability } = usePermission()
-  const { companyId } = useWorkContext()
+  // Só uma escolha desta sessão vai no link (mesma regra do `contextHref`).
+  const { companyId, companyExplicit } = useWorkContext()
   // Mesmo gate do botão de ativar/desativar na coluna Ações, abaixo — espelha
   // o `<Can perform="canManageMasterData" capability="establishmentWrites"
   // requirePagana>`, porque a condição da coluna (`meta.interactive`) precisa
@@ -326,7 +327,9 @@ export function Partners() {
         // empresa escolhida nesta aba — a aba nova começa sem `sessionCompany`
         // e cairia no localStorage (que pode estar desatualizado) ou na
         // primeira empresa (PP-101, revisão #88, achado 3 do round 3).
-        getRowHref={(partner) => withCompany(`/parceiros/${partner.id}`, companyId)}
+        getRowHref={(partner) =>
+          withCompany(`/parceiros/${partner.id}`, companyExplicit ? companyId : null)
+        }
       />
 
       {/* Modal Criar Parceiro */}

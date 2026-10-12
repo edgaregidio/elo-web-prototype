@@ -1,0 +1,117 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { paganaUser, renderWithLocation, renderWithProviders } from '../test/renderWithProviders'
+import { Users } from './Users'
+import { listUsers } from '../features/users/api/users-api'
+import { listRoles } from '../features/roles/api/roles-api'
+import type { User } from '../features/users/types/user.types'
+
+vi.mock('../features/users/api/users-api', () => ({ listUsers: vi.fn() }))
+vi.mock('../features/roles/api/roles-api', () => ({ listRoles: vi.fn() }))
+vi.mock('../features/establishments/api/establishments-api', () => ({
+  listEstablishments: vi.fn(() => Promise.resolve({ items: [], total: 0 })),
+  getEstablishment: vi.fn(),
+}))
+
+function aUser(overrides: Partial<User>): User {
+  return {
+    id: 'u-1',
+    login: 'maria',
+    name: 'Maria Souza',
+    email: 'maria@pagana.com.br',
+    roleId: 'r-1',
+    role: 'r-1',
+    permissions: [],
+    establishmentId: null,
+    active: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  }
+}
+
+function renderUsers() {
+  return renderWithProviders(<Users />, { user: paganaUser(), initialEntries: ['/usuarios'] })
+}
+
+describe('Users', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  function mockList(items: User[]) {
+    vi.mocked(listUsers).mockResolvedValue({ items, total: items.length, limit: 50, offset: 0 })
+    vi.mocked(listRoles).mockResolvedValue([
+      { id: 'r-1', name: 'admin', label: 'Administrador' },
+    ] as Awaited<ReturnType<typeof listRoles>>)
+  }
+
+  it('lista os usuários com o rótulo do perfil, o parceiro e o status', async () => {
+    mockList([
+      aUser({}),
+      aUser({
+        id: 'u-2',
+        name: null,
+        login: 'joao',
+        email: null,
+        active: false,
+        establishment: { id: 'e-1', name: 'LUGANO' },
+      }),
+    ])
+
+    renderUsers()
+
+    expect(await screen.findByText('Maria Souza')).toBeInTheDocument()
+    expect(screen.getByText('maria@pagana.com.br')).toBeInTheDocument()
+    expect(screen.getAllByText('Administrador').length).toBeGreaterThan(0)
+    // Sem nome e sem e-mail, ambos caem no login; o parceiro vem embutido na linha.
+    expect(screen.getAllByText('joao')).toHaveLength(2)
+    expect(screen.getByText('LUGANO')).toBeInTheDocument()
+    expect(screen.getByText('Ativo')).toBeInTheDocument()
+    expect(screen.getByText('Inativo')).toBeInTheDocument()
+  })
+
+  it('por padrão pede só os ativos; "Todos" tira o filtro de status da consulta', async () => {
+    mockList([aUser({})])
+    renderUsers()
+
+    await waitFor(() => expect(listUsers).toHaveBeenCalled())
+    expect(vi.mocked(listUsers).mock.calls[0][0]).toMatchObject({ active: 'true' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Todos' }))
+
+    await waitFor(() => {
+      const last = vi.mocked(listUsers).mock.calls.at(-1)?.[0] ?? {}
+      expect(last).not.toHaveProperty('active')
+    })
+  })
+
+  it('"Editar Usuário" abre /usuarios/:id e "Novo usuário" abre /usuarios/novo', async () => {
+    mockList([aUser({ id: 'u-9' })])
+    const { location } = renderWithLocation(<Users />, {
+      user: paganaUser(),
+      initialEntries: ['/usuarios'],
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar Usuário' }))
+    expect(location().pathname).toBe('/usuarios/u-9')
+
+    fireEvent.click(screen.getByRole('button', { name: /Novo usuário parceiro/ }))
+    expect(location().pathname).toBe('/usuarios/novo')
+  })
+
+  it('lista vazia mostra a mensagem; erro mostra "Tentar novamente"', async () => {
+    mockList([])
+    const { unmount } = renderUsers()
+    expect(await screen.findByText('Nenhum usuário encontrado.')).toBeInTheDocument()
+    unmount()
+
+    // `mockRejectedValueOnce`, não `mockRejectedValue` (PP-109 review):
+    // `afterEach` zera só as CHAMADAS (`vi.clearAllMocks()`), nunca a
+    // implementação — um `mockRejectedValue` permanente aqui vazaria para
+    // qualquer `it` futuro deste arquivo que não chame `mockList` de novo.
+    vi.mocked(listUsers).mockRejectedValueOnce(new Error('falhou'))
+    renderUsers()
+    expect(await screen.findByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument()
+  })
+})

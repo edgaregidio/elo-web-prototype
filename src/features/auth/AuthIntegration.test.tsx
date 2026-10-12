@@ -19,10 +19,10 @@ const MOCK_EXPIRED_ACCESS_TOKEN =
 const server = setupServer(
   http.post('*/auth/login', async ({ request }) => {
     const body = (await request.json()) as { email?: string; login?: string }
-    if (body.email === 'invalid@example.com') {
+    if (body.login === 'invalid@example.com') {
       return new HttpResponse(null, { status: 401 })
     }
-    if (body.email === 'malformed@example.com') {
+    if (body.login === 'malformed@example.com') {
       return HttpResponse.json({ accessToken: 'invalid', refreshToken: MOCK_REFRESH_TOKEN })
     }
 

@@ -54,12 +54,12 @@ describe('auth-api (PP-45)', () => {
     expect(isPasswordChangeRequired({ accessToken: 'a', refreshToken: 'r' })).toBe(false)
   })
 
-  it('requestPasswordResetApi é público, manda o e-mail cru como `email` (PP-250; a API apara e resolve a caixa) e erra só na tela', () => {
+  it('requestPasswordResetApi é público, manda o e-mail cru no campo `login` (PP-424, transição; a API apara e resolve a caixa) e erra só na tela', () => {
     void requestPasswordResetApi('  Op@X.com ')
     expect(apiRequest).toHaveBeenCalledWith('/auth/password-reset/request', {
       op: 'auth.passwordResetRequest',
       method: 'POST',
-      body: { email: '  Op@X.com ' },
+      body: { login: '  Op@X.com ' },
       skipAuth: true,
       skipHealthNotification: true,
     })
@@ -77,7 +77,7 @@ describe('auth-api (PP-45)', () => {
     })
   })
 
-  it('loginApi manda o e-mail cru como `email` (PP-250, sem `login`), numa tentativa só', async () => {
+  it('loginApi manda o e-mail cru no campo `login` (PP-424, transição; sem `email`), numa tentativa só', async () => {
     vi.mocked(apiRequest).mockRejectedValueOnce(
       new ApiError({
         op: 'auth.login',
@@ -91,7 +91,7 @@ describe('auth-api (PP-45)', () => {
     expect(apiRequest).toHaveBeenCalledWith('/auth/login', {
       op: 'auth.login',
       method: 'POST',
-      body: { email: ' Op@X.com ', password: 'p' },
+      body: { login: ' Op@X.com ', password: 'p' },
       skipHealthNotification: false,
       skipAuth: true,
     })

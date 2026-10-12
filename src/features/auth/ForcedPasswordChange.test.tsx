@@ -21,8 +21,8 @@ vi.mock('../../components/@core/CustomToast', () => ({
 const server = setupServer(
   http.get('*/permissions', () => HttpResponse.json([])),
   http.post('*/auth/login', async ({ request }) => {
-    const body = (await request.json()) as { email: string }
-    if (body.email === 'vencida@example.com') {
+    const body = (await request.json()) as { login: string }
+    if (body.login === 'vencida@example.com') {
       return HttpResponse.json(
         { code: 'TEMPORARY_PASSWORD_EXPIRED', message: 'x' },
         { status: 401 },

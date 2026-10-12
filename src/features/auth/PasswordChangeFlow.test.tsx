@@ -46,10 +46,10 @@ let lastChangeBody: unknown = null
 
 const server = setupServer(
   http.post('*/auth/login', async ({ request }) => {
-    const body = (await request.json()) as { email: string }
+    const body = (await request.json()) as { login: string }
     // Corpo vazio (fora do contrato): nem par nem troca pendente.
-    if (body.email === 'vazio@example.com') return new HttpResponse(null, { status: 204 })
-    if (body.email === 'marcada@example.com') {
+    if (body.login === 'vazio@example.com') return new HttpResponse(null, { status: 204 })
+    if (body.login === 'marcada@example.com') {
       return HttpResponse.json({
         mustChangePassword: true,
         reason: 'TEMPORARY_PASSWORD',

@@ -1,6 +1,6 @@
 /**
- * `POST /auth/login` (PP-250): a conta é nomeada pelo e-mail. O `login` antigo
- * a API ainda aceita de clientes velhos; a Web manda só `email`.
+ * O que a tela de login coleta (PP-250): a conta é nomeada pelo e-mail. No fio
+ * ele vai como `login` durante a transição (PP-424, ver `loginApi`).
  */
 export interface LoginCredentials {
   email: string

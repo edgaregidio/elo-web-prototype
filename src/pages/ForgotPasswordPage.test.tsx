@@ -149,17 +149,17 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     expect(await screen.findByRole('heading', { name: 'Esqueci minha senha' })).toBeInTheDocument()
   })
 
-  it('envia o e-mail como `email` (PP-250; a API apara e resolve a caixa) e mostra a mensagem neutra', async () => {
+  it('envia o e-mail no campo `login` (PP-424, transição; a API apara e resolve a caixa) e mostra a mensagem neutra', async () => {
     const user = userEvent.setup()
     renderAt('/esqueci-senha')
     await user.type(await screen.findByLabelText('E-mail'), '  Op@X.com ')
     await user.click(screen.getByRole('button', { name: 'Enviar link' }))
     expect(await screen.findByText(NEUTRAL)).toBeInTheDocument()
     // O campo de e-mail do navegador já tira as pontas; a caixa vai como veio.
-    expect(requests).toEqual([{ email: 'Op@X.com' }])
+    expect(requests).toEqual([{ login: 'Op@X.com' }])
   })
 
-  it('o login manda `{ email, password }` (PP-250, sem `login`), com a caixa como digitada', async () => {
+  it('o login manda o e-mail como `{ login, password }` (PP-424, transição; sem `email`), com a caixa como digitada', async () => {
     const logins: unknown[] = []
     server.use(
       http.post('*/auth/login', async ({ request }) => {
@@ -172,7 +172,7 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     await user.type(await screen.findByLabelText('E-mail'), '  Op@X.com ')
     await user.type(screen.getByLabelText('Senha'), 'senha-123')
     await user.click(screen.getByRole('button', { name: /entrar no sistema/i }))
-    const sent = { email: 'Op@X.com', password: 'senha-123' }
+    const sent = { login: 'Op@X.com', password: 'senha-123' }
     await waitFor(() => expect(logins).toEqual([sent]))
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(logins).toEqual([sent])

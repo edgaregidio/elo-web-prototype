@@ -11,16 +11,20 @@ import type {
 } from '../types/auth.types'
 
 /**
- * Login pelo e-mail (PP-250: `{ email, password }` — o `login` antigo a API
- * ainda aceita de clientes velhos, mas a Web não o manda mais), com o valor
- * CRU, como digitado: o voucher-api é o dono da normalização
- * (`resolveLoginUser`: aparado e sem caixa), a mesma do pedido de redefinição.
+ * Login pelo e-mail, com o valor CRU, como digitado: o voucher-api é o dono da
+ * normalização (`resolveLoginUser`: aparado e sem caixa), a mesma do pedido de
+ * redefinição.
+ *
+ * PP-424 — na transição o e-mail vai no campo `login` (`{ login, password }`):
+ * a API antiga só tem `login` no DTO (com `forbidNonWhitelisted`, um `email`
+ * seria recusado), e a nova lê `login` COMO o e-mail. A troca para `email`
+ * fica para a fase 2 da PP-250, quando o campo legado sair da API.
  */
-export async function loginApi(credentials: LoginCredentials): Promise<LoginResponse> {
+export async function loginApi({ email, password }: LoginCredentials): Promise<LoginResponse> {
   return apiRequest<LoginResponse>('/auth/login', {
     op: 'auth.login',
     method: 'POST',
-    body: credentials,
+    body: { login: email, password },
     skipHealthNotification: false,
     skipAuth: true,
   })
@@ -76,14 +80,15 @@ export async function getMeApi(
 
 /**
  * PP-40. Público; a API responde sempre o mesmo 202 (anti-enumeração).
- * PP-250: pelo e-mail (`{ email }`). Valor CRU: quem apara e ignora a caixa é
- * a API, com a mesma regra do login.
+ * Pelo e-mail, valor CRU: quem apara e ignora a caixa é a API, com a mesma
+ * regra do login. PP-424: como no login, o e-mail vai no campo `login`
+ * (`{ login }`) durante a transição — `email` só na fase 2 da PP-250.
  */
 export async function requestPasswordResetApi(email: string): Promise<PasswordResetAccepted> {
   return apiRequest<PasswordResetAccepted>('/auth/password-reset/request', {
     op: 'auth.passwordResetRequest',
     method: 'POST',
-    body: { email },
+    body: { login: email },
     skipAuth: true,
     // A página mostra a falha no próprio formulário (rede ≠ 5xx): o aviso
     // global de "API fora do ar" seria a mesma mensagem duas vezes.

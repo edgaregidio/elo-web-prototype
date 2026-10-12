@@ -31,6 +31,7 @@ export async function listEstablishments(
   const queryStr = searchParams.toString()
   const response = await apiRequest<PageResult<Establishment> | Establishment[]>(
     `/establishments${queryStr ? `?${queryStr}` : ''}`,
+    { op: 'establishment.list' },
   )
 
   if (!response) {
@@ -60,11 +61,12 @@ export async function listEstablishments(
 }
 
 export function getEstablishment(id: string): Promise<Establishment> {
-  return apiRequest<Establishment>(`/establishments/${id}`)
+  return apiRequest<Establishment>(`/establishments/${id}`, { op: 'establishment.get' })
 }
 
 export function createEstablishment(input: CreateEstablishmentInput): Promise<Establishment> {
   return apiRequest<Establishment>('/establishments', {
+    op: 'establishment.create',
     method: 'POST',
     body: input,
   })
@@ -75,6 +77,7 @@ export function updateEstablishment(
   input: UpdateEstablishmentInput,
 ): Promise<Establishment> {
   return apiRequest<Establishment>(`/establishments/${id}`, {
+    op: 'establishment.update',
     method: 'PATCH',
     body: input,
   })
@@ -82,6 +85,7 @@ export function updateEstablishment(
 
 export function deactivateEstablishment(id: string): Promise<Establishment> {
   return apiRequest<Establishment>(`/establishments/${id}`, {
+    op: 'establishment.deactivate',
     method: 'DELETE',
   })
 }
@@ -126,6 +130,7 @@ async function listFacet(path: string, params: ListFacetParams): Promise<PageRes
   const queryStr = searchParams.toString()
   const response = await apiRequest<PageResult<string> | string[]>(
     `${path}${queryStr ? `?${queryStr}` : ''}`,
+    { op: 'establishment.facets' },
   )
 
   // A mesma tolerância das outras listas deste arquivo: página OU array cru.

@@ -17,6 +17,20 @@ vi.mock('react-router-dom', async (importOriginal) => {
   return { ...actual, useNavigate: () => navigateMock }
 })
 
+// O provider de verdade vive no DefaultLayout (PP-98); aqui só a forma do
+// contexto que `Partners` consome (`withCompany` no `getRowHref`, achado 3
+// do round 3).
+const workContext = vi.hoisted(() => ({
+  companyId: null as string | null,
+  companyExplicit: false,
+}))
+vi.mock('../features/context/use-work-context', () => ({
+  useWorkContext: () => ({
+    companyId: workContext.companyId,
+    companyExplicit: workContext.companyExplicit,
+  }),
+}))
+
 const establishment: Establishment = {
   id: 'establishment-1',
   name: 'Restaurante Sabor Caipira',
@@ -150,9 +164,33 @@ describe('Partners', () => {
 describe('Partners: linha abre o parceiro (PP-101)', () => {
   afterEach(() => {
     vi.clearAllMocks()
+    workContext.companyId = null
+    workContext.companyExplicit = false
   })
 
   it('a primeira célula da linha é um <a href> de verdade para /parceiros/:id', async () => {
+    renderWithProviders(<Partners />, { user: paganaUser() })
+
+    const link = await screen.findByRole('link', { name: new RegExp(establishment.name) })
+    expect(link).toHaveAttribute('href', '/parceiros/establishment-1')
+  })
+
+  // PP-101, revisão #88, achado 3 do round 3: sem `?empresa` no href, abrir
+  // o parceiro em nova aba (Ctrl/Cmd/middle-click) perdia a empresa escolhida
+  // nesta aba — a aba nova não tem `sessionCompany` e cairia no localStorage
+  // (desatualizado) ou na primeira empresa.
+  it('carrega a empresa escolhida nesta sessão no href, como o GlobalSearch', async () => {
+    workContext.companyId = 'c-sul'
+    workContext.companyExplicit = true
+    renderWithProviders(<Partners />, { user: paganaUser() })
+
+    const link = await screen.findByRole('link', { name: new RegExp(establishment.name) })
+    expect(link).toHaveAttribute('href', '/parceiros/establishment-1?empresa=c-sul')
+  })
+
+  it('não leva a empresa que veio só do padrão ou da guardada (review do #87)', async () => {
+    workContext.companyId = 'c-sul'
+    workContext.companyExplicit = false
     renderWithProviders(<Partners />, { user: paganaUser() })
 
     const link = await screen.findByRole('link', { name: new RegExp(establishment.name) })
@@ -184,6 +222,36 @@ describe('Partners: linha abre o parceiro (PP-101)', () => {
     expect(await screen.findByRole('button', { name: 'Confirmar' })).toBeInTheDocument()
     expect(navigateMock).not.toHaveBeenCalled()
   })
+
+  // PP-101, revisão #88, achado 5 do round 2: a coluna Ações não navegava o
+  // CLIQUE NO BOTÃO (teste acima), mas qualquer clique no resto da célula —
+  // errar o botão por poucos pixels — ainda caía no handler da linha. A
+  // coluna ganhou `data-row-ignore`.
+  it('clicar perto do botão, na célula de Ações mas fora dele, não navega', async () => {
+    renderWithProviders(<Partners />, {
+      user: paganaUser({ capabilities: withCapabilities('establishmentWrites') }),
+    })
+
+    const button = await screen.findByRole('button', { name: /desativar parceiro/i })
+    fireEvent.click(button.closest('td')!)
+    expect(navigateMock).not.toHaveBeenCalled()
+  })
+
+  // PP-101, revisão #88, achado 4 do round 3: sem a capability o botão de
+  // ativar/desativar nem renderiza (`<Can>` acima), mas a coluna continuava
+  // marcada `interactive` incondicionalmente — virava uma faixa morta, com
+  // cursor de mão, que não navegava nem fazia nada. Sem o botão, a célula
+  // deve se comportar como o resto da linha.
+  it('sem a capability de ativar/desativar, a célula de Ações navega como o resto da linha', async () => {
+    renderWithProviders(<Partners />, {
+      user: paganaUser({ capabilities: withCapabilities() }),
+    })
+
+    const row = (await screen.findByText(establishment.name)).closest('tr')!
+    const cells = row.querySelectorAll('td')
+    fireEvent.click(cells[cells.length - 1])
+    expect(navigateMock).toHaveBeenCalledWith('/parceiros/establishment-1')
+  })
 })
 
 describe('Partners: filtros na URL (PP-101)', () => {
@@ -200,7 +268,10 @@ describe('Partners: filtros na URL (PP-101)', () => {
   })
 
   it('?city=Gramado na URL é enviado à API e sobrevive na tela', async () => {
-    renderWithProviders(<Partners />, { user: paganaUser(), route: '/parceiros?city=Gramado' })
+    renderWithProviders(<Partners />, {
+      user: paganaUser(),
+      initialEntries: ['/parceiros?city=Gramado'],
+    })
 
     await waitFor(() =>
       expect(listEstablishments).toHaveBeenCalledWith(expect.objectContaining({ city: 'Gramado' })),
@@ -215,7 +286,7 @@ describe('Partners: filtros na URL (PP-101)', () => {
   it('?segment=RESTAURANT na URL é enviado à API e sobrevive na tela', async () => {
     renderWithProviders(<Partners />, {
       user: paganaUser(),
-      route: '/parceiros?segment=RESTAURANT',
+      initialEntries: ['/parceiros?segment=RESTAURANT'],
     })
 
     await waitFor(() =>

@@ -166,10 +166,8 @@ describe('ListToolbar', () => {
         </>
       )
     }
-    renderWithProviders(<Probe />, { route: '/?audit=x&code=abc' })
+    renderWithProviders(<Probe />, { initialEntries: ['/?audit=x&code=abc'] })
 
-    await waitFor(() =>
-      expect(screen.getByTestId('filters')).toHaveTextContent('{"code":"abc"}'),
-    )
+    await waitFor(() => expect(screen.getByTestId('filters')).toHaveTextContent('{"code":"abc"}'))
   })
 })

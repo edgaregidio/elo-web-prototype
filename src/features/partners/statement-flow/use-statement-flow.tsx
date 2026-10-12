@@ -5,12 +5,27 @@ import { useEscapeKey } from '../../../hooks/use-escape-key'
 import { ApiError } from '../../../lib/api/api-error'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { getEstablishment } from '../../establishments/api/establishments-api'
-import { getStatementDetail, transitionStatement } from '../../statements/api/statements-api'
+import {
+  getStatementDetail,
+  transitionStatement,
+  transitionStatementsBatch,
+} from '../../statements/api/statements-api'
+import {
+  describeBatchItemFailure,
+  describeBatchRequestRefusal,
+} from '../../statements/batch-transition-error'
+import {
+  BatchConfirmDialog,
+  type ApprovalCandidate,
+} from '../../statements/components/BatchConfirmDialog'
 import { describeStatementTransitionError } from '../../statements/transition-statement-error'
 import type { StatementTransitionAction } from '../../statements/types/statement.types'
-import { ApproveStatementModal } from './ApproveStatementModal'
 import { ConfirmPaymentModal } from './ConfirmPaymentModal'
-import { toMonthlyStatement, type MonthlyStatement } from './monthly-statement'
+import {
+  detailToMonthlyStatement,
+  mergeStatementDetail,
+  type MonthlyStatement,
+} from './monthly-statement'
 import { RejectStatementModal } from './RejectStatementModal'
 import { StatementPopover } from './StatementPopover'
 
@@ -22,8 +37,9 @@ export interface StatementFlow {
 }
 
 /**
- * Fluxo de uma fatura de parceiro: popover de gestão, aprovar, rejeitar (motivo
- * obrigatório) e confirmar pagamento, todos pelo PATCH /statements/{id}. Na
+ * Fluxo de uma fatura de parceiro: popover de gestão (com o painel da NF,
+ * PP-67), rejeitar (motivo obrigatório) e confirmar pagamento pelo PATCH
+ * /statements/{id}; aprovar pela rota de lote com um id só (PP-73). Na
  * aba Financeiro (PP-102), a única porta de entrada é `openStatement` — as
  * transições em si (análise, aprovar/rejeitar, pagar) só abrem a partir dos
  * botões do próprio popover (`<Can requirement="canReviewStatements">`), não
@@ -44,13 +60,23 @@ export function useStatementFlow({ establishmentId }: { establishmentId: string 
   const [statementToReject, setStatementToReject] = useState<MonthlyStatement | null>(null)
   const [activeStatementDetail, setActiveStatementDetail] = useState<MonthlyStatement | null>(null)
   const [rejectionReasonInput, setRejectionReasonInput] = useState('')
+  // A recusa da requisição de aprovação (senha ausente/errada/bloqueada):
+  // mantém o modal aberto, ao contrário das outras recusas de transição.
+  const [approveRefusal, setApproveRefusal] = useState<string | null>(null)
+  // Se o `StatementInvoicePanel` embutido no popover tem um modal próprio
+  // aberto (enviar/excluir/substituir NF). Os dois listeners de Esc vivem no
+  // `window` sem pilha; sem isto, um Esc durante o upload fecha o popover
+  // INTEIRO junto com o modal da NF, e o estado de envio vai embora com ele.
+  const [nfModalOpen, setNfModalOpen] = useState(false)
   // Guarda o id do último clique em `openStatement` (abaixo): sem isso, uma
   // resposta atrasada do GET de um extrato anterior pode sobrescrever o
   // popover de um clique mais recente.
   const openingIdRef = useRef<string | null>(null)
 
   useEscapeKey(() => setInvoiceToConfirm(null), !!invoiceToConfirm)
-  useEscapeKey(() => setStatementToApprove(null), !!statementToApprove)
+  // Sem binding de Escape para a aprovação: `BatchConfirmDialog` já tem o
+  // próprio, e chama `onCancel` — dois listeners fechando o mesmo modal
+  // divergiriam no dia em que um dos dois ganhasse um efeito colateral extra.
   useEscapeKey(() => setStatementToReject(null), !!statementToReject)
   // Fecha o popover E solta `openingIdRef` juntos: sem isso, uma resposta
   // atrasada do GET de `openStatement` (ver abaixo) acha `openingIdRef.current`
@@ -59,8 +85,9 @@ export function useStatementFlow({ establishmentId }: { establishmentId: string 
   const closePopover = () => {
     openingIdRef.current = null
     setActiveStatementDetail(null)
+    setNfModalOpen(false)
   }
-  useEscapeKey(closePopover, !!activeStatementDetail)
+  useEscapeKey(closePopover, !!activeStatementDetail && !nfModalOpen)
 
   const closeTransitionModals = () => {
     setInvoiceToConfirm(null)
@@ -79,6 +106,9 @@ export function useStatementFlow({ establishmentId }: { establishmentId: string 
       action: StatementTransitionAction
       reason?: string
     }) => transitionStatement(id, { action, reason }),
+    // O `onError` abaixo já mostra o toast; sem a flag, o default do
+    // `MutationCache` mostraria um segundo por cima.
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async (_, variables) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
       closeTransitionModals()
@@ -122,6 +152,80 @@ export function useStatementFlow({ establishmentId }: { establishmentId: string 
     },
   })
 
+  const approveMutation = useMutation({
+    mutationFn: transitionStatementsBatch,
+    // O erro é tratado no próprio `catch` de quem chama `mutateAsync` (recusa
+    // inline no modal, ou toast próprio). Sem a flag, o default do
+    // `MutationCache` mostraria um segundo toast por cima.
+    meta: { skipGlobalErrorToast: true },
+  })
+
+  /** O recorte de `MonthlyStatement` que `BatchConfirmDialog` precisa. */
+  const toApprovalCandidate = (s: MonthlyStatement): ApprovalCandidate => ({
+    id: s.id,
+    establishmentName: establishmentQuery.data?.name ?? s.id,
+    totalDueCents: s.invoiceAmountCents,
+    billedTo: s.billedTo,
+    hasAttachment: s.hasAttachment,
+  })
+
+  const closeApprove = () => {
+    setStatementToApprove(null)
+    setApproveRefusal(null)
+  }
+
+  /**
+   * A aprovação unitária passa pela MESMA rota de lote do fechamento mensal
+   * (`POST /statements/transitions`, PP-70), com um id só — é o que garante
+   * que esta tela e a tela de fechamento em lote nunca divergem na exigência
+   * de senha e checklist para aprovar.
+   */
+  const runApprove = async (extra: { password?: string }) => {
+    if (!statementToApprove) return
+    setApproveRefusal(null)
+    const approvedId = statementToApprove.id
+    try {
+      const result = await approveMutation.mutateAsync({
+        statementIds: [approvedId],
+        action: 'APPROVE',
+        password: extra.password,
+      })
+      const [item] = result.items
+      // Fecha o modal ANTES de aguardar a invalidação: com o botão já
+      // reabilitado por `isPending` virar `false`, esperar o refetch inteiro
+      // deixava uma janela em que o operador clicava "Aprovar" de novo.
+      setStatementToApprove(null)
+      if (item?.outcome === 'REFUSED') {
+        notify.error('Fatura não aprovada', describeBatchItemFailure(item))
+        // Transição ilegal (409) ou fatura sumida (404): a linha ficou velha
+        // (outra aba já mudou o status). Fecha também o detalhe e o pagamento
+        // desta mesma fatura, igual ao `onError` do `transitionMutation`.
+        if (item.code === 'STATEMENT_ILLEGAL_TRANSITION' || item.status === 404) {
+          const closeIfSame = (current: MonthlyStatement | null) => {
+            if (current?.id !== approvedId) return current
+            if (openingIdRef.current === approvedId) openingIdRef.current = null
+            return null
+          }
+          setActiveStatementDetail(closeIfSame)
+          setInvoiceToConfirm(closeIfSame)
+        }
+      } else {
+        notify.success('Fatura aprovada')
+      }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
+    } catch (err) {
+      const described = describeBatchRequestRefusal(err, 'APPROVE')
+      // A recusa da senha mantém o modal ABERTO e a seleção intacta — fechá-lo
+      // obrigaria a refazer a conferência inteira por um erro de digitação.
+      if (described.password) {
+        setApproveRefusal(described.description)
+      } else {
+        setStatementToApprove(null)
+        notify.error(described.title, described.description)
+      }
+    }
+  }
+
   // O "pago" é sempre o status da API (PATCH /statements/{id} MARK_PAID):
   // nada de marcar só no estado local, senão recarregar a página desfaz.
   const handleConfirmPayment = () => {
@@ -137,7 +241,7 @@ export function useStatementFlow({ establishmentId }: { establishmentId: string 
     try {
       const detail = await getStatementDetail(statement.id)
       if (openingIdRef.current === statement.id) {
-        setActiveStatementDetail(toMonthlyStatement(detail))
+        setActiveStatementDetail(detailToMonthlyStatement(detail))
       }
     } catch {
       // Mantém os dados da linha, já exibidos.
@@ -157,16 +261,15 @@ export function useStatementFlow({ establishmentId }: { establishmentId: string 
       )}
 
       {statementToApprove && (
-        <ApproveStatementModal
-          statement={statementToApprove}
-          isPending={transitionMutation.isPending}
-          onClose={() => setStatementToApprove(null)}
-          onConfirm={() => {
-            transitionMutation.mutate({
-              id: statementToApprove.id,
-              action: 'APPROVE',
-            })
-          }}
+        // Mesmo modal e mesma rota do fechamento mensal em lote (PP-73):
+        // checklist de conferência e senha, com um id só.
+        <BatchConfirmDialog
+          action="APPROVE"
+          statements={[toApprovalCandidate(statementToApprove)]}
+          refusal={approveRefusal}
+          submitting={approveMutation.isPending}
+          onCancel={closeApprove}
+          onConfirm={(extra) => void runApprove(extra)}
         />
       )}
 
@@ -191,8 +294,13 @@ export function useStatementFlow({ establishmentId }: { establishmentId: string 
       {activeStatementDetail && (
         <StatementPopover
           statement={activeStatementDetail}
+          establishmentName={establishmentQuery.data?.name}
           isPending={transitionMutation.isPending}
           onClose={closePopover}
+          onInvoiceChanged={(detail) =>
+            setActiveStatementDetail((prev) => mergeStatementDetail(prev, detail))
+          }
+          onInvoiceModalOpenChange={setNfModalOpen}
           onStartReview={() =>
             transitionMutation.mutate(
               { id: activeStatementDetail.id, action: 'START_REVIEW' },
@@ -200,6 +308,7 @@ export function useStatementFlow({ establishmentId }: { establishmentId: string 
             )
           }
           onApprove={() => {
+            setApproveRefusal(null)
             setStatementToApprove(activeStatementDetail)
             closePopover()
           }}

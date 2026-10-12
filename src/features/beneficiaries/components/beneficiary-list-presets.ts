@@ -13,13 +13,21 @@ export type BeneficiaryColumnId =
  */
 export interface BeneficiaryListPreset {
   id: BeneficiaryListPresetId
+  /** Rota da página (`/brindes/pj`...) — única fonte pro redirect legado e pro menu lateral. */
+  path: string
   title: string
   subtitle: string
   fixed: { kind: BeneficiaryKind; classification?: readonly CompanyClassification[] }
   columns: readonly BeneficiaryColumnId[]
   /** Filtro opcional de classificação (só PJ): valores permitidos. */
   classificationFilter: readonly CompanyClassification[] | null
-  create: { label: string; classification: CompanyClassification } | null
+  /** `successTitle`: título do toast de criação ("PJ cadastrado"...), não
+   *  o genérico "Beneficiário". */
+  create: {
+    label: string
+    classification: CompanyClassification
+    successTitle: string
+  } | null
   /** `destinationTitle`: nome da lista para onde a linha vai (toast e diálogo). */
   reclassify: { to: CompanyClassification; label: string; destinationTitle: string } | null
   /** Cabeçalho da coluna `document` ("CNPJ", "Documento"). */
@@ -38,12 +46,13 @@ const FUNCIONARIOS_TITLE = 'Funcionários'
 export const BENEFICIARY_LIST_PRESETS = {
   pj: {
     id: 'pj',
+    path: '/brindes/pj',
     title: PJ_TITLE,
     subtitle: 'Prestadores PJ parceiros e os que ainda não foram classificados.',
     fixed: { kind: 'COMPANY', classification: ['PARTNER', 'UNKNOWN'] },
     columns: ['beneficiary', 'document', 'classification', 'phone', 'sync', 'actions'],
     classificationFilter: ['PARTNER', 'UNKNOWN'],
-    create: { label: 'Novo PJ', classification: 'UNKNOWN' },
+    create: { label: 'Novo PJ', classification: 'UNKNOWN', successTitle: 'PJ cadastrado' },
     reclassify: {
       to: 'EMPLOYEE',
       label: 'Classificar como funcionário',
@@ -55,6 +64,7 @@ export const BENEFICIARY_LIST_PRESETS = {
   },
   casais: {
     id: 'casais',
+    path: '/brindes/casais',
     title: 'Casais',
     subtitle: 'Casais sincronizados do TSE.',
     fixed: { kind: 'COUPLE' },
@@ -69,12 +79,17 @@ export const BENEFICIARY_LIST_PRESETS = {
   },
   funcionarios: {
     id: 'funcionarios',
+    path: '/brindes/funcionarios',
     title: FUNCIONARIOS_TITLE,
     subtitle: 'Funcionários da GAV que recebem brinde.',
     fixed: { kind: 'COMPANY', classification: ['EMPLOYEE'] },
     columns: ['beneficiary', 'document', 'sync', 'actions'],
     classificationFilter: null,
-    create: { label: 'Novo funcionário', classification: 'EMPLOYEE' },
+    create: {
+      label: 'Novo funcionário',
+      classification: 'EMPLOYEE',
+      successTitle: 'Funcionário cadastrado',
+    },
     reclassify: {
       to: 'PARTNER',
       label: 'Classificar como parceiro',
@@ -87,6 +102,51 @@ export const BENEFICIARY_LIST_PRESETS = {
 } as const satisfies Record<BeneficiaryListPresetId, BeneficiaryListPreset>
 
 /**
+ * "Esse valor de classificação é um que o preset deixa filtrar?" — um só
+ * predicado para os três lugares que precisavam saber (routes.tsx, o efeito
+ * de limpeza em BeneficiaryList.tsx e `queryParamsFor` abaixo), em vez de
+ * três cópias do mesmo `.includes`/`.some` a sincronizar à mão.
+ */
+export function allowsClassificationFilter(
+  preset: BeneficiaryListPreset,
+  value: unknown,
+): value is CompanyClassification {
+  return (
+    typeof value === 'string' &&
+    !!preset.classificationFilter?.includes(value as CompanyClassification)
+  )
+}
+
+/**
+ * Preset que um `kind`/`classification` externo descreveria — única fonte
+ * para quem decide "para qual página de brindes esta linha pertence" (o
+ * redirect legado de `/beneficiaries` em `routes.tsx`, e o destino de um
+ * resultado de beneficiário na busca global).
+ *
+ * Sem `kind` e sem `classification` (o `/beneficiaries` nu, que a lista
+ * antiga abria em "Todos" — casais + PJ juntos) cai em PJ, não em Casais: a
+ * fila "a classificar" é o destino mais acionável, e um operador de PJ com o
+ * link nos favoritos não pode cair numa lista onde a busca por uma PJ sempre
+ * volta vazia.
+ */
+export function legacyPresetFor(
+  kind: string | null,
+  classification: string | null,
+): BeneficiaryListPreset {
+  const { funcionarios } = BENEFICIARY_LIST_PRESETS
+  if (kind === 'COUPLE') return BENEFICIARY_LIST_PRESETS.casais
+  // `fixed.classification`, não `classificationFilter`: aqui a pergunta é
+  // "este link descreve a página de Funcionários?" (classificação FIXA da
+  // página), não "este valor é um filtro opcional válido" — Funcionários não
+  // tem filtro opcional (`classificationFilter: null`), então
+  // `allowsClassificationFilter` sempre diria não.
+  const fixedAsStrings: readonly string[] | undefined = funcionarios.fixed.classification
+  return classification && fixedAsStrings?.includes(classification)
+    ? funcionarios
+    : BENEFICIARY_LIST_PRESETS.pj
+}
+
+/**
  * Parâmetros da consulta: estado da URL + preset. O `kind` da URL é sempre
  * descartado (vale o do preset); a `classification` da URL só substitui a
  * lista fixa quando é um dos valores que o preset permite filtrar — qualquer
@@ -97,8 +157,7 @@ export function queryParamsFor(
   urlParams: ListBeneficiariesParams,
 ): ListBeneficiariesParams {
   const { kind: _kind, classification: urlClass, ...rest } = urlParams
-  const allowed = preset.classificationFilter
-  const chosen = typeof urlClass === 'string' && allowed?.includes(urlClass) ? [urlClass] : null
+  const chosen = allowsClassificationFilter(preset, urlClass) ? [urlClass] : null
   const fixedClass = preset.fixed.classification
   return {
     ...rest,

@@ -1,3 +1,15 @@
+/*
+ * Ordem de deploy: API antes da Web (rollout elo-api → gav-tse → web).
+ * `CreateBenefitInput.valueOptionsCents`, o sortKey 'valueOptionsCents'
+ * (lista de benefícios) e o `valueCents` da emissão só existem na API da lista
+ * de valores. Contra a API ANTIGA (ordem invertida): sort e criação dão 400; o
+ * `valueCents` da emissão é removido pelo whitelist do ValidationPipe e a API
+ * responde 200 sem considerá-lo (descarte silencioso).
+ *
+ * Edição: só `eligibleKinds` (ver `UpdateBenefitInput`). Os demais campos são
+ * do TSE e aparecem somente leitura no formulário de edição.
+ * Sem fallback de escrita, de propósito — ver o plano de 2026-10-01.
+ */
 import type { BeneficiaryKind } from '../../beneficiaries/types/beneficiary.types'
 
 export interface EstablishmentSummary {
@@ -10,14 +22,16 @@ export interface Benefit {
   id: string
   name: string
   /**
-   * `null` = o benefício não tem valor próprio. Não é zero: o valor mora em
-   * outro lugar. Para o catálogo espelhado do TSE isso é a regra e não a
-   * exceção — o preço está na linha do presente, não no tipo dele.
-   *
-   * Emitir contra um destes recebe 422 `BENEFIT_NOT_PRICED`, então a tela de
-   * emissão não deve oferecê-los.
+   * A lista de valores possíveis do benefício, em centavos (≥ 1, crescente).
+   * Opcional NO TIPO por um release: uma resposta antiga da API pode não
+   * trazê-la — use `valueOptionsOf`, que cai para `valueTierCents`.
    */
-  valueTierCents: number | null
+  valueOptionsCents?: number[]
+  /**
+   * @deprecated Substituído por `valueOptionsCents`. Com um só valor na lista
+   * é esse valor; com vários, `null`.
+   */
+  valueTierCents?: number | null
   establishment: EstablishmentSummary | null
   establishmentId?: string | null
   defaultValidityDays: number | null
@@ -38,16 +52,18 @@ export interface Benefit {
 
 export interface CreateBenefitInput {
   name: string
-  valueTierCents: number
+  valueOptionsCents: number[]
   eligibleKinds?: BeneficiaryKind[]
   establishmentId?: string | null
   defaultValidityDays?: number | null
 }
 
+/**
+ * Edição = SÓ elegibilidade (decisão do dono, 02/10/2026). Nome, lista de
+ * valores, estabelecimento e validade são do TSE: a API recusa qualquer um
+ * deles com 409 TSE_OWNED_RESOURCE_READ_ONLY (`assertOnlyEloOwnedFields`,
+ * ELO_OWNED_FIELDS.BENEFIT = ['eligibleKinds']). O tipo não deixa enviá-los.
+ */
 export interface UpdateBenefitInput {
-  name?: string
-  valueTierCents?: number
-  eligibleKinds?: BeneficiaryKind[]
-  establishmentId?: string | null
-  defaultValidityDays?: number | null
+  eligibleKinds: BeneficiaryKind[]
 }

@@ -1,21 +1,36 @@
 import { describe, expect, it } from 'vitest'
 import { canUseRequirement, type RemotePermissionDefinition } from './permission-requirement'
 
-const catalog = new Map<
-  RemotePermissionDefinition['name'],
-  RemotePermissionDefinition
->([
+const catalog = new Map<RemotePermissionDefinition['name'], RemotePermissionDefinition>([
   [
     'canIssueVouchers',
-    { name: 'canIssueVouchers', scope: 'gav', exposesMonetaryTotals: false, description: '' },
+    {
+      name: 'canIssueVouchers',
+      scope: 'gav',
+      channel: 'web',
+      exposesMonetaryTotals: false,
+      description: '',
+    },
   ],
   [
     'canAttachFilesToGav',
-    { name: 'canAttachFilesToGav', scope: 'gav', exposesMonetaryTotals: false, description: '' },
+    {
+      name: 'canAttachFilesToGav',
+      scope: 'gav',
+      channel: 'app',
+      exposesMonetaryTotals: false,
+      description: '',
+    },
   ],
   [
     'canReviewStatements',
-    { name: 'canReviewStatements', scope: 'partner', exposesMonetaryTotals: true, description: '' },
+    {
+      name: 'canReviewStatements',
+      scope: 'partner',
+      channel: 'web',
+      exposesMonetaryTotals: true,
+      description: '',
+    },
   ],
 ])
 
@@ -40,5 +55,28 @@ describe('canUseRequirement', () => {
     expect(
       canUseRequirement({ all: ['canIssueVouchers', 'canReviewStatements'] }, user, catalog),
     ).toBe(true)
+  })
+
+  describe('anyOf / allOf (PP-345)', () => {
+    const rule = {
+      anyOf: [
+        { allOf: [{ pagana: true as const }, 'canIssueVouchers' as const] },
+        'canReviewStatements' as const,
+      ],
+    }
+
+    it('aceita qualquer um dos ramos, e cada ramo allOf exige todos', () => {
+      expect(canUseRequirement(rule, { permissions: ['canReviewStatements'] }, catalog)).toBe(true)
+      expect(
+        canUseRequirement(rule, { permissions: ['canIssueVouchers'], pagana: true }, catalog),
+      ).toBe(true)
+      expect(canUseRequirement(rule, { permissions: ['canIssueVouchers'] }, catalog)).toBe(false)
+      expect(canUseRequirement(rule, { permissions: [], pagana: true }, catalog)).toBe(false)
+    })
+
+    it('allOf vazio não libera nada; anyOf vazio também não', () => {
+      expect(canUseRequirement({ allOf: [] }, user, catalog)).toBe(false)
+      expect(canUseRequirement({ anyOf: [] }, user, catalog)).toBe(false)
+    })
   })
 })

@@ -14,7 +14,7 @@ export function useMonthlySummary() {
   const { period } = useWorkContext()
   const effectivePeriod = period ?? currentPeriod()
   const summaryQuery = useQuery({
-    queryKey: queryKeys.dashboard.summary(effectivePeriod, effectivePeriod),
+    queryKey: queryKeys.dashboard.summary(effectivePeriod),
     queryFn: () => getDashboardSummary({ from: effectivePeriod, to: effectivePeriod }),
   })
   return { effectivePeriod, summaryQuery }

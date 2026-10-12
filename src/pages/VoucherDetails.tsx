@@ -1,0 +1,583 @@
+import { useEffect, useId, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Link, useParams } from 'react-router-dom'
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  Building2,
+  CalendarDays,
+  Clock,
+  FileText,
+  Gift,
+  Mail,
+  Ticket,
+  User as UserIcon,
+} from 'lucide-react'
+import type { ReactNode } from 'react'
+import { notify } from '../components/@core/CustomToast'
+import { InfoRow } from '../components/detail/InfoRow'
+import { MiniMetric } from '../components/detail/MiniMetric'
+import { StatusBadge } from '../components/list/StatusBadge'
+import { usePermission } from '../features/auth/hooks/use-permission'
+import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
+import { valueOptionsOf } from '../features/benefits/value-options'
+import {
+  getVoucher,
+  getVoucherNotifications,
+  getVoucherTimeline,
+  getVoucherTse,
+} from '../features/vouchers/api/vouchers-api'
+import {
+  useOptionalSection,
+  type OptionalSection,
+} from '../features/vouchers/hooks/use-optional-section'
+import { VoucherNotificationsTable } from '../features/vouchers/components/VoucherNotificationsTable'
+import { VoucherTimeline } from '../features/vouchers/components/VoucherTimeline'
+import { VoucherTseCard } from '../features/vouchers/components/VoucherTseCard'
+import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
+import { useScheduledInvalidation } from '../features/vouchers/hooks/use-scheduled-invalidation'
+import {
+  describeActor,
+  describeConsumptionMethod,
+  isSuperseded,
+  isTseBaixa,
+} from '../features/vouchers/timeline-labels'
+import { downloadVoucherTicket } from '../features/vouchers/download-voucher-ticket'
+import {
+  VOUCHER_ORIGIN_LABELS,
+  VOUCHER_STATUS_BADGE,
+  isRenderableStatus,
+} from '../features/vouchers/voucher-status'
+import type { TimelineItem } from '../features/vouchers/types/voucher.types'
+import { ApiError } from '../lib/api/api-error'
+import { formatCentsBRL, formatDate, formatDateTime } from '../lib/format'
+import { queryKeys } from '../lib/query/query-keys'
+
+export function DetailCard({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
+      <h2 className="text-lg font-black tracking-tighter text-text-base">{title}</h2>
+      <div className="mt-4 space-y-3">{children}</div>
+    </div>
+  )
+}
+
+/** Cartão de uma seção opcional: 403/404 some, erro avisa com "Tentar novamente". */
+function OptionalCard<T>({
+  title,
+  section,
+  children,
+}: {
+  title: string
+  section: OptionalSection<T>
+  children: (data: T) => ReactNode
+}) {
+  if (section.status === 'hidden') return null
+  if (section.status === 'loading') {
+    return (
+      <DetailCard title={title}>
+        <p className="text-sm font-medium text-text-muted">Carregando...</p>
+      </DetailCard>
+    )
+  }
+  if (section.status === 'error') {
+    return (
+      <DetailCard title={title}>
+        <p className="text-sm font-bold text-red-500">Não foi possível carregar esta seção.</p>
+        <button
+          type="button"
+          onClick={section.retry}
+          className="text-sm font-black text-primary cursor-pointer"
+        >
+          Tentar novamente
+        </button>
+      </DetailCard>
+    )
+  }
+  return <DetailCard title={title}>{children(section.data)}</DetailCard>
+}
+
+const latest = (items: TimelineItem[]): TimelineItem | undefined =>
+  [...items].sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt))[0]
+
+/** Recargas de "Envios" depois de um reenvio (ms após o 202). */
+const NOTIFICATIONS_RECHECK_MS = [4000, 12000] as const
+
+/**
+ * O item da linha do tempo que descreve o consumo VIGENTE (operador, método,
+ * conexão). Não é simplesmente o CONSUMED mais recente: numa reatribuição
+ * (ADR-0011) a timeline traz dois CONSUMED, e a API marca o deslocado com
+ * `superseded: true` (o vencedor costuma ser o MAIS ANTIGO, uma leitura
+ * offline anterior no aparelho). Ordem:
+ *  1. o CONSUMED não substituído (havendo mais de um — não deveria —, o de
+ *     maior occurredAt);
+ *  2. senão, o CONSUMPTION_REATTRIBUTED mais recente, que carrega operador,
+ *     método e conexão de quem passou a ser o consumidor. A API fixa o
+ *     vigente mesmo numa lista truncada; ele só falta numa linha legada (sem
+ *     `consumingEventId`) cuja validação ficou fora da janela, ou numa API
+ *     anterior a essa regra;
+ *  3. senão, nenhum: um CONSUMED substituído NUNCA é o vigente. A linha do
+ *     tempo o rotula "Consumo substituído"; mostrar o operador dele no cartão
+ *     seria contradizê-la. Sem item, o cartão cai na ausência explícita
+ *     (`consumptionUnrecorded`), com a nota de lista parcial.
+ * Item sem o campo (API anterior a ele) conta como não substituído
+ * (`isSuperseded`), que é o comportamento de antes.
+ */
+function currentConsumption(events: TimelineItem[]): TimelineItem | undefined {
+  return (
+    latest(events.filter((e) => e.kind === 'CONSUMED' && !isSuperseded(e))) ??
+    latest(events.filter((e) => e.kind === 'CONSUMPTION_REATTRIBUTED'))
+  )
+}
+
+export function VoucherDetails() {
+  const { idOrCode = '' } = useParams<{ idOrCode: string }>()
+  const { hasPermission } = usePermission()
+  const canIssue = hasPermission('canIssueVouchers')
+  // O modal é de UMA abertura: `{ id, nonce }`, com nonce novo a cada
+  // abertura — o nonce é a `key`, então cada abertura é uma instância nova
+  // (formulário vazio, mutation própria). Uma instância fechada antes do 202
+  // não chama `onClose` (o fechamento é callback do `mutate`, que o TanStack
+  // Query v5 só roda com a instância montada). Trocar de
+  // voucher com o componente reaproveitado ZERA o estado (ajuste durante o
+  // render, comparando com o `idOrCode` anterior, sem efeito): A→B→A não
+  // reabre o modal sozinho.
+  const [emailModal, setEmailModal] = useState<{ id: string; nonce: number } | null>(null)
+  const modalNonce = useRef(0)
+  const [modalRoute, setModalRoute] = useState(idOrCode)
+  if (modalRoute !== idOrCode) {
+    setModalRoute(idOrCode)
+    setEmailModal(null)
+  }
+  const [copied, setCopied] = useState(false)
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const unrecordedNoteId = useId()
+  useEffect(() => () => clearTimeout(copiedTimer.current), [])
+
+  const voucherQuery = useQuery({
+    queryKey: queryKeys.vouchers.detail(idOrCode),
+    queryFn: () => getVoucher(idOrCode),
+    enabled: Boolean(idOrCode),
+  })
+
+  const voucherId = voucherQuery.data?.id ?? ''
+  // O 202 do reenvio chega antes do registro em "Envios" (gravado pelo
+  // worker): duas recargas atrasadas, canceladas ao sair ou trocar de voucher.
+  const scheduleInvalidation = useScheduledInvalidation(voucherId)
+  const hasVoucher = Boolean(voucherQuery.data)
+  const timeline = useOptionalSection(
+    queryKeys.vouchers.timeline(voucherId),
+    () => getVoucherTimeline(voucherId),
+    hasVoucher,
+  )
+  const notifications = useOptionalSection(
+    queryKeys.vouchers.notifications(voucherId),
+    () => getVoucherNotifications(voucherId),
+    hasVoucher,
+  )
+  const tse = useOptionalSection(
+    queryKeys.vouchers.tse(voucherId),
+    () => getVoucherTse(voucherId),
+    hasVoucher,
+  )
+
+  if (voucherQuery.isPending) {
+    return <p className="p-10 text-center font-bold text-text-muted">Carregando voucher...</p>
+  }
+  if (voucherQuery.error instanceof ApiError && voucherQuery.error.status === 404) {
+    return (
+      <div className="p-10 text-center">
+        <p className="font-bold text-text-base">Voucher não encontrado.</p>
+        <p className="mt-1 text-sm text-text-muted">
+          Ele não existe ou está fora do escopo do seu acesso.
+        </p>
+        <Link to="/vouchers" className="mt-3 inline-block font-black text-primary">
+          Voltar para vouchers
+        </Link>
+      </div>
+    )
+  }
+  if (voucherQuery.error instanceof ApiError && voucherQuery.error.status === 403) {
+    // Repetir a chamada não muda a permissão: sem "Tentar novamente".
+    return (
+      <div className="p-10 text-center">
+        <p className="font-bold text-text-base">Você está sem permissão para ver este voucher.</p>
+        <Link to="/vouchers" className="mt-3 inline-block font-black text-primary">
+          Voltar para vouchers
+        </Link>
+      </div>
+    )
+  }
+  if (voucherQuery.isError || !voucherQuery.data) {
+    return (
+      <div className="p-10 text-center">
+        <p className="font-bold text-red-500">Não foi possível carregar o voucher.</p>
+        <button
+          type="button"
+          onClick={() => void voucherQuery.refetch()}
+          className="mt-3 font-black text-primary cursor-pointer"
+        >
+          Tentar novamente
+        </button>
+      </div>
+    )
+  }
+
+  const v = voucherQuery.data
+  const badge = VOUCHER_STATUS_BADGE[v.status] ?? { tone: 'slate' as const, label: v.status }
+  const options = v.benefit ? valueOptionsOf(v.benefit) : []
+  const renderable = isRenderableStatus(v.status)
+  // Operador, método e online/offline vêm da linha do tempo; sem a seção
+  // (403/erro/carregando), esses campos não aparecem.
+  const events = timeline.status === 'ready' ? timeline.data.items : []
+  const issuedEvent = events.find((e) => e.kind === 'ISSUED')
+  // A API mantém o ISSUED mesmo numa lista truncada. Faltar nela só acontece
+  // com uma API anterior a essa regra (ou um voucher sem o evento de emissão
+  // registrado): defensivamente, diz que o evento não veio em vez de sumir com
+  // o campo — sem atribuir a falta a uma janela de N eventos.
+  const issuedMissing = timeline.status === 'ready' && timeline.data.truncated && !issuedEvent
+  const consumedEvent = currentConsumption(events)
+  // Consumido pelo STATUS: o brinde espelhado do TSE já baixado nasce
+  // CONSUMED direto, sem `consume()`, com `consumedAt`/`consumedPeriod` null.
+  const isConsumed = v.status === 'CONSUMED' || Boolean(v.consumedAt)
+  const fromTse = v.origin === 'TSE_SYNC'
+  // Voucher consumido sem nenhum item de consumo na linha do tempo: o brinde
+  // espelhado do TSE já baixado (nenhum consumo foi registrado aqui) ou, numa
+  // lista truncada, uma linha legada (sem `consumingEventId`) cujo consumo
+  // ficou fora da janela. Operador/Método/Conexão aparecem como ausência
+  // explícita, com o porquê.
+  const consumptionUnrecorded = timeline.status === 'ready' && !consumedEvent && isConsumed
+  // Sem registro de consumo AQUI só o espelhado que nasceu baixado (TSE_SYNC
+  // sem `consumedAt`). Com `consumedAt`, o consumo foi registrado (balcão ou
+  // `consumeFromTse`) e só faltou na lista — dizer "nenhum consumo" ao lado
+  // da data seria contradição, truncada ou não.
+  const neverRecordedHere = fromTse && !v.consumedAt
+  const truncatedTimeline = timeline.status === 'ready' && timeline.data.truncated
+  const consumptionUnrecordedNote = neverRecordedHere
+    ? 'Nenhum consumo foi registrado nesta plataforma para este voucher (por exemplo, já baixado no TSE quando chegou aqui).'
+    : v.consumedAt || truncatedTimeline
+      ? `O registro deste consumo não veio na linha do tempo${truncatedTimeline ? ' (lista parcial)' : ''}.`
+      : 'Nenhum consumo foi registrado nesta plataforma para este voucher.'
+  // Baixa feita no TSE (`consumeFromTse`, para o espelhado e para o
+  // write-through INTERNAL): regra e contrato em `isTseBaixa`. A API manda
+  // `offline: false`, que aqui não quer dizer "online".
+  const tseBaixa = consumedEvent ? isTseBaixa(consumedEvent) : false
+  // Origem que esta Web ainda não conhece aparece crua, não em branco.
+  const origin = v.origin ? (VOUCHER_ORIGIN_LABELS[v.origin] ?? v.origin) : '—'
+  // A lista do benefício pode ter mudado depois da emissão.
+  const valueOutOfOptions = options.length > 0 && !options.includes(v.valueSnapshotCents)
+
+  const handleCopyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(v.code)
+      setCopied(true)
+      notify.success('Código copiado!', `O voucher ${v.code} foi copiado.`)
+      clearTimeout(copiedTimer.current)
+      copiedTimer.current = setTimeout(() => setCopied(false), 2000)
+    } catch {
+      notify.error('Erro ao copiar', 'Não foi possível copiar o código do voucher.')
+    }
+  }
+
+  const actionClass = (enabled: boolean) =>
+    `inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-black transition-colors ${
+      enabled
+        ? 'border-border text-text-muted hover:border-primary hover:text-primary cursor-pointer'
+        : 'border-border/40 text-text-muted/40 cursor-not-allowed'
+    }`
+
+  return (
+    <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
+      <header className="flex flex-col gap-6">
+        <Link
+          to="/vouchers"
+          className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary transition-colors"
+        >
+          <ArrowLeft size={16} />
+          Voltar para vouchers
+        </Link>
+
+        <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[36px] p-5 md:p-8 shadow-sm overflow-hidden relative">
+          <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="flex items-start gap-4 md:gap-5 min-w-0">
+              <div className="w-16 h-16 md:w-20 md:h-20 shrink-0 bg-primary rounded-[24px] flex items-center justify-center text-white shadow-xl">
+                <Ticket className="w-8 h-8 md:w-10 md:h-10" />
+              </div>
+              <div className="min-w-0">
+                <div className="mb-2">
+                  <StatusBadge tone={badge.tone} label={badge.label} />
+                </div>
+                <div className="flex items-center gap-2">
+                  <h1 className="text-3xl md:text-4xl font-black tracking-tighter font-mono text-text-base leading-none">
+                    {v.code}
+                  </h1>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyCode()}
+                    title="Copiar código"
+                    aria-label="Copiar código"
+                    className="p-1 hover:bg-input rounded-lg transition-colors text-text-muted hover:text-text-base cursor-pointer"
+                  >
+                    {copied ? <Check size={18} className="text-green-500" /> : <Copy size={18} />}
+                  </button>
+                </div>
+                <p className="text-sm text-text-muted font-medium mt-3">
+                  Valor oficial:{' '}
+                  <span className="font-black text-text-base">
+                    {formatCentsBRL(v.valueSnapshotCents)}
+                  </span>
+                  {' · '}Origem: {origin}
+                </p>
+              </div>
+            </div>
+
+            {canIssue && (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={!renderable}
+                  onClick={() => void downloadVoucherTicket(v)}
+                  title={
+                    renderable
+                      ? 'Baixar ticket em PDF'
+                      : 'PDF disponível somente para status emitido/disponível'
+                  }
+                  className={actionClass(renderable)}
+                >
+                  <FileText size={16} /> Baixar PDF
+                </button>
+                <button
+                  type="button"
+                  disabled={!renderable}
+                  onClick={() => {
+                    modalNonce.current += 1
+                    setEmailModal({ id: v.id, nonce: modalNonce.current })
+                  }}
+                  title={
+                    renderable
+                      ? 'Reenviar ticket por e-mail'
+                      : 'Apenas vouchers disponíveis/emitidos podem ser enviados'
+                  }
+                  className={actionClass(renderable)}
+                >
+                  <Mail size={16} /> Reenviar e-mail
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <section className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div className="xl:col-span-1 flex flex-col gap-6">
+          <DetailCard title="Benefício">
+            <InfoRow
+              icon={<Gift size={16} />}
+              label="Benefício"
+              value={v.benefit?.name ?? v.benefitName ?? '—'}
+            />
+            <InfoRow
+              icon={<Building2 size={16} />}
+              label="Estabelecimento"
+              value={v.establishment?.name ?? v.establishmentName ?? '—'}
+            />
+            {options.length > 0 && (
+              <div>
+                <p className="mb-2 text-[10px] font-black uppercase tracking-widest text-text-muted">
+                  Valores do benefício
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {options.map((c) => (
+                    <MiniMetric
+                      key={c}
+                      label={c === v.valueSnapshotCents ? 'Deste voucher' : 'Opção'}
+                      value={formatCentsBRL(c)}
+                      highlight={c === v.valueSnapshotCents}
+                    />
+                  ))}
+                </div>
+                {valueOutOfOptions && (
+                  <p className="mt-2 text-[11px] font-medium text-text-muted">
+                    Valor do voucher (fora da lista atual): {formatCentsBRL(v.valueSnapshotCents)}
+                  </p>
+                )}
+              </div>
+            )}
+          </DetailCard>
+
+          <DetailCard title="Beneficiário">
+            <InfoRow
+              icon={<UserIcon size={16} />}
+              label="Nome"
+              value={v.beneficiary?.name ?? v.beneficiaryName ?? '—'}
+            />
+            <InfoRow
+              icon={<UserIcon size={16} />}
+              label="Tipo"
+              value={v.beneficiaryKind ? BENEFICIARY_KIND_LABELS[v.beneficiaryKind] : '—'}
+            />
+            {v.beneficiary?.email && (
+              <InfoRow icon={<Mail size={16} />} label="E-mail" value={v.beneficiary.email} />
+            )}
+          </DetailCard>
+        </div>
+
+        <div className="xl:col-span-2 flex flex-col gap-6">
+          <DetailCard title="Emissão">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <InfoRow icon={<Ticket size={16} />} label="Origem" value={origin} />
+              <InfoRow
+                icon={<Building2 size={16} />}
+                label="Empresa emissora"
+                value={v.issuerCompany?.name ?? '—'}
+              />
+              <InfoRow
+                icon={<Building2 size={16} />}
+                label="Sala de vendas"
+                value={v.salesUnit?.name ?? '—'}
+              />
+              <InfoRow
+                icon={<CalendarDays size={16} />}
+                label="Emitido em"
+                value={formatDateTime(v.issuedAt)}
+              />
+              {issuedEvent?.actor && (
+                <InfoRow
+                  icon={<UserIcon size={16} />}
+                  label="Emitido por"
+                  value={describeActor(issuedEvent.actor).text}
+                />
+              )}
+              {issuedMissing && (
+                <div>
+                  <InfoRow icon={<UserIcon size={16} />} label="Emitido por" value="—" />
+                  <p className="mt-1 text-[11px] text-text-muted">
+                    O evento de emissão não veio na linha do tempo.
+                  </p>
+                </div>
+              )}
+              <InfoRow
+                icon={<CalendarDays size={16} />}
+                label="Validade"
+                value={formatDate(v.expiresAt)}
+              />
+            </div>
+          </DetailCard>
+
+          <DetailCard title="Consumo">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <InfoRow
+                icon={<CalendarDays size={16} />}
+                label="Consumido em"
+                value={
+                  v.consumedAt
+                    ? formatDateTime(v.consumedAt)
+                    : isConsumed
+                      ? 'Não registrado'
+                      : 'Ainda não consumido'
+                }
+              />
+              <InfoRow
+                icon={<Building2 size={16} />}
+                label="Estabelecimento"
+                value={v.establishment?.name ?? '—'}
+              />
+              {/* O período não leva ao extrato: não há rota de extrato por período
+                  no router desta Web (spec §4.2 prevê o link). */}
+              <InfoRow
+                icon={<CalendarDays size={16} />}
+                label="Período"
+                value={v.consumedPeriod ?? '—'}
+              />
+              {consumedEvent && (
+                <InfoRow
+                  icon={<UserIcon size={16} />}
+                  label="Operador"
+                  value={
+                    consumedEvent.actor ? describeActor(consumedEvent.actor).text : 'Não registrado'
+                  }
+                />
+              )}
+              {consumedEvent?.method && (
+                <InfoRow
+                  icon={<Ticket size={16} />}
+                  label="Método"
+                  value={describeConsumptionMethod(consumedEvent) ?? consumedEvent.method}
+                />
+              )}
+              {consumedEvent && consumedEvent.offline != null && (
+                <InfoRow
+                  icon={<Clock size={16} />}
+                  label="Conexão"
+                  value={
+                    tseBaixa
+                      ? 'Não se aplica (baixa no TSE)'
+                      : consumedEvent.offline
+                        ? 'Offline'
+                        : 'Online'
+                  }
+                />
+              )}
+              {consumptionUnrecorded && (
+                <>
+                  <InfoRow
+                    icon={<UserIcon size={16} />}
+                    label="Operador"
+                    value="Não registrado"
+                    describedBy={unrecordedNoteId}
+                  />
+                  <InfoRow
+                    icon={<Ticket size={16} />}
+                    label="Método"
+                    value="Não registrado"
+                    describedBy={unrecordedNoteId}
+                  />
+                  <InfoRow
+                    icon={<Clock size={16} />}
+                    label="Conexão"
+                    value="Não registrada"
+                    describedBy={unrecordedNoteId}
+                  />
+                  <p id={unrecordedNoteId} className="sm:col-span-2 text-[11px] text-text-muted">
+                    {consumptionUnrecordedNote}
+                  </p>
+                </>
+              )}
+            </div>
+          </DetailCard>
+          <OptionalCard title="Linha do tempo" section={timeline}>
+            {(data) => <VoucherTimeline timeline={data} />}
+          </OptionalCard>
+          <OptionalCard title="Envios" section={notifications}>
+            {(data) => <VoucherNotificationsTable items={data} />}
+          </OptionalCard>
+          <OptionalCard title="TSE" section={tse}>
+            {(data) => <VoucherTseCard info={data} />}
+          </OptionalCard>
+        </div>
+      </section>
+
+      {emailModal?.id === v.id && (
+        <SendVoucherEmailModal
+          // Uma instância por abertura: o formulário nasce vazio e a
+          // mutation é desta abertura.
+          key={emailModal.nonce}
+          voucher={v}
+          onClose={() => setEmailModal(null)}
+          onSent={() =>
+            // Agenda pelo VOUCHER, não pela abertura: o envio aconteceu e
+            // "Envios" de A deve recarregar mesmo que o modal já tenha sido
+            // fechado. Se o 202 chegar com a página em outro voucher (ou
+            // desmontada), o hook recusa (`forScope`).
+            scheduleInvalidation(
+              queryKeys.vouchers.notifications(v.id),
+              NOTIFICATIONS_RECHECK_MS,
+              v.id,
+            )
+          }
+        />
+      )}
+    </div>
+  )
+}

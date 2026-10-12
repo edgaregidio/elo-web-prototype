@@ -31,7 +31,7 @@ function aUser(overrides: Partial<User>): User {
 }
 
 function renderUsers() {
-  return renderWithProviders(<Users />, { user: paganaUser(), route: '/usuarios' })
+  return renderWithProviders(<Users />, { user: paganaUser(), initialEntries: ['/usuarios'] })
 }
 
 describe('Users', () => {
@@ -88,12 +88,15 @@ describe('Users', () => {
 
   it('"Editar Usuário" abre /usuarios/:id e "Novo usuário" abre /usuarios/novo', async () => {
     mockList([aUser({ id: 'u-9' })])
-    const { location } = renderWithLocation(<Users />, { user: paganaUser(), route: '/usuarios' })
+    const { location } = renderWithLocation(<Users />, {
+      user: paganaUser(),
+      initialEntries: ['/usuarios'],
+    })
 
     fireEvent.click(await screen.findByRole('button', { name: 'Editar Usuário' }))
     expect(location().pathname).toBe('/usuarios/u-9')
 
-    fireEvent.click(screen.getByRole('button', { name: /Novo usuário/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Novo usuário parceiro/ }))
     expect(location().pathname).toBe('/usuarios/novo')
   })
 
@@ -103,7 +106,11 @@ describe('Users', () => {
     expect(await screen.findByText('Nenhum usuário encontrado.')).toBeInTheDocument()
     unmount()
 
-    vi.mocked(listUsers).mockRejectedValue(new Error('falhou'))
+    // `mockRejectedValueOnce`, não `mockRejectedValue` (PP-109 review):
+    // `afterEach` zera só as CHAMADAS (`vi.clearAllMocks()`), nunca a
+    // implementação — um `mockRejectedValue` permanente aqui vazaria para
+    // qualquer `it` futuro deste arquivo que não chame `mockList` de novo.
+    vi.mocked(listUsers).mockRejectedValueOnce(new Error('falhou'))
     renderUsers()
     expect(await screen.findByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument()
   })

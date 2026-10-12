@@ -15,20 +15,28 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL,
-    trace: 'retain-on-failure',
+    // `trace: 'off'`, globalmente (PP-109 review, rounds 2 e 3). Desligar só
+    // no projeto `setup` escondia a AÇÃO do login (a senha digitada), mas os
+    // specs 02-05 partem de `storageState: authFile('central')`, e o trace
+    // do Playwright 1.63 grava `context._options` — o storageState já lido,
+    // tokens incluídos — no evento `context-options` do `trace.zip`, além do
+    // header `Authorization` de cada request no painel de rede. Com
+    // `retain-on-failure` + `retries: 1` (`e2e.yml`), qualquer falha nesses
+    // specs publicava o trace em `test-results/`/`playwright-report/` por 14
+    // dias — baixável por qualquer leitor do repositório, e suficiente para
+    // renovar a sessão do `teste.central` (refresh de 30 dias). `screenshot`
+    // continua ligado: não carrega segredo nenhum e ainda dá o que precisa
+    // pra depurar uma falha.
+    trace: 'off',
     screenshot: 'only-on-failure',
   },
   projects: [
     {
       // Loga cada usuário de teste UMA vez e grava `storageState` (ver
-      // `e2e/auth.setup.ts`). `trace: 'off'`: é o único lugar onde a senha de
-      // staging (`E2E_PASSWORD`) é digitada de verdade, e um trace guardaria o
-      // valor no artefato de `playwright-report` por 14 dias (`e2e.yml`), que
-      // qualquer leitor do repositório pode baixar — mesmo risco que o `trace`
-      // global cobriria sem este recorte.
+      // `e2e/auth.setup.ts`). Sem trace por construção, herdado do `use`
+      // global acima.
       name: 'setup',
       testMatch: 'auth.setup.ts',
-      use: { trace: 'off' },
     },
     {
       name: 'chromium',

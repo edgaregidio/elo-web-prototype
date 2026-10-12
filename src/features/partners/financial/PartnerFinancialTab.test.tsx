@@ -16,6 +16,9 @@ vi.mock('../../statements/api/statements-api', () => ({
   listStatements: vi.fn(),
   getStatementDetail: vi.fn(),
   transitionStatement: vi.fn(),
+  transitionStatementsBatch: vi.fn(),
+  attachStatementDocument: vi.fn(),
+  removeStatementAttachment: vi.fn(),
 }))
 vi.mock('../../establishments/api/establishments-api', () => ({
   getEstablishment: vi.fn(() =>
@@ -25,9 +28,8 @@ vi.mock('../../establishments/api/establishments-api', () => ({
 
 let monetary = true
 vi.mock('../../auth/hooks/use-permissions-catalog', () => {
-  // O hook devolve o catálogo já montado (`select: toCatalog`): a lista e o
-  // índice por nome. Uma referência por valor de `monetary`, estável entre
-  // renders como a do TanStack.
+  // O hook devolve a lista crua de `GET /permissions`. Uma referência por
+  // valor de `monetary`, estável entre renders como a do TanStack.
   const cache = new Map<boolean, unknown>()
   const catalogFor = (exposes: boolean) => {
     if (!cache.has(exposes)) {
@@ -35,6 +37,7 @@ vi.mock('../../auth/hooks/use-permissions-catalog', () => {
         {
           name: 'canManageMasterData',
           scope: 'gav',
+          channel: 'web',
           exposesMonetaryTotals: exposes,
           description: '',
         },
@@ -42,11 +45,12 @@ vi.mock('../../auth/hooks/use-permissions-catalog', () => {
         {
           name: 'canReviewStatements',
           scope: 'gav',
+          channel: 'web',
           exposesMonetaryTotals: false,
           description: '',
         },
       ]
-      cache.set(exposes, { definitions, byName: new Map(definitions.map((d) => [d.name, d])) })
+      cache.set(exposes, definitions)
     }
     return cache.get(exposes)
   }
@@ -63,7 +67,6 @@ vi.mock('../../auth/hooks/use-permissions-catalog', () => {
 function st(over: Partial<StatementListItem>): StatementListItem {
   return {
     id: 's',
-    establishmentId: 'p1',
     period: '2026-09',
     status: 'SUBMITTED',
     consumedCount: 3,
@@ -94,7 +97,7 @@ function render(route = '/parceiros/p1/financeiro') {
     </>,
     {
       user: paganaUser({ permissions: ['canManageMasterData'] }),
-      route,
+      initialEntries: [route],
     },
   )
 }
@@ -185,6 +188,35 @@ describe('PartnerFinancialTab', () => {
     const [sep, nov] = screen.getAllByRole('row').slice(1)
     expect(within(sep).getByText('Não')).toBeTruthy()
     expect(within(nov).getByText('Sim')).toBeTruthy()
+  })
+
+  it('NF pela disponibilidade (PP-62): storage indisponível conta como NF, arquivo ausente não', async () => {
+    vi.mocked(listStatements).mockResolvedValue(
+      page([
+        st({ id: 'u', period: '2026-07', attachment: { key: 'k', status: 'UNAVAILABLE' } }),
+        st({ id: 'x', period: '2026-06', attachment: { key: 'k', status: 'ABSENT' } }),
+        // `hasAttachment` da lista prevalece quando vem.
+        st({ id: 'h', period: '2026-05', hasAttachment: true }),
+      ]),
+    )
+    render()
+    await screen.findByText('07/2026')
+    const [unavailable, absent, flagged] = screen.getAllByRole('row').slice(1)
+    expect(within(unavailable).getByText('Sim')).toBeTruthy()
+    expect(within(absent).getByText('Não')).toBeTruthy()
+    expect(within(flagged).getByText('Sim')).toBeTruthy()
+  })
+
+  it('não restaura filtros de outra visita: a lista embutida não persiste na sessão', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page(ALL))
+    const first = render('/parceiros/p1/financeiro?status=PAID')
+    await screen.findByText('11/2025')
+    first.unmount()
+
+    render('/parceiros/p1/financeiro')
+    // Sem query, a lista volta inteira — nada de `status=PAID` restaurado.
+    expect(await screen.findByText('09/2026')).toBeInTheDocument()
+    expect(screen.getByTestId('search').textContent).toBe('')
   })
 
   it('clicar na linha abre o popover, buscando o detalhe uma vez', async () => {
@@ -337,7 +369,7 @@ describe('PartnerFinancialTab', () => {
     } as unknown as StatementDetail)
     renderWithProviders(<PartnerFinancialTab partnerId="p1" />, {
       user: paganaUser({ permissions: ['canManageMasterData', 'canReviewStatements'] }),
-      route: '/parceiros/p1/financeiro',
+      initialEntries: ['/parceiros/p1/financeiro'],
     })
 
     fireEvent.click(await screen.findByRole('button', { name: 'Abrir extrato 09/2026' }))

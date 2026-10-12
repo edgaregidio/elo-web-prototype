@@ -1,19 +1,9 @@
-import {
-  Ban,
-  Check,
-  CheckCircle2,
-  Clock,
-  Eye,
-  FileCheck,
-  FileText,
-  FileUp,
-  Play,
-  X,
-} from 'lucide-react'
+import { Ban, Check, CheckCircle2, Clock, FileCheck, FileUp, Play, X } from 'lucide-react'
 import { Can } from '../../auth/components/Can'
 import { usePermission } from '../../auth/hooks/use-permission'
-import { notify } from '../../../components/@core/CustomToast'
-import { getStatementDetail } from '../../statements/api/statements-api'
+import { StatementInvoicePanel } from '../../statements/components/StatementInvoicePanel'
+import { attachmentAvailability } from '../../statements/statement-mappers'
+import type { StatementDetail } from '../../statements/types/statement.types'
 import { formatCentsBRL } from '../../../lib/format'
 import { InvoiceStatus } from './InvoiceStatus'
 import type { MonthlyStatement } from './monthly-statement'
@@ -21,16 +11,25 @@ import type { MonthlyStatement } from './monthly-statement'
 /** Popover / Modal de Gestão da Fatura e Ciclo de Vida. */
 export function StatementPopover({
   statement: activeStatementDetail,
+  establishmentName,
   isPending,
   onClose,
+  onInvoiceChanged,
+  onInvoiceModalOpenChange,
   onStartReview,
   onApprove,
   onReject,
   onConfirmPayment,
 }: {
   statement: MonthlyStatement
+  /** Só para o nome do arquivo da NF baixado (`NF-<parceiro>-<período>`). */
+  establishmentName?: string
   isPending: boolean
   onClose: () => void
+  /** Resposta de uma ação da NF (enviar/excluir/substituir), já com o extrato atualizado. */
+  onInvoiceChanged: (detail: StatementDetail) => void
+  /** Se um modal interno do painel da NF está aberto (ver `StatementInvoicePanel`). */
+  onInvoiceModalOpenChange: (open: boolean) => void
   onStartReview: () => void | Promise<void>
   onApprove: () => void
   onReject: () => void
@@ -78,7 +77,9 @@ export function StatementPopover({
                 {
                   label: 'Nota Fiscal',
                   icon: <FileUp size={15} />,
-                  active: Boolean(activeStatementDetail.attachment?.present),
+                  active:
+                    !!activeStatementDetail.attachment &&
+                    attachmentAvailability(activeStatementDetail.attachment) === 'PRESENT',
                 },
                 {
                   label: 'Submetido',
@@ -133,16 +134,18 @@ export function StatementPopover({
               </p>
             </div>
 
-            <div className="rounded-2xl bg-page/50 border border-border/50 p-3.5">
-              <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
-                Valor a Repassar
-              </p>
-              <p className="text-lg font-black text-primary mt-0.5">
-                {canViewMonetaryTotals
-                  ? formatCentsBRL(activeStatementDetail.invoiceAmountCents)
-                  : '—'}
-              </p>
-            </div>
+            {/* Sem `canViewMonetaryTotals` o bloco some inteiro (PP-51), como na
+                página antiga — não fica um "—" no lugar do valor. */}
+            {canViewMonetaryTotals && (
+              <div className="rounded-2xl bg-page/50 border border-border/50 p-3.5">
+                <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+                  Valor a Repassar
+                </p>
+                <p className="text-lg font-black text-primary mt-0.5">
+                  {formatCentsBRL(activeStatementDetail.invoiceAmountCents)}
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Alerta de Rejeição */}
@@ -157,54 +160,18 @@ export function StatementPopover({
             </div>
           )}
 
-          {/* Bloco do Documento / Nota Fiscal */}
-          <div className="rounded-2xl border border-border/70 bg-page/40 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="size-9 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
-                  <FileText size={18} />
-                </div>
-                <div>
-                  <h4 className="text-xs font-black uppercase text-text-base">
-                    Documento Fiscal (NF)
-                  </h4>
-                  <p className="text-[11px] font-medium text-text-muted">
-                    {activeStatementDetail.attachment?.present
-                      ? 'Nota fiscal anexada com sucesso'
-                      : 'Pendente de envio'}
-                  </p>
-                </div>
-              </div>
-
-              {activeStatementDetail.attachment?.present ? (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    if (activeStatementDetail.attachment?.url) {
-                      window.open(activeStatementDetail.attachment.url, '_blank')
-                      return
-                    }
-                    try {
-                      const detail = await getStatementDetail(activeStatementDetail.id)
-                      if (detail.attachment?.url) {
-                        window.open(detail.attachment.url, '_blank')
-                      } else {
-                        notify.error(
-                          'Documento indisponível',
-                          'A URL pré-assinada não foi retornada.',
-                        )
-                      }
-                    } catch {
-                      notify.error('Erro ao obter documento da fatura')
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-black uppercase text-white hover:bg-primary-hover transition-all shadow-sm cursor-pointer"
-                >
-                  <Eye size={14} /> Abrir NF
-                </button>
-              ) : null}
-            </div>
-          </div>
+          {/* Bloco do Documento / Nota Fiscal (PP-67) */}
+          <StatementInvoicePanel
+            statement={{
+              id: activeStatementDetail.id,
+              status: activeStatementDetail.status,
+              attachment: activeStatementDetail.attachment ?? null,
+            }}
+            establishmentName={establishmentName}
+            period={activeStatementDetail.period}
+            onChanged={onInvoiceChanged}
+            onModalOpenChange={onInvoiceModalOpenChange}
+          />
         </div>
 
         {/* Rodapé com Ações do Ciclo */}

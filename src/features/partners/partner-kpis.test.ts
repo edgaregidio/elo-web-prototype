@@ -18,7 +18,6 @@ function st(over: Partial<StatementListItem> = {}): StatementListItem {
   seq += 1
   return {
     id: `s${seq}`,
-    establishmentId: 'e1',
     period: '2026-08',
     status: 'OPEN',
     consumedCount: 0,

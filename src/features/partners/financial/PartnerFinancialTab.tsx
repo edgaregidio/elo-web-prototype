@@ -12,6 +12,7 @@ import {
   type StatementListItem,
   type StatementStatus,
 } from '../../statements/types/statement.types'
+import { attachmentAvailability } from '../../statements/statement-mappers'
 import { fetchAllStatements } from '../fetch-all-statements'
 import { InvoiceStatus } from '../statement-flow/InvoiceStatus'
 import { toMonthlyStatement } from '../statement-flow/monthly-statement'
@@ -20,6 +21,13 @@ import { useStatementFlow } from '../statement-flow/use-statement-flow'
 
 const selectClass =
   'h-11 rounded-xl border border-border bg-input px-3 text-sm text-text-base outline-none focus:border-primary'
+
+/** Se a NF está registrada — a mesma regra que alimenta o bloqueio da aprovação. */
+function hasInvoice(s: StatementListItem): boolean {
+  return (
+    s.hasAttachment ?? (s.attachment ? attachmentAvailability(s.attachment) !== 'ABSENT' : false)
+  )
+}
 
 /** `2026-09` -> `09/2026`. */
 function formatPeriod(period: string): string {
@@ -36,7 +44,10 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
   useEffect(() => {
     openRef.current = flow.openStatement
   })
-  const list = useListState({ filters: ['ano', 'status'] })
+  // Lista embutida numa página de detalhe: sem restaurar filtros da sessão
+  // (`persist: false`, como a página antiga do parceiro), senão uma visita
+  // sem query reabriria o recorte de outra visita.
+  const list = useListState({ filters: ['ano', 'status'], persist: false })
   // Valores inválidos vindos da URL são ignorados (nada de `abc-01` na API).
   const year = /^\d{4}$/.test(list.filters.ano ?? '') ? list.filters.ano : undefined
   const status = STATEMENT_STATUSES.includes(list.filters.status as StatementStatus)
@@ -117,8 +128,10 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
       {
         id: 'invoice',
         header: 'NF',
+        // Pela disponibilidade (PP-62), nunca por `present`, que some em
+        // `UNAVAILABLE`: "o storage não respondeu" não é "sem NF".
         cell: ({ row }) => (
-          <span className="text-sm">{row.original.attachment?.present ? 'Sim' : 'Não'}</span>
+          <span className="text-sm">{hasInvoice(row.original) ? 'Sim' : 'Não'}</span>
         ),
       },
       {

@@ -5,7 +5,6 @@ import {
   createBeneficiary,
   getBeneficiary,
   listBeneficiaries,
-  removeBeneficiary,
   updateBeneficiary,
 } from './beneficiaries-api'
 
@@ -18,14 +17,18 @@ describe('beneficiariesApi', () => {
     void listBeneficiaries()
     void getBeneficiary('ben-id-123')
 
-    expect(apiRequest).toHaveBeenNthCalledWith(1, '/beneficiaries')
-    expect(apiRequest).toHaveBeenNthCalledWith(2, '/beneficiaries/ben-id-123')
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/beneficiaries', { op: 'beneficiary.list' })
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/beneficiaries/ben-id-123', {
+      op: 'beneficiary.get',
+    })
   })
 
   it('leva os filtros de tipo e classificação para a query', () => {
     void listBeneficiaries({ kind: 'COMPANY', classification: 'EMPLOYEE' })
 
-    expect(apiRequest).toHaveBeenCalledWith('/beneficiaries?kind=COMPANY&classification=EMPLOYEE')
+    expect(apiRequest).toHaveBeenCalledWith('/beneficiaries?kind=COMPANY&classification=EMPLOYEE', {
+      op: 'beneficiary.list',
+    })
   })
 
   it('serializa classification como parâmetro repetido', async () => {
@@ -43,7 +46,9 @@ describe('beneficiariesApi', () => {
   it('omite os filtros quando não informados — não manda chave vazia', () => {
     void listBeneficiaries({ search: 'maria' })
 
-    expect(apiRequest).toHaveBeenCalledWith('/beneficiaries?search=maria')
+    expect(apiRequest).toHaveBeenCalledWith('/beneficiaries?search=maria', {
+      op: 'beneficiary.list',
+    })
   })
 
   it('cria beneficiário PJ com kind e o perfil da empresa', () => {
@@ -58,6 +63,7 @@ describe('beneficiariesApi', () => {
     })
 
     expect(apiRequest).toHaveBeenCalledWith('/beneficiaries', {
+      op: 'beneficiary.create',
       method: 'POST',
       body: {
         kind: 'COMPANY',
@@ -71,24 +77,27 @@ describe('beneficiariesApi', () => {
     })
   })
 
-  it('mapeia criação, atualização e remoção de beneficiários', () => {
-    const createInput = { kind: 'COUPLE' as const, name: 'Maria Silva', email: 'maria@example.com', phone: '+5562999990001' }
+  it('mapeia criação e atualização de beneficiários', () => {
+    const createInput = {
+      kind: 'COUPLE' as const,
+      name: 'Maria Silva',
+      email: 'maria@example.com',
+      phone: '+5562999990001',
+    }
     const updateInput = { name: 'Maria Silva Santos' }
 
     void createBeneficiary(createInput)
     void updateBeneficiary('ben-id-123', updateInput)
-    void removeBeneficiary('ben-id-123')
 
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/beneficiaries', {
+      op: 'beneficiary.create',
       method: 'POST',
       body: createInput,
     })
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/beneficiaries/ben-id-123', {
+      op: 'beneficiary.update',
       method: 'PATCH',
       body: updateInput,
-    })
-    expect(apiRequest).toHaveBeenNthCalledWith(3, '/beneficiaries/ben-id-123', {
-      method: 'DELETE',
     })
   })
 
@@ -130,7 +139,11 @@ describe('beneficiariesApi', () => {
       name: 'KELVENY ROBSON',
       phone: null,
       email: null,
-      profile: { document: '00000000000191', legalName: '00.000.000 KELVENY ROBSON', classification: 'EMPLOYEE' },
+      profile: {
+        document: '00000000000191',
+        legalName: '00.000.000 KELVENY ROBSON',
+        classification: 'EMPLOYEE',
+      },
       source: 'INTERNAL',
       sync: { status: null, requestedAt: null, error: null },
       createdAt: '2026-01-01T00:00:00.000Z',

@@ -9,7 +9,11 @@ export interface UseSearchableOptionsConfig<T> {
   value: string | null
   onChange: (value: string | null) => void
   fetchOptions: (search: string) => Promise<PageResult<T>>
-  fetchById: (id: string) => Promise<T>
+  /**
+   * Resolve o item de um `value` já escolhido. Opcional: um picker que só
+   * ACRESCENTA (valor sempre nulo) não tem o que resolver.
+   */
+  fetchById?: (id: string) => Promise<T>
   getId: (item: T) => string
   debounceMs?: number
   /**
@@ -31,6 +35,8 @@ export interface UseSearchableOptionsResult<T> {
   isLoadingResults: boolean
   /** Requisição em curso (ou termo ainda no debounce): o vazio não é resposta. */
   isSearching: boolean
+  /** A busca falhou (rede, API): o vazio NÃO é "nenhum resultado". */
+  isResultsError: boolean
   selectedItem: T | null
   isResolvingSelected: boolean
   isSelectedError: boolean
@@ -54,10 +60,10 @@ export function useSearchableOptions<T>({
 
   const selectedQuery = useQuery({
     queryKey: ['searchable-options', namespace, 'byId', value],
-    queryFn: () => fetchById(value as string),
+    queryFn: () => fetchById!(value as string),
     // Não passa por `enabled`: o rótulo do item escolhido tem de aparecer com
     // o menu fechado.
-    enabled: Boolean(value),
+    enabled: Boolean(value) && fetchById !== undefined,
     staleTime: Infinity,
     retry: false,
   })
@@ -88,6 +94,7 @@ export function useSearchableOptions<T>({
     total: listQuery.data?.total ?? 0,
     isLoadingResults: listQuery.isLoading,
     isSearching: listQuery.isFetching || search.trim() !== debouncedSearch,
+    isResultsError: listQuery.isError,
     selectedItem: selectedQuery.data ?? null,
     isResolvingSelected: selectedQuery.isLoading,
     isSelectedError: selectedQuery.isError,

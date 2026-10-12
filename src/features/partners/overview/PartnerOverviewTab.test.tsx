@@ -18,9 +18,8 @@ vi.mock('../../dashboard/api/get-dashboard-summary', () => ({ getDashboardSummar
 
 let monetary = true
 vi.mock('../../auth/hooks/use-permissions-catalog', () => {
-  // O hook devolve o catálogo já montado (`select: toCatalog`): a lista e o
-  // índice por nome. Uma referência por valor de `monetary`, estável entre
-  // renders como a do TanStack.
+  // O hook devolve a lista crua de `GET /permissions`. Uma referência por
+  // valor de `monetary`, estável entre renders como a do TanStack.
   const cache = new Map<boolean, unknown>()
   const catalogFor = (exposes: boolean) => {
     if (!cache.has(exposes)) {
@@ -28,11 +27,12 @@ vi.mock('../../auth/hooks/use-permissions-catalog', () => {
         {
           name: 'canViewMonthlyHistory',
           scope: 'gav',
+          channel: 'web',
           exposesMonetaryTotals: exposes,
           description: '',
         },
       ]
-      cache.set(exposes, { definitions, byName: new Map(definitions.map((d) => [d.name, d])) })
+      cache.set(exposes, definitions)
     }
     return cache.get(exposes)
   }
@@ -63,7 +63,6 @@ function user(): User {
 function st(over: Partial<StatementListItem>): StatementListItem {
   return {
     id: 's',
-    establishmentId: 'p1',
     period: '2026-09',
     status: 'SUBMITTED',
     consumedCount: 1,
@@ -84,7 +83,7 @@ function render(route = '/parceiros/p1?periodo=2026-09') {
     <WorkContextProvider>
       <PartnerOverviewTab partnerId="p1" now={NOW} />
     </WorkContextProvider>,
-    { user: user(), route },
+    { user: user(), initialEntries: [route] },
   )
 }
 
@@ -146,7 +145,7 @@ describe('PartnerOverviewTab', () => {
         total: 12,
         limit: 1,
         offset: 0,
-        totals: { count: 12, valueCents: 240000, quantitativeCount: 3 },
+        totals: { count: 12, sumCents: 240000, quantitativeCount: 3 },
       },
     })
     render()
@@ -159,6 +158,8 @@ describe('PartnerOverviewTab', () => {
         period: '2026-09',
         status: 'CONSUMED',
         limit: 1,
+        // Sem `withTotals` a API não agrega e `totals` nunca chega (PP-58).
+        withTotals: true,
       }),
     )
   })
@@ -179,13 +180,29 @@ describe('PartnerOverviewTab', () => {
         total: 12,
         limit: 1,
         offset: 0,
-        totals: { count: 12, valueCents: 1000, quantitativeCount: 4 },
+        totals: { count: 12, sumCents: 1000, quantitativeCount: 4 },
       },
     })
     render()
     const c = card('Consumidos')
     expect(await within(c).findByText(/referência quantitativa: 4/i)).toBeInTheDocument()
     expect(norm(c.textContent ?? '')).toContain('R$ 10,00')
+  })
+
+  it('totals sem sumCents (a API o omite sem agregado monetário): sem R$, nunca "R$ 0,00"', async () => {
+    setup({
+      vouchers: {
+        items: [],
+        total: 7,
+        limit: 1,
+        offset: 0,
+        totals: { count: 7, quantitativeCount: 2 },
+      },
+    })
+    render()
+    const c = card('Consumidos')
+    expect(await within(c).findByText(/referência quantitativa: 2/i)).toBeInTheDocument()
+    expect(c.textContent).not.toContain('R$')
   })
 
   it('sem canViewMonetaryTotals nenhum R$ aparece', async () => {
@@ -198,7 +215,7 @@ describe('PartnerOverviewTab', () => {
         total: 5,
         limit: 1,
         offset: 0,
-        totals: { count: 5, valueCents: 999, quantitativeCount: 1 },
+        totals: { count: 5, sumCents: 999, quantitativeCount: 1 },
       },
     })
     const { container } = render()

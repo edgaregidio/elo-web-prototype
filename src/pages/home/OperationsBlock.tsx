@@ -6,7 +6,6 @@ import { notify } from '../../components/@core/CustomToast'
 import { StatusBadge } from '../../components/list/StatusBadge'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import type { Beneficiary } from '../../features/beneficiaries/types/beneficiary.types'
-import { canIssueDirectly } from '../../features/vouchers/can-issue-directly'
 import { IssueVoucherModal } from '../../features/vouchers/components/IssueVoucherModal'
 import { listVouchers } from '../../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../../features/vouchers/types/voucher.types'
@@ -17,15 +16,16 @@ import { queryKeys } from '../../lib/query/query-keys'
 const VOUCHERS_QUERY_PARAMS = { sort: '-issuedAt', limit: 10 }
 
 /**
- * Bloco Operacional do Início (PP-98): botão "Emitir voucher" (regra
- * `canIssueDirectly`, o mesmo `IssueVoucherModal` de Vouchers/Beneficiários)
- * + os últimos 10 vouchers emitidos, com link para a listagem completa. A
- * lista só aparece com `canReadQrCodeAndCode`, a permissão que GET /vouchers
- * exige (I4); o botão segue só a regra de emissão.
+ * Bloco Operacional do Início (PP-98): botão "Emitir voucher" (o mesmo
+ * `IssueVoucherModal` de Vouchers/Beneficiários) + os últimos 10 vouchers
+ * emitidos, com link para a listagem completa. A lista só aparece com
+ * `canReadQrCodeAndCode`, a permissão que GET /vouchers exige (I4); o botão
+ * de emitir não repete a checagem — `Home` só renderiza este bloco quando
+ * `canIssueDirectly` já é verdadeiro (mesma conta), e duplicá-la aqui só
+ * arrisca as duas cópias divergirem se uma mudar sem a outra.
  */
 export function OperationsBlock() {
-  const { user, can } = usePermission()
-  const canIssue = canIssueDirectly(user, can('canIssueVouchers'))
+  const { can } = usePermission()
   const [showIssueModal, setShowIssueModal] = useState(false)
 
   const handleVoucherIssued = (voucher: Voucher, beneficiary: Beneficiary) => {
@@ -45,15 +45,13 @@ export function OperationsBlock() {
             Operacional
           </h2>
         </div>
-        {canIssue && (
-          <button
-            type="button"
-            onClick={() => setShowIssueModal(true)}
-            className="inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-2.5 text-sm font-black text-white transition-colors hover:bg-primary-hover cursor-pointer"
-          >
-            <Plus size={16} /> Emitir voucher
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setShowIssueModal(true)}
+          className="inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-2.5 text-sm font-black text-white transition-colors hover:bg-primary-hover cursor-pointer"
+        >
+          <Plus size={16} /> Emitir voucher
+        </button>
       </header>
 
       {can('canReadQrCodeAndCode') && <LatestVouchers />}

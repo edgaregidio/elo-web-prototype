@@ -45,7 +45,7 @@ jobs:
           E2E_BASE_URL: ${{ vars.E2E_BASE_URL }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
 
-      - name: anexar relatório e traces
+      - name: anexar relatório e capturas de tela
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -69,7 +69,7 @@ jobs:
             const title = 'e2e diário falhou'
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
             const today = new Date().toISOString().slice(0, 10)
-            const body = `O workflow e2e falhou contra staging em ${today}. Execução: ${runUrl} — o trace está no artefato playwright-report.`
+            const body = `O workflow e2e falhou contra staging em ${today}. Execução: ${runUrl} — o relatório e as capturas de tela estão no artefato playwright-report.`
             const issues = await github.paginate(github.rest.issues.listForRepo, {
               owner: context.repo.owner,
               repo: context.repo.repo,

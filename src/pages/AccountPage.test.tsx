@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
@@ -347,5 +347,30 @@ describe('/conta — e-mail (PP-250)', () => {
       'Até você abrir esse link, o e-mail atual continua valendo para entrar.',
     )
     expect(screen.getByText('eu@gav.com.br')).toBeInTheDocument()
+  })
+
+  it('com troca pendente: reenvia o link para o endereço novo dali mesmo (o atual já validado)', async () => {
+    meWith({ pendingEmail: 'novo@gav.com.br' })
+    let resendCalls = 0
+    server.use(
+      http.post('*/auth/email-verification', () => {
+        resendCalls++
+        return HttpResponse.json({ message: 'ok', expiresInHours: 24 }, { status: 202 })
+      }),
+    )
+    renderConta()
+    const notice = await screen.findByTestId('pending-email-notice')
+    const button = within(notice).getByRole('button', { name: 'Enviar link de validação' })
+
+    fireEvent.click(button)
+
+    expect(
+      await within(notice).findByText(
+        'Link enviado para novo@gav.com.br. O link vale por 24 horas.',
+      ),
+    ).toBeInTheDocument()
+    expect(resendCalls).toBe(1)
+    expect(within(notice).getByRole('button', { name: 'Enviar link de validação' })).toBeDisabled()
+    expect(notify.error).not.toHaveBeenCalled()
   })
 })

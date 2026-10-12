@@ -1,18 +1,22 @@
+import type { ReactNode } from 'react'
 import { Clock } from 'lucide-react'
 
 /**
  * PP-250 — a troca de e-mail pedida para a conta e ainda não confirmada, ao
  * lado do campo "E-mail" nas telas de usuário (GAV e parceiro) e em `/conta`.
  * O e-mail atual continua sendo o de entrar até o endereço novo confirmar
- * pelo link enviado a ele. Nada sem troca pendente.
+ * pelo link enviado a ele. Nada sem troca pendente. `action`: o que a tela
+ * oferece junto (em `/conta`, o reenvio do link para o endereço novo).
  */
 export function PendingEmailNotice({
   pendingEmail,
   self = false,
+  action,
 }: {
   pendingEmail: string | null | undefined
   /** A própria pessoa (`/conta`): o texto fala com ela. */
   self?: boolean
+  action?: ReactNode
 }) {
   const pending = pendingEmail?.trim()
   if (!pending) return null
@@ -30,6 +34,7 @@ export function PendingEmailNotice({
           ? 'Enviamos um link de confirmação para o endereço novo. Até você abrir esse link, o e-mail atual continua valendo para entrar.'
           : 'Enviamos um link de confirmação para o endereço novo. Até ele ser confirmado, o e-mail atual continua valendo para entrar.'}
       </p>
+      {action}
     </div>
   )
 }

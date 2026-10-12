@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { FormError } from '../features/auth/components/form'
 import { EmailVerifiedBadge } from '../features/auth/components/EmailVerifiedBadge'
+import { ResendEmailVerificationButton } from '../features/auth/components/ResendEmailVerificationButton'
 import { PendingEmailNotice } from '../features/users/components/PendingEmailNotice'
 import { useAuth } from '../features/auth/context/use-auth'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
@@ -106,7 +107,11 @@ export function AccountPage() {
             <p className="text-sm font-medium text-text-muted">
               É o e-mail que você usa para entrar. Para trocá-lo, peça a um administrador.
             </p>
-            <PendingEmailNotice pendingEmail={user?.pendingEmail} self />
+            <PendingEmailNotice
+              pendingEmail={user?.pendingEmail}
+              self
+              action={<ResendEmailVerificationButton />}
+            />
           </>
         ) : (
           <p className="text-sm font-medium text-text-muted">

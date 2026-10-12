@@ -16,10 +16,15 @@ const NO_ANSWER_HINT =
 const USED_BY_PREVIOUS_ATTEMPT =
   'Este link já foi usado — provavelmente pela tentativa anterior, que chegou ao servidor. Seu e-mail está validado.'
 
+/**
+ * Onde pedir um link novo: o aviso do topo do painel (e-mail não validado ou,
+ * PP-250, troca de e-mail pendente — os dois têm o botão) e `/conta` (ao lado
+ * da troca pendente).
+ */
 const NEW_LINK_HINT_SIGNED_IN =
-  'Use o botão "Enviar link de validação" no aviso do topo do painel para receber um link novo.'
+  'Use o botão "Enviar link de validação" no aviso do topo do painel ou em Minha conta para receber um link novo.'
 const NEW_LINK_HINT_SIGNED_OUT =
-  'Entre na sua conta e use o botão "Enviar link de validação" no aviso do topo para receber um link novo.'
+  'Entre na sua conta e use o botão "Enviar link de validação" no aviso do topo do painel ou em Minha conta para receber um link novo.'
 
 /**
  * PP-250: o endereço confirmado já era de outra conta quando o link foi
@@ -59,8 +64,7 @@ export function EmailVerificationPage() {
 }
 
 function EmailVerificationConfirm({ token }: { token: string }) {
-  const { isAuthenticated, isInitializing, refreshProfile, settleSessionAfterEmailConfirm } =
-    useAuth()
+  const { isAuthenticated, isInitializing, settleSessionAfterEmailConfirm } = useAuth()
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const started = useRef(false)
   const noAnswerBefore = useRef(false)
@@ -76,7 +80,7 @@ function EmailVerificationConfirm({ token }: { token: string }) {
       const session = await settleSessionAfterEmailConfirm()
       setOutcome({ kind: 'success', sessionEnded: session === 'ended' })
     },
-    onError: (error) => {
+    onError: async (error) => {
       const message = normalizeError(error).message
       if (isNoReliableAnswer(error)) {
         noAnswerBefore.current = true
@@ -85,16 +89,24 @@ function EmailVerificationConfirm({ token }: { token: string }) {
       }
       const code = error instanceof ApiError ? error.code : undefined
       switch (code) {
-        case 'EMAIL_VERIFICATION_TOKEN_USED':
-          // Usado, talvez por esta mesma pessoa: o perfil relido diz a verdade
-          // para o aviso do painel.
-          void refreshProfile()
+        case 'EMAIL_VERIFICATION_TOKEN_USED': {
+          // Usado, talvez por esta mesma pessoa (a tentativa anterior sem
+          // resposta, outra aba): se era o link de uma TROCA pendente, a
+          // sessão pode ter acabado com ela — a mesma releitura do sucesso,
+          // nunca o `/auth/me` com refresh, que encerraria como "expirou".
+          const usedByPrevious = noAnswerBefore.current
+          const session = await settleSessionAfterEmailConfirm()
+          if (session === 'ended') {
+            setOutcome({ kind: 'success', sessionEnded: true })
+            return
+          }
           setOutcome(
-            noAnswerBefore.current
+            usedByPrevious
               ? { kind: 'error', message: USED_BY_PREVIOUS_ATTEMPT, hint: null, retry: false }
               : { kind: 'error', message, hint: null, retry: false },
           )
           return
+        }
         case 'EMAIL_VERIFICATION_TOKEN_EXPIRED':
           setOutcome({ kind: 'error', message, hint: newLinkHint, retry: false })
           return

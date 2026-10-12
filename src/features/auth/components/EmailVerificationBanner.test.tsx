@@ -43,6 +43,9 @@ function unverifiedUser(overrides: Partial<User> = {}): User {
 
 const BUTTON = { name: 'Enviar link de validação' }
 
+const PENDING_TEXT =
+  'Confirme o novo e-mail (novo@gav.com.br) para concluir a troca. Até lá, o e-mail atual continua valendo para entrar.'
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(requestEmailVerificationApi).mockReset()
@@ -201,6 +204,64 @@ describe('EmailVerificationBanner — reenviar o link', () => {
       'Alguns dados enviados não foram aceitos. Revise e tente de novo.',
     )
     expect(screen.getByRole('button', BUTTON)).toBeEnabled()
+  })
+})
+
+describe('EmailVerificationBanner — troca de e-mail pendente (PP-250)', () => {
+  const verifiedWithPending = (overrides: Partial<User> = {}) =>
+    unverifiedUser({
+      emailVerified: true,
+      emailVerifiedAt: '2026-10-01T00:00:00.000Z',
+      pendingEmail: 'novo@gav.com.br',
+      ...overrides,
+    })
+
+  it('aparece com o e-mail atual JÁ validado, falando do endereço novo', async () => {
+    renderWithProviders(<MainRoutes />, {
+      user: verifiedWithPending(),
+      initialEntries: ['/grant-requests'],
+    })
+    const region = await screen.findByRole('region', { name: 'Aviso de troca de e-mail pendente' })
+    expect(region).toHaveTextContent(PENDING_TEXT)
+    expect(region).not.toHaveTextContent(EMAIL_NOT_VERIFIED_TEXT)
+    expect(screen.getByRole('button', BUTTON)).toBeEnabled()
+  })
+
+  it('com o atual não validado também: o texto é o da troca (o link vai para o novo)', () => {
+    renderWithProviders(<EmailVerificationBanner />, {
+      user: unverifiedUser({ pendingEmail: 'novo@gav.com.br' }),
+    })
+    expect(screen.getByText(PENDING_TEXT)).toBeInTheDocument()
+    expect(screen.queryByText(EMAIL_NOT_VERIFIED_TEXT)).toBeNull()
+  })
+
+  it('reenviar diz que o link foi para o endereço PENDENTE, não para o atual', async () => {
+    vi.mocked(requestEmailVerificationApi).mockResolvedValue({ expiresInHours: 24 })
+    renderWithProviders(<EmailVerificationBanner />, { user: verifiedWithPending() })
+
+    fireEvent.click(screen.getByRole('button', BUTTON))
+
+    expect(
+      await screen.findByText('Link enviado para novo@gav.com.br. O link vale por 24 horas.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/ana@gav\.com\.br/)).toBeNull()
+    expect(screen.getByRole('button', BUTTON)).toBeDisabled()
+  })
+
+  it('fechar esconde o aviso da troca até a próxima sessão', () => {
+    renderWithProviders(<EmailVerificationBanner />, { user: verifiedWithPending() })
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Fechar aviso de troca de e-mail pendente' }),
+    )
+    expect(screen.queryByRole('region', { name: 'Aviso de troca de e-mail pendente' })).toBeNull()
+    clearEmailBannerDismissal()
+  })
+
+  it('sem troca pendente e com o e-mail validado: nada', () => {
+    renderWithProviders(<EmailVerificationBanner />, {
+      user: verifiedWithPending({ pendingEmail: null }),
+    })
+    expect(screen.queryByRole('region')).toBeNull()
   })
 })
 

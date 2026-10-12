@@ -21,7 +21,7 @@ import {
   isSessionUnauthorizedError,
   refreshAccessToken,
 } from '../../../lib/api/api-client'
-import { isWriteOutcomeUnknown } from '../../../lib/api/api-error'
+import { isNoReliableAnswer, isWriteOutcomeUnknown } from '../../../lib/api/api-error'
 import { SESSION_REFUSAL_CODES, isSessionRefusalProof, ownWriteEndReason } from '../session-refusal'
 import { getUserFromToken, readFreshTokens, validateAuthTokens } from '../storage/token-storage'
 import {
@@ -308,7 +308,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * com o access token vencido, no refresh (`quiet`, quem decide é aqui).
    * Revogada: limpa o par com o motivo `email_changed`, reseta a tela e deixa
    * o aviso "entre com o e-mail novo" no login — nunca "sua sessão expirou".
-   * Qualquer outra falha segue o caminho normal (`loadProfile`).
+   *
+   * Só conclui `email_changed` se a tela SABIA de uma troca pendente
+   * (`shown.pendingEmail`) antes da confirmação: o `SESSION_REVOKED` sai de
+   * qualquer subida do `tokenVersion` (ver `session-refusal.ts`), e sem troca
+   * pendente ele segue o caminho normal (`loadProfile`: "expirou"), que aqui
+   * devolve `'signedOut'`, nunca `'ended'`.
+   *
+   * Com troca pendente, uma falha transitória (rede, timeout, 5xx) tenta a
+   * MESMA sondagem de novo — portão, refresh em `quiet` — em vez do
+   * `loadProfile`: o refresh dele, recusado pela troca aplicada, limparia o
+   * par com o motivo `expired`. Sem resposta de novo, deixa a tela como está.
    */
   const settleSessionAfterEmailConfirm = useCallback(async (): Promise<
     'alive' | 'ended' | 'signedOut'
@@ -316,6 +326,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const shown = userRef.current
     const of = readSession()
     if (!shown || !of.tokens) return 'signedOut'
+    const pendingChange = Boolean(shown.pendingEmail?.trim())
     const isRevoked = (error: unknown) =>
       isSessionRefusalProof(error) && error.code === SESSION_REFUSAL_CODES.revoked
     const endForEmailChange = async (): Promise<'ended' | 'alive'> => {
@@ -331,26 +342,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Outro escritor já limpou (e anunciou) ou gravou um par novo.
       return readSession().tokens ? 'alive' : 'ended'
     }
-    try {
-      const profile = await fetchGatedProfile()
-      if (isSameOwner(of) && userRef.current === shown) {
-        setUserState(mergeProfile(shown, profile))
-      }
-      return 'alive'
-    } catch (error) {
-      if (isRevoked(error)) return endForEmailChange()
-      if (error instanceof ApiError && error.status === 401 && isStillMine(of)) {
-        // 401 sem prova (o access token venceu): o refresh diz se a sessão
-        // ainda é a atual — em silêncio, sem limpar nem anunciar.
-        try {
-          await refreshAccessToken(of, undefined, { quiet: true })
-        } catch (refreshError) {
-          if (isRevoked(refreshError)) return endForEmailChange()
+    /**
+     * `/auth/me` no portão; num 401 sem prova, o refresh em `quiet` decide.
+     * `'transient'`: sem resposta confiável (rede, timeout, 5xx); `'other'`:
+     * qualquer outra coisa (inclusive o refresh aceito), para o `loadProfile`.
+     */
+    const probe = async (): Promise<User | 'revoked' | 'transient' | 'other'> => {
+      try {
+        return await fetchGatedProfile()
+      } catch (error) {
+        if (isRevoked(error)) return 'revoked'
+        if (isNoReliableAnswer(error)) return 'transient'
+        if (error instanceof ApiError && error.status === 401 && isStillMine(of)) {
+          // 401 sem prova (o access token venceu): o refresh diz se a sessão
+          // ainda é a atual — em silêncio, sem limpar nem anunciar.
+          try {
+            await refreshAccessToken(of, undefined, { quiet: true })
+          } catch (refreshError) {
+            if (isRevoked(refreshError)) return 'revoked'
+            if (isNoReliableAnswer(refreshError)) return 'transient'
+          }
         }
+        return 'other'
       }
     }
+    let result = await probe()
+    if (pendingChange && result === 'transient') result = await probe()
+    if (typeof result === 'object') {
+      if (isSameOwner(of) && userRef.current === shown) {
+        setUserState(mergeProfile(shown, result))
+      }
+      return 'alive'
+    }
+    if (pendingChange && result === 'revoked') return endForEmailChange()
+    if (pendingChange && result === 'transient') return readSession().tokens ? 'alive' : 'signedOut'
     await loadProfile(readSession(), shown)
-    return userRef.current ? 'alive' : 'ended'
+    return userRef.current ? 'alive' : 'signedOut'
   }, [loadProfile, resetUiOnly, setUserState])
 
   /**

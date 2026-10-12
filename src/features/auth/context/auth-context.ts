@@ -63,10 +63,12 @@ export interface AuthContextType {
   /**
    * PP-250 — depois de uma confirmação de e-mail aceita (`/validar-email`):
    * relê o `/auth/me` e diz se a sessão da tela sobreviveu. `'ended'`: era a
-   * confirmação de uma troca de e-mail pendente, que muda a credencial e
-   * encerra as sessões da conta — a tela já foi resetada, com o aviso "entre
-   * com o e-mail novo" no login. `'alive'`: perfil atualizado.
-   * `'signedOut'`: não havia sessão na tela. Nunca rejeita.
+   * confirmação de uma troca de e-mail pendente (a tela sabia de um
+   * `pendingEmail`), que muda a credencial e encerra as sessões da conta — a
+   * tela já foi resetada, com o aviso "entre com o e-mail novo" no login.
+   * `'alive'`: perfil atualizado (ou sem resposta, sessão mantida).
+   * `'signedOut'`: não havia sessão na tela, ou ela acabou pelo caminho
+   * normal (sem troca pendente, um `SESSION_REVOKED` é "expirou"). Nunca rejeita.
    */
   settleSessionAfterEmailConfirm: () => Promise<'alive' | 'ended' | 'signedOut'>
   /** Aviso para a tela de login depois de uma sessão encerrada pelo sistema. */

@@ -24,6 +24,8 @@ const ACCESS =
 
 /** O que o `/auth/me` responde agora — o teste troca no meio. */
 let emailVerified = false
+/** PP-250: a troca de e-mail pendente que o `/auth/me` informa (`null`: nenhuma). */
+let pendingEmail: string | null = null
 let meCalls = 0
 let confirmCalls: Array<{ body: unknown; authorization: string | null }> = []
 
@@ -34,6 +36,7 @@ const me = () =>
     email: 'ana@gav.com.br',
     emailVerified,
     emailVerifiedAt: emailVerified ? '2026-10-12T00:00:00.000Z' : null,
+    pendingEmail,
     memberships: [{ company: { id: 'c', name: 'C' }, allUnits: true, units: [] }],
   })
 
@@ -57,6 +60,7 @@ afterEach(() => {
   server.resetHandlers()
   clearTokens()
   emailVerified = false
+  pendingEmail = null
   meCalls = 0
   confirmCalls = []
   vi.clearAllMocks()
@@ -168,6 +172,9 @@ describe('/validar-email (PP-248) — sem sessão', () => {
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Este link de validação expirou. Peça um novo link.')
     expect(alert).toHaveTextContent('Entre na sua conta e use o botão "Enviar link de validação"')
+    // PP-250: o aviso do topo só existe com e-mail não validado ou troca
+    // pendente — `/conta` também tem o botão, ao lado da troca pendente.
+    expect(alert).toHaveTextContent('no aviso do topo do painel ou em Minha conta')
     expect(alert).not.toHaveTextContent('technical detail')
     expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
     expect(notify.error).not.toHaveBeenCalled()
@@ -293,6 +300,7 @@ describe('/validar-email (PP-250) — confirmar uma troca de e-mail com sessão'
     )
 
   it('a troca confirmada encerra a sessão: a tela pede para entrar com o e-mail novo, e o login também', async () => {
+    pendingEmail = 'novo@gav.com.br'
     let refreshCalls = 0
     server.use(
       http.get('*/auth/me', () => {
@@ -322,6 +330,7 @@ describe('/validar-email (PP-250) — confirmar uma troca de e-mail com sessão'
   })
 
   it('401 sem prova no /auth/me: o refresh (em silêncio) é quem prova a revogação', async () => {
+    pendingEmail = 'novo@gav.com.br'
     server.use(
       http.get('*/auth/me', () => {
         meCalls++
@@ -345,5 +354,105 @@ describe('/validar-email (PP-250) — confirmar uma troca de e-mail com sessão'
     expect(getTokens()).not.toBeNull()
     // Com sessão viva, nada do aviso de troca para quem está sem sessão.
     expect(screen.getByRole('status')).not.toHaveTextContent('substitui o e-mail anterior')
+  })
+
+  it('"já usado" depois de uma tentativa sem resposta que APLICOU a troca: "E-mail alterado", não "expirou"', async () => {
+    pendingEmail = 'novo@gav.com.br'
+    let refreshCalls = 0
+    server.use(
+      // A primeira tentativa chegou ao servidor (troca aplicada, `tokenVersion`
+      // subiu), mas a resposta se perdeu.
+      http.post('*/auth/email-verification/confirm', () => HttpResponse.error()),
+      http.get('*/auth/me', () => {
+        meCalls++
+        return confirmCalls.length > 0 ? revoked() : me()
+      }),
+      http.post('*/auth/refresh', () => {
+        refreshCalls++
+        return revoked()
+      }),
+    )
+    renderAt('/validar-email#tok-1', { session: true })
+    await screen.findByRole('button', { name: 'Tentar de novo' })
+
+    failWith(400, 'EMAIL_VERIFICATION_TOKEN_USED')
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+
+    expect(await screen.findByRole('heading', { name: 'E-mail alterado' })).toBeInTheDocument()
+    expect(getTokens()).toBeNull()
+    expect(readEndReason()).toBe('email_changed')
+    expect(refreshCalls).toBe(0)
+    expect(screen.queryByText(/Seu e-mail está validado/)).toBeNull()
+
+    fireEvent.click(screen.getByRole('link', { name: 'Ir para o login' }))
+    expect(await screen.findByText(PASSWORD_MESSAGES.emailChanged)).toBeInTheDocument()
+    expect(screen.queryByText(PASSWORD_MESSAGES.sessionExpired)).toBeNull()
+  })
+
+  it('SESSION_REVOKED SEM troca pendente: não é "e-mail alterado" — segue o caminho normal', async () => {
+    // Nenhuma troca pendente na tela: a revogação veio de outra subida do
+    // `tokenVersion` (senha, acessos…), não da confirmação.
+    server.use(
+      http.get('*/auth/me', () => {
+        meCalls++
+        return confirmCalls.length > 0 ? revoked() : me()
+      }),
+      http.post('*/auth/refresh', () => revoked()),
+    )
+    renderAt('/validar-email#tok-1', { session: true })
+
+    expect(await screen.findByRole('heading', { name: 'E-mail validado' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'E-mail alterado' })).toBeNull()
+    await waitFor(() => expect(getTokens()).toBeNull())
+    expect(readEndReason()).toBe('expired')
+  })
+
+  it('troca pendente e /auth/me sem resposta: tenta o portão de novo e prova a troca, sem refresh nem "expirou"', async () => {
+    pendingEmail = 'novo@gav.com.br'
+    let refreshCalls = 0
+    let afterConfirm = 0
+    server.use(
+      http.get('*/auth/me', () => {
+        meCalls++
+        if (confirmCalls.length === 0) return me()
+        afterConfirm++
+        return afterConfirm === 1
+          ? HttpResponse.json({ statusCode: 503, message: 'down' }, { status: 503 })
+          : revoked()
+      }),
+      http.post('*/auth/refresh', () => {
+        refreshCalls++
+        return revoked()
+      }),
+    )
+    renderAt('/validar-email#tok-1', { session: true })
+
+    expect(await screen.findByRole('heading', { name: 'E-mail alterado' })).toBeInTheDocument()
+    expect(afterConfirm).toBe(2)
+    expect(refreshCalls).toBe(0)
+    expect(readEndReason()).toBe('email_changed')
+  })
+
+  it('troca pendente e /auth/me sem resposta duas vezes: mantém a sessão, sem limpar como "expirou"', async () => {
+    pendingEmail = 'novo@gav.com.br'
+    let refreshCalls = 0
+    server.use(
+      http.get('*/auth/me', () => {
+        meCalls++
+        return confirmCalls.length > 0
+          ? HttpResponse.json({ statusCode: 503, message: 'down' }, { status: 503 })
+          : me()
+      }),
+      http.post('*/auth/refresh', () => {
+        refreshCalls++
+        return revoked()
+      }),
+    )
+    renderAt('/validar-email#tok-1', { session: true })
+
+    expect(await screen.findByRole('heading', { name: 'E-mail validado' })).toBeInTheDocument()
+    expect(getTokens()).not.toBeNull()
+    expect(refreshCalls).toBe(0)
+    expect(readEndReason()).not.toBe('expired')
   })
 })

@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { QueryClient } from '@tanstack/react-query'
+import { MutationCache, QueryClient } from '@tanstack/react-query'
+import { queryClient as productionQueryClient } from '../../../lib/query/query-client'
+import { API_CODE_MESSAGES } from '../../../lib/errors/sharedMessages'
 import {
   createTestQueryClient,
   paganaUser,
@@ -70,7 +72,7 @@ describe('UserPasswordActions (PP-46)', () => {
     renderWithProviders(<UserPasswordActions user={target({ id: 'admin-1' })} />, { user: admin() })
     expect(screen.queryByRole('button', { name: /Exigir nova senha/ })).toBeNull()
     expect(
-      screen.getByText(/Para trocar a sua própria senha, use Minha conta\./),
+      screen.getByText(/Para trocar a sua própria senha, use a troca de senha da sua conta\./),
     ).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Abrir Minha conta' })).toHaveAttribute(
       'href',
@@ -680,6 +682,30 @@ describe('UserPasswordActions (PP-46)', () => {
     expect(screen.getByRole('heading', { name: 'Senha e acesso' })).toHaveFocus()
   })
 
+  it('422 CANNOT_RESET_OWN_PASSWORD ao exigir troca, com o toast global de mutation ligado: um toast só, com o texto do catálogo', async () => {
+    vi.mocked(requirePasswordChange).mockRejectedValueOnce(
+      apiError(422, 'CANNOT_RESET_OWN_PASSWORD'),
+    )
+    // O `MutationCache` de produção (o default global de erro de mutation).
+    const queryClient = new QueryClient({
+      mutationCache: new MutationCache({
+        onError: productionQueryClient.getMutationCache().config.onError,
+      }),
+      defaultOptions: { queries: { retry: false } },
+    })
+    renderWithProviders(<UserPasswordActions user={target()} />, { user: admin(), queryClient })
+    fireEvent.click(screen.getByRole('button', { name: 'Exigir nova senha no próximo login' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    await act(async () => {})
+    expect(notify.error).toHaveBeenCalledTimes(1)
+    expect(notify.error).toHaveBeenCalledWith(
+      'Senha e acesso',
+      API_CODE_MESSAGES.CANNOT_RESET_OWN_PASSWORD,
+    )
+  })
+
   it('409 TEMPORARY_PASSWORD_PENDING ao exigir troca: mensagem neutra (cobre conta ativa e inativa)', async () => {
     vi.mocked(requirePasswordChange).mockRejectedValueOnce(
       apiError(409, 'TEMPORARY_PASSWORD_PENDING'),
@@ -831,7 +857,7 @@ describe('UserPasswordActions (PP-46)', () => {
     [apiError(409, 'USER_INACTIVE'), 'Ative a conta antes de gerar uma senha temporária.'],
     [
       apiError(422, 'CANNOT_RESET_OWN_PASSWORD'),
-      'Para trocar a sua própria senha, use Minha conta.',
+      'Para trocar a sua própria senha, use a troca de senha da sua conta.',
     ],
   ])('traduz a recusa %#', async (err, message) => {
     vi.mocked(issueTemporaryPassword).mockRejectedValueOnce(err)

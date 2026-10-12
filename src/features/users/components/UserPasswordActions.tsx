@@ -15,6 +15,7 @@ import { TEMPORARY_PASSWORD_TTL_LONG, TEMPORARY_PASSWORD_TTL_SHORT } from '../te
 import type { TemporaryPasswordResponse, User } from '../types/user.types'
 import { Dialog } from '../../../components/common/Dialog'
 import { copySecret } from '../copy-secret'
+import { sameUserId } from '../same-user-id'
 import { useMountedRef } from '../../../hooks/use-mounted-ref'
 import { useLeaveGuard } from '../../../hooks/use-leave-guard'
 
@@ -198,7 +199,7 @@ export function UserPasswordActions({
   const temporaryButton = useRef<HTMLButtonElement>(null)
   const resetButton = useRef<HTMLButtonElement>(null)
   const canViewAudit = hasPermission('canViewAudit')
-  const isSelf = currentUser?.id === user.id
+  const isSelf = sameUserId(currentUser?.id, user.id)
 
   const trail = useQuery({
     queryKey: queryKeys.audit.passwordTrail(user.id),
@@ -261,6 +262,9 @@ export function UserPasswordActions({
       revalidate()
     },
     onError: (err) => handleError(err, 'reset'),
+    // `handleError` já mostra todo erro desta ação: sem isto, o toast global
+    // do `MutationCache` repetiria a recusa por cima.
+    meta: { skipGlobalErrorToast: true },
   })
 
   // "Gerar" fora do React Query: a senha em claro nunca passa pela mutation

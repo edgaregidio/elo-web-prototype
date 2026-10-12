@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, Copy, Sparkles, X } from 'lucide-react'
@@ -35,22 +35,20 @@ import { passwordLength } from '../lib/password-length'
 import { USER_ACCESS_STATUS_MESSAGES } from '../features/users/user-errors'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
+import { useAuth } from '../features/auth/context/use-auth'
+import { sameUserId } from '../features/users/same-user-id'
+import { handleOwnWriteError } from '../features/users/own-write-error'
+import { rebaseForm } from '../features/users/rebase-form'
+import { baseAfterWrite } from '../features/users/base-after-write'
+import type { User } from '../features/users/types/user.types'
+import { accountOf, type UserAccountFields } from '../features/users/account-of'
 import type { User as AuthUser } from '../features/auth/types/auth.types'
 import { notify } from '../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 
 type RequiredField = 'partnerId' | 'name' | 'email'
 
-interface UserFormState {
-  partnerId: string
-  name: string
-  email: string
-  phone: string
-  appAccessEnabled: boolean
-  roleId: string
-  isPagana: boolean
-  isActive: boolean
-}
+type UserFormState = UserAccountFields
 
 /**
  * Como o `@IsEmail` do servidor no essencial: o último rótulo (TLD) tem 2+
@@ -113,21 +111,6 @@ function operatorEstablishmentId(user: AuthUser | null | undefined): string | nu
   return user?.establishment?.id ?? user?.establishmentId ?? null
 }
 
-/** Campo a campo: intocado (igual à base antiga) segue o servidor; editado fica. */
-function rebaseForm(
-  current: UserFormState,
-  previousBase: UserFormState,
-  nextBase: UserFormState,
-): UserFormState {
-  const rebased = { ...current }
-  for (const key of Object.keys(nextBase) as (keyof UserFormState)[]) {
-    if (current[key] === previousBase[key]) {
-      ;(rebased as Record<string, unknown>)[key] = nextBase[key]
-    }
-  }
-  return rebased
-}
-
 /**
  * Criação e edição de usuário. A rota monta UMA instância por contexto
  * (`key` = id do usuário ou caminho da criação, ver `routes.tsx`): trocar de
@@ -140,6 +123,7 @@ export default function UserCreatePage() {
   const queryClient = useQueryClient()
   const isEditing = Boolean(userId)
   const { user: currentUser, hasPermission, isPagana: isCurrentUserPagana } = usePermission()
+  const { writeOwnAccount } = useAuth()
   const canManageMasterData = hasPermission('canManageMasterData')
   // Quem não gerencia cadastros não escolhe parceiro: `form.partnerId` nem é
   // usado (o envio e a exibição usam o estabelecimento do operador).
@@ -165,7 +149,7 @@ export default function UserCreatePage() {
   // manda só o que o operador mudou em relação a ele (ver `handleSubmit`).
   const baseline = useRef<UserFormState | null>(null)
 
-  const isEditingSelf = isEditing && userId === currentUser?.id
+  const isEditingSelf = isEditing && sameUserId(userId, currentUser?.id)
   // Quem não gerencia cadastros cria/edita no PRÓPRIO escopo: sem o perfil
   // do operador ainda, não há escopo a enviar (nada de `null` por falta de
   // dados). Salvar fica travado até ele chegar.
@@ -186,7 +170,9 @@ export default function UserCreatePage() {
 
   const emailEditable =
     !isEditing ||
-    (userQuery.isSuccess && userQuery.data.email !== undefined && !userQuery.data.email?.trim())
+    (userQuery.data !== undefined &&
+      userQuery.data.email !== undefined &&
+      !userQuery.data.email?.trim())
   const savedRoleId = resolveRoleId(userQuery.data, rolesQuery.data)
   const selectedProfile = roles.find((role) => role.id === form.roleId)
   const [granting, setGranting] = useState(false)
@@ -244,7 +230,7 @@ export default function UserCreatePage() {
   const [saving, setSaving] = useState(false)
   const canApplyProfile =
     isEditing &&
-    userQuery.isSuccess &&
+    userQuery.data !== undefined &&
     !isEditingSelf &&
     savedRoleId === form.roleId &&
     Boolean(selectedProfile) &&
@@ -297,31 +283,32 @@ export default function UserCreatePage() {
     }
   }, [roles, form.roleId, isEditing])
 
+  /**
+   * Aplica uma versão da conta vinda do servidor sobre `base` (a mesma regra
+   * da `GavUserPage`). Sem base (primeira hidratação), tudo vem do servidor;
+   * com base, rebase: cada campo igual à base passa ao valor do servidor, o
+   * editado fica. Campo omitido pela API fica o da base (`accountOf`). A
+   * baseline do próximo PATCH passa a ser esta versão.
+   */
+  const rolesData = rolesQuery.data
+  const applyServerUser = useCallback(
+    (user: User, base: UserFormState | null) => {
+      const next = accountOf(user, resolveRoleId(user, rolesData), base)
+      baseline.current = next
+      setForm((current) => (base ? rebaseForm(current, base, next) : next))
+    },
+    [rolesData, setForm],
+  )
+
   useEffect(() => {
     // Edição: hidrata com o que houver (cache incluso) e faz o rebase a cada
-    // versão nova do servidor. A criação já nasce pronta no `useState`.
+    // versão nova do servidor, sobre a baseline atual. A criação já nasce
+    // pronta no `useState`.
     if (!userQuery.data) return
     const fetchedUser = userQuery.data
     if (!fetchedUser.roleId && typeof fetchedUser.role === 'string' && !rolesQuery.isSuccess) return
-    const extractedRoleId = resolveRoleId(fetchedUser, rolesQuery.data)
-
-    const hydrated: UserFormState = {
-      partnerId: fetchedUser.establishment?.id ?? fetchedUser.establishmentId ?? '',
-      name: fetchedUser.name ?? fetchedUser.login,
-      email: fetchedUser.email ?? '',
-      phone: fetchedUser.phone ?? '',
-      appAccessEnabled: fetchedUser.appAccessEnabled ?? true,
-      roleId: extractedRoleId ?? '',
-      isPagana: Boolean(fetchedUser.pagana),
-      isActive: fetchedUser.active,
-    }
-    // Rebase: cada campo que o operador não mudou em relação à base anterior
-    // passa para o valor novo do servidor; o que ele editou fica. Primeira
-    // hidratação deste usuário: tudo vem do servidor.
-    const previous = baseline.current
-    baseline.current = hydrated
-    setForm((current) => (previous ? rebaseForm(current, previous, hydrated) : hydrated))
-  }, [userQuery.data, rolesQuery.data, rolesQuery.isSuccess])
+    applyServerUser(fetchedUser, baseline.current)
+  }, [userQuery.data, rolesQuery.isSuccess, applyServerUser])
 
   // Fechar/recarregar a aba com uma senha a entregar ainda não salva (campo
   // preenchido, gerada ou marcada como temporária — ela não é mostrada de
@@ -458,8 +445,34 @@ export default function UserCreatePage() {
         // O `try` cobre só o PATCH: o que vem depois não é "Erro ao atualizar".
         let updated: Awaited<ReturnType<typeof updateUser>>
         try {
-          updated = await updateUser(userId, changes)
+          if (isEditingSelf) {
+            // A própria conta: a escrita pode revogar a sessão de quem salva
+            // (PP-180 — estabelecimento, `pagana` retirado, desativação). Quem
+            // decide é o servidor: o provider roda o PATCH sob a trava e
+            // pergunta ao `/auth/me` em seguida. Encerrada, a tela já é a do
+            // login com o aviso — nada de cache nem navegação, que mandariam
+            // o token revogado.
+            const outcome = await writeOwnAccount((lock) => updateUser(userId, changes, lock), {
+              deactivates: changes.active === false,
+            })
+            if (outcome.sessionEnded) return true
+            updated = outcome.result
+          } else {
+            updated = await updateUser(userId, changes)
+          }
         } catch (err) {
+          // Fim de sessão (silêncio) ou resposta perdida na própria conta
+          // (aviso + releitura, que o rebase aplica): ver `handleOwnWriteError`.
+          if (
+            handleOwnWriteError(err, {
+              isSelf: isEditingSelf,
+              userId,
+              queryClient,
+              title: 'Erro ao atualizar',
+            })
+          ) {
+            return false
+          }
           notify.error(
             'Erro ao atualizar',
             describeApiError(err, {
@@ -473,7 +486,20 @@ export default function UserCreatePage() {
         // O PATCH valeu: uma falha no cache não desfaz isso nem segura a
         // página (a lista se refaz na próxima visita).
         try {
+          // Um GET do detalhe que saiu antes desta resposta pode trazer a
+          // conta de ANTES do PATCH: cancelado, ele não reverte o que acabou
+          // de ser salvo (a página fica montada quando o perfil mudou).
+          await queryClient.cancelQueries({
+            queryKey: queryKeys.users.detail(userId),
+            exact: true,
+          })
           queryClient.setQueryData(queryKeys.users.detail(userId), updated)
+          // Rebase da resposta sobre o que foi ENVIADO (`baseAfterWrite`, o
+          // mesmo da `GavUserPage`): o campo enviado que a tela ainda mostra
+          // passa ao valor do servidor — também quando ele o normaliza (caixa
+          // do e-mail) —, e o próximo salvar não o reenvia. A página fica
+          // montada quando o perfil mudou.
+          applyServerUser(updated, baseAfterWrite(original, form, changes))
           await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
         } catch {
           // Segue para o aviso de sucesso e a navegação.

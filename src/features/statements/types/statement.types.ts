@@ -18,9 +18,12 @@ export interface StatementListItem {
    *
    * Opcional porque `PartnerDetails` já lia esta lista antes de o resumo
    * existir no contrato; quem depende do nome trata a ausência.
+   *
+   * É a ÚNICA fonte do id do parceiro: a API não devolve um `establishmentId`
+   * solto. O tipo já declarou um, e o link montado sobre ele saiu como
+   * `establishment=undefined` (PP-323).
    */
   establishment?: { id: string; name: string; city: string }
-  establishmentId: string
   /** Se a nota fiscal já está registrada. Booleano: a lista não resolve o anexo. */
   hasAttachment?: boolean
   period: string
@@ -46,7 +49,6 @@ export interface StatementAttachment {
 
 export interface StatementDetail {
   id: string
-  establishmentId: string
   period: string
   status: StatementStatus
   consumedCount: number

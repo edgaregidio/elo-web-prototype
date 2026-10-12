@@ -38,7 +38,12 @@ import { usePermission } from '../features/auth/hooks/use-permission'
 import { useAuth } from '../features/auth/context/use-auth'
 import { sameUserId } from '../features/users/same-user-id'
 import { handleOwnWriteError } from '../features/users/own-write-error'
-import { rebaseForm } from '../features/users/rebase-form'
+import { collidesWithServer, rebaseForm } from '../features/users/rebase-form'
+import {
+  handleUserVersionConflict,
+  USER_VERSION_COLLISION_WARNING,
+  USER_WRITE_CODE_MESSAGES,
+} from '../features/users/user-version-conflict'
 import { baseAfterWrite } from '../features/users/base-after-write'
 import type { User } from '../features/users/types/user.types'
 import { accountOf, type UserAccountFields } from '../features/users/account-of'
@@ -148,6 +153,12 @@ export default function UserCreatePage() {
   // O formulário como o servidor o descreve na última hidratação: o PATCH
   // manda só o que o operador mudou em relação a ele (ver `handleSubmit`).
   const baseline = useRef<UserFormState | null>(null)
+  /**
+   * Concorrência otimista (PP-240): a `version` que o próximo PATCH leva. Só
+   * avança junto com a baseline quando a versão nova do servidor não colide
+   * com o que foi editado aqui (`collidesWithServer`).
+   */
+  const baselineVersion = useRef<number | undefined>(undefined)
 
   const isEditingSelf = isEditing && sameUserId(userId, currentUser?.id)
   // Quem não gerencia cadastros cria/edita no PRÓPRIO escopo: sem o perfil
@@ -291,11 +302,24 @@ export default function UserCreatePage() {
    * baseline do próximo PATCH passa a ser esta versão.
    */
   const rolesData = rolesQuery.data
+  /** O formulário como está agora, lido (não como dependência) pelo rebase. */
+  const liveForm = useRef(form)
+  useEffect(() => {
+    liveForm.current = form
+  })
   const applyServerUser = useCallback(
     (user: User, base: UserFormState | null) => {
       const next = accountOf(user, resolveRoleId(user, rolesData), base)
+      // Campo editado aqui que o servidor também mudou: a versão não avança,
+      // e o próximo PATCH é recusado (409) em vez de sobrescrever o outro
+      // administrador em silêncio (PP-240).
+      const collided = base !== null && collidesWithServer(liveForm.current, base, next)
       baseline.current = next
+      if (!collided) baselineVersion.current = user.version
       setForm((current) => (base ? rebaseForm(current, base, next) : next))
+      if (collided) {
+        notify.warning(USER_VERSION_COLLISION_WARNING.title, USER_VERSION_COLLISION_WARNING.body)
+      }
     },
     [rolesData, setForm],
   )
@@ -441,6 +465,12 @@ export default function UserCreatePage() {
         notify.info('Nada a salvar', 'Nenhum dado do usuário foi alterado.')
         return
       }
+      // `version` vai SÓ quando o PATCH de fato sai (PP-240): é a precondição
+      // do envio, não um campo alterado, então não decide se há algo a salvar
+      // nem entra na base do rebase (`baseAfterWrite` usa `changes`).
+      const version = baselineVersion.current
+      const body: Parameters<typeof updateUser>[1] =
+        version === undefined ? changes : { ...changes, version }
       await runSubmit(async () => {
         // O `try` cobre só o PATCH: o que vem depois não é "Erro ao atualizar".
         let updated: Awaited<ReturnType<typeof updateUser>>
@@ -452,13 +482,13 @@ export default function UserCreatePage() {
             // pergunta ao `/auth/me` em seguida. Encerrada, a tela já é a do
             // login com o aviso — nada de cache nem navegação, que mandariam
             // o token revogado.
-            const outcome = await writeOwnAccount((lock) => updateUser(userId, changes, lock), {
+            const outcome = await writeOwnAccount((lock) => updateUser(userId, body, lock), {
               deactivates: changes.active === false,
             })
             if (outcome.sessionEnded) return true
             updated = outcome.result
           } else {
-            updated = await updateUser(userId, changes)
+            updated = await updateUser(userId, body)
           }
         } catch (err) {
           // Fim de sessão (silêncio) ou resposta perdida na própria conta
@@ -473,10 +503,14 @@ export default function UserCreatePage() {
           ) {
             return false
           }
+          // PP-240: outro administrador salvou entre a leitura e este PATCH.
+          // Não limpa o que foi digitado: relê a conta, e o rebase leva a
+          // `version` nova para o próximo salvamento.
+          handleUserVersionConflict(queryClient, userId, err)
           notify.error(
             'Erro ao atualizar',
             describeApiError(err, {
-              byCode: COMMON_API_ERROR_MESSAGES,
+              byCode: { ...COMMON_API_ERROR_MESSAGES, ...USER_WRITE_CODE_MESSAGES },
               byStatus: USER_WRITE_STATUS_MESSAGES,
               fallback: 'Não foi possível atualizar os dados do usuário.',
             }),

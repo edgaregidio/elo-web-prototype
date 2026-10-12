@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createTestQueryClient,
@@ -1075,5 +1075,91 @@ describe('GavUserPage — regressões da stack', () => {
       expect.any(String),
     )
     expect(createUser).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('GavUserPage — concorrência otimista (PP-240)', () => {
+  function renderEditor() {
+    return renderWithProviders(<GavUserPage />, {
+      user: paganaUser({ permissions: ['canManageUsers'] }),
+    })
+  }
+  const versionConflict = () =>
+    new ApiError({ message: 'conflito de versão', status: 409, code: 'USER_VERSION_CONFLICT' })
+
+  it('o PATCH leva a `version` lida no GET, junto só do campo alterado', async () => {
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ version: 7 }))
+    renderEditor()
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Nome novo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ name: 'Nome novo', version: 7 })
+  })
+
+  it('sem `version` na resposta (API antiga), o PATCH sai sem a precondição', async () => {
+    renderEditor()
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Nome novo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ name: 'Nome novo' })
+  })
+
+  it('depois de um 409, relê a conta, mantém o digitado e o próximo "Salvar" leva a versão nova', async () => {
+    // Outro administrador salvou OUTRO campo (telefone) entre o GET e o PATCH:
+    // não colide com o nome editado aqui, então a versão nova pode ser usada.
+    let reads = 0
+    vi.mocked(getUser).mockImplementation(async () => {
+      reads += 1
+      return reads === 1
+        ? loadedUser({ version: 7 })
+        : loadedUser({ version: 8, phone: '11999990000' })
+    })
+    vi.mocked(updateUser).mockRejectedValueOnce(versionConflict())
+    renderEditor()
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Nome novo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toMatchObject({ version: 7 })
+    expect(notify.error).toHaveBeenCalledWith(
+      'Não foi possível salvar',
+      expect.stringContaining('alterado por outra pessoa'),
+    )
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+    expect(screen.getByLabelText('Nome')).toHaveValue('Nome novo')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({ name: 'Nome novo', version: 8 })
+  })
+
+  it('colisão: o servidor mudou o MESMO campo editado aqui — avisa e não avança a versão', async () => {
+    const queryClient = createTestQueryClient()
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ version: 7 }))
+    renderWithProviders(<GavUserPage />, {
+      user: paganaUser({ permissions: ['canManageUsers'] }),
+      queryClient,
+    })
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Nome daqui' } })
+
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ version: 8, name: 'Nome de lá' }))
+    await act(async () => {
+      await queryClient.invalidateQueries()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+
+    expect(notify.warning).toHaveBeenCalledWith(
+      'Dados alterados por outra pessoa',
+      expect.any(String),
+    )
+    expect(screen.getByLabelText('Nome')).toHaveValue('Nome daqui')
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    // Versão antiga: a API recusa (409) em vez de apagar o nome do outro admin.
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ name: 'Nome daqui', version: 7 })
   })
 })

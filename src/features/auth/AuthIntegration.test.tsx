@@ -18,11 +18,11 @@ const MOCK_EXPIRED_ACCESS_TOKEN =
 
 const server = setupServer(
   http.post('*/auth/login', async ({ request }) => {
-    const body = (await request.json()) as { login?: string }
-    if (body.login === 'invalid@example.com') {
+    const body = (await request.json()) as { email?: string; login?: string }
+    if (body.email === 'invalid@example.com') {
       return new HttpResponse(null, { status: 401 })
     }
-    if (body.login === 'malformed@example.com') {
+    if (body.email === 'malformed@example.com') {
       return HttpResponse.json({ accessToken: 'invalid', refreshToken: MOCK_REFRESH_TOKEN })
     }
 
@@ -70,21 +70,21 @@ function TestAuthComponent() {
       {loginError && <div data-testid="login-error">{loginError}</div>}
       <button
         type="button"
-        onClick={() => void login({ login: 'gav.central@example.com', password: 's3cret' })}
+        onClick={() => void login({ email: 'gav.central@example.com', password: 's3cret' })}
       >
         Login Success
       </button>
       <button
         type="button"
         onClick={() =>
-          login({ login: 'malformed@example.com', password: 's3cret' }).catch(() => {})
+          login({ email: 'malformed@example.com', password: 's3cret' }).catch(() => {})
         }
       >
         Login Malformed
       </button>
       <button
         type="button"
-        onClick={() => login({ login: 'invalid@example.com', password: 'wrong' }).catch(() => {})}
+        onClick={() => login({ email: 'invalid@example.com', password: 'wrong' }).catch(() => {})}
       >
         Login Fail
       </button>

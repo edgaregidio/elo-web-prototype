@@ -1,6 +1,6 @@
 import { Mail } from 'lucide-react'
 
-interface LoginFieldProps {
+interface EmailFieldProps {
   id: string
   value: string
   onChange: (value: string) => void
@@ -8,19 +8,21 @@ interface LoginFieldProps {
 }
 
 /**
- * Campo "E-mail ou login" com o ícone, comum ao login e ao pedido de
- * redefinição. O login NÃO é necessariamente um e-mail: campo de texto, sem a
- * validação de e-mail do navegador — só o teclado de e-mail no celular. O
- * valor vai cru para a API, que é a dona do trim e da caixa.
+ * Campo "E-mail" com o ícone, comum ao login e ao pedido de redefinição.
+ * PP-250: o e-mail é a credencial — o `login` antigo não entra mais. Campo de
+ * e-mail de verdade (`type="email"`, teclado de e-mail no celular, o
+ * autopreenchimento de usuário); a validação é a da própria tela
+ * (`emailFieldError`, com o formulário em `noValidate`), para a mensagem sair
+ * em português e no mesmo lugar das outras.
  */
-export function LoginField({ id, value, onChange, placeholder }: LoginFieldProps) {
+export function EmailField({ id, value, onChange, placeholder }: EmailFieldProps) {
   return (
     <div className="flex flex-col gap-4 group">
       <label
         htmlFor={id}
         className="text-[11px] font-bold uppercase tracking-[3px] text-primary ml-1"
       >
-        E-mail ou login
+        E-mail
       </label>
       <div className="flex items-center border-b-2 border-border group-focus-within:border-primary transition-all pb-4">
         <Mail
@@ -33,10 +35,10 @@ export function LoginField({ id, value, onChange, placeholder }: LoginFieldProps
           value={value}
           onChange={(event) => onChange(event.target.value)}
           name="username"
-          type="text"
+          type="email"
           inputMode="email"
           autoComplete="username"
-          // O limite do login na API: além dele a recusa seria só um 400.
+          // O limite do e-mail na API: além dele a recusa seria só um 400.
           maxLength={255}
           autoCapitalize="none"
           spellCheck={false}

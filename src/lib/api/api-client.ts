@@ -38,6 +38,12 @@ export const AUTH_SESSION_ACCESS_CHANGED_EVENT = 'pagana:auth-session-access-cha
 /** Idem, pela desativação da própria conta: o login diz que ela foi desativada. */
 export const AUTH_SESSION_DEACTIVATED_EVENT = 'pagana:auth-session-deactivated'
 /**
+ * PP-250: o par foi limpo depois que a confirmação de uma troca de e-mail
+ * pendente encerrou a sessão (o e-mail é a credencial): o login pede para
+ * entrar de novo com o e-mail novo, não "expirou".
+ */
+export const AUTH_SESSION_EMAIL_CHANGED_EVENT = 'pagana:auth-session-email-changed'
+/**
  * Idem, quando a resposta da escrita se perdeu e a sessão caiu: ela pode ter
  * valido — aviso cauteloso, não "conta desativada".
  */
@@ -55,6 +61,7 @@ export const END_REASON_OUTCOME = {
   access_changed: AUTH_SESSION_ACCESS_CHANGED_EVENT,
   deactivated: AUTH_SESSION_DEACTIVATED_EVENT,
   access_may_have_changed: AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT,
+  email_changed: AUTH_SESSION_EMAIL_CHANGED_EVENT,
   logout: AUTH_SESSION_ENDED_EVENT,
 } as const satisfies Record<SessionEndReason, string>
 /**

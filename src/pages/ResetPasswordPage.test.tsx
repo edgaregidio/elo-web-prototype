@@ -213,7 +213,7 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     expect(await screen.findByText('Sua sessão expirou. Entre novamente.')).toBeInTheDocument()
     const user = userEvent.setup()
     await user.click(screen.getByRole('link', { name: /esqueci/i }))
-    await screen.findByLabelText('E-mail ou login')
+    await screen.findByLabelText('E-mail')
     // O link do e-mail aberto nesta aba.
     await user.click(screen.getByRole('button', { name: 'ir para outro link' }))
     await preencher('nova-senha-1', 'nova-senha-1')

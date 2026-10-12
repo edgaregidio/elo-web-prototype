@@ -308,3 +308,44 @@ describe('/conta (PP-45)', () => {
     expect(notify.error).not.toHaveBeenCalled()
   })
 })
+
+describe('/conta — e-mail (PP-250)', () => {
+  const meWith = (extra: Record<string, unknown>) =>
+    server.use(
+      http.get('*/auth/me', () =>
+        HttpResponse.json({
+          id: 'user-123',
+          permissions: [],
+          memberships: [{ company: { id: 'c', name: 'C' }, allUnits: true, units: [] }],
+          email: 'eu@gav.com.br',
+          emailVerified: true,
+          ...extra,
+        }),
+      ),
+    )
+
+  it('só leitura: diz que é o e-mail de entrar e que a troca é com um administrador', async () => {
+    meWith({ pendingEmail: null })
+    renderConta()
+    expect(await screen.findByText('eu@gav.com.br')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'É o e-mail que você usa para entrar. Para trocá-lo, peça a um administrador.',
+      ),
+    ).toBeInTheDocument()
+    // Nenhum campo de e-mail editável na própria conta.
+    expect(screen.queryByRole('textbox', { name: /e-mail/i })).toBeNull()
+    expect(screen.queryByTestId('pending-email-notice')).toBeNull()
+  })
+
+  it('com troca pendente pedida por um administrador: mostra o endereço novo e que o atual segue valendo', async () => {
+    meWith({ pendingEmail: 'novo@gav.com.br' })
+    renderConta()
+    const notice = await screen.findByTestId('pending-email-notice')
+    expect(notice).toHaveTextContent('Aguardando confirmação: novo@gav.com.br')
+    expect(notice).toHaveTextContent(
+      'Até você abrir esse link, o e-mail atual continua valendo para entrar.',
+    )
+    expect(screen.getByText('eu@gav.com.br')).toBeInTheDocument()
+  })
+})

@@ -57,7 +57,8 @@ export function GrantRequests() {
       queryKey: queryKeys.users.label(id),
       queryFn: async () => {
         const target = await getUser(id)
-        return target.name || target.login
+        // PP-250: o e-mail é a identidade; o `login` só numa conta legada.
+        return target.name || target.email || target.login
       },
       retry: false,
       staleTime: 30 * 60_000,

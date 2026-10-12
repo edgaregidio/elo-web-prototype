@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { FormError } from '../features/auth/components/form'
 import { EmailVerifiedBadge } from '../features/auth/components/EmailVerifiedBadge'
+import { PendingEmailNotice } from '../features/users/components/PendingEmailNotice'
 import { useAuth } from '../features/auth/context/use-auth'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
 import {
@@ -83,8 +84,9 @@ export function AccountPage() {
   return (
     <div className="flex flex-col gap-8 max-w-xl">
       <h1 className="text-3xl font-black tracking-tighter text-text-base">Minha conta</h1>
-      {/* PP-248: o e-mail da conta e se ele foi validado. Só leitura: na Web,
-          o e-mail é cadastrado e trocado por um administrador. */}
+      {/* PP-248: o e-mail da conta e se ele foi validado. PP-250: só leitura —
+          o e-mail é a credencial, e só um administrador o troca (a API recusa
+          a troca pela própria conta: EMAIL_CHANGE_NOT_SELF_SERVICE). */}
       <section
         aria-labelledby="account-email-title"
         className="rounded-3xl border border-border bg-card p-8 shadow-sm flex flex-col gap-3"
@@ -96,10 +98,16 @@ export function AccountPage() {
           E-mail
         </h2>
         {email ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="break-all font-semibold text-text-base">{email}</span>
-            <EmailVerifiedBadge email={email} emailVerified={user?.emailVerified} />
-          </div>
+          <>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="break-all font-semibold text-text-base">{email}</span>
+              <EmailVerifiedBadge email={email} emailVerified={user?.emailVerified} />
+            </div>
+            <p className="text-sm font-medium text-text-muted">
+              É o e-mail que você usa para entrar. Para trocá-lo, peça a um administrador.
+            </p>
+            <PendingEmailNotice pendingEmail={user?.pendingEmail} self />
+          </>
         ) : (
           <p className="text-sm font-medium text-text-muted">
             Nenhum e-mail cadastrado. Peça a um administrador para cadastrar o seu e-mail.

@@ -1,3 +1,4 @@
+import { ApiError } from '../../lib/api/api-error'
 import { API_CODE_MESSAGES } from '../../lib/errors/sharedMessages'
 
 /**
@@ -17,3 +18,41 @@ export const USER_ACCESS_STATUS_MESSAGES = {
  * tela e a recusa da API dizem a mesma frase.
  */
 export const OWN_PASSWORD_HINT = API_CODE_MESSAGES.CANNOT_RESET_OWN_PASSWORD
+
+/**
+ * PP-250 — as recusas de e-mail das escritas de usuário (`POST /users`,
+ * `PATCH /users/{id}`), com o texto do catálogo compartilhado. Cada página
+ * espalha este mapa no `byCode` do `describeApiError`.
+ */
+export const USER_EMAIL_CODE_MESSAGES = {
+  EMAIL_TAKEN: API_CODE_MESSAGES.EMAIL_TAKEN,
+  LOGIN_EMAIL_MISMATCH: API_CODE_MESSAGES.LOGIN_EMAIL_MISMATCH,
+  EMAIL_CHANGE_UNAVAILABLE: API_CODE_MESSAGES.EMAIL_CHANGE_UNAVAILABLE,
+} as const
+
+/**
+ * A recusa é sobre o endereço digitado no campo "E-mail"? Então ela aparece
+ * também embaixo do campo (além do toast): `EMAIL_TAKEN` — outro endereço
+ * resolve — e `LOGIN_EMAIL_MISMATCH`. `EMAIL_CHANGE_UNAVAILABLE` não: nenhum
+ * endereço resolve, é o ambiente. `null` = não é do campo.
+ */
+export function emailFieldErrorOf(error: unknown): string | null {
+  if (!(error instanceof ApiError)) return null
+  if (error.code === 'EMAIL_TAKEN') return USER_EMAIL_CODE_MESSAGES.EMAIL_TAKEN
+  if (error.code === 'LOGIN_EMAIL_MISMATCH') return USER_EMAIL_CODE_MESSAGES.LOGIN_EMAIL_MISMATCH
+  return null
+}
+
+/**
+ * O aviso depois de um PATCH que pediu a troca de e-mail (PP-250): a troca
+ * fica pendente até o endereço novo confirmar. `null` quando a resposta não
+ * traz troca pendente (o e-mail reenviado era o atual, ou uma API anterior).
+ */
+export function pendingEmailNotice(user: { pendingEmail?: string | null } | null | undefined) {
+  const pending = user?.pendingEmail?.trim()
+  if (!pending) return null
+  return {
+    title: 'Confirmação de e-mail enviada',
+    description: `Enviamos um link para ${pending}. O e-mail atual continua valendo para entrar até o novo ser confirmado.`,
+  }
+}

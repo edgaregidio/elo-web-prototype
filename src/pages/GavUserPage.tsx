@@ -29,6 +29,13 @@ import {
   PERMISSION_PRESENTATION,
 } from '../features/profiles/permission-presentation'
 import { UserPasswordActions } from '../features/users/components/UserPasswordActions'
+import { PendingEmailNotice } from '../features/users/components/PendingEmailNotice'
+import {
+  USER_EMAIL_CODE_MESSAGES,
+  emailFieldErrorOf,
+  pendingEmailNotice,
+} from '../features/users/user-errors'
+import { isValidEmail } from '../lib/email'
 import { createUser, getUser, grantUserProfile, updateUser } from '../features/users/api/users-api'
 import {
   grantUserPermissions,
@@ -68,10 +75,6 @@ const USER_WRITE_STATUS_MESSAGES = {
   403: 'Seu usuário não tem permissão para gerenciar este usuário.',
   404: 'Este usuário não existe mais ou está fora do seu escopo.',
 } as const
-
-function isEmail(value: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
-}
 
 function getGrantStatus(grant: PermissionGrant): {
   status: 'active' | 'inactive' | 'expired'
@@ -242,9 +245,20 @@ function GavUserForm({ userId }: { userId?: string }) {
     queryFn: () => listUserGrants(userId!),
     enabled: editing,
   })
+  // PP-250: o e-mail é a credencial e volta a ser editável por quem
+  // administra usuários (esta página já exige `canManageUsers`) — a troca não
+  // vale na hora: fica pendente (`pendingEmail`) até o endereço novo
+  // confirmar pelo link. Só numa API que omite o campo não há o que editar.
   const loadedEmail = userQuery.data?.email
-  const canEditEmail = !editing || (loadedEmail !== undefined && !loadedEmail?.trim())
-  const emailInvalid = canEditEmail && (!editing || email.trim() !== '') && !isEmail(email.trim())
+  const canEditEmail = !editing || loadedEmail !== undefined
+  // Obrigatório na criação; na edição, não pode ser apagado (a API recusa
+  // `null`) — só a conta legada que nunca teve e-mail pode seguir sem.
+  const emailInvalid =
+    canEditEmail &&
+    (email.trim() === '' ? !editing || Boolean(loadedEmail?.trim()) : !isValidEmail(email.trim()))
+  // A recusa da API sobre o endereço digitado (`EMAIL_TAKEN`), embaixo do
+  // campo até ele ser editado.
+  const [emailServerError, setEmailServerError] = useState<string | null>(null)
 
   /**
    * Aplica uma versão da conta vinda do servidor sobre `base`, a versão que o
@@ -370,8 +384,11 @@ function GavUserForm({ userId }: { userId?: string }) {
       const changes: UpdateUserInput = editing
         ? {
             ...(name.trim() !== loaded?.name && { name: name.trim() }),
+            // Só um endereço de verdade: vazio nunca vai (a API não apaga a
+            // credencial, e a conta legada sem e-mail segue sem).
             ...(canEditEmail &&
-              email.trim() !== loaded?.email.trim() && { email: email.trim() || null }),
+              email.trim() !== '' &&
+              email.trim() !== loaded?.email.trim() && { email: email.trim() }),
             ...(userQuery.data?.phone !== undefined &&
               phone.trim() !== loaded?.phone && { phone: phone.trim() || null }),
             ...(!isEditingSelf && roleId !== loaded?.roleId && { roleId }),
@@ -394,7 +411,13 @@ function GavUserForm({ userId }: { userId?: string }) {
           deactivates: false,
         })
         if (outcome.sessionEnded) return { sessionEnded: true as const }
-        return { user: outcome.result, wrote: true, base, structureError: false }
+        return {
+          user: outcome.result,
+          wrote: true,
+          base,
+          structureError: false,
+          emailRequested: changes.email !== undefined,
+        }
       }
       const wrote = !editing || Object.keys(changes).length > 0
       const user = editing
@@ -402,7 +425,7 @@ function GavUserForm({ userId }: { userId?: string }) {
           ? await updateUser(userId!, changes)
           : userQuery.data!
         : await createUser({
-            login: email.trim(),
+            // PP-250: sem `login` — a API o copia do e-mail.
             email: email.trim(),
             name: name.trim(),
             phone: phone.trim() || null,
@@ -410,18 +433,20 @@ function GavUserForm({ userId }: { userId?: string }) {
             roleId,
             establishmentId: null,
           })
+      const emailRequested = editing && changes.email !== undefined
       try {
         await saveStructure(user.id)
-        return { user, wrote, base, structureError: false }
+        return { user, wrote, base, structureError: false, emailRequested }
       } catch {
-        return { user, wrote, base, structureError: true }
+        return { user, wrote, base, structureError: true, emailRequested }
       }
     },
     meta: { skipGlobalErrorToast: true },
     onSuccess: async (outcome) => {
       // A sessão acabou com a escrita própria: a tela já é a do login.
       if ('sessionEnded' in outcome) return
-      const { user, wrote, base, structureError } = outcome
+      const { user, wrote, base, structureError, emailRequested } = outcome
+      setEmailServerError(null)
       // `lists()` é o prefixo de todas as listas; `list()` sem filtro não
       // casa com nenhuma lista filtrada em cache.
       await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
@@ -465,6 +490,10 @@ function GavUserForm({ userId }: { userId?: string }) {
           'As alterações foram salvas com sucesso.',
         )
       }
+      // PP-250: a troca de e-mail pedida agora fica pendente — o aviso diz
+      // para onde o link foi e que o e-mail atual segue valendo.
+      const pendingNotice = emailRequested ? pendingEmailNotice(user) : null
+      if (pendingNotice) notify.info(pendingNotice.title, pendingNotice.description)
       navigate(`/users/${user.id}`)
     },
     onError: (error) => {
@@ -480,10 +509,11 @@ function GavUserForm({ userId }: { userId?: string }) {
       ) {
         return
       }
+      setEmailServerError(emailFieldErrorOf(error))
       notify.error(
         'Não foi possível salvar',
         describeApiError(error, {
-          byCode: COMMON_API_ERROR_MESSAGES,
+          byCode: { ...COMMON_API_ERROR_MESSAGES, ...USER_EMAIL_CODE_MESSAGES },
           byStatus: USER_WRITE_STATUS_MESSAGES,
           fallback: 'Revise os dados e tente novamente.',
         }),
@@ -687,20 +717,37 @@ function GavUserForm({ userId }: { userId?: string }) {
             </label>
             <div>
               <label className="text-sm font-bold">
-                {editing ? 'E-mail de contato' : 'E-mail'}
+                E-mail
                 <input
                   type="email"
                   value={email}
                   disabled={!canEditEmail}
-                  onChange={(event) => setField('email', event.target.value)}
+                  aria-invalid={(attempted && emailInvalid) || Boolean(emailServerError)}
+                  aria-describedby="gav-user-email-help"
+                  onChange={(event) => {
+                    setField('email', event.target.value)
+                    setEmailServerError(null)
+                  }}
                   placeholder={canEditEmail ? undefined : 'Não informado'}
                   className={`mt-2 h-12 w-full rounded-xl border px-4 font-normal ${
-                    canEditEmail
-                      ? 'border-border bg-input'
-                      : 'border-border/50 bg-input/40 text-text-muted cursor-not-allowed'
+                    !canEditEmail
+                      ? 'border-border/50 bg-input/40 text-text-muted cursor-not-allowed'
+                      : (attempted && emailInvalid) || emailServerError
+                        ? 'border-red-300 bg-input'
+                        : 'border-border bg-input'
                   }`}
                 />
               </label>
+              <p id="gav-user-email-help" className="mt-1 text-xs text-text-muted">
+                {editing
+                  ? 'É o e-mail de entrada do usuário. Um e-mail novo só passa a valer depois de confirmado pelo link enviado a ele.'
+                  : 'É o e-mail que o usuário vai usar para entrar.'}
+              </p>
+              {emailServerError && (
+                <p role="alert" className="mt-1 text-sm font-semibold text-red-500">
+                  {emailServerError}
+                </p>
+              )}
               {/* PP-248: o estado do e-mail SALVO (o da resposta), fora do
                   <label> para não mudar o nome acessível do campo. */}
               {editing && userQuery.data && (
@@ -712,11 +759,10 @@ function GavUserForm({ userId }: { userId?: string }) {
                 </div>
               )}
             </div>
-            {editing && (
-              <p className="text-sm text-text-muted md:col-span-2">
-                Login (imutável):{' '}
-                <strong className="break-all">{userQuery.data?.login ?? '...'}</strong>
-              </p>
+            {editing && userQuery.data?.pendingEmail && (
+              <div className="md:col-span-2">
+                <PendingEmailNotice pendingEmail={userQuery.data.pendingEmail} />
+              </div>
             )}
             <label className="text-sm font-bold">
               Telefone
@@ -744,7 +790,9 @@ function GavUserForm({ userId }: { userId?: string }) {
             <p className="mt-3 text-sm font-bold text-red-500">
               {membershipWithoutUnits && !isEditingSelf
                 ? 'Há um vínculo sem salas: escolha ao menos uma sala ou libere todas.'
-                : 'Preencha os campos obrigatórios e use uma senha de ao menos 8 caracteres.'}
+                : emailInvalid
+                  ? 'Informe um e-mail válido.'
+                  : 'Preencha os campos obrigatórios e use uma senha de ao menos 8 caracteres.'}
             </p>
           )}
         </section>

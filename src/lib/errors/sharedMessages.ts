@@ -143,6 +143,29 @@ export const API_CODE_MESSAGES = {
   EMAIL_VERIFICATION_NO_EMAIL:
     'Sua conta não tem e-mail cadastrado, então não há para onde enviar o link.',
   EMAIL_ALREADY_VERIFIED: 'Seu e-mail já está validado.',
+  /**
+   * Os quatro abaixo são o e-mail como credencial (PP-250): o `email` é o que
+   * se digita para entrar, único em todo o sistema (sem diferenciar
+   * maiúsculas), e só um administrador o troca — a troca fica pendente até o
+   * endereço novo confirmar pelo link.
+   * - `EMAIL_TAKEN` (409): o endereço já é de outra conta — na criação, no
+   *   pedido de troca e na confirmação de uma troca pendente. A API não diz de
+   *   quem nem onde, e o texto também não;
+   * - `LOGIN_EMAIL_MISMATCH` (400): a criação mandou o `login` antigo
+   *   diferente do `email` — o login agora é sempre o próprio e-mail;
+   * - `EMAIL_CHANGE_NOT_SELF_SERVICE` (400): `PATCH /auth/me` tentou trocar o
+   *   próprio e-mail;
+   * - `EMAIL_CHANGE_UNAVAILABLE` (409): a confirmação por e-mail está
+   *   desligada no ambiente, então a troca nunca poderia ser confirmada e é
+   *   recusada.
+   */
+  EMAIL_TAKEN: 'Este e-mail já está em uso por outra conta.',
+  LOGIN_EMAIL_MISMATCH:
+    'O login da conta é o próprio e-mail: os dois precisam ser o mesmo endereço.',
+  EMAIL_CHANGE_NOT_SELF_SERVICE:
+    'Você não pode trocar o seu próprio e-mail. Peça a um administrador para fazer a troca.',
+  EMAIL_CHANGE_UNAVAILABLE:
+    'A troca de e-mail não está disponível neste ambiente, porque a confirmação por e-mail está desligada. Nada foi alterado.',
 } as const
 
 /**

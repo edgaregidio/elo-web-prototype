@@ -67,10 +67,22 @@ function renderAt(path: string) {
 const NEUTRAL = `${ACCEPTED} O link vale por 30 minutos.`
 
 describe('/esqueci-senha (PP-45 parte 2)', () => {
-  it('o campo aceita login que não é e-mail: texto, sem validação de e-mail do navegador', async () => {
+  it.each([['/esqueci-senha'], ['/login']])(
+    'o campo (%s) é "E-mail" de verdade (PP-250: o e-mail é a credencial)',
+    async (path) => {
+      renderAt(path)
+      const field = await screen.findByLabelText('E-mail')
+      expect(field).toHaveAttribute('type', 'email')
+      expect(field).toHaveAttribute('inputmode', 'email')
+      expect(field).toHaveAttribute('autocomplete', 'username')
+      // A validação é a da tela (em português), não a do navegador.
+      expect(field.closest('form')).toHaveAttribute('novalidate')
+    },
+  )
+
+  it('o campo do esqueci tem os atributos de credencial', async () => {
     renderAt('/esqueci-senha')
-    const field = await screen.findByLabelText('E-mail ou login')
-    expect(field).toHaveAttribute('type', 'text')
+    const field = await screen.findByLabelText('E-mail')
     expect(field).toHaveAttribute('inputmode', 'email')
     expect(field).toHaveAttribute('autocomplete', 'username')
     expect(field).toHaveAttribute('autocapitalize', 'none')
@@ -78,10 +90,10 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
   })
 
   it.each([['/esqueci-senha'], ['/login']])(
-    'o campo de login (%s) para no limite da API (255)',
+    'o campo de e-mail (%s) para no limite da API (255)',
     async (path) => {
       renderAt(path)
-      expect(await screen.findByLabelText('E-mail ou login')).toHaveAttribute('maxlength', '255')
+      expect(await screen.findByLabelText('E-mail')).toHaveAttribute('maxlength', '255')
     },
   )
 
@@ -95,38 +107,38 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     )
     const user = userEvent.setup()
     renderAt('/login')
-    await user.type(await screen.findByLabelText('E-mail ou login'), '   ')
+    await user.type(await screen.findByLabelText('E-mail'), '   ')
     await user.type(screen.getByLabelText('Senha'), 'senha-123')
     await user.click(screen.getByRole('button', { name: /entrar no sistema/i }))
-    expect(await screen.findByText('Informe o e-mail ou login.')).toBeInTheDocument()
+    expect(await screen.findByText('Informe o e-mail.')).toBeInTheDocument()
     expect(logins).toEqual([])
   })
 
   it('o erro do campo some quando o usuário edita (esqueci e login)', async () => {
     const user = userEvent.setup()
     renderAt('/esqueci-senha')
-    await user.type(await screen.findByLabelText('E-mail ou login'), '   ')
+    await user.type(await screen.findByLabelText('E-mail'), '   ')
     await user.click(screen.getByRole('button', { name: 'Enviar link' }))
-    expect(await screen.findByText('Informe o e-mail ou login.')).toBeInTheDocument()
-    await user.type(screen.getByLabelText('E-mail ou login'), 'a')
-    expect(screen.queryByText('Informe o e-mail ou login.')).toBeNull()
+    expect(await screen.findByText('Informe o e-mail.')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('E-mail'), 'a')
+    expect(screen.queryByText('Informe o e-mail.')).toBeNull()
   })
 
   it('depois do 202, "Enviar de novo" volta ao formulário com o valor preservado', async () => {
     const user = userEvent.setup()
     renderAt('/esqueci-senha')
-    await user.type(await screen.findByLabelText('E-mail ou login'), 'a@b.com')
+    await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
     await user.click(screen.getByRole('button', { name: 'Enviar link' }))
     await user.click(await screen.findByRole('button', { name: 'Enviar de novo' }))
-    expect(screen.getByLabelText('E-mail ou login')).toHaveValue('a@b.com')
+    expect(screen.getByLabelText('E-mail')).toHaveValue('a@b.com')
   })
 
   it('login só com espaços: erro local, sem pedido', async () => {
     const user = userEvent.setup()
     renderAt('/esqueci-senha')
-    await user.type(await screen.findByLabelText('E-mail ou login'), '   ')
+    await user.type(await screen.findByLabelText('E-mail'), '   ')
     await user.click(screen.getByRole('button', { name: 'Enviar link' }))
-    expect(await screen.findByText('Informe o e-mail ou login.')).toBeInTheDocument()
+    expect(await screen.findByText('Informe o e-mail.')).toBeInTheDocument()
     expect(requests).toEqual([])
   })
 
@@ -137,32 +149,58 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     expect(await screen.findByRole('heading', { name: 'Esqueci minha senha' })).toBeInTheDocument()
   })
 
-  it('envia o login cru (a API apara e resolve a caixa) e mostra a mensagem neutra', async () => {
+  it('envia o e-mail como `email` (PP-250; a API apara e resolve a caixa) e mostra a mensagem neutra', async () => {
     const user = userEvent.setup()
     renderAt('/esqueci-senha')
-    await user.type(await screen.findByLabelText('E-mail ou login'), '  Op@X.com ')
+    await user.type(await screen.findByLabelText('E-mail'), '  Op@X.com ')
     await user.click(screen.getByRole('button', { name: 'Enviar link' }))
     expect(await screen.findByText(NEUTRAL)).toBeInTheDocument()
-    expect(requests).toEqual([{ login: '  Op@X.com ' }])
+    // O campo de e-mail do navegador já tira as pontas; a caixa vai como veio.
+    expect(requests).toEqual([{ email: 'Op@X.com' }])
   })
 
-  it('o login manda o valor cru, como digitado (a API apara e resolve maiúsculas)', async () => {
+  it('o login manda `{ email, password }` (PP-250, sem `login`), com a caixa como digitada', async () => {
     const logins: unknown[] = []
     server.use(
       http.post('*/auth/login', async ({ request }) => {
-        logins.push(((await request.json()) as { login: string }).login)
+        logins.push(await request.json())
         return HttpResponse.json({ message: 'x' }, { status: 401 })
       }),
     )
     const user = userEvent.setup()
     renderAt('/login')
-    await user.type(await screen.findByLabelText('E-mail ou login'), '  Op@X.com ')
+    await user.type(await screen.findByLabelText('E-mail'), '  Op@X.com ')
     await user.type(screen.getByLabelText('Senha'), 'senha-123')
     await user.click(screen.getByRole('button', { name: /entrar no sistema/i }))
-    await waitFor(() => expect(logins).toEqual(['  Op@X.com ']))
+    const sent = { email: 'Op@X.com', password: 'senha-123' }
+    await waitFor(() => expect(logins).toEqual([sent]))
     await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(logins).toEqual(['  Op@X.com '])
+    expect(logins).toEqual([sent])
   })
+
+  it.each([
+    ['/login', /entrar no sistema/i],
+    ['/esqueci-senha', /enviar link/i],
+  ])(
+    '%s: valor que não é e-mail (um login antigo) dá erro local, sem chamar a API',
+    async (path, submit) => {
+      const logins: unknown[] = []
+      server.use(
+        http.post('*/auth/login', async ({ request }) => {
+          logins.push(await request.json())
+          return HttpResponse.json({ message: 'x' }, { status: 401 })
+        }),
+      )
+      const user = userEvent.setup()
+      renderAt(path)
+      await user.type(await screen.findByLabelText('E-mail'), 'maria.silva')
+      if (path === '/login') await user.type(screen.getByLabelText('Senha'), 'senha-123')
+      await user.click(screen.getByRole('button', { name: submit }))
+      expect(await screen.findByText('Informe um e-mail válido.')).toBeInTheDocument()
+      expect(logins).toEqual([])
+      expect(requests).toEqual([])
+    },
+  )
 
   it.each([
     [60, 'O link vale por 1 hora.'],
@@ -176,7 +214,7 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     )
     const user = userEvent.setup()
     renderAt('/esqueci-senha')
-    await user.type(await screen.findByLabelText('E-mail ou login'), 'a@b.com')
+    await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
     await user.click(screen.getByRole('button', { name: 'Enviar link' }))
     expect(await screen.findByText(`${ACCEPTED} ${text}`)).toBeInTheDocument()
   })
@@ -187,11 +225,11 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     )
     const user = userEvent.setup()
     renderAt('/esqueci-senha')
-    await user.type(await screen.findByLabelText('E-mail ou login'), 'a@b.com')
+    await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
     await user.click(screen.getByRole('button', { name: 'Enviar link' }))
     expect(
       await screen.findByText(
-        'Se o e-mail ou login estiver cadastrado, você receberá um link de redefinição. O link vale por tempo limitado.',
+        'Se o e-mail estiver cadastrado, você receberá um link de redefinição. O link vale por tempo limitado.',
       ),
     ).toBeInTheDocument()
   })
@@ -208,15 +246,15 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
       )
       const user = userEvent.setup()
       renderAt('/esqueci-senha')
-      await user.type(await screen.findByLabelText('E-mail ou login'), 'a@b.com')
+      await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
       await user.click(screen.getByRole('button', { name: 'Enviar link' }))
       expect(
         await screen.findByText(
-          'Não foi possível enviar o pedido. Confira o e-mail ou login digitado e tente novamente.',
+          'Não foi possível enviar o pedido. Confira o e-mail digitado e tente novamente.',
         ),
       ).toBeInTheDocument()
       expect(screen.queryByText(NEUTRAL)).not.toBeInTheDocument()
-      expect(screen.getByLabelText('E-mail ou login')).toBeInTheDocument()
+      expect(screen.getByLabelText('E-mail')).toBeInTheDocument()
     },
   )
 
@@ -233,11 +271,11 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
       )
       const user = userEvent.setup()
       renderAt('/esqueci-senha')
-      await user.type(await screen.findByLabelText('E-mail ou login'), 'a@b.com')
+      await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
       await user.click(screen.getByRole('button', { name: 'Enviar link' }))
       expect(await screen.findByText(message)).toBeInTheDocument()
       expect(screen.queryByText(NEUTRAL)).not.toBeInTheDocument()
-      expect(screen.getByLabelText('E-mail ou login')).toHaveValue('a@b.com')
+      expect(screen.getByLabelText('E-mail')).toHaveValue('a@b.com')
       expect(screen.getByRole('button', { name: 'Enviar link' })).toBeEnabled()
     },
   )
@@ -246,12 +284,12 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     server.use(http.post('*/auth/password-reset/request', () => HttpResponse.error()))
     const user = userEvent.setup()
     renderAt('/esqueci-senha')
-    await user.type(await screen.findByLabelText('E-mail ou login'), 'a@b.com')
+    await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
     await user.click(screen.getByRole('button', { name: 'Enviar link' }))
     expect(
       await screen.findByText('Sem resposta do servidor. Verifique sua conexão e tente novamente.'),
     ).toBeInTheDocument()
-    expect(screen.getByLabelText('E-mail ou login')).toHaveValue('a@b.com')
+    expect(screen.getByLabelText('E-mail')).toHaveValue('a@b.com')
     expect(reportApiUnavailable).not.toHaveBeenCalled()
   })
 
@@ -266,7 +304,7 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     )
     const user = userEvent.setup()
     renderAt('/esqueci-senha')
-    await user.type(await screen.findByLabelText('E-mail ou login'), 'a@b.com')
+    await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
     // Dois submits síncronos, antes de o React aplicar `disabled` — só o guard por ref segura.
     const form = screen.getByRole('button', { name: 'Enviar link' }).closest('form')!
     fireEvent.submit(form)
@@ -285,7 +323,7 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     )
     const user = userEvent.setup()
     renderAt('/esqueci-senha')
-    await user.type(await screen.findByLabelText('E-mail ou login'), 'a@b.com')
+    await user.type(await screen.findByLabelText('E-mail'), 'a@b.com')
     await user.click(screen.getByRole('button', { name: 'Enviar link' }))
     expect(
       await screen.findByText(
@@ -296,7 +334,7 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
       screen.queryByText('Sem resposta do servidor. Verifique sua conexão e tente novamente.'),
     ).not.toBeInTheDocument()
     expect(screen.queryByText(NEUTRAL)).not.toBeInTheDocument()
-    expect(screen.getByLabelText('E-mail ou login')).toHaveValue('a@b.com')
+    expect(screen.getByLabelText('E-mail')).toHaveValue('a@b.com')
     expect(reportApiUnavailable).not.toHaveBeenCalled()
   })
 

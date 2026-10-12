@@ -3,9 +3,21 @@ import type { Role } from '../../roles/types/role.types'
 
 export interface User {
   id: string
+  /**
+   * DEPRECATED (PP-250): uma cópia do `email` desde que o e-mail virou a
+   * credencial; um valor legado numa conta antiga sem e-mail. A identidade é
+   * o `email` — a tela não mostra mais o `login`.
+   */
   login: string
   name: string | null
+  /** O e-mail da conta — o que se digita para entrar (PP-250). `null` só numa conta legada. */
   email: string | null
+  /**
+   * PP-250: o e-mail novo pedido por um administrador, à espera da confirmação
+   * pelo link enviado a ele; `null` sem troca pendente. Até lá, `email`
+   * continua sendo o de entrar. Ausente numa API anterior à PP-250.
+   */
+  pendingEmail?: string | null
   phone?: string | null
   avatarKey?: string | null
   roleId?: string
@@ -43,12 +55,16 @@ export interface User {
   updatedAt: string
 }
 
+/**
+ * `POST /users`. PP-250: `email` é obrigatório e é a credencial; o `login` não
+ * é mais mandado (a API o copia do e-mail, e um `login` diferente seria 400
+ * `LOGIN_EMAIL_MISMATCH`).
+ */
 export interface CreateUserInput {
-  login: string
   password: string
   roleId: string
   name?: string | null
-  email?: string | null
+  email: string
   phone?: string | null
   establishmentId?: string | null
   pagana?: boolean
@@ -57,13 +73,18 @@ export interface CreateUserInput {
   appAccessEnabled?: boolean
 }
 
+/**
+ * `PATCH /users/{id}`. PP-250: sem `login` (só a confirmação de uma troca de
+ * e-mail o move; mandá-lo diferente seria 400 `LOGIN_IMMUTABLE`). Um `email`
+ * novo NÃO vale na hora: vira `pendingEmail` até o endereço novo confirmar
+ * pelo link. Nunca `null` — a credencial não se apaga.
+ */
 export interface UpdateUserInput {
   appAccessEnabled?: boolean
-  login?: string
   password?: string
   roleId?: string
   name?: string | null
-  email?: string | null
+  email?: string
   phone?: string | null
   establishmentId?: string | null
   pagana?: boolean

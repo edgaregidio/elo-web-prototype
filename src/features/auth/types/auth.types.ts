@@ -1,5 +1,9 @@
+/**
+ * `POST /auth/login` (PP-250): a conta é nomeada pelo e-mail. O `login` antigo
+ * a API ainda aceita de clientes velhos; a Web manda só `email`.
+ */
 export interface LoginCredentials {
-  login: string
+  email: string
   password: string
 }
 
@@ -100,6 +104,13 @@ export interface User {
   emailVerified?: boolean
   /** Quando o e-mail atual foi confirmado; `null` sempre que `emailVerified` é `false`. */
   emailVerifiedAt?: string | null
+  /**
+   * PP-250: o e-mail novo que um administrador pediu para a conta, à espera da
+   * confirmação pelo link enviado a ele; `null` sem troca pendente. Até lá o
+   * `email` atual continua sendo o de entrar. Ausente no token e numa API
+   * anterior à PP-250.
+   */
+  pendingEmail?: string | null
   // Ausente em toda resposta exceto /auth/me — a API só o inclui ali
   // (spread condicional em toUserResponse). Por-deployment, não por-conta.
   capabilities?: {

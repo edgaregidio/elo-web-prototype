@@ -8,7 +8,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { MainRoutes } from '../routes'
 import { AuthProvider } from '../features/auth/context/AuthContext'
 import { useAuth } from '../features/auth/context/use-auth'
-import { clearTokens, saveTokens } from '../features/auth/storage/token-store'
+import { clearTokens, readEndReason, saveTokens } from '../features/auth/storage/token-store'
+import { getTokens } from '../test/stored-tokens'
+import { PASSWORD_MESSAGES } from '../features/auth/password-rules'
 import { EMAIL_NOT_VERIFIED_TEXT } from '../features/auth/components/EmailVerificationBanner'
 import { notify } from '../components/@core/CustomToast'
 
@@ -123,6 +125,27 @@ describe('/validar-email (PP-248) — sem sessão', () => {
     expect(await screen.findByRole('heading', { name: 'E-mail validado' })).toBeInTheDocument()
     expect(confirmCalls).toEqual([{ body: { token: 'tok-1' }, authorization: null }])
     expect(screen.getByRole('link', { name: 'Ir para o login' })).toBeInTheDocument()
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('PP-250: sem sessão, o sucesso avisa que um endereço novo passa a ser o de entrar', async () => {
+    renderAt('/validar-email#tok-1')
+    expect(await screen.findByRole('heading', { name: 'E-mail validado' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Se este endereço substitui o e-mail anterior da sua conta, use-o para entrar a partir de agora.',
+    )
+  })
+
+  it('PP-250: 409 EMAIL_TAKEN — outra conta ficou com o endereço; a troca não foi feita', async () => {
+    failWith(409, 'EMAIL_TAKEN')
+    renderAt('/validar-email#tok-1')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Este e-mail já está em uso por outra conta.')
+    expect(alert).toHaveTextContent(
+      'A troca de e-mail não foi feita: o e-mail atual da conta continua valendo para entrar.',
+    )
+    expect(alert).not.toHaveTextContent('technical detail')
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
     expect(notify.error).not.toHaveBeenCalled()
   })
 
@@ -259,5 +282,68 @@ describe('/validar-email (PP-248) — com sessão', () => {
 
     expect(await screen.findByText(EMAIL_NOT_VERIFIED_TEXT)).toBeInTheDocument()
     expect(screen.getByText('Não validado')).toBeInTheDocument()
+  })
+})
+
+describe('/validar-email (PP-250) — confirmar uma troca de e-mail com sessão', () => {
+  const revoked = () =>
+    HttpResponse.json(
+      { statusCode: 401, message: 'Token has been revoked', code: 'SESSION_REVOKED' },
+      { status: 401 },
+    )
+
+  it('a troca confirmada encerra a sessão: a tela pede para entrar com o e-mail novo, e o login também', async () => {
+    let refreshCalls = 0
+    server.use(
+      http.get('*/auth/me', () => {
+        meCalls++
+        // Depois da confirmação, a API subiu o `tokenVersion` da conta.
+        return confirmCalls.length > 0 ? revoked() : me()
+      }),
+      http.post('*/auth/refresh', () => {
+        refreshCalls++
+        return revoked()
+      }),
+    )
+    renderAt('/validar-email#tok-1', { session: true })
+
+    expect(await screen.findByRole('heading', { name: 'E-mail alterado' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Por segurança, sua sessão foi encerrada. Entre de novo usando o e-mail novo.',
+    )
+    expect(getTokens()).toBeNull()
+    expect(readEndReason()).toBe('email_changed')
+    // O `SESSION_REVOKED` do /auth/me já prova: nada de refresh, nada de "expirou".
+    expect(refreshCalls).toBe(0)
+
+    fireEvent.click(screen.getByRole('link', { name: 'Ir para o login' }))
+    expect(await screen.findByText(PASSWORD_MESSAGES.emailChanged)).toBeInTheDocument()
+    expect(screen.queryByText(PASSWORD_MESSAGES.sessionExpired)).toBeNull()
+  })
+
+  it('401 sem prova no /auth/me: o refresh (em silêncio) é quem prova a revogação', async () => {
+    server.use(
+      http.get('*/auth/me', () => {
+        meCalls++
+        return confirmCalls.length > 0
+          ? HttpResponse.json({ statusCode: 401, message: 'Unauthorized' }, { status: 401 })
+          : me()
+      }),
+      http.post('*/auth/refresh', () => revoked()),
+    )
+    renderAt('/validar-email#tok-1', { session: true })
+
+    expect(await screen.findByRole('heading', { name: 'E-mail alterado' })).toBeInTheDocument()
+    expect(getTokens()).toBeNull()
+    expect(readEndReason()).toBe('email_changed')
+  })
+
+  it('a confirmação comum (sessão viva) segue como antes: "E-mail validado", com o painel', async () => {
+    renderAt('/validar-email#tok-1', { session: true })
+    expect(await screen.findByRole('heading', { name: 'E-mail validado' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ir para o painel' })).toBeInTheDocument()
+    expect(getTokens()).not.toBeNull()
+    // Com sessão viva, nada do aviso de troca para quem está sem sessão.
+    expect(screen.getByRole('status')).not.toHaveTextContent('substitui o e-mail anterior')
   })
 })

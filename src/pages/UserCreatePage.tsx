@@ -32,7 +32,14 @@ import {
   TEMPORARY_PASSWORD_TTL_LONG,
 } from '../features/users/temporary-password'
 import { passwordLength } from '../lib/password-length'
-import { USER_ACCESS_STATUS_MESSAGES } from '../features/users/user-errors'
+import {
+  USER_ACCESS_STATUS_MESSAGES,
+  USER_EMAIL_CODE_MESSAGES,
+  emailFieldErrorOf,
+  pendingEmailNotice,
+} from '../features/users/user-errors'
+import { PendingEmailNotice } from '../features/users/components/PendingEmailNotice'
+import { isValidEmail } from '../lib/email'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { useAuth } from '../features/auth/context/use-auth'
@@ -51,15 +58,6 @@ type RequiredField = 'partnerId' | 'name' | 'email'
 
 type UserFormState = UserAccountFields
 
-/**
- * Como o `@IsEmail` do servidor no essencial: o último rótulo (TLD) tem 2+
- * caracteres de letra, dígito ou hífen e começa por letra — o que inclui o
- * punycode (`xn--...`).
- */
-function isValidEmail(email: string) {
-  return /^[^\s@]+@[^\s@]+\.\p{L}[\p{L}\d-]+$/u.test(email)
-}
-
 function createEmptyUserForm(): UserFormState {
   return {
     partnerId: '',
@@ -74,13 +72,13 @@ function createEmptyUserForm(): UserFormState {
 }
 
 /**
- * POST e PATCH de usuário recusam do mesmo jeito (users.controller): 409 é
- * SEMPRE "login já em uso" — o único conflito da rota —, 400 sem `code` é
- * validação do corpo (DTO, perfil ou estabelecimento desconhecido), 403 é
- * permissão/escopo.
+ * POST e PATCH de usuário recusam do mesmo jeito (users.controller): o 409 do
+ * e-mail em uso vem com `code` (`EMAIL_TAKEN`, PP-250 — o e-mail é o login), e
+ * este é o de um 409 sem código; 400 sem `code` é validação do corpo (DTO,
+ * perfil ou estabelecimento desconhecido), 403 é permissão/escopo.
  */
 const USER_WRITE_STATUS_MESSAGES = {
-  409: 'Este login (e-mail) já está em uso por outro usuário.',
+  409: 'Este e-mail já está em uso por outro usuário.',
   400: 'Revise os dados informados.',
   ...USER_ACCESS_STATUS_MESSAGES,
 } as const
@@ -169,11 +167,18 @@ export default function UserCreatePage() {
     enabled: isEditing,
   })
 
+  // PP-250: o e-mail é a credencial e volta a ser editável por quem
+  // administra usuários (a rota já exige `canManageUsers`) — a troca fica
+  // pendente (`pendingEmail`) até o endereço novo confirmar pelo link. Só
+  // numa API que omite o campo não há o que editar.
   const emailEditable =
-    !isEditing ||
-    (userQuery.data !== undefined &&
-      userQuery.data.email !== undefined &&
-      !userQuery.data.email?.trim())
+    !isEditing || (userQuery.data !== undefined && userQuery.data.email !== undefined)
+  // Na edição, apagar o e-mail não é permitido (a API recusa `null`): só a
+  // conta legada que nunca teve e-mail pode seguir sem.
+  const savedEmail = userQuery.data?.email?.trim() ?? ''
+  // A recusa da API sobre o endereço digitado (`EMAIL_TAKEN`,
+  // `LOGIN_EMAIL_MISMATCH`), embaixo do campo até ele ser editado.
+  const [emailServerError, setEmailServerError] = useState<string | null>(null)
   const savedRoleId = resolveRoleId(userQuery.data, rolesQuery.data)
   const selectedProfile = roles.find((role) => role.id === form.roleId)
   const [granting, setGranting] = useState(false)
@@ -324,14 +329,18 @@ export default function UserCreatePage() {
     const validators: Record<RequiredField, boolean> = {
       partnerId: canManageMasterData && !isGavCentral && !form.partnerId,
       name: !form.name.trim(),
-      // E-mail é opcional (o login sai do nome), mas, se informado, válido.
-      email: form.email.trim() !== '' && !isValidEmail(form.email.trim()),
+      // PP-250: o e-mail é a credencial — obrigatório na criação e válido. Na
+      // edição, vazio só na conta legada que nunca teve um.
+      email:
+        form.email.trim() === ''
+          ? !isEditing || savedEmail !== ''
+          : !isValidEmail(form.email.trim()),
     }
     return validators[field]
   }
 
   function hasFieldError(field: RequiredField) {
-    return submitAttempted && fieldInvalid(field)
+    return (submitAttempted && fieldInvalid(field)) || (field === 'email' && !!emailServerError)
   }
 
   function inputClassName(field: RequiredField) {
@@ -371,9 +380,10 @@ export default function UserCreatePage() {
     }
 
     // Criação: parceiro (quando o papel exige), nome e e-mail — os mesmos
-    // campos que ficam vermelhos. Nada de criar sem parceiro nem derivar login
-    // vazio. Na edição eles só pintam: quem valida é o servidor, e o nome pode
-    // ser apagado (`name: null`, como o PATCH documenta).
+    // campos que ficam vermelhos. Nada de criar sem parceiro nem sem e-mail
+    // (PP-250: é a credencial). Na edição eles só pintam: quem valida é o
+    // servidor, e o nome pode ser apagado (`name: null`, como o PATCH
+    // documenta) — o e-mail não (abaixo).
     if (!isEditing && (['partnerId', 'name', 'email'] as const).some(fieldInvalid)) {
       notify.error('Erro de validação', 'Revise os campos destacados.')
       return
@@ -413,10 +423,14 @@ export default function UserCreatePage() {
       }
       const originalEstablishmentId = original.partnerId || null
       const nameValue = form.name.trim() || null
-      const emailValue = form.email.trim() || null
+      const emailValue = form.email.trim()
       const changes: Parameters<typeof updateUser>[1] = {
         ...(form.name.trim() !== original.name.trim() && { name: nameValue }),
-        ...(emailEditable && form.email.trim() !== original.email.trim() && { email: emailValue }),
+        // PP-250: só um endereço de verdade (a credencial nunca vai `null`), e
+        // ele não vale na hora — vira `pendingEmail` até ser confirmado.
+        ...(emailEditable &&
+          emailValue !== '' &&
+          emailValue !== original.email.trim() && { email: emailValue }),
         ...((!isEditing || userQuery.data?.phone !== undefined) &&
           form.phone.trim() !== original.phone.trim() && { phone: form.phone.trim() || null }),
         ...(userQuery.data?.appAccessEnabled !== undefined &&
@@ -474,10 +488,11 @@ export default function UserCreatePage() {
           ) {
             return false
           }
+          if (mounted.current) setEmailServerError(emailFieldErrorOf(err))
           notify.error(
             'Erro ao atualizar',
             describeApiError(err, {
-              byCode: COMMON_API_ERROR_MESSAGES,
+              byCode: { ...COMMON_API_ERROR_MESSAGES, ...USER_EMAIL_CODE_MESSAGES },
               byStatus: USER_WRITE_STATUS_MESSAGES,
               fallback: 'Não foi possível atualizar os dados do usuário.',
             }),
@@ -506,6 +521,10 @@ export default function UserCreatePage() {
           // Segue para o aviso de sucesso e a navegação.
         }
         notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
+        // PP-250: a troca de e-mail pedida agora fica pendente — o aviso diz
+        // para onde o link foi e que o e-mail atual segue valendo.
+        const pendingNotice = changes.email !== undefined ? pendingEmailNotice(updated) : null
+        if (pendingNotice) notify.info(pendingNotice.title, pendingNotice.description)
         if (mounted.current && changes.roleId) {
           notify.warning(
             'Usuário atualizado',
@@ -520,12 +539,13 @@ export default function UserCreatePage() {
     }
 
     const variables: Parameters<typeof createUser>[0] = {
-      login: form.email.trim() || form.name.trim().toLowerCase().replace(/\s+/g, '.'),
+      // PP-250: sem `login` — a API o copia do e-mail, a credencial (nada de
+      // derivar um login do nome).
       // Senha é literal: vai exatamente o que foi digitado/copiado.
       password: password.value,
       roleId: form.roleId,
       name: form.name.trim() || null,
-      email: form.email.trim() || null,
+      email: form.email.trim(),
       phone: form.phone.trim() || null,
       // A API só aceita `appAccessEnabled` em conta com estabelecimento (400
       // sem ele): um operador central sem cadastro cria no próprio escopo,
@@ -542,11 +562,13 @@ export default function UserCreatePage() {
       try {
         created = await createUser(variables)
       } catch (err) {
+        if (mounted.current) setEmailServerError(emailFieldErrorOf(err))
         notify.error(
           'Erro ao criar',
           describeApiError(err, {
             byCode: {
               ...COMMON_API_ERROR_MESSAGES,
+              ...USER_EMAIL_CODE_MESSAGES,
               // Em português. O número só quando o gerador já informou o
               // mínimo do servidor; antes disso o padrão local pode não ser o
               // deste ambiente.
@@ -719,7 +741,7 @@ export default function UserCreatePage() {
 
             <div>
               <label htmlFor="user-email" className="mb-2 block text-sm font-bold text-text-base">
-                E-mail de contato
+                E-mail
               </label>
 
               <input
@@ -728,14 +750,27 @@ export default function UserCreatePage() {
                 disabled={!emailEditable}
                 readOnly={!emailEditable}
                 aria-readonly={!emailEditable}
+                aria-invalid={hasFieldError('email')}
+                aria-describedby="user-email-help"
                 value={form.email}
                 onChange={(e) => {
                   const email = e.target.value
                   setForm((prev) => ({ ...prev, email }))
+                  setEmailServerError(null)
                 }}
                 className={inputClassName('email')}
                 placeholder="Digite o e-mail"
               />
+              <p id="user-email-help" className="mt-1 text-xs text-text-muted">
+                {isEditing
+                  ? 'É o e-mail de entrada do usuário. Um e-mail novo só passa a valer depois de confirmado pelo link enviado a ele.'
+                  : 'É o e-mail que o usuário vai usar para entrar.'}
+              </p>
+              {emailServerError && (
+                <p role="alert" className="mt-1 text-sm font-semibold text-red-500">
+                  {emailServerError}
+                </p>
+              )}
               {/* PP-248: o estado do e-mail SALVO (o da resposta), não do campo. */}
               {isEditing && userQuery.data && (
                 <div className="mt-2">
@@ -747,17 +782,9 @@ export default function UserCreatePage() {
               )}
             </div>
 
-            {isEditing && (
-              <div>
-                <label htmlFor="user-login" className="mb-2 block text-sm font-bold">
-                  Login
-                </label>
-                <input
-                  id="user-login"
-                  value={userQuery.data?.login ?? ''}
-                  disabled
-                  className="h-12 w-full rounded-xl border border-border bg-input px-4"
-                />
+            {isEditing && userQuery.data?.pendingEmail && (
+              <div className="md:col-span-2">
+                <PendingEmailNotice pendingEmail={userQuery.data.pendingEmail} />
               </div>
             )}
             <div>
@@ -789,11 +816,6 @@ export default function UserCreatePage() {
               />
               Acesso ao aplicativo
             </label>
-            {isEditing && !emailEditable && (
-              <p className="text-sm text-text-muted">
-                O e-mail cadastrado não pode ser alterado nesta tela.
-              </p>
-            )}
 
             {!isEditing && (
               <div className="md:col-span-2">

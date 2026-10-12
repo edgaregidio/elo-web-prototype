@@ -25,9 +25,9 @@ export function NoAllowedRoute() {
           <p className="font-medium text-text-muted">
             Sua conta não possui uma permissão que libere uma rota nesta aplicação.
           </p>
-          {user?.login && (
+          {(user?.email || user?.login) && (
             <p className="text-xs font-semibold text-text-muted/70">
-              Conectado como <span className="font-mono">{user.login}</span>
+              Conectado como <span className="font-mono">{user?.email || user?.login}</span>
             </p>
           )}
         </div>

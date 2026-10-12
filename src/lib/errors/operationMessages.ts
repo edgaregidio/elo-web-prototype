@@ -49,14 +49,18 @@ export const OPERATION_MESSAGES = {
     // Decisão 6: três 403 distintos (fora de escopo, bundle GAV-only, ator não
     // pagana). Em todos, a ação do usuário é a mesma — pedir acesso a quem tem.
     403: 'Você não pode criar contas com esse perfil ou nesse estabelecimento.',
-    409: 'Este login já está em uso por outra conta.',
+    // PP-250: o login é o e-mail; o conflito com `code` (`EMAIL_TAKEN`) já vem
+    // do catálogo compartilhado — este é o de um 409 sem código.
+    409: 'Este e-mail já está em uso por outra conta.',
   },
 
   'user.update': {
     400: 'Revise os dados da conta: algum campo não foi aceito.',
     403: 'Você não pode administrar contas com esse perfil ou estabelecimento.',
     404: 'Não encontramos essa conta.',
-    409: 'Este login já está em uso por outra conta.',
+    // PP-250: o login é o e-mail; o conflito com `code` (`EMAIL_TAKEN`) já vem
+    // do catálogo compartilhado — este é o de um 409 sem código.
+    409: 'Este e-mail já está em uso por outra conta.',
   },
 
   'user.deactivate': {

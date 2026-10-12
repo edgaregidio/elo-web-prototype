@@ -11,9 +11,10 @@ import type {
 } from '../types/auth.types'
 
 /**
- * Login com o valor CRU, como digitado: o voucher-api é o dono da
- * normalização (`resolveLoginUser`: cru → aparado → minúsculas), a mesma do
- * pedido de redefinição.
+ * Login pelo e-mail (PP-250: `{ email, password }` — o `login` antigo a API
+ * ainda aceita de clientes velhos, mas a Web não o manda mais), com o valor
+ * CRU, como digitado: o voucher-api é o dono da normalização
+ * (`resolveLoginUser`: aparado e sem caixa), a mesma do pedido de redefinição.
  */
 export async function loginApi(credentials: LoginCredentials): Promise<LoginResponse> {
   return apiRequest<LoginResponse>('/auth/login', {
@@ -75,15 +76,14 @@ export async function getMeApi(
 
 /**
  * PP-40. Público; a API responde sempre o mesmo 202 (anti-enumeração).
- * Valor CRU: a API tenta primeiro o login exato e só depois aparado e sem
- * caixa — normalizar aqui faria dois logins que diferem só nisso caírem na
- * conta errada.
+ * PP-250: pelo e-mail (`{ email }`). Valor CRU: quem apara e ignora a caixa é
+ * a API, com a mesma regra do login.
  */
-export async function requestPasswordResetApi(login: string): Promise<PasswordResetAccepted> {
+export async function requestPasswordResetApi(email: string): Promise<PasswordResetAccepted> {
   return apiRequest<PasswordResetAccepted>('/auth/password-reset/request', {
     op: 'auth.passwordResetRequest',
     method: 'POST',
-    body: { login },
+    body: { email },
     skipAuth: true,
     // A página mostra a falha no próprio formulário (rede ≠ 5xx): o aviso
     // global de "API fora do ar" seria a mesma mensagem duas vezes.

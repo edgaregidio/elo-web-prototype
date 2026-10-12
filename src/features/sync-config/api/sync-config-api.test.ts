@@ -65,6 +65,7 @@ const REMOTE = {
   receivedAt: '2026-10-01T12:00:02.000Z',
   source: 'database',
   matchesPublished: true,
+  filter: null,
   error: null,
   readAt: '2026-10-01T12:06:00.000Z',
 }
@@ -96,17 +97,24 @@ describe('syncConfigApi', () => {
     })
   })
 
-  it('salva o rascunho em PATCH /sync-config só com as quatro dimensões', async () => {
+  it('salva o rascunho em PATCH /sync-config com as quatro dimensões e a revisão conferida (PP-315)', async () => {
     vi.mocked(apiRequest).mockResolvedValue(EMPTY_VIEW)
 
-    // Um rascunho lido da API carrega `revision` e autores: nada disso vai no corpo
-    // (chave desconhecida é 400).
-    await saveSyncConfigDraft(DRAFT)
+    // Um rascunho lido da API carrega `revision` e autores: nada disso vai no
+    // corpo (chave desconhecida é 400). A revisão vai como `draftRevision`, a
+    // precondição — e é a lida ANTES de editar, não a do objeto.
+    await saveSyncConfigDraft(DRAFT, 4)
+    await saveSyncConfigDraft(DOCUMENT, 0)
 
-    expect(apiRequest).toHaveBeenCalledWith('/sync-config', {
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/sync-config', {
       op: 'syncConfig.saveDraft',
       method: 'PATCH',
-      body: DOCUMENT,
+      body: { ...DOCUMENT, draftRevision: 4 },
+    })
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/sync-config', {
+      op: 'syncConfig.saveDraft',
+      method: 'PATCH',
+      body: { ...DOCUMENT, draftRevision: 0 },
     })
   })
 
@@ -176,6 +184,26 @@ describe('syncConfigApi', () => {
       remote: { ...REMOTE, appliedAt: 1696680000 },
     })
     await expect(getSyncConfigStatus()).rejects.toBeInstanceOf(UnexpectedSyncConfigResponseError)
+  })
+
+  it('PP-345: lê o filtro EM VIGOR lá; ausente ou fora do formato vira null (não sabemos), nunca vazio', async () => {
+    const filter = { tenants: ['7'], units: [], partners: ['1026'], giftTypes: { '1026': ['12'] } }
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      push: CONFIRMED_PUSH,
+      remote: { ...REMOTE, filter },
+    })
+    await expect(getSyncConfigStatus()).resolves.toMatchObject({ remote: { filter } })
+
+    const { filter: _absent, ...withoutFilter } = REMOTE
+    void _absent
+    vi.mocked(apiRequest).mockResolvedValueOnce({ push: CONFIRMED_PUSH, remote: withoutFilter })
+    await expect(getSyncConfigStatus()).resolves.toMatchObject({ remote: { filter: null } })
+
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      push: CONFIRMED_PUSH,
+      remote: { ...REMOTE, filter: { tenants: '7' } },
+    })
+    await expect(getSyncConfigStatus()).resolves.toMatchObject({ remote: { filter: null } })
   })
 
   it('status com versão ao vivo de tipo errado é erro, não uma comparação com texto', async () => {

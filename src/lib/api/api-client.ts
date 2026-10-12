@@ -1,9 +1,8 @@
 import { env } from '../../../config/env'
-import { AUTH_ERROR_CODES, ApiError, readApiErrorBody } from './api-error'
+import { AUTH_ERROR_CODES, ApiError, parseRetryAfter, readApiErrorBody } from './api-error'
 import type { ApiOperation } from '../errors/operations'
 import { httpError, networkError, timeoutError, unreadableResponseError } from '../errors/factory'
 import { reportApiUnavailable } from './api-events'
-import { recordServerDate } from './server-clock'
 import {
   isSameOwner,
   isStillMine,
@@ -29,6 +28,20 @@ export const AUTH_SESSION_ENDED_EVENT = 'pagana:auth-session-ended'
  * par novo não serviu: o login avisa que a senha já mudou, não "expirou".
  */
 export const AUTH_SESSION_PASSWORD_CHANGED_EVENT = 'pagana:auth-session-password-changed'
+/**
+ * O par foi limpo porque o próprio usuário fez uma escrita sobre a sua conta
+ * que a API faz revogar a sessão (PP-180: estabelecimento, `pagana` retirado):
+ * o login avisa que os acessos mudaram, não "expirou".
+ */
+export const AUTH_SESSION_ACCESS_CHANGED_EVENT = 'pagana:auth-session-access-changed'
+/** Idem, pela desativação da própria conta: o login diz que ela foi desativada. */
+export const AUTH_SESSION_DEACTIVATED_EVENT = 'pagana:auth-session-deactivated'
+/**
+ * Idem, quando a resposta da escrita se perdeu e a sessão caiu: ela pode ter
+ * valido — aviso cauteloso, não "conta desativada".
+ */
+export const AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT =
+  'pagana:auth-session-access-may-have-changed'
 
 /**
  * O motivo gravado na limpeza do par → o evento que o fim de sessão anuncia
@@ -38,6 +51,9 @@ export const AUTH_SESSION_PASSWORD_CHANGED_EVENT = 'pagana:auth-session-password
 export const END_REASON_OUTCOME = {
   expired: AUTH_SESSION_EXPIRED_EVENT,
   password_changed: AUTH_SESSION_PASSWORD_CHANGED_EVENT,
+  access_changed: AUTH_SESSION_ACCESS_CHANGED_EVENT,
+  deactivated: AUTH_SESSION_DEACTIVATED_EVENT,
+  access_may_have_changed: AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT,
   logout: AUTH_SESSION_ENDED_EVENT,
 } as const satisfies Record<SessionEndReason, string>
 /**
@@ -178,13 +194,14 @@ export function shouldNotifyHealth(error: ApiError): boolean {
  * Logout ou outra conta: não há mais esta sessão (e a resposta antiga não a
  * ressuscita).
  */
-function currentOf(snapshot: SessionSnapshot): string {
+function currentOf(snapshot: SessionSnapshot, { announce = true } = {}): string {
   const now = readSession()
   if (now.tokens && isSameOwner(snapshot)) return now.tokens.accessToken
   // Par limpo: o motivo gravado decide o aviso (recusa em outra aba =
   // "expirou"; troca de senha = "a senha já foi alterada"; logout =
-  // silêncio). Par de outra conta: sem evento.
-  if (!now.tokens) report(END_REASON_OUTCOME[readEndReason() ?? 'logout'])
+  // silêncio). Par de outra conta: sem evento. `announce: false` (refresh
+  // `quiet`): só o resultado, para quem chamou decidir.
+  if (!now.tokens && announce) report(END_REASON_OUTCOME[readEndReason() ?? 'logout'])
   throw new SessionGoneError()
 }
 
@@ -221,6 +238,19 @@ export function isRefreshRefusal(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 401 || error.status === 403)
 }
 
+export interface RefreshOptions {
+  /** Prazo do `POST /auth/refresh` (padrão: o de toda requisição). */
+  timeoutMs?: number
+  /**
+   * Quem chama decide o fim: uma recusa (ou um par ilegível) NÃO limpa o par
+   * nem anuncia "expirou", e o par sumido no meio não dispara evento de fim
+   * (`currentOf` sem anunciar) — o erro volta para ele, que lê o motivo.
+   * Também sem o aviso global de "API fora do ar". É a sondagem da escrita própria
+   * (`writeOwnAccount`), que roda com a trava já segura.
+   */
+  quiet?: boolean
+}
+
 /**
  * Renova o access token sob a trava de credencial (entre abas). `sent` é o
  * par com que o chamador falhou: se ele já não é o guardado (outro refresh,
@@ -232,15 +262,20 @@ export function isRefreshRefusal(error: unknown): boolean {
 export function refreshAccessToken(
   sent: SessionSnapshot = readSession(),
   held?: AuthLock,
+  { timeoutMs, quiet = false }: RefreshOptions = {},
 ): Promise<string> {
+  const announce = !quiet
   return withAuthLock(async (lock) => {
-    if (!isStillMine(sent)) return currentOf(sent)
+    if (!isStillMine(sent)) return currentOf(sent, { announce })
     const current = readSession()
     if (!current.tokens) {
       // Storage vazio ou com o par pela metade: é logout (nesta aba com
-      // requisição em voo, ou em outra), não sessão expirada.
-      lock.clear('logout')
-      report(AUTH_SESSION_ENDED_EVENT)
+      // requisição em voo, ou em outra), não sessão expirada. Em `quiet`, só
+      // o resultado: quem chamou decide (não limpa nem anuncia).
+      if (!quiet) {
+        lock.clear('logout')
+        report(AUTH_SESSION_ENDED_EVENT)
+      }
       throw new SessionGoneError()
     }
 
@@ -251,21 +286,31 @@ export function refreshAccessToken(
         method: 'POST',
         body: { refreshToken: current.tokens.refreshToken },
         skipAuth: true,
+        timeoutMs,
+        skipHealthNotification: quiet,
       })
     } catch (error) {
-      if (!isStillMine(current)) return currentOf(current)
-      if (isRefreshRefusal(error)) {
+      if (!isStillMine(current)) return currentOf(current, { announce })
+      // Recusa: "expirou". O texto da recusa sozinho não diz mais que isso
+      // (ver `session-refusal.ts`). Em `quiet`, quem chama decide.
+      if (isRefreshRefusal(error) && !quiet) {
         lock.clear('expired')
         report(AUTH_SESSION_EXPIRED_EVENT)
       }
       throw error
     }
-    if (!isStillMine(current)) return currentOf(current)
+    if (!isStillMine(current)) return currentOf(current, { announce })
     const newTokens = responseBody as { accessToken: string; refreshToken: string }
     // Par que ACABOU de chegar: só a forma, não o `exp` contra o relógio local.
     if (!readFreshTokens(newTokens)) {
-      lock.clear('expired')
-      report(AUTH_SESSION_EXPIRED_EVENT)
+      // Fim, também em `quiet`: com o refresh token de uso único (PP-239,
+      // voucher-api #395), um 200 já consumiu o refresh token guardado, e o
+      // par antigo não serve mais para renovar. Sai como uma recusa (401):
+      // em `quiet` sem limpar nem anunciar — quem chamou encerra.
+      if (!quiet) {
+        lock.clear('expired')
+        report(AUTH_SESSION_EXPIRED_EVENT)
+      }
       throw httpError('auth.refresh', 401, {
         technicalMessage: 'refresh respondeu com um par de tokens inválido',
         responseBody,
@@ -363,13 +408,6 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
 
-    // Relógio do servidor para validades vindas da API (ver server-clock.ts):
-    // só resposta que nenhum cache HTTP poderia ter servido.
-    const method = (requestOptions.method ?? 'GET').toUpperCase()
-    if (response.ok && (method !== 'GET' || requestOptions.cache === 'no-store')) {
-      recordServerDate(response.headers.get('date'))
-    }
-
     const responseBody = await parseResponseBody(response, op, blob)
 
     // Sem token no envio, não há sessão a renovar: o 401 vai como veio (com o
@@ -425,6 +463,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
         // inválido) sempre vence.
         code: typeof parsed?.code === 'string' ? parsed.code : undefined,
         responseBody,
+        retryAfterSeconds: parseRetryAfter(response.headers.get('retry-after')),
       })
 
       if (!skipHealthNotification && shouldNotifyHealth(error)) {

@@ -1,7 +1,15 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
+import {
+  createTestQueryClient,
+  paganaUser,
+  renderWithProviders,
+  withCapabilities,
+} from '../test/renderWithProviders'
+import { queryKeys } from '../lib/query/query-keys'
 import { notify } from '../components/@core/CustomToast'
+import { ApiError } from '../lib/api/api-error'
+import { SessionEndedError } from '../features/auth/password-rules'
 import type { User } from '../features/users/types/user.types'
 import GavUserPage from './GavUserPage'
 import { createUser, getUser, grantUserProfile, updateUser } from '../features/users/api/users-api'
@@ -280,6 +288,43 @@ describe('GavUserPage — editar', () => {
         'role-gav',
         new Date('2026-10-15T14:30').toISOString(),
       ),
+    )
+  })
+
+  it('salvamento só de cidades (sem PATCH) com um GET mais novo do detalhe em voo: o dado novo prevalece', async () => {
+    const queryClient = createTestQueryClient()
+    let releaseNewerGet!: () => void
+    const newerGet = new Promise<User>((resolve) => {
+      releaseNewerGet = () => resolve(loadedUser({ name: 'Nome novo no servidor' }))
+    })
+    vi.mocked(getUser).mockReset().mockResolvedValueOnce(loadedUser()).mockReturnValueOnce(newerGet)
+    vi.mocked(listUserCities).mockResolvedValue([{ id: 'city-1', name: 'Goiânia', uf: 'GO' }])
+    renderWithProviders(<GavUserPage />, {
+      queryClient,
+      user: paganaUser({
+        permissions: ['canManageUsers', 'canManageCompanyMembers'],
+        capabilities: withCapabilities(),
+      }),
+    })
+    await screen.findByDisplayValue('GAV Original')
+    const cityIdsField = await screen.findByLabelText(
+      'IDs de cidades explícitas (fallback técnico)',
+    )
+    await waitFor(() => expect(cityIdsField).toHaveValue('city-1'))
+    fireEvent.change(cityIdsField, { target: { value: '' } })
+    fireEvent.blur(cityIdsField)
+    void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail('gav-user-1') })
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalledTimes(1))
+    expect(setUserCities).toHaveBeenCalledWith('gav-user-1', [])
+    expect(updateUser).not.toHaveBeenCalled()
+
+    releaseNewerGet()
+    await waitFor(() => expect(screen.getByLabelText('Nome')).toHaveValue('Nome novo no servidor'))
+    expect(queryClient.getQueryData<User>(queryKeys.users.detail('gav-user-1'))?.name).toBe(
+      'Nome novo no servidor',
     )
   })
 
@@ -577,8 +622,9 @@ describe('GavUserPage — regressões da stack', () => {
     })
   })
   describe('edição da própria conta', () => {
-    function renderSelf() {
+    function renderSelf(queryClient = createTestQueryClient()) {
       return renderWithProviders(<GavUserPage />, {
+        queryClient,
         user: paganaUser({
           id: 'gav-user-1',
           permissions: ['canManageUsers', 'canManageCompanyMembers', 'canViewCompanyStructure'],
@@ -601,6 +647,264 @@ describe('GavUserPage — regressões da stack', () => {
       expect(
         screen.queryByLabelText('IDs de cidades explícitas (fallback técnico)'),
       ).not.toBeInTheDocument()
+    })
+
+    const fakeLock = {
+      session: { tokens: null, generation: 0, owner: null },
+      save() {},
+      clear() {},
+    }
+    function renderSelfWith(writeOwnAccount: ReturnType<typeof vi.fn>) {
+      return renderWithProviders(<GavUserPage />, {
+        user: paganaUser({
+          id: 'gav-user-1',
+          permissions: ['canManageUsers', 'canManageCompanyMembers', 'canViewCompanyStructure'],
+        }),
+        auth: { writeOwnAccount: writeOwnAccount as never },
+      })
+    }
+    async function editOwnName() {
+      await screen.findByDisplayValue('GAV Original')
+      fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Meu nome novo' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    }
+
+    it('o PATCH da própria conta passa pelo provider (PP-203); sessão encerrada: nada de aviso nem navegação', async () => {
+      const writeOwnAccount = vi.fn(
+        async (write: (lock: typeof fakeLock) => Promise<unknown>, options: unknown) => {
+          void options
+          return { sessionEnded: true, result: await write(fakeLock) }
+        },
+      )
+      renderSelfWith(writeOwnAccount)
+      await editOwnName()
+
+      await waitFor(() => expect(writeOwnAccount).toHaveBeenCalledTimes(1))
+      expect(writeOwnAccount.mock.calls[0][1]).toEqual({ deactivates: false })
+      expect(vi.mocked(updateUser).mock.calls[0]).toEqual([
+        'gav-user-1',
+        { name: 'Meu nome novo' },
+        fakeLock,
+      ])
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Salvar usuário GAV' })).toBeEnabled(),
+      )
+      expect(routerMocks.navigate).not.toHaveBeenCalled()
+      expect(notify.success).not.toHaveBeenCalled()
+      expect(notify.error).not.toHaveBeenCalled()
+    })
+
+    it('sessão encerrada durante o PATCH da própria conta (SessionEndedError): sem "Não foi possível salvar"', async () => {
+      const writeOwnAccount = vi.fn(() => Promise.reject(new SessionEndedError()))
+      renderSelfWith(writeOwnAccount)
+      await editOwnName()
+
+      await waitFor(() => expect(writeOwnAccount).toHaveBeenCalledTimes(1))
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Salvar usuário GAV' })).toBeEnabled(),
+      )
+      expect(notify.error).not.toHaveBeenCalled()
+      expect(routerMocks.navigate).not.toHaveBeenCalled()
+    })
+
+    it('resposta perdida no PATCH da própria conta com a sessão de pé: "não foi possível confirmar" e relê o usuário', async () => {
+      vi.mocked(updateUser)
+        .mockReset()
+        .mockRejectedValueOnce(new ApiError({ message: 'timeout' }))
+      renderSelf()
+      await editOwnName()
+
+      await waitFor(() =>
+        expect(notify.error).toHaveBeenCalledWith(
+          'Não foi possível salvar',
+          'Não foi possível confirmar a alteração; confira o usuário.',
+        ),
+      )
+      await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+      expect(routerMocks.navigate).not.toHaveBeenCalled()
+    })
+
+    it('resposta perdida, releitura com outra mudança e Salvar sem editar: o rebase evita reenviar o valor velho', async () => {
+      // A→B perdida (o servidor aplicou B) e outro admin mudou o telefone.
+      vi.mocked(updateUser)
+        .mockReset()
+        .mockRejectedValueOnce(new ApiError({ message: 'timeout' }))
+      vi.mocked(getUser)
+        .mockReset()
+        .mockResolvedValueOnce(loadedUser())
+        .mockResolvedValueOnce(loadedUser({ name: 'Meu nome novo', phone: '11988887777' }))
+      renderSelf()
+      await editOwnName()
+      await waitFor(() =>
+        expect(notify.error).toHaveBeenCalledWith(
+          'Não foi possível salvar',
+          'Não foi possível confirmar a alteração; confira o usuário.',
+        ),
+      )
+      // O campo intocado passa ao valor do servidor; o editado fica.
+      await waitFor(() => expect(screen.getByLabelText('Telefone')).toHaveValue('11988887777'))
+      expect(screen.getByLabelText('Nome')).toHaveValue('Meu nome novo')
+
+      // Salvar sem editar: a base acompanhou o servidor, nada a reenviar.
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+      await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalled())
+      expect(updateUser).toHaveBeenCalledTimes(1)
+    })
+
+    it('resposta do PATCH sem perfil resolvível contra os perfis GAV: o perfil fica e o próximo salvamento segue', async () => {
+      // A resposta traz o perfil só pelo nome, e um nome fora dos perfis GAV:
+      // `resolveRoleId` dá '' — o perfil da tela não pode virar ''.
+      vi.mocked(updateUser)
+        .mockReset()
+        .mockResolvedValue(
+          loadedUser({
+            name: 'Meu nome novo',
+            roleId: null as never,
+            role: 'PERFIL_FORA_DA_LISTA' as never,
+          }),
+        )
+      renderSelf()
+      await editOwnName()
+      await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalledTimes(1))
+
+      expect(screen.getByRole('radio', { name: /Central GAV/ })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      )
+      expect(screen.getByLabelText('Nome')).toHaveValue('Meu nome novo')
+      // Perfil vazio bloquearia o botão (`!roleId`): o salvamento seguinte sai.
+      fireEvent.change(screen.getByLabelText('Telefone'), { target: { value: '11988887777' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+      await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
+      expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({ phone: '11988887777' })
+    })
+
+    it.each([
+      ['antes do PATCH', true],
+      ['durante o PATCH', false],
+    ])(
+      'GET antigo do detalhe que sai %s e chega depois do onSuccess: não reverte o nome',
+      async (_when, beforePatch) => {
+        const queryClient = createTestQueryClient()
+        let releaseStaleGet!: () => void
+        const staleGet = new Promise<User>((resolve) => {
+          releaseStaleGet = () => resolve(loadedUser())
+        })
+        let releasePatch!: () => void
+        const patch = new Promise<User>((resolve) => {
+          releasePatch = () => resolve(loadedUser({ name: 'Meu nome novo' }))
+        })
+        vi.mocked(getUser)
+          .mockReset()
+          .mockResolvedValueOnce(loadedUser())
+          .mockReturnValueOnce(staleGet)
+          .mockResolvedValue(loadedUser({ name: 'Meu nome novo' }))
+        vi.mocked(updateUser).mockReset().mockReturnValue(patch)
+        renderWithProviders(<GavUserPage />, {
+          queryClient,
+          user: paganaUser({
+            id: 'gav-user-1',
+            permissions: ['canManageUsers', 'canManageCompanyMembers', 'canViewCompanyStructure'],
+          }),
+        })
+        const refetchStale = () =>
+          void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail('gav-user-1') })
+
+        await screen.findByDisplayValue('GAV Original')
+        if (beforePatch) {
+          refetchStale()
+          await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+        }
+        fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Meu nome novo' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+        await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+        if (!beforePatch) {
+          refetchStale()
+          await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+        }
+        releasePatch()
+        await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalledTimes(1))
+
+        // A conta de ANTES do PATCH chega agora: descartada.
+        releaseStaleGet()
+        await staleGet
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        expect(queryClient.getQueryData<User>(queryKeys.users.detail('gav-user-1'))?.name).toBe(
+          'Meu nome novo',
+        )
+        expect(screen.getByLabelText('Nome')).toHaveValue('Meu nome novo')
+        // E a base acompanhou a resposta: salvar sem editar não reenvia nada.
+        fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+        await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalledTimes(2))
+        expect(updateUser).toHaveBeenCalledTimes(1)
+      },
+    )
+
+    it('o rebase da resposta parte do que foi enviado: o digitado durante o PATCH fica', async () => {
+      let releasePatch!: () => void
+      vi.mocked(updateUser)
+        .mockReset()
+        .mockReturnValue(
+          new Promise<User>((resolve) => {
+            // O servidor normaliza o nome enviado.
+            releasePatch = () => resolve(loadedUser({ name: 'Meu Nome Novo' }))
+          }),
+        )
+      renderSelf()
+      await editOwnName()
+      await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+      fireEvent.change(screen.getByLabelText('Telefone'), { target: { value: '11988887777' } })
+      releasePatch()
+      await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalledTimes(1))
+
+      expect(screen.getByLabelText('Nome')).toHaveValue('Meu Nome Novo')
+      expect(screen.getByLabelText('Telefone')).toHaveValue('11988887777')
+    })
+
+    it('resposta perdida e a releitura falha: as edições ficam na tela e o Salvar segue habilitado', async () => {
+      const queryClient = createTestQueryClient()
+      vi.mocked(updateUser)
+        .mockReset()
+        .mockRejectedValueOnce(new ApiError({ message: 'timeout' }))
+        .mockResolvedValue(loadedUser({ name: 'Meu nome novo' }))
+      vi.mocked(getUser)
+        .mockReset()
+        .mockResolvedValueOnce(loadedUser())
+        .mockRejectedValueOnce(new ApiError({ message: 'offline' }))
+      renderSelf(queryClient)
+      await editOwnName()
+      await waitFor(() =>
+        expect(queryClient.getQueryState(queryKeys.users.detail('gav-user-1'))?.status).toBe(
+          'error',
+        ),
+      )
+
+      expect(screen.getByLabelText('Nome')).toHaveValue('Meu nome novo')
+      const saveButton = screen.getByRole('button', { name: 'Salvar usuário GAV' })
+      await waitFor(() => expect(saveButton).toBeEnabled())
+      fireEvent.click(saveButton)
+      await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
+      expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({ name: 'Meu nome novo' })
+    })
+
+    it('campo fora do corpo do PATCH (telefone que a API omite): o digitado não é limpo pela resposta', async () => {
+      // A API desta conta omite o telefone (`undefined`): ele não entra no
+      // corpo, e a resposta também não o traz.
+      vi.mocked(getUser)
+        .mockReset()
+        .mockResolvedValue({ ...loadedUser(), phone: undefined })
+      vi.mocked(updateUser)
+        .mockReset()
+        .mockResolvedValue({ ...loadedUser({ name: 'Meu nome novo' }), phone: undefined })
+      renderSelf()
+      await screen.findByDisplayValue('GAV Original')
+      fireEvent.change(screen.getByLabelText('Telefone'), { target: { value: '11988887777' } })
+      await editOwnName()
+      await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalledTimes(1))
+
+      expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ name: 'Meu nome novo' })
+      expect(screen.getByLabelText('Nome')).toHaveValue('Meu nome novo')
+      expect(screen.getByLabelText('Telefone')).toHaveValue('11988887777')
     })
 
     it('segue editando nome, e-mail e telefone, sem mandar perfil nem situação', async () => {

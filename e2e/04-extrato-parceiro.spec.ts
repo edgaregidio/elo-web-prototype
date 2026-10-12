@@ -100,7 +100,9 @@ test('extrato do parceiro, só leitura (teste.central)', async ({ page }) => {
   })
 
   await test.step('nenhuma transição foi acionada', async () => {
-    await expect(page.getByRole('heading', { name: 'Aprovar Fatura?' })).toHaveCount(0)
+    // A aprovação unitária abre o `BatchConfirmDialog` do fechamento em lote
+    // (PP-73), não mais um modal "Aprovar Fatura?" próprio.
+    await expect(page.getByRole('dialog', { name: /extratos$/ })).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Rejeitar Fatura?' })).toHaveCount(0)
     expect(
       writes.map((request) => `${request.method()} ${request.url()}`),

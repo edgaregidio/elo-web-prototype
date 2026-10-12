@@ -13,7 +13,7 @@ import type { User } from '../../users/types/user.types'
 
 export function PartnerUsersTab({ partnerId }: { partnerId: string }) {
   const navigate = useNavigate()
-  const list = useListState({ filters: [], defaultSort: 'name' })
+  const list = useListState({ filters: [], defaultSort: 'name', persist: false })
 
   const params = { ...list.queryParams, establishment: partnerId } as ListUsersParams
   const query = useQuery({
@@ -43,7 +43,9 @@ export function PartnerUsersTab({ partnerId }: { partnerId: string }) {
         id: 'email',
         header: 'E-mail',
         cell: ({ row }) => (
-          <span className="text-sm text-text-muted">{row.original.email ?? row.original.login}</span>
+          <span className="text-sm text-text-muted">
+            {row.original.email ?? row.original.login}
+          </span>
         ),
       },
       {

@@ -6,8 +6,10 @@ export type VoucherStatus =
 export interface BenefitSummary {
   id: string
   name: string
-  /** `null` = sem valor próprio — ver `Benefit.valueTierCents`. */
-  valueTierCents: number | null
+  /** Lista de valores do benefício — ver `Benefit.valueOptionsCents`. */
+  valueOptionsCents?: number[]
+  /** @deprecated Use `valueOptionsCents`. */
+  valueTierCents?: number | null
 }
 
 export interface BeneficiarySummary {
@@ -26,11 +28,17 @@ export interface Voucher {
   id: string
   code: string
   status: VoucherStatus
-  origin?: 'INTERNAL' | 'MANUAL_EXCEPTION' | 'CORPORATE' | string
+  origin?: 'INTERNAL' | 'MANUAL_EXCEPTION' | 'CORPORATE' | 'TSE_SYNC'
   benefit?: BenefitSummary
   beneficiary?: BeneficiarySummary
   establishment?: EstablishmentSummary | null
   valueSnapshotCents: number
+  /** A empresa que emitiu (carimbo). */
+  issuerCompany?: { id: string; name: string }
+  /** A sala de vendas (só voucher de casal). */
+  salesUnit?: { id: string; name: string } | null
+  /** Mês de competência do consumo (`AAAA-MM`). */
+  consumedPeriod?: string | null
   issuedAt: string
   expiresAt: string
   validatedAt?: string | null
@@ -43,6 +51,16 @@ export interface Voucher {
    * do beneficiário.
    */
   beneficiaryKind?: BeneficiaryKind
+  /**
+   * Voucher de REFERÊNCIA QUANTITATIVA: entra no extrato para ser contado,
+   * nunca para ser somado — o valor dele não é devido ao parceiro. O campo é
+   * o carimbo que o PP-94 vai gravar na emissão; até lá o backend não o
+   * envia e `quantitativeCount` do bloco `totals` vale zero (ver design.md,
+   * "`quantitativeCount` entra no contrato agora, valendo zero"). A tela já
+   * lê o campo para que o dia em que ele começar a chegar não exija
+   * mudança nenhuma aqui.
+   */
+  quantitativeReferenceSnapshot?: boolean
   // Propriedades retrocompatíveis caso backend envie em flat
   benefitName?: string | null
   beneficiaryName?: string | null
@@ -50,9 +68,77 @@ export interface Voucher {
   establishmentId?: string | null
 }
 
-/** Agregados da listagem inteira (todas as páginas), quando a API os devolve. */
-export interface VoucherListTotals {
-  count: number
-  valueCents: number
-  quantitativeCount: number
+export type TimelineKind =
+  | 'ISSUED'
+  | 'READ'
+  | 'RESERVED'
+  | 'CONSUMED'
+  | 'CONSUMPTION_REATTRIBUTED'
+  | 'REVERTED'
+  | 'EXPIRED'
+  | 'CANCELLED'
+  | 'REJECTED'
+
+export interface TimelineItem {
+  kind: TimelineKind
+  occurredAt: string
+  recordedAt: string | null
+  actor: { id: string; name: string | null } | null
+  establishmentId: string | null
+  method: 'QR' | 'CODE' | 'MANUAL' | null
+  offline: boolean | null
+  outcome: string | null
+  reason: string | null
+  details: Record<string, unknown> | null
+  /**
+   * True só no CONSUMED cujo consumo foi substituído por uma reatribuição
+   * (ADR-0011): o lado deslocado, mantido para o registro. O consumo vigente é
+   * o CONSUMED com `superseded: false`. False em todos os outros itens.
+   * Obrigatório no contrato; a API anterior não mandava o campo, e a Web trata
+   * a ausência como `false` (ver `isSuperseded`).
+   */
+  superseded: boolean
+}
+
+export interface VoucherTimeline {
+  items: TimelineItem[]
+  /** Há mais eventos do que os 500 devolvidos. */
+  truncated: boolean
+}
+
+export type NotificationStatus = 'SENT' | 'FAILED' | 'SKIPPED_NO_CONTACT' | 'SKIPPED_DISABLED'
+
+export interface VoucherNotification {
+  id: string
+  notificationId: string
+  channel: 'EMAIL' | 'WHATSAPP'
+  template: string
+  recipient: string
+  recipientSource: string | null
+  status: NotificationStatus
+  detail: string | null
+  providerRef: string | null
+  attemptedAt: string
+  requestedBy: { id: string; name: string | null } | null
+}
+
+export type TseState = 'MIRRORED' | 'WRITTEN' | 'PENDING' | 'SKIPPED' | 'FAILED' | 'NOT_APPLICABLE'
+
+export interface VoucherTseInfo {
+  state: TseState
+  source: { system: string; sourceId: string; syncVersion: number } | null
+  issuanceWrite: {
+    requestedAt: string
+    settledAt: string | null
+    applied: boolean | null
+    tseId: string | null
+    error: string | null
+    skippedReason: string | null
+  } | null
+  consumptionWriteback: {
+    requestedAt: string
+    settledAt: string | null
+    applied: boolean | null
+    error: string | null
+  } | null
 }

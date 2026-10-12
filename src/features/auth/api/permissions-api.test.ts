@@ -1,34 +1,43 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { listPermissions } from './permissions-api'
 
-afterEach(() => {
-  vi.unstubAllGlobals()
-  vi.restoreAllMocks()
-})
-
-const definition = (name: string) => ({
-  name,
-  scope: 'gav',
-  exposesMonetaryTotals: false,
-  description: '',
-})
+afterEach(() => vi.unstubAllGlobals())
 
 describe('listPermissions', () => {
-  it('drops flags unknown to this web build instead of failing the whole catalog', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  it('keeps the known catalog available when the API sends a newer flag', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
         new Response(
-          JSON.stringify([definition('canInventPermission'), definition('canManageUsers')]),
+          JSON.stringify([
+            {
+              name: 'canViewAudit',
+              scope: 'gav',
+              exposesMonetaryTotals: true,
+              description: '',
+            },
+            {
+              name: 'canInventPermission',
+              scope: 'gav',
+              exposesMonetaryTotals: false,
+              description: '',
+            },
+          ]),
           { headers: { 'content-type': 'application/json' } },
         ),
       ),
     )
 
-    const permissions = await listPermissions()
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 
-    expect(permissions.map((p) => p.name)).toEqual(['canManageUsers'])
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('canInventPermission'))
+    await expect(listPermissions()).resolves.toEqual([
+      {
+        name: 'canViewAudit',
+        scope: 'gav',
+        exposesMonetaryTotals: true,
+        description: '',
+      },
+    ])
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining('canInventPermission'))
   })
 })

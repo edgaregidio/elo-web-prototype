@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AlertCircle, LogOut, Moon, Sun } from 'lucide-react'
+import { AlertCircle, LogOut, Moon, Sun, UserCog } from 'lucide-react'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { ScopeSummary } from '../../features/auth/components/ScopeSummary'
 import { useEscapeKey } from '../../hooks/use-escape-key'
@@ -34,9 +34,9 @@ function roleLabelOf(role: UserRoleType | undefined): string {
 }
 
 /**
- * Botão de iniciais no cabeçalho que abre o menu de conta: tema e sair (a
- * confirmação que antes vivia na sidebar). "Conta" entra quando a PP-45
- * estiver na base.
+ * Botão de iniciais no cabeçalho que abre o menu de conta: tema, "Minha
+ * conta" (PP-45, troca a própria senha) e sair (a confirmação que antes
+ * vivia na sidebar).
  */
 export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
   const navigate = useNavigate()
@@ -160,6 +160,19 @@ export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
           >
             {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
             {theme === 'light' ? 'Tema escuro' : 'Tema claro'}
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setIsOpen(false)
+              navigate('/conta')
+            }}
+            className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-bold text-text-base hover:bg-primary/10 cursor-pointer"
+          >
+            <UserCog size={16} />
+            Minha conta
           </button>
 
           <button

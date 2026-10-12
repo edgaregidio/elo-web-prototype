@@ -113,7 +113,7 @@ function renderPartner({
         permissions: permissions as ReturnType<typeof paganaUser>['permissions'],
         ...(capabilities ? { capabilities } : {}),
       }),
-      route,
+      initialEntries: [route],
     },
   )
   return {
@@ -205,7 +205,13 @@ describe('PartnerPage', () => {
       expect(screen.getByRole('heading', { name: 'Parceiro' })).toBeInTheDocument()
       const trilha = screen.getByRole('navigation', { name: 'Trilha' })
       expect(within(trilha).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
-      expect(within(trilha).getByText('Parceiros')).toHaveAttribute('aria-current', 'page')
+      // `PageHeader` nunca faz do último item um link: com "Parceiro" no fim,
+      // "Parceiros" segue clicável também enquanto carrega / quando falha.
+      expect(within(trilha).getByRole('link', { name: 'Parceiros' })).toHaveAttribute(
+        'href',
+        '/parceiros',
+      )
+      expect(within(trilha).getByText('Parceiro')).toHaveAttribute('aria-current', 'page')
       expect(screen.getByText('Carregando parceiro...')).toBeInTheDocument()
     })
 
@@ -218,13 +224,44 @@ describe('PartnerPage', () => {
       expect(screen.getByRole('heading', { name: 'Parceiro' })).toBeInTheDocument()
       const trilha = screen.getByRole('navigation', { name: 'Trilha' })
       expect(within(trilha).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
-      expect(within(trilha).getByText('Parceiros')).toHaveAttribute('aria-current', 'page')
+      // `PageHeader` nunca faz do último item um link: com "Parceiro" no fim,
+      // "Parceiros" segue clicável também enquanto carrega / quando falha.
+      expect(within(trilha).getByRole('link', { name: 'Parceiros' })).toHaveAttribute(
+        'href',
+        '/parceiros',
+      )
+      expect(within(trilha).getByText('Parceiro')).toHaveAttribute('aria-current', 'page')
       expect(screen.queryByRole('navigation', { name: 'Abas do parceiro' })).toBeNull()
     })
   })
 
+  /**
+   * O atalho da página do parceiro para a conta dele (PP-142, 5.2): para ONDE
+   * ele leva, e PARA QUEM ele existe. Portado de `PartnerDetails.account-link.test.tsx`.
+   */
+  describe('atalho para a conta do parceiro (PP-142)', () => {
+    it('leva à conta DO parceiro desta página', async () => {
+      vi.mocked(getEstablishment).mockResolvedValue(establishment)
+
+      renderPartner({ permissions: ['canManageMasterData', 'canReviewStatements'] })
+
+      const atalho = await screen.findByRole('link', { name: /ver conta do parceiro/i })
+      expect(atalho).toHaveAttribute('href', '/financeiro/parceiros/establishment-1/conta')
+    })
+
+    it('não existe para quem não revisa extratos — a rota da conta o redirecionaria', async () => {
+      vi.mocked(getEstablishment).mockResolvedValue(establishment)
+
+      renderPartner({ permissions: ['canManageMasterData'] })
+
+      // Espera a página carregar antes de afirmar a ausência.
+      await screen.findByRole('heading', { level: 1, name: 'LUGANO' })
+      expect(screen.queryByRole('link', { name: /ver conta do parceiro/i })).not.toBeInTheDocument()
+    })
+  })
+
   describe('parceiro 404', () => {
-    it('com canManageMasterData vai para /parceiros, mantendo ?empresa= (PP-101 review)', async () => {
+    it('com canManageMasterData vai para /parceiros, sem repassar o ?empresa cru (PP-101, revisão #88)', async () => {
       vi.mocked(getEstablishment).mockRejectedValue(
         new ApiError({ message: 'A API respondeu com status 404', status: 404 }),
       )
@@ -232,10 +269,13 @@ describe('PartnerPage', () => {
       const probe = renderPartner({ route: '/parceiros/establishment-1?empresa=c1' })
 
       await waitFor(() => expect(probe.location().pathname).toBe('/parceiros'))
-      expect(probe.location().search).toBe('?empresa=c1')
+      // Sem `WorkContextProvider` neste harness: quem restaura `?empresa` na
+      // navegação sem o parâmetro é o provider, em produção — não é mais
+      // responsabilidade desta página.
+      expect(probe.location().search).toBe('')
     })
 
-    it('sem canManageMasterData vai para /, mantendo ?empresa= (PP-101 review)', async () => {
+    it('sem canManageMasterData vai para /, sem repassar o ?empresa cru (PP-101, revisão #88)', async () => {
       vi.mocked(getEstablishment).mockRejectedValue(
         new ApiError({ message: 'A API respondeu com status 404', status: 404 }),
       )
@@ -246,7 +286,7 @@ describe('PartnerPage', () => {
       })
 
       await waitFor(() => expect(probe.location().pathname).toBe('/'))
-      expect(probe.location().search).toBe('?empresa=c1')
+      expect(probe.location().search).toBe('')
     })
   })
 
@@ -401,7 +441,7 @@ describe('PartnerPage', () => {
       expect(screen.getByText('30 dias')).toBeInTheDocument()
     })
 
-    it('desativar o parceiro: sucesso volta para /parceiros mantendo ?empresa= (PP-101 review)', async () => {
+    it('desativar o parceiro: sucesso volta para /parceiros sem repassar o ?empresa cru (PP-101, revisão #88)', async () => {
       vi.mocked(getEstablishment).mockResolvedValue(establishment)
       vi.mocked(deactivateEstablishment).mockResolvedValue({ ...establishment, active: false })
 
@@ -414,7 +454,7 @@ describe('PartnerPage', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Desativar' }))
 
       await waitFor(() => expect(probe.location().pathname).toBe('/parceiros'))
-      expect(probe.location().search).toBe('?empresa=c1')
+      expect(probe.location().search).toBe('')
     })
 
     it('reativar o parceiro: fica na aba Configurações, com o modal fechado', async () => {

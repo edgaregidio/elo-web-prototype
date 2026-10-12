@@ -1,0 +1,97 @@
+/**
+ * As operações que a Web faz contra a Voucher API.
+ *
+ * Existe porque o status HTTP sozinho não diz o suficiente para escrever uma
+ * mensagem útil: um 404 em `voucher.get` é "não achamos esse voucher" e um 404
+ * em `statement.get` é "esse extrato não existe". A rota carrega essa
+ * diferença, e é ela que o dicionário usa como chave da camada 2.
+ *
+ * Vem do call site, não de parsing do path: um union type deixa o compilador
+ * cobrar a cobertura do catálogo, enquanto casar `/statements/:id` com regex
+ * quebraria em silêncio no dia em que a rota mudasse.
+ *
+ * Array primeiro, tipo derivado depois — o teste de exaustividade precisa
+ * percorrer as operações em runtime.
+ */
+export const API_OPERATIONS = [
+  // access
+  'auth.login',
+  'auth.refresh',
+  'auth.me',
+  'auth.changePassword',
+  'auth.passwordResetRequest',
+  'auth.passwordResetConfirm',
+  'user.list',
+  'user.get',
+  'user.create',
+  'user.update',
+  'user.deactivate',
+  'user.requirePasswordChange',
+  'user.issueTemporaryPassword',
+  'user.passwordGenerator',
+  'role.list',
+  // voucher
+  'voucher.list',
+  'voucher.get',
+  'voucher.timeline',
+  'voucher.notifications',
+  'voucher.tse',
+  'voucher.issue',
+  'voucher.sendEmail',
+  'voucher.pdf',
+  'voucher.export',
+  // statement
+  'statement.list',
+  'statement.get',
+  'statement.transition',
+  'statement.attach',
+  'statement.removeAttachment',
+  'statement.batchTransition',
+  // account (conta do parceiro)
+  'account.summary',
+  'account.entries',
+  'account.adjust',
+  'account.export',
+  // catalog
+  'benefit.list',
+  'benefit.get',
+  'benefit.create',
+  'benefit.update',
+  // identity
+  'beneficiary.list',
+  'beneficiary.get',
+  'beneficiary.create',
+  'beneficiary.update',
+  'establishment.list',
+  'establishment.get',
+  'establishment.create',
+  'establishment.update',
+  'establishment.deactivate',
+  'establishment.facets',
+  // uploads
+  'upload.presign',
+  /** O PUT direto no storage com a URL assinada — não passa pela API. */
+  'upload.put',
+  // configuração global de sincronização (superadmin Pagana)
+  'syncConfig.get',
+  'syncConfig.status',
+  'syncConfig.saveDraft',
+  'syncConfig.process',
+  'syncConfig.options',
+  // PP-345 — estrutura (empresas/unidades) e política de sincronização
+  'company.list',
+  'company.listUnits',
+  'syncPolicy.status',
+  'syncPolicy.writeCompany',
+  'syncPolicy.writeUnit',
+  // observabilidade
+  'dashboard.summary',
+  'health.get',
+  // reenvio do TSE por chave (PP-344) — só superadmin Pagana; a Web é a única
+  // cliente destas rotas.
+  'syncOps.replayContext',
+  'syncOps.replay',
+  'syncOps.replayJob',
+] as const
+
+export type ApiOperation = (typeof API_OPERATIONS)[number]

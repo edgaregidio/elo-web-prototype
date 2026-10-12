@@ -36,6 +36,7 @@ describe('visibleNav', () => {
     expect(labels(visibleNav(canFrom(['canReviewStatements', 'canViewMonthlyHistory'])))).toEqual([
       'Início',
       'Relatórios',
+      'Financeiro',
     ])
   })
 
@@ -47,6 +48,9 @@ describe('visibleNav', () => {
     ).toEqual(['Início', 'Vouchers'])
   })
 
+  // `canViewPartnerStatementPage` é flag de parceiro: a API de estabelecimentos
+  // (de onde a tela de Parceiros lê) não a aceita, então sozinha ela não abre
+  // o menu — abrir levaria a um 403.
   it('parceiro (sem canManageMasterData: sem Parceiros no menu, PP-101)', () => {
     expect(
       labels(visibleNav(canFrom(['canValidateVouchers', 'canViewPartnerStatementPage']))),

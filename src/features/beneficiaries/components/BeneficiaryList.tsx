@@ -1,20 +1,12 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-} from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
 import { Edit, MoreHorizontal, Plus, QrCode, X } from 'lucide-react'
 import { usePermission } from '../../auth/hooks/use-permission'
 import { Can } from '../../auth/components/Can'
 import { notify } from '../../../components/@core/CustomToast'
 import { PageHeader } from '../../../components/@core/PageHeader'
+import { Dialog } from '../../../components/common/Dialog'
 import { DataTable, type ColumnDef } from '../../../components/list/DataTable'
 import { ListToolbar } from '../../../components/list/ListToolbar'
 import { StatusBadge } from '../../../components/list/StatusBadge'
@@ -92,10 +84,7 @@ function emptyFormFor(preset: BeneficiaryListPreset): CreateBeneficiaryInput {
  * é o caminho para mudar de lista. A `current` entra só se um dado fora do
  * preset chegou aqui, para o campo não aparecer vazio.
  */
-function classificationOptionsFor(
-  preset: BeneficiaryListPreset,
-  current: CompanyClassification,
-) {
+function classificationOptionsFor(preset: BeneficiaryListPreset, current: CompanyClassification) {
   const allowed: readonly CompanyClassification[] =
     preset.fixed.classification ?? COMPANY_CLASSIFICATIONS
   const values = allowed.includes(current) ? allowed : [...allowed, current]
@@ -134,57 +123,6 @@ function editPolicyOf(beneficiary: Beneficiary): {
   return { editavel: beneficiary.source === 'TSE', gate: 'coupleWriteThrough' }
 }
 
-/** Altura usada quando o menu ainda não pôde ser medido (1 item + padding). */
-const ROW_MENU_FALLBACK_HEIGHT_PX = 56
-const ROW_MENU_GAP_PX = 4
-const ROW_MENU_VIEWPORT_MARGIN_PX = 8
-
-/**
- * Onde por o menu fixo: embaixo do gatilho; se não couber, em cima; e nunca
- * fora da janela (mesmo que não caiba em nenhum dos lados).
- */
-function rowMenuTopFor(triggerTop: number, triggerBottom: number, menuHeight: number): number {
-  const below = triggerBottom + ROW_MENU_GAP_PX
-  const fitsBelow = below + menuHeight + ROW_MENU_VIEWPORT_MARGIN_PX <= window.innerHeight
-  const top = fitsBelow ? below : triggerTop - ROW_MENU_GAP_PX - menuHeight
-  const max = window.innerHeight - menuHeight - ROW_MENU_VIEWPORT_MARGIN_PX
-  return Math.max(ROW_MENU_VIEWPORT_MARGIN_PX, Math.min(top, max))
-}
-
-/**
- * Id da linha com o menu aberto, lido só pelos gatilhos. Fica em contexto (e
- * não nas deps de `columns`) para abrir/fechar o menu re-renderizar apenas o
- * `aria-expanded` dos gatilhos, sem recriar as colunas da tabela.
- */
-const OpenRowMenuIdContext = createContext<string | null>(null)
-
-function RowMenuTrigger({
-  beneficiary,
-  onToggle,
-}: {
-  beneficiary: Beneficiary
-  onToggle: (beneficiary: Beneficiary, trigger: HTMLElement) => void
-}) {
-  const openId = useContext(OpenRowMenuIdContext)
-  return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation()
-        onToggle(beneficiary, e.currentTarget)
-      }}
-      title="Mais ações"
-      aria-label="Mais ações"
-      data-row-menu-trigger={beneficiary.id}
-      aria-haspopup="menu"
-      aria-expanded={openId === beneficiary.id}
-      className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
-    >
-      <MoreHorizontal size={18} />
-    </button>
-  )
-}
-
 export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
   const emptyForm = useMemo(() => emptyFormFor(preset), [preset])
   const queryClient = useQueryClient()
@@ -197,131 +135,43 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
   const [editingBeneficiary, setEditingBeneficiary] = useState<Beneficiary | null>(null)
   const [issuingBeneficiary, setIssuingBeneficiary] = useState<Beneficiary | null>(null)
   const [form, setForm] = useState<CreateBeneficiaryInput>(emptyForm)
-  // Menu "…" da linha (só PJ/funcionários) e a confirmação de reclassificar.
-  // O menu é `fixed` na posição do gatilho porque o DataTable rola em
-  // `overflow-x-auto`, que cortaria um menu absoluto nas últimas linhas.
-  const [rowMenu, setRowMenu] = useState<{
-    beneficiary: Beneficiary
-    triggerTop: number
-    triggerBottom: number
-    right: number
-  } | null>(null)
-  // `top` do menu, calculado depois de montar (para medir a altura real).
-  const [rowMenuTop, setRowMenuTop] = useState(0)
+  // Confirmação de reclassificar (o menu "…" da linha é um `Menu` do
+  // Headless UI, sem estado próprio aqui).
   const [reclassifying, setReclassifying] = useState<Beneficiary | null>(null)
+  // Foco ao fechar a confirmação de reclassificar. Repassado como
+  // `returnFocusFallback` ao `Dialog` para quando o gatilho que a abriu não
+  // existe mais. Isso não basta no sucesso: o `DataTable` chaveia a linha por
+  // ÍNDICE, então a posição da linha que saiu da lista é reaproveitada por
+  // outro beneficiário, e o Headless UI devolveria o foco a ESSE botão (ele
+  // ainda existe, só que agora é de outra linha) — por isso o sucesso força
+  // explicitamente o foco para o título, depois de um frame — tempo para a
+  // restauração nativa do Headless UI (que foca o alvo errado) acontecer
+  // primeiro, para então ser sobrescrita.
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const focusHeadingAfterReclassifyRef = useRef(false)
+  useEffect(() => {
+    if (reclassifying || !focusHeadingAfterReclassifyRef.current) return
+    focusHeadingAfterReclassifyRef.current = false
+    window.requestAnimationFrame(() => headingRef.current?.focus())
+  }, [reclassifying])
 
   useEscapeKey(() => {
     setShowCreateModal(false)
     setEditingBeneficiary(null)
   }, showCreateModal || !!editingBeneficiary)
 
-  const toggleRowMenu = useCallback((beneficiary: Beneficiary, trigger: HTMLElement) => {
-    const rect = trigger.getBoundingClientRect()
-    setRowMenu((atual) =>
-      atual?.beneficiary.id === beneficiary.id
-        ? null
-        : {
-            beneficiary,
-            triggerTop: rect.top,
-            triggerBottom: rect.bottom,
-            // `clientWidth`, não `innerWidth`: o `right` de um `fixed` é
-            // medido sem a barra de rolagem vertical.
-            right: document.documentElement.clientWidth - rect.right,
-          },
-    )
-  }, [])
-  const closeRowMenu = useCallback(() => setRowMenu(null), [])
-  const rowMenuRef = useRef<HTMLDivElement>(null)
-  const rowMenuItemRef = useRef<HTMLButtonElement>(null)
-  // Id da linha cujo gatilho recebe o foco de volta quando o menu fecha pelo
-  // teclado. Guardado por id (e não pelo elemento) porque a célula é recriada
-  // quando `rowMenu` muda.
-  const returnFocusToRef = useRef<string | null>(null)
-  const closeRowMenuToTrigger = useCallback(() => {
-    returnFocusToRef.current = rowMenu?.beneficiary.id ?? null
-    setRowMenu(null)
-  }, [rowMenu])
-  useEscapeKey(closeRowMenuToTrigger, !!rowMenu)
-  useLayoutEffect(() => {
-    if (!rowMenu) return
-    const height = rowMenuRef.current?.offsetHeight || ROW_MENU_FALLBACK_HEIGHT_PX
-    setRowMenuTop(rowMenuTopFor(rowMenu.triggerTop, rowMenu.triggerBottom, height))
-  }, [rowMenu])
-  // O menu flutua fora da linha no DOM, então o Tab não chegaria nele a
-  // partir do gatilho: ao abrir, o foco vai para o item; ao fechar pelo
-  // teclado, volta para o gatilho.
-  useEffect(() => {
-    if (rowMenu) {
-      rowMenuItemRef.current?.focus()
-      return
-    }
-    const id = returnFocusToRef.current
-    if (!id) return
-    returnFocusToRef.current = null
-    document.querySelector<HTMLElement>(`[data-row-menu-trigger="${CSS.escape(id)}"]`)?.focus()
-  }, [rowMenu])
-  // Foco da confirmação de reclassificar: ao abrir, vai para "Cancelar" (a
-  // escolha que não muda nada); ao fechar, volta para o "Mais ações" da linha
-  // — ou para o título da página quando a linha saiu da lista (sucesso).
-  const headingRef = useRef<HTMLHeadingElement>(null)
-  const reclassifyCancelRef = useRef<HTMLButtonElement>(null)
-  const previousReclassifyingRef = useRef<Beneficiary | null>(null)
-  const focusHeadingAfterReclassifyRef = useRef(false)
-  useEffect(() => {
-    const previous = previousReclassifyingRef.current
-    previousReclassifyingRef.current = reclassifying
-    if (reclassifying) {
-      reclassifyCancelRef.current?.focus()
-      return
-    }
-    if (!previous) return
-    const toHeading = focusHeadingAfterReclassifyRef.current
-    focusHeadingAfterReclassifyRef.current = false
-    const trigger = toHeading
-      ? null
-      : document.querySelector<HTMLElement>(`[data-row-menu-trigger="${CSS.escape(previous.id)}"]`)
-    ;(trigger ?? headingRef.current)?.focus()
-  }, [reclassifying])
-
-  // Clique fora fecha; rolar ou redimensionar tiraria o menu fixo de cima do
-  // gatilho, então também fecha. O próprio gatilho fica de fora do "clique
-  // fora" porque ele já alterna o menu no seu onClick.
-  useEffect(() => {
-    if (!rowMenu) return
-    const onPointerDown = (event: MouseEvent) => {
-      const target = event.target as Node
-      if (rowMenuRef.current?.contains(target)) return
-      if (target instanceof Element && target.closest('[data-row-menu-trigger]')) return
-      closeRowMenu()
-    }
-    document.addEventListener('mousedown', onPointerDown)
-    window.addEventListener('resize', closeRowMenu)
-    window.addEventListener('scroll', closeRowMenu, true)
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown)
-      window.removeEventListener('resize', closeRowMenu)
-      window.removeEventListener('scroll', closeRowMenu, true)
-    }
-  }, [rowMenu, closeRowMenu])
-
   // O filtro fixo do preset NUNCA passa por aqui (nem URL, nem chip): só o
-  // filtro opcional de classificação, e só em presets que o declaram.
+  // filtro opcional de classificação, e só em presets que o declaram. Um
+  // `?classification=` fora do que o preset permite (link velho, URL editada
+  // à mão) é descartado pelo próprio hook via `filterOptions` — nunca chega a
+  // `filters`/`queryParams` nem conta no chip da toolbar.
   const list = useListState({
     filters: preset.classificationFilter ? ['classification'] : [],
+    filterOptions: preset.classificationFilter
+      ? { classification: preset.classificationFilter }
+      : undefined,
     defaultSort: 'name',
   })
-
-  // Um `?classification=` fora do que o preset permite já é ignorado pela
-  // consulta (`queryParamsFor`); aqui ele só sai da URL, o que também tira o
-  // chip da toolbar. Limpeza silenciosa: a página do link fica.
-  const urlClassification = list.filters.classification
-  const invalidUrlClassification =
-    urlClassification !== undefined &&
-    !preset.classificationFilter?.some((c) => c === urlClassification)
-  const { setFilter } = list
-  useEffect(() => {
-    if (invalidUrlClassification) setFilter('classification', null, { keepPage: true })
-  }, [invalidUrlClassification, setFilter])
 
   const params = queryParamsFor(preset, list.queryParams as ListBeneficiariesParams)
   const beneficiariesQuery = useQuery({
@@ -329,6 +179,10 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
     // index signature, e não entra direto como `Record<string, unknown>`.
     queryKey: queryKeys.beneficiaries.list({ ...params }),
     queryFn: () => listBeneficiaries(params),
+    // Mantém `total`/linhas da página anterior visíveis enquanto a nova
+    // carrega — sem isto `data` fica `undefined` entre páginas/filtros e o
+    // título "Prestadores PJ (123)" pisca para "Prestadores PJ" a cada clique.
+    placeholderData: keepPreviousData,
     // Forma de função: só reagenda enquanto a página CARREGADA tiver alguma
     // linha PENDING (write-through em voo no gav-tse). Sem isso, toda tela de
     // beneficiários ficaria batendo rede de 30 em 30s pra sempre, mesmo
@@ -339,9 +193,13 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
 
   const createMutation = useMutation({
     mutationFn: createBeneficiary,
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.beneficiaries.all })
-      notify.success('Beneficiário cadastrado', 'O beneficiário foi adicionado com sucesso.')
+      notify.success(
+        preset.create?.successTitle ?? 'Beneficiário cadastrado',
+        'O cadastro foi adicionado com sucesso.',
+      )
       setShowCreateModal(false)
       setForm(emptyForm)
     },
@@ -362,6 +220,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
 
   const reclassifyTarget = preset.reclassify
   const reclassifyMutation = useMutation({
+    meta: { skipGlobalErrorToast: true },
     mutationFn: (beneficiary: Beneficiary) =>
       updateBeneficiary(beneficiary.id, {
         companyProfile: { classification: reclassifyTarget!.to },
@@ -371,15 +230,25 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         'Classificação atualizada',
         `${beneficiary.name} agora está em ${reclassifyTarget!.destinationTitle}.`,
       )
-      // A linha vai sumir desta lista: o foco não pode ficar num gatilho que
-      // deixa de existir.
-      focusHeadingAfterReclassifyRef.current = true
-      setReclassifying(null)
       // Era a única linha de uma página que não é a primeira: sem ela a página
-      // ficaria vazia, então volta uma.
-      if (beneficiariesQuery.data?.items.length === 1 && list.page > 1) list.setPage(list.page - 1)
+      // ficaria vazia, então volta uma — decidido sobre o snapshot ANTES da
+      // invalidação (é o que "só esta linha nesta página" quer dizer), e só
+      // quando o snapshot é mesmo desta página (`isPlaceholderData` seria a
+      // página anterior, ainda visível por `keepPreviousData`). A troca de
+      // página entra ANTES da invalidação para a invalidação já buscar a
+      // página nova, e não a velha que está saindo de cena.
+      const eraUltimaDaPagina =
+        !beneficiariesQuery.isPlaceholderData &&
+        beneficiariesQuery.data?.items.length === 1 &&
+        list.page > 1
+      if (eraUltimaDaPagina) list.setPage(list.page - 1)
       // A linha sai desta lista e aparece na outra sem recarregar a página.
+      // O diálogo só fecha DEPOIS: fechar antes deixaria a linha ainda
+      // clicável com o dado velho até o refetch voltar (o botão mostra
+      // "Confirmando..." enquanto esta promise não resolve).
       await queryClient.invalidateQueries({ queryKey: queryKeys.beneficiaries.all })
+      setReclassifying(null)
+      focusHeadingAfterReclassifyRef.current = true
     },
     // A confirmação continua aberta: o operador pode repetir ou cancelar.
     onError: (err) => {
@@ -390,11 +259,8 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
     },
   })
 
-  // Escape fecha a confirmação, menos com o PATCH em voo (como o backdrop).
-  const closeReclassify = useCallback(() => setReclassifying(null), [])
-  useEscapeKey(closeReclassify, !!reclassifying && !reclassifyMutation.isPending)
-
   const updateMutation = useMutation({
+    meta: { skipGlobalErrorToast: true },
     mutationFn: (vars: { id: string; input: UpdateBeneficiaryInput; kind: BeneficiaryKind }) =>
       updateBeneficiary(vars.id, vars.input),
     onSuccess: async (_data, variables) => {
@@ -679,6 +545,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         cell: ({ row }) => {
           const beneficiary = row.original
           const { editavel, gate } = editPolicyOf(beneficiary)
+          const reclassify = preset.reclassify
           return (
             <div className="inline-flex items-center gap-2">
               {/* Mesma regra do "Novo Voucher" em Vouchers: quem não emite
@@ -687,7 +554,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                     modal abriria travado, sem ter o que escolher. */}
               {canIssue &&
                 (isPagana || beneficiary.kind === 'COMPANY') &&
-                (beneficiary.kind !== 'COMPANY' || canGenerateCorporateGifts) && (
+                (beneficiary.kind !== 'COMPANY' || isPagana || canGenerateCorporateGifts) && (
                   <button
                     type="button"
                     onClick={(e) => {
@@ -719,11 +586,39 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                   </button>
                 </Can>
               )}
-              {/* Reclassificar PJ ↔ funcionário: qualquer canManageMasterData,
-                  sem exigir Pagana — classificação é dado do Elo, não do TSE. */}
-              {preset.reclassify && beneficiary.kind === 'COMPANY' && (
-                <Can perform="canManageMasterData">
-                  <RowMenuTrigger beneficiary={beneficiary} onToggle={toggleRowMenu} />
+              {/* Reclassificar PJ ↔ funcionário: mesma política de
+                  autorização do "Editar" acima (`editPolicyOf`) — as duas
+                  ações escrevem o mesmo campo (`companyProfile.classification`). */}
+              {reclassify && beneficiary.kind === 'COMPANY' && (
+                <Can perform="canManageMasterData" capability={gate} requirePagana>
+                  <Menu>
+                    <MenuButton
+                      onClick={(e) => e.stopPropagation()}
+                      title="Mais ações"
+                      aria-label="Mais ações"
+                      className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+                    >
+                      <MoreHorizontal size={18} />
+                    </MenuButton>
+                    <MenuItems
+                      anchor="bottom end"
+                      className="z-50 min-w-56 rounded-2xl border border-border bg-card p-1.5 shadow-xl focus:outline-none"
+                    >
+                      <MenuItem>
+                        {({ focus }) => (
+                          <button
+                            type="button"
+                            onClick={() => setReclassifying(beneficiary)}
+                            className={`w-full rounded-xl px-3 py-2 text-left text-sm font-bold text-text-base cursor-pointer ${
+                              focus ? 'bg-primary/10' : ''
+                            }`}
+                          >
+                            {reclassify.label}
+                          </button>
+                        )}
+                      </MenuItem>
+                    </MenuItems>
+                  </Menu>
                 </Can>
               )}
             </div>
@@ -732,7 +627,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       },
     }
     return preset.columns.map((id) => all[id])
-  }, [handleOpenEdit, canIssue, canGenerateCorporateGifts, isPagana, preset, toggleRowMenu])
+  }, [handleOpenEdit, canIssue, canGenerateCorporateGifts, isPagana, preset])
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
@@ -747,9 +642,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         }
         subtitle={preset.subtitle}
         titleRef={headingRef}
-        badges={
-          preset.badge && <StatusBadge tone="slate" label={preset.badge} />
-        }
+        badges={preset.badge && <StatusBadge tone="slate" label={preset.badge} />}
         primaryAction={
           preset.create && (
             <Can perform="canManageMasterData" capability="beneficiaryWrites" requirePagana>
@@ -785,18 +678,16 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         }
       />
 
-      <OpenRowMenuIdContext.Provider value={rowMenu?.beneficiary.id ?? null}>
-        <DataTable
-          columns={columns}
-          data={beneficiariesList}
-          total={total ?? 0}
-          list={list}
-          isPending={beneficiariesQuery.isPending}
-          isError={beneficiariesQuery.isError}
-          onRetry={() => void beneficiariesQuery.refetch()}
-          emptyMessage={preset.emptyMessage}
-        />
-      </OpenRowMenuIdContext.Provider>
+      <DataTable
+        columns={columns}
+        data={beneficiariesList}
+        total={total ?? 0}
+        list={list}
+        isPending={beneficiariesQuery.isPending}
+        isError={beneficiariesQuery.isError}
+        onRetry={() => void beneficiariesQuery.refetch()}
+        emptyMessage={preset.emptyMessage}
+      />
 
       {/* Modal de Emissão de Voucher (QR Code) — o mesmo de "Novo Voucher" */}
       {issuingBeneficiary && (
@@ -807,58 +698,17 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         />
       )}
 
-      {rowMenu && preset.reclassify && (
-        <div
-          ref={rowMenuRef}
-          role="menu"
-          aria-label="Mais ações"
-          style={{ top: rowMenuTop, right: rowMenu.right }}
-          className="fixed z-50 min-w-56 rounded-2xl border border-border bg-card p-1.5 shadow-xl"
-        >
-          <button
-            type="button"
-            ref={rowMenuItemRef}
-            role="menuitem"
-            onClick={() => {
-              setReclassifying(rowMenu.beneficiary)
-              setRowMenu(null)
-            }}
-            className="w-full rounded-xl px-3 py-2 text-left text-sm font-bold text-text-base hover:bg-primary/10 cursor-pointer"
-          >
-            {preset.reclassify.label}
-          </button>
-        </div>
-      )}
-
       {reclassifying && preset.reclassify && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => {
-              if (!reclassifyMutation.isPending) setReclassifying(null)
-            }}
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="reclassify-title"
-            className="relative w-full max-w-md rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200"
-          >
-            <h2
-              id="reclassify-title"
-              className="text-2xl font-black tracking-tighter text-text-base mb-4"
-            >
-              {preset.reclassify.label}
-            </h2>
-            <p className="text-sm text-text-muted">
-              Confirmar a reclassificação de <strong>{reclassifying.name}</strong>? Ele sai desta
-              lista e passa para {preset.reclassify.destinationTitle}.
-            </p>
-            <div className="flex justify-end gap-3 pt-6">
+        <Dialog
+          title={preset.reclassify.label}
+          dismissible={!reclassifyMutation.isPending}
+          returnFocusFallback={headingRef}
+          onClose={() => setReclassifying(null)}
+          actions={
+            <>
               <button
-                ref={reclassifyCancelRef}
                 type="button"
-                onClick={closeReclassify}
+                onClick={() => setReclassifying(null)}
                 disabled={reclassifyMutation.isPending}
                 className="px-6 py-3 rounded-2xl border border-border font-bold text-text-muted hover:bg-border/50 transition-colors cursor-pointer disabled:opacity-50"
               >
@@ -872,9 +722,12 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
               >
                 {reclassifyMutation.isPending ? 'Confirmando...' : 'Confirmar'}
               </button>
-            </div>
-          </div>
-        </div>
+            </>
+          }
+        >
+          Confirmar a reclassificação de <strong>{reclassifying.name}</strong>? Ele sai desta lista
+          e passa para {preset.reclassify.destinationTitle}.
+        </Dialog>
       )}
 
       {/* Modal de Criação / Edição */}

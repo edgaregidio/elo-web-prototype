@@ -43,6 +43,8 @@ export function PartnerSettingsPanel({
 
   const updateMutation = useMutation({
     mutationFn: (input: UpdateEstablishmentInput) => updateEstablishment(partnerId, input),
+    // `onError` próprio (toast abaixo): sem a flag o default global também dispara.
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async (updated) => {
       queryClient.setQueryData(queryKeys.establishments.detail(partnerId), updated)
       await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.list() })
@@ -70,6 +72,7 @@ export function PartnerSettingsPanel({
       isCurrentlyActive
         ? deactivateEstablishment(partnerId)
         : updateEstablishment(partnerId, { active: true }),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async (updated, isCurrentlyActive) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.all })
       notify.success(updated.active ? 'Parceiro ativado' : 'Parceiro desativado')

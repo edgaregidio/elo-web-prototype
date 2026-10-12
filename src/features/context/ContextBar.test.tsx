@@ -83,7 +83,7 @@ function renderContextBar(u: User | null, route = '/vouchers') {
       <ContextBar />
       <SearchProbe />
     </WorkContextProvider>,
-    { user: u, route },
+    { user: u, initialEntries: [route] },
   )
 }
 
@@ -278,6 +278,28 @@ describe('ContextBar — seletor de período', () => {
 
     await waitFor(() => expect(urlParams().get('periodo')).toBe('2026-03'))
     expect(urlParams().has('page')).toBe(false)
+  })
+
+  // Review do #86: no Chrome/Edge, escolher o mês no calendário nativo só
+  // dispara `change` — o foco volta ao campo e não há blur.
+  it('um mês escolhido no calendário (change sem blur) aplica sozinho depois de uma pausa curta', async () => {
+    renderContextBar(user({ memberships: [PAR] }), '/vouchers?periodo=2025-01')
+
+    const input = screen.getByLabelText('Período')
+    fireEvent.change(input, { target: { value: '2026-04' } })
+    expect(urlParams().get('periodo')).toBe('2025-01')
+
+    await waitFor(() => expect(urlParams().get('periodo')).toBe('2026-04'))
+  })
+
+  it('um ano no meio da digitação nunca aplica sozinho', async () => {
+    renderContextBar(user({ memberships: [PAR] }), '/vouchers?periodo=2025-01')
+
+    const input = screen.getByLabelText('Período')
+    fireEvent.change(input, { target: { value: '0202-03' } })
+    await new Promise((resolve) => setTimeout(resolve, 600))
+
+    expect(urlParams().get('periodo')).toBe('2025-01')
   })
 
   it('ano implausível ao sair do campo não navega e volta ao período em vigor', async () => {

@@ -63,6 +63,7 @@ function renderNavbar({
     PERMISSION_FLAGS.map((name) => ({
       name,
       scope: 'gav',
+      channel: 'web',
       exposesMonetaryTotals: false,
       description: '',
     })),
@@ -225,9 +226,12 @@ describe('Navbar', () => {
       const { user } = await openAccountMenu()
 
       const menu = screen.getByRole('menu', { name: 'Menu da conta' })
-      const [themeItem, logoutItem] = within(menu).getAllByRole('menuitem')
+      const [themeItem, accountItem, logoutItem] = within(menu).getAllByRole('menuitem')
 
       expect(themeItem).toHaveFocus()
+
+      await user.keyboard('{ArrowDown}')
+      expect(accountItem).toHaveFocus()
 
       await user.keyboard('{ArrowDown}')
       expect(logoutItem).toHaveFocus()

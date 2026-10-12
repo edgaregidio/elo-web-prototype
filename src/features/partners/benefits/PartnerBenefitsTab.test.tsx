@@ -11,9 +11,8 @@ vi.mock('../../benefits/api/benefits-api', () => ({ listBenefits: vi.fn() }))
 
 let monetary = true
 vi.mock('../../auth/hooks/use-permissions-catalog', () => {
-  // O hook devolve o catálogo já montado (`select: toCatalog`): a lista e o
-  // índice por nome. Uma referência por valor de `monetary`, estável entre
-  // renders como a do TanStack.
+  // O hook devolve a lista crua de `GET /permissions`. Uma referência por
+  // valor de `monetary`, estável entre renders como a do TanStack.
   const cache = new Map<boolean, unknown>()
   const catalogFor = (exposes: boolean) => {
     if (!cache.has(exposes)) {
@@ -21,11 +20,12 @@ vi.mock('../../auth/hooks/use-permissions-catalog', () => {
         {
           name: 'canManageMasterData',
           scope: 'gav',
+          channel: 'web',
           exposesMonetaryTotals: exposes,
           description: '',
         },
       ]
-      cache.set(exposes, { definitions, byName: new Map(definitions.map((d) => [d.name, d])) })
+      cache.set(exposes, definitions)
     }
     return cache.get(exposes)
   }
@@ -56,7 +56,7 @@ const page = (items: Benefit[], total = items.length) => ({ items, total, limit:
 function render() {
   return renderWithProviders(<PartnerBenefitsTab partnerId="p1" />, {
     user: paganaUser({ permissions: ['canManageMasterData'] }),
-    route: '/parceiros/p1/beneficios',
+    initialEntries: ['/parceiros/p1/beneficios'],
   })
 }
 

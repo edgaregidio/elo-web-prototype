@@ -1,0 +1,238 @@
+import { describe, expect, it } from 'vitest'
+import {
+  BATCH_ACTIONS,
+  CLOSING_STAGES,
+  NOT_CLOSED_STAGE_KEY,
+  STATEMENT_BATCH_LIMIT,
+  approvalBlockersFor,
+  availabilityFor,
+  daysSince,
+  detailedStatementPath,
+  formatCnpj,
+  formatDaysSince,
+  previousMonth,
+  summarizeStages,
+} from './monthly-closing'
+import type { StatementListItem } from './types/statement.types'
+
+function statement(overrides: Partial<StatementListItem> = {}): StatementListItem {
+  return {
+    id: overrides.id ?? 'st-1',
+    establishment: { id: 'est-1', name: 'Padaria', city: 'Goiânia' },
+    period: '2026-08',
+    status: 'IN_REVIEW',
+    consumedCount: 3,
+    exceptionsApprovedCount: 0,
+    totalDueCents: 10_000,
+    statusChangedAt: '2026-09-01T12:00:00.000Z',
+    hasAttachment: true,
+    billedTo: { companyId: 'co-1', name: 'GAV SPE', cnpj: '11222333000181' },
+    billedToSource: 'ESTABLISHMENT',
+    ...overrides,
+  }
+}
+
+describe('previousMonth', () => {
+  it('é o mês anterior ao corrente', () => {
+    expect(previousMonth(new Date(2026, 7, 15))).toBe('2026-07')
+  })
+
+  it('atravessa a virada do ano', () => {
+    // O caso que um `month - 1` ingênuo erra: janeiro volta para dezembro do
+    // ano ANTERIOR, não para o mês -1 do mesmo ano.
+    expect(previousMonth(new Date(2026, 0, 3))).toBe('2025-12')
+  })
+
+  it('preenche o mês com dois dígitos', () => {
+    // `2026-9` não é um valor válido para `<input type="month">` e o campo
+    // apareceria vazio — um bug que só se vê em setembro.
+    expect(previousMonth(new Date(2026, 9, 1))).toBe('2026-09')
+  })
+})
+
+describe('summarizeStages', () => {
+  it('conta e soma por etapa, e devolve as etapas mesmo vazias', () => {
+    const rows = [
+      statement({ id: 'a', status: 'IN_REVIEW', totalDueCents: 1000 }),
+      statement({ id: 'b', status: 'IN_REVIEW', totalDueCents: 2500 }),
+      statement({ id: 'c', status: 'PAID', totalDueCents: 700 }),
+    ]
+
+    const summary = summarizeStages(rows)
+
+    // Toda etapa aparece, com zero quando não há nada — e o cartão de "Não
+    // fechados" na frente delas: um resumo que some muda de largura a cada
+    // mês e o operador perde a referência visual.
+    expect(summary).toHaveLength(CLOSING_STAGES.length + 1)
+    expect(summary.find((s) => s.status === 'IN_REVIEW')).toMatchObject({
+      count: 2,
+      totalCents: 3500,
+    })
+    expect(summary.find((s) => s.status === 'PAID')).toMatchObject({
+      count: 1,
+      totalCents: 700,
+    })
+    expect(summary.find((s) => s.status === 'APPROVED')).toMatchObject({
+      count: 0,
+      totalCents: 0,
+    })
+  })
+
+  it('não resume OPEN nem CLOSED como etapa — ficam no cartão à parte', () => {
+    const statuses = CLOSING_STAGES.map((s) => s.status)
+    expect(statuses).not.toContain('OPEN')
+    expect(statuses).not.toContain('CLOSED')
+  })
+
+  it('"Não fechados" soma OPEN e CLOSED do período — o fechamento que divergiu', () => {
+    const rows = [
+      statement({ id: 'a', status: 'OPEN', totalDueCents: 500 }),
+      statement({ id: 'b', status: 'CLOSED', totalDueCents: 300 }),
+      statement({ id: 'c', status: 'IN_REVIEW', totalDueCents: 999 }),
+    ]
+
+    const summary = summarizeStages(rows)
+    const notClosed = summary.find((s) => s.status === NOT_CLOSED_STAGE_KEY)
+
+    expect(notClosed).toMatchObject({ label: 'Não fechados', count: 2, totalCents: 800 })
+    expect(notClosed?.statuses).toEqual(['OPEN', 'CLOSED'])
+    // É o primeiro cartão: em destaque, na frente das etapas do fluxo.
+    expect(summary[0].status).toBe(NOT_CLOSED_STAGE_KEY)
+  })
+})
+
+describe('availabilityFor', () => {
+  it('libera a ação quando TODOS estão no status de origem', () => {
+    const selected = [statement({ id: 'a' }), statement({ id: 'b' })]
+    expect(availabilityFor('APPROVE', selected)).toEqual({ enabled: true, reason: '' })
+  })
+
+  it('bloqueia a seleção mista e diz por quê', () => {
+    const selected = [statement({ id: 'a' }), statement({ id: 'b', status: 'PAID' })]
+
+    const availability = availabilityFor('APPROVE', selected)
+
+    expect(availability.enabled).toBe(false)
+    // O motivo nomeia o status que atrapalha e o status de origem da ação —
+    // sem os dois o operador não sabe se tira o item ou troca de ação.
+    expect(availability.reason).toContain('"Pago"')
+    expect(availability.reason).toContain('"Em análise"')
+  })
+
+  it('nunca mostra o valor cru do status da API ao operador', () => {
+    for (const { action } of BATCH_ACTIONS) {
+      const selected = [
+        statement({ id: 'a', status: 'OPEN' }),
+        statement({ id: 'b', status: 'PENDING_ATTACHMENT' }),
+        statement({ id: 'c', status: 'REJECTED' }),
+      ]
+      // `IN_REVIEW`, `PAID`… — nenhum enum cru (palavras em caixa alta de 4+ letras).
+      const rawEnum = /\b[A-Z]+(_[A-Z]+)+\b|\b[A-Z]{4,}\b/
+      expect(availabilityFor(action, selected).reason).not.toMatch(rawEnum)
+    }
+  })
+
+  it('bloqueia a seleção vazia', () => {
+    expect(availabilityFor('APPROVE', []).enabled).toBe(false)
+  })
+
+  it('bloqueia acima do teto do lote, citando o teto', () => {
+    const selected = Array.from({ length: STATEMENT_BATCH_LIMIT + 1 }, (_, i) =>
+      statement({ id: `st-${i}` }),
+    )
+
+    const availability = availabilityFor('APPROVE', selected)
+
+    expect(availability.enabled).toBe(false)
+    expect(availability.reason).toContain(String(STATEMENT_BATCH_LIMIT))
+  })
+
+  it('cada ação do lote tem uma origem declarada', () => {
+    // Uma ação sem linha na tabela espelho ficaria PERMANENTEMENTE
+    // desabilitada e ninguém notaria — o botão simplesmente nunca acende.
+    for (const { action } of BATCH_ACTIONS) {
+      const selected = [statement({ id: 'a', status: 'OPEN' })]
+      expect(availabilityFor(action, selected).reason).toContain('só vale a partir de')
+    }
+  })
+})
+
+describe('approvalBlockersFor', () => {
+  it('não bloqueia um extrato completo', () => {
+    expect(approvalBlockersFor(statement())).toEqual([])
+  })
+
+  it('bloqueia sem nota fiscal', () => {
+    expect(approvalBlockersFor(statement({ hasAttachment: false }))).toEqual(['sem nota fiscal'])
+  })
+
+  it('bloqueia sem CNPJ de faturamento', () => {
+    expect(approvalBlockersFor(statement({ billedTo: null }))).toEqual(['sem CNPJ de faturamento'])
+  })
+
+  it('NÃO bloqueia quando o servidor não mandou o campo do anexo', () => {
+    // `undefined` é "não sei", não "não tem". Tratá-los igual travaria toda
+    // aprovação contra um servidor que ainda não expõe o campo — a tela
+    // pararia inteira por uma informação que nunca chegou.
+    const { hasAttachment: _omit, ...withoutField } = statement()
+    expect(approvalBlockersFor(withoutField as StatementListItem)).toEqual([])
+  })
+
+  it('NÃO bloqueia quando o servidor não mandou o campo do CNPJ faturado', () => {
+    // Mesma regra do anexo: `undefined` é "não sei", só o `null` EXPLÍCITO é
+    // "não há CNPJ". `== null` casaria os dois e bloquearia a aprovação toda
+    // vez que a resposta (lista ou fallback do detalhe) viesse sem o campo.
+    const { billedTo: _omit, ...withoutField } = statement()
+    expect(approvalBlockersFor(withoutField as StatementListItem)).toEqual([])
+  })
+
+  it('acumula os dois', () => {
+    expect(approvalBlockersFor(statement({ hasAttachment: false, billedTo: null }))).toEqual([
+      'sem nota fiscal',
+      'sem CNPJ de faturamento',
+    ])
+  })
+})
+
+describe('daysSince / formatDaysSince', () => {
+  const now = new Date(2026, 8, 10, 12, 0, 0)
+
+  it('conta dias inteiros desde o ISO até agora', () => {
+    expect(daysSince('2026-09-07T12:00:00.000Z', now)).toBe(3)
+  })
+
+  it('nunca fica negativo — um relógio adiantado não vira "parado há -2 dias"', () => {
+    expect(daysSince('2026-09-15T12:00:00.000Z', now)).toBe(0)
+  })
+
+  it('"hoje" no dia da própria mudança, nunca "há 0 dias"', () => {
+    expect(formatDaysSince('2026-09-10T08:00:00.000Z', now)).toBe('hoje')
+  })
+
+  it('singular para um dia, plural para o resto', () => {
+    expect(formatDaysSince('2026-09-09T12:00:00.000Z', now)).toBe('há 1 dia')
+    expect(formatDaysSince('2026-09-07T12:00:00.000Z', now)).toBe('há 3 dias')
+  })
+})
+
+describe('formatCnpj', () => {
+  it('formata o documento cru que a API envia', () => {
+    expect(formatCnpj('11222333000181')).toBe('11.222.333/0001-81')
+  })
+
+  it('devolve intacto o que não tem 14 dígitos, em vez de inventar máscara', () => {
+    expect(formatCnpj('123')).toBe('123')
+  })
+})
+
+describe('detailedStatementPath', () => {
+  it('filtra o destino pelo parceiro da linha, pelo mês e só pelos consumidos', () => {
+    expect(detailedStatementPath(statement())).toBe(
+      '/financeiro/detalhado?establishment=est-1&period=2026-08&status=CONSUMED',
+    )
+  })
+
+  it('sem o parceiro na linha não há endereço — nunca um `establishment=undefined`', () => {
+    expect(detailedStatementPath(statement({ establishment: undefined }))).toBeNull()
+  })
+})

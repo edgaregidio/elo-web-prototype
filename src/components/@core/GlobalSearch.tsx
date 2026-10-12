@@ -2,7 +2,6 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -11,6 +10,7 @@ import { useNavigate } from 'react-router-dom'
 import { useQueries, type UseQueryResult } from '@tanstack/react-query'
 import { Loader2, Search } from 'lucide-react'
 import { usePermission } from '../../features/auth/hooks/use-permission'
+import { PARTNERS_LIST } from './nav-items'
 import { useWorkContext } from '../../features/context/use-work-context'
 import { withCompany } from '../../features/context/with-company'
 import { useDebouncedValue } from '../../hooks/use-debounced-value'
@@ -19,6 +19,7 @@ import type { Voucher } from '../../features/vouchers/types/voucher.types'
 import { listEstablishments } from '../../features/establishments/api/establishments-api'
 import type { Establishment } from '../../features/establishments/types/establishment.types'
 import { listBeneficiaries } from '../../features/beneficiaries/api/beneficiaries-api'
+import { legacyPresetFor } from '../../features/beneficiaries/components/beneficiary-list-presets'
 import {
   companyProfileOf,
   type Beneficiary,
@@ -85,17 +86,17 @@ function partnerItem(establishment: Establishment): ResultItem {
 
 /**
  * Destino por tipo de beneficiário (spec §3.2): casal → Casais; PJ
- * classificado como funcionário → Funcionários; demais PJ → PJ. Decide pelo
- * `kind`, não pela presença do perfil: uma PJ legada sem perfil ainda é PJ
- * (a classificação cai em `UNKNOWN`) e não pode abrir Casais. `q` leva o
- * nome, igual ao que `useListState` das telas de Brindes já lê da URL.
+ * classificado como funcionário → Funcionários; demais PJ → PJ.
+ * `legacyPresetFor` (fonte única com o redirect legado de `/beneficiaries`
+ * em `routes.tsx`) decide pelo `kind`, não pela presença do perfil: uma PJ
+ * legada sem perfil ainda é PJ e não pode abrir Casais. `q` leva o nome,
+ * igual ao que `useListState` das telas de Brindes já lê da URL.
  */
 function beneficiaryDestination(beneficiary: Beneficiary): string {
   const q = encodeURIComponent(beneficiary.name)
-  if (beneficiary.kind === 'COUPLE') return `/brindes/casais?q=${q}`
-  const classification = companyProfileOf(beneficiary)?.classification ?? 'UNKNOWN'
-  if (classification === 'EMPLOYEE') return `/brindes/funcionarios?q=${q}`
-  return `/brindes/pj?q=${q}`
+  const classification = companyProfileOf(beneficiary)?.classification ?? null
+  const preset = legacyPresetFor(beneficiary.kind, classification)
+  return `${preset.path}?q=${q}`
 }
 
 function beneficiaryItem(beneficiary: Beneficiary): ResultItem {
@@ -121,17 +122,21 @@ function groupFrom<T>(
   allowed: boolean,
   query: UseQueryResult<{ items: T[] }>,
   toItem: (raw: T) => ResultItem,
+  stale: boolean,
 ): ResultGroup | null {
   if (!allowed) return null
+  const isPending = query.isPending || stale
+  const isError = !stale && query.isError
   // Só o que o render mostra entra em `items` (e daí em `flatItems`, que as
   // setas percorrem): um refetch que falha mantém o `data` velho em cache,
   // mas o grupo exibe "Falha ao buscar" — esses itens não estão na tela.
-  const visible = !query.isPending && !query.isError
+  // Durante o debounce (`stale`), `data` também é da busca anterior.
+  const visible = !isPending && !isError
   return {
     key,
     label: GROUP_LABELS[key],
-    isPending: query.isPending,
-    isError: query.isError,
+    isPending,
+    isError,
     items: visible ? (query.data?.items ?? []).map(toItem) : [],
   }
 }
@@ -163,8 +168,9 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
   // da classe do controller); a busca segue o backend para nunca gerar 403
   // (C2, PP-98). Desde a PP-101 o menu/rota da lista de Parceiros exigem a
   // mesma permissão (só o detalhe `/parceiros/:id` segue com PARTNERS_READ,
-  // mais amplo, para contas de parceiro verem o próprio extrato).
-  const canPartners = can('canManageMasterData')
+  // que também aceita `canReviewStatements` — o único outro flag que o
+  // handler de `GET /establishments/:id` troca pela classe, ver nav-items.ts).
+  const canPartners = can(PARTNERS_LIST)
   const canBeneficiaries = can('canManageMasterData')
 
   const [query, setQuery] = useState('')
@@ -210,6 +216,10 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
   // um segundo render a cada letra.
   const handleQueryChange = (value: string) => {
     setQuery(value)
+    // Reabre o painel: depois de Escape ou de navegar (`goTo`), `isOpen`
+    // fica false com o campo ainda focado — sem isso, digitar uma busca
+    // nova não mostra nada até o usuário sair do campo e voltar.
+    setIsOpen(true)
     setCodeMessage(null)
     setActiveIndex(-1)
   }
@@ -234,17 +244,42 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
     ],
   })
 
-  const groups = useMemo(
-    () =>
-      [
-        groupFrom('vouchers', canVouchers, vouchersQuery, voucherItem),
-        groupFrom('partners', canPartners, partnersQuery, partnerItem),
-        groupFrom('beneficiaries', canBeneficiaries, beneficiariesQuery, beneficiaryItem),
-      ].filter((group): group is ResultGroup => group !== null),
-    [canVouchers, canPartners, canBeneficiaries, vouchersQuery, partnersQuery, beneficiariesQuery],
-  )
+  // Enquanto o debounce não alcançou o texto atual, os grupos ainda vêm da
+  // consulta do texto ANTERIOR — tratados como pendentes (sem `items`), para
+  // as setas/Enter não escolherem um resultado que não é da busca na tela.
+  const debounceStale = debounced !== (searchEligible ? trimmed : '')
 
-  const flatItems = useMemo(() => groups.flatMap((group) => group.items), [groups])
+  // Nem `groups` nem `flatItems` memoizam de verdade: `useQueries` devolve
+  // objetos novos a cada render, então os dois recalculariam de qualquer
+  // jeito — um `useMemo` aqui só fingia economizar. `indexById`, montado uma
+  // vez por render, troca o `flatItems.findIndex(...)` por item (O(n²) no
+  // total) por uma consulta O(1).
+  const groups: ResultGroup[] = [
+    groupFrom('vouchers', canVouchers, vouchersQuery, voucherItem, debounceStale),
+    groupFrom('partners', canPartners, partnersQuery, partnerItem, debounceStale),
+    groupFrom(
+      'beneficiaries',
+      canBeneficiaries,
+      beneficiariesQuery,
+      beneficiaryItem,
+      debounceStale,
+    ),
+  ].filter((group): group is ResultGroup => group !== null)
+
+  const flatItems = groups.flatMap((group) => group.items)
+  const indexById = new Map(flatItems.map((item, index) => [item.id, index]))
+
+  // `activeIndex` é posição, não identidade: se um grupo resolve depois dos
+  // outros (ou um refetch esvazia um grupo), `flatItems` muda de tamanho/
+  // ordem sem nenhuma tecla ser apertada, e o índice destacado passa a
+  // apontar para outro item. `handleQueryChange` já zera a cada tecla; isto
+  // cobre toda vez que a LISTA muda por conta própria.
+  const flatIds = flatItems.map((item) => item.id).join('\0')
+  const [lastFlatIds, setLastFlatIds] = useState(flatIds)
+  if (lastFlatIds !== flatIds) {
+    setLastFlatIds(flatIds)
+    if (activeIndex !== -1) setActiveIndex(-1)
+  }
 
   const showPanel = isOpen && trimmed.length > 0
 
@@ -276,12 +311,16 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
       if (!isStale()) goTo(voucherDestination(code))
     } catch (err) {
       if (isStale()) return
-      setIsOpen(true)
       setCodeMessage(
         err instanceof ApiError && err.status === 404
           ? 'Nenhum voucher com esse código'
           : 'Falha ao buscar',
       )
+      // Só reabre se o campo ainda estiver focado: um blur já recolheu o
+      // campo (celular) e fechou o painel de propósito, e um 404/erro
+      // chegando depois não pode reabrir um listbox solto sobre a tela sem
+      // o campo visível para fechá-lo.
+      if (document.activeElement === inputRef.current) setIsOpen(true)
     } finally {
       lookingUpRef.current = false
       setIsLookingUpCode(false)
@@ -448,8 +487,14 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
           // o ContextBar escondido até o usuário apagar tudo à mão — e
           // celular não tem Escape. Os resultados não roubam o foco
           // (`onMouseDown` com `preventDefault`), então clicar num deles não
-          // passa por aqui.
-          onBlur={() => setIsFieldOpen(false)}
+          // passa por aqui. Fecha o painel também: sem isso, saída por Tab
+          // (desktop) ou pelo fechamento do teclado virtual (mobile, sem
+          // `mousedown`) deixava o listbox aberto sobre a tela sem campo
+          // visível para fechá-lo.
+          onBlur={() => {
+            setIsOpen(false)
+            setIsFieldOpen(false)
+          }}
           onKeyDown={handleKeyDown}
           className="h-10 w-full rounded-xl border border-border bg-input pl-9 pr-3 text-sm
             text-text-base outline-none transition-colors focus:border-primary"
@@ -512,7 +557,7 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
                   {!group.isPending &&
                     !group.isError &&
                     group.items.map((item) => {
-                      const flatIndex = flatItems.findIndex((flat) => flat.id === item.id)
+                      const flatIndex = indexById.get(item.id) ?? -1
                       return (
                         <div
                           key={item.id}

@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest'
+import { getErrorMessage } from './getErrorMessage'
+import { normalizeError } from './normalizeError'
+import { httpError } from './factory'
+import { GENERIC_MESSAGE, STATUS_MESSAGES } from './sharedMessages'
+
+describe('getErrorMessage — cadeia de resolução', () => {
+  it('código de negócio conhecido tem precedência sobre tudo', () => {
+    const source = httpError('statement.attach', 409, {
+      technicalMessage: 'raw backend text',
+      code: 'STATEMENT_ILLEGAL_TRANSITION',
+    })
+    const message = getErrorMessage(normalizeError(source))
+
+    expect(message).toBe(
+      'Esta ação não é permitida na situação atual do extrato. Atualize para ver a situação mais recente.',
+    )
+    expect(message).not.toContain('raw backend text')
+  })
+
+  it('USER_VERSION_CONFLICT (PP-240) resolve pelo código, não pela mensagem genérica de 409', () => {
+    const source = httpError('user.update', 409, {
+      technicalMessage: 'raw backend text',
+      code: 'USER_VERSION_CONFLICT',
+    })
+    const message = getErrorMessage(normalizeError(source))
+
+    expect(message).toBe('Este usuário foi alterado por outra pessoa. Atualize a tela e tente de novo.')
+    expect(message).not.toContain('raw backend text')
+  })
+
+  it('código desconhecido cai para o próximo degrau, nunca aparece na tela', () => {
+    const source = httpError('voucher.list', 422, {
+      technicalMessage: 'x',
+      code: 'CODIGO_QUE_NAO_EXISTE',
+    })
+    const message = getErrorMessage(normalizeError(source))
+
+    expect(message).not.toContain('CODIGO_QUE_NAO_EXISTE')
+    expect(message).toBe(STATUS_MESSAGES[422])
+  })
+
+  it('sem código, usa a mensagem por (operação, status) quando existe', () => {
+    const source = httpError('user.create', 409, { technicalMessage: 'x' })
+    const message = getErrorMessage(normalizeError(source))
+
+    expect(message).toBe('Este login já está em uso por outra conta.')
+  })
+
+  it('sem código e sem entrada por operação, cai no status', () => {
+    const source = httpError('voucher.list', 404, { technicalMessage: 'x' })
+    const message = getErrorMessage(normalizeError(source))
+
+    expect(message).toBe(STATUS_MESSAGES[404])
+  })
+
+  it('erro totalmente desconhecido produz a mensagem genérica, nunca vazia', () => {
+    const message = getErrorMessage(normalizeError(new Error('SyntaxError: Unexpected token <')))
+
+    expect(message).toBe(GENERIC_MESSAGE)
+    expect(message).not.toContain('SyntaxError')
+    expect(message.length).toBeGreaterThan(0)
+  })
+})

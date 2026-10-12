@@ -12,7 +12,7 @@ import type { Benefit } from '../../benefits/types/benefit.types'
 
 export function PartnerBenefitsTab({ partnerId }: { partnerId: string }) {
   const { canViewMonetaryTotals } = usePermission()
-  const list = useListState({ filters: [], defaultSort: 'name' })
+  const list = useListState({ filters: [], defaultSort: 'name', persist: false })
 
   const params = { ...list.queryParams, establishment: partnerId } as ListBenefitsParams
   const query = useQuery({
@@ -67,9 +67,7 @@ export function PartnerBenefitsTab({ partnerId }: { partnerId: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <h3 className="text-lg font-black text-text-base">
-        Benefícios ({query.data?.total ?? 0})
-      </h3>
+      <h3 className="text-lg font-black text-text-base">Benefícios ({query.data?.total ?? 0})</h3>
       <ListToolbar list={list} searchPlaceholder="Buscar benefício por nome..." />
       <DataTable
         columns={columns}

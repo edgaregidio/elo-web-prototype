@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, Play, Plus, Power, X } from 'lucide-react'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { Can } from '../features/auth/components/Can'
+import { useWorkContext } from '../features/context/use-work-context'
+import { withCompany } from '../features/context/with-company'
 import { notify } from '../components/@core/CustomToast'
 import { PageHeader } from '../components/@core/PageHeader'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
@@ -36,7 +38,14 @@ const emptyForm: CreateEstablishmentInput = {
 
 export function Partners() {
   const queryClient = useQueryClient()
-  const { isPagana } = usePermission()
+  const { isPagana, hasPermission, hasCapability } = usePermission()
+  const { companyId } = useWorkContext()
+  // Mesmo gate do botão de ativar/desativar na coluna Ações, abaixo — espelha
+  // o `<Can perform="canManageMasterData" capability="establishmentWrites"
+  // requirePagana>`, porque a condição da coluna (`meta.interactive`) precisa
+  // do booleano fora do JSX (achado 4 do round 3).
+  const canToggleStatus =
+    isPagana && hasPermission('canManageMasterData') && hasCapability('establishmentWrites')
   const [showCreate, setShowCreate] = useState(false)
   const [form, setForm] = useState<CreateEstablishmentInput>(emptyForm)
   const [statusTarget, setStatusTarget] = useState<Establishment | null>(null)
@@ -68,6 +77,7 @@ export function Partners() {
 
   const createMutation = useMutation({
     mutationFn: createEstablishment,
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.all })
       setForm(emptyForm)
@@ -93,6 +103,7 @@ export function Partners() {
       partner.active
         ? deactivateEstablishment(partner.id)
         : updateEstablishment(partner.id, { active: true }),
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async (updated) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.all })
       setStatusTarget(null)
@@ -184,7 +195,13 @@ export function Partners() {
       {
         id: 'actions',
         header: 'Ações',
-        meta: { align: 'right' },
+        // `interactive` tira esta coluna de hospedar o Link da linha e marca
+        // a própria `<td>` com `data-row-ignore` (DataTable.tsx) — sem isto,
+        // errar o botão por poucos pixels navegava para o detalhe (PP-101,
+        // revisão #88, achado 5 do round 2). Só quando `canToggleStatus`
+        // (achado 4 do round 3): quem não vê o botão de ativar/desativar não
+        // deve herdar uma faixa morta com cursor de mão na linha inteira.
+        meta: { align: 'right', interactive: canToggleStatus },
         cell: ({ row }) => (
           <div className="inline-flex items-center gap-2">
             <Can perform="canManageMasterData" capability="establishmentWrites" requirePagana>
@@ -206,7 +223,7 @@ export function Partners() {
         ),
       },
     ],
-    [],
+    [canToggleStatus],
   )
 
   return (
@@ -304,7 +321,12 @@ export function Partners() {
         isError={establishmentsQuery.isError}
         onRetry={() => void establishmentsQuery.refetch()}
         emptyMessage="Nenhum parceiro encontrado."
-        getRowHref={(partner) => `/parceiros/${partner.id}`}
+        // `withCompany` (PP-98), como o `GlobalSearch` já faz: abrir o
+        // parceiro em nova aba (Ctrl/Cmd/middle-click) não deve perder a
+        // empresa escolhida nesta aba — a aba nova começa sem `sessionCompany`
+        // e cairia no localStorage (que pode estar desatualizado) ou na
+        // primeira empresa (PP-101, revisão #88, achado 3 do round 3).
+        getRowHref={(partner) => withCompany(`/parceiros/${partner.id}`, companyId)}
       />
 
       {/* Modal Criar Parceiro */}

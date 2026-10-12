@@ -162,25 +162,25 @@ export function Dashboard() {
         {canViewMonetaryTotals && (
           <div className="lg:col-span-3 flex flex-col gap-6 text-left relative z-[1]">
             <div className="bg-primary p-8 rounded-[32px] text-white flex flex-col justify-between shadow-2xl shadow-primary/20 relative overflow-hidden flex-1 min-h-[200px]">
-            <div className="absolute top-0 right-0 p-8 opacity-10 rotate-12">
-              <HandCoins size={120} />
-            </div>
-            <div className="relative z-10 text-left">
-              <h3 className="font-black opacity-60 uppercase tracking-[0.2em] text-[10px] mb-2 text-white text-left">
-                Repasse Acumulado
-              </h3>
-              <p className="text-4xl font-black tracking-tighter leading-none text-white text-left">
-                {summaryQuery.isPending
-                  ? '—'
-                  : accumulatedRepayment.toLocaleString('pt-BR', {
-                      style: 'currency',
-                      currency: 'BRL',
-                    })}
-              </p>
-              <p className="text-[10px] font-bold opacity-80 mt-6 leading-relaxed uppercase tracking-widest text-white text-left">
-                Baseado no filtro de período selecionado
-              </p>
-            </div>
+              <div className="absolute top-0 right-0 p-8 opacity-10 rotate-12">
+                <HandCoins size={120} />
+              </div>
+              <div className="relative z-10 text-left">
+                <h3 className="font-black opacity-60 uppercase tracking-[0.2em] text-[10px] mb-2 text-white text-left">
+                  Repasse Acumulado
+                </h3>
+                <p className="text-4xl font-black tracking-tighter leading-none text-white text-left">
+                  {summaryQuery.isPending
+                    ? '—'
+                    : accumulatedRepayment.toLocaleString('pt-BR', {
+                        style: 'currency',
+                        currency: 'BRL',
+                      })}
+                </p>
+                <p className="text-[10px] font-bold opacity-80 mt-6 leading-relaxed uppercase tracking-widest text-white text-left">
+                  Baseado no filtro de período selecionado
+                </p>
+              </div>
             </div>
           </div>
         )}

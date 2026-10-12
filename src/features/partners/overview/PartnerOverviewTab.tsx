@@ -118,8 +118,8 @@ export function PartnerOverviewTab({ partnerId, now }: { partnerId: string; now?
           <p className="text-2xl font-black">
             {consumed.data ? consumed.data.total.toLocaleString('pt-BR') : '—'}
           </p>
-          {canViewMonetaryTotals && totals && (
-            <p className="text-sm">{formatCentsBRL(totals.valueCents)}</p>
+          {canViewMonetaryTotals && totals?.sumCents !== undefined && (
+            <p className="text-sm">{formatCentsBRL(totals.sumCents)}</p>
           )}
           {totals && (
             <p className="text-xs text-muted-foreground">

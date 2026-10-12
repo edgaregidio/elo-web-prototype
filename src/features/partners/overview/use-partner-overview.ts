@@ -56,6 +56,8 @@ export function usePartnerOverview(partnerId: string, now: Date) {
     period: effective,
     status: 'CONSUMED',
     limit: 1,
+    // Sem `withTotals` a API não agrega nada e `totals` nunca chega (PP-58).
+    withTotals: true,
   }
   const consumed = useQuery({
     queryKey: queryKeys.vouchers.totals(voucherParams),
@@ -84,7 +86,7 @@ export function usePartnerOverview(partnerId: string, now: Date) {
   // O endpoint não tem filtro por estabelecimento (PP-105): baixa o resumo de
   // todos e filtra aqui por `establishmentId === partnerId`.
   const summary = useQuery({
-    queryKey: queryKeys.dashboard.summary(effective, effective),
+    queryKey: queryKeys.dashboard.summary(effective),
     queryFn: () => getDashboardSummary({ from: effective, to: effective }),
     // Resposta sem corpo ou sem `establishments` vira "—", não erro do bloco.
     select: (data) => data?.establishments?.find((e) => e.establishment.id === partnerId) ?? null,

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import {
+  Link,
   Navigate,
   NavLink,
   Outlet,
@@ -9,10 +10,12 @@ import {
   useParams,
 } from 'react-router-dom'
 import { AlertTriangle, Building2 } from 'lucide-react'
+import { Can } from '../../features/auth/components/Can'
 import { usePermission } from '../../features/auth/hooks/use-permission'
+import { accountPath } from '../../features/account/account'
+import { PARTNERS_LIST } from '../../components/@core/nav-items'
 import { getEstablishment } from '../../features/establishments/api/establishments-api'
 import type { Establishment } from '../../features/establishments/types/establishment.types'
-import { withCompany } from '../../features/context/with-company'
 import { partnerBasePath } from '../../features/partners/partner-paths'
 import { PartnerOverviewTab } from '../../features/partners/overview/PartnerOverviewTab'
 import { PartnerFinancialTab } from '../../features/partners/financial/PartnerFinancialTab'
@@ -52,12 +55,15 @@ export function PartnerPage() {
   const { partnerId = '' } = useParams<{ partnerId: string }>()
   const navigate = useNavigate()
   const location = useLocation()
-  const companyId = new URLSearchParams(location.search).get('empresa')
-  // A lista de parceiros exige canManageMasterData (PP-101); contas sem a
+  // A lista de parceiros exige PARTNERS_LIST (PP-101); contas sem a
   // permissão (ex.: Financeiro, parceiro) voltam para o Início em vez de
   // um /parceiros que a rota vai redirecionar de qualquer forma.
-  const canOpenPartnersList = can('canManageMasterData')
-  const partnersListDestination = withCompany(canOpenPartnersList ? '/parceiros' : '/', companyId)
+  const canOpenPartnersList = can(PARTNERS_LIST)
+  // Sem `?empresa` (PP-101, revisão #88, achado 7 do round 2):
+  // `WorkContextProvider` restaura a empresa validada da sessão numa
+  // navegação sem o parâmetro, como já faz para os breadcrumbs abaixo —
+  // repassar a query crua daqui contraria o contrato de `contextHref`.
+  const partnersListDestination = canOpenPartnersList ? '/parceiros' : '/'
 
   const establishmentQuery = useQuery({
     queryKey: queryKeys.establishments.detail(partnerId),
@@ -65,10 +71,13 @@ export function PartnerPage() {
     enabled: Boolean(partnerId),
   })
 
-  // Sem canManageMasterData o crumb fica só texto, mesmo padrão do
-  // "Vouchers" em Verification.tsx (PP-98).
+  // Sem PARTNERS_LIST o crumb fica só texto, mesmo padrão do
+  // "Vouchers" em Verification.tsx (PP-98). `PageHeader` nunca transforma o
+  // último item em link (é sempre a página atual): sem o item final
+  // "Parceiro", "Parceiros" perderia o `to` nas trilhas de carregamento/erro,
+  // embora a página já esteja em `/parceiros/:id`.
   const partnersCrumb = { label: 'Parceiros', to: canOpenPartnersList ? '/parceiros' : undefined }
-  const provisionalBreadcrumb = [{ label: 'Início', to: '/' }, partnersCrumb]
+  const provisionalBreadcrumb = [{ label: 'Início', to: '/' }, partnersCrumb, { label: 'Parceiro' }]
 
   if (establishmentQuery.isPending) {
     return (
@@ -156,6 +165,18 @@ export function PartnerPage() {
                 </>
               }
             />
+            {/* Só quem revisa extratos — a rota da conta (PP-142) exige a mesma
+                flag, e um link para uma tela que redireciona é um beco sem saída. */}
+            <Can perform="canReviewStatements">
+              <Link
+                to={accountPath(partnerId)}
+                state={{ backTo: base, backLabel: 'Voltar para o parceiro' }}
+                data-slot="partner-account-link"
+                className="mt-4 inline-flex w-fit items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-primary hover:border-primary transition-colors"
+              >
+                Ver conta do parceiro
+              </Link>
+            </Can>
           </div>
         </div>
       </header>

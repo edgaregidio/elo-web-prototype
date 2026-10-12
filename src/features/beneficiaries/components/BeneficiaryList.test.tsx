@@ -197,7 +197,10 @@ function mockCatalogoDeEmpresas() {
     name,
     acronym,
     document: null,
+    tseId: null,
     policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: false, syncFrom: null },
+    policyRow: null,
+    scopeEntry: { included: false, wholeCompany: false, syncFrom: null },
     createdAt: '',
     updatedAt: '',
   })
@@ -224,6 +227,9 @@ function mockUmaSalaAtivaNoCatalogo() {
         active: true,
         activatable: true,
         policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: false, syncFrom: null },
+        tseId: null,
+        policyRow: null,
+        scopeEntry: { included: false, syncFrom: null, syncFromInherited: false },
         createdAt: '',
         updatedAt: '',
       },
@@ -237,19 +243,6 @@ function mockUmaSalaAtivaNoCatalogo() {
 // A página não monta o <Toaster/> do sonner nestes testes, então
 // `notify.*` é mockado direto — o jeito de verificar "disparou o toast" sem
 // depender de portal nenhum estar de pé.
-// Espia o `columns` que a lista entrega à tabela (identidade a cada render).
-const columnsSeen = vi.hoisted(() => [] as unknown[])
-vi.mock('../../../components/list/DataTable', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../../components/list/DataTable')>()
-  return {
-    ...actual,
-    DataTable: (props: { columns: unknown }) => {
-      columnsSeen.push(props.columns)
-      return actual.DataTable(props as never)
-    },
-  }
-})
-
 vi.mock('../../../components/@core/CustomToast', () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
@@ -370,7 +363,7 @@ describe('BeneficiaryList', () => {
       expect(vi.mocked(issueVoucher).mock.calls[0][0]).toEqual({
         beneficiaryId: companyNoEmailBeneficiary.id,
         benefitId: issuableBenefit.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         issuerCompanyId: 'c-gts',
       })
       expect(listCompanyUnits).not.toHaveBeenCalled()
@@ -397,7 +390,7 @@ describe('BeneficiaryList', () => {
       expect(vi.mocked(issueVoucher).mock.calls[0][0]).toEqual({
         beneficiaryId: syncedBeneficiary.id,
         benefitId: issuableBenefit.id,
-        origin: 'MANUAL_EXCEPTION',
+        origin: 'INTERNAL',
         salesUnitId: 'u-luguito',
       })
     })
@@ -904,7 +897,7 @@ describe('BeneficiaryList', () => {
     it('filtro "A classificar" na URL substitui a lista do preset', async () => {
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
         user: paganaUser(),
-        route: '/brindes/pj?classification=UNKNOWN',
+        initialEntries: ['/brindes/pj?classification=UNKNOWN'],
       })
       await waitFor(() =>
         expect(ultimaConsulta()).toMatchObject({ kind: 'COMPANY', classification: ['UNKNOWN'] }),
@@ -918,7 +911,7 @@ describe('BeneficiaryList', () => {
     it('classification fora do preset na URL é ignorada', async () => {
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
         user: paganaUser(),
-        route: '/brindes/pj?classification=EMPLOYEE',
+        initialEntries: ['/brindes/pj?classification=EMPLOYEE'],
       })
       await waitFor(() => expect(listBeneficiaries).toHaveBeenCalled())
       // Nenhuma consulta, nem a primeira, saiu com o valor da URL.
@@ -930,7 +923,7 @@ describe('BeneficiaryList', () => {
     it('classification fora do preset na URL não vira chip', async () => {
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
         user: paganaUser(),
-        route: '/brindes/pj?classification=EMPLOYEE',
+        initialEntries: ['/brindes/pj?classification=EMPLOYEE'],
       })
       await screen.findByText(companyNoEmailBeneficiary.name)
       // O chip existe por um instante (o router aplica a limpeza da URL numa
@@ -947,7 +940,7 @@ describe('BeneficiaryList', () => {
     it('limpar a classification fora do preset não muda a página do link', async () => {
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
         user: paganaUser(),
-        route: '/brindes/pj?classification=EMPLOYEE&page=3',
+        initialEntries: ['/brindes/pj?classification=EMPLOYEE&page=3'],
       })
       await screen.findByText(companyNoEmailBeneficiary.name)
       await waitFor(() =>
@@ -964,7 +957,7 @@ describe('BeneficiaryList', () => {
     it('kind da URL é ignorado: vale o do preset', async () => {
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.casais} />, {
         user: paganaUser(),
-        route: '/brindes/casais?kind=COMPANY&classification=PARTNER',
+        initialEntries: ['/brindes/casais?kind=COMPANY&classification=PARTNER'],
       })
       await waitFor(() => expect(listBeneficiaries).toHaveBeenCalled())
       expect(ultimaConsulta()).toMatchObject({ kind: 'COUPLE' })
@@ -976,7 +969,7 @@ describe('BeneficiaryList', () => {
     it('busca da URL é enviada e aparece no campo', async () => {
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.casais} />, {
         user: paganaUser(),
-        route: '/brindes/casais?q=maria',
+        initialEntries: ['/brindes/casais?q=maria'],
       })
       await waitFor(() => expect(listBeneficiaries).toHaveBeenCalled())
       expect(ultimaConsulta()).toMatchObject({ kind: 'COUPLE', search: 'maria' })
@@ -1170,6 +1163,14 @@ describe('BeneficiaryList', () => {
         phone: undefined,
         companyProfile: { document: null, legalName: null, classification: 'EMPLOYEE' },
       })
+      // O toast nomeia a lista ("Funcionário"), não o genérico "Beneficiário"
+      // que a UI deixou de usar neste preset.
+      await waitFor(() =>
+        expect(notify.success).toHaveBeenCalledWith(
+          'Funcionário cadastrado',
+          'O cadastro foi adicionado com sucesso.',
+        ),
+      )
     })
 
     it('emitir voucher de casal só para Pagana; em PJ aparece para conta central com canIssueVouchers', async () => {
@@ -1192,7 +1193,8 @@ describe('BeneficiaryList', () => {
       expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(1)
       unmount2()
 
-      // PJ, conta central com canIssueVouchers: o botão aparece.
+      // PJ, conta central com canIssueVouchers + canGenerateCorporateGifts
+      // (COMPANY exige a segunda flag também): o botão aparece.
       listaSo(companyNoEmailBeneficiary)
       const { unmount: unmount3 } = renderWithProviders(
         <BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />,
@@ -1207,7 +1209,7 @@ describe('BeneficiaryList', () => {
       expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(1)
       unmount3()
 
-      // Funcionários, conta central com canIssueVouchers: também (é COMPANY).
+      // Funcionários, conta central com as mesmas duas flags: também (é COMPANY).
       listaSo(employeeBeneficiary)
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.funcionarios} />, {
         user: {
@@ -1324,7 +1326,7 @@ describe('BeneficiaryList', () => {
     ) {
       const linha = (await screen.findByText(nome)).closest('tr')
       if (!linha) throw new Error('linha da tabela não encontrada')
-      await user.click(within(linha).getByRole('button', { name: 'Mais ações' }))
+      await user.click(within(linha).getByRole('button', { name: 'Mais ações', hidden: true }))
       await user.click(screen.getByRole('menuitem', { name: item }))
     }
 
@@ -1413,7 +1415,7 @@ describe('BeneficiaryList', () => {
       const gatilho = () => {
         const linha = screen.getByText('Mercearia do Zé').closest('tr')
         if (!linha) throw new Error('linha da tabela não encontrada')
-        return within(linha).getByRole('button', { name: 'Mais ações' })
+        return within(linha).getByRole('button', { name: 'Mais ações', hidden: true })
       }
 
       await user.click(gatilho())
@@ -1425,7 +1427,10 @@ describe('BeneficiaryList', () => {
 
       await user.click(gatilho())
       expect(screen.getByRole('menu')).toBeInTheDocument()
-      await user.click(screen.getByRole('heading', { level: 1 }))
+      // O resto da página fica `aria-hidden` enquanto o menu está aberto (o
+      // próprio Headless UI isola o fundo) — por isso a consulta inclui
+      // elementos ocultos.
+      await user.click(screen.getByRole('heading', { level: 1, hidden: true }))
       expect(screen.queryByRole('menu')).not.toBeInTheDocument()
 
       // O gatilho alterna: um segundo clique nele fecha.
@@ -1435,6 +1440,27 @@ describe('BeneficiaryList', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
 
+    it('Tab a partir do item fecha o menu (o foco sai dele pelo teclado)', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+      await screen.findByText('Mercearia do Zé')
+      const gatilho = () => {
+        const linha = screen.getByText('Mercearia do Zé').closest('tr')
+        if (!linha) throw new Error('linha da tabela não encontrada')
+        return within(linha).getByRole('button', { name: 'Mais ações', hidden: true })
+      }
+
+      gatilho().focus()
+      await user.keyboard('{Enter}') // abre, foco vai para o item
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+
+      await user.tab() // o item é o único foco do menu; Tab sai dele
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+      expect(gatilho()).toHaveAttribute('aria-expanded', 'false')
+    })
+
     it('teclado: Enter no gatilho foca o item; Enter no item abre a confirmação', async () => {
       const user = userEvent.setup()
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
@@ -1442,24 +1468,29 @@ describe('BeneficiaryList', () => {
       })
       const linha = (await screen.findByText('Mercearia do Zé')).closest('tr')
       if (!linha) throw new Error('linha da tabela não encontrada')
-      within(linha).getByRole('button', { name: 'Mais ações' }).focus()
+      within(linha).getByRole('button', { name: 'Mais ações', hidden: true }).focus()
 
       await user.keyboard('{Enter}')
+      // Headless UI v2 usa `aria-activedescendant` (o foco de DOM real fica no
+      // `role="menu"`) em vez de mover o foco para cada item — padrão ARIA
+      // "activedescendant", diferente do que o menu feito à mão fazia.
       const item = screen.getByRole('menuitem', { name: 'Classificar como funcionário' })
-      expect(document.activeElement).toBe(item)
+      expect(screen.getByRole('menu')).toHaveAttribute('aria-activedescendant', item.id)
 
       await user.keyboard('{Enter}')
       expect(screen.queryByRole('menu')).not.toBeInTheDocument()
-      expect(screen.getByRole('dialog')).toHaveTextContent('Mercearia do Zé')
-      // A confirmação abre com o foco em "Cancelar", não no <body>.
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancelar' }))
+      const dialog = screen.getByRole('dialog')
+      expect(dialog).toHaveTextContent('Mercearia do Zé')
+      // O `Dialog` compartilhado (Headless UI) prende o foco nele mesmo ao
+      // abrir — não precisamos mais mover o foco à mão para "Cancelar".
+      expect(dialog).toContainElement(document.activeElement as HTMLElement)
     })
 
     // O gatilho é relido a cada uso: a célula é recriada quando o menu muda.
     const gatilhoDe = (nome: string) => {
       const linha = within(screen.getByRole('table')).getByText(nome).closest('tr')
       if (!linha) throw new Error('linha da tabela não encontrada')
-      return within(linha).getByRole('button', { name: 'Mais ações' })
+      return within(linha).getByRole('button', { name: 'Mais ações', hidden: true })
     }
 
     it('teclado: Escape na confirmação devolve o foco ao "Mais ações" da linha', async () => {
@@ -1471,7 +1502,7 @@ describe('BeneficiaryList', () => {
       gatilhoDe('Mercearia do Zé').focus()
       await user.keyboard('{Enter}')
       await user.keyboard('{Enter}')
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancelar' }))
+      expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
 
       await user.keyboard('{Escape}')
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -1488,7 +1519,7 @@ describe('BeneficiaryList', () => {
       gatilhoDe('Mercearia do Zé').focus()
       await user.keyboard('{Enter}')
       await user.keyboard('{Enter}')
-      await user.keyboard('{Enter}') // o foco está em "Cancelar"
+      await user.click(screen.getByRole('button', { name: 'Cancelar' }))
 
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       await waitFor(() => expect(document.activeElement).toBe(gatilhoDe('Mercearia do Zé')))
@@ -1512,7 +1543,11 @@ describe('BeneficiaryList', () => {
       await user.click(screen.getByRole('button', { name: 'Confirmar' }))
 
       await waitFor(() => expect(screen.queryByText('Mercearia do Zé')).not.toBeInTheDocument())
-      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }))
+      // Um frame depois da restauração nativa do Headless UI (que focaria a
+      // linha reaproveitada por índice, agora outro beneficiário).
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })),
+      )
     })
 
     it('reclassificar a única linha de uma página que não é a primeira volta uma página', async () => {
@@ -1527,7 +1562,7 @@ describe('BeneficiaryList', () => {
       vi.mocked(updateBeneficiary).mockResolvedValueOnce(companyNoEmailBeneficiary)
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
         user: paganaUser(),
-        route: '/brindes/pj?page=2',
+        initialEntries: ['/brindes/pj?page=2'],
       })
 
       await abrirReclassificar(user, 'Mercearia do Zé', 'Classificar como funcionário')
@@ -1545,7 +1580,7 @@ describe('BeneficiaryList', () => {
       vi.mocked(updateBeneficiary).mockResolvedValueOnce(companyNoEmailBeneficiary)
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
         user: paganaUser(),
-        route: '/brindes/pj?page=2',
+        initialEntries: ['/brindes/pj?page=2'],
       })
 
       await abrirReclassificar(user, 'Mercearia do Zé', 'Classificar como funcionário')
@@ -1558,6 +1593,34 @@ describe('BeneficiaryList', () => {
       }
     })
 
+    it('o diálogo só fecha depois da releitura da lista, não antes', async () => {
+      const user = userEvent.setup()
+      vi.mocked(updateBeneficiary).mockResolvedValueOnce(reclassifiedMercearia)
+      let resolveRefetch: (value: Awaited<ReturnType<typeof listBeneficiaries>>) => void = () => {}
+      vi.mocked(listBeneficiaries).mockImplementation(listaMista)
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: paganaUser(),
+      })
+      await abrirReclassificar(user, 'Mercearia do Zé', 'Classificar como funcionário')
+
+      // A releitura disparada pela invalidação é a próxima chamada: fica
+      // pendente até o teste decidir resolvê-la.
+      vi.mocked(listBeneficiaries).mockImplementationOnce(
+        () => new Promise((resolve) => (resolveRefetch = resolve)),
+      )
+      await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+
+      // O PATCH já voltou (Confirmar mostraria "Confirmando..." só enquanto
+      // ele estivesse em voo), mas a releitura ainda não — o diálogo tem que
+      // continuar na tela, com a linha ainda clicável, em vez de fechar e
+      // devolver o foco para um gatilho que está prestes a sumir.
+      await waitFor(() => expect(updateBeneficiary).toHaveBeenCalled())
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+      resolveRefetch({ items: [], total: 0, limit: 10, offset: 0 })
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
     it('teclado: Espaço no item também abre a confirmação', async () => {
       const user = userEvent.setup()
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
@@ -1565,10 +1628,10 @@ describe('BeneficiaryList', () => {
       })
       const linha = (await screen.findByText('Mercearia do Zé')).closest('tr')
       if (!linha) throw new Error('linha da tabela não encontrada')
-      within(linha).getByRole('button', { name: 'Mais ações' }).focus()
+      within(linha).getByRole('button', { name: 'Mais ações', hidden: true }).focus()
 
       await user.keyboard('{Enter}')
-      expect(document.activeElement).toHaveAttribute('role', 'menuitem')
+      expect(screen.getByRole('menuitem')).toHaveAttribute('data-focus', '')
       await user.keyboard(' ')
       expect(screen.getByRole('dialog')).toBeInTheDocument()
     })
@@ -1581,13 +1644,13 @@ describe('BeneficiaryList', () => {
       const gatilho = () => {
         const linha = screen.getByText('Mercearia do Zé').closest('tr')
         if (!linha) throw new Error('linha da tabela não encontrada')
-        return within(linha).getByRole('button', { name: 'Mais ações' })
+        return within(linha).getByRole('button', { name: 'Mais ações', hidden: true })
       }
       await screen.findByText('Mercearia do Zé')
       gatilho().focus()
 
       await user.keyboard('{Enter}')
-      expect(document.activeElement).toHaveAttribute('role', 'menuitem')
+      expect(screen.getByRole('menuitem')).toHaveAttribute('data-focus', '')
 
       await user.keyboard('{Escape}')
       expect(screen.queryByRole('menu')).not.toBeInTheDocument()
@@ -1678,8 +1741,7 @@ describe('BeneficiaryList', () => {
       expect(screen.getAllByRole('button', { name: 'Mais ações' })).toHaveLength(2)
     })
 
-    it('conta central com canManageMasterData (não Pagana) vê reclassificar mas não "Editar" nem "Novo PJ"', async () => {
-      const user = userEvent.setup()
+    it('conta central com canManageMasterData (não Pagana) não vê "Editar", "Novo PJ" nem reclassificar', async () => {
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
         user: {
           ...paganaUser({ capabilities: withCapabilities('beneficiaryWrites') }),
@@ -1689,13 +1751,15 @@ describe('BeneficiaryList', () => {
           memberships: UMA_SALA,
         },
       })
-
-      await abrirReclassificar(user, 'Mercearia do Zé', 'Classificar como funcionário')
-      expect(screen.getByRole('dialog')).toBeInTheDocument()
-      await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+      await screen.findByText('Mercearia do Zé')
 
       expect(screen.queryByLabelText('Editar Beneficiário')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /novo pj/i })).not.toBeInTheDocument()
+      // Reclassificar escreve o mesmo campo que "Editar" — mesma política de
+      // autorização (`editPolicyOf`), por isso some junto para quem não é Pagana.
+      expect(
+        screen.queryByRole('button', { name: 'Mais ações', hidden: true }),
+      ).not.toBeInTheDocument()
       // A lista tem um PJ em CONFLICT: o "Tentar de novo" dele é só da Pagana.
       expect(screen.getByText('Falhou: ALGUM_ERRO_PJ')).toBeInTheDocument()
       expect(screen.queryByText('Tentar de novo')).not.toBeInTheDocument()
@@ -1794,102 +1858,6 @@ describe('BeneficiaryList', () => {
   })
 
   describe('comportamento vindo do preset (PP-100)', () => {
-    describe('posição do menu da linha', () => {
-      const alturaOriginal = window.innerHeight
-
-      afterEach(() => {
-        Object.defineProperty(window, 'innerHeight', { value: alturaOriginal, configurable: true })
-        vi.restoreAllMocks()
-      })
-
-      async function abrirMenuComGatilhoEm(
-        rect: { top: number; bottom: number },
-        innerHeight: number,
-      ) {
-        Object.defineProperty(window, 'innerHeight', { value: innerHeight, configurable: true })
-        const user = userEvent.setup()
-        renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
-          user: paganaUser(),
-        })
-        const linha = (await screen.findByText('Mercearia do Zé')).closest('tr')
-        if (!linha) throw new Error('linha da tabela não encontrada')
-        const gatilho = within(linha).getByRole('button', { name: 'Mais ações' })
-        vi.spyOn(gatilho, 'getBoundingClientRect').mockReturnValue({
-          ...rect,
-          left: 700,
-          right: 730,
-          width: 30,
-          height: rect.bottom - rect.top,
-          x: 700,
-          y: rect.top,
-          toJSON: () => ({}),
-        })
-        await user.click(gatilho)
-        return screen.getByRole('menu')
-      }
-
-      it('perto do rodapé o menu abre acima do gatilho', async () => {
-        const menu = await abrirMenuComGatilhoEm({ top: 260, bottom: 290 }, 300)
-        const top = parseFloat(menu.style.top)
-        expect(top).toBeLessThan(260)
-        expect(top).toBeGreaterThanOrEqual(0)
-      })
-
-      it('com espaço embaixo o menu abre abaixo do gatilho, como antes', async () => {
-        const menu = await abrirMenuComGatilhoEm({ top: 100, bottom: 130 }, 800)
-        expect(parseFloat(menu.style.top)).toBe(134)
-      })
-
-      it('nunca sai da janela, mesmo quando não cabe em cima nem embaixo', async () => {
-        const menu = await abrirMenuComGatilhoEm({ top: 10, bottom: 40 }, 60)
-        expect(parseFloat(menu.style.top)).toBeGreaterThanOrEqual(0)
-      })
-
-      it('alinha à direita do gatilho sem contar a barra de rolagem', async () => {
-        // Barra clássica de 17px: `innerWidth` a inclui, o `right` de um
-        // `fixed` não.
-        const larguraOriginal = window.innerWidth
-        Object.defineProperty(window, 'innerWidth', { value: 1017, configurable: true })
-        Object.defineProperty(document.documentElement, 'clientWidth', {
-          value: 1000,
-          configurable: true,
-        })
-        try {
-          const menu = await abrirMenuComGatilhoEm({ top: 100, bottom: 130 }, 800)
-          expect(parseFloat(menu.style.right)).toBe(1000 - 730)
-        } finally {
-          Object.defineProperty(window, 'innerWidth', {
-            value: larguraOriginal,
-            configurable: true,
-          })
-          delete (document.documentElement as { clientWidth?: number }).clientWidth
-        }
-      })
-    })
-
-    it('abrir e fechar o menu da linha não recria as colunas da tabela', async () => {
-      const user = userEvent.setup()
-      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
-        user: paganaUser(),
-      })
-      const linha = (await screen.findByText('Mercearia do Zé')).closest('tr')
-      if (!linha) throw new Error('linha da tabela não encontrada')
-      const gatilho = within(linha).getByRole('button', { name: 'Mais ações' })
-      expect(gatilho).toHaveAttribute('aria-expanded', 'false')
-
-      const antes = columnsSeen.length
-      const inicial = columnsSeen.at(-1)
-      await user.click(gatilho)
-      expect(gatilho).toHaveAttribute('aria-expanded', 'true')
-      await user.keyboard('{Escape}')
-      await waitFor(() => expect(gatilho).toHaveAttribute('aria-expanded', 'false'))
-
-      // A tabela renderizou de novo, mas sempre com as MESMAS colunas.
-      expect(columnsSeen.length).toBeGreaterThan(antes)
-      expect(new Set(columnsSeen.slice(antes)).size).toBe(1)
-      expect(columnsSeen.at(-1)).toBe(inicial)
-    })
-
     it('toast e diálogo da reclassificação seguem o título de destino do preset', async () => {
       const user = userEvent.setup()
       vi.mocked(updateBeneficiary).mockResolvedValueOnce(companyNoEmailBeneficiary)
@@ -1904,7 +1872,7 @@ describe('BeneficiaryList', () => {
 
       const linha = (await screen.findByText('Mercearia do Zé')).closest('tr')
       if (!linha) throw new Error('linha da tabela não encontrada')
-      await user.click(within(linha).getByRole('button', { name: 'Mais ações' }))
+      await user.click(within(linha).getByRole('button', { name: 'Mais ações', hidden: true }))
       await user.click(screen.getByRole('menuitem', { name: 'Classificar como funcionário' }))
       expect(screen.getByRole('dialog')).toHaveTextContent('passa para Equipe interna')
 

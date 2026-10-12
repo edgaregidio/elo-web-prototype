@@ -1,0 +1,301 @@
+import { useEffect, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Archive, ArrowLeft, Check, Save, ShieldCheck } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import {
+  PERMISSION_FLAGS,
+  type PermissionFlag,
+} from '../features/auth/permissions/permissions.catalog'
+import { usePermissionsCatalog } from '../features/auth/hooks/use-permissions-catalog'
+import {
+  archiveProfile,
+  createProfile,
+  getProfile,
+  updateProfile,
+} from '../features/profiles/api/profiles-api'
+import {
+  PERMISSION_CHANNEL_LABEL,
+  PERMISSION_PRESENTATION,
+} from '../features/profiles/permission-presentation'
+import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
+import { notify } from '../components/@core/CustomToast'
+
+export function ProfileForm() {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const { id } = useParams()
+  const editing = Boolean(id)
+  const [name, setName] = useState('')
+  const [label, setLabel] = useState('')
+  const [description, setDescription] = useState('')
+  const [kind, setKind] = useState<'gav' | 'partner'>('gav')
+  const [permissions, setPermissions] = useState<PermissionFlag[]>([])
+  const permissionsCatalog = usePermissionsCatalog(true)
+  const profile = useQuery({
+    queryKey: ['profiles', id],
+    queryFn: () => getProfile(id!),
+    enabled: editing,
+  })
+  /*
+   * Hydrate the editable draft only when its remote profile changes.
+   */
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (profile.data) {
+      setName(profile.data.name)
+      setLabel(profile.data.label)
+      setDescription(profile.data.description)
+      setKind(profile.data.kind)
+      setPermissions(profile.data.permissions ?? [])
+    }
+  }, [profile.data])
+  /* eslint-enable react-hooks/set-state-in-effect */
+  const save = useMutation({
+    mutationFn: () =>
+      editing
+        ? updateProfile(id!, { label, description, permissions })
+        : createProfile({ name, label, description, kind, permissions }),
+    meta: { skipGlobalErrorToast: true },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['profiles'] })
+      notify.success('Perfil salvo')
+      navigate('/perfis')
+    },
+    onError: (error) =>
+      notify.error(
+        'Não foi possível salvar o perfil',
+        describeApiError(error, {
+          byCode: COMMON_API_ERROR_MESSAGES,
+          byStatus: {
+            409: 'Já existe um perfil com este identificador, ou ele mudou. Revise e tente de novo.',
+            400: 'Alguns dados não foram aceitos. Revise nome, tipo e permissões.',
+          },
+          fallback: 'Tente novamente em instantes.',
+        }),
+      ),
+  })
+  const archive = useMutation({
+    mutationFn: () => archiveProfile(id!),
+    meta: { skipGlobalErrorToast: true },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['profiles'] })
+      notify.success('Perfil arquivado')
+      navigate('/perfis')
+    },
+    onError: (error) =>
+      notify.error(
+        'Não foi possível arquivar',
+        describeApiError(error, {
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            PROFILE_IN_USE: 'Este perfil está em uso e não pode ser arquivado.',
+          },
+          fallback: 'Tente novamente em instantes.',
+        }),
+      ),
+  })
+  const immutable = Boolean(profile.data?.immutable)
+  const remoteDefinitions = new Map(
+    (permissionsCatalog.data ?? []).map((permission) => [permission.name, permission]),
+  )
+  const toggle = (flag: PermissionFlag) =>
+    setPermissions((current) =>
+      current.includes(flag) ? current.filter((item) => item !== flag) : [...current, flag],
+    )
+  return (
+    <main className="mx-auto min-w-0 w-full max-w-7xl overflow-x-hidden">
+      <div className="mb-6">
+        <Link
+          to="/perfis"
+          className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted transition-colors hover:text-primary"
+        >
+          <ArrowLeft size={16} /> Voltar para perfis
+        </Link>
+      </div>
+      <header className="mb-8">
+        <h1 className="text-3xl font-black tracking-tighter text-text-base md:text-4xl">
+          {editing ? 'Editar perfil' : 'Novo perfil'}
+        </h1>
+        <p className="mt-1 text-sm font-medium text-text-muted md:text-base">
+          {editing
+            ? 'Atualize a identificação e as permissões deste perfil de acesso.'
+            : 'Crie um template de permissões para atribuir aos usuários.'}
+        </p>
+        {immutable && (
+          <p className="mt-3 inline-flex items-center gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-sm font-bold text-amber-700">
+            <ShieldCheck size={16} />
+            Perfil fixo — definido pelo contrato.
+          </p>
+        )}
+      </header>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          save.mutate()
+        }}
+        className="space-y-6"
+      >
+        <section className="grid gap-5 rounded-3xl border border-border bg-card p-8 shadow-sm md:grid-cols-2">
+          <h2 className="col-span-full text-lg font-black uppercase tracking-tighter text-text-base">
+            Dados do perfil
+          </h2>
+          <label className="text-sm font-bold text-text-base">
+            <span className="mb-2 block">Nome</span>
+            <input
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value.toUpperCase())}
+              className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none transition-all placeholder:text-text-muted/50 focus:border-primary"
+              placeholder="EX.: OPERADOR_REGIONAL"
+              disabled={editing || immutable}
+            />
+          </label>
+          <label className="text-sm font-bold text-text-base">
+            <span className="mb-2 block">Rótulo</span>
+            <input
+              required
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none transition-all placeholder:text-text-muted/50 focus:border-primary"
+              placeholder="Ex.: Operador regional"
+              disabled={immutable}
+            />
+          </label>
+          <label className="text-sm font-bold text-text-base md:col-span-2">
+            <span className="mb-2 block">Descrição</span>
+            <textarea
+              required
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="w-full rounded-xl border border-border bg-input px-4 py-3 text-text-base outline-none transition-all placeholder:text-text-muted/50 focus:border-primary"
+              rows={3}
+              placeholder="Descreva os acessos que este perfil reúne."
+              disabled={immutable}
+            />
+          </label>
+          <label className="text-sm font-bold text-text-base">
+            <span className="mb-2 block">Tipo</span>
+            <select
+              value={kind}
+              onChange={(e) => {
+                const next = e.target.value as 'gav' | 'partner'
+                setKind(next)
+                // Um perfil de parceiro só aceita flags de escopo parceiro: as
+                // de escopo GAV já marcadas ficariam selecionadas e travadas,
+                // e a API recusaria o salvamento.
+                if (next === 'partner') {
+                  setPermissions((current) =>
+                    current.filter((flag) => remoteDefinitions.get(flag)?.scope === 'partner'),
+                  )
+                }
+              }}
+              disabled={editing || immutable}
+              className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none transition-all focus:border-primary"
+            >
+              <option value="gav">Central GAV</option>
+              <option value="partner">Parceiro</option>
+            </select>
+          </label>
+        </section>
+        <section className="rounded-3xl border border-border bg-card p-6 shadow-sm md:p-8">
+          <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">
+                Permissões
+              </h2>
+              <p className="mt-1 text-sm font-medium text-text-muted">
+                Selecione os acessos que serão concedidos com este perfil.
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full bg-primary/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-wide text-primary">
+              {permissions.length} selecionada{permissions.length === 1 ? '' : 's'}
+            </span>
+          </div>
+
+          <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
+            {PERMISSION_FLAGS.map((flag) => {
+              const definition = remoteDefinitions.get(flag)
+              const scope = definition?.scope ?? 'gav'
+              const selected = permissions.includes(flag)
+              const disabled = immutable || (kind === 'partner' && scope === 'gav')
+              const presentation = PERMISSION_PRESENTATION[flag]
+
+              return (
+                <label
+                  key={flag}
+                  className={`group relative flex min-w-0 items-start gap-4 rounded-2xl border p-4 transition-all ${
+                    selected
+                      ? 'border-primary bg-primary/5 shadow-sm shadow-primary/10'
+                      : 'border-border bg-input/25 hover:border-primary/40 hover:bg-primary/[0.02]'
+                  } ${
+                    disabled
+                      ? 'cursor-not-allowed opacity-45'
+                      : 'cursor-pointer active:scale-[0.99]'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={selected}
+                    disabled={disabled}
+                    onChange={() => toggle(flag)}
+                    className="peer sr-only"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border-2 text-white transition-all peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20 ${
+                      selected
+                        ? 'border-primary bg-primary'
+                        : 'border-border bg-card group-hover:border-primary/60'
+                    }`}
+                  >
+                    <Check
+                      size={13}
+                      strokeWidth={3}
+                      className={`transition-transform ${selected ? 'scale-100' : 'scale-0'}`}
+                    />
+                  </span>
+
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <strong className="break-words text-sm text-text-base">
+                        {presentation.label}
+                      </strong>
+                      <small className="shrink-0 rounded bg-page px-1.5 py-0.5 text-[10px] font-bold text-text-muted">
+                        {PERMISSION_CHANNEL_LABEL[presentation.channel]}
+                      </small>
+                    </span>
+                    {definition?.exposesMonetaryTotals && (
+                      <small className="font-semibold text-amber-700">Mostra totais</small>
+                    )}
+                    <small className="break-words text-text-muted">
+                      {presentation.description}
+                    </small>
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+        </section>
+        {!immutable && (
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <button
+              disabled={save.isPending}
+              className="inline-flex cursor-pointer items-center justify-center gap-3 rounded-2xl bg-primary px-8 py-4 text-sm font-bold text-white shadow-xl shadow-primary/20 transition-all hover:bg-primary-hover active:scale-95 disabled:cursor-wait disabled:opacity-60"
+            >
+              <Save size={18} /> {save.isPending ? 'Salvando...' : 'Salvar perfil'}
+            </button>
+            {editing && (
+              <button
+                type="button"
+                onClick={() => window.confirm('Arquivar este perfil?') && archive.mutate()}
+                className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-red-200 px-5 py-3 text-sm font-bold text-red-600 transition-colors hover:bg-red-50"
+              >
+                <Archive size={18} /> Arquivar
+              </button>
+            )}
+          </div>
+        )}
+      </form>
+    </main>
+  )
+}

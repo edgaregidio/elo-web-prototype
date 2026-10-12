@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { useQuery } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
@@ -6,11 +7,17 @@ import { queryKeys } from '../../../lib/query/query-keys'
 import { ApiError } from '../../../lib/api/api-error'
 import { notify } from '../../../components/@core/CustomToast'
 import type { Establishment } from '../../establishments/types/establishment.types'
-import type { StatementDetail, StatementListItem } from '../../statements/types/statement.types'
+import { downloadBlob } from '../../../lib/download'
+import type {
+  BatchTransitionResult,
+  StatementDetail,
+  StatementListItem,
+} from '../../statements/types/statement.types'
 import {
   getStatementDetail,
   listStatements,
   transitionStatement,
+  transitionStatementsBatch,
 } from '../../statements/api/statements-api'
 import { toMonthlyStatement } from './monthly-statement'
 import { StatementFlowModals } from './StatementFlow'
@@ -30,7 +37,6 @@ const establishment: Establishment = {
 
 const approved: StatementListItem = {
   id: 'statement-1',
-  establishmentId: establishment.id,
   period: '2026-08',
   status: 'APPROVED',
   consumedCount: 12,
@@ -50,6 +56,13 @@ vi.mock('../../statements/api/statements-api', () => ({
   listStatements: vi.fn(),
   getStatementDetail: vi.fn(),
   transitionStatement: vi.fn(),
+  transitionStatementsBatch: vi.fn(),
+  attachStatementDocument: vi.fn(),
+  removeStatementAttachment: vi.fn(),
+}))
+
+vi.mock('../../../lib/download', () => ({
+  downloadBlob: vi.fn(),
 }))
 
 vi.mock('../../../components/@core/CustomToast', () => ({
@@ -58,6 +71,11 @@ vi.mock('../../../components/@core/CustomToast', () => ({
 
 function page(items: StatementListItem[]) {
   return { items, total: items.length, limit: 10, offset: 0 }
+}
+
+function batchResult(items: BatchTransitionResult['items']): BatchTransitionResult {
+  const applied = items.filter((i) => i.outcome === 'APPLIED').length
+  return { items, applied, refused: items.length - applied }
 }
 
 /**
@@ -118,6 +136,7 @@ describe('useStatementFlow / StatementFlowModals', () => {
     vi.mocked(listStatements).mockReset()
     vi.mocked(transitionStatement).mockReset()
     vi.mocked(getStatementDetail).mockReset()
+    vi.mocked(transitionStatementsBatch).mockReset()
   })
 
   it('"Confirmar pagamento" chama PATCH MARK_PAID e o "Paga" vem da API recarregada', async () => {
@@ -224,27 +243,141 @@ describe('useStatementFlow / StatementFlowModals', () => {
     )
   })
 
-  it('Aprovar: confirma na modal e chama transitionStatement com APPROVE', async () => {
-    const inReview: StatementListItem = { ...approved, status: 'IN_REVIEW' }
-    vi.mocked(listStatements).mockResolvedValue(page([inReview]))
-    vi.mocked(transitionStatement).mockResolvedValue({} as StatementDetail)
+  describe('aprovação unitária — mesma rota e mesmo modal do fechamento em lote (PP-73)', () => {
+    const inReview: StatementListItem = {
+      ...approved,
+      status: 'IN_REVIEW',
+      billedTo: { companyId: 'co-1', name: 'GAV SPE', cnpj: '11222333000181' },
+      hasAttachment: true,
+    }
 
-    renderFlow()
+    async function openApproveDialog() {
+      vi.mocked(listStatements).mockResolvedValue(page([inReview]))
+      // Sem detalhe: o popover fica com a própria linha (que traz billedTo/NF).
+      vi.mocked(getStatementDetail).mockRejectedValue(new Error('sem detalhe'))
+      renderFlow()
+      const popover = await openPopover('Agosto')
+      fireEvent.click(within(popover).getByRole('button', { name: 'Aprovar Fatura' }))
+      return screen.findByRole('dialog')
+    }
 
-    const popover = await openPopover('Agosto')
-    fireEvent.click(within(popover).getByRole('button', { name: 'Aprovar Fatura' }))
-    const heading = await screen.findByRole('heading', { name: 'Aprovar Fatura?' })
-    const modal = heading.closest('div') as HTMLElement
-    // Só abrir a modal não aprova nada.
-    expect(transitionStatement).not.toHaveBeenCalled()
-    fireEvent.click(within(modal).getByRole('button', { name: 'Confirmar Aprovação' }))
+    /** As DUAS conferências do checklist — CNPJ e valor, separadas. */
+    async function checkChecklist(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
+      for (const checkbox of within(dialog).getAllByRole('checkbox')) {
+        await user.click(checkbox)
+      }
+    }
 
-    await waitFor(() =>
-      expect(transitionStatement).toHaveBeenCalledWith('statement-1', {
+    it('exige as duas conferências do checklist e a senha antes de habilitar a confirmação', async () => {
+      const user = userEvent.setup()
+      const dialog = await openApproveDialog()
+
+      // Só abrir o modal não aprova nada.
+      expect(transitionStatementsBatch).not.toHaveBeenCalled()
+      const confirm = within(dialog).getByRole('button', { name: 'Aprovar' })
+      expect(confirm).toBeDisabled()
+      expect(within(dialog).getAllByRole('checkbox')).toHaveLength(2)
+
+      await checkChecklist(user, dialog)
+      expect(confirm).toBeDisabled()
+
+      await user.type(within(dialog).getByLabelText(/sua senha/i), 'minha-senha')
+      expect(confirm).toBeEnabled()
+    })
+
+    it('aprova pela rota de lote (POST /statements/transitions) com um id só', async () => {
+      const user = userEvent.setup()
+      vi.mocked(transitionStatementsBatch).mockResolvedValue(
+        batchResult([{ statementId: 'statement-1', outcome: 'APPLIED' }]),
+      )
+      const dialog = await openApproveDialog()
+
+      await checkChecklist(user, dialog)
+      await user.type(within(dialog).getByLabelText(/sua senha/i), 'minha-senha')
+      await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }))
+
+      await waitFor(() => expect(transitionStatementsBatch).toHaveBeenCalled())
+      expect(vi.mocked(transitionStatementsBatch).mock.calls[0][0]).toEqual({
+        statementIds: ['statement-1'],
         action: 'APPROVE',
         reason: undefined,
-      }),
-    )
+        password: 'minha-senha',
+      })
+      // Nunca pelo PATCH unitário: a exigência de senha/checklist é da rota de lote.
+      expect(transitionStatement).not.toHaveBeenCalled()
+      await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Fatura aprovada'))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
+    it('senha incorreta: o modal continua aberto e nenhuma fatura é aprovada', async () => {
+      const user = userEvent.setup()
+      vi.mocked(transitionStatementsBatch).mockRejectedValue(
+        new ApiError({ status: 422, code: 'APPROVAL_PASSWORD_INVALID', message: 'bad' }),
+      )
+      const dialog = await openApproveDialog()
+
+      await checkChecklist(user, dialog)
+      await user.type(within(dialog).getByLabelText(/sua senha/i), 'errada')
+      await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }))
+
+      expect(await screen.findByText(/nenhum extrato foi aprovado/i)).toBeInTheDocument()
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      expect(notify.success).not.toHaveBeenCalled()
+    })
+
+    it('item recusado pela API (409): toast de erro e o modal fecha', async () => {
+      const user = userEvent.setup()
+      vi.mocked(transitionStatementsBatch).mockResolvedValue(
+        batchResult([
+          {
+            statementId: 'statement-1',
+            outcome: 'REFUSED',
+            code: 'STATEMENT_ILLEGAL_TRANSITION',
+            status: 409,
+          },
+        ]),
+      )
+      const dialog = await openApproveDialog()
+
+      await checkChecklist(user, dialog)
+      await user.type(within(dialog).getByLabelText(/sua senha/i), 'minha-senha')
+      await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }))
+
+      await waitFor(() =>
+        expect(notify.error).toHaveBeenCalledWith('Fatura não aprovada', expect.any(String)),
+      )
+      expect(notify.success).not.toHaveBeenCalled()
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
+    it('pelo detalhe, `attachment: null` bloqueia a aprovação por falta de NF', async () => {
+      // O detalhe RESOLVE o anexo: `null` é "não há NF". Mapeado como
+      // `attachment?.present`, virava `undefined` ("não sei") e o modal deixava
+      // aprovar — irreversível — um extrato sem nota fiscal.
+      const detail = {
+        id: inReview.id,
+        period: inReview.period,
+        status: 'IN_REVIEW',
+        consumedCount: inReview.consumedCount,
+        exceptionsApprovedCount: 0,
+        totalDueCents: inReview.totalDueCents,
+        attachment: null,
+        statusChangedAt: inReview.statusChangedAt,
+        billedTo: inReview.billedTo,
+      } as StatementDetail
+      vi.mocked(getStatementDetail).mockResolvedValue(detail)
+      vi.mocked(listStatements).mockResolvedValue(page([inReview]))
+      renderFlow()
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Ver Detalhes' }))
+      await screen.findByRole('heading', { name: 'Extrato de Agosto' })
+      // Espera o detalhe substituir a linha (a NF some do painel).
+      await waitFor(() => expect(screen.queryByRole('button', { name: /baixar/i })).toBeNull())
+      fireEvent.click(screen.getByRole('button', { name: 'Aprovar Fatura' }))
+
+      const dialog = await screen.findByRole('dialog')
+      expect(within(dialog).getByText(/sem nota fiscal/i)).toBeInTheDocument()
+    })
   })
 
   it('Rejeitar exige motivo: sem texto o botão fica desabilitado; com motivo envia REJECT', async () => {
@@ -296,7 +429,9 @@ describe('useStatementFlow / StatementFlowModals', () => {
     const heading = await screen.findByRole('heading', { name: 'Extrato de Agosto' })
     expect(getStatementDetail).toHaveBeenCalledWith('statement-1')
     const popover = heading.closest('.max-w-lg') as HTMLElement
-    expect(within(popover).getByText('Nota fiscal anexada com sucesso')).toBeInTheDocument()
+    // O painel da NF (PP-67): com o arquivo no bucket, dá para ver e baixar.
+    expect(within(popover).getByRole('button', { name: /ver nf/i })).toBeInTheDocument()
+    expect(within(popover).getByRole('button', { name: /baixar/i })).toBeInTheDocument()
 
     fireEvent.click(within(popover).getByRole('button', { name: 'Confirmar Pagamento' }))
 
@@ -317,5 +452,72 @@ describe('useStatementFlow / StatementFlowModals', () => {
     expect(within(popover).queryByRole('button', { name: 'Confirmar Pagamento' })).toBeNull()
     fireEvent.click(within(popover).getByRole('button', { name: 'Fechar' }))
     expect(screen.queryByRole('heading', { name: 'Extrato de Agosto' })).toBeNull()
+  })
+
+  it('"Ver Detalhes" preenche o period do extrato — o nome do arquivo baixado usa o período, não o id', async () => {
+    const user = userEvent.setup()
+    vi.mocked(listStatements).mockResolvedValue(page([approved]))
+    vi.mocked(getStatementDetail).mockResolvedValue({
+      id: approved.id,
+      period: '2026-08',
+      status: 'SUBMITTED',
+      consumedCount: approved.consumedCount,
+      consumedTotalCents: 0,
+      exceptionsApprovedCount: 0,
+      exceptionsTotalCents: 0,
+      totalDueCents: approved.totalDueCents,
+      attachment: { key: 'k', present: true, url: 'https://s3.example/nf.pdf' },
+      statusChangedAt: '2026-09-01T00:00:00.000Z',
+    })
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('pdf', { status: 200 }))
+
+    renderFlow()
+
+    await user.click(await screen.findByRole('button', { name: 'Ver Detalhes' }))
+    await screen.findByRole('heading', { name: /extrato de/i })
+    await user.click(await screen.findByRole('button', { name: /baixar/i }))
+
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalled())
+    const [, filename] = vi.mocked(downloadBlob).mock.calls[0]
+    // Sem `period`, o `StatementInvoicePanel` cairia no fallback `?? statement.id`
+    // do nome do arquivo — "NF-LUGANO-statement-1.pdf" em vez do período real.
+    expect(filename).toContain('2026-08')
+    expect(filename).toContain('LUGANO')
+    expect(filename).not.toContain(approved.id)
+    fetchSpy.mockRestore()
+  })
+
+  it('NF com o storage indisponível (PP-62): não é "sem NF" — o passo Nota Fiscal fica apagado e não há Baixar', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([approved]))
+    vi.mocked(getStatementDetail).mockResolvedValue({
+      ...approved,
+      consumedTotalCents: 0,
+      exceptionsTotalCents: 0,
+      attachment: { key: 'k', status: 'UNAVAILABLE', error: 'STORAGE_UNAVAILABLE' },
+    })
+
+    renderFlow()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver Detalhes' }))
+    const heading = await screen.findByRole('heading', { name: 'Extrato de Agosto' })
+    const popover = heading.closest('.max-w-lg') as HTMLElement
+    expect(
+      await within(popover).findByText('Não foi possível verificar o arquivo agora'),
+    ).toBeInTheDocument()
+    expect(within(popover).queryByRole('button', { name: /baixar/i })).toBeNull()
+    expect(within(popover).getByRole('button', { name: /tentar novamente/i })).toBeInTheDocument()
+  })
+
+  it('sem canViewMonetaryTotals o popover não mostra o "Valor a Repassar" (PP-51)', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([approved]))
+    vi.mocked(getStatementDetail).mockRejectedValue(new Error('falha de rede'))
+
+    renderFlow(['canManageMasterData'])
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver Detalhes' }))
+    await screen.findByRole('heading', { name: 'Extrato de Agosto' })
+    expect(screen.queryByText('Valor a Repassar')).toBeNull()
   })
 })

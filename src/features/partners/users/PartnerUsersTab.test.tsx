@@ -36,7 +36,7 @@ function render(route = '/parceiros/p1/usuarios') {
       <Route path="/parceiros/:id/usuarios" element={<PartnerUsersTab partnerId="p1" />} />
       <Route path="*" element={<Where />} />
     </Routes>,
-    { user: paganaUser({ permissions: ['canManageMasterData'] }), route },
+    { user: paganaUser({ permissions: ['canManageMasterData'] }), initialEntries: [route] },
   )
 }
 
@@ -47,9 +47,14 @@ afterEach(() => {
 
 describe('PartnerUsersTab', () => {
   it('lista com rótulo do perfil, e-mail e status', async () => {
-    vi.mocked(listRoles).mockResolvedValue([{ id: 'r1', name: 'gerente', label: 'Gerente' }] as never)
+    vi.mocked(listRoles).mockResolvedValue([
+      { id: 'r1', name: 'gerente', label: 'Gerente' },
+    ] as never)
     vi.mocked(listUsers).mockResolvedValue(
-      page([user({}), user({ id: 'u2', name: null, email: null, login: 'bob', active: false })] as never),
+      page([
+        user({}),
+        user({ id: 'u2', name: null, email: null, login: 'bob', active: false }),
+      ] as never),
     )
     render()
     expect(await screen.findByText('Ana Souza')).toBeTruthy()

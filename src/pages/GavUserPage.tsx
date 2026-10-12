@@ -14,6 +14,7 @@ import { listProfiles } from '../features/profiles/api/profiles-api'
 import { PERMISSION_PRESENTATION } from '../features/profiles/permission-presentation'
 import { UserPasswordActions } from '../features/users/components/UserPasswordActions'
 import { PendingEmailNotice } from '../features/users/components/PendingEmailNotice'
+import { CancelPendingEmailChange } from '../features/users/components/CancelPendingEmailChange'
 import {
   USER_EMAIL_CODE_MESSAGES,
   emailFieldErrorOf,
@@ -257,6 +258,22 @@ function GavUserForm({ userId }: { userId?: string }) {
       }
     },
     [],
+  )
+
+  /**
+   * PP-250: a troca de e-mail pendente foi retirada ("Cancelar troca"). A
+   * resposta é a conta sem `pendingEmail` e com a `version` nova: entra no
+   * cache e o efeito de hidratação a aplica como qualquer versão nova. A
+   * pendência de referência passa antes ao valor novo — a retirada foi feita
+   * AQUI, não é a troca de outro administrador colidindo com o campo.
+   */
+  const applyCancelledPendingEmail = useCallback(
+    async (user: User) => {
+      loadedPendingEmail.current = user.pendingEmail
+      await queryClient.cancelQueries({ queryKey: queryKeys.users.detail(user.id), exact: true })
+      queryClient.setQueryData(queryKeys.users.detail(user.id), user)
+    },
+    [queryClient],
   )
 
   // Hydrate editable drafts from remote user/access data.
@@ -737,6 +754,18 @@ function GavUserForm({ userId }: { userId?: string }) {
                 <PendingEmailNotice
                   pendingEmail={userQuery.data.pendingEmail}
                   hasCurrentEmail={Boolean(userQuery.data.email?.trim())}
+                  action={
+                    // PP-250: retirar a troca. Só com um e-mail atual: sem ele,
+                    // não há o que "continuar valendo".
+                    userId && userQuery.data.email?.trim() ? (
+                      <CancelPendingEmailChange
+                        userId={userId}
+                        pendingEmail={userQuery.data.pendingEmail}
+                        version={() => loadedVersion.current}
+                        onCancelled={applyCancelledPendingEmail}
+                      />
+                    ) : undefined
+                  }
                 />
               </div>
             )}

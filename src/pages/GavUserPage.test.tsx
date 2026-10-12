@@ -1244,6 +1244,84 @@ describe('GavUserPage — e-mail é o login (PP-250)', () => {
     )
   })
 
+  it('"Cancelar troca": confirma, manda `{ cancelPendingEmail: true, version }` com o campo intocado e tira a pendência', async () => {
+    vi.mocked(getUser).mockResolvedValue(
+      loadedUser({ version: 4, pendingEmail: 'pendente@gav.com.br' }),
+    )
+    vi.mocked(updateUser).mockResolvedValueOnce(loadedUser({ version: 5, pendingEmail: null }))
+    renderEdit()
+    const notice = await screen.findByTestId('pending-email-notice')
+
+    fireEvent.click(within(notice).getByRole('button', { name: 'Cancelar troca' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Cancelar a troca de e-mail?' })
+    expect(dialog).toHaveTextContent('pendente@gav.com.br')
+    expect(dialog).toHaveTextContent('deixa de funcionar')
+    expect(updateUser).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar troca' }))
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual([
+      'gav-user-1',
+      { cancelPendingEmail: true, version: 4 },
+    ])
+    await waitFor(() => expect(screen.queryByTestId('pending-email-notice')).toBeNull())
+    expect(notify.success).toHaveBeenCalledWith(
+      'Troca de e-mail cancelada',
+      expect.stringContaining('pendente@gav.com.br'),
+    )
+    // Retirada feita aqui: nada de aviso de colisão com outro administrador.
+    expect(notify.warning).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('E-mail')).toHaveValue('gav@example.com')
+
+    // O próximo "Salvar" leva a versão nova.
+    vi.mocked(updateUser).mockReturnValueOnce(new Promise(() => {}))
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'GAV Novo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({ name: 'GAV Novo', version: 5 })
+  })
+
+  it('"Cancelar troca" com 409 USER_VERSION_CONFLICT: avisa e relê a conta', async () => {
+    vi.mocked(getUser).mockResolvedValue(
+      loadedUser({ version: 4, pendingEmail: 'pendente@gav.com.br' }),
+    )
+    vi.mocked(updateUser).mockRejectedValueOnce(
+      new ApiError({
+        op: 'user.update',
+        status: 409,
+        code: 'USER_VERSION_CONFLICT',
+        userMessage: 'x',
+        technicalMessage: 'stale version',
+      }),
+    )
+    renderEdit()
+    const notice = await screen.findByTestId('pending-email-notice')
+    const getsBefore = vi.mocked(getUser).mock.calls.length
+    fireEvent.click(within(notice).getByRole('button', { name: 'Cancelar troca' }))
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancelar troca' }),
+    )
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Não foi possível cancelar a troca',
+        expect.stringContaining('alterado por outra pessoa'),
+      ),
+    )
+    expect(notify.error).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(vi.mocked(getUser).mock.calls.length).toBeGreaterThan(getsBefore))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('"Cancelar troca" só aparece com um e-mail atual na conta', async () => {
+    vi.mocked(getUser).mockResolvedValue(
+      loadedUser({ email: null, pendingEmail: 'pendente@gav.com.br' }),
+    )
+    renderEdit()
+    const notice = await screen.findByTestId('pending-email-notice')
+    expect(within(notice).queryByRole('button', { name: 'Cancelar troca' })).toBeNull()
+  })
+
   it('não deixa apagar o e-mail de uma conta que tem um (a credencial não se apaga)', async () => {
     renderEdit()
     await changeEmailAndSave('   ')

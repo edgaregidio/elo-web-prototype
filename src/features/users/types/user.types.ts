@@ -98,6 +98,12 @@ export interface UpdateUserInput {
   pagana?: boolean
   active?: boolean
   /**
+   * PP-250: `true` RETIRA a troca de e-mail pendente — limpa o `pendingEmail`
+   * e o link já enviado ao endereço novo deixa de valer. O e-mail atual fica.
+   * Mandar o e-mail atual de volta em `email` é um no-op, não um cancelamento.
+   */
+  cancelPendingEmail?: boolean
+  /**
    * Concorrência otimista (PP-240): a `version` lida num `GET` anterior.
    * Ausente pula a checagem no backend. Presente e desatualizada responde
    * 409 `USER_VERSION_CONFLICT`. Nunca `null` (a API responde 400).

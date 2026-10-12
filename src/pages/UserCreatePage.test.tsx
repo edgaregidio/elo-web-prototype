@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Link, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -2408,6 +2408,42 @@ describe('UserCreatePage — e-mail é o login (PP-250)', () => {
     expect(notice).toHaveTextContent('Aguardando confirmação: novo@parceiro.com.br')
     expect(notice).toHaveTextContent('a conta segue sem e-mail cadastrado')
     expect(notice).not.toHaveTextContent('e-mail atual')
+  })
+
+  it('"Cancelar troca" na edição de parceiro: manda `{ cancelPendingEmail: true, version }` e tira a pendência', async () => {
+    vi.mocked(getUser).mockResolvedValue(
+      partnerUser({ version: 2, pendingEmail: 'novo@parceiro.com.br' }),
+    )
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      partnerUser({ version: 3, pendingEmail: null }) as never,
+    )
+    renderEdit()
+    const notice = await screen.findByTestId('pending-email-notice')
+    fireEvent.click(within(notice).getByRole('button', { name: 'Cancelar troca' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Cancelar a troca de e-mail?' })
+    expect(dialog).toHaveTextContent('novo@parceiro.com.br')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar troca' }))
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual([
+      'u-8',
+      { cancelPendingEmail: true, version: 2 },
+    ])
+    await waitFor(() => expect(screen.queryByTestId('pending-email-notice')).toBeNull())
+    expect(notify.success).toHaveBeenCalledWith(
+      'Troca de e-mail cancelada',
+      expect.stringContaining('novo@parceiro.com.br'),
+    )
+    expect(notify.warning).not.toHaveBeenCalled()
+  })
+
+  it('"Cancelar troca" não aparece numa conta sem e-mail atual', async () => {
+    vi.mocked(getUser).mockResolvedValue(
+      partnerUser({ email: null, pendingEmail: 'novo@parceiro.com.br' }),
+    )
+    renderEdit()
+    const notice = await screen.findByTestId('pending-email-notice')
+    expect(within(notice).queryByRole('button', { name: 'Cancelar troca' })).toBeNull()
   })
 
   it('trocar o e-mail manda só `email`, avisa do link e mostra a pendência', async () => {

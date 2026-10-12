@@ -39,6 +39,7 @@ import {
   pendingEmailNotice,
 } from '../features/users/user-errors'
 import { PendingEmailNotice } from '../features/users/components/PendingEmailNotice'
+import { CancelPendingEmailChange } from '../features/users/components/CancelPendingEmailChange'
 import { isValidEmail } from '../lib/email'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
@@ -338,6 +339,22 @@ export default function UserCreatePage() {
       }
     },
     [rolesData, setForm],
+  )
+
+  /**
+   * PP-250: a troca de e-mail pendente foi retirada ("Cancelar troca"). A
+   * resposta é a conta sem `pendingEmail` e com a `version` nova: entra no
+   * cache e o efeito de hidratação a aplica como qualquer versão nova. A
+   * pendência de referência passa antes ao valor novo — a retirada foi feita
+   * AQUI, não é a troca de outro administrador colidindo com o campo.
+   */
+  const applyCancelledPendingEmail = useCallback(
+    async (user: User) => {
+      baselinePendingEmail.current = user.pendingEmail
+      await queryClient.cancelQueries({ queryKey: queryKeys.users.detail(user.id), exact: true })
+      queryClient.setQueryData(queryKeys.users.detail(user.id), user)
+    },
+    [queryClient],
   )
 
   useEffect(() => {
@@ -838,6 +855,18 @@ export default function UserCreatePage() {
                 <PendingEmailNotice
                   pendingEmail={userQuery.data.pendingEmail}
                   hasCurrentEmail={Boolean(userQuery.data.email?.trim())}
+                  action={
+                    // PP-250: retirar a troca. Só com um e-mail atual: sem ele,
+                    // não há o que "continuar valendo".
+                    userId && userQuery.data.email?.trim() ? (
+                      <CancelPendingEmailChange
+                        userId={userId}
+                        pendingEmail={userQuery.data.pendingEmail}
+                        version={() => baselineVersion.current}
+                        onCancelled={applyCancelledPendingEmail}
+                      />
+                    ) : undefined
+                  }
                 />
               </div>
             )}

@@ -53,7 +53,10 @@ import {
   describeBatchItemFailure,
   describeBatchRequestRefusal,
 } from '../features/statements/batch-transition-error'
-import { statementDetailPatch } from '../features/statements/statement-mappers'
+import {
+  attachmentAvailability,
+  statementDetailPatch,
+} from '../features/statements/statement-mappers'
 import {
   BatchConfirmDialog,
   type ApprovalCandidate,
@@ -97,7 +100,7 @@ type MonthlyStatement = {
   totalDueCents: number
   /** A empresa faturada (PP-66). Bloqueia a aprovação quando ausente. */
   billedTo?: BilledTo | null
-  /** Espelha `attachment?.present` — é o que `approvalBlockersFor` lê. */
+  /** Há NF e o arquivo não foi dado como ausente — é o que `approvalBlockersFor` lê. */
   hasAttachment?: boolean
 }
 
@@ -391,7 +394,9 @@ export function PartnerDetails() {
         rejectionReason: stmt.reason ?? stmt.rejectionReason,
         totalDueCents: stmt.totalDueCents,
         billedTo: stmt.billedTo,
-        hasAttachment: stmt.hasAttachment ?? stmt.attachment?.present,
+        hasAttachment:
+          stmt.hasAttachment ??
+          (stmt.attachment ? attachmentAvailability(stmt.attachment) !== 'ABSENT' : undefined),
       }
     })
   }, [statementsQuery.data])
@@ -1449,7 +1454,9 @@ export function PartnerDetails() {
                     {
                       label: 'Nota Fiscal',
                       icon: <FileUp size={15} />,
-                      active: Boolean(activeStatementDetail.attachment?.present),
+                      active:
+                        !!activeStatementDetail.attachment &&
+                        attachmentAvailability(activeStatementDetail.attachment) === 'PRESENT',
                     },
                     {
                       label: 'Submetido',

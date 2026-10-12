@@ -48,9 +48,23 @@ export interface StatementAttachedBy {
   origin: 'PARTNER' | 'CENTRAL'
 }
 
+/**
+ * Disponibilidade do arquivo da NF no storage (PP-62). `UNAVAILABLE` quer dizer
+ * que a API não conseguiu consultar o bucket agora — não que o arquivo sumiu.
+ */
+export type StatementAttachmentStatus = 'PRESENT' | 'ABSENT' | 'UNAVAILABLE'
+
 export interface StatementAttachment {
   key: string
-  present: boolean
+  /**
+   * O campo autoritativo (PP-62). Opcional só porque uma API anterior à
+   * release não o manda — leia sempre por `attachmentAvailability`.
+   */
+  status?: StatementAttachmentStatus
+  /** Deprecado pela API (PP-62) e AUSENTE em `UNAVAILABLE`. */
+  present?: boolean
+  /** `STORAGE_UNAVAILABLE` quando `status` é `UNAVAILABLE`. */
+  error?: string
   url?: string
   /** Ausente numa NF anexada antes deste campo existir. */
   attachedBy?: StatementAttachedBy | null

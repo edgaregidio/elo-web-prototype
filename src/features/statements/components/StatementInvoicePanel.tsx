@@ -10,6 +10,7 @@ import { describeApiError } from '../../../lib/api/describe-api-error'
 import { downloadBlob } from '../../../lib/download'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { presignUpload, uploadFileToPresignedUrl } from '../../uploads/api/uploads-api'
+import { attachmentAvailability } from '../statement-mappers'
 import {
   attachStatementDocument,
   getStatementDetail,
@@ -67,12 +68,16 @@ const MAX_SIZE_BYTES = 10 * 1024 * 1024
 
 function stateLabel(statement: StatementInvoicePanelStatement): string {
   const { attachment, status } = statement
-  if (attachment && !attachment.present) {
+  const availability = attachment ? attachmentAvailability(attachment) : null
+  if (availability === 'UNAVAILABLE') {
+    return 'Não foi possível verificar o arquivo agora'
+  }
+  if (availability === 'ABSENT') {
     return 'Arquivo não encontrado'
   }
   switch (status) {
     case 'PENDING_ATTACHMENT':
-      return attachment?.present ? 'NF anexada — ainda não enviada' : 'Aguardando NF'
+      return availability === 'PRESENT' ? 'NF anexada — ainda não enviada' : 'Aguardando NF'
     case 'SUBMITTED':
       return 'NF recebida'
     case 'IN_REVIEW':
@@ -84,7 +89,7 @@ function stateLabel(statement: StatementInvoicePanelStatement): string {
     case 'PAID':
       return 'Paga'
     default:
-      return attachment?.present ? 'NF anexada' : 'Sem nota fiscal'
+      return availability === 'PRESENT' ? 'NF anexada' : 'Sem nota fiscal'
   }
 }
 
@@ -123,6 +128,7 @@ export function StatementInvoicePanel({
   const [deleteReason, setDeleteReason] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isResubmitting, setIsResubmitting] = useState(false)
+  const [isRetrying, setIsRetrying] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Um só diálogo por vez (delete/replace ou send são mutuamente exclusivos),
@@ -150,10 +156,14 @@ export function StatementInvoicePanel({
   // única saída era excluir e subir o arquivo de novo. Só com o arquivo de
   // fato no bucket: sem ele, o `SUBMIT` mandaria para análise uma NF que
   // ninguém consegue abrir.
-  const canResubmit = postLegal && attachment?.present === true
+  const availability = attachment ? attachmentAvailability(attachment) : null
+  const canResubmit = postLegal && availability === 'PRESENT'
   const canReplace = deleteLegal
   const canDelete = deleteLegal
-  const canViewOrDownload = attachment?.present === true
+  const canViewOrDownload = availability === 'PRESENT'
+  // O storage não respondeu (PP-62): nem "Ver" nem "Baixar" — não há URL —,
+  // mas também não é "arquivo não encontrado". Oferece só consultar de novo.
+  const storageUnavailable = availability === 'UNAVAILABLE'
 
   const closeModals = () => {
     setMode('closed')
@@ -167,6 +177,17 @@ export function StatementInvoicePanel({
 
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
+  }
+
+  const handleRetryCheck = async () => {
+    setIsRetrying(true)
+    try {
+      onChanged(await getStatementDetail(statement.id))
+    } catch {
+      notify.error('Erro ao consultar a nota fiscal', 'Tente novamente em instantes.')
+    } finally {
+      setIsRetrying(false)
+    }
   }
 
   const resolveFreshUrl = async (): Promise<string | null> => {
@@ -351,7 +372,7 @@ export function StatementInvoicePanel({
         <div>
           <h4 className="text-xs font-black uppercase text-text-base">Nota fiscal</h4>
           <p className="text-[11px] font-medium text-text-muted">{stateLabel(statement)}</p>
-          {attachment?.present && attachment.attachedBy && attachment.attachedAt && (
+          {availability === 'PRESENT' && attachment?.attachedBy && attachment.attachedAt && (
             <p className="text-[10px] font-medium text-text-muted mt-0.5">
               Anexada por {attachment.attachedBy.name ?? attachment.attachedBy.id} (
               {attachment.attachedBy.origin === 'PARTNER' ? 'parceiro' : 'central'}) em{' '}
@@ -361,6 +382,16 @@ export function StatementInvoicePanel({
         </div>
 
         <div className="flex items-center gap-2">
+          {storageUnavailable && (
+            <button
+              type="button"
+              onClick={() => void handleRetryCheck()}
+              disabled={isRetrying}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-xs font-black uppercase text-text-base hover:bg-page transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <RefreshCw size={14} /> {isRetrying ? 'Consultando...' : 'Tentar novamente'}
+            </button>
+          )}
           {canViewOrDownload && (
             <>
               <button

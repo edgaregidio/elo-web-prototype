@@ -348,6 +348,32 @@ describe('StatementInvoicePanel', () => {
     expect(onChanged).toHaveBeenCalledWith(expect.objectContaining({ status: 'SUBMITTED' }))
   })
 
+  it('storage indisponível não vira "arquivo não encontrado": avisa e oferece consultar de novo (PP-62)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getStatementDetail).mockResolvedValue(
+      detail({
+        status: 'SUBMITTED',
+        attachment: { key: 'k', status: 'PRESENT', present: true, url: 'https://s3.example/nf.pdf' },
+      }),
+    )
+    const { onChanged } = renderPanel({
+      id: 's1',
+      status: 'PENDING_ATTACHMENT',
+      attachment: { key: 'k', status: 'UNAVAILABLE', error: 'STORAGE_UNAVAILABLE' },
+    })
+
+    expect(screen.getByText('Não foi possível verificar o arquivo agora')).toBeInTheDocument()
+    expect(screen.queryByText('Arquivo não encontrado')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /ver nf/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /enviar para análise/i })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /tentar novamente/i }))
+    await waitFor(() => expect(getStatementDetail).toHaveBeenCalledWith('s1'))
+    expect(onChanged).toHaveBeenCalledWith(
+      expect.objectContaining({ attachment: expect.objectContaining({ status: 'PRESENT' }) }),
+    )
+  })
+
   it('sem o arquivo no bucket não oferece "Enviar para análise"', () => {
     renderPanel({
       id: 's1',

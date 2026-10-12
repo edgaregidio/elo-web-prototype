@@ -21,13 +21,19 @@ import { CLIENT_CODE_MESSAGES } from './sharedMessages'
 export function httpError(
   op: ApiOperation | undefined,
   status: number,
-  details: { technicalMessage: string; code?: string; responseBody?: unknown },
+  details: {
+    technicalMessage: string
+    code?: string
+    responseBody?: unknown
+    retryAfterSeconds?: number
+  },
 ): ApiError {
   return new ApiError({
     op,
     status,
     code: details.code,
     responseBody: details.responseBody,
+    retryAfterSeconds: details.retryAfterSeconds,
     technicalMessage: details.technicalMessage,
     userMessage: resolveUserMessage({ op, status, code: details.code }),
   })

@@ -7,6 +7,8 @@ export interface PresignUploadInput {
   kind: UploadKind
   contentType: string
   sizeBytes: number
+  /** Obrigatório (e só usado) para `kind: 'STATEMENT_ATTACHMENT'` (PP-64/PP-67). */
+  statementId?: string
 }
 
 export interface PresignResult {

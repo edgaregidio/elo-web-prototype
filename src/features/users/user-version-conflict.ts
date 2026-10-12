@@ -13,7 +13,7 @@ export const USER_WRITE_CODE_MESSAGES = {
 
 /**
  * PP-240: ao receber o 409 de versão, busca a conta de novo — sem isto, a
- * hidratação da página nunca vê o `updatedAt` atual, e o próximo
+ * hidratação da página nunca vê a `version` atual, e o próximo
  * salvamento repete o mesmo 409 em loop. Não limpa o que o operador
  * digitou; quem reage à versão nova é o próprio efeito de hidratação de
  * cada página.
@@ -31,3 +31,13 @@ export function handleUserVersionConflict(
   void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId) })
   return true
 }
+
+/**
+ * Aviso de colisão (PP-240): um campo editado aqui também mudou no servidor
+ * (`collidesWithServer`). A tela mantém a versão antiga, então o próximo
+ * salvamento é recusado com 409 em vez de sobrescrever o outro administrador.
+ */
+export const USER_VERSION_COLLISION_WARNING = {
+  title: 'Dados alterados por outra pessoa',
+  body: 'Outro administrador alterou campos que você também editou. Revise antes de salvar — tentar salvar agora será recusado.',
+} as const

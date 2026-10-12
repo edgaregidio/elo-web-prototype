@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
+import { createTestQueryClient, paganaUser, renderWithProviders } from '../test/renderWithProviders'
 import { PartnerDetails } from './PartnerDetails'
 import type { Establishment } from '../features/establishments/types/establishment.types'
 import type {
@@ -15,9 +15,11 @@ import {
   transitionStatement,
   transitionStatementsBatch,
 } from '../features/statements/api/statements-api'
+import { updateEstablishment } from '../features/establishments/api/establishments-api'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
 import { downloadBlob } from '../lib/download'
+import { queryKeys } from '../lib/query/query-keys'
 
 const establishment: Establishment = {
   id: 'establishment-1',
@@ -77,9 +79,10 @@ function batchResult(items: BatchTransitionResult['items']): BatchTransitionResu
   return { items, applied, refused: items.length - applied }
 }
 
-function renderPage() {
+function renderPage(queryClient?: ReturnType<typeof createTestQueryClient>) {
   return renderWithProviders(<PartnerDetails />, {
     user: paganaUser({ permissions: ['canManageMasterData', 'canReviewStatements'] }),
+    queryClient,
   })
 }
 
@@ -100,6 +103,33 @@ describe('PartnerDetails', () => {
     vi.mocked(transitionStatement).mockReset()
     vi.mocked(transitionStatementsBatch).mockReset()
     vi.mocked(getStatementDetail).mockReset()
+  })
+
+  it('PP-245: editar invalida a lista de parceiros em cache (filtrada, não só establishments.all)', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([]))
+    vi.mocked(updateEstablishment).mockResolvedValue({
+      ...establishment,
+      invoicePaymentTermDays: 45,
+    })
+
+    const queryClient = createTestQueryClient()
+    // A lista real fica em cache sob uma chave COM params — é essa chave que
+    // `establishments.list()` (sem argumento, o bug original) nunca batia.
+    const listKey = queryKeys.establishments.list({ search: 'lugano' })
+    queryClient.setQueryData(listKey, { items: [establishment], total: 1 })
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBeFalsy()
+
+    renderPage(queryClient)
+    await screen.findByRole('heading', { name: 'LUGANO' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Editar' }))
+    const prazo = screen.getByLabelText('Prazo da fatura')
+    await userEvent.clear(prazo)
+    await userEvent.type(prazo, '45')
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Parceiro atualizado'))
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true)
   })
 
   it('mostra só dados reais do estabelecimento, sem contatos inventados', async () => {

@@ -10,8 +10,10 @@ export const queryKeys = {
   },
   establishments: {
     all: ['establishments'] as const,
+    /** Prefixo de TODAS as listas de parceiros (qualquer filtro) — invalide por aqui, nunca por `list()` sem params (PP-245: `undefined` não casa com o objeto real em cache). */
+    lists: () => [...queryKeys.establishments.all, 'list'] as const,
     list: (params?: Record<string, unknown>) =>
-      [...queryKeys.establishments.all, 'list', params] as const,
+      [...queryKeys.establishments.lists(), params] as const,
     detail: (id: string) => [...queryKeys.establishments.all, 'detail', id] as const,
   },
   users: {
@@ -42,8 +44,10 @@ export const queryKeys = {
   },
   vouchers: {
     all: ['vouchers'] as const,
+    /** Prefixo de TODAS as listas de vouchers (qualquer filtro) — ver PP-245. */
+    lists: () => [...queryKeys.vouchers.all, 'list'] as const,
     list: (params?: Record<string, unknown>) =>
-      [...queryKeys.vouchers.all, 'list', params] as const,
+      [...queryKeys.vouchers.lists(), params] as const,
     detail: (idOrCode: string) => [...queryKeys.vouchers.all, 'detail', idOrCode] as const,
     timeline: (id: string) => [...queryKeys.vouchers.all, 'timeline', id] as const,
     notifications: (id: string) => [...queryKeys.vouchers.all, 'notifications', id] as const,
@@ -51,27 +55,35 @@ export const queryKeys = {
   },
   beneficiaries: {
     all: ['beneficiaries'] as const,
+    /** Prefixo de TODAS as listas de beneficiários (qualquer filtro) — ver PP-245. */
+    lists: () => [...queryKeys.beneficiaries.all, 'list'] as const,
     list: (params?: Record<string, unknown>) =>
-      [...queryKeys.beneficiaries.all, 'list', params] as const,
+      [...queryKeys.beneficiaries.lists(), params] as const,
     detail: (id: string) => [...queryKeys.beneficiaries.all, 'detail', id] as const,
   },
   benefits: {
     all: ['benefits'] as const,
+    /** Prefixo de TODAS as listas de benefícios (qualquer filtro) — ver PP-245. */
+    lists: () => [...queryKeys.benefits.all, 'list'] as const,
     list: (params?: Record<string, unknown>) =>
-      [...queryKeys.benefits.all, 'list', params] as const,
+      [...queryKeys.benefits.lists(), params] as const,
     detail: (id: string) => [...queryKeys.benefits.all, 'detail', id] as const,
   },
   companies: {
     all: ['companies'] as const,
+    /** Prefixo de TODAS as listas de empresas (qualquer filtro) — ver PP-245. */
+    lists: () => [...queryKeys.companies.all, 'list'] as const,
     list: (params?: Record<string, unknown>) =>
-      [...queryKeys.companies.all, 'list', params] as const,
+      [...queryKeys.companies.lists(), params] as const,
     units: (companyId: string, params?: Record<string, unknown>) =>
       [...queryKeys.companies.all, 'units', companyId, params] as const,
   },
   statements: {
     all: ['statements'] as const,
+    /** Prefixo de TODAS as listas de extratos (qualquer filtro) — ver PP-245. */
+    lists: () => [...queryKeys.statements.all, 'list'] as const,
     list: (params?: { establishment?: string; period?: string; status?: string }) =>
-      [...queryKeys.statements.all, 'list', params] as const,
+      [...queryKeys.statements.lists(), params] as const,
     detail: (id: string) => [...queryKeys.statements.all, 'detail', id] as const,
   },
   // PP-345 — o status do push da política (`GET /sync-policy/status`).

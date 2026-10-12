@@ -145,7 +145,7 @@ export function PartnerDetails() {
     meta: { skipGlobalErrorToast: true },
     onSuccess: async (updated) => {
       queryClient.setQueryData(queryKeys.establishments.detail(partnerId), updated)
-      await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.list() })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.lists() })
       setEstablishmentDraft({})
       setIsEditing(false)
       notify.success('Parceiro atualizado')

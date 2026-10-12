@@ -3,7 +3,6 @@ import { AUTH_ERROR_CODES, ApiError, parseRetryAfter, readApiErrorBody } from '.
 import type { ApiOperation } from '../errors/operations'
 import { httpError, networkError, timeoutError, unreadableResponseError } from '../errors/factory'
 import { reportApiUnavailable } from './api-events'
-import { recordServerDate } from './server-clock'
 import {
   isSameOwner,
   isStillMine,
@@ -15,6 +14,7 @@ import {
   type SessionSnapshot,
 } from '../../features/auth/storage/token-store'
 import { readFreshTokens } from '../../features/auth/storage/token-storage'
+import { downloadBlob } from '../download'
 
 export const DEFAULT_TIMEOUT_MS = Number(env.apiTimeoutMs ?? 15_000)
 export const AUTH_SESSION_EXPIRED_EVENT = 'pagana:auth-session-expired'
@@ -409,13 +409,6 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
 
-    // Relógio do servidor para validades vindas da API (ver server-clock.ts):
-    // só resposta que nenhum cache HTTP poderia ter servido.
-    const method = (requestOptions.method ?? 'GET').toUpperCase()
-    if (response.ok && (method !== 'GET' || requestOptions.cache === 'no-store')) {
-      recordServerDate(response.headers.get('date'))
-    }
-
     const responseBody = await parseResponseBody(response, op, blob)
 
     // Sem token no envio, não há sessão a renovar: o 401 vai como veio (com o
@@ -539,15 +532,5 @@ export async function downloadFile(
     throw new ApiError({ message: 'A API não devolveu um arquivo', status: 204 })
   }
 
-  const url = window.URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  // Revoga no próximo tick: revogar no mesmo tick do click() corre risco de
-  // invalidar a blob URL antes do navegador terminar de iniciar o download
-  // (principalmente no Firefox).
-  setTimeout(() => window.URL.revokeObjectURL(url), 0)
+  downloadBlob(blob, filename)
 }

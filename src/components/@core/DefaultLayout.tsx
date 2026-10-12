@@ -14,7 +14,11 @@ export function DefaultLayout({ bare = false }: { bare?: boolean }) {
   const [isRetracted, setIsRetracted] = useState(false)
 
   const [theme, setTheme] = useState(() => {
-    return localStorage.getItem('theme') || 'light'
+    try {
+      return localStorage.getItem('theme') || 'light'
+    } catch {
+      return 'light'
+    }
   })
 
   useEffect(() => {
@@ -24,7 +28,12 @@ export function DefaultLayout({ bare = false }: { bare?: boolean }) {
     } else {
       root.classList.remove('dark')
     }
-    localStorage.setItem('theme', theme)
+    try {
+      localStorage.setItem('theme', theme)
+    } catch {
+      // Armazenamento indisponível (modo privado, cota esgotada, etc.): o
+      // tema ainda funciona nesta sessão, só não persiste.
+    }
   }, [theme])
 
   const toggleTheme = () => {

@@ -86,13 +86,14 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
     },
   })
 
+  const canIssue = hasPermission('canIssueVouchers')
+  const canGenerateCorporateGifts = hasPermission('canGenerateCorporateGifts')
+
   // Vários valores possíveis: o operador escolhe, sem pré-seleção (spec 2026-10-01
   // §7.2). Com um só, a API deduz e o POST não leva `valueCents`.
   const options = pickedBenefit ? valueOptionsOf(pickedBenefit) : []
   const needsValue = options.length > 1
 
-  const canIssue = hasPermission('canIssueVouchers')
-  const canGenerateCorporateGifts = hasPermission('canGenerateCorporateGifts')
   const canSubmit =
     canIssue &&
     !!beneficiary &&

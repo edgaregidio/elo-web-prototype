@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { Can } from '../features/auth/components/Can'
 import { notify } from '../components/@core/CustomToast'
+import { PageHeader } from '../components/@core/PageHeader'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
@@ -146,7 +147,7 @@ export function Partners() {
 
   const handleViewDetails = useCallback(
     (partnerId: string) => {
-      navigate(`/partners/${partnerId}`)
+      navigate(`/parceiros/${partnerId}`)
     },
     [navigate],
   )
@@ -230,32 +231,26 @@ export function Partners() {
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-        <div>
-          <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
-              Parceiros Credenciados
-            </h1>
-            {/* Constante hoje: todo parceiro é espelho do TSE. Vira condicional
-              quando o Elo passar a ter parceiros criados localmente.
-              Reativação: docs/tech-debt/2026-09-03-escrita-local-de-master-data-desligada.md */}
-            <StatusBadge tone="slate" label="Sincronizado do TSE" />
-          </div>
-          <p className="text-sm md:text-base text-text-muted font-medium mt-1">
-            Gerencie os estabelecimentos parceiros e seus status de acesso.
-          </p>
-        </div>
-
-        <Can perform="canManageMasterData" capability="establishmentWrites" requirePagana>
-          <button
-            type="button"
-            onClick={() => setShowCreate(true)}
-            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
-          >
-            <Plus size={18} /> Novo parceiro
-          </button>
-        </Can>
-      </div>
+      <PageHeader
+        breadcrumb={[{ label: 'Início', to: '/' }, { label: 'Parceiros' }]}
+        title="Parceiros"
+        subtitle="Gerencie os estabelecimentos parceiros e seus status de acesso."
+        // Constante hoje: todo parceiro é espelho do TSE. Vira condicional
+        // quando o Elo passar a ter parceiros criados localmente.
+        // Reativação: docs/tech-debt/2026-09-03-escrita-local-de-master-data-desligada.md
+        badges={<StatusBadge tone="slate" label="Sincronizado do TSE" />}
+        primaryAction={
+          <Can perform="canManageMasterData" capability="establishmentWrites" requirePagana>
+            <button
+              type="button"
+              onClick={() => setShowCreate(true)}
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
+            >
+              <Plus size={18} /> Novo parceiro
+            </button>
+          </Can>
+        }
+      />
 
       <ListToolbar
         list={list}

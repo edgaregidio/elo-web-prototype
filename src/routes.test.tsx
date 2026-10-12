@@ -1,230 +1,664 @@
-import { screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Route, Routes } from 'react-router-dom'
-import { MainRoutes, RequirePermission } from './routes'
-import { requirementForPath } from './features/auth/permissions/route-permissions'
+import { useEffect, useState, type ReactNode } from 'react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryRouter, RouterProvider, useLocation, type Location } from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MainRoutes } from './routes'
 import { getUser } from './features/users/api/users-api'
-import type { User } from './features/users/types/user.types'
-import { SidebarLeft } from './components/@core/SidebarLeft'
-import { createTestQueryClient, paganaUser, renderWithProviders } from './test/renderWithProviders'
-import { queryKeys } from './lib/query/query-keys'
+import type { User as ApiUser } from './features/users/types/user.types'
+import { notify } from './components/@core/CustomToast'
+import { NAV_ITEMS, visibleNav } from './components/@core/nav-items'
+import type { usePermission } from './features/auth/hooks/use-permission'
+import { AuthContext } from './features/auth/context/auth-context'
+import type { User } from './features/auth/types/auth.types'
+import {
+  PERMISSION_FLAGS,
+  type PermissionFlag,
+} from './features/auth/permissions/permissions.catalog'
+import {
+  canUseRequirement,
+  type PermissionRequirement,
+  type RemotePermissionDefinition,
+} from './features/auth/permissions/permission-requirement'
 
-// As páginas de usuário são trocadas por marcadores: aqui só importa QUAL delas
-// a rota monta, e não o que cada uma busca.
-vi.mock('./pages/GavUserPage', () => ({ default: () => <h1>Formulário GAV</h1> }))
-vi.mock('./pages/UserCreatePage', () => ({ default: () => <h1>Formulário de parceiro</h1> }))
-vi.mock('./pages/Partners', () => ({ Partners: () => <h1>Lista de parceiros</h1> }))
-vi.mock('./pages/Users', () => ({ Users: () => <h1>Lista de usuários</h1> }))
-vi.mock('./pages/GrantRequests', () => ({
-  GrantRequests: () => <h1>Solicitações de permissão</h1>,
+// Nenhuma página bate rede: toda chamada fica pendente para sempre, e as
+// páginas mostram o cabeçalho enquanto carregam.
+vi.mock('./lib/api/api-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./lib/api/api-client')>()
+  return { ...actual, apiRequest: vi.fn(() => new Promise(() => {})) }
+})
+
+vi.mock('./components/@core/CustomToast', () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
+
 vi.mock('./features/users/api/users-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./features/users/api/users-api')>()),
   getUser: vi.fn(),
 }))
 
-describe('RBAC routes', () => {
-  it('encaminha conta sem permissões para uma tela neutra, sem loop', async () => {
-    renderWithProviders(<MainRoutes />, { user: paganaUser({ pagana: false, permissions: [] }) })
+const ALL_FLAGS: PermissionFlag[] = [...PERMISSION_FLAGS]
+
+const permState: {
+  flags: PermissionFlag[]
+  pagana: boolean
+  isCentral: boolean
+  catalogLoading: boolean
+  catalogError: boolean
+  retry: () => void
+} = {
+  flags: ALL_FLAGS,
+  pagana: true,
+  isCentral: true,
+  catalogLoading: false,
+  catalogError: false,
+  retry: vi.fn(),
+}
+
+const CATALOG = new Map<PermissionFlag, RemotePermissionDefinition>(
+  PERMISSION_FLAGS.map((name) => [
+    name,
+    { name, scope: 'gav', channel: 'web', exposesMonetaryTotals: false, description: '' },
+  ]),
+)
+
+vi.mock('./features/auth/hooks/use-permission', () => ({
+  usePermission: (): ReturnType<typeof usePermission> => {
+    const user = { permissions: permState.flags, pagana: permState.pagana }
+    return {
+      user: null,
+      isPagana: permState.pagana,
+      isCentral: permState.isCentral,
+      permissions: permState.flags,
+      hasPermission: (flag: PermissionFlag) => permState.flags.includes(flag),
+      hasAnyPermission: (flags: PermissionFlag[]) => flags.some((f) => permState.flags.includes(f)),
+      hasAllPermissions: (flags: PermissionFlag[]) =>
+        flags.every((f) => permState.flags.includes(f)),
+      hasCapability: () => false,
+      can: (requirement: PermissionRequirement) =>
+        !permState.catalogLoading && canUseRequirement(requirement, user, CATALOG),
+      canViewMonetaryTotals: false,
+      isPermissionsCatalogLoading: permState.catalogLoading,
+      hasPermissionsCatalogError: permState.catalogError,
+      retryPermissionsCatalog: permState.retry,
+    }
+  },
+}))
+
+const TEST_USER: User = {
+  id: 'u-test',
+  tenant: 'gav',
+  establishmentId: null,
+  permissions: ALL_FLAGS,
+  pagana: true,
+}
+
+/** Auth de mentira com estado: `login` autentica de verdade para as rotas. */
+function FakeAuthProvider({
+  initialUser,
+  noActiveMembership = false,
+  children,
+}: {
+  initialUser: User | null
+  noActiveMembership?: boolean
+  children: ReactNode
+}) {
+  const [user, setUser] = useState<User | null>(initialUser)
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        isAuthenticated: !!user,
+        isInitializing: false,
+        isLoggingIn: false,
+        loginError: null,
+        noActiveMembership,
+        login: async () => {
+          setUser(TEST_USER)
+          return 'session' as const
+        },
+        pendingPasswordChange: null,
+        completePasswordChange: async () => {},
+        cancelPasswordChange: () => {},
+        isSameAsCurrent: () => false,
+        changeOwnPassword: async () => {},
+        writeOwnAccount: async (write) => ({
+          sessionEnded: false,
+          result: await write({
+            session: { tokens: null, generation: 0, owner: null },
+            save: () => {},
+            clear: () => {},
+          }),
+        }),
+        sessionNotice: null,
+        restoreFailed: false,
+        retrySessionRestore: () => {},
+        dismissRestoreNotice: () => {},
+        logout: () => setUser(null),
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  )
+}
+
+/** Reports every location the router commits, so tests can read the URL. */
+function LocationProbe({ onLocation }: { onLocation: (location: Location) => void }) {
+  const location = useLocation()
+  useEffect(() => onLocation(location), [location, onLocation])
+  return null
+}
+
+function renderAt(
+  path: string | { pathname: string; state?: unknown },
+  {
+    authenticated = true,
+    noActiveMembership = false,
+  }: { authenticated?: boolean; noActiveMembership?: boolean } = {},
+) {
+  let current: Location | undefined
+  const onLocation = (location: Location) => {
+    current = location
+  }
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  // Data router, não `<MemoryRouter>` puro (PP-244): `useBlocker`
+  // (`useLeaveGuard`, usado por `UserCreatePage`/`UserPasswordActions`) exige
+  // o contexto de um data router. Criado UMA vez fora de `tree()`: recriar a
+  // cada `refresh()` perderia a navegação já feita (ex.: depois do login).
+  const router = createMemoryRouter(
+    [
+      {
+        path: '*',
+        element: (
+          <FakeAuthProvider
+            initialUser={authenticated ? TEST_USER : null}
+            noActiveMembership={noActiveMembership}
+          >
+            <MainRoutes />
+            <LocationProbe onLocation={onLocation} />
+          </FakeAuthProvider>
+        ),
+      },
+    ],
+    { initialEntries: [path] },
+  )
+  const tree = () => (
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  )
+  const result = render(tree())
+  return {
+    ...result,
+    // `RouterProvider` com o MESMO `router` não re-renderiza os componentes
+    // da rota sozinho — só reage à navegação do próprio router. Navegar de
+    // volta para a localização ATUAL (lida de `router.state`, não um `.`
+    // relativo — que aqui resolveria para a raiz da rota wildcard) força
+    // esse ciclo sem perder a navegação já feita (ex.: depois do login).
+    refresh: () => {
+      const { pathname, search, hash, state } = router.state.location
+      act(() => {
+        void router.navigate(`${pathname}${search}${hash}`, { replace: true, state })
+      })
+    },
+    location: () => {
+      if (!current) throw new Error('LocationProbe não montou')
+      return current
+    },
+  }
+}
+
+async function entrar() {
+  const user = userEvent.setup()
+  await user.type(await screen.findByLabelText('E-mail ou login'), 'gav.central@example.com')
+  await user.type(screen.getByLabelText('Senha'), '12345678')
+  await user.click(screen.getByRole('button', { name: /entrar no sistema/i }))
+}
+
+function mockUser(overrides: Partial<ApiUser> = {}): ApiUser {
+  return {
+    id: 'u1',
+    login: 'u1@example.com',
+    name: 'Usuário Teste',
+    email: 'u1@example.com',
+    active: true,
+    establishment: null,
+    establishmentId: null,
+    ...overrides,
+  } as ApiUser
+}
+
+afterEach(() => {
+  permState.flags = ALL_FLAGS
+  permState.pagana = true
+  permState.catalogLoading = false
+  permState.catalogError = false
+  vi.mocked(getUser).mockReset()
+  vi.clearAllMocks()
+})
+
+describe('rotas em pt-BR (PP-98)', () => {
+  it.each([
+    ['/dashboard', '/relatorios'],
+    ['/partners', '/parceiros'],
+    ['/partners/abc', '/parceiros/abc'],
+    ['/benefits', '/parceiros/beneficios'],
+    ['/beneficiaries', '/brindes/pj'],
+    ['/verification', '/consultar'],
+    ['/users', '/usuarios'],
+    ['/users/u1/edit', '/usuarios/u1'],
+    ['/create', '/usuarios/novo'],
+    ['/createuser', '/usuarios/novo'],
+  ])('%s redireciona para %s', async (from, to) => {
+    const { location } = renderAt(from)
+    await waitFor(() => expect(location().pathname).toBe(to))
+  })
+
+  it('preserva a query', async () => {
+    const { location } = renderAt('/partners?q=x&page=2')
+    await waitFor(() =>
+      expect(location().pathname + location().search).toBe('/parceiros?q=x&page=2'),
+    )
+  })
+
+  it('preserva a query e o hash num redirect com parâmetro', async () => {
+    const { location } = renderAt('/users/u1/edit?aba=perfil#dados')
+    await waitFor(() =>
+      expect(location().pathname + location().search + location().hash).toBe(
+        '/usuarios/u1?aba=perfil#dados',
+      ),
+    )
+  })
+
+  it('/ abre Início com atalhos para as páginas visíveis, sem atalho para /', async () => {
+    renderAt('/')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+    const atalhos = screen.getByRole('navigation', { name: 'Atalhos' })
+    const hrefs = Array.from(atalhos.querySelectorAll('a')).map((a) => a.getAttribute('href'))
+    expect(hrefs).toEqual([
+      '/vouchers',
+      '/consultar',
+      '/brindes/pj',
+      '/brindes/casais',
+      '/brindes/funcionarios',
+      '/parceiros',
+      '/parceiros/beneficios',
+      '/relatorios',
+      '/financeiro/detalhado',
+      '/financeiro/fechamento',
+      '/usuarios',
+      '/solicitacoes',
+      '/perfis',
+      '/sync-config',
+      '/sincronizacao/reenviar-tse',
+    ])
+  })
+
+  it('Início só mostra atalhos das páginas que a conta pode abrir', async () => {
+    permState.flags = ['canReadQrCodeAndCode']
+    permState.pagana = false
+    renderAt('/')
+    await screen.findByRole('heading', { level: 1, name: 'Início' })
+    const atalhos = screen.getByRole('navigation', { name: 'Atalhos' })
+    const hrefs = Array.from(atalhos.querySelectorAll('a')).map((a) => a.getAttribute('href'))
+    expect(hrefs).toEqual(['/vouchers'])
+  })
+
+  it('/parceiros/beneficios abre Benefícios, não o detalhe do parceiro', async () => {
+    const { location } = renderAt('/parceiros/beneficios')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Benefícios' })).toBeInTheDocument()
+    expect(location().pathname).toBe('/parceiros/beneficios')
+  })
+
+  it('/parceiros abre a lista de parceiros', async () => {
+    renderAt('/parceiros')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Parceiros' })).toBeInTheDocument()
+  })
+
+  it('/consultar abre a Verificação', async () => {
+    renderAt('/consultar')
     expect(
-      await screen.findByRole('heading', { name: 'Sem acesso à plataforma' }),
+      await screen.findByRole('heading', { level: 1, name: 'Consultar voucher' }),
     ).toBeInTheDocument()
   })
-  it('oculta Vouchers do menu sem as permissões exigidas pela rota', () => {
-    renderWithProviders(
-      <SidebarLeft
-        isOpen={false}
-        isRetracted={false}
-        toggleMobile={() => {}}
-        toggleRetract={() => {}}
-      />,
-      { user: paganaUser({ pagana: false, permissions: ['canManageUsers'] }) },
-    )
-    expect(screen.queryByText('Vouchers')).not.toBeInTheDocument()
-    expect(screen.getByText('Usuários')).toBeInTheDocument()
+
+  it('/relatorios abre o Dashboard', async () => {
+    const { location } = renderAt('/relatorios')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Relatórios' })).toBeInTheDocument()
+    expect(location().pathname).toBe('/relatorios')
   })
 
-  describe('/grant-requests', () => {
-    // O gate é o da flag com que a API lista os pedidos (`canManageUsers`).
-    it('abre para quem gerencia usuários e aprova solicitações, sem canManageMasterData', async () => {
-      renderWithProviders(<MainRoutes />, {
-        user: paganaUser({
-          pagana: false,
-          permissions: ['canManageUsers', 'canApproveGrantRequests'],
-        }),
-        initialEntries: ['/grant-requests'],
-      })
-      expect(
-        await screen.findByRole('heading', { name: 'Solicitações de permissão' }),
-      ).toBeInTheDocument()
-    })
-
-    // Quem pede precisa acompanhar e cancelar o próprio pedido: a API lista e
-    // cancela só com `canManageUsers`.
-    it('abre para quem gerencia usuários mesmo sem aprovar, com a entrada no menu', async () => {
-      renderWithProviders(<MainRoutes />, {
-        user: paganaUser({ pagana: false, permissions: ['canManageUsers'] }),
-        initialEntries: ['/grant-requests'],
-      })
-      expect(
-        await screen.findByRole('heading', { name: 'Solicitações de permissão' }),
-      ).toBeInTheDocument()
-      expect(screen.getByText('Solicitações')).toBeInTheDocument()
-    })
-
-    it('fecha para quem gerencia cadastros mas não usuários', async () => {
-      renderWithProviders(<MainRoutes />, {
-        user: paganaUser({ pagana: false, permissions: ['canManageMasterData'] }),
-        initialEntries: ['/grant-requests'],
-      })
-      // Sem a flag, cai na primeira rota liberada (parceiros), não na tela.
-      await screen.findByRole('heading', { name: 'Lista de parceiros' })
-      expect(
-        screen.queryByRole('heading', { name: 'Solicitações de permissão' }),
-      ).not.toBeInTheDocument()
-      expect(screen.queryByText('Solicitações')).not.toBeInTheDocument()
-    })
-
-    it('não mostra a entrada no menu para conta de estabelecimento', async () => {
-      renderWithProviders(<MainRoutes />, {
-        user: paganaUser({
-          pagana: false,
-          permissions: ['canManageUsers'],
-          establishmentId: 'est-1',
-        }),
-        initialEntries: ['/users'],
-      })
-      await screen.findByText('Usuários')
-      expect(screen.queryByText('Solicitações')).not.toBeInTheDocument()
-    })
+  it('/usuarios abre a lista de usuários', async () => {
+    renderAt('/usuarios')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Usuários' })).toBeInTheDocument()
   })
 
-  describe('rotas de usuário', () => {
-    const account = (overrides: Partial<User>): User =>
-      ({ id: 'u-1', login: 'u@example.com', active: true, ...overrides }) as User
+  it('/usuarios/novo abre UserCreatePage em modo de criação', async () => {
+    const { location } = renderAt('/usuarios/novo')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Novo usuário' }),
+    ).toBeInTheDocument()
+    expect(location().pathname).toBe('/usuarios/novo')
+  })
 
-    beforeEach(() => vi.mocked(getUser).mockReset())
+  it('/usuarios/:id de uma conta de parceiro abre UserCreatePage em modo de edição', async () => {
+    vi.mocked(getUser).mockResolvedValue(mockUser({ establishmentId: 'est-1' }))
+    renderAt('/usuarios/u1')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Editar usuário' }),
+    ).toBeInTheDocument()
+  })
 
-    // `canManageUsers` também é flag de parceiro: sem este gate, um admin de
-    // parceiro abriria o formulário de conta central por link direto.
-    it('/users/gav/new pede canManageMasterData, como o botão que leva a ela', async () => {
-      renderWithProviders(<MainRoutes />, {
-        user: paganaUser({ pagana: false, permissions: ['canManageUsers'] }),
-        initialEntries: ['/users/gav/new'],
-      })
-      expect(await screen.findByRole('heading', { name: 'Lista de usuários' })).toBeInTheDocument()
-      expect(screen.queryByRole('heading', { name: 'Formulário GAV' })).not.toBeInTheDocument()
-    })
+  it('/usuarios/:id de uma conta central abre GavUserPage em modo de edição', async () => {
+    vi.mocked(getUser).mockResolvedValue(mockUser({ establishmentId: null }))
+    renderAt('/usuarios/u1')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Editar usuário GAV' }),
+    ).toBeInTheDocument()
+  })
 
-    it('/users/gav/new abre para quem gerencia cadastros', async () => {
-      renderWithProviders(<MainRoutes />, {
-        user: paganaUser({ pagana: false, permissions: ['canManageUsers', 'canManageMasterData'] }),
-        initialEntries: ['/users/gav/new'],
-      })
-      expect(await screen.findByRole('heading', { name: 'Formulário GAV' })).toBeInTheDocument()
-    })
+  it('rota sem permissão redireciona para /', async () => {
+    permState.flags = ALL_FLAGS.filter((flag) => flag !== 'canManageUsers')
+    const { location } = renderAt('/usuarios')
+    await waitFor(() => expect(location().pathname).toBe('/'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Usuários' })).not.toBeInTheDocument()
+  })
 
-    it('/users/:userId abre uma conta de estabelecimento no formulário de parceiro', async () => {
-      vi.mocked(getUser).mockResolvedValue(account({ establishmentId: 'est-1' }))
-      renderWithProviders(<MainRoutes />, {
-        user: paganaUser({ permissions: ['canManageUsers'] }),
-        initialEntries: ['/users/u-1'],
-      })
-      expect(
-        await screen.findByRole('heading', { name: 'Formulário de parceiro' }),
-      ).toBeInTheDocument()
-      expect(screen.queryByRole('heading', { name: 'Formulário GAV' })).not.toBeInTheDocument()
-    })
-
-    it('/users/:userId abre uma conta central no formulário GAV', async () => {
-      vi.mocked(getUser).mockResolvedValue(account({ establishmentId: null }))
-      renderWithProviders(<MainRoutes />, {
-        user: paganaUser({ permissions: ['canManageUsers'] }),
-        initialEntries: ['/users/u-1'],
-      })
-      expect(await screen.findByRole('heading', { name: 'Formulário GAV' })).toBeInTheDocument()
-    })
-
-    // A releitura depois de uma resposta perdida (PP-203) pode falhar: com a
-    // conta já carregada, o formulário fica — o erro é só para quem não tem dados.
-    it('/users/:userId: releitura que falha com a conta já carregada mantém o formulário', async () => {
-      const queryClient = createTestQueryClient()
-      vi.mocked(getUser)
-        .mockResolvedValueOnce(account({ establishmentId: null }))
-        .mockRejectedValueOnce(new Error('offline'))
-      renderWithProviders(<MainRoutes />, {
-        queryClient,
-        user: paganaUser({ permissions: ['canManageUsers'] }),
-        initialEntries: ['/users/u-1'],
-      })
-      expect(await screen.findByRole('heading', { name: 'Formulário GAV' })).toBeInTheDocument()
-
-      void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail('u-1') })
-      await waitFor(() =>
-        expect(queryClient.getQueryState(queryKeys.users.detail('u-1'))?.status).toBe('error'),
-      )
-      expect(screen.getByRole('heading', { name: 'Formulário GAV' })).toBeInTheDocument()
-      expect(screen.queryByText('Não foi possível carregar o usuário.')).toBeNull()
-    })
-
-    it('/users/:userId: sem dados, a falha mostra o erro', async () => {
-      vi.mocked(getUser).mockRejectedValueOnce(new Error('offline'))
-      renderWithProviders(<MainRoutes />, {
-        user: paganaUser({ permissions: ['canManageUsers'] }),
-        initialEntries: ['/users/u-1'],
-      })
-      expect(await screen.findByText('Não foi possível carregar o usuário.')).toBeInTheDocument()
-    })
+  it('rota desconhecida vai para /login quando não autenticado', async () => {
+    const { location } = renderAt('/nao-existe', { authenticated: false })
+    await waitFor(() => expect(location().pathname).toBe('/login'))
   })
 })
 
-/**
- * O extrato detalhado abre só com `canViewDetailedStatement` — a mesma flag que
- * a API exige para o `sumCents` da listagem e para o export (PP-71). As flags
- * `gav` amplas que também expõem agregado monetário não bastam.
- */
-describe('/financeiro/detalhado — gate por canViewDetailedStatement', () => {
-  const arvore = (
-    <Routes>
-      <Route
-        element={<RequirePermission permission={requirementForPath('/financeiro/detalhado')!} />}
-      >
-        <Route path="/financeiro/detalhado" element={<div>tela do extrato detalhado</div>} />
-      </Route>
-      <Route path="/partners" element={<div>tela de parceiros</div>} />
-      <Route path="/vouchers" element={<div>tela de vouchers</div>} />
-    </Routes>
-  )
+describe('PageHeader: trilha e título por página (PP-98)', () => {
+  function trilha() {
+    return screen.getByRole('navigation', { name: 'Trilha' })
+  }
 
-  it('libera quem já tem a flag de verdade (canViewDetailedStatement)', async () => {
-    renderWithProviders(arvore, {
-      user: paganaUser({ permissions: ['canViewDetailedStatement'] }),
-      initialEntries: ['/financeiro/detalhado'],
-    })
-
-    expect(await screen.findByText('tela do extrato detalhado')).toBeInTheDocument()
+  it('/ mostra só "Início", atual e sem link', async () => {
+    renderAt('/')
+    await screen.findByRole('heading', { level: 1, name: 'Início' })
+    const inicio = within(trilha()).getByText('Início')
+    expect(inicio).toHaveAttribute('aria-current', 'page')
+    expect(within(trilha()).queryByRole('link', { name: 'Início' })).not.toBeInTheDocument()
   })
 
-  it('não libera quem tem só uma flag gav monetária ampla (canReviewStatements)', async () => {
-    renderWithProviders(arvore, {
-      user: paganaUser({ permissions: ['canReviewStatements'] }),
-      initialEntries: ['/financeiro/detalhado'],
-    })
-
-    // `canReviewStatements` cai em `/partners`, a primeira rota liberada para ela.
-    expect(await screen.findByText('tela de parceiros')).toBeInTheDocument()
-    expect(screen.queryByText('tela do extrato detalhado')).not.toBeInTheDocument()
+  it('/consultar mostra Início › Vouchers › Consultar', async () => {
+    renderAt('/consultar')
+    await screen.findByRole('heading', { level: 1, name: 'Consultar voucher' })
+    expect(within(trilha()).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
+    expect(within(trilha()).getByRole('link', { name: 'Vouchers' })).toHaveAttribute(
+      'href',
+      '/vouchers',
+    )
+    expect(within(trilha()).getByText('Consultar')).toHaveAttribute('aria-current', 'page')
   })
 
-  it('redireciona quem não tem a flag', async () => {
-    // `canReadQrCodeAndCode` abre só `/vouchers` entre as rotas de
-    // `getFirstAllowedRoute`, então o fallback cai na tela que esta árvore declara.
-    renderWithProviders(arvore, {
-      user: paganaUser({ permissions: ['canReadQrCodeAndCode'] }),
-      initialEntries: ['/financeiro/detalhado'],
-    })
-
-    expect(await screen.findByText('tela de vouchers')).toBeInTheDocument()
-    expect(screen.queryByText('tela do extrato detalhado')).not.toBeInTheDocument()
+  it('/consultar com perfil parceiro (sem canReadQrCodeAndCode): "Vouchers" não é link', async () => {
+    permState.flags = ['canValidateVouchers', 'canViewPartnerStatementPage']
+    renderAt('/consultar')
+    await screen.findByRole('heading', { level: 1, name: 'Consultar voucher' })
+    expect(within(trilha()).getByText('Vouchers').tagName).toBe('SPAN')
+    expect(within(trilha()).queryByRole('link', { name: 'Vouchers' })).not.toBeInTheDocument()
   })
+
+  it('/parceiros mostra Início › Parceiros (atual, sem link)', async () => {
+    renderAt('/parceiros')
+    await screen.findByRole('heading', { level: 1, name: 'Parceiros' })
+    expect(within(trilha()).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
+    expect(within(trilha()).getByText('Parceiros')).toHaveAttribute('aria-current', 'page')
+    expect(within(trilha()).queryByRole('link', { name: 'Parceiros' })).not.toBeInTheDocument()
+  })
+
+  it('/parceiros/beneficios mostra Início › Parceiros › Benefícios', async () => {
+    renderAt('/parceiros/beneficios')
+    await screen.findByRole('heading', { level: 1, name: 'Benefícios' })
+    expect(within(trilha()).getByRole('link', { name: 'Parceiros' })).toHaveAttribute(
+      'href',
+      '/parceiros',
+    )
+    expect(within(trilha()).getByText('Benefícios')).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('/relatorios mostra Início › Relatórios (atual)', async () => {
+    renderAt('/relatorios')
+    await screen.findByRole('heading', { level: 1, name: 'Relatórios' })
+    expect(within(trilha()).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
+    expect(within(trilha()).getByText('Relatórios')).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('/usuarios mostra Início › Administração (sem link) › Usuários', async () => {
+    renderAt('/usuarios')
+    await screen.findByRole('heading', { level: 1, name: 'Usuários' })
+    expect(within(trilha()).getByText('Administração').tagName).toBe('SPAN')
+    expect(within(trilha()).queryByRole('link', { name: 'Administração' })).not.toBeInTheDocument()
+    expect(within(trilha()).getByText('Usuários')).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('/usuarios/novo mostra Início › Administração › Usuários › Novo usuário', async () => {
+    renderAt('/usuarios/novo')
+    await screen.findByRole('heading', { level: 1, name: 'Novo usuário' })
+    expect(within(trilha()).getByRole('link', { name: 'Usuários' })).toHaveAttribute(
+      'href',
+      '/usuarios',
+    )
+    expect(within(trilha()).getByText('Novo usuário')).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('/usuarios/:id mostra a trilha terminando em "Editar usuário"', async () => {
+    vi.mocked(getUser).mockResolvedValue(mockUser({ establishmentId: 'est-1' }))
+    renderAt('/usuarios/u1')
+    await screen.findByRole('heading', { level: 1, name: 'Editar usuário' })
+    expect(within(trilha()).getByText('Editar usuário')).toHaveAttribute('aria-current', 'page')
+  })
+})
+
+describe('login volta para a página pedida (PP-98)', () => {
+  it('não autenticado em /parceiros → /login e, após login, volta para /parceiros', async () => {
+    const { location } = renderAt('/parceiros?q=x', { authenticated: false })
+    await waitFor(() => expect(location().pathname).toBe('/login'))
+    expect((location().state as { from?: Location } | null)?.from?.pathname).toBe('/parceiros')
+
+    await entrar()
+
+    await waitFor(() => expect(location().pathname + location().search).toBe('/parceiros?q=x'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Parceiros' })).toBeInTheDocument()
+  })
+
+  it('login sem from vai para /', async () => {
+    const { location } = renderAt('/login', { authenticated: false })
+
+    await entrar()
+
+    await waitFor(() => expect(location().pathname).toBe('/'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+  })
+
+  it('from=/login é ignorado', async () => {
+    const { location } = renderAt(
+      { pathname: '/login', state: { from: { pathname: '/login', search: '', hash: '' } } },
+      { authenticated: false },
+    )
+
+    await entrar()
+
+    await waitFor(() => expect(location().pathname).toBe('/'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+  })
+
+  it('from=// (caminho que não é interno) é ignorado: login vai para / sem erro', async () => {
+    const { location } = renderAt(
+      { pathname: '/login', state: { from: { pathname: '//', search: '', hash: '' } } },
+      { authenticated: false },
+    )
+
+    await entrar()
+
+    await waitFor(() => expect(location().pathname).toBe('/'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+    expect(notify.error).not.toHaveBeenCalled()
+    expect(notify.success).toHaveBeenCalled()
+  })
+
+  it('from que exige permissão que a conta não tem termina em / (sem loop)', async () => {
+    permState.flags = ALL_FLAGS.filter((flag) => flag !== 'canManageUsers')
+    const { location } = renderAt('/usuarios', { authenticated: false })
+    await waitFor(() => expect(location().pathname).toBe('/login'))
+    expect((location().state as { from?: Location } | null)?.from?.pathname).toBe('/usuarios')
+
+    await entrar()
+
+    await waitFor(() => expect(location().pathname).toBe('/'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Usuários' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('E-mail')).not.toBeInTheDocument()
+    // Estável: continua em / depois de mais um ciclo de renderização.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(location().pathname).toBe('/')
+  })
+
+  it('já autenticado em /login vai para o from', async () => {
+    const { location } = renderAt({
+      pathname: '/login',
+      state: { from: { pathname: '/relatorios', search: '?de=2026-01', hash: '' } },
+    })
+    await waitFor(() =>
+      expect(location().pathname + location().search).toBe('/relatorios?de=2026-01'),
+    )
+  })
+
+  it('sessão sem vínculo em /login sai do login para a tela "Conta sem vínculo"', async () => {
+    // Sem vínculo o catálogo nunca chega (403): o login não pode esperar por ele.
+    permState.catalogLoading = true
+    const { location } = renderAt('/login', { noActiveMembership: true })
+    expect(await screen.findByText('Conta sem vínculo')).toBeInTheDocument()
+    expect(location().pathname).toBe('/')
+    expect(screen.queryByText('Carregando permissões')).not.toBeInTheDocument()
+  })
+
+  it('erro no catálogo mostra "Tentar novamente" e "Sair"', async () => {
+    permState.catalogError = true
+    const { location } = renderAt('/parceiros')
+    expect(await screen.findByText('Não foi possível carregar suas permissões')).toBeInTheDocument()
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Tentar novamente' }))
+    expect(permState.retry).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByRole('button', { name: 'Sair' }))
+    await waitFor(() => expect(location().pathname).toBe('/login'))
+  })
+
+  it('com o catálogo de permissões carregando, a página pedida espera o catálogo', async () => {
+    permState.catalogLoading = true
+    const { location, refresh } = renderAt('/parceiros', { authenticated: false })
+    await waitFor(() => expect(location().pathname).toBe('/login'))
+
+    await entrar()
+
+    expect(await screen.findByText('Carregando permissões')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Parceiros' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Início' })).not.toBeInTheDocument()
+
+    permState.catalogLoading = false
+    refresh()
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Parceiros' })).toBeInTheDocument()
+    expect(location().pathname).toBe('/parceiros')
+  })
+})
+
+describe('solicitações, GAV e extrato detalhado (PP-19)', () => {
+  it('/solicitacoes abre para quem gerencia usuários', async () => {
+    permState.flags = ['canManageUsers']
+    renderAt('/solicitacoes')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Solicitações de permissão' }),
+    ).toBeInTheDocument()
+  })
+
+  it('/solicitacoes redireciona para / sem canManageUsers', async () => {
+    permState.flags = ['canManageMasterData']
+    const { location } = renderAt('/solicitacoes')
+    await waitFor(() => expect(location().pathname).toBe('/'))
+  })
+
+  it('/usuarios/gav/novo pede canManageMasterData além de canManageUsers, como o botão que leva a ela', async () => {
+    permState.flags = ['canManageUsers']
+    const { location } = renderAt('/usuarios/gav/novo')
+    await waitFor(() => expect(location().pathname).toBe('/'))
+  })
+
+  it('/usuarios/gav/novo abre para quem também gerencia cadastros', async () => {
+    permState.flags = ['canManageUsers', 'canManageMasterData']
+    renderAt('/usuarios/gav/novo')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Novo usuário GAV' }),
+    ).toBeInTheDocument()
+  })
+
+  it('/financeiro/detalhado abre só com canViewDetailedStatement', async () => {
+    permState.flags = ['canViewDetailedStatement']
+    renderAt('/financeiro/detalhado')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Extrato Detalhado' }),
+    ).toBeInTheDocument()
+  })
+
+  it('/financeiro/detalhado redireciona para / com só canReviewStatements (flag monetária ampla não basta)', async () => {
+    permState.flags = ['canReviewStatements']
+    const { location } = renderAt('/financeiro/detalhado')
+    await waitFor(() => expect(location().pathname).toBe('/'))
+  })
+})
+
+describe('menu e guardas de rota concordam por perfil (PP-98)', () => {
+  // Mesmos perfis de nav-items.test.ts; "Pagana" cobre a conta central com
+  // todos os flags (ALL_FLAGS, o padrão deste arquivo).
+  const PROFILES: Record<string, PermissionFlag[]> = {
+    Administrativo: [
+      'canManageUsers',
+      'canManageMasterData',
+      'canViewMonthlyHistory',
+      'canReadQrCodeAndCode',
+      'canIssueVouchers',
+    ],
+    Financeiro: ['canReviewStatements', 'canViewMonthlyHistory'],
+    Operacional: ['canReadQrCodeAndCode', 'canIssueVouchers', 'canValidateVouchers'],
+    parceiro: ['canValidateVouchers', 'canViewPartnerStatementPage'],
+    Pagana: ALL_FLAGS,
+  }
+
+  const allNavLeaves = () =>
+    NAV_ITEMS.flatMap((entry) => (entry.kind === 'leaf' ? [entry] : entry.children))
+
+  for (const [profileName, flags] of Object.entries(PROFILES)) {
+    // Só "parceiro" representa uma conta de estabelecimento neste fixture.
+    const isCentral = profileName !== 'parceiro'
+    const canFn = (requirement: PermissionRequirement) =>
+      canUseRequirement(requirement, { permissions: flags, pagana: true }, CATALOG)
+    const visibleTo = new Set(
+      visibleNav(canFn, isCentral).flatMap((entry) =>
+        entry.kind === 'leaf' ? [entry.to] : entry.children.map((child) => child.to),
+      ),
+    )
+
+    for (const leaf of allNavLeaves()) {
+      const isVisible = visibleTo.has(leaf.to)
+      it(`${profileName}: ${leaf.to} ${isVisible ? 'renderiza a página' : 'redireciona para /'}`, async () => {
+        permState.flags = flags
+        permState.isCentral = isCentral
+        const { location } = renderAt(leaf.to)
+        if (isVisible) {
+          await waitFor(() => expect(location().pathname).toBe(leaf.to))
+        } else {
+          await waitFor(() => expect(location().pathname).toBe('/'))
+        }
+      })
+    }
+  }
 })

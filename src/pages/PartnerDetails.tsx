@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import {
-  ArrowLeft,
   AlertCircle,
   Ban,
   Building2,
@@ -34,6 +33,7 @@ import type { UpdateEstablishmentInput } from '../features/establishments/types/
 import { queryKeys } from '../lib/query/query-keys'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
+import { PageHeader } from '../components/@core/PageHeader'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { describeStatementTransitionError } from '../features/statements/transition-statement-error'
 import { InfoRow } from '../components/detail/InfoRow'
@@ -174,7 +174,7 @@ export function PartnerDetails() {
     onSuccess: async (updated) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.all })
       notify.success(updated.active ? 'Parceiro ativado' : 'Parceiro desativado')
-      navigate('/partners', { replace: true })
+      navigate('/parceiros', { replace: true })
     },
     onError: (err) =>
       notify.error(
@@ -401,24 +401,41 @@ export function PartnerDetails() {
     })
   }, [statementsQuery.data])
 
+  // `PageHeader` nunca transforma o último item em link (é sempre a página
+  // atual): sem este item final, "Parceiros" perderia o `to` nas trilhas de
+  // carregamento/erro abaixo, embora a página já esteja em `/parceiros/:id`.
+  const partnerDetailsBreadcrumb = [
+    { label: 'Início', to: '/' },
+    { label: 'Parceiros', to: '/parceiros' },
+    { label: 'Parceiro' },
+  ]
+
   if (establishmentQuery.isPending) {
-    return <p className="p-10 text-center font-bold text-text-muted">Carregando parceiro...</p>
+    return (
+      <div className="flex flex-col gap-8">
+        <PageHeader breadcrumb={partnerDetailsBreadcrumb} title="Parceiro" />
+        <p className="p-10 text-center font-bold text-text-muted">Carregando parceiro...</p>
+      </div>
+    )
   }
 
   if (establishmentQuery.error instanceof ApiError && establishmentQuery.error.status === 404) {
-    return <Navigate to="/partners" replace />
+    return <Navigate to="/parceiros" replace />
   }
 
   if (establishmentQuery.isError || !establishmentQuery.data) {
     return (
-      <div className="p-10 text-center">
-        <p className="font-bold text-red-500">Não foi possível carregar o parceiro.</p>
-        <button
-          onClick={() => void establishmentQuery.refetch()}
-          className="mt-3 font-black text-primary"
-        >
-          Tentar novamente
-        </button>
+      <div className="flex flex-col gap-8">
+        <PageHeader breadcrumb={partnerDetailsBreadcrumb} title="Parceiro" />
+        <div className="p-10 text-center">
+          <p className="font-bold text-red-500">Não foi possível carregar o parceiro.</p>
+          <button
+            onClick={() => void establishmentQuery.refetch()}
+            className="mt-3 font-black text-primary"
+          >
+            Tentar novamente
+          </button>
+        </div>
       </div>
     )
   }
@@ -484,14 +501,6 @@ export function PartnerDetails() {
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
       <header className="flex flex-col gap-6">
-        <Link
-          to="/partners"
-          className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary transition-colors"
-        >
-          <ArrowLeft size={16} />
-          Voltar para parceiros
-        </Link>
-
         <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[36px] p-5 md:p-8 shadow-sm overflow-hidden relative">
           <div className="absolute -right-20 -top-24 h-56 w-56 rounded-full bg-primary/10 blur-3xl" />
           <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6">
@@ -500,26 +509,27 @@ export function PartnerDetails() {
                 <Building2 className="w-8 h-8 md:w-10 md:h-10" />
               </div>
 
-              <div className="min-w-0 text-left">
-                <div className="flex flex-wrap items-center gap-2 mb-2">
-                  <span
-                    className={`rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-widest ${
-                      establishment.active
-                        ? 'bg-green-500/10 text-green-500'
-                        : 'bg-red-500/10 text-red-500'
-                    }`}
-                  >
-                    {establishment.active ? 'Ativo' : 'Inativo'}
-                  </span>
-                </div>
-
-                <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base leading-none">
-                  {establishment.name}
-                </h1>
-                <p className="text-sm md:text-base text-text-muted font-medium mt-3 max-w-3xl leading-relaxed">
-                  Este painel consolida os brindes consumidos no estabelecimento e as faturas
-                  mensais que a GAV Resorts precisa repassar ao parceiro.
-                </p>
+              <div className="min-w-0 text-left flex-1">
+                <PageHeader
+                  breadcrumb={[
+                    { label: 'Início', to: '/' },
+                    { label: 'Parceiros', to: '/parceiros' },
+                    { label: establishment.name },
+                  ]}
+                  title={establishment.name}
+                  subtitle="Este painel consolida os brindes consumidos no estabelecimento e as faturas mensais que a GAV Resorts precisa repassar ao parceiro."
+                  badges={
+                    <span
+                      className={`rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-widest ${
+                        establishment.active
+                          ? 'bg-green-500/10 text-green-500'
+                          : 'bg-red-500/10 text-red-500'
+                      }`}
+                    >
+                      {establishment.active ? 'Ativo' : 'Inativo'}
+                    </span>
+                  }
+                />
               </div>
             </div>
 
@@ -528,7 +538,7 @@ export function PartnerDetails() {
             <Can perform="canReviewStatements">
               <Link
                 to={accountPath(partnerId)}
-                state={{ backTo: `/partners/${partnerId}`, backLabel: 'Voltar para o parceiro' }}
+                state={{ backTo: `/parceiros/${partnerId}`, backLabel: 'Voltar para o parceiro' }}
                 data-slot="partner-account-link"
                 className="inline-flex w-fit items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-primary hover:border-primary transition-colors"
               >

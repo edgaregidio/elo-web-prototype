@@ -32,6 +32,9 @@ const server = setupServer(
     return HttpResponse.json({ message: ACCEPTED, expiresInMinutes: 30 }, { status: 202 })
   }),
   http.get('*/auth/me', () => HttpResponse.json({ id: 'user-123', permissions: [] })),
+  // O catálogo de permissões (PP-98): `RequireMembership`/`PublicOnlyRoute`
+  // esperam ele carregar antes de decidir pra onde ir.
+  http.get('*/permissions', () => HttpResponse.json([])),
 )
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }))
@@ -303,7 +306,10 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
   it('com sessão ativa, não abre: vai ao painel como o /login', async () => {
     saveTokens({ accessToken: ACCESS, refreshToken: 'r1' })
     renderAt('/esqueci-senha')
-    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/no-access'))
+    // Sem nenhuma permissão, `getFirstAllowedRoute` cai em `/` — a Início
+    // sempre sabe mostrar algo para o perfil (PP-98), nunca `/vouchers`
+    // (exige `canReadQrCodeAndCode`, que este token não tem).
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/'))
     expect(screen.queryByRole('heading', { name: 'Esqueci minha senha' })).not.toBeInTheDocument()
   })
 })

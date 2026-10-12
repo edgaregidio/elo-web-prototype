@@ -4,10 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider, type InitialEntry } from 'react-router-dom'
 import { AuthContext, type AuthContextType } from '../features/auth/context/auth-context'
 import type { CapabilityName, User } from '../features/auth/types/auth.types'
-
+import { queryKeys } from '../lib/query/query-keys'
 import { PERMISSION_FLAGS } from '../features/auth/permissions/permissions.catalog'
 import type { RemotePermissionDefinition } from '../features/auth/permissions/permission-requirement'
-import { queryKeys } from '../lib/query/query-keys'
 
 // Cada chamada ganha um QueryClient novo, com retry e refetch desligados —
 // um teste de página nunca deve bater rede nem esperar um retry de verdade.
@@ -104,7 +103,8 @@ export function testAuthValue(user: User | null): AuthContextType {
 export function renderWithProviders(ui: ReactElement, options?: RenderWithProvidersOptions) {
   const user = options?.user ?? null
   const queryClient = options?.queryClient ?? createTestQueryClient()
-
+  // Tests that do not care about catalogue contents get the complete API vocabulary;
+  // individual permission tests can replace this query with a narrower fixture.
   if (!queryClient.getQueryData(queryKeys.permissions.list())) {
     queryClient.setQueryData<RemotePermissionDefinition[]>(
       queryKeys.permissions.list(),

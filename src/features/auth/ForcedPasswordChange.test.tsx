@@ -44,9 +44,9 @@ const server = setupServer(
       memberships: [{ company: { id: 'c', name: 'C' }, allUnits: true, units: [] }],
     }),
   ),
-  // Landing route após a troca (permissões []): getFirstAllowedRoute manda a
-  // '/vouchers', que dispara esta listagem ao montar.
-  http.get('*/vouchers', () => HttpResponse.json({ items: [], total: 0, limit: 50, offset: 0 })),
+  // O catálogo de permissões (PP-98): `RequireMembership` espera ele
+  // carregar antes de deixar a Início (destino após a troca) montar.
+  http.get('*/permissions', () => HttpResponse.json([])),
 )
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }))
@@ -231,10 +231,11 @@ describe('/trocar-senha (PP-45)', () => {
         screen.queryByRole('heading', { name: 'Defina uma nova senha' }),
       ).not.toBeInTheDocument(),
     )
-    // Token sem nenhuma permissão: a sessão abre na tela neutra.
-    expect(
-      await screen.findByRole('heading', { name: 'Sem acesso à plataforma' }),
-    ).toBeInTheDocument()
+    // Token sem nenhuma permissão: getFirstAllowedRoute manda para '/' (a
+    // Início sempre sabe mostrar algo; `/vouchers` exige
+    // `canReadQrCodeAndCode`, que este token não tem) — confirma que a rota
+    // certa realmente montou, não só que a tela de troca sumiu.
+    expect(await screen.findByRole('heading', { name: 'Início' })).toBeInTheDocument()
     // O aviso sai mesmo com a tela de troca já desmontada pela sessão aberta.
     expect(notify.success).toHaveBeenCalledWith('Senha alterada!')
   })

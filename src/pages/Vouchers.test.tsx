@@ -780,6 +780,17 @@ describe('Vouchers — envio de e-mail', () => {
   })
 })
 
+describe('Vouchers — PageHeader (PP-98)', () => {
+  it('mostra a trilha Início › Vouchers e o título Vouchers', async () => {
+    renderWithProviders(<Vouchers />, { user: central([]) })
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Vouchers' })).toBeInTheDocument()
+    const trilha = screen.getByRole('navigation', { name: 'Trilha' })
+    expect(within(trilha).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
+    expect(within(trilha).getByText('Vouchers')).toHaveAttribute('aria-current', 'page')
+  })
+})
+
 describe('Vouchers — navegação para o detalhe', () => {
   afterEach(() => {
     vi.clearAllMocks()

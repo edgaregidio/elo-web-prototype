@@ -15,6 +15,7 @@ import {
   transitionStatement,
   transitionStatementsBatch,
 } from '../features/statements/api/statements-api'
+import { getEstablishment } from '../features/establishments/api/establishments-api'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
 import { downloadBlob } from '../lib/download'
@@ -72,6 +73,8 @@ function page(items: StatementListItem[]) {
   return { items, total: items.length, limit: 10, offset: 0 }
 }
 
+// Com a PP-51, as transições da fatura (análise, aprovar/rejeitar, pagar)
+// ficam atrás de canReviewStatements.
 function batchResult(items: BatchTransitionResult['items']): BatchTransitionResult {
   const applied = items.filter((i) => i.outcome === 'APPLIED').length
   return { items, applied, refused: items.length - applied }
@@ -119,6 +122,55 @@ describe('PartnerDetails', () => {
     const body = document.body.textContent ?? ''
     expect(body).not.toMatch(/\(\d{2}\) \d{4,5}-\d{4}/)
     expect(body).not.toMatch(/www\./i)
+  })
+
+  it('mostra a trilha Início › Parceiros › LUGANO (PP-98)', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([]))
+
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'LUGANO' })
+    const trilha = screen.getByRole('navigation', { name: 'Trilha' })
+    expect(within(trilha).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
+    expect(within(trilha).getByRole('link', { name: 'Parceiros' })).toHaveAttribute(
+      'href',
+      '/parceiros',
+    )
+    expect(within(trilha).getByText('LUGANO')).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('mostra o cabeçalho (Início › Parceiros › Parceiro) enquanto carrega (PP-98)', () => {
+    vi.mocked(listStatements).mockResolvedValue(page([]))
+    vi.mocked(getEstablishment).mockImplementationOnce(() => new Promise(() => {}))
+
+    renderPage()
+
+    expect(screen.getByRole('heading', { name: 'Parceiro' })).toBeInTheDocument()
+    const trilha = screen.getByRole('navigation', { name: 'Trilha' })
+    expect(within(trilha).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
+    expect(within(trilha).getByRole('link', { name: 'Parceiros' })).toHaveAttribute(
+      'href',
+      '/parceiros',
+    )
+    expect(within(trilha).getByText('Parceiro')).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByText('Carregando parceiro...')).toBeInTheDocument()
+  })
+
+  it('mostra o cabeçalho (Início › Parceiros › Parceiro) quando falha ao carregar (PP-98)', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([]))
+    vi.mocked(getEstablishment).mockRejectedValueOnce(new Error('falha de rede'))
+
+    renderPage()
+
+    expect(await screen.findByText('Não foi possível carregar o parceiro.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Parceiro' })).toBeInTheDocument()
+    const trilha = screen.getByRole('navigation', { name: 'Trilha' })
+    expect(within(trilha).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
+    expect(within(trilha).getByRole('link', { name: 'Parceiros' })).toHaveAttribute(
+      'href',
+      '/parceiros',
+    )
+    expect(within(trilha).getByText('Parceiro')).toHaveAttribute('aria-current', 'page')
   })
 
   it('"Confirmar pagamento" chama PATCH MARK_PAID e o "Paga" vem da API recarregada', async () => {

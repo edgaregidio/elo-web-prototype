@@ -22,6 +22,7 @@ import { StatusBadge } from '../components/list/StatusBadge'
 import { formatCentsBRL, formatDateTime } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
+import { PageHeader } from '../components/@core/PageHeader'
 
 function formatYearMonth(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -244,82 +245,89 @@ export function Dashboard() {
       onClick={() => setShowCalendar(false)}
     >
       {/* HEADER */}
-      <header className="flex flex-col xl:flex-row xl:items-center justify-between gap-6 px-4 md:px-0 text-left relative z-20">
-        <div>
-          <h1 className="text-3xl font-black tracking-tight text-text-base text-left">Dashboard</h1>
-          <p className="text-text-muted font-medium mt-1 uppercase text-[10px] tracking-widest text-left">
-            Painel Administrativo GAV Resorts
-          </p>
-          {summaryQuery.data && (
-            <p className="text-text-muted mt-1 text-[10px] font-bold uppercase tracking-widest">
-              Resumo: {summaryQuery.data.range.from} a {summaryQuery.data.range.to}
-            </p>
-          )}
-          {summaryQuery.isError && (
-            <p
-              role="alert"
-              className="text-red-500 mt-1 text-[10px] font-bold uppercase tracking-widest"
-            >
-              Não foi possível carregar o resumo
-            </p>
-          )}
-        </div>
-
-        <div className="flex flex-col md:flex-row items-start md:items-center gap-3">
-          <div className="relative" onClick={(e) => e.stopPropagation()}>
-            <button
-              onClick={() => setShowCalendar(!showCalendar)}
-              className="bg-card border border-border px-5 py-3 rounded-2xl flex items-center gap-4 shadow-sm hover:border-primary/50 transition-all group"
-            >
-              <Calendar size={16} className="text-primary" />
-              <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-text-base">
-                <span>
-                  {startMonth
-                    ? startMonth.toLocaleDateString('pt-BR', { month: '2-digit', year: 'numeric' })
-                    : 'De'}
+      <div className="px-4 md:px-0 text-left relative z-20">
+        <PageHeader
+          breadcrumb={[{ label: 'Início', to: '/' }, { label: 'Relatórios' }]}
+          title="Relatórios"
+          subtitle={
+            <>
+              <span className="block uppercase text-[10px] tracking-widest">
+                Painel Administrativo GAV Resorts
+              </span>
+              {summaryQuery.data && (
+                <span className="block mt-1 text-[10px] font-bold uppercase tracking-widest">
+                  Resumo: {summaryQuery.data.range.from} a {summaryQuery.data.range.to}
                 </span>
-                <ArrowRight size={12} className="text-text-muted" />
-                <span>
-                  {endMonth
-                    ? endMonth.toLocaleDateString('pt-BR', { month: '2-digit', year: 'numeric' })
-                    : 'Até'}
+              )}
+              {summaryQuery.isError && (
+                <span
+                  role="alert"
+                  className="block mt-1 text-red-500 text-[10px] font-bold uppercase tracking-widest"
+                >
+                  Não foi possível carregar o resumo
                 </span>
-              </div>
-              <ChevronDown
-                size={14}
-                className={`text-text-muted transition-transform ${showCalendar ? 'rotate-180' : ''}`}
-              />
-            </button>
-
-            {showCalendar && (
-              <div className="absolute top-full left-0 mt-3 bg-card border border-border shadow-2xl rounded-[32px] p-6 w-[320px] animate-in slide-in-from-top-2 duration-300 z-30">
-                <div className="flex justify-between items-center mb-6">
-                  <button
-                    type="button"
-                    aria-label="Ano anterior"
-                    onClick={() => setCalendarYear((year) => year - 1)}
-                    className="p-2 hover:bg-input rounded-full"
-                  >
-                    <ChevronLeft size={16} />
-                  </button>
-                  <span className="text-[11px] font-black uppercase tracking-widest">
-                    Ano: {calendarYear}
+              )}
+            </>
+          }
+          primaryAction={
+            <div className="relative" onClick={(e) => e.stopPropagation()}>
+              <button
+                onClick={() => setShowCalendar(!showCalendar)}
+                className="bg-card border border-border px-5 py-3 rounded-2xl flex items-center gap-4 shadow-sm hover:border-primary/50 transition-all group"
+              >
+                <Calendar size={16} className="text-primary" />
+                <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-text-base">
+                  <span>
+                    {startMonth
+                      ? startMonth.toLocaleDateString('pt-BR', {
+                          month: '2-digit',
+                          year: 'numeric',
+                        })
+                      : 'De'}
                   </span>
-                  <button
-                    type="button"
-                    aria-label="Próximo ano"
-                    onClick={() => setCalendarYear((year) => year + 1)}
-                    className="p-2 hover:bg-input rounded-full"
-                  >
-                    <ChevronRight size={16} />
-                  </button>
+                  <ArrowRight size={12} className="text-text-muted" />
+                  <span>
+                    {endMonth
+                      ? endMonth.toLocaleDateString('pt-BR', { month: '2-digit', year: 'numeric' })
+                      : 'Até'}
+                  </span>
                 </div>
-                <div className="grid grid-cols-3 gap-2 text-center">{renderMonths()}</div>
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
+                <ChevronDown
+                  size={14}
+                  className={`text-text-muted transition-transform ${showCalendar ? 'rotate-180' : ''}`}
+                />
+              </button>
+
+              {showCalendar && (
+                <div className="absolute top-full left-0 sm:left-auto sm:right-0 mt-3 bg-card border border-border shadow-2xl rounded-[32px] p-6 w-[320px] animate-in slide-in-from-top-2 duration-300 z-30">
+                  <div className="flex justify-between items-center mb-6">
+                    <button
+                      type="button"
+                      aria-label="Ano anterior"
+                      onClick={() => setCalendarYear((year) => year - 1)}
+                      className="p-2 hover:bg-input rounded-full"
+                    >
+                      <ChevronLeft size={16} />
+                    </button>
+                    <span className="text-[11px] font-black uppercase tracking-widest">
+                      Ano: {calendarYear}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Próximo ano"
+                      onClick={() => setCalendarYear((year) => year + 1)}
+                      className="p-2 hover:bg-input rounded-full"
+                    >
+                      <ChevronRight size={16} />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-center">{renderMonths()}</div>
+                </div>
+              )}
+            </div>
+          }
+        />
+      </div>
 
       {/* GRID DE STATS DYNAMICOS REFORMULADOS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 md:gap-6 px-4 md:px-0 text-left relative z-10">
@@ -415,25 +423,25 @@ export function Dashboard() {
         {canViewMonetaryTotals && (
           <div className="lg:col-span-3 flex flex-col gap-6 text-left relative z-[1]">
             <div className="bg-primary p-8 rounded-[32px] text-white flex flex-col justify-between shadow-2xl shadow-primary/20 relative overflow-hidden flex-1 min-h-[200px]">
-            <div className="absolute top-0 right-0 p-8 opacity-10 rotate-12">
-              <HandCoins size={120} />
-            </div>
-            <div className="relative z-10 text-left">
-              <h3 className="font-black opacity-60 uppercase tracking-[0.2em] text-[10px] mb-2 text-white text-left">
-                Repasse Acumulado
-              </h3>
-              <p className="text-4xl font-black tracking-tighter leading-none text-white text-left">
-                {summaryQuery.isPending
-                  ? '—'
-                  : accumulatedRepayment.toLocaleString('pt-BR', {
-                      style: 'currency',
-                      currency: 'BRL',
-                    })}
-              </p>
-              <p className="text-[10px] font-bold opacity-80 mt-6 leading-relaxed uppercase tracking-widest text-white text-left">
-                Baseado no filtro de período selecionado
-              </p>
-            </div>
+              <div className="absolute top-0 right-0 p-8 opacity-10 rotate-12">
+                <HandCoins size={120} />
+              </div>
+              <div className="relative z-10 text-left">
+                <h3 className="font-black opacity-60 uppercase tracking-[0.2em] text-[10px] mb-2 text-white text-left">
+                  Repasse Acumulado
+                </h3>
+                <p className="text-4xl font-black tracking-tighter leading-none text-white text-left">
+                  {summaryQuery.isPending
+                    ? '—'
+                    : accumulatedRepayment.toLocaleString('pt-BR', {
+                        style: 'currency',
+                        currency: 'BRL',
+                      })}
+                </p>
+                <p className="text-[10px] font-bold opacity-80 mt-6 leading-relaxed uppercase tracking-widest text-white text-left">
+                  Baseado no filtro de período selecionado
+                </p>
+              </div>
             </div>
           </div>
         )}

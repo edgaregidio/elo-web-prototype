@@ -5,6 +5,7 @@ import { ChevronDown, Edit, Info, Plus, X } from 'lucide-react'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { Can } from '../features/auth/components/Can'
 import { notify } from '../components/@core/CustomToast'
+import { PageHeader } from '../components/@core/PageHeader'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { StatusBadge } from '../components/list/StatusBadge'
@@ -414,59 +415,58 @@ export function Benefits() {
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-        <div>
-          <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
-              Benefícios
-            </h1>
-            <StatusBadge tone="slate" label="Sincronizado do TSE" />
-          </div>
-          <p className="text-sm md:text-base text-text-muted font-medium mt-1">
-            Gerencie o catálogo de benefícios e brindes oferecidos pelos estabelecimentos.
-          </p>
-          {/*
-            Aviso recolhido, aberto sob demanda. No TSE o tipo de brinde não
-            diz para quem serve — casal ou PJ é decidido no brinde emitido —,
-            então todo benefício sincronizado nasce válido para os dois
-            (ADR-0025 do elo-api). Sem isto, quem olha a lista e não vê a
-            elegibilidade (só conta Pagana abre o formulário) não tem como
-            saber por quê.
-          */}
-          <Disclosure>
-            {({ open }) => (
-              <div className="mt-3">
-                <DisclosureButton className="inline-flex items-center gap-1.5 text-xs font-bold text-text-muted hover:text-primary transition-colors cursor-pointer">
-                  <Info size={14} aria-hidden="true" />
-                  Por que todo benefício vale para casal e para PJ?
-                  <ChevronDown
-                    size={14}
-                    aria-hidden="true"
-                    className={`transition-transform ${open ? 'rotate-180' : ''}`}
-                  />
-                </DisclosureButton>
-                <DisclosurePanel className="mt-2 max-w-2xl rounded-xl border border-border bg-input p-4 text-sm text-text-muted leading-relaxed">
-                  No TSE, o tipo de brinde não diz para quem ele serve. Quem define se o voucher é
-                  de casal ou de PJ é o <strong>brinde emitido</strong> — o beneficiário escolhido
-                  na hora da emissão. Por isso todo benefício sincronizado do TSE chega válido para
-                  os dois. Restringir um benefício a um único tipo é uma decisão feita aqui no Elo,
-                  por benefício.
-                </DisclosurePanel>
-              </div>
-            )}
-          </Disclosure>
-        </div>
+      <PageHeader
+        breadcrumb={[
+          { label: 'Início', to: '/' },
+          { label: 'Parceiros', to: '/parceiros' },
+          { label: 'Benefícios' },
+        ]}
+        title="Benefícios"
+        subtitle="Gerencie o catálogo de benefícios e brindes oferecidos pelos estabelecimentos."
+        badges={<StatusBadge tone="slate" label="Sincronizado do TSE" />}
+        primaryAction={
+          <Can perform="canManageMasterData" capability="benefitWrites" requirePagana>
+            <button
+              type="button"
+              onClick={handleOpenCreate}
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
+            >
+              <Plus size={18} /> Novo benefício
+            </button>
+          </Can>
+        }
+      />
 
-        <Can perform="canManageMasterData" capability="benefitWrites" requirePagana>
-          <button
-            type="button"
-            onClick={handleOpenCreate}
-            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
-          >
-            <Plus size={18} /> Novo benefício
-          </button>
-        </Can>
-      </div>
+      {/*
+        Aviso recolhido, aberto sob demanda. No TSE o tipo de brinde não
+        diz para quem serve — casal ou PJ é decidido no brinde emitido —,
+        então todo benefício sincronizado nasce válido para os dois
+        (ADR-0025 do elo-api). Sem isto, quem olha a lista e não vê a
+        elegibilidade (só conta Pagana abre o formulário) não tem como
+        saber por quê.
+      */}
+      <Disclosure>
+        {({ open }) => (
+          <div>
+            <DisclosureButton className="inline-flex items-center gap-1.5 text-xs font-bold text-text-muted hover:text-primary transition-colors cursor-pointer">
+              <Info size={14} aria-hidden="true" />
+              Por que todo benefício vale para casal e para PJ?
+              <ChevronDown
+                size={14}
+                aria-hidden="true"
+                className={`transition-transform ${open ? 'rotate-180' : ''}`}
+              />
+            </DisclosureButton>
+            <DisclosurePanel className="mt-2 max-w-2xl rounded-xl border border-border bg-input p-4 text-sm text-text-muted leading-relaxed">
+              No TSE, o tipo de brinde não diz para quem ele serve. Quem define se o voucher é de
+              casal ou de PJ é o <strong>brinde emitido</strong> — o beneficiário escolhido na hora
+              da emissão. Por isso todo benefício sincronizado do TSE chega válido para os dois.
+              Restringir um benefício a um único tipo é uma decisão feita aqui no Elo, por
+              benefício.
+            </DisclosurePanel>
+          </div>
+        )}
+      </Disclosure>
 
       <ListToolbar
         list={list}

@@ -34,22 +34,17 @@ vi.mock('./hooks/use-permission', () => ({
   usePermission: () => ({
     user: null,
     isPagana: false,
-    hasPermission: (flag: string) => flag === 'canIssueVouchers' || flag === 'canReadQrCodeAndCode',
+    hasPermission: () => false,
     hasAnyPermission: () => false,
     hasAllPermissions: () => false,
     hasCapability: () => false,
     canViewMonetaryTotals: false,
-    can: (requirement: unknown) =>
-      requirement === 'canReadQrCodeAndCode' ||
-      (typeof requirement === 'object' &&
-        requirement !== null &&
-        'any' in requirement &&
-        Array.isArray(requirement.any) &&
-        requirement.any.includes('canIssueVouchers')),
+    can: (requirement: unknown) => requirement === 'canReadQrCodeAndCode',
     isPermissionsCatalogLoading: false,
     hasPermissionsCatalogError: false,
   }),
 }))
+
 
 const server = setupServer(
   http.post('*/auth/login', () =>
@@ -73,7 +68,9 @@ function renderApp() {
   })
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/login']}>
+      {/* Abre direto /vouchers: sem sessão vai para /login e, depois do
+          login, volta para /vouchers — a página que dispara o GET /vouchers. */}
+      <MemoryRouter initialEntries={['/vouchers']}>
         <AuthProvider>
           <MainRoutes />
         </AuthProvider>

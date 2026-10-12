@@ -1,11 +1,11 @@
 import { fireEvent, screen } from '@testing-library/react'
-import { paganaUser, renderWithProviders } from '../../test/renderWithProviders'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 // @tanstack/react-table is on v9 here; DataTable re-exports the v8-shaped
 // `ColumnDef<TData, TValue>` from the official legacy compatibility bridge
 // (see the comment in DataTable.tsx) so column defs stay two-generic.
 import { useListState } from '../../hooks/use-list-state'
 import { DataTable, type ColumnDef } from './DataTable'
+import { renderWithProviders, paganaUser } from '../../test/renderWithProviders'
 
 interface Row {
   id: string
@@ -121,6 +121,37 @@ describe('DataTable', () => {
     expect(screen.getByText('x').closest('td')).toHaveClass('text-right')
     // The sortable "Nome" column stays unaffected — no align meta, no text-right.
     expect(screen.getByRole('columnheader', { name: /nome/i })).not.toHaveClass('text-right')
+  })
+
+  it('hides a column whose requirement the user does not meet', () => {
+    const restrictedColumns: ColumnDef<Row, unknown>[] = [
+      ...COLUMNS,
+      {
+        id: 'audit',
+        header: 'Auditoria',
+        cell: () => 'restrito',
+        meta: { requires: 'canViewAudit' },
+      },
+    ]
+    function RestrictedHarness() {
+      const list = useListState({ filters: [], defaultSort: 'name' })
+      return (
+        <DataTable
+          columns={restrictedColumns}
+          data={[{ id: '1', name: 'Maria' }]}
+          total={1}
+          list={list}
+          isPending={false}
+          isError={false}
+          onRetry={() => {}}
+          emptyMessage="Nenhum registro."
+        />
+      )
+    }
+
+    mount(<RestrictedHarness />)
+    expect(screen.queryByText('Auditoria')).not.toBeInTheDocument()
+    expect(screen.queryByText('restrito')).not.toBeInTheDocument()
   })
 
   describe('linha clicável', () => {

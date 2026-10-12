@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Search, Moon, Sun, Menu as MenuIcon, RefreshCw } from 'lucide-react'
-import { useAuth } from '../../features/auth/context/use-auth'
-import { ScopeSummary } from '../../features/auth/components/ScopeSummary'
+import { Menu as MenuIcon, RefreshCw } from 'lucide-react'
+import { AccountMenu } from './AccountMenu'
 
 interface NavbarProps {
   toggleMobile: () => void
@@ -12,19 +11,7 @@ interface NavbarProps {
 
 export function Navbar({ toggleMobile, theme, toggleTheme }: NavbarProps) {
   const queryClient = useQueryClient()
-  const { user } = useAuth()
   const [isRefreshing, setIsRefreshing] = useState(false)
-
-  const userName = user?.name || 'Usuário'
-  const userRole =
-    typeof user?.role === 'object' && user?.role !== null
-      ? (user.role as { label?: string; name?: string }).label ||
-        (user.role as { label?: string; name?: string }).name ||
-        'Usuário'
-      : typeof user?.role === 'string'
-        ? user.role
-        : 'Usuário'
-  const avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(userName)}&background=820AD1&color=fff`
 
   const handleRefresh = async () => {
     setIsRefreshing(true)
@@ -45,37 +32,17 @@ export function Navbar({ toggleMobile, theme, toggleTheme }: NavbarProps) {
 
   return (
     <nav className="h-20 bg-page/80 backdrop-blur-md border-b border-border px-6 md:px-10 flex items-center justify-between sticky top-0 z-30">
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-4 flex-1 min-w-0">
         <button onClick={toggleMobile} className="lg:hidden p-2 hover:bg-card rounded-lg">
           <MenuIcon size={24} />
         </button>
-        <div className="hidden md:flex items-center gap-3 bg-input px-4 py-2 rounded-xl border border-border w-96 transition-all focus-within:border-primary">
-          <Search size={18} className="text-text-muted" />
-          <input
-            type="text"
-            placeholder="Buscar parceiros ou vouchers..."
-            className="bg-transparent outline-none w-full text-sm text-text-base placeholder:text-text-muted/50"
-          />
-        </div>
+
+        {/* Reservado para o contexto de trabalho (empresa/sala/período — PR 2)
+            e a busca global (PR 3). */}
+        <div data-slot="context" className="flex-1 min-w-0" />
       </div>
 
       <div className="flex items-center gap-3 md:gap-6">
-        <button
-          onClick={toggleTheme}
-          className="p-2.5 hover:bg-card rounded-xl border border-border text-text-muted transition-all cursor-pointer"
-          title="Alternar tema"
-        >
-          {theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}
-        </button>
-
-        {/* Botão de notificações comentado */}
-        {/* 
-        <div className="relative p-2.5 hover:bg-card rounded-xl border border-border text-text-muted cursor-pointer">
-          <Bell size={20} />
-          <span className="absolute top-2 right-2 w-2 h-2 bg-primary rounded-full border-2 border-page"></span>
-        </div>
-        */}
-
         {/* Botão de Refresh para recarregar as requisições ativas da tela atual */}
         <button
           type="button"
@@ -86,18 +53,7 @@ export function Navbar({ toggleMobile, theme, toggleTheme }: NavbarProps) {
           <RefreshCw size={20} className={isRefreshing ? 'animate-spin text-primary' : ''} />
         </button>
 
-        <div className="flex items-center gap-3 border-l border-border pl-6 ml-3">
-          <div className="text-right hidden sm:flex flex-col items-end max-w-64">
-            <p className="text-sm font-bold leading-tight">{userName}</p>
-            <p className="text-[10px] text-text-muted uppercase font-bold tracking-tighter">
-              {userRole}
-            </p>
-            <ScopeSummary />
-          </div>
-          <div className="w-10 h-10 rounded-full bg-primary/20 border-2 border-primary overflow-hidden">
-            <img src={avatarUrl} alt={`Avatar de ${userName}`} />
-          </div>
-        </div>
+        <AccountMenu theme={theme} toggleTheme={toggleTheme} />
       </div>
     </nav>
   )

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, Copy, Sparkles, X } from 'lucide-react'
+import { Check, Copy, Sparkles, X } from 'lucide-react'
+import { PageHeader } from '../components/@core/PageHeader'
 import { RoleCard } from '../components/common/users/RoleCard'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { PasswordInput } from '../components/common/PasswordInput'
@@ -546,7 +547,7 @@ export default function UserCreatePage() {
           )
           return false
         }
-        if (mounted.current) navigate('/users')
+        if (mounted.current) navigate('/usuarios')
         return true
       })
       return
@@ -611,7 +612,7 @@ export default function UserCreatePage() {
           'O usuário foi criado, mas a resposta do servidor veio incompleta.',
         )
         allowNextNavigation()
-        navigate('/users')
+        navigate('/usuarios')
         return true
       }
       // Quem diz se a senha ficou temporária é a RESPOSTA, não o pedido
@@ -626,7 +627,7 @@ export default function UserCreatePage() {
       }
       allowNextNavigation()
       navigate(
-        markedTemporary || variables.temporaryPassword ? `/users/${created.id}/edit` : '/users',
+        markedTemporary || variables.temporaryPassword ? `/usuarios/${created.id}` : '/usuarios',
       )
       return true
     })
@@ -656,28 +657,21 @@ export default function UserCreatePage() {
 
   return (
     <div className="mx-auto max-w-7xl">
-      <div className="mb-6">
-        <Link
-          to="/users"
-          className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary transition-colors"
-        >
-          <ArrowLeft size={16} />
-          Voltar para usuários
-        </Link>
-      </div>
-
-      <div className="mb-8 flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
-            {isEditing ? 'Editar Usuário' : 'Novo Usuário'}
-          </h1>
-
-          <p className="mt-1 text-sm md:text-base font-medium text-text-muted">
-            {isEditing
+      <div className="mb-8">
+        <PageHeader
+          breadcrumb={[
+            { label: 'Início', to: '/' },
+            { label: 'Administração' },
+            { label: 'Usuários', to: '/usuarios' },
+            { label: isEditing ? 'Editar usuário' : 'Novo usuário' },
+          ]}
+          title={isEditing ? 'Editar usuário' : 'Novo usuário'}
+          subtitle={
+            isEditing
               ? 'Atualize os dados, perfil e status do usuário.'
-              : 'Cadastre um usuário para acesso ao parceiro.'}
-          </p>
-        </div>
+              : 'Cadastre um usuário para acesso ao parceiro.'
+          }
+        />
       </div>
 
       <form id="user-form" noValidate onSubmit={handleSubmit} className="space-y-6">

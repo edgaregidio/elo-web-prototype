@@ -3,13 +3,16 @@ import {
   Route,
   Navigate,
   Outlet,
-  useSearchParams,
   useLocation,
+  useNavigate,
+  useSearchParams,
   useParams,
 } from 'react-router-dom'
 import { LoginVoucher } from './pages/LoginVoucher'
 import { Dashboard } from './pages/Dashboard'
 import { DefaultLayout } from './components/@core/DefaultLayout'
+import { RedirectTo } from './components/@core/RedirectTo'
+import { Home } from './pages/Home'
 import { Partners } from './pages/Partners'
 import { PartnerDetails } from './pages/PartnerDetails'
 import { VoucherDetails } from './pages/VoucherDetails'
@@ -35,7 +38,6 @@ import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { AccountPage } from './pages/AccountPage'
 import { useAuth } from './features/auth/context/use-auth'
-import { NoAllowedRoute } from './features/auth/components/NoAllowedRoute'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
 import {
   SignedInResetNotice,
@@ -45,7 +47,7 @@ import { readResetToken } from './features/auth/password-reset'
 
 import { usePermission } from './features/auth/hooks/use-permission'
 import type { PermissionRequirement } from './features/auth/permissions/permission-requirement'
-import { requirementForPath } from './features/auth/permissions/route-permissions'
+import { loginRedirectTarget } from './features/auth/login-redirect'
 import { Profiles } from './pages/Profiles'
 import { GrantRequests } from './pages/GrantRequests'
 import { ProfileForm } from './pages/ProfileForm'
@@ -54,6 +56,52 @@ import { useQuery } from '@tanstack/react-query'
 import { queryKeys } from './lib/query/query-keys'
 import { getUser } from './features/users/api/users-api'
 import { getFirstAllowedRoute } from './features/auth/permissions/first-allowed-route'
+import { requirementForPath } from './features/auth/permissions/route-permissions'
+import { PARTNERS_READ } from './components/@core/nav-items'
+
+function PermissionsCatalogStatus({ error = false }: { error?: boolean }) {
+  const { logout } = useAuth()
+  const { retryPermissionsCatalog } = usePermission()
+  const navigate = useNavigate()
+
+  const handleLogout = () => {
+    logout()
+    navigate('/login', { replace: true })
+  }
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-page p-6">
+      <div className="max-w-md rounded-3xl border border-border bg-card p-8 text-center shadow-sm">
+        <h1 className="text-lg font-black text-text-base">
+          {error ? 'Não foi possível carregar suas permissões' : 'Carregando permissões'}
+        </h1>
+        <p className="mt-2 text-sm text-text-muted">
+          {error
+            ? 'Tente novamente em instantes ou saia e entre de novo.'
+            : 'Estamos preparando o acesso seguro à plataforma.'}
+        </p>
+        {error && (
+          <div className="mt-6 flex justify-center gap-3">
+            <button
+              type="button"
+              onClick={retryPermissionsCatalog}
+              className="rounded-2xl bg-primary px-5 py-2 text-sm font-bold text-white hover:bg-primary-hover cursor-pointer"
+            >
+              Tentar novamente
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="rounded-2xl border border-border px-5 py-2 text-sm font-bold text-text-base cursor-pointer"
+            >
+              Sair
+            </button>
+          </div>
+        )}
+      </div>
+    </main>
+  )
+}
 
 /**
  * Troca obrigatória pendente: nenhuma rota abre — painel, login, esqueci a
@@ -71,25 +119,38 @@ function PendingPasswordChangeGate() {
 
 function ProtectedRoute() {
   const { isAuthenticated, isInitializing } = useAuth()
+  const location = useLocation()
 
   if (isInitializing) return null
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />
+    // Guarda a página pedida: depois do login, o usuário volta para ela.
+    return <Navigate to="/login" replace state={{ from: location }} />
   }
 
   return <Outlet />
 }
 
 /**
- * Em volta das rotas que exigem vínculo. Sessão válida, mas sem vínculo: a API
- * responde 403 em toda rota fora de `/auth/*`, então uma tela só explica, em
- * vez do mesmo 403 repetido em cada lista. `/conta` fica fora deste layout:
- * trocar a própria senha não exige vínculo.
+ * Em volta das rotas que exigem vínculo E o catálogo de permissões. Sessão
+ * válida, mas sem vínculo: a API responde 403 em toda rota fora de `/auth/*`,
+ * então uma tela só explica, em vez do mesmo 403 repetido em cada lista.
+ * `/conta` fica fora deste gate (e do `ProtectedRoute` original não bastava:
+ * ela não exige vínculo nem o catálogo, então os dois ficariam presos
+ * "carregando" pra sempre com `canManageMasterData`/`canReviewStatements`
+ * nunca pedidos). A ordem importa: sem vínculo o catálogo nunca chega (403
+ * NO_ACTIVE_MEMBERSHIP, desligado em `usePermission`), então o `noActiveMembership`
+ * decide primeiro, antes de olhar o estado do catálogo.
  */
 function RequireMembership() {
   const { noActiveMembership } = useAuth()
-  return noActiveMembership ? <NoActiveMembership /> : <Outlet />
+  const { isPermissionsCatalogLoading, hasPermissionsCatalogError } = usePermission()
+
+  if (noActiveMembership) return <NoActiveMembership />
+  if (isPermissionsCatalogLoading) return <PermissionsCatalogStatus />
+  if (hasPermissionsCatalogError) return <PermissionsCatalogStatus error />
+
+  return <Outlet />
 }
 
 /**
@@ -101,18 +162,6 @@ function RequireMembership() {
 function AppLayout() {
   const { noActiveMembership } = useAuth()
   return <DefaultLayout bare={noActiveMembership} />
-}
-
-function NoAccessRoute() {
-  const { hasPermission } = usePermission()
-  const target = getFirstAllowedRoute(hasPermission)
-  return target === '/no-access' ? <NoAllowedRoute /> : <Navigate to={target} replace />
-}
-
-function SmartHomeRedirect() {
-  const { hasPermission } = usePermission()
-  const target = getFirstAllowedRoute(hasPermission)
-  return <Navigate to={target} replace />
 }
 
 /**
@@ -170,36 +219,60 @@ function LegacyBeneficiariesRedirect() {
 }
 
 export function RequirePermission({
-  permission,
+  requirement,
   redirectTo,
 }: {
-  permission: PermissionRequirement
+  requirement: PermissionRequirement
   redirectTo?: string
 }) {
-  const { can, hasPermission, isPermissionsCatalogLoading, hasPermissionsCatalogError } =
-    usePermission()
-  if (isPermissionsCatalogLoading) return <p role="status">Carregando permissões...</p>
-  if (hasPermissionsCatalogError)
-    return <p role="alert">Não foi possível carregar as permissões. Tente novamente.</p>
-
-  if (!can(permission)) {
-    const fallback = redirectTo ?? getFirstAllowedRoute(hasPermission)
-    return <Navigate to={fallback} replace />
+  // `RequireMembership`, por fora de toda rota que usa isto, já segura o
+  // render até o catálogo carregar (e mostra o erro com "Tentar de novo"):
+  // aqui `can` nunca vê o catálogo em loading/erro.
+  const { can } = usePermission()
+  if (!can(requirement)) {
+    return <Navigate to={redirectTo ?? '/'} replace />
   }
 
   return <Outlet />
 }
 
 /**
+ * Conta central (sem estabelecimento) × conta de parceiro. Para uma flag
+ * compartilhada pelos dois lados (`canManageUsers`) que só faz sentido do
+ * lado central — a lista de Solicitações viria sempre vazia para um
+ * parceiro — e não cabe no `PermissionRequirement` de `RequirePermission`.
+ */
+function RequireCentral() {
+  const { isCentral } = usePermission()
+  if (!isCentral) return <Navigate to="/" replace />
+  return <Outlet />
+}
+
+/**
  * Páginas só para quem não está logado (`/login`, `/esqueci-senha`): com
- * sessão, vão ao painel — quem está logado troca a senha em `/conta`. Ficam
+ * sessão, volta para a página pedida antes do login (`loginRedirectTarget`)
+ * — sem uma pedida, cai em `/`, que já é a Início de qualquer perfil. Ficam
  * dentro de `PendingPasswordChangeGate`: aqui nunca há troca pendente.
  */
 function PublicOnlyRoute() {
-  const { isAuthenticated, isInitializing } = useAuth()
-  const { hasPermission } = usePermission()
+  const { isAuthenticated, isInitializing, noActiveMembership } = useAuth()
+  const { isPermissionsCatalogLoading, hasPermissionsCatalogError } = usePermission()
+  const location = useLocation()
+
   if (isInitializing) return null
-  if (isAuthenticated) return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
+
+  if (isAuthenticated) {
+    // Sem vínculo o catálogo nunca chega (403 NO_ACTIVE_MEMBERSHIP): sai do
+    // login e deixa o ProtectedRoute/RequireMembership mostrar a tela
+    // "Conta sem vínculo", em vez de ficar presa "carregando" pra sempre.
+    if (noActiveMembership) {
+      return <Navigate to={loginRedirectTarget(location.state)} replace />
+    }
+    if (isPermissionsCatalogLoading) return <PermissionsCatalogStatus />
+    if (hasPermissionsCatalogError) return <PermissionsCatalogStatus error />
+    return <Navigate to={loginRedirectTarget(location.state)} replace />
+  }
+
   return <Outlet />
 }
 
@@ -283,29 +356,6 @@ function UserDetailRoute() {
   )
 }
 
-function RequireCatalog() {
-  const { isPermissionsCatalogLoading, hasPermissionsCatalogError, retryPermissionsCatalog } =
-    usePermission()
-  if (isPermissionsCatalogLoading) return <p role="status">Carregando permissões...</p>
-  // Sem o catálogo nenhuma permissão vale, e a consulta não se refaz sozinha
-  // (sem refetch em foco ou reconexão): o botão é a única saída sem recarregar.
-  // Ao tentar de novo a consulta volta a `pending`, e a tela acima reaparece.
-  if (hasPermissionsCatalogError)
-    return (
-      <div role="alert" className="flex flex-col items-start gap-3 p-6">
-        <p>Não foi possível carregar as permissões.</p>
-        <button
-          type="button"
-          className="rounded-lg border border-border px-4 py-2 text-sm font-medium"
-          onClick={() => void retryPermissionsCatalog()}
-        >
-          Tentar novamente
-        </button>
-      </div>
-    )
-  return <Outlet />
-}
-
 export function MainRoutes() {
   return (
     <Routes>
@@ -330,120 +380,132 @@ export function MainRoutes() {
             {/* Minha conta — todo perfil troca a própria senha (PP-45), com ou sem vínculo */}
             <Route path="conta" element={<AccountPage />} />
             <Route element={<RequireMembership />}>
-              <Route element={<RequireCatalog />}>
-                <Route index element={<SmartHomeRedirect />} />
-                <Route path="no-access" element={<NoAccessRoute />} />
-                <Route
-                  element={<RequirePermission permission={requirementForPath('/vouchers')!} />}
-                >
-                  <Route path="vouchers" element={<Vouchers />} />
-                  <Route path="vouchers/:idOrCode" element={<VoucherDetails />} />
-                </Route>
-                <Route element={<RequirePermission permission={{ pagana: true }} />}>
-                  <Route path="profiles" element={<Profiles />} />
-                  <Route path="profiles/new" element={<ProfileForm />} />
-                  <Route path="profiles/:id" element={<ProfileForm />} />
-                </Route>
+              <Route index element={<Home />} />
 
-                {/* Dashboard */}
-                <Route element={<RequirePermission permission="canViewMonthlyHistory" />}>
-                  <Route path="dashboard" element={<Dashboard />} />
-                </Route>
+              {/* Vouchers */}
+              <Route element={<RequirePermission requirement="canReadQrCodeAndCode" />}>
+                <Route path="vouchers" element={<Vouchers />} />
+                <Route path="vouchers/:idOrCode" element={<VoucherDetails />} />
+              </Route>
+              <Route element={<RequirePermission requirement="canValidateVouchers" />}>
+                <Route path="consultar" element={<Verification />} />
+              </Route>
 
-                {/* Master Data */}
-                <Route element={<RequirePermission permission="canManageMasterData" />}>
-                  {/* Brindes (PP-100): uma página por preset. São componentes
-                      distintos, então trocar entre elas já remonta a lista. */}
-                  <Route path="brindes/pj" element={<BrindesPj />} />
-                  <Route path="brindes/casais" element={<BrindesCasais />} />
-                  <Route path="brindes/funcionarios" element={<BrindesFuncionarios />} />
-                  <Route path="beneficiaries" element={<LegacyBeneficiariesRedirect />} />
-                  <Route path="benefits" element={<Benefits />} />
-                </Route>
+              {/* Perfis (contas internas Pagana) */}
+              <Route element={<RequirePermission requirement={{ pagana: true }} />}>
+                <Route path="perfis" element={<Profiles />} />
+                <Route path="perfis/novo" element={<ProfileForm />} />
+                <Route path="perfis/:id" element={<ProfileForm />} />
+              </Route>
 
-                <Route
-                  element={<RequirePermission permission={requirementForPath('/partners')!} />}
-                >
-                  <Route path="partners" element={<Partners />} />
-                  <Route path="partners/:partnerId" element={<PartnerDetails />} />
-                </Route>
-
-                <Route
-                  element={
-                    <RequirePermission permission={requirementForPath('/grant-requests')!} />
-                  }
-                >
-                  <Route path="grant-requests" element={<GrantRequests />} />
-                </Route>
-
-                {/* PP-345: recorte global (superadmin Pagana COM a flag) OU política
-                    (`canConfigureCompanySync`) — o requisito mora em ROUTE_PERMISSIONS. */}
-                <Route
-                  element={<RequirePermission permission={requirementForPath('/sync-config')!} />}
-                >
-                  <Route path="sync-config" element={<SyncConfig />} />
-                </Route>
-
-                {/* Users */}
-                <Route element={<RequirePermission permission="canManageUsers" />}>
-                  <Route path="users" element={<Users />} />
-                  {/* Mesmo gate do botão "Novo usuário GAV": canManageUsers é flag de
-                      parceiro também, e um admin de parceiro não cria conta central. */}
-                  <Route element={<RequirePermission permission="canManageMasterData" />}>
-                    <Route path="users/gav/new" element={<GavUserPage />} />
-                  </Route>
-                  <Route path="users/partner/new" element={<UserFormRoute />} />
-                  <Route path="users/partner/:userId" element={<UserFormRoute />} />
-                  <Route path="users/:userId/edit" element={<UserDetailRoute />} />
-                  <Route path="users/:userId" element={<UserDetailRoute />} />
-                  <Route path="create" element={<UserFormRoute />} />
-                  <Route path="createuser" element={<UserFormRoute />} />
-                </Route>
-
-                {/* Verification */}
-                <Route element={<RequirePermission permission="canValidateVouchers" />}>
-                  <Route path="verification" element={<Verification />} />
-                </Route>
-
-                {/* Extrato detalhado (PP-72) */}
-                <Route
-                  element={
-                    <RequirePermission permission={requirementForPath('/financeiro/detalhado')!} />
-                  }
-                >
-                  <Route path="financeiro/detalhado" element={<DetailedStatement />} />
-                </Route>
-
-                {/* Fechamento mensal (PP-73). Mesma flag que a rota de lote da API
-                    exige — a tela não inventa um gate próprio. */}
-                <Route
-                  element={
-                    <RequirePermission permission={requirementForPath('/financeiro/fechamento')!} />
-                  }
-                >
-                  <Route path="financeiro/fechamento" element={<MonthlyClosing />} />
-                  {/* Conta do parceiro (PP-142). A mesma flag do fechamento: quem revisa
-                      extratos é quem lê e ajusta a conta. */}
-                  <Route
-                    path="financeiro/parceiros/:partnerId/conta"
-                    element={<PartnerAccount />}
+              {/* Sincronização com o TSE (PP-345): recorte global (superadmin
+                  Pagana COM a flag) OU política (`canConfigureCompanySync` +
+                  leitura da estrutura) — o requisito mora em ROUTE_PERMISSIONS,
+                  o mesmo que o menu usa. `allOf: []` nunca libera. */}
+              <Route
+                element={
+                  <RequirePermission
+                    requirement={requirementForPath('/sync-config') ?? { allOf: [] }}
                   />
-                </Route>
+                }
+              >
+                <Route path="sync-config" element={<SyncConfig />} />
+              </Route>
 
-                {/* Reenviar do TSE por chave (PP-344): superadmin Pagana COM a flag —
-                    a API exige as duas, como em /sync-config. Fora de
-                    ROUTE_PERMISSIONS de propósito: nunca é tela de pouso. */}
-                <Route element={<RequirePermission permission={{ pagana: true }} />}>
-                  <Route element={<RequirePermission permission="canReplayTseRecords" />}>
-                    <Route path="sincronizacao/reenviar-tse" element={<TseReplay />} />
-                  </Route>
+              {/* Reenviar do TSE por chave (PP-344): superadmin Pagana COM a flag —
+                  a API exige as duas, como em /sync-config. Fora de
+                  ROUTE_PERMISSIONS de propósito: nunca é tela de pouso. */}
+              <Route element={<RequirePermission requirement={{ pagana: true }} />}>
+                <Route element={<RequirePermission requirement="canReplayTseRecords" />}>
+                  <Route path="sincronizacao/reenviar-tse" element={<TseReplay />} />
                 </Route>
               </Route>
+
+              {/* Brindes (PP-100): uma página por preset. São componentes
+                  distintos, então trocar entre elas já remonta a lista. */}
+              <Route element={<RequirePermission requirement="canManageMasterData" />}>
+                <Route path="brindes/pj" element={<BrindesPj />} />
+                <Route path="brindes/casais" element={<BrindesCasais />} />
+                <Route path="brindes/funcionarios" element={<BrindesFuncionarios />} />
+                <Route path="beneficiaries" element={<LegacyBeneficiariesRedirect />} />
+              </Route>
+
+              {/* Parceiros. `parceiros/beneficios` vem antes de `parceiros/:partnerId`
+                  (o ranking do router já prefere o segmento estático; a ordem deixa
+                  isso explícito para quem lê). */}
+              <Route element={<RequirePermission requirement="canManageMasterData" />}>
+                <Route path="parceiros/beneficios" element={<Benefits />} />
+              </Route>
+              <Route element={<RequirePermission requirement={PARTNERS_READ} />}>
+                <Route path="parceiros" element={<Partners />} />
+                <Route path="parceiros/:partnerId" element={<PartnerDetails />} />
+              </Route>
+
+              {/* Solicitações de permissão temporária: só conta central (a
+                  lista viria sempre vazia para um parceiro). */}
+              <Route element={<RequirePermission requirement="canManageUsers" />}>
+                <Route element={<RequireCentral />}>
+                  <Route path="solicitacoes" element={<GrantRequests />} />
+                </Route>
+              </Route>
+
+              {/* Relatórios */}
+              <Route element={<RequirePermission requirement="canViewMonthlyHistory" />}>
+                <Route path="relatorios" element={<Dashboard />} />
+              </Route>
+
+              {/* Extrato detalhado (PP-72) */}
+              <Route element={<RequirePermission requirement="canViewDetailedStatement" />}>
+                <Route path="financeiro/detalhado" element={<DetailedStatement />} />
+              </Route>
+
+              {/* Fechamento mensal (PP-73). Mesma flag que a rota de lote da API
+                  exige — a tela não inventa um gate próprio. */}
+              <Route element={<RequirePermission requirement="canReviewStatements" />}>
+                <Route path="financeiro/fechamento" element={<MonthlyClosing />} />
+                {/* Conta do parceiro (PP-142). A mesma flag do fechamento: quem revisa
+                    extratos é quem lê e ajusta a conta. */}
+                <Route path="financeiro/parceiros/:partnerId/conta" element={<PartnerAccount />} />
+              </Route>
+
+              {/* Administração */}
+              <Route element={<RequirePermission requirement="canManageUsers" />}>
+                <Route path="usuarios" element={<Users />} />
+                {/* Mesmo gate do botão "Novo usuário GAV": canManageUsers é flag de
+                    parceiro também, e um admin de parceiro não cria conta central. */}
+                <Route element={<RequirePermission requirement="canManageMasterData" />}>
+                  <Route path="usuarios/gav/novo" element={<GavUserPage />} />
+                </Route>
+                <Route path="usuarios/novo" element={<UserFormRoute />} />
+                <Route path="usuarios/:userId" element={<UserDetailRoute />} />
+              </Route>
+
+              {/* Caminhos antigos: redirecionam mantendo query e hash. */}
+              <Route path="dashboard" element={<RedirectTo to="/relatorios" />} />
+              <Route path="partners" element={<RedirectTo to="/parceiros" />} />
+              <Route
+                path="partners/:partnerId"
+                element={<RedirectTo to="/parceiros/:partnerId" />}
+              />
+              <Route path="benefits" element={<RedirectTo to="/parceiros/beneficios" />} />
+              <Route path="verification" element={<RedirectTo to="/consultar" />} />
+              <Route path="users" element={<RedirectTo to="/usuarios" />} />
+              <Route path="users/:userId" element={<RedirectTo to="/usuarios/:userId" />} />
+              <Route path="users/:userId/edit" element={<RedirectTo to="/usuarios/:userId" />} />
+              <Route path="users/gav/new" element={<RedirectTo to="/usuarios/gav/novo" />} />
+              <Route path="users/partner/new" element={<RedirectTo to="/usuarios/novo" />} />
+              <Route path="users/partner/:userId" element={<RedirectTo to="/usuarios/:userId" />} />
+              <Route path="create" element={<RedirectTo to="/usuarios/novo" />} />
+              <Route path="createuser" element={<RedirectTo to="/usuarios/novo" />} />
+              <Route path="profiles" element={<RedirectTo to="/perfis" />} />
+              <Route path="profiles/new" element={<RedirectTo to="/perfis/novo" />} />
+              <Route path="profiles/:id" element={<RedirectTo to="/perfis/:id" />} />
+              <Route path="grant-requests" element={<RedirectTo to="/solicitacoes" />} />
             </Route>
           </Route>
-        </Route>
 
-        <Route path="*" element={<Navigate to="/login" replace />} />
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Route>
       </Route>
     </Routes>
   )

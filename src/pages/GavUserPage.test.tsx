@@ -10,7 +10,8 @@ import { queryKeys } from '../lib/query/query-keys'
 import { notify } from '../components/@core/CustomToast'
 import { ApiError } from '../lib/api/api-error'
 import { SessionEndedError } from '../features/auth/password-rules'
-import type { User } from '../features/users/types/user.types'
+import type { PermissionGrant, User } from '../features/users/types/user.types'
+import type { PageResult } from '../types/pagination.types'
 import GavUserPage from './GavUserPage'
 import { createUser, getUser, grantUserProfile, updateUser } from '../features/users/api/users-api'
 import {
@@ -68,7 +69,7 @@ vi.mock('../features/users/api/user-access-api', () => ({
   listBusinessUnits: vi.fn(() => Promise.resolve({ items: [], total: 0, limit: 0, offset: 0 })),
   listAllCompanies: vi.fn(() => Promise.resolve([])),
   listUserCities: vi.fn(() => Promise.resolve([])),
-  listUserGrants: vi.fn(() => Promise.resolve([])),
+  listUserGrants: vi.fn(() => Promise.resolve({ items: [], total: 0, limit: 20, offset: 0 })),
   listUserMemberships: vi.fn(() => Promise.resolve([])),
   removeUserMembership: vi.fn(() => Promise.resolve()),
   revokeUserPermission: vi.fn(() => Promise.resolve()),
@@ -79,6 +80,10 @@ vi.mock('../features/users/api/user-access-api', () => ({
 vi.mock('../components/@core/CustomToast', () => ({
   notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }))
+
+function grantsPage(items: PermissionGrant[]): PageResult<PermissionGrant> {
+  return { items, total: items.length, limit: 20, offset: 0 }
+}
 
 function loadedUser(overrides: Partial<User> = {}): User {
   return {
@@ -107,7 +112,7 @@ beforeEach(() => {
   vi.mocked(createUser).mockReset().mockResolvedValue(loadedUser())
   vi.mocked(listUserCities).mockReset().mockResolvedValue([])
   vi.mocked(listUserMemberships).mockReset().mockResolvedValue([])
-  vi.mocked(listUserGrants).mockReset().mockResolvedValue([])
+  vi.mocked(listUserGrants).mockReset().mockResolvedValue(grantsPage([]))
   vi.mocked(listAllCompanies).mockReset().mockResolvedValue([])
   vi.mocked(listBusinessUnits)
     .mockReset()
@@ -199,16 +204,18 @@ describe('GavUserPage — editar', () => {
       createdAt: '2026-09-30T00:00:00.000Z',
       updatedAt: '2026-09-30T00:00:00.000Z',
     })
-    vi.mocked(listUserGrants).mockResolvedValue([
-      {
-        permission: 'canManageUsers',
-        channel: 'both',
-        expiresAt: null,
-        grantedVia: 'GAV_CENTRAL',
-        grantedBy: 'pagana',
-        effective: true,
-      },
-    ])
+    vi.mocked(listUserGrants).mockResolvedValue(
+      grantsPage([
+        {
+          permission: 'canManageUsers',
+          channel: 'both',
+          expiresAt: null,
+          grantedVia: 'GAV_CENTRAL',
+          grantedBy: 'pagana',
+          status: 'ACTIVE',
+        },
+      ]),
+    )
 
     renderWithProviders(<GavUserPage />, {
       user: paganaUser({
@@ -241,7 +248,10 @@ describe('GavUserPage — editar', () => {
       }),
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Remover Gerenciar usuários' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Revogar Gerenciar usuários' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Revogar permissão' })
+    expect(revokeUserPermission).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Revogar' }))
     await waitFor(() =>
       expect(revokeUserPermission).toHaveBeenCalledWith('gav-user-1', 'canManageUsers'),
     )
@@ -983,34 +993,55 @@ describe('GavUserPage — regressões da stack', () => {
     await screen.findByText('Empresa Um')
     expect(screen.queryByRole('button', { name: 'Remover Empresa Um' })).not.toBeInTheDocument()
   })
-  it('não oferece revogação para concessão expirada ou inativa', async () => {
-    vi.mocked(listUserGrants).mockResolvedValue([
-      {
-        id: 'expired',
-        permission: 'canManageUsers',
-        expiresAt: '2020-01-01T00:00:00Z',
-        grantedVia: null,
-        grantedBy: null,
-      },
-      {
-        id: 'inactive',
-        permission: 'canManageUsers',
-        effective: false,
-        expiresAt: null,
-        grantedVia: null,
-        grantedBy: null,
-      },
-      {
-        id: 'active',
-        permission: 'canManageUsers',
-        expiresAt: null,
-        grantedVia: null,
-        grantedBy: null,
-      },
-    ])
+  it('PP-385: só oferece revogar a concessão ativa — nada para vencida ou revogada', async () => {
+    vi.mocked(listUserGrants).mockResolvedValue(
+      grantsPage([
+        {
+          id: 'expired',
+          permission: 'canManageUsers',
+          expiresAt: '2020-01-01T00:00:00Z',
+          grantedVia: null,
+          grantedBy: null,
+          status: 'EXPIRED',
+        },
+        {
+          id: 'revoked',
+          permission: 'canManageUsers',
+          expiresAt: null,
+          grantedVia: null,
+          grantedBy: null,
+          status: 'REVOKED',
+          revokedAt: '2026-09-01T12:00:00Z',
+          revokedBy: null,
+        },
+        {
+          id: 'active',
+          permission: 'canManageUsers',
+          expiresAt: null,
+          grantedVia: null,
+          grantedBy: null,
+          status: 'ACTIVE',
+        },
+      ]),
+    )
     renderEditor()
-    await screen.findByText('Expirada')
-    expect(screen.getAllByRole('button', { name: 'Remover Gerenciar usuários' })).toHaveLength(1)
+    await screen.findByText('Vencida')
+    expect(screen.getByText('Revogada')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Revogar Gerenciar usuários' })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: /^Remover Gerenciar/ })).not.toBeInTheDocument()
+  })
+  it('PP-385: o histórico abre em "Ativas" e o cabeçalho conta só as ativas', async () => {
+    vi.mocked(listUserGrants).mockImplementation(async (_id, params) =>
+      params?.limit === 1 ? { items: [], total: 7, limit: 1, offset: 0 } : grantsPage([]),
+    )
+    renderEditor()
+    expect(await screen.findByText('7 ativas')).toBeInTheDocument()
+    expect(listUserGrants).toHaveBeenCalledWith('gav-user-1', { status: 'ACTIVE', limit: 1 })
+    expect(listUserGrants).toHaveBeenCalledWith('gav-user-1', {
+      status: 'ACTIVE',
+      limit: 20,
+      offset: 0,
+    })
   })
   it('mostra rótulo da cidade adicionada a partir de uma sala', async () => {
     vi.mocked(listUserMemberships).mockResolvedValue([

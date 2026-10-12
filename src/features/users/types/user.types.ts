@@ -104,6 +104,14 @@ export interface PasswordGeneratorResponse {
   minLength?: number
 }
 
+/**
+ * A situação de uma concessão, derivada pelo servidor na hora da leitura
+ * (PP-288/PP-384). As três particionam as concessões da conta: `REVOKED`
+ * vence o vencimento (a revogação é o ato posterior e deliberado), e só
+ * `ACTIVE` entra nos tokens.
+ */
+export type PermissionGrantStatus = 'ACTIVE' | 'EXPIRED' | 'REVOKED'
+
 export interface PermissionGrant {
   /** Older API releases omit the grant id and channel metadata. */
   id?: string
@@ -112,5 +120,13 @@ export interface PermissionGrant {
   effective?: boolean
   expiresAt: string | null
   grantedVia: string | null
+  /** Id de quem conferiu a concessão por último (re-conceder move). */
   grantedBy: string | null
+  /** Quando a concessão foi conferida pela PRIMEIRA vez (PP-288). */
+  createdAt?: string
+  /** Derivada pelo servidor; uma API anterior ao PP-288 não manda. */
+  status?: PermissionGrantStatus
+  /** PP-384: a revogação é lógica — a linha fica, com data e autor. */
+  revokedAt?: string | null
+  revokedBy?: string | null
 }

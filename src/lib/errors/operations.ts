@@ -32,6 +32,9 @@ export const API_OPERATIONS = [
   'user.requirePasswordChange',
   'user.issueTemporaryPassword',
   'user.passwordGenerator',
+  // concessões de permissão da conta (PP-288/PP-384/PP-385)
+  'user.listGrants',
+  'user.revokeGrant',
   'role.list',
   // voucher
   'voucher.list',

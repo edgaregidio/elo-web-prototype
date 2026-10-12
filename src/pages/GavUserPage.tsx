@@ -1351,7 +1351,11 @@ function GavUserForm({ userId }: { userId?: string }) {
           </section>
         )}
         {editing && userQuery.data && (
-          <UserPasswordActions key={userQuery.data.id} user={userQuery.data} />
+          <UserPasswordActions
+            key={userQuery.data.id}
+            user={userQuery.data}
+            temporaryPasswordReceivedAt={userQuery.dataUpdatedAt}
+          />
         )}
         <div className="flex justify-end">
           <button

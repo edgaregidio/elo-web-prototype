@@ -5,6 +5,7 @@ import { confirmEmailVerificationApi } from '../features/auth/api/auth-api'
 import { AuthPageShell } from '../features/auth/components/AuthPageShell'
 import { useAuth } from '../features/auth/context/use-auth'
 import { readEmailVerificationToken } from '../features/auth/email-verification'
+import { PASSWORD_MESSAGES } from '../features/auth/password-rules'
 import { ApiError, isNoReliableAnswer } from '../lib/api/api-error'
 import { normalizeError } from '../lib/errors'
 
@@ -102,7 +103,19 @@ function EmailVerificationConfirm({ token }: { token: string }) {
           const usedByPrevious = noAnswerBefore.current
           const session = await settleSessionAfterEmailConfirm({ confirmed: usedByPrevious })
           if (session === 'ended') {
-            setOutcome({ kind: 'success', sessionEnded: true })
+            // Sem a prova da tentativa anterior, a sessão revogada não diz que
+            // a troca foi aplicada (o `tokenVersion` sobe por outros motivos):
+            // o mesmo aviso neutro do login, nunca "E-mail alterado".
+            setOutcome(
+              usedByPrevious
+                ? { kind: 'success', sessionEnded: true }
+                : {
+                    kind: 'error',
+                    message,
+                    hint: PASSWORD_MESSAGES.emailChangeUnconfirmed,
+                    retry: false,
+                  },
+            )
             return
           }
           setOutcome(

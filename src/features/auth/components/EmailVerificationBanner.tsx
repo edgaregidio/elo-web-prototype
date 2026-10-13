@@ -68,9 +68,12 @@ export function EmailVerificationBanner() {
   // Com uma troca pendente, a releitura é a de depois de uma confirmação
   // (`settleSessionAfterEmailConfirm`, sem prova da página): confirmar a troca
   // — em outra aba ou em outro aparelho — encerra as sessões da conta, e o
-  // `SESSION_REVOKED` do portão vira `email_changed` ("entre com o e-mail
-  // novo"), não um `/auth/me` com refresh que acabaria em "sua sessão
-  // expirou". Sem resposta, a sessão fica.
+  // `SESSION_REVOKED` do portão não vira um `/auth/me` com refresh que
+  // acabaria em "sua sessão expirou". Sem a prova, porém, a revogação pode ter
+  // vindo de outra subida do `tokenVersion` (acessos, vínculos, senha): o fim
+  // é `email_change_unconfirmed`, com aviso neutro ("se você confirmou o
+  // e-mail novo, entre com ele; se não, use o atual"). Sem resposta, a sessão
+  // fica.
   const watching = unverified || pendingEmail !== null
   const lastFocusRefresh = useRef(0)
   useEffect(() => {

@@ -39,6 +39,10 @@ export const PASSWORD_MESSAGES = {
   // a API encerrou todas as sessões da conta.
   emailChanged:
     'Seu e-mail de acesso foi alterado e a sessão foi encerrada. Entre de novo usando o e-mail novo.',
+  // PP-250: havia uma troca pendente e a sessão foi revogada, mas nada prova
+  // que foi a confirmação dela — o e-mail novo pode ainda não valer.
+  emailChangeUnconfirmed:
+    'Sua sessão foi encerrada. Se você confirmou o e-mail novo, entre com ele; se não, use o e-mail atual.',
 } as const
 
 /**

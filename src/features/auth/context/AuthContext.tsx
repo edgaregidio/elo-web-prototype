@@ -11,6 +11,7 @@ import {
   AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT,
   AUTH_SESSION_DEACTIVATED_EVENT,
   AUTH_SESSION_EMAIL_CHANGED_EVENT,
+  AUTH_SESSION_EMAIL_CHANGE_UNCONFIRMED_EVENT,
   AUTH_SESSION_ENDED_EVENT,
   AUTH_SESSION_EXPIRED_EVENT,
   AUTH_SESSION_PASSWORD_CHANGED_EVENT,
@@ -77,6 +78,7 @@ const NOTICE_BY_OUTCOME: Record<EndOutcome, string | null> = {
   [AUTH_SESSION_ACCESS_CHANGED_EVENT]: PASSWORD_MESSAGES.accessChanged,
   [AUTH_SESSION_DEACTIVATED_EVENT]: PASSWORD_MESSAGES.ownAccountDeactivated,
   [AUTH_SESSION_EMAIL_CHANGED_EVENT]: PASSWORD_MESSAGES.emailChanged,
+  [AUTH_SESSION_EMAIL_CHANGE_UNCONFIRMED_EVENT]: PASSWORD_MESSAGES.emailChangeUnconfirmed,
   [AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT]: PASSWORD_MESSAGES.accessMayHaveChanged,
   [AUTH_SESSION_ENDED_EVENT]: null,
 }
@@ -306,8 +308,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * TROCA pendente muda a credencial e a API encerra todas as sessões da conta
    * (sobe o `tokenVersion`): a prova é o `SESSION_REVOKED` — no `/auth/me` ou,
    * com o access token vencido, no refresh (`quiet`, quem decide é aqui).
-   * Revogada: limpa o par com o motivo `email_changed`, reseta a tela e deixa
-   * o aviso "entre com o e-mail novo" no login — nunca "sua sessão expirou".
+   * Revogada com a prova da página (`confirmed`): limpa o par com o motivo
+   * `email_changed`, reseta a tela e deixa o aviso "entre com o e-mail novo"
+   * no login — nunca "sua sessão expirou". Revogada SEM essa prova (a volta
+   * para a aba, um "já usado" de outro lugar): o `SESSION_REVOKED` também sai
+   * de acessos, vínculos ou senha, e o e-mail novo pode ainda não valer — o
+   * motivo é `email_change_unconfirmed`, com aviso neutro ("se você confirmou
+   * o e-mail novo, entre com ele; se não, use o atual").
    *
    * Só conclui `email_changed` se a tela SABIA de uma troca pendente
    * (`shown.pendingEmail`) antes da confirmação: o `SESSION_REVOKED` sai de
@@ -332,13 +339,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const pendingChange = Boolean(shown.pendingEmail?.trim())
       const isRevoked = (error: unknown) =>
         isSessionRefusalProof(error) && error.code === SESSION_REFUSAL_CODES.revoked
+      const reason = options.confirmed ? 'email_changed' : 'email_change_unconfirmed'
       const endForEmailChange = async (): Promise<'ended' | 'alive'> => {
-        const cleared = await expireIfStillMine(of, { reason: 'email_changed' })
+        const cleared = await expireIfStillMine(of, { reason })
         if (cleared) {
           // Outra conta pode ter ocupado a tela no meio: o fim é desta sessão.
           if (userRef.current === shown) {
             resetUiOnly()
-            setSessionNotice(PASSWORD_MESSAGES.emailChanged)
+            setSessionNotice(
+              options.confirmed
+                ? PASSWORD_MESSAGES.emailChanged
+                : PASSWORD_MESSAGES.emailChangeUnconfirmed,
+            )
           }
           return 'ended'
         }
@@ -573,6 +585,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       [AUTH_SESSION_DEACTIVATED_EVENT]: endWith(NOTICE_BY_OUTCOME[AUTH_SESSION_DEACTIVATED_EVENT]),
       [AUTH_SESSION_EMAIL_CHANGED_EVENT]: endWith(
         NOTICE_BY_OUTCOME[AUTH_SESSION_EMAIL_CHANGED_EVENT],
+      ),
+      [AUTH_SESSION_EMAIL_CHANGE_UNCONFIRMED_EVENT]: endWith(
+        NOTICE_BY_OUTCOME[AUTH_SESSION_EMAIL_CHANGE_UNCONFIRMED_EVENT],
       ),
       [AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT]: endWith(
         NOTICE_BY_OUTCOME[AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT],

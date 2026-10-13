@@ -44,6 +44,13 @@ export const AUTH_SESSION_DEACTIVATED_EVENT = 'pagana:auth-session-deactivated'
  */
 export const AUTH_SESSION_EMAIL_CHANGED_EVENT = 'pagana:auth-session-email-changed'
 /**
+ * PP-250: havia uma troca de e-mail pendente e a sessão foi revogada, mas sem
+ * prova de que foi a confirmação dela (a revogação sai de qualquer subida do
+ * `tokenVersion`): o login não afirma que o e-mail mudou — aviso neutro.
+ */
+export const AUTH_SESSION_EMAIL_CHANGE_UNCONFIRMED_EVENT =
+  'pagana:auth-session-email-change-unconfirmed'
+/**
  * Idem, quando a resposta da escrita se perdeu e a sessão caiu: ela pode ter
  * valido — aviso cauteloso, não "conta desativada".
  */
@@ -62,6 +69,7 @@ export const END_REASON_OUTCOME = {
   deactivated: AUTH_SESSION_DEACTIVATED_EVENT,
   access_may_have_changed: AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT,
   email_changed: AUTH_SESSION_EMAIL_CHANGED_EVENT,
+  email_change_unconfirmed: AUTH_SESSION_EMAIL_CHANGE_UNCONFIRMED_EVENT,
   logout: AUTH_SESSION_ENDED_EVENT,
 } as const satisfies Record<SessionEndReason, string>
 /**

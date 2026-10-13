@@ -481,6 +481,24 @@ describe('/validar-email (PP-250) — confirmar uma troca de e-mail com sessão'
     expect(readEndReason()).not.toBe('expired')
   })
 
+  it('troca pendente, "já usado" SEM tentativa anterior e sessão revogada: aviso neutro, não "E-mail alterado"', async () => {
+    pendingEmail = 'novo@gav.com.br'
+    failWith(400, 'EMAIL_VERIFICATION_TOKEN_USED')
+    server.use(
+      http.get('*/auth/me', () => {
+        meCalls++
+        return confirmCalls.length > 0 ? revoked() : me()
+      }),
+      http.post('*/auth/refresh', () => revoked()),
+    )
+    renderAt('/validar-email#tok-1', { session: true })
+
+    expect(await screen.findByText(PASSWORD_MESSAGES.emailChangeUnconfirmed)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'E-mail alterado' })).toBeNull()
+    expect(getTokens()).toBeNull()
+    expect(readEndReason()).toBe('email_change_unconfirmed')
+  })
+
   it('troca pendente, "já usado" DEPOIS de uma tentativa sem resposta e /auth/me sem resposta: a mesma prova do sucesso', async () => {
     pendingEmail = 'novo@gav.com.br'
     server.use(
@@ -515,7 +533,7 @@ describe('aviso do topo com troca pendente: a volta para a aba (PP-250)', () => 
       { status: 401 },
     )
 
-  it('a troca foi confirmada em outro aparelho: ao voltar, "entre com o e-mail novo", não "expirou"', async () => {
+  it('troca pendente e sessão revogada ao voltar: aviso neutro — não afirma o "e-mail novo", nem "expirou"', async () => {
     pendingEmail = 'novo@gav.com.br'
     emailVerified = true
     let confirmedElsewhere = false
@@ -536,10 +554,18 @@ describe('aviso do topo com troca pendente: a volta para a aba (PP-250)', () => 
     confirmedElsewhere = true
     fireEvent.focus(window)
 
-    expect(await screen.findByText(PASSWORD_MESSAGES.emailChanged)).toBeInTheDocument()
+    // O `SESSION_REVOKED` sai também de acessos, vínculos ou senha: sem a
+    // prova da confirmação, o e-mail novo pode ainda não valer.
+    expect(await screen.findByText(PASSWORD_MESSAGES.emailChangeUnconfirmed)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Sua sessão foi encerrada. Se você confirmou o e-mail novo, entre com ele; se não, use o e-mail atual.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(PASSWORD_MESSAGES.emailChanged)).toBeNull()
     expect(screen.queryByText(PASSWORD_MESSAGES.sessionExpired)).toBeNull()
     expect(getTokens()).toBeNull()
-    expect(readEndReason()).toBe('email_changed')
+    expect(readEndReason()).toBe('email_change_unconfirmed')
     expect(refreshCalls).toBe(0)
   })
 

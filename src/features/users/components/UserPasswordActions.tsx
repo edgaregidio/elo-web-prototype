@@ -10,12 +10,12 @@ import { queryKeys } from '../../../lib/query/query-keys'
 import { notify } from '../../../components/@core/CustomToast'
 import { ApiError } from '../../../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
-import { useServerClockOffset } from '../../../lib/api/server-clock'
 import { formatDateTime } from '../../../lib/format'
 import { TEMPORARY_PASSWORD_TTL_LONG, TEMPORARY_PASSWORD_TTL_SHORT } from '../temporary-password'
 import type { TemporaryPasswordResponse, User } from '../types/user.types'
 import { Dialog } from '../../../components/common/Dialog'
 import { copySecret } from '../copy-secret'
+import { sameUserId } from '../same-user-id'
 import { useMountedRef } from '../../../hooks/use-mounted-ref'
 import { useLeaveGuard } from '../../../hooks/use-leave-guard'
 
@@ -55,8 +55,11 @@ async function fetchPasswordTrail(userId: string): Promise<AuditEntry[]> {
 }
 
 /**
- * A conta tem senha temporária pendente: o caminho é gerar outra. `active`
- * desconhecido (ex.: o 409, que diz que o cache está velho) cobre os dois casos.
+ * Mensagem transitória do 409 que a API de ANTES da PP-241
+ * (`pagana-catalog-apps#399`, ainda não mergeado) manda ao "Exigir" com uma
+ * temporária em aberto. Sem esta entrada, `describeApiError` cai no
+ * fallback genérico se este PR subir antes do #399 — remover só depois do
+ * #399 estar em produção.
  */
 function temporaryPendingMessage(active: boolean | undefined): string {
   const base = 'Esta conta tem uma senha temporária pendente'
@@ -72,8 +75,8 @@ const ERRORS = {
   byCode: {
     ...COMMON_API_ERROR_MESSAGES,
     USER_INACTIVE: 'Ative a conta antes de gerar uma senha temporária.',
-    // Neutra: o `active` em cache pode estar velho (o 409 diz justamente que
-    // a conta mudou), então a mensagem cobre os dois casos.
+    // Transitório (ver `temporaryPendingMessage`): a API de antes do #399
+    // ainda pode mandar este código enquanto os dois não estiverem no ar.
     TEMPORARY_PASSWORD_PENDING: temporaryPendingMessage(undefined),
     CANNOT_RESET_OWN_PASSWORD: OWN_PASSWORD_HINT,
   },
@@ -85,30 +88,44 @@ const ERRORS = {
 const MAX_TIMEOUT_MS = 2 ** 31 - 1
 
 /**
- * `expiresAt` já passou, no relógio do servidor (`Date.now() + offset`)?
- * Um store pequeno por validade/offset: o booleano é calculado na primeira
- * leitura e GUARDADO; só a assinatura o recalcula (e avisa o React quando
- * muda), então leituras seguidas devolvem sempre o mesmo valor:
- * - um `setTimeout` até a validade (reagendado se disparar antes, ou se a
- *   validade passar do teto do `setTimeout`);
+ * A senha temporária já venceu? (PP-243) O servidor manda o restante em
+ * segundos NO MOMENTO da resposta (`temporaryPasswordExpiresInSeconds`); esta
+ * tela ancora um prazo local a partir do instante em que ESSE valor chegou
+ * (`receivedAt`, o `dataUpdatedAt` da query) e cronometra a partir dali —
+ * nunca compara relógios, e nunca reancora num `Date.now()` lido depois
+ * (remontar com o mesmo valor em cache não pode reiniciar a contagem).
+ * Mesmo mecanismo de antes (a PP-243 substitui o offset do servidor por este
+ * número), timer e tudo:
+ * - um `setTimeout` até o prazo (reagendado se disparar antes, ou se o prazo
+ *   passar do teto do `setTimeout`);
  * - `visibilitychange`/`focus`: um timer longo não dispara com a máquina
  *   dormindo nem é pontual em aba de segundo plano — ao voltar, reavalia.
+ *
+ * Sem o terceiro estado "desconhecida" de antes: a resposta já chega
+ * resolvida, nunca há uma janela em que a tela tem a validade mas não sabe
+ * se ela já passou.
+ *
+ * `Date.now()` só aparece dentro de `compute`, que só roda por
+ * `useSyncExternalStore` (`get`/`subscribe`) — a leitura de uma fonte externa
+ * mutável é exatamente para o que esse hook existe; não é o corpo puro do
+ * `useMemo` decidindo o valor.
  */
 function useExpiry(
-  expiresAt: string | null | undefined,
-  offset: number,
-): 'unknown' | 'valid' | 'expired' {
-  const parsed = expiresAt ? new Date(expiresAt).getTime() : NaN
-  // Data inválida não tem "depois": sem isto o timer viraria NaN (0 ms) e
+  expiresInSeconds: number | null | undefined,
+  receivedAt: number,
+): 'none' | 'valid' | 'expired' {
+  // Número não-finito (NaN, Infinity): sem isto o timer viraria NaN (0 ms) e
   // dispararia sem parar.
-  const expiresMs = Number.isFinite(parsed) ? parsed : null
+  const seconds =
+    expiresInSeconds != null && Number.isFinite(expiresInSeconds) ? expiresInSeconds : null
   const store = useMemo(() => {
+    if (seconds === null) return { get: () => false, subscribe: () => () => {} }
+    const deadline = receivedAt + seconds * 1000
     // Objeto mutável (e não `let`): o valor guardado muda fora do render.
     const cache: { value: boolean | null } = { value: null }
-    const compute = () => expiresMs !== null && expiresMs <= Date.now() + offset
+    const compute = () => Date.now() >= deadline
     const get = () => (cache.value ??= compute())
     const subscribe = (onChange: () => void) => {
-      if (expiresMs === null) return () => {}
       let timer: ReturnType<typeof setTimeout> | undefined
       const refresh = () => {
         const next = compute()
@@ -118,7 +135,7 @@ function useExpiry(
         }
         clearTimeout(timer)
         if (next) return stop()
-        const remaining = expiresMs - (Date.now() + offset)
+        const remaining = deadline - Date.now()
         timer = setTimeout(refresh, Math.min(remaining, MAX_TIMEOUT_MS))
       }
       const wake = () => {
@@ -137,10 +154,9 @@ function useExpiry(
       return stop
     }
     return { get, subscribe }
-  }, [expiresMs, offset])
+  }, [seconds, receivedAt])
   const past = useSyncExternalStore(store.subscribe, store.get, store.get)
-  // Sem data, ou data que não se lê: "desconhecida" (nem válida nem vencida).
-  if (expiresMs === null) return 'unknown'
+  if (seconds === null) return 'none'
   return past ? 'expired' : 'valid'
 }
 
@@ -158,19 +174,35 @@ const buttonBase =
  * nunca vê nem define a senha de ninguém: ou exige a troca, ou gera uma
  * temporária que aparece UMA vez — só no estado deste componente.
  */
-export function UserPasswordActions({ user }: { user: User }) {
+export function UserPasswordActions({
+  user,
+  temporaryPasswordReceivedAt,
+}: {
+  user: User
+  /**
+   * Quando `user.temporaryPasswordExpiresInSeconds` chegou do servidor — o
+   * `dataUpdatedAt` da consulta do usuário na página chamadora (PP-243).
+   * Sem isto, `useExpiry` ancoraria no instante em que ESTE componente
+   * monta: reabrir a mesma página com a MESMA resposta em cache (sem
+   * refetch) reiniciaria a contagem do zero. Opcional só para não quebrar
+   * quem monta este componente isolado (teste) — toda página de produção
+   * deve passar o valor real.
+   */
+  temporaryPasswordReceivedAt?: number
+}) {
   const { user: currentUser, hasPermission, isPagana } = usePermission()
   const queryClient = useQueryClient()
   const [dialog, setDialog] = useState<DialogState>(null)
-  // `null` enquanto nenhuma resposta disse a hora do servidor: aí o selo não
-  // afirma "válida"/"expirada" com base no relógio do navegador.
-  const clockOffset = useServerClockOffset()
-  const expiry = useExpiry(user.temporaryPasswordExpiresAt, clockOffset ?? 0)
+  const [mountedAt] = useState(() => Date.now())
+  const expiry = useExpiry(
+    user.temporaryPasswordExpiresInSeconds,
+    temporaryPasswordReceivedAt ?? mountedAt,
+  )
   const heading = useRef<HTMLHeadingElement>(null)
   const temporaryButton = useRef<HTMLButtonElement>(null)
   const resetButton = useRef<HTMLButtonElement>(null)
   const canViewAudit = hasPermission('canViewAudit')
-  const isSelf = currentUser?.id === user.id
+  const isSelf = sameUserId(currentUser?.id, user.id)
 
   const trail = useQuery({
     queryKey: queryKeys.audit.passwordTrail(user.id),
@@ -206,9 +238,11 @@ export function UserPasswordActions({ user }: { user: User }) {
         return
       }
     } else if (err.status === 409 || err.status === 404) {
-      // 409 (USER_INACTIVE, TEMPORARY_PASSWORD_PENDING) e 404 dizem que o
-      // cache está desatualizado (conta mudada ou removida por outro admin):
-      // revalida para a tela refletir o estado real.
+      // 404 diz que o cache está desatualizado (conta removida por outro
+      // admin). No "Gerar", 409 é USER_INACTIVE (cache com a conta ainda
+      // ativa). No "Exigir", a API (PP-241, pagana-catalog-apps#399) não
+      // documenta mais 409 nenhum — chegando um, é inesperado; revalida por
+      // precaução, não porque algum 409 seja esperado nesse caminho.
       revalidate()
     }
     notify.error('Senha e acesso', describeApiError(err, ERRORS))
@@ -233,6 +267,9 @@ export function UserPasswordActions({ user }: { user: User }) {
       revalidate()
     },
     onError: (err) => handleError(err, 'reset'),
+    // `handleError` já mostra todo erro desta ação: sem isto, o toast global
+    // do `MutationCache` repetiria a recusa por cima.
+    meta: { skipGlobalErrorToast: true },
   })
 
   // "Gerar" fora do React Query: a senha em claro nunca passa pela mutation
@@ -269,6 +306,7 @@ export function UserPasswordActions({ user }: { user: User }) {
           ...previous,
           mustChangePassword: true,
           temporaryPasswordExpiresAt: result.expiresAt,
+          temporaryPasswordExpiresInSeconds: result.expiresInSeconds,
         })
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.audit.forEntity('User', user.id) })
@@ -301,14 +339,19 @@ export function UserPasswordActions({ user }: { user: User }) {
   // não é Pagana: nem oferece o botão.
   const paganaOnly = Boolean(user.pagana) && !isPagana
   const temporaryDisabled = paganaOnly || !user.active
-  // Com senha temporária (vigente ou vencida) a API recusa a marcação
-  // (409 TEMPORARY_PASSWORD_PENDING): o caminho é gerar outra.
-  // Já marcada, marcar de novo não muda nada (204 sem efeito).
+  // Já marcada (com ou sem senha temporária em aberto), marcar de novo não
+  // muda nada (204 sem efeito, PP-241) — desabilitado só pra não convidar um
+  // clique que não faz nada, não porque a API recusaria. `Boolean(expiresAt)`
+  // é defensivo: a API nunca manda essa combinação (#399 documenta
+  // `temporaryPasswordExpiresAt` como "never non-null without
+  // mustChangePassword"), mas um cache desatualizado poderia — sem isto, um
+  // clique nesse estado anômalo pareceria sucesso (204 sem efeito) com o
+  // diálogo prometendo encerrar sessões que não serão encerradas.
   const resetDisabled = paganaOnly || Boolean(expiresAt) || Boolean(user.mustChangePassword)
 
   // Um botão que fica desabilitado com o foco nele (ex.: 409 seguido do
-  // refetch que traz a conta inativa ou com temporária) jogaria o foco no
-  // `body`: leva-o ao título do bloco antes de o navegador fazer isso.
+  // refetch que traz a conta inativa ou já marcada pra troca) jogaria o
+  // foco no `body`: leva-o ao título do bloco antes de o navegador fazer isso.
   useLayoutEffect(() => {
     const active = document.activeElement
     if (
@@ -338,14 +381,16 @@ export function UserPasswordActions({ user }: { user: User }) {
   }
 
   const paganaHint = paganaOnly ? PAGANA_ONLY_HINT : undefined
+  // `expiresAt` ilegível (defensivo: vem desacoplado de `expiry` desde a
+  // PP-243, que passou a cronometrar por `temporaryPasswordExpiresInSeconds`)
+  // nunca chega a `formatDateTime` — sem isto o selo mostraria "Invalid Date".
+  const expiresAtReadable = Boolean(expiresAt) && Number.isFinite(new Date(expiresAt!).getTime())
   const temporaryBadge = !expiresAt
     ? null
-    : expiry === 'unknown'
-      ? // Data que não se lê: nem "válida" nem "Invalid Date".
-        'Senha temporária com validade desconhecida'
-      : clockOffset === null
-        ? // Hora do servidor desconhecida: só o horário, sem afirmar validade.
-          `Senha temporária com validade até ${formatDateTime(expiresAt)}`
+    : !expiresAtReadable
+      ? 'Senha temporária com validade desconhecida'
+      : expiry === 'none'
+        ? `Senha temporária com validade até ${formatDateTime(expiresAt)}`
         : expiry === 'valid'
           ? `Senha temporária válida até ${formatDateTime(expiresAt)}`
           : 'Senha temporária expirada'
@@ -380,11 +425,7 @@ export function UserPasswordActions({ user }: { user: User }) {
           disabled={resetDisabled}
           title={
             paganaHint ??
-            (expiresAt
-              ? temporaryPendingMessage(user.active)
-              : user.mustChangePassword
-                ? CHANGE_ALREADY_REQUIRED_HINT
-                : undefined)
+            (user.mustChangePassword || expiresAt ? CHANGE_ALREADY_REQUIRED_HINT : undefined)
           }
           className={`${buttonBase} bg-primary text-white hover:bg-primary-hover`}
         >
@@ -402,11 +443,13 @@ export function UserPasswordActions({ user }: { user: User }) {
         </button>
       </div>
 
-      {expiresAt && !paganaOnly && (
-        // O motivo de "Exigir nova senha" estar desabilitado, visível (não só
-        // no tooltip) e com o caminho que resolve.
+      {expiry === 'expired' && !paganaOnly && (
+        // A temporária venceu: a conta fica sem acesso (TEMPORARY_PASSWORD_EXPIRED
+        // no login) até alguém gerar outra — #399 mantém este remédio mesmo com
+        // `mustChangePassword` já true, então o "Exigir" desabilitado (achado #2)
+        // não pode ser a única orientação visível.
         <p className="mt-3 text-xs font-medium text-text-muted">
-          {temporaryPendingMessage(user.active)}
+          A senha temporária venceu: gere uma nova (ative a conta antes, se estiver inativa).
         </p>
       )}
 
@@ -594,8 +637,9 @@ function useActorNames(
       queryKey: queryKeys.users.label(id),
       queryFn: async () => {
         const actor = await getUser(id)
-        // Nome vazio ("") cai para o login: nunca um rótulo em branco.
-        return actor.name || actor.login
+        // Nome vazio ("") cai para o e-mail (PP-250: a identidade) e, numa
+        // conta legada sem e-mail, para o login: nunca um rótulo em branco.
+        return actor.name || actor.email || actor.login
       },
       retry: false,
       // Nome de autor quase não muda: não refaz a cada foco nem a cada visita.
@@ -604,7 +648,7 @@ function useActorNames(
     })),
   })
   const labels = new Map<string, string>()
-  labels.set(target.id, target.name || target.login)
+  labels.set(target.id, target.name || target.email || target.login)
   actorIds.forEach((id, index) => {
     const result = results[index]
     if (result?.data !== undefined) labels.set(id, result.data)

@@ -92,10 +92,10 @@ afterEach(() => vi.clearAllMocks())
 describe('DetailedStatement — gate de permissão (5.2)', () => {
   const arvore = (
     <Routes>
-      <Route element={<RequirePermission permission="canViewDetailedStatement" />}>
+      <Route element={<RequirePermission requirement="canViewDetailedStatement" />}>
         <Route path="/financeiro/detalhado" element={<DetailedStatement />} />
       </Route>
-      <Route path="/vouchers" element={<div>tela de vouchers</div>} />
+      <Route path="/" element={<div>tela de início</div>} />
     </Routes>
   )
 
@@ -116,7 +116,7 @@ describe('DetailedStatement — gate de permissão (5.2)', () => {
       initialEntries: ['/financeiro/detalhado'],
     })
 
-    expect(await screen.findByText('tela de vouchers')).toBeInTheDocument()
+    expect(await screen.findByText('tela de início')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: /extrato detalhado/i })).not.toBeInTheDocument()
     // Sem a tela, nenhuma consulta de recorte sai — o agregado monetário
     // nunca chega a ser pedido para quem não pode vê-lo.

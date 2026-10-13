@@ -1,5 +1,9 @@
+/**
+ * O que a tela de login coleta (PP-250): a conta é nomeada pelo e-mail. No fio
+ * ele vai como `login` durante a transição (PP-424, ver `loginApi`).
+ */
 export interface LoginCredentials {
-  login: string
+  email: string
   password: string
 }
 
@@ -42,6 +46,15 @@ export function isPasswordChangeRequired(
   return (response as PasswordChangeRequired | null | undefined)?.mustChangePassword === true
 }
 
+/**
+ * `POST /auth/email-verification` (PP-247): o 202 do pedido de link, com a
+ * validade em horas (`EmailVerificationAcceptedDto`).
+ */
+export interface EmailVerificationAccepted {
+  message?: string
+  expiresInHours?: number
+}
+
 export interface ChangePasswordInput {
   currentPassword: string
   newPassword: string
@@ -82,6 +95,30 @@ export interface User {
   role?: UserRoleType
   login?: string | null
   pagana?: boolean
+  /**
+   * PP-247: o `email` ATUAL da conta foi confirmado pelo link? `false` também
+   * sem e-mail. Ausente no usuário lido do token (antes do `/auth/me`) e numa
+   * API anterior à PP-247 — e ausente não é "não validado": o aviso só
+   * aparece com `false` explícito.
+   */
+  emailVerified?: boolean
+  /** Quando o e-mail atual foi confirmado; `null` sempre que `emailVerified` é `false`. */
+  emailVerifiedAt?: string | null
+  /**
+   * A validação de e-mail está LIGADA neste ambiente (`/auth/me`; a chave é
+   * `EMAIL_VERIFICATION_URL` na API)? Desligada, nenhuma conta é validada e
+   * o reenvio não manda nada: o aviso do topo, o reenvio e o selo
+   * "Validado / Não validado" só aparecem com `true` explícito. Ausente no
+   * token e numa API anterior — ausente é "desligada".
+   */
+  emailVerificationEnabled?: boolean
+  /**
+   * PP-250: o e-mail novo que um administrador pediu para a conta, à espera da
+   * confirmação pelo link enviado a ele; `null` sem troca pendente. Até lá o
+   * `email` atual continua sendo o de entrar. Ausente no token e numa API
+   * anterior à PP-250.
+   */
+  pendingEmail?: string | null
   // Ausente em toda resposta exceto /auth/me — a API só o inclui ali
   // (spread condicional em toUserResponse). Por-deployment, não por-conta.
   capabilities?: {

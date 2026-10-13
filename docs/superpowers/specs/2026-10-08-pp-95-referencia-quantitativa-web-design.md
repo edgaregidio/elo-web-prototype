@@ -103,9 +103,13 @@ O `main` removeu `PartnerDetails.tsx` (PP-102, virou a `PartnerPage` com abas) e
   de pagamento. `MonthlyStatement` ganhou `quantitativeCount`.
 - **"Valor oculto ao cliente" (decisão 6):** o selo aparece na coluna Valor da aba Benefícios
   do parceiro (`PartnerBenefitsTab`), no lugar da lista de benefícios antiga.
-- **Aba Benefícios:** a regra que já existia ali (`valueTierCents` nulo vira "Referência
-  quantitativa") foi mantida, e `quantitativeReference === true` passou a marcar também.
 - **Dashboard:** a nota do card de consumidos é calculada na própria tela, ao lado de
   `summarizeDashboard`.
 - **Lista de vouchers:** o filtro local de período saiu no `main` (PP-98, `?periodo=` do
   cabeçalho); só o "Tipo de valor" foi mantido.
+- **Início (decisão 4):** o resumo administrativo (`pages/home/AdminBlock.tsx`) mostra a mesma
+  nota "+ Q quantitativos" do Dashboard, junto de "Vouchers Consumidos".
+- **Aba Benefícios, coluna Valor:** quantitativo mostra "—" com o selo (`QuantitativeBadge`). O
+  valor vem da lista `valueOptionsCents`, e não do `valueTierCents` deprecado, que é nulo para
+  benefício com vários valores. Sem o campo `quantitativeReference` (API anterior ao PP-94),
+  "sem valor nenhum" ainda vale como quantitativo.

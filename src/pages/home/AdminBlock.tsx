@@ -7,6 +7,7 @@ import { contextHref } from '../../features/context/context-href'
 import { HOME_MONTHLY_SUMMARY_REQUIREMENT } from '../../features/context/context-support'
 import { useWorkContext } from '../../features/context/use-work-context'
 import { useMonthlySummary } from '../../features/dashboard/hooks/use-monthly-summary'
+import { quantitativeConsumedNote } from '../../features/dashboard/quantitative-consumed'
 import { summarizeDashboard } from '../../features/dashboard/summarize-dashboard'
 import { formatCentsBRL } from '../../lib/format'
 
@@ -87,6 +88,13 @@ function MonthlySummary() {
     [summaryQuery.data],
   )
 
+  // "+ Q quantitativos" (PP-95), a mesma nota do card do Dashboard: à parte
+  // do número, que continua sendo só os consumos com valor.
+  const quantitativeNote = useMemo(
+    () => quantitativeConsumedNote(summaryQuery.data?.establishments ?? []),
+    [summaryQuery.data],
+  )
+
   const isEmpty = summaryQuery.isSuccess && (summaryQuery.data?.establishments.length ?? 0) === 0
 
   return (
@@ -146,6 +154,11 @@ function MonthlySummary() {
             </dt>
             <dd className="text-xl font-black text-text-base">
               {totals.consumedCount.toLocaleString('pt-BR')}
+              {quantitativeNote && (
+                <span className="block text-[11px] font-black text-quantitative">
+                  {quantitativeNote}
+                </span>
+              )}
             </dd>
           </div>
           <div>

@@ -57,6 +57,59 @@ describe('AdminBlock — período do cabeçalho (I3)', () => {
   })
 })
 
+describe('AdminBlock — quantitativos no resumo (PP-95)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+  })
+
+  const row = (quantitativeConsumedCount?: number) => ({
+    establishment: { id: 'e1', name: 'Bar' },
+    active: true,
+    issuedCount: 5,
+    consumedCount: 3,
+    expiredCount: 0,
+    usageRate: null,
+    exceptionRate: null,
+    lastConsumptionAt: null,
+    statements: [],
+    ...(quantitativeConsumedCount === undefined ? {} : { quantitativeConsumedCount }),
+  })
+
+  function renderBlock() {
+    return renderWithProviders(
+      <WorkContextProvider>
+        <AdminBlock />
+      </WorkContextProvider>,
+      { user: admin, initialEntries: ['/?periodo=2026-08'] },
+    )
+  }
+
+  it('Q > 0: "+ Q quantitativos" aparece junto dos consumidos, e o número não muda', async () => {
+    vi.mocked(getDashboardSummary).mockResolvedValueOnce({
+      range: { from: '2026-08', to: '2026-08' },
+      establishments: [row(2)],
+    })
+    renderBlock()
+
+    const note = await screen.findByText('+ 2 quantitativos')
+    const card = note.closest('div')!
+    expect(within(card).getByText('Vouchers Consumidos')).toBeInTheDocument()
+    expect(card.querySelector('dd')?.firstChild?.textContent).toBe('3')
+  })
+
+  it('Q = 0 ou campo ausente: nenhuma menção a quantitativo', async () => {
+    vi.mocked(getDashboardSummary).mockResolvedValueOnce({
+      range: { from: '2026-08', to: '2026-08' },
+      establishments: [row(0), { ...row(), establishment: { id: 'e2', name: 'Café' } }],
+    })
+    renderBlock()
+
+    await screen.findByText('Vouchers Consumidos')
+    expect(screen.queryByText(/quantitativo/i)).toBeNull()
+  })
+})
+
 // Os atalhos filtram por PREFIXO DE ROTA (`/usuarios`, `/relatorios`,
 // `/brindes/`), não pelo rótulo do grupo/folha no menu — `canManageMasterData`
 // também libera "Parceiros" em `nav-items.ts` (via `PARTNERS_READ`), que não é

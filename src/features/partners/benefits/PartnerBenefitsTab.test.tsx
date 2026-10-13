@@ -81,14 +81,32 @@ describe('PartnerBenefitsTab', () => {
     expect(listBenefits).toHaveBeenCalledWith(expect.objectContaining({ establishment: 'p1' }))
   })
 
-  it('valor nulo mostra Referência quantitativa, nunca R$; validade ausente é traço', async () => {
+  it('sem valor nenhum (API antiga): "—" com o selo, nunca R$; validade ausente é traço', async () => {
     vi.mocked(listBenefits).mockResolvedValue(
       page([benefit({ name: 'Ref', valueTierCents: null, defaultValidityDays: null })]),
     )
     render()
     expect(await screen.findByText('Referência quantitativa')).toBeTruthy()
     expect(screen.queryByText(/R\$/)).toBeNull()
-    expect(screen.getByText('—')).toBeTruthy()
+    // Um traço na coluna Valor, outro na Validade.
+    expect(screen.getAllByText('—')).toHaveLength(2)
+  })
+
+  it('vários valores não é quantitativo: lista os valores, sem selo (PP-95)', async () => {
+    vi.mocked(listBenefits).mockResolvedValue(
+      page([
+        benefit({
+          name: 'Jantar',
+          valueTierCents: null,
+          valueOptionsCents: [5000, 8000],
+          quantitativeReference: false,
+        }),
+      ]),
+    )
+    render()
+    await screen.findByText('Jantar')
+    expect(screen.getByText(/50,00/).textContent).toMatch(/50,00 · R\$\s*80,00/)
+    expect(screen.queryByText('Referência quantitativa')).toBeNull()
   })
 
   it('quantitativeReference marca o benefício mesmo com valueTierCents preenchido (PP-95)', async () => {

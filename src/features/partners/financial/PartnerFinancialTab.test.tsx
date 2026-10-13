@@ -132,6 +132,24 @@ describe('PartnerFinancialTab', () => {
     expect(screen.getAllByText(/1\.234,56/).length).toBeGreaterThan(0)
   })
 
+  it('quantitativos do mês aparecem à parte na coluna Vouchers; sem Q, nada (PP-95)', async () => {
+    vi.mocked(listStatements).mockResolvedValue(
+      page([
+        st({ id: 'b', period: '2026-09', quantitativeCount: 2 }),
+        st({ id: 'c', period: '2026-08', quantitativeCount: 0 }),
+        st({ id: 'a', period: '2025-11' }),
+      ]),
+    )
+    render()
+    await screen.findByText('09/2026')
+    const body = screen
+      .getAllByRole('row')
+      .slice(1)
+      .map((r) => r.textContent ?? '')
+    expect(body[0]).toContain('+ 2 quantitativos')
+    expect(screen.getAllByText(/quantitativo/i)).toHaveLength(1)
+  })
+
   it('oculta a coluna total sem permissão monetária', async () => {
     monetary = false
     vi.mocked(listStatements).mockResolvedValue(page(ALL))

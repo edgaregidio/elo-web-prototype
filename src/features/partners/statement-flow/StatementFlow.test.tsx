@@ -440,6 +440,42 @@ describe('useStatementFlow / StatementFlowModals', () => {
     expect(screen.queryByRole('heading', { name: 'Extrato de Agosto' })).toBeNull()
   })
 
+  it('Q = 1: popover e confirmação mostram "+ 1 quantitativo" e a contagem não muda (PP-95)', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([{ ...approved, quantitativeCount: 1 }]))
+    vi.mocked(getStatementDetail).mockResolvedValue({
+      ...approved,
+      quantitativeCount: 1,
+      consumedTotalCents: 120000,
+      exceptionsTotalCents: 0,
+      attachment: { key: 'k', present: true },
+    })
+    renderFlow()
+
+    const popover = await openPopover('Agosto')
+    expect(within(popover).getByText('+ 1 quantitativo')).toBeInTheDocument()
+    expect(within(popover).getByText('12')).toBeInTheDocument()
+
+    fireEvent.click(within(popover).getByRole('button', { name: 'Confirmar Pagamento' }))
+    await screen.findByRole('heading', { name: 'Confirmar pagamento?' })
+    expect(screen.getByText('+ 1 quantitativo')).toBeInTheDocument()
+    expect(screen.getByText('12')).toBeInTheDocument()
+  })
+
+  it('Q = 0 ou campo ausente: nenhuma menção a quantitativo no popover', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([approved]))
+    vi.mocked(getStatementDetail).mockResolvedValue({
+      ...approved,
+      quantitativeCount: 0,
+      consumedTotalCents: 120000,
+      exceptionsTotalCents: 0,
+      attachment: { key: 'k', present: true },
+    })
+    renderFlow()
+
+    await openPopover('Agosto')
+    expect(screen.queryByText(/quantitativo/i)).not.toBeInTheDocument()
+  })
+
   it('openStatement sem detalhe (falha na API) usa a própria linha; sem canReviewStatements não há ações', async () => {
     vi.mocked(listStatements).mockResolvedValue(page([approved]))
     vi.mocked(getStatementDetail).mockRejectedValue(new Error('falha de rede'))

@@ -9,6 +9,8 @@ import { queryKeys } from '../../../lib/query/query-keys'
 import { usePermission } from '../../auth/hooks/use-permission'
 import { listBenefits, type ListBenefitsParams } from '../../benefits/api/benefits-api'
 import type { Benefit } from '../../benefits/types/benefit.types'
+import { ValueHiddenBadge } from '../../vouchers/components/ValueHiddenBadge'
+import { isQuantitativeBenefit } from '../../vouchers/voucher-value'
 
 export function PartnerBenefitsTab({ partnerId }: { partnerId: string }) {
   const { canViewMonetaryTotals } = usePermission()
@@ -36,13 +38,20 @@ export function PartnerBenefitsTab({ partnerId }: { partnerId: string }) {
         cell: ({ row }) => {
           const cents = row.original.valueTierCents
           // Sem valor próprio não há quantia a mostrar; nunca formatar como R$.
-          const text =
-            cents == null
-              ? 'Referência quantitativa'
-              : canViewMonetaryTotals
-                ? formatCentsBRL(cents)
-                : '—'
-          return <span className="text-sm">{text}</span>
+          const quantitative = isQuantitativeBenefit(row.original) || cents == null
+          const text = quantitative
+            ? 'Referência quantitativa'
+            : canViewMonetaryTotals
+              ? formatCentsBRL(cents)
+              : '—'
+          // Valor oculto ao cliente (PP-156): o valor continua para a central,
+          // com o selo ao lado. Quantitativo não tem valor a ocultar.
+          return (
+            <span className="inline-flex flex-wrap items-center gap-2 text-sm">
+              <span>{text}</span>
+              {!quantitative && row.original.showsValue === false && <ValueHiddenBadge />}
+            </span>
+          )
         },
       },
       {

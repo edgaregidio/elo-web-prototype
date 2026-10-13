@@ -92,3 +92,20 @@ compartilhado.
 - **Dica do selo:** `StatusBadge` com `hint` mostra um balão visível no hover e no foco (`role="tooltip"`), ligado por `aria-describedby`; sai o `title`/`aria-label`.
 - **Página do voucher:** para quantitativo, nada de nota "fora da lista atual" nem destaque "Deste voucher", mesmo se o benefício ganhou valores depois.
 - **Extrato detalhado:** dia só de quantitativos mostra "—" no subtotal; recorte só de quantitativos mostra "—" no total (decisão do usuário: seguir o ticket).
+
+## Ajustes do rebase sobre o `main` (13/10)
+
+O `main` removeu `PartnerDetails.tsx` (PP-102, virou a `PartnerPage` com abas) e `Benefits.tsx`
+(PP-101, sem rota). As duas decisões que viviam nessas telas foram reescritas nas telas novas:
+
+- **Extrato mensal (decisão 4):** "+ Q quantitativos" (`statement-flow/QuantitativeNote.tsx`)
+  aparece na coluna Vouchers da aba Financeiro, no popover do extrato e no modal de confirmação
+  de pagamento. `MonthlyStatement` ganhou `quantitativeCount`.
+- **"Valor oculto ao cliente" (decisão 6):** o selo aparece na coluna Valor da aba Benefícios
+  do parceiro (`PartnerBenefitsTab`), no lugar da lista de benefícios antiga.
+- **Aba Benefícios:** a regra que já existia ali (`valueTierCents` nulo vira "Referência
+  quantitativa") foi mantida, e `quantitativeReference === true` passou a marcar também.
+- **Dashboard:** a nota do card de consumidos é calculada na própria tela, ao lado de
+  `summarizeDashboard`.
+- **Lista de vouchers:** o filtro local de período saiu no `main` (PP-98, `?periodo=` do
+  cabeçalho); só o "Tipo de valor" foi mantido.

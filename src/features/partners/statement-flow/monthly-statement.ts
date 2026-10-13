@@ -30,6 +30,11 @@ export type MonthlyStatement = {
   /** `YYYY-MM`, cru — `month` já é o nome localizado; isto é para o nome do arquivo da NF. */
   period: string
   consumedGifts: number
+  /**
+   * Referências quantitativas do mês (PP-94/PP-95): fora de `consumedGifts` e
+   * da fatura, mostradas à parte como "+ Q quantitativos".
+   */
+  quantitativeCount: number
   /** Em centavos — `formatCentsBRL` (`lib/format`) formata, nunca `toLocaleString` aqui. */
   invoiceAmountCents: number
   invoiceCode: string
@@ -51,6 +56,7 @@ export type StatementSource = Pick<
   | 'id'
   | 'period'
   | 'consumedCount'
+  | 'quantitativeCount'
   | 'totalDueCents'
   | 'status'
   | 'reason'
@@ -68,6 +74,7 @@ export function toMonthlyStatement(stmt: StatementSource): MonthlyStatement {
     month: STATEMENT_MONTHS[monthIndex] ?? stmt.period,
     period: stmt.period,
     consumedGifts: stmt.consumedCount,
+    quantitativeCount: stmt.quantitativeCount ?? 0,
     invoiceAmountCents: stmt.totalDueCents,
     invoiceCode: `FAT-${stmt.period}`,
     status: stmt.status,

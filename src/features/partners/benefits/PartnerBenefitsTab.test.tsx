@@ -91,6 +91,37 @@ describe('PartnerBenefitsTab', () => {
     expect(screen.getByText('—')).toBeTruthy()
   })
 
+  it('quantitativeReference marca o benefício mesmo com valueTierCents preenchido (PP-95)', async () => {
+    vi.mocked(listBenefits).mockResolvedValue(
+      page([benefit({ name: 'Cortesia', valueTierCents: 0, quantitativeReference: true })]),
+    )
+    render()
+    expect(await screen.findByText('Referência quantitativa')).toBeTruthy()
+    expect(screen.queryByText(/R\$/)).toBeNull()
+  })
+
+  it('showsValue false: o valor continua e o selo "Valor oculto ao cliente" aparece (PP-95)', async () => {
+    vi.mocked(listBenefits).mockResolvedValue(
+      page([benefit({ name: 'Corte', valueTierCents: 5000, showsValue: false })]),
+    )
+    render()
+    expect(await screen.findByText(/50,00/)).toBeTruthy()
+    expect(screen.getByText('Valor oculto ao cliente')).toBeTruthy()
+  })
+
+  it('sem showsValue false não há selo; quantitativo nunca leva o selo de valor oculto', async () => {
+    vi.mocked(listBenefits).mockResolvedValue(
+      page([
+        benefit({ id: 'a', name: 'Corte', valueTierCents: 5000 }),
+        benefit({ id: 'b', name: 'Visível', valueTierCents: 7000, showsValue: true }),
+        benefit({ id: 'c', name: 'Ref', valueTierCents: null, showsValue: false }),
+      ]),
+    )
+    render()
+    await screen.findByText('Corte')
+    expect(screen.queryByText('Valor oculto ao cliente')).toBeNull()
+  })
+
   it('sem permissão monetária o valor vira traço', async () => {
     monetary = false
     vi.mocked(listBenefits).mockResolvedValue(page([benefit({ name: 'Corte' })]))

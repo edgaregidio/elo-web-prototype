@@ -7,6 +7,7 @@ import type { StatementDetail } from '../../statements/types/statement.types'
 import { formatCentsBRL } from '../../../lib/format'
 import { InvoiceStatus } from './InvoiceStatus'
 import type { MonthlyStatement } from './monthly-statement'
+import { QuantitativeNote } from './QuantitativeNote'
 
 /** Popover / Modal de Gestão da Fatura e Ciclo de Vida. */
 export function StatementPopover({
@@ -132,6 +133,7 @@ export function StatementPopover({
               <p className="text-lg font-black text-text-base mt-0.5">
                 {activeStatementDetail.consumedGifts.toLocaleString('pt-BR')}
               </p>
+              <QuantitativeNote count={activeStatementDetail.quantitativeCount} />
             </div>
 
             {/* Sem `canViewMonetaryTotals` o bloco some inteiro (PP-51), como na

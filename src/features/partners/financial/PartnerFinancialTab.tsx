@@ -16,6 +16,7 @@ import { attachmentAvailability } from '../../statements/statement-mappers'
 import { fetchAllStatements } from '../fetch-all-statements'
 import { InvoiceStatus } from '../statement-flow/InvoiceStatus'
 import { toMonthlyStatement } from '../statement-flow/monthly-statement'
+import { QuantitativeNote } from '../statement-flow/QuantitativeNote'
 import { StatementFlowModals } from '../statement-flow/StatementFlow'
 import { useStatementFlow } from '../statement-flow/use-statement-flow'
 
@@ -105,7 +106,12 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
       {
         id: 'vouchers',
         header: 'Vouchers',
-        cell: ({ row }) => <span className="text-sm">{row.original.consumedCount}</span>,
+        cell: ({ row }) => (
+          <span className="text-sm">
+            {row.original.consumedCount}
+            <QuantitativeNote count={row.original.quantitativeCount ?? 0} />
+          </span>
+        ),
       },
       {
         id: 'exceptions',

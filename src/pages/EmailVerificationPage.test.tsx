@@ -1,5 +1,5 @@
 import { StrictMode } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, useNavigate } from 'react-router-dom'
 import { http, HttpResponse } from 'msw'
@@ -76,6 +76,17 @@ function GoTo({ to, label }: { to: string; label: string }) {
   )
 }
 
+/** "Sair" sem o menu da conta. */
+function SignOut() {
+  const { logout, user } = useAuth()
+  if (!user) return null
+  return (
+    <button type="button" onClick={logout}>
+      sair da sessão
+    </button>
+  )
+}
+
 /** Uma escrita própria qualquer (PP-203), como a edição da própria conta. */
 function OwnWrite() {
   const { writeOwnAccount, user } = useAuth()
@@ -103,6 +114,7 @@ function renderAt(path: string, { session = false, strict = false } = {}) {
           <GoTo to="/conta" label="ir para a conta" />
           <GoTo to="/validar-email#tok-1" label="abrir o link" />
           <OwnWrite />
+          <SignOut />
         </AuthProvider>
       </MemoryRouter>
     </QueryClientProvider>
@@ -599,5 +611,29 @@ describe('aviso do topo com troca pendente: a volta para a aba (PP-250)', () => 
     expect(getTokens()).not.toBeNull()
     expect(refreshCalls).toBe(0)
     expect(readEndReason()).not.toBe('expired')
+  })
+})
+
+describe('"Link enviado para" é da sessão (PP-248)', () => {
+  it('sair e entrar de novo na mesma conta: o retorno do envio anterior não volta', async () => {
+    pendingEmail = 'novo@gav.com.br'
+    emailVerified = true
+    server.use(
+      http.post('*/auth/email-verification', () => HttpResponse.json({ expiresInHours: 24 })),
+    )
+    const first = renderAt('/grant-requests', { session: true })
+    const region = await screen.findByRole('region', { name: 'Aviso de troca de e-mail pendente' })
+    fireEvent.click(within(region).getByRole('button', { name: 'Enviar link de validação' }))
+    const sent = 'Link enviado para novo@gav.com.br. O link vale por 24 horas.'
+    expect(await screen.findByText(sent)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'sair da sessão' }))
+    await waitFor(() => expect(getTokens()).toBeNull())
+    first.unmount()
+
+    // Nova entrada da mesma conta (mesma aba, mesmo módulo).
+    renderAt('/grant-requests', { session: true })
+    await screen.findByRole('region', { name: 'Aviso de troca de e-mail pendente' })
+    expect(screen.queryByText(/Link enviado para/)).toBeNull()
   })
 })

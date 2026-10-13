@@ -1,7 +1,14 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from '../../../routes'
-import { paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
+import {
+  createTestQueryClient,
+  paganaUser,
+  renderWithProviders,
+  testAuthValue,
+} from '../../../test/renderWithProviders'
+import { AuthContext } from '../context/auth-context'
 import { notify } from '../../../components/@core/CustomToast'
 import { ApiError } from '../../../lib/api/api-error'
 import { httpError } from '../../../lib/errors'
@@ -283,6 +290,31 @@ describe('EmailVerificationBanner — troca de e-mail pendente (PP-250)', () => 
     fireEvent.click(within(notice).getByRole('button', BUTTON))
     expect(requestEmailVerificationApi).toHaveBeenCalledTimes(1)
     expect(inNotice).toBeDisabled()
+  })
+
+  it('PP-248: o destino mudou depois do envio (outra troca pedida): o "Link enviado" velho some', async () => {
+    vi.mocked(requestEmailVerificationApi).mockResolvedValue({ expiresInHours: 24 })
+    const queryClient = createTestQueryClient()
+    const withUser = (user: User) => (
+      <QueryClientProvider client={queryClient}>
+        <AuthContext.Provider value={testAuthValue(user)}>
+          <EmailVerificationBanner />
+        </AuthContext.Provider>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(withUser(verifiedWithPending()))
+    fireEvent.click(screen.getByRole('button', BUTTON))
+    const sent = 'Link enviado para novo@gav.com.br. O link vale por 24 horas.'
+    expect(await screen.findByText(sent)).toBeInTheDocument()
+
+    // Outro administrador pediu outro endereço: o link anterior não vale mais.
+    rerender(withUser(verifiedWithPending({ pendingEmail: 'outro@gav.com.br' })))
+    expect(screen.getByText(/Confirme o novo e-mail \(outro@gav\.com\.br\)/)).toBeInTheDocument()
+    expect(screen.queryByText(/Link enviado para/)).toBeNull()
+
+    // De volta ao mesmo destino (mesma conta): o retorno era dele.
+    rerender(withUser(verifiedWithPending()))
+    expect(screen.getByText(sent)).toBeInTheDocument()
   })
 
   it('fechar esconde o aviso da troca até a próxima sessão', () => {

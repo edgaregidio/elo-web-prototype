@@ -5,6 +5,16 @@
 export type ResendFeedback = { kind: 'sent'; text: string } | { kind: 'error'; text: string } | null
 
 /**
+ * O retorno guardado, com o endereço para onde o pedido foi (`target`): só
+ * aparece enquanto ele ainda é o destino atual — uma troca pendente nova,
+ * retirada ou confirmada muda o destino, e o "Link enviado para X" velho some.
+ */
+export type StoredResendFeedback =
+  | { kind: 'sent'; text: string; target: string | null }
+  | { kind: 'error'; text: string; target: string | null }
+  | null
+
+/**
  * O estado do reenvio — a espera entre pedidos, o retorno e o pedido em voo —
  * é UM por conta, não um por botão: em `/conta`, com uma troca pendente, há
  * dois botões na tela (o aviso do topo e o de `PendingEmailNotice`). Cada um
@@ -14,7 +24,7 @@ export type ResendFeedback = { kind: 'sent'; text: string } | { kind: 'error'; t
  * `useSyncExternalStore`.
  */
 interface ResendState {
-  feedback: ResendFeedback
+  feedback: StoredResendFeedback
   cooldownUntil: number | null
   pending: boolean
 }
@@ -57,6 +67,21 @@ export function subscribe(listener: () => void) {
   return () => {
     listeners.delete(listener)
   }
+}
+
+/**
+ * Fim da sessão na tela (logout, sessão encerrada): esquece os retornos —
+ * o "Link enviado para X" é da sessão que acabou. As esperas ficam (a cota do
+ * 429 é da conta, não da sessão).
+ */
+export function clearResendFeedbacks() {
+  let changed = false
+  for (const [key, state] of states) {
+    if (state.feedback === null) continue
+    states.set(key, { ...state, feedback: null })
+    changed = true
+  }
+  if (changed) for (const listener of listeners) listener()
 }
 
 /** Só para testes: esquece esperas e retornos de todas as contas. */

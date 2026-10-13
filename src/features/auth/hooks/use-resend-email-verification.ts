@@ -12,6 +12,7 @@ import {
   readState,
   subscribe,
   type ResendFeedback,
+  type StoredResendFeedback,
 } from './resend-email-verification-store'
 
 export type { ResendFeedback }
@@ -35,11 +36,22 @@ export function emailVerificationTarget(
   return user?.pendingEmail?.trim() || user?.email?.trim() || null
 }
 
+/**
+ * O retorno guardado, só se o pedido foi para o destino ATUAL: trocado o
+ * destino (troca pendente nova, retirada ou confirmada), o retorno velho não
+ * fala mais do endereço da tela.
+ */
+function visibleFeedback(feedback: StoredResendFeedback, target: string | null): ResendFeedback {
+  if (!feedback || feedback.target !== target) return null
+  return { kind: feedback.kind, text: feedback.text }
+}
+
 /** O retorno do último pedido desta conta, para mostrar fora do botão. */
 export function useResendEmailVerificationFeedback(): ResendFeedback {
   const { user } = useAuth()
   const key = user?.id ?? ''
-  return useSyncExternalStore(subscribe, () => readState(key)).feedback
+  const feedback = useSyncExternalStore(subscribe, () => readState(key)).feedback
+  return visibleFeedback(feedback, emailVerificationTarget(user))
 }
 
 /**
@@ -55,8 +67,9 @@ export function useResendEmailVerification() {
 
   // As opções do `useMutation` ficam na própria mutation: o resultado chega
   // ao store mesmo que o botão que pediu tenha desmontado no meio.
+  // A variável é o destino NA HORA do pedido: o retorno fica marcado com ele.
   const mutation = useMutation({
-    mutationFn: requestEmailVerificationApi,
+    mutationFn: (_requestedTo: string | null) => requestEmailVerificationApi(),
     // Trata o próprio erro (texto no aviso, ou o toast de `notifyApiError`):
     // sem a flag, o default do `MutationCache` mostraria um segundo toast.
     meta: { skipGlobalErrorToast: true },
@@ -66,16 +79,17 @@ export function useResendEmailVerification() {
     onSettled: () => {
       patchState(key, { pending: false })
     },
-    onSuccess: (accepted) => {
+    onSuccess: (accepted, requestedTo) => {
       patchState(key, {
         feedback: {
           kind: 'sent',
-          text: sentText(target ?? 'o seu e-mail', accepted?.expiresInHours),
+          text: sentText(requestedTo ?? 'o seu e-mail', accepted?.expiresInHours),
+          target: requestedTo,
         },
         cooldownUntil: Date.now() + RESEND_COOLDOWN_SECONDS * 1000,
       })
     },
-    onError: (error) => {
+    onError: (error, requestedTo) => {
       // A sessão acabou no meio do pedido: o api-client já encerrou e o login
       // diz o que houve — nada a mostrar aqui.
       if (isSessionEndError(error)) return
@@ -86,6 +100,7 @@ export function useResendEmailVerification() {
             cooldownUntil: Date.now() + seconds * 1000,
             feedback: {
               kind: 'error',
+              target: requestedTo,
               text:
                 error.retryAfterSeconds === undefined
                   ? normalizeError(error).message
@@ -100,7 +115,9 @@ export function useResendEmailVerification() {
           error.code === 'EMAIL_ALREADY_VERIFIED' ||
           error.code === 'EMAIL_VERIFICATION_NO_EMAIL'
         ) {
-          patchState(key, { feedback: { kind: 'error', text: normalizeError(error).message } })
+          patchState(key, {
+            feedback: { kind: 'error', text: normalizeError(error).message, target: requestedTo },
+          })
           void refreshProfile()
           return
         }
@@ -117,10 +134,10 @@ export function useResendEmailVerification() {
       // Outro botão desta conta já pediu (ou está na espera): nada de um
       // segundo link.
       if (readState(key).pending || readState(key).cooldownUntil !== null) return
-      mutate()
+      mutate(target)
     },
     isPending: busy,
     coolingDown: state.cooldownUntil !== null,
-    feedback: state.feedback,
+    feedback: visibleFeedback(state.feedback, target),
   }
 }

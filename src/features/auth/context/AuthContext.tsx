@@ -49,6 +49,7 @@ import { AuthContext, type OwnAccountWriteOutcome } from './auth-context'
 import { queryClient } from '../../../lib/query/query-client'
 import { claimStoredListStates, clearStoredListStates } from '../../../lib/list-state-storage'
 import { clearEmailBannerDismissal } from '../email-verification'
+import { clearResendFeedbacks } from '../hooks/resend-email-verification-store'
 import { ApiError } from '../../../lib/api/api-error'
 import { userMessageOf } from '../../../lib/errors'
 import { sameEmail } from '../../../lib/email'
@@ -254,6 +255,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     clearStoredListStates()
     // O aviso de e-mail não validado fechado vale só até a próxima sessão.
     clearEmailBannerDismissal()
+    // O "Link enviado para X" é da sessão que acabou (a espera fica: é da conta).
+    clearResendFeedbacks()
     setUserState(null)
     setNoActiveMembership(false)
     setPendingState(null)

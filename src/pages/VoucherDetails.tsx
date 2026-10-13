@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
+  Ban,
   Check,
   Copy,
   Building2,
@@ -36,6 +37,7 @@ import { VoucherNotificationsTable } from '../features/vouchers/components/Vouch
 import { VoucherTimeline } from '../features/vouchers/components/VoucherTimeline'
 import { VoucherTseCard } from '../features/vouchers/components/VoucherTseCard'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
+import { CancelVoucherModal } from '../features/vouchers/components/CancelVoucherModal'
 import { useScheduledInvalidation } from '../features/vouchers/hooks/use-scheduled-invalidation'
 import {
   describeActor,
@@ -45,6 +47,7 @@ import {
 } from '../features/vouchers/timeline-labels'
 import { downloadVoucherTicket } from '../features/vouchers/download-voucher-ticket'
 import {
+  VOUCHER_CANCEL_REASON_LABELS,
   VOUCHER_ORIGIN_LABELS,
   VOUCHER_STATUS_BADGE,
   isRenderableStatus,
@@ -135,6 +138,7 @@ export function VoucherDetails() {
   const { idOrCode = '' } = useParams<{ idOrCode: string }>()
   const { hasPermission } = usePermission()
   const canIssue = hasPermission('canIssueVouchers')
+  const canCancel = hasPermission('canCancelVouchers')
   // O modal é de UMA abertura: `{ id, nonce }`, com nonce novo a cada
   // abertura — o nonce é a `key`, então cada abertura é uma instância nova
   // (formulário vazio, mutation própria). Uma instância fechada antes do 202
@@ -144,11 +148,13 @@ export function VoucherDetails() {
   // render, comparando com o `idOrCode` anterior, sem efeito): A→B→A não
   // reabre o modal sozinho.
   const [emailModal, setEmailModal] = useState<{ id: string; nonce: number } | null>(null)
+  const [showCancelModal, setShowCancelModal] = useState(false)
   const modalNonce = useRef(0)
   const [modalRoute, setModalRoute] = useState(idOrCode)
   if (modalRoute !== idOrCode) {
     setModalRoute(idOrCode)
     setEmailModal(null)
+    setShowCancelModal(false)
   }
   const [copied, setCopied] = useState(false)
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -365,6 +371,27 @@ export function VoucherDetails() {
                 </button>
               </div>
             )}
+            {canCancel && (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={!renderable}
+                  onClick={() => setShowCancelModal(true)}
+                  title={
+                    renderable
+                      ? 'Cancelar este voucher'
+                      : 'Apenas vouchers disponíveis/emitidos podem ser cancelados'
+                  }
+                  className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-black transition-colors ${
+                    renderable
+                      ? 'border-red-200 text-red-600 hover:border-red-500 hover:bg-red-50 cursor-pointer'
+                      : 'border-border/40 text-text-muted/40 cursor-not-allowed'
+                  }`}
+                >
+                  <Ban size={16} /> Cancelar
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -463,7 +490,54 @@ export function VoucherDetails() {
                 value={formatDate(v.expiresAt)}
               />
             </div>
+            {v.replaces && (
+              <p className="text-xs font-semibold text-text-muted">
+                Substitui o voucher{' '}
+                <Link
+                  to={`/vouchers/${v.replaces.id}`}
+                  className="font-mono font-black text-primary hover:underline"
+                >
+                  {v.replaces.code}
+                </Link>
+              </p>
+            )}
           </DetailCard>
+
+          {v.cancellation && (
+            <DetailCard title="Cancelamento">
+              <InfoRow
+                icon={<Ban size={16} />}
+                label="Motivo"
+                value={VOUCHER_CANCEL_REASON_LABELS[v.cancellation.reason] ?? v.cancellation.reason}
+              />
+              <InfoRow
+                icon={<CalendarDays size={16} />}
+                label="Cancelado em"
+                value={v.cancellation.at ? formatDateTime(v.cancellation.at) : '—'}
+              />
+              {v.cancellation.justification && (
+                <div>
+                  <p className="mb-1 text-[10px] font-black uppercase tracking-widest text-text-muted">
+                    Justificativa
+                  </p>
+                  <p className="text-sm font-medium text-text-base">
+                    {v.cancellation.justification}
+                  </p>
+                </div>
+              )}
+              {v.cancellation.replacedBy && (
+                <p className="text-xs font-semibold text-text-muted">
+                  Substituído pelo voucher{' '}
+                  <Link
+                    to={`/vouchers/${v.cancellation.replacedBy.id}`}
+                    className="font-mono font-black text-primary hover:underline"
+                  >
+                    {v.cancellation.replacedBy.code}
+                  </Link>
+                </p>
+              )}
+            </DetailCard>
+          )}
 
           <DetailCard title="Consumo">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -577,6 +651,10 @@ export function VoucherDetails() {
             )
           }
         />
+      )}
+
+      {showCancelModal && (
+        <CancelVoucherModal voucher={v} onClose={() => setShowCancelModal(false)} />
       )}
     </div>
   )

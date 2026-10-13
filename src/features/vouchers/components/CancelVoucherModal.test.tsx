@@ -1,0 +1,101 @@
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import { renderWithProviders } from '../../../test/renderWithProviders'
+import { CancelVoucherModal } from './CancelVoucherModal'
+import { cancelVoucher } from '../api/vouchers-api'
+import type { Voucher } from '../types/voucher.types'
+import { ApiError } from '../../../lib/api/api-error'
+import { notify } from '../../../components/@core/CustomToast'
+
+vi.mock('../api/vouchers-api', () => ({ cancelVoucher: vi.fn() }))
+
+vi.mock('../../../components/@core/CustomToast', () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
+
+const VOUCHER: Voucher = {
+  id: 'v-1',
+  code: 'K7M2QX',
+  status: 'ISSUED',
+  valueSnapshotCents: 10000,
+} as Voucher
+
+const motivo = () => screen.getByLabelText('Motivo do cancelamento')
+const confirmar = () => screen.getByRole('button', { name: 'Confirmar Cancelamento' })
+
+describe('CancelVoucherModal', () => {
+  it('trava o envio até o motivo ter 10+ caracteres e manda {voucherId, reason} aparado', async () => {
+    const user = userEvent.setup()
+    vi.mocked(cancelVoucher).mockResolvedValueOnce({ ...VOUCHER, status: 'CANCELLED' })
+    renderWithProviders(<CancelVoucherModal voucher={VOUCHER} onClose={vi.fn()} />)
+
+    expect(confirmar()).toBeDisabled()
+    await user.type(motivo(), 'curto')
+    expect(confirmar()).toBeDisabled()
+
+    await user.clear(motivo())
+    await user.type(motivo(), '  Cliente desistiu da viagem  ')
+    expect(confirmar()).toBeEnabled()
+    await user.click(confirmar())
+
+    await waitFor(() => expect(cancelVoucher).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(cancelVoucher).mock.calls[0][0]).toEqual({
+      voucherId: VOUCHER.id,
+      reason: 'Cliente desistiu da viagem',
+    })
+  })
+
+  it('sucesso: toast, onCancelled e fecha o modal', async () => {
+    const user = userEvent.setup()
+    const cancelled = { ...VOUCHER, status: 'CANCELLED' as const }
+    vi.mocked(cancelVoucher).mockResolvedValueOnce(cancelled)
+    const onCancelled = vi.fn()
+    const onClose = vi.fn()
+    renderWithProviders(
+      <CancelVoucherModal voucher={VOUCHER} onClose={onClose} onCancelled={onCancelled} />,
+    )
+
+    await user.type(motivo(), 'Cliente desistiu da viagem')
+    await user.click(confirmar())
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(onCancelled).toHaveBeenCalledWith(cancelled)
+    expect(notify.success).toHaveBeenCalledWith(
+      'Voucher cancelado',
+      expect.stringContaining(VOUCHER.code),
+    )
+  })
+
+  it('409 VOUCHER_ALREADY_CONSUMED tem mensagem própria e não fecha o modal', async () => {
+    const user = userEvent.setup()
+    vi.mocked(cancelVoucher).mockRejectedValueOnce(
+      new ApiError({ message: 'x', status: 409, code: 'VOUCHER_ALREADY_CONSUMED' }),
+    )
+    const onClose = vi.fn()
+    renderWithProviders(<CancelVoucherModal voucher={VOUCHER} onClose={onClose} />)
+
+    await user.type(motivo(), 'Cliente desistiu da viagem')
+    await user.click(confirmar())
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao cancelar',
+        expect.stringContaining('já foi consumido'),
+      ),
+    )
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('Escape e "Voltar" chamam onClose', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    renderWithProviders(<CancelVoucherModal voucher={VOUCHER} onClose={onClose} />)
+
+    await user.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByRole('button', { name: 'Voltar' }))
+    expect(onClose).toHaveBeenCalledTimes(2)
+  })
+})

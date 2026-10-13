@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { QrCode, Ticket, X } from 'lucide-react'
 import { notify } from '../../../components/@core/CustomToast'
 import { Combobox, PICKER_PAGE_SIZE } from '../../../components/common/Combobox'
@@ -14,10 +14,15 @@ import { getBenefit, listBenefits } from '../../benefits/api/benefits-api'
 import { isIssuable } from '../../benefits/is-issuable'
 import { formatValueRange, valueOptionsOf } from '../../benefits/value-options'
 import type { Benefit } from '../../benefits/types/benefit.types'
-import { issueVoucher } from '../api/vouchers-api'
+import { getBeneficiaryActiveVouchers, issueVoucher } from '../api/vouchers-api'
 import { useIssueScope } from '../hooks/use-issue-scope'
 import { describeIssueVoucherError } from '../issue-voucher-error'
-import type { Voucher } from '../types/voucher.types'
+import type { ActiveVoucherItem, Voucher } from '../types/voucher.types'
+import { ActiveVoucherWarningDialog } from './ActiveVoucherWarningDialog'
+
+/** PP-144: `IssueVoucherDto.justification` — 15..500 code points Unicode. */
+const JUSTIFICATION_MIN_LENGTH = 15
+const JUSTIFICATION_MAX_LENGTH = 500
 
 export interface IssueVoucherModalProps {
   /**
@@ -63,13 +68,58 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
   const [benefitId, setBenefitId] = useState('')
   const [pickedBenefit, setPickedBenefit] = useState<Benefit | null>(null)
   const [valueCents, setValueCents] = useState<number | null>(null)
+  const [justification, setJustification] = useState('')
+  const [replaceVoucherId, setReplaceVoucherId] = useState<string | null>(null)
+  const [replaceVoucherCode, setReplaceVoucherCode] = useState<string | null>(null)
+  // Aviso de "já tem voucher ativo" descartado (o operador escolheu "Emitir
+  // um segundo" em vez de trocar um).
+  const [warningDismissed, setWarningDismissed] = useState(false)
 
   const beneficiary = fixedBeneficiary ?? pickedBeneficiary
+
+  // Ajuste durante o render (sem useEffect, mesmo padrão de VoucherDetails.tsx):
+  // trocar de beneficiário no picker invalida justificativa/troca/aviso da
+  // escolha anterior.
+  const [lastBeneficiaryId, setLastBeneficiaryId] = useState<string | null>(
+    beneficiary?.id ?? null,
+  )
+  if ((beneficiary?.id ?? null) !== lastBeneficiaryId) {
+    setLastBeneficiaryId(beneficiary?.id ?? null)
+    setJustification('')
+    setReplaceVoucherId(null)
+    setReplaceVoucherCode(null)
+    setWarningDismissed(false)
+  }
+
   const scope = useIssueScope({
     beneficiary,
     memberships: user?.memberships,
     isPagana,
   })
+
+  // PP-144: o que este beneficiário já tem ativo, para decidir entre trocar
+  // um voucher ou emitir mais um — e se a emissão exige justificativa.
+  const activeVouchersQuery = useQuery({
+    queryKey: queryKeys.beneficiaries.activeVouchers(beneficiary?.id ?? ''),
+    queryFn: () => getBeneficiaryActiveVouchers(beneficiary?.id as string),
+    enabled: Boolean(beneficiary) && hasPermission('canIssueVouchers'),
+  })
+  const activeVouchers: ActiveVoucherItem[] = activeVouchersQuery.data?.active ?? []
+  // Enquanto pendente ou com erro, trata como "sem ativos conhecidos": a API
+  // ainda confere tudo de novo no POST e recusa 422 JUSTIFICATION_REQUIRED se
+  // for o caso — este aviso é só UX antecipada, nunca a única trava.
+  const needsDecision =
+    activeVouchersQuery.isSuccess &&
+    activeVouchers.length > 0 &&
+    !warningDismissed &&
+    replaceVoucherId === null
+  const justificationRequired =
+    replaceVoucherId !== null || Boolean(activeVouchersQuery.data?.justificationRequired)
+  const justificationTrimmedLength = justification.trim().length
+  const justificationValid =
+    !justificationRequired ||
+    (justificationTrimmedLength >= JUSTIFICATION_MIN_LENGTH &&
+      justificationTrimmedLength <= JUSTIFICATION_MAX_LENGTH)
 
   useEscapeKey(onClose)
 
@@ -87,7 +137,6 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
   })
 
   const canIssue = hasPermission('canIssueVouchers')
-  const canGenerateCorporateGifts = hasPermission('canGenerateCorporateGifts')
 
   // Vários valores possíveis: o operador escolhe, sem pré-seleção (spec 2026-10-01
   // §7.2). Com um só, a API deduz e o POST não leva `valueCents`.
@@ -97,11 +146,13 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
   const canSubmit =
     canIssue &&
     !!beneficiary &&
-    (beneficiary.kind !== 'COMPANY' || isPagana || canGenerateCorporateGifts) &&
+    !needsDecision &&
     !!benefitId &&
     scope.isReady &&
+    !activeVouchersQuery.isPending &&
     !mutation.isPending &&
-    (!needsValue || valueCents !== null)
+    (!needsValue || valueCents !== null) &&
+    justificationValid
 
   const handleSubmit = () => {
     if (!canSubmit || !beneficiary || !benefitId || !scope.isReady) return
@@ -113,8 +164,31 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
       // do balcão (PRD FR-EXC-*), não desta tela.
       origin: 'INTERNAL',
       ...(needsValue && valueCents !== null ? { valueCents } : {}),
+      ...(justificationRequired ? { justification: justification.trim() } : {}),
+      ...(replaceVoucherId ? { replaceVoucherId } : {}),
       ...scope.payload,
     })
+  }
+
+  if (needsDecision) {
+    return (
+      <ActiveVoucherWarningDialog
+        items={activeVouchers}
+        onReplace={(voucherId) => {
+          const chosen = activeVouchers.find((item) => item.id === voucherId)
+          setReplaceVoucherId(voucherId)
+          setReplaceVoucherCode(chosen?.code ?? null)
+        }}
+        onIssueSecond={() => setWarningDismissed(true)}
+        onBack={() => {
+          if (fixedBeneficiary) {
+            onClose()
+            return
+          }
+          setPickedBeneficiary(null)
+        }}
+      />
+    )
   }
 
   return (
@@ -167,9 +241,6 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
                 fetchOptions={(search) =>
                   listBeneficiaries({
                     search: search || undefined,
-                    // Só a Pagana emite voucher de casal pela web: conta
-                    // central não-Pagana nem vê casais na busca.
-                    kind: isPagana ? undefined : 'COMPANY',
                     limit: PICKER_PAGE_SIZE,
                   })
                 }
@@ -183,26 +254,30 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
             </div>
           )}
 
-          {scope.coupleBlocked && (
-            <p
-              role="alert"
-              className="rounded-xl border border-amber-200 bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-700"
-            >
-              Só a Pagana emite voucher de casal pela web. Escolha um beneficiário PJ.
+          {beneficiary && replaceVoucherCode && (
+            <p className="rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-xs font-semibold text-primary">
+              Este voucher vai substituir o voucher{' '}
+              <span className="font-mono font-black">{replaceVoucherCode}</span>.
             </p>
           )}
 
-          {beneficiary && !scope.coupleBlocked && scope.isLoadingCompanies && (
+          {beneficiary && activeVouchersQuery.isPending && (
+            <p className="text-xs font-semibold text-text-muted">
+              Verificando vouchers ativos deste beneficiário...
+            </p>
+          )}
+
+          {beneficiary && scope.isLoadingCompanies && (
             <p className="text-xs font-semibold text-text-muted">Carregando empresas...</p>
           )}
 
-          {beneficiary && !scope.coupleBlocked && scope.companiesError && (
+          {beneficiary && scope.companiesError && (
             <p role="alert" className="text-xs font-semibold text-red-600">
               Não foi possível carregar as empresas. Tente de novo.
             </p>
           )}
 
-          {beneficiary && !scope.coupleBlocked && scope.needsCompany && !scope.companiesError && (
+          {beneficiary && scope.needsCompany && !scope.companiesError && (
             <div>
               <label
                 htmlFor="issue-company"
@@ -335,6 +410,33 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
             <p className="text-xs font-semibold text-text-muted">
               Valor do voucher: {formatCentsBRL(options[0])}
             </p>
+          )}
+
+          {justificationRequired && (
+            <div>
+              <label
+                htmlFor="issue-justification"
+                className="mb-2 block text-sm font-bold text-text-base"
+              >
+                Justificativa
+              </label>
+              <textarea
+                id="issue-justification"
+                rows={3}
+                value={justification}
+                onChange={(e) => setJustification(e.target.value)}
+                maxLength={JUSTIFICATION_MAX_LENGTH}
+                placeholder="Por que este voucher está sendo emitido..."
+                className="w-full bg-input border border-border rounded-xl py-3 px-4 outline-none focus:border-primary text-sm text-text-base placeholder:text-text-muted/40 resize-none"
+              />
+              <p className="mt-1 text-[11px] text-text-muted">
+                {replaceVoucherId
+                  ? 'Toda troca exige justificativa. '
+                  : 'Este beneficiário já tem voucher ativo (ou é casal), e isso exige justificativa. '}
+                Mínimo {JUSTIFICATION_MIN_LENGTH} caracteres ({justificationTrimmedLength}/
+                {JUSTIFICATION_MAX_LENGTH}).
+              </p>
+            </div>
           )}
 
           <div className="flex justify-end gap-3 pt-2">

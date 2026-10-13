@@ -35,6 +35,18 @@ const TITLED_ISSUE_ERRORS: Record<string, IssueVoucherErrorMessage> = {
     description:
       'Seu vínculo cobre mais de uma empresa. Escolha por qual delas este voucher está sendo emitido.',
   },
+  // PP-144: a tela já busca os vouchers ativos antes de emitir e mostra a
+  // justificativa de antemão; este título só aparece numa corrida real (um
+  // voucher ativo surgiu entre a consulta e o envio).
+  JUSTIFICATION_REQUIRED: {
+    title: 'Justificativa obrigatória',
+    description:
+      'Este beneficiário já tem voucher ativo (ou é casal). Escreva uma justificativa e tente de novo.',
+  },
+  REPLACE_RESTRICTED_TO_CENTRAL: {
+    title: 'Troca restrita à central',
+    description: 'Só uma conta da central pode trocar um voucher ativo por outro.',
+  },
 }
 
 /**
@@ -71,6 +83,11 @@ export function describeIssueVoucherError(
         'O estabelecimento deste benefício está desativado e não pode receber emissões.',
       STRUCTURE_MISMATCH: 'A unidade informada não pertence à empresa emissora.',
       FORBIDDEN_STRUCTURE: 'A empresa ou unidade informada está fora do seu vínculo.',
+      // PP-144 (troca, `replaceVoucherId`).
+      REPLACE_BENEFICIARY_MISMATCH: 'O voucher escolhido para troca é de outro beneficiário.',
+      VOUCHER_IN_USE: 'O voucher escolhido para troca está reservado no balcão agora.',
+      VOUCHER_NOT_ACTIVE:
+        'O voucher escolhido para troca não está mais ativo. Atualize a lista e tente de novo.',
     },
     byStatus: {
       403: 'Seu usuário não tem permissão para emitir vouchers para este benefício.',

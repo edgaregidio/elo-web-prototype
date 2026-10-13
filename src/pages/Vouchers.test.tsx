@@ -73,6 +73,9 @@ vi.mock('../features/vouchers/api/vouchers-api', async (importOriginal) => {
     issueVoucher: vi.fn(),
     sendVoucherEmail: vi.fn(),
     downloadVoucherPdf: vi.fn(),
+    getBeneficiaryActiveVouchers: vi.fn(() =>
+      Promise.resolve({ active: [], justificationRequired: false }),
+    ),
   }
 })
 
@@ -223,43 +226,53 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
   })
 
   describe('conta central não-Pagana', () => {
-    it('não oferece Novo Voucher sem a permissão de presente corporativo', async () => {
+    // PP-147: os dois gates (casal e PJ sem canGenerateCorporateGifts) caíram.
+    it('oferece Novo Voucher mesmo sem a permissão de presente corporativo', async () => {
       renderVouchers(<Vouchers />, {
         user: { ...central(UMA_SALA), permissions: ['canIssueVouchers'] },
       })
 
       await waitFor(() => expect(listVouchers).toHaveBeenCalled())
-      expect(screen.queryByRole('button', { name: /novo voucher/i })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /novo voucher/i })).toBeInTheDocument()
     })
 
-    it('só vê PJ na busca de beneficiário', async () => {
+    it('busca beneficiário sem filtrar por kind (vê casal e PJ, como a Pagana)', async () => {
       const user = userEvent.setup()
       renderVouchers(<Vouchers />, { user: central(UMA_SALA) })
 
       await abrirNovoVoucher(user)
       await user.click(screen.getByLabelText('Beneficiário'))
 
-      await waitFor(() =>
-        expect(listBeneficiaries).toHaveBeenCalledWith(
-          expect.objectContaining({ kind: 'COMPANY' }),
-        ),
+      await waitFor(() => expect(listBeneficiaries).toHaveBeenCalled())
+      expect(vi.mocked(listBeneficiaries).mock.calls[0][0]).not.toHaveProperty(
+        'kind',
+        expect.anything(),
       )
     })
 
-    it('se um casal for escolhido mesmo assim, avisa e não emite', async () => {
+    it('conta não-Pagana agora emite casal: exige "Sala de vendas" e manda salesUnitId', async () => {
       const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
       renderVouchers(<Vouchers />, { user: central(CINCO_SALAS) })
 
       await abrirNovoVoucher(user)
-      // O mock da busca ignora o filtro e devolve o casal — é o "algum caminho".
       await escolherBeneficiarioEBeneficio(user, /Maria e João/)
 
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        'Só a Pagana emite voucher de casal pela web',
-      )
-      expect(screen.queryByLabelText('Sala de vendas')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('Empresa emissora')).not.toBeInTheDocument()
+      expect(await screen.findByLabelText('Sala de vendas')).toBeInTheDocument()
       expect(botaoEmitir()).toBeDisabled()
-      expect(issueVoucher).not.toHaveBeenCalled()
+
+      await escolherOpcao(user, 'Sala de vendas', /GRAMADO - NOITE/)
+      expect(botaoEmitir()).toBeEnabled()
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(chamadaDeEmissao()).toEqual({
+        beneficiaryId: CASAL.id,
+        benefitId: BENEFICIO.id,
+        origin: 'INTERNAL',
+        salesUnitId: 'u-noite',
+      })
       expect(listCompanyUnits).not.toHaveBeenCalled()
     })
 

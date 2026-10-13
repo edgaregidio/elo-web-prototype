@@ -480,12 +480,10 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
           return (
             <div className="inline-flex items-center gap-2">
               {/* Mesma regra do "Novo Voucher" em Vouchers: quem não emite
-                    diretamente não ganha o botão, em vez de um 403 da API. E
-                    casal só a Pagana emite pela web — para a conta central o
-                    modal abriria travado, sem ter o que escolher. */}
-              {canIssue &&
-                (isPagana || beneficiary.kind === 'COMPANY') &&
-                (beneficiary.kind !== 'COMPANY' || isPagana || canGenerateCorporateGifts) && (
+                    diretamente não ganha o botão, em vez de um 403 da API
+                    (PP-147: os gates de casal/PJ caíram — qualquer conta com
+                    canIssueVouchers emite os dois tipos). */}
+              {canIssue && (
                   <button
                     type="button"
                     onClick={(e) => {
@@ -558,7 +556,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       },
     }
     return preset.columns.map((id) => all[id])
-  }, [handleOpenEdit, canIssue, canGenerateCorporateGifts, isPagana, preset])
+  }, [handleOpenEdit, canIssue, preset])
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">

@@ -6,8 +6,9 @@ import { IssueVoucherModal } from './IssueVoucherModal'
 import type { Membership } from '../../auth/types/auth.types'
 import type { Beneficiary } from '../../beneficiaries/types/beneficiary.types'
 import type { Benefit } from '../../benefits/types/benefit.types'
-import { issueVoucher } from '../api/vouchers-api'
-import type { Voucher } from '../types/voucher.types'
+import { listCompanyUnits } from '../../companies/api/companies-api'
+import { getBeneficiaryActiveVouchers, issueVoucher } from '../api/vouchers-api'
+import type { ActiveVoucherItem, Voucher } from '../types/voucher.types'
 import { ApiError } from '../../../lib/api/api-error'
 import { notify } from '../../../components/@core/CustomToast'
 
@@ -41,8 +42,30 @@ const BENEFICIO_VARIOS: Benefit = {
   valueOptionsCents: [5000, 10000, 15000],
 }
 
+const CASAL: Beneficiary = {
+  id: 'ben-casal',
+  kind: 'COUPLE',
+  name: 'Ana e Beto',
+  phone: '+5511999999999',
+  email: null,
+  profile: { partnerOneName: 'Ana', partnerTwoName: 'Beto' },
+  source: 'TSE',
+  sync: { status: 'SYNCED', requestedAt: null, error: null },
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+}
+
 const VOUCHER = { id: 'v1', code: 'ABC123' } as Voucher
 const ISSUING_PERMISSIONS = ['canIssueVouchers', 'canGenerateCorporateGifts']
+const ATIVO: ActiveVoucherItem = {
+  id: 'v-ativo',
+  code: 'OLD111',
+  status: 'ISSUED',
+  benefit: { id: BENEFICIO.id, name: BENEFICIO.name },
+  establishment: { id: 'est-1', name: 'LAGOA DO PARAISO' },
+  issuedAt: '2026-09-01T10:00:00.000Z',
+  expiresAt: '2026-12-01T10:00:00.000Z',
+}
 
 // Um vínculo só, uma empresa só: a API deduz tudo e o modal não pergunta nada
 // além do benefício — o que deixa estes testes focados no CONTRATO do modal
@@ -52,7 +75,12 @@ const UM_VINCULO: Membership[] = [
   { company: { id: 'c-par', name: 'PORTO ALTO RESORT' }, allUnits: true, units: [] },
 ]
 
-vi.mock('../api/vouchers-api', () => ({ issueVoucher: vi.fn() }))
+vi.mock('../api/vouchers-api', () => ({
+  issueVoucher: vi.fn(),
+  getBeneficiaryActiveVouchers: vi.fn(() =>
+    Promise.resolve({ active: [], justificationRequired: false }),
+  ),
+}))
 
 vi.mock('../../beneficiaries/api/beneficiaries-api', () => ({
   listBeneficiaries: vi.fn(() => Promise.resolve({ items: [PJ], total: 1, limit: 20, offset: 0 })),
@@ -308,8 +336,12 @@ describe('IssueVoucherModal', () => {
     expect(onClose).toHaveBeenCalledTimes(2)
   })
 
-  it('bloqueia emissão para PJ sem canGenerateCorporateGifts (para não-Pagana)', async () => {
+  // PP-147: o gate de canGenerateCorporateGifts para PJ caiu — qualquer conta
+  // central com canIssueVouchers emite PJ (sem vouchers ativos, sem
+  // justificativa — ver describe('vouchers ativos...') abaixo).
+  it('emite PJ sem canGenerateCorporateGifts, conta não-Pagana', async () => {
     const user = userEvent.setup()
+    vi.mocked(issueVoucher).mockResolvedValueOnce(VOUCHER)
     renderWithProviders(
       <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
       {
@@ -327,17 +359,160 @@ describe('IssueVoucherModal', () => {
     )
 
     await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
-    expect(botaoEmitir()).toBeDisabled()
+    expect(botaoEmitir()).toBeEnabled()
   })
 
-  it('permite emissão para PJ sem canGenerateCorporateGifts se for conta Pagana', async () => {
-    const user = userEvent.setup()
-    renderWithProviders(
-      <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
-      { user: paganaUser({ memberships: UM_VINCULO, permissions: ['canIssueVouchers'] }) },
-    )
+  describe('vouchers ativos e justificativa (PP-144/PP-147)', () => {
+    afterEach(() => {
+      vi.mocked(getBeneficiaryActiveVouchers).mockReset()
+      vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValue({
+        active: [],
+        justificationRequired: false,
+      })
+    })
 
-    await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
-    expect(botaoEmitir()).toBeEnabled()
+    it('casal sem voucher ativo: exige justificativa (15+ caracteres) e manda no POST', async () => {
+      const user = userEvent.setup()
+      vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValueOnce({
+        active: [],
+        justificationRequired: true,
+      })
+      // Casal pede sala de vendas; uma única sala é deduzida em silêncio,
+      // sem exigir um select além da justificativa.
+      vi.mocked(listCompanyUnits).mockResolvedValueOnce({
+        items: [
+          {
+            id: 'unit-1',
+            name: 'Sala Principal',
+            companyId: 'c-par',
+            address: null,
+            cityText: null,
+            cityId: null,
+            city: null,
+            active: true,
+            activatable: true,
+            tseId: null,
+            policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: false, syncFrom: null },
+            policyRow: null,
+            scopeEntry: { included: false, syncFrom: null, syncFromInherited: false },
+            createdAt: '',
+            updatedAt: '',
+          },
+        ],
+        total: 1,
+        limit: 200,
+        offset: 0,
+      })
+      vi.mocked(issueVoucher).mockResolvedValueOnce(VOUCHER)
+      renderWithProviders(
+        <IssueVoucherModal fixedBeneficiary={CASAL} onClose={vi.fn()} onIssued={vi.fn()} />,
+        { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
+      )
+
+      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+      expect(botaoEmitir()).toBeDisabled()
+
+      const campo = await screen.findByLabelText('Justificativa')
+      await user.type(campo, 'curta')
+      expect(botaoEmitir()).toBeDisabled()
+
+      await user.clear(campo)
+      await user.type(campo, 'Casal pediu reemissão por perda do ticket original')
+      expect(botaoEmitir()).toBeEnabled()
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(vi.mocked(issueVoucher).mock.calls[0][0]).toMatchObject({
+        beneficiaryId: CASAL.id,
+        justification: 'Casal pediu reemissão por perda do ticket original',
+      })
+      expect(vi.mocked(issueVoucher).mock.calls[0][0]).not.toHaveProperty('replaceVoucherId')
+    })
+
+    it('PJ com voucher ativo: mostra o aviso; "Emitir um segundo" libera o formulário com justificativa', async () => {
+      const user = userEvent.setup()
+      vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValueOnce({
+        active: [ATIVO],
+        justificationRequired: true,
+      })
+      vi.mocked(issueVoucher).mockResolvedValueOnce(VOUCHER)
+      renderWithProviders(
+        <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+        { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
+      )
+
+      expect(await screen.findByText('Beneficiário já tem voucher ativo')).toBeInTheDocument()
+      expect(screen.getByText('OLD111')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Emitir um segundo' }))
+
+      expect(screen.queryByText('Beneficiário já tem voucher ativo')).toBeNull()
+      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+      // O campo de benefício segue focado depois de escolher (mesma observação
+      // de IssueVoucherModal.test.tsx original): desfocar antes de ir à
+      // justificativa.
+      await user.click(document.body)
+      expect(botaoEmitir()).toBeDisabled()
+      await user.type(
+        await screen.findByLabelText('Justificativa'),
+        'Segundo voucher pedido pelo financeiro',
+      )
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(vi.mocked(issueVoucher).mock.calls[0][0]).toMatchObject({
+        justification: 'Segundo voucher pedido pelo financeiro',
+      })
+      expect(vi.mocked(issueVoucher).mock.calls[0][0]).not.toHaveProperty('replaceVoucherId')
+    })
+
+    it('PJ com voucher ativo: "Trocar" leva o replaceVoucherId, mostra a nota e exige justificativa', async () => {
+      const user = userEvent.setup()
+      vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValueOnce({
+        active: [ATIVO],
+        justificationRequired: true,
+      })
+      vi.mocked(issueVoucher).mockResolvedValueOnce(VOUCHER)
+      renderWithProviders(
+        <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+        { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
+      )
+
+      await screen.findByText('Beneficiário já tem voucher ativo')
+      await user.click(screen.getByRole('button', { name: 'Trocar' }))
+
+      expect(screen.getByText(/vai substituir o voucher/)).toHaveTextContent('OLD111')
+      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+      await user.click(document.body)
+      await user.type(
+        await screen.findByLabelText('Justificativa'),
+        'Troca por voucher com valor errado',
+      )
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(vi.mocked(issueVoucher).mock.calls[0][0]).toMatchObject({
+        replaceVoucherId: ATIVO.id,
+        justification: 'Troca por voucher com valor errado',
+      })
+    })
+
+    it('"Voltar" no aviso, sem beneficiário fixo, limpa a escolha e volta ao picker', async () => {
+      const user = userEvent.setup()
+      vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValueOnce({
+        active: [ATIVO],
+        justificationRequired: true,
+      })
+      renderWithProviders(<IssueVoucherModal onClose={vi.fn()} onIssued={vi.fn()} />, {
+        user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }),
+      })
+
+      await escolherOpcao(user, 'Beneficiário', /Padaria Bela Vista/)
+      await screen.findByText('Beneficiário já tem voucher ativo')
+      await user.click(screen.getByRole('button', { name: 'Voltar' }))
+
+      expect(screen.queryByText('Beneficiário já tem voucher ativo')).toBeNull()
+      expect(screen.getByRole('heading', { name: 'Novo Voucher' })).toBeInTheDocument()
+      expect(screen.getByLabelText('Beneficiário')).toBeInTheDocument()
+    })
   })
 })

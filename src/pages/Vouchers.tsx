@@ -99,15 +99,12 @@ function formatPeriodLabel(period: string): string {
 }
 
 export function Vouchers() {
-  const { user, hasPermission, isPagana } = usePermission()
+  const { user, hasPermission } = usePermission()
   const canIssueVouchers = hasPermission('canIssueVouchers')
   const navigate = useNavigate()
-  // Casal só a Pagana emite (ver BeneficiaryList.tsx); central sem
-  // `canGenerateCorporateGifts` também não emite PJ — sem nenhum dos dois,
-  // o botão "Novo Voucher" não teria o que abrir.
-  const canIssueDirectly =
-    canIssueDirectlyFor(user, canIssueVouchers) &&
-    (isPagana || hasPermission('canGenerateCorporateGifts'))
+  // PP-147: os gates de casal (Pagana) e PJ (canGenerateCorporateGifts)
+  // caíram — qualquer conta central com canIssueVouchers emite os dois tipos.
+  const canIssueDirectly = canIssueDirectlyFor(user, canIssueVouchers)
   const { period, setPeriod } = useWorkContext()
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null)
 

@@ -6,6 +6,7 @@ import { downloadBlob } from '../../../lib/download'
 import type { PageResult } from '../../../types/pagination.types'
 import type { BeneficiaryKind } from '../../beneficiaries/types/beneficiary.types'
 import type {
+  ActiveVouchersResult,
   Voucher,
   VoucherNotification,
   VoucherTimeline,
@@ -34,6 +35,20 @@ export interface IssueVoucherInput {
    * quando há vários (422 `VOUCHER_VALUE_REQUIRED`); com um só, omitir.
    */
   valueCents?: number
+  /**
+   * Justificativa da emissão (PP-144). Obrigatória para beneficiário CASAL
+   * (sempre), para PJ a partir do segundo voucher ativo e em toda troca
+   * (`replaceVoucherId`) — sem ela a API recusa 422 `JUSTIFICATION_REQUIRED`.
+   * 15 a 500 caracteres depois de aparar os espaços das pontas.
+   */
+  justification?: string
+  /**
+   * O voucher ativo do mesmo beneficiário que esta emissão substitui (PP-144).
+   * O anterior é cancelado (`ELO_REPLACED`) na mesma transação da nova
+   * emissão; exige `justification`. Só emissor da central pode usar este
+   * campo (403 `REPLACE_RESTRICTED_TO_CENTRAL` para um token de parceiro).
+   */
+  replaceVoucherId?: string
 }
 
 export interface ListVouchersParams {
@@ -199,6 +214,32 @@ export function issueVoucher(input: IssueVoucherInput): Promise<Voucher> {
     method: 'POST',
     body: input,
   })
+}
+
+export interface CancelVoucherInput {
+  voucherId: string
+  reason: string
+}
+
+/** `POST /vouchers/{id}/cancel` (PP-131/PP-448): cancelamento restrito, sem reemissão. */
+export function cancelVoucher(input: CancelVoucherInput): Promise<Voucher> {
+  return apiRequest<Voucher>(voucherPath('voucher.cancel', input.voucherId, '/cancel'), {
+    op: 'voucher.cancel',
+    method: 'POST',
+    body: { reason: input.reason },
+  })
+}
+
+/**
+ * `GET /beneficiaries/{id}/active-vouchers` (PP-144): o que a tela de emissão
+ * precisa para decidir entre trocar um voucher ativo ou emitir mais um —
+ * mesma semântica do corpo do 422 `JUSTIFICATION_REQUIRED` de `issueVoucher`.
+ */
+export function getBeneficiaryActiveVouchers(beneficiaryId: string): Promise<ActiveVouchersResult> {
+  return apiRequest<ActiveVouchersResult>(
+    `/beneficiaries/${encodeURIComponent(beneficiaryId)}/active-vouchers`,
+    { op: 'beneficiary.activeVouchers' },
+  )
 }
 
 export interface SendVoucherEmailInput {

@@ -27,6 +27,9 @@ export const PERMISSION_FLAGS = [
   // reenviar do TSE por chave (PP-344): reservada ao superadmin Pagana; a API
   // exige também `pagana`.
   'canReplayTseRecords',
+  // cancelar voucher avulso (PP-131/PP-448): sem reemissão — trocar é
+  // `POST /vouchers` com `replaceVoucherId`.
+  'canCancelVouchers',
 ] as const
 
 export type PermissionFlag = (typeof PERMISSION_FLAGS)[number]

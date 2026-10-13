@@ -24,6 +24,26 @@ export interface EstablishmentSummary {
   city: string
 }
 
+/** `{ id, code }` de outro voucher — o bastante para linkar e mostrar. */
+export interface VoucherRef {
+  id: string
+  code: string
+}
+
+export type VoucherCancelReason = 'ELO_CANCELLED' | 'ELO_REPLACED' | 'TSE_REVOKED' | 'TSE_CONSUMED'
+
+/** O registro de um cancelamento (PP-131/PP-144). */
+export interface VoucherCancellation {
+  reason: VoucherCancelReason
+  at: string | null
+  /** Central que trocou/cancelou. `null` numa recusa do TSE, ou fora do escopo de quem lê. */
+  byUserId: string | null
+  /** O voucher que substituiu este. `null` fora de uma troca, ou fora do escopo. */
+  replacedBy: VoucherRef | null
+  /** Motivo em texto livre de `POST /vouchers/{id}/cancel`. Só `ELO_CANCELLED` carrega. */
+  justification: string | null
+}
+
 export interface Voucher {
   id: string
   code: string
@@ -66,6 +86,32 @@ export interface Voucher {
   beneficiaryName?: string | null
   establishmentName?: string | null
   establishmentId?: string | null
+  /** PP-144: o voucher que este substituiu (`replaceVoucherId` na emissão), ou `null`. */
+  replaces?: VoucherRef | null
+  /** PP-144: por que, quando e por quem foi cancelado, e o voucher que o substituiu. */
+  cancellation?: VoucherCancellation | null
+  /** PP-144: a justificativa escrita na emissão. Só a central enxerga; parceiro vê `null`. */
+  issueJustification?: string | null
+}
+
+/**
+ * Um voucher ativo do beneficiário (PP-144) — o item de
+ * `GET /beneficiaries/{id}/active-vouchers`.
+ */
+export interface ActiveVoucherItem {
+  id: string
+  code: string
+  status: VoucherStatus
+  benefit: { id: string; name: string }
+  establishment: { id: string; name: string } | null
+  issuedAt: string
+  expiresAt: string
+}
+
+export interface ActiveVouchersResult {
+  active: ActiveVoucherItem[]
+  /** Se uma emissão NOVA (sem `replaceVoucherId`) exigiria justificativa. */
+  justificationRequired: boolean
 }
 
 export type TimelineKind =

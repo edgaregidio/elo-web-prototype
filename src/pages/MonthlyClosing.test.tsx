@@ -1066,6 +1066,106 @@ describe('MonthlyClosing — colunas Status, Consumidos e Parado há', () => {
   })
 })
 
+describe('MonthlyClosing — colunas alinhadas com dado ausente ou longo (PP-322)', () => {
+  /** A célula de uma linha sob o cabeçalho `header` — pela posição da coluna. */
+  function cellOf(row: HTMLElement, header: string): HTMLElement {
+    const headers = screen.getAllByRole('columnheader').map((th) => th.textContent?.trim())
+    const index = headers.indexOf(header)
+    if (index < 0) throw new Error(`Nenhuma coluna "${header}"`)
+    return within(row).getAllByRole('cell')[index]
+  }
+
+  function rows(): HTMLElement[] {
+    return slots('statement-row')
+  }
+
+  /** Toda linha tem uma célula por coluna, e nenhuma célula quebra o conteúdo. */
+  function expectAligned() {
+    const columns = screen.getAllByRole('columnheader').length
+    for (const row of rows()) {
+      const cells = within(row).getAllByRole('cell')
+      expect(cells).toHaveLength(columns)
+      for (const cell of cells) expect(cell).toHaveClass('whitespace-nowrap')
+    }
+  }
+
+  it('linha sem CNPJ de faturamento ao lado de linhas que o têm', async () => {
+    mockList.mockResolvedValue(
+      page([
+        statement({ id: 'a' }),
+        statement({ id: 'b', hasAttachment: false, billedTo: null, billedToSource: null }),
+        statement({ id: 'c' }),
+      ]),
+    )
+    renderScreen()
+    await screen.findByText('Parceiro b')
+
+    const [comCnpj, semCnpj] = rows()
+    expectAligned()
+    // A coluna do CNPJ continua lá, com um traço — nunca uma célula a menos,
+    // que puxaria "Extrato" para debaixo de "CNPJ faturado".
+    expect(cellOf(comCnpj, 'CNPJ faturado')).toHaveTextContent('11.222.333/0001-81')
+    expect(cellOf(semCnpj, 'CNPJ faturado')).toHaveTextContent(/^—$/)
+    // O aviso mora na célula do parceiro, numa linha própria, cortado com
+    // reticências — é o que impede que ele alargue a coluna.
+    const blocker = within(cellOf(semCnpj, 'Parceiro')).getByTitle(
+      'sem nota fiscal, sem CNPJ de faturamento',
+    )
+    expect(blocker).toHaveClass('truncate')
+    expect(within(comCnpj).queryByTitle(/sem CNPJ/)).toBeNull()
+  })
+
+  it('nome de parceiro longo: a coluna tem teto e o nome inteiro fica no `title`', async () => {
+    const longName =
+      'Restaurante e Churrascaria Recanto das Águas Quentes do Cerrado Goiano — Unidade Setor Bueno'
+    mockList.mockResolvedValue(
+      page([
+        statement({ id: 'a', establishment: { id: 'est-a', name: longName, city: 'Goiânia' } }),
+        statement({ id: 'b' }),
+      ]),
+    )
+    renderScreen()
+
+    const name = await screen.findByTitle(longName)
+    expectAligned()
+    expect(name).toHaveTextContent(longName)
+    expect(name).toHaveClass('truncate')
+    // O teto é do contêiner do nome: sem ele, `truncate` não tem o que cortar
+    // e a coluna cresce até empurrar as vizinhas.
+    expect(name.parentElement).toHaveClass('max-w-[320px]')
+    expect(cellOf(rows()[0], 'Parceiro')).toContainElement(name)
+  })
+
+  it('campos vazios: cada um ocupa a sua célula com um traço, sem "undefined"', async () => {
+    // A linha mais pobre que o contrato permite: sem parceiro, sem CNPJ
+    // resolvido e sem a marca de anexo.
+    mockList.mockResolvedValue(
+      page([
+        statement({ id: 'a' }),
+        statement({
+          id: 'b',
+          establishment: undefined,
+          billedTo: null,
+          billedToSource: null,
+          hasAttachment: undefined,
+          consumedCount: 0,
+          totalDueCents: 0,
+        }),
+      ]),
+    )
+    renderScreen()
+    await screen.findByText('Parceiro a')
+
+    const empty = rows()[1]
+    expectAligned()
+    expect(within(cellOf(empty, 'Parceiro')).getByText('—')).toBeInTheDocument()
+    expect(cellOf(empty, 'CNPJ faturado')).toHaveTextContent(/^—$/)
+    expect(cellOf(empty, 'Extrato')).toHaveTextContent(/^—$/)
+    expect(cellOf(empty, 'Consumidos')).toHaveTextContent(/^0$/)
+    expect(empty).not.toHaveTextContent(/undefined|null/)
+  })
+})
+
 describe('MonthlyClosing — carregando, vazio e erro', () => {
   it('carregando: esqueleto no lugar das linhas', () => {
     mockList.mockReturnValue(new Promise(() => {}))

@@ -35,6 +35,7 @@ export const VOUCHER_ORIGIN_LABELS = {
 export const VOUCHER_CANCEL_REASON_LABELS = {
   ELO_CANCELLED: 'Cancelado pela central',
   ELO_REPLACED: 'Substituído pela central',
-  TSE_REVOKED: 'Estornado no TSE',
-  TSE_CONSUMED: 'Consumido no TSE',
+  TSE_REVERSED: 'Estornado no TSE',
+  TSE_INVALIDATED: 'Invalidado no TSE',
+  TSE_DELETED: 'Excluído no TSE',
 } as const

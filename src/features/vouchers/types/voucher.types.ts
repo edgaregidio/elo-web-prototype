@@ -30,7 +30,12 @@ export interface VoucherRef {
   code: string
 }
 
-export type VoucherCancelReason = 'ELO_CANCELLED' | 'ELO_REPLACED' | 'TSE_REVOKED' | 'TSE_CONSUMED'
+export type VoucherCancelReason =
+  | 'ELO_REPLACED'
+  | 'TSE_REVERSED'
+  | 'TSE_INVALIDATED'
+  | 'TSE_DELETED'
+  | 'ELO_CANCELLED'
 
 /** O registro de um cancelamento (PP-131/PP-144). */
 export interface VoucherCancellation {

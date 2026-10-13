@@ -409,15 +409,20 @@ describe('IssueVoucherModal', () => {
         { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
       )
 
-      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
       expect(botaoEmitir()).toBeDisabled()
 
+      // Justificativa ANTES do benefício: escolher o benefício por último
+      // evita reabrir o combobox dele (que segue focado após escolher) entre
+      // a escolha e o envio.
       const campo = await screen.findByLabelText('Justificativa')
       await user.type(campo, 'curta')
       expect(botaoEmitir()).toBeDisabled()
 
       await user.clear(campo)
       await user.type(campo, 'Casal pediu reemissão por perda do ticket original')
+      expect(botaoEmitir()).toBeDisabled() // falta o benefício
+
+      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
       expect(botaoEmitir()).toBeEnabled()
       await user.click(botaoEmitir())
 
@@ -446,16 +451,15 @@ describe('IssueVoucherModal', () => {
       await user.click(screen.getByRole('button', { name: 'Emitir um segundo' }))
 
       expect(screen.queryByText('Beneficiário já tem voucher ativo')).toBeNull()
-      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
-      // O campo de benefício segue focado depois de escolher (mesma observação
-      // de IssueVoucherModal.test.tsx original): desfocar antes de ir à
-      // justificativa.
-      await user.click(document.body)
       expect(botaoEmitir()).toBeDisabled()
+      // Justificativa ANTES do benefício: selecionar o benefício por último
+      // evita reabrir o combobox dele (que segue focado após escolher) entre
+      // a escolha e o envio.
       await user.type(
         await screen.findByLabelText('Justificativa'),
         'Segundo voucher pedido pelo financeiro',
       )
+      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
       await user.click(botaoEmitir())
 
       await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
@@ -481,12 +485,11 @@ describe('IssueVoucherModal', () => {
       await user.click(screen.getByRole('button', { name: 'Trocar' }))
 
       expect(screen.getByText(/vai substituir o voucher/)).toHaveTextContent('OLD111')
-      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
-      await user.click(document.body)
       await user.type(
         await screen.findByLabelText('Justificativa'),
         'Troca por voucher com valor errado',
       )
+      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
       await user.click(botaoEmitir())
 
       await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))

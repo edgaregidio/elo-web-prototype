@@ -418,6 +418,18 @@ describe('useListState', () => {
       spy.mockRestore()
     }
   })
+
+  it('um filtro com a serialização de um valor ausente não é filtro (PP-323)', () => {
+    for (const ausente of ['undefined', 'null']) {
+      const { result, unmount } = renderHook(() => useListState({ ...CONFIG, persist: false }), {
+        wrapper: wrapperWithEntry(`/vouchers?establishment=${ausente}&status=ALL`),
+      })
+      expect(result.current.filters).toEqual({ status: 'ALL' })
+      expect(result.current.queryParams).not.toHaveProperty('establishment')
+      expect(result.current.activeFilterCount).toBe(0)
+      unmount()
+    }
+  })
 })
 
 describe('useListState — initial (valor gravado de verdade na URL)', () => {

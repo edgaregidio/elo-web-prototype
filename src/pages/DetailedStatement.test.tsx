@@ -664,3 +664,34 @@ describe('DetailedStatement — atalho para a conta do parceiro (PP-142, 5.12)',
     expect(screen.queryByRole('link', { name: /ver conta do parceiro/i })).not.toBeInTheDocument()
   })
 })
+
+describe('DetailedStatement — chegada pelo atalho do Fechamento (PP-323)', () => {
+  it('abre com o filtro de parceiro preenchido com o NOME e lista só os dados dele', async () => {
+    mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'ABC-123' })]))
+    // O endereço que `detailedStatementPath` monta para a linha do Fechamento.
+    renderTela({ url: '/financeiro/detalhado?establishment=est-1&period=2026-08&status=CONSUMED' })
+
+    expect(await screen.findByText('Parceiro: LAGOA DO PARAISO')).toBeInTheDocument()
+    expect(ultimoRecorte()).toMatchObject({
+      establishment: 'est-1',
+      period: '2026-08',
+      status: 'CONSUMED',
+    })
+    expect(document.body).not.toHaveTextContent('undefined')
+  })
+
+  it('um endereço antigo com `establishment=undefined` não vira filtro nem texto', async () => {
+    // O link que a lista do Fechamento montava antes da correção — ainda vivo
+    // em favorito, histórico e aba aberta.
+    mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'ABC-123' })]))
+    renderTela({
+      url: '/financeiro/detalhado?establishment=undefined&period=2026-08&status=CONSUMED',
+    })
+
+    await screen.findByText('ABC-123')
+    expect(ultimoRecorte()).not.toHaveProperty('establishment')
+    expect(ultimoRecorte()).toMatchObject({ period: '2026-08', status: 'CONSUMED' })
+    expect(screen.queryByRole('button', { name: 'Remover filtro Parceiro' })).toBeNull()
+    expect(document.body).not.toHaveTextContent('undefined')
+  })
+})

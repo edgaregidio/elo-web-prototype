@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, useLocation } from 'react-router-dom'
@@ -202,6 +202,33 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
       expect(await screen.findByText('Informe um e-mail válido.')).toBeInTheDocument()
       expect(logins).toEqual([])
       expect(requests).toEqual([])
+    },
+  )
+
+  it.each(['ana@gav.c', 'joao@empresa.1a', 'ana@gav.com.'])(
+    'e-mail legado que a migration gravou (%s) chega à API no login e no "Esqueci" (PP-250: o formato é da API)',
+    async (legacy) => {
+      const logins: unknown[] = []
+      server.use(
+        http.post('*/auth/login', async ({ request }) => {
+          logins.push(await request.json())
+          return HttpResponse.json({ message: 'x' }, { status: 401 })
+        }),
+      )
+      const user = userEvent.setup()
+      renderAt('/login')
+      await user.type(await screen.findByLabelText('E-mail'), legacy)
+      await user.type(screen.getByLabelText('Senha'), 'senha-123')
+      await user.click(screen.getByRole('button', { name: /entrar no sistema/i }))
+      await waitFor(() => expect(logins).toEqual([{ login: legacy, password: 'senha-123' }]))
+      expect(screen.queryByText('Informe um e-mail válido.')).toBeNull()
+      cleanup()
+
+      renderAt('/esqueci-senha')
+      await user.type(await screen.findByLabelText('E-mail'), legacy)
+      await user.click(screen.getByRole('button', { name: 'Enviar link' }))
+      expect(await screen.findByText(NEUTRAL)).toBeInTheDocument()
+      expect(requests).toEqual([{ login: legacy }])
     },
   )
 

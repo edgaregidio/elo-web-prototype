@@ -2556,7 +2556,7 @@ describe('UserCreatePage — e-mail é o login (PP-250)', () => {
     await waitFor(() =>
       expect(notify.info).toHaveBeenCalledWith(
         'E-mail atualizado',
-        'O link de validação será enviado quando a conta for reativada.',
+        'Se a validação de e-mail estiver ativa, o link de validação será enviado quando a conta for reativada.',
       ),
     )
     expect(notify.info).not.toHaveBeenCalledWith(
@@ -2589,7 +2589,7 @@ describe('UserCreatePage — e-mail é o login (PP-250)', () => {
     renderEdit()
     expect(
       await screen.findByText(
-        'O e-mail passa a valer na hora. O link de validação será enviado quando a conta for reativada.',
+        'O e-mail passa a valer na hora. Se a validação de e-mail estiver ativa, o link de validação será enviado quando a conta for reativada.',
       ),
     ).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'novo@parceiro.com.br' } })
@@ -2597,7 +2597,7 @@ describe('UserCreatePage — e-mail é o login (PP-250)', () => {
     await waitFor(() =>
       expect(notify.info).toHaveBeenCalledWith(
         'E-mail cadastrado',
-        'novo@parceiro.com.br já é o e-mail de entrada. O link de validação será enviado quando a conta for reativada.',
+        'novo@parceiro.com.br já é o e-mail de entrada. Se a validação de e-mail estiver ativa, o link de validação será enviado quando a conta for reativada.',
       ),
     )
   })

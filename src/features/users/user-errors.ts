@@ -141,7 +141,14 @@ export interface EmailBeforeWrite {
  */
 export function caseOnlyEmailNotice(
   user:
-    { email?: string | null; pendingEmail?: string | null; active?: boolean } | null | undefined,
+    | {
+        email?: string | null
+        emailVerified?: boolean
+        pendingEmail?: string | null
+        active?: boolean
+      }
+    | null
+    | undefined,
   requested: string | undefined,
   before: EmailBeforeWrite,
 ) {
@@ -150,7 +157,12 @@ export function caseOnlyEmailNotice(
   const previous = before.email.trim()
   if (!sameEmail(requested, previous) || requested.trim() === previous) return null
   if (!written || !sameEmail(written, requested)) return null
-  if (before.emailVerified !== false || before.pendingEmail?.trim() || user?.pendingEmail?.trim()) {
+  // A mudança só de caixa não mexe na marca de validação: a resposta diz se
+  // o e-mail estava validado NA HORA do PATCH (a dona pode ter validado depois
+  // de a tela carregar — a validação não move a `version`). O de antes só vale
+  // para uma API que omita o campo.
+  const verified = user?.emailVerified ?? before.emailVerified
+  if (verified !== false || before.pendingEmail?.trim() || user?.pendingEmail?.trim()) {
     return null
   }
   if (user?.active === false) {
@@ -162,9 +174,13 @@ export function caseOnlyEmailNotice(
   }
 }
 
-/** Conta inativa: a API guarda o link de validação para a reativação. */
+/**
+ * Conta inativa: a API guarda o link de validação para a reativação — que
+ * não manda nada com a validação desligada (PP-419: o cadastro do e-mail vale
+ * com ela ligada ou desligada), daí a ressalva.
+ */
 export const EMAIL_LINK_ON_REACTIVATION =
-  'O link de validação será enviado quando a conta for reativada.'
+  'Se a validação de e-mail estiver ativa, o link de validação será enviado quando a conta for reativada.'
 
 /**
  * O aviso do e-mail depois de um PATCH (`requested` = o e-mail enviado), um
@@ -174,7 +190,14 @@ export const EMAIL_LINK_ON_REACTIVATION =
  */
 export function emailSaveNotice(
   user:
-    { email?: string | null; pendingEmail?: string | null; active?: boolean } | null | undefined,
+    | {
+        email?: string | null
+        emailVerified?: boolean
+        pendingEmail?: string | null
+        active?: boolean
+      }
+    | null
+    | undefined,
   requested: string | undefined,
   before: EmailBeforeWrite,
 ) {

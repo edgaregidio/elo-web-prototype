@@ -85,8 +85,20 @@ describe('caseOnlyEmailNotice (PP-250)', () => {
       caseOnlyEmailNotice({ ...written, active: false }, 'Ana@gav.com.br', unverified),
     ).toEqual({
       title: 'E-mail atualizado',
-      description: 'O link de validação será enviado quando a conta for reativada.',
+      description:
+        'Se a validação de e-mail estiver ativa, o link de validação será enviado quando a conta for reativada.',
     })
+  })
+  it('validada depois de a tela carregar: a resposta do PATCH manda, nada de link', () => {
+    expect(
+      caseOnlyEmailNotice({ ...written, emailVerified: true }, 'Ana@gav.com.br', unverified),
+    ).toBeNull()
+    expect(
+      caseOnlyEmailNotice({ ...written, emailVerified: false }, 'Ana@gav.com.br', {
+        ...unverified,
+        emailVerified: true,
+      }),
+    ).not.toBeNull()
   })
   it('validada, validação desconhecida ou com troca pendente: nada', () => {
     expect(
@@ -117,7 +129,7 @@ describe('emailFilledNotice — conta inativa (PP-419)', () => {
     ).toEqual({
       title: 'E-mail cadastrado',
       description:
-        'novo@gav.com.br já é o e-mail de entrada. O link de validação será enviado quando a conta for reativada.',
+        'novo@gav.com.br já é o e-mail de entrada. Se a validação de e-mail estiver ativa, o link de validação será enviado quando a conta for reativada.',
     })
   })
 })
@@ -134,7 +146,7 @@ describe('emailHelpText (PP-419)', () => {
     expect(emailHelpText({ editing: true, loadedEmail: null, active: true })).toBe(EMAIL_FILL_HELP)
     expect(emailHelpText({ editing: true, loadedEmail: ' ', active: true })).toBe(EMAIL_FILL_HELP)
     expect(emailHelpText({ editing: true, loadedEmail: null, active: false })).toBe(
-      'O e-mail passa a valer na hora. O link de validação será enviado quando a conta for reativada.',
+      'O e-mail passa a valer na hora. Se a validação de e-mail estiver ativa, o link de validação será enviado quando a conta for reativada.',
     )
   })
   it('com e-mail, ou `email` ausente (carregando / API que o omite): a ajuda da troca', () => {

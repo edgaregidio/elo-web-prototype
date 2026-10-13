@@ -48,14 +48,24 @@ function visibleFeedback(feedback: StoredResendFeedback, target: string | null):
 }
 
 /**
+ * O fim da espera como horário (`HH:MM`, arredondado para o minuto de cima):
+ * ao contrário de "N minutos", não envelhece — o store só avisa a tela quando
+ * a espera acaba, e um "Aguarde 40 minutos" ficaria parado a espera inteira.
+ */
+export function waitUntilText(cooldownUntil: number): string {
+  const minute = 60_000
+  const until = new Date(Math.ceil(cooldownUntil / minute) * minute)
+  return `Aguarde até ${until.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} para pedir outro link.`
+}
+
+/**
  * Na espera entre pedidos (até 40 min depois de um 429), sem retorno visível
  * — outra sessão, ou o destino mudou —, o botão desligado precisa de uma
- * explicação: quanto falta.
+ * explicação: até quando.
  */
 function waitFeedback(cooldownUntil: number | null): ResendFeedback {
   if (cooldownUntil === null) return null
-  const seconds = Math.max(1, Math.ceil((cooldownUntil - Date.now()) / 1000))
-  return { kind: 'wait', text: `Aguarde ${formatWait(seconds)} para pedir outro link.` }
+  return { kind: 'wait', text: waitUntilText(cooldownUntil) }
 }
 
 /** O retorno do último pedido desta conta, para mostrar fora do botão. */
@@ -98,7 +108,13 @@ export function useResendEmailVerification() {
       patchState(key, { pending: false })
     },
     onSuccess: (accepted, { to: requestedTo, generation }) => {
-      if (generation !== resendGeneration()) return
+      // O link SAIU, e cada pedido novo invalida o anterior: a espera vale
+      // mesmo depois de um "Sair" (como a do 429) — só o texto é da sessão
+      // que acabou.
+      if (generation !== resendGeneration()) {
+        patchState(key, { cooldownUntil: Date.now() + RESEND_COOLDOWN_SECONDS * 1000 })
+        return
+      }
       patchState(key, {
         feedback: {
           kind: 'sent',

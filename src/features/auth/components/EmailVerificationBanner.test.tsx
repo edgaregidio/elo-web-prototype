@@ -15,6 +15,7 @@ import { httpError } from '../../../lib/errors'
 import { requestEmailVerificationApi } from '../api/auth-api'
 import { clearEmailBannerDismissal } from '../email-verification'
 import { clearResendFeedbacks } from '../hooks/resend-email-verification-store'
+import { waitUntilText } from '../hooks/use-resend-email-verification'
 import type { User } from '../types/auth.types'
 import {
   EMAIL_MISSING_TEXT,
@@ -318,7 +319,7 @@ describe('EmailVerificationBanner — troca de e-mail pendente (PP-250)', () => 
     expect(screen.getByText(sent)).toBeInTheDocument()
   })
 
-  it('PP-248: o pedido em voo no "Sair" não escreve o "Link enviado" na sessão seguinte', async () => {
+  it('PP-248: o pedido em voo no "Sair" não escreve o "Link enviado" na sessão seguinte, mas a espera de 60 s fica', async () => {
     let answer: (value: { expiresInHours: number }) => void = () => {}
     vi.mocked(requestEmailVerificationApi).mockReturnValue(
       new Promise((resolve) => {
@@ -341,11 +342,26 @@ describe('EmailVerificationBanner — troca de e-mail pendente (PP-250)', () => 
     act(() => clearResendFeedbacks())
     await act(async () => answer({ expiresInHours: 24 }))
 
-    // Entra de novo (a mesma conta): nada de retorno da sessão anterior.
+    // Entra de novo (a mesma conta): nada de retorno da sessão anterior. O
+    // link saiu, porém — um clique agora o invalidaria: o botão espera, e
+    // diz até quando.
     rerender(withUser(verifiedWithPending()))
-    await waitFor(() => expect(screen.getByRole('button', BUTTON)).toBeEnabled())
     expect(screen.queryByText(/Link enviado para/)).toBeNull()
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /^Aguarde até \d{2}:\d{2} para pedir outro link\.$/,
+    )
+    expect(screen.getByRole('button', BUTTON)).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', BUTTON))
+    expect(requestEmailVerificationApi).toHaveBeenCalledTimes(1)
+  })
+
+  it('PP-248: a espera é dita como horário (minuto de cima), que não envelhece', () => {
+    expect(waitUntilText(new Date(2026, 9, 13, 14, 31, 20).getTime())).toBe(
+      'Aguarde até 14:32 para pedir outro link.',
+    )
+    expect(waitUntilText(new Date(2026, 9, 13, 9, 5, 0).getTime())).toBe(
+      'Aguarde até 09:05 para pedir outro link.',
+    )
   })
 
   it('PP-248: na espera do 429, sem retorno visível (destino novo), o botão desligado diz quanto falta', async () => {
@@ -377,7 +393,7 @@ describe('EmailVerificationBanner — troca de e-mail pendente (PP-250)', () => 
     rerender(withUser(verifiedWithPending({ pendingEmail: 'outro@gav.com.br' })))
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Aguarde 40 minutos para pedir outro link.',
+      /^Aguarde até \d{2}:\d{2} para pedir outro link\.$/,
     )
     expect(screen.getByRole('button', BUTTON)).toBeDisabled()
 
@@ -385,7 +401,7 @@ describe('EmailVerificationBanner — troca de e-mail pendente (PP-250)', () => 
     act(() => clearResendFeedbacks())
     rerender(withUser(verifiedWithPending()))
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Aguarde 40 minutos para pedir outro link.',
+      /^Aguarde até \d{2}:\d{2} para pedir outro link\.$/,
     )
     expect(screen.getByRole('button', BUTTON)).toBeDisabled()
   })

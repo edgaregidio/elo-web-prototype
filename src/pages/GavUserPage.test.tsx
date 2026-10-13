@@ -1345,7 +1345,7 @@ describe('GavUserPage — e-mail é o login (PP-250)', () => {
     await waitFor(() =>
       expect(notify.info).toHaveBeenCalledWith(
         'E-mail atualizado',
-        'O link de validação será enviado quando a conta for reativada.',
+        'Se a validação de e-mail estiver ativa, o link de validação será enviado quando a conta for reativada.',
       ),
     )
     expect(notify.info).not.toHaveBeenCalledWith(
@@ -1384,7 +1384,7 @@ describe('GavUserPage — e-mail é o login (PP-250)', () => {
     await screen.findByDisplayValue('GAV Original')
     expect(
       screen.getByText(
-        'O e-mail passa a valer na hora. O link de validação será enviado quando a conta for reativada.',
+        'O e-mail passa a valer na hora. Se a validação de e-mail estiver ativa, o link de validação será enviado quando a conta for reativada.',
       ),
     ).toBeInTheDocument()
     await changeEmailAndSave('novo@gav.com.br')
@@ -1392,7 +1392,7 @@ describe('GavUserPage — e-mail é o login (PP-250)', () => {
     await waitFor(() =>
       expect(notify.info).toHaveBeenCalledWith(
         'E-mail cadastrado',
-        'novo@gav.com.br já é o e-mail de entrada. O link de validação será enviado quando a conta for reativada.',
+        'novo@gav.com.br já é o e-mail de entrada. Se a validação de e-mail estiver ativa, o link de validação será enviado quando a conta for reativada.',
       ),
     )
   })

@@ -1121,6 +1121,23 @@ describe('Vouchers — referência quantitativa (PP-95)', () => {
     )
   })
 
+  it('?valueType= fora da lista (link velho, URL editada) não conta como filtro nem chega à API', async () => {
+    renderVouchers(<Vouchers />, {
+      user: pagana(UMA_SALA),
+      initialEntries: ['/vouchers?valueType=xyz'],
+    })
+
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    // Nenhuma consulta, nem a primeira, saiu com o valor inválido ou com um
+    // `quantitative` derivado dele.
+    for (const [params] of vi.mocked(listVouchers).mock.calls) {
+      expect(params).not.toHaveProperty('quantitative')
+      expect(params).not.toHaveProperty('valueType')
+    }
+    // E a toolbar não diz "1 filtro ativo" para um filtro que a API não recebeu.
+    expect(screen.queryByRole('button', { name: /Filtros · \d/ })).not.toBeInTheDocument()
+  })
+
   it('"Todos" (sem filtro) não manda quantitative', async () => {
     renderVouchers(<Vouchers />, { user: pagana(UMA_SALA), initialEntries: ['/vouchers'] })
 

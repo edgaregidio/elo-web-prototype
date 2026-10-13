@@ -95,6 +95,22 @@ function VoucherRowActions({ voucher, canIssueVouchers, onSendEmail }: VoucherRo
 }
 
 /** `2026-03` → `03/2026`, como o mês aparece no resto da tela. */
+/**
+ * Os únicos valores de `?valueType=` (filtro "Tipo de valor", PP-95). Um valor
+ * fora da lista (link velho, URL editada à mão) é descartado pelo próprio
+ * `useListState` via `filterOptions`: não chega a `queryParams` nem conta em
+ * "Filtros · N" — sem isso, a tela diria "1 filtro ativo" enquanto `apiParams`
+ * ignorava o valor e listava todos os vouchers. Constante de módulo para o
+ * objeto não mudar de identidade a cada render.
+ */
+const VALUE_TYPE_OPTIONS = [
+  { value: 'financial', label: 'Com valor' },
+  { value: 'quantitative', label: 'Referência quantitativa' },
+] as const
+const VOUCHER_FILTER_OPTIONS = {
+  valueType: VALUE_TYPE_OPTIONS.map((option) => option.value),
+}
+
 function formatPeriodLabel(period: string): string {
   const [year, month] = period.split('-')
   return `${month}/${year}`
@@ -135,6 +151,7 @@ export function Vouchers() {
       'consumedTo',
     ],
     defaults: { status: 'AVAILABLE' },
+    filterOptions: VOUCHER_FILTER_OPTIONS,
     quickFilters: ['status'],
     defaultSort: '-issuedAt',
   })
@@ -414,10 +431,7 @@ export function Vouchers() {
             type: 'select',
             name: 'valueType',
             label: 'Tipo de valor',
-            options: [
-              { value: 'financial', label: 'Com valor' },
-              { value: 'quantitative', label: 'Referência quantitativa' },
-            ],
+            options: [...VALUE_TYPE_OPTIONS],
           },
           { type: 'date', name: 'issuedFrom', label: 'Emitido de' },
           { type: 'date', name: 'issuedTo', label: 'Emitido até' },

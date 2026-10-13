@@ -113,3 +113,19 @@ O `main` removeu `PartnerDetails.tsx` (PP-102, virou a `PartnerPage` com abas) e
   valor vem da lista `valueOptionsCents`, e não do `valueTierCents` deprecado, que é nulo para
   benefício com vários valores. Sem o campo `quantitativeReference` (API anterior ao PP-94),
   "sem valor nenhum" ainda vale como quantitativo.
+
+## Ajustes da revisão do PR #140 (13/10)
+
+- **Balão da dica fora do DOM enquanto fechado.** O balão de `StatusBadge` ficava sempre
+  renderizado, oculto só por `opacity-0`, e um elemento absoluto invisível ainda conta para o
+  overflow do `overflow-x-auto` do `DataTable` e do extrato detalhado: um selo na última linha
+  criava barra de rolagem fantasma, e o balão aberto saía cortado pelo `overflow-hidden`
+  externo. Agora o balão só entra no DOM enquanto aberto (hover ou foco); fechado, a
+  explicação fica num `sr-only` com o mesmo `id`, então `aria-describedby` continua resolvendo.
+- **Gatilho do selo é um `<button type="button">`,** não um `span` com `tabIndex`: papel
+  interativo correto para o padrão de tooltip, e `Escape` fecha o balão sem mover o foco
+  (WCAG 1.4.13). Sair com o ponteiro e voltar abre de novo.
+- **`?valueType=` só aceita `financial` | `quantitative`.** `useListState` recebe
+  `filterOptions` para o filtro: um valor fora da lista (link velho, URL editada) não conta em
+  "Filtros · N" nem chega a `apiParams` — antes, a toolbar dizia "1 filtro ativo" enquanto a
+  lista ignorava o valor e mostrava todos os vouchers.

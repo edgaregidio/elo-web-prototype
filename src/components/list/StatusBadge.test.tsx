@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { StatusBadge } from './StatusBadge'
 
@@ -17,24 +17,60 @@ describe('StatusBadge', () => {
     expect(badge.className).not.toMatch(/green|amber|red|slate/)
   })
 
-  it('a dica é a descrição acessível do selo e aparece no foco pelo teclado', () => {
+  it('com dica, o selo é um botão focável e a dica é a sua descrição acessível, mesmo fechado', () => {
     render(<StatusBadge tone="quantitative" label="Referência quantitativa" hint="Sem valor" />)
-    const badge = screen.getByText('Referência quantitativa')
-    expect(badge).toHaveAttribute('tabindex', '0')
+    const badge = screen.getByRole('button', { name: 'Referência quantitativa' })
+    expect(badge).toHaveAttribute('type', 'button')
     expect(badge).toHaveAccessibleDescription('Sem valor')
     expect(badge).not.toHaveAttribute('aria-label')
-    const tooltip = screen.getByRole('tooltip')
-    expect(tooltip).toHaveTextContent('Sem valor')
-    expect(tooltip.className).toContain('group-focus-within:opacity-100')
-    expect(tooltip.className).toContain('group-hover:opacity-100')
+    // O balão visível não fica no DOM enquanto fechado: dentro de uma tabela
+    // com `overflow-x-auto`, um balão oculto por opacidade ainda contava para
+    // o overflow e criava barra de rolagem fantasma na última linha.
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
   })
 
-  it('sem dica, nada de dica nem foco', () => {
+  it('o balão abre no foco pelo teclado e fecha com Escape, sem perder a descrição', () => {
+    render(<StatusBadge tone="quantitative" label="Referência quantitativa" hint="Sem valor" />)
+    const badge = screen.getByRole('button', { name: 'Referência quantitativa' })
+
+    fireEvent.focus(badge)
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Sem valor')
+
+    fireEvent.keyDown(badge, { key: 'Escape' })
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+    expect(badge).toHaveAccessibleDescription('Sem valor')
+
+    fireEvent.blur(badge)
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+  })
+
+  it('o balão abre no hover e fecha quando o ponteiro sai; depois do Escape, voltar abre de novo', () => {
+    render(<StatusBadge tone="quantitative" label="Referência quantitativa" hint="Sem valor" />)
+    const badge = screen.getByRole('button', { name: 'Referência quantitativa' })
+    const wrapper = badge.parentElement!
+
+    fireEvent.mouseEnter(wrapper)
+    expect(screen.getByRole('tooltip')).toBeInTheDocument()
+
+    fireEvent.keyDown(badge, { key: 'Escape' })
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+
+    fireEvent.mouseLeave(wrapper)
+    fireEvent.mouseEnter(wrapper)
+    expect(screen.getByRole('tooltip')).toBeInTheDocument()
+
+    fireEvent.mouseLeave(wrapper)
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+  })
+
+  it('sem dica, o selo é texto simples: sem botão, sem foco, sem descrição', () => {
     render(<StatusBadge tone="green" label="Disponível" />)
     const badge = screen.getByText('Disponível')
+    expect(badge.tagName).toBe('SPAN')
     expect(badge).not.toHaveAttribute('title')
     expect(badge).not.toHaveAttribute('tabindex')
     expect(badge).not.toHaveAttribute('aria-describedby')
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
   })
 })

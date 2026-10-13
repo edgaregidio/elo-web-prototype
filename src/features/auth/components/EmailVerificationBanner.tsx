@@ -60,10 +60,13 @@ export function EmailVerificationBanner() {
   const { user, refreshProfile, settleSessionAfterEmailConfirm } = useAuth()
   const userId = user?.id ?? null
   // Com a validação desligada no ambiente, nenhuma conta é validada e o
-  // reenvio não manda nada: sem aviso nenhum (`emailVerificationEnabled`).
+  // reenvio não manda nada: sem o aviso de validação (`emailVerificationEnabled`).
+  // Fica só o pedido de cadastro de uma conta SEM e-mail: ele não depende da
+  // validação (o e-mail é a credencial, e o cadastro vale com a chave
+  // desligada) e não tem botão de reenvio (sem destino).
   const enabled = user?.emailVerificationEnabled === true
-  const unverified = enabled && user?.emailVerified === false
   const email = user?.email?.trim() || null
+  const unverified = user?.emailVerified === false && (enabled || !email)
   const pendingEmail = (enabled && user?.pendingEmail?.trim()) || null
 
   const [dismissedFor, setDismissedFor] = useState<string | null>(() =>

@@ -686,9 +686,8 @@ function GavUserForm({ userId }: { userId?: string }) {
           Dados centrais, permissões, vínculos e cidades.
         </p>
       </div>
-      {/* `noValidate`: quem valida é a página (`invalid`). A validação nativa do
-          `type="email"` barraria o e-mail legado já salvo (`ana@gav.com.`),
-          que nem vai no PATCH. */}
+      {/* `noValidate`: quem valida é a página (`invalid`) — o e-mail legado já
+          salvo (`ana@gav.com.`), que nem vai no PATCH, não pode ser barrado. */}
       <form
         noValidate
         onSubmit={(event) => {
@@ -714,7 +713,11 @@ function GavUserForm({ userId }: { userId?: string }) {
               <label className="text-sm font-bold">
                 E-mail
                 <input
-                  type="email"
+                  // `type="text"` de propósito (como o `EmailField` do login): o
+                  // `type="email"` do Chrome grava o domínio com acento em
+                  // punycode, e a pessoa não entraria digitando o endereço.
+                  type="text"
+                  inputMode="email"
                   value={email}
                   disabled={!canEditEmail}
                   aria-invalid={(attempted && emailInvalid) || Boolean(emailServerError)}
@@ -772,6 +775,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                         userId={userId}
                         pendingEmail={userQuery.data.pendingEmail}
                         version={() => loadedVersion.current}
+                        inactive={userQuery.data.active === false}
                         onBeforeApply={beforeCancelledPendingEmail}
                       />
                     ) : undefined

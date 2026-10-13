@@ -809,7 +809,11 @@ export default function UserCreatePage() {
 
               <input
                 id="user-email"
-                type="email"
+                // `type="text"` de propósito (como o `EmailField` do login): o
+                // `type="email"` do Chrome grava o domínio com acento em
+                // punycode, e a pessoa não entraria digitando o endereço.
+                type="text"
+                inputMode="email"
                 disabled={!emailEditable}
                 readOnly={!emailEditable}
                 aria-readonly={!emailEditable}
@@ -867,6 +871,7 @@ export default function UserCreatePage() {
                         userId={userId}
                         pendingEmail={userQuery.data.pendingEmail}
                         version={() => baselineVersion.current}
+                        inactive={userQuery.data.active === false}
                         onBeforeApply={beforeCancelledPendingEmail}
                       />
                     ) : undefined

@@ -2644,6 +2644,14 @@ describe('UserCreatePage — e-mail é o login (PP-250)', () => {
     },
   )
 
+  it('o campo "E-mail" é texto (sem punycode do Chrome), com teclado de e-mail', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser())
+    renderEdit()
+    const field = await screen.findByLabelText('E-mail')
+    expect(field).toHaveAttribute('type', 'text')
+    expect(field).toHaveAttribute('inputmode', 'email')
+  })
+
   it('e-mail legado só com a caixa corrigida (Ana@Gav.c → ana@gav.c): vai no PATCH, sem travar no formato', async () => {
     vi.mocked(getUser).mockResolvedValue(partnerUser({ email: 'Ana@Gav.c', login: 'Ana@Gav.c' }))
     vi.mocked(updateUser).mockReturnValueOnce(new Promise(() => {}))

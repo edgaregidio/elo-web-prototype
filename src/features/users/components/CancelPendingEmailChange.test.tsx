@@ -42,6 +42,7 @@ function renderCancel({
   refreshProfile = vi.fn(async () => {}),
   onBeforeApply = vi.fn(),
   queryClient = createTestQueryClient(),
+  inactive = false,
 } = {}) {
   renderWithProviders(
     <CancelPendingEmailChange
@@ -49,6 +50,7 @@ function renderCancel({
       pendingEmail="novo@gav.com.br"
       version={() => 4}
       onBeforeApply={onBeforeApply}
+      inactive={inactive}
     />,
     {
       user: paganaUser({ id: signedInId, permissions: ['canManageUsers'] }),
@@ -138,6 +140,24 @@ describe('CancelPendingEmailChange (PP-250)', () => {
       expect(notify.success).toHaveBeenCalledWith('Troca de e-mail cancelada', expect.any(String)),
     )
     expect(notify.info).not.toHaveBeenCalled()
+  })
+
+  it('conta INATIVA: o diálogo e o toast não falam de link enviado (sai só na reativação)', async () => {
+    vi.mocked(updateUser).mockResolvedValueOnce(account({ pendingEmail: null, active: false }))
+    renderCancel({ inactive: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar troca' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Cancelar a troca de e-mail?' })
+    expect(dialog).toHaveTextContent('nenhum link será enviado na reativação')
+    expect(dialog).not.toHaveTextContent('já enviado')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar troca' }))
+
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith(
+        'Troca de e-mail cancelada',
+        expect.stringContaining('nenhum link será enviado na reativação'),
+      ),
+    )
+    expect(vi.mocked(notify.success).mock.calls[0][1]).not.toContain('link enviado')
   })
 
   it('resposta perdida na própria conta: relê também o perfil', async () => {

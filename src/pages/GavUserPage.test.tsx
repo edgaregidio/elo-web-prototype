@@ -1562,6 +1562,14 @@ describe('GavUserPage — e-mail legado fora da regra local (PP-250)', () => {
     },
   )
 
+  it('o campo "E-mail" é texto (sem punycode do Chrome), com teclado de e-mail', async () => {
+    vi.mocked(getUser).mockResolvedValue(loadedUser())
+    renderWithProviders(<GavUserPage />, { user: admin() })
+    await screen.findByDisplayValue('GAV Original')
+    expect(screen.getByLabelText('E-mail')).toHaveAttribute('type', 'text')
+    expect(screen.getByLabelText('E-mail')).toHaveAttribute('inputmode', 'email')
+  })
+
   it('só a caixa corrigida (Ana@Gav.c → ana@gav.c) vai no PATCH, sem travar no formato', async () => {
     vi.mocked(getUser).mockResolvedValue(loadedUser({ email: 'Ana@Gav.c' }))
     renderWithProviders(<GavUserPage />, { user: admin() })

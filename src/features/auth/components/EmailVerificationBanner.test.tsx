@@ -116,6 +116,14 @@ describe('EmailVerificationBanner — em toda tela autenticada (PP-248)', () => 
     },
   )
 
+  it('validação DESLIGADA, conta SEM e-mail: o pedido de cadastro continua (não depende da validação), sem botão', () => {
+    renderWithProviders(<EmailVerificationBanner />, {
+      user: unverifiedUser({ email: null, emailVerificationEnabled: false }),
+    })
+    expect(screen.getByText(EMAIL_MISSING_TEXT)).toBeInTheDocument()
+    expect(screen.queryByRole('button', BUTTON)).toBeNull()
+  })
+
   it('sem e-mail: pede o cadastro a um administrador, sem botão', () => {
     renderWithProviders(<EmailVerificationBanner />, { user: unverifiedUser({ email: null }) })
     expect(screen.getByText(EMAIL_MISSING_TEXT)).toBeInTheDocument()

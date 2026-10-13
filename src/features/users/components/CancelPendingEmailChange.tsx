@@ -42,11 +42,17 @@ export function CancelPendingEmailChange({
   pendingEmail,
   version,
   onBeforeApply,
+  inactive = false,
 }: {
   userId: string
   pendingEmail: string
   version: () => number | undefined
   onBeforeApply: (user: User) => void
+  /**
+   * A conta está desativada: a desativação encerrou o link da troca, que só
+   * seria emitido de novo na reativação — o texto não fala de link "enviado".
+   */
+  inactive?: boolean
 }) {
   const queryClient = useQueryClient()
   const { user: signedIn, refreshProfile } = useAuth()
@@ -87,7 +93,9 @@ export function CancelPendingEmailChange({
       }
       notify.success(
         'Troca de e-mail cancelada',
-        `O link enviado para ${pendingEmail} não vale mais. O e-mail atual continua sendo o de entrar.`,
+        inactive
+          ? `A troca para ${pendingEmail} foi retirada; nenhum link será enviado na reativação. O e-mail atual continua sendo o de entrar.`
+          : `O link enviado para ${pendingEmail} não vale mais. O e-mail atual continua sendo o de entrar.`,
       )
     },
     onError: (error) => {
@@ -150,11 +158,19 @@ export function CancelPendingEmailChange({
             </>
           }
         >
-          <p>
-            O link de confirmação já enviado para{' '}
-            <strong className="break-all">{pendingEmail}</strong> deixa de funcionar, e o e-mail
-            atual continua sendo o de entrar. Para trocar depois, é preciso pedir de novo.
-          </p>
+          {inactive ? (
+            <p>
+              A troca para <strong className="break-all">{pendingEmail}</strong> é retirada, e
+              nenhum link será enviado na reativação. O e-mail atual continua sendo o de entrar.
+              Para trocar depois, é preciso pedir de novo.
+            </p>
+          ) : (
+            <p>
+              O link de confirmação já enviado para{' '}
+              <strong className="break-all">{pendingEmail}</strong> deixa de funcionar, e o e-mail
+              atual continua sendo o de entrar. Para trocar depois, é preciso pedir de novo.
+            </p>
+          )}
         </Dialog>
       )}
     </>

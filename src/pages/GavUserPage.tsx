@@ -20,6 +20,8 @@ import {
   emailFieldErrorOf,
   pendingEmailNotice,
   emailFilledNotice,
+  caseOnlyEmailNotice,
+  type EmailBeforeWrite,
   EMAIL_FILL_HELP,
 } from '../features/users/user-errors'
 import { isValidEmail } from '../lib/email'
@@ -38,7 +40,7 @@ import {
   type UserMembership,
 } from '../features/users/api/user-access-api'
 import type { UpdateUserInput, User } from '../features/users/types/user.types'
-import { collidesWithServer, rebaseForm } from '../features/users/rebase-form'
+import { collidesWithServer, pendingEmailState, rebaseForm } from '../features/users/rebase-form'
 import {
   handleUserVersionConflict,
   USER_VERSION_COLLISION_WARNING,
@@ -246,11 +248,14 @@ function GavUserForm({ userId }: { userId?: string }) {
       // PP-250: a troca de e-mail pendente entra na comparação (ver
       // `PendingEmailChange`).
       const pending = { previous: loadedPendingEmail.current, next: user.pendingEmail }
-      const collided = base !== null && collidesWithServer(liveAccount.current, base, next, pending)
+      // Calculado UMA vez: o mesmo estado vale para a colisão e para o rebase.
+      const pendingState = base ? pendingEmailState(liveAccount.current, base, pending) : 'none'
+      const collided =
+        base !== null && collidesWithServer(liveAccount.current, base, next, pendingState)
       loadedUser.current = next
       loadedPendingEmail.current = user.pendingEmail
       if (!collided) loadedVersion.current = user.version
-      setAccount((current) => (base ? rebaseForm(current, base, next, pending) : next))
+      setAccount((current) => (base ? rebaseForm(current, base, next, pendingState) : next))
       if (collided) {
         notify.warning(USER_VERSION_COLLISION_WARNING.title, USER_VERSION_COLLISION_WARNING.body)
       }
@@ -392,6 +397,12 @@ function GavUserForm({ userId }: { userId?: string }) {
       // pulado nem entra na base do rebase.
       const version = loadedVersion.current
       const body: UpdateUserInput = version === undefined ? changes : { ...changes, version }
+      // A conta de ANTES do PATCH, para o aviso do e-mail (PP-250/PP-419).
+      const emailBefore: EmailBeforeWrite = {
+        email: loaded?.email,
+        emailVerified: userQuery.data?.emailVerified,
+        pendingEmail: loadedPendingEmail.current,
+      }
       // Nada mudou nos dados da conta (a edição era só de vínculos ou cidades):
       // um PATCH vazio gastaria uma ida e, se falhasse, abortaria a estrutura.
       // A própria conta (PP-203): o PATCH roda sob a trava de credencial e o
@@ -409,7 +420,7 @@ function GavUserForm({ userId }: { userId?: string }) {
           base,
           structureError: false,
           requestedEmail: changes.email,
-          previousEmail: loaded?.email,
+          emailBefore,
         }
       }
       const wrote = !editing || Object.keys(changes).length > 0
@@ -427,19 +438,18 @@ function GavUserForm({ userId }: { userId?: string }) {
             establishmentId: null,
           })
       const requestedEmail = editing ? changes.email : undefined
-      const previousEmail = loaded?.email
       try {
         await saveStructure(user.id)
-        return { user, wrote, base, structureError: false, requestedEmail, previousEmail }
+        return { user, wrote, base, structureError: false, requestedEmail, emailBefore }
       } catch {
-        return { user, wrote, base, structureError: true, requestedEmail, previousEmail }
+        return { user, wrote, base, structureError: true, requestedEmail, emailBefore }
       }
     },
     meta: { skipGlobalErrorToast: true },
     onSuccess: async (outcome) => {
       // A sessão acabou com a escrita própria: a tela já é a do login.
       if ('sessionEnded' in outcome) return
-      const { user, wrote, base, structureError, requestedEmail, previousEmail } = outcome
+      const { user, wrote, base, structureError, requestedEmail, emailBefore } = outcome
       setEmailServerError(null)
       // `lists()` é o prefixo de todas as listas; `list()` sem filtro não
       // casa com nenhuma lista filtrada em cache.
@@ -490,8 +500,11 @@ function GavUserForm({ userId }: { userId?: string }) {
       const pendingNotice = pendingEmailNotice(user, requestedEmail)
       if (pendingNotice) notify.info(pendingNotice.title, pendingNotice.description)
       // PP-419: numa conta sem e-mail, o endereço vale na hora (cadastro).
-      const filledNotice = emailFilledNotice(user, requestedEmail, previousEmail)
+      const filledNotice = emailFilledNotice(user, requestedEmail, emailBefore.email)
       if (filledNotice) notify.info(filledNotice.title, filledNotice.description)
+      // PP-250: mudança só de caixa numa conta ainda não validada: link novo.
+      const caseNotice = caseOnlyEmailNotice(user, requestedEmail, emailBefore)
+      if (caseNotice) notify.info(caseNotice.title, caseNotice.description)
       navigate(`/usuarios/${user.id}`)
     },
     onError: (error) => {

@@ -37,6 +37,8 @@ import {
   emailFieldErrorOf,
   pendingEmailNotice,
   emailFilledNotice,
+  caseOnlyEmailNotice,
+  type EmailBeforeWrite,
   EMAIL_FILL_HELP,
 } from '../features/users/user-errors'
 import { PendingEmailNotice } from '../features/users/components/PendingEmailNotice'
@@ -48,7 +50,7 @@ import { useAuth } from '../features/auth/context/use-auth'
 import { EmailVerifiedBadge } from '../features/auth/components/EmailVerifiedBadge'
 import { sameUserId } from '../features/users/same-user-id'
 import { handleOwnWriteError } from '../features/users/own-write-error'
-import { collidesWithServer, rebaseForm } from '../features/users/rebase-form'
+import { collidesWithServer, pendingEmailState, rebaseForm } from '../features/users/rebase-form'
 import {
   handleUserVersionConflict,
   USER_VERSION_COLLISION_WARNING,
@@ -326,11 +328,14 @@ export default function UserCreatePage() {
       // PP-250: a troca de e-mail pendente entra na comparação (ver
       // `PendingEmailChange`).
       const pending = { previous: baselinePendingEmail.current, next: user.pendingEmail }
-      const collided = base !== null && collidesWithServer(liveForm.current, base, next, pending)
+      // Calculado UMA vez: o mesmo estado vale para a colisão e para o rebase.
+      const pendingState = base ? pendingEmailState(liveForm.current, base, pending) : 'none'
+      const collided =
+        base !== null && collidesWithServer(liveForm.current, base, next, pendingState)
       baseline.current = next
       baselinePendingEmail.current = user.pendingEmail
       if (!collided) baselineVersion.current = user.version
-      setForm((current) => (base ? rebaseForm(current, base, next, pending) : next))
+      setForm((current) => (base ? rebaseForm(current, base, next, pendingState) : next))
       if (collided) {
         notify.warning(USER_VERSION_COLLISION_WARNING.title, USER_VERSION_COLLISION_WARNING.body)
       }
@@ -506,6 +511,12 @@ export default function UserCreatePage() {
       const version = baselineVersion.current
       const body: Parameters<typeof updateUser>[1] =
         version === undefined ? changes : { ...changes, version }
+      // A conta de ANTES do PATCH, para o aviso do e-mail (PP-250/PP-419).
+      const emailBefore: EmailBeforeWrite = {
+        email: original.email,
+        emailVerified: userQuery.data?.emailVerified,
+        pendingEmail: baselinePendingEmail.current,
+      }
       await runSubmit(async () => {
         // O `try` cobre só o PATCH: o que vem depois não é "Erro ao atualizar".
         let updated: Awaited<ReturnType<typeof updateUser>>
@@ -587,6 +598,9 @@ export default function UserCreatePage() {
         // PP-419: numa conta sem e-mail, o endereço vale na hora (cadastro).
         const filledNotice = emailFilledNotice(updated, changes.email, original.email)
         if (filledNotice) notify.info(filledNotice.title, filledNotice.description)
+        // PP-250: mudança só de caixa numa conta ainda não validada: link novo.
+        const caseNotice = caseOnlyEmailNotice(updated, changes.email, emailBefore)
+        if (caseNotice) notify.info(caseNotice.title, caseNotice.description)
         if (mounted.current && changes.roleId) {
           notify.warning(
             'Usuário atualizado',

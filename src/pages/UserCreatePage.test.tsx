@@ -2524,6 +2524,60 @@ describe('UserCreatePage — e-mail é o login (PP-250)', () => {
     expect(notify.info).not.toHaveBeenCalled()
   })
 
+  it('PP-250: mudança só de caixa numa conta ativa, ainda não validada e sem troca pendente — link novo para a grafia nova', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser({ emailVerified: false }))
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      partnerUser({ email: 'OP@parceiro.com.br', emailVerified: false }) as never,
+    )
+    renderEdit()
+    fireEvent.change(await screen.findByLabelText('E-mail'), {
+      target: { value: 'OP@parceiro.com.br' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.info).toHaveBeenCalledWith(
+        'Link de validação enviado',
+        'Enviamos um link de validação para OP@parceiro.com.br; o link anterior deixou de valer.',
+      ),
+    )
+    expect(notify.success).toHaveBeenCalledWith('Usuário atualizado', expect.any(String))
+  })
+
+  it('PP-250: mudança só de caixa numa conta inativa ainda não validada — o link sai na reativação', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser({ emailVerified: false, active: false }))
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      partnerUser({ email: 'OP@parceiro.com.br', emailVerified: false, active: false }) as never,
+    )
+    renderEdit()
+    fireEvent.change(await screen.findByLabelText('E-mail'), {
+      target: { value: 'OP@parceiro.com.br' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.info).toHaveBeenCalledWith(
+        'E-mail atualizado',
+        'O link de validação será enviado quando a conta for reativada.',
+      ),
+    )
+    expect(notify.info).not.toHaveBeenCalledWith('Link de validação enviado', expect.anything())
+  })
+
+  it('PP-250: mudança só de caixa numa conta já validada — só "Usuário atualizado"', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser({ emailVerified: true }))
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      partnerUser({ email: 'OP@parceiro.com.br', emailVerified: true }) as never,
+    )
+    renderEdit()
+    fireEvent.change(await screen.findByLabelText('E-mail'), {
+      target: { value: 'OP@parceiro.com.br' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith('Usuário atualizado', expect.any(String)),
+    )
+    expect(notify.info).not.toHaveBeenCalled()
+  })
+
   it('não deixa apagar o e-mail de uma conta que tem um', async () => {
     vi.mocked(getUser).mockResolvedValue(partnerUser())
     renderEdit()

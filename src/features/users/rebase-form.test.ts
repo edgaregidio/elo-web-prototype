@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { collidesWithServer, rebaseForm } from './rebase-form'
+import { collidesWithServer, pendingEmailState, rebaseForm } from './rebase-form'
 
 describe('rebaseForm', () => {
   const base = { name: 'Ana', email: 'ana@example.com', phone: '', active: true }
@@ -40,20 +40,35 @@ describe('rebaseForm — troca de e-mail pendente aplicada (PP-250)', () => {
   it('a troca pendente nova é o endereço digitado aqui: o campo volta ao e-mail do servidor', () => {
     const current = { name: 'Ana', email: ' Novo@example.com ' }
     expect(
-      rebaseForm(current, base, base, { previous: null, next: 'novo@example.com' }).email,
+      rebaseForm(
+        current,
+        base,
+        base,
+        pendingEmailState(current, base, { previous: null, next: 'novo@example.com' }),
+      ).email,
     ).toBe('ana@example.com')
   })
 
   it('outra troca (ou nenhuma mudança na pendência): o digitado fica', () => {
     const current = { name: 'Ana', email: 'novo@example.com' }
     expect(
-      rebaseForm(current, base, base, { previous: null, next: 'outro@example.com' }).email,
+      rebaseForm(
+        current,
+        base,
+        base,
+        pendingEmailState(current, base, { previous: null, next: 'outro@example.com' }),
+      ).email,
     ).toBe('novo@example.com')
     expect(
-      rebaseForm(current, base, base, {
-        previous: 'novo@example.com',
-        next: 'novo@example.com',
-      }).email,
+      rebaseForm(
+        current,
+        base,
+        base,
+        pendingEmailState(current, base, {
+          previous: 'novo@example.com',
+          next: 'novo@example.com',
+        }),
+      ).email,
     ).toBe('novo@example.com')
     expect(rebaseForm(current, base, base).email).toBe('novo@example.com')
   })
@@ -64,48 +79,85 @@ describe('collidesWithServer — troca de e-mail pendente (PP-250)', () => {
 
   it('e-mail editado aqui + troca pendente nova no servidor: colide (o `email` nem mudou)', () => {
     const current = { ...base, email: 'y@example.com' }
-    expect(collidesWithServer(current, base, base, { previous: null, next: 'x@example.com' })).toBe(
-      true,
-    )
+    expect(
+      collidesWithServer(
+        current,
+        base,
+        base,
+        pendingEmailState(current, base, { previous: null, next: 'x@example.com' }),
+      ),
+    ).toBe(true)
   })
 
   it('troca pendente substituída por outra também colide', () => {
     const current = { ...base, email: 'y@example.com' }
     expect(
-      collidesWithServer(current, base, base, {
-        previous: 'w@example.com',
-        next: 'x@example.com',
-      }),
+      collidesWithServer(
+        current,
+        base,
+        base,
+        pendingEmailState(current, base, {
+          previous: 'w@example.com',
+          next: 'x@example.com',
+        }),
+      ),
     ).toBe(true)
   })
 
   it('sem editar o e-mail aqui, a troca pendente nova não colide', () => {
     const current = { ...base, name: 'Ana Editada' }
-    expect(collidesWithServer(current, base, base, { previous: null, next: 'x@example.com' })).toBe(
-      false,
-    )
+    expect(
+      collidesWithServer(
+        current,
+        base,
+        base,
+        pendingEmailState(current, base, { previous: null, next: 'x@example.com' }),
+      ),
+    ).toBe(false)
   })
 
   it('e-mail editado, mas a troca pendente é a mesma (ou ausente = nenhuma): não colide', () => {
     const current = { ...base, email: 'y@example.com' }
     expect(
-      collidesWithServer(current, base, base, {
-        previous: 'x@example.com',
-        next: ' x@example.com ',
-      }),
+      collidesWithServer(
+        current,
+        base,
+        base,
+        pendingEmailState(current, base, {
+          previous: 'x@example.com',
+          next: ' x@example.com ',
+        }),
+      ),
     ).toBe(false)
-    expect(collidesWithServer(current, base, base, { previous: undefined, next: null })).toBe(false)
+    expect(
+      collidesWithServer(
+        current,
+        base,
+        base,
+        pendingEmailState(current, base, { previous: undefined, next: null }),
+      ),
+    ).toBe(false)
     expect(collidesWithServer(current, base, base)).toBe(false)
   })
 
   it('a troca pendente nova é o próprio endereço digitado aqui (PATCH aplicado, resposta perdida): não colide', () => {
     const current = { ...base, email: ' Novo@example.com ' }
     expect(
-      collidesWithServer(current, base, base, { previous: null, next: 'novo@example.com' }),
+      collidesWithServer(
+        current,
+        base,
+        base,
+        pendingEmailState(current, base, { previous: null, next: 'novo@example.com' }),
+      ),
     ).toBe(false)
     // Outro endereço continua colidindo.
     expect(
-      collidesWithServer(current, base, base, { previous: null, next: 'outro@example.com' }),
+      collidesWithServer(
+        current,
+        base,
+        base,
+        pendingEmailState(current, base, { previous: null, next: 'outro@example.com' }),
+      ),
     ).toBe(true)
   })
 })

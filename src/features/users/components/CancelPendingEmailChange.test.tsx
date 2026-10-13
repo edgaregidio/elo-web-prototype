@@ -15,7 +15,7 @@ import type { User } from '../types/user.types'
 
 vi.mock('../api/users-api', () => ({ updateUser: vi.fn() }))
 vi.mock('../../../components/@core/CustomToast', () => ({
-  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }))
 
 const account = (overrides: Partial<User> = {}): User => ({
@@ -108,6 +108,53 @@ describe('CancelPendingEmailChange (PP-250)', () => {
     await confirmCancel()
 
     await waitFor(() => expect(notify.success).toHaveBeenCalled())
+    expect(refreshProfile).not.toHaveBeenCalled()
+  })
+
+  it('a troca já tinha sido confirmada (200 sem efeito): diz que o e-mail novo já vale, não "cancelada"', async () => {
+    // Confirmar não move a `version`: o cancelamento com a versão da tela
+    // passa, sem nada pendente, e a resposta traz o e-mail novo como atual.
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      account({ email: 'novo@gav.com.br', pendingEmail: null, version: 4 }),
+    )
+    renderCancel()
+    await confirmCancel()
+
+    await waitFor(() =>
+      expect(notify.info).toHaveBeenCalledWith(
+        'A troca já tinha sido confirmada',
+        'novo@gav.com.br é o e-mail de entrada.',
+      ),
+    )
+    expect(notify.success).not.toHaveBeenCalled()
+  })
+
+  it('cancelada de fato (o e-mail atual segue o de antes): o aviso de cancelamento', async () => {
+    vi.mocked(updateUser).mockResolvedValueOnce(account({ pendingEmail: null }))
+    renderCancel()
+    await confirmCancel()
+
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith('Troca de e-mail cancelada', expect.any(String)),
+    )
+    expect(notify.info).not.toHaveBeenCalled()
+  })
+
+  it('resposta perdida na própria conta: relê também o perfil', async () => {
+    vi.mocked(updateUser).mockRejectedValueOnce(new ApiError({ message: 'timeout' }))
+    const { refreshProfile } = renderCancel({ userId: 'me-1', signedInId: 'me-1' })
+    await confirmCancel()
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    expect(refreshProfile).toHaveBeenCalledTimes(1)
+  })
+
+  it('resposta perdida na conta de outra pessoa: não relê o perfil de quem está logado', async () => {
+    vi.mocked(updateUser).mockRejectedValueOnce(new ApiError({ message: 'timeout' }))
+    const { refreshProfile } = renderCancel()
+    await confirmCancel()
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
     expect(refreshProfile).not.toHaveBeenCalled()
   })
 

@@ -1316,6 +1316,62 @@ describe('GavUserPage — e-mail é o login (PP-250)', () => {
     expect(notify.info).not.toHaveBeenCalled()
   })
 
+  it('PP-250: mudança só de caixa numa conta ativa, ainda não validada e sem troca pendente — link novo para a grafia nova', async () => {
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ emailVerified: false }))
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      loadedUser({ email: 'GAV@example.com', emailVerified: false }),
+    )
+    renderEdit()
+    await screen.findByDisplayValue('GAV Original')
+    await changeEmailAndSave('GAV@example.com')
+
+    await waitFor(() =>
+      expect(notify.info).toHaveBeenCalledWith(
+        'Link de validação enviado',
+        'Enviamos um link de validação para GAV@example.com; o link anterior deixou de valer.',
+      ),
+    )
+  })
+
+  it('PP-250: mudança só de caixa numa conta inativa ainda não validada — o link sai na reativação', async () => {
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ emailVerified: false, active: false }))
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      loadedUser({ email: 'GAV@example.com', emailVerified: false, active: false }),
+    )
+    renderEdit()
+    await screen.findByDisplayValue('GAV Original')
+    await changeEmailAndSave('GAV@example.com')
+
+    await waitFor(() =>
+      expect(notify.info).toHaveBeenCalledWith(
+        'E-mail atualizado',
+        'O link de validação será enviado quando a conta for reativada.',
+      ),
+    )
+    expect(notify.info).not.toHaveBeenCalledWith('Link de validação enviado', expect.anything())
+  })
+
+  it('PP-250: mudança só de caixa numa conta ainda não validada COM troca pendente — sem link', async () => {
+    vi.mocked(getUser).mockResolvedValue(
+      loadedUser({ emailVerified: false, pendingEmail: 'pendente@gav.com.br' }),
+    )
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      loadedUser({
+        email: 'GAV@example.com',
+        emailVerified: false,
+        pendingEmail: 'pendente@gav.com.br',
+      }),
+    )
+    renderEdit()
+    await screen.findByTestId('pending-email-notice')
+    await changeEmailAndSave('GAV@example.com')
+
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith('Usuário atualizado', expect.any(String)),
+    )
+    expect(notify.info).not.toHaveBeenCalled()
+  })
+
   it('mostra a troca pendente que já vem do servidor', async () => {
     vi.mocked(getUser).mockResolvedValue(loadedUser({ pendingEmail: 'pendente@gav.com.br' }))
     renderEdit()

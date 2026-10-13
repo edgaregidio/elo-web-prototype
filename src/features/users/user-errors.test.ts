@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../lib/api/api-error'
 import { API_CODE_MESSAGES } from '../../lib/errors/sharedMessages'
-import { emailFieldErrorOf, emailFilledNotice, pendingEmailNotice } from './user-errors'
+import {
+  caseOnlyEmailNotice,
+  emailFieldErrorOf,
+  emailFilledNotice,
+  pendingEmailNotice,
+} from './user-errors'
 
 const apiError = (status: number, code?: string) =>
   new ApiError({ op: 'user.update', status, code, userMessage: 'x', technicalMessage: 'x' })
@@ -58,5 +63,46 @@ describe('emailFilledNotice (PP-419)', () => {
     ).toBeNull()
     expect(emailFilledNotice({ email: null }, 'novo@gav.com.br', '')).toBeNull()
     expect(emailFilledNotice({ email: 'novo@gav.com.br' }, undefined, '')).toBeNull()
+  })
+})
+
+describe('caseOnlyEmailNotice (PP-250)', () => {
+  const unverified = { email: 'ana@gav.com.br', emailVerified: false, pendingEmail: null }
+  const written = { email: 'Ana@gav.com.br', pendingEmail: null, active: true }
+
+  it('ativa, não validada, sem troca pendente: link novo para a grafia nova', () => {
+    expect(caseOnlyEmailNotice(written, 'Ana@gav.com.br', unverified)).toEqual({
+      title: 'Link de validação enviado',
+      description:
+        'Enviamos um link de validação para Ana@gav.com.br; o link anterior deixou de valer.',
+    })
+  })
+  it('inativa (depois do PATCH): o link sai na reativação', () => {
+    expect(
+      caseOnlyEmailNotice({ ...written, active: false }, 'Ana@gav.com.br', unverified),
+    ).toEqual({
+      title: 'E-mail atualizado',
+      description: 'O link de validação será enviado quando a conta for reativada.',
+    })
+  })
+  it('validada, validação desconhecida ou com troca pendente: nada', () => {
+    expect(
+      caseOnlyEmailNotice(written, 'Ana@gav.com.br', { ...unverified, emailVerified: true }),
+    ).toBeNull()
+    expect(caseOnlyEmailNotice(written, 'Ana@gav.com.br', { email: 'ana@gav.com.br' })).toBeNull()
+    expect(
+      caseOnlyEmailNotice(written, 'Ana@gav.com.br', {
+        ...unverified,
+        pendingEmail: 'x@gav.com.br',
+      }),
+    ).toBeNull()
+  })
+  it('não é mudança só de caixa (mesma grafia, outro endereço, nada enviado, sem e-mail antes): nada', () => {
+    expect(caseOnlyEmailNotice(written, ' ana@gav.com.br ', unverified)).toBeNull()
+    expect(caseOnlyEmailNotice(written, 'outro@gav.com.br', unverified)).toBeNull()
+    expect(caseOnlyEmailNotice(written, undefined, unverified)).toBeNull()
+    expect(
+      caseOnlyEmailNotice(written, 'Ana@gav.com.br', { ...unverified, email: null }),
+    ).toBeNull()
   })
 })

@@ -1,3 +1,5 @@
+import { sameEmail } from '../../lib/email'
+
 /**
  * Rebase campo a campo de um formulário de usuário sobre uma versão nova da
  * conta vinda do servidor: o campo que o operador não mudou em relação à base
@@ -11,7 +13,7 @@ export function rebaseForm<T extends object>(
   current: T,
   previousBase: T,
   nextBase: T,
-  pendingEmail?: PendingEmailChange,
+  pendingState: PendingEmailState = 'none',
 ): T {
   const rebased = { ...current }
   for (const key of Object.keys(nextBase) as (keyof T)[]) {
@@ -22,7 +24,7 @@ export function rebaseForm<T extends object>(
   // foi feito. O campo volta ao e-mail atual do servidor, como depois de um
   // PATCH com resposta (`baseAfterWrite`) — senão o próximo "Salvar"
   // reenviaria o endereço e o pedido novo invalidaria o link já enviado.
-  if (pendingEmailState(current, previousBase, pendingEmail) === 'applied' && 'email' in nextBase) {
+  if (pendingState === 'applied' && 'email' in nextBase) {
     ;(rebased as { email: unknown }).email = nextBase.email
   }
   return rebased
@@ -35,19 +37,24 @@ export function rebaseForm<T extends object>(
  * edição local, e a tela não pode avançar a `version` do PATCH: o próximo
  * salvamento precisa ser recusado (409) em vez de sobrescrever em silêncio o
  * que o outro administrador salvou.
+ *
+ * `pendingState`: o `pendingEmailState` desta hidratação, calculado UMA vez
+ * por quem chama e passado também ao `rebaseForm`.
  */
 export function collidesWithServer<T extends object>(
   current: T,
   previousBase: T,
   nextBase: T,
-  pendingEmail?: PendingEmailChange,
+  pendingState: PendingEmailState = 'none',
 ): boolean {
   const fieldCollides = (Object.keys(nextBase) as (keyof T)[]).some(
     (key) =>
       !sameField(key, current[key], previousBase[key]) &&
       !sameField(key, previousBase[key], nextBase[key]),
   )
-  return fieldCollides || pendingEmailCollides(current, previousBase, pendingEmail)
+  // PP-250: o e-mail foi editado aqui e, desde a base, o servidor ganhou OUTRA
+  // troca pendente (ver `pendingEmailState`).
+  return fieldCollides || pendingState === 'collides'
 }
 
 /**
@@ -60,41 +67,29 @@ export interface PendingEmailChange {
   next: string | null | undefined
 }
 
-/**
- * O e-mail foi editado aqui e, desde a base, o servidor ganhou OUTRA troca
- * pendente (outro administrador pediu um endereço): é colisão, senão o
- * próximo salvamento substituiria em silêncio o pedido dele. Não é colisão
- * quando a troca nova é para o MESMO endereço digitado aqui (ex.: um PATCH
- * deste formulário cuja resposta se perdeu, mas que o servidor aplicou): não
- * há pedido de outro a sobrescrever.
- */
-function pendingEmailCollides(
-  current: object,
-  previousBase: object,
-  pendingEmail: PendingEmailChange | undefined,
-): boolean {
-  return pendingEmailState(current, previousBase, pendingEmail) === 'collides'
-}
+export type PendingEmailState = 'collides' | 'applied' | 'none'
 
 /**
  * Como a troca pendente da versão nova se relaciona com o e-mail digitado:
  * `'collides'` — outra troca (ou a retirada dela) desde a base, com o campo
- * editado aqui; `'applied'` — a troca nova é para o MESMO endereço digitado
- * (o pedido deste formulário chegou ao servidor); `'none'` — nada a fazer.
+ * editado aqui: o próximo salvamento substituiria em silêncio o pedido do
+ * outro administrador; `'applied'` — a troca nova é para o MESMO endereço
+ * digitado (ex.: um PATCH deste formulário cuja resposta se perdeu, mas que o
+ * servidor aplicou): não há pedido de outro a sobrescrever; `'none'` — nada a
+ * fazer.
  */
-function pendingEmailState(
+export function pendingEmailState(
   current: object,
   previousBase: object,
   pendingEmail: PendingEmailChange | undefined,
-): 'collides' | 'applied' | 'none' {
+): PendingEmailState {
   if (!pendingEmail || !('email' in current) || !('email' in previousBase)) return 'none'
   const emailEdited = !sameField('email', current.email, previousBase.email)
   const pendingChanged =
     (pendingEmail.previous?.trim() || null) !== (pendingEmail.next?.trim() || null)
   if (!emailEdited || !pendingChanged) return 'none'
-  const typed = typeof current.email === 'string' ? current.email.trim().toLowerCase() : ''
-  const nextPending = pendingEmail.next?.trim().toLowerCase() ?? ''
-  if (nextPending !== '' && nextPending === typed) return 'applied'
+  const typed = typeof current.email === 'string' ? current.email : null
+  if (sameEmail(pendingEmail.next, typed)) return 'applied'
   return 'collides'
 }
 

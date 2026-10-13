@@ -1,5 +1,6 @@
 import { ApiError } from '../../lib/api/api-error'
 import { API_CODE_MESSAGES } from '../../lib/errors/sharedMessages'
+import { sameEmail } from '../../lib/email'
 
 /**
  * 403/404 de uma rota de usuário (`/users/{id}` e as ações de senha), iguais
@@ -57,8 +58,7 @@ export function pendingEmailNotice(
   requested: string | undefined,
 ) {
   const pending = user?.pendingEmail?.trim()
-  if (!pending || requested === undefined) return null
-  if (pending.toLowerCase() !== requested.trim().toLowerCase()) return null
+  if (!pending || !sameEmail(pending, requested)) return null
   return {
     title: 'Confirmação de e-mail enviada',
     description: `Enviamos um link para ${pending}. O e-mail atual continua valendo para entrar até o novo ser confirmado.`,
@@ -70,8 +70,8 @@ export function pendingEmailNotice(
  * pendente — a API o grava na hora como e-mail e login, ainda não validado, e
  * manda o link de validação (quando a validação está ligada, o que a tela não
  * sabe: o texto não afirma o envio). Só quando o e-mail da resposta É o
- * enviado e a conta não tinha e-mail antes; uma mudança só de caixa também
- * grava direto, mas não manda link nenhum — fica no "Usuário atualizado".
+ * enviado e a conta não tinha e-mail antes. Uma mudança só de caixa também
+ * grava direto, mas é outro aviso (`caseOnlyEmailNotice`).
  */
 export function emailFilledNotice(
   user: { email?: string | null } | null | undefined,
@@ -80,7 +80,7 @@ export function emailFilledNotice(
 ) {
   if (requested === undefined || previousEmail?.trim()) return null
   const written = user?.email?.trim()
-  if (!written || written.toLowerCase() !== requested.trim().toLowerCase()) return null
+  if (!written || !sameEmail(written, requested)) return null
   return {
     title: 'E-mail cadastrado',
     description: `${written} já é o e-mail de entrada. Se a validação de e-mail estiver ativa, enviamos um link para validá-lo.`,
@@ -90,3 +90,49 @@ export function emailFilledNotice(
 /** PP-419: a ajuda do campo "E-mail" na edição de uma conta sem e-mail. */
 export const EMAIL_FILL_HELP =
   'O e-mail passa a valer na hora. Se a validação de e-mail estiver ativa, enviaremos um link para validá-lo.'
+
+/**
+ * A conta como estava ANTES do PATCH, no que decide o aviso do e-mail: o
+ * e-mail atual, se ele estava validado e a troca pendente que havia.
+ */
+export interface EmailBeforeWrite {
+  email: string | null | undefined
+  emailVerified?: boolean
+  pendingEmail?: string | null
+}
+
+/**
+ * PP-250: uma mudança só de caixa (`Ana@` → `ana@`) grava direto, sem troca
+ * pendente. Numa conta com o e-mail AINDA NÃO validado e sem troca pendente,
+ * a API invalida o link anterior (era para a grafia velha) e manda um novo
+ * para a grafia nova — só se a conta está ativa depois do PATCH; inativa, o
+ * link sai quando ela for reativada. E-mail já validado (o atual não muda de
+ * dono) ou com troca pendente (o link em jogo é o do endereço pendente):
+ * nenhum link sai — fica no "Usuário atualizado" (`null`).
+ */
+export function caseOnlyEmailNotice(
+  user:
+    { email?: string | null; pendingEmail?: string | null; active?: boolean } | null | undefined,
+  requested: string | undefined,
+  before: EmailBeforeWrite,
+) {
+  if (requested === undefined || !before.email) return null
+  const written = user?.email?.trim()
+  const previous = before.email.trim()
+  if (!sameEmail(requested, previous) || requested.trim() === previous) return null
+  if (!written || !sameEmail(written, requested)) return null
+  if (before.emailVerified !== false || before.pendingEmail?.trim() || user?.pendingEmail?.trim()) {
+    return null
+  }
+  if (user?.active === false) {
+    return { title: 'E-mail atualizado', description: EMAIL_LINK_ON_REACTIVATION }
+  }
+  return {
+    title: 'Link de validação enviado',
+    description: `Enviamos um link de validação para ${written}; o link anterior deixou de valer.`,
+  }
+}
+
+/** Conta inativa: a API guarda o link de validação para a reativação. */
+export const EMAIL_LINK_ON_REACTIVATION =
+  'O link de validação será enviado quando a conta for reativada.'

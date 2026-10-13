@@ -7,6 +7,7 @@ import { isSessionEndError } from '../../../lib/api/api-client'
 import { isWriteOutcomeUnknown } from '../../../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
 import { queryKeys } from '../../../lib/query/query-keys'
+import { sameEmail } from '../../../lib/email'
 import { updateUser } from '../api/users-api'
 import type { User } from '../types/user.types'
 import { USER_ACCESS_STATUS_MESSAGES } from '../user-errors'
@@ -73,6 +74,17 @@ export function CancelPendingEmailChange({
       queryClient.setQueryData(queryKeys.users.detail(userId), user)
       void queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
       if (isSelf) void refreshProfile()
+      // A troca já tinha sido CONFIRMADA (pelo link) antes do clique: o
+      // cancelamento sem nada pendente é um 200 sem efeito, e a `version` nem
+      // se move — a resposta é a única pista. O e-mail atual já é o pedido:
+      // dizer "cancelada" seria falso.
+      if (!user.pendingEmail?.trim() && sameEmail(user.email, pendingEmail)) {
+        notify.info(
+          'A troca já tinha sido confirmada',
+          `${user.email?.trim()} é o e-mail de entrada.`,
+        )
+        return
+      }
       notify.success(
         'Troca de e-mail cancelada',
         `O link enviado para ${pendingEmail} não vale mais. O e-mail atual continua sendo o de entrar.`,
@@ -86,6 +98,8 @@ export function CancelPendingEmailChange({
       // valido. Relê a conta, e a tela mostra o estado real.
       if (isWriteOutcomeUnknown(error)) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId) })
+        // A própria conta: o aviso do topo também pode estar velho.
+        if (isSelf) void refreshProfile()
       }
       // 409 de versão: relê a conta (a página faz o rebase), como no "Salvar".
       handleUserVersionConflict(queryClient, userId, error)

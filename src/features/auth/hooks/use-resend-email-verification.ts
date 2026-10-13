@@ -10,6 +10,7 @@ import { normalizeError, notifyApiError } from '../../../lib/errors'
 import {
   patchState,
   readState,
+  resendGeneration,
   subscribe,
   type ResendFeedback,
   type StoredResendFeedback,
@@ -46,12 +47,26 @@ function visibleFeedback(feedback: StoredResendFeedback, target: string | null):
   return { kind: feedback.kind, text: feedback.text }
 }
 
+/**
+ * Na espera entre pedidos (até 40 min depois de um 429), sem retorno visível
+ * — outra sessão, ou o destino mudou —, o botão desligado precisa de uma
+ * explicação: quanto falta.
+ */
+function waitFeedback(cooldownUntil: number | null): ResendFeedback {
+  if (cooldownUntil === null) return null
+  const seconds = Math.max(1, Math.ceil((cooldownUntil - Date.now()) / 1000))
+  return { kind: 'wait', text: `Aguarde ${formatWait(seconds)} para pedir outro link.` }
+}
+
 /** O retorno do último pedido desta conta, para mostrar fora do botão. */
 export function useResendEmailVerificationFeedback(): ResendFeedback {
   const { user } = useAuth()
   const key = user?.id ?? ''
-  const feedback = useSyncExternalStore(subscribe, () => readState(key)).feedback
-  return visibleFeedback(feedback, emailVerificationTarget(user))
+  const state = useSyncExternalStore(subscribe, () => readState(key))
+  return (
+    visibleFeedback(state.feedback, emailVerificationTarget(user)) ??
+    waitFeedback(state.cooldownUntil)
+  )
 }
 
 /**
@@ -67,9 +82,12 @@ export function useResendEmailVerification() {
 
   // As opções do `useMutation` ficam na própria mutation: o resultado chega
   // ao store mesmo que o botão que pediu tenha desmontado no meio.
-  // A variável é o destino NA HORA do pedido: o retorno fica marcado com ele.
+  // A variável é o destino NA HORA do pedido (o retorno fica marcado com ele)
+  // e a geração da sessão (`resendGeneration`): a resposta que chega depois
+  // de um "Sair" não escreve retorno — nem toast — na sessão seguinte.
   const mutation = useMutation({
-    mutationFn: (_requestedTo: string | null) => requestEmailVerificationApi(),
+    mutationFn: (_request: { to: string | null; generation: number }) =>
+      requestEmailVerificationApi(),
     // Trata o próprio erro (texto no aviso, ou o toast de `notifyApiError`):
     // sem a flag, o default do `MutationCache` mostraria um segundo toast.
     meta: { skipGlobalErrorToast: true },
@@ -79,7 +97,8 @@ export function useResendEmailVerification() {
     onSettled: () => {
       patchState(key, { pending: false })
     },
-    onSuccess: (accepted, requestedTo) => {
+    onSuccess: (accepted, { to: requestedTo, generation }) => {
+      if (generation !== resendGeneration()) return
       patchState(key, {
         feedback: {
           kind: 'sent',
@@ -89,13 +108,20 @@ export function useResendEmailVerification() {
         cooldownUntil: Date.now() + RESEND_COOLDOWN_SECONDS * 1000,
       })
     },
-    onError: (error, requestedTo) => {
+    onError: (error, { to: requestedTo, generation }) => {
       // A sessão acabou no meio do pedido: o api-client já encerrou e o login
       // diz o que houve — nada a mostrar aqui.
       if (isSessionEndError(error)) return
+      const stale = generation !== resendGeneration()
       if (error instanceof ApiError) {
         if (error.status === 429) {
           const seconds = error.retryAfterSeconds ?? RATE_LIMIT_FALLBACK_SECONDS
+          // A cota é da conta, não da sessão: a espera vale mesmo depois de
+          // um "Sair" — só o texto é da sessão que acabou.
+          if (stale) {
+            patchState(key, { cooldownUntil: Date.now() + seconds * 1000 })
+            return
+          }
           patchState(key, {
             cooldownUntil: Date.now() + seconds * 1000,
             feedback: {
@@ -111,6 +137,7 @@ export function useResendEmailVerification() {
         }
         // O servidor sabe mais que a tela: já validado (409) ou sem e-mail
         // (422). Relê o perfil — o aviso some, ou vira o pedido de cadastro.
+        if (stale) return
         if (
           error.code === 'EMAIL_ALREADY_VERIFIED' ||
           error.code === 'EMAIL_VERIFICATION_NO_EMAIL'
@@ -122,6 +149,7 @@ export function useResendEmailVerification() {
           return
         }
       }
+      if (stale) return
       patchState(key, { feedback: null })
       notifyApiError('Enviar link de validação', error)
     },
@@ -134,10 +162,10 @@ export function useResendEmailVerification() {
       // Outro botão desta conta já pediu (ou está na espera): nada de um
       // segundo link.
       if (readState(key).pending || readState(key).cooldownUntil !== null) return
-      mutate(target)
+      mutate({ to: target, generation: resendGeneration() })
     },
     isPending: busy,
     coolingDown: state.cooldownUntil !== null,
-    feedback: visibleFeedback(state.feedback, target),
+    feedback: visibleFeedback(state.feedback, target) ?? waitFeedback(state.cooldownUntil),
   }
 }

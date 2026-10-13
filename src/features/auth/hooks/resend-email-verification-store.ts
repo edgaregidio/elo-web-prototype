@@ -2,7 +2,12 @@
 // importa para zerar o estado entre testes, e trazer o resto do módulo de auth
 // para lá carregaria os módulos reais antes dos `vi.mock` de cada arquivo.
 
-export type ResendFeedback = { kind: 'sent'; text: string } | { kind: 'error'; text: string } | null
+export type ResendFeedback =
+  | { kind: 'sent'; text: string }
+  | { kind: 'error'; text: string }
+  // A espera entre pedidos, sem retorno visível (ver `waitFeedback`).
+  | { kind: 'wait'; text: string }
+  | null
 
 /**
  * O retorno guardado, com o endereço para onde o pedido foi (`target`): só
@@ -33,6 +38,18 @@ const IDLE: ResendState = { feedback: null, cooldownUntil: null, pending: false 
 const states = new Map<string, ResendState>()
 const cooldownTimers = new Map<string, ReturnType<typeof setTimeout>>()
 const listeners = new Set<() => void>()
+/**
+ * A "sessão" da tela: sobe a cada `clearResendFeedbacks` (fim de sessão). O
+ * pedido guarda a geração em que saiu; a resposta que chega depois de um
+ * "Sair" é de outra geração e não escreve o "Link enviado para X" na próxima
+ * sessão.
+ */
+let generation = 0
+
+/** A geração atual (ver `generation`). */
+export function resendGeneration(): number {
+  return generation
+}
 
 export function readState(key: string): ResendState {
   return states.get(key) ?? IDLE
@@ -75,6 +92,9 @@ export function subscribe(listener: () => void) {
  * 429 é da conta, não da sessão).
  */
 export function clearResendFeedbacks() {
+  // Um pedido ainda em voo é da sessão que acabou: a resposta dele não
+  // escreve retorno (ver `resendGeneration`).
+  generation += 1
   let changed = false
   for (const [key, state] of states) {
     if (state.feedback === null) continue

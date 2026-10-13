@@ -14,6 +14,7 @@ import { ApiError } from '../../../lib/api/api-error'
 import { httpError } from '../../../lib/errors'
 import { requestEmailVerificationApi } from '../api/auth-api'
 import { clearEmailBannerDismissal } from '../email-verification'
+import { clearResendFeedbacks } from '../hooks/resend-email-verification-store'
 import type { User } from '../types/auth.types'
 import {
   EMAIL_MISSING_TEXT,
@@ -315,6 +316,78 @@ describe('EmailVerificationBanner — troca de e-mail pendente (PP-250)', () => 
     // De volta ao mesmo destino (mesma conta): o retorno era dele.
     rerender(withUser(verifiedWithPending()))
     expect(screen.getByText(sent)).toBeInTheDocument()
+  })
+
+  it('PP-248: o pedido em voo no "Sair" não escreve o "Link enviado" na sessão seguinte', async () => {
+    let answer: (value: { expiresInHours: number }) => void = () => {}
+    vi.mocked(requestEmailVerificationApi).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+    )
+    const queryClient = createTestQueryClient()
+    const withUser = (user: User) => (
+      <QueryClientProvider client={queryClient}>
+        <AuthContext.Provider value={testAuthValue(user)}>
+          <EmailVerificationBanner />
+        </AuthContext.Provider>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(withUser(verifiedWithPending()))
+    fireEvent.click(screen.getByRole('button', BUTTON))
+    await waitFor(() => expect(requestEmailVerificationApi).toHaveBeenCalledTimes(1))
+
+    // "Sair" com o POST em voo; a resposta chega depois.
+    act(() => clearResendFeedbacks())
+    await act(async () => answer({ expiresInHours: 24 }))
+
+    // Entra de novo (a mesma conta): nada de retorno da sessão anterior.
+    rerender(withUser(verifiedWithPending()))
+    await waitFor(() => expect(screen.getByRole('button', BUTTON)).toBeEnabled())
+    expect(screen.queryByText(/Link enviado para/)).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('PP-248: na espera do 429, sem retorno visível (destino novo), o botão desligado diz quanto falta', async () => {
+    vi.mocked(requestEmailVerificationApi).mockRejectedValue(
+      new ApiError({
+        op: 'auth.emailVerificationRequest',
+        status: 429,
+        userMessage: 'x',
+        technicalMessage: 'Too Many Requests',
+        retryAfterSeconds: 2400,
+      }),
+    )
+    const queryClient = createTestQueryClient()
+    const withUser = (user: User) => (
+      <QueryClientProvider client={queryClient}>
+        <AuthContext.Provider value={testAuthValue(user)}>
+          <EmailVerificationBanner />
+        </AuthContext.Provider>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(withUser(verifiedWithPending()))
+    fireEvent.click(screen.getByRole('button', BUTTON))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Aguarde 40 minutos e tente de novo.',
+    )
+
+    // Outra troca pedida: o retorno do 429 era do destino anterior e some,
+    // mas a espera (da conta) continua — e se explica.
+    rerender(withUser(verifiedWithPending({ pendingEmail: 'outro@gav.com.br' })))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Aguarde 40 minutos para pedir outro link.',
+    )
+    expect(screen.getByRole('button', BUTTON)).toBeDisabled()
+
+    // Nova sessão (o retorno foi esquecido): a mesma explicação.
+    act(() => clearResendFeedbacks())
+    rerender(withUser(verifiedWithPending()))
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Aguarde 40 minutos para pedir outro link.',
+    )
+    expect(screen.getByRole('button', BUTTON)).toBeDisabled()
   })
 
   it('fechar esconde o aviso da troca até a próxima sessão', () => {

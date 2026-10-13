@@ -40,7 +40,13 @@ export interface ListVouchersParams {
   establishment?: string
   /** Filtra pelo CARIMBO do voucher, nunca pelo tipo atual do beneficiário. */
   beneficiaryKind?: BeneficiaryKind
-  status?: string
+  /**
+   * Um valor, ou mais de um para pedir vários (PP-415: "Disponíveis" pede
+   * `['ISSUED', 'AVAILABLE']` — os dois têm o mesmo rótulo na lista). O
+   * parâmetro é repetido na URL para cada valor; a API já aceita isso
+   * (`multi: true` no filtro de status).
+   */
+  status?: string | string[]
   period?: string
   issuedFrom?: string
   issuedTo?: string
@@ -95,7 +101,11 @@ function appendVoucherFilters(
   >,
 ): void {
   if (params.establishment) searchParams.set('establishment', params.establishment)
-  if (params.status) searchParams.set('status', params.status)
+  if (params.status) {
+    for (const status of Array.isArray(params.status) ? params.status : [params.status]) {
+      searchParams.append('status', status)
+    }
+  }
   if (params.beneficiaryKind) searchParams.set('beneficiaryKind', params.beneficiaryKind)
   if (params.period) searchParams.set('period', params.period)
   if (params.issuedFrom) searchParams.set('issuedFrom', params.issuedFrom)

@@ -29,6 +29,14 @@ import { formatDate } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useListState } from '../hooks/use-list-state'
 
+/**
+ * PP-415: a aba "Disponíveis" precisa pedir os DOIS status com esse rótulo
+ * na lista (`VOUCHER_STATUS_BADGE`) — ISSUED e AVAILABLE —, não só o
+ * segundo. A aba/URL continua um valor só; a tradução pra vários `status=`
+ * na API fica isolada aqui.
+ */
+const STATUS_TAB_TO_API: Record<string, string[]> = { AVAILABLE: ['ISSUED', 'AVAILABLE'] }
+
 interface VoucherRowActionsProps {
   voucher: Voucher
   canIssueVouchers: boolean
@@ -134,6 +142,14 @@ export function Vouchers() {
     defaults: { status: 'AVAILABLE' },
     quickFilters: ['status'],
     defaultSort: '-issuedAt',
+    // PP-415: BLOCKED nunca é gravado no sistema (não existe chamador de
+    // `block()`) — um valor fora desta lista (sessão antiga com o filtro
+    // persistido do PP-207, link antigo, URL editada à mão) é tratado como
+    // ausente e cai no default, em vez de prender a tela numa aba que
+    // sempre volta vazia.
+    filterOptions: {
+      status: ['ALL', 'AVAILABLE', 'VALIDATED', 'CONSUMED', 'EXPIRED', 'CANCELLED'],
+    },
   })
 
   // O sentinela 'ALL' existe só para a UI (tab "Todos" precisa de um valor
@@ -142,8 +158,14 @@ export function Vouchers() {
   // é filtro próprio desta tela: `?periodo=` do contexto de trabalho (PP-98,
   // cabeçalho) é a única fonte — sem um segundo `?period=` local.
   const apiParams = useMemo(() => {
-    const params = { ...list.queryParams }
-    if (params.status === 'ALL') delete params.status
+    const { status, ...rest } = list.queryParams
+    const params: Record<string, string | number | string[]> = { ...rest }
+    if (status !== undefined && status !== 'ALL') {
+      params.status =
+        typeof status === 'string' && status in STATUS_TAB_TO_API
+          ? STATUS_TAB_TO_API[status]
+          : status
+    }
     if (period) params.period = period
     return params
   }, [list.queryParams, period])
@@ -347,9 +369,10 @@ export function Vouchers() {
             {[
               { id: 'ALL', label: 'Todos' },
               { id: 'AVAILABLE', label: 'Disponíveis' },
+              { id: 'VALIDATED', label: 'Reservados' },
               { id: 'CONSUMED', label: 'Consumidos' },
               { id: 'EXPIRED', label: 'Expirados' },
-              { id: 'BLOCKED', label: 'Bloqueados' },
+              { id: 'CANCELLED', label: 'Cancelados' },
             ].map((tab) => {
               const isActive = (list.filters.status ?? 'AVAILABLE') === tab.id
               return (

@@ -1,8 +1,11 @@
+import type { ReactElement } from 'react'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes } from 'react-router-dom'
+import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../test/renderWithProviders'
+import { ContextBar } from '../features/context/ContextBar'
+import { WorkContextProvider } from '../features/context/WorkContextProvider'
 import { Vouchers } from './Vouchers'
 import type { Membership, User } from '../features/auth/types/auth.types'
 import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.types'
@@ -18,6 +21,12 @@ import {
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
+
+// Vouchers agora lê o período do contexto de trabalho (PP-98): todo render
+// precisa do `WorkContextProvider` por baixo, como no shell de verdade.
+function renderVouchers(ui: ReactElement, options?: Parameters<typeof renderWithProviders>[1]) {
+  return renderWithProviders(<WorkContextProvider>{ui}</WorkContextProvider>, options)
+}
 
 const PAR = { id: 'c-par', name: 'PORTO ALTO RESORT' }
 const GRAMADO = ['DIA', 'NOITE', 'CASA LUGANO', 'HORTÊNSIAS', 'LUGUITO'].map((n) => ({
@@ -215,7 +224,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
 
   describe('conta central não-Pagana', () => {
     it('não oferece Novo Voucher sem a permissão de presente corporativo', async () => {
-      renderWithProviders(<Vouchers />, {
+      renderVouchers(<Vouchers />, {
         user: { ...central(UMA_SALA), permissions: ['canIssueVouchers'] },
       })
 
@@ -225,7 +234,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
 
     it('só vê PJ na busca de beneficiário', async () => {
       const user = userEvent.setup()
-      renderWithProviders(<Vouchers />, { user: central(UMA_SALA) })
+      renderVouchers(<Vouchers />, { user: central(UMA_SALA) })
 
       await abrirNovoVoucher(user)
       await user.click(screen.getByLabelText('Beneficiário'))
@@ -239,7 +248,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
 
     it('se um casal for escolhido mesmo assim, avisa e não emite', async () => {
       const user = userEvent.setup()
-      renderWithProviders(<Vouchers />, { user: central(CINCO_SALAS) })
+      renderVouchers(<Vouchers />, { user: central(CINCO_SALAS) })
 
       await abrirNovoVoucher(user)
       // O mock da busca ignora o filtro e devolve o casal — é o "algum caminho".
@@ -257,7 +266,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
     it('PJ com 1 empresa: não pergunta nada, a API deduz a empresa', async () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
-      renderWithProviders(<Vouchers />, { user: central(CINCO_SALAS) })
+      renderVouchers(<Vouchers />, { user: central(CINCO_SALAS) })
 
       await abrirNovoVoucher(user)
       await escolherBeneficiarioEBeneficio(user, /Padaria Bela Vista/)
@@ -278,7 +287,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
     it('PJ com 2 empresas: exige "Empresa emissora", nunca sala, e não consulta unidades', async () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
-      renderWithProviders(<Vouchers />, { user: central(DUAS_EMPRESAS) })
+      renderVouchers(<Vouchers />, { user: central(DUAS_EMPRESAS) })
 
       await abrirNovoVoucher(user)
       await escolherBeneficiarioEBeneficio(user, /Padaria Bela Vista/)
@@ -307,7 +316,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
   describe('conta Pagana', () => {
     it('vê casal e PJ na busca de beneficiário', async () => {
       const user = userEvent.setup()
-      renderWithProviders(<Vouchers />, { user: pagana(UMA_SALA) })
+      renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
 
       await abrirNovoVoucher(user)
       await user.click(screen.getByLabelText('Beneficiário'))
@@ -325,7 +334,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
     it('vínculo em 1 sala: envia salesUnitId sem mostrar select (nem empresa)', async () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
-      renderWithProviders(<Vouchers />, { user: pagana(UMA_SALA) })
+      renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
 
       await abrirNovoVoucher(user)
       await escolherBeneficiarioEBeneficio(user, /Maria e João/)
@@ -357,7 +366,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
         limit: 200,
         offset: 0,
       })
-      renderWithProviders(<Vouchers />, {
+      renderVouchers(<Vouchers />, {
         user: pagana([{ company: PAR, allUnits: true, units: [] }]),
       })
 
@@ -388,7 +397,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
       mockUnidadesDePar()
-      renderWithProviders(<Vouchers />, {
+      renderVouchers(<Vouchers />, {
         user: pagana([{ company: PAR, allUnits: false, units: [] }]),
       })
 
@@ -416,7 +425,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
     it('multi-empresa, escolhida tem vínculo sem sala ativa listada: busca e avisa se não há', async () => {
       const user = userEvent.setup()
       vi.mocked(listCompanyUnits).mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
-      renderWithProviders(<Vouchers />, {
+      renderVouchers(<Vouchers />, {
         user: pagana([
           { company: PAR, allUnits: false, units: [] },
           { company: { id: 'c-gts', name: 'GAV TIMESHARE' }, allUnits: true, units: [] },
@@ -440,7 +449,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       const user = userEvent.setup()
       mockCatalogoDeEmpresas()
       vi.mocked(listCompanyUnits).mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
-      renderWithProviders(<Vouchers />, { user: pagana([]) })
+      renderVouchers(<Vouchers />, { user: pagana([]) })
 
       await abrirNovoVoucher(user)
       await escolherBeneficiarioEBeneficio(user, /Maria e João/)
@@ -462,7 +471,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       vi.mocked(listCompanies).mockRejectedValue(
         new ApiError({ message: 'A API respondeu com status 500', status: 500 }),
       )
-      renderWithProviders(<Vouchers />, { user: pagana([]) })
+      renderVouchers(<Vouchers />, { user: pagana([]) })
 
       await abrirNovoVoucher(user)
       await escolherBeneficiarioEBeneficio(user, /Padaria Bela Vista/)
@@ -478,7 +487,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
     it('5 salas: casal exige "Sala de vendas" e manda salesUnitId', async () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
-      renderWithProviders(<Vouchers />, { user: pagana(CINCO_SALAS) })
+      renderVouchers(<Vouchers />, { user: pagana(CINCO_SALAS) })
 
       await abrirNovoVoucher(user)
       await escolherBeneficiarioEBeneficio(user, /Maria e João/)
@@ -505,7 +514,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
       mockUnidadesDePar()
-      renderWithProviders(<Vouchers />, { user: pagana(SETE_EMPRESAS) })
+      renderVouchers(<Vouchers />, { user: pagana(SETE_EMPRESAS) })
 
       await abrirNovoVoucher(user)
       await escolherBeneficiarioEBeneficio(user, /Maria e João/)
@@ -540,7 +549,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
       mockCatalogoDeEmpresas()
       mockUnidadesDePar()
-      renderWithProviders(<Vouchers />, { user: pagana([]) })
+      renderVouchers(<Vouchers />, { user: pagana([]) })
 
       await abrirNovoVoucher(user)
       await escolherBeneficiarioEBeneficio(user, /Maria e João/)
@@ -576,7 +585,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
       mockCatalogoDeEmpresas()
-      renderWithProviders(<Vouchers />, { user: pagana([]) })
+      renderVouchers(<Vouchers />, { user: pagana([]) })
 
       await abrirNovoVoucher(user)
       await escolherBeneficiarioEBeneficio(user, /Padaria Bela Vista/)
@@ -609,7 +618,7 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
           responseBody: { code: 'SALES_UNIT_REQUIRED', message: 'salesUnitId is required' },
         }),
       )
-      renderWithProviders(<Vouchers />, { user: pagana(UMA_SALA) })
+      renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
 
       await abrirNovoVoucher(user)
       await escolherBeneficiarioEBeneficio(user, /Maria e João/)
@@ -682,7 +691,7 @@ describe('Vouchers — envio de e-mail', () => {
       limit: 50,
       offset: 0,
     })
-    renderWithProviders(<Vouchers />, { user: pagana(UMA_SALA) })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
   }
 
   it('A pendente → Cancelar → B aberto e digitado → o 202 de A NÃO fecha o modal de B (e o toast de A aparece)', async () => {
@@ -697,7 +706,7 @@ describe('Vouchers — envio de e-mail', () => {
     vi.mocked(sendVoucherEmail).mockImplementationOnce(
       () => new Promise((resolve) => (resolverA = resolve)),
     )
-    renderWithProviders(<Vouchers />, { user: pagana(UMA_SALA) })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
 
     await confirmarEnvioDeEmail() // A, pendente
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
@@ -792,7 +801,7 @@ describe('Vouchers — valor ou Cortesia, agrupado na célula do benefício (PP-
       limit: 50,
       offset: 0,
     })
-    renderWithProviders(<Vouchers />, { user: pagana(UMA_SALA) })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
 
     const celula = (await screen.findByText('CARAUBA BEACH')).closest('td')
     if (!celula) throw new Error('célula do benefício não encontrada')
@@ -806,12 +815,151 @@ describe('Vouchers — valor ou Cortesia, agrupado na célula do benefício (PP-
       limit: 50,
       offset: 0,
     })
-    renderWithProviders(<Vouchers />, { user: pagana(UMA_SALA) })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
 
     const celula = (await screen.findByText('CARAUBA BEACH')).closest('td')
     if (!celula) throw new Error('célula do benefício não encontrada')
     expect(within(celula).getByText('Cortesia')).toBeInTheDocument()
     expect(within(celula).queryByText(/R\$\s*0,00/)).toBeNull()
+  })
+})
+
+describe('Vouchers — período do contexto de trabalho (PP-98)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('com ?periodo=2026-09 na URL, listVouchers recebe period: 2026-09', async () => {
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?periodo=2026-09'],
+    })
+
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenCalledWith(expect.objectContaining({ period: '2026-09' })),
+    )
+  })
+
+  // Review do #86: o período do cabeçalho filtra a lista, então conta em
+  // "Filtros · N", aparece como chip e sai no "Limpar".
+  it('o período ativo conta nos filtros, vira chip e sai no Limpar', async () => {
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?periodo=2026-09'],
+    })
+
+    expect(await screen.findByRole('button', { name: /Filtros · 1/ })).toBeInTheDocument()
+    expect(screen.getByText(/Período: 09\/2026/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Filtros · 1/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar' }))
+
+    await waitFor(() => expect(screen.queryByText(/Período: 09\/2026/)).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(vi.mocked(listVouchers).mock.lastCall?.[0]).not.toHaveProperty('period'),
+    )
+  })
+
+  it('sem período na URL, listVouchers não recebe period', async () => {
+    renderVouchers(<Vouchers />, { user: central([]), initialEntries: ['/vouchers'] })
+
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    for (const call of vi.mocked(listVouchers).mock.calls) {
+      expect(call[0]).not.toHaveProperty('period')
+    }
+  })
+
+  // I1: antes desta correção, `?page` sobrevivia à troca de período — um
+  // usuário na página 5 escolhendo um mês com menos resultados via um offset
+  // que não existe mais, e a lista aparecia vazia mesmo havendo resultados.
+  it('trocar o período pelo seletor do cabeçalho limpa ?page e busca do offset 0', async () => {
+    function LocationSearch() {
+      return <output data-testid="location-search">{useLocation().search}</output>
+    }
+
+    renderVouchers(
+      <>
+        <ContextBar />
+        <LocationSearch />
+        <Vouchers />
+      </>,
+      { user: central([]), initialEntries: ['/vouchers?page=5&periodo=2026-01'] },
+    )
+
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenCalledWith(expect.objectContaining({ period: '2026-01' })),
+    )
+
+    const input = screen.getByLabelText('Período')
+    fireEvent.change(input, { target: { value: '2026-02' } })
+    // O campo só aplica o período ao sair dele (ou com Enter).
+    fireEvent.blur(input)
+
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenCalledWith(
+        expect.objectContaining({ period: '2026-02', offset: 0 }),
+      ),
+    )
+    expect(screen.getByTestId('location-search').textContent).not.toMatch(/page=/)
+  })
+})
+
+describe('Vouchers — PageHeader (PP-98)', () => {
+  it('mostra a trilha Início › Vouchers e o título Vouchers', async () => {
+    renderVouchers(<Vouchers />, { user: central([]) })
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Vouchers' })).toBeInTheDocument()
+    const trilha = screen.getByRole('navigation', { name: 'Trilha' })
+    expect(within(trilha).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
+    expect(within(trilha).getByText('Vouchers')).toHaveAttribute('aria-current', 'page')
+  })
+})
+
+// C1 (PP-98 PR3): a busca global navega para a própria /vouchers com um `q`
+// novo. A página não remonta — o campo e a consulta precisam seguir a URL.
+describe('Vouchers — navegação externa com ?q novo na mesma rota (C1)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('de /vouchers?q=AAA para /vouchers?q=BBB: campo mostra BBB e a lista busca BBB', async () => {
+    function GoTo() {
+      const navigate = useNavigate()
+      return (
+        <button type="button" onClick={() => navigate('/vouchers?q=BBB')}>
+          ir
+        </button>
+      )
+    }
+    function LocationSearch() {
+      return <output data-testid="location-search">{useLocation().search}</output>
+    }
+
+    renderVouchers(
+      <>
+        <GoTo />
+        <LocationSearch />
+        <Vouchers />
+      </>,
+      { user: central([]), initialEntries: ['/vouchers?q=AAA'] },
+    )
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenCalledWith(expect.objectContaining({ search: 'AAA' })),
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'ir' }))
+
+    const input = screen.getByPlaceholderText(/Pesquisar por código/)
+    await waitFor(() => expect(input).toHaveValue('BBB'))
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'BBB' })),
+    )
+    // Depois do debounce a URL continua com q=BBB (não é reescrita com AAA).
+    await new Promise((resolve) => setTimeout(resolve, 450))
+    expect(new URLSearchParams(screen.getByTestId('location-search').textContent!).get('q')).toBe(
+      'BBB',
+    )
+    expect(input).toHaveValue('BBB')
   })
 })
 
@@ -827,7 +975,7 @@ describe('Vouchers — navegação para o detalhe', () => {
       limit: 50,
       offset: 0,
     })
-    renderWithProviders(
+    renderVouchers(
       <Routes>
         <Route path="/vouchers" element={<Vouchers />} />
         <Route path="/vouchers/:idOrCode" element={<p>DETALHE</p>} />
@@ -855,7 +1003,7 @@ describe('Vouchers — ações da linha não abrem o detalhe', () => {
       limit: 50,
       offset: 0,
     })
-    renderWithProviders(
+    renderVouchers(
       <Routes>
         <Route path="/vouchers" element={<Vouchers />} />
         <Route path="/vouchers/:idOrCode" element={<p>DETALHE</p>} />
@@ -910,7 +1058,7 @@ describe('Vouchers — PDF na lista', () => {
       offset: 0,
     })
     const semFlag = { ...pagana(UMA_SALA), permissions: [] as User['permissions'] }
-    const { unmount } = renderWithProviders(<Vouchers />, { user: semFlag })
+    const { unmount } = renderVouchers(<Vouchers />, { user: semFlag })
     await screen.findByText('K7M2QX')
     expect(pdfButton()).toBeNull()
     unmount()
@@ -920,7 +1068,7 @@ describe('Vouchers — PDF na lista', () => {
       pagana: false,
       permissions: ['canIssueVouchers'],
     }
-    renderWithProviders(<Vouchers />, { user: comFlag })
+    renderVouchers(<Vouchers />, { user: comFlag })
     await screen.findByText('K7M2QX')
     expect(pdfButton()).not.toBeNull()
   })
@@ -936,7 +1084,7 @@ describe('Vouchers — "Utilizado em"', () => {
       limit: 50,
       offset: 0,
     })
-    renderWithProviders(<Vouchers />, { user: pagana(UMA_SALA) })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
   }
 
   it('CONSUMED sem consumedAt (espelhado do TSE já baixado) mostra "Não registrado", não "—"', async () => {

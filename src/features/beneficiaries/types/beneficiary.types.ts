@@ -25,7 +25,7 @@ export type CompanyClassification = (typeof COMPANY_CLASSIFICATIONS)[number]
 export const COMPANY_CLASSIFICATION_LABELS: Record<CompanyClassification, string> = {
   EMPLOYEE: 'Funcionário',
   PARTNER: 'Parceiro',
-  UNKNOWN: 'Não informado',
+  UNKNOWN: 'A classificar',
 }
 
 export interface CoupleProfile {

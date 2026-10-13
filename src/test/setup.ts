@@ -1,7 +1,13 @@
 import '@testing-library/jest-dom'
 import { beforeEach } from 'vitest'
+import { resetResendEmailVerificationStore } from '../features/auth/hooks/resend-email-verification-store'
 
-beforeEach(() => window.sessionStorage.clear())
+beforeEach(() => {
+  window.sessionStorage.clear()
+  // A espera do "Enviar link de validação" é por conta e vive no módulo (os
+  // botões da mesma conta a compartilham): um teste não herda a do anterior.
+  resetResendEmailVerificationStore()
+})
 
 // Node's native, experimental Web Storage global (`--experimental-webstorage`)
 // behaves inconsistently across Node versions: off by default on Node 22

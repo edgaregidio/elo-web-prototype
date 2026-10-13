@@ -35,6 +35,14 @@ export const PASSWORD_MESSAGES = {
     'Não foi possível confirmar a alteração, mas seus acessos podem ter mudado. Entre de novo.',
   ownAccountDeactivated:
     'Sua conta foi desativada e a sessão foi encerrada. Para voltar a entrar, peça a um administrador que a reative.',
+  // PP-250: a troca de e-mail pendente foi confirmada — a credencial mudou e
+  // a API encerrou todas as sessões da conta.
+  emailChanged:
+    'Seu e-mail de acesso foi alterado e a sessão foi encerrada. Entre de novo usando o e-mail novo.',
+  // PP-250: havia uma troca pendente e a sessão foi revogada, mas nada prova
+  // que foi a confirmação dela — o e-mail novo pode ainda não valer.
+  emailChangeUnconfirmed:
+    'Sua sessão foi encerrada. Se você confirmou o e-mail novo, entre com ele; se não, use o e-mail atual.',
 } as const
 
 /**

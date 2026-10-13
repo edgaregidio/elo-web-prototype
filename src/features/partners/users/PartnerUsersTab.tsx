@@ -1,0 +1,107 @@
+import { useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Plus } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { DataTable, type ColumnDef } from '../../../components/list/DataTable'
+import { StatusBadge } from '../../../components/list/StatusBadge'
+import { useListState } from '../../../hooks/use-list-state'
+import { ApiError } from '../../../lib/api/api-error'
+import { queryKeys } from '../../../lib/query/query-keys'
+import { listRoles } from '../../roles/api/roles-api'
+import { listUsers, type ListUsersParams } from '../../users/api/users-api'
+import type { User } from '../../users/types/user.types'
+
+export function PartnerUsersTab({ partnerId }: { partnerId: string }) {
+  const navigate = useNavigate()
+  const list = useListState({ filters: [], defaultSort: 'name', persist: false })
+
+  const params = { ...list.queryParams, establishment: partnerId } as ListUsersParams
+  const query = useQuery({
+    queryKey: queryKeys.users.list(params as Record<string, unknown>),
+    queryFn: () => listUsers(params),
+  })
+  const rolesQuery = useQuery({ queryKey: queryKeys.roles.list(), queryFn: listRoles })
+
+  const roleLabelById = useMemo(() => {
+    if (!rolesQuery.data) return {} as Record<string, string>
+    return Object.fromEntries(rolesQuery.data.map((r) => [r.id, r.label || r.name]))
+  }, [rolesQuery.data])
+
+  const columns = useMemo<ColumnDef<User, unknown>[]>(
+    () => [
+      {
+        id: 'name',
+        header: 'Nome',
+        meta: { sortKey: 'name' },
+        cell: ({ row }) => (
+          <span className="text-sm font-bold text-text-base">
+            {row.original.name ?? row.original.login}
+          </span>
+        ),
+      },
+      {
+        id: 'email',
+        header: 'E-mail',
+        // PP-250: o e-mail é a credencial; o `login` de uma conta legada sem
+        // e-mail não serve para entrar — a mesma regra da lista de usuários.
+        cell: ({ row }) => (
+          <span className="text-sm text-text-muted">
+            {row.original.email ?? 'Sem e-mail cadastrado'}
+          </span>
+        ),
+      },
+      {
+        id: 'role',
+        header: 'Perfil',
+        cell: ({ row }) => (
+          <span className="text-sm font-semibold text-text-muted">
+            {typeof row.original.role === 'string'
+              ? (roleLabelById[row.original.role] ?? row.original.role)
+              : row.original.role?.label || row.original.role?.name || 'Sem Perfil'}
+          </span>
+        ),
+      },
+      {
+        id: 'active',
+        header: 'Ativo',
+        cell: ({ row }) => (
+          <StatusBadge
+            tone={row.original.active ? 'green' : 'red'}
+            label={row.original.active ? 'Ativo' : 'Inativo'}
+          />
+        ),
+      },
+    ],
+    [roleLabelById],
+  )
+
+  if (query.error instanceof ApiError && query.error.isForbidden) {
+    return <p className="text-sm text-text-muted">Sem permissão para ver este bloco.</p>
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex justify-end">
+        {/* Sem pré-seleção do parceiro: depende de PP-54/PP-50. */}
+        <button
+          type="button"
+          onClick={() => navigate('/usuarios/novo')}
+          className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors cursor-pointer"
+        >
+          <Plus size={18} /> Novo usuário do parceiro
+        </button>
+      </div>
+      <DataTable
+        columns={columns}
+        data={query.data?.items ?? []}
+        total={query.data?.total ?? 0}
+        list={list}
+        isPending={query.isPending}
+        isError={query.isError}
+        onRetry={() => void query.refetch()}
+        emptyMessage="Nenhum usuário encontrado."
+        getRowHref={(row) => `/usuarios/${row.id}`}
+      />
+    </div>
+  )
+}

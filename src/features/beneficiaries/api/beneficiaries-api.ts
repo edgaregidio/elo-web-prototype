@@ -13,8 +13,8 @@ export interface ListBeneficiariesParams {
   sort?: string
   /** Filtra por tipo de beneficiário (Casal / PJ). */
   kind?: BeneficiaryKind
-  /** Só faz sentido junto de `kind: 'COMPANY'` — o filtro cruza o perfil PJ. */
-  classification?: CompanyClassification
+  /** Só faz sentido junto de `kind: 'COMPANY'`. Lista = parâmetro repetido (PP-100). */
+  classification?: CompanyClassification | CompanyClassification[]
   limit?: number
   offset?: number
 }
@@ -26,7 +26,10 @@ export async function listBeneficiaries(
   if (params.search) searchParams.set('search', params.search)
   if (params.sort) searchParams.set('sort', params.sort)
   if (params.kind) searchParams.set('kind', params.kind)
-  if (params.classification) searchParams.set('classification', params.classification)
+  const classifications = params.classification === undefined
+    ? []
+    : Array.isArray(params.classification) ? params.classification : [params.classification]
+  for (const c of classifications) searchParams.append('classification', c)
   if (params.limit !== undefined) searchParams.set('limit', String(params.limit))
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
 

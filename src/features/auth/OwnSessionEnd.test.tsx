@@ -107,6 +107,7 @@ const server = setupServer(
           id: 'user-123',
           name: 'Nome antigo',
           login: 'eu@gav.com.br',
+          email: 'eu@gav.com.br',
           permissions: [],
         })
       : probe()
@@ -201,23 +202,23 @@ function Probe() {
       <div data-testid="login-error">{auth.loginError ?? ''}</div>
       <button
         onClick={() =>
-          void auth.login({ login: 'outra@example.com', password: 'temp-1234' }).catch(() => {})
+          void auth.login({ email: 'outra@example.com', password: 'temp-1234' }).catch(() => {})
         }
       >
         entrar como outra conta
       </button>
       <button
         onClick={() =>
-          // O login da conta da tela, com espaços nas pontas (autopreenchimento).
-          void auth.login({ login: ' eu@gav.com.br ', password: 'senha-123' }).catch(() => {})
+          // O e-mail da conta da tela, com espaços nas pontas (autopreenchimento).
+          void auth.login({ email: ' eu@gav.com.br ', password: 'senha-123' }).catch(() => {})
         }
       >
         entrar de novo como eu
       </button>
       <button
         onClick={() =>
-          // Só a caixa difere: sem igualdade exata, outra conta para o cliente.
-          void auth.login({ login: 'EU@gav.com.br', password: 'senha-antiga' }).catch(() => {})
+          // Só a caixa difere: PP-250, o e-mail casa sem caixa — a mesma conta.
+          void auth.login({ email: 'EU@gav.com.br', password: 'senha-antiga' }).catch(() => {})
         }
       >
         entrar com o login em maiúsculas
@@ -751,7 +752,7 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     await signIn.started
     change.release()
 
-    // O login em andamento é da MESMA conta (igualdade exata após o trim).
+    // O login em andamento é da MESMA conta (o e-mail, sem as pontas).
     await outcomeIs('SessionEndedError')
     expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.alreadyChanged)
     signIn.release()
@@ -759,8 +760,8 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.alreadyChanged)
   })
 
-  it('login em andamento que só difere na caixa: para o cliente é outra conta — o aviso velho não aparece', async () => {
-    // A API só casa sem caixa quando é único, o que o cliente não sabe.
+  it('login em andamento que só difere na caixa: é a MESMA conta (PP-250, o e-mail casa sem caixa) — o aviso "já foi alterada" aparece', async () => {
+    // A API acha a conta por `lower(email) = lower(trim(valor))`.
     const { change, signIn } = holdChangeAndLogin(badCredentials)
     await renderSignedIn()
     await click('trocar propria')
@@ -771,10 +772,10 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     change.release()
 
     await outcomeIs('SessionEndedError')
-    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.alreadyChanged)
     signIn.release()
     await waitFor(() => expect(screen.getByTestId('login-error')).not.toHaveTextContent(''))
-    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.alreadyChanged)
   })
 
   it('A troca a senha, sai e entra de novo como A enquanto a troca é aceita: depois de entrar não sobra aviso velho', async () => {
@@ -973,6 +974,10 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     ['deactivated', PASSWORD_MESSAGES.ownAccountDeactivated],
     // Resposta perdida: a segunda aba mostra o mesmo aviso cauteloso.
     ['access_may_have_changed', PASSWORD_MESSAGES.accessMayHaveChanged],
+    // PP-250: a outra aba confirmou a troca de e-mail (/validar-email).
+    ['email_changed', PASSWORD_MESSAGES.emailChanged],
+    // PP-250: a outra aba viu a sessão revogada com troca pendente, sem prova.
+    ['email_change_unconfirmed', PASSWORD_MESSAGES.emailChangeUnconfirmed],
   ] as const)(
     'outra aba encerrou a sessão por %s (evento storage): esta aba sai com o mesmo aviso',
     async (reason, notice) => {

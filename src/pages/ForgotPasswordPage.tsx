@@ -2,8 +2,8 @@ import React, { useState } from 'react'
 import { requestPasswordResetApi } from '../features/auth/api/auth-api'
 import { AuthPageShell } from '../features/auth/components/AuthPageShell'
 import { AuthSubmitButton, FormError } from '../features/auth/components/form'
-import { LoginField } from '../features/auth/components/LoginField'
-import { loginFieldError } from '../features/auth/components/login-field-rule'
+import { EmailField } from '../features/auth/components/EmailField'
+import { emailFieldError } from '../features/auth/components/email-field-rule'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
 import { PASSWORD_RESET_ACCEPTED_FALLBACK, linkValidityText } from '../features/auth/password-reset'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
@@ -22,8 +22,7 @@ const REQUEST_ERRORS = {
     429: 'Muitos pedidos seguidos. Aguarde alguns minutos e tente novamente.',
   },
   serverError: 'O servidor não conseguiu processar o pedido agora. Tente novamente em instantes.',
-  fallback:
-    'Não foi possível enviar o pedido. Confira o e-mail ou login digitado e tente novamente.',
+  fallback: 'Não foi possível enviar o pedido. Confira o e-mail digitado e tente novamente.',
 }
 
 /**
@@ -46,19 +45,20 @@ export function ForgotPasswordPage() {
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const fieldError = loginFieldError(email)
+    const fieldError = emailFieldError(email)
     if (fieldError) {
       setError(fieldError)
       return
     }
     setError(null)
-    request.submit(email)
+    // Só as pontas saem (o campo é `type="text"`, ver `EmailField`).
+    request.submit(email.trim())
   }
 
   return (
     <AuthPageShell
       title="Esqueci minha senha"
-      subtitle="Informe seu e-mail ou login para receber um link de redefinição."
+      subtitle="Informe o e-mail da sua conta para receber um link de redefinição."
       backToLogin
     >
       {sent ? (
@@ -76,8 +76,8 @@ export function ForgotPasswordPage() {
           </AuthSubmitButton>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-          <LoginField
+        <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-6">
+          <EmailField
             id="forgot-email"
             value={email}
             onChange={(value) => {

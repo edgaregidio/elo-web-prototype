@@ -1,7 +1,7 @@
 /*
  * Ordem de deploy: API antes da Web (rollout elo-api → gav-tse → web).
  * `CreateBenefitInput.valueOptionsCents`, o sortKey 'valueOptionsCents'
- * (pages/Benefits.tsx) e o `valueCents` da emissão só existem na API da lista
+ * (lista de benefícios) e o `valueCents` da emissão só existem na API da lista
  * de valores. Contra a API ANTIGA (ordem invertida): sort e criação dão 400; o
  * `valueCents` da emissão é removido pelo whitelist do ValidationPipe e a API
  * responde 200 sem considerá-lo (descarte silencioso).

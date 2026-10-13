@@ -1,5 +1,3 @@
-import type { UserRole } from '../../../types/user'
-
 export interface Role {
   id: string
   name: string
@@ -10,10 +8,7 @@ export interface Role {
 
 /** Os dois perfis contratados por um estabelecimento. Nunca derive isto do
  * texto exibido: o nome é o identificador estável que a API aceita. */
-export const PARTNER_ROLE_NAMES = [
-  'PARTNER_ADMIN',
-  'PARTNER_OPERATOR',
-] as const satisfies readonly UserRole[]
+export const PARTNER_ROLE_NAMES = ['PARTNER_ADMIN', 'PARTNER_OPERATOR'] as const
 
 export type PartnerRoleName = (typeof PARTNER_ROLE_NAMES)[number]
 

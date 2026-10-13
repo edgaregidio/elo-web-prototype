@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { useListState } from '../../hooks/use-list-state'
@@ -150,5 +150,24 @@ describe('ListToolbar', () => {
     await user.click(screen.getByRole('button', { name: /filtros/i }))
     expect(screen.queryByLabelText('Auditoria')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Código')).toBeInTheDocument()
+  })
+
+  it('limpa o valor de um filtro escondido por permissão (ex.: vindo da URL)', async () => {
+    const fields: AdvancedField[] = [
+      ...FIELDS,
+      { type: 'text', name: 'audit', label: 'Auditoria', requires: 'canViewAudit' },
+    ]
+    function Probe() {
+      const list = useListState({ filters: fields.map((f) => f.name) })
+      return (
+        <>
+          <ListToolbar list={list} searchPlaceholder="Pesquisar..." advancedFields={fields} />
+          <output data-testid="filters">{JSON.stringify(list.filters)}</output>
+        </>
+      )
+    }
+    renderWithProviders(<Probe />, { initialEntries: ['/?audit=x&code=abc'] })
+
+    await waitFor(() => expect(screen.getByTestId('filters')).toHaveTextContent('{"code":"abc"}'))
   })
 })

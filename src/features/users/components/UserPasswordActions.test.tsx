@@ -618,6 +618,10 @@ describe('UserPasswordActions (PP-46)', () => {
     ],
     ['Gerar senha temporária (2 h)', 'Gerar', issueTemporaryPassword, apiError(404)],
     ['Exigir nova senha no próximo login', 'Confirmar', requirePasswordChange, apiError(404)],
+    // PP-241 (pagana-catalog-apps#399) não documenta mais 409 pro "Exigir" —
+    // chegando um de qualquer jeito (ex.: API antiga ainda no ar), revalida
+    // por precaução do mesmo jeito que um 404.
+    ['Exigir nova senha no próximo login', 'Confirmar', requirePasswordChange, apiError(409)],
   ])(
     'recusa que revela estado desatualizado (%s → %#) revalida o usuário',
     async (open, confirm, api, err) => {
@@ -631,6 +635,19 @@ describe('UserPasswordActions (PP-46)', () => {
       expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.users.detail('target-1') })
     },
   )
+
+  it('409 com código desconhecido cai no fallback genérico, não num texto técnico', async () => {
+    vi.mocked(requirePasswordChange).mockRejectedValueOnce(apiError(409, 'CODIGO_QUE_NAO_EXISTE'))
+    renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
+    fireEvent.click(screen.getByRole('button', { name: 'Exigir nova senha no próximo login' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Senha e acesso',
+        'Não foi possível concluir a ação de senha.',
+      ),
+    )
+  })
 
   it.each([
     ['rede/timeout', new ApiError({ message: 'Tempo limite', status: undefined })],
@@ -706,34 +723,25 @@ describe('UserPasswordActions (PP-46)', () => {
     )
   })
 
-  it('409 TEMPORARY_PASSWORD_PENDING ao exigir troca: mensagem neutra (cobre conta ativa e inativa)', async () => {
-    vi.mocked(requirePasswordChange).mockRejectedValueOnce(
-      apiError(409, 'TEMPORARY_PASSWORD_PENDING'),
-    )
-    renderWithProviders(<UserPasswordActions user={target()} />, { user: admin() })
-    fireEvent.click(screen.getByRole('button', { name: 'Exigir nova senha no próximo login' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
-    await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith(
-        'Senha e acesso',
-        'Esta conta tem uma senha temporária pendente: gere uma nova senha temporária; se a conta estiver inativa, ative-a primeiro.',
-      ),
-    )
-  })
-
-  it('com senha temporária (vigente ou vencida), "Exigir nova senha" fica desabilitado com a dica', () => {
+  // PP-241: a API não recusa mais a marcação sobre uma conta com senha
+  // temporária (vigente ou vencida) — passou a responder 204 sem efeito. Mas
+  // `temporaryPasswordExpiresAt` não-null nunca vem sem `mustChangePassword`
+  // (invariante do #399: "never non-null without mustChangePassword"), e É
+  // esse o estado real: a marca já disparada desabilita "Exigir" (um clique
+  // seria 204 sem efeito), com a mesma dica de sempre.
+  it('com senha temporária em aberto (e a marca, como a API sempre manda), "Exigir nova senha" fica desabilitado', () => {
     renderWithProviders(
       <UserPasswordActions
-        user={target({ temporaryPasswordExpiresAt: '2020-01-01T00:00:00.000Z' })}
+        user={target({
+          mustChangePassword: true,
+          temporaryPasswordExpiresAt: new Date(Date.now() + 3600_000).toISOString(),
+        })}
       />,
       { user: admin() },
     )
     const reset = screen.getByRole('button', { name: 'Exigir nova senha no próximo login' })
     expect(reset).toBeDisabled()
-    expect(reset).toHaveAttribute(
-      'title',
-      'Esta conta tem uma senha temporária pendente: para trocá-la, gere uma nova senha temporária.',
-    )
+    expect(reset).toHaveAttribute('title', 'A troca já está exigida')
     expect(screen.getByRole('button', { name: /Gerar senha temporária/ })).toBeEnabled()
   })
 
@@ -746,18 +754,8 @@ describe('UserPasswordActions (PP-46)', () => {
     }
     renderWithProviders(<Harness />, { user: admin() })
     screen.getByRole('button', { name: 'Exigir nova senha no próximo login' }).focus()
-    act(() => setUser(target({ temporaryPasswordExpiresAt: '2020-01-01T00:00:00.000Z' })))
+    act(() => setUser(target({ mustChangePassword: true })))
     expect(screen.getByRole('heading', { name: 'Senha e acesso' })).toHaveFocus()
-  })
-
-  it('temporária pendente em conta inativa: dica visível com o caminho (ativar e gerar outra)', () => {
-    renderWithProviders(
-      <UserPasswordActions
-        user={target({ active: false, temporaryPasswordExpiresAt: '2020-01-01T00:00:00.000Z' })}
-      />,
-      { user: admin() },
-    )
-    expect(screen.getByText(/ative a conta e gere uma nova senha temporária/)).toBeInTheDocument()
   })
 
   it('troca já exigida: "Exigir nova senha" desabilitado com a dica', () => {
@@ -767,25 +765,6 @@ describe('UserPasswordActions (PP-46)', () => {
     const reset = screen.getByRole('button', { name: 'Exigir nova senha no próximo login' })
     expect(reset).toBeDisabled()
     expect(reset).toHaveAttribute('title', 'A troca já está exigida')
-  })
-
-  it('409 TEMPORARY_PASSWORD_PENDING com a conta inativa em cache: a mesma mensagem neutra', async () => {
-    // "Gerar" fica desabilitado com a conta inativa: dispara pelo "Exigir" de
-    // uma conta inativa cuja temporária a tela ainda não conhecia.
-    vi.mocked(requirePasswordChange).mockRejectedValueOnce(
-      apiError(409, 'TEMPORARY_PASSWORD_PENDING'),
-    )
-    renderWithProviders(<UserPasswordActions user={target({ active: false })} />, {
-      user: admin(),
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Exigir nova senha no próximo login' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
-    await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith(
-        'Senha e acesso',
-        'Esta conta tem uma senha temporária pendente: gere uma nova senha temporária; se a conta estiver inativa, ative-a primeiro.',
-      ),
-    )
   })
 
   it('falha ao carregar a trilha mostra o aviso', async () => {

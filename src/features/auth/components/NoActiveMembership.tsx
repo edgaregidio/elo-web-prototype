@@ -32,9 +32,9 @@ export function NoActiveMembership() {
             Sua conta ainda não está vinculada a nenhuma empresa. Peça a um administrador da GAV
             para vinculá-la.
           </p>
-          {user?.login && (
+          {(user?.email || user?.login) && (
             <p className="text-xs text-text-muted/70 font-semibold">
-              Conectado como <span className="font-mono">{user.login}</span>
+              Conectado como <span className="font-mono">{user?.email || user?.login}</span>
             </p>
           )}
         </div>

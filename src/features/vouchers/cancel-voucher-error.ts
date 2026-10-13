@@ -9,7 +9,7 @@ export function describeCancelVoucherError(err: unknown): string {
   return describeApiError(err, {
     byCode: {
       ...COMMON_API_ERROR_MESSAGES,
-      VOUCHER_ALREADY_CONSUMED: 'Este voucher já foi consumido e não pode mais ser cancelado.',
+      VOUCHER_ALREADY_CONSUMED: 'Este voucher já foi utilizado e não pode ser cancelado.',
       VOUCHER_ALREADY_CANCELLED: 'Este voucher já está cancelado.',
       VOUCHER_IN_USE: 'Este voucher está reservado no balcão agora e não pode ser cancelado.',
       VOUCHER_NOT_ACTIVE: 'Este voucher não está mais em um status que permite cancelamento.',

@@ -1185,7 +1185,7 @@ describe('VoucherDetails', () => {
         await screen.findByLabelText('Motivo do cancelamento'),
         'Cliente desistiu da viagem',
       )
-      await user.click(screen.getByRole('button', { name: 'Confirmar Cancelamento' }))
+      await user.click(screen.getByRole('button', { name: 'Cancelar voucher' }))
 
       await waitFor(() => expect(sucesso).toHaveBeenCalled())
       expect(screen.queryByText('Cancelar Voucher')).toBeNull()

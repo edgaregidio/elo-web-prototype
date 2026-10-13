@@ -35,7 +35,7 @@ export function CancelVoucherModal({
   const mutation = useMutation({
     mutationFn: cancelVoucher,
     onSuccess: async (cancelled) => {
-      notify.success('Voucher cancelado', `O voucher ${voucher.code} foi cancelado.`)
+      notify.success('Voucher cancelado', 'O beneficiário foi avisado.')
       await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.detail(voucher.id) })
       await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.detail(voucher.code) })
       await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.timeline(voucher.id) })
@@ -119,7 +119,7 @@ export function CancelVoucherModal({
             disabled={mutation.isPending || !valid}
             className="px-6 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-black transition-colors flex items-center gap-2 cursor-pointer shadow-lg shadow-red-600/20 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {mutation.isPending ? 'Cancelando...' : 'Confirmar Cancelamento'}
+            {mutation.isPending ? 'Cancelando...' : 'Cancelar voucher'}
           </button>
         </div>
       </form>

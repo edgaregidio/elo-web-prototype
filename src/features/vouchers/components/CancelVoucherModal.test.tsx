@@ -22,7 +22,7 @@ const VOUCHER: Voucher = {
 } as Voucher
 
 const motivo = () => screen.getByLabelText('Motivo do cancelamento')
-const confirmar = () => screen.getByRole('button', { name: 'Confirmar Cancelamento' })
+const confirmar = () => screen.getByRole('button', { name: 'Cancelar voucher' })
 
 describe('CancelVoucherModal', () => {
   it('trava o envio até o motivo ter 10+ caracteres e manda {voucherId, reason} aparado', async () => {
@@ -61,10 +61,7 @@ describe('CancelVoucherModal', () => {
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(onCancelled).toHaveBeenCalledWith(cancelled)
-    expect(notify.success).toHaveBeenCalledWith(
-      'Voucher cancelado',
-      expect.stringContaining(VOUCHER.code),
-    )
+    expect(notify.success).toHaveBeenCalledWith('Voucher cancelado', 'O beneficiário foi avisado.')
   })
 
   it('409 VOUCHER_ALREADY_CONSUMED tem mensagem própria e não fecha o modal', async () => {
@@ -81,7 +78,7 @@ describe('CancelVoucherModal', () => {
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith(
         'Erro ao cancelar',
-        expect.stringContaining('já foi consumido'),
+        expect.stringContaining('já foi utilizado'),
       ),
     )
     expect(onClose).not.toHaveBeenCalled()

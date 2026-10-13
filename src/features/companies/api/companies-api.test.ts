@@ -15,8 +15,10 @@ describe('companiesApi', () => {
     void listCompanies()
     void listCompanies({ search: 'porto', limit: 20 })
 
-    expect(apiRequest).toHaveBeenNthCalledWith(1, '/companies')
-    expect(apiRequest).toHaveBeenNthCalledWith(2, '/companies?search=porto&limit=20')
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/companies', { op: 'company.list' })
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/companies?search=porto&limit=20', {
+      op: 'company.list',
+    })
   })
 
   it('mapeia as unidades de uma empresa, só as ativas quando pedido', () => {
@@ -24,7 +26,19 @@ describe('companiesApi', () => {
 
     void listCompanyUnits('c-par', { active: true, limit: 200 })
 
-    expect(apiRequest).toHaveBeenCalledWith('/companies/c-par/units?active=true&limit=200')
+    expect(apiRequest).toHaveBeenCalledWith('/companies/c-par/units?active=true&limit=200', {
+      op: 'company.listUnits',
+    })
+  })
+
+  it('codifica o id da empresa no caminho', () => {
+    vi.mocked(apiRequest).mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+
+    void listCompanyUnits('../users/x')
+
+    expect(apiRequest).toHaveBeenCalledWith('/companies/..%2Fusers%2Fx/units', {
+      op: 'company.listUnits',
+    })
   })
 
   it('normaliza uma resposta vazia para uma página vazia', async () => {

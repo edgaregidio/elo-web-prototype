@@ -132,6 +132,13 @@ export interface SyncConfigRemote {
   source: 'database' | 'secret' | null
   /** O que vigora lá é a última versão publicada aqui. Nulo quando não há como comparar. */
   matchesPublished: boolean | null
+  /**
+   * O filtro EM VIGOR lá, canônico (PP-345). Com `source: 'secret'` é o do
+   * secret — o que vale antes da primeira publicação, e onde a tela abre
+   * quando o Elo não tem histórico. `null` quando não se sabe (leitura em
+   * andamento, inalcançável, 404, dimensão ilegível): nunca parte dele.
+   */
+  filter: SyncFilterDocument | null
   error: string | null
   readAt: string
 }

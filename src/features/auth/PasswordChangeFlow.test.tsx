@@ -90,14 +90,14 @@ function Probe() {
       <div data-testid="login-error">{auth.loginError ?? ''}</div>
       <button
         onClick={() =>
-          auth.login({ login: 'vazio@example.com', password: 'senha-123' }).catch(() => {})
+          auth.login({ email: 'vazio@example.com', password: 'senha-123' }).catch(() => {})
         }
       >
         login vazio
       </button>
       <button
         onClick={() =>
-          auth.login({ login: 'normal@example.com', password: 'senha-123' }).catch(() => {})
+          auth.login({ email: 'normal@example.com', password: 'senha-123' }).catch(() => {})
         }
       >
         login normal tratado
@@ -108,12 +108,12 @@ function Probe() {
         {`${auth.user?.name ?? '-'}|${auth.user?.role ?? '-'}|${(auth.user?.permissions ?? []).join(',')}`}
       </div>
       <button
-        onClick={() => void auth.login({ login: 'marcada@example.com', password: 'temp-1234' })}
+        onClick={() => void auth.login({ email: 'marcada@example.com', password: 'temp-1234' })}
       >
         login marcada
       </button>
       <button
-        onClick={() => void auth.login({ login: 'normal@example.com', password: 'senha-123' })}
+        onClick={() => void auth.login({ email: 'normal@example.com', password: 'senha-123' })}
       >
         login normal
       </button>
@@ -230,7 +230,12 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(changeCalls).toBe(1)
   })
 
-  it('fim de sessão por expiração também limpa o pendente', async () => {
+  // Com a troca obrigatória pendente, a sessão restrita só vive em memória e
+  // nunca anuncia fim de sessão (ela vai com `skipAuth`); e o `followOtherTab`
+  // ignora o `storage` enquanto há pendente. Então um EXPIRED nesse estado só
+  // pode vir de uma requisição VELHA, de antes do "Sair" — não há caminho real
+  // em que uma expiração deva limpar a pendência.
+  it('fim de sessão anunciado com a troca pendente e o storage vazio é de uma requisição velha: o pendente fica (PP-203)', async () => {
     renderProbe()
     await act(async () => screen.getByText('login marcada').click())
     await waitFor(() =>
@@ -239,9 +244,8 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     await act(async () => {
       window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT))
     })
-    expect(screen.getByTestId('pending')).toHaveTextContent('none')
-    expect(screen.getByTestId('status')).toHaveTextContent('guest')
-    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired)
+    expect(screen.getByTestId('pending')).toHaveTextContent('TEMPORARY_PASSWORD')
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
   })
 
   it('cancelPasswordChange limpa o pendente sem sessão', async () => {
@@ -344,7 +348,7 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
       http.post('*/auth/refresh', async () => {
         await new Promise((resolve) => setTimeout(resolve, 30))
         return HttpResponse.json(
-          { statusCode: 401, message: 'Token has been revoked' },
+          { statusCode: 401, message: 'Token has been revoked', code: 'SESSION_REVOKED' },
           { status: 401 },
         )
       }),
@@ -927,7 +931,10 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     // durante a sessão: `bumpTokenVersion` revoga o refresh token, sem `code`.
     server.use(
       http.post('*/auth/refresh', () =>
-        HttpResponse.json({ statusCode: 401, message: 'Token has been revoked' }, { status: 401 }),
+        HttpResponse.json(
+          { statusCode: 401, message: 'Token has been revoked', code: 'SESSION_REVOKED' },
+          { status: 401 },
+        ),
       ),
     )
     saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
@@ -981,7 +988,10 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
   it('sessão ativa cujo refresh é revogado no meio do uso cai no login com o aviso de sessão', async () => {
     server.use(
       http.post('*/auth/refresh', () =>
-        HttpResponse.json({ statusCode: 401, message: 'Token has been revoked' }, { status: 401 }),
+        HttpResponse.json(
+          { statusCode: 401, message: 'Token has been revoked', code: 'SESSION_REVOKED' },
+          { status: 401 },
+        ),
       ),
       http.get('*/vouchers', () =>
         HttpResponse.json(

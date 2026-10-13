@@ -8,6 +8,30 @@ export type StatementStatus =
   | 'REJECTED'
   | 'PAID'
 
+/** A união completa de `StatementStatus`, na ordem do fluxo de um extrato. */
+export const STATEMENT_STATUSES: StatementStatus[] = [
+  'OPEN',
+  'CLOSED',
+  'PENDING_ATTACHMENT',
+  'SUBMITTED',
+  'IN_REVIEW',
+  'APPROVED',
+  'REJECTED',
+  'PAID',
+]
+
+/** Rótulo pt-BR de cada status — fonte única (Início/Financeiro, PP-98). */
+export const STATEMENT_STATUS_LABELS: Record<StatementStatus, string> = {
+  OPEN: 'Aberto',
+  CLOSED: 'Fechado',
+  PENDING_ATTACHMENT: 'Pendente de anexo',
+  SUBMITTED: 'Enviado',
+  IN_REVIEW: 'Em análise',
+  APPROVED: 'Aprovado',
+  REJECTED: 'Rejeitado',
+  PAID: 'Pago',
+}
+
 export type StatementTransitionAction =
   'SUBMIT' | 'START_REVIEW' | 'APPROVE' | 'REJECT' | 'MARK_PAID'
 
@@ -41,10 +65,34 @@ export interface StatementListItem {
   billedToSource?: BilledToSource | null
 }
 
+/** Quem anexou a NF (PP-64/PP-67) — a central da GAV ou o próprio parceiro. */
+export interface StatementAttachedBy {
+  id: string
+  name?: string | null
+  origin: 'PARTNER' | 'CENTRAL'
+}
+
+/**
+ * Disponibilidade do arquivo da NF no storage (PP-62). `UNAVAILABLE` quer dizer
+ * que a API não conseguiu consultar o bucket agora — não que o arquivo sumiu.
+ */
+export type StatementAttachmentStatus = 'PRESENT' | 'ABSENT' | 'UNAVAILABLE'
+
 export interface StatementAttachment {
   key: string
-  present: boolean
+  /**
+   * O campo autoritativo (PP-62). Opcional só porque uma API anterior à
+   * release não o manda — leia sempre por `attachmentAvailability`.
+   */
+  status?: StatementAttachmentStatus
+  /** Deprecado pela API (PP-62) e AUSENTE em `UNAVAILABLE`. */
+  present?: boolean
+  /** `STORAGE_UNAVAILABLE` quando `status` é `UNAVAILABLE`. */
+  error?: string
   url?: string
+  /** Ausente numa NF anexada antes deste campo existir. */
+  attachedBy?: StatementAttachedBy | null
+  attachedAt?: string
 }
 
 export interface StatementDetail {
@@ -69,7 +117,11 @@ export interface StatementDetail {
 export interface ListStatementsParams {
   establishment?: string
   period?: string
-  status?: StatementStatus
+  /** Intervalo de competência (YYYY-MM): `periodFrom` inclusivo, `periodTo` EXCLUSIVO. */
+  periodFrom?: string
+  periodTo?: string
+  /** Um ou vários status; array vira `status=A&status=B`. */
+  status?: StatementStatus | StatementStatus[]
   limit?: number
   offset?: number
 }
@@ -83,6 +135,10 @@ export interface TransitionStatementInput {
 
 export interface AttachStatementInput {
   key: string
+}
+
+export interface RemoveStatementAttachmentInput {
+  reason?: string
 }
 
 /** De onde o CNPJ faturado foi resolvido (PP-66). */

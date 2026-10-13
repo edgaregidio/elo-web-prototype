@@ -115,10 +115,10 @@ const LINHAS = [
 function renderConta(options?: { user?: typeof REVISOR; url?: string }) {
   return renderWithProviders(
     <Routes>
-      <Route element={<RequirePermission permission="canReviewStatements" />}>
+      <Route element={<RequirePermission requirement="canReviewStatements" />}>
         <Route path="/financeiro/parceiros/:partnerId/conta" element={<PartnerAccount />} />
       </Route>
-      <Route path="/vouchers" element={<div>tela de vouchers</div>} />
+      <Route path="/" element={<div>tela de início</div>} />
     </Routes>,
     {
       user: options?.user ?? REVISOR,
@@ -149,7 +149,7 @@ describe('PartnerAccount — gate de permissão (5.1)', () => {
     comDados()
     renderConta({ user: SEM_FLAG })
 
-    expect(await screen.findByText('tela de vouchers')).toBeInTheDocument()
+    expect(await screen.findByText('tela de início')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: /conta do parceiro/i })).not.toBeInTheDocument()
     expect(mockSummary).not.toHaveBeenCalled()
     expect(mockEntries).not.toHaveBeenCalled()
@@ -363,6 +363,22 @@ describe('PartnerAccount — o ajuste (5.9, 5.10)', () => {
     expect(razoes?.textContent).toContain('entrada ou uma saída')
   })
 
+  it('a data não aceita o futuro', async () => {
+    comDados()
+    renderConta()
+    const dialogo = await abrirDialogo()
+
+    const data = within(dialogo).getByLabelText('Data') as HTMLInputElement
+    expect(data.max).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    await userEvent.click(within(dialogo).getByLabelText(/Saída/))
+    await userEvent.type(within(dialogo).getByLabelText('Valor'), '150,00')
+    await userEvent.type(within(dialogo).getByLabelText('Justificativa'), 'Desconto negociado')
+    fireEvent.change(data, { target: { value: '2999-12-31' } })
+
+    expect(within(dialogo).getByRole('button', { name: 'Lançar ajuste' })).toBeDisabled()
+    expect(dialogo.textContent).toContain('A data não pode ser futura.')
+  })
+
   it('uma justificativa curta ainda impede, dizendo o mínimo', async () => {
     comDados()
     renderConta()
@@ -542,9 +558,7 @@ describe('PartnerAccount — o export leva o recorte (5.11)', () => {
   it('um export por vez: enquanto gera, os dois botões travam e um segundo clique não pede outro', async () => {
     comDados()
     let terminar!: () => void
-    mockExport.mockImplementationOnce(
-      () => new Promise<void>((resolve) => (terminar = resolve)),
-    )
+    mockExport.mockImplementationOnce(() => new Promise<void>((resolve) => (terminar = resolve)))
     renderConta()
     await screen.findByText(/K7M2QX/)
 
@@ -718,7 +732,7 @@ describe('PartnerAccount — "Voltar", pela origem de quem trouxe o operador', (
     comDados()
     renderWithProviders(
       <Routes>
-        <Route element={<RequirePermission permission="canReviewStatements" />}>
+        <Route element={<RequirePermission requirement="canReviewStatements" />}>
           <Route path="/financeiro/parceiros/:partnerId/conta" element={<PartnerAccount />} />
         </Route>
       </Routes>,

@@ -5,7 +5,9 @@ import { GrantRequestForm } from './GrantRequestForm'
 import { renderWithProviders, paganaUser } from '../../../test/renderWithProviders'
 import { createGrantRequest } from '../api/grant-requests-api'
 
-vi.mock('../api/grant-requests-api', () => ({ createGrantRequest: vi.fn(() => Promise.resolve({})) }))
+vi.mock('../api/grant-requests-api', () => ({
+  createGrantRequest: vi.fn(() => Promise.resolve({})),
+}))
 
 const future = () => {
   const date = new Date(Date.now() + 7 * 24 * 3600 * 1000)

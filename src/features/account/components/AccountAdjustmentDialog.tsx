@@ -6,6 +6,7 @@ import {
   ADJUSTMENT_NOTE_MIN_LENGTH,
   adjustmentBlockers,
   defaultAdjustmentDate,
+  localDateString,
   occurredAtForAdjustment,
   parseReaisToCents,
   type AdjustmentDraft,
@@ -74,7 +75,13 @@ export function AccountAdjustmentDialog({
   // lançar de novo, duplicando o ajuste.
   useEscapeKey(onCancel, !mutation.isPending)
 
-  const blockers = adjustmentBlockers(draft)
+  // O ajuste é de um fato que já aconteceu: uma data futura ordenaria o
+  // lançamento depois de consumos que ainda nem existem.
+  const today = localDateString(new Date())
+  const blockers = [
+    ...adjustmentBlockers(draft),
+    ...(date > today ? ['A data não pode ser futura.'] : []),
+  ]
   const blocked = blockers.length > 0 || !date
 
   const submit = async () => {
@@ -173,6 +180,7 @@ export function AccountAdjustmentDialog({
               type="date"
               aria-label="Data"
               value={date}
+              max={today}
               onChange={(e) => setDate(e.target.value)}
               className={INPUT_CLASS}
             />

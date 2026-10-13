@@ -16,7 +16,7 @@ export function linkValidityText(minutes: unknown): string {
 
 /** Mensagem neutra quando a resposta 202 não trouxer a dela. */
 export const PASSWORD_RESET_ACCEPTED_FALLBACK =
-  'Se o e-mail ou login estiver cadastrado, você receberá um link de redefinição.'
+  'Se o e-mail estiver cadastrado, você receberá um link de redefinição.'
 
 /**
  * O token do link de redefinição, lido do FRAGMENTO (`/redefinir-senha#<token>`)

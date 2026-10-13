@@ -141,6 +141,8 @@ function FakeAuthProvider({
         retrySessionRestore: () => {},
         dismissRestoreNotice: () => {},
         logout: () => setUser(null),
+        refreshProfile: async () => {},
+        settleSessionAfterEmailConfirm: async () => user ? 'alive' as const : 'signedOut' as const,
       }}
     >
       {children}
@@ -205,7 +207,7 @@ function renderAt(
 
 async function entrar() {
   const user = userEvent.setup()
-  await user.type(await screen.findByLabelText('E-mail ou login'), 'gav.central@example.com')
+  await user.type(await screen.findByLabelText('E-mail'), 'gav.central@example.com')
   await user.type(screen.getByLabelText('Senha'), '12345678')
   await user.click(screen.getByRole('button', { name: /entrar no sistema/i }))
 }

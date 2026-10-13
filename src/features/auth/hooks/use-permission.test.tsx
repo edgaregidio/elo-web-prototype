@@ -58,6 +58,8 @@ function setup({ noActiveMembership = false }: { noActiveMembership?: boolean } 
     retrySessionRestore: () => {},
     dismissRestoreNotice: () => {},
     logout: () => {},
+    refreshProfile: async () => {},
+    settleSessionAfterEmailConfirm: async () => 'alive' as const,
   }
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>

@@ -64,8 +64,10 @@ describe('Users', () => {
     expect(await screen.findByText('Maria Souza')).toBeInTheDocument()
     expect(screen.getByText('maria@pagana.com.br')).toBeInTheDocument()
     expect(screen.getAllByText('Administrador').length).toBeGreaterThan(0)
-    // Sem nome e sem e-mail, ambos caem no login; o parceiro vem embutido na linha.
-    expect(screen.getAllByText('joao')).toHaveLength(2)
+    // Sem nome e sem e-mail: o rótulo cai no login, mas a linha do e-mail diz
+    // que não há e-mail (PP-250); o parceiro vem embutido na linha.
+    expect(screen.getAllByText('joao')).toHaveLength(1)
+    expect(screen.getByText('Sem e-mail cadastrado')).toBeInTheDocument()
     expect(screen.getByText('LUGANO')).toBeInTheDocument()
     expect(screen.getByText('Ativo')).toBeInTheDocument()
     expect(screen.getByText('Inativo')).toBeInTheDocument()
@@ -113,5 +115,24 @@ describe('Users', () => {
     vi.mocked(listUsers).mockRejectedValueOnce(new Error('falhou'))
     renderUsers()
     expect(await screen.findByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument()
+  })
+
+  it('PP-250: rótulo e segunda linha vêm do e-mail; o login não aparece', async () => {
+    mockList([
+      aUser({ id: 'u-1', name: 'Ana', login: 'ana@gav.com.br', email: 'ana@gav.com.br' }),
+      // Sem nome: o rótulo é o e-mail, nunca o `login` (obsoleto).
+      aUser({ id: 'u-2', name: null, login: 'login.copia', email: 'beto@gav.com.br' }),
+      // Conta legada sem e-mail: dito com todas as letras.
+      aUser({ id: 'u-3', name: 'Legado', login: 'operador.legado', email: null }),
+    ])
+    renderUsers()
+
+    expect(await screen.findByText('Ana')).toBeInTheDocument()
+    expect(screen.getByText('ana@gav.com.br')).toBeInTheDocument()
+    // Sem nome: o e-mail no lugar do nome (e de novo na linha do e-mail).
+    expect(screen.getAllByText('beto@gav.com.br')).toHaveLength(2)
+    expect(screen.queryByText('login.copia')).toBeNull()
+    expect(screen.getByText('Sem e-mail cadastrado')).toBeInTheDocument()
+    expect(screen.queryByText('operador.legado')).toBeNull()
   })
 })

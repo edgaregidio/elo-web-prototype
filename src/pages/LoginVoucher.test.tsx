@@ -24,7 +24,7 @@ function renderLogin(login: AuthContextType['login']) {
 }
 
 function fillAndSubmit(email: string, password: string) {
-  fireEvent.change(screen.getByLabelText('E-mail ou login'), { target: { value: email } })
+  fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: email } })
   fireEvent.change(screen.getByLabelText('Senha'), { target: { value: password } })
   fireEvent.click(screen.getByRole('button', { name: /ENTRAR NO SISTEMA/ }))
 }
@@ -34,7 +34,7 @@ describe('LoginVoucher', () => {
     vi.restoreAllMocks()
   })
 
-  it('sucesso: envia o login como digitado (a API normaliza) e avisa o acesso', async () => {
+  it('sucesso: envia o e-mail como digitado (a API normaliza) e avisa o acesso', async () => {
     const login = vi.fn().mockResolvedValue('session')
     const success = vi.spyOn(notify, 'success').mockImplementation(() => undefined as never)
     renderLogin(login)
@@ -42,8 +42,11 @@ describe('LoginVoucher', () => {
     fillAndSubmit('  Teste.Central@Pagana.com.br ', 'segredo')
 
     await waitFor(() =>
+      // PP-250: o e-mail é a credencial (`email`, não `login`). A tela apara
+      // as pontas (o campo é `type="text"`); a caixa segue como digitada —
+      // quem a ignora é a API.
       expect(login).toHaveBeenCalledWith({
-        login: '  Teste.Central@Pagana.com.br ',
+        email: 'Teste.Central@Pagana.com.br',
         password: 'segredo',
       }),
     )
@@ -64,7 +67,7 @@ describe('LoginVoucher', () => {
     await waitFor(() =>
       expect(error).toHaveBeenCalledWith(
         'Falha ao entrar',
-        'Verifique o e-mail ou login e a senha informados.',
+        'Verifique o e-mail e a senha informados.',
       ),
     )
     expect(screen.queryByText('Página inicial')).toBeNull()

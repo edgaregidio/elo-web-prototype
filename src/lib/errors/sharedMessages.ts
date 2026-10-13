@@ -118,6 +118,54 @@ export const API_CODE_MESSAGES = {
    */
   USER_VERSION_CONFLICT:
     'Este usuário foi alterado por outra pessoa. Atualize a tela e tente de novo.',
+  /**
+   * Os cinco abaixo são as recusas (400) do link de validação de e-mail,
+   * `POST /auth/email-verification/confirm` (PP-247). Ao contrário do link de
+   * senha, o backend diz POR QUE recusou — um código por motivo —, porque
+   * cada motivo pede uma ação diferente: pedir outro link, abrir o mais novo
+   * ou não fazer nada (o e-mail já está validado).
+   */
+  EMAIL_VERIFICATION_TOKEN_INVALID:
+    'Este link de validação não é válido. Confira se ele foi aberto inteiro, como veio no e-mail.',
+  EMAIL_VERIFICATION_TOKEN_USED:
+    'Este link de validação já foi usado. Se foi você quem o abriu, seu e-mail já está validado.',
+  EMAIL_VERIFICATION_TOKEN_EXPIRED: 'Este link de validação expirou. Peça um novo link.',
+  EMAIL_VERIFICATION_TOKEN_SUPERSEDED:
+    'Um link de validação mais novo foi enviado depois deste. Use o link do e-mail mais recente.',
+  EMAIL_VERIFICATION_ADDRESS_CHANGED:
+    'O e-mail da conta mudou depois que este link foi enviado. Use o link enviado para o endereço novo.',
+  /**
+   * Os dois abaixo são do pedido de link, `POST /auth/email-verification`
+   * (PP-247): 422 quando a conta não tem e-mail (nada é enviado) e 409 quando
+   * o e-mail atual já está validado. O texto do 422 não diz COMO cadastrar o
+   * e-mail: quem pode editá-lo muda de cliente para cliente.
+   */
+  EMAIL_VERIFICATION_NO_EMAIL:
+    'Sua conta não tem e-mail cadastrado, então não há para onde enviar o link.',
+  EMAIL_ALREADY_VERIFIED: 'Seu e-mail já está validado.',
+  /**
+   * Os quatro abaixo são o e-mail como credencial (PP-250): o `email` é o que
+   * se digita para entrar, único em todo o sistema (sem diferenciar
+   * maiúsculas), e só um administrador o troca — a troca fica pendente até o
+   * endereço novo confirmar pelo link.
+   * - `EMAIL_TAKEN` (409): o endereço já é de outra conta — na criação, no
+   *   pedido de troca e na confirmação de uma troca pendente. A API não diz de
+   *   quem nem onde, e o texto também não;
+   * - `LOGIN_EMAIL_MISMATCH` (400): a criação mandou o `login` antigo
+   *   diferente do `email` — o login agora é sempre o próprio e-mail;
+   * - `EMAIL_CHANGE_NOT_SELF_SERVICE` (400): `PATCH /auth/me` tentou trocar o
+   *   próprio e-mail;
+   * - `EMAIL_CHANGE_UNAVAILABLE` (409): a confirmação por e-mail está
+   *   desligada no ambiente, então a troca nunca poderia ser confirmada e é
+   *   recusada.
+   */
+  EMAIL_TAKEN: 'Este e-mail já está em uso por outra conta.',
+  LOGIN_EMAIL_MISMATCH:
+    'O login da conta é o próprio e-mail: os dois precisam ser o mesmo endereço.',
+  EMAIL_CHANGE_NOT_SELF_SERVICE:
+    'Você não pode trocar o seu próprio e-mail. Peça a um administrador para fazer a troca.',
+  EMAIL_CHANGE_UNAVAILABLE:
+    'A troca de e-mail não está disponível neste ambiente, porque a confirmação por e-mail está desligada. Nada foi alterado.',
 } as const
 
 /**

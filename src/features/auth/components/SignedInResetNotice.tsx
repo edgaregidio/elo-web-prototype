@@ -16,8 +16,9 @@ export type OpenSessionKind = 'session' | 'pending'
 export function SignedInResetNotice({ kind }: { kind: OpenSessionKind }) {
   const { user, logout, cancelPasswordChange } = useAuth()
   const { hasPermission } = usePermission()
-  // Primeiro valor não vazio (string vazia não identifica ninguém).
-  const who = [user?.login, user?.email, user?.name].find((value) => value?.trim()) ?? 'outra conta'
+  // Primeiro valor não vazio (string vazia não identifica ninguém). PP-250: o
+  // e-mail é a identidade; o `login` só numa conta legada.
+  const who = [user?.email, user?.login, user?.name].find((value) => value?.trim()) ?? 'outra conta'
   // Sair da sessão desta aba é logout da conta. A troca pendente vive em
   // memória: descartá-la não toca o storage.
   const notice = {

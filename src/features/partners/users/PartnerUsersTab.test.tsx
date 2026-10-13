@@ -62,7 +62,9 @@ describe('PartnerUsersTab', () => {
     expect(screen.getByText('ana@x.com')).toBeTruthy()
     expect(screen.getByRole('cell', { name: 'Ativo' })).toBeTruthy()
     expect(screen.getByRole('cell', { name: 'Inativo' })).toBeTruthy()
-    expect(screen.getAllByText('bob').length).toBe(2)
+    // PP-250: conta legada sem e-mail — dito assim, não o login (que não entra).
+    expect(screen.getAllByText('bob').length).toBe(1)
+    expect(screen.getByText('Sem e-mail cadastrado')).toBeTruthy()
     expect(listUsers).toHaveBeenCalledWith(expect.objectContaining({ establishment: 'p1' }))
   })
 

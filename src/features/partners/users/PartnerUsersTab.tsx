@@ -42,9 +42,11 @@ export function PartnerUsersTab({ partnerId }: { partnerId: string }) {
       {
         id: 'email',
         header: 'E-mail',
+        // PP-250: o e-mail é a credencial; o `login` de uma conta legada sem
+        // e-mail não serve para entrar — a mesma regra da lista de usuários.
         cell: ({ row }) => (
           <span className="text-sm text-text-muted">
-            {row.original.email ?? row.original.login}
+            {row.original.email ?? 'Sem e-mail cadastrado'}
           </span>
         ),
       },

@@ -637,8 +637,9 @@ function useActorNames(
       queryKey: queryKeys.users.label(id),
       queryFn: async () => {
         const actor = await getUser(id)
-        // Nome vazio ("") cai para o login: nunca um rótulo em branco.
-        return actor.name || actor.login
+        // Nome vazio ("") cai para o e-mail (PP-250: a identidade) e, numa
+        // conta legada sem e-mail, para o login: nunca um rótulo em branco.
+        return actor.name || actor.email || actor.login
       },
       retry: false,
       // Nome de autor quase não muda: não refaz a cada foco nem a cada visita.
@@ -647,7 +648,7 @@ function useActorNames(
     })),
   })
   const labels = new Map<string, string>()
-  labels.set(target.id, target.name || target.login)
+  labels.set(target.id, target.name || target.email || target.login)
   actorIds.forEach((id, index) => {
     const result = results[index]
     if (result?.data !== undefined) labels.set(id, result.data)

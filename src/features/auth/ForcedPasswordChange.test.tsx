@@ -74,7 +74,7 @@ function renderApp(initial = '/login') {
 
 async function entrar(login = 'marcada@example.com') {
   const user = userEvent.setup()
-  await user.type(screen.getByLabelText('E-mail ou login'), login)
+  await user.type(screen.getByLabelText('E-mail'), login)
   await user.type(screen.getByLabelText('Senha'), 'senha-atual')
   await user.click(screen.getByRole('button', { name: /entrar no sistema/i }))
   return user

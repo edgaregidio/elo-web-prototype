@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Link, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -106,9 +106,9 @@ describe('UserCreatePage — criar', () => {
     vi.mocked(createUser).mockReset()
   })
 
-  // `POST /users` responde 409 quando o login já existe (users.controller);
-  // o operador precisa saber que é ISSO, não "tente de novo".
-  it('409 diz que o login já está em uso', async () => {
+  // `POST /users` responde 409 quando o e-mail (o login, PP-250) já existe
+  // (users.controller); o operador precisa saber que é ISSO, não "tente de novo".
+  it('409 diz que o e-mail já está em uso', async () => {
     vi.mocked(createUser).mockRejectedValueOnce(
       new ApiError({
         message: 'A API respondeu com status 409',
@@ -229,9 +229,9 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
   function renderCreate(queryClient = createTestQueryClient()) {
     return renderWithProviders(
       <Routes>
-        <Route path="/users" element={<div>Lista de usuários</div>} />
-        <Route path="/users/create" element={<UserFormRoute />} />
-        <Route path="/users/:userId/edit" element={<UserFormRoute />} />
+        <Route path="/usuarios" element={<div>Lista de usuários</div>} />
+        <Route path="/usuarios/novo" element={<UserFormRoute />} />
+        <Route path="/usuarios/:userId" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({
@@ -239,7 +239,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
           establishmentId: 'est-1',
           capabilities: withCapabilities(),
         }),
-        initialEntries: ['/users/create'],
+        initialEntries: ['/usuarios/novo'],
         queryClient,
       },
     )
@@ -364,7 +364,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     vi.mocked(createUser).mockResolvedValueOnce({ id: 'u-novo' } as never)
     renderWithProviders(
       <Routes>
-        <Route path="/users/create" element={<UserFormRoute />} />
+        <Route path="/usuarios/novo" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({
@@ -373,7 +373,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
           establishmentId: null,
           establishment: undefined,
         }),
-        initialEntries: ['/users/create'],
+        initialEntries: ['/usuarios/novo'],
         queryClient: queryClientWithRoles(),
       },
     )
@@ -390,14 +390,14 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     ])
     renderWithProviders(
       <Routes>
-        <Route path="/users/create" element={<UserFormRoute />} />
+        <Route path="/usuarios/novo" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({
           permissions: ['canManageMasterData', 'canManageUsers'],
           capabilities: withCapabilities(),
         }),
-        initialEntries: ['/users/create'],
+        initialEntries: ['/usuarios/novo'],
         queryClient,
       },
     )
@@ -413,10 +413,10 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     expect(createUser).not.toHaveBeenCalled()
   })
 
-  it('nome vazio: não envia (nada de login derivado vazio)', async () => {
+  it('nome vazio: não envia', async () => {
     renderWithProviders(
       <Routes>
-        <Route path="/users/create" element={<UserFormRoute />} />
+        <Route path="/usuarios/novo" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({
@@ -424,7 +424,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
           establishmentId: 'est-1',
           capabilities: withCapabilities(),
         }),
-        initialEntries: ['/users/create'],
+        initialEntries: ['/usuarios/novo'],
         queryClient: queryClientWithRoles(),
       },
     )
@@ -438,11 +438,10 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     expect(createUser).not.toHaveBeenCalled()
   })
 
-  it('login derivado do nome usa o nome aparado', async () => {
-    vi.mocked(createUser).mockResolvedValueOnce({ id: 'u-novo' } as never)
+  it('sem e-mail: não envia (PP-250: o e-mail é a credencial; nada de login derivado do nome)', async () => {
     renderWithProviders(
       <Routes>
-        <Route path="/users/create" element={<UserFormRoute />} />
+        <Route path="/usuarios/novo" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({
@@ -450,7 +449,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
           establishmentId: 'est-1',
           capabilities: withCapabilities(),
         }),
-        initialEntries: ['/users/create'],
+        initialEntries: ['/usuarios/novo'],
         queryClient: queryClientWithRoles(),
       },
     )
@@ -462,9 +461,9 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
       target: { value: 'senha-forte-123' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-    await waitFor(() =>
-      expect(createUser).toHaveBeenCalledWith(expect.objectContaining({ login: 'ana.operadora' })),
-    )
+    expect(notify.error).toHaveBeenCalledWith('Erro de validação', 'Revise os campos destacados.')
+    expect(screen.getByLabelText('E-mail')).toHaveClass('border-red-300')
+    expect(createUser).not.toHaveBeenCalled()
   })
 })
 
@@ -474,9 +473,9 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
   function renderCreate(queryClient = createTestQueryClient()) {
     return renderWithProviders(
       <Routes>
-        <Route path="/users" element={<div>Lista de usuários</div>} />
-        <Route path="/users/create" element={<UserFormRoute />} />
-        <Route path="/users/:userId/edit" element={<UserFormRoute />} />
+        <Route path="/usuarios" element={<div>Lista de usuários</div>} />
+        <Route path="/usuarios/novo" element={<UserFormRoute />} />
+        <Route path="/usuarios/:userId" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({
@@ -484,7 +483,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
           establishmentId: 'est-1',
           capabilities: withCapabilities(),
         }),
-        initialEntries: ['/users/create'],
+        initialEntries: ['/usuarios/novo'],
         queryClient,
       },
     )
@@ -834,6 +833,9 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
+    fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
+      target: { value: 'ana@gav.com.br' },
+    })
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     await waitFor(() =>
       expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue(
@@ -899,10 +901,10 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       })
       fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
       await waitFor(() =>
-        expect(createUser).toHaveBeenCalledWith(
-          expect.objectContaining({ email: email.trim(), login: email.trim() }),
-        ),
+        expect(createUser).toHaveBeenCalledWith(expect.objectContaining({ email: email.trim() })),
       )
+      // PP-250: o `login` não vai mais — a API o copia do e-mail.
+      expect(vi.mocked(createUser).mock.calls[0][0]).not.toHaveProperty('login')
     },
   )
 
@@ -976,9 +978,9 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
   it('operador sem cadastros com o perfil ainda não carregado: Salvar travado, nada de escopo null', async () => {
     renderWithProviders(
       <Routes>
-        <Route path="/users/create" element={<UserFormRoute />} />
+        <Route path="/usuarios/novo" element={<UserFormRoute />} />
       </Routes>,
-      { user: null, initialEntries: ['/users/create'], queryClient: queryClientWithRoles() },
+      { user: null, initialEntries: ['/usuarios/novo'], queryClient: queryClientWithRoles() },
     )
     await screen.findByText('Operador de Balcão')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
@@ -1279,11 +1281,11 @@ describe('UserCreatePage — senha e acesso (PP-46)', () => {
     })
     renderWithProviders(
       <Routes>
-        <Route path="/users/:userId/edit" element={<UserFormRoute />} />
+        <Route path="/usuarios/:userId" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
-        initialEntries: ['/users/u-9/edit'],
+        initialEntries: ['/usuarios/u-9'],
       },
     )
     expect(await screen.findByText('Senha e acesso')).toBeInTheDocument()
@@ -1309,14 +1311,14 @@ describe('UserCreatePage — senha e acesso (PP-46)', () => {
     queryClient.setQueryData(queryKeys.users.detail('u-2'), userOf('u-2'))
     renderWithProviders(
       <>
-        <Link to="/users/u-2/edit">trocar</Link>
+        <Link to="/usuarios/u-2">trocar</Link>
         <Routes>
-          <Route path="/users/:userId/edit" element={<UserFormRoute />} />
+          <Route path="/usuarios/:userId" element={<UserFormRoute />} />
         </Routes>
       </>,
       {
         user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
-        initialEntries: ['/users/u-1/edit'],
+        initialEntries: ['/usuarios/u-1'],
         queryClient,
       },
     )
@@ -1353,14 +1355,14 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     const queryClient = createTestQueryClient()
     renderWithProviders(
       <>
-        <Link to="/users/u-2/edit">trocar</Link>
+        <Link to="/usuarios/u-2">trocar</Link>
         <Routes>
-          <Route path="/users/:userId/edit" element={<UserFormRoute />} />
+          <Route path="/usuarios/:userId" element={<UserFormRoute />} />
         </Routes>
       </>,
       {
         user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
-        initialEntries: ['/users/u-1/edit'],
+        initialEntries: ['/usuarios/u-1'],
         queryClient,
       },
     )
@@ -1388,11 +1390,11 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
   const renderEdit = (queryClient = createTestQueryClient()) =>
     renderWithProviders(
       <Routes>
-        <Route path="/users/:userId/edit" element={<UserFormRoute />} />
+        <Route path="/usuarios/:userId" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
-        initialEntries: ['/users/u-1/edit'],
+        initialEntries: ['/usuarios/u-1'],
         queryClient,
       },
     )
@@ -1414,12 +1416,12 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     vi.mocked(updateUser).mockReturnValueOnce(new Promise(() => {}))
     renderWithProviders(
       <Routes>
-        <Route path="/users/:userId/edit" element={<UserFormRoute />} />
+        <Route path="/usuarios/:userId" element={<UserFormRoute />} />
       </Routes>,
       {
         // Operador central: sem cadastros e sem estabelecimento.
         user: paganaUser({ permissions: ['canManageUsers'], establishmentId: null }),
-        initialEntries: ['/users/u-1/edit'],
+        initialEntries: ['/usuarios/u-1'],
         queryClient,
       },
     )
@@ -1544,18 +1546,22 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     expect(notify.error).not.toHaveBeenCalledWith('Erro de validação', expect.any(String))
   })
 
-  it('edição: e-mail preenchido permanece somente leitura e não entra no PATCH', async () => {
+  it('edição: e-mail preenchido é editável (PP-250) e vai no PATCH só quando muda', async () => {
     vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
     vi.mocked(updateUser).mockReturnValueOnce(new Promise(() => {}))
     renderEdit()
     const nameInput = await screen.findByDisplayValue('Nome do servidor')
     const emailInput = screen.getByPlaceholderText('Digite o e-mail')
-    expect(emailInput).toHaveAttribute('readonly')
-    fireEvent.change(emailInput, { target: { value: 'outro@gav.com.br' } })
+    expect(emailInput).not.toHaveAttribute('readonly')
+    expect(emailInput).toBeEnabled()
+    fireEvent.change(emailInput, { target: { value: ' outro@gav.com.br ' } })
     fireEvent.change(nameInput, { target: { value: 'Nome atualizado' } })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', { name: 'Nome atualizado' }])
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual([
+      'u-1',
+      { name: 'Nome atualizado', email: 'outro@gav.com.br' },
+    ])
   })
 
   it('edição: falha no cache depois do PATCH aceito não vira erro — avisa o sucesso e navega', async () => {
@@ -1624,14 +1630,14 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     )
     renderWithProviders(
       <>
-        <Link to="/users/u-2/edit">trocar</Link>
+        <Link to="/usuarios/u-2">trocar</Link>
         <Routes>
-          <Route path="/users/:userId/edit" element={<UserFormRoute />} />
+          <Route path="/usuarios/:userId" element={<UserFormRoute />} />
         </Routes>
       </>,
       {
         user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
-        initialEntries: ['/users/u-1/edit'],
+        initialEntries: ['/usuarios/u-1'],
       },
     )
     const nameInput = await screen.findByDisplayValue('Usuário A')
@@ -1734,12 +1740,12 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     queryClient.setQueryData(queryKeys.roles.list(), roles)
     renderWithProviders(
       <Routes>
-        <Route path="/users" element={<div>Lista de usuários</div>} />
-        <Route path="/users/:userId/edit" element={<UserFormRoute />} />
+        <Route path="/usuarios" element={<div>Lista de usuários</div>} />
+        <Route path="/usuarios/:userId" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({ id: 'u-eu', permissions: ['canManageMasterData', 'canManageUsers'] }),
-        initialEntries: [`/users/${userId}/edit`],
+        initialEntries: [`/usuarios/${userId}`],
         queryClient,
         auth: { writeOwnAccount: writeOwnAccount as never },
       },
@@ -2262,5 +2268,603 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     )
     await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled())
     expect(getUser).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('UserCreatePage — e-mail validado (PP-248)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  const partnerUser = (overrides: Record<string, unknown> = {}) => ({
+    id: 'u-7',
+    login: 'op@parceiro.com.br',
+    name: 'Operador',
+    email: 'op@parceiro.com.br',
+    roleId: 'role-operator',
+    role: 'PARTNER_OPERATOR',
+    permissions: [],
+    establishmentId: 'est-1',
+    establishment: { id: 'est-1', name: 'Parceiro 1' },
+    active: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  })
+
+  function renderEdit() {
+    renderWithProviders(
+      <Routes>
+        <Route path="/users/partner/:userId" element={<UserFormRoute />} />
+      </Routes>,
+      {
+        user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
+        initialEntries: ['/users/partner/u-7'],
+        queryClient: queryClientWithRoles(),
+      },
+    )
+  }
+
+  it('mostra "Não validado" ao lado do e-mail para o administrador', async () => {
+    vi.mocked(getUser).mockResolvedValue(
+      partnerUser({ emailVerified: false, emailVerifiedAt: null }),
+    )
+    renderEdit()
+    expect(await screen.findByText('Não validado')).toBeInTheDocument()
+    expect(screen.getByLabelText('E-mail')).toHaveValue('op@parceiro.com.br')
+  })
+
+  it('mostra "Validado" com o e-mail confirmado', async () => {
+    vi.mocked(getUser).mockResolvedValue(
+      partnerUser({ emailVerified: true, emailVerifiedAt: '2026-10-01T00:00:00.000Z' }),
+    )
+    renderEdit()
+    expect(await screen.findByText('Validado')).toBeInTheDocument()
+    expect(screen.queryByText('Não validado')).toBeNull()
+  })
+})
+
+describe('UserCreatePage — e-mail é o login (PP-250)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(updateUser).mockReset()
+    vi.mocked(createUser).mockReset()
+  })
+
+  const partnerUser = (overrides: Record<string, unknown> = {}) => ({
+    id: 'u-8',
+    login: 'op@parceiro.com.br',
+    name: 'Operador',
+    email: 'op@parceiro.com.br',
+    pendingEmail: null,
+    roleId: 'role-operator',
+    role: 'PARTNER_OPERATOR',
+    permissions: [],
+    establishmentId: 'est-1',
+    establishment: { id: 'est-1', name: 'Parceiro 1' },
+    active: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  })
+
+  function renderEdit() {
+    renderWithProviders(
+      <Routes>
+        <Route path="/users" element={<div>Lista de usuários</div>} />
+        <Route path="/users/partner/:userId" element={<UserFormRoute />} />
+      </Routes>,
+      {
+        user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
+        initialEntries: ['/users/partner/u-8'],
+        queryClient: queryClientWithRoles(),
+      },
+    )
+  }
+
+  function renderNew() {
+    renderWithProviders(
+      <Routes>
+        <Route path="/users" element={<div>Lista de usuários</div>} />
+        <Route path="/users/create" element={<UserFormRoute />} />
+      </Routes>,
+      {
+        user: paganaUser({
+          permissions: ['canManageUsers'],
+          establishmentId: 'est-1',
+          capabilities: withCapabilities(),
+        }),
+        initialEntries: ['/users/create'],
+        queryClient: queryClientWithRoles(),
+      },
+    )
+  }
+
+  const apiError = (op: 'user.create' | 'user.update', status: number, code: string) =>
+    new ApiError({ op, status, code, userMessage: 'x', technicalMessage: 'x' })
+
+  it('a tela não mostra mais o campo "Login"; o e-mail é o de entrar', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser({ login: 'login.antigo' }))
+    renderEdit()
+    expect(await screen.findByLabelText('E-mail')).toHaveValue('op@parceiro.com.br')
+    expect(screen.queryByLabelText('Login')).toBeNull()
+    expect(screen.queryByDisplayValue('login.antigo')).toBeNull()
+    expect(screen.getByText(/É o e-mail de entrada do usuário/)).toBeInTheDocument()
+  })
+
+  it('mostra a troca pendente que vem do servidor, dizendo que o e-mail atual segue valendo', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser({ pendingEmail: 'novo@parceiro.com.br' }))
+    renderEdit()
+    const notice = await screen.findByTestId('pending-email-notice')
+    expect(notice).toHaveTextContent('Aguardando confirmação: novo@parceiro.com.br')
+    expect(notice).toHaveTextContent('o e-mail atual continua valendo para entrar')
+    expect(screen.getByLabelText('E-mail')).toHaveValue('op@parceiro.com.br')
+  })
+
+  it('conta sem e-mail atual com um endereço pendente: o aviso não fala de "e-mail atual"', async () => {
+    vi.mocked(getUser).mockResolvedValue(
+      partnerUser({ email: null, pendingEmail: 'novo@parceiro.com.br' }),
+    )
+    renderEdit()
+    const notice = await screen.findByTestId('pending-email-notice')
+    expect(notice).toHaveTextContent('Aguardando confirmação: novo@parceiro.com.br')
+    expect(notice).toHaveTextContent('a conta segue sem e-mail cadastrado')
+    expect(notice).not.toHaveTextContent('e-mail atual')
+  })
+
+  it('"Cancelar troca" na edição de parceiro: manda `{ cancelPendingEmail: true, version }` e tira a pendência', async () => {
+    vi.mocked(getUser).mockResolvedValue(
+      partnerUser({ version: 2, pendingEmail: 'novo@parceiro.com.br' }),
+    )
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      partnerUser({ version: 3, pendingEmail: null }) as never,
+    )
+    renderEdit()
+    const notice = await screen.findByTestId('pending-email-notice')
+    fireEvent.click(within(notice).getByRole('button', { name: 'Cancelar troca' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Cancelar a troca de e-mail?' })
+    expect(dialog).toHaveTextContent('novo@parceiro.com.br')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar troca' }))
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual([
+      'u-8',
+      { cancelPendingEmail: true, version: 2 },
+    ])
+    await waitFor(() => expect(screen.queryByTestId('pending-email-notice')).toBeNull())
+    expect(notify.success).toHaveBeenCalledWith(
+      'Troca de e-mail cancelada',
+      expect.stringContaining('novo@parceiro.com.br'),
+    )
+    expect(notify.warning).not.toHaveBeenCalled()
+  })
+
+  it('"Cancelar troca" não aparece numa conta sem e-mail atual', async () => {
+    vi.mocked(getUser).mockResolvedValue(
+      partnerUser({ email: null, pendingEmail: 'novo@parceiro.com.br' }),
+    )
+    renderEdit()
+    const notice = await screen.findByTestId('pending-email-notice')
+    expect(within(notice).queryByRole('button', { name: 'Cancelar troca' })).toBeNull()
+  })
+
+  it('trocar o e-mail manda só `email`, avisa do link e mostra a pendência', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser())
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      partnerUser({ pendingEmail: 'novo@parceiro.com.br' }) as never,
+    )
+    renderEdit()
+    fireEvent.change(await screen.findByLabelText('E-mail'), {
+      target: { value: 'novo@parceiro.com.br' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-8', { email: 'novo@parceiro.com.br' }])
+    await waitFor(() =>
+      expect(notify.info).toHaveBeenCalledWith(
+        'Confirmação de e-mail enviada',
+        'Enviamos um link para novo@parceiro.com.br. O e-mail atual continua valendo para entrar até o novo ser confirmado.',
+      ),
+    )
+  })
+
+  it('PP-250: mudança só de caixa com troca já pendente — grava direto, sem "link enviado"', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser({ pendingEmail: 'novo@parceiro.com.br' }))
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      partnerUser({ email: 'OP@parceiro.com.br', pendingEmail: 'novo@parceiro.com.br' }) as never,
+    )
+    renderEdit()
+    await screen.findByTestId('pending-email-notice')
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'OP@parceiro.com.br' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-8', { email: 'OP@parceiro.com.br' }])
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith('Usuário atualizado', expect.any(String)),
+    )
+    expect(notify.info).not.toHaveBeenCalledWith('Confirmação de e-mail enviada', expect.anything())
+  })
+
+  it('PP-419: conta sem e-mail — ajuda própria; o e-mail cadastrado vale na hora, sem "troca pendente"', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser({ email: null }))
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      partnerUser({ email: 'novo@parceiro.com.br', emailVerified: false }) as never,
+    )
+    renderEdit()
+    expect(
+      await screen.findByText(
+        'O e-mail passa a valer na hora. Se a validação de e-mail estiver ativa, enviaremos um link para validá-lo.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/só passa a valer depois de confirmado/)).toBeNull()
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'novo@parceiro.com.br' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-8', { email: 'novo@parceiro.com.br' }])
+    await waitFor(() =>
+      expect(notify.info).toHaveBeenCalledWith(
+        'E-mail cadastrado',
+        'novo@parceiro.com.br já é o e-mail de entrada. Se a validação de e-mail estiver ativa, enviamos um link para validá-lo.',
+      ),
+    )
+    expect(notify.info).not.toHaveBeenCalledWith('Confirmação de e-mail enviada', expect.anything())
+  })
+
+  it('PP-419: mudança só de caixa numa conta com e-mail — só "Usuário atualizado", sem link', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser())
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      partnerUser({ email: 'OP@parceiro.com.br' }) as never,
+    )
+    renderEdit()
+    fireEvent.change(await screen.findByLabelText('E-mail'), {
+      target: { value: 'OP@parceiro.com.br' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith('Usuário atualizado', expect.any(String)),
+    )
+    expect(notify.info).not.toHaveBeenCalled()
+  })
+
+  it('PP-250: mudança só de caixa numa conta ativa, ainda não validada e sem troca pendente — link novo para a grafia nova', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser({ emailVerified: false }))
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      partnerUser({ email: 'OP@parceiro.com.br', emailVerified: false }) as never,
+    )
+    renderEdit()
+    fireEvent.change(await screen.findByLabelText('E-mail'), {
+      target: { value: 'OP@parceiro.com.br' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.info).toHaveBeenCalledWith(
+        'E-mail atualizado',
+        'Se a validação de e-mail estiver ativa, enviamos um link de validação para OP@parceiro.com.br; o link anterior deixou de valer.',
+      ),
+    )
+    expect(notify.success).toHaveBeenCalledWith('Usuário atualizado', expect.any(String))
+  })
+
+  it('PP-250: mudança só de caixa numa conta inativa ainda não validada — o link sai na reativação', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser({ emailVerified: false, active: false }))
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      partnerUser({ email: 'OP@parceiro.com.br', emailVerified: false, active: false }) as never,
+    )
+    renderEdit()
+    fireEvent.change(await screen.findByLabelText('E-mail'), {
+      target: { value: 'OP@parceiro.com.br' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.info).toHaveBeenCalledWith(
+        'E-mail atualizado',
+        'Se a validação de e-mail estiver ativa, o link de validação será enviado quando a conta for reativada.',
+      ),
+    )
+    expect(notify.info).not.toHaveBeenCalledWith(
+      'E-mail atualizado',
+      expect.stringContaining('enviamos um link'),
+    )
+  })
+
+  it('PP-250: mudança só de caixa numa conta já validada — só "Usuário atualizado"', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser({ emailVerified: true }))
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      partnerUser({ email: 'OP@parceiro.com.br', emailVerified: true }) as never,
+    )
+    renderEdit()
+    fireEvent.change(await screen.findByLabelText('E-mail'), {
+      target: { value: 'OP@parceiro.com.br' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith('Usuário atualizado', expect.any(String)),
+    )
+    expect(notify.info).not.toHaveBeenCalled()
+  })
+
+  it('PP-419: conta inativa sem e-mail — a ajuda e o aviso não prometem link: ele sai na reativação', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser({ email: null, active: false }))
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      partnerUser({ email: 'novo@parceiro.com.br', emailVerified: false, active: false }) as never,
+    )
+    renderEdit()
+    expect(
+      await screen.findByText(
+        'O e-mail passa a valer na hora. Se a validação de e-mail estiver ativa, o link de validação será enviado quando a conta for reativada.',
+      ),
+    ).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'novo@parceiro.com.br' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.info).toHaveBeenCalledWith(
+        'E-mail cadastrado',
+        'novo@parceiro.com.br já é o e-mail de entrada. Se a validação de e-mail estiver ativa, o link de validação será enviado quando a conta for reativada.',
+      ),
+    )
+  })
+
+  it('PP-419: API que omite o `email` — campo desligado, sem a ajuda de cadastro', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser({ email: undefined }))
+    renderEdit()
+    await waitFor(() => expect(screen.getByLabelText('E-mail')).toBeDisabled())
+    expect(await screen.findByText(/só passa a valer depois de confirmado/)).toBeInTheDocument()
+    expect(screen.queryByText(/O e-mail passa a valer na hora/)).toBeNull()
+  })
+
+  it('não deixa apagar o e-mail de uma conta que tem um', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser())
+    renderEdit()
+    fireEvent.change(await screen.findByLabelText('E-mail'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(notify.error).toHaveBeenCalledWith('Erro de validação', 'Informe um e-mail válido.')
+    expect(updateUser).not.toHaveBeenCalled()
+  })
+
+  it.each([['ana@gav.c'], ['ana@gav.com.']])(
+    'e-mail legado fora da regra local (%s) não trava a edição de nome e telefone',
+    async (legacy) => {
+      vi.mocked(getUser).mockResolvedValue(
+        partnerUser({ email: legacy, login: legacy, name: 'Ana', phone: null }),
+      )
+      vi.mocked(updateUser).mockReturnValueOnce(new Promise(() => {}))
+      renderEdit()
+      expect(await screen.findByLabelText('E-mail')).toHaveValue(legacy)
+      expect(screen.getByLabelText('E-mail').closest('form')).toHaveAttribute('novalidate')
+      fireEvent.change(screen.getByDisplayValue('Ana'), { target: { value: 'Ana Souza' } })
+      fireEvent.change(screen.getByLabelText('Telefone'), {
+        target: { value: '+55 11 98888-7777' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+      await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+      expect(vi.mocked(updateUser).mock.calls[0]).toEqual([
+        'u-8',
+        { name: 'Ana Souza', phone: '+55 11 98888-7777' },
+      ])
+      expect(notify.error).not.toHaveBeenCalled()
+      expect(screen.getByLabelText('E-mail')).not.toHaveAttribute('aria-invalid', 'true')
+    },
+  )
+
+  it('o campo "E-mail" é texto (sem punycode do Chrome), com teclado de e-mail', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser())
+    renderEdit()
+    const field = await screen.findByLabelText('E-mail')
+    expect(field).toHaveAttribute('type', 'text')
+    expect(field).toHaveAttribute('inputmode', 'email')
+  })
+
+  it('e-mail legado só com a caixa corrigida (Ana@Gav.c → ana@gav.c): vai no PATCH, sem travar no formato', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser({ email: 'Ana@Gav.c', login: 'Ana@Gav.c' }))
+    vi.mocked(updateUser).mockReturnValueOnce(new Promise(() => {}))
+    renderEdit()
+    fireEvent.change(await screen.findByLabelText('E-mail'), { target: { value: 'ana@gav.c' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toMatchObject({ email: 'ana@gav.c' })
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('e-mail legado editado para outro endereço inválido: o formato volta a valer', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser({ email: 'ana@gav.c', login: 'ana@gav.c' }))
+    renderEdit()
+    fireEvent.change(await screen.findByLabelText('E-mail'), { target: { value: 'ana@gav.d' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(notify.error).toHaveBeenCalledWith('Erro de validação', 'Informe um e-mail válido.')
+    expect(updateUser).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['EMAIL_TAKEN', 409, 'Este e-mail já está em uso por outra conta.', true],
+    [
+      'EMAIL_CHANGE_UNAVAILABLE',
+      409,
+      'A troca de e-mail não está disponível neste ambiente, porque a confirmação por e-mail está desligada. Nada foi alterado.',
+      false,
+    ],
+  ] as const)('edição: %s explica o motivo', async (code, status, message, onField) => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser())
+    vi.mocked(updateUser).mockRejectedValueOnce(apiError('user.update', status, code))
+    renderEdit()
+    fireEvent.change(await screen.findByLabelText('E-mail'), {
+      target: { value: 'novo@parceiro.com.br' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(notify.error).toHaveBeenCalledWith('Erro ao atualizar', message))
+    if (onField) {
+      expect(screen.getByRole('alert')).toHaveTextContent(message)
+      expect(screen.getByLabelText('E-mail')).toHaveAttribute('aria-invalid', 'true')
+    } else {
+      expect(screen.queryByRole('alert')).toBeNull()
+    }
+  })
+
+  it.each([
+    ['EMAIL_TAKEN', 409, 'Este e-mail já está em uso por outra conta.'],
+    [
+      'LOGIN_EMAIL_MISMATCH',
+      400,
+      'O login da conta é o próprio e-mail: os dois precisam ser o mesmo endereço.',
+    ],
+  ] as const)('criação: %s aparece no campo e no toast', async (code, status, message) => {
+    vi.mocked(createUser).mockRejectedValueOnce(apiError('user.create', status, code))
+    renderNew()
+    await preencherECriar()
+    await waitFor(() => expect(notify.error).toHaveBeenCalledWith('Erro ao criar', message))
+    expect(screen.getByRole('alert')).toHaveTextContent(message)
+    // Editar o campo tira o aviso.
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'outra@gav.com.br' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('criação manda `email` e nunca `login`', async () => {
+    vi.mocked(createUser).mockReturnValueOnce(new Promise(() => {}))
+    renderNew()
+    await preencherECriar()
+    const body = vi.mocked(createUser).mock.calls[0][0]
+    expect(body.email).toBe('ana@gav.com.br')
+    expect(body).not.toHaveProperty('login')
+  })
+})
+
+describe('UserCreatePage — concorrência otimista (PP-240)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  const serverUser = (overrides: Record<string, unknown> = {}) =>
+    ({
+      id: 'u-1',
+      login: 'u-1@gav.com.br',
+      name: 'Nome do servidor',
+      email: 'u-1@gav.com.br',
+      roleId: 'role-central',
+      role: 'GAV CENTRAL',
+      permissions: [],
+      establishmentId: null,
+      active: true,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      ...overrides,
+    }) as never
+
+  const renderEdit = (queryClient = createTestQueryClient()) =>
+    renderWithProviders(
+      <Routes>
+        <Route path="/usuarios/:userId" element={<UserFormRoute />} />
+      </Routes>,
+      {
+        user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
+        initialEntries: ['/usuarios/u-1'],
+        queryClient,
+      },
+    )
+  const versionConflict = () =>
+    new ApiError({ message: 'conflito de versão', status: 409, code: 'USER_VERSION_CONFLICT' })
+
+  it('o PATCH leva a `version` lida no GET, junto só do campo alterado', async () => {
+    vi.mocked(getUser).mockResolvedValue(serverUser({ version: 3 }))
+    vi.mocked(updateUser).mockResolvedValue(serverUser({ version: 4, name: 'Nome novo' }))
+    renderEdit()
+    fireEvent.change(await screen.findByDisplayValue('Nome do servidor'), {
+      target: { value: 'Nome novo' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ name: 'Nome novo', version: 3 })
+  })
+
+  it('nada alterado: não sai PATCH só com a `version`', async () => {
+    vi.mocked(getUser).mockResolvedValue(serverUser({ version: 3 }))
+    renderEdit()
+    await screen.findByDisplayValue('Nome do servidor')
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.info).toHaveBeenCalledWith('Nada a salvar', expect.any(String)),
+    )
+    expect(updateUser).not.toHaveBeenCalled()
+  })
+
+  it('depois de um 409, relê a conta, mantém o digitado e o próximo "Salvar" leva a versão nova', async () => {
+    let reads = 0
+    vi.mocked(getUser).mockImplementation(async () => {
+      reads += 1
+      return reads === 1
+        ? serverUser({ version: 3 })
+        : serverUser({ version: 4, phone: '11999990000' })
+    })
+    vi.mocked(updateUser)
+      .mockRejectedValueOnce(versionConflict())
+      .mockResolvedValueOnce(serverUser({ version: 5, name: 'Nome novo' }))
+    renderEdit()
+    fireEvent.change(await screen.findByDisplayValue('Nome do servidor'), {
+      target: { value: 'Nome novo' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toMatchObject({ version: 3 })
+    expect(notify.error).toHaveBeenCalledWith(
+      'Erro ao atualizar',
+      expect.stringContaining('alterado por outra pessoa'),
+    )
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+    expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue('Nome novo')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({ name: 'Nome novo', version: 4 })
+  })
+
+  it('PP-250: outro admin pediu OUTRA troca de e-mail enquanto este editava o e-mail — colisão, a versão não avança', async () => {
+    // A resposta da troca de B não muda o `email`, só o `pendingEmail` e a versão.
+    let reads = 0
+    vi.mocked(getUser).mockImplementation(async () => {
+      reads += 1
+      return reads === 1
+        ? serverUser({ version: 3 })
+        : serverUser({ version: 4, pendingEmail: 'x@gav.com.br' })
+    })
+    vi.mocked(updateUser).mockRejectedValueOnce(versionConflict())
+    renderEdit()
+    await screen.findByDisplayValue('Nome do servidor')
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'y@gav.com.br' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith(
+        'Dados alterados por outra pessoa',
+        expect.any(String),
+      ),
+    )
+    expect(screen.getByLabelText('E-mail')).toHaveValue('y@gav.com.br')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
+    // Versão antiga: a API recusa em vez de trocar o pedido de B pelo deste.
+    expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({ email: 'y@gav.com.br', version: 3 })
+  })
+
+  it('colisão: o servidor mudou o MESMO campo editado aqui — avisa e não avança a versão', async () => {
+    const queryClient = createTestQueryClient()
+    vi.mocked(getUser).mockResolvedValue(serverUser({ version: 3 }))
+    vi.mocked(updateUser).mockReturnValue(new Promise(() => {}))
+    renderEdit(queryClient)
+    fireEvent.change(await screen.findByDisplayValue('Nome do servidor'), {
+      target: { value: 'Nome daqui' },
+    })
+
+    vi.mocked(getUser).mockResolvedValue(serverUser({ version: 4, name: 'Nome de lá' }))
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail('u-1') })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+
+    expect(notify.warning).toHaveBeenCalledWith(
+      'Dados alterados por outra pessoa',
+      expect.any(String),
+    )
+    expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue('Nome daqui')
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ name: 'Nome daqui', version: 3 })
   })
 })

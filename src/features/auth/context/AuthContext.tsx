@@ -10,6 +10,8 @@ import {
   AUTH_SESSION_ACCESS_CHANGED_EVENT,
   AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT,
   AUTH_SESSION_DEACTIVATED_EVENT,
+  AUTH_SESSION_EMAIL_CHANGED_EVENT,
+  AUTH_SESSION_EMAIL_CHANGE_UNCONFIRMED_EVENT,
   AUTH_SESSION_ENDED_EVENT,
   AUTH_SESSION_EXPIRED_EVENT,
   AUTH_SESSION_PASSWORD_CHANGED_EVENT,
@@ -20,8 +22,8 @@ import {
   isSessionUnauthorizedError,
   refreshAccessToken,
 } from '../../../lib/api/api-client'
-import { isWriteOutcomeUnknown } from '../../../lib/api/api-error'
-import { isSessionRefusalProof, ownWriteEndReason } from '../session-refusal'
+import { isNoReliableAnswer, isWriteOutcomeUnknown } from '../../../lib/api/api-error'
+import { SESSION_REFUSAL_CODES, isSessionRefusalProof, ownWriteEndReason } from '../session-refusal'
 import { getUserFromToken, readFreshTokens, validateAuthTokens } from '../storage/token-storage'
 import {
   isSameOwner,
@@ -46,8 +48,11 @@ import {
 import { AuthContext, type OwnAccountWriteOutcome } from './auth-context'
 import { queryClient } from '../../../lib/query/query-client'
 import { claimStoredListStates, clearStoredListStates } from '../../../lib/list-state-storage'
+import { clearEmailBannerDismissal } from '../email-verification'
+import { clearResendFeedbacks } from '../hooks/resend-email-verification-store'
 import { ApiError } from '../../../lib/api/api-error'
 import { userMessageOf } from '../../../lib/errors'
+import { sameEmail } from '../../../lib/email'
 import {
   PASSWORD_MESSAGES,
   PasswordAlreadyChangedError,
@@ -73,6 +78,8 @@ const NOTICE_BY_OUTCOME: Record<EndOutcome, string | null> = {
   [AUTH_SESSION_PASSWORD_CHANGED_EVENT]: PASSWORD_MESSAGES.alreadyChanged,
   [AUTH_SESSION_ACCESS_CHANGED_EVENT]: PASSWORD_MESSAGES.accessChanged,
   [AUTH_SESSION_DEACTIVATED_EVENT]: PASSWORD_MESSAGES.ownAccountDeactivated,
+  [AUTH_SESSION_EMAIL_CHANGED_EVENT]: PASSWORD_MESSAGES.emailChanged,
+  [AUTH_SESSION_EMAIL_CHANGE_UNCONFIRMED_EVENT]: PASSWORD_MESSAGES.emailChangeUnconfirmed,
   [AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT]: PASSWORD_MESSAGES.accessMayHaveChanged,
   [AUTH_SESSION_ENDED_EVENT]: null,
 }
@@ -119,15 +126,17 @@ type OwnSessionState =
   | { kind: 'unknown' }
 
 /**
- * O login digitado nomeia a conta de `login`? Só pela igualdade EXATA — do
- * valor cru ou aparado —, os dois primeiros passos de `resolveLoginUser`
- * (voucher-api, `resolve-login.ts`). O terceiro passo da API (sem caixa) só
- * vale quando é único, o que o cliente não sabe: sem igualdade exata, é
- * tratado como OUTRA conta (o fim velho fica em silêncio). E-mail não entra:
- * a API casa só pelo `login`.
+ * O e-mail digitado no login nomeia esta conta? PP-250: a API acha a conta
+ * por `lower(email) = lower(trim(valor))` (`resolveLoginUser`, voucher-api) —
+ * a mesma comparação aqui (`sameEmail`): sem as pontas e sem caixa. Casa com o
+ * `email` da conta e, enquanto o perfil não chegou (o token pode não trazer o
+ * e-mail), com o `login`, que é uma cópia dele desde a PP-250.
  */
-function typedNamesLogin(typed: string, login: string | null | undefined): boolean {
-  return Boolean(login) && (typed === login || typed.trim() === login)
+function typedNamesAccount(
+  typed: string,
+  account: { email?: string | null; login?: string | null } | null | undefined,
+): boolean {
+  return sameEmail(typed, account?.email) || sameEmail(typed, account?.login)
 }
 
 /** O usuário que a entrada põe na tela, com o que o `/auth/me` disse. */
@@ -162,6 +171,15 @@ function mergeProfile(prev: User, profile: User): User {
     role: profile.role,
     login: profile.login,
     pagana: profile.pagana,
+    // PP-250: a troca de e-mail pedida por um administrador e ainda não
+    // confirmada (`null` sem nenhuma).
+    pendingEmail: profile.pendingEmail,
+    // PP-248: sempre o que o `/auth/me` disse — uma troca de e-mail volta a
+    // `false`, e o aviso reaparece.
+    emailVerified: profile.emailVerified,
+    emailVerifiedAt: profile.emailVerifiedAt,
+    // A chave da validação no ambiente: sem ela, nada de aviso nem selo.
+    emailVerificationEnabled: profile.emailVerificationEnabled,
     establishment: profile.establishment ?? prev.establishment,
     establishmentId: profile.establishment?.id ?? profile.establishmentId ?? prev.establishmentId,
     permissions: profile.permissions ?? prev.permissions,
@@ -212,7 +230,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setPending(next)
   }, [])
   const hasSession = useCallback(() => userRef.current !== null || pendingRef.current !== null, [])
-  // Os logins digitados (normalizados) dos `login()` em andamento: um login
+  // Os e-mails digitados dos `login()` em andamento: um login
   // de OUTRA conta ocupa a tela da escrita velha (ver `endUi`).
   const loginsInFlight = useRef<string[]>([])
   /**
@@ -237,6 +255,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // `clearTokens`: a aba que SEGUE o fim da sessão de outra aba passa só por
     // este teardown, e a próxima conta herdaria a busca (nome, CPF) da anterior.
     clearStoredListStates()
+    // O aviso de e-mail não validado fechado vale só até a próxima sessão.
+    clearEmailBannerDismissal()
+    // O "Link enviado para X" é da sessão que acabou (a espera fica: é da conta).
+    clearResendFeedbacks()
     setUserState(null)
     setNoActiveMembership(false)
     setPendingState(null)
@@ -270,6 +292,133 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [setUserState],
+  )
+
+  /**
+   * Relê o `/auth/me` da sessão na tela e aplica o perfil (PP-248: o e-mail
+   * acabou de ser validado, ou o servidor disse que já estava). Mesmas guardas
+   * do `loadProfile`: outra conta ou outra entrada na tela descartam a
+   * resposta; uma falha mantém o perfil que já está lá.
+   */
+  const refreshProfile = useCallback(async () => {
+    const shown = userRef.current
+    if (!shown) return
+    await loadProfile(readSession(), shown)
+  }, [loadProfile])
+
+  /**
+   * PP-250 — depois de uma confirmação de e-mail aceita com sessão na tela:
+   * a sessão sobreviveu? Uma confirmação comum (PP-247) não mexe nela, e o
+   * perfil relido tira o aviso de e-mail não validado. Mas o link de uma
+   * TROCA pendente muda a credencial e a API encerra todas as sessões da conta
+   * (sobe o `tokenVersion`): a prova é o `SESSION_REVOKED` — no `/auth/me` ou,
+   * com o access token vencido, no refresh (`quiet`, quem decide é aqui).
+   * Revogada com a prova da página (`confirmed`): limpa o par com o motivo
+   * `email_changed`, reseta a tela e deixa o aviso "entre com o e-mail novo"
+   * no login — nunca "sua sessão expirou". Revogada SEM essa prova (a volta
+   * para a aba, um "já usado" de outro lugar): o `SESSION_REVOKED` também sai
+   * de acessos, vínculos ou senha, e o e-mail novo pode ainda não valer — o
+   * motivo é `email_change_unconfirmed`, com aviso neutro ("se você confirmou
+   * o e-mail novo, entre com ele; se não, use o atual").
+   *
+   * Só conclui `email_changed` se a tela SABIA de uma troca pendente
+   * (`shown.pendingEmail`) antes da confirmação: o `SESSION_REVOKED` sai de
+   * qualquer subida do `tokenVersion` (ver `session-refusal.ts`), e sem troca
+   * pendente ele segue o caminho normal (`loadProfile`: "expirou"), que aqui
+   * devolve `'signedOut'`, nunca `'ended'`.
+   *
+   * Com troca pendente, uma falha transitória (rede, timeout, 5xx) tenta a
+   * MESMA sondagem de novo — portão, refresh em `quiet` — em vez do
+   * `loadProfile`: o refresh dele, recusado pela troca aplicada, limparia o
+   * par com o motivo `expired`. Sem resposta de novo, deixa a tela como está —
+   * a não ser que a página traga o 204 (`confirmed`): com troca pendente na
+   * tela, a troca PODE ter sido aplicada e a sessão revogada — encerra em vez
+   * de manter uma tela que vai acabar "expirada", mas com o aviso NEUTRO
+   * (`email_change_unconfirmed`): a página é pública e o link pode ser de
+   * outra conta, então só a revogação vista prova `email_changed`.
+   */
+  const settleSessionAfterEmailConfirm = useCallback(
+    async (
+      options: { confirmed?: boolean } = {},
+    ): Promise<'alive' | 'ended' | 'endedUnconfirmed' | 'signedOut'> => {
+      const shown = userRef.current
+      const of = readSession()
+      if (!shown || !of.tokens) return 'signedOut'
+      const pendingChange = Boolean(shown.pendingEmail?.trim())
+      const isRevoked = (error: unknown) =>
+        isSessionRefusalProof(error) && error.code === SESSION_REFUSAL_CODES.revoked
+      /**
+       * `proven`: a troca DESTA conta foi aplicada — a sessão foi revogada
+       * (`SESSION_REVOKED`) com a página trazendo o 204. Sem a revogação
+       * vista, o 204 não prova nada sobre esta conta (a página é pública e o
+       * link pode ser de OUTRA conta aberta no mesmo navegador): o fim é o
+       * aviso neutro, `email_change_unconfirmed`.
+       */
+      const endForEmailChange = async (
+        proven: boolean,
+      ): Promise<'ended' | 'endedUnconfirmed' | 'alive'> => {
+        const reason = proven ? 'email_changed' : 'email_change_unconfirmed'
+        const cleared = await expireIfStillMine(of, { reason })
+        if (cleared) {
+          // Outra conta pode ter ocupado a tela no meio: o fim é desta sessão.
+          if (userRef.current === shown) {
+            resetUiOnly()
+            setSessionNotice(
+              proven ? PASSWORD_MESSAGES.emailChanged : PASSWORD_MESSAGES.emailChangeUnconfirmed,
+            )
+          }
+          return proven ? 'ended' : 'endedUnconfirmed'
+        }
+        // Outro escritor já limpou (e anunciou) ou gravou um par novo.
+        if (readSession().tokens) return 'alive'
+        return proven ? 'ended' : 'endedUnconfirmed'
+      }
+      /**
+       * `/auth/me` no portão; num 401 sem prova, o refresh em `quiet` decide.
+       * `'transient'`: sem resposta confiável (rede, timeout, 5xx); `'other'`:
+       * qualquer outra coisa (inclusive o refresh aceito), para o `loadProfile`.
+       */
+      const probe = async (): Promise<User | 'revoked' | 'transient' | 'other'> => {
+        try {
+          return await fetchGatedProfile()
+        } catch (error) {
+          if (isRevoked(error)) return 'revoked'
+          if (isNoReliableAnswer(error)) return 'transient'
+          if (error instanceof ApiError && error.status === 401 && isStillMine(of)) {
+            // 401 sem prova (o access token venceu): o refresh diz se a sessão
+            // ainda é a atual — em silêncio, sem limpar nem anunciar.
+            try {
+              await refreshAccessToken(of, undefined, { quiet: true })
+            } catch (refreshError) {
+              if (isRevoked(refreshError)) return 'revoked'
+              if (isNoReliableAnswer(refreshError)) return 'transient'
+            }
+          }
+          return 'other'
+        }
+      }
+      let result = await probe()
+      if (pendingChange && result === 'transient') result = await probe()
+      if (typeof result === 'object') {
+        if (isSameOwner(of) && userRef.current === shown) {
+          setUserState(mergeProfile(shown, result))
+        }
+        return 'alive'
+      }
+      if (pendingChange && result === 'revoked') {
+        return endForEmailChange(Boolean(options.confirmed))
+      }
+      if (pendingChange && result === 'transient') {
+        // Sem resposta, com o 204 na mão: a troca PODE ter sido aplicada (e a
+        // tela acabaria "expirada"), mas o link pode ser de outra conta —
+        // encerra com o aviso neutro, nunca afirmando o e-mail novo.
+        if (options.confirmed) return endForEmailChange(false)
+        return readSession().tokens ? 'alive' : 'signedOut'
+      }
+      await loadProfile(readSession(), shown)
+      return userRef.current ? 'alive' : 'signedOut'
+    },
+    [loadProfile, resetUiOnly, setUserState],
   )
 
   /**
@@ -455,6 +604,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         NOTICE_BY_OUTCOME[AUTH_SESSION_ACCESS_CHANGED_EVENT],
       ),
       [AUTH_SESSION_DEACTIVATED_EVENT]: endWith(NOTICE_BY_OUTCOME[AUTH_SESSION_DEACTIVATED_EVENT]),
+      [AUTH_SESSION_EMAIL_CHANGED_EVENT]: endWith(
+        NOTICE_BY_OUTCOME[AUTH_SESSION_EMAIL_CHANGED_EVENT],
+      ),
+      [AUTH_SESSION_EMAIL_CHANGE_UNCONFIRMED_EVENT]: endWith(
+        NOTICE_BY_OUTCOME[AUTH_SESSION_EMAIL_CHANGE_UNCONFIRMED_EVENT],
+      ),
       [AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT]: endWith(
         NOTICE_BY_OUTCOME[AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT],
       ),
@@ -503,7 +658,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(
     async (credentials: LoginCredentials): Promise<'session' | 'mustChangePassword'> => {
-      const typed = credentials.login
+      const typed = credentials.email
       loginsInFlight.current.push(typed)
       setIsLoggingIn(true)
       setLoginError(null)
@@ -637,9 +792,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // silêncio.
       const owner = readSession()
       const onScreen = userRef.current?.id
-      // O login da conta da escrita (para reconhecer um login em andamento da
-      // MESMA conta).
-      const ownLogin = userRef.current?.login
+      // O e-mail (e o `login`, cópia dele) da conta da escrita, para
+      // reconhecer um login em andamento da MESMA conta.
+      const ownAccount = userRef.current
+        ? { email: userRef.current.email, login: userRef.current.login }
+        : null
       // Só a tela da sessão que COMEÇOU a escrita é desta escrita: se, no
       // meio, o usuário saiu e OUTRA entrada ocupou a tela (outra conta na
       // tela, ou uma troca obrigatória pendente), a resposta velha não a
@@ -653,7 +810,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const endUi = (notice: string | null = null) => {
         const shown = userRef.current
         const otherAccountSigningIn = loginsInFlight.current.some(
-          (typed) => !typedNamesLogin(typed, ownLogin),
+          (typed) => !typedNamesAccount(typed, ownAccount),
         )
         if (screenTakenByNewEntry() || (shown && shown.id !== onScreen) || otherAccountSigningIn) {
           return
@@ -909,6 +1066,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isSameAsCurrent,
         changeOwnPassword,
         writeOwnAccount,
+        refreshProfile,
+        settleSessionAfterEmailConfirm,
         sessionNotice,
         restoreFailed,
         retrySessionRestore,

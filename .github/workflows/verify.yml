@@ -55,3 +55,9 @@ jobs:
       # não só o empacotamento.
       - name: build
         run: npm run build
+
+      # O `tsc -b` não inclui `e2e/**` nem `playwright.config.ts`: sem este
+      # passo, um erro de tipo no e2e só apareceria na execução diária contra
+      # staging. Só checagem de tipos — nenhum navegador, nenhum ambiente.
+      - name: tipos do e2e
+        run: npx tsc -p e2e/tsconfig.json --noEmit

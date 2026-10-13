@@ -26,6 +26,20 @@ export const OPERATION_MESSAGES = {
     401: 'E-mail ou senha incorretos.',
   },
 
+  // PP-248. O 429 do pedido de link de validação não traz `code` (é o limite
+  // por hora da conta): o texto genérico de "muitas tentativas" não diz que o
+  // que se esgotou foram os LINKS. A tela soma o `Retry-After` quando vem.
+  'auth.emailVerificationRequest': {
+    429: 'Você já pediu muitos links de validação na última hora. Aguarde um pouco e tente de novo.',
+  },
+
+  // PP-248. O 400 SEM `code` da confirmação é a validação do corpo (token
+  // vazio ou fora do formato): para quem abriu o link, é um link inválido —
+  // "alguns dados enviados não foram aceitos" não diria nada.
+  'auth.emailVerificationConfirm': {
+    400: 'Este link de validação não é válido. Confira se ele foi aberto inteiro, como veio no e-mail.',
+  },
+
   'user.get': {
     404: 'Não encontramos essa conta.',
   },
@@ -35,19 +49,30 @@ export const OPERATION_MESSAGES = {
     // Decisão 6: três 403 distintos (fora de escopo, bundle GAV-only, ator não
     // pagana). Em todos, a ação do usuário é a mesma — pedir acesso a quem tem.
     403: 'Você não pode criar contas com esse perfil ou nesse estabelecimento.',
-    409: 'Este login já está em uso por outra conta.',
+    // PP-250: o login é o e-mail; o conflito com `code` (`EMAIL_TAKEN`) já vem
+    // do catálogo compartilhado — este é o de um 409 sem código.
+    409: 'Este e-mail já está em uso por outra conta.',
   },
 
   'user.update': {
     400: 'Revise os dados da conta: algum campo não foi aceito.',
     403: 'Você não pode administrar contas com esse perfil ou estabelecimento.',
     404: 'Não encontramos essa conta.',
-    409: 'Este login já está em uso por outra conta.',
+    // PP-250: o login é o e-mail; o conflito com `code` (`EMAIL_TAKEN`) já vem
+    // do catálogo compartilhado — este é o de um 409 sem código.
+    409: 'Este e-mail já está em uso por outra conta.',
   },
 
   'user.deactivate': {
     403: 'Você não pode desativar contas com esse perfil ou estabelecimento.',
     404: 'Não encontramos essa conta.',
+  },
+
+  // PP-385. A revogação é lógica (PP-384): revogar de novo uma concessão já
+  // revogada — ou que outro administrador acabou de revogar — é 404. Para quem
+  // clicou, o que importa é que ela já não vale; a tela relê a lista.
+  'user.revokeGrant': {
+    404: 'Esta concessão já tinha sido revogada. A lista foi atualizada.',
   },
 
   'voucher.get': {

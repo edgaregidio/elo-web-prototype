@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
@@ -306,5 +306,124 @@ describe('/conta (PP-45)', () => {
     expect(await screen.findByText('Senha alterada. Entre com a nova senha.')).toBeInTheDocument()
     expect(getTokens()).toBeNull()
     expect(notify.error).not.toHaveBeenCalled()
+  })
+})
+
+describe('/conta — e-mail (PP-250)', () => {
+  const meWith = (extra: Record<string, unknown>) =>
+    server.use(
+      http.get('*/auth/me', () =>
+        HttpResponse.json({
+          id: 'user-123',
+          permissions: [],
+          memberships: [{ company: { id: 'c', name: 'C' }, allUnits: true, units: [] }],
+          email: 'eu@gav.com.br',
+          emailVerified: true,
+          emailVerificationEnabled: true,
+          ...extra,
+        }),
+      ),
+    )
+
+  it('só leitura: diz que é o e-mail de entrar e que a troca é com um administrador', async () => {
+    meWith({ pendingEmail: null })
+    renderConta()
+    expect(await screen.findByText('eu@gav.com.br')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'É o e-mail que você usa para entrar. Para trocá-lo, peça a um administrador.',
+      ),
+    ).toBeInTheDocument()
+    // Nenhum campo de e-mail editável na própria conta.
+    expect(screen.queryByRole('textbox', { name: /e-mail/i })).toBeNull()
+    expect(screen.queryByTestId('pending-email-notice')).toBeNull()
+  })
+
+  it('com troca pendente pedida por um administrador: mostra o endereço novo e que o atual segue valendo', async () => {
+    meWith({ pendingEmail: 'novo@gav.com.br' })
+    renderConta()
+    const notice = await screen.findByTestId('pending-email-notice')
+    expect(notice).toHaveTextContent('Aguardando confirmação: novo@gav.com.br')
+    expect(notice).toHaveTextContent(
+      'Até você abrir esse link, o e-mail atual continua valendo para entrar.',
+    )
+    expect(screen.getByText('eu@gav.com.br')).toBeInTheDocument()
+  })
+
+  it('com troca pendente: reenvia o link para o endereço novo dali mesmo (o atual já validado)', async () => {
+    meWith({ pendingEmail: 'novo@gav.com.br' })
+    let resendCalls = 0
+    server.use(
+      http.post('*/auth/email-verification', () => {
+        resendCalls++
+        return HttpResponse.json({ message: 'ok', expiresInHours: 24 }, { status: 202 })
+      }),
+    )
+    renderConta()
+    const notice = await screen.findByTestId('pending-email-notice')
+    const button = within(notice).getByRole('button', { name: 'Enviar link de validação' })
+
+    fireEvent.click(button)
+
+    expect(
+      await within(notice).findByText(
+        'Link enviado para novo@gav.com.br. O link vale por 24 horas.',
+      ),
+    ).toBeInTheDocument()
+    expect(resendCalls).toBe(1)
+    expect(within(notice).getByRole('button', { name: 'Enviar link de validação' })).toBeDisabled()
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('PP-248: validação DESLIGADA no ambiente — sem selo, sem aviso do topo e sem botão de reenvio', async () => {
+    meWith({
+      emailVerified: false,
+      emailVerificationEnabled: false,
+      pendingEmail: 'novo@gav.com.br',
+    })
+    renderConta()
+    expect(await screen.findByTestId('pending-email-notice')).toBeInTheDocument()
+    expect(screen.queryByText('Não validado')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Enviar link de validação' })).toBeNull()
+    expect(screen.queryByRole('region', { name: /Aviso de/ })).toBeNull()
+  })
+
+  it('PP-248: uma API sem o campo (anterior) conta como desligada', async () => {
+    meWith({ emailVerified: false, emailVerificationEnabled: undefined })
+    renderConta()
+    expect(await screen.findByText('eu@gav.com.br')).toBeInTheDocument()
+    expect(screen.queryByText('Não validado')).toBeNull()
+    expect(screen.queryByRole('region', { name: /Aviso de/ })).toBeNull()
+  })
+
+  it('sem e-mail atual, com um endereço pendente: o aviso fala de cadastro (não de troca) e reenvia dali', async () => {
+    meWith({ email: null, emailVerified: false, pendingEmail: 'primeiro@gav.com.br' })
+    let resendCalls = 0
+    server.use(
+      http.post('*/auth/email-verification', () => {
+        resendCalls++
+        return HttpResponse.json({ message: 'ok', expiresInHours: 24 }, { status: 202 })
+      }),
+    )
+    renderConta()
+    const notice = await screen.findByTestId('pending-email-notice')
+    expect(notice).toHaveTextContent('Aguardando confirmação: primeiro@gav.com.br')
+    expect(notice).toHaveTextContent('Abra o link para concluir o cadastro do seu acesso.')
+    expect(notice).not.toHaveTextContent('e-mail atual')
+    expect(screen.queryByText(/Nenhum e-mail cadastrado/)).toBeNull()
+    // O aviso do topo também não fala de "e-mail atual".
+    const banner = screen.getByRole('region', { name: 'Aviso de troca de e-mail pendente' })
+    expect(banner).toHaveTextContent(
+      'Confirme o e-mail primeiro@gav.com.br para concluir o cadastro do seu acesso.',
+    )
+    expect(banner).not.toHaveTextContent('e-mail atual')
+
+    fireEvent.click(within(notice).getByRole('button', { name: 'Enviar link de validação' }))
+    expect(
+      await within(notice).findByText(
+        'Link enviado para primeiro@gav.com.br. O link vale por 24 horas.',
+      ),
+    ).toBeInTheDocument()
+    expect(resendCalls).toBe(1)
   })
 })

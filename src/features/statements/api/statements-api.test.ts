@@ -78,4 +78,36 @@ describe('statementsApi', () => {
       offset: 0,
     })
   })
+
+  it('entrega o motivo da rejeição que a lista devolve, e tolera a lista sem ele (PP-339)', async () => {
+    const rejeitado = {
+      id: 'st-1',
+      period: '2026-08',
+      status: 'REJECTED',
+      consumedCount: 1,
+      exceptionsApprovedCount: 0,
+      totalDueCents: 5_000,
+      statusChangedAt: '2026-09-02T12:00:00.000Z',
+    }
+    // Com o campo: chega à tela como veio, sem tradução nem renome.
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      items: [{ ...rejeitado, reason: 'CNPJ da nota diverge do faturado' }],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+    const comMotivo = await listStatements({ period: '2026-08' })
+    expect(comMotivo.items[0].reason).toBe('CNPJ da nota diverge do faturado')
+
+    // Sem o campo (API anterior): a linha vem inteira, só sem motivo.
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      items: [rejeitado],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+    const semMotivo = await listStatements({ period: '2026-08' })
+    expect(semMotivo.items[0]).toEqual(rejeitado)
+    expect(semMotivo.items[0].reason).toBeUndefined()
+  })
 })

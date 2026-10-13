@@ -11,6 +11,7 @@ import {
   formatCnpj,
   formatDaysSince,
   previousMonth,
+  rejectionOf,
   rowActionsFor,
   summarizeStages,
 } from './monthly-closing'
@@ -198,6 +199,56 @@ describe('rowActionsFor', () => {
     })
     // A permissão é perguntada por AÇÃO, com a flag que o servidor cobra.
     expect(pedidas).toEqual(['canReviewStatements', 'canReviewStatements'])
+  })
+})
+
+describe('rejectionOf', () => {
+  const rejeitado = (overrides: Partial<StatementListItem> = {}) =>
+    statement({ status: 'REJECTED', reason: 'nota ilegível', ...overrides })
+
+  it('devolve o motivo de um extrato rejeitado', () => {
+    expect(rejectionOf(rejeitado())).toEqual({ reason: 'nota ilegível' })
+  })
+
+  it('o campo ausente, nulo ou em branco não é motivo', () => {
+    // Uma API que ainda não devolve o motivo na lista: a linha fica como era.
+    expect(rejectionOf(rejeitado({ reason: undefined }))).toBeNull()
+    expect(rejectionOf(rejeitado({ reason: null }))).toBeNull()
+    expect(rejectionOf(rejeitado({ reason: '   ' }))).toBeNull()
+  })
+
+  it('extrato que não está rejeitado não tem motivo, mesmo com o campo preenchido', () => {
+    for (const status of STATEMENT_STATUSES.filter((s) => s !== 'REJECTED')) {
+      expect(rejectionOf(rejeitado({ status }))).toBeNull()
+    }
+  })
+
+  it('quem rejeitou e quando acompanham o motivo quando a API os informa', () => {
+    expect(
+      rejectionOf(
+        rejeitado({
+          rejectedAt: '2026-09-02T12:00:00.000Z',
+          rejectedBy: { id: 'u-1', name: 'Ana Financeiro' },
+        }),
+      ),
+    ).toEqual({
+      reason: 'nota ilegível',
+      rejectedAt: '2026-09-02T12:00:00.000Z',
+      rejectedByName: 'Ana Financeiro',
+    })
+    // Quem rejeitou sem nome não vira um id na tela.
+    expect(rejectionOf(rejeitado({ rejectedBy: { id: 'u-1' } }))).toEqual({
+      reason: 'nota ilegível',
+    })
+  })
+
+  it('`reason` vence o campo legado, como na página do parceiro', () => {
+    expect(rejectionOf(rejeitado({ reason: 'novo', rejectionReason: 'antigo' }))?.reason).toBe(
+      'novo',
+    )
+    expect(rejectionOf(rejeitado({ reason: undefined, rejectionReason: 'antigo' }))?.reason).toBe(
+      'antigo',
+    )
   })
 })
 

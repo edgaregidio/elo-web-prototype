@@ -263,6 +263,45 @@ export function approvalBlockersFor(item: ApprovalBlockerInput): string[] {
   return blockers
 }
 
+/** A rejeição de um extrato, como a lista a apresenta (PP-339). */
+export interface StatementRejection {
+  reason: string
+  /** ISO de quando foi rejeitado — só quando a API informa. */
+  rejectedAt?: string
+  /** O nome de quem rejeitou — só quando a API informa. */
+  rejectedByName?: string
+}
+
+/**
+ * O motivo da rejeição de uma linha da lista — ou `null` quando não há o que
+ * mostrar.
+ *
+ * Só para `REJECTED`: o servidor apaga o motivo quando o extrato sai da
+ * rejeição, mas a linha em cache pode ainda carregá-lo por um instante depois
+ * de uma nova NF, e um "motivo" ao lado de "NF recebida" seria falso. E só com
+ * texto: contra uma API que ainda não devolve o campo na lista, a ausência é
+ * "não sei", e a linha fica como sempre foi.
+ *
+ * `reason` antes de `rejectionReason`, a mesma precedência de
+ * `rejectionReasonOf` (página do parceiro) — as duas telas não podem mostrar
+ * textos diferentes para o mesmo extrato.
+ */
+export function rejectionOf(
+  item: Pick<
+    StatementListItem,
+    'status' | 'reason' | 'rejectionReason' | 'rejectedAt' | 'rejectedBy'
+  >,
+): StatementRejection | null {
+  if (item.status !== 'REJECTED') return null
+  const reason = (item.reason ?? item.rejectionReason ?? '').trim()
+  if (!reason) return null
+  return {
+    reason,
+    rejectedAt: item.rejectedAt ?? undefined,
+    rejectedByName: item.rejectedBy?.name?.trim() || undefined,
+  }
+}
+
 /**
  * "Parado há" — dias inteiros desde `statusChangedAt` até agora.
  *

@@ -95,6 +95,27 @@ describe('EmailVerificationBanner — em toda tela autenticada (PP-248)', () => 
     expect(screen.queryByRole('region', { name: 'Aviso de e-mail não validado' })).toBeNull()
   })
 
+  it.each([
+    ['desligada', false],
+    ['ausente (API anterior)', undefined],
+  ])(
+    'PP-248: validação %s no ambiente — nada de aviso, nem com troca pendente',
+    async (_l, enabled) => {
+      renderWithProviders(<MainRoutes />, {
+        user: unverifiedUser({
+          emailVerificationEnabled: enabled,
+          pendingEmail: 'novo@gav.com.br',
+        }),
+        initialEntries: ['/grant-requests'],
+      })
+      expect(
+        await screen.findByRole('heading', { name: 'Solicitações de permissão' }),
+      ).toBeInTheDocument()
+      expect(screen.queryByRole('region', { name: /Aviso de/ })).toBeNull()
+      expect(screen.queryByRole('button', BUTTON)).toBeNull()
+    },
+  )
+
   it('sem e-mail: pede o cadastro a um administrador, sem botão', () => {
     renderWithProviders(<EmailVerificationBanner />, { user: unverifiedUser({ email: null }) })
     expect(screen.getByText(EMAIL_MISSING_TEXT)).toBeInTheDocument()
@@ -153,8 +174,9 @@ describe('EmailVerificationBanner — reenviar o link', () => {
     fireEvent.click(screen.getByRole('button', BUTTON))
 
     const alert = await screen.findByRole('alert')
+    // O horário (não "N minutos"): o texto fica a espera inteira na tela.
     expect(alert).toHaveTextContent(
-      'Você já pediu muitos links de validação na última hora. Aguarde 2 minutos e tente de novo.',
+      /^Você já pediu muitos links de validação na última hora\. Aguarde até \d{2}:\d{2} e tente de novo\.$/,
     )
     expect(alert).not.toHaveTextContent('Too Many Requests')
     expect(screen.getByRole('button', BUTTON)).toBeDisabled()
@@ -385,7 +407,7 @@ describe('EmailVerificationBanner — troca de e-mail pendente (PP-250)', () => 
     const { rerender } = render(withUser(verifiedWithPending()))
     fireEvent.click(screen.getByRole('button', BUTTON))
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Aguarde 40 minutos e tente de novo.',
+      /Aguarde até \d{2}:\d{2} e tente de novo\./,
     )
 
     // Outra troca pedida: o retorno do 429 era do destino anterior e some,

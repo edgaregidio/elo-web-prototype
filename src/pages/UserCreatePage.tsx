@@ -41,7 +41,7 @@ import {
 } from '../features/users/user-errors'
 import { PendingEmailNotice } from '../features/users/components/PendingEmailNotice'
 import { CancelPendingEmailChange } from '../features/users/components/CancelPendingEmailChange'
-import { isValidEmail } from '../lib/email'
+import { isValidEmail, sameEmail } from '../lib/email'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { useAuth } from '../features/auth/context/use-auth'
@@ -129,7 +129,7 @@ export default function UserCreatePage() {
   const queryClient = useQueryClient()
   const isEditing = Boolean(userId)
   const { user: currentUser, hasPermission, isPagana: isCurrentUserPagana } = usePermission()
-  const { writeOwnAccount } = useAuth()
+  const { writeOwnAccount, user: sessionUser } = useAuth()
   const canManageMasterData = hasPermission('canManageMasterData')
   // Quem não gerencia cadastros não escolhe parceiro: `form.partnerId` nem é
   // usado (o envio e a exibição usam o estabelecimento do operador).
@@ -377,11 +377,13 @@ export default function UserCreatePage() {
       // edição, vazio só na conta legada que nunca teve um. O formato só vale
       // para um endereço NOVO: o já salvo e intocado não vai no PATCH, e um
       // legado fora da regra local (`ana@gav.c`) não pode travar a edição dos
-      // outros campos (o mesmo critério do GavUserPage).
+      // outros campos (o mesmo critério do GavUserPage). O mesmo endereço em
+      // outra caixa também não é novo: a API grava a mudança só de caixa sem
+      // olhar o formato.
       email:
         form.email.trim() === ''
           ? !isEditing || savedEmail !== ''
-          : !(isEditing && form.email.trim() === savedEmail) && !isValidEmail(form.email.trim()),
+          : !(isEditing && sameEmail(form.email, savedEmail)) && !isValidEmail(form.email.trim()),
     }
     return validators[field]
   }
@@ -839,7 +841,13 @@ export default function UserCreatePage() {
                 <div className="mt-2">
                   <EmailVerifiedBadge
                     email={userQuery.data.email}
-                    emailVerified={userQuery.data.emailVerified}
+                    // Com a validação desligada no ambiente (o `/auth/me` de
+                    // quem administra diz), ninguém é validado: sem selo.
+                    emailVerified={
+                      sessionUser?.emailVerificationEnabled
+                        ? userQuery.data.emailVerified
+                        : undefined
+                    }
                   />
                 </div>
               )}
@@ -850,6 +858,7 @@ export default function UserCreatePage() {
                 <PendingEmailNotice
                   pendingEmail={userQuery.data.pendingEmail}
                   hasCurrentEmail={Boolean(userQuery.data.email?.trim())}
+                  inactive={userQuery.data.active === false}
                   action={
                     // PP-250: retirar a troca. Só com um e-mail atual: sem ele,
                     // não há o que "continuar valendo".

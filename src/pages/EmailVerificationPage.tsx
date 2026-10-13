@@ -36,7 +36,10 @@ const EMAIL_TAKEN_HINT =
   'A troca de e-mail não foi feita: o e-mail atual da conta continua valendo para entrar. Peça a um administrador para cadastrar outro endereço.'
 
 type Outcome =
-  | { kind: 'success'; sessionEnded: boolean }
+  // `sessionEnded`: `'proven'` — a troca desta conta foi aplicada (a sessão
+  // revogada foi vista); `'unconfirmed'` — a sessão acabou sem essa prova (o
+  // link pode ser de outra conta): aviso neutro, nunca "E-mail alterado".
+  | { kind: 'success'; sessionEnded: false | 'proven' | 'unconfirmed' }
   | { kind: 'error'; message: string; hint: string | null; retry: boolean }
 
 /**
@@ -78,10 +81,15 @@ function EmailVerificationConfirm({ token }: { token: string }) {
     onSuccess: async () => {
       // Espera a releitura: se a sessão acabou (troca de e-mail aplicada), a
       // tela de sucesso já nasce dizendo isso, sem piscar o "Ir para o painel".
-      // O 204 é a prova: com troca pendente na tela, só o link do endereço
-      // novo confirma — a troca foi aplicada, mesmo que a releitura não responda.
+      // O 204 com troca pendente na tela: a troca PODE ter sido aplicada. Só a
+      // sessão revogada vista prova que foi a DESTA conta (`'ended'`); sem
+      // resposta, o fim é neutro — o link pode ser de outra conta.
       const session = await settleSessionAfterEmailConfirm({ confirmed: true })
-      setOutcome({ kind: 'success', sessionEnded: session === 'ended' })
+      setOutcome({
+        kind: 'success',
+        sessionEnded:
+          session === 'ended' ? 'proven' : session === 'endedUnconfirmed' ? 'unconfirmed' : false,
+      })
     },
     onError: async (error) => {
       const message = normalizeError(error).message
@@ -102,13 +110,14 @@ function EmailVerificationConfirm({ token }: { token: string }) {
           // link — sem resposta da releitura, a sessão fica.
           const usedByPrevious = noAnswerBefore.current
           const session = await settleSessionAfterEmailConfirm({ confirmed: usedByPrevious })
-          if (session === 'ended') {
+          if (session === 'ended' || session === 'endedUnconfirmed') {
             // Sem a prova da tentativa anterior, a sessão revogada não diz que
-            // a troca foi aplicada (o `tokenVersion` sobe por outros motivos):
-            // o mesmo aviso neutro do login, nunca "E-mail alterado".
+            // a troca foi aplicada (o `tokenVersion` sobe por outros motivos);
+            // com ela mas sem a revogação vista, o link pode ser de outra
+            // conta: o mesmo aviso neutro do login, nunca "E-mail alterado".
             setOutcome(
-              usedByPrevious
-                ? { kind: 'success', sessionEnded: true }
+              session === 'ended'
+                ? { kind: 'success', sessionEnded: 'proven' }
                 : {
                     kind: 'error',
                     message,
@@ -184,7 +193,21 @@ function EmailVerificationConfirm({ token }: { token: string }) {
     )
   }
 
-  if (outcome?.kind === 'success' && outcome.sessionEnded) {
+  if (outcome?.kind === 'success' && outcome.sessionEnded === 'unconfirmed') {
+    return (
+      <AuthPageShell title="Link confirmado">
+        <div role="status" className="flex flex-col gap-3">
+          <p className="font-semibold text-text-base">O link de validação foi confirmado.</p>
+          <p className="text-sm font-medium text-text-muted">
+            {PASSWORD_MESSAGES.emailChangeUnconfirmed}
+          </p>
+        </div>
+        {homeLink}
+      </AuthPageShell>
+    )
+  }
+
+  if (outcome?.kind === 'success' && outcome.sessionEnded === 'proven') {
     return (
       <AuthPageShell title="E-mail alterado">
         <div role="status" className="flex flex-col gap-3">

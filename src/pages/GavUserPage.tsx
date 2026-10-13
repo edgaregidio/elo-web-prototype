@@ -22,7 +22,7 @@ import {
   emailSaveNotice,
   type EmailBeforeWrite,
 } from '../features/users/user-errors'
-import { isValidEmail } from '../lib/email'
+import { isValidEmail, sameEmail } from '../lib/email'
 import { createUser, getUser, grantUserProfile, updateUser } from '../features/users/api/users-api'
 import {
   grantUserPermissions,
@@ -96,7 +96,7 @@ function GavUserForm({ userId }: { userId?: string }) {
   // um administrador único tranca o tenant, e a trava de quatro olhos some.
   // Nome, e-mail e telefone seguem editáveis, como no formulário de parceiro.
   const isEditingSelf = editing && sameUserId(userId, currentUser?.id)
-  const { writeOwnAccount } = useAuth()
+  const { writeOwnAccount, user: sessionUser } = useAuth()
   const [account, setAccount] = useState<AccountFields>({
     name: '',
     email: '',
@@ -216,7 +216,10 @@ function GavUserForm({ userId }: { userId?: string }) {
   // formato só vale para um endereço NOVO: na edição, o e-mail já salvo e
   // intocado não vai no PATCH (o mesmo critério do envio), e um legado fora
   // da regra local (`ana@gav.c`) não pode travar a edição dos outros campos.
-  const emailUnchanged = editing && email.trim() === (loadedEmail ?? '').trim()
+  // O mesmo endereço em outra caixa também não é endereço novo: a API grava a
+  // mudança só de caixa sem olhar o formato (só o que MUDA de endereço é
+  // checado), então corrigir `Ana@Gav.c` para `ana@gav.c` não trava aqui.
+  const emailUnchanged = editing && sameEmail(email, loadedEmail)
   const emailInvalid =
     canEditEmail &&
     (email.trim() === ''
@@ -744,7 +747,13 @@ function GavUserForm({ userId }: { userId?: string }) {
                 <div className="mt-2">
                   <EmailVerifiedBadge
                     email={userQuery.data.email}
-                    emailVerified={userQuery.data.emailVerified}
+                    // Com a validação desligada no ambiente (o `/auth/me` de
+                    // quem administra diz), ninguém é validado: sem selo.
+                    emailVerified={
+                      sessionUser?.emailVerificationEnabled
+                        ? userQuery.data.emailVerified
+                        : undefined
+                    }
                   />
                 </div>
               )}
@@ -754,6 +763,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                 <PendingEmailNotice
                   pendingEmail={userQuery.data.pendingEmail}
                   hasCurrentEmail={Boolean(userQuery.data.email?.trim())}
+                  inactive={userQuery.data.active === false}
                   action={
                     // PP-250: retirar a troca. Só com um e-mail atual: sem ele,
                     // não há o que "continuar valendo".

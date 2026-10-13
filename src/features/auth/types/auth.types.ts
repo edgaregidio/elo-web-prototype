@@ -105,6 +105,14 @@ export interface User {
   /** Quando o e-mail atual foi confirmado; `null` sempre que `emailVerified` é `false`. */
   emailVerifiedAt?: string | null
   /**
+   * A validação de e-mail está LIGADA neste ambiente (`/auth/me`; a chave é
+   * `EMAIL_VERIFICATION_URL` na API)? Desligada, nenhuma conta é validada e
+   * o reenvio não manda nada: o aviso do topo, o reenvio e o selo
+   * "Validado / Não validado" só aparecem com `true` explícito. Ausente no
+   * token e numa API anterior — ausente é "desligada".
+   */
+  emailVerificationEnabled?: boolean
+  /**
    * PP-250: o e-mail novo que um administrador pediu para a conta, à espera da
    * confirmação pelo link enviado a ele; `null` sem troca pendente. Até lá o
    * `email` atual continua sendo o de entrar. Ausente no token e numa API

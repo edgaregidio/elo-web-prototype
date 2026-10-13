@@ -5,7 +5,6 @@ import { useAuth } from '../context/use-auth'
 import { RATE_LIMIT_FALLBACK_SECONDS, RESEND_COOLDOWN_SECONDS } from '../email-verification'
 import { ApiError } from '../../../lib/api/api-error'
 import { isSessionEndError } from '../../../lib/api/api-client'
-import { formatWait } from '../../../lib/errors/exportRateLimit'
 import { normalizeError, notifyApiError } from '../../../lib/errors'
 import {
   patchState,
@@ -53,9 +52,14 @@ function visibleFeedback(feedback: StoredResendFeedback, target: string | null):
  * a espera acaba, e um "Aguarde 40 minutos" ficaria parado a espera inteira.
  */
 export function waitUntilText(cooldownUntil: number): string {
+  return `Aguarde até ${clockAt(cooldownUntil)} para pedir outro link.`
+}
+
+/** `HH:MM` do instante, arredondado para o minuto de cima (ver `waitUntilText`). */
+function clockAt(instant: number): string {
   const minute = 60_000
-  const until = new Date(Math.ceil(cooldownUntil / minute) * minute)
-  return `Aguarde até ${until.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} para pedir outro link.`
+  const until = new Date(Math.ceil(instant / minute) * minute)
+  return until.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 }
 
 /**
@@ -132,21 +136,24 @@ export function useResendEmailVerification() {
       if (error instanceof ApiError) {
         if (error.status === 429) {
           const seconds = error.retryAfterSeconds ?? RATE_LIMIT_FALLBACK_SECONDS
+          const cooldownUntil = Date.now() + seconds * 1000
           // A cota é da conta, não da sessão: a espera vale mesmo depois de
           // um "Sair" — só o texto é da sessão que acabou.
           if (stale) {
-            patchState(key, { cooldownUntil: Date.now() + seconds * 1000 })
+            patchState(key, { cooldownUntil })
             return
           }
           patchState(key, {
-            cooldownUntil: Date.now() + seconds * 1000,
+            cooldownUntil,
             feedback: {
               kind: 'error',
               target: requestedTo,
               text:
                 error.retryAfterSeconds === undefined
                   ? normalizeError(error).message
-                  : `Você já pediu muitos links de validação na última hora. Aguarde ${formatWait(seconds)} e tente de novo.`,
+                  : // O horário, não "N minutos": este texto fica na tela a
+                    // espera inteira e o store não o renderiza de novo.
+                    `Você já pediu muitos links de validação na última hora. Aguarde até ${clockAt(cooldownUntil)} e tente de novo.`,
             },
           })
           return

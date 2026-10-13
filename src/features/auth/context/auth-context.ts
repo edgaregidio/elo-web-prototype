@@ -70,14 +70,17 @@ export interface AuthContextType {
    * `'signedOut'`: não havia sessão na tela, ou ela acabou pelo caminho
    * normal (sem troca pendente, um `SESSION_REVOKED` é "expirou"). Nunca rejeita.
    *
-   * `confirmed`: a página PROVA que este link aplicou a confirmação (204, ou
-   * "já usado" depois de uma tentativa sua sem resposta). Com troca pendente e
-   * as releituras sem resposta, isso basta para `'ended'` (a troca aplicada
-   * revogou a sessão). Sem a prova (ex.: a volta para a aba), fica `'alive'`.
+   * `confirmed`: a página tem o 204 deste link (ou "já usado" depois de uma
+   * tentativa sua sem resposta). Com troca pendente e as releituras sem
+   * resposta, encerra a sessão — a troca PODE ter sido aplicada — mas como
+   * `'endedUnconfirmed'` (aviso neutro): a página é pública e o link pode ser
+   * de OUTRA conta aberta no mesmo navegador, então só a revogação vista
+   * (`SESSION_REVOKED`) prova `'ended'` ("E-mail alterado"). Sem o 204 (ex.:
+   * a volta para a aba), fica `'alive'`.
    */
   settleSessionAfterEmailConfirm: (options?: {
     confirmed?: boolean
-  }) => Promise<'alive' | 'ended' | 'signedOut'>
+  }) => Promise<'alive' | 'ended' | 'endedUnconfirmed' | 'signedOut'>
   /** Aviso para a tela de login depois de uma sessão encerrada pelo sistema. */
   sessionNotice: string | null
   /**

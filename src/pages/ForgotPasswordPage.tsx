@@ -51,7 +51,8 @@ export function ForgotPasswordPage() {
       return
     }
     setError(null)
-    request.submit(email)
+    // Só as pontas saem (o campo é `type="text"`, ver `EmailField`).
+    request.submit(email.trim())
   }
 
   return (

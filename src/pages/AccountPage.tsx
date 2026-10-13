@@ -20,6 +20,9 @@ const inputClass =
 /** Troca voluntária da própria senha (PP-45). Todo perfil tem acesso. */
 export function AccountPage() {
   const { changeOwnPassword, noActiveMembership, user } = useAuth()
+  // O reenvio só com a validação ligada no ambiente: desligada, a API responde
+  // 202 sem mandar nada, e a tela diria "Link enviado".
+  const resendAction = user?.emailVerificationEnabled ? <ResendEmailVerificationButton /> : null
   const email = user?.email?.trim() || null
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -102,16 +105,16 @@ export function AccountPage() {
           <>
             <div className="flex flex-wrap items-center gap-3">
               <span className="break-all font-semibold text-text-base">{email}</span>
-              <EmailVerifiedBadge email={email} emailVerified={user?.emailVerified} />
+              <EmailVerifiedBadge
+                email={email}
+                // Com a validação desligada no ambiente, ninguém é validado: sem selo.
+                emailVerified={user?.emailVerificationEnabled ? user.emailVerified : undefined}
+              />
             </div>
             <p className="text-sm font-medium text-text-muted">
               É o e-mail que você usa para entrar. Para trocá-lo, peça a um administrador.
             </p>
-            <PendingEmailNotice
-              pendingEmail={user?.pendingEmail}
-              self
-              action={<ResendEmailVerificationButton />}
-            />
+            <PendingEmailNotice pendingEmail={user?.pendingEmail} self action={resendAction} />
           </>
         ) : user?.pendingEmail?.trim() ? (
           // Sem e-mail atual, mas com um endereço esperando confirmação (a API
@@ -121,7 +124,7 @@ export function AccountPage() {
             pendingEmail={user.pendingEmail}
             self
             hasCurrentEmail={false}
-            action={<ResendEmailVerificationButton />}
+            action={resendAction}
           />
         ) : (
           <p className="text-sm font-medium text-text-muted">

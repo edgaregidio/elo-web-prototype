@@ -69,6 +69,27 @@ describe('emailFilledNotice (PP-419)', () => {
   })
 })
 
+describe('pendingEmailNotice — conta inativa (PP-250)', () => {
+  it('não afirma o envio: o link sai na reativação', () => {
+    expect(
+      pendingEmailNotice({ pendingEmail: 'nova@gav.com.br', active: false }, 'nova@gav.com.br'),
+    ).toEqual({
+      title: 'Troca de e-mail pendente',
+      description:
+        'A troca para nova@gav.com.br fica pendente. Se a validação de e-mail estiver ativa, o link de confirmação será enviado quando a conta for reativada.',
+    })
+  })
+  it('ativa (ou sem o campo): o aviso de envio', () => {
+    expect(
+      pendingEmailNotice({ pendingEmail: 'nova@gav.com.br', active: true }, 'nova@gav.com.br')
+        ?.title,
+    ).toBe('Confirmação de e-mail enviada')
+    expect(pendingEmailNotice({ pendingEmail: 'nova@gav.com.br' }, 'nova@gav.com.br')?.title).toBe(
+      'Confirmação de e-mail enviada',
+    )
+  })
+})
+
 describe('caseOnlyEmailNotice (PP-250)', () => {
   const unverified = { email: 'ana@gav.com.br', emailVerified: false, pendingEmail: null }
   const written = { email: 'Ana@gav.com.br', pendingEmail: null, active: true }

@@ -178,6 +178,8 @@ function mergeProfile(prev: User, profile: User): User {
     // `false`, e o aviso reaparece.
     emailVerified: profile.emailVerified,
     emailVerifiedAt: profile.emailVerifiedAt,
+    // A chave da validação no ambiente: sem ela, nada de aviso nem selo.
+    emailVerificationEnabled: profile.emailVerificationEnabled,
     establishment: profile.establishment ?? prev.establishment,
     establishmentId: profile.establishment?.id ?? profile.establishmentId ?? prev.establishmentId,
     permissions: profile.permissions ?? prev.permissions,
@@ -329,36 +331,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * MESMA sondagem de novo — portão, refresh em `quiet` — em vez do
    * `loadProfile`: o refresh dele, recusado pela troca aplicada, limparia o
    * par com o motivo `expired`. Sem resposta de novo, deixa a tela como está —
-   * a não ser que a página traga a prova (`confirmed`): uma confirmação ACEITA
-   * (204) com troca pendente na tela só pode ter vindo do link do endereço
-   * novo, e então a troca foi aplicada e a sessão já está revogada. Aí encerra
-   * como `email_changed` em vez de manter uma tela que vai acabar "expirada".
+   * a não ser que a página traga o 204 (`confirmed`): com troca pendente na
+   * tela, a troca PODE ter sido aplicada e a sessão revogada — encerra em vez
+   * de manter uma tela que vai acabar "expirada", mas com o aviso NEUTRO
+   * (`email_change_unconfirmed`): a página é pública e o link pode ser de
+   * outra conta, então só a revogação vista prova `email_changed`.
    */
   const settleSessionAfterEmailConfirm = useCallback(
-    async (options: { confirmed?: boolean } = {}): Promise<'alive' | 'ended' | 'signedOut'> => {
+    async (
+      options: { confirmed?: boolean } = {},
+    ): Promise<'alive' | 'ended' | 'endedUnconfirmed' | 'signedOut'> => {
       const shown = userRef.current
       const of = readSession()
       if (!shown || !of.tokens) return 'signedOut'
       const pendingChange = Boolean(shown.pendingEmail?.trim())
       const isRevoked = (error: unknown) =>
         isSessionRefusalProof(error) && error.code === SESSION_REFUSAL_CODES.revoked
-      const reason = options.confirmed ? 'email_changed' : 'email_change_unconfirmed'
-      const endForEmailChange = async (): Promise<'ended' | 'alive'> => {
+      /**
+       * `proven`: a troca DESTA conta foi aplicada — a sessão foi revogada
+       * (`SESSION_REVOKED`) com a página trazendo o 204. Sem a revogação
+       * vista, o 204 não prova nada sobre esta conta (a página é pública e o
+       * link pode ser de OUTRA conta aberta no mesmo navegador): o fim é o
+       * aviso neutro, `email_change_unconfirmed`.
+       */
+      const endForEmailChange = async (
+        proven: boolean,
+      ): Promise<'ended' | 'endedUnconfirmed' | 'alive'> => {
+        const reason = proven ? 'email_changed' : 'email_change_unconfirmed'
         const cleared = await expireIfStillMine(of, { reason })
         if (cleared) {
           // Outra conta pode ter ocupado a tela no meio: o fim é desta sessão.
           if (userRef.current === shown) {
             resetUiOnly()
             setSessionNotice(
-              options.confirmed
-                ? PASSWORD_MESSAGES.emailChanged
-                : PASSWORD_MESSAGES.emailChangeUnconfirmed,
+              proven ? PASSWORD_MESSAGES.emailChanged : PASSWORD_MESSAGES.emailChangeUnconfirmed,
             )
           }
-          return 'ended'
+          return proven ? 'ended' : 'endedUnconfirmed'
         }
         // Outro escritor já limpou (e anunciou) ou gravou um par novo.
-        return readSession().tokens ? 'alive' : 'ended'
+        if (readSession().tokens) return 'alive'
+        return proven ? 'ended' : 'endedUnconfirmed'
       }
       /**
        * `/auth/me` no portão; num 401 sem prova, o refresh em `quiet` decide.
@@ -392,9 +405,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         return 'alive'
       }
-      if (pendingChange && result === 'revoked') return endForEmailChange()
+      if (pendingChange && result === 'revoked') {
+        return endForEmailChange(Boolean(options.confirmed))
+      }
       if (pendingChange && result === 'transient') {
-        if (options.confirmed) return endForEmailChange()
+        // Sem resposta, com o 204 na mão: a troca PODE ter sido aplicada (e a
+        // tela acabaria "expirada"), mas o link pode ser de outra conta —
+        // encerra com o aviso neutro, nunca afirmando o e-mail novo.
+        if (options.confirmed) return endForEmailChange(false)
         return readSession().tokens ? 'alive' : 'signedOut'
       }
       await loadProfile(readSession(), shown)

@@ -42,6 +42,10 @@ const FOCUS_REFRESH_INTERVAL_MS = 30_000
  * PP-248 — aviso persistente de e-mail não validado, no topo de toda tela
  * autenticada (vive no `DefaultLayout`).
  *
+ * Só com a validação ligada no ambiente (`emailVerificationEnabled === true`
+ * no `/auth/me`): desligada, todo mundo seria "não validado" e o reenvio
+ * diria "Link enviado" sem mandar nada.
+ *
  * Aparece com `emailVerified === false` vindo do `/auth/me`: o usuário lido
  * do token não tem o campo, e "ainda não sabemos" não é "não validado" — sem
  * isso o aviso piscaria a cada entrada. PP-250: aparece também com uma troca
@@ -55,9 +59,12 @@ const FOCUS_REFRESH_INTERVAL_MS = 30_000
 export function EmailVerificationBanner() {
   const { user, refreshProfile, settleSessionAfterEmailConfirm } = useAuth()
   const userId = user?.id ?? null
-  const unverified = user?.emailVerified === false
+  // Com a validação desligada no ambiente, nenhuma conta é validada e o
+  // reenvio não manda nada: sem aviso nenhum (`emailVerificationEnabled`).
+  const enabled = user?.emailVerificationEnabled === true
+  const unverified = enabled && user?.emailVerified === false
   const email = user?.email?.trim() || null
-  const pendingEmail = user?.pendingEmail?.trim() || null
+  const pendingEmail = (enabled && user?.pendingEmail?.trim()) || null
 
   const [dismissedFor, setDismissedFor] = useState<string | null>(() =>
     userId && isEmailBannerDismissed(userId) ? userId : null,

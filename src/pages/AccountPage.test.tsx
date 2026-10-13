@@ -319,6 +319,7 @@ describe('/conta — e-mail (PP-250)', () => {
           memberships: [{ company: { id: 'c', name: 'C' }, allUnits: true, units: [] }],
           email: 'eu@gav.com.br',
           emailVerified: true,
+          emailVerificationEnabled: true,
           ...extra,
         }),
       ),
@@ -372,6 +373,27 @@ describe('/conta — e-mail (PP-250)', () => {
     expect(resendCalls).toBe(1)
     expect(within(notice).getByRole('button', { name: 'Enviar link de validação' })).toBeDisabled()
     expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('PP-248: validação DESLIGADA no ambiente — sem selo, sem aviso do topo e sem botão de reenvio', async () => {
+    meWith({
+      emailVerified: false,
+      emailVerificationEnabled: false,
+      pendingEmail: 'novo@gav.com.br',
+    })
+    renderConta()
+    expect(await screen.findByTestId('pending-email-notice')).toBeInTheDocument()
+    expect(screen.queryByText('Não validado')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Enviar link de validação' })).toBeNull()
+    expect(screen.queryByRole('region', { name: /Aviso de/ })).toBeNull()
+  })
+
+  it('PP-248: uma API sem o campo (anterior) conta como desligada', async () => {
+    meWith({ emailVerified: false, emailVerificationEnabled: undefined })
+    renderConta()
+    expect(await screen.findByText('eu@gav.com.br')).toBeInTheDocument()
+    expect(screen.queryByText('Não validado')).toBeNull()
+    expect(screen.queryByRole('region', { name: /Aviso de/ })).toBeNull()
   })
 
   it('sem e-mail atual, com um endereço pendente: o aviso fala de cadastro (não de troca) e reenvia dali', async () => {

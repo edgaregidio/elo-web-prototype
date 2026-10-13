@@ -75,7 +75,9 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     async (path) => {
       renderAt(path)
       const field = await screen.findByLabelText('E-mail')
-      expect(field).toHaveAttribute('type', 'email')
+      // `type="text"`: com `type="email"` o Chrome converte o domínio com
+      // acento para punycode, e o legado não entraria (ver `EmailField`).
+      expect(field).toHaveAttribute('type', 'text')
       expect(field).toHaveAttribute('inputmode', 'email')
       expect(field).toHaveAttribute('autocomplete', 'username')
       // A validação é a da tela (em português), não a do navegador.
@@ -158,7 +160,7 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
     await user.type(await screen.findByLabelText('E-mail'), '  Op@X.com ')
     await user.click(screen.getByRole('button', { name: 'Enviar link' }))
     expect(await screen.findByText(NEUTRAL)).toBeInTheDocument()
-    // O campo de e-mail do navegador já tira as pontas; a caixa vai como veio.
+    // A tela tira as pontas; a caixa vai como veio.
     expect(requests).toEqual([{ login: 'Op@X.com' }])
   })
 
@@ -204,6 +206,30 @@ describe('/esqueci-senha (PP-45 parte 2)', () => {
       expect(requests).toEqual([])
     },
   )
+
+  it('domínio com acento vai como digitado, sem punycode, no login e no "Esqueci"', async () => {
+    const legacy = 'joao@construçõesabc.com.br'
+    const logins: unknown[] = []
+    server.use(
+      http.post('*/auth/login', async ({ request }) => {
+        logins.push(await request.json())
+        return HttpResponse.json({ message: 'x' }, { status: 401 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderAt('/login')
+    await user.type(await screen.findByLabelText('E-mail'), legacy)
+    await user.type(screen.getByLabelText('Senha'), 'senha-123')
+    await user.click(screen.getByRole('button', { name: /entrar no sistema/i }))
+    await waitFor(() => expect(logins).toEqual([{ login: legacy, password: 'senha-123' }]))
+    cleanup()
+
+    renderAt('/esqueci-senha')
+    await user.type(await screen.findByLabelText('E-mail'), legacy)
+    await user.click(screen.getByRole('button', { name: 'Enviar link' }))
+    expect(await screen.findByText(NEUTRAL)).toBeInTheDocument()
+    expect(requests).toEqual([{ login: legacy }])
+  })
 
   it.each(['ana@gav.c', 'joao@empresa.1a', 'ana@gav.com.'])(
     'e-mail legado que a migration gravou (%s) chega à API no login e no "Esqueci" (PP-250: o formato é da API)',

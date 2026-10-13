@@ -217,6 +217,9 @@ export function paganaUser(overrides: Partial<User> = {}): User {
       beneficiaryWrites: false,
       coupleWriteThrough: false,
     },
+    // PP-248: a validação de e-mail ligada no ambiente, como em produção depois
+    // do rollout — o teste da chave desligada sobrescreve.
+    emailVerificationEnabled: true,
     ...overrides,
   }
 }

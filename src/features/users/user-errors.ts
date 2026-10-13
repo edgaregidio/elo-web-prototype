@@ -54,11 +54,19 @@ export function emailFieldErrorOf(error: unknown): string | null {
  * anterior).
  */
 export function pendingEmailNotice(
-  user: { pendingEmail?: string | null } | null | undefined,
+  user: { pendingEmail?: string | null; active?: boolean } | null | undefined,
   requested: string | undefined,
 ) {
   const pending = user?.pendingEmail?.trim()
   if (!pending || !sameEmail(pending, requested)) return null
+  // Conta inativa depois do PATCH: a entrega descarta o link, e quem o manda
+  // de verdade é a reativação.
+  if (user?.active === false) {
+    return {
+      title: 'Troca de e-mail pendente',
+      description: `A troca para ${pending} fica pendente. ${PENDING_LINK_ON_REACTIVATION}`,
+    }
+  }
   return {
     title: 'Confirmação de e-mail enviada',
     description: `Enviamos um link para ${pending}. O e-mail atual continua valendo para entrar até o novo ser confirmado.`,
@@ -173,6 +181,13 @@ export function caseOnlyEmailNotice(
     description: `Se a validação de e-mail estiver ativa, enviamos um link de validação para ${written}; o link anterior deixou de valer.`,
   }
 }
+
+/**
+ * Troca pendente numa conta inativa: o link de confirmação sai na
+ * reativação (a entrega descarta os links de uma conta inativa).
+ */
+export const PENDING_LINK_ON_REACTIVATION =
+  'Se a validação de e-mail estiver ativa, o link de confirmação será enviado quando a conta for reativada.'
 
 /**
  * Conta inativa: a API guarda o link de validação para a reativação — que

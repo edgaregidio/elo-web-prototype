@@ -1263,6 +1263,27 @@ describe('GavUserPage — e-mail é o login (PP-250)', () => {
     )
   })
 
+  it('PP-250: conta INATIVA — o aviso e o toast não afirmam o envio (o link sai na reativação)', async () => {
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ active: false }))
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      loadedUser({ active: false, pendingEmail: 'novo@gav.com.br' }),
+    )
+    renderEdit()
+    await changeEmailAndSave('novo@gav.com.br')
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    const notice = await screen.findByTestId('pending-email-notice')
+    expect(notice).toHaveTextContent(
+      'o link de confirmação será enviado quando a conta for reativada',
+    )
+    expect(notice).not.toHaveTextContent('Enviamos')
+    expect(notify.info).toHaveBeenCalledWith(
+      'Troca de e-mail pendente',
+      expect.stringContaining('quando a conta for reativada'),
+    )
+    expect(notify.info).not.toHaveBeenCalledWith('Confirmação de e-mail enviada', expect.anything())
+  })
+
   it('PP-250: mudança só de caixa com troca já pendente — grava direto, sem "link enviado"', async () => {
     vi.mocked(getUser).mockResolvedValue(loadedUser({ pendingEmail: 'pendente@gav.com.br' }))
     // A API grava a caixa nova direto e deixa a pendência como estava.
@@ -1540,6 +1561,18 @@ describe('GavUserPage — e-mail legado fora da regra local (PP-250)', () => {
       expect(screen.queryByText('Informe um e-mail válido.')).toBeNull()
     },
   )
+
+  it('só a caixa corrigida (Ana@Gav.c → ana@gav.c) vai no PATCH, sem travar no formato', async () => {
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ email: 'Ana@Gav.c' }))
+    renderWithProviders(<GavUserPage />, { user: admin() })
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'ana@gav.c' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toMatchObject({ email: 'ana@gav.c' })
+    expect(screen.queryByText('Informe um e-mail válido.')).toBeNull()
+  })
 
   it('um endereço NOVO fora da regra continua barrado', async () => {
     vi.mocked(getUser).mockResolvedValue(loadedUser({ email: 'ana@gav.c' }))

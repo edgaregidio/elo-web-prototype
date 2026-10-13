@@ -36,6 +36,7 @@ const me = () =>
     email: 'ana@gav.com.br',
     emailVerified,
     emailVerifiedAt: emailVerified ? '2026-10-12T00:00:00.000Z' : null,
+    emailVerificationEnabled: true,
     pendingEmail,
     memberships: [{ company: { id: 'c', name: 'C' }, allUnits: true, units: [] }],
   })
@@ -445,7 +446,7 @@ describe('/validar-email (PP-250) — confirmar uma troca de e-mail com sessão'
     expect(readEndReason()).toBe('email_changed')
   })
 
-  it('troca pendente, confirmação ACEITA e /auth/me sem resposta duas vezes: o 204 prova a troca — "E-mail alterado", sem "expirou"', async () => {
+  it('troca pendente, confirmação ACEITA e /auth/me sem resposta duas vezes: encerra com o aviso NEUTRO (o link pode ser de outra conta), sem "expirou"', async () => {
     pendingEmail = 'novo@gav.com.br'
     let refreshCalls = 0
     server.use(
@@ -462,9 +463,13 @@ describe('/validar-email (PP-250) — confirmar uma troca de e-mail com sessão'
     )
     renderAt('/validar-email#tok-1', { session: true })
 
-    expect(await screen.findByRole('heading', { name: 'E-mail alterado' })).toBeInTheDocument()
+    // O 204 não prova que o link era DESTA conta: sem a revogação vista, nada
+    // de "E-mail alterado… entre com o e-mail novo".
+    expect(await screen.findByRole('heading', { name: 'Link confirmado' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(PASSWORD_MESSAGES.emailChangeUnconfirmed)
+    expect(screen.queryByRole('heading', { name: 'E-mail alterado' })).toBeNull()
     expect(getTokens()).toBeNull()
-    expect(readEndReason()).toBe('email_changed')
+    expect(readEndReason()).toBe('email_change_unconfirmed')
     expect(refreshCalls).toBe(0)
   })
 
@@ -511,7 +516,7 @@ describe('/validar-email (PP-250) — confirmar uma troca de e-mail com sessão'
     expect(readEndReason()).toBe('email_change_unconfirmed')
   })
 
-  it('troca pendente, "já usado" DEPOIS de uma tentativa sem resposta e /auth/me sem resposta: a mesma prova do sucesso', async () => {
+  it('troca pendente, "já usado" DEPOIS de uma tentativa sem resposta e /auth/me sem resposta: encerra com o aviso neutro, como o sucesso', async () => {
     pendingEmail = 'novo@gav.com.br'
     server.use(
       http.post('*/auth/email-verification/confirm', () => {
@@ -532,9 +537,10 @@ describe('/validar-email (PP-250) — confirmar uma troca de e-mail com sessão'
     failWith(400, 'EMAIL_VERIFICATION_TOKEN_USED')
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
 
-    expect(await screen.findByRole('heading', { name: 'E-mail alterado' })).toBeInTheDocument()
+    expect(await screen.findByText(PASSWORD_MESSAGES.emailChangeUnconfirmed)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'E-mail alterado' })).toBeNull()
     expect(getTokens()).toBeNull()
-    expect(readEndReason()).toBe('email_changed')
+    expect(readEndReason()).toBe('email_change_unconfirmed')
   })
 })
 

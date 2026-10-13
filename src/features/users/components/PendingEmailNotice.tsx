@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Clock } from 'lucide-react'
+import { PENDING_LINK_ON_REACTIVATION } from '../user-errors'
 
 /**
  * PP-250 — a troca de e-mail pedida para a conta e ainda não confirmada, ao
@@ -12,6 +13,7 @@ export function PendingEmailNotice({
   pendingEmail,
   self = false,
   hasCurrentEmail = true,
+  inactive = false,
   action,
 }: {
   pendingEmail: string | null | undefined
@@ -23,6 +25,11 @@ export function PendingEmailNotice({
    * continua valendo".
    */
   hasCurrentEmail?: boolean
+  /**
+   * A conta está desativada: a entrega descarta os links dela, e o de
+   * confirmação só sai na reativação — o texto não pode dizer que já saiu.
+   */
+  inactive?: boolean
   action?: ReactNode
 }) {
   const pending = pendingEmail?.trim()
@@ -37,13 +44,19 @@ export function PendingEmailNotice({
         Aguardando confirmação: <span className="break-all">{pending}</span>
       </p>
       <p className="font-medium text-text-muted">
-        {!hasCurrentEmail
-          ? self
-            ? 'Enviamos um link de confirmação para esse endereço. Abra o link para concluir o cadastro do seu acesso.'
-            : 'Enviamos um link de confirmação para esse endereço. Até ele ser confirmado, a conta segue sem e-mail cadastrado.'
-          : self
-            ? 'Enviamos um link de confirmação para o endereço novo. Até você abrir esse link, o e-mail atual continua valendo para entrar.'
-            : 'Enviamos um link de confirmação para o endereço novo. Até ele ser confirmado, o e-mail atual continua valendo para entrar.'}
+        {inactive
+          ? `${PENDING_LINK_ON_REACTIVATION} ${
+              hasCurrentEmail
+                ? 'Até ele ser confirmado, o e-mail atual continua valendo para entrar.'
+                : 'Até ele ser confirmado, a conta segue sem e-mail cadastrado.'
+            }`
+          : !hasCurrentEmail
+            ? self
+              ? 'Enviamos um link de confirmação para esse endereço. Abra o link para concluir o cadastro do seu acesso.'
+              : 'Enviamos um link de confirmação para esse endereço. Até ele ser confirmado, a conta segue sem e-mail cadastrado.'
+            : self
+              ? 'Enviamos um link de confirmação para o endereço novo. Até você abrir esse link, o e-mail atual continua valendo para entrar.'
+              : 'Enviamos um link de confirmação para o endereço novo. Até ele ser confirmado, o e-mail atual continua valendo para entrar.'}
       </p>
       {action}
     </div>

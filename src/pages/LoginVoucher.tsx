@@ -27,10 +27,11 @@ export function LoginVoucher() {
 
     // O aviso de sessão encerrada some sozinho: `login()` o limpa ao começar.
     try {
-      // PP-250: o e-mail é a credencial (`email`, não mais `login`). Valor
-      // cru: espaços e maiúsculas quem resolve é a API.
+      // PP-250: o e-mail é a credencial (`email`, não mais `login`). Só as
+      // pontas saem (o campo é `type="text"`, ver `EmailField`); a caixa
+      // vai como digitada — quem a ignora é a API.
       const outcome = await login({
-        email,
+        email: email.trim(),
         password,
       })
 

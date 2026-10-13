@@ -2644,6 +2644,17 @@ describe('UserCreatePage — e-mail é o login (PP-250)', () => {
     },
   )
 
+  it('e-mail legado só com a caixa corrigida (Ana@Gav.c → ana@gav.c): vai no PATCH, sem travar no formato', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser({ email: 'Ana@Gav.c', login: 'Ana@Gav.c' }))
+    vi.mocked(updateUser).mockReturnValueOnce(new Promise(() => {}))
+    renderEdit()
+    fireEvent.change(await screen.findByLabelText('E-mail'), { target: { value: 'ana@gav.c' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toMatchObject({ email: 'ana@gav.c' })
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
   it('e-mail legado editado para outro endereço inválido: o formato volta a valer', async () => {
     vi.mocked(getUser).mockResolvedValue(partnerUser({ email: 'ana@gav.c', login: 'ana@gav.c' }))
     renderEdit()

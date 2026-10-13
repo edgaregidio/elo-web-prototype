@@ -9,9 +9,12 @@ interface EmailFieldProps {
 
 /**
  * Campo "E-mail" com o ícone, comum ao login e ao pedido de redefinição.
- * PP-250: o e-mail é a credencial — o `login` antigo não entra mais. Campo de
- * e-mail de verdade (`type="email"`, teclado de e-mail no celular, o
- * autopreenchimento de usuário); a validação é a da própria tela
+ * PP-250: o e-mail é a credencial — o `login` antigo não entra mais. Teclado
+ * de e-mail no celular (`inputMode="email"`) e o autopreenchimento de usuário,
+ * mas `type="text"` DE PROPÓSITO: com `type="email"` o Chrome entrega em
+ * `.value` o domínio com acento convertido para punycode, e a API compara o
+ * valor cru (`lower(email) = lower(trim(valor))`) — um e-mail legado como
+ * `joao@construçõesabc.com.br` não entraria. A validação é a da própria tela
  * (`emailFieldError`, com o formulário em `noValidate`), para a mensagem sair
  * em português e no mesmo lugar das outras.
  */
@@ -35,7 +38,7 @@ export function EmailField({ id, value, onChange, placeholder }: EmailFieldProps
           value={value}
           onChange={(event) => onChange(event.target.value)}
           name="username"
-          type="email"
+          type="text"
           inputMode="email"
           autoComplete="username"
           // O limite do e-mail na API: além dele a recusa seria só um 400.

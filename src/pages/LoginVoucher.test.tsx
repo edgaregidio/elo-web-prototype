@@ -42,9 +42,9 @@ describe('LoginVoucher', () => {
     fillAndSubmit('  Teste.Central@Pagana.com.br ', 'segredo')
 
     await waitFor(() =>
-      // PP-250: o e-mail é a credencial (`email`, não `login`). O campo é
-      // `type="email"`, que já apara as pontas do valor (sanitização do
-      // navegador); a caixa segue como digitada — quem a ignora é a API.
+      // PP-250: o e-mail é a credencial (`email`, não `login`). A tela apara
+      // as pontas (o campo é `type="text"`); a caixa segue como digitada —
+      // quem a ignora é a API.
       expect(login).toHaveBeenCalledWith({
         email: 'Teste.Central@Pagana.com.br',
         password: 'segredo',

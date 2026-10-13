@@ -323,16 +323,12 @@ export default function UserCreatePage() {
       // administrador em silêncio (PP-240).
       // PP-250: a troca de e-mail pendente entra na comparação (ver
       // `PendingEmailChange`).
-      const collided =
-        base !== null &&
-        collidesWithServer(liveForm.current, base, next, {
-          previous: baselinePendingEmail.current,
-          next: user.pendingEmail,
-        })
+      const pending = { previous: baselinePendingEmail.current, next: user.pendingEmail }
+      const collided = base !== null && collidesWithServer(liveForm.current, base, next, pending)
       baseline.current = next
       baselinePendingEmail.current = user.pendingEmail
       if (!collided) baselineVersion.current = user.version
-      setForm((current) => (base ? rebaseForm(current, base, next) : next))
+      setForm((current) => (base ? rebaseForm(current, base, next, pending) : next))
       if (collided) {
         notify.warning(USER_VERSION_COLLISION_WARNING.title, USER_VERSION_COLLISION_WARNING.body)
       }

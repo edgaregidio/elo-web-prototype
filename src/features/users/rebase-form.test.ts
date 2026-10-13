@@ -34,6 +34,31 @@ describe('rebaseForm', () => {
   })
 })
 
+describe('rebaseForm — troca de e-mail pendente aplicada (PP-250)', () => {
+  const base = { name: 'Ana', email: 'ana@example.com' }
+
+  it('a troca pendente nova é o endereço digitado aqui: o campo volta ao e-mail do servidor', () => {
+    const current = { name: 'Ana', email: ' Novo@example.com ' }
+    expect(
+      rebaseForm(current, base, base, { previous: null, next: 'novo@example.com' }).email,
+    ).toBe('ana@example.com')
+  })
+
+  it('outra troca (ou nenhuma mudança na pendência): o digitado fica', () => {
+    const current = { name: 'Ana', email: 'novo@example.com' }
+    expect(
+      rebaseForm(current, base, base, { previous: null, next: 'outro@example.com' }).email,
+    ).toBe('novo@example.com')
+    expect(
+      rebaseForm(current, base, base, {
+        previous: 'novo@example.com',
+        next: 'novo@example.com',
+      }).email,
+    ).toBe('novo@example.com')
+    expect(rebaseForm(current, base, base).email).toBe('novo@example.com')
+  })
+})
+
 describe('collidesWithServer — troca de e-mail pendente (PP-250)', () => {
   const base = { name: 'Ana', email: 'ana@example.com' }
 

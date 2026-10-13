@@ -762,6 +762,33 @@ describe('GavUserPage — regressões da stack', () => {
       expect(updateUser).toHaveBeenCalledTimes(1)
     })
 
+    it('PP-250: troca de e-mail com resposta perdida que o servidor aplicou: o campo volta ao atual e o próximo Salvar não reenvia', async () => {
+      vi.mocked(updateUser)
+        .mockReset()
+        .mockRejectedValueOnce(new ApiError({ message: 'timeout' }))
+      vi.mocked(getUser)
+        .mockReset()
+        .mockResolvedValueOnce(loadedUser({ version: 3 }))
+        .mockResolvedValue(loadedUser({ version: 4, pendingEmail: 'novo@gav.com.br' }))
+      renderSelf()
+      await screen.findByDisplayValue('GAV Original')
+      fireEvent.change(screen.getByLabelText('E-mail'), {
+        target: { value: ' Novo@gav.com.br ' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+      await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
+
+      // O pedido chegou: o campo volta ao e-mail atual do servidor, sem colisão.
+      await waitFor(() => expect(screen.getByLabelText('E-mail')).toHaveValue('gav@example.com'))
+      expect(await screen.findByTestId('pending-email-notice')).toHaveTextContent('novo@gav.com.br')
+      expect(notify.warning).not.toHaveBeenCalled()
+
+      // Salvar sem editar: nada de reenviar o e-mail (o link já enviado vale).
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+      await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalled())
+      expect(updateUser).toHaveBeenCalledTimes(1)
+    })
+
     it('resposta do PATCH sem perfil resolvível contra os perfis GAV: o perfil fica e o próximo salvamento segue', async () => {
       // A resposta traz o perfil só pelo nome, e um nome fora dos perfis GAV:
       // `resolveRoleId` dá '' — o perfil da tela não pode virar ''.
@@ -1251,10 +1278,7 @@ describe('GavUserPage — e-mail é o login (PP-250)', () => {
     await waitFor(() =>
       expect(notify.success).toHaveBeenCalledWith('Usuário atualizado', expect.any(String)),
     )
-    expect(notify.info).not.toHaveBeenCalledWith(
-      'Confirmação de e-mail enviada',
-      expect.anything(),
-    )
+    expect(notify.info).not.toHaveBeenCalledWith('Confirmação de e-mail enviada', expect.anything())
   })
 
   it('mostra a troca pendente que já vem do servidor', async () => {

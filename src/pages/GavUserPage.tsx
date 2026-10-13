@@ -257,20 +257,13 @@ function GavUserForm({ userId }: { userId?: string }) {
   )
 
   /**
-   * PP-250: a troca de e-mail pendente foi retirada ("Cancelar troca"). A
-   * resposta é a conta sem `pendingEmail` e com a `version` nova: entra no
-   * cache e o efeito de hidratação a aplica como qualquer versão nova. A
-   * pendência de referência passa antes ao valor novo — a retirada foi feita
-   * AQUI, não é a troca de outro administrador colidindo com o campo.
+   * PP-250: a troca de e-mail pendente foi retirada AQUI ("Cancelar troca"):
+   * a pendência de referência passa ao valor novo antes de a conta entrar no
+   * cache (`CancelPendingEmailChange`), para o rebase não acusar colisão.
    */
-  const applyCancelledPendingEmail = useCallback(
-    async (user: User) => {
-      loadedPendingEmail.current = user.pendingEmail
-      await queryClient.cancelQueries({ queryKey: queryKeys.users.detail(user.id), exact: true })
-      queryClient.setQueryData(queryKeys.users.detail(user.id), user)
-    },
-    [queryClient],
-  )
+  const beforeCancelledPendingEmail = useCallback((user: User) => {
+    loadedPendingEmail.current = user.pendingEmail
+  }, [])
 
   // Hydrate editable drafts from remote user/access data.
   /* eslint-disable react-hooks/set-state-in-effect */
@@ -759,7 +752,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                         userId={userId}
                         pendingEmail={userQuery.data.pendingEmail}
                         version={() => loadedVersion.current}
-                        onCancelled={applyCancelledPendingEmail}
+                        onBeforeApply={beforeCancelledPendingEmail}
                       />
                     ) : undefined
                   }

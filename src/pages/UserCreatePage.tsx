@@ -337,20 +337,13 @@ export default function UserCreatePage() {
   )
 
   /**
-   * PP-250: a troca de e-mail pendente foi retirada ("Cancelar troca"). A
-   * resposta é a conta sem `pendingEmail` e com a `version` nova: entra no
-   * cache e o efeito de hidratação a aplica como qualquer versão nova. A
-   * pendência de referência passa antes ao valor novo — a retirada foi feita
-   * AQUI, não é a troca de outro administrador colidindo com o campo.
+   * PP-250: a troca de e-mail pendente foi retirada AQUI ("Cancelar troca"):
+   * a pendência de referência passa ao valor novo antes de a conta entrar no
+   * cache (`CancelPendingEmailChange`), para o rebase não acusar colisão.
    */
-  const applyCancelledPendingEmail = useCallback(
-    async (user: User) => {
-      baselinePendingEmail.current = user.pendingEmail
-      await queryClient.cancelQueries({ queryKey: queryKeys.users.detail(user.id), exact: true })
-      queryClient.setQueryData(queryKeys.users.detail(user.id), user)
-    },
-    [queryClient],
-  )
+  const beforeCancelledPendingEmail = useCallback((user: User) => {
+    baselinePendingEmail.current = user.pendingEmail
+  }, [])
 
   useEffect(() => {
     // Edição: hidrata com o que houver (cache incluso) e faz o rebase a cada
@@ -852,7 +845,7 @@ export default function UserCreatePage() {
                         userId={userId}
                         pendingEmail={userQuery.data.pendingEmail}
                         version={() => baselineVersion.current}
-                        onCancelled={applyCancelledPendingEmail}
+                        onBeforeApply={beforeCancelledPendingEmail}
                       />
                     ) : undefined
                   }

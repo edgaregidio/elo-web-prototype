@@ -2,6 +2,9 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Dialog } from '../../../components/common/Dialog'
 import { notify } from '../../../components/@core/CustomToast'
+import { useAuth } from '../../auth/context/use-auth'
+import { isSessionEndError } from '../../../lib/api/api-client'
+import { isWriteOutcomeUnknown } from '../../../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { updateUser } from '../api/users-api'
@@ -21,21 +24,32 @@ const buttonBase =
  * `version`: lida NA HORA do clique, a mesma que o "Salvar" da página mandaria
  * — se a página está segurando uma versão antiga (colisão, PP-240), o
  * cancelamento também é recusado com 409, em vez de retirar uma troca que o
- * operador não viu. `onCancelled` recebe a conta devolvida pela API: a página
- * a aplica (sem troca pendente) como uma versão nova do servidor.
+ * operador não viu.
+ *
+ * A conta devolvida pela API (sem troca pendente, `version` nova) entra no
+ * cache do detalhe, e o efeito de hidratação da página a aplica como qualquer
+ * versão nova do servidor. ANTES dessa escrita, `onBeforeApply(user)` deixa a
+ * página passar a pendência de referência ao valor novo — a retirada foi feita
+ * AQUI, não é a troca de outro administrador colidindo com o campo. A ordem
+ * importa: depois do cache, o rebase já teria acusado a colisão.
+ *
+ * A própria conta: o perfil do `AuthContext` é relido, para o aviso do topo
+ * soltar a troca retirada.
  */
 export function CancelPendingEmailChange({
   userId,
   pendingEmail,
   version,
-  onCancelled,
+  onBeforeApply,
 }: {
   userId: string
   pendingEmail: string
   version: () => number | undefined
-  onCancelled: (user: User) => void | Promise<void>
+  onBeforeApply: (user: User) => void
 }) {
   const queryClient = useQueryClient()
+  const { user: signedIn, refreshProfile } = useAuth()
+  const isSelf = signedIn?.id === userId
   const [confirming, setConfirming] = useState(false)
 
   const cancel = useMutation({
@@ -51,8 +65,14 @@ export function CancelPendingEmailChange({
     meta: { skipGlobalErrorToast: true },
     onSuccess: async (user) => {
       setConfirming(false)
-      await onCancelled(user)
+      onBeforeApply(user)
+      // Um GET do detalhe em voo pode trazer a conta de ANTES da retirada:
+      // cancelado, ele não a reverte. Sem `await` entre o cancelamento e a
+      // escrita, nenhum GET novo entra.
+      await queryClient.cancelQueries({ queryKey: queryKeys.users.detail(userId), exact: true })
+      queryClient.setQueryData(queryKeys.users.detail(userId), user)
       void queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
+      if (isSelf) void refreshProfile()
       notify.success(
         'Troca de e-mail cancelada',
         `O link enviado para ${pendingEmail} não vale mais. O e-mail atual continua sendo o de entrar.`,
@@ -60,6 +80,13 @@ export function CancelPendingEmailChange({
     },
     onError: (error) => {
       setConfirming(false)
+      // Fim de sessão: o login já diz por quê — nada de toast por cima.
+      if (isSessionEndError(error)) return
+      // Sem resposta confiável (rede, timeout, 5xx): a retirada pode ter
+      // valido. Relê a conta, e a tela mostra o estado real.
+      if (isWriteOutcomeUnknown(error)) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId) })
+      }
       // 409 de versão: relê a conta (a página faz o rebase), como no "Salvar".
       handleUserVersionConflict(queryClient, userId, error)
       notify.error(

@@ -1,3 +1,4 @@
+import type { PermissionFlag } from '../auth/permissions/permissions.catalog'
 import type {
   BatchStatementAction,
   BilledTo,
@@ -56,12 +57,42 @@ const LEGAL_FROM: Record<BatchStatementAction, readonly StatementStatus[]> = {
   MARK_PAID: ['APPROVED'],
 }
 
+/**
+ * `requires` é a flag que o servidor cobra por ação (`statement-transitions.ts`).
+ * Hoje as quatro pedem a mesma, que é também a da rota desta tela — mas é por
+ * AÇÃO que o servidor decide, e é por ação que o menu da linha esconde.
+ */
 export const BATCH_ACTIONS = [
-  { action: 'START_REVIEW', label: 'Iniciar análise' },
-  { action: 'APPROVE', label: 'Aprovar' },
-  { action: 'REJECT', label: 'Rejeitar' },
-  { action: 'MARK_PAID', label: 'Marcar como paga' },
-] as const satisfies readonly { action: BatchStatementAction; label: string }[]
+  { action: 'START_REVIEW', label: 'Iniciar análise', requires: 'canReviewStatements' },
+  { action: 'APPROVE', label: 'Aprovar', requires: 'canReviewStatements' },
+  { action: 'REJECT', label: 'Rejeitar', requires: 'canReviewStatements' },
+  { action: 'MARK_PAID', label: 'Marcar como paga', requires: 'canReviewStatements' },
+] as const satisfies readonly {
+  action: BatchStatementAction
+  label: string
+  requires: PermissionFlag
+}[]
+
+export type BatchActionOption = (typeof BATCH_ACTIONS)[number]
+
+/**
+ * As ações do menu de UMA linha (PP-324): as mesmas do lote, restritas ao que
+ * o status daquele extrato permite e ao que o usuário pode executar.
+ *
+ * A legalidade sai de `LEGAL_FROM`, a mesma tabela de `availabilityFor` — o
+ * menu e o lote não podem discordar sobre o que cabe num extrato. Aqui a ação
+ * que não cabe SOME, em vez de aparecer desabilitada com o motivo: no lote o
+ * botão é um só para a seleção inteira e precisa explicar por que não vale; no
+ * menu a lista já é a daquele extrato.
+ */
+export function rowActionsFor(
+  item: Pick<StatementListItem, 'status'>,
+  hasPermission: (flag: PermissionFlag) => boolean,
+): BatchActionOption[] {
+  return BATCH_ACTIONS.filter(
+    ({ action, requires }) => LEGAL_FROM[action].includes(item.status) && hasPermission(requires),
+  )
+}
 
 /** `yyyy-mm` do mês ANTERIOR ao de `reference` — o padrão da tela. */
 export function previousMonth(reference: Date = new Date()): string {

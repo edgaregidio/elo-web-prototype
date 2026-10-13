@@ -766,6 +766,257 @@ describe('MonthlyClosing — aprovar um só reusa a mesma conferência (3.15)', 
   })
 })
 
+describe('MonthlyClosing — menu de ações por linha (PP-324)', () => {
+  /** Abre o menu da linha de `name` e devolve o `menu` aberto. */
+  async function openRowMenu(user: ReturnType<typeof userEvent.setup>, name: string) {
+    await user.click(await screen.findByRole('button', { name: `Ações de ${name}` }))
+    return screen.findByRole('menu')
+  }
+
+  function itemNames(menu: HTMLElement): string[] {
+    return within(menu)
+      .queryAllByRole('menuitem')
+      .map((item) => item.textContent ?? '')
+  }
+
+  it('cada linha tem o seu controle, nomeado pelo parceiro', async () => {
+    mockList.mockResolvedValue(page([statement({ id: 'a' }), statement({ id: 'b' })]))
+    renderScreen()
+
+    expect(await screen.findByRole('button', { name: 'Ações de Parceiro a' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ações de Parceiro b' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Ações' })).toBeInTheDocument()
+  })
+
+  it('o menu traz as ações do lote que o status daquele extrato permite', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(
+      page([
+        statement({ id: 'a', status: 'SUBMITTED' }),
+        statement({ id: 'b', status: 'IN_REVIEW' }),
+        statement({ id: 'c', status: 'APPROVED' }),
+      ]),
+    )
+    renderScreen()
+
+    expect(itemNames(await openRowMenu(user, 'Parceiro a'))).toEqual(['Iniciar análise'])
+    await user.keyboard('{Escape}')
+    expect(itemNames(await openRowMenu(user, 'Parceiro b'))).toEqual(['Aprovar', 'Rejeitar'])
+    await user.keyboard('{Escape}')
+    // Já aprovado: nem analisar, nem aprovar, nem rejeitar.
+    expect(itemNames(await openRowMenu(user, 'Parceiro c'))).toEqual(['Marcar como paga'])
+  })
+
+  it('extrato sem ação possível: o menu abre e diz isso', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a', status: 'PAID' })]))
+    renderScreen()
+
+    const menu = await openRowMenu(user, 'Parceiro a')
+    expect(itemNames(menu)).toEqual([])
+    expect(menu).toHaveTextContent('Nenhuma ação disponível neste status.')
+  })
+
+  it('a ação que o usuário não pode executar não aparece no menu', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a', status: 'IN_REVIEW' })]))
+    // A tela montada sem a guarda da rota, para um usuário sem a flag das
+    // ações: a decisão do menu é dele, não só da rota.
+    renderWithProviders(<MonthlyClosing />, {
+      user: SEM_FLAG,
+      initialEntries: ['/financeiro/fechamento?period=2026-08'],
+    })
+
+    const menu = await openRowMenu(user, 'Parceiro a')
+    expect(itemNames(menu)).toEqual([])
+  })
+
+  it('"Iniciar análise" pelo menu afeta só a linha e preserva a seleção das outras', async () => {
+    const user = userEvent.setup()
+    const { notify } = await import('../components/@core/CustomToast')
+    mockList.mockResolvedValue(
+      page([
+        statement({ id: 'a' }),
+        statement({ id: 'b' }),
+        statement({ id: 'c', status: 'SUBMITTED' }),
+      ]),
+    )
+    mockBatch.mockResolvedValue(result([{ statementId: 'c', outcome: 'APPLIED' }]))
+    renderScreen()
+
+    await select(user, 'Parceiro a')
+    await select(user, 'Parceiro b')
+    const menu = await openRowMenu(user, 'Parceiro c')
+    await user.click(within(menu).getByRole('menuitem', { name: 'Iniciar análise' }))
+
+    // A mesma confirmação do lote, com UM extrato.
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('1 extrato(s)')
+    expect(dialog).toHaveTextContent('Parceiro c')
+    expect(dialog).not.toHaveTextContent('Parceiro a')
+    await user.click(within(dialog).getByRole('button', { name: 'Iniciar análise' }))
+
+    await waitFor(() => expect(mockBatch).toHaveBeenCalledTimes(1))
+    expect(mockBatch.mock.calls[0][0]).toEqual({
+      statementIds: ['c'],
+      action: 'START_REVIEW',
+      reason: undefined,
+      password: undefined,
+    })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(slot('selection-count')).toHaveTextContent('2 selecionado(s)')
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Parceiro a' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Parceiro b' })).toBeChecked()
+    expect(notify.success).toHaveBeenCalledWith('Ação concluída', 'Extrato atualizado.')
+  })
+
+  it('aprovar pelo menu exige a mesma conferência e a mesma senha, para aquele extrato só', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a' }), statement({ id: 'b' })]))
+    mockBatch.mockResolvedValue(result([{ statementId: 'b', outcome: 'APPLIED' }]))
+    renderScreen()
+
+    await select(user, 'Parceiro a')
+    const menu = await openRowMenu(user, 'Parceiro b')
+    await user.click(within(menu).getByRole('menuitem', { name: 'Aprovar' }))
+    const dialog = await screen.findByRole('dialog')
+
+    expect(slot('irreversible-warning')).toBeInTheDocument()
+    const confirm = within(dialog).getByRole('button', { name: 'Aprovar' })
+    expect(confirm).toBeDisabled()
+    for (const checkbox of within(dialog).getAllByRole('checkbox')) await user.click(checkbox)
+    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(2)
+    expect(confirm).toBeDisabled()
+    await user.type(within(dialog).getByLabelText(/sua senha/i), 's3nha')
+    await user.click(confirm)
+
+    await waitFor(() => expect(mockBatch).toHaveBeenCalledTimes(1))
+    expect(mockBatch.mock.calls[0][0]).toEqual({
+      statementIds: ['b'],
+      action: 'APPROVE',
+      reason: undefined,
+      password: 's3nha',
+    })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Parceiro a' })).toBeChecked()
+  })
+
+  it('rejeitar pelo menu exige o motivo, e ele vai no pedido daquele extrato', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a' }), statement({ id: 'b' })]))
+    mockBatch.mockResolvedValue(result([{ statementId: 'a', outcome: 'APPLIED' }]))
+    renderScreen()
+
+    const menu = await openRowMenu(user, 'Parceiro a')
+    await user.click(within(menu).getByRole('menuitem', { name: 'Rejeitar' }))
+    const dialog = await screen.findByRole('dialog')
+
+    const confirm = within(dialog).getByRole('button', { name: 'Rejeitar' })
+    expect(confirm).toBeDisabled()
+    await user.type(within(dialog).getByLabelText(/motivo da rejeição/i), 'CNPJ divergente')
+    await user.click(confirm)
+
+    await waitFor(() => expect(mockBatch).toHaveBeenCalledTimes(1))
+    expect(mockBatch.mock.calls[0][0]).toEqual({
+      statementIds: ['a'],
+      action: 'REJECT',
+      reason: 'CNPJ divergente',
+      password: undefined,
+    })
+  })
+
+  it('a linha que estava selecionada sai da seleção quando a ação do menu a move', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a' }), statement({ id: 'b' })]))
+    mockBatch.mockResolvedValue(result([{ statementId: 'a', outcome: 'APPLIED' }]))
+    renderScreen()
+
+    await select(user, 'Parceiro a')
+    await select(user, 'Parceiro b')
+    const menu = await openRowMenu(user, 'Parceiro a')
+    await user.click(within(menu).getByRole('menuitem', { name: 'Rejeitar' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText(/motivo da rejeição/i), 'nota ilegível')
+    await user.click(within(dialog).getByRole('button', { name: 'Rejeitar' }))
+
+    await waitFor(() => expect(slot('selection-count')).toHaveTextContent('1 selecionado(s)'))
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Parceiro b' })).toBeChecked()
+  })
+
+  it('a recusa do item pelo menu é dita em toast, e a seleção das outras continua', async () => {
+    const user = userEvent.setup()
+    const { notify } = await import('../components/@core/CustomToast')
+    mockList.mockResolvedValue(
+      page([statement({ id: 'a' }), statement({ id: 'b', status: 'SUBMITTED' })]),
+    )
+    mockBatch.mockResolvedValue(
+      result([
+        {
+          statementId: 'b',
+          outcome: 'REFUSED',
+          code: 'STATEMENT_ILLEGAL_TRANSITION',
+          status: 409,
+        },
+      ]),
+    )
+    renderScreen()
+
+    await select(user, 'Parceiro a')
+    const menu = await openRowMenu(user, 'Parceiro b')
+    await user.click(within(menu).getByRole('menuitem', { name: 'Iniciar análise' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Iniciar análise' }))
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    expect(vi.mocked(notify.error).mock.calls[0]).toEqual([
+      'Extrato não atualizado',
+      expect.stringMatching(/outra pessoa moveu este extrato/),
+    ])
+    // O painel de resultado é do LOTE ("os recusados continuam selecionados");
+    // a linha recusada pelo menu não estava na seleção.
+    expect(slots('batch-results')).toHaveLength(0)
+    expect(slot('selection-count')).toHaveTextContent('1 selecionado(s)')
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Parceiro a' })).toBeChecked()
+  })
+
+  it('o menu abre, percorre e fecha só pelo teclado, e o foco volta ao controle', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a' })]))
+    renderScreen()
+
+    const trigger = await screen.findByRole('button', { name: 'Ações de Parceiro a' })
+    trigger.focus()
+    await user.keyboard('{Enter}')
+
+    const menu = await screen.findByRole('menu')
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    const [aprovar, rejeitar] = within(menu).getAllByRole('menuitem')
+    // O item ativo é anunciado por `aria-activedescendant`, o padrão de menu.
+    await waitFor(() => expect(menu).toHaveAttribute('aria-activedescendant', aprovar.id))
+    await user.keyboard('{ArrowDown}')
+    await waitFor(() => expect(menu).toHaveAttribute('aria-activedescendant', rejeitar.id))
+
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+    expect(document.activeElement).toBe(trigger)
+  })
+
+  it('Enter no item escolhido abre a confirmação daquela ação', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a' })]))
+    renderScreen()
+
+    const trigger = await screen.findByRole('button', { name: 'Ações de Parceiro a' })
+    trigger.focus()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('menu')
+    await user.keyboard('{ArrowDown}{Enter}')
+
+    const dialog = await screen.findByRole('dialog', { name: 'Rejeitar extratos' })
+    expect(dialog.contains(document.activeElement)).toBe(true)
+  })
+})
+
 describe('MonthlyClosing — o atalho para a página do extrato (3.16)', () => {
   it('leva ao extrato detalhado daquele parceiro e mês, só com os consumidos', async () => {
     mockList.mockResolvedValue(page([statement({ id: 'a', period: '2026-08' })]))

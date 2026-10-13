@@ -11,9 +11,12 @@ import {
   formatCnpj,
   formatDaysSince,
   previousMonth,
+  rowActionsFor,
   summarizeStages,
 } from './monthly-closing'
-import type { StatementListItem } from './types/statement.types'
+import type { PermissionFlag } from '../auth/permissions/permissions.catalog'
+import { STATEMENT_STATUSES } from './types/statement.types'
+import type { StatementListItem, StatementStatus } from './types/statement.types'
 
 function statement(overrides: Partial<StatementListItem> = {}): StatementListItem {
   return {
@@ -154,6 +157,47 @@ describe('availabilityFor', () => {
       const selected = [statement({ id: 'a', status: 'OPEN' })]
       expect(availabilityFor(action, selected).reason).toContain('só vale a partir de')
     }
+  })
+})
+
+describe('rowActionsFor', () => {
+  const tudo = () => true
+  const acoes = (status: StatementStatus, can: (flag: PermissionFlag) => boolean = tudo) =>
+    rowActionsFor({ status }, can).map((option) => option.action)
+
+  it('oferece só o que o status do extrato permite', () => {
+    expect(acoes('SUBMITTED')).toEqual(['START_REVIEW'])
+    expect(acoes('IN_REVIEW')).toEqual(['APPROVE', 'REJECT'])
+    expect(acoes('APPROVED')).toEqual(['MARK_PAID'])
+  })
+
+  it('status sem ação de revisão não oferece nenhuma', () => {
+    for (const status of ['OPEN', 'CLOSED', 'PENDING_ATTACHMENT', 'REJECTED', 'PAID'] as const) {
+      expect(acoes(status)).toEqual([])
+    }
+  })
+
+  it('concorda com o lote: a ação aparece no menu exatamente quando o lote a habilita', () => {
+    // Uma tabela só de legalidade. Se o menu e o botão do lote divergissem, o
+    // operador veria uma ação num lugar e a recusa no outro.
+    for (const status of STATEMENT_STATUSES) {
+      for (const { action } of BATCH_ACTIONS) {
+        const noMenu = acoes(status).includes(action)
+        const noLote = availabilityFor(action, [statement({ status })]).enabled
+        expect(noMenu).toBe(noLote)
+      }
+    }
+  })
+
+  it('esconde a ação cuja permissão o usuário não detém', () => {
+    expect(acoes('IN_REVIEW', () => false)).toEqual([])
+    const pedidas: PermissionFlag[] = []
+    acoes('IN_REVIEW', (flag) => {
+      pedidas.push(flag)
+      return true
+    })
+    // A permissão é perguntada por AÇÃO, com a flag que o servidor cobra.
+    expect(pedidas).toEqual(['canReviewStatements', 'canReviewStatements'])
   })
 })
 

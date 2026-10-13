@@ -5,8 +5,11 @@ export const queryKeys = {
   },
   dashboard: {
     all: ['dashboard'] as const,
-    summary: (from?: string, to?: string, selection?: string) =>
-      [...queryKeys.dashboard.all, 'summary', { from, to, selection }] as const,
+    // Um mês só: o backend (`DashboardQueryDto`) não aceita intervalo, `from`
+    // e `to` são sempre o mesmo valor (ver Dashboard.tsx). `selection` saiu
+    // — existia só para o intervalo que o cabeçalho de contexto (PP-98)
+    // substituiu por um único período.
+    summary: (period?: string) => [...queryKeys.dashboard.all, 'summary', { period }] as const,
   },
   establishments: {
     all: ['establishments'] as const,
@@ -21,7 +24,7 @@ export const queryKeys = {
     list: (params?: Record<string, unknown>) => [...queryKeys.users.lists(), params] as const,
     detail: (id: string) => [...queryKeys.users.all, 'detail', id] as const,
     /**
-     * Só o rótulo (nome ou login) de um usuário, para exibir autores (PP-46).
+     * Só o rótulo (nome, e-mail ou login) de um usuário, para exibir autores (PP-46).
      * Chave própria: o `User` completo de `detail` é a base do PATCH da
      * página de edição e não pode ser semeado por quem só quer o nome.
      */
@@ -44,6 +47,10 @@ export const queryKeys = {
     all: ['vouchers'] as const,
     list: (params?: Record<string, unknown>) =>
       [...queryKeys.vouchers.all, 'list', params] as const,
+    // Consumidos do parceiro (com `totals` opcional, PP-58): chave própria
+    // para não colidir com a lista comum de vouchers.
+    totals: (params?: Record<string, unknown>) =>
+      [...queryKeys.vouchers.all, 'totals', params] as const,
     detail: (idOrCode: string) => [...queryKeys.vouchers.all, 'detail', idOrCode] as const,
     timeline: (id: string) => [...queryKeys.vouchers.all, 'timeline', id] as const,
     notifications: (id: string) => [...queryKeys.vouchers.all, 'notifications', id] as const,
@@ -70,9 +77,31 @@ export const queryKeys = {
   },
   statements: {
     all: ['statements'] as const,
-    list: (params?: { establishment?: string; period?: string; status?: string }) =>
-      [...queryKeys.statements.all, 'list', params] as const,
+    // Todo filtro entra na chave (intervalo, status como lista, offset...):
+    // consultas com filtros diferentes nunca compartilham cache.
+    list: (params?: {
+      establishment?: string
+      period?: string
+      periodFrom?: string
+      periodTo?: string
+      status?: string | string[]
+      limit?: number
+      offset?: number
+      [extra: string]: unknown
+    }) => [...queryKeys.statements.all, 'list', params] as const,
     detail: (id: string) => [...queryKeys.statements.all, 'detail', id] as const,
+    /**
+     * TODOS os extratos de um estabelecimento sob um filtro (`scope`),
+     * paginados e agregados no cliente (`fetchAllStatements`) — guarda
+     * `{ items, total }` de TODAS as páginas, não o `PageResult` de uma
+     * página só que `list()` guarda. `scope` distingue agregados diferentes
+     * do mesmo estabelecimento (ex.: "todos" vs "não pagos") — sem isso dois
+     * filtros diferentes compartilhariam a mesma chave e o mesmo cache.
+     * Chave própria pra não compartilhar formato com `list({ establishment
+     * })`, mas ainda sob `statements.all` para a invalidação.
+     */
+    allForEstablishment: (id: string, scope: string) =>
+      [...queryKeys.statements.all, 'all-for-establishment', id, scope] as const,
   },
   // PP-345 — o status do push da política (`GET /sync-policy/status`).
   syncPolicy: {

@@ -1,0 +1,74 @@
+import { Ban, X } from 'lucide-react'
+
+/** Modal de Rejeição de Fatura (GAV): o motivo é obrigatório. */
+export function RejectStatementModal({
+  reason,
+  isPending,
+  onReasonChange,
+  onClose,
+  onConfirm,
+}: {
+  reason: string
+  isPending: boolean
+  onReasonChange: (reason: string) => void
+  onClose: () => void
+  onConfirm: () => void
+}) {
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+      <div className="w-full max-w-md bg-card border border-border rounded-[32px] p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+        <div className="flex items-start justify-between gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-red-500/10 text-red-500 flex items-center justify-center shrink-0">
+            <Ban size={22} />
+          </div>
+          <button
+            onClick={onClose}
+            className="text-text-muted hover:text-primary transition-colors p-2"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <h3 className="text-2xl font-black tracking-tighter text-text-base mt-5">
+          Rejeitar Fatura?
+        </h3>
+        <p className="text-sm text-text-muted font-medium mt-2 leading-relaxed">
+          Informe o motivo da rejeição. A fatura retornará para o status{' '}
+          <strong className="text-text-base">REJECTED</strong> para que o parceiro possa reenviar o
+          documento corrigido.
+        </p>
+
+        <div className="mt-4">
+          <label className="mb-2 block text-xs font-black uppercase text-text-muted">
+            Motivo da Rejeição (obrigatório)
+          </label>
+          <textarea
+            rows={3}
+            value={reason}
+            onChange={(e) => onReasonChange(e.target.value)}
+            placeholder="Ex: Nota fiscal ilegível — reenvie o documento digitalizado."
+            className="w-full rounded-2xl border border-border bg-page p-4 text-sm text-text-base outline-none focus:border-primary transition-all resize-none"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-6">
+          <button
+            type="button"
+            onClick={onClose}
+            className="cursor-pointer rounded-2xl border border-border px-5 py-3 text-xs font-black uppercase tracking-widest text-text-base hover:bg-page transition-all"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            disabled={!reason.trim() || isPending}
+            onClick={onConfirm}
+            className="cursor-pointer rounded-2xl bg-red-600 px-5 py-3 text-xs font-black uppercase tracking-widest text-white hover:bg-red-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {isPending ? 'Enviando...' : 'Rejeitar Fatura'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

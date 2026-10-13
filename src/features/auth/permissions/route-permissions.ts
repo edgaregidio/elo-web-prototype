@@ -1,3 +1,4 @@
+import { BENEFICIARY_LIST_PRESETS } from '../../beneficiaries/components/beneficiary-list-presets'
 import type { PermissionRequirement } from './permission-requirement'
 
 export interface RoutePermission {
@@ -11,19 +12,19 @@ export interface RoutePermission {
 /** Single source for route gates, sidebar visibility and post-login fallback. */
 export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
   {
-    path: '/dashboard',
+    path: '/relatorios',
     requirement: 'canViewMonthlyHistory',
-    menu: { label: 'Dashboard' },
+    menu: { label: 'Relatórios' },
     landingPriority: 0,
   },
   {
-    path: '/users',
+    path: '/usuarios',
     requirement: 'canManageUsers',
     menu: { label: 'Usuários' },
     landingPriority: 3,
   },
   {
-    path: '/grant-requests',
+    path: '/solicitacoes',
     // `canManageUsers` é a flag com que a API lista e cancela os pedidos: quem
     // pede precisa acompanhar e cancelar o próprio pedido aqui.
     // `canApproveGrantRequests` libera só os botões de aprovar/recusar, na
@@ -33,7 +34,7 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
     landingPriority: 7,
   },
   {
-    path: '/partners',
+    path: '/parceiros',
     // As duas flags que a API aceita nas LEITURAS de `/establishments`, de onde
     // a lista e o detalhe do parceiro leem: `canManageMasterData` (cadastro) e
     // `canReviewStatements` (a mesa de extratos trabalha a partir da página do
@@ -44,15 +45,27 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
     landingPriority: 2,
   },
   {
-    path: '/benefits',
+    path: '/parceiros/beneficios',
     requirement: 'canManageMasterData',
     menu: { label: 'Benefícios' },
     landingPriority: 5,
   },
   {
-    path: '/beneficiaries',
+    path: BENEFICIARY_LIST_PRESETS.pj.path,
     requirement: 'canManageMasterData',
-    menu: { label: 'Beneficiários' },
+    menu: { label: 'Brindes · PJ' },
+    landingPriority: 6,
+  },
+  {
+    path: BENEFICIARY_LIST_PRESETS.casais.path,
+    requirement: 'canManageMasterData',
+    menu: { label: 'Brindes · Casais' },
+    landingPriority: 6,
+  },
+  {
+    path: BENEFICIARY_LIST_PRESETS.funcionarios.path,
+    requirement: 'canManageMasterData',
+    menu: { label: 'Brindes · Funcionários' },
     landingPriority: 6,
   },
   {
@@ -65,7 +78,7 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
     landingPriority: 4,
   },
   {
-    path: '/verification',
+    path: '/consultar',
     requirement: 'canValidateVouchers',
     menu: { label: 'Verificação' },
     landingPriority: 1,
@@ -108,12 +121,4 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
 
 export function requirementForPath(path: string): PermissionRequirement | undefined {
   return ROUTE_PERMISSIONS.find((entry) => entry.path === path)?.requirement
-}
-
-export function getFirstAllowedRoute(can: (requirement: PermissionRequirement) => boolean): string {
-  return (
-    [...ROUTE_PERMISSIONS]
-      .sort((a, b) => a.landingPriority - b.landingPriority)
-      .find((entry) => can(entry.requirement))?.path ?? '/no-access'
-  )
 }

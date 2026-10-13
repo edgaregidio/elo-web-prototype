@@ -55,8 +55,11 @@ async function fetchPasswordTrail(userId: string): Promise<AuditEntry[]> {
 }
 
 /**
- * A conta tem senha temporária pendente: o caminho é gerar outra. `active`
- * desconhecido (ex.: o 409, que diz que o cache está velho) cobre os dois casos.
+ * Mensagem transitória do 409 que a API de ANTES da PP-241
+ * (`pagana-catalog-apps#399`, ainda não mergeado) manda ao "Exigir" com uma
+ * temporária em aberto. Sem esta entrada, `describeApiError` cai no
+ * fallback genérico se este PR subir antes do #399 — remover só depois do
+ * #399 estar em produção.
  */
 function temporaryPendingMessage(active: boolean | undefined): string {
   const base = 'Esta conta tem uma senha temporária pendente'
@@ -72,8 +75,8 @@ const ERRORS = {
   byCode: {
     ...COMMON_API_ERROR_MESSAGES,
     USER_INACTIVE: 'Ative a conta antes de gerar uma senha temporária.',
-    // Neutra: o `active` em cache pode estar velho (o 409 diz justamente que
-    // a conta mudou), então a mensagem cobre os dois casos.
+    // Transitório (ver `temporaryPendingMessage`): a API de antes do #399
+    // ainda pode mandar este código enquanto os dois não estiverem no ar.
     TEMPORARY_PASSWORD_PENDING: temporaryPendingMessage(undefined),
     CANNOT_RESET_OWN_PASSWORD: OWN_PASSWORD_HINT,
   },
@@ -235,9 +238,11 @@ export function UserPasswordActions({
         return
       }
     } else if (err.status === 409 || err.status === 404) {
-      // 409 (USER_INACTIVE, TEMPORARY_PASSWORD_PENDING) e 404 dizem que o
-      // cache está desatualizado (conta mudada ou removida por outro admin):
-      // revalida para a tela refletir o estado real.
+      // 404 diz que o cache está desatualizado (conta removida por outro
+      // admin). No "Gerar", 409 é USER_INACTIVE (cache com a conta ainda
+      // ativa). No "Exigir", a API (PP-241, pagana-catalog-apps#399) não
+      // documenta mais 409 nenhum — chegando um, é inesperado; revalida por
+      // precaução, não porque algum 409 seja esperado nesse caminho.
       revalidate()
     }
     notify.error('Senha e acesso', describeApiError(err, ERRORS))
@@ -334,14 +339,19 @@ export function UserPasswordActions({
   // não é Pagana: nem oferece o botão.
   const paganaOnly = Boolean(user.pagana) && !isPagana
   const temporaryDisabled = paganaOnly || !user.active
-  // Com senha temporária (vigente ou vencida) a API recusa a marcação
-  // (409 TEMPORARY_PASSWORD_PENDING): o caminho é gerar outra.
-  // Já marcada, marcar de novo não muda nada (204 sem efeito).
+  // Já marcada (com ou sem senha temporária em aberto), marcar de novo não
+  // muda nada (204 sem efeito, PP-241) — desabilitado só pra não convidar um
+  // clique que não faz nada, não porque a API recusaria. `Boolean(expiresAt)`
+  // é defensivo: a API nunca manda essa combinação (#399 documenta
+  // `temporaryPasswordExpiresAt` como "never non-null without
+  // mustChangePassword"), mas um cache desatualizado poderia — sem isto, um
+  // clique nesse estado anômalo pareceria sucesso (204 sem efeito) com o
+  // diálogo prometendo encerrar sessões que não serão encerradas.
   const resetDisabled = paganaOnly || Boolean(expiresAt) || Boolean(user.mustChangePassword)
 
   // Um botão que fica desabilitado com o foco nele (ex.: 409 seguido do
-  // refetch que traz a conta inativa ou com temporária) jogaria o foco no
-  // `body`: leva-o ao título do bloco antes de o navegador fazer isso.
+  // refetch que traz a conta inativa ou já marcada pra troca) jogaria o
+  // foco no `body`: leva-o ao título do bloco antes de o navegador fazer isso.
   useLayoutEffect(() => {
     const active = document.activeElement
     if (
@@ -415,11 +425,7 @@ export function UserPasswordActions({
           disabled={resetDisabled}
           title={
             paganaHint ??
-            (expiresAt
-              ? temporaryPendingMessage(user.active)
-              : user.mustChangePassword
-                ? CHANGE_ALREADY_REQUIRED_HINT
-                : undefined)
+            (user.mustChangePassword || expiresAt ? CHANGE_ALREADY_REQUIRED_HINT : undefined)
           }
           className={`${buttonBase} bg-primary text-white hover:bg-primary-hover`}
         >
@@ -437,11 +443,13 @@ export function UserPasswordActions({
         </button>
       </div>
 
-      {expiresAt && !paganaOnly && (
-        // O motivo de "Exigir nova senha" estar desabilitado, visível (não só
-        // no tooltip) e com o caminho que resolve.
+      {expiry === 'expired' && !paganaOnly && (
+        // A temporária venceu: a conta fica sem acesso (TEMPORARY_PASSWORD_EXPIRED
+        // no login) até alguém gerar outra — #399 mantém este remédio mesmo com
+        // `mustChangePassword` já true, então o "Exigir" desabilitado (achado #2)
+        // não pode ser a única orientação visível.
         <p className="mt-3 text-xs font-medium text-text-muted">
-          {temporaryPendingMessage(user.active)}
+          A senha temporária venceu: gere uma nova (ative a conta antes, se estiver inativa).
         </p>
       )}
 
@@ -629,8 +637,9 @@ function useActorNames(
       queryKey: queryKeys.users.label(id),
       queryFn: async () => {
         const actor = await getUser(id)
-        // Nome vazio ("") cai para o login: nunca um rótulo em branco.
-        return actor.name || actor.login
+        // Nome vazio ("") cai para o e-mail (PP-250: a identidade) e, numa
+        // conta legada sem e-mail, para o login: nunca um rótulo em branco.
+        return actor.name || actor.email || actor.login
       },
       retry: false,
       // Nome de autor quase não muda: não refaz a cada foco nem a cada visita.
@@ -639,7 +648,7 @@ function useActorNames(
     })),
   })
   const labels = new Map<string, string>()
-  labels.set(target.id, target.name || target.login)
+  labels.set(target.id, target.name || target.email || target.login)
   actorIds.forEach((id, index) => {
     const result = results[index]
     if (result?.data !== undefined) labels.set(id, result.data)

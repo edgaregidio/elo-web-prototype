@@ -92,6 +92,18 @@ describe('useListState', () => {
     expect(result.current.filters.status).toBe('CONSUMED') // quick survives
   })
 
+  it('setFilter resets the page unless keepPage is asked for', () => {
+    const { result } = renderHook(() => useListState(CONFIG), {
+      wrapper: wrapperWithEntry('/vouchers?establishment=abc&page=3'),
+    })
+    act(() => result.current.setFilter('establishment', null, { keepPage: true }))
+    expect(result.current.filters.establishment).toBeUndefined()
+    expect(result.current.page).toBe(3)
+
+    act(() => result.current.setFilter('establishment', 'xyz'))
+    expect(result.current.page).toBe(1)
+  })
+
   it('setting a filter back to its default removes it from the URL', () => {
     const { result } = renderHook(() => useListState(CONFIG), { wrapper })
     act(() => result.current.setFilter('status', 'AVAILABLE'))
@@ -142,6 +154,78 @@ describe('useListState', () => {
 
     expect(result.current.setFilter).toBe(firstSetFilter)
     expect(result.current.clearAdvancedFilters).toBe(firstClearAdvancedFilters)
+  })
+
+  // C1 (PP-98 PR3): a busca global navega para a MESMA rota com um `q` novo
+  // (ex.: /vouchers → /vouchers?q=BBB). A página não remonta, então o hook
+  // precisa acompanhar o `q` que veio de fora em vez de reescrever o antigo.
+  it('follows an external navigation to the same route with a new q', () => {
+    const { result } = renderHook(
+      () => ({ list: useListState(CONFIG), navigate: useNavigate(), location: useLocation() }),
+      { wrapper: wrapperWithEntry('/vouchers?q=AAA&page=2') },
+    )
+    act(() => vi.advanceTimersByTime(350))
+    expect(result.current.list.queryParams.search).toBe('AAA')
+
+    act(() => result.current.navigate('/vouchers?q=BBB'))
+    expect(result.current.list.searchInput).toBe('BBB')
+    expect(result.current.list.queryParams.search).toBe('BBB')
+
+    act(() => vi.advanceTimersByTime(350))
+    expect(new URLSearchParams(result.current.location.search).get('q')).toBe('BBB')
+    expect(result.current.list.searchInput).toBe('BBB')
+    expect(result.current.list.queryParams.search).toBe('BBB')
+  })
+
+  // Corrida relatada em revisão: o timer do debounce de "BBB" (disparado pela
+  // navegação externa) é cancelado pela digitação antes de disparar, então
+  // `debouncedSearch` nunca passa por "BBB" — settla direto de volta em
+  // "AAA", o MESMO texto de antes da navegação. Sem tratar isso, o efeito de
+  // sincronização via (a string) via comparar só o texto concluiria "nada
+  // mudou" e nunca reescreveria a URL, deixando-a presa em "BBB" enquanto o
+  // campo e a consulta mostram "AAA".
+  it('retyping the old text within the debounce window after an external nav still reconciles the URL', () => {
+    const { result } = renderHook(
+      () => ({ list: useListState(CONFIG), navigate: useNavigate(), location: useLocation() }),
+      { wrapper: wrapperWithEntry('/vouchers?q=AAA&page=2') },
+    )
+    act(() => vi.advanceTimersByTime(350))
+
+    act(() => result.current.navigate('/vouchers?q=BBB'))
+    act(() => result.current.list.setSearch('AAA'))
+    act(() => vi.advanceTimersByTime(350))
+
+    expect(result.current.list.searchInput).toBe('AAA')
+    expect(new URLSearchParams(result.current.location.search).get('q')).toBe('AAA')
+    expect(result.current.list.queryParams.search).toBe('AAA')
+  })
+
+  it('an external navigation that drops q clears the search input', () => {
+    const { result } = renderHook(
+      () => ({ list: useListState(CONFIG), navigate: useNavigate(), location: useLocation() }),
+      { wrapper: wrapperWithEntry('/vouchers?q=AAA') },
+    )
+    act(() => vi.advanceTimersByTime(350))
+
+    act(() => result.current.navigate('/vouchers'))
+    act(() => vi.advanceTimersByTime(350))
+    expect(result.current.list.searchInput).toBe('')
+    expect(result.current.list.queryParams.search).toBeUndefined()
+    expect(result.current.location.search).toBe('')
+  })
+
+  it('an external navigation that changes only other params keeps the typed search', () => {
+    const { result } = renderHook(
+      () => ({ list: useListState(CONFIG), navigate: useNavigate(), location: useLocation() }),
+      { wrapper },
+    )
+    act(() => result.current.list.setSearch('maria'))
+    act(() => vi.advanceTimersByTime(350))
+    act(() => result.current.navigate('/vouchers?q=maria&status=ALL'))
+    act(() => vi.advanceTimersByTime(350))
+    expect(result.current.list.searchInput).toBe('maria')
+    expect(result.current.list.filters.status).toBe('ALL')
+    expect(new URLSearchParams(result.current.location.search).get('q')).toBe('maria')
   })
 
   it('saves the managed query string in sessionStorage when filters change', async () => {

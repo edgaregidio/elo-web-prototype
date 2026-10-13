@@ -41,7 +41,7 @@ export function Profiles() {
         </div>
         <button
           type="button"
-          onClick={() => navigate('/profiles/new')}
+          onClick={() => navigate('/perfis/novo')}
           className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white transition-colors hover:bg-primary-hover"
         >
           <Plus size={18} /> Novo perfil
@@ -165,7 +165,7 @@ export function Profiles() {
                             type="button"
                             aria-label={`Editar perfil ${profile.label}`}
                             title="Editar perfil"
-                            onClick={() => navigate(`/profiles/${profile.id}`)}
+                            onClick={() => navigate(`/perfis/${profile.id}`)}
                             className="cursor-pointer rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary"
                           >
                             <Edit size={18} />

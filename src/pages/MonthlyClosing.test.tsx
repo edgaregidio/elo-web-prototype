@@ -478,8 +478,12 @@ describe('MonthlyClosing — o modal de aprovação (3.7, 3.8, 3.9, 3.10)', () =
     // Regex: o CNPJ divide o mesmo elemento com o valor, então a comparação
     // exata por `textContent` não casa.
     expect(within(dialog).getByText(/11\.222\.333\/0001-81/)).toBeInTheDocument()
-    expect(slot('irreversible-warning')).toHaveTextContent(/zeev/i)
-    expect(slot('irreversible-warning')).toHaveTextContent(/não pode ser desfeita/i)
+    // O que a aprovação faz, pelo termo do glossário — nunca pelo nome da
+    // integração de pagamento, que pode trocar sem a tela mudar (PP-336).
+    expect(slot('irreversible-warning')).toHaveTextContent(
+      'A aprovação envia o extrato para pagamento e não pode ser desfeita.',
+    )
+    expect(slot('irreversible-warning')).not.toHaveTextContent(/zeev|uau/i)
   })
 
   it('um extrato sem CNPJ de faturamento é sinalizado e impede a confirmação', async () => {

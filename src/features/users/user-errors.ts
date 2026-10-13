@@ -74,7 +74,7 @@ export function pendingEmailNotice(
  * grava direto, mas é outro aviso (`caseOnlyEmailNotice`).
  */
 export function emailFilledNotice(
-  user: { email?: string | null } | null | undefined,
+  user: { email?: string | null; active?: boolean } | null | undefined,
   requested: string | undefined,
   previousEmail: string | null | undefined,
 ) {
@@ -83,13 +83,42 @@ export function emailFilledNotice(
   if (!written || !sameEmail(written, requested)) return null
   return {
     title: 'E-mail cadastrado',
-    description: `${written} já é o e-mail de entrada. Se a validação de e-mail estiver ativa, enviamos um link para validá-lo.`,
+    // Conta inativa depois do PATCH: a API só manda o link na reativação.
+    description:
+      user?.active === false
+        ? `${written} já é o e-mail de entrada. ${EMAIL_LINK_ON_REACTIVATION}`
+        : `${written} já é o e-mail de entrada. Se a validação de e-mail estiver ativa, enviamos um link para validá-lo.`,
   }
 }
 
 /** PP-419: a ajuda do campo "E-mail" na edição de uma conta sem e-mail. */
 export const EMAIL_FILL_HELP =
   'O e-mail passa a valer na hora. Se a validação de e-mail estiver ativa, enviaremos um link para validá-lo.'
+
+/**
+ * A ajuda do campo "E-mail" das telas de usuário (criação e edição). Conta
+ * SEM e-mail (`null` ou vazio na resposta — PP-419): cadastro, não troca; se
+ * o formulário a deixa inativa, o link só sai na reativação. `undefined` (a
+ * conta ainda não chegou, ou uma API que omite o campo — que fica desligado)
+ * não é "sem e-mail": vale a ajuda da troca.
+ */
+export function emailHelpText({
+  editing,
+  loadedEmail,
+  active,
+}: {
+  editing: boolean
+  loadedEmail: string | null | undefined
+  active: boolean
+}): string {
+  if (!editing) return 'É o e-mail que o usuário vai usar para entrar.'
+  if (loadedEmail !== undefined && !loadedEmail?.trim()) {
+    return active
+      ? EMAIL_FILL_HELP
+      : `O e-mail passa a valer na hora. ${EMAIL_LINK_ON_REACTIVATION}`
+  }
+  return 'É o e-mail de entrada do usuário. Um e-mail novo só passa a valer depois de confirmado pelo link enviado a ele.'
+}
 
 /**
  * A conta como estava ANTES do PATCH, no que decide o aviso do e-mail: o
@@ -136,3 +165,22 @@ export function caseOnlyEmailNotice(
 /** Conta inativa: a API guarda o link de validação para a reativação. */
 export const EMAIL_LINK_ON_REACTIVATION =
   'O link de validação será enviado quando a conta for reativada.'
+
+/**
+ * O aviso do e-mail depois de um PATCH (`requested` = o e-mail enviado), um
+ * só, igual nas duas páginas: troca pendente (`pendingEmailNotice`),
+ * cadastro numa conta sem e-mail (`emailFilledNotice`) ou mudança só de caixa
+ * (`caseOnlyEmailNotice`). `null`: fica no "Usuário atualizado".
+ */
+export function emailSaveNotice(
+  user:
+    { email?: string | null; pendingEmail?: string | null; active?: boolean } | null | undefined,
+  requested: string | undefined,
+  before: EmailBeforeWrite,
+) {
+  return (
+    pendingEmailNotice(user, requested) ??
+    emailFilledNotice(user, requested, before.email) ??
+    caseOnlyEmailNotice(user, requested, before)
+  )
+}

@@ -3,8 +3,11 @@ import { ApiError } from '../../lib/api/api-error'
 import { API_CODE_MESSAGES } from '../../lib/errors/sharedMessages'
 import {
   caseOnlyEmailNotice,
+  EMAIL_FILL_HELP,
   emailFieldErrorOf,
   emailFilledNotice,
+  emailHelpText,
+  emailSaveNotice,
   pendingEmailNotice,
 } from './user-errors'
 
@@ -103,6 +106,61 @@ describe('caseOnlyEmailNotice (PP-250)', () => {
     expect(caseOnlyEmailNotice(written, undefined, unverified)).toBeNull()
     expect(
       caseOnlyEmailNotice(written, 'Ana@gav.com.br', { ...unverified, email: null }),
+    ).toBeNull()
+  })
+})
+
+describe('emailFilledNotice — conta inativa (PP-419)', () => {
+  it('a resposta diz inativa: não promete link, ele sai na reativação', () => {
+    expect(
+      emailFilledNotice({ email: 'novo@gav.com.br', active: false }, 'novo@gav.com.br', null),
+    ).toEqual({
+      title: 'E-mail cadastrado',
+      description:
+        'novo@gav.com.br já é o e-mail de entrada. O link de validação será enviado quando a conta for reativada.',
+    })
+  })
+})
+
+describe('emailHelpText (PP-419)', () => {
+  const change =
+    'É o e-mail de entrada do usuário. Um e-mail novo só passa a valer depois de confirmado pelo link enviado a ele.'
+  it('criação: o e-mail de entrar', () => {
+    expect(emailHelpText({ editing: false, loadedEmail: undefined, active: true })).toBe(
+      'É o e-mail que o usuário vai usar para entrar.',
+    )
+  })
+  it('conta sem e-mail (null ou vazio): cadastro; inativa, o link sai na reativação', () => {
+    expect(emailHelpText({ editing: true, loadedEmail: null, active: true })).toBe(EMAIL_FILL_HELP)
+    expect(emailHelpText({ editing: true, loadedEmail: ' ', active: true })).toBe(EMAIL_FILL_HELP)
+    expect(emailHelpText({ editing: true, loadedEmail: null, active: false })).toBe(
+      'O e-mail passa a valer na hora. O link de validação será enviado quando a conta for reativada.',
+    )
+  })
+  it('com e-mail, ou `email` ausente (carregando / API que o omite): a ajuda da troca', () => {
+    expect(emailHelpText({ editing: true, loadedEmail: 'a@gav.com.br', active: true })).toBe(change)
+    expect(emailHelpText({ editing: true, loadedEmail: undefined, active: true })).toBe(change)
+  })
+})
+
+describe('emailSaveNotice', () => {
+  it('um aviso só: troca pendente, cadastro ou mudança só de caixa', () => {
+    expect(
+      emailSaveNotice({ pendingEmail: 'novo@gav.com.br' }, 'novo@gav.com.br', {
+        email: 'a@gav.com.br',
+      })?.title,
+    ).toBe('Confirmação de e-mail enviada')
+    expect(
+      emailSaveNotice({ email: 'novo@gav.com.br' }, 'novo@gav.com.br', { email: null })?.title,
+    ).toBe('E-mail cadastrado')
+    expect(
+      emailSaveNotice({ email: 'A@gav.com.br', active: true }, 'A@gav.com.br', {
+        email: 'a@gav.com.br',
+        emailVerified: false,
+      })?.title,
+    ).toBe('Link de validação enviado')
+    expect(
+      emailSaveNotice({ email: 'a@gav.com.br' }, undefined, { email: 'a@gav.com.br' }),
     ).toBeNull()
   })
 })

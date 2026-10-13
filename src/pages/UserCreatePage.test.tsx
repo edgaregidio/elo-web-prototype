@@ -2578,6 +2578,35 @@ describe('UserCreatePage — e-mail é o login (PP-250)', () => {
     expect(notify.info).not.toHaveBeenCalled()
   })
 
+  it('PP-419: conta inativa sem e-mail — a ajuda e o aviso não prometem link: ele sai na reativação', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser({ email: null, active: false }))
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      partnerUser({ email: 'novo@parceiro.com.br', emailVerified: false, active: false }) as never,
+    )
+    renderEdit()
+    expect(
+      await screen.findByText(
+        'O e-mail passa a valer na hora. O link de validação será enviado quando a conta for reativada.',
+      ),
+    ).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'novo@parceiro.com.br' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.info).toHaveBeenCalledWith(
+        'E-mail cadastrado',
+        'novo@parceiro.com.br já é o e-mail de entrada. O link de validação será enviado quando a conta for reativada.',
+      ),
+    )
+  })
+
+  it('PP-419: API que omite o `email` — campo desligado, sem a ajuda de cadastro', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser({ email: undefined }))
+    renderEdit()
+    await waitFor(() => expect(screen.getByLabelText('E-mail')).toBeDisabled())
+    expect(await screen.findByText(/só passa a valer depois de confirmado/)).toBeInTheDocument()
+    expect(screen.queryByText(/O e-mail passa a valer na hora/)).toBeNull()
+  })
+
   it('não deixa apagar o e-mail de uma conta que tem um', async () => {
     vi.mocked(getUser).mockResolvedValue(partnerUser())
     renderEdit()

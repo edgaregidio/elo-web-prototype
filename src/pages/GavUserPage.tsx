@@ -18,11 +18,9 @@ import { CancelPendingEmailChange } from '../features/users/components/CancelPen
 import {
   USER_EMAIL_CODE_MESSAGES,
   emailFieldErrorOf,
-  pendingEmailNotice,
-  emailFilledNotice,
-  caseOnlyEmailNotice,
+  emailHelpText,
+  emailSaveNotice,
   type EmailBeforeWrite,
-  EMAIL_FILL_HELP,
 } from '../features/users/user-errors'
 import { isValidEmail } from '../lib/email'
 import { createUser, getUser, grantUserProfile, updateUser } from '../features/users/api/users-api'
@@ -494,17 +492,11 @@ function GavUserForm({ userId }: { userId?: string }) {
           'As alterações foram salvas com sucesso.',
         )
       }
-      // PP-250: a troca de e-mail pedida agora fica pendente — o aviso diz
-      // para onde o link foi e que o e-mail atual segue valendo. Só se a
-      // pendência devolvida é o endereço enviado (ver `pendingEmailNotice`).
-      const pendingNotice = pendingEmailNotice(user, requestedEmail)
-      if (pendingNotice) notify.info(pendingNotice.title, pendingNotice.description)
-      // PP-419: numa conta sem e-mail, o endereço vale na hora (cadastro).
-      const filledNotice = emailFilledNotice(user, requestedEmail, emailBefore.email)
-      if (filledNotice) notify.info(filledNotice.title, filledNotice.description)
-      // PP-250: mudança só de caixa numa conta ainda não validada: link novo.
-      const caseNotice = caseOnlyEmailNotice(user, requestedEmail, emailBefore)
-      if (caseNotice) notify.info(caseNotice.title, caseNotice.description)
+      // PP-250/PP-419: o aviso do e-mail enviado, se houver — troca pendente
+      // (para onde o link foi), cadastro numa conta sem e-mail (vale na hora) ou
+      // mudança só de caixa (link novo). Ver `emailSaveNotice`.
+      const emailNotice = emailSaveNotice(user, requestedEmail, emailBefore)
+      if (emailNotice) notify.info(emailNotice.title, emailNotice.description)
       navigate(`/usuarios/${user.id}`)
     },
     onError: (error) => {
@@ -739,12 +731,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                 />
               </label>
               <p id="gav-user-email-help" className="mt-1 text-xs text-text-muted">
-                {!editing
-                  ? 'É o e-mail que o usuário vai usar para entrar.'
-                  : loadedEmail !== undefined && !loadedEmail?.trim()
-                    ? // PP-419: conta sem e-mail — cadastro, não troca.
-                      EMAIL_FILL_HELP
-                    : 'É o e-mail de entrada do usuário. Um e-mail novo só passa a valer depois de confirmado pelo link enviado a ele.'}
+                {emailHelpText({ editing, loadedEmail, active })}
               </p>
               {emailServerError && (
                 <p role="alert" className="mt-1 text-sm font-semibold text-red-500">

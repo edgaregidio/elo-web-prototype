@@ -1372,6 +1372,28 @@ describe('GavUserPage — e-mail é o login (PP-250)', () => {
     expect(notify.info).not.toHaveBeenCalled()
   })
 
+  it('PP-419: conta inativa sem e-mail — a ajuda e o aviso não prometem link: ele sai na reativação', async () => {
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ email: null, active: false }))
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      loadedUser({ email: 'novo@gav.com.br', emailVerified: false, active: false }),
+    )
+    renderEdit()
+    await screen.findByDisplayValue('GAV Original')
+    expect(
+      screen.getByText(
+        'O e-mail passa a valer na hora. O link de validação será enviado quando a conta for reativada.',
+      ),
+    ).toBeInTheDocument()
+    await changeEmailAndSave('novo@gav.com.br')
+
+    await waitFor(() =>
+      expect(notify.info).toHaveBeenCalledWith(
+        'E-mail cadastrado',
+        'novo@gav.com.br já é o e-mail de entrada. O link de validação será enviado quando a conta for reativada.',
+      ),
+    )
+  })
+
   it('mostra a troca pendente que já vem do servidor', async () => {
     vi.mocked(getUser).mockResolvedValue(loadedUser({ pendingEmail: 'pendente@gav.com.br' }))
     renderEdit()

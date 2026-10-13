@@ -417,7 +417,7 @@ function GavUserForm({ userId }: { userId?: string }) {
           wrote: true,
           base,
           structureError: false,
-          emailRequested: changes.email !== undefined,
+          requestedEmail: changes.email,
         }
       }
       const wrote = !editing || Object.keys(changes).length > 0
@@ -434,19 +434,19 @@ function GavUserForm({ userId }: { userId?: string }) {
             roleId,
             establishmentId: null,
           })
-      const emailRequested = editing && changes.email !== undefined
+      const requestedEmail = editing ? changes.email : undefined
       try {
         await saveStructure(user.id)
-        return { user, wrote, base, structureError: false, emailRequested }
+        return { user, wrote, base, structureError: false, requestedEmail }
       } catch {
-        return { user, wrote, base, structureError: true, emailRequested }
+        return { user, wrote, base, structureError: true, requestedEmail }
       }
     },
     meta: { skipGlobalErrorToast: true },
     onSuccess: async (outcome) => {
       // A sessão acabou com a escrita própria: a tela já é a do login.
       if ('sessionEnded' in outcome) return
-      const { user, wrote, base, structureError, emailRequested } = outcome
+      const { user, wrote, base, structureError, requestedEmail } = outcome
       setEmailServerError(null)
       // `lists()` é o prefixo de todas as listas; `list()` sem filtro não
       // casa com nenhuma lista filtrada em cache.
@@ -492,8 +492,9 @@ function GavUserForm({ userId }: { userId?: string }) {
         )
       }
       // PP-250: a troca de e-mail pedida agora fica pendente — o aviso diz
-      // para onde o link foi e que o e-mail atual segue valendo.
-      const pendingNotice = emailRequested ? pendingEmailNotice(user) : null
+      // para onde o link foi e que o e-mail atual segue valendo. Só se a
+      // pendência devolvida é o endereço enviado (ver `pendingEmailNotice`).
+      const pendingNotice = pendingEmailNotice(user, requestedEmail)
       if (pendingNotice) notify.info(pendingNotice.title, pendingNotice.description)
       navigate(`/usuarios/${user.id}`)
     },

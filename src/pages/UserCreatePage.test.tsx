@@ -2466,6 +2466,26 @@ describe('UserCreatePage — e-mail é o login (PP-250)', () => {
     )
   })
 
+  it('PP-250: mudança só de caixa com troca já pendente — grava direto, sem "link enviado"', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser({ pendingEmail: 'novo@parceiro.com.br' }))
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      partnerUser({ email: 'OP@parceiro.com.br', pendingEmail: 'novo@parceiro.com.br' }) as never,
+    )
+    renderEdit()
+    await screen.findByTestId('pending-email-notice')
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'OP@parceiro.com.br' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-8', { email: 'OP@parceiro.com.br' }])
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith('Usuário atualizado', expect.any(String)),
+    )
+    expect(notify.info).not.toHaveBeenCalledWith(
+      'Confirmação de e-mail enviada',
+      expect.anything(),
+    )
+  })
+
   it('não deixa apagar o e-mail de uma conta que tem um', async () => {
     vi.mocked(getUser).mockResolvedValue(partnerUser())
     renderEdit()

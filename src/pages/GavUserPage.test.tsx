@@ -1236,6 +1236,27 @@ describe('GavUserPage — e-mail é o login (PP-250)', () => {
     )
   })
 
+  it('PP-250: mudança só de caixa com troca já pendente — grava direto, sem "link enviado"', async () => {
+    vi.mocked(getUser).mockResolvedValue(loadedUser({ pendingEmail: 'pendente@gav.com.br' }))
+    // A API grava a caixa nova direto e deixa a pendência como estava.
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      loadedUser({ email: 'GAV@example.com', pendingEmail: 'pendente@gav.com.br' }),
+    )
+    renderEdit()
+    await screen.findByTestId('pending-email-notice')
+    await changeEmailAndSave('GAV@example.com')
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ email: 'GAV@example.com' })
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith('Usuário atualizado', expect.any(String)),
+    )
+    expect(notify.info).not.toHaveBeenCalledWith(
+      'Confirmação de e-mail enviada',
+      expect.anything(),
+    )
+  })
+
   it('mostra a troca pendente que já vem do servidor', async () => {
     vi.mocked(getUser).mockResolvedValue(loadedUser({ pendingEmail: 'pendente@gav.com.br' }))
     renderEdit()

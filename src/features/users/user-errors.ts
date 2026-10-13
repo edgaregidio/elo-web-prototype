@@ -45,12 +45,20 @@ export function emailFieldErrorOf(error: unknown): string | null {
 
 /**
  * O aviso depois de um PATCH que pediu a troca de e-mail (PP-250): a troca
- * fica pendente até o endereço novo confirmar. `null` quando a resposta não
- * traz troca pendente (o e-mail reenviado era o atual, ou uma API anterior).
+ * fica pendente até o endereço novo confirmar. Só quando a pendência da
+ * resposta É o endereço enviado (`requested`): uma mudança só de caixa grava
+ * direto e deixa intacta uma troca pendente que já existia — nenhum link saiu
+ * agora, e o aviso não pode dizer que saiu. `null` também quando a resposta
+ * não traz troca pendente (o e-mail reenviado era o atual, ou uma API
+ * anterior).
  */
-export function pendingEmailNotice(user: { pendingEmail?: string | null } | null | undefined) {
+export function pendingEmailNotice(
+  user: { pendingEmail?: string | null } | null | undefined,
+  requested: string | undefined,
+) {
   const pending = user?.pendingEmail?.trim()
-  if (!pending) return null
+  if (!pending || requested === undefined) return null
+  if (pending.toLowerCase() !== requested.trim().toLowerCase()) return null
   return {
     title: 'Confirmação de e-mail enviada',
     description: `Enviamos um link para ${pending}. O e-mail atual continua valendo para entrar até o novo ser confirmado.`,

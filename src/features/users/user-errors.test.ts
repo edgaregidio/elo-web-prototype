@@ -24,15 +24,21 @@ describe('emailFieldErrorOf (PP-250)', () => {
 
 describe('pendingEmailNotice (PP-250)', () => {
   it('com troca pendente: para onde o link foi e que o atual segue valendo', () => {
-    expect(pendingEmailNotice({ pendingEmail: 'novo@gav.com.br' })).toEqual({
+    expect(pendingEmailNotice({ pendingEmail: 'novo@gav.com.br' }, ' Novo@GAV.com.br ')).toEqual({
       title: 'Confirmação de e-mail enviada',
       description:
         'Enviamos um link para novo@gav.com.br. O e-mail atual continua valendo para entrar até o novo ser confirmado.',
     })
   })
   it('sem troca pendente (ou API anterior): nada', () => {
-    expect(pendingEmailNotice({ pendingEmail: null })).toBeNull()
-    expect(pendingEmailNotice({})).toBeNull()
-    expect(pendingEmailNotice(undefined)).toBeNull()
+    expect(pendingEmailNotice({ pendingEmail: null }, 'novo@gav.com.br')).toBeNull()
+    expect(pendingEmailNotice({}, 'novo@gav.com.br')).toBeNull()
+    expect(pendingEmailNotice(undefined, 'novo@gav.com.br')).toBeNull()
+  })
+  it('e-mail não enviado neste PATCH: nada, mesmo com troca pendente', () => {
+    expect(pendingEmailNotice({ pendingEmail: 'novo@gav.com.br' }, undefined)).toBeNull()
+  })
+  it('a pendência é OUTRA (mudança só de caixa com troca já pendente): nenhum link saiu agora', () => {
+    expect(pendingEmailNotice({ pendingEmail: 'novo@gav.com.br' }, 'Ana@gav.com.br')).toBeNull()
   })
 })

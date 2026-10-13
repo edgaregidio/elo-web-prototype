@@ -589,8 +589,9 @@ export default function UserCreatePage() {
         }
         notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
         // PP-250: a troca de e-mail pedida agora fica pendente — o aviso diz
-        // para onde o link foi e que o e-mail atual segue valendo.
-        const pendingNotice = changes.email !== undefined ? pendingEmailNotice(updated) : null
+        // para onde o link foi e que o e-mail atual segue valendo. Só se a
+        // pendência devolvida é o endereço enviado (ver `pendingEmailNotice`).
+        const pendingNotice = pendingEmailNotice(updated, changes.email)
         if (pendingNotice) notify.info(pendingNotice.title, pendingNotice.description)
         if (mounted.current && changes.roleId) {
           notify.warning(

@@ -2536,8 +2536,8 @@ describe('UserCreatePage — e-mail é o login (PP-250)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() =>
       expect(notify.info).toHaveBeenCalledWith(
-        'Link de validação enviado',
-        'Enviamos um link de validação para OP@parceiro.com.br; o link anterior deixou de valer.',
+        'E-mail atualizado',
+        'Se a validação de e-mail estiver ativa, enviamos um link de validação para OP@parceiro.com.br; o link anterior deixou de valer.',
       ),
     )
     expect(notify.success).toHaveBeenCalledWith('Usuário atualizado', expect.any(String))
@@ -2559,7 +2559,10 @@ describe('UserCreatePage — e-mail é o login (PP-250)', () => {
         'O link de validação será enviado quando a conta for reativada.',
       ),
     )
-    expect(notify.info).not.toHaveBeenCalledWith('Link de validação enviado', expect.anything())
+    expect(notify.info).not.toHaveBeenCalledWith(
+      'E-mail atualizado',
+      expect.stringContaining('enviamos um link'),
+    )
   })
 
   it('PP-250: mudança só de caixa numa conta já validada — só "Usuário atualizado"', async () => {

@@ -75,9 +75,9 @@ describe('caseOnlyEmailNotice (PP-250)', () => {
 
   it('ativa, não validada, sem troca pendente: link novo para a grafia nova', () => {
     expect(caseOnlyEmailNotice(written, 'Ana@gav.com.br', unverified)).toEqual({
-      title: 'Link de validação enviado',
+      title: 'E-mail atualizado',
       description:
-        'Enviamos um link de validação para Ana@gav.com.br; o link anterior deixou de valer.',
+        'Se a validação de e-mail estiver ativa, enviamos um link de validação para Ana@gav.com.br; o link anterior deixou de valer.',
     })
   })
   it('inativa (depois do PATCH): o link sai na reativação', () => {
@@ -158,7 +158,7 @@ describe('emailSaveNotice', () => {
         email: 'a@gav.com.br',
         emailVerified: false,
       })?.title,
-    ).toBe('Link de validação enviado')
+    ).toBe('E-mail atualizado')
     expect(
       emailSaveNotice({ email: 'a@gav.com.br' }, undefined, { email: 'a@gav.com.br' }),
     ).toBeNull()

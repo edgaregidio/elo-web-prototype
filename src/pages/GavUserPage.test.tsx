@@ -1327,8 +1327,8 @@ describe('GavUserPage — e-mail é o login (PP-250)', () => {
 
     await waitFor(() =>
       expect(notify.info).toHaveBeenCalledWith(
-        'Link de validação enviado',
-        'Enviamos um link de validação para GAV@example.com; o link anterior deixou de valer.',
+        'E-mail atualizado',
+        'Se a validação de e-mail estiver ativa, enviamos um link de validação para GAV@example.com; o link anterior deixou de valer.',
       ),
     )
   })
@@ -1348,7 +1348,10 @@ describe('GavUserPage — e-mail é o login (PP-250)', () => {
         'O link de validação será enviado quando a conta for reativada.',
       ),
     )
-    expect(notify.info).not.toHaveBeenCalledWith('Link de validação enviado', expect.anything())
+    expect(notify.info).not.toHaveBeenCalledWith(
+      'E-mail atualizado',
+      expect.stringContaining('enviamos um link'),
+    )
   })
 
   it('PP-250: mudança só de caixa numa conta ainda não validada COM troca pendente — sem link', async () => {

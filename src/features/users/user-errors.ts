@@ -157,8 +157,8 @@ export function caseOnlyEmailNotice(
     return { title: 'E-mail atualizado', description: EMAIL_LINK_ON_REACTIVATION }
   }
   return {
-    title: 'Link de validação enviado',
-    description: `Enviamos um link de validação para ${written}; o link anterior deixou de valer.`,
+    title: 'E-mail atualizado',
+    description: `Se a validação de e-mail estiver ativa, enviamos um link de validação para ${written}; o link anterior deixou de valer.`,
   }
 }
 

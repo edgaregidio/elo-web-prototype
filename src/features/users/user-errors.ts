@@ -64,3 +64,29 @@ export function pendingEmailNotice(
     description: `Enviamos um link para ${pending}. O e-mail atual continua valendo para entrar até o novo ser confirmado.`,
   }
 }
+
+/**
+ * PP-419: o e-mail de uma conta que não tinha nenhum (legado) não fica
+ * pendente — a API o grava na hora como e-mail e login, ainda não validado, e
+ * manda o link de validação (quando a validação está ligada, o que a tela não
+ * sabe: o texto não afirma o envio). Só quando o e-mail da resposta É o
+ * enviado e a conta não tinha e-mail antes; uma mudança só de caixa também
+ * grava direto, mas não manda link nenhum — fica no "Usuário atualizado".
+ */
+export function emailFilledNotice(
+  user: { email?: string | null } | null | undefined,
+  requested: string | undefined,
+  previousEmail: string | null | undefined,
+) {
+  if (requested === undefined || previousEmail?.trim()) return null
+  const written = user?.email?.trim()
+  if (!written || written.toLowerCase() !== requested.trim().toLowerCase()) return null
+  return {
+    title: 'E-mail cadastrado',
+    description: `${written} já é o e-mail de entrada. Se a validação de e-mail estiver ativa, enviamos um link para validá-lo.`,
+  }
+}
+
+/** PP-419: a ajuda do campo "E-mail" na edição de uma conta sem e-mail. */
+export const EMAIL_FILL_HELP =
+  'O e-mail passa a valer na hora. Se a validação de e-mail estiver ativa, enviaremos um link para validá-lo.'

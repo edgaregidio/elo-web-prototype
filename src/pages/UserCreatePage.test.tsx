@@ -2480,10 +2480,48 @@ describe('UserCreatePage — e-mail é o login (PP-250)', () => {
     await waitFor(() =>
       expect(notify.success).toHaveBeenCalledWith('Usuário atualizado', expect.any(String)),
     )
-    expect(notify.info).not.toHaveBeenCalledWith(
-      'Confirmação de e-mail enviada',
-      expect.anything(),
+    expect(notify.info).not.toHaveBeenCalledWith('Confirmação de e-mail enviada', expect.anything())
+  })
+
+  it('PP-419: conta sem e-mail — ajuda própria; o e-mail cadastrado vale na hora, sem "troca pendente"', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser({ email: null }))
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      partnerUser({ email: 'novo@parceiro.com.br', emailVerified: false }) as never,
     )
+    renderEdit()
+    expect(
+      await screen.findByText(
+        'O e-mail passa a valer na hora. Se a validação de e-mail estiver ativa, enviaremos um link para validá-lo.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/só passa a valer depois de confirmado/)).toBeNull()
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'novo@parceiro.com.br' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-8', { email: 'novo@parceiro.com.br' }])
+    await waitFor(() =>
+      expect(notify.info).toHaveBeenCalledWith(
+        'E-mail cadastrado',
+        'novo@parceiro.com.br já é o e-mail de entrada. Se a validação de e-mail estiver ativa, enviamos um link para validá-lo.',
+      ),
+    )
+    expect(notify.info).not.toHaveBeenCalledWith('Confirmação de e-mail enviada', expect.anything())
+  })
+
+  it('PP-419: mudança só de caixa numa conta com e-mail — só "Usuário atualizado", sem link', async () => {
+    vi.mocked(getUser).mockResolvedValue(partnerUser())
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      partnerUser({ email: 'OP@parceiro.com.br' }) as never,
+    )
+    renderEdit()
+    fireEvent.change(await screen.findByLabelText('E-mail'), {
+      target: { value: 'OP@parceiro.com.br' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith('Usuário atualizado', expect.any(String)),
+    )
+    expect(notify.info).not.toHaveBeenCalled()
   })
 
   it('não deixa apagar o e-mail de uma conta que tem um', async () => {

@@ -36,6 +36,8 @@ import {
   USER_EMAIL_CODE_MESSAGES,
   emailFieldErrorOf,
   pendingEmailNotice,
+  emailFilledNotice,
+  EMAIL_FILL_HELP,
 } from '../features/users/user-errors'
 import { PendingEmailNotice } from '../features/users/components/PendingEmailNotice'
 import { CancelPendingEmailChange } from '../features/users/components/CancelPendingEmailChange'
@@ -582,6 +584,9 @@ export default function UserCreatePage() {
         // pendência devolvida é o endereço enviado (ver `pendingEmailNotice`).
         const pendingNotice = pendingEmailNotice(updated, changes.email)
         if (pendingNotice) notify.info(pendingNotice.title, pendingNotice.description)
+        // PP-419: numa conta sem e-mail, o endereço vale na hora (cadastro).
+        const filledNotice = emailFilledNotice(updated, changes.email, original.email)
+        if (filledNotice) notify.info(filledNotice.title, filledNotice.description)
         if (mounted.current && changes.roleId) {
           notify.warning(
             'Usuário atualizado',
@@ -812,9 +817,12 @@ export default function UserCreatePage() {
                 placeholder="Digite o e-mail"
               />
               <p id="user-email-help" className="mt-1 text-xs text-text-muted">
-                {isEditing
-                  ? 'É o e-mail de entrada do usuário. Um e-mail novo só passa a valer depois de confirmado pelo link enviado a ele.'
-                  : 'É o e-mail que o usuário vai usar para entrar.'}
+                {!isEditing
+                  ? 'É o e-mail que o usuário vai usar para entrar.'
+                  : userQuery.data && !savedEmail
+                    ? // PP-419: conta sem e-mail — cadastro, não troca.
+                      EMAIL_FILL_HELP
+                    : 'É o e-mail de entrada do usuário. Um e-mail novo só passa a valer depois de confirmado pelo link enviado a ele.'}
               </p>
               {emailServerError && (
                 <p role="alert" className="mt-1 text-sm font-semibold text-red-500">

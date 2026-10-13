@@ -19,6 +19,8 @@ import {
   USER_EMAIL_CODE_MESSAGES,
   emailFieldErrorOf,
   pendingEmailNotice,
+  emailFilledNotice,
+  EMAIL_FILL_HELP,
 } from '../features/users/user-errors'
 import { isValidEmail } from '../lib/email'
 import { createUser, getUser, grantUserProfile, updateUser } from '../features/users/api/users-api'
@@ -407,6 +409,7 @@ function GavUserForm({ userId }: { userId?: string }) {
           base,
           structureError: false,
           requestedEmail: changes.email,
+          previousEmail: loaded?.email,
         }
       }
       const wrote = !editing || Object.keys(changes).length > 0
@@ -424,18 +427,19 @@ function GavUserForm({ userId }: { userId?: string }) {
             establishmentId: null,
           })
       const requestedEmail = editing ? changes.email : undefined
+      const previousEmail = loaded?.email
       try {
         await saveStructure(user.id)
-        return { user, wrote, base, structureError: false, requestedEmail }
+        return { user, wrote, base, structureError: false, requestedEmail, previousEmail }
       } catch {
-        return { user, wrote, base, structureError: true, requestedEmail }
+        return { user, wrote, base, structureError: true, requestedEmail, previousEmail }
       }
     },
     meta: { skipGlobalErrorToast: true },
     onSuccess: async (outcome) => {
       // A sessão acabou com a escrita própria: a tela já é a do login.
       if ('sessionEnded' in outcome) return
-      const { user, wrote, base, structureError, requestedEmail } = outcome
+      const { user, wrote, base, structureError, requestedEmail, previousEmail } = outcome
       setEmailServerError(null)
       // `lists()` é o prefixo de todas as listas; `list()` sem filtro não
       // casa com nenhuma lista filtrada em cache.
@@ -485,6 +489,9 @@ function GavUserForm({ userId }: { userId?: string }) {
       // pendência devolvida é o endereço enviado (ver `pendingEmailNotice`).
       const pendingNotice = pendingEmailNotice(user, requestedEmail)
       if (pendingNotice) notify.info(pendingNotice.title, pendingNotice.description)
+      // PP-419: numa conta sem e-mail, o endereço vale na hora (cadastro).
+      const filledNotice = emailFilledNotice(user, requestedEmail, previousEmail)
+      if (filledNotice) notify.info(filledNotice.title, filledNotice.description)
       navigate(`/usuarios/${user.id}`)
     },
     onError: (error) => {
@@ -719,9 +726,12 @@ function GavUserForm({ userId }: { userId?: string }) {
                 />
               </label>
               <p id="gav-user-email-help" className="mt-1 text-xs text-text-muted">
-                {editing
-                  ? 'É o e-mail de entrada do usuário. Um e-mail novo só passa a valer depois de confirmado pelo link enviado a ele.'
-                  : 'É o e-mail que o usuário vai usar para entrar.'}
+                {!editing
+                  ? 'É o e-mail que o usuário vai usar para entrar.'
+                  : loadedEmail !== undefined && !loadedEmail?.trim()
+                    ? // PP-419: conta sem e-mail — cadastro, não troca.
+                      EMAIL_FILL_HELP
+                    : 'É o e-mail de entrada do usuário. Um e-mail novo só passa a valer depois de confirmado pelo link enviado a ele.'}
               </p>
               {emailServerError && (
                 <p role="alert" className="mt-1 text-sm font-semibold text-red-500">

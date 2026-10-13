@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../lib/api/api-error'
 import { API_CODE_MESSAGES } from '../../lib/errors/sharedMessages'
-import { emailFieldErrorOf, pendingEmailNotice } from './user-errors'
+import { emailFieldErrorOf, emailFilledNotice, pendingEmailNotice } from './user-errors'
 
 const apiError = (status: number, code?: string) =>
   new ApiError({ op: 'user.update', status, code, userMessage: 'x', technicalMessage: 'x' })
@@ -40,5 +40,23 @@ describe('pendingEmailNotice (PP-250)', () => {
   })
   it('a pendência é OUTRA (mudança só de caixa com troca já pendente): nenhum link saiu agora', () => {
     expect(pendingEmailNotice({ pendingEmail: 'novo@gav.com.br' }, 'Ana@gav.com.br')).toBeNull()
+  })
+})
+
+describe('emailFilledNotice (PP-419)', () => {
+  it('conta sem e-mail que recebeu o enviado: cadastrado, sem afirmar o envio do link', () => {
+    expect(emailFilledNotice({ email: 'novo@gav.com.br' }, ' Novo@gav.com.br ', '')).toEqual({
+      title: 'E-mail cadastrado',
+      description:
+        'novo@gav.com.br já é o e-mail de entrada. Se a validação de e-mail estiver ativa, enviamos um link para validá-lo.',
+    })
+    expect(emailFilledNotice({ email: 'novo@gav.com.br' }, 'novo@gav.com.br', null)).not.toBeNull()
+  })
+  it('conta com e-mail (mudança só de caixa), resposta com outro e-mail ou nada enviado: nada', () => {
+    expect(
+      emailFilledNotice({ email: 'ANA@gav.com.br' }, 'ANA@gav.com.br', 'ana@gav.com.br'),
+    ).toBeNull()
+    expect(emailFilledNotice({ email: null }, 'novo@gav.com.br', '')).toBeNull()
+    expect(emailFilledNotice({ email: 'novo@gav.com.br' }, undefined, '')).toBeNull()
   })
 })

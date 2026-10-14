@@ -56,13 +56,29 @@ export interface StatementListItem {
   exceptionsApprovedCount: number
   totalDueCents: number
   attachment?: StatementAttachment | null
+  /**
+   * O motivo da rejeição mais recente — só num extrato `REJECTED` (PP-339).
+   *
+   * Opcional porque a lista só passou a devolvê-lo depois do detalhe: contra
+   * uma API anterior ele não vem, e a lista se comporta como antes.
+   */
   reason?: string | null
   rejectionReason?: string | null
+  /** Quando a rejeição aconteceu, se a API informar (PP-339). */
+  rejectedAt?: string | null
+  /** Quem rejeitou, se a API informar (PP-339). */
+  rejectedBy?: StatementRejectedBy | null
   closedAt?: string | null
   statusChangedAt: string
   /** A empresa faturada (PP-66). `null` quando não há como resolvê-la. */
   billedTo?: BilledTo | null
   billedToSource?: BilledToSource | null
+}
+
+/** Quem rejeitou o extrato (PP-339) — a mesma forma de `StatementAttachedBy`, sem a origem. */
+export interface StatementRejectedBy {
+  id: string
+  name?: string | null
 }
 
 /** Quem anexou a NF (PP-64/PP-67) — a central da GAV ou o próprio parceiro. */

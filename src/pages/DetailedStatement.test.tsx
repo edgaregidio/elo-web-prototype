@@ -557,6 +557,53 @@ describe('DetailedStatement — export (5.8)', () => {
     expect(description).not.toMatch(/Rate limit|Não foi possível gerar/)
   })
 
+  it('o limite sem tempo na resposta dá o mesmo aviso, com a espera padrão — na planilha também', async () => {
+    const user = userEvent.setup()
+    const { notify } = await import('../components/@core/CustomToast')
+    mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'P-1' })]))
+    // Sem `retryAfterSeconds`: um proxy que tira o cabeçalho, ou uma API que
+    // ainda não o expõe no CORS.
+    mockDownloadExport.mockRejectedValueOnce(
+      new ApiError({
+        message: 'A API respondeu com status 429',
+        status: 429,
+        responseBody: { statusCode: 429, message: 'Rate limit exceeded.' },
+      }),
+    )
+    renderTela()
+
+    await screen.findByText('P-1')
+    await user.click(screen.getByRole('button', { name: /planilha/i }))
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    const [, description] = vi.mocked(notify.error).mock.calls[0]
+    expect(description).toBe(
+      'Muitos downloads em sequência. Aguarde alguns minutos e tente de novo.',
+    )
+  })
+
+  it('outra falha de download continua com a mensagem de falha, não a de limite', async () => {
+    const user = userEvent.setup()
+    const { notify } = await import('../components/@core/CustomToast')
+    mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'P-1' })]))
+    mockDownloadExport.mockRejectedValueOnce(
+      new ApiError({
+        message: 'A API respondeu com status 418',
+        status: 418,
+        responseBody: { statusCode: 418, message: 'Unexpected failure.' },
+      }),
+    )
+    renderTela()
+
+    await screen.findByText('P-1')
+    await user.click(screen.getByRole('button', { name: /pdf/i }))
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    const [, description] = vi.mocked(notify.error).mock.calls[0]
+    expect(description).toBe('Não foi possível gerar o extrato detalhado.')
+    expect(description).not.toMatch(/Muitos downloads/)
+  })
+
   it('mostra "Gerando..." e desabilita os dois botões enquanto o export está em andamento', async () => {
     const user = userEvent.setup()
     mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'P-1' })]))

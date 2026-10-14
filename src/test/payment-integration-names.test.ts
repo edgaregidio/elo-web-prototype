@@ -50,6 +50,17 @@ describe('findIntegrationNames', () => {
     expect(findIntegrationNames('x.tsx', source)).toEqual([])
   })
 
+  it('não aponta string que não vira texto: import dinâmico, tipo, chave e valor de API', () => {
+    const source = [
+      "const Retorno = lazy(() => import('./zeev/Retorno'))",
+      "type Provedor = 'zeev' | 'uau'",
+      "const id = processo['zeev']",
+      "if (status === 'sent_to_zeev') notify()",
+    ].join('\n')
+
+    expect(findIntegrationNames('x.tsx', source)).toEqual([])
+  })
+
   it('não confunde o nome com um pedaço de outra palavra', () => {
     expect(findIntegrationNames('x.ts', "const nome = 'Guaiaquil e Uauá'")).toEqual([])
   })

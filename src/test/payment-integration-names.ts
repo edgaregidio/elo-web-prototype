@@ -7,8 +7,25 @@ import ts from 'typescript'
  * confirmado") vive em `pagana-catalog-apps/docs/`.
  */
 // Limites por letra Unicode, não `\b`: para o `\b` do JavaScript "á" não é
-// letra, e "Uauá" casaria.
-const INTEGRATION_NAME = /(?<![\p{L}\p{N}])(zeev|uau)(?![\p{L}\p{N}])/iu
+// letra, e "Uauá" casaria. O `_` também conta como letra: `sent_to_zeev` é
+// valor de API, não frase.
+const INTEGRATION_NAME = /(?<![\p{L}\p{N}_])(zeev|uau)(?![\p{L}\p{N}_])/iu
+
+/**
+ * Strings que nunca chegam à tela: caminho de módulo (`import`/`export`
+ * estático e `import()` dinâmico), literal em posição de tipo e chave de
+ * acesso (`obj['x']`).
+ */
+function isNotUserText(node: ts.StringLiteral): boolean {
+  const { parent } = node
+  return (
+    ts.isImportDeclaration(parent) ||
+    ts.isExportDeclaration(parent) ||
+    (ts.isCallExpression(parent) && parent.expression.kind === ts.SyntaxKind.ImportKeyword) ||
+    ts.isLiteralTypeNode(parent) ||
+    (ts.isElementAccessExpression(parent) && parent.argumentExpression === node)
+  )
+}
 
 export interface IntegrationNameHit {
   file: string
@@ -22,7 +39,7 @@ export interface IntegrationNameHit {
  *
  * Lido da árvore sintática, não por expressão regular sobre o arquivo: assim
  * comentário não conta (o nome continua livre para explicar o código), nem
- * identificador, nem o caminho de um `import`.
+ * identificador, nem string que não vira texto (ver `isNotUserText`).
  */
 export function findIntegrationNames(file: string, source: string): IntegrationNameHit[] {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
@@ -36,11 +53,9 @@ export function findIntegrationNames(file: string, source: string): IntegrationN
       ts.isTemplateMiddle(node) ||
       ts.isTemplateTail(node) ||
       ts.isJsxText(node)
-    const isModulePath =
-      ts.isStringLiteral(node) &&
-      (ts.isImportDeclaration(node.parent) || ts.isExportDeclaration(node.parent))
+    const isSkipped = ts.isStringLiteral(node) && isNotUserText(node)
 
-    if (isText && !isModulePath && INTEGRATION_NAME.test(node.text)) {
+    if (isText && !isSkipped && INTEGRATION_NAME.test(node.text)) {
       hits.push({
         file,
         line: tree.getLineAndCharacterOfPosition(node.getStart()).line + 1,

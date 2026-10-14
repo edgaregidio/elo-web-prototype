@@ -195,6 +195,8 @@ describe('DetailedStatement — filtros no endereço (5.4)', () => {
       status: 'CONSUMED',
       search: 'maria',
       withTotals: true,
+      // O marcador da consulta do extrato detalhado (PP-327).
+      view: 'detailed_statement',
     })
   })
 

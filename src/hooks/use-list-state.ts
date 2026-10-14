@@ -239,7 +239,7 @@ export function useListState(config: UseListStateConfig): ListState {
   const filters = useMemo(() => {
     const resolved: Record<string, string> = {}
     for (const name of filterNames) {
-      const raw = effectiveSearchParams.get(name)
+      const raw = presentParam(effectiveSearchParams, name)
       const allowed = filterOptions?.[name]
       const value = raw !== null && (!allowed || allowed.includes(raw)) ? raw : defaults[name]
       if (value) resolved[name] = value
@@ -252,7 +252,7 @@ export function useListState(config: UseListStateConfig): ListState {
   /** Nenhum dos parâmetros de `initial` está na URL — o sinal de entrada nova. */
   const isCleanEntry = useMemo(() => {
     if (!initial) return false
-    return Object.keys(initial).every((name) => !effectiveSearchParams.get(name))
+    return Object.keys(initial).every((name) => !presentParam(effectiveSearchParams, name))
   }, [effectiveSearchParams, initial])
 
   /**
@@ -307,7 +307,7 @@ export function useListState(config: UseListStateConfig): ListState {
     // uma navegação com chave nova, e é ela que o próximo passe libera.
     update((next) => {
       for (const [name, value] of Object.entries(initial)) {
-        if (!next.get(name)) next.set(name, value)
+        if (!presentParam(next, name)) next.set(name, value)
       }
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -336,7 +336,7 @@ export function useListState(config: UseListStateConfig): ListState {
 
   const activeFilterCount = filterNames.filter((name) => {
     if (quickFilters.includes(name)) return false
-    const value = effectiveSearchParams.get(name)
+    const value = presentParam(effectiveSearchParams, name)
     if (!value || value === defaults[name]) return false
     const allowed = filterOptions?.[name]
     return !allowed || allowed.includes(value)
@@ -396,6 +396,22 @@ export function useListState(config: UseListStateConfig): ListState {
     setLimit,
     queryParams,
   }
+}
+
+/**
+ * O valor de um filtro na URL — ou `null` quando ele é a serialização de um
+ * valor ausente.
+ *
+ * `establishment=undefined` é o que sobra de um link montado sobre um campo que
+ * não existia (PP-323). O link foi corrigido, mas o endereço já salvo, colado
+ * ou guardado na sessão continua chegando, e lido ao pé da letra vira um filtro
+ * de parceiro preenchido com o texto "undefined" e uma consulta que a API
+ * recusa. Nenhum filtro desta base tem "undefined" ou "null" como valor
+ * legítimo.
+ */
+function presentParam(searchParams: URLSearchParams, name: string): string | null {
+  const raw = searchParams.get(name)
+  return raw === 'undefined' || raw === 'null' ? null : raw
 }
 
 function hasManagedParams(

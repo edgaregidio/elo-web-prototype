@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MutationCache, QueryClient } from '@tanstack/react-query'
 import { Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
+import { createTestQueryClient, paganaUser, renderWithProviders } from '../test/renderWithProviders'
 import { MonthlyClosing } from './MonthlyClosing'
 import { RequirePermission } from '../routes'
 import { SidebarLeft } from '../components/@core/SidebarLeft'
@@ -21,6 +21,7 @@ import type {
   StatementListItem,
 } from '../features/statements/types/statement.types'
 import { ApiError } from '../lib/api/api-error'
+import { queryKeys } from '../lib/query/query-keys'
 import { STATEMENT_BATCH_LIMIT } from '../features/statements/monthly-closing'
 import { presignUpload, uploadFileToPresignedUrl } from '../features/uploads/api/uploads-api'
 
@@ -106,7 +107,9 @@ function page(items: StatementListItem[]) {
  * CHAMADAS do mock, não o `mockResolvedValue` da vez anterior — sem um valor
  * explícito aqui, um teste herdaria o detalhe do teste anterior.
  */
-function detail(overrides: Partial<StatementDetail> & Pick<StatementDetail, 'id'>): StatementDetail {
+function detail(
+  overrides: Partial<StatementDetail> & Pick<StatementDetail, 'id'>,
+): StatementDetail {
   return {
     period: '2026-08',
     status: 'IN_REVIEW',
@@ -1017,6 +1020,181 @@ describe('MonthlyClosing — menu de ações por linha (PP-324)', () => {
   })
 })
 
+describe('MonthlyClosing — motivo da rejeição na lista (PP-339)', () => {
+  const MOTIVO_LONGO = [
+    'A nota fiscal enviada não corresponde ao extrato deste período.',
+    '',
+    '1. O CNPJ do tomador é o da filial, e o extrato é faturado contra a matriz.',
+    '2. O valor da nota (R$ 1.250,00) difere do total do extrato (R$ 1.520,00).',
+    '3. A data de emissão é anterior ao fechamento do mês.',
+    '',
+    'Emita uma nova nota com o CNPJ da matriz e o valor do extrato e envie de novo por aqui.',
+  ].join('\n')
+
+  function rejected(overrides: Partial<StatementListItem> = {}) {
+    return statement({ id: 'a', status: 'REJECTED', reason: 'nota ilegível', ...overrides })
+  }
+
+  function indicator(name = 'Parceiro a') {
+    return screen.findByRole('button', { name: `Motivo da rejeição de ${name}` })
+  }
+
+  it('o extrato rejeitado mostra o motivo ali mesmo, ao acionar o indicador', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([rejected()]))
+    renderScreen()
+
+    const button = await indicator()
+    // Junto do status: na mesma célula do selo.
+    expect(button.closest('td')).toHaveTextContent('Rejeitados — aguardando nova NF')
+    expect(slots('rejection-reason')).toHaveLength(0)
+
+    await user.click(button)
+
+    expect(await findSlot('rejection-reason')).toHaveTextContent('nota ilegível')
+    // Nenhuma outra tela foi pedida para mostrá-lo.
+    expect(mockDetail).not.toHaveBeenCalled()
+  })
+
+  it('motivo longo: o texto aparece inteiro, com as quebras, fora da célula da lista', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([rejected({ reason: MOTIVO_LONGO })]))
+    renderScreen()
+
+    await user.click(await indicator())
+
+    const panel = await findSlot('rejection-reason')
+    const text = within(panel).getByText(/A nota fiscal enviada/)
+    expect(text.textContent).toBe(MOTIVO_LONGO)
+    // As quebras de linha do motivo valem, e uma palavra comprida não estoura.
+    expect(text).toHaveClass('whitespace-pre-wrap', 'break-words')
+    // O painel é ancorado fora da tabela: a linha não cresce nem desalinha.
+    expect(panel.closest('td')).toBeNull()
+    expect(panel.closest('table')).toBeNull()
+  })
+
+  it('pelo teclado: o indicador recebe foco, Enter abre, Esc fecha e o foco volta', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([rejected()]))
+    renderScreen()
+
+    const button = await indicator()
+    // Um botão de verdade na ordem de tabulação — não um `title` num ícone.
+    expect(button.tagName).toBe('BUTTON')
+    expect(button).not.toHaveAttribute('tabindex', '-1')
+    button.focus()
+    expect(document.activeElement).toBe(button)
+
+    await user.keyboard('{Enter}')
+    expect(await findSlot('rejection-reason')).toHaveTextContent('nota ilegível')
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(slots('rejection-reason')).toHaveLength(0))
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('pelo toque: um toque no indicador apresenta o motivo, sem depender de passar o mouse', async () => {
+    // `pointerType: 'touch'` — o caminho que uma dica de ferramenta não atende.
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    mockList.mockResolvedValue(page([rejected()]))
+    renderScreen()
+
+    const button = await indicator()
+    await user.pointer([
+      { keys: '[TouchA>]', target: button },
+      { keys: '[/TouchA]', target: button },
+    ])
+
+    expect(await findSlot('rejection-reason')).toHaveTextContent('nota ilegível')
+  })
+
+  it('extrato em qualquer outro status não tem o indicador', async () => {
+    mockList.mockResolvedValue(
+      page(
+        (
+          [
+            'OPEN',
+            'CLOSED',
+            'PENDING_ATTACHMENT',
+            'SUBMITTED',
+            'IN_REVIEW',
+            'APPROVED',
+            'PAID',
+          ] as const
+        ).map((status) =>
+          // Com um motivo "sobrando" na linha: o status é quem decide.
+          statement({ id: status, status, reason: 'motivo de uma rejeição passada' }),
+        ),
+      ),
+    )
+    renderScreen()
+
+    await screen.findByText('Parceiro PAID')
+    expect(screen.queryByRole('button', { name: /motivo da rejeição/i })).toBeNull()
+  })
+
+  it('rejeitado sem motivo na resposta (API anterior): a linha fica como sempre foi', async () => {
+    mockList.mockResolvedValue(page([rejected({ reason: undefined })]))
+    renderScreen()
+
+    await screen.findByText('Parceiro a')
+    expect(screen.queryByRole('button', { name: /motivo da rejeição/i })).toBeNull()
+  })
+
+  it('rejeitado de novo depois de uma nova nota: a lista mostra o motivo mais recente', async () => {
+    const user = userEvent.setup()
+    // A primeira rejeição, depois a segunda — a API devolve sempre o motivo
+    // em vigor, e a tela não guarda o anterior.
+    mockList.mockResolvedValueOnce(page([rejected({ reason: 'CNPJ divergente' })]))
+    mockList.mockResolvedValue(page([rejected({ reason: 'valor da nota difere do extrato' })]))
+    const queryClient = createTestQueryClient()
+    renderScreen(undefined, COM_FLAG, queryClient)
+
+    await user.click(await indicator())
+    expect(await findSlot('rejection-reason')).toHaveTextContent('CNPJ divergente')
+    await user.keyboard('{Escape}')
+
+    await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
+    await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2))
+    await user.click(await indicator())
+
+    const panel = await findSlot('rejection-reason')
+    expect(panel).toHaveTextContent('valor da nota difere do extrato')
+    expect(panel).not.toHaveTextContent('CNPJ divergente')
+  })
+
+  it('quem rejeitou e quando acompanham o motivo quando a API os informa', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(
+      page([
+        rejected({
+          rejectedAt: '2026-09-02T15:30:00.000Z',
+          rejectedBy: { id: 'u-1', name: 'Ana Financeiro' },
+        }),
+      ]),
+    )
+    renderScreen()
+
+    await user.click(await indicator())
+
+    expect(await findSlot('rejection-author')).toHaveTextContent(
+      'Rejeitado por Ana Financeiro em 02/09/2026 - 12:30',
+    )
+  })
+
+  it('sem quem e quando na resposta, o painel traz só o motivo', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([rejected()]))
+    renderScreen()
+
+    await user.click(await indicator())
+
+    await findSlot('rejection-reason')
+    expect(slots('rejection-author')).toHaveLength(0)
+  })
+})
+
 describe('MonthlyClosing — o atalho para a página do extrato (3.16)', () => {
   it('leva ao extrato detalhado daquele parceiro e mês, só com os consumidos', async () => {
     mockList.mockResolvedValue(page([statement({ id: 'a', period: '2026-08' })]))
@@ -1198,7 +1376,14 @@ describe('MonthlyClosing — coluna NF abre o painel lateral (PP-67 embutido)', 
   it('envia a NF de um extrato "Aguardando NF" pelo painel, sem sair da tela', async () => {
     const user = userEvent.setup()
     mockList.mockResolvedValue(
-      page([statement({ id: 'a', status: 'PENDING_ATTACHMENT', hasAttachment: false, attachment: null })]),
+      page([
+        statement({
+          id: 'a',
+          status: 'PENDING_ATTACHMENT',
+          hasAttachment: false,
+          attachment: null,
+        }),
+      ]),
     )
     vi.mocked(presignUpload).mockResolvedValue({
       key: 'key-1',
@@ -1237,7 +1422,10 @@ describe('MonthlyClosing — coluna NF abre o painel lateral (PP-67 embutido)', 
     // a" também aparece no cabeçalho do painel, então a linha é isolada pelo
     // `<tr>` mais próximo.
     await waitFor(() => {
-      const row = screen.getAllByText('Parceiro a').find((el) => el.closest('tr'))?.closest('tr')
+      const row = screen
+        .getAllByText('Parceiro a')
+        .find((el) => el.closest('tr'))
+        ?.closest('tr')
       expect(within(row as HTMLElement).getByText('NF recebida')).toBeInTheDocument()
     })
   })

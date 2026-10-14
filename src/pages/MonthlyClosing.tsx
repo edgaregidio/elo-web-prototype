@@ -38,6 +38,7 @@ import {
   formatCnpj,
   formatDaysSince,
   previousMonth,
+  rejectionOf,
   rowActionsFor,
   summarizeStages,
 } from '../features/statements/monthly-closing'
@@ -49,6 +50,7 @@ import {
   BatchConfirmDialog,
   type ApprovalCandidate,
 } from '../features/statements/components/BatchConfirmDialog'
+import { RejectionReasonPopover } from '../features/statements/components/RejectionReasonPopover'
 import { StatementInvoicePanel } from '../features/statements/components/StatementInvoicePanel'
 import { statementDetailPatch } from '../features/statements/statement-mappers'
 import type {
@@ -651,6 +653,7 @@ export function MonthlyClosing() {
                     const detailedPath = detailedStatementPath(item)
                     const rowActions = rowActionsFor(item, hasPermission)
                     const rowName = item.establishment?.name ?? item.id
+                    const rejection = rejectionOf(item)
                     return (
                       <tr key={item.id} data-slot="statement-row" className="hover:bg-primary/5">
                         <td className={TD_CLASS}>
@@ -688,10 +691,20 @@ export function MonthlyClosing() {
                           </div>
                         </td>
                         <td className={TD_CLASS}>
-                          <StatusBadge
-                            tone={statusTone(item.status)}
-                            label={statusLabel(item.status)}
-                          />
+                          {/*
+                            O motivo da rejeição junto do status (PP-339): quem
+                            vê "Rejeitado" precisa saber por quê sem abrir outra
+                            tela. Só existe na linha rejeitada que traz motivo.
+                          */}
+                          <div className="flex items-center gap-2">
+                            <StatusBadge
+                              tone={statusTone(item.status)}
+                              label={statusLabel(item.status)}
+                            />
+                            {rejection && (
+                              <RejectionReasonPopover rejection={rejection} subject={rowName} />
+                            )}
+                          </div>
                         </td>
                         <td className={`${TD_CLASS} text-right`}>{item.consumedCount}</td>
                         <td className={`${TD_CLASS} font-bold text-right`}>

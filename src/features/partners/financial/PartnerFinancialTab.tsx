@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { DataTable, type ColumnDef } from '../../../components/list/DataTable'
 import { useListState } from '../../../hooks/use-list-state'
@@ -15,9 +15,6 @@ import {
 import { attachmentAvailability } from '../../statements/statement-mappers'
 import { fetchAllStatements } from '../fetch-all-statements'
 import { InvoiceStatus } from '../statement-flow/InvoiceStatus'
-import { toMonthlyStatement } from '../statement-flow/monthly-statement'
-import { StatementFlowModals } from '../statement-flow/StatementFlow'
-import { useStatementFlow } from '../statement-flow/use-statement-flow'
 
 const selectClass =
   'h-11 rounded-xl border border-border bg-input px-3 text-sm text-text-base outline-none focus:border-primary'
@@ -36,14 +33,11 @@ function formatPeriod(period: string): string {
 }
 
 export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
-  const { canViewMonetaryTotals } = usePermission()
-  const flow = useStatementFlow({ establishmentId: partnerId })
-  // `openStatement` muda a cada render; a ref mantém as colunas estáveis (senão
-  // o react-table remonta as células e o foco do teclado se perde).
-  const openRef = useRef(flow.openStatement)
-  useEffect(() => {
-    openRef.current = flow.openStatement
-  })
+  const { canViewMonetaryTotals, hasPermission } = usePermission()
+  // As ações do ciclo (iniciar análise, aprovar, rejeitar, confirmar
+  // pagamento) saíram desta aba (PP-428 parte D) para a página do extrato —
+  // a linha só leva para lá, e só para quem a rota aceita.
+  const canOpenStatement = hasPermission('canReviewStatements')
   // Lista embutida numa página de detalhe: sem restaurar filtros da sessão
   // (`persist: false`, como a página antiga do parceiro), senão uma visita
   // sem query reabriria o recorte de outra visita.
@@ -85,21 +79,16 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
         id: 'period',
         header: 'Período',
         cell: ({ row }) => (
-          <button
-            type="button"
-            aria-label={`Abrir extrato ${formatPeriod(row.original.period)}`}
-            onClick={() => void openRef.current(toMonthlyStatement(row.original))}
-            className="text-sm font-bold text-text-base hover:text-primary cursor-pointer"
-          >
+          <span className="text-sm font-bold text-text-base">
             {formatPeriod(row.original.period)}
-          </button>
+          </span>
         ),
       },
       {
         id: 'status',
         header: 'Status',
-        // O mesmo componente do popover (aberto ao clicar nesta linha), para
-        // o status nunca aparecer com cor/rótulo diferente entre os dois.
+        // O mesmo componente da página do extrato, para o status nunca
+        // aparecer com cor/rótulo diferente entre as duas telas.
         cell: ({ row }) => <InvoiceStatus status={row.original.status} />,
       },
       {
@@ -195,7 +184,9 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
         isError={allQuery.isError}
         onRetry={() => void allQuery.refetch()}
         emptyMessage="Nenhum extrato encontrado."
-        onRowClick={(row) => void flow.openStatement(toMonthlyStatement(row))}
+        getRowHref={
+          canOpenStatement ? (row) => `/financeiro/extratos/${partnerId}/${row.period}` : undefined
+        }
       />
 
       {allQuery.data && allQuery.data.items.length < allQuery.data.total && (
@@ -203,8 +194,6 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
           Mostrando os {allQuery.data.items.length} de {allQuery.data.total} extratos.
         </p>
       )}
-
-      <StatementFlowModals flow={flow} />
     </div>
   )
 }

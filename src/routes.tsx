@@ -35,6 +35,7 @@ import { MonthlyClosing } from './pages/MonthlyClosing'
 import { TseReplay } from './pages/TseReplay'
 import { PartnerAccount } from './pages/PartnerAccount'
 import { StatementDetailPage } from './pages/StatementDetailPage'
+import { FinanceQueue } from './pages/FinanceQueue'
 import UserCreatePage from './pages/UserCreatePage'
 import {
   allowsClassificationFilter,
@@ -502,6 +503,9 @@ export function MainRoutes() {
               {/* Fechamento mensal (PP-73). Mesma flag que a rota de lote da API
                   exige — a tela não inventa um gate próprio. */}
               <Route element={<RequirePermission requirement="canReviewStatements" />}>
+                {/* Fila financeira (PP-428 parte C): abas por status, filtros de
+                    parceiro/período/empresa e seleção múltipla com contagem/soma. */}
+                <Route path="financeiro" element={<FinanceQueue />} />
                 <Route path="financeiro/fechamento" element={<MonthlyClosing />} />
                 {/* Conta do parceiro (PP-142). A mesma flag do fechamento: quem revisa
                     extratos é quem lê e ajusta a conta. */}

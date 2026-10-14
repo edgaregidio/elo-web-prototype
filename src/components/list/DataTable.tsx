@@ -159,6 +159,16 @@ export interface DataTableProps<T extends RowData> {
    * in development.
    */
   rowLinkColumnId?: string
+  /**
+   * Repassado como `meta` do `useReactTable` — o jeito do próprio react-table
+   * de uma célula ler dado que muda a cada clique (ex.: uma seleção) sem
+   * ganhar uma referência nova a cada render. `columns` é memoizado por quem
+   * chama; se um `cell`/`header` fechasse sobre esse dado diretamente, cada
+   * mudança criaria uma função nova e o react-table trataria a célula como um
+   * componente diferente — remontando a linha inteira (foco e estado do
+   * `<input>` se perdem). Lido como `table.options.meta` dentro do `cell`.
+   */
+  tableMeta?: unknown
 }
 
 export function DataTable<T extends RowData>({
@@ -174,6 +184,7 @@ export function DataTable<T extends RowData>({
   onRowClick,
   getRowHref,
   rowLinkColumnId,
+  tableMeta,
 }: DataTableProps<T>) {
   const { can } = usePermission()
   const navigate = useNavigate()
@@ -246,6 +257,9 @@ export function DataTable<T extends RowData>({
     manualPagination: true,
     manualSorting: true,
     manualFiltering: true,
+    // `tableMeta` é `unknown` de propósito (ver `DataTableProps.tableMeta`):
+    // o shape é de quem chama, não de `DataTable`.
+    meta: tableMeta as any,
   })
 
   // Column hosting the row's `<Link>` (PP-101, revisão #88): the requested

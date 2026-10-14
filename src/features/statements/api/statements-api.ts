@@ -8,8 +8,11 @@ import type {
   RemoveStatementAttachmentInput,
   StatementDetail,
   StatementListItem,
+  StatementTotals,
   TransitionStatementInput,
 } from '../types/statement.types'
+
+export type ListStatementsResult = PageResult<StatementListItem> & { totals?: StatementTotals }
 
 /**
  * Uma pagina de extratos.
@@ -20,9 +23,10 @@ import type {
  */
 export async function listStatements(
   params: ListStatementsParams = {},
-): Promise<PageResult<StatementListItem>> {
+): Promise<ListStatementsResult> {
   const searchParams = new URLSearchParams()
   if (params.establishment) searchParams.set('establishment', params.establishment)
+  if (params.company) searchParams.set('company', params.company)
   if (params.period) searchParams.set('period', params.period)
   if (params.periodFrom) searchParams.set('periodFrom', params.periodFrom)
   if (params.periodTo) searchParams.set('periodTo', params.periodTo)
@@ -31,11 +35,13 @@ export async function listStatements(
   } else if (params.status) {
     searchParams.set('status', params.status)
   }
+  if (params.sort) searchParams.set('sort', params.sort)
   if (params.limit !== undefined) searchParams.set('limit', String(params.limit))
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
+  if (params.withTotals) searchParams.set('withTotals', 'true')
 
   const query = searchParams.toString()
-  const response = await apiRequest<StatementListItem[] | PageResult<StatementListItem>>(
+  const response = await apiRequest<StatementListItem[] | ListStatementsResult>(
     `/statements${query ? `?${query}` : ''}`,
     { op: 'statement.list' },
   )

@@ -186,6 +186,8 @@ function mergeProfile(prev: User, profile: User): User {
     capabilities: profile.capabilities ?? prev.capabilities,
     memberships: profile.memberships ?? prev.memberships,
     cities: profile.cities ?? prev.cities,
+    // PP-91: o contador do sino vem só do /auth/me.
+    notifications: profile.notifications ?? prev.notifications,
   }
 }
 

@@ -90,6 +90,12 @@ export const API_OPERATIONS = [
   'syncPolicy.status',
   'syncPolicy.writeCompany',
   'syncPolicy.writeUnit',
+  // caixa de notificações do usuário (PP-24/PP-89/PP-91)
+  'notification.list',
+  'notification.markRead',
+  'notification.markAllRead',
+  'notification.preferences',
+  'notification.updatePreferences',
   // observabilidade
   'dashboard.summary',
   'health.get',

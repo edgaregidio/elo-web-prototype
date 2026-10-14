@@ -1,0 +1,288 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { NotificationBell } from './NotificationBell'
+import { listNotifications, markAllRead, markRead } from '../api/notifications-api'
+import type { NotificationItem } from '../types/notification.types'
+import {
+  createTestQueryClient,
+  paganaUser,
+  renderWithLocation,
+  renderWithProviders,
+} from '../../../test/renderWithProviders'
+import { queryKeys } from '../../../lib/query/query-keys'
+
+vi.mock('../api/notifications-api', () => ({
+  listNotifications: vi.fn(),
+  markRead: vi.fn(),
+  markAllRead: vi.fn(),
+}))
+
+function item(overrides: Partial<NotificationItem>): NotificationItem {
+  return {
+    id: 'n-1',
+    type: 'STATEMENT_REJECTED',
+    title: 'NF recusada — 09/2026',
+    body: 'A nota fiscal do extrato de 09/2026 foi recusada. Motivo: NF ilegível.',
+    data: { statementId: 'st-1', establishmentId: 'est-1', period: '2026-09' },
+    relatedEntityType: 'STATEMENT',
+    relatedEntityId: 'st-1',
+    readAt: null,
+    createdAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+    ...overrides,
+  }
+}
+
+function mockList(items: NotificationItem[], unreadCount = items.filter((i) => !i.readAt).length) {
+  vi.mocked(listNotifications).mockImplementation(async (params = {}) => {
+    const page = params.unread ? items.filter((i) => !i.readAt) : items
+    return {
+      items: page.slice(0, params.limit ?? page.length),
+      total: page.length,
+      limit: params.limit ?? 20,
+      offset: 0,
+      unreadCount,
+    }
+  })
+}
+
+function userWithUnread(unreadCount: number) {
+  return paganaUser({ id: 'user-a', notifications: { unreadCount } })
+}
+
+describe('NotificationBell', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  it('o botão é real: nome acessível com o contador vindo do /auth/me, e abre um painel', async () => {
+    mockList([item({})], 3)
+    renderWithProviders(<NotificationBell />, { user: userWithUnread(3) })
+
+    const button = screen.getByRole('button', { name: 'Notificações, 3 não lidas' })
+    expect(button).toHaveTextContent('3')
+
+    await userEvent.setup().click(button)
+    expect(await screen.findByRole('dialog', { name: 'Notificações' })).toBeInTheDocument()
+  })
+
+  it('o contador do /auth/me vale até o primeiro poll, que o substitui; o poll é de 60 s', async () => {
+    mockList([], 7)
+    // Como o client de produção: a semente é dado presente, e montar com ela
+    // já dispara a leitura (o client de teste desliga `refetchOnMount`).
+    const queryClient = createTestQueryClient()
+    queryClient.setDefaultOptions({
+      queries: { ...queryClient.getDefaultOptions().queries, refetchOnMount: true },
+    })
+    renderWithProviders(<NotificationBell />, { user: userWithUnread(2), queryClient })
+
+    // Antes da resposta, o número do /auth/me — nunca um zero piscando.
+    expect(screen.getByRole('button', { name: 'Notificações, 2 não lidas' })).toBeInTheDocument()
+
+    expect(
+      await screen.findByRole('button', { name: 'Notificações, 7 não lidas' }),
+    ).toBeInTheDocument()
+    expect(listNotifications).toHaveBeenCalledWith(
+      { unread: true, limit: 1 },
+      { skipHealthNotification: true },
+    )
+
+    const query = queryClient.getQueryCache().find({ queryKey: queryKeys.notifications.unread() })
+    const options = query?.options as
+      { refetchInterval?: number; refetchIntervalInBackground?: boolean } | undefined
+    expect(options?.refetchInterval).toBe(60_000)
+    expect(options?.refetchIntervalInBackground).toBe(false)
+  })
+
+  it('acima de 99 o selo diz "99+"; sem não lidas não há selo nem número', async () => {
+    mockList([], 120)
+    const { unmount } = renderWithProviders(<NotificationBell />, { user: userWithUnread(120) })
+    const button = screen.getByRole('button', { name: 'Notificações, 120 não lidas' })
+    expect(button).toHaveTextContent('99+')
+    unmount()
+
+    mockList([], 0)
+    renderWithProviders(<NotificationBell />, { user: userWithUnread(0) })
+    const quiet = screen.getByRole('button', { name: 'Notificações, nenhuma não lida' })
+    expect(quiet).toHaveTextContent('')
+  })
+
+  it('o painel lista as 10 mais recentes, com o tempo relativo e o ponto de não lida', async () => {
+    const items = Array.from({ length: 12 }, (_, i) =>
+      item({
+        id: `n-${i}`,
+        title: `Aviso ${i}`,
+        readAt: i % 2 ? '2026-10-01T00:00:00.000Z' : null,
+      }),
+    )
+    mockList(items)
+    renderWithProviders(<NotificationBell />, { user: userWithUnread(6) })
+
+    await userEvent.setup().click(screen.getByRole('button', { name: /Notificações/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Notificações' })
+
+    await within(dialog).findByText('Aviso 0')
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(10)
+    expect(within(dialog).queryByText('Aviso 10')).not.toBeInTheDocument()
+    expect(within(dialog).getAllByText('há 5 min').length).toBeGreaterThan(0)
+    expect(within(dialog).getAllByText('Não lida')).toHaveLength(5)
+    expect(listNotifications).toHaveBeenCalledWith({ limit: 10 })
+  })
+
+  it('painel aberto sem nada mostra o estado vazio, não erro', async () => {
+    mockList([], 0)
+    renderWithProviders(<NotificationBell />, { user: userWithUnread(0) })
+
+    await userEvent.setup().click(screen.getByRole('button', { name: /Notificações/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Notificações' })
+
+    expect(await within(dialog).findByText('Você ainda não tem notificações.')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Tentar de novo' })).not.toBeInTheDocument()
+  })
+
+  it('clicar numa não lida marca lida (otimista), navega para o destino e fecha', async () => {
+    mockList([item({})], 1)
+    vi.mocked(markRead).mockResolvedValue(item({ readAt: '2026-10-14T12:00:00.000Z' }))
+    const { location } = renderWithLocation(<NotificationBell />, {
+      user: userWithUnread(1),
+      initialEntries: ['/'],
+    })
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('button', { name: 'Notificações, 1 não lida' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Notificações' })
+    await user.click(await within(dialog).findByRole('button', { name: /NF recusada — 09\/2026/ }))
+
+    expect(markRead).toHaveBeenCalledWith('n-1')
+    expect(location().pathname).toBe('/parceiros/est-1/financeiro')
+    expect(location().search).toBe('?periodo=2026-09')
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Notificações' })).not.toBeInTheDocument(),
+    )
+  })
+
+  it('tipo desconhecido só marca lida: não navega', async () => {
+    mockList([item({ type: 'SOMETHING_NEW', title: 'Novidade' })], 1)
+    vi.mocked(markRead).mockResolvedValue(item({ readAt: '2026-10-14T12:00:00.000Z' }))
+    const { location } = renderWithLocation(<NotificationBell />, {
+      user: userWithUnread(1),
+      initialEntries: ['/vouchers'],
+    })
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('button', { name: /Notificações/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Notificações' })
+    await user.click(await within(dialog).findByRole('button', { name: /Novidade/ }))
+
+    expect(markRead).toHaveBeenCalledWith('n-1')
+    expect(location().pathname).toBe('/vouchers')
+  })
+
+  it('erro ao marcar lida desfaz o otimismo: a notificação volta a não lida', async () => {
+    mockList([item({ type: 'SOMETHING_NEW', title: 'Novidade' })], 1)
+    vi.mocked(markRead).mockRejectedValue(new Error('falhou'))
+    renderWithProviders(<NotificationBell />, { user: userWithUnread(1) })
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('button', { name: 'Notificações, 1 não lida' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Notificações' })
+    await user.click(await within(dialog).findByRole('button', { name: /Novidade/ }))
+
+    await waitFor(() => expect(markRead).toHaveBeenCalled())
+    expect(
+      await screen.findByRole('button', { name: 'Notificações, 1 não lida' }),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('Não lida')).toBeInTheDocument()
+  })
+
+  it('"Marcar todas como lidas" manda `before` = instante de abertura do painel', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      vi.setSystemTime(new Date('2026-10-14T12:00:00.000Z'))
+      mockList([item({})], 1)
+      // O servidor, depois de marcar: o item lido e nada pendente — a
+      // releitura que assenta a mutation precisa ver isso.
+      vi.mocked(markAllRead).mockImplementation(async () => {
+        mockList([item({ readAt: '2026-10-14T12:05:00.000Z' })], 0)
+        return { updated: 1 }
+      })
+      renderWithProviders(<NotificationBell />, { user: userWithUnread(1) })
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+      await user.click(screen.getByRole('button', { name: 'Notificações, 1 não lida' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Notificações' })
+      await within(dialog).findByText('NF recusada — 09/2026')
+      vi.setSystemTime(new Date('2026-10-14T12:05:00.000Z'))
+      await user.click(within(dialog).getByRole('button', { name: 'Marcar todas como lidas' }))
+
+      expect(markAllRead).toHaveBeenCalledWith('2026-10-14T12:00:00.000Z')
+      expect(
+        await screen.findByRole('button', { name: 'Notificações, nenhuma não lida' }),
+      ).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('erro ao carregar a lista mostra a mensagem e "Tentar de novo" relê', async () => {
+    vi.mocked(listNotifications).mockImplementation(async (params = {}) => {
+      if (params.limit === 10) throw new Error('falhou')
+      return { items: [], total: 0, limit: 1, offset: 0, unreadCount: 1 }
+    })
+    renderWithProviders(<NotificationBell />, { user: userWithUnread(1) })
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('button', { name: /Notificações/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Notificações' })
+    expect(
+      await within(dialog).findByText('Não foi possível carregar as notificações.'),
+    ).toBeInTheDocument()
+
+    mockList([item({})], 1)
+    await user.click(within(dialog).getByRole('button', { name: 'Tentar de novo' }))
+    expect(await within(dialog).findByText('NF recusada — 09/2026')).toBeInTheDocument()
+  })
+
+  it('Esc fecha o painel e "Ver todas" leva a /notificacoes', async () => {
+    mockList([item({})], 1)
+    const { location } = renderWithLocation(<NotificationBell />, {
+      user: userWithUnread(1),
+      initialEntries: ['/'],
+    })
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('button', { name: /Notificações/ }))
+    expect(await screen.findByRole('dialog', { name: 'Notificações' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Notificações' })).not.toBeInTheDocument(),
+    )
+
+    await user.click(screen.getByRole('button', { name: /Notificações/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Notificações' })
+    await user.click(within(dialog).getByRole('link', { name: 'Ver todas' }))
+    expect(location().pathname).toBe('/notificacoes')
+  })
+
+  it('dois usuários não veem os itens um do outro: trocar a sessão limpa o cache', async () => {
+    const queryClient = createTestQueryClient()
+    mockList([item({ id: 'a-1', title: 'Só da Ana' })], 1)
+    const first = renderWithProviders(<NotificationBell />, {
+      user: paganaUser({ id: 'user-a', notifications: { unreadCount: 1 } }),
+      queryClient,
+    })
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /Notificações/ }))
+    expect(await screen.findByText('Só da Ana')).toBeInTheDocument()
+    first.unmount()
+
+    // O que o AuthContext faz ao sair / entrar outra conta.
+    queryClient.clear()
+    mockList([item({ id: 'b-1', title: 'Só do Bruno' })], 1)
+    renderWithProviders(<NotificationBell />, {
+      user: paganaUser({ id: 'user-b', notifications: { unreadCount: 1 } }),
+      queryClient,
+    })
+    await user.click(screen.getByRole('button', { name: /Notificações/ }))
+    expect(await screen.findByText('Só do Bruno')).toBeInTheDocument()
+    expect(screen.queryByText('Só da Ana')).not.toBeInTheDocument()
+  })
+})

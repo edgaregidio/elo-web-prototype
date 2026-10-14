@@ -1,0 +1,177 @@
+import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Bell } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { queryKeys } from '../../../lib/query/query-keys'
+import { formatRelative } from '../../../lib/format'
+import { listNotifications } from '../api/notifications-api'
+import { useMarkAllRead, useMarkRead } from '../hooks/use-mark-read'
+import { useUnreadCount } from '../hooks/use-unread-count'
+import { linkFor } from '../link-for'
+import type { NotificationItem } from '../types/notification.types'
+import { badgeText, unreadLabel } from '../unread-label'
+import { NotificationTypeIcon } from './NotificationTypeIcon'
+
+const PANEL_LIMIT = 10
+
+/**
+ * O painel só existe com o sino aberto (o `PopoverPanel` desmonta ao
+ * fechar), então o instante de abertura é o do mount — é o `before` de
+ * "Marcar todas como lidas": o que chegar depois continua não lido.
+ */
+function NotificationPanel({ close }: { close: () => void }) {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const [openedAt] = useState(() => new Date().toISOString())
+  const params = { limit: PANEL_LIMIT }
+  const query = useQuery({
+    queryKey: queryKeys.notifications.list(params),
+    queryFn: () => listNotifications(params),
+  })
+  const markRead = useMarkRead()
+  const markAllRead = useMarkAllRead()
+
+  // A lista traz o `unreadCount` do chamador inteiro: o selo acompanha sem
+  // esperar o próximo poll.
+  const listedUnread = query.data?.unreadCount
+  useEffect(() => {
+    if (listedUnread !== undefined) {
+      queryClient.setQueryData(queryKeys.notifications.unread(), listedUnread)
+    }
+  }, [listedUnread, queryClient])
+
+  // Sem destino (`linkFor` null — tipo que este web não conhece), o clique só
+  // marca lida e o painel fica aberto: a pessoa vê o item virar lido.
+  const handleItemClick = (item: NotificationItem) => {
+    if (!item.readAt) markRead.mutate(item.id)
+    const href = linkFor(item)
+    if (!href) return
+    close()
+    navigate(href)
+  }
+
+  const unread = query.data?.unreadCount ?? 0
+
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+        <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">
+          Notificações
+        </p>
+        <button
+          type="button"
+          onClick={() => markAllRead.mutate(openedAt)}
+          disabled={unread === 0 || markAllRead.isPending}
+          className="text-xs font-bold text-primary hover:underline disabled:cursor-default disabled:opacity-50 cursor-pointer"
+        >
+          Marcar todas como lidas
+        </button>
+      </div>
+
+      <div className="max-h-96 overflow-y-auto">
+        {query.isPending ? (
+          <p role="status" className="px-4 py-6 text-center text-sm text-text-muted">
+            Carregando notificações...
+          </p>
+        ) : query.isError ? (
+          <div className="px-4 py-6 text-center">
+            <p className="text-sm font-bold text-red-500">
+              Não foi possível carregar as notificações.
+            </p>
+            <button
+              type="button"
+              onClick={() => void query.refetch()}
+              className="mt-2 text-sm font-black text-primary cursor-pointer"
+            >
+              Tentar de novo
+            </button>
+          </div>
+        ) : query.data.items.length === 0 ? (
+          <p className="px-4 py-6 text-center text-sm font-medium text-text-muted">
+            Você ainda não tem notificações.
+          </p>
+        ) : (
+          <ul className="divide-y divide-border/60">
+            {query.data.items.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => handleItemClick(item)}
+                  className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-primary/5 cursor-pointer"
+                >
+                  <NotificationTypeIcon type={item.type} />
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className={`block truncate text-sm ${item.readAt ? 'font-semibold text-text-muted' : 'font-bold text-text-base'}`}
+                    >
+                      {item.title}
+                    </span>
+                    <span className="block truncate text-xs text-text-muted">{item.body}</span>
+                    <span className="mt-0.5 block text-[11px] font-semibold text-text-muted">
+                      {formatRelative(item.createdAt)}
+                    </span>
+                  </span>
+                  {!item.readAt && (
+                    <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary">
+                      <span className="sr-only">Não lida</span>
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="border-t border-border px-4 py-3 text-center">
+        <Link
+          to="/notificacoes"
+          onClick={() => close()}
+          className="text-sm font-black text-primary hover:underline"
+        >
+          Ver todas
+        </Link>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * O sino do cabeçalho (PP-91): contador com poll leve e painel com as 10
+ * mais recentes. `Popover` do headlessui, como `ScopeSummary`: Esc e clique
+ * fora fecham, e o foco volta ao botão.
+ */
+export function NotificationBell() {
+  const unreadQuery = useUnreadCount()
+  const unread = unreadQuery.data ?? 0
+
+  return (
+    <Popover className="relative">
+      <PopoverButton
+        aria-label={unreadLabel(unread)}
+        title="Notificações"
+        className="relative p-2.5 hover:bg-card rounded-xl border border-border text-text-muted hover:text-primary transition-all cursor-pointer active:scale-95 outline-none data-[open]:text-primary"
+      >
+        <Bell size={20} aria-hidden="true" />
+        {unread > 0 && (
+          <span
+            aria-hidden="true"
+            className="absolute -top-1.5 -right-1.5 min-w-5 rounded-full bg-primary px-1 text-center text-[10px] font-black leading-5 text-white"
+          >
+            {badgeText(unread)}
+          </span>
+        )}
+      </PopoverButton>
+
+      <PopoverPanel
+        anchor="bottom end"
+        role="dialog"
+        aria-label="Notificações"
+        className="z-50 mt-2 w-[22rem] max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card shadow-xl text-left"
+      >
+        {({ close }) => <NotificationPanel close={() => close()} />}
+      </PopoverPanel>
+    </Popover>
+  )
+}

@@ -190,7 +190,7 @@ export function UserGrantsPanel({
     )
   }
 
-  const grants = grantsQuery.data ?? []
+  const grants = grantsQuery.data?.items ?? []
   const visible =
     variant === 'manage'
       ? grants.filter((grant) => getGrantStatus(grant).status === 'active')

@@ -85,6 +85,87 @@ export const API_CODE_MESSAGES = {
     'Este voucher não está mais válido, então não é possível gerar o comprovante.',
   BENEFICIARY_HAS_NO_EMAIL:
     'Este beneficiário não tem e-mail cadastrado. Informe um endereço para enviar.',
+  /**
+   * Os quatro abaixo são recusas de senha (422/400) que NÃO encerram a sessão:
+   * o usuário corrige o campo e tenta de novo.
+   * - `CURRENT_PASSWORD_INVALID` e `PASSWORD_UNCHANGED`: troca de senha
+   *   (`POST /auth/change-password`, PP-41);
+   * - `PASSWORD_CONFIRMATION_MISMATCH`: a troca de senha e também a
+   *   confirmação da redefinição por e-mail (`POST /auth/password-reset/confirm`,
+   *   PP-40);
+   * - `CANNOT_RESET_OWN_PASSWORD`: ação de senha de administrador sobre a
+   *   própria conta — `password` no `PATCH /users/{id}`, exigir troca
+   *   (`POST /users/{id}/password-reset`) e gerar senha temporária
+   *   (`POST /users/{id}/temporary-password`).
+   */
+  CURRENT_PASSWORD_INVALID: 'Senha atual incorreta.',
+  PASSWORD_UNCHANGED: 'A nova senha precisa ser diferente da atual.',
+  PASSWORD_CONFIRMATION_MISMATCH: 'As senhas não conferem.',
+  CANNOT_RESET_OWN_PASSWORD: 'Para trocar a sua própria senha, use a troca de senha da sua conta.',
+  /**
+   * 403 só para o token restrito (`scope: 'password-change'`, PP-41) fora de
+   * `POST /auth/change-password` (`PasswordChangeScopeGuard`): a conta precisa
+   * de uma senha nova, por exigência de troca ou por senha temporária. Um
+   * token comum nunca recebe este código.
+   */
+  PASSWORD_CHANGE_REQUIRED: 'É preciso definir uma nova senha para continuar.',
+  /**
+   * A API responde este 409 em `PATCH /users/{id}` quando o corpo manda
+   * `version` (lido de um `GET` anterior) e ele não bate mais com a linha —
+   * outro administrador salvou uma alteração nesse meio-tempo (PP-240). Nada
+   * foi gravado; o chamador precisa recarregar a conta antes de tentar de
+   * novo.
+   */
+  USER_VERSION_CONFLICT:
+    'Este usuário foi alterado por outra pessoa. Atualize a tela e tente de novo.',
+  /**
+   * Os cinco abaixo são as recusas (400) do link de validação de e-mail,
+   * `POST /auth/email-verification/confirm` (PP-247). Ao contrário do link de
+   * senha, o backend diz POR QUE recusou — um código por motivo —, porque
+   * cada motivo pede uma ação diferente: pedir outro link, abrir o mais novo
+   * ou não fazer nada (o e-mail já está validado).
+   */
+  EMAIL_VERIFICATION_TOKEN_INVALID:
+    'Este link de validação não é válido. Confira se ele foi aberto inteiro, como veio no e-mail.',
+  EMAIL_VERIFICATION_TOKEN_USED:
+    'Este link de validação já foi usado. Se foi você quem o abriu, seu e-mail já está validado.',
+  EMAIL_VERIFICATION_TOKEN_EXPIRED: 'Este link de validação expirou. Peça um novo link.',
+  EMAIL_VERIFICATION_TOKEN_SUPERSEDED:
+    'Um link de validação mais novo foi enviado depois deste. Use o link do e-mail mais recente.',
+  EMAIL_VERIFICATION_ADDRESS_CHANGED:
+    'O e-mail da conta mudou depois que este link foi enviado. Use o link enviado para o endereço novo.',
+  /**
+   * Os dois abaixo são do pedido de link, `POST /auth/email-verification`
+   * (PP-247): 422 quando a conta não tem e-mail (nada é enviado) e 409 quando
+   * o e-mail atual já está validado. O texto do 422 não diz COMO cadastrar o
+   * e-mail: quem pode editá-lo muda de cliente para cliente.
+   */
+  EMAIL_VERIFICATION_NO_EMAIL:
+    'Sua conta não tem e-mail cadastrado, então não há para onde enviar o link.',
+  EMAIL_ALREADY_VERIFIED: 'Seu e-mail já está validado.',
+  /**
+   * Os quatro abaixo são o e-mail como credencial (PP-250): o `email` é o que
+   * se digita para entrar, único em todo o sistema (sem diferenciar
+   * maiúsculas), e só um administrador o troca — a troca fica pendente até o
+   * endereço novo confirmar pelo link.
+   * - `EMAIL_TAKEN` (409): o endereço já é de outra conta — na criação, no
+   *   pedido de troca e na confirmação de uma troca pendente. A API não diz de
+   *   quem nem onde, e o texto também não;
+   * - `LOGIN_EMAIL_MISMATCH` (400): a criação mandou o `login` antigo
+   *   diferente do `email` — o login agora é sempre o próprio e-mail;
+   * - `EMAIL_CHANGE_NOT_SELF_SERVICE` (400): `PATCH /auth/me` tentou trocar o
+   *   próprio e-mail;
+   * - `EMAIL_CHANGE_UNAVAILABLE` (409): a confirmação por e-mail está
+   *   desligada no ambiente, então a troca nunca poderia ser confirmada e é
+   *   recusada.
+   */
+  EMAIL_TAKEN: 'Este e-mail já está em uso por outra conta.',
+  LOGIN_EMAIL_MISMATCH:
+    'O login da conta é o próprio e-mail: os dois precisam ser o mesmo endereço.',
+  EMAIL_CHANGE_NOT_SELF_SERVICE:
+    'Você não pode trocar o seu próprio e-mail. Peça a um administrador para fazer a troca.',
+  EMAIL_CHANGE_UNAVAILABLE:
+    'A troca de e-mail não está disponível neste ambiente, porque a confirmação por e-mail está desligada. Nada foi alterado.',
 } as const
 
 /**
@@ -101,6 +182,38 @@ export const CLIENT_CODE_MESSAGES = {
   REQUEST_TIMEOUT: 'O servidor demorou demais para responder. Tente de novo.',
   UNREADABLE_RESPONSE: 'Recebemos uma resposta inesperada do servidor. Tente de novo em instantes.',
   UPLOAD_FAILED: 'Não foi possível enviar o arquivo. Verifique sua conexão e tente de novo.',
+  /**
+   * Fim de sessão decidido pelo cliente (PP-202): o refresh foi recusado ou a
+   * sessão sumiu no meio de uma operação.
+   */
+  SESSION_ENDED: 'Sua sessão expirou. Entre novamente.',
+  /** A troca de senha foi aceita, mas a sessão não pôde continuar. */
+  PASSWORD_CHANGED_SESSION_GONE: 'Senha alterada. Entre com a nova senha.',
+  /**
+   * A troca de senha teve resultado incerto (rede, timeout, 5xx) e a sessão
+   * antiga foi recusada depois: a troca provavelmente foi gravada.
+   */
+  PASSWORD_CHANGE_UNCONFIRMED:
+    'Sua senha pode ter sido alterada. Entre com a nova senha; se não funcionar, use a anterior.',
+  /**
+   * Resultado incerto e a sessão ainda responde — o que não prova nada: o
+   * servidor pode gravar a troca logo depois.
+   */
+  PASSWORD_CHANGE_UNCERTAIN:
+    'Não foi possível confirmar se a senha foi alterada. Se a sua sessão cair, entre com a nova senha; se não funcionar, use a anterior.',
+  /**
+   * Troca obrigatória (token restrito) com resultado incerto: sem sessão para
+   * sondar, o usuário volta ao Login sabendo que as duas senhas podem valer.
+   */
+  PASSWORD_CHANGE_UNCERTAIN_NO_SESSION:
+    'Não foi possível confirmar se a senha foi alterada. Entre com a nova senha; se não funcionar, use a anterior.',
+  /** Troca obrigatória: o token restrito venceu ou foi revogado (401). */
+  PASSWORD_CHANGE_TOKEN_EXPIRED: 'Sua sessão para trocar a senha expirou. Entre novamente.',
+  /**
+   * Troca obrigatória: o servidor recusou a senha atual, que veio do login —
+   * só um login novo resolve.
+   */
+  LOGIN_PASSWORD_STALE: 'A senha usada no login não confere mais. Entre de novo.',
 } as const
 
 /**
@@ -113,7 +226,8 @@ export const CLIENT_CODE_MESSAGES = {
  */
 export const STATUS_MESSAGES = {
   400: 'Alguns dados enviados não foram aceitos. Revise e tente de novo.',
-  401: 'Sua sessão expirou. Entre novamente.',
+  // O mesmo texto do fim de sessão decidido pelo cliente: uma frase só.
+  401: CLIENT_CODE_MESSAGES.SESSION_ENDED,
   403: 'Você não tem permissão para fazer isso.',
   404: 'Não encontramos o que você procurou.',
   405: 'Esta operação não é permitida.',

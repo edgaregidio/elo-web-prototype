@@ -1,7 +1,7 @@
 import { apiRequest } from '../../../lib/api/api-client'
 import type { PageResult } from '../../../types/pagination.types'
-import type { PermissionGrant } from '../types/user.types'
-export type { PermissionGrant } from '../types/user.types'
+import type { PermissionGrant, PermissionGrantStatus } from '../types/user.types'
+export type { PermissionGrant, PermissionGrantStatus } from '../types/user.types'
 import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 
 export interface Company {
@@ -85,8 +85,41 @@ export function setUserCities(userId: string, cityIds: string[]) {
   return apiRequest(`/users/${userId}/cities`, { method: 'PUT', body: { cityIds } })
 }
 
-export async function listUserGrants(userId: string): Promise<PermissionGrant[]> {
-  return allPages<PermissionGrant>(`/users/${userId}/grants`)
+export interface ListUserGrantsParams {
+  /** Sem `status`, a API devolve as três situações (inclusive revogadas). */
+  status?: PermissionGrantStatus
+  /** ISO, inclusivo, sobre `createdAt`. */
+  createdFrom?: string
+  /** ISO, EXCLUSIVO, sobre `createdAt`. */
+  createdTo?: string
+  /** A API usa 50 por padrão e aceita até 200. */
+  limit?: number
+  offset?: number
+  /** Padrão da API: `-createdAt` (mais recentes primeiro). */
+  sort?: string
+}
+
+/**
+ * Uma página de `GET /users/{id}/grants` (PP-288). Paginada e filtrada no
+ * servidor: a lista traz também as concessões vencidas e revogadas (PP-384)
+ * a menos que `status` restrinja — quem quer só as vigentes pede `ACTIVE`.
+ */
+export function listUserGrants(
+  userId: string,
+  params: ListUserGrantsParams = {},
+): Promise<PageResult<PermissionGrant>> {
+  const query = new URLSearchParams()
+  if (params.status) query.set('status', params.status)
+  if (params.createdFrom) query.set('createdFrom', params.createdFrom)
+  if (params.createdTo) query.set('createdTo', params.createdTo)
+  if (params.sort) query.set('sort', params.sort)
+  if (params.limit !== undefined) query.set('limit', String(params.limit))
+  if (params.offset !== undefined) query.set('offset', String(params.offset))
+  const queryString = query.toString()
+  return apiRequest<PageResult<PermissionGrant>>(
+    `/users/${userId}/grants${queryString ? `?${queryString}` : ''}`,
+    { op: 'user.listGrants' },
+  )
 }
 
 export async function listUserMemberships(userId: string): Promise<UserMembership[]> {
@@ -105,5 +138,11 @@ export function grantUserPermissions(
 }
 
 export function revokeUserPermission(userId: string, permission: PermissionFlag) {
-  return apiRequest<void>(`/users/${userId}/grants/${permission}`, { method: 'DELETE' })
+  // PP-384: revogação lógica — a concessão fica no histórico como `REVOKED`.
+  // Revogar de novo (ou o que não existe) é 404; o token da conta cai (todas
+  // as sessões dela são encerradas).
+  return apiRequest<void>(`/users/${userId}/grants/${permission}`, {
+    op: 'user.revokeGrant',
+    method: 'DELETE',
+  })
 }

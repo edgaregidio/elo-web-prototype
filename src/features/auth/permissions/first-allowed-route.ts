@@ -1,11 +1,16 @@
 import type { PermissionFlag } from './permissions.catalog'
-import { getFirstAllowedRoute as firstRoute } from './route-permissions'
 
+/**
+ * A primeira tela que o perfil pode abrir — nunca `/relatorios` fixo.
+ * `/vouchers` exige `canReadQrCodeAndCode` (PP-98): sem nenhuma permissão, o
+ * fallback é `/`, que a Início (`Home`) sempre sabe mostrar (bloco por
+ * perfil, ou os atalhos visíveis — nunca uma lista que a API recusaria).
+ */
 export function getFirstAllowedRoute(hasPermission: (p: PermissionFlag) => boolean): string {
-  return firstRoute((requirement) => {
-    if (typeof requirement === 'string') return hasPermission(requirement)
-    if ('any' in requirement) return requirement.any.some(hasPermission)
-    if ('all' in requirement) return requirement.all.every(hasPermission)
-    return false
-  })
+  if (hasPermission('canViewMonthlyHistory')) return '/relatorios'
+  if (hasPermission('canValidateVouchers')) return '/consultar'
+  if (hasPermission('canManageMasterData')) return '/parceiros'
+  if (hasPermission('canManageUsers')) return '/usuarios'
+  if (hasPermission('canReadQrCodeAndCode')) return '/vouchers'
+  return '/'
 }

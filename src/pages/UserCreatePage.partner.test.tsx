@@ -5,6 +5,7 @@ import { ApiError } from '../lib/api/api-error'
 import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
 import { createUser, getUser, grantUserProfile, updateUser } from '../features/users/api/users-api'
 import { listUserGrants } from '../features/users/api/user-access-api'
+import type { PermissionGrant } from '../features/users/types/user.types'
 import { UserPage as UserCreatePage } from './user/UserPage'
 
 const routerMocks = vi.hoisted(() => ({
@@ -139,7 +140,7 @@ describe('UserCreatePage — criar', () => {
     routerMocks.useParams.mockReturnValue({})
   })
 
-  it('409 diz que o login já está em uso', async () => {
+  it('409 sem código diz que o e-mail já está em uso', async () => {
     vi.mocked(createUser).mockRejectedValueOnce(
       new ApiError({
         message: 'A API respondeu com status 409',
@@ -263,7 +264,7 @@ describe('UserCreatePage — editar', () => {
     routerMocks.useParams.mockReturnValue({})
   })
 
-  it('mantém e-mail somente-leitura e não envia email nem login no PATCH', async () => {
+  it('PP-250: e-mail editável e sem o campo de login; salvar só o nome não manda email nem login', async () => {
     routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
     vi.mocked(getUser).mockResolvedValueOnce(
       loadedPartnerUser('role-operator', {
@@ -284,8 +285,10 @@ describe('UserCreatePage — editar', () => {
     })
 
     const emailInput = await screen.findByDisplayValue('supervisor.parque@mundolugano.com.br')
-    expect(emailInput).toBeDisabled()
-    expect(screen.getByLabelText('Login')).toBeDisabled()
+    expect(emailInput).toBeEnabled()
+    // O `login` (obsoleto) não aparece mais: a identidade é o e-mail.
+    expect(screen.queryByLabelText('Login')).toBeNull()
+    expect(screen.queryByDisplayValue('financeiro2@mundolugano.com.br')).toBeNull()
 
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Financeiro Mundo Lugano Atualizado' },
@@ -327,7 +330,7 @@ describe('UserCreatePage — editar', () => {
       }),
     })
 
-    const emailInput = await screen.findByLabelText('E-mail de contato')
+    const emailInput = await screen.findByLabelText('E-mail')
     expect(emailInput).not.toBeDisabled()
     expect(emailInput).toHaveValue('')
     fireEvent.change(emailInput, {
@@ -352,7 +355,7 @@ describe('UserCreatePage — editar', () => {
         capabilities: withCapabilities(),
       }),
     })
-    expect(await screen.findByLabelText('E-mail de contato')).toBeEnabled()
+    expect(await screen.findByLabelText('E-mail')).toBeEnabled()
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Nome atualizado' },
     })
@@ -373,7 +376,7 @@ describe('UserCreatePage — editar', () => {
         capabilities: withCapabilities(),
       }),
     })
-    const emailInput = await screen.findByLabelText('E-mail de contato')
+    const emailInput = await screen.findByLabelText('E-mail')
     fireEvent.change(emailInput, { target: { value: 'abc' } })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     expect(updateUser).not.toHaveBeenCalled()
@@ -394,7 +397,7 @@ describe('UserCreatePage — editar', () => {
         capabilities: withCapabilities(),
       }),
     })
-    expect(await screen.findByLabelText('E-mail de contato')).toBeDisabled()
+    expect(await screen.findByLabelText('E-mail')).toBeDisabled()
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Nome atualizado' },
     })
@@ -403,7 +406,7 @@ describe('UserCreatePage — editar', () => {
     expect(vi.mocked(updateUser).mock.calls[0][1]).not.toHaveProperty('email')
   })
 
-  it('mostra conflito de edição sem atribuir a falha ao login imutável', async () => {
+  it('409 sem código na edição fala do e-mail em uso, sem atribuir a falha ao login imutável', async () => {
     routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
     vi.mocked(getUser).mockResolvedValueOnce(loadedPartnerUser('role-operator', { email: null }))
     vi.mocked(updateUser).mockRejectedValueOnce(new ApiError({ message: 'Conflict', status: 409 }))
@@ -414,14 +417,14 @@ describe('UserCreatePage — editar', () => {
         capabilities: withCapabilities(),
       }),
     })
-    fireEvent.change(await screen.findByLabelText('E-mail de contato'), {
+    fireEvent.change(await screen.findByLabelText('E-mail'), {
       target: { value: 'contato@gav.com.br' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith(
         'Erro ao atualizar',
-        'Este login (e-mail) já está em uso por outro usuário.',
+        'Este e-mail já está em uso por outro usuário.',
       ),
     )
   })
@@ -776,14 +779,20 @@ describe('UserCreatePage — editar', () => {
     // compartilham a MESMA `queryKey` (`queryKeys.users.grants`), então
     // trocar de aba remonta o `UserGrantsPanel` e refaz o fetch
     // (`staleTime: 0` no QueryClient de teste) — precisa resolver de novo.
-    vi.mocked(listUserGrants).mockResolvedValue([
+    const expiredGrants: PermissionGrant[] = [
       {
         permission: 'canValidateVouchers',
         expiresAt: new Date(Date.now() - 86_400_000).toISOString(),
         grantedVia: null,
         grantedBy: null,
       },
-    ])
+    ]
+    vi.mocked(listUserGrants).mockResolvedValue({
+      items: expiredGrants,
+      total: expiredGrants.length,
+      limit: 50,
+      offset: 0,
+    })
 
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({ permissions: ['canManageUsers'], establishmentId: 'est-1' }),

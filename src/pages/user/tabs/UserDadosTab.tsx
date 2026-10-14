@@ -1,4 +1,4 @@
-import { useOutletContext } from 'react-router-dom'
+import { useOutletContext, useParams } from 'react-router-dom'
 import { Check, X } from 'lucide-react'
 import { Combobox, PICKER_PAGE_SIZE } from '../../../components/common/Combobox'
 import { Switch } from '../../../components/common/Switch'
@@ -7,6 +7,11 @@ import {
   listEstablishments,
 } from '../../../features/establishments/api/establishments-api'
 import { usePermission } from '../../../features/auth/hooks/use-permission'
+import { useAuth } from '../../../features/auth/context/use-auth'
+import { EmailVerifiedBadge } from '../../../features/auth/components/EmailVerifiedBadge'
+import { emailHelpText } from '../../../features/users/user-errors'
+import { PendingEmailNotice } from '../../../features/users/components/PendingEmailNotice'
+import { CancelPendingEmailChange } from '../../../features/users/components/CancelPendingEmailChange'
 import { operatorEstablishmentId } from '../user-page-utils'
 import type { UserOutletContext } from '../UserPage'
 
@@ -29,6 +34,10 @@ export function UserDadosTab() {
     userQuery,
     userEstablishmentName,
     emailEditable,
+    emailServerError,
+    setEmailServerError,
+    currentVersion,
+    beforeCancelledPendingEmail,
     isCurrentUserPagana,
     saving,
     operatorScopeUnknown,
@@ -40,6 +49,10 @@ export function UserDadosTab() {
   // formulário); mantido local, igual à casca, para não pré-inventar estado.
   const isGavCentral = false
   const { user: currentUser } = usePermission()
+  const { user: sessionUser } = useAuth()
+  // O id da URL (como a casca usa para a query do detalhe): a releitura do
+  // 409 de versão do "Cancelar troca" invalida a MESMA chave.
+  const { userId } = useParams()
 
   return (
     <form id="user-dados-form" noValidate onSubmit={handleSubmitDados} className="space-y-6">
@@ -112,35 +125,76 @@ export function UserDadosTab() {
 
           <div>
             <label htmlFor="user-email" className="mb-2 block text-sm font-bold text-text-base">
-              E-mail de contato
+              E-mail
             </label>
 
             <input
               id="user-email"
-              type="email"
+              // `type="text"` de propósito (como o `EmailField` do login): o
+              // `type="email"` do Chrome grava o domínio com acento em
+              // punycode, e a pessoa não entraria digitando o endereço.
+              type="text"
+              inputMode="email"
               disabled={!emailEditable}
               readOnly={!emailEditable}
               aria-readonly={!emailEditable}
+              aria-invalid={hasFieldError('email')}
+              aria-describedby="user-email-help"
               value={form.email}
               onChange={(e) => {
                 const email = e.target.value
                 setForm((prev) => ({ ...prev, email }))
+                setEmailServerError(null)
               }}
               className={inputClassName('email')}
               placeholder="Digite o e-mail"
             />
+            <p id="user-email-help" className="mt-1 text-xs text-text-muted">
+              {emailHelpText({
+                editing: isEditing,
+                loadedEmail: userQuery.data?.email,
+                active: form.isActive,
+              })}
+            </p>
+            {emailServerError && (
+              <p role="alert" className="mt-1 text-sm font-semibold text-red-500">
+                {emailServerError}
+              </p>
+            )}
+            {/* PP-248: o estado do e-mail SALVO (o da resposta), não do campo. */}
+            {isEditing && userQuery.data && (
+              <div className="mt-2">
+                <EmailVerifiedBadge
+                  email={userQuery.data.email}
+                  // Com a validação desligada no ambiente (o `/auth/me` de
+                  // quem administra diz), ninguém é validado: sem selo.
+                  emailVerified={
+                    sessionUser?.emailVerificationEnabled ? userQuery.data.emailVerified : undefined
+                  }
+                />
+              </div>
+            )}
           </div>
 
-          {isEditing && (
-            <div>
-              <label htmlFor="user-login" className="mb-2 block text-sm font-bold">
-                Login
-              </label>
-              <input
-                id="user-login"
-                value={userQuery.data?.login ?? ''}
-                disabled
-                className="h-12 w-full rounded-xl border border-border bg-input px-4"
+          {isEditing && userQuery.data?.pendingEmail && (
+            <div className="md:col-span-2">
+              <PendingEmailNotice
+                pendingEmail={userQuery.data.pendingEmail}
+                hasCurrentEmail={Boolean(userQuery.data.email?.trim())}
+                inactive={userQuery.data.active === false}
+                action={
+                  // PP-250: retirar a troca. Só com um e-mail atual: sem ele,
+                  // não há o que "continuar valendo".
+                  userId && userQuery.data.email?.trim() ? (
+                    <CancelPendingEmailChange
+                      userId={userId}
+                      pendingEmail={userQuery.data.pendingEmail}
+                      version={currentVersion}
+                      inactive={userQuery.data.active === false}
+                      onBeforeApply={beforeCancelledPendingEmail}
+                    />
+                  ) : undefined
+                }
               />
             </div>
           )}
@@ -153,7 +207,9 @@ export function UserDadosTab() {
               type="tel"
               placeholder="+55 11 99999-9999"
               value={form.phone}
-              onChange={(event) => setForm((previous) => ({ ...previous, phone: event.target.value }))}
+              onChange={(event) =>
+                setForm((previous) => ({ ...previous, phone: event.target.value }))
+              }
               className="h-12 w-full rounded-xl border border-border bg-input px-4"
             />
           </div>

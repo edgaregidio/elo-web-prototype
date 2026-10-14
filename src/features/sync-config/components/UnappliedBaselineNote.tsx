@@ -23,9 +23,10 @@ export function UnappliedBaselineNote({
   pushStatus: SyncConfigPushStatus | null
 }) {
   const published = view?.published
-  if (!published) {
-    // Primeira publicação: não há versão anterior com que comparar, e o que
-    // o gav-tse usa hoje (configuração de ambiente) esta tela não conhece.
+  if (!published && remote?.filter) {
+    // PP-345: a tela abriu no filtro EM VIGOR lá (`baselineDocument`). Os
+    // avisos ainda comparam com a publicada — que não existe —, mas as listas
+    // são o que roda hoje.
     return (
       <p
         role="note"
@@ -33,7 +34,24 @@ export function UnappliedBaselineNote({
         className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-800 dark:text-amber-300"
       >
         Nenhuma versão foi publicada por esta tela ainda: a primeira SUBSTITUI o filtro que o
-        gav-tse usa hoje, que não aparece aqui. Confira cada lista — vazia quer dizer TODOS.
+        gav-tse usa hoje — o que as listas acima mostram, lido ao vivo
+        {remote.source === 'secret' ? ' da configuração de ambiente' : ''}. Confira cada lista —
+        vazia quer dizer TODOS.
+      </p>
+    )
+  }
+  if (!published) {
+    // Primeira publicação sem a leitura do filtro de lá (gav-tse inalcançável,
+    // lendo, ou documento ilegível): a tela abre vazia e não sabe o que vigora.
+    return (
+      <p
+        role="note"
+        aria-label="Primeira publicação"
+        className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-800 dark:text-amber-300"
+      >
+        Nenhuma versão foi publicada por esta tela ainda: a primeira SUBSTITUI o filtro que o
+        gav-tse usa hoje, que não foi possível ler aqui. Confira cada lista — vazia quer dizer
+        TODOS.
       </p>
     )
   }

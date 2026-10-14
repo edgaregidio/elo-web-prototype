@@ -36,7 +36,7 @@ export function currentMonth(reference: Date = new Date()): string {
 }
 
 /** `yyyy-mm-dd` de `reference`, em fuso local. */
-function localDateString(reference: Date): string {
+export function localDateString(reference: Date): string {
   return `${currentMonth(reference)}-${String(reference.getDate()).padStart(2, '0')}`
 }
 
@@ -128,9 +128,7 @@ export function describeEntry(entry: AccountEntry): string {
     case 'STATEMENT_PAID': {
       const statement = entry.statement
       if (statement) {
-        const parts = [`período ${statement.period}`, statement.billedCompanyName].filter(
-          Boolean,
-        )
+        const parts = [`período ${statement.period}`, statement.billedCompanyName].filter(Boolean)
         detail = parts.join(' · ')
       }
       break

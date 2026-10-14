@@ -3,6 +3,7 @@ import type { AuthLock } from '../storage/token-store'
 import type {
   AuthTokens,
   ChangePasswordInput,
+  EmailVerificationAccepted,
   LoginCredentials,
   LoginResponse,
   PasswordResetAccepted,
@@ -10,15 +11,20 @@ import type {
 } from '../types/auth.types'
 
 /**
- * Login com o valor CRU, como digitado: o voucher-api é o dono da
- * normalização (`resolveLoginUser`: cru → aparado → minúsculas), a mesma do
- * pedido de redefinição.
+ * Login pelo e-mail, com o valor CRU, como digitado: o voucher-api é o dono da
+ * normalização (`resolveLoginUser`: aparado e sem caixa), a mesma do pedido de
+ * redefinição.
+ *
+ * PP-424 — na transição o e-mail vai no campo `login` (`{ login, password }`):
+ * a API antiga só tem `login` no DTO (com `forbidNonWhitelisted`, um `email`
+ * seria recusado), e a nova lê `login` COMO o e-mail. A troca para `email`
+ * fica para a fase 2 da PP-250, quando o campo legado sair da API.
  */
-export async function loginApi(credentials: LoginCredentials): Promise<LoginResponse> {
+export async function loginApi({ email, password }: LoginCredentials): Promise<LoginResponse> {
   return apiRequest<LoginResponse>('/auth/login', {
     op: 'auth.login',
     method: 'POST',
-    body: credentials,
+    body: { login: email, password },
     skipHealthNotification: false,
     skipAuth: true,
   })
@@ -65,22 +71,24 @@ export async function changePasswordWithRestrictedTokenApi(
 export async function getMeApi(
   options: { timeoutMs?: number; skipRefresh?: boolean; skipHealthNotification?: boolean } = {},
 ): Promise<User> {
-  // `no-store`: roda a cada abertura do app e é a primeira resposta cujo
-  // `Date` pode acertar o relógio do servidor (ver server-clock.ts).
+  // `no-store`: roda a cada abertura do app, e a API não manda
+  // `Cache-Control` nesta rota — sem isto, sessão, permissões,
+  // `mustChangePassword` e `temporaryPasswordExpiresInSeconds` ficam à
+  // mercê da heurística de cache do navegador/proxy.
   return apiRequest<User>('/auth/me', { op: 'auth.me', cache: 'no-store', ...options })
 }
 
 /**
  * PP-40. Público; a API responde sempre o mesmo 202 (anti-enumeração).
- * Valor CRU: a API tenta primeiro o login exato e só depois aparado e sem
- * caixa — normalizar aqui faria dois logins que diferem só nisso caírem na
- * conta errada.
+ * Pelo e-mail, valor CRU: quem apara e ignora a caixa é a API, com a mesma
+ * regra do login. PP-424: como no login, o e-mail vai no campo `login`
+ * (`{ login }`) durante a transição — `email` só na fase 2 da PP-250.
  */
-export async function requestPasswordResetApi(login: string): Promise<PasswordResetAccepted> {
+export async function requestPasswordResetApi(email: string): Promise<PasswordResetAccepted> {
   return apiRequest<PasswordResetAccepted>('/auth/password-reset/request', {
     op: 'auth.passwordResetRequest',
     method: 'POST',
-    body: { login },
+    body: { login: email },
     skipAuth: true,
     // A página mostra a falha no próprio formulário (rede ≠ 5xx): o aviso
     // global de "API fora do ar" seria a mesma mensagem duas vezes.
@@ -101,6 +109,36 @@ export async function confirmPasswordResetApi(body: {
     skipAuth: true,
     // A página mostra a falha num toast próprio: o aviso global de "API fora
     // do ar" seria a mesma mensagem duas vezes.
+    skipHealthNotification: true,
+  })
+}
+
+/**
+ * PP-247. Autenticado: manda um link novo ao e-mail ATUAL da própria conta e
+ * invalida os anteriores. 202 em sucesso; 422 `EMAIL_VERIFICATION_NO_EMAIL`
+ * (conta sem e-mail), 409 `EMAIL_ALREADY_VERIFIED` e 429 com `Retry-After`
+ * (limite de links por hora, sem `code`).
+ */
+export async function requestEmailVerificationApi(): Promise<EmailVerificationAccepted> {
+  return apiRequest<EmailVerificationAccepted>('/auth/email-verification', {
+    op: 'auth.emailVerificationRequest',
+    method: 'POST',
+  })
+}
+
+/**
+ * PP-247. Público: quem tem o link prova o endereço, com ou sem sessão — por
+ * isso `skipAuth` (a sessão aberta pode até ser de outra conta). 204 em
+ * sucesso; 400 com um `code` por motivo de recusa.
+ */
+export async function confirmEmailVerificationApi(token: string): Promise<void> {
+  return apiRequest<void>('/auth/email-verification/confirm', {
+    op: 'auth.emailVerificationConfirm',
+    method: 'POST',
+    body: { token },
+    skipAuth: true,
+    // A página mostra a falha no próprio corpo (rede ≠ 5xx): o aviso global de
+    // "API fora do ar" seria a mesma mensagem duas vezes.
     skipHealthNotification: true,
   })
 }

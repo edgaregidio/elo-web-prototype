@@ -44,9 +44,9 @@ const server = setupServer(
       memberships: [{ company: { id: 'c', name: 'C' }, allUnits: true, units: [] }],
     }),
   ),
-  // Landing route após a troca (permissões []): getFirstAllowedRoute manda a
-  // '/vouchers', que dispara esta listagem ao montar.
-  http.get('*/vouchers', () => HttpResponse.json({ items: [], total: 0, limit: 50, offset: 0 })),
+  // O catálogo de permissões (PP-98): `RequireMembership` espera ele
+  // carregar antes de deixar a Início (destino após a troca) montar.
+  http.get('*/permissions', () => HttpResponse.json([])),
 )
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }))
@@ -74,7 +74,7 @@ function renderApp(initial = '/login') {
 
 async function entrar(login = 'marcada@example.com') {
   const user = userEvent.setup()
-  await user.type(screen.getByLabelText('E-mail ou login'), login)
+  await user.type(screen.getByLabelText('E-mail'), login)
   await user.type(screen.getByLabelText('Senha'), 'senha-atual')
   await user.click(screen.getByRole('button', { name: /entrar no sistema/i }))
   return user
@@ -231,8 +231,11 @@ describe('/trocar-senha (PP-45)', () => {
         screen.queryByRole('heading', { name: 'Defina uma nova senha' }),
       ).not.toBeInTheDocument(),
     )
-    // Token sem nenhuma permissão: a sessão abre na tela neutra.
-    expect(await screen.findByRole('heading', { name: 'Sem acesso à plataforma' })).toBeInTheDocument()
+    // Token sem nenhuma permissão: getFirstAllowedRoute manda para '/' (a
+    // Início sempre sabe mostrar algo; `/vouchers` exige
+    // `canReadQrCodeAndCode`, que este token não tem) — confirma que a rota
+    // certa realmente montou, não só que a tela de troca sumiu.
+    expect(await screen.findByRole('heading', { name: 'Início' })).toBeInTheDocument()
     // O aviso sai mesmo com a tela de troca já desmontada pela sessão aberta.
     expect(notify.success).toHaveBeenCalledWith('Senha alterada!')
   })
@@ -251,9 +254,7 @@ describe('/trocar-senha (PP-45)', () => {
     await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
     expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
     // O aviso fica no login (persistente), não num toast que some.
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Sua senha já foi alterada, mas não foi possível entrar. Entre com a nova senha.',
-    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Senha alterada. Entre com a nova senha.')
     expect(notify.error).not.toHaveBeenCalled()
     expect(getTokens()).toBeNull()
   })
@@ -282,11 +283,7 @@ describe('/trocar-senha (PP-45)', () => {
   })
 
   it.each([
-    [
-      'CURRENT_PASSWORD_INVALID',
-      422,
-      'A senha usada no login não vale mais. Entre novamente com a senha atual.',
-    ],
+    ['CURRENT_PASSWORD_INVALID', 422, 'A senha usada no login não confere mais. Entre de novo.'],
     [
       'TEMPORARY_PASSWORD_EXPIRED',
       401,

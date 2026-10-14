@@ -44,6 +44,7 @@ import { ForcedPasswordChangePage } from './pages/ForcedPasswordChangePage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { AccountPage } from './pages/AccountPage'
+import { Notifications } from './pages/Notifications'
 import { EmailVerificationPage } from './pages/EmailVerificationPage'
 import { useAuth } from './features/auth/context/use-auth'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
@@ -400,6 +401,9 @@ export function MainRoutes() {
           <Route path="/" element={<AppLayout />}>
             {/* Minha conta — todo perfil troca a própria senha (PP-45), com ou sem vínculo */}
             <Route path="conta" element={<AccountPage />} />
+            {/* Caixa de notificações (PP-91) — todo perfil, com ou sem vínculo,
+                sem gate de permissão: a API autentica e não exige flag. */}
+            <Route path="notificacoes" element={<Notifications />} />
             <Route element={<RequireMembership />}>
               <Route index element={<Home />} />
 

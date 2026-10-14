@@ -12,6 +12,7 @@ import {
   formatDaysSince,
   previousMonth,
   rejectionOf,
+  rowActionsEmptyMessage,
   rowActionsFor,
   summarizeStages,
 } from './monthly-closing'
@@ -202,12 +203,37 @@ describe('rowActionsFor', () => {
   })
 })
 
+describe('rowActionsEmptyMessage', () => {
+  it('culpa o status só quando o status de fato não admite ação', () => {
+    for (const status of ['OPEN', 'CLOSED', 'PENDING_ATTACHMENT', 'REJECTED', 'PAID'] as const) {
+      expect(rowActionsEmptyMessage({ status })).toBe('Nenhuma ação disponível neste status.')
+    }
+  })
+
+  it('status com ação e menu vazio é falta de permissão, não do status', () => {
+    // Inclui a janela em que o catálogo de permissões ainda não carregou.
+    for (const status of ['SUBMITTED', 'IN_REVIEW', 'APPROVED'] as const) {
+      expect(rowActionsFor({ status }, () => false)).toEqual([])
+      expect(rowActionsEmptyMessage({ status })).not.toMatch(/status/)
+    }
+  })
+})
+
 describe('rejectionOf', () => {
   const rejeitado = (overrides: Partial<StatementListItem> = {}) =>
     statement({ status: 'REJECTED', reason: 'nota ilegível', ...overrides })
 
   it('devolve o motivo de um extrato rejeitado', () => {
     expect(rejectionOf(rejeitado())).toEqual({ reason: 'nota ilegível' })
+  })
+
+  it('segue a precedência de rejectionReasonOf: reason antes de rejectionReason', () => {
+    expect(rejectionOf(rejeitado({ reason: 'novo', rejectionReason: 'antigo' }))?.reason).toBe(
+      'novo',
+    )
+    expect(rejectionOf(rejeitado({ reason: null, rejectionReason: 'antigo' }))?.reason).toBe(
+      'antigo',
+    )
   })
 
   it('o campo ausente, nulo ou em branco não é motivo', () => {

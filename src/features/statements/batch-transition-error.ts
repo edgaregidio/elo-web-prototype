@@ -13,8 +13,14 @@ import type { BatchStatementAction, BatchTransitionItem } from './types/statemen
  * e o lote sair, quase sempre porque outra pessoa o moveu. "Transição ilegal"
  * descreve o mecanismo; o que o operador precisa saber é que alguém chegou
  * antes e que a tela está velha.
+ *
+ * `scope: 'single'` é o pedido que só levou ESTE extrato (o menu de uma linha,
+ * PP-324): ali não existem "os demais", e o texto do 500 não pode prometê-los.
  */
-export function describeBatchItemFailure(item: BatchTransitionItem): string {
+export function describeBatchItemFailure(
+  item: BatchTransitionItem,
+  scope: 'batch' | 'single' = 'batch',
+): string {
   if (item.code === 'STATEMENT_ILLEGAL_TRANSITION') {
     return 'O status mudou desde que a lista foi carregada — outra pessoa moveu este extrato. Atualize e tente de novo.'
   }
@@ -29,7 +35,9 @@ export function describeBatchItemFailure(item: BatchTransitionItem): string {
     case 422:
       return 'Este extrato não atende a uma condição da ação.'
     case 500:
-      return 'Falha inesperada neste extrato. Os demais não foram afetados.'
+      return scope === 'single'
+        ? 'Falha inesperada ao mover este extrato.'
+        : 'Falha inesperada neste extrato. Os demais não foram afetados.'
     default:
       return 'Não foi possível mover este extrato.'
   }

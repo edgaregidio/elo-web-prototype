@@ -22,6 +22,7 @@ import {
 } from '../features/establishments/api/establishments-api'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useFocusTrap } from '../hooks/use-focus-trap'
+import { presentParam } from '../lib/search-params'
 import {
   getStatementDetail,
   listStatements,
@@ -39,6 +40,7 @@ import {
   formatDaysSince,
   previousMonth,
   rejectionOf,
+  rowActionsEmptyMessage,
   rowActionsFor,
   summarizeStages,
 } from '../features/statements/monthly-closing'
@@ -161,7 +163,9 @@ export function MonthlyClosing() {
   // escriturado e não tem o que aprovar.
   const period = searchParams.get('period') ?? previousMonth()
   const stage = searchParams.get('stage') ?? ''
-  const establishment = searchParams.get('establishment')
+  // Lido por `presentParam`: esta tela não passa por `useListState`, e um
+  // `establishment=undefined` cru viraria filtro de parceiro (PP-323).
+  const establishment = presentParam(searchParams, 'establishment')
 
   const setParam = useCallback(
     (name: string, value: string | null) => {
@@ -360,11 +364,19 @@ export function MonthlyClosing() {
         setPending(null)
         await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
 
-        const refused = result.items.find((item) => item.outcome === 'REFUSED')
-        if (refused) {
-          notify.error('Extrato não atualizado', describeBatchItemFailure(refused))
-        } else {
+        // Sucesso só com o APPLIED da própria linha na resposta — uma resposta
+        // sem o item dela não confirma nada, e anunciar "concluída" ali seria
+        // dizer ao operador que o extrato andou quando pode não ter andado.
+        const own = result.items.find((item) => input.ids.includes(item.statementId))
+        if (own?.outcome === 'APPLIED') {
           notify.success('Ação concluída', 'Extrato atualizado.')
+        } else if (own?.outcome === 'REFUSED') {
+          notify.error('Extrato não atualizado', describeBatchItemFailure(own, 'single'))
+        } else {
+          notify.error(
+            'Extrato não atualizado',
+            'A resposta não confirmou a mudança deste extrato. Confira o status na lista.',
+          )
         }
         return
       }
@@ -797,7 +809,7 @@ export function MonthlyClosing() {
                                   data-slot="row-actions-empty"
                                   className="px-3 py-2 text-sm text-text-muted"
                                 >
-                                  Nenhuma ação disponível neste status.
+                                  {rowActionsEmptyMessage(item)}
                                 </p>
                               )}
                               {rowActions.map(({ action, label }) => (

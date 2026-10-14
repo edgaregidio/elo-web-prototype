@@ -1,4 +1,5 @@
 import type { PermissionFlag } from '../auth/permissions/permissions.catalog'
+import { rejectionReasonOf } from '../partners/rejection-reason'
 import type {
   BatchStatementAction,
   BilledTo,
@@ -92,6 +93,21 @@ export function rowActionsFor(
   return BATCH_ACTIONS.filter(
     ({ action, requires }) => LEGAL_FROM[action].includes(item.status) && hasPermission(requires),
   )
+}
+
+/**
+ * O texto do menu da linha quando `rowActionsFor` não sobrou nada (PP-324).
+ *
+ * São dois motivos diferentes e o texto não pode trocar um pelo outro: o status
+ * não admite ação nenhuma, ou admite e o perfil é que não pode — o que inclui a
+ * janela em que o catálogo de permissões ainda não carregou. Dizer "neste
+ * status" no segundo caso afirma ao operador algo falso sobre o extrato.
+ */
+export function rowActionsEmptyMessage(item: Pick<StatementListItem, 'status'>): string {
+  const legal = BATCH_ACTIONS.some(({ action }) => LEGAL_FROM[action].includes(item.status))
+  return legal
+    ? 'Seu perfil não pode executar as ações deste extrato.'
+    : 'Nenhuma ação disponível neste status.'
 }
 
 /** `yyyy-mm` do mês ANTERIOR ao de `reference` — o padrão da tela. */
@@ -282,9 +298,9 @@ export interface StatementRejection {
  * texto: contra uma API que ainda não devolve o campo na lista, a ausência é
  * "não sei", e a linha fica como sempre foi.
  *
- * `reason` antes de `rejectionReason`, a mesma precedência de
- * `rejectionReasonOf` (página do parceiro) — as duas telas não podem mostrar
- * textos diferentes para o mesmo extrato.
+ * A precedência entre `reason` e `rejectionReason` é a de `rejectionReasonOf`
+ * (página do parceiro), chamada daqui e não reescrita — as duas telas não podem
+ * mostrar textos diferentes para o mesmo extrato.
  */
 export function rejectionOf(
   item: Pick<
@@ -293,7 +309,7 @@ export function rejectionOf(
   >,
 ): StatementRejection | null {
   if (item.status !== 'REJECTED') return null
-  const reason = (item.reason ?? item.rejectionReason ?? '').trim()
+  const reason = (rejectionReasonOf(item) ?? '').trim()
   if (!reason) return null
   return {
     reason,

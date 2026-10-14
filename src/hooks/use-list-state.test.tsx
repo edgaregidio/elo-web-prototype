@@ -284,6 +284,28 @@ describe('useListState', () => {
       'q=new&establishment=new-establishment&page=2',
     )
   })
+  it('um establishment=undefined cru não bloqueia a restauração nem é persistido (PP-323)', () => {
+    window.sessionStorage.setItem('list-state:/vouchers', 'establishment=abc-123&status=ALL')
+
+    const { result } = renderHook(() => useListState(CONFIG), {
+      wrapper: wrapperWithEntry('/vouchers?establishment=undefined'),
+    })
+
+    // O lixo não conta como parâmetro presente: os filtros salvos voltam, e o
+    // valor restaurado não fica atrás do "undefined" na mesma chave.
+    expect(result.current.filters).toMatchObject({ establishment: 'abc-123', status: 'ALL' })
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBe(
+      'establishment=abc-123&status=ALL',
+    )
+  })
+
+  it('não grava na sessão a serialização de um valor ausente (PP-323)', () => {
+    renderHook(() => useListState(CONFIG), {
+      wrapper: wrapperWithEntry('/vouchers?establishment=null&status=ALL'),
+    })
+    expect(window.sessionStorage.getItem('list-state:/vouchers')).toBe('status=ALL')
+  })
+
   it('clears a restored quick filter back to defaults without resurrecting it on pagination', () => {
     window.sessionStorage.setItem('list-state:/vouchers', 'status=ALL')
     const { result } = renderHook(() => useListState(CONFIG), { wrapper })

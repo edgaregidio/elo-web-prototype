@@ -7,6 +7,7 @@ import {
   removeStoredListState,
 } from '../lib/list-state-storage'
 import { useDebouncedValue } from './use-debounced-value'
+import { isAbsentSerialization, presentParam } from '../lib/search-params'
 
 export interface UseListStateConfig {
   /** Advanced/quick filter param names this page serializes to the URL. */
@@ -87,6 +88,15 @@ export function useListState(config: UseListStateConfig): ListState {
         : null
     const restored = pickManagedParams(new URLSearchParams(saved ?? ''), managedParamNames)
     const params = new URLSearchParams(searchParams)
+    // Sem isto, restaurar `establishment=X` ao lado de um `establishment=undefined`
+    // cru deixaria os dois na URL, e `.get` leria o primeiro — o lixo (PP-323).
+    for (const name of managedParamNames) {
+      if (params.getAll(name).some(isAbsentSerialization)) {
+        const kept = params.getAll(name).filter((value) => !isAbsentSerialization(value))
+        params.delete(name)
+        kept.forEach((value) => params.append(name, value))
+      }
+    }
     restored.forEach((value, name) => params.append(name, value))
     return { storageKey, locationKey: location.key, params, restore: restored.size > 0 }
   }
@@ -398,33 +408,20 @@ export function useListState(config: UseListStateConfig): ListState {
   }
 }
 
-/**
- * O valor de um filtro na URL — ou `null` quando ele é a serialização de um
- * valor ausente.
- *
- * `establishment=undefined` é o que sobra de um link montado sobre um campo que
- * não existia (PP-323). O link foi corrigido, mas o endereço já salvo, colado
- * ou guardado na sessão continua chegando, e lido ao pé da letra vira um filtro
- * de parceiro preenchido com o texto "undefined" e uma consulta que a API
- * recusa. Nenhum filtro desta base tem "undefined" ou "null" como valor
- * legítimo.
- */
-function presentParam(searchParams: URLSearchParams, name: string): string | null {
-  const raw = searchParams.get(name)
-  return raw === 'undefined' || raw === 'null' ? null : raw
-}
-
 function hasManagedParams(
   searchParams: URLSearchParams,
   managedParamNames: readonly string[],
 ): boolean {
-  return managedParamNames.some((name) => searchParams.has(name))
+  // Um `establishment=undefined` cru não é um parâmetro gerenciado presente:
+  // contá-lo bloquearia a restauração dos filtros salvos na sessão (PP-323).
+  return managedParamNames.some((name) => presentParam(searchParams, name) !== null)
 }
 
 function pickManagedParams(params: URLSearchParams, names: readonly string[]): URLSearchParams {
   const managed = new URLSearchParams()
   params.forEach((value, name) => {
-    if (names.includes(name)) managed.append(name, value)
+    // Não persiste nem restaura a serialização de um valor ausente (PP-323).
+    if (names.includes(name) && !isAbsentSerialization(value)) managed.append(name, value)
   })
   return managed
 }

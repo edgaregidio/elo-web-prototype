@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../lib/api/api-error'
-import { describeBatchRequestRefusal } from './batch-transition-error'
+import { describeBatchItemFailure, describeBatchRequestRefusal } from './batch-transition-error'
 
 function apiError(status: number, code?: string, serverMessage?: string) {
   return new ApiError({
@@ -34,5 +34,17 @@ describe('describeBatchRequestRefusal', () => {
 
     expect(password).toBe(true)
     expect(title).toBe('Confirme sua senha')
+  })
+})
+
+describe('describeBatchItemFailure', () => {
+  const falha500 = { statementId: 's-1', outcome: 'REFUSED' as const, status: 500 }
+
+  it('no lote, o 500 de um item avisa que os demais não foram afetados', () => {
+    expect(describeBatchItemFailure(falha500)).toMatch(/Os demais não foram afetados/)
+  })
+
+  it('no pedido de um extrato só (menu da linha, PP-324), não fala de "demais"', () => {
+    expect(describeBatchItemFailure(falha500, 'single')).not.toMatch(/demais/)
   })
 })

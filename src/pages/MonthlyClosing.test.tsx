@@ -288,6 +288,21 @@ describe('MonthlyClosing — filtro de parceiro', () => {
     expect(mockList.mock.calls[0][0]).toMatchObject({ establishment: undefined })
   })
 
+  it('establishment=undefined no endereço não vira filtro de parceiro (PP-323)', async () => {
+    const { getEstablishment } = await import('../features/establishments/api/establishments-api')
+    for (const ausente of ['undefined', 'null']) {
+      mockList.mockClear()
+      const { unmount } = renderScreen(
+        `/financeiro/fechamento?period=2026-08&establishment=${ausente}`,
+      )
+
+      await waitFor(() => expect(mockList).toHaveBeenCalled())
+      expect(mockList.mock.calls[0][0]).toMatchObject({ establishment: undefined })
+      expect(getEstablishment).not.toHaveBeenCalledWith(ausente)
+      unmount()
+    }
+  })
+
   it('escolher um parceiro escreve no endereço e limpa a seleção', async () => {
     const user = userEvent.setup()
     mockList.mockResolvedValue(page([statement({ id: 'a' })]))
@@ -836,6 +851,9 @@ describe('MonthlyClosing — menu de ações por linha (PP-324)', () => {
 
     const menu = await openRowMenu(user, 'Parceiro a')
     expect(itemNames(menu)).toEqual([])
+    // IN_REVIEW admite ações: o que falta é permissão, e o texto não culpa o status.
+    expect(menu).not.toHaveTextContent('neste status')
+    expect(menu).toHaveTextContent('Seu perfil não pode executar as ações deste extrato.')
   })
 
   it('"Iniciar análise" pelo menu afeta só a linha e preserva a seleção das outras', async () => {
@@ -984,6 +1002,41 @@ describe('MonthlyClosing — menu de ações por linha (PP-324)', () => {
     expect(slots('batch-results')).toHaveLength(0)
     expect(slot('selection-count')).toHaveTextContent('1 selecionado(s)')
     expect(screen.getByRole('checkbox', { name: 'Selecionar Parceiro a' })).toBeChecked()
+  })
+
+  it('pelo menu, um 500 do item não fala de "demais" — o pedido só levou aquele extrato', async () => {
+    const user = userEvent.setup()
+    const { notify } = await import('../components/@core/CustomToast')
+    mockList.mockResolvedValue(page([statement({ id: 'b', status: 'SUBMITTED' })]))
+    mockBatch.mockResolvedValue(result([{ statementId: 'b', outcome: 'REFUSED', status: 500 }]))
+    renderScreen()
+
+    const menu = await openRowMenu(user, 'Parceiro b')
+    await user.click(within(menu).getByRole('menuitem', { name: 'Iniciar análise' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Iniciar análise' }))
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    const [title, description] = vi.mocked(notify.error).mock.calls[0]
+    expect(title).toBe('Extrato não atualizado')
+    expect(description).not.toMatch(/demais/)
+  })
+
+  it('pelo menu, uma resposta sem o item da linha não é anunciada como sucesso', async () => {
+    const user = userEvent.setup()
+    const { notify } = await import('../components/@core/CustomToast')
+    mockList.mockResolvedValue(page([statement({ id: 'b', status: 'SUBMITTED' })]))
+    mockBatch.mockResolvedValue(result([]))
+    renderScreen()
+
+    const menu = await openRowMenu(user, 'Parceiro b')
+    await user.click(within(menu).getByRole('menuitem', { name: 'Iniciar análise' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Iniciar análise' }))
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    expect(vi.mocked(notify.error).mock.calls[0][0]).toBe('Extrato não atualizado')
+    expect(notify.success).not.toHaveBeenCalled()
   })
 
   it('o menu abre, percorre e fecha só pelo teclado, e o foco volta ao controle', async () => {

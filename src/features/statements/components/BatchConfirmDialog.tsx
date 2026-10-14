@@ -121,7 +121,7 @@ export function BatchConfirmDialog({
             >
               <AlertTriangle size={18} className="shrink-0 text-red-500" aria-hidden="true" />
               <span>
-                A aprovação envia o extrato para pagamento no Zeev e{' '}
+                A aprovação envia o extrato para pagamento e{' '}
                 <strong>não pode ser desfeita</strong>.
               </span>
             </p>

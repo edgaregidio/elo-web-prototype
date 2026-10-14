@@ -453,6 +453,19 @@ describe('useListState — initial (valor gravado de verdade na URL)', () => {
     expect(result.current.defaultsReady).toBe(true)
   })
 
+  it('um filtro com a serialização de um valor ausente recebe o initial (PP-323)', () => {
+    // Lido como presente, `period=undefined` tornava a entrada "não limpa": o
+    // initial não era gravado e a consulta saía sem período nenhum.
+    for (const ausente of ['undefined', 'null']) {
+      const { result, unmount } = renderHook(() => useListState(CONFIG_INITIAL), {
+        wrapper: wrapperWithEntry(`/vouchers?status=${ausente}&period=${ausente}`),
+      })
+      expect(result.current.filters).toEqual({ status: 'CONSUMED', period: '2026-09' })
+      expect(result.current.defaultsReady).toBe(true)
+      unmount()
+    }
+  })
+
   it('limpar um filtro depois do initial aplicado remove de verdade, não reaplica', () => {
     const { result } = renderHook(() => useListState(CONFIG_INITIAL), { wrapper })
     expect(result.current.filters.status).toBe('CONSUMED')

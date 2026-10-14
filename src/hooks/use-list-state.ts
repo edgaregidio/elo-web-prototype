@@ -252,7 +252,7 @@ export function useListState(config: UseListStateConfig): ListState {
   /** Nenhum dos parâmetros de `initial` está na URL — o sinal de entrada nova. */
   const isCleanEntry = useMemo(() => {
     if (!initial) return false
-    return Object.keys(initial).every((name) => !effectiveSearchParams.get(name))
+    return Object.keys(initial).every((name) => !presentParam(effectiveSearchParams, name))
   }, [effectiveSearchParams, initial])
 
   /**
@@ -307,7 +307,7 @@ export function useListState(config: UseListStateConfig): ListState {
     // uma navegação com chave nova, e é ela que o próximo passe libera.
     update((next) => {
       for (const [name, value] of Object.entries(initial)) {
-        if (!next.get(name)) next.set(name, value)
+        if (!presentParam(next, name)) next.set(name, value)
       }
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps

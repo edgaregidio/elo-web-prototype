@@ -172,7 +172,7 @@ export const API_CODE_MESSAGES = {
    * (`locked`); o código cobre uma tela que ficou para trás do catálogo.
    */
   NOTIFICATION_PREFERENCE_LOCKED:
-    'O aviso no sistema é obrigatório para este tipo de notificação e não pode ser desligado.',
+    'O aviso no sistema é obrigatório para este tipo de notificação e não pode ser desligado. Nenhuma alteração foi salva.',
 } as const
 
 /**

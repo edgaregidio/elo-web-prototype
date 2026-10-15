@@ -130,7 +130,11 @@ export function NotificationPreferences() {
                         </td>
                       )
                     }
-                    const checked = draft[key] ?? preference.enabled
+                    // A célula travada mostra sempre o valor salvo: um rascunho de
+                    // antes de a matriz marcá-la travada não vale mais.
+                    const checked = preference.locked
+                      ? preference.enabled
+                      : (draft[key] ?? preference.enabled)
                     const readOnly = channel === 'PUSH'
                     const disabled = preference.locked || readOnly || save.isPending
                     const title = preference.locked

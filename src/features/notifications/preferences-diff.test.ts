@@ -22,6 +22,15 @@ describe('changedPreferences', () => {
     ).toEqual([{ type: 'STATEMENT_APPROVED', channel: 'EMAIL', enabled: false }])
   })
 
+  it('nunca manda a célula travada, mesmo com um rascunho que a desliga', () => {
+    expect(
+      changedPreferences(saved, {
+        [preferenceKey('STATEMENT_REJECTED', 'IN_APP')]: false,
+        [preferenceKey('STATEMENT_APPROVED', 'EMAIL')]: false,
+      }),
+    ).toEqual([{ type: 'STATEMENT_APPROVED', channel: 'EMAIL', enabled: false }])
+  })
+
   it('ignora chaves que não estão na matriz salva', () => {
     expect(changedPreferences(saved, { 'X:EMAIL': false })).toEqual([])
   })

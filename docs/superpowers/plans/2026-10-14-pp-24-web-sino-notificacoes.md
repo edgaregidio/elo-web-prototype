@@ -32,25 +32,25 @@
 
 ### Task 1: API client, tipos, ops e query keys
 **Files:** `src/features/notifications/api/notifications-api.ts` (+ `.test.ts`), `src/features/notifications/types/notification.types.ts`, `src/lib/errors/operations.ts`, `src/lib/errors/operationMessages.ts`, `src/lib/query/query-keys.ts`, `src/features/auth/types/auth.types.ts` (`notifications?: { unreadCount: number }`).
-- [ ] Teste no padrão `account-api.test.ts`: cada função chama `apiRequest` com path, método/body e `op` certos (`/notifications?unread=true&limit=10&offset=0`, `PATCH /notifications/:id/read`, `POST /notifications/read-all` com `{ before }`, `GET/PUT /notifications/preferences`).
-- [ ] Implementar; commit `feat(notifications): cliente da API da caixa de notificações (PP-91)`.
+- [x] Teste no padrão `account-api.test.ts`: cada função chama `apiRequest` com path, método/body e `op` certos (`/notifications?unread=true&limit=10&offset=0`, `PATCH /notifications/:id/read`, `POST /notifications/read-all` com `{ before }`, `GET/PUT /notifications/preferences`).
+- [x] Implementar; commit `feat(notifications): cliente da API da caixa de notificações (PP-91)`.
 
 ### Task 2: `formatRelative` e `linkFor`
 **Files:** `src/lib/format.ts` (+ `format.test.ts`), `src/features/notifications/link-for.ts` (+ `.test.ts`).
-- [ ] Testes: `formatRelative(iso, now)` → "agora", "há 5 min", "há 2 h", "ontem", "há 3 dias", data curta após 7 dias; `linkFor` conforme spec §3 para todos os tipos, incluindo `null`.
-- [ ] Commit `feat(notifications): tempo relativo e destino por tipo (PP-91)`.
+- [x] Testes: `formatRelative(iso, now)` → "agora", "há 5 min", "há 2 h", "ontem", "há 3 dias", data curta após 7 dias; `linkFor` conforme spec §3 para todos os tipos, incluindo `null`.
+- [x] Commit `feat(notifications): tempo relativo e destino por tipo (PP-91)`.
 
 ### Task 3: contador e sino
 **Files:** `src/features/notifications/hooks/use-unread-count.ts`, `hooks/use-mark-read.ts` (mutations otimistas com rollback e invalidação de `notifications.all`), `components/NotificationBell.tsx` (+ `.test.tsx`), `src/components/@core/Navbar.tsx` (+ `Navbar.test.tsx`), `src/components/@core/AccountMenu.tsx` (item "Notificações").
-- [ ] Testes com `QueryClientProvider` + `apiRequest` mockado: badge com N e `99+`; `aria-label`; lista de 10; clique marca lida e navega (`MemoryRouter`); erro mostra "Tentar de novo"; dois usuários mockados (troca de `user.id` no `AuthContext` mock e `queryClient.clear()`) não compartilham itens; `refetchInterval` 60 s configurado (`queryClient.getQueryCache().find(...).options.refetchInterval`).
-- [ ] Commit `feat(notifications): sino com contador e painel no cabeçalho (PP-91)`.
+- [x] Testes com `QueryClientProvider` + `apiRequest` mockado: badge com N e `99+`; `aria-label`; lista de 10; clique marca lida e navega (`MemoryRouter`); erro mostra "Tentar de novo"; dois usuários mockados (troca de `user.id` no `AuthContext` mock e `queryClient.clear()`) não compartilham itens; `refetchInterval` 60 s configurado (`queryClient.getQueryCache().find(...).options.refetchInterval`).
+- [x] Commit `feat(notifications): sino com contador e painel no cabeçalho (PP-91)`.
 
 ### Task 4: página `/notificacoes`
 **Files:** `src/pages/Notifications.tsx` (+ `.test.tsx`), `src/routes.tsx` (rota ao lado de `conta`), `src/features/notifications/components/NotificationTypeIcon.tsx`, `components/NotificationPreferences.tsx` (+ test).
-- [ ] Testes: quick filter `status` reflete na URL (`?status=nao-lidas`), paginação, seleção múltipla chama `markRead` por item, estado vazio, aba Preferências mostra matriz, `IN_APP` bloqueado quando `locked`, `PUSH` desabilitado na web, `PUT` com os itens alterados.
-- [ ] Commit `feat(notifications): página de notificações com filtros e preferências (PP-91)`.
+- [x] Testes: quick filter `status` reflete na URL (`?status=nao-lidas`), paginação, seleção múltipla chama `markRead` por item, estado vazio, aba Preferências mostra matriz, `IN_APP` bloqueado quando `locked`, `PUSH` desabilitado na web, `PUT` com os itens alterados.
+- [x] Commit `feat(notifications): página de notificações com filtros e preferências (PP-91)`.
 
 ### Task 5: gate e PR
-- [ ] `npm run lint && npm test && npm run build`.
-- [ ] Push; PR `feat/pp-91-sino-notificacoes` → `release/pp-24-notificacoes`, título `Lê notificações no sino e na página de notificações (PP-91)`, corpo no padrão do repo, dependência explícita da PR da API (PP-89).
+- [x] `npm run lint && npm test && npm run build`.
+- [x] Push; PR `feat/pp-91-sino-notificacoes` → `release/pp-24-notificacoes`, título `Lê notificações no sino e na página de notificações (PP-91)`, corpo no padrão do repo, dependência explícita da PR da API (PP-89).
 - [ ] PR `release/pp-24-notificacoes` → `main`, título `PP-24 (release) :: Notificações no sino e na página (web)`.

@@ -1,0 +1,309 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Notifications } from './Notifications'
+import {
+  getPreferences,
+  listNotifications,
+  markRead,
+  putPreferences,
+} from '../features/notifications/api/notifications-api'
+import type {
+  NotificationItem,
+  NotificationPreference,
+} from '../features/notifications/types/notification.types'
+import { paganaUser, renderWithLocation } from '../test/renderWithProviders'
+
+vi.mock('../features/notifications/api/notifications-api', () => ({
+  listNotifications: vi.fn(),
+  markRead: vi.fn(),
+  markAllRead: vi.fn(),
+  getPreferences: vi.fn(),
+  putPreferences: vi.fn(),
+}))
+
+function item(overrides: Partial<NotificationItem>): NotificationItem {
+  return {
+    id: 'n-1',
+    type: 'STATEMENT_REJECTED',
+    title: 'NF recusada — 09/2026',
+    body: 'A nota fiscal do extrato de 09/2026 foi recusada.',
+    data: { establishmentId: 'est-1', period: '2026-09' },
+    relatedEntityType: 'STATEMENT',
+    relatedEntityId: 'st-1',
+    readAt: null,
+    createdAt: '2026-10-14T12:00:00.000Z',
+    ...overrides,
+  }
+}
+
+function mockList(items: NotificationItem[], total = items.length) {
+  vi.mocked(listNotifications).mockImplementation(async (params = {}) => ({
+    items,
+    total,
+    limit: params.limit ?? 10,
+    offset: params.offset ?? 0,
+    unreadCount: items.filter((i) => !i.readAt).length,
+  }))
+}
+
+function pref(overrides: Partial<NotificationPreference>): NotificationPreference {
+  return {
+    type: 'STATEMENT_APPROVED',
+    channel: 'EMAIL',
+    enabled: true,
+    locked: false,
+    ...overrides,
+  }
+}
+
+const PREFERENCES: NotificationPreference[] = [
+  pref({ type: 'STATEMENT_REJECTED', channel: 'IN_APP', enabled: true, locked: true }),
+  pref({ type: 'STATEMENT_REJECTED', channel: 'EMAIL', enabled: true }),
+  pref({ type: 'STATEMENT_REJECTED', channel: 'PUSH', enabled: true }),
+  pref({ type: 'STATEMENT_APPROVED', channel: 'IN_APP', enabled: true }),
+  pref({ type: 'STATEMENT_APPROVED', channel: 'EMAIL', enabled: true }),
+  pref({ type: 'STATEMENT_APPROVED', channel: 'PUSH', enabled: false }),
+]
+
+function renderPage(initialEntry = '/notificacoes') {
+  return renderWithLocation(<Notifications />, {
+    user: paganaUser({ id: 'user-a', notifications: { unreadCount: 1 } }),
+    initialEntries: [initialEntry],
+  })
+}
+
+describe('Notifications (página)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  it('lista com data, tipo, mensagem e situação; por padrão pede todas', async () => {
+    mockList([
+      item({}),
+      item({
+        id: 'n-2',
+        title: 'Extrato pago — 08/2026',
+        type: 'STATEMENT_PAID',
+        readAt: '2026-10-01T00:00:00.000Z',
+      }),
+    ])
+    renderPage()
+
+    expect(await screen.findByText('NF recusada — 09/2026')).toBeInTheDocument()
+    expect(screen.getByText('Extrato pago — 08/2026')).toBeInTheDocument()
+    expect(screen.getAllByText('NF recusada').length).toBeGreaterThan(0)
+    expect(screen.getByText('Não lida')).toBeInTheDocument()
+    expect(screen.getByText('Lida')).toBeInTheDocument()
+    const first = vi.mocked(listNotifications).mock.calls[0][0] ?? {}
+    expect(first).toMatchObject({ limit: 10, offset: 0 })
+    expect(first).not.toHaveProperty('unread')
+  })
+
+  it('o filtro rápido "Não lidas" vai para a URL e para a consulta; "Lidas" idem', async () => {
+    mockList([item({})])
+    const { location } = renderPage()
+    await screen.findByText('NF recusada — 09/2026')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Não lidas' }))
+    expect(location().search).toBe('?status=nao-lidas')
+    await waitFor(() =>
+      expect(vi.mocked(listNotifications).mock.calls.at(-1)?.[0]).toMatchObject({ unread: true }),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lidas' }))
+    expect(location().search).toBe('?status=lidas')
+    await waitFor(() =>
+      expect(vi.mocked(listNotifications).mock.calls.at(-1)?.[0]).toMatchObject({ unread: false }),
+    )
+  })
+
+  it('o filtro de tipo vai para a URL e para a consulta', async () => {
+    mockList([item({})])
+    const { location } = renderPage()
+    await screen.findByText('NF recusada — 09/2026')
+
+    fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: 'STATEMENT_PAID' } })
+    expect(location().search).toBe('?type=STATEMENT_PAID')
+    await waitFor(() =>
+      expect(vi.mocked(listNotifications).mock.calls.at(-1)?.[0]).toMatchObject({
+        type: 'STATEMENT_PAID',
+      }),
+    )
+  })
+
+  it('pagina: "Próxima página" grava page=2 e pede offset=10', async () => {
+    mockList(
+      Array.from({ length: 10 }, (_, i) => item({ id: `n-${i}`, title: `Aviso ${i}` })),
+      25,
+    )
+    const { location } = renderPage()
+    await screen.findByText('Aviso 0')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Próxima página' }))
+    expect(new URLSearchParams(location().search).get('page')).toBe('2')
+    await waitFor(() =>
+      expect(vi.mocked(listNotifications).mock.calls.at(-1)?.[0]).toMatchObject({
+        limit: 10,
+        offset: 10,
+      }),
+    )
+  })
+
+  it('seleção múltipla: "Marcar como lidas" chama markRead por item selecionado', async () => {
+    mockList([
+      item({ id: 'n-1', title: 'Um' }),
+      item({ id: 'n-2', title: 'Dois' }),
+      item({ id: 'n-3', title: 'Três', readAt: '2026-10-01T00:00:00.000Z' }),
+    ])
+    vi.mocked(markRead).mockResolvedValue(item({ readAt: '2026-10-14T13:00:00.000Z' }))
+    renderPage()
+    const user = userEvent.setup()
+    await screen.findByText('Um')
+
+    expect(screen.queryByRole('button', { name: /Marcar como lidas/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('checkbox', { name: 'Selecionar Um' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Selecionar Dois' }))
+    await user.click(screen.getByRole('button', { name: 'Marcar como lidas (2)' }))
+
+    await waitFor(() => expect(markRead).toHaveBeenCalledTimes(2))
+    expect(markRead).toHaveBeenCalledWith('n-1')
+    expect(markRead).toHaveBeenCalledWith('n-2')
+  })
+
+  it('"Selecionar todas" só pega as não lidas da página', async () => {
+    mockList([
+      item({ id: 'n-1', title: 'Um' }),
+      item({ id: 'n-3', title: 'Três', readAt: '2026-10-01T00:00:00.000Z' }),
+    ])
+    renderPage()
+    const user = userEvent.setup()
+    await screen.findByText('Um')
+
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Selecionar todas as não lidas da página' }),
+    )
+    expect(screen.getByRole('button', { name: 'Marcar como lidas (1)' })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'Selecionar Três' })).not.toBeInTheDocument()
+  })
+
+  it('abrir uma notificação marca lida e navega para o destino', async () => {
+    mockList([item({})])
+    vi.mocked(markRead).mockResolvedValue(item({ readAt: '2026-10-14T13:00:00.000Z' }))
+    const { location } = renderPage()
+    const user = userEvent.setup()
+    await screen.findByText('NF recusada — 09/2026')
+
+    await user.click(screen.getByRole('button', { name: 'Abrir NF recusada — 09/2026' }))
+
+    expect(markRead).toHaveBeenCalledWith('n-1')
+    expect(location().pathname).toBe('/parceiros/est-1/financeiro')
+    expect(location().search).toBe('?periodo=2026-09')
+  })
+
+  it('estado vazio tem a frase combinada; erro tem "Tentar novamente"', async () => {
+    mockList([])
+    const { unmount } = renderPage()
+    expect(
+      await screen.findByText(
+        'Você ainda não tem notificações. Avisos de extratos e exceções aparecem aqui.',
+      ),
+    ).toBeInTheDocument()
+    unmount()
+
+    vi.mocked(listNotifications).mockRejectedValueOnce(new Error('falhou'))
+    renderPage()
+    expect(await screen.findByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument()
+  })
+
+  describe('aba Preferências', () => {
+    it('mostra a matriz tipo × canal: IN_APP bloqueado quando locked, PUSH só leitura, E-mail editável', async () => {
+      mockList([])
+      vi.mocked(getPreferences).mockResolvedValue({ items: PREFERENCES })
+      const { location } = renderPage()
+      const user = userEvent.setup()
+
+      await user.click(screen.getByRole('tab', { name: 'Preferências' }))
+      expect(location().search).toBe('?aba=preferencias')
+
+      const locked = await screen.findByRole('switch', { name: 'NF recusada no sistema' })
+      expect(locked).toBeChecked()
+      expect(locked).toBeDisabled()
+
+      const inAppFree = screen.getByRole('switch', { name: 'Extrato aprovado no sistema' })
+      expect(inAppFree).toBeEnabled()
+
+      const push = screen.getByRole('switch', { name: 'NF recusada por push' })
+      expect(push).toBeChecked()
+      expect(push).toBeDisabled()
+
+      const email = screen.getByRole('switch', { name: 'Extrato aprovado por e-mail' })
+      expect(email).toBeChecked()
+      expect(email).toBeEnabled()
+    })
+
+    it('"Salvar" envia só o que mudou e aplica a matriz devolvida', async () => {
+      mockList([])
+      vi.mocked(getPreferences).mockResolvedValue({ items: PREFERENCES })
+      vi.mocked(putPreferences).mockResolvedValue({
+        items: PREFERENCES.map((p) =>
+          p.type === 'STATEMENT_APPROVED' && p.channel === 'EMAIL' ? { ...p, enabled: false } : p,
+        ),
+      })
+      renderPage('/notificacoes?aba=preferencias')
+      const user = userEvent.setup()
+
+      const email = await screen.findByRole('switch', { name: 'Extrato aprovado por e-mail' })
+      const save = screen.getByRole('button', { name: 'Salvar preferências' })
+      expect(save).toBeDisabled()
+
+      await user.click(email)
+      // Liga e desliga de novo: voltou ao que era, não conta como mudança.
+      const inApp = screen.getByRole('switch', { name: 'Extrato aprovado no sistema' })
+      await user.click(inApp)
+      await user.click(inApp)
+      expect(save).toBeEnabled()
+      await user.click(save)
+
+      await waitFor(() => expect(putPreferences).toHaveBeenCalledTimes(1))
+      expect(putPreferences).toHaveBeenCalledWith([
+        { type: 'STATEMENT_APPROVED', channel: 'EMAIL', enabled: false },
+      ])
+      await waitFor(() => expect(save).toBeDisabled())
+      expect(screen.getByRole('switch', { name: 'Extrato aprovado por e-mail' })).not.toBeChecked()
+    })
+
+    it('se o salvamento falha, a matriz é relida e o rascunho fica', async () => {
+      mockList([])
+      vi.mocked(getPreferences).mockResolvedValue({ items: PREFERENCES })
+      vi.mocked(putPreferences).mockRejectedValue(new Error('400'))
+      renderPage('/notificacoes?aba=preferencias')
+      const user = userEvent.setup()
+
+      await user.click(await screen.findByRole('switch', { name: 'Extrato aprovado por e-mail' }))
+      expect(getPreferences).toHaveBeenCalledTimes(1)
+      await user.click(screen.getByRole('button', { name: 'Salvar preferências' }))
+
+      await waitFor(() => expect(putPreferences).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(getPreferences).toHaveBeenCalledTimes(2))
+      expect(screen.getByRole('switch', { name: 'Extrato aprovado por e-mail' })).not.toBeChecked()
+    })
+
+    it('a aba Caixa volta à lista e some com `aba` da URL', async () => {
+      mockList([item({})])
+      vi.mocked(getPreferences).mockResolvedValue({ items: PREFERENCES })
+      const { location } = renderPage('/notificacoes?aba=preferencias')
+      const user = userEvent.setup()
+      await screen.findByRole('switch', { name: 'Extrato aprovado por e-mail' })
+
+      await user.click(screen.getByRole('tab', { name: 'Caixa de entrada' }))
+      expect(location().search).toBe('')
+      expect(await screen.findByText('NF recusada — 09/2026')).toBeInTheDocument()
+    })
+
+    it('erro ao carregar as preferências mostra "Tentar novamente"', async () => {
+      mockList([])
+      vi.mocked(getPreferences).mockRejectedValueOnce(new Error('falhou'))
+      renderPage('/notificacoes?aba=preferencias')
+      expect(await screen.findByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument()
+    })
+  })
+})

@@ -193,6 +193,20 @@ export const OPERATION_MESSAGES = {
     503: 'Não foi possível atualizar o andamento agora — o reenvio continua.',
   },
 
+  // PP-91 — caixa de notificações. O 404 de marcar lida é "não é sua" ou já
+  // sumiu; para quem clicou, a lista só precisa ser relida.
+  'notification.markRead': {
+    404: 'Esta notificação não está mais na sua caixa. A lista foi atualizada.',
+  },
+
+  // O 400 da escrita de preferências cobre o canal bloqueado
+  // (`NOTIFICATION_PREFERENCE_LOCKED`, código ainda não emitido pela API
+  // mergeada — por (op, status) até existir em `api-error.ts`) e um tipo ou
+  // canal fora do catálogo. Nos dois, a ação é a mesma: reler a matriz.
+  'notification.updatePreferences': {
+    400: 'Não foi possível salvar as preferências. O aviso no sistema é obrigatório em alguns tipos, e a lista de tipos pode ter mudado: recarregamos a tela, confira e tente de novo.',
+  },
+
   // PP-345 — escrita da política de sincronização. Os 422 desta rota são
   // várias recusas de ESTADO (empresa sem data de início, unidade ativada sob
   // empresa que não sincroniza, pausa que AMPLIARIA o escopo, documento que o

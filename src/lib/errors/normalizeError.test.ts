@@ -169,3 +169,19 @@ describe('normalizeError — revogação lógica de concessão (PP-384/PP-385)',
     expect(result.message.trim().length).toBeGreaterThan(0)
   })
 })
+
+describe('normalizeError — preferência de notificação bloqueada (PP-89)', () => {
+  it('400 NOTIFICATION_PREFERENCE_LOCKED vira VALIDATION com o texto do catálogo', () => {
+    const result = normalizeError(
+      httpError('notification.updatePreferences', 400, {
+        technicalMessage: 'IN_APP of STATEMENT_REJECTED is locked',
+        code: 'NOTIFICATION_PREFERENCE_LOCKED',
+      }),
+    )
+
+    expect(result.kind).toBe('VALIDATION')
+    expect(result.code).toBe('NOTIFICATION_PREFERENCE_LOCKED')
+    expect(getErrorMessage(result)).toBe(API_CODE_MESSAGES.NOTIFICATION_PREFERENCE_LOCKED)
+    expect(result.message).not.toContain('STATEMENT_REJECTED')
+  })
+})

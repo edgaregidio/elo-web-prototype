@@ -166,6 +166,13 @@ export const API_CODE_MESSAGES = {
     'Você não pode trocar o seu próprio e-mail. Peça a um administrador para fazer a troca.',
   EMAIL_CHANGE_UNAVAILABLE:
     'A troca de e-mail não está disponível neste ambiente, porque a confirmação por e-mail está desligada. Nada foi alterado.',
+  /**
+   * PP-89: `PUT /notifications/preferences` desligando o IN_APP de um tipo que
+   * pede uma ação de quem recebe (400). As telas já travam esse switch
+   * (`locked`); o código cobre uma tela que ficou para trás do catálogo.
+   */
+  NOTIFICATION_PREFERENCE_LOCKED:
+    'O aviso no sistema é obrigatório para este tipo de notificação e não pode ser desligado. Nenhuma alteração foi salva.',
 } as const
 
 /**

@@ -287,6 +287,29 @@ describe('Notifications (página)', () => {
       expect(screen.getByRole('switch', { name: 'Extrato aprovado por e-mail' })).not.toBeChecked()
     })
 
+    it('se a matriz relida marca a célula como travada, o rascunho dela cai e "Salvar" volta a desabilitar', async () => {
+      mockList([])
+      const lockedNow = PREFERENCES.map((p) =>
+        p.type === 'STATEMENT_APPROVED' && p.channel === 'IN_APP' ? { ...p, locked: true } : p,
+      )
+      vi.mocked(getPreferences)
+        .mockResolvedValueOnce({ items: PREFERENCES })
+        .mockResolvedValue({ items: lockedNow })
+      vi.mocked(putPreferences).mockRejectedValue(new Error('NOTIFICATION_PREFERENCE_LOCKED'))
+      renderPage('/notificacoes?aba=preferencias')
+      const user = userEvent.setup()
+
+      await user.click(await screen.findByRole('switch', { name: 'Extrato aprovado no sistema' }))
+      await user.click(screen.getByRole('button', { name: 'Salvar preferências' }))
+
+      await waitFor(() => expect(getPreferences).toHaveBeenCalledTimes(2))
+      await waitFor(() =>
+        expect(screen.getByRole('switch', { name: 'Extrato aprovado no sistema' })).toBeDisabled(),
+      )
+      expect(screen.getByRole('switch', { name: 'Extrato aprovado no sistema' })).toBeChecked()
+      expect(screen.getByRole('button', { name: 'Salvar preferências' })).toBeDisabled()
+    })
+
     it('a aba Caixa volta à lista e some com `aba` da URL', async () => {
       mockList([item({})])
       vi.mocked(getPreferences).mockResolvedValue({ items: PREFERENCES })

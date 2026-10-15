@@ -11,7 +11,10 @@ export function preferenceKey(type: string, channel: NotificationChannel): strin
 /**
  * Só o que mudou em relação à matriz lida — o `PUT` é um upsert e "ausente
  * não muda": mandar a matriz inteira regravaria o que a pessoa não tocou.
- * Um canal ligado e desligado de novo não conta.
+ * Um canal ligado e desligado de novo não conta. A célula `locked` (o
+ * IN_APP de um tipo de ação) nunca é mandada: a API recusa o pedido inteiro, e
+ * um rascunho que sobrou de antes de a matriz marcá-la travada deixaria
+ * "Salvar" falhando para sempre.
  */
 export function changedPreferences(
   saved: NotificationPreference[],
@@ -19,6 +22,7 @@ export function changedPreferences(
 ): NotificationPreferenceInput[] {
   const changes: NotificationPreferenceInput[] = []
   for (const preference of saved) {
+    if (preference.locked && preference.channel === 'IN_APP') continue
     const next = draft[preferenceKey(preference.type, preference.channel)]
     if (next !== undefined && next !== preference.enabled) {
       changes.push({ type: preference.type, channel: preference.channel, enabled: next })

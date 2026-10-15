@@ -199,12 +199,11 @@ export const OPERATION_MESSAGES = {
     404: 'Esta notificação não está mais na sua caixa. A lista foi atualizada.',
   },
 
-  // O 400 da escrita de preferências cobre o canal bloqueado
-  // (`NOTIFICATION_PREFERENCE_LOCKED`, código ainda não emitido pela API
-  // mergeada — por (op, status) até existir em `api-error.ts`) e um tipo ou
-  // canal fora do catálogo. Nos dois, a ação é a mesma: reler a matriz.
+  // O 400 da escrita de preferências sem `code`: um tipo ou canal fora do
+  // catálogo (o canal bloqueado tem código próprio, `NOTIFICATION_PREFERENCE_LOCKED`,
+  // em `sharedMessages`). A ação é reler a matriz, e a tela já faz isso no erro.
   'notification.updatePreferences': {
-    400: 'Não foi possível salvar as preferências. O aviso no sistema é obrigatório em alguns tipos, e a lista de tipos pode ter mudado: recarregamos a tela, confira e tente de novo.',
+    400: 'Não foi possível salvar as preferências: a lista de tipos pode ter mudado. Recarregamos a tela, confira e tente de novo.',
   },
 
   // PP-345 — escrita da política de sincronização. Os 422 desta rota são

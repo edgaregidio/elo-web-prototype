@@ -204,7 +204,7 @@ export const OPERATION_MESSAGES = {
   // mergeada — por (op, status) até existir em `api-error.ts`) e um tipo ou
   // canal fora do catálogo. Nos dois, a ação é a mesma: reler a matriz.
   'notification.updatePreferences': {
-    400: 'Essa preferência não pode ser alterada: o aviso no sistema é obrigatório para este tipo de notificação.',
+    400: 'Não foi possível salvar as preferências. O aviso no sistema é obrigatório em alguns tipos, e a lista de tipos pode ter mudado: recarregamos a tela, confira e tente de novo.',
   },
 
   // PP-345 — escrita da política de sincronização. Os 422 desta rota são

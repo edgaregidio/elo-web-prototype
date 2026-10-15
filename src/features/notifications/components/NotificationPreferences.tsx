@@ -51,10 +51,14 @@ export function NotificationPreferences() {
   )
   const changes = useMemo(() => changedPreferences(saved, draft), [saved, draft])
 
-  // Sem `onError` próprio: o toast é o default global do `MutationCache`, e o
-  // rascunho fica na tela para tentar de novo.
+  // O toast é o default global do `MutationCache`. No erro a matriz é relida
+  // (um 400 pode ser um tipo ou canal que o catálogo já não tem) e o rascunho
+  // fica na tela: o que sumiu da matriz deixa de contar como mudança.
   const save = useMutation({
     mutationFn: (items: NotificationPreferenceInput[]) => putPreferences(items),
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications.preferences() })
+    },
     onSuccess: (result) => {
       queryClient.setQueryData(queryKeys.notifications.preferences(), result)
       setDraft({})

@@ -159,6 +159,43 @@ describe('NotificationBell', () => {
     )
   })
 
+  it('sem canReviewStatements, um extrato sem establishmentId só marca lida: não leva ao fechamento negado', async () => {
+    mockList([item({ data: {} })], 1)
+    vi.mocked(markRead).mockResolvedValue(item({ readAt: '2026-10-14T12:00:00.000Z' }))
+    const { location } = renderWithLocation(<NotificationBell />, {
+      user: userWithUnread(1),
+      initialEntries: ['/vouchers'],
+    })
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('button', { name: /Notificações/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Notificações' })
+    await user.click(await within(dialog).findByRole('button', { name: /NF recusada/ }))
+
+    expect(markRead).toHaveBeenCalledWith('n-1')
+    expect(location().pathname).toBe('/vouchers')
+  })
+
+  it('com canReviewStatements o mesmo clique leva ao fechamento', async () => {
+    mockList([item({ data: {} })], 1)
+    vi.mocked(markRead).mockResolvedValue(item({ readAt: '2026-10-14T12:00:00.000Z' }))
+    const { location } = renderWithLocation(<NotificationBell />, {
+      user: paganaUser({
+        id: 'user-a',
+        permissions: ['canReviewStatements'],
+        notifications: { unreadCount: 1 },
+      }),
+      initialEntries: ['/vouchers'],
+    })
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('button', { name: /Notificações/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Notificações' })
+    await user.click(await within(dialog).findByRole('button', { name: /NF recusada/ }))
+
+    await waitFor(() => expect(location().pathname).toBe('/financeiro/fechamento'))
+  })
+
   it('tipo desconhecido só marca lida: não navega', async () => {
     mockList([item({ type: 'SOMETHING_NEW', title: 'Novidade' })], 1)
     vi.mocked(markRead).mockResolvedValue(item({ readAt: '2026-10-14T12:00:00.000Z' }))
@@ -220,6 +257,30 @@ describe('NotificationBell', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('"Marcar todas" não zera o selo por decreto: o que chegou depois da abertura segue contado', async () => {
+    const later = new Date(Date.now() + 60 * 60_000).toISOString()
+    const older = item({ id: 'n-old' })
+    const newer = item({ id: 'n-new', title: 'Chegou depois', createdAt: later })
+    mockList([older, newer], 2)
+    // O servidor só marca o que `before` alcança; a releitura mostra o novo pendente.
+    vi.mocked(markAllRead).mockImplementation(async () => {
+      mockList([{ ...older, readAt: '2026-10-14T12:05:00.000Z' }, newer], 1)
+      return { updated: 1 }
+    })
+    renderWithProviders(<NotificationBell />, { user: userWithUnread(2) })
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('button', { name: 'Notificações, 2 não lidas' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Notificações' })
+    await within(dialog).findByText('Chegou depois')
+    await user.click(within(dialog).getByRole('button', { name: 'Marcar todas como lidas' }))
+
+    await waitFor(() => expect(markAllRead).toHaveBeenCalled())
+    expect(
+      await screen.findByRole('button', { name: 'Notificações, 1 não lida' }),
+    ).toBeInTheDocument()
   })
 
   it('erro ao carregar a lista mostra a mensagem e "Tentar de novo" relê', async () => {

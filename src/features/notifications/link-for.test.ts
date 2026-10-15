@@ -82,4 +82,27 @@ describe('linkFor (spec PP-24 §3)', () => {
       ),
     ).toBe('/parceiros/a%20b/financeiro?periodo=2026+09')
   })
+
+  describe('sem canReviewStatements (o fechamento mensal é gated por essa flag)', () => {
+    const noReview = { canReviewStatements: false }
+
+    it('extrato sem establishmentId e exceção julgada não levam ao fechamento: null', () => {
+      expect(linkFor(item({ type: 'STATEMENT_REJECTED', data: {} }), noReview)).toBeNull()
+      expect(linkFor(item({ type: 'EXCEPTION_ADJUDICATED' }), noReview)).toBeNull()
+    })
+
+    it('com a flag (e por padrão) continuam indo ao fechamento', () => {
+      expect(
+        linkFor(item({ type: 'STATEMENT_REJECTED', data: {} }), { canReviewStatements: true }),
+      ).toBe('/financeiro/fechamento')
+      expect(linkFor(item({ type: 'EXCEPTION_ADJUDICATED' }))).toBe('/financeiro/fechamento')
+    })
+
+    it('o resto não depende da flag: extrato com establishmentId, voucher e conta', () => {
+      expect(
+        linkFor(item({ type: 'STATEMENT_PAID', data: { establishmentId: 'est-1' } }), noReview),
+      ).toBe('/parceiros/est-1/financeiro')
+      expect(linkFor(item({ type: 'PASSWORD_RESET_BY_ADMIN' }), noReview)).toBe('/conta')
+    })
+  })
 })

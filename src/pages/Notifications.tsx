@@ -8,7 +8,8 @@ import { StatusBadge } from '../components/list/StatusBadge'
 import { listNotifications } from '../features/notifications/api/notifications-api'
 import { NotificationPreferences } from '../features/notifications/components/NotificationPreferences'
 import { NotificationTypeIcon } from '../features/notifications/components/NotificationTypeIcon'
-import { useMarkRead } from '../features/notifications/hooks/use-mark-read'
+import { useMarkManyRead, useMarkRead } from '../features/notifications/hooks/use-mark-read'
+import { usePermission } from '../features/auth/hooks/use-permission'
 import { linkFor } from '../features/notifications/link-for'
 import {
   NOTIFICATION_TYPES,
@@ -105,6 +106,9 @@ function NotificationInbox() {
     filterOptions: { status: STATUS_VALUES, type: NOTIFICATION_TYPES },
   })
   const markRead = useMarkRead()
+  const markMany = useMarkManyRead()
+  const { can } = usePermission()
+  const canReviewStatements = can('canReviewStatements')
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
 
   const apiParams = useMemo<ListNotificationsParams>(() => {
@@ -145,17 +149,17 @@ function NotificationInbox() {
   }, [allUnreadSelected, unreadOnPage])
 
   const markSelected = () => {
-    for (const id of selectedIds) markRead.mutate(id)
+    if (selectedIds.length > 0) markMany.mutate(selectedIds)
     setSelected(new Set())
   }
 
   const open = useCallback(
     (item: NotificationItem) => {
       if (!item.readAt) markRead.mutate(item.id)
-      const href = linkFor(item)
+      const href = linkFor(item, { canReviewStatements })
       if (href) navigate(href)
     },
-    [markRead, navigate],
+    [markRead, navigate, canReviewStatements],
   )
 
   const columns = useMemo<ColumnDef<NotificationItem, unknown>[]>(
@@ -235,7 +239,7 @@ function NotificationInbox() {
         header: 'Ação',
         meta: { align: 'right', interactive: true },
         cell: ({ row }) => {
-          const href = linkFor(row.original)
+          const href = linkFor(row.original, { canReviewStatements })
           if (href) {
             return (
               <button
@@ -263,7 +267,16 @@ function NotificationInbox() {
         },
       },
     ],
-    [allUnreadSelected, markRead, open, selected, toggle, toggleAll, unreadOnPage.length],
+    [
+      allUnreadSelected,
+      canReviewStatements,
+      markRead,
+      open,
+      selected,
+      toggle,
+      toggleAll,
+      unreadOnPage.length,
+    ],
   )
 
   const status = list.filters.status ?? 'todas'

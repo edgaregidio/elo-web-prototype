@@ -6,6 +6,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { formatRelative } from '../../../lib/format'
 import { listNotifications } from '../api/notifications-api'
+import { usePermission } from '../../auth/hooks/use-permission'
 import { useMarkAllRead, useMarkRead } from '../hooks/use-mark-read'
 import { useUnreadCount } from '../hooks/use-unread-count'
 import { linkFor } from '../link-for'
@@ -31,21 +32,27 @@ function NotificationPanel({ close }: { close: () => void }) {
   })
   const markRead = useMarkRead()
   const markAllRead = useMarkAllRead()
+  const { can } = usePermission()
+  const canReviewStatements = can('canReviewStatements')
 
   // A lista traz o `unreadCount` do chamador inteiro: o selo acompanha sem
   // esperar o próximo poll.
+  // Só quando a lista é a resposta mais nova: com um refetch em voo (ou uma
+  // marcação otimista pendente) o `unreadCount` em cache é velho e andaria o
+  // selo para trás por cima do valor mais fresco do poll ou do otimista.
   const listedUnread = query.data?.unreadCount
+  const settled = !query.isFetching && !markRead.isPending && !markAllRead.isPending
   useEffect(() => {
-    if (listedUnread !== undefined) {
+    if (settled && listedUnread !== undefined) {
       queryClient.setQueryData(queryKeys.notifications.unread(), listedUnread)
     }
-  }, [listedUnread, queryClient])
+  }, [listedUnread, settled, queryClient])
 
   // Sem destino (`linkFor` null — tipo que este web não conhece), o clique só
   // marca lida e o painel fica aberto: a pessoa vê o item virar lido.
   const handleItemClick = (item: NotificationItem) => {
     if (!item.readAt) markRead.mutate(item.id)
-    const href = linkFor(item)
+    const href = linkFor(item, { canReviewStatements })
     if (!href) return
     close()
     navigate(href)

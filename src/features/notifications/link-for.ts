@@ -21,16 +21,25 @@ function stringOf(data: Record<string, unknown>, key: string): string | null {
  * tipo que este web não conhece — ou um voucher sem id: o clique só marca
  * lida e não navega.
  *
+ * `canReviewStatements`: o fechamento mensal (`/financeiro/fechamento`) é
+ * gated por essa flag. Quem não a tem nunca é levado até lá — o clique só
+ * marca lida, e a tela não mostra "Abrir" para um destino que ela negaria.
+ * O padrão é `true` para quem chama sem saber (testes, usos antigos).
+ *
  * Suposições documentadas na PR: o extrato cai em
  * `/parceiros/:establishmentId/financeiro` até PP-104, e uma exceção vai ao
  * fechamento até PP-108.
  */
-export function linkFor(item: NotificationItem): string | null {
+export function linkFor(
+  item: NotificationItem,
+  { canReviewStatements = true }: { canReviewStatements?: boolean } = {},
+): string | null {
   const data = item.data ?? {}
+  const closing = canReviewStatements ? '/financeiro/fechamento' : null
 
   if (STATEMENT_TYPES.has(item.type)) {
     const establishmentId = stringOf(data, 'establishmentId')
-    if (!establishmentId) return '/financeiro/fechamento'
+    if (!establishmentId) return closing
     const period = stringOf(data, 'period')
     const base = `/parceiros/${encodeURIComponent(establishmentId)}/financeiro`
     if (!period) return base
@@ -40,7 +49,7 @@ export function linkFor(item: NotificationItem): string | null {
 
   switch (item.type) {
     case 'EXCEPTION_ADJUDICATED':
-      return '/financeiro/fechamento'
+      return closing
     case 'VOUCHER_CANCELLED': {
       const voucherId =
         stringOf(data, 'voucherId') ??

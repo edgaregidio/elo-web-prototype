@@ -271,6 +271,22 @@ describe('Notifications (página)', () => {
       expect(screen.getByRole('switch', { name: 'Extrato aprovado por e-mail' })).not.toBeChecked()
     })
 
+    it('se o salvamento falha, a matriz é relida e o rascunho fica', async () => {
+      mockList([])
+      vi.mocked(getPreferences).mockResolvedValue({ items: PREFERENCES })
+      vi.mocked(putPreferences).mockRejectedValue(new Error('400'))
+      renderPage('/notificacoes?aba=preferencias')
+      const user = userEvent.setup()
+
+      await user.click(await screen.findByRole('switch', { name: 'Extrato aprovado por e-mail' }))
+      expect(getPreferences).toHaveBeenCalledTimes(1)
+      await user.click(screen.getByRole('button', { name: 'Salvar preferências' }))
+
+      await waitFor(() => expect(putPreferences).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(getPreferences).toHaveBeenCalledTimes(2))
+      expect(screen.getByRole('switch', { name: 'Extrato aprovado por e-mail' })).not.toBeChecked()
+    })
+
     it('a aba Caixa volta à lista e some com `aba` da URL', async () => {
       mockList([item({})])
       vi.mocked(getPreferences).mockResolvedValue({ items: PREFERENCES })
